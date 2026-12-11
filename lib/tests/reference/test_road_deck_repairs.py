@@ -30,6 +30,8 @@ from outshine.architecture.transport.road_merge_patch import (
     fit_road_merge_patch,
 )
 from outshine.architecture.transport.stacked_road_profiles import (
+    RoadOpening,
+    RoadSurface,
     fit_stacked_road_profiles,
 )
 from outshine.architecture.transport.surface import close_surface
@@ -39,7 +41,11 @@ from outshine.architecture.transport.viaducts import (
     source_road_decks,
 )
 from outshine.contracts import Mesh
-from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.surface_overlay import (
+    CONTACT_TOLERANCE_M,
+    face_height,
+    surface_overlay,
+)
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
 from outshine.world import ground_deck_repairs, mesh, road_deck_repairs
@@ -56,6 +62,7 @@ from outshine.world.road_overpass_replacements import (
     _lower_roads,
 )
 from outshine.world.road_terminal_repairs import _shift_fork_arm
+from scipy.sparse import csc_matrix
 from shapely.affinity import rotate
 
 
@@ -328,6 +335,53 @@ class RoadDeckRepairTest(unittest.TestCase):
             source, 50, decks, planned_road_connections=connections[:1]
         )
         self.assertFalse(accepts_road_connection(partial, repairs[0]))
+
+    def test_stacked_fit_changes_only_the_allowed_pavement_heights(self):
+        source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=[])
+        ground = BridgeGround(source, *terrain_grid(source, 64))
+        low_area = shapely.box(-3, -50, 3, 50)
+        high_area = shapely.box(-50, -3, 50, 3)
+        low = patch_mesh(low_area, lambda xy: np.full(len(xy), 4.0), np.zeros(2), 2)
+        high = patch_mesh(high_area, lambda xy: 9.0 + 0.01 * xy[:, 1], np.zeros(2), 2)
+        weights = (1.0 - (high.vertices[:, 0] / 50.0) ** 2) ** 2
+        lower = RoadSurface(
+            low,
+            (),
+            (),
+            np.empty(0),
+            0.0,
+            height_basis=csc_matrix((len(low.vertices), 0)),
+        )
+        upper = RoadSurface(
+            high,
+            (shapely.LineString([(-50, 0), (50, 0)]),),
+            tuple(shapely.LineString([(x, -3), (x, 3)]) for x in (-50, 50)),
+            np.array([0.07]),
+            0.0,
+            height_basis=csc_matrix(weights[:, None]),
+        )
+        overlap = low_area.intersection(high_area)
+        openings = (RoadOpening(1, 0, overlap, 5.8),)
+        for optimize in (False, True):
+            with self.subTest(optimize=optimize):
+                source.optimize_bridge_surfaces = optimize
+                fitted = fit_stacked_road_profiles(
+                    (lower, upper), openings, ground, source
+                )
+                self.assertIsNotNone(fitted)
+                np.testing.assert_array_equal(fitted[0].vertices, low.vertices)
+                heights = fitted[1].vertices[:, 2]
+                delta = heights - high.vertices[:, 2]
+                np.testing.assert_allclose(delta, delta[weights.argmax()] * weights)
+                points, top_faces, bottom_faces = surface_overlay(high, low, overlap)
+                separation = face_height(fitted[1], top_faces, points) - face_height(
+                    low, bottom_faces, points
+                )
+                self.assertGreaterEqual(separation.min(), 5.8 - CONTACT_TOLERANCE_M)
+        fixed = replace(upper, height_basis=csc_matrix((len(high.vertices), 0)))
+        self.assertIsNone(
+            fit_stacked_road_profiles((lower, fixed), openings, ground, source)
+        )
 
     def test_span_under_an_owned_deck_keeps_headroom_and_avoids_piers(self):
         empty = shapely.Polygon()

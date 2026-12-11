@@ -7,13 +7,14 @@ from time import monotonic
 import clarabel
 import numpy as np
 import shapely
-from scipy.sparse import block_diag, coo_matrix, csc_matrix, vstack
+from scipy.sparse import block_diag, coo_matrix, csc_matrix, diags, eye, triu, vstack
 from scipy.sparse.csgraph import connected_components
 
 from outshine.architecture.transport.road_bridge_networks import (
     APPROACH_SLOPE_SAMPLE_M,
     CONTACT_TOLERANCE_M,
     _bridge_surface_problem,
+    _BridgeSurfaceProblem,
     _contact_matrix,
     _longitudinal_profile,
 )
@@ -40,6 +41,8 @@ COMPACT_PROFILE_TIME_LIMIT_S = 1.0
 
 @dataclass(frozen=True, slots=True)
 class RoadSurface:
+    """Pavement with optional height offsets from a sparse basis; no columns fix it."""
+
     pavement: Mesh
     axes: tuple[shapely.LineString, ...]
     anchors: tuple[shapely.LineString, ...]
@@ -50,6 +53,7 @@ class RoadSurface:
     clearance_ceilings: tuple = ()
     lower_routes: tuple = ()
     water_crossings: tuple = ()
+    height_basis: csc_matrix | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +72,23 @@ def crossing_area(upper, lower, *, seam=None):
 
 
 def _road_problem(road, ground, source):
+    basis = road.height_basis
+    count = len(road.pavement.vertices)
+    if basis is not None:
+        if basis.shape[0] != count or not np.isfinite(basis.data).all():
+            raise ValueError(
+                "A road needs a finite height basis for its pavement vertices"
+            )
+        if basis.shape[1] == 0:
+            return _BridgeSurfaceProblem(
+                road.pavement,
+                csc_matrix((count, count)),
+                np.zeros(count),
+                csc_matrix((0, count)),
+                np.empty(0),
+                np.empty(0, dtype=int),
+                np.empty(0, dtype=bool),
+            )
     if not np.isfinite(road.ground_relief_m) or road.ground_relief_m < 0:
         raise ValueError("nonnegative finite ground relief required")
     problem = _bridge_surface_problem(
@@ -270,7 +291,13 @@ def _fit_opening_component(roads, openings, joins, ground, source, graph, deadli
     deadline = local_deadline if deadline is None else min(deadline, local_deadline)
     if now >= deadline:
         return None
-    anchored = np.array([bool(road.anchors) for road in roads])
+    bases = tuple(road.height_basis for road in roads)
+    anchored = np.array(
+        [
+            bool(road.anchors) or (basis is not None and basis.shape[1] == 0)
+            for road, basis in zip(roads, bases, strict=True)
+        ]
+    )
     if not anchored.all():
         _, owners = connected_components(
             _contact_graph(roads, (), joins), directed=False
@@ -289,14 +316,21 @@ def _fit_opening_component(roads, openings, joins, ground, source, graph, deadli
     if seams is None:
         return None
     optimize = getattr(source, "optimize_bridge_surfaces", True)
-    if len(roads) > 2 and not optimize and not joins:
+    constrained_shape = any(basis is not None for basis in bases)
+    if len(roads) > 2 and not optimize and not joins and not constrained_shape:
         separated = _fit_movable_road_groups(
             problems, openings, graph, clearances, columns, deadline
         )
         if separated is not None:
             return separated
     fitted = _fit_opening_group(
-        problems, constraints, limits, deadline, optimize=optimize, seams=seams
+        problems,
+        constraints,
+        limits,
+        deadline,
+        optimize=optimize,
+        seams=seams,
+        bases=bases if constrained_shape else (),
     )
     if fitted is None:
         return None
@@ -434,23 +468,50 @@ def _compact_profile_baseline(problems, matrix, bounds, cones, validate, deadlin
         variables = basis.shape[1]
         if not 0 < variables <= COMPACT_PROFILE_VARIABLE_LIMIT:
             continue
-        fitted = _fit_compact_profile(
-            basis, np.concatenate(offsets), matrix, bounds, cones, validate, deadline
+        fitted = _fit_height_basis(
+            basis,
+            np.concatenate(offsets),
+            matrix,
+            bounds,
+            cones,
+            validate,
+            deadline,
+            compact=True,
         )
         if fitted is not None:
             return fitted
     return None
 
 
-def _fit_compact_profile(basis, base, matrix, bounds, cones, validate, deadline):
+def _fit_height_basis(
+    basis,
+    base,
+    matrix,
+    bounds,
+    cones,
+    validate,
+    deadline,
+    *,
+    objective=None,
+    compact=False,
+):
     def expand(controls):
         return base + basis @ controls
 
+    if not basis.shape[1]:
+        return base if validate(base) else None
     reduced = matrix @ basis
     scale = 1 / np.maximum(abs(reduced).max(axis=1).toarray().ravel(), 1e-8)
     reduced = reduced.multiply(scale[:, None]).tocsc()
-    # Near-identical projected rows can share a bound in the trial solve.
-    reduced.data = np.round(reduced.data, 12)
+    if compact:
+        reduced.data = np.round(reduced.data, 12)
+    if objective is not None:
+        cost, linear = objective
+        symmetric = cost + cost.T - diags(cost.diagonal(), format="csc")
+        objective = (
+            triu(basis.T @ symmetric @ basis, format="csc"),
+            np.asarray(basis.T @ (symmetric @ base + linear)),
+        )
     result = solve_profile_heights(
         reduced,
         (bounds - matrix @ base) * scale,
@@ -458,12 +519,14 @@ def _fit_compact_profile(basis, base, matrix, bounds, cones, validate, deadline)
         np.zeros(basis.shape[1]),
         lambda controls: validate(expand(controls)),
         deadline,
-        None,
+        objective,
     )
     return expand(result) if result is not None else None
 
 
-def _fit_opening_group(problems, openings, maximum, deadline, *, optimize, seams=None):
+def _fit_opening_group(
+    problems, openings, maximum, deadline, *, optimize, seams=None, bases=()
+):
     systems, bounds, cones = zip(*(p.constraints(0.0) for p in problems), strict=True)
     if seams is None:
         seams = csc_matrix((0, openings.shape[1]))
@@ -497,8 +560,18 @@ def _fit_opening_group(problems, openings, maximum, deadline, *, optimize, seams
     if seams.shape[0]:
         cones.append(clarabel.ZeroConeT(seams.shape[0]))
     initial = np.concatenate([p.surface.vertices[:, 2] for p in problems])
-    heights = None
-    if (
+    if bases:
+        basis = block_diag(
+            [
+                eye(len(problem.linear), format="csc") if basis is None else basis
+                for problem, basis in zip(problems, bases, strict=True)
+            ],
+            format="csc",
+        )
+        heights = _fit_height_basis(
+            basis, initial, matrix, limits, cones, valid, deadline, objective=objective
+        )
+    elif (
         not optimize
         and len(initial) > COMPACT_PROFILE_VARIABLE_LIMIT
         and not valid(initial)
@@ -506,7 +579,9 @@ def _fit_opening_group(problems, openings, maximum, deadline, *, optimize, seams
         heights = _compact_profile_baseline(
             problems, matrix, limits, cones, valid, deadline
         )
-    if heights is None:
+    else:
+        heights = None
+    if heights is None and not bases:
         heights = solve_profile_heights(
             matrix, limits, cones, initial, valid, deadline, objective
         )

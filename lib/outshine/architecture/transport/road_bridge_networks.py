@@ -624,7 +624,8 @@ class _BridgeSurfaceProblem:
         return (
             heights.shape == expected.shape
             and np.isfinite(heights).all()
-            and np.max(self.grades_and_clearance @ heights - self.limits) <= 2e-6
+            and np.max(self.grades_and_clearance @ heights - self.limits, initial=0.0)
+            <= 2e-6
             and np.all(
                 abs(heights[self.fixed] - expected[self.fixed])
                 <= np.where(self.locked, 0.0, tie_adjustment_m) + 2e-6
