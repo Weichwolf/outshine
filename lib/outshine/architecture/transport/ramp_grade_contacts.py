@@ -8,13 +8,14 @@ import shapely
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import weld_triangle_corners
 from outshine.geometry.mesh_crop import crop_triangles
-from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, has_matching_surface
 from outshine.terrain.ground_surface import (
     SOIL_MATERIALS,
     height_on_triangles,
     project_triangles,
     replace_terrain_patch,
 )
+from outshine.terrain.wall_ground import WallGround
 
 from .crossing_grades import clip_grade_cells
 from .retaining_contacts import retaining_ground_contacts, split_retaining_edges
@@ -87,6 +88,58 @@ def refit_ramp(floor, walls, correction, affected):
             split[inside, :, 2:] += delta[..., None]
         updated.append((split[..., :3], split[..., 3]))
     return floor, tuple(updated)
+
+
+def reseat_ramp_pavement(ramps, surfaces, area):
+    rebuilt = []
+    empty = shapely.STRtree([])
+    for floor, walls in ramps:
+        shared = floor.footprint.intersection(area)
+        if shared.area <= CONTACT_TOLERANCE_M**2:
+            rebuilt.append((floor, walls))
+            continue
+        native = floor.surface.mesh
+        ground = Mesh(*crop_triangles(*surfaces[floor.route.material], shared.bounds))
+        xyz = ground.vertices[ground.triangles]
+        cells = shapely.intersection(shapely.polygons(xyz[:, :, :2]), shared)
+        active = shapely.area(cells) > CONTACT_TOLERANCE_M**2
+        vertices, faces = project_triangles(cells[active], xyz[active])
+        mesh = Mesh(
+            *replace_terrain_patch(
+                native.vertices, native.triangles, vertices, faces, footprint=shared
+            )
+        )
+        if not has_matching_surface(mesh, ground, shared, CONTACT_TOLERANCE_M):
+            return None
+        try:
+            surface = replace(floor.surface, mesh=mesh)
+        except ValueError:
+            return None
+        triangles = mesh.vertices[mesh.triangles]
+        panels = shapely.polygons(triangles[:, :, :2])
+        index = shapely.STRtree(panels)
+        upper = WallGround.from_triangles(triangles)
+        outside = floor.footprint.envelope.buffer(1).difference(area)
+        revised = []
+        for edges, heights in walls:
+            combined = np.concatenate((edges, heights[..., None]), axis=2)
+            fixed = split_retaining_edges(combined, empty, outside)
+            revised.append((fixed[..., :3], fixed[..., 3]))
+            moving = split_retaining_edges(combined, index, area)
+            top = moving[..., :3].copy()
+            top[..., 2] = upper.heights(
+                top[..., :2].reshape(-1, 2), tolerance=2 * CONTACT_TOLERANCE_M
+            ).reshape(-1, 2)
+            if not np.isfinite(top).all():
+                return None
+            revised.append((top, moving[..., 3]))
+        rebuilt.append(
+            (
+                replace(floor, surface=surface, breaks=shapely.boundary(panels)),
+                tuple(revised),
+            )
+        )
+    return seat_runoff_walls(tuple(rebuilt), surfaces, area)
 
 
 def seat_runoff_walls(ramps, surfaces, area):
