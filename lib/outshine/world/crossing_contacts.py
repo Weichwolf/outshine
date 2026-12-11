@@ -20,7 +20,10 @@ from outshine.architecture.transport.crossing_corridor import (
     observed_crossing_approaches,
     plan_crossing_corridor,
 )
-from outshine.architecture.transport.crossing_grades import AREA_TOLERANCE_M2
+from outshine.architecture.transport.crossing_grades import (
+    AREA_TOLERANCE_M2,
+    STATION_SPACING_M,
+)
 from outshine.architecture.transport.ground_crosswalks import remeasure_crosswalk
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.paved_walk_routes import find_paved_walk
@@ -484,7 +487,8 @@ def _fit_joint_crossing(
 
 
 def _stage_crossing_link(crossing, layout, surfaces, plinths, accepts):
-    window = layout.traversal.buffer(5 * PASSAGE_WIDTH_M)
+    course = layout.traversal
+    window = course.buffer(5 * PASSAGE_WIDTH_M)
     local = {
         name: crop_triangles(*mesh, window.bounds) for name, mesh in surfaces.items()
     }
@@ -502,19 +506,25 @@ def _stage_crossing_link(crossing, layout, surfaces, plinths, accepts):
         )
         return patches
 
-    def traverse(ground):
-        surface, domain = _walk_surface(crossing, (layout.traversal,), ground)
+    def traverse(ground, guide):
+        surface, domain = _walk_surface(crossing, (course,), ground)
         return find_paved_walk(
             surface,
             domain,
-            layout.traversal.coords[0],
-            layout.traversal.coords[-1],
-            guides=(layout.traversal,),
+            guide.coords[0],
+            guide.coords[-1],
+            guides=(course,),
+            verified_guides=(guide,),
             **_WALK_OPTIONS,
         )
 
-    if traverse(local) is not None:
+    if traverse(local, course) is not None:
         return None
+    landing = crossing.span.distance(shapely.get_point(course, 0))
+    starts = np.arange(
+        STATION_SPACING_M, min(landing, PASSAGE_WIDTH_M), STATION_SPACING_M
+    )
+    guides = (course, *(substring(course, start, course.length) for start in starts))
     drainage = {}
     for retries in range(2, -1, -1):
         fitted = fit_pavement_link(
@@ -527,8 +537,12 @@ def _stage_crossing_link(crossing, layout, surfaces, plinths, accepts):
         )
         if fitted is None:
             return None
-        path = traverse(local | install_patch(local, fitted))
-        if path is None:
+        draft = local | install_patch(local, fitted)
+        for guide in guides:
+            path = traverse(draft, guide)
+            if path is not None and (guide is course or traverse(local, guide) is None):
+                break
+        else:
             return None
         staged = install_patch(surfaces, fitted)
         revised = surfaces | staged

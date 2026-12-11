@@ -78,7 +78,9 @@ short mapped crossing and checks that ordinary assembly finds and builds
 a connection to separate paving. The Adelaide station crop checks the
 same outcome between pinned ports at an already usable local crossing.
 A second Adelaide replay crosses both roads and the connecting walk
-between pinned ports. The report measures the traces on the final surface.
+between pinned ports. Quito San Roque checks a link into a long, diagonal
+receiver and a route starting farther inside the original landing. The
+report measures the traces on the final surface.
 
 Run `python -m lib.tests.fixtures.infrastructure.pedestrian_link_review` to
 replay the lower Cordillera link proposal against the assembled native scene.

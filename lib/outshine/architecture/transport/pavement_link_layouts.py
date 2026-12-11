@@ -13,10 +13,11 @@ from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     SOIL_MATERIALS,
     at_grade_width,
+    indexed_surface_elevations,
     route_area,
 )
 
-from .paved_walk_routes import find_paved_walk
+from .paved_walk_routes import find_paved_walk, sparse_walk_sites
 from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .pavement_junction_fit import JUNCTION_BUDGET
 from .relative_walk_approaches import ROUND_SEGMENTS, _clearance_radius
@@ -61,9 +62,20 @@ def _receiver_seats(receiver, centre, pavement, origin):
         np.arange(a, b, _SEAT_SPACING_M) for a, b in zip(lo, hi, strict=True)
     )
     if east.size * north.size > JUNCTION_BUDGET.max_vertices:
-        return ()
-    centres = np.stack(np.meshgrid(east, north), axis=-1).reshape(-1, 2)
-    centres = centres[shapely.intersects_xy(receiver, *centres.T)]
+        local = shapely.transform(receiver, lambda xy: xy - lo)
+        sampled = sparse_walk_sites(
+            local,
+            np.zeros(2, dtype=int),
+            np.array([east.size, north.size]) - 1,
+            _SEAT_SPACING_M,
+            JUNCTION_BUDGET.max_vertices,
+        )
+        if sampled is None:
+            return ()
+        centres = sampled[1] + lo
+    else:
+        centres = np.stack(np.meshgrid(east, north), axis=-1).reshape(-1, 2)
+        centres = centres[shapely.intersects_xy(receiver, *centres.T)]
     azimuth = np.arange(32) * np.pi / 16 - np.pi
     tangent = np.stack((np.cos(azimuth), np.sin(azimuth)), axis=-1)
     tail = centres[:, None, :] + LINK_WIDTH_M / 2 * tangent[None, :, :]
@@ -76,12 +88,19 @@ def _receiver_seats(receiver, centre, pavement, origin):
         tail[centre_index, bearing],
     )
     lateral = bearings[:, ::-1] * [-1, 1]
-    seams = shapely.linestrings(
-        points[:, None] + LINK_WIDTH_M * np.array([[-0.5], [0.5]]) * lateral[:, None]
+    ends = points[:, None] + LINK_WIDTH_M * np.array([[-0.5], [0.5]]) * lateral[:, None]
+    sample = indexed_surface_elevations((pavement.vertices, pavement.triangles))
+    elevations = sample(ends.reshape(-1, 2)).reshape(-1, 2)
+    rise = abs(elevations[:, 1] - elevations[:, 0])
+    possible = ~np.isfinite(rise) | (
+        rise <= LINK_WIDTH_M * CROSSING_CROSSFALL + 2 * CONTACT_TOLERANCE_M
     )
+    seams = shapely.linestrings(ends[possible])
     index = surface_index(pavement)
     seats = []
-    for point, axis, tail, seam in zip(points, bearings, tails, seams, strict=True):
+    for point, axis, tail, seam in zip(
+        points[possible], bearings[possible], tails[possible], seams, strict=True
+    ):
         profile = pavement_edge_profile(pavement, index, seam)
         if profile is None or profile_grade(profile) > CROSSING_CROSSFALL:
             continue
