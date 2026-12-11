@@ -39,6 +39,7 @@ from outshine.architecture.transport.cable_stayed_bridges import (
 )
 from outshine.architecture.transport.deck_grades import (
     DeckGrade,
+    RoadDeckCorrection,
     RoadDeckLift,
     TerminalDeckGrade,
     fit_deck_grade,
@@ -135,7 +136,9 @@ class Viaduct:
     road_paint: shapely.Geometry | None = None
     stayed_spans: tuple[tuple[CableStayedDesign, shapely.Geometry], ...] = ()
     stayed_approach: shapely.Geometry = field(default_factory=shapely.Polygon)
-    deck_grade: DeckGrade | RoadDeckLift | TerminalDeckGrade | None = None
+    deck_grade: (
+        DeckGrade | RoadDeckLift | RoadDeckCorrection | TerminalDeckGrade | None
+    ) = None
     walk_materials: tuple[tuple[int, str], ...] = ()
     water_crossing: shapely.Geometry = field(default_factory=shapely.Polygon)
     shared_road_sources: frozenset[int] = frozenset()

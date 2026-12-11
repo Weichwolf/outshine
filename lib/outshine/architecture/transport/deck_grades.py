@@ -107,17 +107,51 @@ class RoadDeckLift:
         )
         return self.direction * slope
 
-    def deck_breaks(self):
+    def gradient_breaks(self):
         start, low, high, end = self.stations
-        bounds = (start, (start + low) / 2, low, high, (high + end) / 2, end)
+        return start, (start + low) / 2, low, high, (high + end) / 2, end
+
+    def deck_breaks(self):
         return np.unique(
             np.concatenate(
                 [
                     np.linspace(a, b, int(np.ceil((b - a) / 2.0)) + 1)
-                    for a, b in pairwise(bounds)
+                    for a, b in pairwise(self.gradient_breaks())
                 ]
             )
         )
+
+
+@dataclass(frozen=True, slots=True)
+class RoadDeckCorrection:
+    origin: np.ndarray
+    direction: np.ndarray
+    stations: np.ndarray
+    offsets: np.ndarray
+    base: RoadDeckLift | None
+
+    def height(self, points):
+        station = (points - self.origin) @ self.direction
+        correction = np.interp(station, self.stations, self.offsets, left=0, right=0)
+        return (
+            correction if self.base is None else self.base.height(points) + correction
+        )
+
+    def gradient_at(self, point):
+        station = (point - self.origin) @ self.direction
+        index = np.searchsorted(self.stations, station, side="right") - 1
+        gradient = np.zeros(2) if self.base is None else self.base.gradient_at(point)
+        if 0 <= index < len(self.stations) - 1:
+            gradient += self.direction * (
+                (self.offsets[index + 1] - self.offsets[index])
+                / (self.stations[index + 1] - self.stations[index])
+            )
+        return gradient
+
+    def deck_breaks(self):
+        if self.base is None:
+            return self.stations
+        return np.union1d(self.stations, self.base.deck_breaks())
 
 
 @dataclass(frozen=True, slots=True)

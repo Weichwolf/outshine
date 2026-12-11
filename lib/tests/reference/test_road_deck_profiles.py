@@ -1,16 +1,26 @@
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.deck_grades import RoadDeckLift
+from outshine.architecture.transport.road_deck_connection import (
+    FittedRoadConnection,
+    RoadDeckContact,
+)
 from outshine.architecture.transport.road_deck_profiles import minimum_deck_adjustment
 from outshine.architecture.transport.road_deck_transition import _stacked_clearances
 from outshine.architecture.transport.road_grade_contacts import (
+    GRADE_CHANGE_PER_M,
     pavement_edge_profile,
     profile_grade,
     surface_index,
 )
+from outshine.architecture.transport.viaducts import Viaduct, draw_viaduct
 from outshine.contracts import Mesh
+from outshine.world.geometry_products import LocalGeometry, ViaductSurface
+from outshine.world.viaduct_headroom import viaduct_headroom_repairs
 
 
 def _patch(left, right, height):
@@ -19,6 +29,95 @@ def _patch(left, right, height):
 
 
 class RoadDeckProfileTest(unittest.TestCase):
+    def test_viaduct_clearance_repair_keeps_an_installed_seat(self):
+        axis = shapely.LineString([(0, 0), (144, 0)])
+        upper_area = shapely.box(0, -4, 144, 4)
+        lower_area = shapely.box(58, -30, 64, 30)
+        origin = np.zeros(2)
+        direction = np.array([1.0, 0.0])
+        upper = Viaduct(
+            upper_area,
+            upper_area,
+            2,
+            frozenset({id(axis)}),
+            shapely.Polygon(),
+            origin,
+            direction,
+            144,
+            7.0,
+            0.01,
+            supports=(),
+            cross_grade=0.01,
+            outline_id=2,
+            deck_grade=RoadDeckLift(origin, direction, (103, 116, 124, 137), 0.18),
+        )
+        lower = Viaduct(
+            lower_area,
+            lower_area,
+            1,
+            frozenset(),
+            shapely.Polygon(),
+            np.array([61.0, -30.0]),
+            np.array([0.0, 1.0]),
+            60,
+            2.0,
+            0.0,
+            supports=(),
+            outline_id=1,
+        )
+        source = SimpleNamespace(
+            features=(("transportation", axis, {"class": "motorway"}),),
+            viaduct_context=(),
+            height=lambda xy: np.zeros(len(xy)),
+        )
+        fixed = shapely.LineString([(20, -3), (20, 3)])
+        contact = RoadDeckContact(2, 2, shapely.box(20, -3, 21, 3), fixed)
+        links = (FittedRoadConnection(None, (contact,)),)
+
+        def build(decks):
+            world = LocalGeometry()
+            records = []
+            for deck in decks:
+                names = ("road", "bridge deck")
+                starts = {
+                    name: len(world.geometry.get(name, ((), ()))[1]) for name in names
+                }
+                draw_viaduct(world.geometry, deck, source.height)
+                records.append(
+                    ViaductSurface(
+                        deck,
+                        {
+                            name: slice(starts[name], len(world[name][1]))
+                            for name in names
+                        },
+                    )
+                )
+            return replace(world, viaduct_surfaces=tuple(records))
+
+        decks = (lower, upper)
+        baseline = build(decks)
+        (repair,) = tuple(viaduct_headroom_repairs(source, baseline, decks, (), links))
+        self.assertFalse(repair.accepts(baseline))
+        revised, _ = repair.apply(decks, ())
+        self.assertTrue(repair.accepts(build(revised)))
+        roof = replace(lower, outline_id=3, outline_layer=3, elevation=13.0)
+        blocked = (*decks, roof)
+        self.assertEqual(
+            tuple(viaduct_headroom_repairs(source, build(blocked), blocked, (), links)),
+            (),
+        )
+        partial = replace(lower, pavement=shapely.box(58, -30, 60, 30))
+        self.assertFalse(repair.accepts(build((partial, revised[1]))))
+        xy = shapely.get_coordinates(fixed)
+        np.testing.assert_array_equal(upper.height(xy), revised[1].height(xy))
+        stations = repair.profile.stations
+        points = np.c_[stations, np.zeros(len(stations))]
+        self.assertLessEqual(
+            np.max(abs(np.diff(revised[1].height(points), n=2)))
+            / (stations[1] - stations[0]) ** 2,
+            GRADE_CHANGE_PER_M + 2e-6,
+        )
+
     def test_pavement_seam_keeps_exact_ends_and_distinct_interior_breaks(self):
         pavement = _patch(0, 4, 3)
         seam = shapely.LineString([(1, 1.5), (2.80000001, 1.5)])

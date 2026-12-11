@@ -215,6 +215,7 @@ from outshine.world.road_terminal_repairs import (
     road_ground_fork_repairs,
     road_terminal_repairs,
 )
+from outshine.world.viaduct_headroom import viaduct_headroom_repairs
 
 
 def assemble(
@@ -464,6 +465,20 @@ def assemble(
                 candidate.architecture.road_terminal_connections = terminals
                 scene, arguments = candidate, proposed
                 break
+        if source is not None and decks:
+            repairs = viaduct_headroom_repairs(
+                source, scene, decks, ends, arguments["planned_road_connections"]
+            )
+            for repair in itertools.islice(repairs, 2):
+                revised_decks, revised_ends = repair.apply(decks, ends)
+                candidate = build(arguments, revised_decks, revised_ends)
+                if (
+                    candidate is not None
+                    and repair.accepts(candidate)
+                    and preserve_access_context(scene, candidate, accepted, transition)
+                ):
+                    scene, decks, ends = candidate, revised_decks, revised_ends
+                    break
         scene = finish_access(
             scene, decks, ends, arguments, overpass=accepted, transition=transition
         )
