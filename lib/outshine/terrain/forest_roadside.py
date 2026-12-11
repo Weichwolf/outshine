@@ -24,10 +24,10 @@ PAVEMENT_MARGIN_M = 0.52
 def junction_dust_edges(road, walk, excluded):
     """Share only the soil-facing outline at the ends of a paved joint."""
     road, walk = polygonal_area(road), polygonal_area(walk)
-    joint = road.intersection(walk)
+    joint = road.intersection(walk, grid_size=1e-6)
     if joint.is_empty:
         return shapely.LineString()
-    outline = road.union(walk).boundary
+    outline = polygonal_area(road.union(walk, grid_size=1e-6)).boundary
     ends = shapely.get_parts(outline.intersection(joint))
     corners = ends[shapely.get_dimensions(ends) == 0]
     if not len(corners):

@@ -910,6 +910,8 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertTrue(edges.disjoint(wall))
         self.assertTrue(edges.disjoint(Point(0, -2)))
         self.assertTrue(road.union(walk).boundary.covers(edges))
+        rounded = box(-1, -6, 1, -2.0000001)
+        self.assertTrue(junction_dust_edges(road, rounded, ()).covers(Point(-1, -2)))
         separated = box(-1, -6, 1, -2.1)
         self.assertTrue(junction_dust_edges(road, separated, ()).is_empty)
 
@@ -2148,6 +2150,20 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(len(support_height(meshes["grass"], (0, 1))), 0)
         self.assertAlmostEqual(support_height(meshes["road"], (0, 1)).max(), 0.08)
         self.assertAlmostEqual(support_height(meshes["ground"], (0, 7)).max(), 0.56)
+
+    def test_oblique_crossing_trims_the_whole_walk_but_keeps_a_separate_parallel_leg(self):
+        road = LineString([(-20, 0), (20, 0)])
+        walk = LineString([(-12, -8), (4, 8), (10, 8), (10, 0.6), (18, 0.6)])
+        surfaces = at_grade_routes(
+            [(road, {"class": "minor"}), (walk, {"class": "path"})],
+            box(-20, -10, 20, 10),
+        )
+        half = ROAD_WIDTH["minor"] / 2
+        crossing = box(-12, -half, 3, half)
+        self.assertAlmostEqual(surfaces["sidewalk"].intersection(crossing).area, 0, places=5)
+        self.assertAlmostEqual(surfaces["road"].intersection(crossing).area, crossing.area, places=5)
+        for point in (Point(-8, -4), Point(0, 4), Point(15, 0.6)):
+            self.assertTrue(surfaces["sidewalk"].covers(point))
 
     def test_mapped_footway_survives_inferred_road_width(self):
         road = LineString([(0, 0), (20, 0)])
