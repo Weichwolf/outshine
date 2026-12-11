@@ -33,7 +33,7 @@ from .road_departure_junctions import ground_departure_junctions
 from .road_fork_pavement import covers_departure_gap
 from .road_path_relocations import retired_path_floors
 from .road_surface_contacts import owned_road_surface
-from .road_walk_passages import fit_passage, passage_candidates, with_passage
+from .road_walk_passages import passage_candidates, prepare_passage, reserve_passage
 
 
 def _departure_sections(exit, layout):
@@ -99,14 +99,15 @@ def _fit_departure(
         path_cuts = retired_path_floors(world, source.features, layout.footprint, parts)
         if not any(cut.area > CONTACT_TOLERANCE_M**2 for cut in path_cuts.values()):
             continue
-        fit = fit_road_connection(*args, path_cuts=path_cuts, **options)
-        if fit is None:
+        passage = prepare_passage(world, ground, footprint, ports, spacing, deadline)
+        if passage is None:
             continue
-        road = fit.connection.road
-        passage = fit_passage(road, world, ground, footprint, ports, spacing, deadline)
-        if passage is not None:
+        fit = fit_road_connection(
+            *args, path_cuts=path_cuts, walk_opening=passage, **options
+        )
+        if fit is not None:
             connection = replace(
-                fit.connection, road=with_passage(road, passage, parts)
+                fit.connection, road=reserve_passage(fit.connection.road, parts)
             )
             return replace(fit, connection=connection)
     return None

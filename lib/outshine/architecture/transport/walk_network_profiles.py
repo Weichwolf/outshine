@@ -1,25 +1,20 @@
-"""Fit a continuous walking surface under a fixed road over its full width."""
+"""Fit full-width walking passages with the road above them."""
 
 from dataclasses import dataclass
 from time import monotonic
 
 import numpy as np
 import shapely
-from scipy.optimize import linprog
-from scipy.sparse import csc_matrix, eye, hstack, vstack
+from scipy.sparse import csc_matrix, diags
 
-from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
-from outshine.geometry.surface_overlay import (
-    CONTACT_TOLERANCE_M,
-    face_height,
-    surface_overlay,
-)
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 from .bridge_junctions import patch_mesh
 from .heights import _gradient_matrix, _gradient_weights
 from .passage_pavement import MAXIMUM_GRADE
-from .road_bridge_networks import _contact_matrix
+from .road_bridge_networks import _BridgeSurfaceProblem
+from .stacked_road_profiles import fit_profile_opening
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +34,13 @@ class RecessedWalkNetwork:
         return self.surface.partition_heights(ground[:, :2])
 
 
+@dataclass(frozen=True, slots=True)
+class WalkNetworkProfile:
+    footprint: shapely.Geometry
+    ports: shapely.Geometry
+    problem: _BridgeSurfaceProblem
+
+
 def _grade_constraints(mesh):
     xy, faces = mesh.vertices[:, :2], mesh.triangles
     angles = np.arange(8) * np.pi / 4
@@ -48,69 +50,81 @@ def _grade_constraints(mesh):
     return rows, np.full(rows.shape[0], MAXIMUM_GRADE * np.cos(np.pi / 8))
 
 
-def fit_walk_network(
-    footprint, ports, terrain, deck, covered, separation, spacing, deadline
-):
-    if ports.is_empty or covered.is_empty or monotonic() >= deadline:
+def prepare_walk_network(footprint, ports, terrain, spacing, deadline):
+    ports = shapely.line_merge(
+        shapely.MultiLineString(
+            [
+                port
+                for port in shapely.get_parts(ports)
+                if port.geom_type == "LineString" and port.length > CONTACT_TOLERANCE_M
+            ]
+        )
+    )
+    if ports.is_empty or monotonic() >= deadline:
         return None
     mesh = patch_mesh(footprint, terrain, np.zeros(2), spacing, breaks=(ports,))
     xy, faces = mesh.vertices[:, :2], mesh.triangles
     heights = mesh.vertices[:, 2]
     if not np.isfinite(heights).all():
         return None
-    fixed = shapely.dwithin(shapely.points(xy), ports, CONTACT_TOLERANCE_M)
+    fixed = np.flatnonzero(
+        shapely.dwithin(shapely.points(xy), ports, CONTACT_TOLERANCE_M)
+    )
+    pinned = shapely.points(xy[fixed])
     if any(
-        shapely.dwithin(shapely.points(xy[fixed]), port, CONTACT_TOLERANCE_M).sum() < 2
+        shapely.dwithin(pinned, port, CONTACT_TOLERANCE_M).sum() < 2
         for port in shapely.get_parts(ports)
-        if port.geom_type == "LineString"
     ):
         return None
-    if not fixed.any():
-        return None
-    points, lower, upper = surface_overlay(mesh, deck, covered)
-    if not len(points):
-        return None
     grades, grade = _grade_constraints(mesh)
-    ceiling = _contact_matrix(xy, faces, lower, points)
-    limit = face_height(deck, upper, points) - separation
-    bounds = np.r_[grade, limit, heights, -heights]
-    hard = vstack((grades, ceiling), format="csc")
-    unity = eye(len(xy), format="csc")
-    rows = vstack(
-        (
-            hstack((hard, csc_matrix(hard.shape))),
-            hstack((unity, -unity)),
-            hstack((-unity, -unity)),
-        ),
-        format="csc",
-    )
     weights = np.bincount(
         faces.ravel(),
         np.repeat(shapely.area(shapely.polygons(xy[faces])) / 3, 3),
         minlength=len(xy),
     )
-    remaining = deadline - monotonic()
-    if remaining <= 0:
-        return None
-    result = linprog(
-        np.r_[np.zeros(len(xy)), weights],
-        A_ub=rows,
-        b_ub=bounds,
-        bounds=[
-            (z, z) if p else (None, None) for z, p in zip(heights, fixed, strict=True)
-        ]
-        + [(0, None)] * len(xy),
-        method="highs",
-        options={"time_limit": remaining},
+    problem = _BridgeSurfaceProblem(
+        mesh,
+        diags(weights, format="csc"),
+        -weights * heights,
+        grades,
+        grade,
+        fixed,
+        np.ones(len(fixed), dtype=bool),
     )
-    if not result.success:
+    return WalkNetworkProfile(footprint, ports, problem)
+
+
+def fit_walk_network_opening(road, walk, area, separation, deadline):
+    result = fit_profile_opening(road, walk.problem, area, separation, deadline)
+    if result is None:
         return None
-    street = Mesh(np.c_[xy, result.x[: len(xy)]], faces)
-    return RecessedWalkNetwork(
-        footprint,
+    top, tread = result
+    network = RecessedWalkNetwork(
+        walk.footprint,
         SurfaceSampler(
-            street, xy_tolerance_m=CONTACT_TOLERANCE_M, height_tolerance_m=3e-6
+            tread, xy_tolerance_m=CONTACT_TOLERANCE_M, height_tolerance_m=3e-6
         ),
-        ports,
-        shapely.boundary(shapely.polygons(xy[faces])),
+        walk.ports,
+        shapely.boundary(shapely.polygons(tread.vertices[tread.triangles, :2])),
     )
+    return top, network
+
+
+def fit_walk_network(
+    footprint, ports, terrain, deck, covered, separation, spacing, deadline
+):
+    walk = prepare_walk_network(footprint, ports, terrain, spacing, deadline)
+    if walk is None:
+        return None
+    count = len(deck.vertices)
+    fixed_deck = _BridgeSurfaceProblem(
+        deck,
+        csc_matrix((count, count)),
+        np.zeros(count),
+        csc_matrix((0, count)),
+        np.empty(0),
+        np.arange(count),
+        np.ones(count, dtype=bool),
+    )
+    result = fit_walk_network_opening(fixed_deck, walk, covered, separation, deadline)
+    return None if result is None else result[1]

@@ -427,6 +427,7 @@ def fit_road_connection(
     deadline=None,
     path_moves=(),
     path_cuts=None,
+    walk_opening=None,
 ):
     if layout.span_seams:
         return None
@@ -454,7 +455,7 @@ def fit_road_connection(
     if span is None:
         return None
     connection = fit_prepared_road_span(
-        span, tags.get("layer", 1), ground, deadline=deadline
+        span, tags.get("layer", 1), ground, deadline=deadline, walk_opening=walk_opening
     )
     if connection is None:
         return None

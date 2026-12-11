@@ -117,10 +117,13 @@ def _road_problem(road, ground, source):
     return profiled
 
 
-def _opening_constraints(roads, openings, road_columns):
+def _opening_constraints(surfaces, openings, columns_by_surface):
     if not openings:
-        return csc_matrix((0, road_columns[-1])), np.empty(0), np.zeros(1, dtype=int)
-    surfaces = [road.pavement for road in roads]
+        return (
+            csc_matrix((0, columns_by_surface[-1])),
+            np.empty(0),
+            np.zeros(1, dtype=int),
+        )
     outlines = [
         shapely.union_all(shapely.polygons(mesh.vertices[mesh.triangles, :2]))
         for mesh in surfaces
@@ -144,18 +147,31 @@ def _opening_constraints(roads, openings, road_columns):
                 mesh.vertices[:, :2], mesh.triangles, faces, points
             ).tocoo()
             rows.append(contact.row + count)
-            columns.append(contact.col + road_columns[index])
+            columns.append(contact.col + columns_by_surface[index])
             values.append(sign * contact.data)
         limits.append(np.full(len(points), -distance, dtype=float))
         count += len(points)
     matrix = coo_matrix(
         (np.concatenate(values), (np.concatenate(rows), np.concatenate(columns))),
-        shape=(count, road_columns[-1]),
+        shape=(count, columns_by_surface[-1]),
     )
     return (
         matrix.tocsc(),
         np.concatenate(limits),
         np.r_[0, np.cumsum(list(map(len, limits)))],
+    )
+
+
+def fit_profile_opening(upper, lower, area, separation, deadline):
+    surfaces = upper.surface, lower.surface
+    columns = np.r_[0, np.cumsum([len(surface.vertices) for surface in surfaces])]
+    opening = RoadOpening(0, 1, area, separation)
+    constraints = _opening_constraints(surfaces, (opening,), columns)
+    if constraints is None:
+        return None
+    rows, limits, _ = constraints
+    return _fit_opening_group(
+        (upper, lower), rows, limits, deadline, optimize=True, prefer_objective=True
     )
 
 
@@ -309,7 +325,9 @@ def _fit_opening_component(roads, openings, joins, ground, source, graph, deadli
     if any(problem is None for problem in problems):
         return None
     columns = np.r_[0, np.cumsum([len(road.pavement.vertices) for road in roads])]
-    clearances = _opening_constraints(roads, openings, columns)
+    clearances = _opening_constraints(
+        tuple(road.pavement for road in roads), openings, columns
+    )
     if clearances is None:
         return None
     constraints, limits, _opening_rows = clearances
@@ -547,6 +565,7 @@ def _fit_opening_group(
     deadline,
     *,
     optimize,
+    prefer_objective=False,
     seams=None,
     bases=(),
     adjustment_weights=(),
@@ -624,7 +643,14 @@ def _fit_opening_group(
         heights = None
     if heights is None and not bases:
         heights = solve_profile_heights(
-            matrix, limits, cones, initial, valid, deadline, objective
+            matrix,
+            limits,
+            cones,
+            initial,
+            valid,
+            deadline,
+            objective,
+            prefer_objective=prefer_objective,
         )
     if heights is None:
         return None

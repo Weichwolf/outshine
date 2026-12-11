@@ -16,8 +16,7 @@ from outshine.architecture.transport.path_junction_relocation import (
 )
 from outshine.architecture.transport.road_deck_connection import PAVEMENT_SEAM_M
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
-from outshine.architecture.transport.walk_network_profiles import fit_walk_network
-from outshine.contracts import Mesh
+from outshine.architecture.transport.walk_network_profiles import prepare_walk_network
 from outshine.geometry.polygons import polygons
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, has_matching_surface
 from outshine.terrain.ground_surface import (
@@ -31,6 +30,7 @@ from outshine.terrain.ground_surface import (
 
 from .road_deck_repairs import HEADROOM_ALLOWANCE_M
 from .road_overpass_replacements import _fits_below, _surface
+from .road_surface_contacts import _surface_coverage, owned_road_surface
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +99,7 @@ def passage_candidates(source, world, layout, ground, cuts, occupied, deadline):
             yield footprint, window.boundary.intersection(footprint), spacing, parts
 
 
-def fit_passage(road, world, ground, footprint, ports, spacing, deadline):
+def prepare_passage(world, ground, footprint, ports, spacing, deadline):
     sources = []
     for material in PAVED_WALK_MATERIALS:
         surface, _ = _surface(world, material, footprint, at_grade=True)
@@ -116,21 +116,18 @@ def fit_passage(road, world, ground, footprint, ports, spacing, deadline):
             z[known] = values[known]
         return z
 
-    below = footprint.intersection(road.footprint)
     gap = SLAB_DEPTH + LOWER_CLEARANCE["path"] + HEADROOM_ALLOWANCE_M
     try:
-        return fit_walk_network(
-            footprint, ports, terrain, road.top, below, gap, spacing, deadline
-        )
+        walk = prepare_walk_network(footprint, ports, terrain, spacing, deadline)
     except (ValueError, shapely.GEOSException):
         return None
+    return None if walk is None else (walk, gap)
 
 
-def with_passage(road, passage, parts):
-    footprint = passage.footprint
+def reserve_passage(road, parts):
+    footprint = road.lower_walk_network.footprint
     return replace(
         road,
-        lower_walk_network=passage,
         lower_routes=road.lower_routes.union(road.footprint.intersection(footprint)),
         pier_exclusions=road.pier_exclusions.union(footprint),
         ground_pavement=road.ground_pavement.difference(footprint),
@@ -151,12 +148,17 @@ def keeps_passage(world, road):
         floor, passage.surface.mesh, footprint, PAVEMENT_SEAM_M
     ):
         return False
-    soffit = Mesh(road.top.vertices - [0, 0, SLAB_DEPTH], road.top.triangles)
+    record = next(
+        (row for row in world.road_bridge_surfaces if row.network is road), None
+    )
+    if record is None:
+        return False
+    opening = footprint.intersection(road.footprint)
+    soffit, roof = owned_road_surface(
+        world, record, "bridge deck", opening, underside=True
+    )
     return bool(
-        _fits_below(
-            soffit,
-            floor,
-            footprint.intersection(road.footprint),
-            LOWER_CLEARANCE["path"],
-        )
+        soffit is not None
+        and _surface_coverage(soffit, roof).covers(opening)
+        and _fits_below(soffit, floor, opening, LOWER_CLEARANCE["path"])
     )

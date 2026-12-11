@@ -40,6 +40,7 @@ from .route_class import route_directions
 from .stacked_road_profiles import RoadSurface
 from .surface import close_surface
 from .viaducts import DEFAULT_ROAD_CLEARANCE_M, SLAB_DEPTH, Viaduct, viaduct_columns
+from .walk_network_profiles import fit_walk_network_opening
 
 PAVEMENT_SEAM_M = 0.006
 
@@ -187,9 +188,17 @@ class RoadSpanSurface:
     pier_exclusions: shapely.Geometry
     grade_tracks: tuple = ()
 
+    def with_join_curvature(self, problem):
+        return (
+            _with_join_curvature(problem, self.grade_tracks)[0]
+            if self.grade_tracks
+            else problem
+        )
+
     def solve_with_fixed_grades(self, problem, deadline):
-        bounded, _, _ = _with_join_curvature(problem, self.grade_tracks)
-        return _solve_bridge_surface(bounded, 0.0, time_limit_s=deadline - monotonic())
+        return _solve_bridge_surface(
+            self.with_join_curvature(problem), 0.0, time_limit_s=deadline - monotonic()
+        )
 
     def connection(self, top, layer, *, replaces=None):
         try:
@@ -1144,10 +1153,29 @@ def fit_road_span(
     return fit_prepared_road_span(span, tags.get("layer", 1), ground, replaces=replaces)
 
 
-def fit_prepared_road_span(span, layer, ground, *, replaces=None, deadline=None):
+def fit_prepared_road_span(
+    span, layer, ground, *, replaces=None, deadline=None, walk_opening=None
+):
     if span.layout.span_seams:
         return None
     profile = span.profile
+    passage = None
+
+    def fit_with_passage(problem, stop):
+        nonlocal passage
+        walk, separation = walk_opening
+        covered = walk.footprint.intersection(span.layout.footprint)
+        pair = fit_walk_network_opening(
+            span.with_join_curvature(problem), walk, covered, separation, stop
+        )
+        if pair is None:
+            return None
+        top, passage = pair
+        return top
+
+    baseline_solver = span.solve_with_fixed_grades if span.grade_tracks else None
+    if walk_opening is not None:
+        baseline_solver = fit_with_passage
     try:
         top = fit_bridge_surface(
             profile.pavement,
@@ -1165,10 +1193,17 @@ def fit_prepared_road_span(span, layer, ground, *, replaces=None, deadline=None)
             limit_grade_change=True,
             optimize=False,
             deadline=deadline,
-            baseline_solver=span.solve_with_fixed_grades if span.grade_tracks else None,
+            baseline_solver=baseline_solver,
         )
     except (ValueError, shapely.GEOSException):
         return None
     if top is None:
         return None
-    return span.connection(top, span.layout.clearance_layer(layer), replaces=replaces)
+    connection = span.connection(
+        top, span.layout.clearance_layer(layer), replaces=replaces
+    )
+    if connection is not None and passage is not None:
+        connection = replace(
+            connection, road=replace(connection.road, lower_walk_network=passage)
+        )
+    return connection
