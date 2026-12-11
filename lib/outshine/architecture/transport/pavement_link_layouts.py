@@ -171,6 +171,7 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied):
         direction = (origin - opposite) / np.linalg.norm(origin - opposite)
         approach = origin + PASSAGE_WIDTH_M * 0.875 * direction
         origin_point = shapely.Point(origin)
+        opposite_point = shapely.Point(opposite)
         region = next(
             (part for part in shapely.get_parts(centre) if part.covers(origin_point)),
             None,
@@ -181,6 +182,7 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied):
             receiver.intersection(region)
             for receiver in receivers
             if receiver.distance(origin_point) > PASSAGE_WIDTH_M
+            and receiver.distance(opposite_point) > PASSAGE_WIDTH_M
         ]
         targets = sorted(
             (part for part in targets if part.area >= PASSAGE_WIDTH_M**2 / 4),

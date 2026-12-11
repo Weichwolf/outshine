@@ -991,6 +991,13 @@ def install_crossing_fits(
                 restricted_walk_pavement(routes),
                 *(floor.footprint for floor, _ in ramps),
                 *(item.footprint for item in approaches),
+                *(
+                    crossing.course.buffer(_clearance_radius(PASSAGE_WIDTH_M))
+                    for crossing in built
+                    if any(
+                        _crossing_serves_approach(crossing, item) for item in approaches
+                    )
+                ),
             ]
         )
         surfaces, revised = _install_crossing_links(
