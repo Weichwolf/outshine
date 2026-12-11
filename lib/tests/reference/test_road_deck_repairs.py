@@ -295,12 +295,12 @@ class RoadDeckRepairTest(unittest.TestCase):
                 shapely.LineString([(-2, -10), (2, -10)]),
             ),
         )
-        contacts = tuple(
-            RoadMergeContact(
-                edge, patch_mesh(area, road_height, np.zeros(2), 1.7), area, axis, 4
-            )
-            for axis, area, edge in outside
-        )
+        contacts = []
+        for axis, area, edge in outside:
+            pavement = patch_mesh(area, road_height, np.zeros(2), 1.7)
+            vertices = pavement.vertices[pavement.triangles].reshape(-1, 3)
+            partition = Mesh(vertices, np.arange(len(vertices)).reshape(-1, 3))
+            contacts.append(RoadMergeContact(edge, partition, area, axis, 4))
         lower = shapely.box(-3, -8, 3, 2)
         courses = patch.intersection(main), patch.intersection(ramp)
 
