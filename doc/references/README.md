@@ -1042,7 +1042,7 @@ Code, surface assets and training datasets follow separate decisions.
   width and colour of the transition against the Waitaki orthophoto.
   Mineralogy and light vary across beaches. The laboratory measurements
   supply a response shape and the local imagery supplies the site bounds.
-  [Paper](terrain/2014-nolet-beach-sand-moisture.pdf) ·
+  [Paper](materials/2014-nolet-coastal-sand-moisture.pdf) ·
   [Publication](https://doi.org/10.1371/journal.pone.0112151)
 
 - **Granite and sand at Anse Source d’Argent**. The La Digue outcrops

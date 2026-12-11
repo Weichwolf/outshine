@@ -54,7 +54,7 @@ Gradients are metres/metre in local X/Y. Answers are **absolute** heights;
 coefficients are relative to `datum_m`. For a parent, evaluate
 `P=c0+cx*(x-ox)+cy*(y-oy)` before adding the shared datum. The two-parent
 rational construction and its positive-denominator domain are documented in
-[the parent README](../README.md). Equal parent IDs mean one affine plane;
+[the original experiment](https://github.com/Weichwolf/outshine/blob/d1fbec4fe083278154227c6dff9f5979fc2bf156/test/experiments/transport/reference/port-planes/README.md). Equal parent IDs mean one affine plane;
 unused blend-cut normals on such modules need not be unit vectors.
 
 `face_bounds[:,0]` bounds `norm(grade_frame @ gradient)` everywhere on the
