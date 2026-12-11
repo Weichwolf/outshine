@@ -10,13 +10,12 @@ from outshine.terrain.ground_surface import (
 
 from .bridge_lane_layout import (
     MINIMUM_LANE_WIDTH_M,
+    TWO_WAY_MARKED_CLASSES,
     allows_lane_markings,
     lane_divider_paint,
 )
 from .route_class import route_class
 from .route_graph import ROADS, _attributes
-
-TWO_WAY_MARKED_CLASSES = {"primary", "secondary", "tertiary", "trunk"}
 
 
 def _lane_count(tags, width):
