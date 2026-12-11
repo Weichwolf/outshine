@@ -12,6 +12,7 @@ from outshine.architecture.transport.returning_road_forks import (
     returning_fork_layouts,
     returning_road_fork,
 )
+from outshine.architecture.transport.road_benches import RetainedRoadBench
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_deck_connection import (
     ground_port_stations,
@@ -39,6 +40,7 @@ from outshine.architecture.transport.viaducts import (
 )
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
@@ -75,6 +77,21 @@ class CoupledRoadRepair:
             else deck
             for deck in decks
         )
+
+
+def retained_lower_road_benches(world, spans):
+    benches = world.architecture.road_benches
+    if not benches:
+        return ()
+    pavement = shapely.union_all(
+        [area for span in spans for name, _, area, _ in span.floors if name == "road"]
+    )
+    return tuple(
+        RetainedRoadBench(bench, overlap)
+        for bench in benches
+        if (overlap := polygonal_area(bench.footprint.intersection(pavement))).area
+        > CONTACT_TOLERANCE_M**2
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,6 +216,7 @@ def _fit_group(
     deadline,
     *,
     road_supports=None,
+    retained_grading=(),
 ):
     individual = tuple(protected_road_cuts(source, layout) for layout in layouts)
     cuts = shapely.union_all(individual)
@@ -222,6 +240,17 @@ def _fit_group(
             revised_soffits=revised,
             road_supports=road_supports,
         )
+        grading = tuple(
+            (bench.mesh, domain, CONTACT_TOLERANCE_M)
+            for bench in retained_grading
+            if bench.footprint.intersects(layout.footprint)
+            and (
+                domain := polygonal_area(
+                    bench.footprint.intersection(layout.footprint).difference(cuts)
+                )
+            ).area
+            > CONTACT_TOLERANCE_M**2
+        )
         span = prepare_road_span(
             replace(layout, cuts=cut),
             tags,
@@ -230,7 +259,11 @@ def _fit_group(
             cut_depth_m=SLAB_DEPTH,
             occupied=occupied.union(columns),
             ground_pavement=pavement,
-            lower=(*_clearance_floors(source, floors, layout.footprint), *lower),
+            lower=(
+                *_clearance_floors(source, floors, layout.footprint),
+                *lower,
+                *grading,
+            ),
             upper=upper,
         )
         if span is None:
@@ -390,6 +423,7 @@ def coupled_road_fork_repairs(source, world, radius):
                                 openings,
                                 lift,
                                 deadline,
+                                retained_grading=world.architecture.road_benches,
                             )
                             if solution is None:
                                 continue

@@ -141,7 +141,10 @@ from outshine.architecture.transport.relative_walk_approaches import (
     relative_walk_crossing_paths,
     relative_walk_layer,
 )
-from outshine.architecture.transport.road_benches import fit_road_benches
+from outshine.architecture.transport.road_benches import (
+    available_road_benches,
+    fit_road_benches,
+)
 from outshine.architecture.transport.road_bridge_networks import (
     RoadBridgeNetwork,
     fit_road_deck_landings,
@@ -391,6 +394,7 @@ def fit_ground_contacts(
     *,
     architecture,
     planned_ground_roads=(),
+    retained_road_benches=(),
     terrain_lattice=None,
     planned_road_tunnels=(),
     water=(),
@@ -2118,27 +2122,29 @@ def fit_ground_contacts(
             surface, indices, vertices_in_crop, faces_in_crop
         )
     if terrain_lattice is not None:
+        grading_cuts = (bodies, cuts, crossing_cuts, junction_area)
+        grading_obstacles = (
+            track_paving,
+            *(roads[name] for name in roads if name != "road"),
+            *structures,
+            *(work.footprint for work, _ in earthworks),
+            *(stair.footprint for stair in stairs),
+            *(patch.footprint for patch in paved_rail_approaches.values()),
+            *(
+                (architecture.landing_ground.patch.footprint,)
+                if architecture.landing_ground
+                else ()
+            ),
+        )
         architecture.road_benches = fit_road_benches(
             BridgeGround(source, vertices, quads),
             paved,
             roads["road"],
-            (
-                bodies,
-                cuts,
-                crossing_cuts,
-                junction_area,
-                reserved_decks,
-                track_paving,
-                *(roads[name] for name in roads if name != "road"),
-                *structures,
-                *(work.footprint for work, _ in earthworks),
-                *(stair.footprint for stair in stairs),
-                *(patch.footprint for patch in paved_rail_approaches.values()),
-                *(
-                    (architecture.landing_ground.patch.footprint,)
-                    if architecture.landing_ground
-                    else ()
-                ),
+            (*grading_cuts, reserved_decks, *grading_obstacles),
+            retained=available_road_benches(
+                retained_road_benches,
+                roads["road"],
+                (*grading_cuts, *grading_obstacles),
             ),
         )
         for bench in architecture.road_benches:
