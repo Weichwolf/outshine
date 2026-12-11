@@ -48,6 +48,7 @@ from outshine.materials.ground_detail import (
     PLANAR_DETAILS,
     SMOOTH_HEIGHT_DETAILS,
     SURFACE_DETAIL,
+    detail_response,
     detail_scale,
     ground_detail,
     surface_detail_scale,
@@ -429,8 +430,22 @@ def detail_nodes(material, name, colour, surface):
     variance = nodes.new("ShaderNodeMath")
     variance.operation = "MULTIPLY_ADD"
     link(macro.outputs["Alpha"], variance.inputs[0])
-    variance.inputs[1].default_value = 0.64
-    variance.inputs[2].default_value = 1.68
+    albedo_bias, albedo_variation, roughness_variation = detail_response(name)
+    variance.inputs[1].default_value = albedo_variation
+    variance.inputs[2].default_value = albedo_bias
+    roughness = channels.outputs["Green"]
+    if roughness_variation:
+        finish = nodes.new("ShaderNodeMath")
+        finish.operation = "MULTIPLY_ADD"
+        link(macro.outputs["Alpha"], finish.inputs[0])
+        finish.inputs[1].default_value = roughness_variation
+        finish.inputs[2].default_value = -0.5 * roughness_variation
+        rough = nodes.new("ShaderNodeMath")
+        rough.operation = "ADD"
+        rough.use_clamp = True
+        link(finish.outputs[0], rough.inputs[0])
+        link(roughness, rough.inputs[1])
+        roughness = rough.outputs[0]
     tint = nodes.new("ShaderNodeMath")
     tint.operation = "MULTIPLY"
     if name == CANOPY_DETAIL:
@@ -478,7 +493,7 @@ def detail_nodes(material, name, colour, surface):
         combined_height = add.outputs[0]
     return (
         reflectance,
-        channels.outputs["Green"],
+        roughness,
         combined_height,
         accent,
     )

@@ -49,6 +49,7 @@ from outshine.materials.ground_detail import (
     PLANAR_DETAILS,
     SMOOTH_HEIGHT_DETAILS,
     SURFACE_DETAIL,
+    detail_response,
     detail_scale,
     ground_detail,
     surface_detail_scale,
@@ -1210,6 +1211,7 @@ def draw_surfaces(
             bed_map.use(2)
         elif detail is not None:
             prog["detailScale"].value = surface_detail_scale(detail, base)
+            prog["detailResponse"].value = detail_response(detail)
             detail_texture(ctx, textures, detail).use(2)
             if detail in VARIED_DETAILS:
                 fine, broad, _ = detail_scale(detail)
@@ -1218,6 +1220,7 @@ def draw_surfaces(
         if target is not None:
             prog["overlayFadeM"].value = FINE_DETAIL_FADE_M.get(overlay, 0.0)
             prog["overlayScale"].value = surface_detail_scale(overlay, target)
+            prog["overlayResponse"].value = detail_response(overlay)
             overlay_colour, overlay_roughness = SURFACES[target]
             prog["overlayColour"].value = overlay_colour
             prog["overlayRoughness"].value = overlay_roughness

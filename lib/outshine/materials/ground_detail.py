@@ -663,6 +663,14 @@ def surface_detail_tint(detail, material):
     return DETAIL_TINTS.get(material, DETAIL_TINTS.get(detail))
 
 
+DETAIL_VARIATION = {"asphalt": (0.80, 0.12), "sidewalk concrete": (0.76, 0.08)}
+
+
+def detail_response(detail):
+    albedo_variation, roughness_variation = DETAIL_VARIATION.get(detail, (0.64, 0.0))
+    return 2.0 - 0.5 * albedo_variation, albedo_variation, roughness_variation
+
+
 def masonry_bond(rng, grain, rows_per_tile, columns_per_tile, *, joint_scale=1.0):
     y, x = np.indices((SIZE, SIZE), dtype=np.float32)
     y *= rows_per_tile / SIZE
