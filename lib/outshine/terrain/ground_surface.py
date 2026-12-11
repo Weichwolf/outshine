@@ -257,7 +257,9 @@ def _path_footprints(paths, carriageways):
                 if part.geom_type == "LineString" and part.intersects(axes[road])
             ]
             if crossing:
-                near = shapely.union_all(crossing).buffer(width / 2, quad_segs=2)
+                near = shapely.union_all(crossing).buffer(
+                    width / 2, cap_style="square", quad_segs=2
+                )
                 cutouts.setdefault(path, []).append(near.intersection(area))
     for index, (material, line, width, blocked) in enumerate(paths):
         footprint = route_area(line, width)

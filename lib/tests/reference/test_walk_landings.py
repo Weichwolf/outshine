@@ -28,7 +28,10 @@ class WalkLandingTest(unittest.TestCase):
         footprints = {i: piece.footprint for i, piece in enumerate(pieces)}
         footprints.update({10: stairs, 11: box(9, -5, 10, 5)})
         names = {i: i for i in graded} | {10: "stairs", 11: "road"}
-        walk, edges = sidewalk_contacts(box(6, -1, 9, 1), extent, footprints, names, graded, ())
+        walk, edges, obstacles = sidewalk_contacts(
+            box(6, -1, 9, 1), extent, footprints, names, graded, ()
+        )
+        self.assertEqual(obstacles, [stairs])
         self.assertTrue(walk.equals(box(0, -1, 9, 1)))
         for side in (-1, 1):
             self.assertTrue(edges.covers(LineString([(1, side), (8, side)])))

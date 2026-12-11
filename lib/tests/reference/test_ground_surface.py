@@ -35,6 +35,7 @@ from outshine.terrain.forest_roadside import (
     PAVEMENT_MARGIN_M,
     ROADSIDE_AGGREGATE,
     SHOULDER_WIDTH_M,
+    junction_dust_edges,
     roadside_contacts,
 )
 from outshine.terrain.ground_surface import (
@@ -900,6 +901,20 @@ class GroundSurfaceTest(unittest.TestCase):
             recentered.pavement_blend(edge_points - [*shift, 0.0]), edge_weights, atol=2e-6,
         )
 
+    def test_junction_dust_follows_exposed_corners_and_respects_built_contacts(self):
+        road = box(-5, -2, 5, 2)
+        walk = box(-1, -6, 1, -1)
+        wall = box(1, -5, 2, -2)
+        edges = junction_dust_edges(road, walk, (wall,))
+        self.assertTrue(edges.covers(Point(-1, -2)))
+        self.assertTrue(edges.disjoint(wall))
+        self.assertTrue(edges.disjoint(Point(0, -2)))
+        self.assertTrue(road.union(walk).boundary.covers(edges))
+        rounded = box(-1, -6, 1, -2.0000001)
+        self.assertTrue(junction_dust_edges(road, rounded, ()).covers(Point(-1, -2)))
+        separated = box(-1, -6, 1, -2.1)
+        self.assertTrue(junction_dust_edges(road, separated, ()).is_empty)
+
     def test_pavement_wear_reaches_closer_to_a_sidewalk_end_than_the_soil_shoulder(self):
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),
@@ -917,7 +932,8 @@ class GroundSurfaceTest(unittest.TestCase):
         soil = site.support.open_shoulder_edges
         approach = LineString([(0, -10), (0, -ROAD_WIDTH["minor"] / 2)])
         walk_radius = ROAD_WIDTH["path"] / 2
-        self.assertAlmostEqual(asphalt.distance(approach), walk_radius + PAVEMENT_MARGIN_M)
+        self.assertAlmostEqual(asphalt.distance(approach), walk_radius)
+        self.assertAlmostEqual(site.support.sidewalk_terrain_edges.distance(approach), walk_radius)
         self.assertAlmostEqual(soil.distance(approach), walk_radius + SHOULDER_WIDTH_M)
         self.assertTrue(soil.difference(asphalt).is_empty)
 
@@ -1514,7 +1530,7 @@ class GroundSurfaceTest(unittest.TestCase):
                 ],
                 SIDEWALK_DUST_MARGIN_M,
             ),
-            [1, 0.5, 0, 0, 0, 0],
+            [1, 0.5, 0, 0, 1, 1],
         )
         scene = SimpleNamespace(local=meshes, sand=None, soil_surfaces={})
         weights = SceneView.ground_blend(scene, "sidewalk", meshes["sidewalk"][0])
@@ -2134,6 +2150,30 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(len(support_height(meshes["grass"], (0, 1))), 0)
         self.assertAlmostEqual(support_height(meshes["road"], (0, 1)).max(), 0.08)
         self.assertAlmostEqual(support_height(meshes["ground"], (0, 7)).max(), 0.56)
+
+    def test_oblique_crossing_trims_the_whole_walk_but_keeps_a_separate_parallel_leg(self):
+        road = LineString([(-20, 0), (20, 0)])
+        walk = LineString([(-12, -8), (4, 8), (10, 8), (10, 0.6), (18, 0.6)])
+        surfaces = at_grade_routes(
+            [(road, {"class": "minor"}), (walk, {"class": "path"})],
+            box(-20, -10, 20, 10),
+        )
+        half = ROAD_WIDTH["minor"] / 2
+        crossing = box(-12, -half, 3, half)
+        self.assertAlmostEqual(surfaces["sidewalk"].intersection(crossing).area, 0, places=5)
+        self.assertAlmostEqual(surfaces["road"].intersection(crossing).area, crossing.area, places=5)
+        for point in (Point(-8, -4), Point(0, 4), Point(15, 0.6)):
+            self.assertTrue(surfaces["sidewalk"].covers(point))
+
+    def test_crossing_cut_ends_before_a_connected_sidewalk_running_along_the_road(self):
+        road = LineString([(-20, 0), (20, 0)])
+        walk = LineString([(0, -8), (0, 3.1), (18, 3.1)])
+        surfaces = at_grade_routes(
+            [(road, {"class": "minor"}), (walk, {"class": "path"})],
+            box(-20, -10, 20, 10),
+        )
+        self.assertTrue(surfaces["sidewalk"].covers(Point(15, 2.5)))
+        self.assertTrue(surfaces["road"].covers(Point(0, 2.5)))
 
     def test_mapped_footway_survives_inferred_road_width(self):
         road = LineString([(0, 0), (20, 0)])

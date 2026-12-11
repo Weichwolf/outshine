@@ -9,6 +9,7 @@ from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 
 from outshine.contracts import Mesh
+from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, triangle_weights
 from outshine.terrain.ground_surface import (
@@ -523,9 +524,8 @@ def fit_junction_crossing(
             and axis.dwithin(work, breadth / 2)
         ]
     )
-    blocked = shapely.union_all(
-        [project(reserved), faster_roads, openings, *resting]
-    ).intersection(area)
+    obstacles = shapely.union_all([project(reserved), faster_roads, openings, *resting])
+    blocked = polygonal_area(obstacles.intersection(area))
     bounds = _pavement_areas(local, area)
     walk_ground = shapely.union_all(
         [bounds.get(name, shapely.Polygon()) for name in PAVED_WALK_MATERIALS]
@@ -587,7 +587,7 @@ def fit_junction_crossing(
         spacing,
         breaks=(
             walk.boundary,
-            blocked.boundary,
+            blocked.boundary if not blocked.is_empty else shapely.LineString(),
             road_edge,
             walk_ground.boundary,
         ),
