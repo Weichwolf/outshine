@@ -9,7 +9,7 @@ from outshine.terrain.cover_plan import plan_ground_cover
 from outshine.vegetation.default_cover import ground_codes
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.vegetation.plant_sites import tile_sites
-from outshine.vegetation.woodland import habitat
+from outshine.vegetation.woodland import habitat, woodland_stem_filter
 from outshine.vegetation.woodland_habitat import woodland_establishment
 from outshine.vegetation.woodland_prior import (
     atlas_woodland,
@@ -33,6 +33,27 @@ from shapely.affinity import translate
 
 
 class WoodlandSitesTest(unittest.TestCase):
+    def test_indexed_stems_match_fitted_clearance_including_boundaries(self):
+        woods = shapely.box(-50, -50, 50, 50)
+        opening = shapely.box(20, 20, 30, 30)
+        axis = shapely.LineString([(-40, 0), (40, 0)])
+        features = [
+            ("building", shapely.box(-20, -20, -10, -10), {}),
+            ("water", shapely.box(-12, -12, 0, 5), {}),
+            ("transportation", axis, {"class": "primary", "lanes": 4}),
+            ("transportation", translate(axis, yoff=15), {"class": "path"}),
+            ("transportation", translate(axis, yoff=-30), {"brunnel": "tunnel"}),
+        ]
+        domain = habitat(
+            None, features=iter(features), woodland_prior=woods, woodland_openings=opening,
+        )
+        available = woodland_stem_filter(woods, iter(features), opening)
+        grid = np.mgrid[-49:50:0.5, -49:50:0.5].reshape(2, -1).T
+        points = np.vstack((grid, [[-20.6, -15], [20, 25], [5, -30]]))
+        np.testing.assert_array_equal(available(points), shapely.contains_xy(domain, *points.T))
+        np.testing.assert_array_equal(available(points[-3:]), [False, False, True])
+        self.assertEqual(available(points[:0]).size, 0)
+
     def test_mature_stand_keeps_anchors_and_seeds_when_the_margin_thins(self):
         source = SimpleNamespace(lat=0., lon=0., metres=np.array([111319., 111132.]))
         xy = np.column_stack((np.arange(5) * 20., np.zeros(5)))

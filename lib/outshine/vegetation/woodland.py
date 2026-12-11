@@ -66,7 +66,10 @@ from outshine.vegetation.woodland_leaves import (
     leaf_area_centre,
     leaf_group_ranges,
 )
-from outshine.vegetation.woodland_prior import woodland_clearance
+from outshine.vegetation.woodland_prior import (
+    woodland_clearance,
+    woodland_route_reservations,
+)
 from outshine.vegetation.woodland_roots import (
     MIN_STEM_RADIUS_M,
     ROOTED_STEM_REACH_M,
@@ -237,27 +240,51 @@ def stand_plan(species, form):
     return PlantPlan(base.seed + 19 * form, (stem, limbs, twigs, shoots), base.blades)
 
 
-def habitat(source, *, stems=True, features=None, woodland_prior=None, woodland_openings=None):
-    features = source.features if features is None else features
-    woods, excluded = [], []
-    if woodland_prior is not None and not woodland_prior.is_empty:
-        woods.append(woodland_prior)
+def woodland_surface_reservations(features, *, stems):
     for layer, geom, props in features:
-        if layer == "landcover" and props.get("class") == "wood":
-            woods.append(shapely.make_valid(geom))
-        elif layer in ("building", "water"):
+        if layer in ("building", "water"):
             clearance = WOODLAND_WATER_SETBACK_M if layer == "water" else 0.6
-            excluded.append(shapely.make_valid(geom).buffer(clearance))
+            yield shapely.make_valid(geom).buffer(clearance)
         elif layer == "transportation" and props.get("brunnel") != "tunnel":
             if not stems and (width := at_grade_width(props)) is not None:
-                excluded.append(route_area(geom, width))
+                yield route_area(geom, width)
                 continue
             margin = 1.4 if props.get("class") == "path" else 3.5
-            excluded.append(
-                geom.buffer(margin if geom.geom_type.endswith("LineString") else 0.6)
-            )
+            yield geom.buffer(margin if geom.geom_type.endswith("LineString") else 0.6)
+
+
+def woodland_stem_filter(woodland, features, openings=None):
+    features = tuple(features)
+    reservations = list(woodland_surface_reservations(features, stems=True))
+    reservations.extend(woodland_route_reservations(woodland, features))
+    if openings is not None:
+        reservations.append(openings)
+    index = shapely.STRtree(shapely.get_parts(reservations))
+
+    def available(xy):
+        keep = np.ones(len(xy), dtype=bool)
+        batch_size = 16384
+        for start in range(0, len(xy), batch_size):
+            points = shapely.points(xy[start:start + batch_size])
+            occupied, _ = index.query(points, predicate="intersects")
+            keep[start + occupied] = False
+        return keep
+
+    return available
+
+
+def habitat(source, *, stems=True, features=None, woodland_prior=None, woodland_openings=None):
+    features = tuple(source.features if features is None else features)
+    woods = [
+        shapely.make_valid(geom)
+        for layer, geom, props in features
+        if layer == "landcover" and props.get("class") == "wood"
+    ]
+    if woodland_prior is not None and not woodland_prior.is_empty:
+        woods.insert(0, woodland_prior)
     if not woods:
         return None
+    excluded = list(woodland_surface_reservations(features, stems=stems))
     if woodland_openings is not None:
         excluded.append(woodland_openings)
     domain = shapely.union_all(woods).difference(shapely.union_all(excluded))

@@ -114,7 +114,8 @@ def geographically_spaced_sites(source, xy, rank, spacing):
 
 
 def cohort_sites(
-    source, domain, centre, half_extent, seed, *, canopy, receipts=None, density=None
+    source, domain, centre, half_extent, seed, *, canopy, receipts=None, density=None,
+    stem_filter=None,
 ):
     default_density = CANOPY_CANDIDATES_PER_M2 if canopy else RECRUIT_CANDIDATES_PER_M2
     candidates = list(
@@ -137,6 +138,9 @@ def cohort_sites(
     if density is None:
         habitat = shapely.contains_xy(domain, *xy.T)
         xy, marks = xy[habitat], marks[habitat]
+        if stem_filter is not None:
+            clear = stem_filter(xy)
+            xy, marks = xy[clear], marks[clear]
         foothold = woodland_footholds(source, xy, seed)
         xy, marks = xy[foothold], marks[foothold]
     if canopy:
@@ -154,9 +158,11 @@ def cohort_sites(
 
 def canopy_sites(
     source, domain, centre, reach, seed, *, receipts=None, polylepis=None, dense_canopy=None,
+    stem_filter=None,
 ):
     xy, marks = cohort_sites(
-        source, domain, centre, reach, seed, canopy=True, receipts=receipts
+        source, domain, centre, reach, seed, canopy=True, receipts=receipts,
+        stem_filter=stem_filter,
     )
     if dense_canopy is not None:
         # Intersecting habitat polygons can also emit isolated edge contacts.
@@ -226,13 +232,14 @@ def stem_spacing(source, xy, domain, seed, polylepis, dense_canopy=None):
 
 def mature_stand(
     source, domain, reach, seed, receipts, *, polylepis=None, cluster_habitat=None, dense_canopy=None,
-    establishment=None,
+    establishment=None, stem_filter=None,
 ):
     if domain is None or domain.is_empty:
         return np.empty((0, 2)), np.empty((0, 3))
     xy, marks = canopy_sites(
         source, domain, np.zeros(2), reach, seed,
         receipts=receipts, polylepis=polylepis, dense_canopy=dense_canopy,
+        stem_filter=stem_filter,
     )
     if cluster_habitat is not None:
         clustered, clustered_marks = cohort_sites(

@@ -55,6 +55,35 @@ class RegionalSourcesTest(unittest.TestCase):
         self.assertTrue(footprints[0].equals(footprints[1]))
         self.assertTrue(footprints[0].covers(box(-14, -4, 14, 4)))
 
+    def test_regional_stems_match_overlay_across_built_and_wet_edges(self):
+        source = SimpleNamespace(
+            lat=48., lon=16., metres=metres_at(48.), datum=0., development_land_cover=True,
+        )
+        tile = covering_tiles(source.lat, source.lon, 10, 14)[0]
+        extent = box(-140, -140, 140, 140)
+        inputs = regional.StandSources(
+            140, extent, [{"kind": "vector", "tile": tile, "url": str(tile)}],
+            [
+                ("water", box(-120, -40, 20, -20), {}),
+                ("building", box(-100, -50, -50, 80), {}),
+                ("transportation", LineString([(0, -140), (0, 140)]), {"class": "primary"}),
+            ],
+        )
+
+        def stand():
+            return regional.regional_stands(
+                source, 277, inputs, woodland_prior=extent,
+                woodland_openings=box(25, 25, 70, 70),
+            ).woodland
+
+        expected = stand()
+        self.assertGreater(len(expected[0]), 10)
+        source.development_land_cover = False
+        with patch.object(regional, "habitat", side_effect=AssertionError):
+            actual = stand()
+        for rows, reference in zip(actual, expected, strict=True):
+            np.testing.assert_array_equal(rows, reference)
+
     def test_complete_tiles_keep_canopy_and_light_fixed_across_view_origins(self):
         latitude = 64.5
         tiles = covering_tiles(latitude, 179.999, 670, 14)

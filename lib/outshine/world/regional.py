@@ -94,7 +94,7 @@ from outshine.vegetation.regional_canopy import rooted_crowns, woodland_crown_re
 from outshine.vegetation.river_park_trees import riverside_verges, verge_tree_sites
 from outshine.vegetation.sparse_canopy import regional_sparse_crowns
 from outshine.vegetation.wood_pasture import WOOD_PASTURE_PROFILE, pasture_sites
-from outshine.vegetation.woodland import habitat
+from outshine.vegetation.woodland import habitat, woodland_stem_filter
 from outshine.vegetation.woodland_sites import mature_stand
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
 from outshine.water.shore_mesh import (
@@ -1186,13 +1186,25 @@ def regional_stands(
 ):
     reach, extent = inputs.reach, inputs.extent
     receipts, features = inputs.receipts, inputs.features
-    domain = habitat(
-        source, features=features, woodland_prior=woodland_prior, woodland_openings=woodland_openings,
-    )
+    stem_filter = None
+    if (
+        not getattr(source, "development_land_cover", True)
+        and woodland_prior is not None
+        and polylepis is None
+        and cluster_habitat is None
+        and dense_canopy is None
+    ):
+        domain = woodland_prior
+        if not domain.is_empty:
+            stem_filter = woodland_stem_filter(domain, features, woodland_openings)
+    else:
+        domain = habitat(
+            source, features=features, woodland_prior=woodland_prior, woodland_openings=woodland_openings,
+        )
     woodland = mature_stand(
         source, domain, reach, seed, receipts,
         polylepis=polylepis, cluster_habitat=cluster_habitat, dense_canopy=dense_canopy,
-        establishment=woodland_establishment,
+        establishment=woodland_establishment, stem_filter=stem_filter,
     )
     woodland = coastal_woodland_stand(woodland, coastal_woodland)
     redwoods = None

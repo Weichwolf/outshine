@@ -212,14 +212,19 @@ def boreal_conifers(atlas, source, footprint, xy, rank):
     return pine, spruce
 
 
-def woodland_clearance(woodland, features, margin=0.6):
-    """Reserve the full at-grade route and a root margin in woodland."""
+def woodland_route_reservations(woodland, features, margin=0.6):
     shapely.prepare(woodland)
-    routes = [
+    return (
         route_area(geometry, width).buffer(margin, quad_segs=2)
         for layer, geometry, tags in features
         if layer == "transportation"
         and (width := at_grade_width(tags)) is not None
         and woodland.dwithin(geometry, width / 2 + margin)
-    ]
-    return woodland.difference(shapely.union_all(routes))
+    )
+
+
+def woodland_clearance(woodland, features, margin=0.6):
+    """Reserve the full at-grade route and a root margin in woodland."""
+    return woodland.difference(
+        shapely.union_all(list(woodland_route_reservations(woodland, features, margin)))
+    )
