@@ -16,6 +16,7 @@ from outshine.terrain.ground_surface import terrain_triangles
 
 MAXIMUM_GRADE = 0.08
 MINIMUM_END_CROSSFALL_REACH_M = 6.0
+PROFILE_REACH_M = 55
 
 
 def section_grade_bounds(station, panels, gains, biases, *, grade=MAXIMUM_GRADE):

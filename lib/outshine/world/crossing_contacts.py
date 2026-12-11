@@ -586,6 +586,38 @@ def _fit_joint_crossing(
     return None
 
 
+def _fit_observed_crossing(
+    crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts, approaches
+):
+    pair = observed_crossing_approaches(crossing, routes)
+    if not pair:
+        return None
+    fit = partial(
+        _fit_joint_crossing,
+        crossing,
+        routes=routes,
+        surfaces=surfaces,
+        extent=extent,
+        fixed=fixed,
+        pavement=pavement,
+        plinths=plinths,
+        accepts=accepts,
+        keep_landing_ports=True,
+        receiver_reservations=shapely.union_all([item.footprint for item in approaches]),
+    )
+    terminals = observed_crossing_approaches(crossing, routes, include_terminals=True)
+    if terminals != pair and (trial := fit(terminals)) is not None:
+        product, staged, _, _ = trial
+        retained = tuple(
+            substring(item.course, 0, item.course.length - item.width / 2)
+            for item in pair
+        )
+        if _approach_passage(product, retained, surfaces | staged) is not None:
+            return trial[:3]
+    trial = fit(pair)
+    return trial[:3] if trial is not None else None
+
+
 def _stage_crossing_link(crossing, layout, surfaces, plinths, accepts):
     course = layout.traversal
     window = course.buffer(5 * PASSAGE_WIDTH_M)
@@ -918,15 +950,9 @@ def install_crossing_fits(
             if plinths is None:
                 continue
             trial = None
-            if not was_pending and (
-                pair := observed_crossing_approaches(crossing, routes)
-            ):
-                receiver_reservations = shapely.union_all(
-                    [approach.footprint for approach in approaches]
-                )
-                joined = _fit_joint_crossing(
+            if not was_pending:
+                trial = _fit_observed_crossing(
                     crossing,
-                    pair,
                     routes,
                     surfaces,
                     extent,
@@ -934,11 +960,8 @@ def install_crossing_fits(
                     pavement,
                     plinths,
                     accepts,
-                    keep_landing_ports=True,
-                    receiver_reservations=receiver_reservations,
+                    approaches,
                 )
-                if joined is not None:
-                    trial = joined[:3]
             if trial is None:
                 trial = _fit_swept_crossing(
                     crossing,

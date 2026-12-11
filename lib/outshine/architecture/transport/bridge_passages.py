@@ -21,6 +21,7 @@ from outshine.architecture.transport.bridge_junctions import (
 )
 from outshine.architecture.transport.passage_pavement import (
     MAXIMUM_GRADE,
+    PROFILE_REACH_M,
     GroundSections,
     profile_triangles,
     profile_vertices,
@@ -46,7 +47,6 @@ CLEARANCE_M = 2.60
 FLOOR_ABOVE_WATER_M = 0.25
 UNDERSIDE_ABOVE_WATER_M = 0.05
 INFERRED_ROAD_FREEBOARD_M = 0.6
-PROFILE_REACH_M = 55
 PROFILE_SPACING_M = 1.75
 
 

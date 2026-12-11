@@ -23,7 +23,11 @@ from .crossing_approaches import (
     _walk_surface,
 )
 from .junction_grade_constraints import junction_road_sections
-from .passage_pavement import MAXIMUM_GRADE, MINIMUM_END_CROSSFALL_REACH_M
+from .passage_pavement import (
+    MAXIMUM_GRADE,
+    MINIMUM_END_CROSSFALL_REACH_M,
+    PROFILE_REACH_M,
+)
 from .paved_walk_routes import _planned_courses, _planned_lines, find_paved_walk
 from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .pavement_junction_fit import JUNCTION_BUDGET, _crossing_lattice, _rebuild_crossing
@@ -69,7 +73,7 @@ def has_short_observed_approach(crossing, routes):
     return min(stations.min(), axis.length - stations.max()) < reach
 
 
-def observed_crossing_approaches(crossing, routes):
+def observed_crossing_approaches(crossing, routes, *, include_terminals=False):
     ends = shapely.get_point(crossing.course, [0, -1])
     axis = _observed_footway(crossing, ends, routes)
     if axis is None:
@@ -80,6 +84,9 @@ def observed_crossing_approaches(crossing, routes):
     outer = stations + [-direction * reach, direction * reach]
     if not direction or outer.min() < 0 or outer.max() > axis.length:
         return ()
+    if include_terminals:
+        terminals = np.array([0, axis.length])[::int(direction)]
+        outer = np.where(abs(terminals - stations) <= PROFILE_REACH_M, terminals, outer)
     return tuple(
         CrossingApproach(substring(axis, start, stop), port, crossing.width)
         for start, stop, port in zip(stations, outer, ends, strict=True)

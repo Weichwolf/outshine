@@ -57,6 +57,19 @@
     "minimum_connected_walk_m": 24
   },
   {
+    "id": "wellington-cable-car-walk-terminal",
+    "at": [-41.28693268, 174.76905163],
+    "radius_m": 148,
+    "walk": 256565390,
+    "road": 2523783462,
+    "ports_enu_m": [[14.946842488, -5.414633951], [-7.576331911, -16.339899166]],
+    "width_m": 0.80,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02,
+    "minimum_connected_walk_m": 47,
+    "minimum_swept_trace_m": 47
+  },
+  {
     "id": "adelaide-railway-station-walk-link",
     "at": [-34.92167633879758, 138.5971051454544],
     "radius_m": 48,
