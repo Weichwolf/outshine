@@ -2093,7 +2093,7 @@ class SceneView:
         surfaces = self.surfaces(crown_sites=crown_sites)
         if (tracks := getattr(self, "procedural_native_tracks", None)) is not None:
             surfaces = self.procedural_road_draws(surfaces, tracks)
-        for name, verts, faces, response in rain_surfaces(surfaces, self.local, self.weather_state):
+        for name, verts, faces in surfaces:
             if name in BEACH_SAND_SURFACES and len(faces):
                 verts, faces = index_triangles(np.asarray(verts, dtype="f4"), faces)
                 if faces.shape[1] == 3:
@@ -2120,7 +2120,7 @@ class SceneView:
                 )
                 else None
             )
-            draw = SurfaceDraw(name, verts, faces, blend, response, normals)
+            draw = SurfaceDraw(name, verts, faces, blend, normals=normals)
             if name == "ground" and blend is None and road_edge is not None:
                 draws.extend(
                     draw._replace(vertices=points, faces=triangles)
@@ -2170,7 +2170,7 @@ class SceneView:
             and procedural_open
             and getattr(self, "woodland_habitat", None) is not None
         )
-        for draw in draws:
+        for draw in rain_surfaces(draws, self.local, self.weather_state):
             if substrate is not None or road_edge is not None:
                 draw = self.inferred_substrate_draw(draw, substrate, shared_floor=shared_floor)
             yield draw

@@ -172,8 +172,9 @@ families vary aggregate colour, roughness and surface detail in geographic
 coordinates. Cycles and GLSL share the inputs across view boundaries. Resolve
 regional mix and component finish before sampling surface detail. Keep changing
 exposure separate from the persistent finish. Pavement rain uses family
-darkening and roughness with shelter from fitted overhead geometry. Altering
-these inputs keeps the same shaders and detail textures.
+darkening and roughness with shelter from fitted overhead geometry. Cut
+faces interpolate the resolved contacts and normals from their source faces.
+Altering these inputs keeps the same shaders and detail textures.
 
 `pipeline.prepare()` composes typed inputs and footprint adjustments in
 memory. It exercises the shared contracts independently of source I/O and
