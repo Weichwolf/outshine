@@ -55,7 +55,10 @@ def review(cache, mesh_output):
     )
     with patch(
         "outshine.world.crossing_contacts._install_crossing_links",
-        side_effect=lambda built, candidates, surfaces, *args: (surfaces, set()),
+        side_effect=lambda built, candidates, surfaces, *args, **kwargs: (
+            surfaces,
+            set(),
+        ),
     ):
         _, world = _assemble(case, catalog["source_snapshot"], pins, cache)
     crossing = min(

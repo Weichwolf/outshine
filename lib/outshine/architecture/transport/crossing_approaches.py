@@ -11,7 +11,6 @@ from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
-    height_on_triangles,
     project_triangles,
     replace_terrain_patch,
 )
@@ -26,7 +25,13 @@ from .junction_grade_constraints import (
 from .passage_pavement import MAXIMUM_GRADE
 from .paved_walk_routes import _planned_courses, _planned_lines, find_paved_walk
 from .pavement_crossing_fit import CROSSING_CROSSFALL
-from .pavement_junction_fit import JUNCTION_BUDGET, _local_panels, _solve, _subdivision
+from .pavement_junction_fit import (
+    JUNCTION_BUDGET,
+    _local_panels,
+    _solve,
+    _subdivision,
+    project_grade_correction,
+)
 from .relative_walk_approaches import _clearance_radius
 from .walk_approach_grades import APRON_REACH_M, PASSAGE_WIDTH_M
 
@@ -271,23 +276,16 @@ def _crossing_transition(crossing, path, routes, surfaces, extent, reserved, soi
     change = _solve(lattice, grid, system, rhs, scale, pinned, PASSAGE_WIDTH_M / 2)
     if change is None:
         return None
-    delta = np.c_[xy, change][lattice.triangles]
-    active = np.any(delta[:, :, 2] != 0, axis=1)
-    work = shapely.union_all(grid[active])
-    staged = {}
-    for name, (owner, cells, base) in parts.items():
-        selected = active[owner]
-        if not selected.any():
-            continue
-        revised = base[selected].copy()
-        revised[:, :, 2] += height_on_triangles(
-            revised[:, :, :2], delta[owner[selected]]
-        )
-        points, faces = project_triangles(cells[selected], revised)
-        staged[name] = replace_terrain_patch(
-            *surfaces[name], points, faces, footprint=work
-        )
-    return staged, work
+    fit = project_grade_correction(lattice, grid, parts, change)
+    return (
+        {
+            name: replace_terrain_patch(
+                *surfaces[name], patch.vertices, patch.triangles, footprint=fit.affected
+            )
+            for name, patch in fit.surface.items()
+        },
+        fit.affected,
+    )
 
 
 def _walk_surface(crossing, courses, surfaces):
