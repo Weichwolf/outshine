@@ -78,6 +78,7 @@ from outshine.architecture.transport.bridgehead_fit import (
 from outshine.architecture.transport.bridges import (
     draw_water_crossings,
     plan_water_crossings,
+    unclaimed_bridge_outline,
 )
 from outshine.architecture.transport.buried_rail import plan_buried_rails
 from outshine.architecture.transport.bus_platforms import plan_bus_platforms
@@ -1486,6 +1487,7 @@ def _assemble(
             else form
             for form in forms
         ]
+    rail_tracks_by_layer = defaultdict(list)
     for deck in fitted.rail_decks:
         draw_elevated_rail(
             meshes,
@@ -1505,6 +1507,10 @@ def _assemble(
         )
         for layer, footprint in deck.layer_footprints:
             bridges[layer] = footprint.union(bridges.get(layer, shapely.Polygon()))
+            rail_tracks_by_layer[layer].extend(shapely.intersection(deck.tracks, footprint))
+    built_rail_tracks = {
+        layer: shapely.STRtree(tracks) for layer, tracks in rail_tracks_by_layer.items()
+    }
     footprints = [form.polygon for form in forms]
     if architecture.bus_station_entries and len(road_mesh.triangles):
         solids = tuple(
@@ -2077,15 +2083,12 @@ def _assemble(
             if claims := access_claims.get(id(geom)):
                 geometry = geometry.difference(shapely.union_all(claims))
             if kind == "bridge":
-                owner = built_outlines.get((prop.get("layer", 1), prop.get("id")))
-                if owner is not None:
-                    geometry = shapely.union_all(
-                        [
-                            part
-                            for part in polygons(geometry)
-                            if part.intersection(owner).area <= 1e-6
-                        ]
-                    )
+                layer = prop.get("layer", 1)
+                geometry = unclaimed_bridge_outline(
+                    geometry,
+                    built_outlines.get((layer, prop.get("id"))),
+                    built_rail_tracks.get(layer),
+                )
             if gaps := road_gaps.get(id(geom)):
                 geometry = geometry.difference(
                     shapely.union_all([gap.axis for gap in gaps])
