@@ -31,7 +31,6 @@ from outshine.architecture.transport.paved_walk_routes import find_paved_walk
 from outshine.architecture.transport.pavement_crossing_fit import (
     CROSSING_CROSSFALL,
     CrossingGroundFit,
-    CrossingPanelWindows,
     fit_pavement_crossing,
 )
 from outshine.architecture.transport.pavement_junction_fit import fit_junction_crossing
@@ -65,6 +64,7 @@ from outshine.architecture.transport.walk_approach_grades import (
 )
 from outshine.architecture.transport.walk_runoff import fit_apron_runoff
 from outshine.contracts import Mesh
+from outshine.geometry.face_windows import MeshFaceWindows
 from outshine.geometry.mesh_buffers import vertical_faces
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, has_matching_surface
@@ -820,7 +820,7 @@ def install_crossing_fits(
             other_faces[name] = f[~ground]
     built = []
     edited = set()
-    windows = CrossingPanelWindows()
+    windows = MeshFaceWindows()
     link_candidates = []
     structural_reservations = reserved
     ramp_areas = shapely.union_all([floor.footprint for floor, _ in ramps])

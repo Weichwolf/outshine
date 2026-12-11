@@ -10,14 +10,12 @@ from outshine.architecture.transport.crossing_profiles import (
     ProfileJoin,
     fit_crossing_profiles,
 )
-from outshine.architecture.transport.pavement_crossing_fit import (
-    CrossingPanelWindows,
-    _local_panels,
-)
+from outshine.architecture.transport.pavement_crossing_fit import _local_panels
 from outshine.architecture.transport.rail_ballast import overpass_ballast_limits
 from outshine.architecture.transport.rail_profiles import ballast_profile
 from outshine.contracts import Mesh
 from outshine.geometry import surface_overlay as overlay
+from outshine.geometry.face_windows import MeshFaceWindows
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 
 
@@ -44,7 +42,7 @@ class CrossingProfilesTest(unittest.TestCase):
         cells = (np.arange(19)[:, None] + 20 * np.arange(19)[None, :]).ravel()
         corners = cells[:, None] + [0, 1, 20, 21]
         faces = corners[:, [[0, 1, 3], [0, 3, 2]]].reshape(-1, 3)[::-1]
-        windows = CrossingPanelWindows()
+        windows = MeshFaceWindows()
         origin, axes = np.array([2, -3]), np.array([[0, 1], [-1, 0]])
         for surface in (
             (vertices, faces),

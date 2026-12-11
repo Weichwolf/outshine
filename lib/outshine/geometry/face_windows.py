@@ -1,9 +1,21 @@
 """Find mesh faces meeting an XY window, in their original mesh order."""
 
+from weakref import ref
+
 import numpy as np
 import shapely
 
+from .mesh_crop import crop_triangles
+
 FACES_PER_BLOCK = 256
+
+
+def scan_window_faces(vertices, faces, bounds):
+    lower, upper = np.asarray(bounds).reshape(2, 2)
+    corners = vertices[faces, :2]
+    return np.flatnonzero(
+        ((corners.max(axis=1) >= lower) & (corners.min(axis=1) <= upper)).all(axis=1)
+    )
 
 
 class FaceWindows:
@@ -32,3 +44,22 @@ class FaceWindows:
             (self.high[candidates] >= lower) & (self.low[candidates] <= upper)
         ).all(axis=1)
         return np.sort(candidates[matches])
+
+
+class MeshFaceWindows:
+    def __init__(self):
+        self._indices = {}
+
+    def indices(self, name, vertices, faces, bounds):
+        if len(faces) <= FACES_PER_BLOCK:
+            return scan_window_faces(vertices, faces, bounds)
+        entry = self._indices.get(name)
+        if entry is None or entry[0]() is not vertices or entry[1]() is not faces:
+            entry = ref(vertices), ref(faces), FaceWindows(vertices, faces)
+            self._indices[name] = entry
+        return entry[2].indices(bounds)
+
+    def crop(self, name, vertices, faces, bounds):
+        selected = faces[self.indices(name, vertices, faces, bounds)]
+        used, indexed = np.unique(selected, return_inverse=True)
+        return crop_triangles(vertices[used], indexed.reshape(-1, 3), bounds)

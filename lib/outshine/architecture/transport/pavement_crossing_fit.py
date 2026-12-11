@@ -1,13 +1,12 @@
 """Stage a continuous road, walk and shoulder correction at a local crossing."""
 
 from dataclasses import dataclass
-from weakref import ref
 
 import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
-from outshine.geometry.face_windows import FACES_PER_BLOCK, FaceWindows
+from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
@@ -80,33 +79,11 @@ def _road_segment(crossing, routes, kinds=LOCAL_CROSSING_ROADS):
     return None
 
 
-class CrossingPanelWindows:
-    def __init__(self):
-        self._indices = {}
-
-    def indices(self, name, vertices, faces, bounds):
-        if len(faces) <= FACES_PER_BLOCK:
-            return _scan_window(vertices, faces, bounds)
-        entry = self._indices.get(name)
-        if entry is None or entry[0]() is not vertices or entry[1]() is not faces:
-            entry = ref(vertices), ref(faces), FaceWindows(vertices, faces)
-            self._indices[name] = entry
-        return entry[2].indices(bounds)
-
-
-def _scan_window(vertices, faces, bounds):
-    lower, upper = np.asarray(bounds).reshape(2, 2)
-    corners = vertices[faces, :2]
-    return np.flatnonzero(
-        ((corners.max(axis=1) >= lower) & (corners.min(axis=1) <= upper)).all(axis=1)
-    )
-
-
 def _local_panels(surfaces, origin, axes, window, *, windows=None):
     bounds = window.bounds
     for name, (vertices, faces) in surfaces.items():
         selected = (
-            _scan_window(vertices, faces, bounds)
+            scan_window_faces(vertices, faces, bounds)
             if windows is None
             else windows.indices(name, vertices, faces, bounds)
         )
