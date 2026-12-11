@@ -93,6 +93,7 @@ VARIED_DETAILS = frozenset(
         "rail ballast",
         "compacted",
         "compacted road",
+        "asphalt",
         "sidewalk concrete",
         EVAPORITE_GROUND,
         "granodiorite",

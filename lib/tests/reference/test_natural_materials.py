@@ -1980,7 +1980,9 @@ class NaturalMaterialsTest(unittest.TestCase):
 
     def test_neighbouring_detail_spans_do_not_copy_the_surface_pattern(self):
         cipo = np.r_[METRES_PER_DEGREE * [-43.5928008, -19.3787856], 800.5]
+        self.assertIn("asphalt", VARIED_DETAILS)
         for recipe, origin in (
+            ("asphalt", np.r_[METRES_PER_DEGREE * [-104.997577, 39.757134], 1605.0]),
             ("soil", cipo),
             ("sandy clay loam", cipo),
             ("gravelly soil", [-12930050.17, 3776200.53, 1231.31]),
