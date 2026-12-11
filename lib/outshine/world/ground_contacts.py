@@ -785,6 +785,13 @@ def fit_ground_contacts(
             ),
         ]
     )
+    deck_ground_reservations = [other_deck_reservations]
+
+    def reserve_deck_space(area):
+        nonlocal reserved_decks
+        deck_ground_reservations.append(area)
+        reserved_decks = reserved_decks.union(area)
+
     planned_road_tunnels = tuple(
         replace(
             tunnel,
@@ -888,7 +895,7 @@ def fit_ground_contacts(
     )
     if not cuts.is_empty:
         openings = openings.union(cuts)
-        reserved_decks = reserved_decks.union(cuts)
+        reserve_deck_space(cuts)
     rail_features = source.features
     if architecture.funiculars:
         rail_features = tuple(
@@ -1627,7 +1634,7 @@ def fit_ground_contacts(
         )
         cuts = cuts.union(rail_cuts)
         openings = openings.union(rail_cuts)
-        reserved_decks = reserved_decks.union(rail_cuts)
+        reserve_deck_space(rail_cuts)
         crossings_over_rail = plan_road_bridge_networks(
             source,
             vertices,
@@ -1725,7 +1732,7 @@ def fit_ground_contacts(
         )
         cuts = cuts.union(road_cuts)
         openings = openings.union(road_cuts)
-        reserved_decks = reserved_decks.union(road_cuts)
+        reserve_deck_space(road_cuts)
     tram_openings = shapely.Polygon()
     tram_footprint = None
     if graph is not None:
@@ -1756,7 +1763,7 @@ def fit_ground_contacts(
             )
             cuts = cuts.union(tram_openings)
             openings = openings.union(tram_openings)
-            reserved_decks = reserved_decks.union(tram_openings)
+            reserve_deck_space(tram_openings)
     if not cuts.is_empty:
         support.transport_openings = cuts
     architecture.deck_landings = _fit_deck_landings(
@@ -1973,7 +1980,7 @@ def fit_ground_contacts(
             )
             cuts = cuts.union(channels)
             openings = openings.union(channels)
-            reserved_decks = reserved_decks.union(channels)
+            reserve_deck_space(channels)
         if pending_approaches:
             claims = shapely.union_all(
                 [
@@ -3063,19 +3070,35 @@ def fit_ground_contacts(
     }
     support.grass_bank = draw_bank_cover(meshes, bank_grades, vegetation)
     wall_ground = WallGround(meshes) if track_wall_ground else None
+    walk_decks = {
+        id(deck.lower_walk_network): deck
+        for deck in architecture.bridge_networks
+        if deck.lower_walk_network is not None
+    }
     for walk, sections in recessed_wall_sections:
         margin = walk.footprint.buffer(RECESSED_GUARD_REACH_M)
+        owner = walk_decks[id(walk)]
+        adjacent = [
+            deck for deck in viaducts
+            if getattr(deck, "lower_walk_network", None) is not walk
+        ]
         blocked = shapely.union_all(
             [
                 margin.intersection(area)
                 for area in (
                     bodies,
                     track_paving,
-                    reserved_decks,
                     extent.boundary,
+                    *deck_ground_reservations,
                     *structures,
                     *roads.values(),
-                    *(deck.footprint for deck in viaducts),
+                    *(deck.footprint for deck in adjacent),
+                    *(deck.lower_reservation for deck in adjacent
+                      if isinstance(deck, (Viaduct, RoadBridge, RoadBridgeNetwork))),
+                    *(pier for _, pier in owner.supports),
+                    *(part.footprint for part in (
+                        *owner.bents, *owner.through_trusses, *owner.ground_seats
+                    )),
                 )
                 if margin.intersects(area)
             ]
@@ -3087,9 +3110,15 @@ def fit_ground_contacts(
                 if name in (*SOIL_MATERIALS, *ROUTE_MATERIALS) and len(faces)
             }
         )
+        soffit = owner.soffit_triangles
+        lo, hi = np.asarray(margin.bounds).reshape(2, 2)
+        xy = soffit[:, :, :2]
+        nearby = (xy.max(axis=1) >= lo).all(axis=1) & (xy.min(axis=1) <= hi).all(axis=1)
+        ceiling = WallGround.from_triangles(soffit[nearby])
         for tread, crest in sections:
             draw_recessed_walk_guards(
                 meshes, tread, crest, walk.footprint, walk.ports, blocked, rim_ground.heights,
+                soffit=ceiling.minimum,
             )
     for link in links:
         meshes.add(link.material, link.mesh.vertices, link.mesh.triangles)
