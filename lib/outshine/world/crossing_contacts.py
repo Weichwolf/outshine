@@ -78,6 +78,8 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.wall_ground import WallGround
 
+from .pavement_grade_surfaces import grade_surfaces, publish_grade_surfaces
+
 
 def _rebuild_ramps(ramps, fit, pavement):
     if fit.correction is None:
@@ -838,18 +840,7 @@ def install_crossing_fits(
         return crossings, ramps, approaches
     approaches = list(approaches)
     names = (*CARRIAGEWAY_MATERIALS, *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
-    surfaces, other_faces = {}, {}
-    for name in names:
-        v, f = meshes.get(name, (np.empty((0, 3)), np.empty((0, 3), dtype=int)))
-        v, f = np.asarray(v).reshape(-1, 3), np.asarray(f, dtype=int).reshape(-1, 3)
-        if name in SOIL_MATERIALS:
-            surfaces[name] = v, f
-        else:
-            ground = np.zeros(len(f), dtype=bool)
-            for part in ground_faces.get(name, ()):
-                ground[part] = True
-            surfaces[name] = v, f[ground]
-            other_faces[name] = f[~ground]
+    surfaces, raised = grade_surfaces(meshes, ground_faces, names)
     built = []
     edited = set()
     windows = MeshFaceWindows()
@@ -1183,18 +1174,5 @@ def install_crossing_fits(
             pavement=pavement,
         )
         edited.update(revised)
-    for name in sorted(edited):
-        vertices, faces = surfaces[name]
-        if name in other_faces:
-            remaining = other_faces[name]
-            if len(remaining):
-                faces = np.vstack((remaining, faces))
-            ground_faces[name] = [slice(len(remaining), len(faces))]
-        used, indices = np.unique(faces, return_inverse=True)
-        points, topology = vertices[used], indices.reshape(-1, 3)
-        meshes[name] = (
-            (points, topology)
-            if isinstance(meshes[name][0], np.ndarray)
-            else (points.tolist(), topology.tolist())
-        )
+    publish_grade_surfaces(meshes, ground_faces, surfaces, raised, edited)
     return tuple(built), ramps, tuple(approaches)

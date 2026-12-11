@@ -272,6 +272,7 @@ from outshine.water.water_surface import (
     maximum_water_height,
     unclaimed_channel_approaches,
 )
+from outshine.world.covered_footways import install_covered_footways
 from outshine.world.crossing_contacts import install_crossing_fits
 from outshine.world.geometry_products import GroundContactFit
 from outshine.world.rail_approach_context import (
@@ -2916,10 +2917,11 @@ def fit_ground_contacts(
                 offset_m=0,
             )
             meshes[name] = cut_terrain(points, faces, landing_footprint)
-    if architecture.ground_crosswalks:
+    if architecture.ground_crosswalks or rail_decks:
         plinths = PlinthGradeContacts(
             building_forms, structures, source.features, bodies
         )
+    if architecture.ground_crosswalks:
         (
             architecture.ground_crosswalks,
             ramps,
@@ -2948,6 +2950,30 @@ def fit_ground_contacts(
             ramp_approaches=ramp_approaches,
             plinths=plinths,
         )
+    if rail_decks:
+        occupied = shapely.union_all(
+            [
+                cuts,
+                track_paving,
+                bridge_cuts,
+                road_cut,
+                fitted_path_cut,
+                roads["unpaved road"],
+                *(footprint for footprint, _, _ in pieces),
+                *(work.footprint for work, _ in earthworks),
+                *(formation.footprint for formation, _ in surface_rails),
+                *(floor.footprint for floor, _ in ramps),
+                *(walk.footprint for walk in architecture.relative_walk_approaches),
+                *(
+                    (crossing.connected_course or crossing.course).buffer(crossing.width / 2)
+                    for crossing in architecture.ground_crosswalks
+                ),
+            ]
+        )
+        architecture.covered_footways = install_covered_footways(
+            paved, rail_decks, meshes, ground_pavement, extent, occupied, plinths
+        )
+    if architecture.ground_crosswalks or architecture.covered_footways:
         road_mesh = ground_mesh("road")
         walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
     architecture.relative_walk_ramps = tuple(floor for floor, _ in ramps)
