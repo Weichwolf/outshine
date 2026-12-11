@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -32,6 +33,7 @@ from outshine.architecture.transport.pavement_link_layouts import (
     pavement_link_layouts,
     restricted_walk_pavement,
 )
+from outshine.architecture.transport.pavement_links import fit_pavement_link
 from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.architecture.transport.profile_junction_surface import (
     ProfileJunctionWindow,
@@ -129,6 +131,26 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_pavement_link_rejects_unreachable_contact_heights_before_meshing(self):
+        entry = pavement(-1, -1, 1, 1).mesh
+        receiver = pavement(9, -1, 11, 1, intercept=0.8).mesh
+        surfaces = {
+            name: (np.empty((0, 3)), np.empty((0, 3), dtype=int))
+            for name in PAVED_WALK_MATERIALS
+        }
+        surfaces["sidewalk"] = (
+            np.concatenate((entry.vertices, receiver.vertices)),
+            np.concatenate((entry.triangles, len(entry.vertices) + receiver.triangles)),
+        )
+        course = shapely.LineString([(0, 0), (10, 0)])
+        width = 0.84
+        area = course.buffer(width / 2, cap_style="flat")
+        with patch("outshine.architecture.transport.pavement_links.patch_mesh") as mesh:
+            self.assertIsNone(
+                fit_pavement_link(course, area, width, surfaces, maximum_change_m=0.5)
+            )
+        mesh.assert_not_called()
+
     def test_diagonal_receivers_use_only_sites_inside_their_footprint(self):
         corridor = shapely.LineString([(1, 1), (21, 21)]).buffer(0.6)
         low, high = np.array([0, 0]), np.array([110, 110])

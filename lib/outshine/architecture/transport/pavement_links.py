@@ -53,6 +53,12 @@ def fit_pavement_link(
     profiles = tuple(pavement_edge_profile(pavement, index, seam) for seam in seams)
     if any(profile is None for profile in profiles):
         return None
+    contact_heights = shapely.get_z(
+        shapely.line_interpolate_point(profiles, 0.5, normalized=True)
+    )
+    reachable_rise = course.length * MAXIMUM_GRADE + 2 * CONTACT_TOLERANCE_M
+    if np.ptp(contact_heights) > reachable_rise:
+        return None
     bands = _bands(course, _clearance_radius(PASSAGE_WIDTH_M) + 0.006)
     lattice = patch_mesh(
         footprint,
