@@ -48,6 +48,7 @@ class ArchitecturePlan:
     landing_ground: object | None = None
     road_benches: tuple = ()
     ground_crosswalks: tuple = ()
+    covered_footways: tuple = ()
     relative_walk_approaches: tuple = ()
     relative_walk_ramps: tuple = ()
     ground_road_markings: tuple = ()

@@ -109,6 +109,9 @@ its clearance requirement in the accepted plan.
 A fitted rail deck owns observed bridge outline components carrying its
 tracks at the same level. The rail surface and lower pavement keep their
 own material and height.
+Grade covered footways on the retained pavement and adjacent soil with
+fixed outer contacts. Publish an edit after checking swept walking width,
+soffit clearance, drainage and adjacent reservations.
 
 The site plan returns geometry, contacts and reservations. Terrain applies
 the resulting cuts and fills before natural relief and surface detail are

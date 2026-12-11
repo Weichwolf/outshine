@@ -116,6 +116,33 @@ from lib.tests.reference.test_route_graph import EAST, WEST, layer, way
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_walk_below_rail_deck_gets_a_checked_crossfall_and_fixed_outside_grade(self):
+        rail = shapely.LineString([(-28, 0), (28, 0)])
+        walk = shapely.LineString([(0, -16), (0, 16)])
+        source = SimpleNamespace(
+            height=lambda xy: 0.14 * xy[:, 0] + 0.03 * xy[:, 1],
+            features=[
+                ("transportation", rail, {"class": "rail", "brunnel": "bridge", "id": 1}),
+                ("transportation", walk, {"class": "path", "subclass": "footway", "id": 2}),
+            ],
+        )
+        world = assemble(source, 36)
+        (passage,) = world.architecture.covered_footways
+        self.assertEqual(passage.source, 2)
+        self.assertGreater(passage.minimum_clearance_m, 2.6)
+        route = world.paved_walk_route(
+            *shapely.get_coordinates(passage.course)[[0, -1]],
+            passage.footprint,
+            width=0.8,
+            maximum_grade=0.08,
+            maximum_crossfall=0.02,
+        )
+        self.assertIsNotNone(route)
+        self.assertGreater(route.length, 4.0)
+        heights = indexed_surface_elevations(world.ground_pavement("sidewalk"))
+        offsite = np.array([[0.4, -8.0], [-0.4, 8.0]])
+        np.testing.assert_allclose(heights(offsite), source.height(offsite), atol=1e-6)
+
     def test_fitted_rail_deck_owns_its_outline_above_a_ground_footway(self):
         track = shapely.LineString([(-32, 0), (32, 0)])
         walk = shapely.LineString([(0, -15), (0, 15)])

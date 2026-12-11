@@ -150,6 +150,10 @@ class LocalGeometry(Mapping):
                 crossing.connected_course
                 for crossing in crossings
                 if crossing.connected_course is not None
+            ) + tuple(
+                footway.course
+                for footway in self.architecture.covered_footways
+                if footway.footprint.intersects(window)
             ),
             guides=(
                 *(crossing.course for crossing in crossings),
