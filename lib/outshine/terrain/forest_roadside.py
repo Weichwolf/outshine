@@ -19,12 +19,23 @@ SHOULDER_WIDTH_M = 1.45
 PAVEMENT_MARGIN_M = 0.52
 
 
-def roadside_contacts(road, ground, reserved):
+def roadside_contacts(road, ground, reserved, *, clearance=SHOULDER_WIDTH_M):
     road = polygonal_area(road)
     if road.is_empty:
         return road
     natural = ground.difference(road.union(reserved))
-    return shared_edges(road, natural, reserved.buffer(SHOULDER_WIDTH_M, quad_segs=4))
+    return shared_edges(road, natural, reserved.buffer(clearance, quad_segs=4))
+
+
+def roadside_bands(road, ground, reserved, *, clip=None):
+    """Clear each side of a shared contact by its own material reach."""
+    pavement = roadside_contacts(road, ground, reserved, clearance=PAVEMENT_MARGIN_M)
+    if clip is not None:
+        pavement = pavement.intersection(clip)
+    if pavement.is_empty:
+        return pavement, pavement
+    shoulder = pavement.difference(reserved.buffer(SHOULDER_WIDTH_M, quad_segs=4))
+    return pavement, shoulder
 
 
 def shoulder_breaks(edges, forest, road):

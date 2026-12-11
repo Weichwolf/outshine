@@ -2079,7 +2079,7 @@ class SceneView:
         floodplain_floor = self.floodplain_forest is not None and self.herbaceous_wetland is not None
         ground = self.soil_surfaces.get("ground", "ground")
         road_edge = (
-            self.local.support.natural_pavement_edges if self.local is not None else None
+            self.local.support.open_shoulder_edges if self.local is not None else None
         )
         procedural_open = getattr(self, "specialized_landscape", None) is None
         draws = []
@@ -2182,7 +2182,7 @@ class SceneView:
         xy = np.asarray(draw.vertices)[:, :2]
         shoulder = None
         edges = (
-            self.local.support.natural_pavement_edges
+            self.local.support.open_shoulder_edges
             if draw.material == "ground" and self.local is not None
             else None
         )
@@ -2191,7 +2191,7 @@ class SceneView:
             local = np.flatnonzero(
                 ((xy >= lo - SHOULDER_WIDTH_M) & (xy <= hi + SHOULDER_WIDTH_M)).all(axis=1)
             )
-            distance = self.pavement_edge_distance(xy[local], SHOULDER_WIDTH_M)
+            distance = self.open_shoulder_distance(xy[local], SHOULDER_WIDTH_M)
             near = np.isfinite(distance)
             if near.any():
                 nearby = local[near]
@@ -2400,9 +2400,12 @@ class SceneView:
                 )
                 if granite is not None:
                     yield SHEETED_GRANITE, *granite.mesh
-            road_distance = None
+            pavement_distance = shoulder_distance = None
             if roadside_edges is not None and (edges := roadside_edges.get(tile.bounds)) is not None:
-                road_distance = indexed_boundary_distance(edges)
+                pavement, shoulder = edges
+                pavement_distance = indexed_boundary_distance(pavement)
+                if not shoulder.is_empty:
+                    shoulder_distance = indexed_boundary_distance(shoulder)
             joins_window = bool(window_water) and tile.intersects(window_edge)
             for name, verts, faces in products:
                 if name == "regional water" and joins_window:
@@ -2436,7 +2439,8 @@ class SceneView:
                         )
                     ):
                         for surface in self.mediterranean_surfaces(*batch):
-                            for draw in self.mineral_roadside_surfaces(*surface, road_distance):
+                            distance = pavement_distance if surface[0] == "road" else shoulder_distance
+                            for draw in self.mineral_roadside_surfaces(*surface, distance):
                                 yield from self.colonized_stone(*draw)
         yield from join_water_window(window_water, self.water_plan, LOCAL_RADIUS_M)
         yield "distant terrain", *distant
@@ -2908,6 +2912,10 @@ class SceneView:
         return weights
 
     @cached_property
+    def open_shoulder_distance(self):
+        return indexed_boundary_distance(self.local.support.open_shoulder_edges)
+
+    @cached_property
     def pavement_edge_distance(self):
         return indexed_boundary_distance(self.local.support.natural_pavement_edges)
 
@@ -2928,12 +2936,14 @@ class SceneView:
         return self.pavement_blend(self.local["road"][0])
 
     def roadside_surfaces(self, name, vertices, faces):
-        if self.mineral_roadside and self.local.support.natural_pavement_edges is not None and name in (
-            "road", OCHRE_CLAY_LOAM_SURFACE,
-        ):
-            yield from self.mineral_roadside_surfaces(
-                name, vertices, faces, self.pavement_edge_distance,
-            )
+        if self.mineral_roadside and name in ("road", OCHRE_CLAY_LOAM_SURFACE):
+            support = self.local.support
+            distance = None
+            if name == "road" and support.natural_pavement_edges is not None:
+                distance = self.pavement_edge_distance
+            elif name == OCHRE_CLAY_LOAM_SURFACE and support.open_shoulder_edges is not None:
+                distance = self.open_shoulder_distance
+            yield from self.mineral_roadside_surfaces(name, vertices, faces, distance)
             return
         material = weights = None
         if len(faces):

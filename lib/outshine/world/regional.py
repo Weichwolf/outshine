@@ -44,7 +44,7 @@ from outshine.terrain.coastal_granite import COASTAL_GRANITE_SURFACES
 from outshine.terrain.forest_roadside import (
     SHOULDER_WIDTH_M,
     pavement_margin_breaks,
-    roadside_contacts,
+    roadside_bands,
     shoulder_breaks,
 )
 from outshine.terrain.ground_surface import (
@@ -900,13 +900,14 @@ def tile_surface(
                 *(area for name, area in routes.items() if name != "road"),
                 *(work.footprint for work, _ in graded.values()),
             ))
-            edges = roadside_contacts(road, neighborhood, reserved).intersection(
-                tile.buffer(SHOULDER_WIDTH_M, quad_segs=2)
+            pavement, shoulder = roadside_bands(
+                road, neighborhood, reserved, clip=tile.buffer(SHOULDER_WIDTH_M, quad_segs=2)
             )
-            if not edges.is_empty:
-                roadside_edges[tile.bounds] = edges
-                breaks.extend(pavement_margin_breaks(edges, road))
-                breaks.extend(shoulder_breaks(edges, neighborhood.difference(reserved), road))
+            if not pavement.is_empty:
+                roadside_edges[tile.bounds] = pavement, shoulder
+                breaks.extend(pavement_margin_breaks(pavement, road))
+            if not shoulder.is_empty:
+                breaks.extend(shoulder_breaks(shoulder, neighborhood.difference(reserved), road))
         partition = partition_triangles if use_triangles else partition_ground
         parts = partition(
             terrain,
