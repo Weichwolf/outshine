@@ -3,6 +3,8 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import polygonal_area
+
 CONTACT_TOLERANCE_M = 2e-6
 FACE_SCAN_BATCH = 65536
 OVERLAY_PAIR_BATCH = 262144
@@ -50,13 +52,21 @@ def _empty_overlay():
     return np.empty((0, 2)), np.empty(0, dtype=int), np.empty(0, dtype=int)
 
 
-def _overlap_batches(first, second, area, boundary, minimum_area=1e-9):
+def _overlap_batches(
+    first, second, area, boundary, minimum_area=1e-9, *, clip_grid=None
+):
     for i, j in _pair_batches(first, second):
         shared = shapely.intersection(second[j], first[i])
         if not boundary:
             panels = shapely.area(shared) > minimum_area
             shared, i, j = shared[panels], i[panels], j[panels]
-        shared = shapely.intersection(shared, area)
+        if clip_grid is not None:
+            mixed = (
+                shapely.get_type_id(shared) == shapely.GeometryType.GEOMETRYCOLLECTION
+            )
+            for index in np.flatnonzero(mixed):
+                shared[index] = polygonal_area(shared[index])
+        shared = shapely.intersection(shared, area, grid_size=clip_grid)
         valid = (
             ~shapely.is_empty(shared)
             if boundary
@@ -120,6 +130,7 @@ def face_height(surface, faces, xy):
 
 
 def has_matching_surface(surface, other, area, height_tolerance):
+    area = polygonal_area(area)
     if area.is_empty:
         return False
     lower, upper = np.asarray(area.bounds).reshape(2, 2)
@@ -127,9 +138,16 @@ def has_matching_surface(surface, other, area, height_tolerance):
     second, f2 = _local_panels(other, lower, upper)
     if not len(first) or not len(second):
         return False
+    # Close coincident boundaries on a grid well inside the coverage tolerance.
+    clip_grid = CONTACT_TOLERANCE_M / 64
     covered = []
     for shared, i, j in _overlap_batches(
-        first, second, area, False, minimum_area=CONTACT_TOLERANCE_M**2
+        first,
+        second,
+        area,
+        False,
+        minimum_area=CONTACT_TOLERANCE_M**2,
+        clip_grid=clip_grid,
     ):
         xy, owner = shapely.get_coordinates(shared, return_index=True)
         delta = face_height(surface, f1[i[owner]], xy)
@@ -139,7 +157,7 @@ def has_matching_surface(surface, other, area, height_tolerance):
         covered.extend(shared[matching])
     if not covered:
         return False
-    coverage = shapely.union_all(covered).buffer(CONTACT_TOLERANCE_M)
+    coverage = shapely.union_all(covered).buffer(CONTACT_TOLERANCE_M - clip_grid)
     return coverage.covers(area) or (
         area.difference(coverage).area <= CONTACT_TOLERANCE_M**2
     )
