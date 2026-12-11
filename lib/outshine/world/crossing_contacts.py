@@ -31,6 +31,7 @@ from outshine.architecture.transport.paved_walk_routes import find_paved_walk
 from outshine.architecture.transport.pavement_crossing_fit import (
     CROSSING_CROSSFALL,
     CrossingGroundFit,
+    CrossingPanelWindows,
     fit_pavement_crossing,
 )
 from outshine.architecture.transport.pavement_junction_fit import fit_junction_crossing
@@ -419,7 +420,7 @@ def _crossing_landings(crossing, surfaces):
 
 
 def _fit_swept_crossing(
-    crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts
+    crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts, windows
 ):
     landing = _crossing_landings(crossing, surfaces)
     base = surfaces | landing
@@ -432,6 +433,7 @@ def _fit_swept_crossing(
             extent,
             fixed,
             rebuild_width=PASSAGE_WIDTH_M,
+            windows=windows,
             **drainage_constraints,
         )
         if fit is None:
@@ -818,6 +820,7 @@ def install_crossing_fits(
             other_faces[name] = f[~ground]
     built = []
     edited = set()
+    windows = CrossingPanelWindows()
     link_candidates = []
     structural_reservations = reserved
     ramp_areas = shapely.union_all([floor.footprint for floor, _ in ramps])
@@ -864,7 +867,7 @@ def install_crossing_fits(
             () if was_pending else candidates
         ):
             args = crossing, routes, surfaces, extent, edge_reservations
-            fit = planner(*args)
+            fit = planner(*args, windows=windows)
             trial = _stage_crossing_and_ramps(crossing, pavement, surfaces, ramps, fit)
             if trial is None:
                 continue
@@ -883,7 +886,7 @@ def install_crossing_fits(
                 )
             )
             if check_ramp_crossing and _approach_passage(product, (), revised) is None:
-                sweep = planner(*args, swept_width=PASSAGE_WIDTH_M)
+                sweep = planner(*args, swept_width=PASSAGE_WIDTH_M, windows=windows)
                 trial = _stage_crossing_and_ramps(
                     crossing, pavement, surfaces, ramps, sweep
                 )
@@ -946,6 +949,7 @@ def install_crossing_fits(
                     pavement,
                     plinths,
                     accepts,
+                    windows,
                 )
                 swept_recovered = trial is not None
             if trial is None:

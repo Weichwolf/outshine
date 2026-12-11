@@ -10,6 +10,10 @@ from outshine.architecture.transport.crossing_profiles import (
     ProfileJoin,
     fit_crossing_profiles,
 )
+from outshine.architecture.transport.pavement_crossing_fit import (
+    CrossingPanelWindows,
+    _local_panels,
+)
 from outshine.architecture.transport.rail_ballast import overpass_ballast_limits
 from outshine.architecture.transport.rail_profiles import ballast_profile
 from outshine.contracts import Mesh
@@ -34,6 +38,32 @@ def profile(axis, width, grade, change, *, pin_all=False, open_start=False):
 
 
 class CrossingProfilesTest(unittest.TestCase):
+    def test_crossing_windows_follow_replaced_meshes_and_preserve_face_order(self):
+        x, y = np.meshgrid(np.arange(20.0), np.arange(20.0))
+        vertices = np.c_[x.ravel(), y.ravel(), (0.01 * x + 0.02 * y).ravel()]
+        cells = (np.arange(19)[:, None] + 20 * np.arange(19)[None, :]).ravel()
+        corners = cells[:, None] + [0, 1, 20, 21]
+        faces = corners[:, [[0, 1, 3], [0, 3, 2]]].reshape(-1, 3)[::-1]
+        windows = CrossingPanelWindows()
+        origin, axes = np.array([2, -3]), np.array([[0, 1], [-1, 0]])
+        for surface in (
+            (vertices, faces),
+            (vertices + [8, 0, 0], faces),
+            (vertices, faces[::-1]),
+        ):
+            for area in (shapely.box(2, 3, 6, 7), shapely.box(19, 4, 24, 9)):
+                inputs = {"road": surface}, origin, axes, area
+                ((_, (xyz, indices, panels)),) = _local_panels(*inputs, windows=windows)
+                ((_, (expected_xyz, expected_indices, expected_panels)),) = (
+                    _local_panels(*inputs)
+                )
+                np.testing.assert_array_equal(xyz, expected_xyz)
+                np.testing.assert_array_equal(indices, expected_indices)
+                np.testing.assert_array_equal(
+                    shapely.get_coordinates(panels),
+                    shapely.get_coordinates(expected_panels),
+                )
+
     def test_surface_match_checks_the_area_between_seams(self):
         xy = np.array([(0, 0), (2, 0), (2, 1), (0, 1)])
         design = Mesh(np.c_[xy, np.zeros(len(xy))], [[0, 1, 2], [0, 2, 3]])

@@ -423,6 +423,7 @@ def fit_junction_crossing(
     swept_width=None,
     outlet=None,
     drainage=None,
+    windows=None,
 ):
     if not crossing.marked:
         return None
@@ -495,7 +496,7 @@ def fit_junction_crossing(
         stationary, bands = ramp_grade_bands(floor, project, work)
         resting.append(stationary)
         ramp_bands.extend((zone, forward @ axes.T) for zone, forward in bands)
-    local = dict(_local_panels(surfaces, origin, axes, work))
+    local = dict(_local_panels(surfaces, origin, axes, work, windows=windows))
     limits = np.array([MAXIMUM_GRADE, CROSSING_CROSSFALL])
     needs_fit = False
     for name in ("road", *PAVED_WALK_MATERIALS):
