@@ -498,7 +498,7 @@ class VegetationCorpusTest(unittest.TestCase):
         samples.assert_called_once()
         view, config, profile, indices = samples.call_args.args
         self.assertEqual(view["id"], profile["origin"])
-        self.assertEqual(config["vegetation_atlas"], "/tmp/test-atlas")
+        self.assertEqual(config["vegetation_atlas"], str(Path(args[-1]).resolve()))
         self.assertEqual(indices, [4, 5])
         self.assertEqual([call.args[0] for call in render.call_args_list], frames)
 

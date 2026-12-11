@@ -210,7 +210,6 @@ def prepare_region(place, config, fov, focal):
         dry_intermittent_ids=place.get(
             "dry_intermittent_ids", config.get("dry_intermittent_ids", ())
         ),
-        development_land_cover=config.get("vegetation_atlas") is not None,
         optimize_bridge_surfaces=config.get("optimize_bridge_surfaces", True),
     )
     canopy_survey = None
@@ -306,7 +305,7 @@ def prepare_region(place, config, fov, focal):
         cache,
         fov,
         transport_domain=transport_domain,
-        canopy_context_m=0.0 if source.development_land_cover else CANOPY_CONTEXT_M,
+        canopy_context_m=CANOPY_CONTEXT_M,
         pins=pins,
     )
     far, faces, far_elevations, receipts = terrain_horizon(source, cache, LOCAL_RADIUS_M, pins=pins)
