@@ -17,6 +17,7 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 
+from .passage_pavement import MINIMUM_END_CROSSFALL_REACH_M
 from .paved_walk_routes import find_paved_walk, sparse_walk_sites
 from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .pavement_junction_fit import JUNCTION_BUDGET
@@ -30,6 +31,8 @@ LINK_WIDTH_M = 1.05 * PASSAGE_WIDTH_M
 _SEAT_SPACING_M = PASSAGE_WIDTH_M / 4
 _SEARCH_REACH_M = PASSAGE_WIDTH_M * np.sqrt(JUNCTION_BUDGET.max_vertices) / 2
 _SEAT_TRIALS = 14
+_AZIMUTH = np.arange(32) * np.pi / 16 - np.pi
+_BEARINGS = np.stack((np.cos(_AZIMUTH), np.sin(_AZIMUTH)), axis=-1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +40,7 @@ class PavementLinkLayout:
     course: shapely.LineString
     traversal: shapely.LineString
     footprint: shapely.Polygon
+    receiving_area: shapely.Geometry | None = None
 
 
 def restricted_walk_pavement(routes):
@@ -76,15 +80,13 @@ def _receiver_seats(receiver, centre, pavement, origin):
     else:
         centres = np.stack(np.meshgrid(east, north), axis=-1).reshape(-1, 2)
         centres = centres[shapely.intersects_xy(receiver, *centres.T)]
-    azimuth = np.arange(32) * np.pi / 16 - np.pi
-    tangent = np.stack((np.cos(azimuth), np.sin(azimuth)), axis=-1)
-    tail = centres[:, None, :] + LINK_WIDTH_M / 2 * tangent[None, :, :]
+    tail = centres[:, None, :] + LINK_WIDTH_M / 2 * _BEARINGS[None, :, :]
     centre_index, bearing = np.nonzero(
         shapely.intersects_xy(receiver, *np.moveaxis(tail, -1, 0))
     )
     points, bearings, tails = (
         centres[centre_index],
-        tangent[bearing],
+        _BEARINGS[bearing],
         tail[centre_index, bearing],
     )
     lateral = bearings[:, ::-1] * [-1, 1]
@@ -151,6 +153,60 @@ def _landing_seats(seats, origin, elevations):
     return tuple(seats[index] for index in chosen)
 
 
+def receiving_walk_turns(layout, surfaces):
+    area = layout.receiving_area
+    if area is None or area.is_empty:
+        return
+    rectangle = shapely.get_coordinates(area.minimum_rotated_rectangle)[:4]
+    if len(rectangle) != 4:
+        return
+    edges = np.roll(rectangle, -1, axis=0) - rectangle
+    lengths = np.linalg.norm(edges, axis=1)
+    edge = lengths.argmax()
+    along = edges[edge] / lengths[edge]
+    tail = np.asarray(layout.traversal.coords[-1])
+    clear = area.buffer(-LINK_WIDTH_M / 2)
+    walk = _surface_mesh(
+        [
+            v[f]
+            for name in PAVED_WALK_MATERIALS
+            for v, f in (crop_triangles(*surfaces[name], area.bounds),)
+        ]
+    )
+    index = surface_index(walk)
+    side = _BEARINGS[:, ::-1] * [-1, 1] * (LINK_WIDTH_M / 2)
+    support = layout.footprint.union(area).buffer(CONTACT_TOLERANCE_M)
+    original = list(layout.course.coords)[:-1]
+    tries = 0
+    for direction in (along, -along):
+        order = np.argsort(-(_BEARINGS @ direction), kind="stable")
+        for reach in MINIMUM_END_CROSSFALL_REACH_M * np.array([1, 2 / 3, 1 / 3]):
+            goal = tail + reach * direction
+            for i in order:
+                step = LINK_WIDTH_M / 2 * _BEARINGS[i]
+                lead, end, seam = goal - step, goal + step, goal + 2 * step
+                if not clear.covers(shapely.LineString([tail, lead, seam])):
+                    continue
+                edge = shapely.LineString([seam - side[i], seam + side[i]])
+                profile = pavement_edge_profile(walk, index, edge)
+                if profile is None or profile_grade(profile) > CROSSING_CROSSFALL:
+                    continue
+                course = shapely.LineString([*original, tail, lead, seam])
+                if not course.is_simple:
+                    continue
+                replacement = course.buffer(
+                    LINK_WIDTH_M / 2, quad_segs=16, cap_style="flat"
+                )
+                footprint = replacement.intersection(support)
+                if footprint.geom_type != "Polygon":
+                    continue
+                traversal = shapely.LineString([*layout.traversal.coords, lead, end])
+                yield PavementLinkLayout(course, traversal, footprint)
+                tries += 1
+                if tries >= _SEAT_TRIALS:
+                    return
+
+
 def pavement_link_layouts(crossing, surfaces, extent, occupied):
     window = crossing.span.centroid.buffer(_SEARCH_REACH_M, quad_segs=4)
     window = window.intersection(extent)
@@ -177,6 +233,7 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied):
     available = available.buffer(CONTACT_TOLERANCE_M)
     radius = _clearance_radius(PASSAGE_WIDTH_M)
     centre = available.buffer(-radius - 0.004, quad_segs=ROUND_SEGMENTS)
+    paving_areas = shapely.get_parts(paved)
     receivers = shapely.get_parts(
         paved.buffer(CONTACT_TOLERANCE_M).buffer(-radius, quad_segs=ROUND_SEGMENTS)
     )
@@ -224,7 +281,19 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied):
                     if reshape_landing
                     else [opposite, *course.coords, tail]
                 )
-                yield PavementLinkLayout(course, traversal, footprint)
+                receiver = (
+                    next(
+                        (
+                            part.intersection(available)
+                            for part in paving_areas
+                            if part.covers(shapely.Point(tail))
+                        ),
+                        None,
+                    )
+                    if reshape_landing
+                    else None
+                )
+                yield PavementLinkLayout(course, traversal, footprint, receiver)
 
     landings = []
     elevations = None
