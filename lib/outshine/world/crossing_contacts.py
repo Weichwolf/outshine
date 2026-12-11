@@ -872,11 +872,17 @@ def install_crossing_fits(
             revised = surfaces | staged
             if bearing_check and not accepts(surfaces, revised, fit.affected):
                 continue
-            if (
+            check_ramp_crossing = ramps and (
                 bearing_check
-                and ramps
-                and _approach_passage(product, (), revised) is None
-            ):
+                or (
+                    planner is not fit_pavement_crossing
+                    and any(
+                        _crossing_serves_approach(product, approach)
+                        for approach in ramp_approaches
+                    )
+                )
+            )
+            if check_ramp_crossing and _approach_passage(product, (), revised) is None:
                 sweep = planner(*args, swept_width=PASSAGE_WIDTH_M)
                 trial = _stage_crossing_and_ramps(
                     crossing, pavement, surfaces, ramps, sweep
