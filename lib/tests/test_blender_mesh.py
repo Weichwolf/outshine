@@ -94,19 +94,23 @@ class BlenderMeshes(unittest.TestCase):
             ]
         )
         faces = np.array([[0, 1, 2], [0, 3, 2], [0, 1, 4]])
-        obj = upload(
-            "ground",
-            vertices,
-            faces,
-            material=self.surface,
-            collection=bpy.context.scene.collection,
-            ground_blend=np.linspace(0, 1, len(vertices)),
-        )
-        self.assertEqual(len(obj.data.polygons), 1)
-        self.assertEqual(len(obj.data.vertices), 3)
-        self.assertEqual(tuple(obj.data.polygons[0].vertices), (0, 1, 2))
-        blend = obj.data.attributes["ground blend"].data
-        np.testing.assert_allclose([item.value for item in blend], [0, 0.25, 0.5])
+        for convert in (np.asarray, np.ndarray.tolist):
+            with self.subTest(container=convert.__name__):
+                obj = upload(
+                    "ground",
+                    convert(vertices),
+                    convert(faces),
+                    material=self.surface,
+                    collection=bpy.context.scene.collection,
+                    ground_blend=np.linspace(0, 1, len(vertices)),
+                )
+                self.assertEqual(len(obj.data.polygons), 1)
+                self.assertEqual(len(obj.data.vertices), 3)
+                self.assertEqual(tuple(obj.data.polygons[0].vertices), (0, 1, 2))
+                blend = obj.data.attributes["ground blend"].data
+                np.testing.assert_allclose(
+                    [item.value for item in blend], [0, 0.25, 0.5]
+                )
 
     def test_invalid_domains_and_indices_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "point/corner"):

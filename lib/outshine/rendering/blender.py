@@ -1377,11 +1377,21 @@ def wet_pavement_material(name, response):
 
 
 def upload(
-    name, vertices, faces, *, collection, smooth=False, ground_blend=None, material=None,
+    name,
+    vertices,
+    faces,
+    *,
+    collection,
+    smooth=False,
+    ground_blend=None,
+    material=None,
     shading_normals=None,
 ):
     mesh = bpy.data.meshes.new(name)
     array_mesh = isinstance(vertices, np.ndarray) and isinstance(faces, np.ndarray)
+    if not array_mesh and len(faces) and all(len(face) == 3 for face in faces):
+        vertices, faces = np.asarray(vertices), np.asarray(faces)
+        array_mesh = True
     if array_mesh:
         positions = np.asarray(vertices, dtype="f4")
         if faces.shape[1] == 3:
@@ -1406,7 +1416,11 @@ def upload(
             data = data[used]
         if data.ndim == 1:
             data = data[:, None]
-        deposit = "litter cover" if name == SUBSTRATE_SURFACES["ground"] else "wall mineral deposit"
+        deposit = (
+            "litter cover"
+            if name == SUBSTRATE_SURFACES["ground"]
+            else "wall mineral deposit"
+        )
         fields = ("ground blend", "ground secondary blend", deposit)
         for field, values in zip(fields, data.T, strict=False):
             attribute = mesh.attributes.new(field, "FLOAT", "POINT")
@@ -1421,7 +1435,11 @@ def upload(
     if shading_normals is not None:
         normals = shading_normals[used] if array_mesh else shading_normals
         mesh.normals_split_custom_set_from_vertices(normals.tolist())
-    elif smooth and (name in SANDSTONE_BLENDS or name == WEATHERED_CLAY_ROCK) and len(faces):
+    elif (
+        smooth
+        and (name in SANDSTONE_BLENDS or name == WEATHERED_CLAY_ROCK)
+        and len(faces)
+    ):
         if not array_mesh:
             coordinates, topology = np.asarray(vertices, "f4"), np.asarray(faces, "i4")
         triangles = terrain_triangles(topology) if topology.shape[1] == 4 else topology
