@@ -49,6 +49,7 @@ from .pavement_crossing_fit import (
     _transform,
 )
 from .ramp_grade_contacts import ramp_grade_bands
+from .relative_walk_approaches import _clearance_radius
 from .road_grades import GRADE_LIMITS
 
 JUNCTION_BUDGET = HeightBudget(time_limit_s=1, max_vertices=4096, max_faces=32768)
@@ -403,6 +404,7 @@ def fit_junction_crossing(
     plinths=(),
     simplify_road_edge=False,
     rebuild_width=None,
+    swept_width=None,
     outlet=None,
     drainage=None,
 ):
@@ -424,7 +426,13 @@ def fit_junction_crossing(
     course = project(crossing.course)
     if rebuild_width is None:
         walk = route_area(course, crossing.width)
-        walk_bands = walking_grade_bands(course, walk, crossing.width)
+        band = crossing.width
+        if swept_width is not None:
+            segments = 2
+            radius = _clearance_radius(swept_width) / np.cos(np.pi / (4 * segments))
+            walk = walk.union(course.buffer(radius, quad_segs=segments))
+            band = max(band, 2 * radius)
+        walk_bands = walking_grade_bands(course, walk, band)
     else:
         # Include the swept ends and leave room for its contact sampling.
         band = rebuild_width * 1.05
