@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     import numpy as np
     from shapely.geometry.base import BaseGeometry
 
+    from outshine.architecture.transport.stair_landings import LandingPiece
     from outshine.terrain.bank_cover import GrassBank
     from outshine.water.shore_grade import ShoreGrade
 
@@ -39,6 +40,7 @@ class SupportProducts:
     forest_road_contacts: object | None = None
     open_shoulder_edges: BaseGeometry | None = None
     natural_pavement_edges: BaseGeometry | None = None
+    concrete_panels: list[LandingPiece] = field(default_factory=list)
     walk_terrain_edges: BaseGeometry | None = None
     mineral_trail_edges: BaseGeometry | None = None
     dirt_road_edges: BaseGeometry | None = None

@@ -2839,6 +2839,8 @@ def fit_ground_contacts(
                 if material == ground_material and (
                     recessed or isinstance(earthwork, LandingPiece)
                 ):
+                    if isinstance(earthwork, LandingPiece) and earthwork.panel_stations is not None:
+                        support.concrete_panels.append(earthwork)
                     add_ground_surface(material, graded_vertices, indices)
                 else:
                     meshes.add(material, graded_vertices, indices)

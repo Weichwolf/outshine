@@ -69,6 +69,7 @@ from outshine.materials.meadow_material import (
 )
 from outshine.materials.mineral_finishes import (
     REGIONAL_WAVE_WEIGHTS,
+    WALK_JOINT,
     aggregate_tint_slope,
     regional_variation,
     regional_waves,
@@ -1183,6 +1184,7 @@ def draw_surfaces(
         )
         prog["hasShoreSubstrate"].value = shore
         prog["hasGroundBlend"].value = target is not None
+        prog["concreteJoint"].value = WALK_JOINT if name == "sidewalk" else (0, 0, 0, 0)
         prog["surfaceColonization"].value = target in COLONIZATION_MATERIALS
         prog["hasWallRunoff"].value = runoff
         prog["hasWoodlandLitter"].value = litter

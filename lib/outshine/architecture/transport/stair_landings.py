@@ -14,16 +14,19 @@ class LandingPiece:
     footprint: shapely.Geometry
     retaining_edge: shapely.Geometry
     origin: np.ndarray
-    height_weights: np.ndarray
+    barycentric_transform: np.ndarray
     corner_values: np.ndarray
     material: str
     shared_walk: shapely.Geometry | None = None
     transition_m: float = 0.0
+    panel_stations: np.ndarray | None = None
+
+    def weights(self, ground):
+        barycentric = (ground[:, :2] - self.origin) @ self.barycentric_transform
+        return np.c_[1 - barycentric.sum(axis=1), barycentric]
 
     def heights(self, ground):
-        barycentric = (ground[:, :2] - self.origin) @ self.height_weights
-        weights = np.c_[1 - barycentric.sum(axis=1), barycentric]
-        height, blend = (weights @ self.corner_values).T
+        height, blend = (self.weights(ground) @ self.corner_values).T
         z = height + np.square(np.clip(blend, 0, 1)) * (ground[:, 2] - height)
         if self.shared_walk is None:
             return z
@@ -42,6 +45,21 @@ def cross_section(point, port, side, height):
     return edge, np.array([[port.elevation, 0], [port.elevation, 0]])
 
 
+def panel_stations(coords, sections, material):
+    """Use one longitudinal coordinate across all triangles, including skew ends."""
+    if material == "sidewalk":
+        ends = shapely.get_coordinates(shapely.centroid(sections))
+        axis = ends[1] - ends[0]
+        run = np.linalg.norm(axis)
+        pitch = shapely.length(sections).mean()
+        if pitch > 0 and run > 1.5 * pitch:
+            count = round(run / pitch)
+            # Half-integers are joints. Leave uncut ends at the stair ports.
+            station = (coords - ends[0]) @ axis / (run * run)
+            return 0.25 + (count - 0.5) * station
+    return [None] * len(coords)
+
+
 def landing_pieces(
     footprint, sections, values, ports, material, *, shared_walk=None, width=0.0
 ):
@@ -57,6 +75,7 @@ def landing_pieces(
     points = shapely.points(coords.reshape(-1, 2))
     distances = shapely.distance(sections[:, None], points[None, :])
     mix = distances[0] / distances.sum(axis=0)
+    stations = panel_stations(coords, sections, material)
     offsets = shapely.line_locate_point(
         sections[:, None], points[None, :], normalized=True
     )
@@ -77,9 +96,10 @@ def landing_pieces(
             material,
             shared_walk,
             transition,
+            phase,
         )
-        for triangle, xy, z in zip(
-            triangles, coords, interpolated.reshape(-1, 3, 2), strict=True
+        for triangle, xy, z, phase in zip(
+            triangles, coords, interpolated.reshape(-1, 3, 2), stations, strict=True
         )
     ], edge
 

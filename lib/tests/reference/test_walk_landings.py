@@ -45,6 +45,28 @@ class WalkLandingTest(unittest.TestCase):
         self.assertTrue(edges.disjoint(stairs))
         self.assertTrue(edges.disjoint(footprints[11]))
 
+    def test_concrete_panels_follow_the_run_in_both_directions(self):
+        axis = np.array([[0., 0.], [4.8, 3.6]])
+        side = np.array([-0.8, 0.6])
+        port = StairPort((0, 0), np.array([side, -side]), 0.0)
+        for reverse in (False, True):
+            for material in ("sidewalk", "paving"):
+                pieces, _, _ = fit_landing(
+                    axis[::-1] if reverse else axis,
+                    (None, port) if reverse else (port, None), 2.,
+                    lambda xy: np.zeros(len(xy)), box(-8, -8, 8, 8),
+                    Polygon(), Polygon(), material, (),
+                )
+                for piece in pieces:
+                    if material == "paving":
+                        self.assertIsNone(piece.panel_stations)
+                        continue
+                    xy = shapely.get_coordinates(piece.footprint)
+                    actual = piece.weights(xy) @ piece.panel_stations
+                    station = xy @ [0.8, 0.6] / 6
+                    expected = 0.25 + 2.5 * (1 - station if reverse else station)
+                    np.testing.assert_allclose(actual, expected, atol=1e-6)
+
     def test_stair_landing_meets_shared_walkway_at_its_existing_height(self):
         port = StairPort((0, 0), np.array([[0, 1], [0, -1]]), 0.5)
         pieces, _, _ = fit_landing(

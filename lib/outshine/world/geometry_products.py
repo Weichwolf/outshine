@@ -84,6 +84,27 @@ class LocalGeometry(Mapping):
             else:
                 yield name, vertices, faces
 
+    def concrete_fields(self, vertices, margin):
+        if not self.support.concrete_panels or vertices is not self["sidewalk"][0]:
+            return margin
+        # Crossing fits can replace and reorder the original landing triangles.
+        points, faces = self.ground_pavement("sidewalk")
+        panels = self.support.concrete_panels
+        index = shapely.STRtree([piece.footprint for piece in panels])
+        centres = shapely.points(points[faces, :2].mean(axis=1))
+        hits, owners = index.query(centres, predicate="within")
+        if not len(hits):
+            return margin
+        fields = np.zeros((len(vertices), 2), dtype="f4")
+        if margin is not None:
+            fields[:, 0] = margin
+        order = np.argsort(owners)
+        for group in np.split(order, np.flatnonzero(np.diff(owners[order])) + 1):
+            piece = panels[owners[group[0]]]
+            ids = np.unique(faces[hits[group]])
+            fields[ids, 1] = piece.weights(points[ids]) @ piece.panel_stations
+        return fields
+
     def ground_pavement(self, material):
         sections = self.support.ground_pavement_faces.get(material)
         if not sections:

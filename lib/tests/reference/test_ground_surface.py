@@ -1575,6 +1575,11 @@ class GroundSurfaceTest(unittest.TestCase):
         centre = landing & np.isclose(y, 0)
         self.assertTrue(centre.any())
         np.testing.assert_array_equal(weights[centre], 0)
+        margin, panels = meshes.concrete_fields(vertices, weights).T
+        np.testing.assert_array_equal(margin, weights)
+        np.testing.assert_allclose(panels[landing], 0.25 + 2.5 * (x[landing] + 6) / 6, atol=1e-6)
+        np.testing.assert_array_equal(panels[x > 0], 0)
+        self.assertIsNone(meshes.concrete_fields(np.copy(vertices), None))
 
     def test_sidewalk_dust_follows_terrain_edges_and_stops_at_the_road(self):
         width = ROAD_WIDTH["path"] / 2

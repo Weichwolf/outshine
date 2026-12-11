@@ -2104,6 +2104,8 @@ class SceneView:
             if procedural_open and name in OPEN_GROUND_SOIL_SUPPORTS:
                 name = ground
             blend = self.ground_blend(name, verts)
+            if name == "sidewalk" and self.local is not None:
+                blend = self.local.concrete_fields(verts, blend)
             if (
                 self.clay_badland is not None and name == "ground"
                 and verts is self.local.get(name, (None,))[0]

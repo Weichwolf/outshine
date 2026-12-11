@@ -64,6 +64,7 @@ from outshine.materials.meadow_material import (
 )
 from outshine.materials.mineral_finishes import (
     REGIONAL_WAVE_WEIGHTS,
+    WALK_JOINT,
     aggregate_tint_slope,
     regional_variation,
     regional_waves,
@@ -815,6 +816,23 @@ def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, su
         reflectance, roughness, height, _ = detail_nodes(
             material, name, colour, base_roughness, surface
         )
+    if surface == "sidewalk":
+        tree = material.node_tree
+        station = ground_blend_mask(material, "ground secondary blend", area_weighted=True)
+        phase = scalar(tree, "FRACT", station, 0)
+        gap = scalar(tree, "ABSOLUTE", scalar(tree, "SUBTRACT", phase, 0.5), 0)
+        joint = nodes.new("ShaderNodeMapRange")
+        joint.interpolation_type = "SMOOTHSTEP"
+        joint.inputs["From Max"].default_value = WALK_JOINT.width_fraction
+        joint.inputs["To Min"].default_value = 1
+        joint.inputs["To Max"].default_value = 0
+        link(gap, joint.inputs["Value"])
+        weight = joint.outputs[0]
+        gain = scalar(tree, "SUBTRACT", 1, scalar(tree, "MULTIPLY", WALK_JOINT.darkening, weight))
+        reflectance = vector(tree, "SCALE", reflectance, scale=gain)
+        delta = scalar(tree, "SUBTRACT", WALK_JOINT.roughness, roughness)
+        roughness = scalar(tree, "ADD", roughness, scalar(tree, "MULTIPLY", weight, delta))
+        height = scalar(tree, "SUBTRACT", height, scalar(tree, "MULTIPLY", WALK_JOINT.depth_m, weight))
     if surface == RETAINING_RUNOFF_SURFACE:
         reflectance = wall_runoff_tint(material, reflectance)
         deposit = nodes.new("ShaderNodeMixRGB")
