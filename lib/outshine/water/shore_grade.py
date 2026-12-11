@@ -218,15 +218,30 @@ class ShoreGrade:
             return ground
         return np.column_stack((ground[:, :2], self.heights(source, ground)))
 
+    def _bank_contacts(self, banks):
+        index, owners = self.coast_segments
+        midpoints = shapely.points(banks[:, :, :2].mean(axis=1))
+        hits, segments = index.query(
+            midpoints, predicate="dwithin", distance=CONTACT_TOLERANCE_M
+        )
+        return hits, owners[segments]
+
     def shoreline_edges(self, banks):
         if not self.contacts or not len(banks):
             return banks[:0]
-        midpoints = shapely.points(banks[:, :, :2].mean(axis=1))
-        index, _ = self.coast_segments
-        hits, _ = index.query(
-            midpoints, predicate="dwithin", distance=CONTACT_TOLERANCE_M
-        )
+        hits, _ = self._bank_contacts(banks)
         return banks[np.unique(hits)]
+
+    def bank_candidates(self, banks):
+        """Visit each nearby body once, preserving source body and edge order."""
+        if not self.contacts or not len(banks):
+            return
+        hits, owners = self._bank_contacts(banks)
+        pairs = np.unique(owners * len(banks) + hits)
+        bodies, edges = np.divmod(pairs, len(banks))
+        groups = np.unique(bodies, return_index=True, return_counts=True)
+        for body, first, count in zip(*groups, strict=True):
+            yield self.bodies[body], self.contacts[body], banks[edges[first:first + count]]
 
     def revetment_edges(self, edges):
         if self.revetments is None:
