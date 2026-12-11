@@ -26,7 +26,9 @@ class RockField:
     face_offsets: tuple[int, ...] = ()
 
 
-def rock_support(surfaces, centre, reach, exclusion, *, materials=SOIL_MATERIALS):
+def rock_support(
+    surfaces, centre, reach, exclusion, *, materials=SOIL_MATERIALS, route_margin_m=0.28,
+):
     ground = planting_surface(surfaces, centre, materials, reach=reach)
     if ground is None:
         return None
@@ -34,7 +36,10 @@ def rock_support(surfaces, centre, reach, exclusion, *, materials=SOIL_MATERIALS
     clearance = mesh_footprint(ground).buffer(2 * MESH_FOOTPRINT_GRID_M, quad_segs=2)
     routes = planting_surface(surfaces, centre, ROUTE_MATERIALS, reach=reach)
     if routes is not None:
-        clearance = clearance.difference(mesh_footprint(routes).buffer(0.28))
+        reserved = mesh_footprint(routes)
+        if route_margin_m:
+            reserved = reserved.buffer(route_margin_m)
+        clearance = clearance.difference(reserved)
     if exclusion is not None:
         clearance = clearance.difference(exclusion)
     if clearance.is_empty:

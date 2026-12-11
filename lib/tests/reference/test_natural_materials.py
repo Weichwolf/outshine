@@ -1050,7 +1050,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         surfaces = MeshBuffers()
         surfaces["ground"] = ground(-26, 26)
         surfaces["unpaved path"] = ground(-1, 1)
-        xy = np.column_stack(([-4, 0, 3, 6, 9, 14], np.zeros(6)))
+        xy = np.column_stack(([-4, 0, 1.01, 1.23, 3, 6, 9, 14], np.zeros(8)))
         marks = np.tile([0.17, 0.76, 1e-5], (len(xy), 1))
 
         def sites(*args, footprint, **kwargs):
@@ -1092,7 +1092,12 @@ class NaturalMaterialsTest(unittest.TestCase):
         points = np.concatenate([vertices for _, vertices, _ in changed])
         self.assertTrue(np.any(points[:, 0] < -3))
         self.assertTrue(np.any(points[:, 0] > 8))
-        self.assertTrue(np.all((points[:, 0] < -3) | (abs(points[:, 0] - 9) < 0.4)))
+        verge = points[(points[:, 0] > 0) & (points[:, 0] < 2), 0]
+        self.assertTrue(np.any(verge < 1.28))
+        self.assertGreater(verge.min(), 1.0)
+        self.assertTrue(np.all(
+            (points[:, 0] < -3) | (abs(points[:, 0] - 9) < 0.4) | (abs(points[:, 0] - 1.23) < 0.23)
+        ))
 
     def test_cured_basal_turf_keeps_its_roots_and_reduces_blade_area(self):
         xy = np.array([[-2., 0.], [2., 0.]])
@@ -1321,7 +1326,7 @@ class NaturalMaterialsTest(unittest.TestCase):
             canopy_light=lambda xy: np.where(xy[:, 0] < 8, 0.34, 1.0),
             woodland_herb_exclusion=lambda xy: xy[:, 0] == 6,
         )
-        xy = np.c_[[-5, -1.31, 0, 3, 6, 9], np.zeros(6)]
+        xy = np.c_[[-5, -1.31, -1.01, 0, 3, 6, 9], np.zeros(7)]
         marks = np.tile([0.47, 0.7, 1e-5], (len(xy), 1))
 
         def sites(*args, footprint, **kwargs):
@@ -1335,10 +1340,13 @@ class NaturalMaterialsTest(unittest.TestCase):
             ))
         [(_, vertices, _)] = [batch for batch in batches if batch[0] == "woodland low leaves"]
         vertices = np.asarray(vertices)
-        self.assertTrue(np.all(np.abs(vertices[:, 0] + 5) < 0.4))
-        root = -5 * 0.11 - 0.009
-        self.assertAlmostEqual(vertices[:, 2].min(), root, places=6)
-        self.assertGreater(vertices[:, 2].max(), root + 0.07)
+        self.assertLess(vertices[:, 0].max(), -1)
+        for x in (-5, -1.31):
+            leaves = vertices[np.abs(vertices[:, 0] - x) < 0.4]
+            self.assertEqual(len(leaves) * 2, len(vertices))
+            root = x * 0.11 - 0.009
+            self.assertAlmostEqual(leaves[:, 2].min(), root, places=6)
+            self.assertGreater(leaves[:, 2].max(), root + 0.07)
 
     def test_named_woodland_herbs_transfer_their_projected_area_and_reflectance(self):
         from outshine.vegetation.woodland_herbs import WOODLAND_HERB_FORMS
