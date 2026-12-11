@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from itertools import chain, islice
+from time import monotonic
 
 import shapely
 from shapely.ops import substring
@@ -28,8 +29,11 @@ from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
 )
 
+from .coupled_forks import fit_coupled_fork
 from .road_connection_repairs import fit_road_connection
 from .road_merge_approaches import separated_merge_exits
+
+COUPLED_FORK_SEARCH_S = 18.0
 
 
 def _inlet_sources(sections, reach):
@@ -181,7 +185,7 @@ def _fork_candidates(forks, graph, project, decks, ways):
                 yield fork, width, configuration, ()
 
 
-def road_fork_repairs(source, world, radius):
+def road_fork_repairs(source, world, radius, *, retained=()):
     unfitted = {
         cap.source_id
         for cap in getattr(world, "unfitted_routes", ())
@@ -222,6 +226,7 @@ def road_fork_repairs(source, world, radius):
     elevation = indexed_surface_elevations((pavement.vertices, pavement.triangles))
     occupied = shapely.union_all(world.architecture.building_footprints)
     mounted = tuple(repair.connection for repair in world.architecture.road_forks)
+    coupled_deadline = None
     for fork, width, exits, incoming in _fork_candidates(
         forks, graph, source.metric, world.architecture.viaducts, ways
     ):
@@ -257,3 +262,27 @@ def road_fork_repairs(source, world, radius):
                             ),
                         )
                         break
+                    if retained and outlets is not exits:
+                        if coupled_deadline is None:
+                            coupled_deadline = monotonic() + COUPLED_FORK_SEARCH_S
+                        if monotonic() >= coupled_deadline:
+                            continue
+                        try:
+                            coupled = fit_coupled_fork(
+                                source,
+                                world,
+                                layout,
+                                tags,
+                                ground,
+                                pavement,
+                                elevation,
+                                occupied,
+                                retained=retained,
+                                sections=sections,
+                                deadline=coupled_deadline,
+                            )
+                        except (ValueError, shapely.GEOSException):
+                            continue
+                        if coupled is not None:
+                            yield coupled
+                            break

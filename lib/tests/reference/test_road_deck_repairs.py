@@ -52,6 +52,7 @@ from outshine.geometry.surface_overlay import (
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
 from outshine.world import ground_deck_repairs, mesh, road_deck_repairs
+from outshine.world.coupled_forks import CoupledForkRepair
 from outshine.world.geometry_products import LocalGeometry, ViaductSurface
 from outshine.world.returning_terminal_repairs import ReturningTerminalRepair
 from outshine.world.road_connection_repairs import (
@@ -1211,6 +1212,32 @@ class RoadDeckRepairTest(unittest.TestCase):
             [entry.args for entry in accepts.call_args_list[-2:]],
             [(combined, a), (combined, b)],
         )
+
+    def test_fork_reprofiles_are_adopted_only_when_built_headroom_survives(self):
+        fork = _assembly_repair(0)
+        repair = CoupledForkRepair((fork,), (fork.connection,), {}, ())
+        for cleared in (False, True):
+            with self.subTest(cleared=cleared):
+                before = SimpleNamespace(architecture=ArchitecturePlan())
+                built = SimpleNamespace(architecture=ArchitecturePlan())
+                with (
+                    patch.object(mesh, "_assemble", side_effect=(before, built)),
+                    patch.object(
+                        mesh,
+                        "road_fork_repairs",
+                        side_effect=(iter((repair,)), iter(())),
+                    ),
+                    patch.object(mesh, "accepts_road_connection", return_value=True),
+                    patch.object(
+                        CoupledForkRepair, "keeps_clearance", return_value=cleared
+                    ) as check,
+                ):
+                    result = mesh.assemble(None, 250)
+                check.assert_called_once_with(built)
+                self.assertIs(result, built if cleared else before)
+                self.assertEqual(
+                    result.architecture.road_forks, (fork,) if cleared else ()
+                )
 
     def test_a_coupled_fork_keeps_the_lift_only_when_all_spans_pass(self):
         spans = tuple(SimpleNamespace(connection=object()) for _ in range(3))

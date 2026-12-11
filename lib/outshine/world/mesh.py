@@ -173,6 +173,7 @@ from outshine.water.water_surface import (
     clipped_water,
     water_bodies,
 )
+from outshine.world.coupled_forks import CoupledForkRepair
 from outshine.world.geometry_products import (
     LocalGeometry,
     RejectedBridgeCap,
@@ -221,6 +222,7 @@ from outshine.world.viaduct_headroom import viaduct_headroom_repairs
 def assemble(
     source, radius, viaducts=(), approaches=(), *, road_approach=None, **options
 ):
+    coupled_fork = None
     if road_approach is not None:
         road_approach = road_approach.ready_to_mount()
 
@@ -243,6 +245,7 @@ def assemble(
     def keeps_road_repairs(before, candidate, overpass, transition):
         return (
             (overpass is None or overpass.accepts(candidate))
+            and (coupled_fork is None or coupled_fork.keeps_clearance(candidate))
             and (
                 transition is None
                 or accepts_deck_transition(transition, before, candidate)
@@ -316,23 +319,45 @@ def assemble(
         return scene
 
     def finish(scene, decks, ends, arguments):
-        repairs = road_fork_repairs(source, scene, radius)
+        nonlocal coupled_fork
+        planned = arguments["planned_road_connections"]
+        repairs = road_fork_repairs(source, scene, radius, retained=planned)
         for _ in range(2):
             fork = next(repairs, None)
             if fork is None:
                 break
-            mounted = (*scene.architecture.road_forks, fork)
-            proposed = arguments | {
-                "planned_road_connections": (
-                    *arguments["planned_road_connections"],
-                    fork.connection,
+            revised_decks, revised_ends = decks, ends
+            if isinstance(fork, CoupledForkRepair):
+                revised_decks = fork.replace_decks(decks)
+                if revised_decks is None:
+                    continue
+                changed = {
+                    id(old): new
+                    for old, new in zip(decks, revised_decks, strict=True)
+                    if old is not new
+                }
+                revised_ends = tuple(
+                    replace(end, span=changed[id(end.span)])
+                    if id(end.span) in changed
+                    else end
+                    for end in ends
                 )
-            }
-            candidate = build(proposed, decks, ends)
+                mounted, connections = fork.forks, fork.connections
+            else:
+                mounted, connections = (
+                    (*scene.architecture.road_forks, fork),
+                    (*planned, fork.connection),
+                )
+            proposed = arguments | {"planned_road_connections": connections}
+            candidate = build(proposed, revised_decks, revised_ends)
             if (
                 candidate is not None
                 and all(accepts_road_connection(candidate, item) for item in mounted)
                 and keeps_road_repairs(scene, candidate, accepted, transition)
+                and (
+                    not isinstance(fork, CoupledForkRepair)
+                    or fork.keeps_clearance(candidate)
+                )
             ):
                 if transition is not None:
                     publish_deck_transition(candidate, transition)
@@ -341,7 +366,15 @@ def assemble(
                 )
                 candidate.architecture.road_forks = mounted
                 scene, arguments = candidate, proposed
-                repairs = road_fork_repairs(source, scene, radius)
+                decks, ends, planned = revised_decks, revised_ends, connections
+                if isinstance(fork, CoupledForkRepair):
+                    coupled_fork = fork
+                repairs = road_fork_repairs(
+                    source,
+                    scene,
+                    radius,
+                    retained=planned if coupled_fork is None else (),
+                )
         independent = tuple(road_terminal_repairs(source, scene, radius))
         crossings = tuple(
             road_terminal_repairs(
