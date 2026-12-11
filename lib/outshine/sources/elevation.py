@@ -46,6 +46,22 @@ def decode_terrarium(data):
     return np.frombuffer(height.tobytes(), dtype=np.float64).reshape(height.shape)
 
 
+def _tile_groups(coordinates, side):
+    """Group in-range samples once instead of scanning the whole batch for each tile."""
+    cells = coordinates.astype(np.int64)
+    keys = cells[:, 0] * side + cells[:, 1]
+    if np.all(keys == keys[0]):
+        yield divmod(int(keys[0]), side), slice(None)
+        return
+    order = np.argsort(keys, kind="stable")
+    ordered = keys[order]
+    stops = np.flatnonzero(ordered[1:] != ordered[:-1]) + 1
+    start = 0
+    for stop in np.append(stops, len(order)):
+        yield divmod(int(ordered[start]), side), order[start:stop]
+        start = stop
+
+
 class Elevation:
     def __init__(self, receipts, *, detail=None):
         if not isinstance(receipts, (list, tuple)) or len(receipts) > 65536:
@@ -181,24 +197,13 @@ class Elevation:
             coordinates[:, 1] = np.clip(
                 coordinates[:, 1], 0, np.nextafter(float(side), 0)
             )
-            integer_cells = np.floor(coordinates).astype(int)
-            if np.all(integer_cells == integer_cells[:1]):
-                cells, inverse = integer_cells[:1], None
-            else:
-                cells, inverse = np.unique(integer_cells, axis=0, return_inverse=True)
-            for index, cell in enumerate(cells):
-                tile = zoom, int(cell[0]), int(cell[1])
+            for (x, y), selected in _tile_groups(coordinates, side):
+                tile = zoom, x, y
                 if tile not in self.receipts:
                     continue
-                selected = (
-                    np.arange(len(coordinates))
-                    if inverse is None
-                    else np.flatnonzero(inverse == index)
-                )
-                result[unresolved[selected]] = self._tile_heights(
-                    tile, coordinates[selected] - cell
-                )
-                used_zoom[unresolved[selected]] = zoom
+                indices = unresolved[selected]
+                result[indices] = self._tile_heights(tile, coordinates[selected] - (x, y))
+                used_zoom[indices] = zoom
         self._sample_covered_boundaries(world, zooms, result, used_zoom)
         return result, used_zoom
 

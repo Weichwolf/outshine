@@ -425,6 +425,20 @@ class PlaceHeightTests(unittest.TestCase):
                 elevation.sample(latitude[::-1], longitude[::-1]), height[::-1]
             )
 
+    def test_high_zoom_tiles_with_same_low_bits_keep_interleaved_samples(self):
+        with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
+            zoom = 22
+            side = 1 << zoom
+            x = np.array([side // 2 + 1024, side // 2, side // 2 + 1024, side // 2 + 1])
+            tiles = [
+                stored(root, np.full((2, 2), height), (zoom, int(cell), side // 2), str(height))
+                for cell, height in zip(x[:2], (32, 65), strict=True)
+            ]
+            longitude = (x + 0.5) / side * 360 - 180
+            height, levels = Elevation(tiles).sample_with_zoom(-180 / side, longitude, allow_missing=True)
+            np.testing.assert_array_equal(height, [32, 65, 32, np.nan])
+            np.testing.assert_array_equal(levels, [zoom, zoom, zoom, -1])
+
     def test_pixel_centres_form_one_bilinear_grid_across_four_tiles(self):
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
             ramp = np.array(((0, 10), (20, 30)))
