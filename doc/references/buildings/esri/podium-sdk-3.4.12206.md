@@ -1,6 +1,6 @@
 # Podium/setback reference observation, SDK3.4.12206
 
-Building experiment [podium.md](../../../../test/experiments/buildings/podium.md)
+Building experiment [podium.md](https://github.com/Weichwolf/outshine/blob/d1fbec4fe083278154227c6dff9f5979fc2bf156/test/experiments/buildings/podium.md)
 and issue [#533](https://github.com/Weichwolf/outshine/issues/533).
 This extends the existing [stepped-profile observation](stepped-profiles-sdk-3.4.12206.md).
 

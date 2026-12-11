@@ -472,7 +472,7 @@ patches use the solved soil and reserve their full width along paths and water.
 
 The thirteenth reference, Wien, reads the elevated camera and clock directly from
 `test/outshine/data/places/Wien.scenario`. The native comparison image is
-[`doc/images/wien.png`](../../../doc/images/wien.png) (commit `ab335a928`).
+[`doc/images/wien.png`](../../../../doc/images/wien.png) (commit `ab335a928`).
 The current reference series enables vegetation for every camera, including Wien.
 Wienerblick remains an independent, eye-level site.
 
