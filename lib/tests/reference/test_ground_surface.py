@@ -2244,6 +2244,28 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertTrue(surfaces["road"].covers(Point(10, 0)))
         self.assertFalse(surfaces["road"].covers(Point(10, 8)))
 
+    def test_walk_ending_inside_a_lane_meets_the_edge_in_either_direction(self):
+        lane = LineString([(-8, 0), (8, 0)])
+        approach = LineString([(0, -4), (0.2, -0.8)])
+        domain = box(-8, -5, 8, 5)
+        for access in ("no", "yes"):
+            road = (lane, {"class": "service", "access": access, "foot": "yes"})
+            asphalt = at_grade_routes([road], domain)["road"]
+            for walk in (approach, approach.reverse()):
+                routes = at_grade_routes([(walk, {"class": "path"}), road], domain)
+                self.assertTrue(routes["road"].equals(asphalt))
+                self.assertTrue(routes["sidewalk"].covers(Point(0, -2)))
+                self.assertAlmostEqual(routes["sidewalk"].intersection(asphalt).length, 1.8, places=2)
+
+    def test_split_walk_across_restricted_lane_keeps_its_continuous_surface(self):
+        road = (LineString([(-8, 0), (8, 0)]), {"class": "service", "access": "no"})
+        paths = [
+            (LineString([(0, -0.8), (0, y)]), {"class": "path"})
+            for y in (-4, 4)
+        ]
+        routes = at_grade_routes([road, *paths], box(-8, -5, 8, 5))
+        self.assertTrue(routes["sidewalk"].covers(LineString([(0, -4), (0, 4)])))
+
     def test_closed_service_paving_preserves_an_intersecting_footway(self):
         domain = box(-15, -10, 15, 10)
         walk = LineString([(-12, 0), (12, 0)])
