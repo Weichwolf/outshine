@@ -13,6 +13,8 @@ from outshine.architecture.transport.road_bridge_networks import RoadBridgeNetwo
 from outshine.architecture.transport.road_bridges import BridgeGround, RoadDeckEndGap
 from outshine.architecture.transport.road_deck_connection import (
     FittedRoadConnection,
+    RoadDeckContact,
+    RoadSpanLayout,
     plan_road_span,
     prepare_road_span,
 )
@@ -56,6 +58,7 @@ from outshine.world.road_connection_repairs import (
     fit_road_connection,
     replaced_bridge_outlines,
 )
+from outshine.world.road_crossing_component import road_crossing_component
 from outshine.world.road_overpass_replacements import (
     RetainedGroundRoute,
     _keeps_lower_route,
@@ -74,6 +77,50 @@ def _assembly_repair(start):
 
 
 class RoadDeckRepairTest(unittest.TestCase):
+    def test_crossing_fit_keeps_owned_contacts_and_stops_at_fixed_decks(self):
+        merge = shapely.LineString([(8, 0), (8, 4)])
+        first = shapely.box(8, 0, 16, 4)
+        origin = np.array([8.0, 2.0])
+        deck = Viaduct(
+            first,
+            first,
+            2,
+            frozenset(),
+            shapely.Polygon(),
+            origin,
+            np.array([1.0, 0.0]),
+            8.0,
+            6.0,
+            0.0,
+            outline_id=100,
+        )
+        contact = RoadDeckContact(100, 2, shapely.box(8, 0, 9, 4), merge)
+        layout = RoadSpanLayout(
+            (), shapely.box(0, 0, 8, 4), (), ((deck, contact),), shapely.Polygon()
+        )
+        cuts = shapely.MultiPolygon(
+            [shapely.box(1, -3, 2, 7), shapely.box(5, -3, 6, 7)]
+        )
+        seam = shapely.LineString([(1, 7), (2, 7)])
+        connections = tuple(
+            FittedRoadConnection(SimpleNamespace(footprint=part), (), span_seams=seams)
+            for part, seams in (
+                (cuts, (seam,)),
+                (shapely.box(1, 7, 2, 8), (seam,)),
+                (shapely.box(12, -1, 14, 5), ()),
+            )
+        )
+        decks = (deck, replace(deck, outline_layer=4))
+        result = road_crossing_component(layout, connections, decks, {0, 1, 3})
+        self.assertEqual(result.members, (0, 1, 2, 4))
+        self.assertEqual(
+            [(item.first, item.second, item.area.area) for item in result.overlaps],
+            [(0, 1, 4.0), (0, 1, 4.0)],
+        )
+        self.assertEqual(
+            result.joins, (ProfileJoin(0, 4, merge), ProfileJoin(1, 2, seam))
+        )
+
     def test_seam_measurement_sees_a_narrow_step_on_different_mesh_knots(self):
         def strip(x_extent, stations, height):
             y, x = np.meshgrid(stations, x_extent, indexing="ij")
