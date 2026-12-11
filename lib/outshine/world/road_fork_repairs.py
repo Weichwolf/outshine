@@ -1,7 +1,7 @@
 """Fit observed motorway forks against assembled pavement."""
 
 from dataclasses import replace
-from itertools import chain
+from itertools import chain, islice
 
 import shapely
 from shapely.ops import substring
@@ -229,9 +229,12 @@ def road_fork_repairs(source, world, radius):
         approaches = separated_merge_exits(exits, width, mounted, graph, source.metric)
         for outlets in chain(approaches, (exits,)):
             for inlets in (incoming, ()) if incoming else ((),):
-                for layout, seats in _layouts(
+                layouts = _layouts(
                     fork, inlets, outlets, pavement, width, GRADE_LIMITS[tags["class"]]
-                ):
+                )
+                if outlets is not exits:
+                    layouts = islice(layouts, len(outlets))
+                for layout, seats in layouts:
                     if not extent.covers(layout.footprint):
                         continue
                     sections = _replaced_sections(fork, seats, layout, inlets)
