@@ -1,8 +1,11 @@
 """Fit potential woodland to occupied surfaces before spacing individual stems."""
 
+from itertools import chain, islice
+
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import individual_polygons
 from outshine.terrain.ground_surface import at_grade_width, route_area
 from outshine.vegetation.woodland_prior import (
     woodland_clearance,
@@ -15,9 +18,11 @@ WOODLAND_WATER_SETBACK_M = 0.6
 
 def woodland_surface_reservations(features, *, stems):
     for layer, geom, props in features:
-        if layer in ("building", "water"):
-            clearance = WOODLAND_WATER_SETBACK_M if layer == "water" else 0.6
-            yield shapely.make_valid(geom).buffer(clearance)
+        if layer == "building":
+            footprints, _ = individual_polygons(geom)
+            yield from shapely.buffer(footprints, 0.6, quad_segs=16)
+        elif layer == "water":
+            yield shapely.make_valid(geom).buffer(WOODLAND_WATER_SETBACK_M)
         elif layer == "transportation" and props.get("brunnel") != "tunnel":
             if not stems and (width := at_grade_width(props)) is not None:
                 yield route_area(geom, width)
@@ -28,22 +33,21 @@ def woodland_surface_reservations(features, *, stems):
 
 def woodland_stem_filter(woodland, features, openings=None):
     features = tuple(features)
-    reservations = list(woodland_surface_reservations(features, stems=True))
-    reservations.extend(woodland_route_reservations(woodland, features))
-    if openings is not None:
-        reservations.append(openings)
-    index = shapely.STRtree(shapely.get_parts(reservations))
-    shapely.prepare(index.geometries)
 
     def available(xy):
         keep = np.ones(len(xy), dtype=bool)
-        batch_size = 16384
-        for start in range(0, len(xy), batch_size):
-            batch = xy[start:start + batch_size]
-            sites, parts = index.query(shapely.points(batch))
-            # Keep the reusable prepared polygons on the left of the predicate.
-            occupied = shapely.intersects_xy(index.geometries[parts], *batch[sites].T)
-            keep[start + sites[occupied]] = False
+        if not len(xy):
+            return keep
+        # Each cohort is queried once. Stream obstacle buffers through its point index.
+        sites = shapely.STRtree(shapely.points(xy))
+        reservations = chain(
+            woodland_surface_reservations(features, stems=True),
+            woodland_route_reservations(woodland, features),
+            () if openings is None else (openings,),
+        )
+        while batch := tuple(islice(reservations, 512)):
+            _, occupied = sites.query(shapely.get_parts(batch), predicate="intersects")
+            keep[occupied] = False
         return keep
 
     return available
