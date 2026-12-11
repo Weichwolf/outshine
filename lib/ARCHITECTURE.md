@@ -162,8 +162,10 @@ receipts and render metadata.
 
 Surface roles select reusable material families. Mapped finish colours can
 override the base reflectance. A family defines physical detail scales and
-the albedo and roughness response to its geographic pattern. Cycles and GLSL
-share these inputs and sample the same packed detail across view boundaries.
+the albedo and roughness response to its geographic pattern. Mineral roles set
+baseline roughness and relief. Broad aggregate color varies within the family
+using the packed macro sample. Cycles and GLSL share these inputs and sample the
+same packed detail across view boundaries.
 Exposure such as pavement wetness changes the response on the finished surface.
 
 `pipeline.prepare()` composes typed inputs and footprint adjustments in

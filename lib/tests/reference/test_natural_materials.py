@@ -35,6 +35,7 @@ from outshine.materials.ground_detail import (
     BEDROCK_DETAIL,
     MEADOW_DETAIL,
     SURFACE_DETAIL,
+    detail_response,
     detail_scale,
     ground_detail,
     surface_detail_scale,
@@ -1977,6 +1978,20 @@ class NaturalMaterialsTest(unittest.TestCase):
                 texture_position(b, same_positions, span, stretch),
                 atol=2e-8,
             )
+
+    def test_concrete_role_controls_finish_with_the_same_texture(self):
+        sill, wall = "window sill", "retaining wall"
+        detail = SURFACE_DETAIL[sill]
+        self.assertEqual(SURFACE_DETAIL[wall], detail)
+        packed = ground_detail(detail)
+        _, _, variation, sill_bias = detail_response(detail, SURFACES[sill][1])
+        _, _, _, wall_bias = detail_response(detail, SURFACES[wall][1])
+        sampled = packed[..., 1] + (packed[..., 3] - 0.5) * variation
+        sill_roughness = np.clip(sampled + sill_bias, 0, 1)
+        wall_roughness = np.clip(sampled + wall_bias, 0, 1)
+        self.assertGreater(float(wall_roughness.mean() - sill_roughness.mean()), 0.09)
+        self.assertGreater(float(sill_roughness.std()), 0.01)
+        self.assertLess(surface_detail_scale(detail, sill)[2], surface_detail_scale(detail, wall)[2])
 
     def test_neighbouring_detail_spans_do_not_copy_the_surface_pattern(self):
         cipo = np.r_[METRES_PER_DEGREE * [-43.5928008, -19.3787856], 800.5]
