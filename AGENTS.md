@@ -14,13 +14,11 @@ use, clearances, connections and grades. Physically based rendering sets the loo
 level, in motion and across long views. I use dated habitat photos to assess
 plant form, size and stand structure.
 
-I use terrain and natural watercourses to establish the site's physical
-constraints. Architecture fits routes, traffic levels and buildings to the
-site and returns cut, fill and contacts. Rock, sediment and
-growth use the finished supports. Lichens, mosses and low plants query the
-same natural and built surfaces. Shade and litter inform the understory.
-Shared rules apply worldwide and adapt to local conditions.
-[Layers and interfaces](doc/references/procedural/outshine-generation.md#surface-and-vegetation-layers)
+I work in complete scenes. Pick a use such as reaching an entrance from a
+station or following a river under a bridge. Identify the missing function
+or most visible defect, isolate it in the smallest useful window, then
+replay the complete scene and an independent site. A local fix is evidence
+for that case. Only the pinned corpus establishes transfer across regions.
 
 I keep Python generators for buildings and transport under
 `lib/outshine/architecture/`. They share construction types, materials and
@@ -89,24 +87,15 @@ a realtime comparison backend where appropriate.
   Check how glazing reflects the surroundings and reveals the space behind it
   as the view angle and the light on either side change. Inspect soft shoulders
   and wet-to-dry transitions and preserve real joints.
-- **Cover and depth.** Check layered, habitat-appropriate vegetation and
-  readable near, middle and far distances. Check species mix separately from
-  density. Verify that overlapping camera views preserve the same support,
-  plant anchors, growing-season light and cover at equal geographic scale.
-  Look for local changes in growth form, height and seasonal colour
-  across plant patches. Favor fuller cover on suitable ground and retain
-  naturally open areas. In the interior of a closed green meadow, require
-  grass and herbs to hide exposed soil at eye level and in aerial views.
-  At woodland edges and openings, verify that grass responds to light and
-  rooting conditions and that shaded gaps can retain litter, moss or exposed soil.
-  Preserve differences in height, colour and texture within the plant cover.
-  Apply the same moss and lichen rules to suitable
-  natural and built surfaces while respecting access and drainage.
-  Transfer unresolved grasses, shrubs and crowns to filtered ground materials
-  from the same world-space distribution. Calibrate the replacement response
-  for each vegetation and substrate mixture. Compare geometry and material
-  at matched camera, scale and lighting. Require continuous apparent cover,
-  colour, texture and shading through the handoff in motion.
+- **Cover and depth.** Compare habitat, species, density and season against
+  dated references. Check stable support, roots, growing-season light and
+  coverage across overlapping views. Preserve naturally open habitats.
+  In closed meadows, grass and herbs hide bare soil. In woodland, canopy gaps,
+  shade and rooting conditions shape the understory, litter and moss.
+  Check colonization on built and natural surfaces against access and drainage.
+  Compare geometry and filtered cover at matched camera, scale and light.
+  Preserve geographic patterns, apparent cover, colour, texture and shading
+  in motion. [Layer contract](doc/references/procedural/outshine-generation.md#surface-and-vegetation-layers)
 - **Light and colour.** Check that direct light, diffuse sky, indirect light,
   shadow and reflections agree across buildings, vegetation, terrain and water.
   Review atmosphere, exposure and colour under matched conditions in Cycles
@@ -150,4 +139,6 @@ a realtime comparison backend where appropriate.
   after recording the results. Keep about 30% of the SSD free.
 - I file papers by topic under `doc/references/` and link to the primary source.
   The [reference index](doc/references/README.md) records relevance, use and
-  limits. I record experiments and measurements in their GitHub issues.
+  limits. I keep issue bodies to the outcome, dependencies and acceptance.
+  Put measurements and reproduction details in the PR or a linked comment.
+  Distinguish verified, failed and untested cases. Keep holdouts separate.

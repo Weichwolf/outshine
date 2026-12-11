@@ -21,21 +21,33 @@ detail.
 
 ## Dependencies and ownership
 
+Target data flow. The current entry points are listed in the
+[execution path](#reference-execution-path). Migrate ownership as a
+complete scene exercises each boundary.
+
 ```mermaid
-flowchart LR
-    Request[Camera and scenario] --> World[World composition]
-    Sources[Elevation, OSM and weather] --> World
-    World --> Base[Base terrain and water]
-    Base --> Built[Buildings and transport]
-    Base --> Support[Finished support]
+flowchart TD
+    Sources[Elevation, OSM, weather] --> Region[Regional observations]
+    Region --> Base[Terrain and connected water]
+    Region --> Plan[Site plan]
+    Base --> Plan
+    Plan --> Built[Buildings, routes and hydraulic structures]
+    Base --> Support[Finished surfaces and clearances]
     Built --> Support
-    Support --> Habitat[Substrate and habitat]
-    Habitat --> Plants[Canopy and ground cover]
-    Support --> View[Prepared view]
+    Support --> Habitat[Geology, soil and habitat]
+    Habitat --> Plants[Vegetation]
+    Region --> Climate[Weather and illumination]
+    Climate --> Habitat
+    Support --> Finish[Materials and exposure]
+    Built --> Finish
+    Plants --> Finish
+    Climate --> Finish
+    Finish --> View[Prepared view]
     Built --> View
+    Support --> View
     Plants --> View
-    World --> Light[Weather and illumination]
-    Light --> View
+    Climate --> View
+    Camera --> View
     View --> Blender
     View --> GLSL
 ```
@@ -88,44 +100,32 @@ Use the physical support surface assigned to each contact when routes overlap.
 [HERE road topology](https://docs.here.com/intro-to-mapping-concepts/docs/topology) ·
 [ASAM OpenDRIVE road model](https://www.asam.net/standards/detail/opendrive/)
 
-Fit dependent road surfaces together using shared pavement seams and
-clearance openings. Stage their cuts and any viaduct profile changes as
-one site edit. Accept the complete edit against the assembled surfaces
-before reserving the individual route sections.
-Check a walking trace on the emitted pavement and use the carriageway
-only at planned crossings. When a crossfall limit is supplied, project
-each face gradient onto the travel axes across the swept width.
-At a marked local crossing, fit a shared correction to the road and
-adjoining walks. Taper it to the unchanged ground on a common surface,
-check the vehicle profile and recheck the built crossing contacts before
-updating the pavement and markings.
-When a crossing shares a junction with other local roads, solve on a
-common height grid. Check each overlap against the original surface and
-hold reservations and unsupported ground edges fixed. Use one cut boundary
-for the rebuilt road, walks and terrain.
-For a replacement overpass, fit against retained ground pavement and check
-the full retained width against the emitted soffit. Keep the source way and
-its clearance requirement in the accepted plan.
-A fitted rail deck owns observed bridge outline components carrying its
-tracks at the same level. The rail surface and lower pavement keep their
-own material and height.
-Grade covered footways on the retained pavement and adjacent soil with
-fixed outer contacts. Publish an edit after checking swept walking width,
-soffit clearance, drainage and adjacent reservations.
+Plan the connected use before meshing. Preserve required water continuity,
+through routes and destination access. Adjust optional alignments, plots
+and connections together. Resolve traffic levels from local conflicts.
+Stage coupled edits to profiles, cut, fill and reservations together.
+Validate the emitted surfaces for the complete use, including swept width,
+longitudinal and transverse grades, drainage and overhead clearance.
+Recheck affected neighbours before publishing. Report any unmet obligation.
 
-The site plan returns geometry, contacts and reservations. Terrain applies
-the resulting cuts and fills before natural relief and surface detail are
-added. Geometry and later placement query the same fitted surfaces.
-The building entrance plan binds a facade opening to its approach and floor.
-The same record supplies pavement, limited cuts in building soil and the
-recessed threshold for meshing.
-Ground-floor points of interest can identify public use within an unambiguous
-building footprint. A fitted entrance can share a daylit room with adjacent
-windows when the room fits behind its threshold.
-A public entrance room can mount a luminaire at the fitted ceiling.
-Its lens and photometric source share the same accepted placement.
-Fit cantilevered entrance covers to the paved landing, available wall and
-reserved space above the approach before adding the cover to the geometry.
+A building entrance and its approach share a threshold, landing and support.
+The room, glazing, shelter and lights consume the same fitted openings.
+A bridge and the route below it have distinct support and clearance records.
+Terrain applies accepted edits before rock, soil, ground cover and plants.
+
+### Regional queries
+
+Index products by spatial extent and stable identity. Scope queries to the
+affected neighbourhood, including dependencies beyond the view edge.
+Use bounding boxes to find candidates and exact predicates for the final
+decision. A point exclusion can query individual reservations. A distance
+to the outer boundary of their union requires the actual combined boundary.
+Keep height and support identity for overlapping uses.
+
+The camera requests coverage and detail. A new crop must preserve the plan
+in shared, fully supported regions. Reuse requires matching input revisions,
+recipe versions, seed and resolution. Measure preparation time and peak
+memory together with output equivalence on complete views.
 
 ### Shared habitat and cover
 
@@ -152,6 +152,11 @@ seed and product resolution. Caches belong to the stages that own those
 products. View-dependent resources have their own lifetime.
 
 ## Reference execution path
+
+Today `world/scene.py` also evaluates habitat, exclusion and material rules.
+`world/ground_contacts.py` participates in fitting. Move those decisions
+to the owning domains behind the queries above as each consumer migrates.
+Keep orchestration and view selection in `world/`.
 
 `rendering.image.render_scene()` calls `world.scene.prepare_view()`.
 `world.region_preparation.prepare_region()` acquires source coverage and
