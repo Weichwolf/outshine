@@ -113,9 +113,11 @@
     "radius_m": 48,
     "walk": 43895950,
     "road": 1469771542,
-    "ports_enu_m": [[-2.574, 1.817], [22.613, 2.974]],
+    "ports_enu_m": [[-2.573778801, 1.817494226], [23.013173088, 3.773505850]],
     "width_m": 0.80,
     "maximum_grade": 0.08,
-    "maximum_crossfall": 0.02
+    "maximum_crossfall": 0.02,
+    "minimum_connected_walk_m": 27,
+    "minimum_swept_trace_m": 27
   }
 ]

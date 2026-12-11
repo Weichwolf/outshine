@@ -129,6 +129,28 @@ def _shortcuts(path, centre):
     return out
 
 
+def _landing_seats(seats, origin, elevations):
+    values = np.asarray([seat[:5] for seat in seats])
+    distance, points, bearing = values[:, 0], values[:, 1:3], values[:, 3:5]
+    height = elevations(origin[None])[0]
+    if not np.isfinite(height):
+        return ()
+    locations, index = np.unique(points, axis=0, return_inverse=True)
+    grade = abs(elevations(locations)[index] - height) / distance
+    alignment = np.sum((points - origin) * bearing, axis=1) / distance
+    order = np.lexsort((distance, -alignment, grade))
+    chosen = []
+    for index in order[np.isfinite(grade[order])]:
+        if all(
+            np.linalg.norm(points[index] - points[other]) >= PASSAGE_WIDTH_M / 2
+            for other in chosen
+        ):
+            chosen.append(index)
+            if len(chosen) == _SEAT_TRIALS:
+                break
+    return tuple(seats[index] for index in chosen)
+
+
 def pavement_link_layouts(crossing, surfaces, extent, occupied):
     window = crossing.span.centroid.buffer(_SEARCH_REACH_M, quad_segs=4)
     window = window.intersection(extent)
@@ -166,6 +188,46 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied):
         np.c_[support.vertices[:, :2], np.zeros(len(support.vertices))],
         support.triangles,
     )
+
+    def link_layouts(
+        origin, opposite, approach, region, target, seats, *, reshape_landing=False
+    ):
+        for _, x, y, dx, dy, lead, tail in seats:
+            seam = (x, y)
+            if reshape_landing:
+                seam = tail + LINK_WIDTH_M / 2 * np.array([dx, dy])
+                if not target.covers(shapely.LineString([(x, y), seam])):
+                    continue
+            path = find_paved_walk(
+                flat,
+                available,
+                approach,
+                lead,
+                width=PASSAGE_WIDTH_M,
+                maximum_grade=0,
+                maximum_sites=3 * JUNCTION_BUDGET.max_vertices,
+                maximum_traces=2 * JUNCTION_BUDGET.max_vertices,
+            )
+            if path is None or not (knots := _shortcuts(path, region)):
+                continue
+            course = shapely.LineString([origin, *knots, seam])
+            outline = course.buffer(LINK_WIDTH_M / 2, quad_segs=16, cap_style="flat")
+            footprint = outline.intersection(available).buffer(0)
+            if (
+                footprint.geom_type == "Polygon"
+                and extent.covers(footprint)
+                and footprint.intersection(blocked).area
+                <= CONTACT_TOLERANCE_M * footprint.length
+            ):
+                traversal = shapely.LineString(
+                    [opposite, origin, *knots, tail]
+                    if reshape_landing
+                    else [opposite, *course.coords, tail]
+                )
+                yield PavementLinkLayout(course, traversal, footprint)
+
+    landings = []
+    elevations = None
     ports = shapely.get_coordinates(crossing.course)[[0, -1]]
     for origin, opposite in zip(ports, ports[::-1], strict=True):
         direction = (origin - opposite) / np.linalg.norm(origin - opposite)
@@ -190,31 +252,21 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied):
         )
         for target in targets[:2]:
             seats = _receiver_seats(target, region, walk, origin)
-            for _, x, y, _, _, lead, tail in seats[
-                :: max(len(seats) // _SEAT_TRIALS, 1)
-            ][:_SEAT_TRIALS]:
-                path = find_paved_walk(
-                    flat,
-                    available,
+            if not seats:
+                continue
+            sampled = seats[:: max(len(seats) // _SEAT_TRIALS, 1)][:_SEAT_TRIALS]
+            yield from link_layouts(origin, opposite, approach, region, target, sampled)
+            if elevations is None:
+                elevations = indexed_surface_elevations((walk.vertices, walk.triangles))
+            landings.append(
+                (
+                    origin,
+                    opposite,
                     approach,
-                    lead,
-                    width=PASSAGE_WIDTH_M,
-                    maximum_grade=0,
-                    maximum_sites=3 * JUNCTION_BUDGET.max_vertices,
-                    maximum_traces=2 * JUNCTION_BUDGET.max_vertices,
+                    region,
+                    target,
+                    _landing_seats(seats, origin, elevations),
                 )
-                if path is None or not (knots := _shortcuts(path, region)):
-                    continue
-                course = shapely.LineString([origin, *knots, (x, y)])
-                outline = course.buffer(
-                    LINK_WIDTH_M / 2, quad_segs=16, cap_style="flat"
-                )
-                footprint = outline.intersection(available).buffer(0)
-                if (
-                    footprint.geom_type == "Polygon"
-                    and extent.covers(footprint)
-                    and footprint.intersection(blocked).area
-                    <= CONTACT_TOLERANCE_M * footprint.length
-                ):
-                    traversal = shapely.LineString([opposite, *course.coords, tail])
-                    yield PavementLinkLayout(course, traversal, footprint)
+            )
+    for landing in landings:
+        yield from link_layouts(*landing, reshape_landing=True)
