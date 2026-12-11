@@ -158,6 +158,16 @@ class GlslShadowTest(unittest.TestCase):
                         if name in program
                     }
                     self.assertLessEqual(sum(active.values()), 16, active)
+                    defaults = glsl.bind_surface_defaults(ctx, program)
+                    supplied_by_scene = {
+                        "veil", "cloudSunMap", "skySpecularMap", "skyBrdf", "surfaceAtlas", "waterSky"
+                    }
+                    optional = active.keys() - supplied_by_scene
+                    units = {program[name].value for name in optional}
+                    self.assertNotIn(0, units, optional)
+                    self.assertEqual(len(units), len(optional), optional)
+                    for texture in defaults:
+                        texture.release()
                     program.release()
 
     def test_atlas_comparison_matches_a_separate_depth_texture_at_tile_edges(self):

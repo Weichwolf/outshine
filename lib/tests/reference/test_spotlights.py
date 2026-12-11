@@ -96,12 +96,11 @@ class SpotlightsTest(unittest.TestCase):
                 vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
                 fragment_shader=fragment,
             )
-            for name, unit in (
-                ("spotlightData", glsl.SPOTLIGHT_TEXTURE_UNIT),
-                ("spotlightDepth", glsl.SPOTLIGHT_DEPTH_UNIT),
-                ("waterSky", 10),
-            ):
-                program[name].value = unit
+            defaults = glsl.bind_surface_defaults(ctx, program)
+            defaults[0].use(0)
+            water = ctx.texture_array((1, 1, 2), 3)
+            program["waterSky"].value = 10
+            water.use(10)
             blocker = glsl.upload(
                 ctx,
                 program,
@@ -157,6 +156,6 @@ void main() {
             expected = light.reference_intensity[0] * attenuation * fade / pi
             self.assertAlmostEqual(values[2, 1], expected, delta=1e-8)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
-            for resource in (quad, target, sample, data, atlas, program):
+            for resource in (quad, target, sample, data, atlas, program, water, *defaults):
                 resource.release()
             blocker.release()
