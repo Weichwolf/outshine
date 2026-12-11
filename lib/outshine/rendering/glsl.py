@@ -1080,7 +1080,7 @@ def draw_surfaces(
     capture=False,
     bed_map=None,
     snow_depth_m=0.0,
-    canopy_light_level=1.0,
+    exterior_entrance_light_level=1.0,
 ):
     cover_mode = None
     warped = None
@@ -1104,7 +1104,9 @@ def draw_surfaces(
         prog["hasShoreDampness"].value = dampness is not None and base in dampness[2]
         prog["hasDistantVegetation"].value = vegetation is not None and base in vegetation[2]
         prog["surface"].value = (*rgb, rough)
-        prog["surfaceEmission"].value = surface_emission(name, canopy_light_level)
+        prog["surfaceEmission"].value = surface_emission(
+            name, exterior_entrance_light_level
+        )
         prog["surfaceMoisture"].value = (
             (SOIL_WET_ALBEDO_FACTOR, 1, SOIL_WET_ROUGHNESS, 1)
             if name == CHANNEL_BANK
@@ -1335,7 +1337,7 @@ def capture_reflections(
                 snow_depth_m=world.weather_state.snow_depth_m
                 if world.weather_state
                 else 0.0,
-                canopy_light_level=world.canopy_light_level,
+                exterior_entrance_light_level=world.exterior_entrance_light_level,
             )
             draw_glazing(ctx, capture, prog, draws)
     prog["reflectionCapture"].value = False
@@ -2026,7 +2028,7 @@ def render(
         frame,
         bed_map=bed_map,
         snow_depth_m=world.weather_state.snow_depth_m if world.weather_state else 0.0,
-        canopy_light_level=world.canopy_light_level,
+        exterior_entrance_light_level=world.exterior_entrance_light_level,
     )
     snowflakes = draw_snow(ctx, world, m, radiance, config["seed"])
     draw_glazing(ctx, target, prog, draws)

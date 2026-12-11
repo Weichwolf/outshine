@@ -10,7 +10,7 @@ from outshine.architecture.transport.bus_platforms import PEDESTRIAN_HEADROOM_M
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.materials.palette import CANOPY_LIGHT_LENS
+from outshine.materials.palette import EXTERIOR_ENTRANCE_LIGHT_LENS
 
 from .building_envelope import exposed_wall
 from .entrances import APPROACH_WALL_GAP_M, STREET_STOREY_M, _entry_strip, edge_frame
@@ -132,7 +132,9 @@ def fit_entrance_canopy(
 
 def draw_entrance_canopy(meshes, canopy):
     meshes.add(CANOPY_MATERIAL, canopy.mesh.vertices, canopy.mesh.triangles)
-    meshes.add(CANOPY_LIGHT_LENS, canopy.lens.vertices, canopy.lens.triangles)
+    meshes.add(
+        EXTERIOR_ENTRANCE_LIGHT_LENS, canopy.lens.vertices, canopy.lens.triangles
+    )
 
 
 def plan_entrance_canopies(

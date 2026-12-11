@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from itertools import pairwise
 from types import SimpleNamespace
 
@@ -28,7 +29,11 @@ from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.normals import vertex_normals
-from outshine.materials.palette import ENTRANCE_LIGHT_LENS, WINDOW_GLAZING
+from outshine.materials.palette import (
+    ENTRANCE_LIGHT_LENS,
+    EXTERIOR_ENTRANCE_LIGHT_LENS,
+    WINDOW_GLAZING,
+)
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     surface_elevations,
@@ -131,8 +136,17 @@ class LowFacadeTest(unittest.TestCase):
         a, b = corners[front.side : front.side + 2]
         _, axis, _ = edge_frame(a, b)
         meshes = MeshBuffers()
+        fixtures = []
         draw_low_front(
-            meshes, a, b, model.bottom, model.top, "wall", FacadeView((0, -9)), front
+            meshes,
+            a,
+            b,
+            model.bottom,
+            model.top,
+            "wall",
+            FacadeView((0, -9)),
+            replace(front, public_entry=True),
+            entrance_light_seats=fixtures,
         )
         rail = np.asarray(meshes["painted iron"][0])
         across = (rail[:, :2] - a) @ axis - front.station
@@ -142,6 +156,14 @@ class LowFacadeTest(unittest.TestCase):
         seating = rail[:, 2] - tread_height(rail[:, :2])
         self.assertTrue(np.isfinite(seating).all())
         np.testing.assert_allclose(seating[seating < 0], np.full(16, -0.004))
+        (light,) = fixtures
+        lens = np.asarray(meshes[EXTERIOR_ENTRANCE_LIGHT_LENS][0])
+        self.assertEqual(len(lens), 4)
+        self.assertGreater(light.position[2], light.target[2])
+        self.assertTrue(front.approach.covers(shapely.Point(light.target[:2])))
+        self.assertGreaterEqual(
+            2 * np.min(abs((lens[:, :2] - a) @ axis - front.station)), WALK_WIDTH_M
+        )
 
         top = model.bottom + 3.35
         canopy = fit_entrance_canopy(

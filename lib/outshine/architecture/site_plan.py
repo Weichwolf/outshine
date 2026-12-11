@@ -20,6 +20,7 @@ class ArchitecturePlan:
     building_entrances: dict = field(default_factory=dict)
     entrance_canopies: dict = field(default_factory=dict)
     entrance_luminaires: tuple = ()
+    stoop_luminaires: tuple = ()
     service_access: tuple = ()
     covered_walks: tuple = ()
     fitted_paths: tuple = ()
