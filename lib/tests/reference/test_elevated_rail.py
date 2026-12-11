@@ -116,6 +116,31 @@ from lib.tests.reference.test_route_graph import EAST, WEST, layer, way
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_fitted_rail_deck_owns_its_outline_above_a_ground_footway(self):
+        track = shapely.LineString([(-32, 0), (32, 0)])
+        walk = shapely.LineString([(0, -15), (0, 15)])
+        outline = shapely.MultiPolygon([
+            shapely.box(-32, -7, 32, 7),
+            shapely.box(34, 8, 39, 12),
+        ])
+        bridge = {"brunnel": "bridge", "layer": 1}
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("transportation", track, bridge | {"class": "rail", "id": 1}),
+                ("transportation", outline, bridge | {"class": "bridge", "id": 2}),
+                ("transportation", walk, {"class": "path", "subclass": "footway", "id": 3}),
+            ],
+        )
+        world = assemble(source, 44)
+        road = indexed_surface_elevations(world["road"])
+        np.testing.assert_allclose(road([[36.0, 10.0]]), 0.035)
+        self.assertTrue(np.isneginf(road([[0.0, -5.0], [0.0, 5.0]])).all())
+        sidewalk = indexed_surface_elevations(world.ground_pavement("sidewalk"))
+        np.testing.assert_allclose(sidewalk([[0.0, -5.0], [0.0, 0.0], [0.0, 5.0]]), 0.0)
+        deck = indexed_surface_elevations(world["bridge deck"])
+        self.assertGreater(deck([[0.0, 0.0]])[0], 2.5)
+
     def test_buffered_tiles_keep_both_mapped_bridge_mouths(self):
         bridge = {"class": "rail", "layer": 1, "brunnel": "bridge", "gauge": "1435"}
         west, east = [], []

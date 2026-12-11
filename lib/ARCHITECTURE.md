@@ -106,6 +106,9 @@ for the rebuilt road, walks and terrain.
 For a replacement overpass, fit against retained ground pavement and check
 the full retained width against the emitted soffit. Keep the source way and
 its clearance requirement in the accepted plan.
+A fitted rail deck owns observed bridge outline components carrying its
+tracks at the same level. The rail surface and lower pavement keep their
+own material and height.
 
 The site plan returns geometry, contacts and reservations. Terrain applies
 the resulting cuts and fills before natural relief and surface detail are

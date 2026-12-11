@@ -33,6 +33,7 @@ from outshine.architecture.transport.bridgehead_recipe import BridgeheadRecipe
 from outshine.architecture.transport.deck_grades import section_deck_edge
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.pavement_paint import draw_projected_paint
+from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.route_class import route_class
 from outshine.architecture.transport.route_graph import NON_PUBLIC
@@ -91,6 +92,22 @@ DECK_EDGE_ALIGNMENT = 0.72
 FOOTING_EMBED_M = 3.0
 RAMP_PLATE = "non-slip steel plate"
 RAMP_HANDRAIL = "stainless steel"
+
+
+def unclaimed_bridge_outline(outline, fitted_deck, carried_rails):
+    if fitted_deck is None and carried_rails is None:
+        return outline
+    remaining = []
+    for part in polygons(outline):
+        if fitted_deck is not None and part.intersection(fitted_deck).area > 1e-6:
+            continue
+        if carried_rails is not None:
+            routes = carried_rails.geometries[carried_rails.query(part, "intersects")]
+            interior = shapely.difference(shapely.intersection(routes, part), part.boundary)
+            if (shapely.length(interior) >= BALLAST_WIDTH).any():
+                continue
+        remaining.append(part)
+    return shapely.union_all(remaining)
 
 
 def cap_mesh(polygon, height, sections=None):
