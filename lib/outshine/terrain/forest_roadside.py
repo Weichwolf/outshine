@@ -1,9 +1,11 @@
 """Mineral shoulders at natural contacts of solved at-grade pavement."""
 
 import numpy as np
+import shapely
 
 from outshine.geometry.polygons import polygonal_area
 from outshine.terrain.ground_surface import (
+    SIDEWALK_DUST_MARGIN_M,
     partition_triangles,
     shared_edges,
     terrain_triangles,
@@ -17,6 +19,22 @@ OCHRE_ROADSIDE = "ochre roadside"
 OCHRE_AGGREGATE = "compacted ochre aggregate"
 SHOULDER_WIDTH_M = 1.45
 PAVEMENT_MARGIN_M = 0.52
+
+
+def junction_dust_edges(road, walk, excluded):
+    """Share only the soil-facing outline at the ends of a paved joint."""
+    road, walk = polygonal_area(road), polygonal_area(walk)
+    joint = road.intersection(walk)
+    if joint.is_empty:
+        return shapely.LineString()
+    outline = road.union(walk).boundary
+    ends = shapely.get_parts(outline.intersection(joint))
+    corners = ends[shapely.get_dimensions(ends) == 0]
+    if not len(corners):
+        return shapely.LineString()
+    reach = max(PAVEMENT_MARGIN_M, SIDEWALK_DUST_MARGIN_M)
+    exposed = outline.intersection(shapely.multipoints(corners).buffer(reach, quad_segs=4))
+    return exposed.difference(shapely.union_all(excluded).buffer(reach, quad_segs=4))
 
 
 def roadside_contacts(road, ground, reserved, *, clearance=SHOULDER_WIDTH_M):

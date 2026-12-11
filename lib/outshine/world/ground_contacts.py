@@ -226,6 +226,7 @@ from outshine.terrain.bank_cover import draw_bank_cover
 from outshine.terrain.contact_surface import compound_ground
 from outshine.terrain.cover_plan import plan_ground_cover
 from outshine.terrain.forest_roadside import (
+    junction_dust_edges,
     pavement_margin_breaks,
     roadside_bands,
     roadside_contacts,
@@ -397,12 +398,13 @@ def sidewalk_contacts(sidewalk, extent, footprints, names, graded, barriers):
     }
     if landings:
         sidewalk = shapely.union_all([sidewalk, *(footprints[i] for i in sorted(landings))])
-    occupied = (
-        area for label, area in footprints.items()
+    occupied = {
+        label: area for label, area in footprints.items()
         if names[label] != "sidewalk" and label not in landings
-    )
-    edges = sidewalk_terrain_edges(sidewalk, extent, (*occupied, *barriers))
-    return sidewalk, edges
+    }
+    edges = sidewalk_terrain_edges(sidewalk, extent, (*occupied.values(), *barriers))
+    obstacles = [area for label, area in occupied.items() if names[label] != "road"]
+    return sidewalk, edges, obstacles
 
 
 def fit_ground_contacts(
@@ -2598,9 +2600,14 @@ def fit_ground_contacts(
                 breaks.append(
                     edges.buffer(width, quad_segs=4).boundary.intersection(dirt)
                 )
-    sidewalk, edges = sidewalk_contacts(
+    road = roads["road"]
+    sidewalk, edges, obstacles = sidewalk_contacts(
         roads["sidewalk"], extent, footprints, names, graded, (track_paving, bodies)
     )
+    barriers = (extent.boundary, track_paving, bodies, junction_area, reserved_decks, *structures)
+    corners = junction_dust_edges(road, sidewalk, (*barriers, *obstacles))
+    if not corners.is_empty:
+        edges = edges.union(corners)
     if not edges.is_empty:
         support.sidewalk_terrain_edges = edges
         breaks.append(
@@ -2621,20 +2628,13 @@ def fit_ground_contacts(
     support.trail_litter_edges = ground_cover.trail_litter_edges
     support.meadow_woodland_edges = ground_cover.meadow_woodland_edges
     forest = vegetation["forest floor"]
-    road = roads["road"]
     if not road.is_empty:
         reserved = shapely.union_all(
-            [
-                extent.boundary,
-                track_paving,
-                bodies,
-                junction_area,
-                reserved_decks,
-                *structures,
-                *(area for label, area in footprints.items() if names[label] != "road"),
-            ]
+            [*barriers, *(area for label, area in footprints.items() if names[label] != "road")]
         )
         edges, shoulder = roadside_bands(road, extent, reserved)
+        if not corners.is_empty:
+            edges = edges.union(corners)
         if not edges.is_empty:
             support.natural_pavement_edges = edges
             breaks.extend(pavement_margin_breaks(edges, road))

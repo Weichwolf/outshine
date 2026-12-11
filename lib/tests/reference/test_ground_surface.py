@@ -35,6 +35,7 @@ from outshine.terrain.forest_roadside import (
     PAVEMENT_MARGIN_M,
     ROADSIDE_AGGREGATE,
     SHOULDER_WIDTH_M,
+    junction_dust_edges,
     roadside_contacts,
 )
 from outshine.terrain.ground_surface import (
@@ -900,6 +901,18 @@ class GroundSurfaceTest(unittest.TestCase):
             recentered.pavement_blend(edge_points - [*shift, 0.0]), edge_weights, atol=2e-6,
         )
 
+    def test_junction_dust_follows_exposed_corners_and_respects_built_contacts(self):
+        road = box(-5, -2, 5, 2)
+        walk = box(-1, -6, 1, -1)
+        wall = box(1, -5, 2, -2)
+        edges = junction_dust_edges(road, walk, (wall,))
+        self.assertTrue(edges.covers(Point(-1, -2)))
+        self.assertTrue(edges.disjoint(wall))
+        self.assertTrue(edges.disjoint(Point(0, -2)))
+        self.assertTrue(road.union(walk).boundary.covers(edges))
+        separated = box(-1, -6, 1, -2.1)
+        self.assertTrue(junction_dust_edges(road, separated, ()).is_empty)
+
     def test_pavement_wear_reaches_closer_to_a_sidewalk_end_than_the_soil_shoulder(self):
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),
@@ -917,7 +930,8 @@ class GroundSurfaceTest(unittest.TestCase):
         soil = site.support.open_shoulder_edges
         approach = LineString([(0, -10), (0, -ROAD_WIDTH["minor"] / 2)])
         walk_radius = ROAD_WIDTH["path"] / 2
-        self.assertAlmostEqual(asphalt.distance(approach), walk_radius + PAVEMENT_MARGIN_M)
+        self.assertAlmostEqual(asphalt.distance(approach), walk_radius)
+        self.assertAlmostEqual(site.support.sidewalk_terrain_edges.distance(approach), walk_radius)
         self.assertAlmostEqual(soil.distance(approach), walk_radius + SHOULDER_WIDTH_M)
         self.assertTrue(soil.difference(asphalt).is_empty)
 
@@ -1514,7 +1528,7 @@ class GroundSurfaceTest(unittest.TestCase):
                 ],
                 SIDEWALK_DUST_MARGIN_M,
             ),
-            [1, 0.5, 0, 0, 0, 0],
+            [1, 0.5, 0, 0, 1, 1],
         )
         scene = SimpleNamespace(local=meshes, sand=None, soil_surfaces={})
         weights = SceneView.ground_blend(scene, "sidewalk", meshes["sidewalk"][0])
