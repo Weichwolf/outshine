@@ -14,11 +14,47 @@ from outshine.architecture.transport.tunnel_guards import draw_recessed_walk_gua
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import partition_ground
+from outshine.terrain.wall_ground import WallGround
 from shapely.affinity import affine_transform
 from shapely.geometry import LineString, box
 
 
 class BridgeApproachTest(unittest.TestCase):
+    def test_recessed_guard_checks_the_whole_width_below_a_deck(self):
+        footprint = box(0, 0, 12, 4)
+        x = np.arange(13)
+        rim = np.c_[x, np.zeros(len(x)), np.ones(len(x))]
+        crest = np.stack((rim[:-1], rim[1:]), axis=1)
+        tread = crest - [0, 0, 1]
+        high = np.array([[0, -1, 2.2], [12, -1, 2.2], [12, 1, 2.2], [0, 1, 2.2]])
+        low = np.array(
+            [[4.2, -0.2, 1.98], [7.8, -0.2, 1.98], [7.8, -0.1, 1.98], [4.2, -0.1, 1.98]]
+        )
+        panels = np.concatenate(
+            (high[[[0, 1, 2], [0, 2, 3]]], low[[[0, 1, 2], [0, 2, 3]]])
+        )
+        ceiling = WallGround.from_triangles(panels)
+        self.assertAlmostEqual(
+            ceiling.minimum(LineString([(5, -0.07), (6, -0.07)])), 2.2
+        )
+        meshes = MeshBuffers()
+        draw_recessed_walk_guards(
+            meshes,
+            tread,
+            crest,
+            footprint,
+            LineString(),
+            shapely.Polygon(),
+            lambda xy: np.ones(len(xy)),
+            soffit=ceiling.minimum,
+        )
+        points, faces = map(np.asarray, meshes["painted iron"])
+        self.assertTrue((points[:, 0] < 4).any() and (points[:, 0] > 8).any())
+        projected = shapely.polygons(points[faces, :2])
+        self.assertFalse(
+            shapely.intersects(projected, shapely.Polygon(low[:, :2])).any()
+        )
+
     def test_recessed_walk_guards_the_high_rim_and_preserves_access(self):
         footprint = box(0, 0, 12, 4)
         ports = shapely.MultiLineString([[(0, 0), (0, 4)], [(12, 0), (12, 4)]])

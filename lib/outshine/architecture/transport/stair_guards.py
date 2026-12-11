@@ -12,6 +12,8 @@ from outshine.geometry.mesh_members import rectangular_member
 END_INSET_M = 0.13
 MIN_RUN_M = 0.42
 COMPACT_POST_WIDTH_M = 0.08
+COMPACT_GUARD_HEIGHT_M = 1.02
+MAX_GUARD_POST_SPACING_M = 1.7
 
 
 def exposed_runs(side, exterior, stations):
@@ -72,14 +74,16 @@ def draw_guard_run(
                 material,
             )
     posts = np.linspace(
-        start + END_INSET_M, end - END_INSET_M, max(2, int(np.ceil(length / 1.7)) + 1)
+        start + END_INSET_M,
+        end - END_INSET_M,
+        max(2, int(np.ceil(length / MAX_GUARD_POST_SPACING_M)) + 1),
     )
     for station in posts:
         p, transverse_at = at(station), normal(station)
         rectangular_member(
             meshes,
             p - [0, 0, 0.09],
-            p + [0, 0, 1.02],
+            p + [0, 0, COMPACT_GUARD_HEIGHT_M],
             transverse_at,
             post_size,
             COMPACT_POST_WIDTH_M if compact else 0.22,

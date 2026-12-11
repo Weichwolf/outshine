@@ -3,13 +3,22 @@
 import numpy as np
 import shapely
 
-from .stair_guards import COMPACT_POST_WIDTH_M, draw_guard_run
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+
+from .stair_guards import (
+    COMPACT_GUARD_HEIGHT_M,
+    COMPACT_POST_WIDTH_M,
+    MAX_GUARD_POST_SPACING_M,
+    draw_guard_run,
+)
 
 RAMP_GUARD_OFFSET_M = 0.07
 RETAINING_GUARD_DROP_M = 0.55
 _COMPACT_POST_RADIUS_M = np.sqrt(0.5) * COMPACT_POST_WIDTH_M
 _GUARD_MITRE_LIMIT = 5.0
-RECESSED_GUARD_REACH_M = RAMP_GUARD_OFFSET_M * _GUARD_MITRE_LIMIT + _COMPACT_POST_RADIUS_M
+RECESSED_GUARD_REACH_M = (
+    RAMP_GUARD_OFFSET_M * _GUARD_MITRE_LIMIT + _COMPACT_POST_RADIUS_M
+)
 
 
 def draw_tunnel_approach_guards(meshes, bore, height, protected):
@@ -89,34 +98,72 @@ def _exposed_crest(tread, crest, footprint):
     )
 
 
-def draw_recessed_walk_guards(meshes, tread, crest, footprint, openings, obstacles, height):
+def _guard_profile(part, run, height, soffit):
+    xy = shapely.get_coordinates(part)
+    points = shapely.points(xy)
+    station = shapely.line_locate_point(run, points)
+    rim = shapely.get_coordinates(
+        shapely.line_interpolate_point(run, station), include_z=True
+    )[:, 2]
+    seat = height(xy)
+    anchored = abs(seat - rim) <= _COMPACT_POST_RADIUS_M
+    guarded = anchored[:-1] & anchored[1:]
+    z = np.maximum(rim, seat)
+    if soffit is not None:
+        candidates = np.flatnonzero(guarded)
+        edges = shapely.linestrings(
+            np.stack((xy[candidates], xy[candidates + 1]), axis=1)
+        )
+        bands = shapely.buffer(edges, _COMPACT_POST_RADIUS_M, cap_style="square")
+        top = np.maximum(z[candidates], z[candidates + 1]) + COMPACT_GUARD_HEIGHT_M
+        guarded[candidates] = np.fromiter(
+            (
+                soffit(band) > high + CONTACT_TOLERANCE_M
+                for band, high in zip(bands, top, strict=True)
+            ),
+            bool,
+            count=len(candidates),
+        )
+    return xy, z, guarded
+
+
+def draw_recessed_walk_guards(
+    meshes, tread, crest, footprint, openings, obstacles, height, *, soffit=None
+):
     radius = _COMPACT_POST_RADIUS_M
-    protected = footprint.union(obstacles).buffer(radius).union(
-        openings.buffer(radius + RAMP_GUARD_OFFSET_M)
+    protected = (
+        footprint.union(obstacles)
+        .buffer(radius)
+        .union(openings.buffer(radius + RAMP_GUARD_OFFSET_M))
     )
     for run in _exposed_crest(tread, crest, footprint):
         shifted = shapely.offset_curve(
-            run, -RAMP_GUARD_OFFSET_M, join_style="mitre", mitre_limit=_GUARD_MITRE_LIMIT
+            run,
+            -RAMP_GUARD_OFFSET_M,
+            join_style="mitre",
+            mitre_limit=_GUARD_MITRE_LIMIT,
         )
         for part in shapely.get_parts(shifted.difference(protected)):
             if part.geom_type != "LineString" or part.is_empty:
                 continue
-            xy = shapely.get_coordinates(part)
-            station = shapely.line_locate_point(run, shapely.points(xy))
-            rim = shapely.get_coordinates(
-                shapely.line_interpolate_point(run, station), include_z=True
-            )[:, 2]
-            seat = height(xy)
+            xy, z, guarded = _guard_profile(part, run, height, soffit)
             delta = np.diff(xy, axis=0)
             length = np.linalg.norm(delta, axis=1)
+            if (
+                soffit is not None
+                and (~guarded & (length > MAX_GUARD_POST_SPACING_M)).any()
+            ):
+                part = shapely.segmentize(part, MAX_GUARD_POST_SPACING_M)
+                xy, z, guarded = _guard_profile(part, run, height, soffit)
+                delta = np.diff(xy, axis=0)
+                length = np.linalg.norm(delta, axis=1)
             inward = delta[:, ::-1] * [-1, 1] / length[:, None]
             inward = np.vstack((inward[0], inward[:-1] + inward[1:], inward[-1]))
-            anchored = abs(seat - rim) <= radius
             _draw_guard_segments(
                 meshes,
                 xy,
-                np.maximum(rim, seat),
+                z,
                 inward,
-                anchored[:-1] & anchored[1:],
+                guarded,
                 compact=True,
             )
