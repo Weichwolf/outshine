@@ -7,17 +7,27 @@ from time import monotonic
 import shapely
 from shapely.ops import substring
 
+from outshine.architecture.transport.bridge_walk_sharing import MAXIMUM_DETOUR_M
+from outshine.architecture.transport.path_junction_relocation import (
+    relocate_path_junctions,
+)
+from outshine.architecture.transport.road_bridge_networks import _walkable_grade
 from outshine.architecture.transport.road_deck_connection import (
     ground_port_stations,
     plan_deck_departure,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
+from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import GroundRouteReplacement
+from outshine.terrain.ground_surface import GroundRouteReplacement, terrain_triangles
 
 from .coupled_forks import CoupledForkRepair
-from .road_connection_repairs import _crossing_regions, fit_road_connection
+from .road_connection_repairs import (
+    _crossing_regions,
+    fit_road_connection,
+    independent_ground_carriageways,
+)
 from .road_departure_junctions import ground_departure_junctions
 from .road_fork_pavement import covers_departure_gap
 from .road_surface_contacts import owned_road_surface
@@ -51,6 +61,35 @@ def _crossings(world, parent, road, layout, tags, sections):
             yield road, deck, lower
         if upper.area > CONTACT_TOLERANCE_M**2:
             yield deck, road, upper
+
+
+def _fit_departure(
+    source, world, layout, tags, ground, pavement, elevation, occupied, **options
+):
+    args = (source, world, layout, tags, ground, pavement, elevation, occupied)
+    fit = fit_road_connection(*args, **options)
+    if fit is not None or not layout.ground_arms:
+        return fit
+    deadline = options["deadline"]
+    if monotonic() >= deadline:
+        return None
+    terminal = layout.footprint.intersection(layout.cuts)
+    roads = independent_ground_carriageways(
+        source.features, terminal.buffer(MAXIMUM_DETOUR_M / 2), layout.ground_sources
+    )
+    terrain = Mesh(ground.vertices, terrain_triangles(ground.quads))
+    for moves in relocate_path_junctions(
+        source.features,
+        layout.footprint,
+        terminal,
+        occupied.union(roads),
+        lambda area: _walkable_grade(ground, terrain, area),
+        deadline,
+    ):
+        fit = fit_road_connection(*args, path_moves=moves, **options)
+        if fit is not None:
+            return fit
+    return None
 
 
 def fit_fork_departure(
@@ -168,7 +207,7 @@ def fit_fork_departure(
             layout = replace(
                 layout, ground_sources=frozenset(x.source for x in replacements)
             )
-            fitted = fit_road_connection(
+            fitted = _fit_departure(
                 source,
                 world,
                 layout,
@@ -183,7 +222,10 @@ def fit_fork_departure(
             )
             if fitted is None:
                 continue
-            road = replace(fitted.connection.road, ground_replacements=replacements)
+            road = fitted.connection.road
+            road = replace(
+                road, ground_replacements=(*road.ground_replacements, *replacements)
+            )
             connection = replace(
                 fitted.connection, road=road, replaced_source_sections=sections
             )

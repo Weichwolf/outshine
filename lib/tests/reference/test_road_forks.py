@@ -330,6 +330,55 @@ class RoadForkTest(unittest.TestCase):
         self.assertGreater(east.axis.length, unopposed_east.tie_m / 2)
         self.assertTrue(route_area(east.axis, 6.5).disjoint(route_area(driveway, 3.4)))
 
+        paths = (
+            (50, shapely.LineString([(268, 44), (279, 28)])),
+            (51, shapely.LineString([(279, 28), (290, 44)])),
+        )
+        source.features = (
+            *source.features,
+            *(
+                (
+                    "transportation",
+                    path,
+                    {"class": "path", "subclass": "cycleway", "id": key, "oneway": 1},
+                )
+                for key, path in paths
+            ),
+        )
+        original_paths = patch_mesh(
+            shapely.union_all([route_area(path, 1.8) for _, path in paths]),
+            flat,
+            np.zeros(2),
+            1.0,
+        )
+        mesh.add("sidewalk", original_paths.vertices, original_paths.triangles)
+        world.support.ground_pavement_faces["sidewalk"] = (
+            slice(0, len(original_paths.triangles)),
+        )
+        moved = fit_fork_departure(
+            source,
+            world,
+            fork,
+            (through, depart),
+            3.75,
+            ((43, 2, elevated),),
+            ground,
+            receivers,
+            indexed_surface_elevations((receivers.vertices, receivers.triangles)),
+            shapely.Polygon(),
+            retained=(),
+            extent=shapely.box(-320, -320, 355, 320),
+            deadline=monotonic() + 8.0,
+            planning_decks=(deck,),
+            graph=graph,
+        )
+        self.assertIsNotNone(moved)
+        (adjusted,) = moved.connections
+        self.assertEqual(
+            {walk.replacement.source for walk in adjusted.road.relocated_walks},
+            {50, 51},
+        )
+
     def test_unbuilt_departure_uses_emitted_pavement_on_its_own_level(self):
         deck = SimpleNamespace(
             outline_id=7, outline_layer=2, footprint=shapely.box(-10, -5, 110, 5)

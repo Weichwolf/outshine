@@ -35,6 +35,7 @@ from outshine.terrain.ground_surface import (
 
 from .road_deck_repairs import _lower_surfaces, keeps_deck_headroom
 from .road_overpass_replacements import _surface, rail_clearance_sweep
+from .road_path_relocations import keeps_path_relocations, retired_path_floors
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +43,7 @@ class RoadConnectionRepair:
     connection: FittedRoadConnection
     cuts: shapely.Geometry
     floors: tuple
+    path_moves: tuple = ()
 
     def with_ground_replaced(self, cuts):
         if not cuts.intersects(self.connection.road.footprint):
@@ -112,12 +114,14 @@ def _outline_carriers_covered(outline, level, sections, carriers, index):
     return matched
 
 
-def _retained_floors(world, area, cuts, *, fitted_only=True):
+def _retained_floors(world, area, cuts, *, fitted_only=True, path_cuts=None):
     for name, floor, domain, clearance in _lower_surfaces(
         world, area, fitted_only=fitted_only
     ):
         if name in CARRIAGEWAY_MATERIALS:
             domain = domain.difference(cuts)
+        elif path_cuts and name in path_cuts:
+            domain = domain.difference(path_cuts[name])
         if domain.area > CONTACT_TOLERANCE_M**2:
             if fitted_only:
                 used, indices = np.unique(floor.triangles, return_inverse=True)
@@ -376,9 +380,14 @@ def prepare_road_connection(
     observed_sections=(),
     coupled_owners=frozenset(),
     removed_owners=frozenset(),
+    path_cuts=None,
 ):
     cuts = protected_road_cuts(source, layout)
-    floors = tuple(_retained_floors(world, layout.footprint, cuts, fitted_only=False))
+    floors = tuple(
+        _retained_floors(
+            world, layout.footprint, cuts, fitted_only=False, path_cuts=path_cuts
+        )
+    )
     raised = _raised_clearance(
         world,
         layout,
@@ -415,8 +424,18 @@ def fit_road_connection(
     observed_sections=(),
     removed_owners=frozenset(),
     deadline=None,
+    path_moves=(),
 ):
     if layout.span_seams:
+        return None
+    path_cuts = (
+        retired_path_floors(world, source.features, layout.footprint, path_moves)
+        if path_moves
+        else None
+    )
+    if path_moves and not any(
+        cut.area > CONTACT_TOLERANCE_M**2 for cut in path_cuts.values()
+    ):
         return None
     span, cuts = prepare_road_connection(
         source,
@@ -429,6 +448,7 @@ def fit_road_connection(
         occupied,
         observed_sections=observed_sections,
         removed_owners=removed_owners,
+        path_cuts=path_cuts,
     )
     if span is None:
         return None
@@ -437,10 +457,18 @@ def fit_road_connection(
     )
     if connection is None:
         return None
+    if path_moves:
+        road = replace(
+            connection.road,
+            relocated_walks=path_moves,
+            ground_replacements=tuple(move.replacement for move in path_moves),
+        )
+        connection = replace(connection, road=road)
     return RoadConnectionRepair(
         connection,
         cuts,
-        tuple(_retained_floors(world, layout.footprint, cuts)),
+        tuple(_retained_floors(world, layout.footprint, cuts, path_cuts=path_cuts)),
+        path_moves,
     )
 
 
@@ -504,6 +532,7 @@ def accepts_road_connection(world, repair):
         pavement is None
         or not has_matching_surface(pavement, surface, pavement_area, PAVEMENT_SEAM_M)
         or not _keeps_seams(world, connection)
+        or not keeps_path_relocations(world, repair.path_moves)
         or not keeps_deck_headroom(
             world, road, footprint.buffer(-ROAD_DECK_GUARD_WIDTH_M)
         )
