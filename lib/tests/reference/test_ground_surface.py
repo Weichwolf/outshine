@@ -2128,6 +2128,26 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertTrue(surfaces["road"].covers(Point(10, 0)))
         self.assertFalse(surfaces["road"].covers(Point(10, 8)))
 
+    def test_closed_service_paving_preserves_an_intersecting_footway(self):
+        domain = box(-15, -10, 15, 10)
+        walk = LineString([(-12, 0), (12, 0)])
+        footway = {"class": "path", "subclass": "footway", "surface": "paved"}
+        service = LineString([(-8, 4), (0, -1), (8, 4)])
+        tags = {"class": "service", "access": "no"}
+        for override in (
+            {},
+            {"emergency": "yes"},
+            {"access:conditional": "yes @ (Mo)"},
+            {"access": "private"},
+        ):
+            with self.subTest(override=override):
+                roads = at_grade_routes(
+                    [(walk, footway), (service, tags | override)], domain
+                )
+                self.assertEqual(roads["sidewalk"].covers(walk), not override)
+                self.assertTrue(roads["road"].covers(Point(-7, 3.5)))
+                self.assertAlmostEqual(roads["road"].intersection(roads["sidewalk"]).area, 0)
+
     def test_road_width_is_continuous_across_a_split_bend(self):
         road = {"class": "minor"}
         domain = box(-15, -10, 15, 12)
@@ -2138,6 +2158,51 @@ class GroundSurfaceTest(unittest.TestCase):
             domain,
         )
         self.assertLess(split["road"].symmetric_difference(whole["road"]).area, 1e-8)
+
+    def test_service_pavement_retains_a_bend_at_an_access_change(self):
+        tags = {"class": "service"}
+        domain = box(-15, -10, 15, 12)
+        west, bend, east = (-12, 0), (0, 0), (10, 8)
+        whole = at_grade_routes([(LineString((west, bend, east)), tags)], domain)
+        split = at_grade_routes(
+            [
+                (LineString((west, bend)), tags | {"access": "no"}),
+                (LineString((bend, east)), tags),
+            ],
+            domain,
+        )
+        self.assertTrue(split["road"].equals(whole["road"]))
+
+    def test_footway_replaces_a_closed_bypass_of_the_same_carriageway(self):
+        road = LineString([(-15, -5), (15, -5)])
+        bypass = LineString([(-10, -5), (-6, 1), (6, 1), (10, -5)])
+        walk = LineString([(-13, 0), (13, 0)])
+        domain = box(-15, -10, 15, 7)
+        open_road = (road, {"class": "primary", "width": 4})
+        footway = (walk, {"class": "path", "subclass": "footway", "surface": "paved"})
+        service = {"class": "service", "access": "no"}
+        spur = LineString([(0, 1), (0, 4)])
+        expected = at_grade_routes([open_road, footway], domain)
+        fitted = at_grade_routes(
+            [open_road, (bypass, service), (spur, service), footway], domain
+        )
+        self.assertEqual(fitted, expected)
+        emergency = at_grade_routes(
+            [open_road, (bypass, service | {"emergency": "yes"}), footway], domain
+        )
+        self.assertTrue(emergency["road"].covers(Point(0, 2)))
+        self.assertFalse(emergency["sidewalk"].covers(walk))
+        connected = at_grade_routes(
+            [
+                open_road,
+                footway,
+                (bypass, service),
+                (LineString([(0, 2), (0, 6)]), {"class": "service"}),
+            ],
+            domain,
+        )
+        self.assertTrue(connected["road"].covers(Point(4, 2)))
+        self.assertTrue(connected["sidewalk"].covers(walk))
 
     def test_untagged_footway_leaves_mapped_sand_on_the_ground_support(self):
         sand = box(-8, -5, 2, 5)
