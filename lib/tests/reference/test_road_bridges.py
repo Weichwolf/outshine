@@ -80,6 +80,7 @@ from outshine.architecture.transport.road_deck_connection import (
     reframe_fitted_span,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
+from outshine.architecture.transport.road_guards import GUARD_HEIGHT_M, draw_road_guards
 from outshine.architecture.transport.road_tunnels import LINING_DEPTH, TerrainTunnel
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
@@ -2465,6 +2466,25 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertTrue(road.covers(paint))
         self.assertFalse(paint.intersects(shapely.union_all(ties)))
         self.assertFalse(paint.intersects(shapely.LineString([(0, 0), (32, 0)])))
+
+    def test_road_guard_closes_corners_and_short_edges_but_keeps_the_access_open(self):
+        vertices = np.array(
+            [[0, 0, 7], [0.02, 0, 7.001], [4, 0, 7.2], [4, 5, 7.2], [0, 5, 7]]
+        )
+        faces = np.array([[0, 1, 4], [1, 2, 3], [1, 3, 4]])
+        meshes = MeshBuffers()
+        draw_road_guards(
+            meshes,
+            vertices,
+            faces,
+            shapely.box(1.75, -0.2, 2.25, 0.05),
+            shapely.box(-1, -1, 5, 6),
+            0.15,
+        )
+        height = indexed_surface_elevations(meshes["bridge deck"])
+        result = height([[0.01, -0.075], [4.075, -0.075], [2, -0.075]])
+        np.testing.assert_allclose(result[:2], np.array([7.0005, 7.2]) + GUARD_HEIGHT_M)
+        self.assertTrue(np.isneginf(result[-1]))
 
     def test_grade_change_includes_a_crease_between_regular_stations(self):
         axis = shapely.LineString([(0, 0), (12, 0)])

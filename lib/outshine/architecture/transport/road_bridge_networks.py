@@ -101,6 +101,7 @@ from .road_bridges import (
     unresolved_road_crossings,
 )
 from .road_grades import GRADE_BUDGET, GRADE_LIMITS, carriageway_width, fit_road_grades
+from .road_guards import draw_road_guards
 from .road_landing_grades import landing_grade_candidates, smooth_landing_shoulders
 from .road_landing_profiles import fit_landing_profiles, parent_join_curvature
 from .route_class import route_directions
@@ -3051,38 +3052,19 @@ def draw_road_bridge_network(
     _draw_pavement_paint(meshes, deck, extent)
     if deck.retaining_edges is not None:
         vertical_faces(meshes, "retaining wall", *deck.retaining_edges)
-    edges = _sorted_boundary(deck.solid.triangles[:top_count])
-    ab = deck.solid.vertices[edges]
-    xy = ab[:, :, :2]
     openings = shapely.union_all((*deck.pavement_contacts, *deck.ground_seams)).buffer(
         0.25
     )
-    segments = shapely.linestrings(xy)
-    useful = shapely.dwithin(segments, extent, ROAD_DECK_GUARD_WIDTH_M)
     seats = shapely.union_all([seat.footprint for seat in deck.ground_seats])
     guard_cuts = openings.union(seats.buffer(CONTACT_TOLERANCE_M))
-    guards = shapely.difference(segments[useful], guard_cuts)
-    guards, owner = shapely.get_parts(guards, return_index=True)
-    for line, ends in zip(guards, ab[useful][owner], strict=True):
-        if line.length < 0.05:
-            continue
-        a, b = ends
-        vector = b[:2] - a[:2]
-        length = np.linalg.norm(vector)
-        run = vector / length
-        side = run[::-1] * [1, -1] * ROAD_DECK_GUARD_WIDTH_M
-        first, last = np.asarray(line.coords)[[0, -1]]
-        footprint = shapely.Polygon([first, last, last + side, first + side])
-        grade = (b[2] - a[2]) / length
-        slab(
-            meshes,
-            "bridge deck",
-            footprint,
-            lambda points, a=a, run=run, grade=grade: (
-                a[2] + ((points - a[:2]) @ run) * grade + 0.92
-            ),
-            0.92,
-        )
+    draw_road_guards(
+        meshes,
+        solid.vertices,
+        solid.triangles[:size],
+        guard_cuts,
+        extent,
+        ROAD_DECK_GUARD_WIDTH_M,
+    )
     draw_road_bridge_bents(meshes, deck.bents)
     draw_road_bridge_piers(meshes, deck.relocated_piers)
     for truss in deck.through_trusses:
