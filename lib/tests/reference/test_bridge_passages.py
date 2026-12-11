@@ -385,6 +385,21 @@ class BridgePassageTest(unittest.TestCase):
         self.assertTrue(paint.intersects(box(36, -4, 60, 4)))
         self.assertFalse(paint.intersects(box(25, -4, 35, 4)))
 
+    def test_bidirectional_deck_marks_two_lanes_where_they_fit(self):
+        axis = LineString([(0, 0), (60, 0)])
+        tags = {"class": "secondary", "surface": "asphalt"}
+        footprint = box(0, -3.25, 60, 3.25)
+        paint = network_lane_paint(((axis, tags, 6.5),), footprint)
+        self.assertTrue(paint.covers(shapely.Point(1.5, 0)))
+        self.assertFalse(paint.covers(shapely.Point(4.5, 0)))
+        for rules, width in (
+            (tags, 5.0),
+            (tags | {"lanes": "1"}, 6.5),
+            (tags | {"lane_markings": "no"}, 6.5),
+            (tags | {"class": "minor"}, 6.5),
+        ):
+            self.assertIsNone(network_lane_paint(((axis, rules, width),), footprint))
+
     def test_shallow_branch_keeps_edge_paint_out_of_the_shared_carriageway(self):
         through = LineString([(0, 0), (70, 0)])
         branch = LineString([(10, 0), (60, 9)])

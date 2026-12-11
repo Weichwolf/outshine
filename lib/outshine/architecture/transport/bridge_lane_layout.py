@@ -23,6 +23,7 @@ from .bridge_approach import APPROACH_REACH
 from .route_class import route_class, route_directions
 
 MINIMUM_LANE_WIDTH_M = 2.75
+TWO_WAY_MARKED_CLASSES = {"trunk", "primary", "secondary", "tertiary"}
 EDGE_PAINT_INSET_M = 0.20
 PAINT_WIDTH_M = 0.12
 DASH_M = 3.0
@@ -49,9 +50,13 @@ def _lane_travel(tags):
 
 
 def _lane_count(rows, kind, width):
-    if not rows or any(
-        not allows_lane_markings(tags) or (kind != "busway" and not _lane_travel(tags))
-        for tags in rows
+    if not rows or any(not allows_lane_markings(tags) for tags in rows):
+        return 0
+    bidirectional = all(len(route_directions(tags)) == 2 for tags in rows)
+    if (
+        kind != "busway"
+        and not bidirectional
+        and any(not _lane_travel(tags) for tags in rows)
     ):
         return 0
     counts = {count for tags in rows if (count := mapped_lane_count(tags))}
@@ -60,6 +65,10 @@ def _lane_count(rows, kind, width):
         (count,) = counts
     elif not counts and kind == "busway":
         count = len(route_directions(rows[0]))
+    elif not counts and bidirectional:
+        if kind not in TWO_WAY_MARKED_CLASSES:
+            return 0
+        count = 2
     elif not counts:
         nominal = MARKED_GROUND_LANE_WIDTH_M.get(kind)
         if nominal is None:
