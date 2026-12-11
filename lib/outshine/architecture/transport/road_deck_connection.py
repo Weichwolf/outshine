@@ -83,6 +83,7 @@ def reframe_fitted_span(connection, source, target):
                 road.ground_seams,
                 road.tram_tracks,
                 road.relocated_walks,
+                road.lower_walk_network,
                 road.stepped_walks,
                 road.bents,
                 road.through_trusses,

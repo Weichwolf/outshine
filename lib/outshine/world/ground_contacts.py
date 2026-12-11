@@ -608,6 +608,11 @@ def fit_ground_contacts(
     stepped_walks = tuple(
         walk for deck in architecture.bridge_networks for walk in deck.stepped_walks
     )
+    lower_walk_networks = tuple(
+        deck.lower_walk_network
+        for deck in architecture.bridge_networks
+        if deck.lower_walk_network is not None
+    )
     stairs.extend(stair for walk in stepped_walks for stair in walk.stairs)
     if stepped_walks:
         joined_edges = shapely.union_all(
@@ -731,6 +736,7 @@ def fit_ground_contacts(
         [(passage, passage.route.material) for passage in passages]
         + [(passage, passage.route.material) for passage in fitted_passages]
         + [(walk.floor, walk.floor.route.material) for walk in stepped_walks]
+        + [(path, "sidewalk") for path in lower_walk_networks]
         + [(walk.floor, walk.floor.route.material) for walk in bridge_walks]
         + [(landing.path, landing.path.route.material) for landing in cycleways]
         + [(path, path.route.material) for path in lower_cycleways]
@@ -2499,6 +2505,7 @@ def fit_ground_contacts(
             for shape in [
                 *passages,
                 *fitted_passages,
+                *lower_walk_networks,
                 *(landing.path for landing in cycleways),
                 *lower_cycleways,
                 *bank_grades,
@@ -2724,6 +2731,7 @@ def fit_ground_contacts(
         [passage.footprint for passage in fitted_passages]
     )
     separately_drawn = bridge_floors | {id(passage) for passage in fitted_passages}
+    whole_walk_networks = {id(path) for path in lower_walk_networks}
 
     def add_ground_surface(material, points, faces):
         if material in ROUTE_MATERIALS and len(faces):
@@ -2794,7 +2802,10 @@ def fit_ground_contacts(
             for material, graded_vertices, indices in surfaces:
                 if id(earthwork) in separately_drawn and material == ground_material:
                     continue
-                meshes.add(material, graded_vertices, indices)
+                if id(earthwork) in whole_walk_networks and material == ground_material:
+                    add_ground_surface(material, graded_vertices, indices)
+                else:
+                    meshes.add(material, graded_vertices, indices)
                 if shore.contacts:
                     dry_banks.append(dry_shore_edges(shore, graded_vertices, indices))
             continue

@@ -123,6 +123,7 @@ from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 
 if TYPE_CHECKING:
     from .road_through_truss import RoadThroughTruss
+    from .walk_network_profiles import RecessedWalkNetwork
 
 PORTAL_GRADING_REACH_M = 16.0
 CROSSFALL_TRANSITION_M = 18.0
@@ -185,6 +186,7 @@ class RoadBridgeNetwork:
     relocated_piers: tuple[RoadBridgePier, ...] = ()
     through_trusses: tuple["RoadThroughTruss", ...] = ()
     deck_seams: tuple[shapely.LineString, ...] = ()
+    lower_walk_network: "RecessedWalkNetwork | None" = None
 
     @property
     def pavement_contacts(self):

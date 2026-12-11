@@ -36,6 +36,7 @@ from outshine.terrain.ground_surface import (
 from .road_deck_repairs import _lower_surfaces, keeps_deck_headroom
 from .road_overpass_replacements import _surface, rail_clearance_sweep
 from .road_path_relocations import keeps_path_relocations, retired_path_floors
+from .road_walk_passages import keeps_passage
 
 
 @dataclass(frozen=True, slots=True)
@@ -425,14 +426,14 @@ def fit_road_connection(
     removed_owners=frozenset(),
     deadline=None,
     path_moves=(),
+    path_cuts=None,
 ):
     if layout.span_seams:
         return None
-    path_cuts = (
-        retired_path_floors(world, source.features, layout.footprint, path_moves)
-        if path_moves
-        else None
-    )
+    if path_moves:
+        path_cuts = retired_path_floors(
+            world, source.features, layout.footprint, path_moves
+        )
     if path_moves and not any(
         cut.area > CONTACT_TOLERANCE_M**2 for cut in path_cuts.values()
     ):
@@ -533,6 +534,7 @@ def accepts_road_connection(world, repair):
         or not has_matching_surface(pavement, surface, pavement_area, PAVEMENT_SEAM_M)
         or not _keeps_seams(world, connection)
         or not keeps_path_relocations(world, repair.path_moves)
+        or not keeps_passage(world, road)
         or not keeps_deck_headroom(
             world, road, footprint.buffer(-ROAD_DECK_GUARD_WIDTH_M)
         )
