@@ -90,10 +90,12 @@ from .road_terrain import (
 )
 from .waterway_sources import waterway_features
 
-LOCAL_LAYERS = (*ROAD_LAYERS, "landcover", "waterway", *WATER_CONTROL_LAYERS)
+LOCAL_LAYERS = (*ROAD_LAYERS, "waterway", *WATER_CONTROL_LAYERS)
 
 
 class LocalScene:
+    development_land_cover = False
+
     def __init__(
         self,
         place,
@@ -113,14 +115,12 @@ class LocalScene:
         water_bridge_profiles=(),
         masonry_vaults=(),
         dry_intermittent_ids=(),
-        development_land_cover=True,
         optimize_bridge_surfaces=True,
     ):
         self.lat, self.lon = place["latitude"], place["longitude"]
         self.metres = metres_at(self.lat)
         self.receipts = []
         self.features = []
-        self.development_land_cover = development_land_cover
         self.optimize_bridge_surfaces = optimize_bridge_surfaces
         self.dry_intermittent_ids = frozenset(map(str, dry_intermittent_ids))
         self._radius = radius
@@ -132,7 +132,6 @@ class LocalScene:
             "rail_designs": rail_designs,
             "transport_attributes": transport_attributes,
             "dry_intermittent_ids": dry_intermittent_ids,
-            "development_land_cover": development_land_cover,
             "optimize_bridge_surfaces": optimize_bridge_surfaces,
         }
         self._rail_designs = rail_designs_by_way(rail_designs)
@@ -335,12 +334,7 @@ class LocalScene:
         return height - self.datum
 
     def add_features(self, receipt, extent, data=None):
-        for name, geometry, properties in self.metric_features(
-            receipt,
-            LOCAL_LAYERS,
-            data,
-            select=lambda name, tags: name != "landuse" or is_water_control(tags),
-        ):
+        for name, geometry, properties in self.metric_features(receipt, LOCAL_LAYERS, data):
             if name == "waterway" and geometry.geom_type in (
                 "LineString",
                 "MultiLineString",
@@ -715,19 +709,18 @@ class LocalScene:
     def metric(self, longitude, latitude):
         return local_metric(longitude, latitude, (self.lon, self.lat), self.metres)
 
-    def vector_layers(self, receipt, *, layers=None):
+    def vector_layers(self, receipt, *, layers=LOCAL_LAYERS):
         data = decode_vector(receipt, layers=layers)
-        if not getattr(self, "development_land_cover", True):
-            data = {name: layer for name, layer in data.items() if name != "landcover"}
-            landuse = data.pop("landuse", None)
-            if landuse is not None:
-                controls = [
-                    feature
-                    for feature in landuse["features"]
-                    if is_water_control(feature["properties"])
-                ]
-                if controls:
-                    data["landuse"] = landuse | {"features": controls}
+        data = {name: layer for name, layer in data.items() if name != "landcover"}
+        landuse = data.pop("landuse", None)
+        if landuse is not None:
+            controls = [
+                feature
+                for feature in landuse["features"]
+                if is_water_control(feature["properties"])
+            ]
+            if controls:
+                data["landuse"] = landuse | {"features": controls}
         if self.dry_intermittent_ids and "water" in data:
             water = data["water"]
             water["features"] = [
@@ -786,9 +779,8 @@ class LocalScene:
                 if include_dry
                 else self.vector_layers(receipt, layers=names)
             )
-        mapped_land_cover = getattr(self, "development_land_cover", True)
         for name in names:
-            if not mapped_land_cover and name == "landcover":
+            if name == "landcover":
                 continue
             if name not in data:
                 continue
@@ -802,11 +794,7 @@ class LocalScene:
                 tags = feature["properties"]
                 if ids is not None and tags.get("id", feature.get("id")) not in ids:
                     continue
-                if (
-                    not mapped_land_cover
-                    and name == "landuse"
-                    and not is_water_control(tags)
-                ):
+                if name == "landuse" and not is_water_control(tags):
                     continue
                 if (
                     name == "water"

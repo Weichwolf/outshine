@@ -150,7 +150,6 @@ class RegionalSourcesTest(unittest.TestCase):
 
     def test_ordinary_natural_cover_ignores_mapped_land_classes(self):
         scene = LocalScene.__new__(LocalScene)
-        scene.development_land_cover = False
         scene.dry_intermittent_ids = frozenset()
         water = {"features": []}
         building = {"features": []}
@@ -162,17 +161,21 @@ class RegionalSourcesTest(unittest.TestCase):
                 "type": "LineString", "coordinates": [(7, index), (12, index)]
             }
         landuse = {"extent": 4096, "features": [dam, farm]}
-        classified = ordinary | {"landcover": {"features": []}, "landuse": landuse}
-        with patch("outshine.world.sources.decode_vector", return_value=classified):
+        meadow = farm | {"properties": {"class": "grass"}}
+        classified = ordinary | {
+            "landcover": {"extent": 4096, "features": [meadow]}, "landuse": landuse,
+        }
+        with patch("outshine.world.sources.decode_vector", return_value=classified) as decode:
             self.assertEqual(
                 scene.vector_layers({}), ordinary | {"landuse": landuse | {"features": [dam]}}
             )
+        self.assertNotIn("landcover", decode.call_args.kwargs["layers"])
         self.assertIn("landcover", classified)
         self.assertEqual(classified["landuse"]["features"], [dam, farm])
         receipt = {"tile": (14, 8192, 8192)}
         records = list(
             scene.metric_features(
-                receipt, ("landuse",), classified,
+                receipt, ("landcover", "landuse"), classified,
                 project=lambda lon, lat: np.column_stack((lon, lat)),
             )
         )
@@ -210,7 +213,7 @@ class RegionalSourcesTest(unittest.TestCase):
     def test_local_sources_use_the_square_terrain_extent(self):
         scene = LocalScene.__new__(LocalScene)
         scene.features = []
-        woodland = box(7.5, 7.5, 9.5, 9.5)
+        lake = box(7.5, 7.5, 9.5, 9.5)
         building = box(-9.5, -9.5, -8, -8)
         path = LineString([(-13, 9), (-8, 9)])
         outside = box(10.5, 7.5, 13, 9.5)
@@ -218,16 +221,16 @@ class RegionalSourcesTest(unittest.TestCase):
             scene,
             "metric_features",
             return_value=[
-                ("landcover", woodland, {"class": "wood"}),
+                ("water", lake, {"class": "lake"}),
                 ("building", building, {}),
                 ("transportation", path, {"class": "path"}),
-                ("landcover", outside, {"class": "wood"}),
+                ("water", outside, {"class": "lake"}),
             ],
         ):
             scene.add_features({}, box(-10, -10, 10, 10))
         self.assertEqual(
             [name for name, _, _ in scene.features],
-            ["landcover", "building", "transportation"],
+            ["water", "building", "transportation"],
         )
 
     def test_road_bridge_parts_keep_directed_ends_and_shared_source_id(self):
