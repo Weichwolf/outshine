@@ -495,13 +495,21 @@ def _fit_height_basis(
     objective=None,
     compact=False,
 ):
+    if not basis.shape[1]:
+        return base if validate(base) else None
+    if not compact:
+        basis = csc_matrix(basis, dtype=float, copy=True)
+        amplitude = abs(basis).max(axis=0).toarray().ravel()
+        amplitude[amplitude == 0] = 1
+        basis.data /= np.repeat(amplitude, np.diff(basis.indptr))
+
     def expand(controls):
         return base + basis @ controls
 
-    if not basis.shape[1]:
-        return base if validate(base) else None
     reduced = matrix @ basis
-    scale = 1 / np.maximum(abs(reduced).max(axis=1).toarray().ravel(), 1e-8)
+    scale = 1 / np.maximum(
+        abs(reduced).max(axis=1).toarray().ravel(), 1e-8 if compact else 1.0
+    )
     reduced = reduced.multiply(scale[:, None]).tocsc()
     if compact:
         reduced.data = np.round(reduced.data, 12)

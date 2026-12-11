@@ -525,6 +525,12 @@ class RoadDeckRepairTest(unittest.TestCase):
                     low, bottom_faces, points
                 )
                 self.assertGreaterEqual(separation.min(), 5.8 - CONTACT_TOLERANCE_M)
+        rescaled = replace(upper, height_basis=upper.height_basis * 1e-8)
+        same = fit_stacked_road_profiles((lower, rescaled), openings, ground, source)
+        self.assertIsNotNone(same)
+        np.testing.assert_allclose(
+            same[1].vertices, fitted[1].vertices, atol=2e-6, rtol=0
+        )
         fixed = replace(upper, height_basis=csc_matrix((len(high.vertices), 0)))
         self.assertIsNone(
             fit_stacked_road_profiles((lower, fixed), openings, ground, source)
