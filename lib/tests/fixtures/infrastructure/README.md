@@ -80,7 +80,10 @@ same outcome between pinned ports at an already usable local crossing.
 A second Adelaide replay crosses both roads and the connecting walk
 between pinned ports. Quito San Roque checks a link into a long, diagonal
 receiver and a route starting farther inside the original landing. The
-report measures the traces on the final surface.
+Queensboro crop verifies a separate 30 m minimum connection. The Zurich HB
+crop records an open receiving-pavement contact at fixed ports. Its
+retained surface is too steep for the tested 0.80 m approach. The report
+measures the traces on the final surface.
 
 Run `python -m lib.tests.fixtures.infrastructure.pedestrian_link_review` to
 replay the lower Cordillera link proposal against the assembled native scene.

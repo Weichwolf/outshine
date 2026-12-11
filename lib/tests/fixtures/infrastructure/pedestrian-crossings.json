@@ -93,5 +93,29 @@
     "maximum_crossfall": 0.02,
     "minimum_connected_walk_m": 27,
     "minimum_swept_trace_m": 27
+  },
+  {
+    "id": "new-york-queensboro-walk-link",
+    "at": [40.75771625732261, -73.95490322161405],
+    "radius_m": 48,
+    "walk": 56691080,
+    "road": 1082092462,
+    "ports_enu_m": [[-3.149614679, 1.845594278], [21.644852300, -10.802028688]],
+    "width_m": 0.80,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02,
+    "minimum_connected_walk_m": 30,
+    "minimum_swept_trace_m": 30
+  },
+  {
+    "id": "zurich-hb-steep-walk-receiver",
+    "at": [47.377591151511574, 8.535999380218977],
+    "radius_m": 48,
+    "walk": 43895950,
+    "road": 1469771542,
+    "ports_enu_m": [[-2.574, 1.817], [22.613, 2.974]],
+    "width_m": 0.80,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02
   }
 ]
