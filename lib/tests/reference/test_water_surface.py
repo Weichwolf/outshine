@@ -1007,6 +1007,23 @@ class WaterSurfaceTests(TestCase):
         paved = shore_grade(wet, extent, box(-0.5, 14, 0.5, 16))
         np.testing.assert_array_equal(paved.heights(source, ground), ground[:, 2])
 
+    def test_nearby_quays_keep_their_own_levels_and_edge_order(self):
+        source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0)
+        ponds = (WaterBody(box(-4, -3, 0, 3), 1.0), WaterBody(box(1, -3, 6, 3), 2.0))
+        shore = shore_grade(ponds, box(-8, -8, 8, 8), Polygon())
+        banks = np.array([
+            [[1., 0., 3.], [1., 2., 3.]],
+            [[0., 2., 3.], [0., 0., 3.]],
+            [[-1., 0., 3.], [1., 0., 3.]],
+            [[0., 0., 3.], [0., -2., 3.]],
+        ])
+        meshes = MeshBuffers()
+        shore_walls(meshes, "ground", source, shore, dry_banks=banks)
+        vertices = np.asarray(meshes["ground"][0]).reshape(-1, 4, 3)
+        np.testing.assert_array_equal(vertices[:, :2], banks[[1, 3, 0]])
+        for body, wall in zip((ponds[0], ponds[0], ponds[1]), vertices, strict=True):
+            np.testing.assert_allclose(wall[2:, 2], body.heights(source, wall[2:, :2]) - 0.005)
+
     def test_shore_wall_meets_the_emitted_quay_even_with_different_water_vertices(self):
         source = SimpleNamespace(
             lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0

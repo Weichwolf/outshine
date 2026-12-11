@@ -255,11 +255,8 @@ def dry_shore_edges(shore, vertices, faces):
 
 
 def shore_walls(meshes, material, source, shore, banks=None, *, dry_banks=None):
-    banks = shore.shoreline_edges(banks) if dry_banks is None else dry_banks
-    if not len(banks):
-        return
-    for body, contact in zip(shore.bodies, shore.contacts, strict=True):
-        top = boundary_edges(banks, contact)
+    for body, contact, nearby in shore.bank_candidates(banks if dry_banks is None else dry_banks):
+        top = boundary_edges(nearby, contact)
         if not len(top):
             continue
         if dry_banks is None:
