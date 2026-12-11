@@ -36,6 +36,7 @@ from outshine.architecture.transport.pavement_junction_fit import fit_junction_c
 from outshine.architecture.transport.pavement_link_layouts import (
     LINK_WIDTH_M,
     pavement_link_layouts,
+    receiving_walk_turns,
     restricted_walk_pavement,
 )
 from outshine.architecture.transport.pavement_links import fit_pavement_link
@@ -667,6 +668,13 @@ def _install_crossing_links(
                 accepts,
             )
             if chain is None:
+                for turn in receiving_walk_turns(layout, surfaces):
+                    extended = _stage_crossing_link(
+                        crossing, turn, surfaces, plinths, accepts
+                    )
+                    if extended is not None:
+                        layout, proposal = turn, extended
+                        break
                 staged, walls, route = proposal
                 vertical_faces(meshes, "retaining wall", *walls)
                 area = layout.footprint
