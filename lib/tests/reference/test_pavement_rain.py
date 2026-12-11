@@ -2,12 +2,13 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
+from outshine.geometry.mesh_buffers import SurfaceDraw
 from outshine.materials.pavement_rain import (
     PAVEMENT_DRY,
     rain_surfaces,
     wet_pavement_roughness,
 )
-from outshine.terrain.forest_roadside import PAVEMENT_MARGIN
+from outshine.terrain.forest_roadside import OCHRE_PAVEMENT_MARGIN, PAVEMENT_MARGIN
 from outshine.terrain.ground_surface import terrain_triangles
 
 
@@ -33,12 +34,12 @@ class PavementRainTest(unittest.TestCase):
         for material in ("road", PAVEMENT_MARGIN):
             with self.subTest(material=material):
                 wet, dry = 0, 0
-                for _, vertices, faces, response in rain_surfaces([(material, *road)], local, rain):
-                    if response == PAVEMENT_DRY:
-                        dry += area(vertices, faces)
+                for draw in rain_surfaces([SurfaceDraw(material, *road)], local, rain):
+                    if draw.pavement == PAVEMENT_DRY:
+                        dry += area(draw.vertices, draw.faces)
                     else:
-                        wet += area(vertices, faces)
-                        self.assertLess(response[0], 0.6)
+                        wet += area(draw.vertices, draw.faces)
+                        self.assertLess(draw.pavement[0], 0.6)
                 self.assertAlmostEqual(dry, 40)
                 self.assertAlmostEqual(wet, 60)
 
@@ -47,9 +48,11 @@ class PavementRainTest(unittest.TestCase):
         deck = plane(0, 10, 0, 0.08)
         local = {"road": road, "bridge deck": deck}
         rain = SimpleNamespace(rain_mm_h=8.0)
-        batches = rain_surfaces([("road", *road)], local, rain)
+        batches = rain_surfaces([SurfaceDraw("road", *road)], local, rain)
         dry = sum(
-            area(v, f) for _, v, f, response in batches if response == PAVEMENT_DRY
+            area(draw.vertices, draw.faces)
+            for draw in batches
+            if draw.pavement == PAVEMENT_DRY
         )
         self.assertAlmostEqual(dry, 50)
 
@@ -60,15 +63,15 @@ class PavementRainTest(unittest.TestCase):
         exposed_responses = {}
         for name in ("road", "sidewalk", "paving", "bridge deck"):
             local = {name: finish, "bridge structural concrete": canopy}
-            [(material, vertices, faces, dry), (_, _, _, exposed)] = sorted(
-                rain_surfaces([(name, *finish)], local, rain),
-                key=lambda batch: batch[3][1],
+            dry, exposed = sorted(
+                rain_surfaces([SurfaceDraw(name, *finish)], local, rain),
+                key=lambda draw: draw.pavement[1],
             )
-            self.assertEqual(material, name)
-            self.assertEqual(dry, PAVEMENT_DRY)
-            self.assertAlmostEqual(area(vertices, faces), 40)
-            self.assertGreater(exposed[1], 0.95)
-            exposed_responses[name] = exposed[0], wet_pavement_roughness(name)
+            self.assertEqual(dry.material, name)
+            self.assertEqual(dry.pavement, PAVEMENT_DRY)
+            self.assertAlmostEqual(area(dry.vertices, dry.faces), 40)
+            self.assertGreater(exposed.pavement[1], 0.95)
+            exposed_responses[name] = exposed.pavement[0], wet_pavement_roughness(name)
         self.assertLess(exposed_responses["road"][0], exposed_responses["sidewalk"][0])
         self.assertLess(exposed_responses["road"][1], exposed_responses["sidewalk"][1])
         self.assertEqual(
@@ -77,7 +80,32 @@ class PavementRainTest(unittest.TestCase):
 
     def test_without_rain_the_original_geometry_is_passed_through(self):
         road = plane(0, 10, 0, 0)
-        [(_, vertices, faces, response)] = rain_surfaces([("road", *road)], {}, None)
-        self.assertIs(vertices, road[0])
-        self.assertIs(faces, road[1])
-        self.assertEqual(response, PAVEMENT_DRY)
+        [draw] = rain_surfaces([SurfaceDraw("road", *road)], {}, None)
+        self.assertIs(draw.vertices, road[0])
+        self.assertIs(draw.faces, road[1])
+        self.assertEqual(draw.pavement, PAVEMENT_DRY)
+
+    def test_shelter_preserves_pavement_blend_and_normals_across_the_cut(self):
+        vertices, faces = plane(0, 10, 1, 2)
+        contact = vertices[:, 1] / 10
+        grain = vertices[:, 0] / 10
+        normals = np.column_stack((grain, contact, 1 - grain))
+        local = {"bridge structural concrete": plane(2, 6, 3, 3)}
+        rain = SimpleNamespace(rain_mm_h=8.0)
+        for name, blend in (
+            ("sidewalk", contact),
+            (OCHRE_PAVEMENT_MARGIN, np.column_stack((contact, grain))),
+        ):
+            surface = SurfaceDraw(name, vertices, faces, blend, normals=normals)
+            draws = list(rain_surfaces([surface], local, rain))
+            self.assertEqual(len(draws), 2)
+            self.assertNotEqual(draws[0].pavement, draws[1].pavement)
+            for draw in draws:
+                x, y, z = draw.vertices.T
+                np.testing.assert_allclose(z, 1 + x / 10)
+                expected = y / 10 if blend.ndim == 1 else np.column_stack((y, x)) / 10
+                np.testing.assert_allclose(draw.blend, expected, atol=1e-12)
+                np.testing.assert_allclose(
+                    draw.normals, np.column_stack((x / 10, y / 10, 1 - x / 10)),
+                    atol=1e-12,
+                )

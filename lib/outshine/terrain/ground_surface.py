@@ -573,8 +573,10 @@ def project_triangles(cells, ground, *, corner_tolerance=0.0):
     ]
     xyz = ground[owner]
     heights = [height_on_triangles(xy, xyz[..., :3])]
-    if xyz.shape[2] == 4:
-        heights.append(height_on_triangles(xy, xyz[..., [0, 1, 3]]))
+    heights.extend(
+        height_on_triangles(xy, xyz[..., [0, 1, field]])
+        for field in range(3, xyz.shape[2])
+    )
     vertices = np.dstack((xy, *heights))
     if corner_tolerance:
         # GEOS rounds cut cells. Keep parent corners identical to the uncut

@@ -121,41 +121,60 @@ def _pieces(geometries, triangles):
     return project_triangles(values[areas], triangles[parents[areas]])
 
 
-def _partition(vertices, indices, index, overhead):
-    indices = np.asarray(indices)
+def _partition(draw, index, overhead):
+    indices = np.asarray(draw.faces)
     if indices.shape[1] == 4:
         indices = terrain_triangles(indices)
-    triangles = _faces(vertices, indices)
+    triangles = _faces(draw.vertices, indices)
     faces = shapely.polygons(triangles[:, :, :2])
     covered = _covers(faces, triangles, index, overhead)
     if not covered:
-        yield vertices, indices, True
+        yield draw, True
         return
     affected = np.fromiter(covered, dtype=int)
     preserved = np.ones(len(faces), dtype=bool)
     preserved[affected] = False
     if preserved.any():
-        yield vertices, indices[preserved], True
+        yield draw._replace(faces=indices[preserved]), True
+    selected = indices[affected]
+    fields = [triangles[affected]]
+    blend_shape = np.shape(draw.blend)[1:]
+    blend_columns = 0
+    if draw.blend is not None:
+        blend = np.asarray(draw.blend).reshape(len(draw.vertices), -1)
+        blend_columns = blend.shape[1]
+        fields.append(blend[selected])
+    if draw.normals is not None:
+        fields.append(np.asarray(draw.normals)[selected])
+    source = np.concatenate(fields, axis=2) if len(fields) > 1 else fields[0]
     under = np.asarray(list(covered.values()))
     for cells, exposed in (
         (under, False),
         (shapely.difference(faces[affected], under), True),
     ):
-        new_vertices, new_faces = _pieces(cells, triangles[affected])
-        if len(new_faces):
-            yield new_vertices, new_faces, exposed
+        samples, faces = _pieces(cells, source)
+        if not len(faces):
+            continue
+        blend = normals = None
+        if blend_columns:
+            blend = samples[:, 3 : 3 + blend_columns].reshape(len(samples), *blend_shape)
+        if draw.normals is not None:
+            normals = samples[:, -3:]
+        yield draw._replace(
+            vertices=samples[:, :3], faces=faces, blend=blend, normals=normals
+        ), exposed
 
 
 def rain_surfaces(surfaces, local, weather):
     rain = max(0.0, weather.rain_mm_h) if weather is not None else 0.0
     wetness = -expm1(-rain / RAIN_SCALE_MM_H)
     shelter = None
-    for name, vertices, faces in surfaces:
-        if not wetness or name not in _PAVEMENT_RAIN or not len(faces):
-            yield name, vertices, faces, PAVEMENT_DRY
+    for draw in surfaces:
+        if not wetness or draw.material not in _PAVEMENT_RAIN or not len(draw.faces):
+            yield draw._replace(pavement=PAVEMENT_DRY)
             continue
-        darkening, _ = _PAVEMENT_RAIN[name]
-        material = (1 - darkening * wetness, wetness)
+        darkening, _ = _PAVEMENT_RAIN[draw.material]
+        response = (1 - darkening * wetness, wetness)
         if shelter is None:
             shelter = (
                 _roofs(local)
@@ -164,7 +183,7 @@ def rain_surfaces(surfaces, local, weather):
             )
         index, overhead = shelter
         if index is None:
-            yield name, vertices, faces, material
+            yield draw._replace(pavement=response)
             continue
-        for points, indices, exposed in _partition(vertices, faces, index, overhead):
-            yield name, points, indices, material if exposed else PAVEMENT_DRY
+        for part, exposed in _partition(draw, index, overhead):
+            yield part._replace(pavement=response if exposed else PAVEMENT_DRY)
