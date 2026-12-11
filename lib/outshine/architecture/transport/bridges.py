@@ -37,6 +37,7 @@ from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.route_class import route_class
 from outshine.architecture.transport.route_graph import NON_PUBLIC
 from outshine.architecture.transport.stair_bridge_arch import ARCH_STONE
+from outshine.architecture.transport.stair_guards import MAX_GUARD_INFILL_SPACING_M
 from outshine.architecture.transport.stepped_bridge import (
     RAMP_RAIL_RADIUS_M,
     SOFFIT_DEPTH_M,
@@ -291,9 +292,18 @@ def _guard_bars(meshes, polygon, start, end, height, side_mounted):
             )
 
 
-def _guard_post(meshes, polygon, position, along, height, side_mounted, depth):
+def _guard_post(
+    meshes,
+    polygon,
+    position,
+    along,
+    height,
+    side_mounted,
+    depth,
+    *,
+    half=GUARD_POST_HALF_WIDTH_M,
+):
     x, y = position
-    half = GUARD_POST_HALF_WIDTH_M
     if side_mounted:
         seat = position + np.array([[-half], [half]]) * along
         outer = seat + half * np.array([along[1], -along[0]])
@@ -304,7 +314,7 @@ def _guard_post(meshes, polygon, position, along, height, side_mounted, depth):
         slab(meshes, "bridge metal", base, lambda xy: height(xy) + 1.05, depth)
 
 
-def retaining_edge_guards(meshes, pavement, runs):
+def retaining_edge_guards(meshes, pavement, runs, *, infill=False):
     half = GUARD_POST_HALF_WIDTH_M
     for run in runs:
         xyz = np.asarray(run.coords)
@@ -322,10 +332,31 @@ def retaining_edge_guards(meshes, pavement, runs):
         count = max(2, int(np.ceil(run_length / GUARD_POST_SPACING_M)) + 1)
         end_margin = min(half, run_length / 4)
         posts = np.linspace(end_margin, run_length - end_margin, count)
-        owners = np.searchsorted(stations[1:], posts)
-        for distance, i in zip(posts, owners, strict=True):
-            xy = xyz[i, :2] + (distance - stations[i]) * tangent[i]
-            _guard_post(meshes, pavement, xy, tangent[i], heights[i], True, 1.21)
+        members = [(posts, 1.21, half)]
+        if infill:
+            balusters = np.concatenate(
+                [
+                    np.linspace(
+                        lo, hi, int(np.ceil((hi - lo) / MAX_GUARD_INFILL_SPACING_M)) + 1
+                    )[1:-1]
+                    for lo, hi in pairwise(posts)
+                ]
+            )
+            members.append((balusters, 0.97, 0.010))
+        for positions, depth, width in members:
+            owners = np.searchsorted(stations[1:], positions)
+            for distance, i in zip(positions, owners, strict=True):
+                xy = xyz[i, :2] + (distance - stations[i]) * tangent[i]
+                _guard_post(
+                    meshes,
+                    pavement,
+                    xy,
+                    tangent[i],
+                    heights[i],
+                    True,
+                    depth,
+                    half=width,
+                )
 
 
 def edge_guards(

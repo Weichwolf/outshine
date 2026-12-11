@@ -3,6 +3,7 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import ROUTE_MATERIALS, SOIL_MATERIALS
 
@@ -19,6 +20,16 @@ class WallGround:
             if name in (*SOIL_MATERIALS, *ROUTE_MATERIALS) and len(faces)
         ]
         self._index_triangles(np.concatenate(ground) if ground else np.empty((0, 3, 3)))
+
+    @classmethod
+    def cropped(cls, surfaces, bounds):
+        return cls(
+            {
+                name: crop_triangles(np.asarray(points), np.asarray(faces), bounds)
+                for name, (points, faces) in surfaces.items()
+                if name in (*SOIL_MATERIALS, *ROUTE_MATERIALS) and len(faces)
+            }
+        )
 
     @classmethod
     def from_triangles(cls, xyz):

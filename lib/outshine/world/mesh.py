@@ -145,12 +145,14 @@ from outshine.architecture.transport.subway_corridors import (
 )
 from outshine.architecture.transport.suspension_bridges import draw_suspension
 from outshine.architecture.transport.tram_tunnels import tram_tunnel_clearance
+from outshine.architecture.transport.tunnel_guards import RECESSED_GUARD_REACH_M
 from outshine.architecture.transport.viaducts import (
     Viaduct,
     carried_clearance,
     draw_viaduct,
     source_road_decks,
 )
+from outshine.architecture.transport.walk_wall_guards import draw_walk_wall_guards
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import (
     MeshBuffers,
@@ -1741,6 +1743,35 @@ def _assemble(
             *support.ground_pavement_faces.get("paving", ()),
             slice(approach_start, approach_stop),
         )
+    if fitted.walk_guard_sites:
+        access = (
+            *(front.approach for front in fronts.values()),
+            *(
+                section.footprint
+                for front in fronts.values()
+                for section in (*front.floor, *front.ramp)
+            ),
+            *(front.walk.footprint for front in fronts.values() if front.walk is not None),
+            *(service.approach for service in architecture.service_access),
+            *(
+                area
+                for plan in architecture.parking_stair_access
+                for area in (plan.lower.footprint, plan.stair.footprint, plan.gallery.footprint)
+            ),
+            *(canopy.footprint for canopy in architecture.entrance_canopies.values()),
+            *(
+                area
+                for drive in planned_parking_drives
+                for area in (drive.connection.road.footprint, drive.landing)
+            ),
+        )
+        for guard_site in fitted.walk_guard_sites:
+            margin = guard_site.footprint.buffer(RECESSED_GUARD_REACH_M)
+            occupied = shapely.union_all(
+                [margin.intersection(area) for area in access if area.intersects(margin)]
+            )
+            guard_ground = wall_ground or WallGround.cropped(meshes, margin.bounds)
+            draw_walk_wall_guards(meshes, guard_site, occupied, guard_ground.heights)
     entrance_light_seats = []
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         service = building_service.get(form.polygon)

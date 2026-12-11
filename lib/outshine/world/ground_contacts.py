@@ -188,6 +188,7 @@ from outshine.architecture.transport.tram_tunnels import (
 )
 from outshine.architecture.transport.tunnel_guards import (
     RECESSED_GUARD_REACH_M,
+    RETAINING_GUARD_DROP_M,
     draw_recessed_walk_guards,
 )
 from outshine.architecture.transport.viaduct_excavation import (
@@ -212,6 +213,7 @@ from outshine.architecture.transport.viaducts import (
     Viaduct,
     viaduct_columns,
 )
+from outshine.architecture.transport.walk_wall_guards import WalkGuardSite
 from outshine.architecture.transport.water_crossing_sites import fit_water_crossing_site
 from outshine.geometry.mesh_buffers import (
     boundary_edges,
@@ -3070,6 +3072,55 @@ def fit_ground_contacts(
     }
     support.grass_bank = draw_bank_cover(meshes, bank_grades, vegetation)
     wall_ground = WallGround(meshes) if track_wall_ground else None
+    walk_guard_sites = []
+    if ramps:
+        street_reservations = (
+            bodies,
+            track_paving,
+            reserved_decks,
+            extent.boundary,
+            openings,
+            *structures,
+            *(roads[name] for name in CARRIAGEWAY_MATERIALS),
+            *(stair.footprint for stair in stairs),
+            *(span.footprint for span, _ in surface_rails),
+            *(
+                area
+                for crossing in architecture.ground_crosswalks
+                for area in (crossing.footprint, *crossing.landings)
+            ),
+        )
+        walkway_reservations = tuple(
+            roads[name] for name in (*PAVED_WALK_MATERIALS, "unpaved path")
+        )
+        for floor, walls in ramps:
+            if not any(
+                (abs(edges[..., 2] - levels) >= RETAINING_GUARD_DROP_M).any()
+                for edges, levels in walls
+            ):
+                continue
+            guard_window = floor.footprint.buffer(RECESSED_GUARD_REACH_M)
+            occupied = shapely.union_all(
+                [
+                    *(
+                        area.intersection(guard_window)
+                        for area in street_reservations
+                        if area.intersects(guard_window)
+                    ),
+                    *(
+                        area.intersection(guard_window).difference(floor.footprint)
+                        for area in walkway_reservations
+                        if area.intersects(guard_window)
+                    ),
+                    *(
+                        other.footprint.intersection(guard_window)
+                        for other, _ in ramps
+                        if other is not floor and other.footprint.intersects(guard_window)
+                    ),
+                ]
+            )
+            ports = shapely.union_all((floor.joined_edge, *floor.side_openings))
+            walk_guard_sites.append(WalkGuardSite(floor.footprint, ports, occupied, walls))
     walk_decks = {
         id(deck.lower_walk_network): deck
         for deck in architecture.bridge_networks
@@ -3103,13 +3154,7 @@ def fit_ground_contacts(
                 if margin.intersects(area)
             ]
         )
-        rim_ground = wall_ground or WallGround(
-            {
-                name: crop_triangles(np.asarray(points), np.asarray(faces), margin.bounds)
-                for name, (points, faces) in meshes.items()
-                if name in (*SOIL_MATERIALS, *ROUTE_MATERIALS) and len(faces)
-            }
-        )
+        rim_ground = wall_ground or WallGround.cropped(meshes, margin.bounds)
         soffit = owner.soffit_triangles
         lo, hi = np.asarray(margin.bounds).reshape(2, 2)
         xy = soffit[:, :, :2]
@@ -3185,6 +3230,7 @@ def fit_ground_contacts(
         openings=openings,
         walk_edges=walk_edges,
         wall_ground=wall_ground,
+        walk_guard_sites=tuple(walk_guard_sites),
         rail_decks=rail_decks,
         rail_approaches=rail_approaches,
         rail_head_replacements=rail_head_replacements,

@@ -14,6 +14,7 @@ MIN_RUN_M = 0.42
 COMPACT_POST_WIDTH_M = 0.08
 COMPACT_GUARD_HEIGHT_M = 1.02
 MAX_GUARD_POST_SPACING_M = 1.7
+MAX_GUARD_INFILL_SPACING_M = 0.17
 
 
 def exposed_runs(side, exterior, stations):
@@ -102,9 +103,9 @@ def draw_guard_run(
                 post_material,
             )
     for lo, hi in pairwise(posts):
-        balusters = np.linspace(lo, hi, max(2, int(np.ceil((hi - lo) / 0.17)) + 1))[
-            1:-1
-        ]
+        balusters = np.linspace(
+            lo, hi, int(np.ceil((hi - lo) / MAX_GUARD_INFILL_SPACING_M)) + 1
+        )[1:-1]
         for station in balusters:
             p = at(station)
             rectangular_member(
