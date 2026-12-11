@@ -17,6 +17,7 @@ from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.evaporite_mat import EVAPORITE_MAT
 from outshine.materials.leaf_litter import LEAF_LITTER_DETAIL, WOODLAND_RELIEF
 from outshine.materials.mangrove_floor import MANGROVE_SEDIMENT
+from outshine.materials.mineral_finishes import MINERAL_FINISHES
 from outshine.materials.needle_litter import NEEDLE_LITTER
 from outshine.materials.posidonia_matte import DEAD_MATTE
 from outshine.materials.salt_crust import SALT_CRUST, SALT_TREAD
@@ -93,8 +94,7 @@ VARIED_DETAILS = frozenset(
         "rail ballast",
         "compacted",
         "compacted road",
-        "asphalt",
-        "sidewalk concrete",
+        *MINERAL_FINISHES,
         EVAPORITE_GROUND,
         "granodiorite",
         BEDROCK_DETAIL,

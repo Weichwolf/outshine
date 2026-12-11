@@ -57,6 +57,7 @@ from outshine.materials.mangrove_floor import (
     bake_mangrove_sediment,
 )
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
+from outshine.materials.mineral_finishes import MINERAL_FINISHES
 from outshine.materials.needle_litter import (
     NEEDLE_FLOOR,
     NEEDLE_LITTER,
@@ -247,6 +248,7 @@ FINE_DETAIL_FADE_M = {
     PARACAS_YUMAQUE_DETAIL: 365.0,
 }
 DETAIL_SCALES = {
+    **{name: finish.scale_m for name, finish in MINERAL_FINISHES.items()},
     **{
         name: recipe.detail_scale for name, recipe in PLANT_MATERIALS.items()
         if recipe.detail_scale is not None
@@ -278,7 +280,6 @@ DETAIL_SCALES = {
     WALL_WATERLINE_FILM: (0.48, 2.7, 0.0013),
     MOSS_MAT: (0.57, 1.72, 0.012),
     PAHOEHOE_DETAIL: (4.20, 42.9, 0.102),
-    "sidewalk concrete": (2.67, 33.2, 0.012),
     "vault brick": (2.56, 23.0, 0.007),
     "limestone ashlar": (3.60, 23.0, 0.006),
     BED_MATERIAL: (0.81, 17.9, 0.009),
@@ -663,12 +664,9 @@ def surface_detail_tint(detail, material):
     return DETAIL_TINTS.get(material, DETAIL_TINTS.get(detail))
 
 
-DETAIL_VARIATION = {"asphalt": (0.80, 0.12), "sidewalk concrete": (0.76, 0.08)}
-
-
 def detail_response(detail):
-    albedo_variation, roughness_variation = DETAIL_VARIATION.get(detail, (0.64, 0.0))
-    return 2.0 - 0.5 * albedo_variation, albedo_variation, roughness_variation
+    finish = MINERAL_FINISHES.get(detail)
+    return finish.response if finish is not None else (1.68, 0.64, 0.0)
 
 
 def masonry_bond(rng, grain, rows_per_tile, columns_per_tile, *, joint_scale=1.0):
@@ -1346,6 +1344,7 @@ def ground_detail(name):
         tint = 1 - 0.12 * pits + 0.045 * grain
         roughness = 0.77 + 0.045 * pits + 0.025 * patches
         height = -0.0010 * pits + 0.00030 * grain
+        macro = 0.5 + 0.21 * np.tanh(0.74 * patches + 0.50 * noise(rng, 29))
     elif name == "sidewalk concrete":
         paste = np.tanh(0.51 * patches + 0.49 * noise(rng, (31, 19)))
         exposure = np.clip(0.6 + 0.28 * paste + 0.24 * noise(rng, 5), 0, 1)
@@ -1676,6 +1675,7 @@ def ground_detail(name):
         tint = 1 - 0.045 * pits + 0.022 * grain + 0.026 * trowel
         roughness = 0.83 + 0.028 * pits + 0.024 * trowel
         height = -0.00060 * pits + 0.00035 * grain + 0.00060 * trowel
+        macro = 0.5 + 0.18 * np.tanh(0.48 * patches + 0.71 * noise(rng, 25))
     elif name == "oak bark":
         y, x = np.indices((SIZE, SIZE), dtype=np.float32)
         shift = 5.2 * noise(rng, (25, 13)) + 3.2 * noise(rng, (7, 4))

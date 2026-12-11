@@ -1980,9 +1980,10 @@ class NaturalMaterialsTest(unittest.TestCase):
 
     def test_neighbouring_detail_spans_do_not_copy_the_surface_pattern(self):
         cipo = np.r_[METRES_PER_DEGREE * [-43.5928008, -19.3787856], 800.5]
-        self.assertIn("asphalt", VARIED_DETAILS)
         for recipe, origin in (
             ("asphalt", np.r_[METRES_PER_DEGREE * [-104.997577, 39.757134], 1605.0]),
+            ("concrete", np.r_[METRES_PER_DEGREE * [153.023, -27.467], 22.0]),
+            ("plaster", np.r_[METRES_PER_DEGREE * [16.373, 48.208], 174.0]),
             ("soil", cipo),
             ("sandy clay loam", cipo),
             ("gravelly soil", [-12930050.17, 3776200.53, 1231.31]),
@@ -1998,6 +1999,7 @@ class NaturalMaterialsTest(unittest.TestCase):
             (WADI_FRACTURE_DETAIL, np.r_[METRES_PER_DEGREE * [35.41, 29.558], 993.0]),
             (BED_MATERIAL, np.r_[METRES_PER_DEGREE * [16.5056821, 48.22656259], 152.0]),
         ):
+            self.assertIn(recipe, VARIED_DETAILS)
             frame = DetailFrame(np.array(origin), np.ones(3))
             texture = ground_detail(recipe)
             for band, stretch in enumerate(WAVE_STRETCH):
