@@ -54,6 +54,7 @@ class RoadSurface:
     lower_routes: tuple = ()
     water_crossings: tuple = ()
     height_basis: csc_matrix | None = None
+    adjustment_weight: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -316,7 +317,9 @@ def _fit_opening_component(roads, openings, joins, ground, source, graph, deadli
     if seams is None:
         return None
     optimize = getattr(source, "optimize_bridge_surfaces", True)
-    constrained_shape = any(basis is not None for basis in bases)
+    weights = tuple(road.adjustment_weight for road in roads)
+    minimum_adjustment = any(weight is not None for weight in weights)
+    constrained_shape = minimum_adjustment or any(basis is not None for basis in bases)
     if len(roads) > 2 and not optimize and not joins and not constrained_shape:
         separated = _fit_movable_road_groups(
             problems, openings, graph, clearances, columns, deadline
@@ -331,6 +334,7 @@ def _fit_opening_component(roads, openings, joins, ground, source, graph, deadli
         optimize=optimize,
         seams=seams,
         bases=bases if constrained_shape else (),
+        adjustment_weights=weights if minimum_adjustment else (),
     )
     if fitted is None:
         return None
@@ -494,6 +498,7 @@ def _fit_height_basis(
     *,
     objective=None,
     compact=False,
+    adjustment=None,
 ):
     if not basis.shape[1]:
         return base if validate(base) else None
@@ -513,7 +518,9 @@ def _fit_height_basis(
     reduced = reduced.multiply(scale[:, None]).tocsc()
     if compact:
         reduced.data = np.round(reduced.data, 12)
-    if objective is not None:
+    if adjustment is not None:
+        objective = (diags(adjustment, format="csc"), np.zeros(basis.shape[1]))
+    elif objective is not None:
         cost, linear = objective
         symmetric = cost + cost.T - diags(cost.diagonal(), format="csc")
         objective = (
@@ -528,12 +535,21 @@ def _fit_height_basis(
         lambda controls: validate(expand(controls)),
         deadline,
         objective,
+        prefer_objective=adjustment is not None,
     )
     return expand(result) if result is not None else None
 
 
 def _fit_opening_group(
-    problems, openings, maximum, deadline, *, optimize, seams=None, bases=()
+    problems,
+    openings,
+    maximum,
+    deadline,
+    *,
+    optimize,
+    seams=None,
+    bases=(),
+    adjustment_weights=(),
 ):
     systems, bounds, cones = zip(*(p.constraints(0.0) for p in problems), strict=True)
     if seams is None:
@@ -553,7 +569,7 @@ def _fit_opening_group(
         )
 
     objective = None
-    if optimize:
+    if optimize and not adjustment_weights:
         cost = block_diag([p.objective for p in problems], format="csc")
         linear = np.concatenate([p.linear for p in problems])
         scale = 1 / max(1, np.percentile(cost.diagonal(), 95))
@@ -569,15 +585,32 @@ def _fit_opening_group(
         cones.append(clarabel.ZeroConeT(seams.shape[0]))
     initial = np.concatenate([p.surface.vertices[:, 2] for p in problems])
     if bases:
-        basis = block_diag(
-            [
-                eye(len(problem.linear), format="csc") if basis is None else basis
-                for problem, basis in zip(problems, bases, strict=True)
-            ],
-            format="csc",
+        blocks = tuple(
+            eye(len(problem.linear), format="csc") if basis is None else basis
+            for problem, basis in zip(problems, bases, strict=True)
         )
+        adjustment = None
+        if adjustment_weights:
+            adjustment = np.concatenate(
+                [
+                    np.full(
+                        block.shape[1],
+                        (1.0 if weight is None else weight) / max(1, block.shape[1]),
+                    )
+                    for block, weight in zip(blocks, adjustment_weights, strict=True)
+                ]
+            )
+        basis = block_diag(blocks, format="csc")
         heights = _fit_height_basis(
-            basis, initial, matrix, limits, cones, valid, deadline, objective=objective
+            basis,
+            initial,
+            matrix,
+            limits,
+            cones,
+            valid,
+            deadline,
+            objective=objective,
+            adjustment=adjustment,
         )
     elif (
         not optimize

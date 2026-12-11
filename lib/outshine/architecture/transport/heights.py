@@ -104,7 +104,15 @@ def pack_height_constraints(matrix, bounds, cones):
 
 
 def solve_profile_heights(
-    matrix, bounds, cones, initial, validate, deadline, objective
+    matrix,
+    bounds,
+    cones,
+    initial,
+    validate,
+    deadline,
+    objective,
+    *,
+    prefer_objective=False,
 ):
     import clarabel
     from scipy.sparse import csc_matrix
@@ -133,6 +141,9 @@ def solve_profile_heights(
             return heights
         return None
 
+    if prefer_objective:
+        fitted = fit(*objective)
+        return baseline if fitted is None else fitted
     if baseline is None:
         baseline = fit(csc_matrix((len(initial), len(initial))), np.zeros(len(initial)))
     if baseline is None or objective is None:
