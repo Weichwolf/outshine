@@ -11,13 +11,14 @@ from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
+    height_on_triangles,
     project_triangles,
     replace_terrain_patch,
 )
 from outshine.terrain.wall_ground import WallGround
 
 from .bridge_junctions import patch_mesh
-from .crossing_grades import AREA_TOLERANCE_M2
+from .crossing_grades import AREA_TOLERANCE_M2, clip_grade_cells
 from .junction_grade_constraints import (
     junction_grade_constraints,
     junction_road_sections,
@@ -32,6 +33,7 @@ from .pavement_junction_fit import (
     _subdivision,
     project_grade_correction,
 )
+from .ramp_grade_contacts import ramp_grade_bands
 from .relative_walk_approaches import _clearance_radius
 from .walk_approach_grades import APRON_REACH_M, PASSAGE_WIDTH_M
 
@@ -110,7 +112,9 @@ def _close_pavement_contacts(cover):
     return shapely.union_all([cover[name] for name in PAVED_WALK_MATERIALS])
 
 
-def _approach_mesh(line, width, surfaces, reserved, soil, *, allow_lowering=True):
+def _approach_mesh(
+    line, width, surfaces, reserved, soil, *, allow_lowering=True, continuations=()
+):
     strip = line.buffer(width / 2, quad_segs=12)
     cover = {}
     materials = (*_PAVEMENT, *soil)
@@ -138,6 +142,14 @@ def _approach_mesh(line, width, surfaces, reserved, soil, *, allow_lowering=True
     local = _local_surfaces(surfaces, area, materials)
     course = substring(line, 0, line.length - _TERMINAL_INSET_M)
     bands = _bands(course, _clearance_radius(PASSAGE_WIDTH_M) + 0.009)
+    for tail in continuations:
+        bands += tuple(
+            (region.intersection(area), frame)
+            for region, frame in _bands(
+                tail, _clearance_radius(PASSAGE_WIDTH_M) + 0.004, segments=16
+            )
+            if region.intersects(area)
+        )
     band_edges = shapely.union_all([region.boundary for region, _ in bands])
     edges = tuple(shapely.get_parts(band_edges))
     walk_panels = np.concatenate([local[name][2] for name in finished])
@@ -202,6 +214,18 @@ def _approach_mesh(line, width, surfaces, reserved, soil, *, allow_lowering=True
     staged = {}
     for name in finished:
         finish = area.intersection(cover[name], grid_size=1e-6).buffer(0)
+        if continuations and name in soil:
+            native, topology, panels = local[name]
+            targets, owners, cells = clip_grade_cells(panels, grid)
+            if len(cells):
+                planes = native[topology[owners]].copy()
+                delta = np.c_[xy, change][mesh.triangles]
+                planes[:, :, 2] += height_on_triangles(planes[:, :, :2], delta[targets])
+                vertices, faces = project_triangles(cells, planes)
+                staged[name] = replace_terrain_patch(
+                    *surfaces[name], vertices, faces, footprint=finish
+                )
+            continue
         cells = shapely.intersection(grid, finish)
         active = shapely.area(cells) > AREA_TOLERANCE_M2
         if active.any():
@@ -212,6 +236,74 @@ def _approach_mesh(line, width, surfaces, reserved, soil, *, allow_lowering=True
                 *surfaces[name], vertices, faces, footprint=finish
             )
     return staged, area
+
+
+def fit_crossing_ramp_approaches(crossing, ramps, surfaces, extent, reserved, soil):
+    ends = shapely.get_point(crossing.course, [0, -1])
+    distances = shapely.distance(
+        [floor.route.line for floor, _ in ramps], ends[:, None]
+    )
+    if distances[0, 0] + distances[1, 1] > distances[0, 1] + distances[1, 0]:
+        ramps = ramps[::-1]
+    legs, continuations, rests = [], [], []
+    width = max(width for _, width in ramps)
+    for end, (floor, ramp_width) in zip(ends, ramps, strict=True):
+        line = floor.route.line
+        if end.distance(shapely.get_point(line, -1)) < end.distance(
+            shapely.get_point(line, 0)
+        ):
+            line = line.reverse()
+        reach = APRON_REACH_M + ramp_width
+        if (
+            line.length <= reach + ramp_width
+            or end.distance(shapely.get_point(line, 0))
+            > ramp_width / 2 + CONTACT_TOLERANCE_M
+        ):
+            return None
+        legs.append(substring(line, 0, reach))
+        continuations.append(substring(line, reach, reach + ramp_width))
+        rest, _ = ramp_grade_bands(floor, lambda geometry: geometry, floor.footprint)
+        rests.append(rest)
+    path = shapely.remove_repeated_points(
+        shapely.LineString(
+            [*legs[0].coords[::-1], *crossing.course.coords, *legs[1].coords]
+        ),
+        CONTACT_TOLERANCE_M,
+    )
+    width += 2 * _APPROACH_SPACING_M
+    if not path.is_simple or not extent.covers(path.buffer(width / 2)):
+        return None
+    guides = (path, crossing.course)
+    ports = shapely.get_coordinates(path)[[0, -1]]
+
+    def trace(candidate):
+        mesh, domain = _walk_surface(crossing, guides, candidate)
+        return find_paved_walk(
+            mesh,
+            domain,
+            *ports,
+            guides=guides,
+            verified_guides=(path,),
+            **_WALK_OPTIONS,
+        )
+
+    if trace(surfaces) is not None:
+        return None
+    fit = _approach_mesh(
+        path,
+        width,
+        surfaces,
+        reserved.union(shapely.union_all(rests)),
+        soil,
+        continuations=continuations,
+    )
+    if fit is None:
+        return None
+    patches, area = fit
+    walked = trace(surfaces | patches)
+    if walked is None:
+        return None
+    return patches, area, shapely.force_2d(walked).simplify(0)
 
 
 def _crossing_transition(crossing, path, routes, surfaces, extent, reserved, soil):

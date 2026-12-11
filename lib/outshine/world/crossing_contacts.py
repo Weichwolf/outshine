@@ -12,6 +12,7 @@ from outshine.architecture.transport.crossing_approaches import (
     _WALK_OPTIONS,
     _walk_surface,
     fit_crossing_approaches,
+    fit_crossing_ramp_approaches,
     fit_outer_walk_approach,
 )
 from outshine.architecture.transport.crossing_chain_grades import fit_crossing_chain
@@ -44,6 +45,7 @@ from outshine.architecture.transport.pavement_paint import draw_pavement_finish
 from outshine.architecture.transport.ramp_grade_contacts import (
     ramp_grade_bands,
     refit_ramp,
+    reseat_ramp_pavement,
     seat_runoff_walls,
 )
 from outshine.architecture.transport.receiving_walks import (
@@ -193,6 +195,45 @@ def _grade_crossing_approaches(crossing, approaches, surfaces, ramps, protected)
     if _approach_passage(crossing, guides, surfaces | staged) is None:
         return None
     return staged, ramps, work, aprons
+
+
+def _fit_inner_ramp_contacts(
+    crossing, pavement, surfaces, ramps, ramp_approaches, extent, fixed, accepts
+):
+    pair, retained = [], []
+    for (floor, _), approach in zip(ramps, ramp_approaches, strict=True):
+        if _crossing_serves_approach(crossing, approach):
+            pair.append((floor, approach.width))
+        else:
+            retained.append(floor.footprint)
+    if len(pair) != 2:
+        return None
+    fit = fit_crossing_ramp_approaches(
+        crossing,
+        pair,
+        surfaces,
+        extent,
+        fixed.union(shapely.union_all(retained)),
+        SOIL_MATERIALS,
+    )
+    if fit is None:
+        return None
+    staged, area, path = fit
+    revised = surfaces | staged
+    product = _measure_crossing(crossing, pavement, revised)
+    if (
+        product is None
+        or _approach_passage(product, (), revised) is None
+        or not accepts(surfaces, revised, area)
+    ):
+        return None
+    revised_ramps = reseat_ramp_pavement(ramps, revised, area)
+    if revised_ramps is None:
+        return None
+    product = replace(
+        product, connected_course=path, profile_change_m=crossing.profile_change_m
+    )
+    return product, staged, area, revised_ramps
 
 
 def _fit_receiving_layout(
@@ -912,6 +953,22 @@ def install_crossing_fits(
         approach_fit = _grade_crossing_approaches(
             crossing, approaches, surfaces, ramps, fixed_plinths
         )
+        if approach_fit is None and accepted_planner is not None and ramps:
+            connected = _fit_inner_ramp_contacts(
+                crossing,
+                pavement,
+                surfaces,
+                ramps,
+                ramp_approaches,
+                extent,
+                fixed_plinths,
+                accepts,
+            )
+            if connected is not None:
+                crossing, staged, area, ramps = connected
+                surfaces = surfaces | staged
+                reserved = reserved.union(area)
+                edited.update(staged)
         if approach_fit is None and plinths is not None:
             linked = [
                 index
