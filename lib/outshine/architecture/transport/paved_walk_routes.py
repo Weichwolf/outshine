@@ -33,7 +33,7 @@ def _continuous_panels(surface, index, faces, swept):
     return True
 
 
-def _sparse_walk_grid(centre, low, high, spacing, maximum_sites):
+def sparse_walk_sites(centre, low, high, spacing, maximum_sites):
     axes = np.argsort(-(high - low), kind="stable")
     first, last = low[axes], high[axes]
     if last[1] - first[1] + 1 > maximum_sites:
@@ -63,7 +63,14 @@ def _sparse_walk_grid(centre, low, high, spacing, maximum_sites):
     sites = np.unique(np.column_stack((np.repeat(owner, counts), columns)), axis=0)
     vertices = np.column_stack((sites[:, 1], rows[sites[:, 0]]))[:, axes] * spacing
     keep = shapely.intersects_xy(centre, *vertices.T)
-    sites, vertices = sites[keep], vertices[keep]
+    return sites[keep], vertices[keep]
+
+
+def _sparse_walk_grid(centre, low, high, spacing, maximum_sites):
+    sampled = sparse_walk_sites(centre, low, high, spacing, maximum_sites)
+    if sampled is None:
+        return None
+    sites, vertices = sampled
     coordinate = np.dtype([("row", sites.dtype), ("column", sites.dtype)])
     keys = sites.view(coordinate).ravel()
     edges = []

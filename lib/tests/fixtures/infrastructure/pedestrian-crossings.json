@@ -80,5 +80,18 @@
     "maximum_crossfall": 0.02,
     "minimum_connected_walk_m": 32,
     "minimum_swept_trace_m": 32
+  },
+  {
+    "id": "quito-san-roque-walk-link",
+    "at": [-0.22403093710953384, -78.52307170629501],
+    "radius_m": 48,
+    "walk": 247153020,
+    "road": 246667450,
+    "ports_enu_m": [[-7.615501020, 1.164025158], [7.081160319, -19.949548064]],
+    "width_m": 0.80,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02,
+    "minimum_connected_walk_m": 27,
+    "minimum_swept_trace_m": 27
   }
 ]

@@ -19,7 +19,10 @@ from outshine.architecture.transport.junction_grade_constraints import (
     _vehicle_rows,
     junction_grade_constraints,
 )
-from outshine.architecture.transport.paved_walk_routes import find_paved_walk
+from outshine.architecture.transport.paved_walk_routes import (
+    find_paved_walk,
+    sparse_walk_sites,
+)
 from outshine.architecture.transport.pavement_assembly import join_profiled_pavement
 from outshine.architecture.transport.pavement_junction_fit import (
     _solve as solve_junction_correction,
@@ -126,6 +129,19 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_diagonal_receivers_use_only_sites_inside_their_footprint(self):
+        corridor = shapely.LineString([(1, 1), (21, 21)]).buffer(0.6)
+        low, high = np.array([0, 0]), np.array([110, 110])
+        budget = 4096
+        _, sites = sparse_walk_sites(corridor, low, high, 0.2, budget)
+        lattice = np.arange(111) * 0.2
+        points = np.stack(np.meshgrid(lattice, lattice), axis=-1).reshape(-1, 2)
+        expected = points[shapely.intersects_xy(corridor, *points.T)]
+        np.testing.assert_array_equal(sites, expected)
+        self.assertIsNone(
+            sparse_walk_sites(shapely.box(0, 0, 22, 22), low, high, 0.2, budget)
+        )
+
     def test_vehicle_grade_envelope_samples_where_reference_crosses_the_cap(self):
         region = shapely.box(1, -1, 3, 1)
         field = pavement(*region.bounds).mesh
