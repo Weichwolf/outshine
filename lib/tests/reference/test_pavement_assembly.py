@@ -256,6 +256,19 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertFalse(observed_crossing_approaches(crossing, ((upper, denied),)))
         self.assertFalse(has_short_observed_approach(crossing, ((lower, denied),)))
 
+    def test_observed_receivers_use_a_near_terminal_and_retain_the_other_port(self):
+        crossing = SimpleNamespace(
+            course=shapely.LineString([(2, 0), (-2, 0)]), source=21, width=1.8
+        )
+        axis = shapely.LineString([(-130, 0), (12, 0)])
+        tags = {"id": 21, "class": "path", "subclass": "footway"}
+        approaches = observed_crossing_approaches(
+            crossing, ((axis, tags),), include_terminals=True
+        )
+        np.testing.assert_allclose(
+            [item.course.coords[-1] for item in approaches], [(12, 0), (-8.9, 0)]
+        )
+
     def test_pavement_contact_seals_a_sliver_and_preserves_an_opening(self):
         floor = shapely.box(0, 0, 10, 2)
         gap = shapely.box(1, 0.5, 9, 0.500001)
