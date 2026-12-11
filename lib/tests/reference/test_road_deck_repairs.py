@@ -1288,6 +1288,28 @@ class RoadDeckRepairTest(unittest.TestCase):
                     result.architecture.road_forks, (fork,) if cleared else ()
                 )
 
+    def test_failed_compact_passage_keeps_the_larger_fork_fit(self):
+        wider, compact = (_assembly_repair(start) for start in (0, 1))
+        fallback = CoupledForkRepair((wider,), (wider.connection,), {}, ())
+        repair = CoupledForkRepair(
+            (compact,), (compact.connection,), {}, (), fallback=fallback
+        )
+        before, rejected, built = (
+            SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(3)
+        )
+        with (
+            patch.object(mesh, "_assemble", side_effect=(before, rejected, built)),
+            patch.object(
+                mesh, "road_fork_repairs", side_effect=(iter((repair,)), iter(()))
+            ),
+            patch.object(mesh, "accepts_road_connection", return_value=True),
+            patch.object(
+                CoupledForkRepair, "keeps_clearance", side_effect=(False, True)
+            ),
+        ):
+            self.assertIs(mesh.assemble(None, 250), built)
+        self.assertEqual(built.architecture.road_forks, (wider,))
+
     def test_a_coupled_fork_keeps_the_lift_only_when_all_spans_pass(self):
         spans = tuple(SimpleNamespace(connection=object()) for _ in range(3))
         repair = Mock(spans=spans)

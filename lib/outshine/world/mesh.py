@@ -320,19 +320,13 @@ def assemble(
 
     def finish(scene, decks, ends, arguments):
         nonlocal coupled_fork
-        planned = arguments["planned_road_connections"]
-        repairs = road_fork_repairs(
-            source, scene, radius, retained=planned, planning_decks=decks
-        )
-        for _ in range(2):
-            fork = next(repairs, None)
-            if fork is None:
-                break
+
+        def build_fork(fork):
             revised_decks, revised_ends = decks, ends
             if isinstance(fork, CoupledForkRepair):
                 revised_decks = fork.replace_decks(decks)
                 if revised_decks is None:
-                    continue
+                    return None
                 changed = {
                     id(old): new
                     for old, new in zip(decks, revised_decks, strict=True)
@@ -353,32 +347,49 @@ def assemble(
             proposed = arguments | {"planned_road_connections": connections}
             candidate = build(proposed, revised_decks, revised_ends)
             if (
-                candidate is not None
-                and all(accepts_road_connection(candidate, item) for item in mounted)
-                and keeps_road_repairs(scene, candidate, accepted, transition)
-                and (
-                    not isinstance(fork, CoupledForkRepair)
-                    or fork.keeps_clearance(candidate)
+                candidate is None
+                or not all(accepts_road_connection(candidate, item) for item in mounted)
+                or not keeps_road_repairs(scene, candidate, accepted, transition)
+                or (
+                    isinstance(fork, CoupledForkRepair)
+                    and not fork.keeps_clearance(candidate)
                 )
             ):
-                if transition is not None:
-                    publish_deck_transition(candidate, transition)
-                candidate.architecture.ground_deck_ramps = (
-                    scene.architecture.ground_deck_ramps
-                )
-                candidate.architecture.road_forks = mounted
-                scene, arguments = candidate, proposed
-                decks, ends, planned = revised_decks, revised_ends, connections
-                if isinstance(fork, CoupledForkRepair):
-                    coupled_fork = fork
-                repairs = road_fork_repairs(
-                    source,
-                    scene,
-                    radius,
-                    retained=planned,
-                    allow_coupled=coupled_fork is None,
-                    planning_decks=decks,
-                )
+                return None
+            if transition is not None:
+                publish_deck_transition(candidate, transition)
+            candidate.architecture.ground_deck_ramps = (
+                scene.architecture.ground_deck_ramps
+            )
+            candidate.architecture.road_forks = mounted
+            return candidate, proposed, revised_decks, revised_ends
+
+        planned = arguments["planned_road_connections"]
+        repairs = road_fork_repairs(
+            source, scene, radius, retained=planned, planning_decks=decks
+        )
+        for _ in range(2):
+            fork = next(repairs, None)
+            if fork is None:
+                break
+            built = build_fork(fork)
+            if built is None and isinstance(fork, CoupledForkRepair) and fork.fallback:
+                fork = fork.fallback
+                built = build_fork(fork)
+            if built is None:
+                continue
+            scene, arguments, decks, ends = built
+            planned = arguments["planned_road_connections"]
+            if isinstance(fork, CoupledForkRepair):
+                coupled_fork = fork
+            repairs = road_fork_repairs(
+                source,
+                scene,
+                radius,
+                retained=planned,
+                allow_coupled=coupled_fork is None,
+                planning_decks=decks,
+            )
         independent = tuple(road_terminal_repairs(source, scene, radius))
         crossings = tuple(
             road_terminal_repairs(

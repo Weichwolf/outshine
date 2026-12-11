@@ -40,6 +40,10 @@ class WalkNetworkProfile:
     ports: shapely.Geometry
     problem: _BridgeSurfaceProblem
 
+    def estimated_earthwork(self, fitted) -> float:
+        displacement = fitted.vertices[:, 2] - self.problem.surface.vertices[:, 2]
+        return float(self.problem.objective.diagonal() @ np.abs(displacement))
+
 
 def _grade_constraints(mesh):
     xy, faces = mesh.vertices[:, :2], mesh.triangles

@@ -33,7 +33,12 @@ from .road_departure_junctions import ground_departure_junctions
 from .road_fork_pavement import covers_departure_gap
 from .road_path_relocations import retired_path_floors
 from .road_surface_contacts import owned_road_surface
-from .road_walk_passages import passage_candidates, prepare_passage, reserve_passage
+from .road_walk_passages import (
+    compact_passage,
+    passage_candidates,
+    prepare_passage,
+    reserve_passage,
+)
 
 
 def _departure_sections(exit, layout):
@@ -71,11 +76,11 @@ def _fit_departure(
 ):
     args = (source, world, layout, tags, ground, pavement, elevation, occupied)
     fit = fit_road_connection(*args, **options)
-    if fit is not None or not layout.ground_arms:
-        return fit
+    if fit is not None:
+        return (fit,)
     deadline = options["deadline"]
-    if monotonic() >= deadline:
-        return None
+    if not layout.ground_arms or monotonic() >= deadline:
+        return ()
     terminal = layout.footprint.intersection(layout.cuts)
     roads = independent_ground_carriageways(
         source.features, terminal.buffer(MAXIMUM_DETOUR_M / 2), layout.ground_sources
@@ -91,26 +96,41 @@ def _fit_departure(
     ):
         fit = fit_road_connection(*args, path_moves=moves, **options)
         if fit is not None:
-            return fit
+            return (fit,)
     cuts = protected_road_cuts(source, layout)
-    for footprint, ports, spacing, parts in passage_candidates(
-        source, world, layout, ground, cuts, occupied, deadline
-    ):
+
+    def fit_passage(candidate):
+        footprint, ports, spacing, parts = candidate
         path_cuts = retired_path_floors(world, source.features, layout.footprint, parts)
         if not any(cut.area > CONTACT_TOLERANCE_M**2 for cut in path_cuts.values()):
-            continue
+            return None
         passage = prepare_passage(world, ground, footprint, ports, spacing, deadline)
         if passage is None:
-            continue
+            return None
         fit = fit_road_connection(
             *args, path_cuts=path_cuts, walk_opening=passage, **options
         )
-        if fit is not None:
-            connection = replace(
-                fit.connection, road=reserve_passage(fit.connection.road, parts)
-            )
-            return replace(fit, connection=connection)
-    return None
+        if fit is None:
+            return None
+        road = reserve_passage(fit.connection.road, parts)
+        volume = passage[0].estimated_earthwork(road.lower_walk_network.surface.mesh)
+        return replace(fit, connection=replace(fit.connection, road=road)), volume
+
+    for candidate in passage_candidates(
+        source, world, layout, ground, cuts, occupied, deadline
+    ):
+        result = fit_passage(candidate)
+        if result is None:
+            continue
+        wider, wider_volume = result
+        if monotonic() < deadline and (compact := compact_passage(layout, candidate)):
+            attempt = fit_passage(compact)
+            if attempt is not None:
+                narrower, narrower_volume = attempt
+                if narrower_volume < wider_volume:
+                    return narrower, wider
+        return (wider,)
+    return ()
 
 
 def fit_fork_departure(
@@ -228,7 +248,7 @@ def fit_fork_departure(
             layout = replace(
                 layout, ground_sources=frozenset(x.source for x in replacements)
             )
-            fitted = _fit_departure(
+            fits = _fit_departure(
                 source,
                 world,
                 layout,
@@ -241,22 +261,26 @@ def fit_fork_departure(
                 removed_owners=frozenset({id(built)}),
                 deadline=deadline,
             )
-            if fitted is None:
+            if not fits:
                 continue
-            road = fitted.connection.road
-            road = replace(
-                road, ground_replacements=(*road.ground_replacements, *replacements)
-            )
-            connection = replace(
-                fitted.connection, road=road, replaced_source_sections=sections
-            )
-            repair = replace(fitted, connection=connection)
-            return CoupledForkRepair(
-                (*world.architecture.road_forks, repair),
-                (*retained, connection),
-                {},
-                tuple(_crossings(world, built, road, layout, tags, sections)),
-                ((deck, parent),) if parent is not deck else (),
-                ((parent, old_pavement, owned),),
-            )
+            proposal = None
+            for fitted in reversed(fits):
+                road = fitted.connection.road
+                road = replace(
+                    road, ground_replacements=(*road.ground_replacements, *replacements)
+                )
+                connection = replace(
+                    fitted.connection, road=road, replaced_source_sections=sections
+                )
+                repair = replace(fitted, connection=connection)
+                proposal = CoupledForkRepair(
+                    (*world.architecture.road_forks, repair),
+                    (*retained, connection),
+                    {},
+                    tuple(_crossings(world, built, road, layout, tags, sections)),
+                    ((deck, parent),) if parent is not deck else (),
+                    ((parent, old_pavement, owned),),
+                    fallback=proposal,
+                )
+            return proposal
     return None

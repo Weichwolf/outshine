@@ -99,6 +99,41 @@ def passage_candidates(source, world, layout, ground, cuts, occupied, deadline):
             yield footprint, window.boundary.intersection(footprint), spacing, parts
 
 
+def compact_passage(layout, candidate):
+    footprint, _, spacing, sections = candidate
+    origin = np.asarray(layout.axes[0].coords[-1])
+    opening = footprint.intersection(layout.footprint)
+    if opening.is_empty:
+        return None
+    outer_reach = np.linalg.norm(
+        shapely.get_coordinates(footprint) - origin, axis=1
+    ).max()
+    opening_reach = np.linalg.norm(
+        shapely.get_coordinates(opening) - origin, axis=1
+    ).max()
+    minimum_reach = opening_reach + spacing
+    if minimum_reach >= outer_reach:
+        return None
+    window = shapely.Point(origin).buffer((minimum_reach + outer_reach) / 2)
+    footprint = shapely.union_all(
+        [
+            part
+            for part in polygons(footprint.intersection(window))
+            if part.intersection(opening).area > CONTACT_TOLERANCE_M**2
+        ]
+    )
+    if not footprint.buffer(CONTACT_TOLERANCE_M).covers(opening):
+        return None
+    parts = tuple(
+        replace(part, replacement=replace(part.replacement, axis=axis))
+        for part in sections
+        for axis in shapely.get_parts(part.replacement.axis.intersection(footprint))
+        if axis.geom_type == "LineString" and axis.length > CONTACT_TOLERANCE_M
+    )
+    ports = window.boundary.intersection(footprint)
+    return (footprint, ports, spacing, parts) if parts else None
+
+
 def prepare_passage(world, ground, footprint, ports, spacing, deadline):
     sources = []
     for material in PAVED_WALK_MATERIALS:
