@@ -94,8 +94,7 @@ from outshine.vegetation.regional_canopy import rooted_crowns, woodland_crown_re
 from outshine.vegetation.river_park_trees import riverside_verges, verge_tree_sites
 from outshine.vegetation.sparse_canopy import regional_sparse_crowns
 from outshine.vegetation.wood_pasture import WOOD_PASTURE_PROFILE, pasture_sites
-from outshine.vegetation.woodland import habitat
-from outshine.vegetation.woodland_sites import mature_stand
+from outshine.vegetation.woodland_placement import habitat, regional_woodland
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
 from outshine.water.shore_mesh import (
     shore_walls,
@@ -1186,13 +1185,10 @@ def regional_stands(
 ):
     reach, extent = inputs.reach, inputs.extent
     receipts, features = inputs.receipts, inputs.features
-    domain = habitat(
-        source, features=features, woodland_prior=woodland_prior, woodland_openings=woodland_openings,
-    )
-    woodland = mature_stand(
-        source, domain, reach, seed, receipts,
+    woodland = regional_woodland(
+        source, features, reach, seed, receipts, woodland_prior, woodland_openings,
         polylepis=polylepis, cluster_habitat=cluster_habitat, dense_canopy=dense_canopy,
-        establishment=woodland_establishment,
+        woodland_establishment=woodland_establishment,
     )
     woodland = coastal_woodland_stand(woodland, coastal_woodland)
     redwoods = None

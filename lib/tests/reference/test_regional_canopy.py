@@ -46,11 +46,11 @@ from outshine.vegetation.woodland import (
     COARSE_LEAF_STEP,
     DISTANT_LEAF_STEP,
     geometry,
-    habitat,
     scaffold_parts,
     stand_plan,
     tree_batches,
 )
+from outshine.vegetation.woodland_placement import habitat
 from outshine.vegetation.woodland_sites import DenseCanopy, mature_stand, woodland_sites
 from outshine.vegetation.woodland_stem import lean_tree, scaffold_mesh, stem_profile
 from outshine.world.regional import stand_sources
