@@ -195,6 +195,48 @@ def _grade_crossing_approaches(crossing, approaches, surfaces, ramps, protected)
     return staged, ramps, work, aprons
 
 
+def _fit_receiving_layout(
+    layout,
+    ramp,
+    walls,
+    ground,
+    walks,
+    local,
+    surfaces,
+    extent,
+    reverse,
+    accepts,
+    *,
+    previous=None,
+):
+    if not extent.covers(layout.footprint):
+        return None
+    candidate = stage_receiving_walk(
+        layout, ramp, ground, walks, local, previous=previous
+    )
+    if candidate is None:
+        return None
+    revised = join_receiving_ramp(ramp, walls, candidate, extent, reverse)
+    if revised is None:
+        return None
+    material = ramp.route.material
+    staged = {
+        name: cut_terrain(*surfaces[name], layout.footprint)
+        for name in (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
+        if name != material and len(local[name][1])
+    }
+    staged[material] = replace_terrain_patch(
+        *surfaces[material],
+        candidate.floor.vertices,
+        candidate.floor.triangles,
+        footprint=layout.footprint,
+    )
+    combined = surfaces | staged
+    if not accepts(surfaces, combined, layout.footprint):
+        return None
+    return revised, combined, staged
+
+
 def _install_receivers(
     crossings, routes, surfaces, ramps, ramp_approaches, extent, reserved, accepts
 ):
@@ -237,30 +279,32 @@ def _install_receivers(
             ]
         ).buffer(0)
         ground = WallGround(local)
+        context = (
+            ramp,
+            walls,
+            ground,
+            walks,
+            local,
+            surfaces,
+            extent,
+            reverse,
+            accepts,
+        )
         for layout in receiving_walk_layouts(ramp, routes, walks, occupied, reverse):
-            if not extent.covers(layout.footprint):
+            fitted = _fit_receiving_layout(layout, *context)
+            if fitted is None:
                 continue
-            candidate = stage_receiving_walk(layout, ramp, ground, walks, local)
-            if candidate is None:
-                continue
-            revised = join_receiving_ramp(ramp, walls, candidate, extent, reverse)
-            if revised is None:
-                continue
-            staged = {
-                name: cut_terrain(*surfaces[name], layout.footprint)
-                for name in (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
-                if name != ramp.route.material and len(local[name][1])
-            }
-            material = ramp.route.material
-            staged[material] = replace_terrain_patch(
-                *surfaces[material],
-                candidate.floor.vertices,
-                candidate.floor.triangles,
-                footprint=layout.footprint,
-            )
-            combined = surfaces | staged
-            if not accepts(surfaces, combined, layout.footprint):
-                continue
+            for deeper in receiving_walk_layouts(
+                ramp, routes, walks, occupied, reverse, previous=layout
+            ):
+                if (
+                    extension := _fit_receiving_layout(
+                        deeper, *context, previous=layout
+                    )
+                ) is not None:
+                    layout, fitted = deeper, extension
+                    break
+            revised, combined, staged = fitted
             ramps[index] = revised
             surfaces = combined
             edited.update(staged)

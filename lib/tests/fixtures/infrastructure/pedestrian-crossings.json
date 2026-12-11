@@ -119,5 +119,17 @@
     "maximum_crossfall": 0.02,
     "minimum_connected_walk_m": 31,
     "minimum_swept_trace_m": 31
+  },
+  {
+    "id": "brisbane-roma-street-ramp-receivers",
+    "at": [-27.46473242, 153.01298082],
+    "radius_m": 238,
+    "walk": 303352850,
+    "road": 102101582,
+    "ports_enu_m": [[-28.019720061, 20.458650654], [-185.384234530, 38.562590345]],
+    "width_m": 0.80,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02,
+    "minimum_swept_trace_m": 179
   }
 ]

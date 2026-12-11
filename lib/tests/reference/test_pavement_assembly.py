@@ -39,6 +39,7 @@ from outshine.architecture.transport.profile_junction_surface import (
     ProfileJunctionWindow,
 )
 from outshine.architecture.transport.ramp_grade_contacts import refit_ramp
+from outshine.architecture.transport.receiving_walks import _receiving_ports
 from outshine.architecture.transport.road_grade_contacts import (
     pavement_edge_profile,
     pavement_route_profile,
@@ -131,6 +132,17 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_ramp_receiver_ports_respect_walk_access(self):
+        receiving = shapely.box(-8, -2, 8, 2)
+        line = shapely.LineString([(-8, 0), (8, 0)])
+        origin = shapely.Point(0, 0)
+        tags = {"class": "path", "subclass": "footway"}
+        for access, count in (("yes", 2), ("private", 0)):
+            routes = ((line, tags | {"access": access}),)
+            self.assertEqual(
+                len(_receiving_ports(origin, receiving, routes, 1.8, 4)), count
+            )
+
     def test_pavement_link_rejects_unreachable_contact_heights_before_meshing(self):
         entry = pavement(-1, -1, 1, 1).mesh
         receiver = pavement(9, -1, 11, 1, intercept=0.8).mesh

@@ -82,7 +82,9 @@ between pinned ports. Quito San Roque checks a link into a long, diagonal
 receiver and a route starting farther inside the original landing. The
 Queensboro crop verifies a separate 30 m minimum connection. Zurich HB
 checks the crossing, rebuilt landing and turn along the steep waterfront
-pavement. The report measures the traces on the final surface.
+pavement. Brisbane Roma Street checks the ground crossing, both graded
+ramps and their tie-ins farther along the mapped receiving footways. The
+report measures the traces on the final surface.
 
 Run `python -m lib.tests.fixtures.infrastructure.pedestrian_link_review` to
 replay the lower Cordillera link proposal against the assembled native scene.
