@@ -40,6 +40,7 @@ from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.viaducts import (
     SLAB_DEPTH,
     Viaduct,
+    draw_viaduct,
     source_road_decks,
 )
 from outshine.contracts import Mesh
@@ -51,11 +52,14 @@ from outshine.geometry.surface_overlay import (
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
 from outshine.world import ground_deck_repairs, mesh, road_deck_repairs
+from outshine.world.geometry_products import LocalGeometry, ViaductSurface
 from outshine.world.returning_terminal_repairs import ReturningTerminalRepair
 from outshine.world.road_connection_repairs import (
     RoadConnectionRepair,
+    _raised_clearance,
     accepts_road_connection,
     fit_road_connection,
+    prepare_road_connection,
     replaced_bridge_outlines,
 )
 from outshine.world.road_crossing_component import road_crossing_component
@@ -77,6 +81,102 @@ def _assembly_repair(start):
 
 
 class RoadDeckRepairTest(unittest.TestCase):
+    def test_coupled_clearance_keeps_cuts_and_support_columns(self):
+        empty = shapely.Polygon()
+        area = shapely.box(-42, -3, 42, 3)
+        axis = shapely.LineString([(-42, 0), (42, 0)])
+        sides = tuple(shapely.LineString([(x, -3), (x, 3)]) for x in (-42, 42))
+        layout = RoadSpanLayout((axis,), area, sides, (), area)
+        source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=())
+        ground = BridgeGround(source, *terrain_grid(source, 60))
+        tags = {"class": "motorway", "layer": 2}
+        evidence = ((1, 2, axis),)
+        world = LocalGeometry()
+        records = []
+        for layer, east, height in ((1, -7, 4.0), (3, 7, 17.0)):
+            footprint = shapely.box(east - 3, -12, east + 3, 12)
+            deck = Viaduct(
+                footprint,
+                footprint,
+                layer,
+                frozenset(),
+                empty,
+                np.array([east, -12.0]),
+                np.array([0.0, 1.0]),
+                24.0,
+                height,
+                0.0,
+                supports=(),
+                outline_id=layer,
+            )
+            starts = {
+                name: len(world.geometry.get(name, ((), ()))[1])
+                for name in ("road", "bridge deck")
+            }
+            draw_viaduct(world.geometry, deck, source.height)
+            records.append(
+                ViaductSurface(
+                    deck,
+                    {
+                        name: slice(start, len(world[name][1]))
+                        for name, start in starts.items()
+                    },
+                )
+            )
+        world = replace(world, viaduct_surfaces=tuple(records))
+        world.support.raised_pavement_faces = {"road": slice(0, len(world["road"][1]))}
+        participants = frozenset(id(item.deck) for item in records)
+        default, _ = prepare_road_connection(
+            source,
+            world,
+            layout,
+            tags,
+            ground,
+            None,
+            source.height,
+            empty,
+            observed_sections=evidence,
+        )
+        coupled, _ = prepare_road_connection(
+            source,
+            world,
+            layout,
+            tags,
+            ground,
+            None,
+            source.height,
+            empty,
+            observed_sections=evidence,
+            coupled_owners=participants,
+        )
+        self.assertTrue(default.profile.clearance_floors)
+        self.assertTrue(default.profile.clearance_ceilings)
+        self.assertFalse(
+            coupled.profile.clearance_floors or coupled.profile.clearance_ceilings
+        )
+        self.assertTrue(default.lower_area.equals(coupled.lower_area))
+        self.assertTrue(default.pier_exclusions.equals(coupled.pier_exclusions))
+        self.assertTrue(
+            default.profile.terrain_relief_area.equals(
+                coupled.profile.terrain_relief_area
+            )
+        )
+        pier = shapely.Point(7, 0)
+        roof = replace(records[1].deck, supports=((pier, pier.buffer(0.5)),))
+        supported = replace(
+            world, viaduct_surfaces=(records[0], replace(records[1], deck=roof))
+        )
+        clearance = _raised_clearance(
+            supported,
+            layout,
+            2,
+            observed_sections=evidence,
+            coupled_owners={id(roof)},
+        )
+        self.assertTrue(clearance.columns.covers(pier))
+        self.assertFalse(clearance.ceilings)
+        self.assertTrue(clearance.floors)
+
     def test_crossing_fit_keeps_owned_contacts_and_stops_at_fixed_decks(self):
         merge = shapely.LineString([(8, 0), (8, 4)])
         first = shapely.box(8, 0, 16, 4)

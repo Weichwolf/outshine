@@ -10,7 +10,8 @@ from outshine.architecture.transport.road_bridge_networks import ROAD_DECK_GUARD
 from outshine.architecture.transport.road_deck_connection import (
     PAVEMENT_SEAM_M,
     FittedRoadConnection,
-    fit_road_span,
+    fit_prepared_road_span,
+    prepare_road_span,
 )
 from outshine.architecture.transport.route_class import route_class, route_storey
 from outshine.architecture.transport.surface import slab_for_rendering
@@ -52,6 +53,14 @@ class RoadConnectionRepair:
             if domain.area > CONTACT_TOLERANCE_M**2:
                 floors.append((name, floor, domain, clearance))
         return replace(self, cuts=self.cuts.union(cuts), floors=tuple(floors))
+
+
+@dataclass(frozen=True, slots=True)
+class RaisedRoadClearance:
+    floors: tuple
+    ceilings: tuple
+    columns: shapely.Geometry
+    coupled_lower: shapely.Geometry
 
 
 def replaced_bridge_outlines(features, sections, extent):
@@ -202,6 +211,7 @@ def _overhead_surfaces(
         soffit, domain = _surface({"deck": buffer}, "deck", ceiling, underside=True)
         if domain.area > CONTACT_TOLERANCE_M**2:
             yield (
+                id(deck),
                 surface.faces,
                 soffit,
                 domain,
@@ -224,6 +234,7 @@ def _overhead_surfaces(
         soffit, domain = _surface({"deck": buffer}, "deck", ceiling, underside=True)
         if domain.area > CONTACT_TOLERANCE_M**2:
             yield (
+                id(road),
                 surface.faces,
                 soffit,
                 domain,
@@ -240,6 +251,7 @@ def _raised_clearance(
     revised_soffits=None,
     road_supports=None,
     observed_sections=(),
+    coupled_owners=frozenset(),
 ):
     area = layout.footprint
     overhead = tuple(
@@ -249,10 +261,24 @@ def _raised_clearance(
     )
     ceilings = [
         (soffit, domain, DEFAULT_ROAD_CLEARANCE_M)
-        for _, soffit, domain, _, _ in overhead
+        for owner, _, soffit, domain, _, _ in overhead
+        if owner not in coupled_owners
     ]
-    columns = [column for _, _, _, piers, _ in overhead for column in piers]
+    columns = [column for _, _, _, _, piers, _ in overhead for column in piers]
+    excluded = {
+        owner: (sections, lower) for owner, sections, _, _, _, lower in overhead
+    }
+    if coupled_owners:
+        for record in world.viaduct_surfaces:
+            if (owner := id(record.deck)) in coupled_owners and owner not in excluded:
+                excluded[owner] = record.faces, area
+        for record in world.road_bridge_surfaces:
+            if (
+                owner := id(record.network)
+            ) in coupled_owners and owner not in excluded:
+                excluded[owner] = record.faces, area
     floors = []
+    coupled_lower = []
     for name, part in {
         "bridge deck": slice(None),
         **world.support.raised_pavement_faces,
@@ -261,13 +287,14 @@ def _raised_clearance(
             continue
         vertices, faces = map(np.asarray, world[name])
         faces = faces[part]
-        if overhead:
+        if excluded:
             keep = np.ones(len(faces), dtype=bool)
             begin = part.start or 0
-            for sections, _, _, _, lower in overhead:
-                above = sections[name]
+            for owner, (sections, lower) in excluded.items():
+                if (above := sections.get(name)) is None:
+                    continue
                 start = max(0, above.start - begin)
-                stop = above.stop - begin
+                stop = min(len(faces), above.stop - begin)
                 if start < stop:
                     keep[start:stop] = False
                     if not lower.is_empty:
@@ -275,7 +302,10 @@ def _raised_clearance(
                             {"deck": (vertices, faces[start:stop])}, "deck", lower
                         )
                         if domain.area > CONTACT_TOLERANCE_M**2:
-                            floors.append((floor, domain, DEFAULT_ROAD_CLEARANCE_M))
+                            if owner in coupled_owners:
+                                coupled_lower.append(domain)
+                            else:
+                                floors.append((floor, domain, DEFAULT_ROAD_CLEARANCE_M))
             faces = faces[keep]
         floor, domain = _surface({"deck": (vertices, faces)}, "deck", area)
         if domain.area > CONTACT_TOLERANCE_M**2:
@@ -301,7 +331,49 @@ def _raised_clearance(
                 (ceilings if upper else floors).append(
                     (surface, domain, DEFAULT_ROAD_CLEARANCE_M)
                 )
-    return floors, ceilings, shapely.union_all(columns)
+    return RaisedRoadClearance(
+        tuple(floors),
+        tuple(ceilings),
+        shapely.union_all(columns),
+        shapely.union_all(coupled_lower),
+    )
+
+
+def prepare_road_connection(
+    source,
+    world,
+    layout,
+    tags,
+    ground,
+    pavement,
+    elevation,
+    occupied,
+    *,
+    observed_sections=(),
+    coupled_owners=frozenset(),
+):
+    cuts = protected_road_cuts(source, layout)
+    floors = tuple(_retained_floors(world, layout.footprint, cuts, fitted_only=False))
+    raised = _raised_clearance(
+        world,
+        layout,
+        tags.get("layer", 1),
+        observed_sections=observed_sections,
+        coupled_owners=coupled_owners,
+    )
+    span = prepare_road_span(
+        replace(layout, cuts=cuts),
+        tags,
+        ground,
+        elevation,
+        cut_depth_m=SLAB_DEPTH,
+        occupied=occupied.union(raised.columns),
+        ground_pavement=pavement,
+        lower=(*_clearance_floors(source, floors, layout.footprint), *raised.floors),
+        upper=raised.ceilings,
+        coupled_lower=raised.coupled_lower,
+    )
+    return span, cuts
 
 
 def fit_road_connection(
@@ -316,22 +388,22 @@ def fit_road_connection(
     *,
     observed_sections=(),
 ):
-    cuts = protected_road_cuts(source, layout)
-    floors = tuple(_retained_floors(world, layout.footprint, cuts, fitted_only=False))
-    raised, ceilings, columns = _raised_clearance(
-        world, layout, tags.get("layer", 1), observed_sections=observed_sections
-    )
-    connection = fit_road_span(
-        replace(layout, cuts=cuts),
+    if layout.span_seams:
+        return None
+    span, cuts = prepare_road_connection(
+        source,
+        world,
+        layout,
         tags,
         ground,
+        pavement,
         elevation,
-        cut_depth_m=SLAB_DEPTH,
-        occupied=occupied.union(columns),
-        ground_pavement=pavement,
-        lower=(*_clearance_floors(source, floors, layout.footprint), *raised),
-        upper=ceilings,
+        occupied,
+        observed_sections=observed_sections,
     )
+    if span is None:
+        return None
+    connection = fit_prepared_road_span(span, tags.get("layer", 1), ground)
     if connection is None:
         return None
     return RoadConnectionRepair(

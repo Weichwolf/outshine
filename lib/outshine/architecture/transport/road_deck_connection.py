@@ -876,6 +876,7 @@ def prepare_road_span(
     channel=(),
     lower=(),
     upper=(),
+    coupled_lower=None,
 ):
     footprint = layout.footprint
     if (
@@ -899,6 +900,8 @@ def prepare_road_span(
         return None
     channel, lower, upper = tuple(channel), tuple(lower), tuple(upper)
     lower_area = _clearance_area(footprint, lower)
+    if coupled_lower is not None:
+        lower_area = lower_area.union(footprint.intersection(coupled_lower))
     protected = lower_area.union(_clearance_area(footprint, channel))
     cut = layout.cuts.difference(protected.union(occupied))
     contacts = shapely.union_all(ground_edges)
@@ -985,6 +988,12 @@ def fit_road_span(
     )
     if span is None:
         return None
+    return fit_prepared_road_span(span, tags.get("layer", 1), ground, replaces=replaces)
+
+
+def fit_prepared_road_span(span, layer, ground, *, replaces=None):
+    if span.layout.span_seams:
+        return None
     profile = span.profile
     try:
         top = fit_bridge_surface(
@@ -1007,6 +1016,4 @@ def fit_road_span(
         return None
     if top is None:
         return None
-    return span.connection(
-        top, layout.clearance_layer(tags.get("layer", 1)), replaces=replaces
-    )
+    return span.connection(top, span.layout.clearance_layer(layer), replaces=replaces)

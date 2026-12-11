@@ -233,7 +233,7 @@ def _fit_group(
         floors = tuple(
             _retained_floors(world, layout.footprint, cuts, fitted_only=False)
         )
-        lower, upper, columns = _raised_clearance(
+        raised = _raised_clearance(
             world,
             layout,
             tags["layer"],
@@ -257,14 +257,14 @@ def _fit_group(
             ground,
             pavement_height,
             cut_depth_m=SLAB_DEPTH,
-            occupied=occupied.union(columns),
+            occupied=occupied.union(raised.columns),
             ground_pavement=pavement,
             lower=(
                 *_clearance_floors(source, floors, layout.footprint),
-                *lower,
+                *raised.floors,
                 *grading,
             ),
-            upper=upper,
+            upper=raised.ceilings,
         )
         if span is None:
             return None
