@@ -54,12 +54,10 @@ def _transform(xy, matrix):
     return xy[:, 0, None] * matrix[0] + xy[:, 1, None] * matrix[1]
 
 
-def _road_segment(crossing, routes):
+def _road_segment(crossing, routes, kinds=LOCAL_CROSSING_ROADS):
     found = []
     for axis, tags in routes:
-        if route_class(tags) not in LOCAL_CROSSING_ROADS or not axis.intersects(
-            crossing.span
-        ):
+        if route_class(tags) not in kinds or not axis.intersects(crossing.span):
             continue
         if ground_route_source(axis, tags) != crossing.road:
             continue

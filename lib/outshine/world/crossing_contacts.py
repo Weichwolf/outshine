@@ -14,6 +14,7 @@ from outshine.architecture.transport.crossing_approaches import (
     fit_crossing_approaches,
     fit_outer_walk_approach,
 )
+from outshine.architecture.transport.crossing_chain_grades import fit_crossing_chain
 from outshine.architecture.transport.crossing_corridor import (
     has_short_observed_approach,
     observed_crossing_approaches,
@@ -548,12 +549,89 @@ def _stage_crossing_link(crossing, layout, surfaces, plinths, accepts):
     return None
 
 
+def _stage_crossing_chain(
+    crossing, layout, built, routes, surfaces, extent, occupied, pavement, accepts
+):
+    tail = shapely.get_point(layout.traversal, -1)
+    near = (
+        item
+        for item in built
+        if item is not crossing
+        and item.marked
+        and item.connected_course is None
+        and shapely.dwithin(
+            shapely.get_point(item.course, [0, -1]), tail, 3 * PASSAGE_WIDTH_M
+        ).any()
+    )
+    second = min(near, key=lambda item: item.course.distance(tail), default=None)
+    if second is None:
+        return None
+    paving = _crossing_landings(
+        replace(crossing, landings=(layout.footprint,)), surfaces
+    )
+    base = surfaces | paving
+    reserved = shapely.union_all(
+        [
+            occupied,
+            *(item.footprint for item in built if item is not second),
+            *(
+                item.connected_course.buffer(_clearance_radius(PASSAGE_WIDTH_M))
+                for item in built
+                if item.connected_course is not None
+            ),
+        ]
+    )
+    planned = fit_crossing_chain(layout, second, routes, base, extent, reserved)
+    if planned is None:
+        return None
+    fit, guide = planned
+    staged, product = _stage_crossing(second, pavement, base, fit)
+    if product is None:
+        return None
+    revised = base | staged
+    pair = replace(crossing, footprint=crossing.footprint.union(second.footprint))
+    surface, domain = _walk_surface(pair, (guide,), revised)
+    path = find_paved_walk(
+        surface,
+        domain,
+        guide.coords[0],
+        guide.coords[-1],
+        verified_guides=(guide,),
+        **_WALK_OPTIONS,
+    )
+    if path is None or not accepts(
+        surfaces, revised, fit.affected.union(layout.footprint)
+    ):
+        return None
+    route = shapely.force_2d(path).simplify(CONTACT_TOLERANCE_M / 4)
+    first_leg = substring(route, 0, route.project(tail))
+    return (
+        second,
+        replace(product, connected_course=route),
+        first_leg,
+        paving | staged,
+        fit.affected.union(layout.footprint),
+    )
+
+
 def _install_crossing_links(
-    built, candidates, surfaces, extent, occupied, meshes, plinths, accepts
+    built,
+    candidates,
+    surfaces,
+    extent,
+    occupied,
+    meshes,
+    plinths,
+    accepts,
+    *,
+    routes,
+    pavement,
 ):
     edited = set()
     for index in candidates:
         crossing = built[index]
+        if crossing.connected_course is not None:
+            continue
         reserved = shapely.union_all(
             [occupied, *(item.footprint for item in built if item is not crossing)]
         )
@@ -563,11 +641,27 @@ def _install_crossing_links(
             )
             if proposal is None:
                 continue
-            staged, walls, route = proposal
-            vertical_faces(meshes, "retaining wall", *walls)
+            chain = _stage_crossing_chain(
+                crossing,
+                layout,
+                built,
+                routes,
+                surfaces,
+                extent,
+                occupied,
+                pavement,
+                accepts,
+            )
+            if chain is None:
+                staged, walls, route = proposal
+                vertical_faces(meshes, "retaining wall", *walls)
+                area = layout.footprint
+            else:
+                previous, crossing_at_end, route, staged, area = chain
+                built[built.index(previous)] = crossing_at_end
             built[index] = replace(crossing, connected_course=route)
             surfaces = surfaces | staged
-            occupied = occupied.union(layout.footprint)
+            occupied = occupied.union(area)
             edited.update(staged)
             break
     return surfaces, edited
@@ -886,7 +980,16 @@ def install_crossing_fits(
             ]
         )
         surfaces, revised = _install_crossing_links(
-            built, link_candidates, surfaces, extent, occupied, meshes, plinths, accepts
+            built,
+            link_candidates,
+            surfaces,
+            extent,
+            occupied,
+            meshes,
+            plinths,
+            accepts,
+            routes=routes,
+            pavement=pavement,
         )
         edited.update(revised)
     for name in sorted(edited):

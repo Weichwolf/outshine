@@ -105,6 +105,7 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         }
         if crossing.connected_course is not None:
             joined = crossing.connected_course
+            guides.append(joined)
             connected = _route_traces(
                 world,
                 (joined.coords[0], joined.coords[-1]),

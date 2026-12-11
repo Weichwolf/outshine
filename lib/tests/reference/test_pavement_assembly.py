@@ -16,6 +16,7 @@ from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
 from outshine.architecture.transport.heights import _gradient_weights, surface_bends
 from outshine.architecture.transport.junction_grade_constraints import (
     GradeSubdivision,
+    _vehicle_rows,
     junction_grade_constraints,
 )
 from outshine.architecture.transport.paved_walk_routes import find_paved_walk
@@ -125,6 +126,27 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_vehicle_grade_envelope_samples_where_reference_crosses_the_cap(self):
+        region = shapely.box(1, -1, 3, 1)
+        field = pavement(*region.bounds).mesh
+        road = pavement(0, -1, 4, 1).footprint
+        centre = shapely.LineString([(0, 0), (4, 0)])
+        native = shapely.STRtree([shapely.box(0, -1, 2, 1), shapely.box(2, -1, 4, 1)])
+        _, samples = _vehicle_rows(
+            surface_index(field),
+            field,
+            centre,
+            2,
+            road,
+            region,
+            reference=native,
+            reference_height=lambda xy: np.maximum(0, xy[:, 0] - 2) * 0.03,
+            grade_change_limit=0.006,
+        )
+        checked = samples.reshape(-1, 3, 2)[:, 1, 0]
+        self.assertTrue(np.isclose(checked, 1.2).any())
+        self.assertTrue(np.isclose(checked, 2.8).any())
+
     def test_inferred_walk_links_use_public_pavement_on_the_same_island(self):
         def triangles(*boxes):
             meshes = [pavement(*bounds).mesh for bounds in boxes]

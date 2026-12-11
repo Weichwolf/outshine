@@ -222,6 +222,23 @@ def fit_walk_grades(
     return _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit)
 
 
+def project_grade_correction(mesh, grid, fragments, change):
+    delta = np.c_[mesh.vertices[:, :2], change][mesh.triangles]
+    active = np.any(delta[:, :, 2] != 0, axis=1)
+    patches = {}
+    for name, (owners, cells, native) in fragments.items():
+        keep = active[owners]
+        if keep.any():
+            corrected = native[keep].copy()
+            corrected[:, :, 2] += height_on_triangles(
+                corrected[:, :, :2], delta[owners[keep]]
+            )
+            patches[name] = Mesh(*project_triangles(cells[keep], corrected))
+    return CrossingGroundFit(
+        patches, shapely.union_all(grid[active]), float(abs(change).max())
+    )
+
+
 def _crossing_lattice(
     area, local, breaks, spacing, *, boundary_noding_m=None, origin=None
 ):

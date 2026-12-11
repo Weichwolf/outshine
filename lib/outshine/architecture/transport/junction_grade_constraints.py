@@ -16,6 +16,7 @@ from .pavement_crossing_fit import (
     VEHICLE_WHEELBASE_M,
     VERTICAL_ACCELERATION_M_S2,
 )
+from .road_grade_contacts import intersection_points
 from .road_grades import GRADE_LIMITS, SHOULDER_GRADE
 from .road_landing_grades import _road_bands
 
@@ -41,15 +42,43 @@ def junction_road_sections(routes, project, area, pavement):
                 yield axis, width, footprint, limit
 
 
-def _vehicle_rows(index, mesh, axis, width, footprint, area):
+def _vehicle_rows(
+    index,
+    mesh,
+    axis,
+    width,
+    footprint,
+    area,
+    reference=None,
+    reference_height=None,
+    grade_change_limit=None,
+):
     samples = []
     step = VEHICLE_WHEELBASE_M / 2
+    window = area if reference is None else area.buffer(step)
     for offset in (-width / 3, 0, width / 3):
-        track = shapely.offset_curve(axis, offset).intersection(area)
+        track = shapely.offset_curve(axis, offset).intersection(window)
         for line in shapely.get_parts(track):
             if line.geom_type != "LineString" or line.length <= 2 * step:
                 continue
-            stations = np.arange(step, line.length - step, 0.25)
+            if reference is None:
+                stations = np.arange(step, line.length - step, 0.25)
+            else:
+                knots = np.concatenate(
+                    (
+                        shapely.get_coordinates(line),
+                        intersection_points(line, index),
+                        intersection_points(line, reference),
+                    )
+                )
+                at = shapely.line_locate_point(line, shapely.points(knots))
+                stations = np.unique(
+                    np.clip(
+                        (at[:, None] + [-step, 0, step]).round(7),
+                        step,
+                        line.length - step,
+                    )
+                )
             at = (stations[:, None] + [-step, 0, step]).ravel()
             xy = shapely.get_coordinates(
                 shapely.line_interpolate_point(line, at)
@@ -58,12 +87,36 @@ def _vehicle_rows(index, mesh, axis, width, footprint, area):
                 footprint.buffer(CONTACT_TOLERANCE_M), shapely.linestrings(xy)
             )
             samples.extend(xy[supported])
+            if reference is None or np.count_nonzero(supported) < 2:
+                continue
+            levels = reference_height(xy[supported].reshape(-1, 2)).reshape(-1, 3)
+            bend = np.zeros(len(stations))
+            bend[supported] = np.diff(levels, n=2, axis=1).ravel() / step**2
+            valid = supported[:-1] & supported[1:]
+            for cap in (-grade_change_limit, grade_change_limit):
+                crossing = valid & ((bend[:-1] - cap) * (bend[1:] - cap) < 0)
+                if not crossing.any():
+                    continue
+                start, end = bend[:-1][crossing], bend[1:][crossing]
+                amount = (cap - start) / (end - start)
+                centres = stations[:-1][crossing] + amount * np.diff(stations)[crossing]
+                xy = shapely.get_coordinates(
+                    shapely.line_interpolate_point(
+                        line, (centres[:, None] + [-step, 0, step]).ravel()
+                    )
+                ).reshape(-1, 3, 2)
+                supported_cap = shapely.covers(
+                    footprint.buffer(CONTACT_TOLERANCE_M), shapely.linestrings(xy)
+                )
+                samples.extend(xy[supported_cap])
     xy = np.asarray(samples).reshape(-1, 2)
     if not len(xy):
         return csr_matrix((0, len(mesh.vertices))), xy
     faces = mesh.triangles[index.nearest(shapely.points(xy))]
     weights = triangle_weights(mesh.vertices[faces, :2], xy)
     weights *= np.tile([1, -2, 1], len(samples))[:, None] / step**2
+    if reference is not None:
+        weights[~shapely.intersects_xy(area, *xy.T)] = 0
     matrix = csr_matrix(
         (weights.ravel(), (np.repeat(np.arange(len(samples)), 9), faces.ravel())),
         shape=(len(samples), len(mesh.vertices)),
@@ -85,6 +138,8 @@ def junction_grade_constraints(
     remeshed_faces=None,
     original_road_height=None,
     minimum_walk_overlap=1e-8,
+    grade_change_limit=VERTICAL_ACCELERATION_M_S2 / LOCAL_CROSSING_SPEED_M_S**2,
+    vehicle_reference=None,
 ):
     v, f = mesh.vertices, mesh.triangles
     lattice = shapely.STRtree(shapely.polygons(v[f, :2]))
@@ -143,9 +198,19 @@ def junction_grade_constraints(
                 [limit, 0.08],
                 carriageway=True,
             )
-        vehicle, xy = _vehicle_rows(lattice, mesh, line, width, footprint, area)
         sample_height = (
             original_road_height if subdivision is None else subdivision.sample_height
+        )
+        vehicle, xy = _vehicle_rows(
+            lattice,
+            mesh,
+            line,
+            width,
+            footprint,
+            area,
+            vehicle_reference,
+            sample_height,
+            grade_change_limit,
         )
         field_bend = vehicle @ v[:, 2]
         reference_bend = field_bend
@@ -155,10 +220,7 @@ def junction_grade_constraints(
                 np.diff(levels, n=2, axis=1).ravel() / (VEHICLE_WHEELBASE_M / 2) ** 2
             )
         baseline = field_bend if subdivision is None else reference_bend
-        cap = np.maximum(
-            VERTICAL_ACCELERATION_M_S2 / LOCAL_CROSSING_SPEED_M_S**2,
-            abs(reference_bend),
-        )
+        cap = np.maximum(grade_change_limit, abs(reference_bend))
         add(vehicle, cap - baseline, cap + baseline)
         vehicle_count += len(baseline)
 
