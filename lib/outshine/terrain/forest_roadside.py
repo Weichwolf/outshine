@@ -5,7 +5,7 @@ import shapely
 
 from outshine.geometry.polygons import polygonal_area
 from outshine.terrain.ground_surface import (
-    SIDEWALK_DUST_MARGIN_M,
+    WALK_DUST_MARGIN_M,
     partition_triangles,
     shared_edges,
     terrain_triangles,
@@ -32,7 +32,7 @@ def junction_dust_edges(road, walk, excluded):
     corners = ends[shapely.get_dimensions(ends) == 0]
     if not len(corners):
         return shapely.LineString()
-    reach = max(PAVEMENT_MARGIN_M, SIDEWALK_DUST_MARGIN_M)
+    reach = max(PAVEMENT_MARGIN_M, WALK_DUST_MARGIN_M)
     exposed = outline.intersection(shapely.multipoints(corners).buffer(reach, quad_segs=4))
     return exposed.difference(shapely.union_all(excluded).buffer(reach, quad_segs=4))
 

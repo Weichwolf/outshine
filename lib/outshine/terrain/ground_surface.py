@@ -38,8 +38,8 @@ ROUTE_MATERIALS = ("road", "sidewalk", "paving", "unpaved path", "unpaved road")
 SOIL_MATERIALS = ("ground", "forest floor", "grass", "meadow", CHANNEL_BANK)
 TRAIL_SHOULDER_M = 0.42
 TRAIL_LITTER_REACH_M = 0.68
-SIDEWALK_DUST_MARGIN_M = 0.45
-SIDEWALK_DUST_FRACTION = 0.91
+WALK_DUST_MARGIN_M = 0.45
+WALK_DUST_FRACTION = 0.91
 MINERAL_TRAIL_SHOULDER_M = 0.54
 MEADOW_MARGIN_M = 2.4
 DIRT_ROAD_SHOULDER_M = 0.82
@@ -207,12 +207,12 @@ def shared_edges(area, neighbour, reserved):
     return shapely.union_all(parts[(shapely.get_dimensions(parts) == 1)])
 
 
-def sidewalk_terrain_edges(sidewalk, extent, excluded):
-    if sidewalk.is_empty:
-        return sidewalk
+def walk_terrain_edges(walks, extent, excluded):
+    if walks.is_empty:
+        return walks
     reserved = shapely.union_all([extent.boundary, *excluded])
-    return sidewalk.boundary.difference(
-        reserved.buffer(SIDEWALK_DUST_MARGIN_M, quad_segs=4)
+    return walks.boundary.difference(
+        reserved.buffer(WALK_DUST_MARGIN_M, quad_segs=4)
     )
 
 
@@ -238,6 +238,40 @@ def dirt_road_weights(edge, vertices):
 
 def carriageway_footprint(roads):
     return roads["road"].union(roads.get("unpaved road", shapely.Polygon()))
+
+
+def _paved_walk_joins(paths, footprints):
+    """Round shared bends within the narrowest arm, leaving road crossings to their solver."""
+    ends = {}
+    for material, axis, width, blocked in paths:
+        if material not in PAVED_WALK_MATERIALS or blocked is not None:
+            continue
+        coords = axis.coords
+        for point, neighbour in ((coords[0], coords[1]), (coords[-1], coords[-2])):
+            ends.setdefault(point[:2], []).append((neighbour[:2], material, width))
+
+    centres, radii, finishes = [], [], []
+    for point, arms in ends.items():
+        if len(arms) < 2:
+            continue
+        x, y = point
+        (u, v), _, _ = arms[0]
+        if all((u - x) * (b - y) == (v - y) * (a - x) for (a, b), _, _ in arms[1:]):
+            continue
+        centres.append(point)
+        radii.append(min(width for _, _, width in arms) / 2)
+        finishes.append("sidewalk" if any(m == "sidewalk" for _, m, _ in arms) else "paving")
+    if not centres:
+        return
+    joins = shapely.buffer(shapely.points(centres), radii, quad_segs=4)
+    roads = [area for name in CARRIAGEWAY_MATERIALS for area in footprints[name]]
+    if roads:
+        index = shapely.STRtree(roads)
+        for i, road in index.query(joins, predicate="intersects").T:
+            joins[i] = joins[i].difference(roads[road])
+    for finish, join in zip(finishes, joins, strict=True):
+        if not join.is_empty:
+            yield finish, join
 
 
 def _path_footprints(paths, carriageways):
@@ -488,6 +522,8 @@ def at_grade_routes(
             footprints[material].extend(area for _, area in open_surfaces[key])
     for material, footprint in _path_footprints(paths, carriageways):
         footprints[material].append(footprint)
+    for material, join in _paved_walk_joins(paths, footprints):
+        footprints[material].append(join)
     roads, paths, paving, unpaved, unpaved_roads = (
         clip_route_areas(footprints[name], domain) for name in ROUTE_MATERIALS
     )

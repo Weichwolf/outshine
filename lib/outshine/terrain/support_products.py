@@ -39,7 +39,7 @@ class SupportProducts:
     forest_road_contacts: object | None = None
     open_shoulder_edges: BaseGeometry | None = None
     natural_pavement_edges: BaseGeometry | None = None
-    sidewalk_terrain_edges: BaseGeometry | None = None
+    walk_terrain_edges: BaseGeometry | None = None
     mineral_trail_edges: BaseGeometry | None = None
     dirt_road_edges: BaseGeometry | None = None
     road_footprint: BaseGeometry | None = None

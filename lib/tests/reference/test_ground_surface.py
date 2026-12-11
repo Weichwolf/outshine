@@ -42,9 +42,9 @@ from outshine.terrain.ground_surface import (
     DIRT_ROAD_SHOULDER_M,
     MEADOW_MARGIN_M,
     ROAD_WIDTH,
-    SIDEWALK_DUST_FRACTION,
-    SIDEWALK_DUST_MARGIN_M,
     TRAIL_SHOULDER_M,
+    WALK_DUST_FRACTION,
+    WALK_DUST_MARGIN_M,
     at_grade_routes,
     carriageway_footprint,
     dirt_road_weights,
@@ -933,7 +933,7 @@ class GroundSurfaceTest(unittest.TestCase):
         approach = LineString([(0, -10), (0, -ROAD_WIDTH["minor"] / 2)])
         walk_radius = ROAD_WIDTH["path"] / 2
         self.assertAlmostEqual(asphalt.distance(approach), walk_radius)
-        self.assertAlmostEqual(site.support.sidewalk_terrain_edges.distance(approach), walk_radius)
+        self.assertAlmostEqual(site.support.walk_terrain_edges.distance(approach), walk_radius)
         self.assertAlmostEqual(soil.distance(approach), walk_radius + SHOULDER_WIDTH_M)
         self.assertTrue(soil.difference(asphalt).is_empty)
 
@@ -1500,6 +1500,58 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertLess(visible[0] - source.height(stations)[0], -0.02)
         self.assertAlmostEqual(visible[1], 0.0)
 
+    def test_mixed_paving_bend_closes_outer_wedge_without_extending_free_ends(self):
+        stone = (LineString([(-4, 0), (0, 0)]), {"class": "path", "surface": "sett"})
+        tags = {"class": "path", "surface": "concrete"}
+        concrete = (LineString([(0, 0), (3, 3)]), tags)
+        domain = box(-6, -6, 6, 6)
+        routes = at_grade_routes([stone, concrete], domain)
+        walk = routes["paving"].union(routes["sidewalk"])
+        self.assertTrue(walk.covers(Point(0, 0).buffer(0.85)))
+        self.assertTrue(routes["paving"].disjoint(Point(0.2, -0.7)))
+        self.assertFalse(walk.covers(Point(-4.1, 0)))
+        reversed_routes = at_grade_routes([(concrete[0].reverse(), tags), stone], domain)
+        for material in ("paving", "sidewalk"):
+            self.assertTrue(routes[material].equals(reversed_routes[material]))
+        separate = (LineString([(0.2, 0), (3, 3)]), tags)
+        detached = at_grade_routes([stone, separate], domain)
+        self.assertFalse(detached["sidewalk"].covers(Point(0.2, -0.7)))
+
+    def test_paved_bend_preserves_mapped_carriageway_area_at_the_outer_corner(self):
+        tags = {"class": "path", "surface": "concrete"}
+        carriageway = box(0.15, -2, 2, -0.1)
+        routes = at_grade_routes(
+            [
+                (LineString([(-4, 0), (0, 0)]), tags),
+                (LineString([(0, 0), (0, 4)]), tags),
+                (carriageway, {"class": "service"}),
+            ],
+            box(-6, -6, 6, 6),
+        )
+        self.assertTrue(routes["road"].equals(carriageway))
+        self.assertTrue(routes["sidewalk"].covers(Point(0.1, -0.5)))
+
+    def test_walk_dust_continues_across_stone_and_concrete_only_at_the_soil_edge(self):
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("transportation", LineString([(start, 0), (end, 0)]),
+                 {"class": "path", "subclass": "footway", "surface": finish})
+                for start, end, finish in ((-10, 0, "paving_stones"), (0, 10, "concrete"))
+            ],
+        )
+        meshes = assemble(source, 8)
+        scene = SimpleNamespace(local=meshes, sand=None, soil_surfaces={})
+        edge = meshes.support.walk_terrain_edges
+        self.assertAlmostEqual(edge.distance(Point(0, 0)), ROAD_WIDTH["path"] / 2)
+        for name in ("sidewalk", "paving"):
+            vertices = meshes[name][0]
+            weights = SceneView.ground_blend(scene, name, vertices)
+            self.assertEqual(GROUND_BLENDS[name], "ground")
+            self.assertAlmostEqual(weights.max(), WALK_DUST_FRACTION)
+            self.assertEqual(weights.min(), 0)
+            self.assertIsNone(SceneView.ground_blend(scene, name, np.copy(vertices)))
+
     def test_sidewalk_dust_follows_terrain_edges_and_stops_at_the_road(self):
         width = ROAD_WIDTH["path"] / 2
         footway = LineString([(-13, 0), (0, 0)])
@@ -1519,22 +1571,22 @@ class GroundSurfaceTest(unittest.TestCase):
             )
         np.testing.assert_allclose(
             margin_weights(
-                meshes.support.sidewalk_terrain_edges,
+                meshes.support.walk_terrain_edges,
                 [
                     shoulder,
-                    (-6, width - SIDEWALK_DUST_MARGIN_M / 2),
+                    (-6, width - WALK_DUST_MARGIN_M / 2),
                     (-6, 0),
                     (-2.75, 0),
                     (-2.75, width),
                     (-2.75, -width),
                 ],
-                SIDEWALK_DUST_MARGIN_M,
+                WALK_DUST_MARGIN_M,
             ),
             [1, 0.5, 0, 0, 1, 1],
         )
         scene = SimpleNamespace(local=meshes, sand=None, soil_surfaces={})
         weights = SceneView.ground_blend(scene, "sidewalk", meshes["sidewalk"][0])
-        self.assertAlmostEqual(weights.max(), SIDEWALK_DUST_FRACTION)
+        self.assertAlmostEqual(weights.max(), WALK_DUST_FRACTION)
         self.assertEqual(weights.min(), 0)
 
     def test_corridor_keeps_the_same_terrain_planes_on_diagonals_and_bends(self):

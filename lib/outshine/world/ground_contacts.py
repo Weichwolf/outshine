@@ -239,8 +239,8 @@ from outshine.terrain.ground_surface import (
     MINERAL_TRAIL_SHOULDER_M,
     PAVED_WALK_MATERIALS,
     ROUTE_MATERIALS,
-    SIDEWALK_DUST_MARGIN_M,
     SOIL_MATERIALS,
+    WALK_DUST_MARGIN_M,
     at_grade_routes,
     at_grade_width,
     carriageway_footprint,
@@ -248,8 +248,8 @@ from outshine.terrain.ground_surface import (
     partition_triangles,
     replace_terrain_patch,
     route_area,
-    sidewalk_terrain_edges,
     terrain_triangles,
+    walk_terrain_edges,
 )
 from outshine.terrain.lattice import overlap_indices, terrain_height
 from outshine.terrain.native_tracks import (
@@ -391,20 +391,21 @@ def _install_bridge_seats(networks, vertices, faces, extent, protected):
     return tuple(revised), vertices, faces
 
 
-def sidewalk_contacts(sidewalk, extent, footprints, names, graded, barriers):
+def paved_walk_contacts(walks, extent, footprints, names, graded, barriers):
     landings = {
         label for label, (work, material) in graded.items()
-        if material == "sidewalk" and isinstance(work, LandingPiece)
+        if material in PAVED_WALK_MATERIALS and isinstance(work, LandingPiece)
     }
-    if landings:
-        sidewalk = shapely.union_all([sidewalk, *(footprints[i] for i in sorted(landings))])
+    walk = shapely.union_all(
+        [*walks, *(footprints[i] for i in sorted(landings))], grid_size=1e-6
+    )
     occupied = {
         label: area for label, area in footprints.items()
-        if names[label] != "sidewalk" and label not in landings
+        if names[label] not in PAVED_WALK_MATERIALS and label not in landings
     }
-    edges = sidewalk_terrain_edges(sidewalk, extent, (*occupied.values(), *barriers))
+    edges = walk_terrain_edges(walk, extent, (*occupied.values(), *barriers))
     obstacles = [area for label, area in occupied.items() if names[label] != "road"]
-    return sidewalk, edges, obstacles
+    return walk, edges, obstacles
 
 
 def fit_ground_contacts(
@@ -2601,17 +2602,18 @@ def fit_ground_contacts(
                     edges.buffer(width, quad_segs=4).boundary.intersection(dirt)
                 )
     road = roads["road"]
-    sidewalk, edges, obstacles = sidewalk_contacts(
-        roads["sidewalk"], extent, footprints, names, graded, (track_paving, bodies)
+    walks, edges, obstacles = paved_walk_contacts(
+        [roads[name] for name in PAVED_WALK_MATERIALS],
+        extent, footprints, names, graded, (track_paving, bodies),
     )
     barriers = (extent.boundary, track_paving, bodies, junction_area, reserved_decks, *structures)
-    corners = junction_dust_edges(road, sidewalk, (*barriers, *obstacles))
+    corners = junction_dust_edges(road, walks, (*barriers, *obstacles))
     if not corners.is_empty:
         edges = edges.union(corners)
     if not edges.is_empty:
-        support.sidewalk_terrain_edges = edges
+        support.walk_terrain_edges = edges
         breaks.append(
-            edges.buffer(SIDEWALK_DUST_MARGIN_M, quad_segs=4).boundary.intersection(sidewalk)
+            edges.buffer(WALK_DUST_MARGIN_M, quad_segs=4).boundary.intersection(walks)
         )
     cover_start = first_tram + len(tram)
     ground_cover = plan_ground_cover(

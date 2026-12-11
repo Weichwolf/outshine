@@ -11,11 +11,17 @@ from outshine.architecture.transport.walk_landings import (
     ground_with_landing,
 )
 from outshine.terrain.lattice import lattice
-from outshine.world.ground_contacts import sidewalk_contacts
+from outshine.world.ground_contacts import paved_walk_contacts
 from shapely.geometry import LineString, Point, Polygon, box
 
 
 class WalkLandingTest(unittest.TestCase):
+    def test_submicron_seam_between_walk_finishes_is_not_a_soil_edge(self):
+        _, edges, _ = paved_walk_contacts(
+            [box(-3, -1, 0, 1), box(1e-7, -1, 3, 1)], box(-5, -5, 5, 5), {}, {}, {}, ()
+        )
+        self.assertAlmostEqual(edges.distance(Point(0, 0)), 1)
+
     def test_fitted_landing_has_one_continuous_soil_edge_across_its_pieces(self):
         extent = box(-4, -5, 12, 5)
         stairs = box(-2, -1, 0, 1)
@@ -28,8 +34,8 @@ class WalkLandingTest(unittest.TestCase):
         footprints = {i: piece.footprint for i, piece in enumerate(pieces)}
         footprints.update({10: stairs, 11: box(9, -5, 10, 5)})
         names = {i: i for i in graded} | {10: "stairs", 11: "road"}
-        walk, edges, obstacles = sidewalk_contacts(
-            box(6, -1, 9, 1), extent, footprints, names, graded, ()
+        walk, edges, obstacles = paved_walk_contacts(
+            [box(6, -1, 9, 1)], extent, footprints, names, graded, ()
         )
         self.assertEqual(obstacles, [stairs])
         self.assertTrue(walk.equals(box(0, -1, 9, 1)))
