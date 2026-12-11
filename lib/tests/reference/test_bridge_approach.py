@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -9,13 +10,47 @@ from outshine.architecture.transport.bridge_approach import (
 )
 from outshine.architecture.transport.bridge_contacts import bank_cuts
 from outshine.architecture.transport.bridges import WaterCrossing
+from outshine.architecture.transport.tunnel_guards import draw_recessed_walk_guards
 from outshine.architecture.transport.water_span import WaterSpan
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import partition_ground
 from shapely.affinity import affine_transform
 from shapely.geometry import LineString, box
 
 
 class BridgeApproachTest(unittest.TestCase):
+    def test_recessed_walk_guards_the_high_rim_and_preserves_access(self):
+        footprint = box(0, 0, 12, 4)
+        ports = shapely.MultiLineString([[(0, 0), (0, 4)], [(12, 0), (12, 4)]])
+        ramp = SimpleNamespace(
+            retaining_edge=footprint.boundary.difference(ports),
+            heights=lambda points: np.zeros(len(points)),
+        )
+        support = lambda xy: 1 - xy[:, 1] * 0.19
+        x = np.arange(0, 13, 3)
+        xy = np.column_stack((np.tile(x, 2), np.repeat((0, 4), len(x))))
+        points = np.c_[xy, support(xy)]
+        i = np.arange(len(x) - 1)
+        indices = np.vstack(
+            (np.c_[i, i + 1, i + len(x)], np.c_[i + 1, i + len(x) + 1, i + len(x)])
+        )
+        walls = []
+        list(earthwork_meshes(points, indices, ramp, "sidewalk", wall_sections=walls))
+        [(tread, crest)] = walls
+        road = box(5, -1, 7, 1)
+        meshes = MeshBuffers()
+        draw_recessed_walk_guards(meshes, tread, crest, footprint, ports, road, support)
+        vertices, triangles = map(np.asarray, meshes["painted iron"])
+        self.assertTrue(np.isfinite(vertices).all())
+        self.assertTrue((vertices[:, 1] < 0).all())
+        self.assertGreater(vertices[:, 2].max(), 1.95)
+        self.assertLess(vertices[:, 2].min(), 1.0)
+        self.assertTrue((vertices[:, 0] < 5).any() and (vertices[:, 0] > 7).any())
+        parts = shapely.polygons(vertices[triangles, :2])
+        self.assertFalse(shapely.intersects(parts, road).any())
+        self.assertFalse(shapely.intersects(parts, footprint).any())
+        self.assertFalse(shapely.dwithin(parts, ports, 0.05).any())
+
     def test_bank_cut_builds_wall_at_deck_edge_and_leaves_tile_seam_open(self):
         extent = box(0, 0, 2, 2)
         deck = box(0, 0.5, 4, 1.5)

@@ -7,8 +7,8 @@ import shapely
 from shapely.geometry import LineString, Point
 from shapely.ops import substring
 
-from outshine.terrain.ground_surface import ROAD_WIDTH
 from outshine.architecture.transport.endpoint_grades import plan_endpoint_transition
+from outshine.terrain.ground_surface import ROAD_WIDTH
 
 APPROACH_REACH = 100.0
 APPROACH_SEARCH = APPROACH_REACH + 20.0
@@ -103,7 +103,14 @@ def fit_approach(line, deck, span, terrain, width, length):
 
 
 def earthwork_meshes(
-    ground, faces, earthwork, material, rim_height=None, *, wall_material="bridge deck"
+    ground,
+    faces,
+    earthwork,
+    material,
+    rim_height=None,
+    *,
+    wall_material="bridge deck",
+    wall_sections=None,
 ):
     used, remap = np.unique(faces, return_inverse=True)
     ground = ground[used]
@@ -120,7 +127,10 @@ def earthwork_meshes(
     changed = (np.abs(top[edges, 2] - ground[edges, 2]) > 0.005).any(axis=1)
     edges = edges[changed]
     if len(edges):
-        walls = np.concatenate((top[edges], ground[edges[:, ::-1]]), axis=1)
+        tread, crest = top[edges], ground[edges]
+        if wall_sections is not None:
+            wall_sections.append((tread, crest))
+        walls = np.concatenate((tread, crest[:, ::-1]), axis=1)
         faces = np.arange(walls.size // 3).reshape(-1, 4)
         yield (
             wall_material,

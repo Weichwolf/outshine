@@ -186,6 +186,10 @@ from outshine.architecture.transport.tram_tunnels import (
     draw_tram_tunnel,
     plan_tram_tunnels,
 )
+from outshine.architecture.transport.tunnel_guards import (
+    RECESSED_GUARD_REACH_M,
+    draw_recessed_walk_guards,
+)
 from outshine.architecture.transport.viaduct_excavation import (
     excavation_wall_edges,
     pavement_excavation,
@@ -2732,6 +2736,7 @@ def fit_ground_contacts(
     )
     separately_drawn = bridge_floors | {id(passage) for passage in fitted_passages}
     whole_walk_networks = {id(path) for path in lower_walk_networks}
+    recessed_wall_sections = []
 
     def add_ground_surface(material, points, faces):
         if material in ROUTE_MATERIALS and len(faces):
@@ -2773,6 +2778,7 @@ def fit_ground_contacts(
             continue
         if name in graded:
             earthwork, ground_material = graded[name]
+            recessed = id(earthwork) in whole_walk_networks
             if (plaza := rail_plazas.get(id(earthwork))) is not None:
                 draw_rail_plaza(meshes, points, faces, plaza)
                 continue
@@ -2785,9 +2791,11 @@ def fit_ground_contacts(
                     continue
                 bank = refine_bank_surface(earthwork, points, faces)
                 surfaces = [(ground_material, bank.vertices, bank.triangles)]
+                wall_sections = None
             else:
                 slopes = [slope for slope in bank_grades if slope.approach is earthwork]
                 rim = partial(bank_rim, slopes=slopes) if slopes else None
+                wall_sections = [] if recessed else None
                 surfaces = earthwork_meshes(
                     points,
                     faces,
@@ -2795,19 +2803,24 @@ def fit_ground_contacts(
                     ground_material,
                     rim,
                     wall_material="retaining wall"
-                    if ground_material == "rail ballast"
-                    and (earthwork.deck_hardware or id(earthwork) in landing_formations)
+                    if recessed or (
+                        ground_material == "rail ballast"
+                        and (earthwork.deck_hardware or id(earthwork) in landing_formations)
+                    )
                     else "bridge deck",
+                    wall_sections=wall_sections,
                 )
             for material, graded_vertices, indices in surfaces:
                 if id(earthwork) in separately_drawn and material == ground_material:
                     continue
-                if id(earthwork) in whole_walk_networks and material == ground_material:
+                if recessed and material == ground_material:
                     add_ground_surface(material, graded_vertices, indices)
                 else:
                     meshes.add(material, graded_vertices, indices)
                 if shore.contacts:
                     dry_banks.append(dry_shore_edges(shore, graded_vertices, indices))
+            if wall_sections:
+                recessed_wall_sections.append((earthwork, wall_sections))
             continue
         if name == "water":
             continue
@@ -3050,6 +3063,34 @@ def fit_ground_contacts(
     }
     support.grass_bank = draw_bank_cover(meshes, bank_grades, vegetation)
     wall_ground = WallGround(meshes) if track_wall_ground else None
+    for walk, sections in recessed_wall_sections:
+        margin = walk.footprint.buffer(RECESSED_GUARD_REACH_M)
+        blocked = shapely.union_all(
+            [
+                margin.intersection(area)
+                for area in (
+                    bodies,
+                    track_paving,
+                    reserved_decks,
+                    extent.boundary,
+                    *structures,
+                    *roads.values(),
+                    *(deck.footprint for deck in viaducts),
+                )
+                if margin.intersects(area)
+            ]
+        )
+        rim_ground = wall_ground or WallGround(
+            {
+                name: crop_triangles(np.asarray(points), np.asarray(faces), margin.bounds)
+                for name, (points, faces) in meshes.items()
+                if name in (*SOIL_MATERIALS, *ROUTE_MATERIALS) and len(faces)
+            }
+        )
+        for tread, crest in sections:
+            draw_recessed_walk_guards(
+                meshes, tread, crest, walk.footprint, walk.ports, blocked, rim_ground.heights,
+            )
     for link in links:
         meshes.add(link.material, link.mesh.vertices, link.mesh.triangles)
         edges, ground_z = link.retaining_sections()
