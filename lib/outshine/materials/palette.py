@@ -632,6 +632,7 @@ GROUND_BLENDS = {
         for (_, material), name in DUNE_TRAIL_SHOULDERS.items()
     },
     "sidewalk": "ground",
+    "paving": "ground",
     "unpaved road": "ground",
     "savanna unpaved road": "dry savanna soil",
     "patagonian unpaved road": "patagonian gravel soil",

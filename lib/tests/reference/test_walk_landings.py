@@ -11,7 +11,7 @@ from outshine.architecture.transport.walk_landings import (
     ground_with_landing,
 )
 from outshine.terrain.lattice import lattice
-from outshine.world.ground_contacts import sidewalk_contacts
+from outshine.world.ground_contacts import paved_walk_contacts
 from shapely.geometry import LineString, Point, Polygon, box
 
 
@@ -28,7 +28,7 @@ class WalkLandingTest(unittest.TestCase):
         footprints = {i: piece.footprint for i, piece in enumerate(pieces)}
         footprints.update({10: stairs, 11: box(9, -5, 10, 5)})
         names = {i: i for i in graded} | {10: "stairs", 11: "road"}
-        walk, edges, obstacles = sidewalk_contacts(
+        walk, edges, obstacles = paved_walk_contacts(
             box(6, -1, 9, 1), extent, footprints, names, graded, ()
         )
         self.assertEqual(obstacles, [stairs])

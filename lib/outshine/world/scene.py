@@ -102,10 +102,11 @@ from outshine.terrain.granodiorite import GRANODIORITE_UNITS, ROCK_MATERIAL, roc
 from outshine.terrain.ground_surface import (
     MEADOW_MARGIN_M,
     MINERAL_TRAIL_SHOULDER_M,
+    PAVED_WALK_MATERIALS,
     ROUTE_MATERIALS,
-    SIDEWALK_DUST_FRACTION,
-    SIDEWALK_DUST_MARGIN_M,
     SOIL_MATERIALS,
+    WALK_DUST_FRACTION,
+    WALK_DUST_MARGIN_M,
     dirt_road_weights,
     indexed_surface_elevations,
     margin_weights,
@@ -4640,12 +4641,16 @@ class SceneView:
             return None
         if name == "unpaved road" and self.local.support.dirt_road_edges is not None:
             return dirt_road_weights(self.local.support.dirt_road_edges, vertices)
-        if name == "sidewalk" and self.local.support.sidewalk_terrain_edges is not None:
-            return SIDEWALK_DUST_FRACTION * margin_weights(
-                self.local.support.sidewalk_terrain_edges,
-                vertices,
-                SIDEWALK_DUST_MARGIN_M,
-            )
+        if name in PAVED_WALK_MATERIALS and self.local.support.walk_terrain_edges is not None:
+            points, faces = self.local.ground_pavement(name)
+            if not len(faces):
+                return None
+            ground = np.unique(faces)
+            distance = indexed_boundary_distance(self.local.support.walk_terrain_edges)
+            gap = distance(points[ground, :2], WALK_DUST_MARGIN_M)
+            weights = np.zeros(len(points), dtype="f4")
+            weights[ground] = WALK_DUST_FRACTION * np.maximum(0, 1 - gap / WALK_DUST_MARGIN_M)
+            return weights
         if name == "meadow" and self.local.support.meadow_woodland_edges is not None:
             return margin_weights(
                 self.local.support.meadow_woodland_edges, vertices, MEADOW_MARGIN_M
