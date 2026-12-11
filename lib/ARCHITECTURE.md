@@ -173,14 +173,16 @@ shading path and packed detail. Foliage, glazing and water retain their own
 optical responses.
 
 Persistent variation follows geography for continuous surfaces and stable
-component identity where construction changes at a joint. Current mineral
-families vary aggregate colour, roughness and surface detail in geographic
-coordinates. Cycles and GLSL share the inputs across view boundaries. Resolve
-regional mix and component finish before sampling surface detail. Keep changing
-exposure separate from the persistent finish. Pavement rain uses family
-darkening and roughness with shelter from fitted overhead geometry. Cut
-faces interpolate the resolved contacts and normals from their source faces.
-Altering these inputs keeps the same shaders and detail textures.
+component identity where construction changes at a joint. The mineral families
+share a bounded geographic field that adjusts tone, aggregate colour and
+roughness alongside the local packed detail. Cycles and GLSL share gradients,
+phases and family gains. The regional phase survives a change of tile origin
+and wraps at the antimeridian. Component finish can carry construction type,
+mapped attributes and use. Paired surfaces can share a finish at a continuous
+contact. Keep changing exposure separate from the persistent finish. Pavement
+rain uses family darkening and roughness with shelter from fitted overhead
+geometry. Cut faces interpolate the contacts and normals of their source faces.
+Variation reuses the same shading paths and packed detail textures.
 
 `pipeline.prepare()` composes typed inputs and footprint adjustments in
 memory. It exercises the shared contracts independently of source I/O and

@@ -22,6 +22,9 @@ uniform vec3 detailScale;
 uniform vec3 detailTint;
 uniform vec4 detailResponse = vec4(1.68, .64, 0., 0.);
 uniform vec3 detailAggregate;
+uniform vec3 detailRegionalVariation, overlayRegionalVariation;
+uniform vec3 mineralWaveEast, mineralWaveNorth, mineralWavePhase;
+uniform vec2 mineralWaveWeights;
 uniform float detailFadeM;
 uniform float barkBoxBlend;
 uniform bool hasDetail;
@@ -671,6 +674,11 @@ void main(){
   }
   float canopyReflectance = 1.;
   if (hasDetail || hasGroundBlend) {
+    vec3 regionalField = vec3(0.);
+    if (any(greaterThan(detailRegionalVariation + overlayRegionalVariation, vec3(0.)))) {
+      vec3 waves = sin(mineralWaveEast * point.x + mineralWaveNorth * point.y + mineralWavePhase);
+      regionalField = waves * mineralWaveWeights.x + waves.yzx * mineralWaveWeights.y;
+    }
     vec3 objectNormal=vec3(
         dot(vec2(rotation.x,rotation.y),n.xy),
         dot(vec2(-rotation.y,rotation.x),n.xy),n.z);
@@ -709,12 +717,13 @@ void main(){
       if (hasShoreSubstrate)
         mineralGrain=clamp(fine.r*crustGrain.x+crustGrain.y,0.,1.);
       float macro=blendDetailAxes ? boxDetail(detailMap,objectNormal,broadPoint,detailScale.y).a : texture(detailMap,broadUv/detailScale.y).a;
-      float detailReflectance = fine.r * (detailResponse.x + detailResponse.y * macro);
+      vec3 regional = regionalField * detailRegionalVariation;
+      float detailReflectance = fine.r * (detailResponse.x + detailResponse.y * macro) * (1. + regional.x);
       if (canopy)
         canopyReflectance = detailReflectance;
       material.rgb*=detailReflectance*mix(vec3(1.),detailTint,fine.a)*
-        (1. + (macro - .5) * detailAggregate);
-      material.a=clamp(fine.g + (macro - .5) * detailResponse.z + detailResponse.w, 0., 1.);
+        (1. + (macro - .5 + regional.y) * detailAggregate);
+      material.a=clamp(fine.g + (macro - .5) * detailResponse.z + detailResponse.w + regional.z, 0., 1.);
       height = (fine.b-.5) * detailScale.z + (hasWoodlandLitter ? 0. : woodlandHeight.x);
     }
     if (hasWoodlandLitter) {
@@ -778,11 +787,14 @@ void main(){
           ? boxDetail(overlayMap,objectNormal,overlayBroad,overlayScale.y).a
           : texture(overlayMap,overlayBroadUv/overlayScale.y).a;
         float weight = pow(smoothstep(0.,1.,blendWeight),1.35 - .70 * overlay.a);
+        vec3 regional = regionalField * overlayRegionalVariation;
         vec3 albedo = overlayColour * overlay.r * (overlayResponse.x + overlayResponse.y * broad) *
-                      mix(vec3(1.),overlayTint,overlay.a) * (1. + (broad - .5) * overlayAggregate);
+                      mix(vec3(1.),overlayTint,overlay.a) * (1. + regional.x) *
+                      (1. + (broad - .5 + regional.y) * overlayAggregate);
         if (terrainCoverMode == kLandscapeCover && landscapeSubstrate)
           albedo = albedo*(1.-coverage.a)+coverage.rgb;
-        vec4 exterior = vec4(albedo,clamp(overlay.g + (broad - .5) * overlayResponse.z + overlayResponse.w, 0., 1.));
+        vec4 exterior = vec4(albedo,clamp(overlay.g + (broad - .5) * overlayResponse.z +
+          overlayResponse.w + regional.z, 0., 1.));
         float exteriorHeight = (overlay.b-.5) * overlayScale.z + woodlandHeight.y;
         if (secondaryGroundMode == kBlendSubstrateArea) {
           weight = blendWeight + secondaryBlendWeight;

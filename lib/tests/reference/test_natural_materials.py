@@ -48,6 +48,12 @@ from outshine.materials.mangrove_floor import (
     MangroveFloor,
 )
 from outshine.materials.meadow_material import sward_shadow_tile
+from outshine.materials.mineral_finishes import (
+    REGIONAL_WAVE_WEIGHTS,
+    aggregate_tint_slope,
+    regional_variation,
+    regional_waves,
+)
 from outshine.materials.palette import (
     GROUND_BLENDS,
     LANDSCAPE_BLEND,
@@ -1992,6 +1998,45 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertGreater(float(wall_roughness.mean() - sill_roughness.mean()), 0.09)
         self.assertGreater(float(sill_roughness.std()), 0.01)
         self.assertLess(surface_detail_scale(detail, sill)[2], surface_detail_scale(detail, wall)[2])
+
+    def test_mineral_regions_keep_phase_across_tile_origins_and_the_dateline(self):
+        origin = np.r_[METRES_PER_DEGREE * [179.99, 54.3], 15.0]
+        other_origin = origin + np.r_[METRES_PER_DEGREE * [-359.98, 0.02], 31.0]
+        first = DetailFrame(origin, np.array([1.42, 1.0, 1.0]))
+        second = DetailFrame(other_origin, np.array([1.421, 1.0, 1.0]))
+        points = np.array([[75.0, -8.0], [791.0, 233.0]])
+        wrapped = origin[:2] - other_origin[:2] - METRES_PER_DEGREE * [360, 0]
+        recentered = (points * first.scale[:2] + wrapped) / second.scale[:2]
+        first_waves, first_phase = regional_waves(first, METRES_PER_DEGREE)
+        second_waves, second_phase = regional_waves(second, METRES_PER_DEGREE)
+        np.testing.assert_allclose(
+            np.sin(points @ first_waves.T + first_phase),
+            np.sin(recentered @ second_waves.T + second_phase),
+            atol=1e-11,
+        )
+
+    def test_shared_mineral_details_span_thousands_of_quantized_finish_parameters(self):
+        frame = DetailFrame(np.zeros(3), np.ones(3))
+        waves, phase = regional_waves(frame, METRES_PER_DEGREE)
+        points = np.mgrid[-179:180:160j, -81:81:77j].reshape(2, -1).T * METRES_PER_DEGREE
+        signals = np.sin(points @ waves.T + phase)
+        a, b = REGIONAL_WAVE_WEIGHTS
+        field = a * signals + b * np.roll(signals, -1, axis=1)
+        variants = {}
+        for role in ("road", "sidewalk", "bridge structural concrete", "wall"):
+            detail = SURFACE_DETAIL[role]
+            tone, aggregate, roughness = (field * regional_variation(detail)).T
+            colour, base_roughness = SURFACES[role]
+            albedo = (
+                (1 + tone[:, None])
+                * (1 + aggregate[:, None] * np.asarray(aggregate_tint_slope(detail)))
+                * colour
+            )
+            parameters = np.column_stack((albedo, base_roughness + roughness))
+            self.assertTrue(np.all((parameters > 0) & (parameters < 1)))
+            variants[role] = len(np.unique(np.rint(255 * parameters), axis=0))
+        self.assertGreater(min(variants.values()), 700)
+        self.assertGreater(sum(variants.values()), 10000)
 
     def test_neighbouring_detail_spans_do_not_copy_the_surface_pattern(self):
         cipo = np.r_[METRES_PER_DEGREE * [-43.5928008, -19.3787856], 800.5]

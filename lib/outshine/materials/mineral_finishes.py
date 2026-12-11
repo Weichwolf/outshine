@@ -1,6 +1,10 @@
 from dataclasses import dataclass
 
+import numpy as np
+
 AGGREGATE_TINT_SLOPE = (0.58, -0.10, -0.67)
+REGIONAL_WAVE_COUNTS = ((97, 37), (53, -121), (-179, 71))
+REGIONAL_WAVE_WEIGHTS = (0.62, 0.38)
 
 
 @dataclass(frozen=True)
@@ -10,6 +14,7 @@ class MineralFinish:
     albedo_variation: float
     roughness_variation: float
     aggregate_variation: float
+    regional_variation: tuple[float, float, float]
 
     def response(self, roughness: float) -> tuple[float, float, float, float]:
         return (
@@ -21,10 +26,10 @@ class MineralFinish:
 
 
 MINERAL_FINISHES = {
-    "asphalt": MineralFinish((2.56, 23.0, 0.024), 0.86, 0.80, 0.12, 0.30),
-    "sidewalk concrete": MineralFinish((2.67, 33.2, 0.012), 0.83, 0.76, 0.08, 0.62),
-    "concrete": MineralFinish((2.56, 17.3, 0.024), 0.77, 0.52, 0.11, 0.73),
-    "plaster": MineralFinish((2.56, 12.7, 0.024), 0.83, 0.38, 0.07, 0.46),
+    "asphalt": MineralFinish((2.56, 23.0, 0.024), 0.86, 0.80, 0.12, 0.30, (.20, .36, .045)),
+    "sidewalk concrete": MineralFinish((2.67, 33.2, 0.012), 0.83, 0.76, 0.08, 0.62, (.13, .39, .060)),
+    "concrete": MineralFinish((2.56, 17.3, 0.024), 0.77, 0.52, 0.11, 0.73, (.12, .43, .055)),
+    "plaster": MineralFinish((2.56, 12.7, 0.024), 0.83, 0.38, 0.07, 0.46, (.08, .20, .035)),
 }
 
 MINERAL_RELIEF_MULTIPLIERS = {
@@ -42,3 +47,14 @@ def aggregate_tint_slope(detail):
         tuple(channel * finish.aggregate_variation for channel in AGGREGATE_TINT_SLOPE)
         if finish is not None else (0.0, 0.0, 0.0)
     )
+
+
+def regional_variation(detail):
+    finish = MINERAL_FINISHES.get(detail)
+    return finish.regional_variation if finish is not None else (0.0, 0.0, 0.0)
+
+
+def regional_waves(frame, metres_per_degree):
+    angular = np.asarray(REGIONAL_WAVE_COUNTS) * (2 * np.pi / (360 * metres_per_degree))
+    phase = np.remainder(angular @ frame.origin[:2], 2 * np.pi)
+    return angular * frame.scale[:2], phase

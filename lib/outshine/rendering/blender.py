@@ -33,6 +33,7 @@ from outshine.materials.channel_bank import (
     SOIL_WET_ROUGHNESS,
 )
 from outshine.materials.detail_coordinates import (
+    METRES_PER_DEGREE,
     UNWARPED_DETAILS,
     VARIED_DETAILS,
     WARP_METRES,
@@ -61,7 +62,12 @@ from outshine.materials.meadow_material import (
     SWARD_TINT_FADE_M,
     sward_shadow_tile,
 )
-from outshine.materials.mineral_finishes import aggregate_tint_slope
+from outshine.materials.mineral_finishes import (
+    REGIONAL_WAVE_WEIGHTS,
+    aggregate_tint_slope,
+    regional_variation,
+    regional_waves,
+)
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
@@ -230,7 +236,7 @@ def configure_detail_domain(frame):
     graph.interface.new_socket(
         name="Position", in_out="INPUT", socket_type="NodeSocketVector"
     )
-    for name in ("Fine", "Broad", "Canopy", "Metric"):
+    for name in ("Fine", "Broad", "Canopy", "Metric", "Mineral"):
         graph.interface.new_socket(
             name=name, in_out="OUTPUT", socket_type="NodeSocketVector"
         )
@@ -276,6 +282,27 @@ def configure_detail_domain(frame):
         link(metric.outputs["Vector"], warped.inputs[0])
         link(displacement.outputs["Vector"], warped.inputs[1])
         link(warped.outputs["Vector"], output.inputs[name])
+    field = nodes.new("ShaderNodeCombineXYZ")
+    waves, phases = regional_waves(frame, METRES_PER_DEGREE)
+    signals = []
+    for (east, north), phase in zip(waves, phases, strict=True):
+        projection = nodes.new("ShaderNodeVectorMath")
+        projection.operation = "DOT_PRODUCT"
+        projection.inputs[1].default_value = (east, north, 0)
+        link(coordinates.outputs["Position"], projection.inputs[0])
+        angle = scalar(graph, "ADD", projection.outputs["Value"], phase)
+        signal = nodes.new("ShaderNodeMath")
+        signal.operation = "SINE"
+        link(angle, signal.inputs[0])
+        signals.append(signal.outputs[0])
+    first, second = REGIONAL_WAVE_WEIGHTS
+    for axis, (a, b) in enumerate(zip(signals, signals[1:] + signals[:1], strict=True)):
+        component = scalar(
+            graph, "ADD", scalar(graph, "MULTIPLY", a, first),
+            scalar(graph, "MULTIPLY", b, second),
+        )
+        link(component, field.inputs[axis])
+    link(field.outputs["Vector"], output.inputs["Mineral"])
 
 
 def bedding_height(nodes, link, position, gradient, datum):
@@ -402,10 +429,31 @@ def detail_texels(material, name, *, bands=("Fine", "Broad"), world_variation=Fa
     return texels
 
 
+def mineral_region_inputs(material, name):
+    gains = regional_variation(name)
+    domain = bpy.data.node_groups.get(DETAIL_DOMAIN)
+    if not any(gains) or domain is None:
+        return 0.0, 0.0, 0.0
+    tree = material.node_tree
+    sampler = tree.nodes.new("ShaderNodeGroup")
+    sampler.node_tree = domain
+    position = tree.nodes.new("ShaderNodeNewGeometry").outputs["Position"]
+    tree.links.new(position, sampler.inputs["Position"])
+    response = tree.nodes.new("ShaderNodeVectorMath")
+    response.operation = "MULTIPLY"
+    tree.links.new(sampler.outputs["Mineral"], response.inputs[0])
+    response.inputs[1].default_value = gains
+    channels = tree.nodes.new("ShaderNodeSeparateXYZ")
+    tree.links.new(response.outputs["Vector"], channels.inputs[0])
+    return tuple(channels.outputs)
+
+
 def detail_nodes(material, name, colour, base_roughness, surface):
+    tree = material.node_tree
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
     detail, macro = detail_texels(material, name)
+    regional_tone, regional_aggregate, regional_roughness = mineral_region_inputs(material, name)
     packed, accent = detail.outputs["Color"], detail.outputs["Alpha"]
     if start := FINE_DETAIL_FADE_M.get(name):
         distance = nodes.new("ShaderNodeCameraData").outputs["View Distance"]
@@ -446,7 +494,11 @@ def detail_nodes(material, name, colour, base_roughness, surface):
         rough = nodes.new("ShaderNodeMath")
         rough.operation = "ADD"
         rough.use_clamp = True
-        link(finish.outputs[0], rough.inputs[0])
+        link(
+            scalar(tree, "ADD", finish.outputs[0], regional_roughness)
+            if regional_roughness else finish.outputs[0],
+            rough.inputs[0],
+        )
         link(roughness, rough.inputs[1])
         roughness = rough.outputs[0]
     tint = nodes.new("ShaderNodeMath")
@@ -454,7 +506,10 @@ def detail_nodes(material, name, colour, base_roughness, surface):
     if name == CANOPY_DETAIL:
         tint.name = "Regional canopy reflectance"
     link(channels.outputs["Red"], tint.inputs[0])
-    link(variance.outputs[0], tint.inputs[1])
+    tint_factor = variance.outputs[0]
+    if regional_tone:
+        tint_factor = scalar(tree, "MULTIPLY", tint_factor, scalar(tree, "ADD", 1, regional_tone))
+    link(tint_factor, tint.inputs[1])
     base = nodes.new("ShaderNodeVectorMath")
     base.operation = "SCALE"
     base.inputs[0].default_value = colour
@@ -466,7 +521,10 @@ def detail_nodes(material, name, colour, base_roughness, surface):
         pigment.operation = "MULTIPLY_ADD"
         pigment.inputs[1].default_value = aggregate
         pigment.inputs[2].default_value = tuple(1 - 0.5 * channel for channel in aggregate)
-        link(macro.outputs["Alpha"], pigment.inputs[0])
+        composition = macro.outputs["Alpha"]
+        if regional_aggregate:
+            composition = scalar(tree, "ADD", composition, regional_aggregate)
+        link(composition, pigment.inputs[0])
         mixture = nodes.new("ShaderNodeVectorMath")
         mixture.operation = "MULTIPLY"
         link(pigment.outputs["Vector"], mixture.inputs[0])

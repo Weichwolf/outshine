@@ -34,6 +34,7 @@ from outshine.materials.channel_bank import (
     SOIL_WET_ROUGHNESS,
 )
 from outshine.materials.detail_coordinates import (
+    METRES_PER_DEGREE,
     UNWARPED_DETAILS,
     VARIED_DETAILS,
     WARP_METRES,
@@ -66,7 +67,12 @@ from outshine.materials.meadow_material import (
     SWARD_TINT_FADE_M,
     sward_shadow_tile,
 )
-from outshine.materials.mineral_finishes import aggregate_tint_slope
+from outshine.materials.mineral_finishes import (
+    REGIONAL_WAVE_WEIGHTS,
+    aggregate_tint_slope,
+    regional_variation,
+    regional_waves,
+)
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
@@ -1141,6 +1147,8 @@ def draw_surfaces(
             warped = use_warp
         target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
         overlay = SURFACE_DETAIL.get(target)
+        prog["detailRegionalVariation"].value = regional_variation(detail)
+        prog["overlayRegionalVariation"].value = regional_variation(overlay)
         secondary = SECONDARY_GROUND_BLENDS.get(name)
         secondary_detail = None
         prog["secondaryGroundMode"].value = secondary[1] if secondary else 0
@@ -1712,6 +1720,11 @@ def render(
     )
     prog["shoreMap"].value = SHORE_TEXTURE_UNIT
     prog["detailFrameScale"].value = tuple(frame.scale)
+    mineral_waves, mineral_phase = regional_waves(frame, METRES_PER_DEGREE)
+    prog["mineralWaveEast"].value = tuple(mineral_waves[:, 0])
+    prog["mineralWaveNorth"].value = tuple(mineral_waves[:, 1])
+    prog["mineralWavePhase"].value = tuple(mineral_phase)
+    prog["mineralWaveWeights"].value = REGIONAL_WAVE_WEIGHTS
     prog["detailWaves"].write(WAVES.astype("f4").tobytes())
     prog["waveMetres"].value = tuple(WARP_METRES)
     prog["broadWaveStretch"].value = WAVE_STRETCH[1]
