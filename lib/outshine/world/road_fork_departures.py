@@ -66,6 +66,7 @@ def fit_fork_departure(
     retained,
     extent,
     deadline,
+    planning_decks=None,
 ):
     split = shapely.Point(fork.stem.axis.coords[-1])
     parents = {
@@ -85,8 +86,13 @@ def fit_fork_departure(
     if len(records) != 1:
         return None
     (record,) = records
-    deck = record.deck
-    old_pavement, owned = owned_road_surface(world, record, "road", deck.pavement)
+    built = record.deck
+    decks = (built,) if planning_decks is None else planning_decks
+    matching = [deck for deck in decks if (deck.outline_id, deck.outline_layer) == key]
+    if len(matching) != 1:
+        return None
+    (deck,) = matching
+    old_pavement, owned = owned_road_surface(world, record, "road", built.pavement)
     if old_pavement is None:
         return None
     tags = dict(fork.tags)
@@ -99,7 +105,14 @@ def fit_fork_departure(
             if contact.matches_deck(deck)
         ]
     )
-    reserved = reserved.union(owned)
+    landings = shapely.union_all(
+        [
+            shape
+            for approach in built.shore_approaches
+            for shape in (approach.footprint, approach.deck_pavement, *approach.joins)
+        ]
+    )
+    reserved = shapely.union_all([reserved, owned, landings])
     for exit in exits:
         if exit.deck is not None or not covers_departure_gap(
             exit.course.sections, gaps
@@ -117,7 +130,12 @@ def fit_fork_departure(
             if plan is None:
                 continue
             parent, layout = plan
-            if not extent.covers(layout.footprint):
+            if not extent.covers(layout.footprint) or (
+                layout.footprint.intersection(
+                    landings.difference(parent.footprint)
+                ).area
+                > CONTACT_TOLERANCE_M**2
+            ):
                 continue
             sections = _departure_sections(exit, layout)
             if not covers_departure_gap(sections, gaps):
@@ -140,7 +158,7 @@ def fit_fork_departure(
                 elevation,
                 occupied,
                 observed_sections=sections,
-                removed_owners=frozenset({id(deck)}),
+                removed_owners=frozenset({id(built)}),
                 deadline=deadline,
             )
             if fitted is None:
@@ -154,7 +172,7 @@ def fit_fork_departure(
                 (*world.architecture.road_forks, repair),
                 (*retained, connection),
                 {},
-                tuple(_crossings(world, deck, road, layout, tags, sections)),
+                tuple(_crossings(world, built, road, layout, tags, sections)),
                 ((deck, parent),) if parent is not deck else (),
                 ((parent, old_pavement, owned),),
             )

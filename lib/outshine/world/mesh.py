@@ -321,7 +321,9 @@ def assemble(
     def finish(scene, decks, ends, arguments):
         nonlocal coupled_fork
         planned = arguments["planned_road_connections"]
-        repairs = road_fork_repairs(source, scene, radius, retained=planned)
+        repairs = road_fork_repairs(
+            source, scene, radius, retained=planned, planning_decks=decks
+        )
         for _ in range(2):
             fork = next(repairs, None)
             if fork is None:
@@ -375,6 +377,7 @@ def assemble(
                     radius,
                     retained=planned,
                     allow_coupled=coupled_fork is None,
+                    planning_decks=decks,
                 )
         independent = tuple(road_terminal_repairs(source, scene, radius))
         crossings = tuple(

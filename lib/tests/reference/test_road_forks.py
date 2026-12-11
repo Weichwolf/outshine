@@ -167,8 +167,14 @@ class RoadForkTest(unittest.TestCase):
         mesh.add("road", retained.vertices, retained.triangles)
         mesh.add("road", pavement.vertices, pavement.triangles)
         mesh.add("bridge deck", slab.vertices, slab.triangles)
+        landing = SimpleNamespace(
+            footprint=shapely.box(-63, -4, -40, 4),
+            deck_pavement=shapely.box(-45, -4, -40, 4),
+            joins=(shapely.LineString([(-40, -4), (-40, 4)]),),
+        )
+        built = replace(deck, shore_approaches=(landing,))
         record = ViaductSurface(
-            deck,
+            built,
             {
                 "road": slice(0, len(retained.triangles)),
                 "bridge deck": slice(0, len(slab.triangles)),
@@ -198,10 +204,12 @@ class RoadForkTest(unittest.TestCase):
             retained=(),
             extent=shapely.box(-320, -320, 320, 320),
             deadline=monotonic() + 8.0,
+            planning_decks=(deck,),
         )
         self.assertIsNotNone(repair)
         (parent,) = repair.replace_decks((deck,))
         self.assertTrue(parent.pavement.equals(road))
+        self.assertTrue(parent.footprint.covers(landing.deck_pavement))
         self.assertLess(parent.footprint.area, footprint.area)
         self.assertTrue(repair.connections[0].contacts[0].matches_deck(parent))
         self.assertTrue(

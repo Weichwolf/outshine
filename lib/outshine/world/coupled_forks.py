@@ -105,9 +105,10 @@ class CoupledForkRepair:
             return records[0] if len(records) == 1 else None
 
         for deck, pavement, footprint in self.retained_pavements:
-            record = record_for(deck)
-            if record is None:
+            records = decks[_deck_key(deck)]
+            if len(records) != 1:
                 return False
+            (record,) = records
             actual, _ = owned_road_surface(world, record, "road", footprint)
             if actual is None or not has_matching_surface(
                 actual, pavement, footprint, PAVEMENT_SEAM_M

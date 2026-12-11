@@ -209,7 +209,9 @@ def _covers_unfitted_road(sections, unfitted, claimed):
     )
 
 
-def road_fork_repairs(source, world, radius, *, retained=(), allow_coupled=True):
+def road_fork_repairs(
+    source, world, radius, *, retained=(), allow_coupled=True, planning_decks=None
+):
     unfitted = defaultdict(list)
     for cap in getattr(world, "unfitted_routes", ()):
         if cap.material in CARRIAGEWAY_MATERIALS:
@@ -347,6 +349,7 @@ def road_fork_repairs(source, world, radius, *, retained=(), allow_coupled=True)
                     retained=retained,
                     extent=extent,
                     deadline=coupled_deadline,
+                    planning_decks=planning_decks,
                 )
                 if departure is not None:
                     yield departure
