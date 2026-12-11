@@ -8,8 +8,6 @@ from outshine.sources.tiles import tile_geography
 from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.water.shore_grade import smoothstep
 
-EARTH_CELL_CORNERS = np.array([(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)])
-
 
 def _uniform_bits(bits):
     bits = (bits ^ (bits >> 16)) * np.uint32(0x7FEB352D)
@@ -28,10 +26,16 @@ def earth_pattern(points, seed, spacing):
     """Interpolate a metric field in Earth-centred coordinates."""
     cells = points / spacing
     lower = np.floor(cells).astype(np.int64)
-    fraction = smoothstep(cells - lower)
-    x, y, z = (lower[:, None, :] + EARTH_CELL_CORNERS).astype(np.uint32).transpose(2, 0, 1)
-    weight = np.where(EARTH_CELL_CORNERS, fraction[:, None, :], 1 - fraction[:, None, :]).prod(axis=-1)
-    return np.sum(weight * _earth_cell_rank(x, y, z, seed), axis=1)
+    u, v, w = smoothstep(cells - lower).T
+    x, y, z = lower.astype(np.uint32).T
+    # Share each XY weight across both heights without expanding N x 8 x 3 arrays.
+    values = np.empty((len(points), 2, 2, 2))
+    for i, (cx, wx) in enumerate(((x, 1 - u), (x + 1, u))):
+        for j, (cy, wy) in enumerate(((y, 1 - v), (y + 1, v))):
+            weight = wx * wy
+            values[:, i, j, 0] = weight * (1 - w) * _earth_cell_rank(cx, cy, z, seed)
+            values[:, i, j, 1] = weight * w * _earth_cell_rank(cx, cy, z + 1, seed)
+    return values.reshape(-1, 8).sum(axis=1)
 
 
 def site_rank(source, xy, seed):
