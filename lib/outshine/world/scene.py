@@ -589,7 +589,7 @@ from outshine.weather.solar import solar_disk_transport
 from outshine.weather.view import view_weather
 from outshine.world.architecture_lights import (
     architecture_spotlights,
-    canopy_light_level,
+    exterior_entrance_light_level,
 )
 from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
@@ -1735,9 +1735,11 @@ class SceneView:
             place["latitude"], place["longitude"], z + self.source.datum, utc
         )
         self.sun = self.celestial.sun.direction
-        self.canopy_light_level = canopy_light_level(self.sun[2])
+        self.exterior_entrance_light_level = exterior_entrance_light_level(self.sun[2])
         self.spotlights += architecture_spotlights(
-            self.frame, self.local.architecture, canopy_level=self.canopy_light_level
+            self.frame,
+            self.local.architecture,
+            exterior_level=self.exterior_entrance_light_level,
         )
         self.submerged = submerged_view(anchor, self.source, z, self.water_optics)
         self.clouds = weather.clouds

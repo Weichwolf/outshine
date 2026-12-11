@@ -30,6 +30,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.palette import WINDOW_GLAZING
 
 from .interiors.window_views import WINDOW_RECESS_M, draw_window_rooms
+from .stoop_lighting import draw_stoop_luminaire
 
 STOOP_HANDRAIL_HEIGHT_M = 0.92
 STOOP_HANDRAIL_INSET_M = 0.12
@@ -117,7 +118,7 @@ def entrance_steps(front, bottom):
         yield "foundation", panels.reshape(-1, 3), faces.reshape(-1, 3)
 
 
-def _draw_stoop_handrails(meshes, front, a, axis, normal, bottom):
+def _draw_stoop_handrails(meshes, front, a, axis, normal, bottom, entrance_light_seats):
     treads = tuple(entrance_treads(bottom - front.ground))
     if len(treads) < 3:
         return
@@ -143,13 +144,23 @@ def _draw_stoop_handrails(meshes, front, a, axis, normal, bottom):
             rectangular_member(
                 meshes, seat, top, transverse, 0.035, 0.035, "painted iron"
             )
+        if side > 0 and front.public_entry and entrance_light_seats is not None:
+            target = a + front.station * axis + (treads[-1][1] + 0.23) * normal
+            if front.approach.covers(shapely.Point(target)):
+                entrance_light_seats.append(
+                    draw_stoop_luminaire(
+                        meshes, seats[-1], transverse, normal, (*target, front.ground)
+                    )
+                )
 
 
-def _draw_entrance_floor(meshes, front, a, axis, normal, bottom):
+def _draw_entrance_floor(meshes, front, a, axis, normal, bottom, entrance_light_seats):
     if front.sill is None:
         for name, vertices, faces in entrance_steps(front, bottom):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
-        _draw_stoop_handrails(meshes, front, a, axis, normal, bottom)
+        _draw_stoop_handrails(
+            meshes, front, a, axis, normal, bottom, entrance_light_seats
+        )
     else:
         for section in front.floor:
             add_polygon_cap(meshes, "foundation", section.footprint, section.elevation)
@@ -231,7 +242,9 @@ def draw_low_front(
             glazed_entry=door in rooms,
         ):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
-        _draw_entrance_floor(meshes, front, a, axis, normal, bottom)
+        _draw_entrance_floor(
+            meshes, front, a, axis, normal, bottom, entrance_light_seats
+        )
 
 
 def street_openings(width, height, detail, entry, bottom):
@@ -339,7 +352,9 @@ def draw_street_storey(
         ):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
         if is_entry:
-            _draw_entrance_floor(meshes, entry, a, axis, normal, bottom)
+            _draw_entrance_floor(
+                meshes, entry, a, axis, normal, bottom, entrance_light_seats
+            )
     base = wall.replace("wall", "street base", 1)
     holes = [shapely.box(*opening) for opening, _, _ in openings]
     placed(meshes, base, *clipped_wall(face, holes), a, axis, normal, bottom)

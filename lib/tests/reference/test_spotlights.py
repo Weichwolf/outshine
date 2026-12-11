@@ -9,19 +9,23 @@ from outshine.architecture.buildings.entrance_canopies import CANOPY_LIGHT_CD
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     ENTRANCE_LIGHT_CD,
 )
+from outshine.architecture.buildings.stoop_lighting import (
+    STOOP_LIGHT_INTENSITY_CD,
+    StoopLuminaire,
+)
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.materials.palette import (
-    CANOPY_LIGHT_LENS,
     ENTRANCE_LIGHT_LENS,
     ENTRANCE_LIGHT_RGB,
+    EXTERIOR_ENTRANCE_LIGHT_LENS,
     surface_emission,
 )
 from outshine.rendering.sky_environment import V_LUMA
 from outshine.world.architecture_lights import (
-    CANOPY_LIGHT_FULL_SUN_UP,
-    CANOPY_LIGHT_OFF_SUN_UP,
+    EXTERIOR_LIGHT_FULL_SUN_UP,
+    EXTERIOR_LIGHT_OFF_SUN_UP,
     architecture_spotlights,
-    canopy_light_level,
+    exterior_entrance_light_level,
 )
 
 
@@ -31,25 +35,35 @@ class SpotlightsTest(unittest.TestCase):
         plan = ArchitecturePlan(
             entrance_canopies={0: SimpleNamespace(light_position=(0, 0, 3))},
             entrance_luminaires=((0, 2, 3),),
+            stoop_luminaires=(StoopLuminaire((0, 0, 1), (1, 0, 0)),),
         )
-        self.assertEqual(canopy_light_level(1.0), 0.0)
-        self.assertEqual(canopy_light_level(-1.0), 1.0)
-        mid = (CANOPY_LIGHT_FULL_SUN_UP + CANOPY_LIGHT_OFF_SUN_UP) / 2
-        level = canopy_light_level(mid)
+        self.assertEqual(exterior_entrance_light_level(1.0), 0.0)
+        self.assertEqual(exterior_entrance_light_level(-1.0), 1.0)
+        mid = (EXTERIOR_LIGHT_FULL_SUN_UP + EXTERIOR_LIGHT_OFF_SUN_UP) / 2
+        level = exterior_entrance_light_level(mid)
         self.assertAlmostEqual(level, 0.5)
         self.assertEqual(
             [
                 light.intensity_cd
-                for light in architecture_spotlights(frame, plan, canopy_level=0)
+                for light in architecture_spotlights(frame, plan, exterior_level=0)
             ],
             [ENTRANCE_LIGHT_CD],
         )
-        exterior, interior = architecture_spotlights(frame, plan, canopy_level=level)
+        exterior, interior, stoop = architecture_spotlights(
+            frame, plan, exterior_level=level
+        )
         self.assertAlmostEqual(exterior.intensity_cd, CANOPY_LIGHT_CD / 2)
         self.assertEqual(interior.intensity_cd, ENTRANCE_LIGHT_CD)
-        self.assertEqual(surface_emission(CANOPY_LIGHT_LENS, 0), (0.0, 0.0, 0.0))
+        self.assertAlmostEqual(stoop.intensity_cd, STOOP_LIGHT_INTENSITY_CD / 2)
         np.testing.assert_allclose(
-            surface_emission(CANOPY_LIGHT_LENS, level), np.array(ENTRANCE_LIGHT_RGB) / 2
+            stoop.direction, (1 / sqrt(2), 0, -1 / sqrt(2)), atol=1e-12
+        )
+        self.assertEqual(
+            surface_emission(EXTERIOR_ENTRANCE_LIGHT_LENS, 0), (0.0, 0.0, 0.0)
+        )
+        np.testing.assert_allclose(
+            surface_emission(EXTERIOR_ENTRANCE_LIGHT_LENS, level),
+            np.array(ENTRANCE_LIGHT_RGB) / 2,
         )
         self.assertEqual(surface_emission(ENTRANCE_LIGHT_LENS, 0), ENTRANCE_LIGHT_RGB)
 

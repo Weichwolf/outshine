@@ -34,6 +34,7 @@ from outshine.architecture.buildings.entrances import (
 )
 from outshine.architecture.buildings.facade import FacadeView
 from outshine.architecture.buildings.interiors.entrance_lighting import (
+    EntranceLightSeat,
     install_entrance_luminaires,
 )
 from outshine.architecture.buildings.parking_stair_access import (
@@ -53,6 +54,7 @@ from outshine.architecture.buildings.station_rail_links import (
     draw_station_rail_link,
     plan_station_rail_links,
 )
+from outshine.architecture.buildings.stoop_lighting import StoopLuminaire
 from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.mounted_indoor_routes import (
     draw_mounted_indoor_routes,
@@ -1685,7 +1687,12 @@ def _assemble(
             entrance_light_seats=entrance_light_seats,
         )
     architecture.entrance_luminaires = install_entrance_luminaires(
-        meshes, entrance_light_seats, clearances
+        meshes,
+        (seat for seat in entrance_light_seats if isinstance(seat, EntranceLightSeat)),
+        clearances,
+    )
+    architecture.stoop_luminaires = tuple(
+        seat for seat in entrance_light_seats if isinstance(seat, StoopLuminaire)
     )
     for tower in towers.values():
         if extent.intersects(tower.outline):

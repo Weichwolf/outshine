@@ -1,5 +1,6 @@
 from itertools import chain
-from math import radians, sin
+from math import atan2, degrees, hypot, radians, sin
+from operator import sub
 
 from outshine.architecture.buildings.entrance_canopies import (
     CANOPY_LIGHT_BEAM_DEG,
@@ -12,6 +13,11 @@ from outshine.architecture.buildings.interiors.entrance_lighting import (
     ENTRANCE_LIGHT_REACH_M,
 )
 from outshine.architecture.buildings.parking_stair_access import STAIR_LAMP_INTENSITY_CD
+from outshine.architecture.buildings.stoop_lighting import (
+    STOOP_LIGHT_BEAM_DEG,
+    STOOP_LIGHT_INTENSITY_CD,
+    STOOP_LIGHT_REACH_M,
+)
 from outshine.architecture.transport.tunnel_lighting import (
     LUMINAIRE_BEAM_DEG,
     LUMINAIRE_BLEND,
@@ -22,13 +28,13 @@ from outshine.architecture.transport.tunnel_lighting import (
 from outshine.materials.palette import ENTRANCE_LIGHT_RGB, TUNNEL_LIGHT_RGB
 from outshine.rendering.spotlights import Spotlight
 
-CANOPY_LIGHT_FULL_SUN_UP = sin(radians(-6.0))
-CANOPY_LIGHT_OFF_SUN_UP = sin(radians(-1.0))
+EXTERIOR_LIGHT_FULL_SUN_UP = sin(radians(-6.0))
+EXTERIOR_LIGHT_OFF_SUN_UP = sin(radians(-1.0))
 
 
-def canopy_light_level(sun_up):
-    width = CANOPY_LIGHT_OFF_SUN_UP - CANOPY_LIGHT_FULL_SUN_UP
-    fraction = min(1.0, max(0.0, (CANOPY_LIGHT_OFF_SUN_UP - sun_up) / width))
+def exterior_entrance_light_level(sun_up):
+    width = EXTERIOR_LIGHT_OFF_SUN_UP - EXTERIOR_LIGHT_FULL_SUN_UP
+    fraction = min(1.0, max(0.0, (EXTERIOR_LIGHT_OFF_SUN_UP - sun_up) / width))
     return fraction * fraction * (3.0 - 2.0 * fraction)
 
 
@@ -42,6 +48,8 @@ def _spotlight(
     beam=LUMINAIRE_BEAM_DEG,
     reach=LUMINAIRE_REACH_M,
     radius=0.045,
+    linear_rgb=TUNNEL_LIGHT_RGB,
+    blend=LUMINAIRE_BLEND,
 ):
     return Spotlight.from_local(
         frame,
@@ -51,13 +59,29 @@ def _spotlight(
         beam_deg=beam,
         intensity_cd=intensity,
         reach_m=reach,
-        linear_rgb=TUNNEL_LIGHT_RGB,
-        blend=LUMINAIRE_BLEND,
+        linear_rgb=linear_rgb,
+        blend=blend,
         radius_m=radius,
     )
 
 
-def architecture_spotlights(frame, architecture, *, canopy_level=1.0):
+def _stoop_spotlight(frame, fixture, level):
+    east, north, up = map(sub, fixture.target, fixture.position)
+    return _spotlight(
+        frame,
+        fixture.position,
+        STOOP_LIGHT_INTENSITY_CD * level,
+        heading=degrees(atan2(east, north)),
+        pitch=degrees(atan2(up, hypot(east, north))),
+        beam=STOOP_LIGHT_BEAM_DEG,
+        reach=STOOP_LIGHT_REACH_M,
+        radius=0.02,
+        linear_rgb=ENTRANCE_LIGHT_RGB,
+        blend=0.42,
+    )
+
+
+def architecture_spotlights(frame, architecture, *, exterior_level=1.0):
     underpass = architecture.platform_underpass
     fixtures = chain(
         (
@@ -84,13 +108,13 @@ def architecture_spotlights(frame, architecture, *, canopy_level=1.0):
         (
             (
                 canopy.light_position,
-                CANOPY_LIGHT_CD * canopy_level,
+                CANOPY_LIGHT_CD * exterior_level,
                 CANOPY_LIGHT_BEAM_DEG,
                 CANOPY_LIGHT_REACH_M,
                 0.05,
             )
             for canopy in architecture.entrance_canopies.values()
-            if canopy_level > 0
+            if exterior_level > 0
         ),
         (
             (
@@ -105,19 +129,22 @@ def architecture_spotlights(frame, architecture, *, canopy_level=1.0):
     )
     return (
         *(
-            Spotlight.from_local(
+            _spotlight(
                 frame,
                 position,
-                heading_deg=0,
-                pitch_deg=-90,
-                beam_deg=beam,
-                intensity_cd=intensity,
-                reach_m=reach,
+                intensity,
+                beam=beam,
+                reach=reach,
                 linear_rgb=ENTRANCE_LIGHT_RGB,
                 blend=0.42,
-                radius_m=radius,
+                radius=radius,
             )
             for position, intensity, beam, reach, radius in entries
+        ),
+        *(
+            _stoop_spotlight(frame, fixture, exterior_level)
+            for fixture in architecture.stoop_luminaires
+            if exterior_level > 0
         ),
         *(
             _spotlight(frame, light.position, intensity)
