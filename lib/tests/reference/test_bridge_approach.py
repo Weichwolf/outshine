@@ -11,6 +11,10 @@ from outshine.architecture.transport.bridge_approach import (
 from outshine.architecture.transport.bridge_contacts import bank_cuts
 from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.tunnel_guards import draw_recessed_walk_guards
+from outshine.architecture.transport.walk_wall_guards import (
+    WalkGuardSite,
+    draw_walk_wall_guards,
+)
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import partition_ground
@@ -20,6 +24,37 @@ from shapely.geometry import LineString, box
 
 
 class BridgeApproachTest(unittest.TestCase):
+    def test_walk_wall_guards_leave_tread_and_late_entrance_open(self):
+        footprint = box(0, 0, 12, 4)
+        lower = np.array([[[0, 0, 1], [12, 0, 1]]], dtype=float)
+        upper = np.array([[[12, 4, 1], [0, 4, 1]]], dtype=float)
+        road = box(5, -1, 6, 0)
+        entrance = box(7, -1, 9, 1)
+        ports = LineString([(0, 0), (0, 4)])
+        site = WalkGuardSite(
+            footprint,
+            ports,
+            road,
+            ((lower, np.zeros((1, 2))), (upper, np.full((1, 2), 2.0))),
+        )
+        meshes = MeshBuffers()
+        draw_walk_wall_guards(meshes, site, entrance, lambda xy: np.full(len(xy), 2.0))
+        for name, limit in (("bridge metal", 1.0), ("painted iron", 2.0)):
+            points, faces = map(np.asarray, meshes[name])
+            self.assertGreater(points[:, 2].max(), limit + 0.95)
+            self.assertLess(points[:, 2].min(), limit)
+            self.assertTrue((points[:, 0] > 9).any())
+            projected = shapely.polygons(points[faces, :2])
+            valid = shapely.area(projected) > 1e-10
+            occupied = shapely.union_all((footprint, road, entrance))
+            self.assertLess(
+                shapely.area(shapely.intersection(projected[valid], occupied)).max(),
+                1e-8,
+            )
+        post_points = np.asarray(meshes["bridge metal"][0])
+        balusters = post_points[np.isclose(post_points[:, 2], 1.08)]
+        self.assertGreater(len(np.unique(balusters[:, 0])), 12)
+
     def test_recessed_guard_checks_the_whole_width_below_a_deck(self):
         footprint = box(0, 0, 12, 4)
         x = np.arange(13)

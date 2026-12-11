@@ -74,7 +74,7 @@ def _draw_guard_segments(meshes, edge, z, inside, guarded, *, compact):
         )
 
 
-def _exposed_crest(tread, crest, footprint):
+def exposed_wall_crests(tread, crest, footprint):
     drop = crest[:, :, 2] - tread[:, :, 2] - RETAINING_GUARD_DROP_M
     falls = drop.max(axis=1) >= 0
     crest, drop = crest[falls].copy(), drop[falls]
@@ -136,7 +136,7 @@ def draw_recessed_walk_guards(
         .buffer(radius)
         .union(openings.buffer(radius + RAMP_GUARD_OFFSET_M))
     )
-    for run in _exposed_crest(tread, crest, footprint):
+    for run in exposed_wall_crests(tread, crest, footprint):
         shifted = shapely.offset_curve(
             run,
             -RAMP_GUARD_OFFSET_M,

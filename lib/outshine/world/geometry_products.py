@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
     from outshine.architecture.transport.road_bridge_networks import RoadBridgeNetwork
     from outshine.architecture.transport.viaducts import Viaduct
+    from outshine.architecture.transport.walk_wall_guards import WalkGuardSite
     from outshine.terrain.wall_ground import WallGround
     from outshine.water.water_surface import WaterBody
 
@@ -182,6 +183,7 @@ class GroundContactFit:
     openings: BaseGeometry
     walk_edges: dict[int, list[BaseGeometry]]
     wall_ground: WallGround | None
+    walk_guard_sites: tuple[WalkGuardSite, ...]
     rail_decks: Sequence
     rail_approaches: Mapping
     rail_head_replacements: Mapping
