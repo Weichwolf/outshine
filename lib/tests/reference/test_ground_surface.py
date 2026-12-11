@@ -1552,6 +1552,30 @@ class GroundSurfaceTest(unittest.TestCase):
             self.assertEqual(weights.min(), 0)
             self.assertIsNone(SceneView.ground_blend(scene, name, np.copy(vertices)))
 
+    def test_stair_landing_carries_the_walk_finish_on_its_exposed_edges(self):
+        source = SimpleNamespace(
+            height=lambda xy: 0.07 * xy[:, 0] + 0.08 * xy[:, 1],
+            features=[
+                ("transportation", LineString([(0, 0), (4, 0)]),
+                 {"class": "path", "subclass": "steps"}),
+                ("transportation", LineString([(-6, 0), (0, 0)]),
+                 {"class": "path", "subclass": "footway"}),
+            ],
+        )
+        meshes = assemble(source, 8)
+        scene = SimpleNamespace(local=meshes, sand=None, soil_surfaces={})
+        vertices = meshes["sidewalk"][0]
+        weights = SceneView.ground_blend(scene, "sidewalk", vertices)
+        x, y, _ = np.asarray(vertices).T
+        landing = (x < -1) & (x > -5)
+        for side in (-1, 1):
+            edge = landing & np.isclose(y, side * ROAD_WIDTH["path"] / 2)
+            self.assertTrue(edge.any())
+            np.testing.assert_allclose(weights[edge], WALK_DUST_FRACTION)
+        centre = landing & np.isclose(y, 0)
+        self.assertTrue(centre.any())
+        np.testing.assert_array_equal(weights[centre], 0)
+
     def test_sidewalk_dust_follows_terrain_edges_and_stops_at_the_road(self):
         width = ROAD_WIDTH["path"] / 2
         footway = LineString([(-13, 0), (0, 0)])

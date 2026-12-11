@@ -2836,7 +2836,9 @@ def fit_ground_contacts(
             for material, graded_vertices, indices in surfaces:
                 if id(earthwork) in separately_drawn and material == ground_material:
                     continue
-                if recessed and material == ground_material:
+                if material == ground_material and (
+                    recessed or isinstance(earthwork, LandingPiece)
+                ):
                     add_ground_surface(material, graded_vertices, indices)
                 else:
                     meshes.add(material, graded_vertices, indices)
