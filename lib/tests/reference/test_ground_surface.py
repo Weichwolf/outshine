@@ -1500,6 +1500,23 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertLess(visible[0] - source.height(stations)[0], -0.02)
         self.assertAlmostEqual(visible[1], 0.0)
 
+    def test_mixed_paving_bend_closes_outer_wedge_without_extending_free_ends(self):
+        stone = (LineString([(-4, 0), (0, 0)]), {"class": "path", "surface": "sett"})
+        tags = {"class": "path", "surface": "concrete"}
+        concrete = (LineString([(0, 0), (3, 3)]), tags)
+        domain = box(-6, -6, 6, 6)
+        routes = at_grade_routes([stone, concrete], domain)
+        walk = routes["paving"].union(routes["sidewalk"])
+        self.assertTrue(walk.covers(Point(0, 0).buffer(0.85)))
+        self.assertTrue(routes["paving"].disjoint(Point(0.2, -0.7)))
+        self.assertFalse(walk.covers(Point(-4.1, 0)))
+        reversed_routes = at_grade_routes([(concrete[0].reverse(), tags), stone], domain)
+        for material in ("paving", "sidewalk"):
+            self.assertTrue(routes[material].equals(reversed_routes[material]))
+        separate = (LineString([(0.2, 0), (3, 3)]), tags)
+        detached = at_grade_routes([stone, separate], domain)
+        self.assertFalse(detached["sidewalk"].covers(Point(0.2, -0.7)))
+
     def test_walk_dust_continues_across_stone_and_concrete_only_at_the_soil_edge(self):
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),

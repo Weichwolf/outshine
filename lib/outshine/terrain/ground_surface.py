@@ -240,6 +240,39 @@ def carriageway_footprint(roads):
     return roads["road"].union(roads.get("unpaved road", shapely.Polygon()))
 
 
+def _paved_walk_joins(paths, carriageways):
+    """Round shared bends within the narrowest arm, leaving road crossings to their solver."""
+    ends = {}
+    for material, axis, width, blocked in paths:
+        if material not in PAVED_WALK_MATERIALS or blocked is not None:
+            continue
+        coords = axis.coords
+        for point, neighbour in ((coords[0], coords[1]), (coords[-1], coords[-2])):
+            ends.setdefault(point[:2], []).append((neighbour[:2], material, width))
+
+    centres, radii, finishes = [], [], []
+    for point, arms in ends.items():
+        if len(arms) < 2:
+            continue
+        x, y = point
+        (u, v), _, _ = arms[0]
+        if all((u - x) * (b - y) == (v - y) * (a - x) for (a, b), _, _ in arms[1:]):
+            continue
+        centres.append(point)
+        radii.append(min(width for _, _, width in arms) / 2)
+        finishes.append("sidewalk" if any(m == "sidewalk" for _, m, _ in arms) else "paving")
+    if not centres:
+        return
+    joins = shapely.buffer(shapely.points(centres), radii, quad_segs=4)
+    keep = np.ones(len(joins), dtype=bool)
+    if carriageways:
+        index = shapely.STRtree([area for _, area in carriageways])
+        hits, _ = index.query(joins, predicate="intersects")
+        keep[hits] = False
+    for i in np.flatnonzero(keep):
+        yield finishes[i], joins[i]
+
+
 def _path_footprints(paths, carriageways):
     if not paths:
         return
@@ -488,6 +521,8 @@ def at_grade_routes(
             footprints[material].extend(area for _, area in open_surfaces[key])
     for material, footprint in _path_footprints(paths, carriageways):
         footprints[material].append(footprint)
+    for material, join in _paved_walk_joins(paths, carriageways):
+        footprints[material].append(join)
     roads, paths, paving, unpaved, unpaved_roads = (
         clip_route_areas(footprints[name], domain) for name in ROUTE_MATERIALS
     )

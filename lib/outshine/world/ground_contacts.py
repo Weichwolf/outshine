@@ -391,13 +391,14 @@ def _install_bridge_seats(networks, vertices, faces, extent, protected):
     return tuple(revised), vertices, faces
 
 
-def paved_walk_contacts(walk, extent, footprints, names, graded, barriers):
+def paved_walk_contacts(walks, extent, footprints, names, graded, barriers):
     landings = {
         label for label, (work, material) in graded.items()
         if material in PAVED_WALK_MATERIALS and isinstance(work, LandingPiece)
     }
-    if landings:
-        walk = shapely.union_all([walk, *(footprints[i] for i in sorted(landings))])
+    walk = shapely.union_all(
+        [*walks, *(footprints[i] for i in sorted(landings))], grid_size=1e-6
+    )
     occupied = {
         label: area for label, area in footprints.items()
         if names[label] not in PAVED_WALK_MATERIALS and label not in landings
@@ -2601,9 +2602,9 @@ def fit_ground_contacts(
                     edges.buffer(width, quad_segs=4).boundary.intersection(dirt)
                 )
     road = roads["road"]
-    walk_areas = shapely.union_all([roads[name] for name in PAVED_WALK_MATERIALS])
     walks, edges, obstacles = paved_walk_contacts(
-        walk_areas, extent, footprints, names, graded, (track_paving, bodies)
+        [roads[name] for name in PAVED_WALK_MATERIALS],
+        extent, footprints, names, graded, (track_paving, bodies),
     )
     barriers = (extent.boundary, track_paving, bodies, junction_area, reserved_decks, *structures)
     corners = junction_dust_edges(road, walks, (*barriers, *obstacles))
@@ -2887,8 +2888,7 @@ def fit_ground_contacts(
             [faces[part] for part in ground_pavement[material]]
         )
 
-    if ramps:
-        walk_areas = shapely.union_all([roads[name] for name in PAVED_WALK_MATERIALS])
+    walk_areas = shapely.union_all([roads[name] for name in PAVED_WALK_MATERIALS])
     road_mesh = ground_mesh("road")
     walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
     soil_meshes = {
