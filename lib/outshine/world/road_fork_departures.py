@@ -1,6 +1,7 @@
 """Fit a missing ramp directly from the installed through road."""
 
 from dataclasses import replace
+from itertools import chain
 from time import monotonic
 
 import shapely
@@ -17,6 +18,7 @@ from outshine.terrain.ground_surface import GroundRouteReplacement
 
 from .coupled_forks import CoupledForkRepair
 from .road_connection_repairs import _crossing_regions, fit_road_connection
+from .road_departure_junctions import ground_departure_junctions
 from .road_fork_pavement import covers_departure_gap
 from .road_surface_contacts import owned_road_surface
 
@@ -67,6 +69,7 @@ def fit_fork_departure(
     extent,
     deadline,
     planning_decks=None,
+    graph=None,
 ):
     split = shapely.Point(fork.stem.axis.coords[-1])
     parents = {
@@ -122,11 +125,21 @@ def fit_fork_departure(
         length = sum(line.length for _, _, line in terminal)
         last = terminal[-1][2]
         owners = {way for way, _, _ in terminal}
-        for station in ground_port_stations(last.reverse(), width, pavement, grade):
+        ports = ground_port_stations(last.reverse(), width, pavement, grade)
+        junctions = (
+            ground_departure_junctions(exit, graph, source.metric, pavement)
+            if graph is not None
+            else ()
+        )
+        direct = ((station, ()) for station in ports)
+        connected = ((0.0, arms) for arms in junctions)
+        for station, arms in chain(direct, connected):
             if monotonic() >= deadline:
                 return None
             axis = substring(exit.axis, 0, exit.axis.length - station)
-            plan = plan_deck_departure(deck, axis, width, length - station, reserved)
+            plan = plan_deck_departure(
+                deck, axis, width, length - station, reserved, arms=arms
+            )
             if plan is None:
                 continue
             parent, layout = plan
@@ -137,13 +150,18 @@ def fit_fork_departure(
                 > CONTACT_TOLERANCE_M**2
             ):
                 continue
-            sections = _departure_sections(exit, layout)
+            arms_on_ground = tuple(
+                (arm.source, 0, axis)
+                for arm, axis in zip(arms, layout.axes[1:] if arms else (), strict=True)
+            )
+            sections = (*_departure_sections(exit, layout), *arms_on_ground)
             if not covers_departure_gap(sections, gaps):
                 continue
+            ground_sources = owners | {arm.source for arm in arms}
             replacements = tuple(
                 GroundRouteReplacement(way, line)
                 for way, layer, line in sections
-                if layer == 0 and way in owners
+                if layer == 0 and way in ground_sources
             )
             layout = replace(
                 layout, ground_sources=frozenset(x.source for x in replacements)

@@ -132,6 +132,7 @@ def protected_road_cuts(source, layout):
             route_area(axis, metres)
             for name, axis, row in source.features
             if name == "transportation"
+            and route_class(row) != "path"
             and row.get("id") not in layout.ground_sources
             and axis.intersects(reach)
             and (metres := at_grade_width(row)) is not None

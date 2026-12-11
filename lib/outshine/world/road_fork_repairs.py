@@ -350,6 +350,7 @@ def road_fork_repairs(
                     extent=extent,
                     deadline=coupled_deadline,
                     planning_decks=planning_decks,
+                    graph=graph,
                 )
                 if departure is not None:
                     yield departure

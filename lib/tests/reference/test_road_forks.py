@@ -49,11 +49,13 @@ from outshine.world.road_connection_repairs import (
     _clearance_floors,
     _retained_floors,
     accepts_road_connection,
+    protected_road_cuts,
 )
 from outshine.world.road_fork_departures import fit_fork_departure
 from outshine.world.road_fork_pavement import unbuilt_departure_sections
 from outshine.world.road_fork_repairs import _fork_layout, _layouts, road_fork_repairs
 from outshine.world.road_merge_approaches import separated_merge_exits
+from shapely.ops import substring
 
 
 def _path(way, coords, layer, direction=1):
@@ -114,6 +116,28 @@ def _linked_fork_graph():
 
 
 class RoadForkTest(unittest.TestCase):
+    def test_pedestrian_crossing_does_not_reserve_a_lower_carriageway(self):
+        ground = SimpleNamespace(
+            features=(
+                (
+                    "transportation",
+                    shapely.LineString([(0, -6), (0, 6)]),
+                    {"class": "path", "subclass": "footway", "id": 5},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(8, -6), (8, 6)]),
+                    {"class": "service", "id": 6},
+                ),
+            )
+        )
+        layout = SimpleNamespace(
+            cuts=shapely.box(-10, -3, 12, 3), ground_sources=frozenset()
+        )
+        cuts = protected_road_cuts(ground, layout)
+        self.assertTrue(cuts.covers(shapely.Point(0, 0)))
+        self.assertFalse(cuts.covers(shapely.Point(8, 0)))
+
     def test_fits_a_departure_without_replacing_the_through_pavement(self):
         from time import monotonic
 
@@ -223,6 +247,72 @@ class RoadForkTest(unittest.TestCase):
                     world,
                     viaduct_surfaces=(ViaductSurface(parent, {"road": slice(0, 1)}),),
                 )
+            )
+        )
+
+        terminal_path = _path(44, [(205, 27), (250, 27)], 0)
+        junction = _project(*geography(terminal_path.nodes[-1].point))[0]
+        tail = shapely.LineString([(205, 27), junction])
+        full = shapely.LineString([*elevated.coords, junction])
+        depart = replace(
+            exit,
+            axis=full,
+            course=ForkCourse(
+                full, ((43, 2, elevated), (44, 0, tail)), terminal_path.nodes
+            ),
+        )
+        arms = []
+        receiving = []
+        for way, kind, width, tip in (
+            (45, "secondary", 6.5, (332, 27)),
+            (46, "tertiary", 6.0, (250, 98)),
+            (47, "service", 3.4, (250, -45)),
+        ):
+            arm = _path(way, [(250, 27), tip], 0)
+            arms.append(
+                replace(
+                    arm,
+                    attributes=replace(
+                        arm.attributes,
+                        kind=kind,
+                        tags=(("class", kind),),
+                        directions=(1, -1),
+                    ),
+                )
+            )
+            course = shapely.LineString(
+                _project(*np.asarray([geography(node.point) for node in arm.nodes]).T)
+            )
+            receiving.append(
+                route_area(substring(course, 10, course.length), width + 1)
+            )
+        graph = RouteGraph((terminal_path, *arms), (), (), (), ())
+        source.metric = _project
+        receivers = patch_mesh(shapely.union_all(receiving), flat, np.zeros(2), 2.0)
+        joined = fit_fork_departure(
+            source,
+            world,
+            fork,
+            (through, depart),
+            3.75,
+            ((43, 2, elevated),),
+            ground,
+            receivers,
+            indexed_surface_elevations((receivers.vertices, receivers.triangles)),
+            shapely.Polygon(),
+            retained=(),
+            extent=shapely.box(-320, -320, 355, 320),
+            deadline=monotonic() + 8.0,
+            planning_decks=(deck,),
+            graph=graph,
+        )
+        self.assertIsNotNone(joined)
+        (connection,) = joined.connections
+        self.assertEqual(len(connection.road.ground_anchors), 3)
+        self.assertEqual({w for _, w in connection.road.road_widths}, {3.4, 6.0, 6.5})
+        self.assertTrue(
+            {45, 46, 47}.issubset(
+                part.source for part in connection.road.ground_replacements
             )
         )
 

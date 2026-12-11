@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from heapq import heappop, heappush
 from itertools import product
 from math import ceil
+from time import monotonic
 
 import numpy as np
 import shapely
@@ -20,10 +21,17 @@ from .bridge_junctions import patch_mesh
 from .bridge_passages import PROFILE_SPACING_M
 from .buried_road import MAXIMUM_SECTIONS
 from .horizontal import plan_horizontal_axis
-from .road_bridge_networks import RoadBridgeNetwork, fit_bridge_surface
+from .road_bridge_networks import (
+    RoadBridgeNetwork,
+    _solve_bridge_surface,
+    _with_join_curvature,
+    fit_bridge_surface,
+)
 from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL
 from .road_grade_contacts import (
     APPROACH_SLOPE_SAMPLE_M,
+    TRACKS_PER_SIDE,
+    fixed_join_curvature,
     pavement_edge_profile,
     surface_index,
 )
@@ -145,6 +153,15 @@ class RoadFeeder:
 
 
 @dataclass(frozen=True, slots=True)
+class GroundJunctionArm:
+    course: shapely.LineString
+    width: float
+    grade: float
+    source: int
+    tie_m: float
+
+
+@dataclass(frozen=True, slots=True)
 class RoadSpanLayout:
     axes: tuple[shapely.LineString, ...]
     footprint: shapely.Polygon
@@ -153,6 +170,7 @@ class RoadSpanLayout:
     cuts: shapely.Geometry
     ground_sources: frozenset[int] = frozenset()
     span_seams: tuple[shapely.LineString, ...] = ()
+    ground_arms: tuple[GroundJunctionArm, ...] = ()
 
     def clearance_layer(self, proposed_layer):
         return max(
@@ -166,6 +184,11 @@ class RoadSpanSurface:
     profile: RoadSurface
     lower_area: shapely.Geometry
     pier_exclusions: shapely.Geometry
+    grade_tracks: tuple = ()
+
+    def solve_with_fixed_grades(self, problem, deadline):
+        bounded, _, _ = _with_join_curvature(problem, self.grade_tracks)
+        return _solve_bridge_surface(bounded, 0.0, time_limit_s=deadline - monotonic())
 
     def connection(self, top, layer, *, replaces=None):
         try:
@@ -188,6 +211,10 @@ class RoadSpanSurface:
             edge_markings=True,
             ground_pavement=polygonal_area(
                 self.profile.terrain_relief_area.intersection(layout.footprint)
+            ),
+            road_widths=tuple(
+                (axis, arm.width)
+                for axis, arm in zip(layout.axes[1:], layout.ground_arms)
             ),
             deck_seams=(*(contact.edge for contact in contacts), *layout.span_seams),
         )
@@ -272,7 +299,7 @@ def cut_road_deck_terminal(deck, centre, direction, retiring, protected):
     return RoadDeckTerminal(_retain_deck(deck, retained), edge, retired)
 
 
-def plan_deck_departure(deck, axis, width, land_length, reserved):
+def plan_deck_departure(deck, axis, width, land_length, reserved, *, arms=()):
     """Give a departure its own span while preserving every used part of the deck."""
     if (
         not _span_axis(axis)
@@ -308,12 +335,51 @@ def plan_deck_departure(deck, axis, width, land_length, reserved):
         return None
     (footprint,) = pieces
     parent = deck if footprint.equals(deck.footprint) else _retain_deck(deck, footprint)
-    layout = plan_road_span(axis, width, (0, land_length), deck_ends=(parent, None))
+    layout = (
+        _plan_departure_junction(parent, axis, width, land_length, arms)
+        if arms
+        else plan_road_span(axis, width, (0, land_length), deck_ends=(parent, None))
+    )
     if layout is None or layout.footprint.intersection(parent.footprint).area > (
         CONTACT_TOLERANCE_M**2
     ):
         return None
     return parent, layout
+
+
+def _plan_departure_junction(parent, axis, width, land_length, arms):
+    seat = _span_deck_seat(axis, route_area(axis, width), parent, 0, width)
+    if seat is None or not 0 < land_length < axis.length:
+        return None
+    ramp, ribbon, join = seat
+    point = shapely.Point(ramp.coords[-1])
+    courses = tuple(substring(arm.course, 0, arm.tie_m) for arm in arms)
+    if any(
+        not _span_axis(course)
+        or not point.dwithin(shapely.Point(course.coords[0]), CONTACT_TOLERANCE_M)
+        for course in courses
+    ):
+        return None
+    widths = tuple(arm.width for arm in arms)
+    roads = tuple(zip(courses, widths, strict=True))
+    footprint = shapely.union_all([ribbon, *(route_area(line, w) for line, w in roads)])
+    edges = tuple(road_tie_edge(line, w) for line, w in roads)
+    boundary = footprint.boundary.buffer(CONTACT_TOLERANCE_M)
+    if footprint.geom_type != "Polygon" or not all(
+        boundary.covers(edge) for edge in edges
+    ):
+        return None
+    cuts = shapely.union_all(
+        [
+            route_area(
+                substring(axis, axis.length - land_length, axis.length), 2 * width
+            ),
+            *(route_area(line, 2 * w) for line, w in roads),
+        ]
+    )
+    return RoadSpanLayout(
+        (ramp, *courses), footprint, edges, (join,), cuts, ground_arms=arms
+    )
 
 
 def _clearance_area(footprint, reservations):
@@ -816,13 +882,15 @@ def _cross_profile_conflicts(points, elevations, maximum_slope):
 def _ground_profiles(edges, pavement, grade):
     profiles = []
     index = surface_index(pavement)
-    maximum_slope = np.hypot(grade, BRIDGEHEAD_CROSSFALL)
-    for edge in edges:
+    grades = np.broadcast_to(grade, (len(edges),))
+    for edge, limit in zip(edges, grades, strict=True):
         profile = pavement_edge_profile(pavement, index, edge)
         if profile is None:
             return None
         points = np.asarray(profile.coords)
-        if _cross_profile_conflicts(points[:, :2], points[:, 2], maximum_slope):
+        if _cross_profile_conflicts(
+            points[:, :2], points[:, 2], np.hypot(limit, BRIDGEHEAD_CROSSFALL)
+        ):
             return None
         distance = np.linalg.norm(points[:, :2] - points[0, :2], axis=1)
         profiles.append((shapely.force_2d(profile), distance, points[:, 2]))
@@ -911,6 +979,34 @@ def _span_surface(footprint, contact_height, origin, breaks):
     return None
 
 
+def _junction_grade_tracks(layout, surface, road_height):
+    index = surface_index(surface)
+    tracks = []
+    for arm, edge in zip(layout.ground_arms, layout.ground_edges, strict=True):
+        approach = arm.course.reverse()
+        at = arm.course.interpolate(arm.tie_m).coords[0]
+        outside = route_area(arm.course, arm.width).difference(layout.footprint)
+        outside = outside.buffer(CONTACT_TOLERANCE_M)
+        active = tuple(
+            (rows, bias)
+            for rows, bias in fixed_join_curvature(
+                approach,
+                edge,
+                at,
+                arm.width,
+                surface,
+                road_height,
+                outside.covers,
+                index=index,
+            )
+            if np.isfinite(bias).all()
+        )
+        if len(active) != 2 * TRACKS_PER_SIDE + 1:
+            return None
+        tracks.extend(active)
+    return tuple(tracks)
+
+
 def prepare_road_span(
     layout,
     tags,
@@ -933,10 +1029,12 @@ def prepare_road_span(
     ):
         return None
     grade = GRADE_LIMITS[tags["class"]]
+    arms = layout.ground_arms
+    arm_grades = tuple(arm.grade for arm in arms)
     ground_edges = layout.ground_edges
     profiles = []
     if ground_pavement is not None:
-        profiles = _ground_profiles(ground_edges, ground_pavement, grade)
+        profiles = _ground_profiles(ground_edges, ground_pavement, arm_grades or grade)
         if profiles is None:
             return None
         ground_edges = tuple(edge for edge, _, _ in profiles)
@@ -988,13 +1086,19 @@ def prepare_road_span(
         return None
     if surface is None or not np.isfinite(surface.vertices).all():
         return None
+    layout = replace(layout, ground_edges=ground_edges)
+    tracks = _junction_grade_tracks(layout, surface, road_height) if arms else ()
+    if tracks is None:
+        return None
     return RoadSpanSurface(
-        replace(layout, ground_edges=ground_edges),
+        layout,
         RoadSurface(
             surface,
             layout.axes,
             anchors,
-            np.full(len(layout.axes), grade),
+            np.asarray((grade, *arm_grades))
+            if arms
+            else np.full(len(layout.axes), grade),
             cut_depth_m,
             cut,
             (*lower, *channel),
@@ -1002,6 +1106,7 @@ def prepare_road_span(
         ),
         lower_area,
         protected,
+        tracks,
     )
 
 
@@ -1059,6 +1164,7 @@ def fit_prepared_road_span(span, layer, ground, *, replaces=None, deadline=None)
             limit_grade_change=True,
             optimize=False,
             deadline=deadline,
+            baseline_solver=span.solve_with_fixed_grades if span.grade_tracks else None,
         )
     except (ValueError, shapely.GEOSException):
         return None
