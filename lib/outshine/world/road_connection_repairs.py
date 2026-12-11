@@ -125,18 +125,24 @@ def _retained_floors(world, area, cuts, *, fitted_only=True):
             yield name, floor, domain, clearance
 
 
-def protected_road_cuts(source, layout):
-    reach = layout.cuts.buffer(CONTACT_TOLERANCE_M, join_style="mitre")
-    crossed = shapely.union_all(
+def independent_ground_carriageways(features, reach, replaced):
+    return shapely.union_all(
         [
             route_area(axis, metres)
-            for name, axis, row in source.features
+            for name, axis, row in features
             if name == "transportation"
             and route_class(row) != "path"
-            and row.get("id") not in layout.ground_sources
+            and row.get("id") not in replaced
             and axis.intersects(reach)
             and (metres := at_grade_width(row)) is not None
         ]
+    )
+
+
+def protected_road_cuts(source, layout):
+    reach = layout.cuts.buffer(CONTACT_TOLERANCE_M, join_style="mitre")
+    crossed = independent_ground_carriageways(
+        source.features, reach, layout.ground_sources
     )
     return reach.difference(crossed)
 

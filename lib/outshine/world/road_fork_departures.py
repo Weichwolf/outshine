@@ -127,7 +127,9 @@ def fit_fork_departure(
         owners = {way for way, _, _ in terminal}
         ports = ground_port_stations(last.reverse(), width, pavement, grade)
         junctions = (
-            ground_departure_junctions(exit, graph, source.metric, pavement)
+            ground_departure_junctions(
+                exit, graph, source.metric, pavement, features=source.features
+            )
             if graph is not None
             else ()
         )

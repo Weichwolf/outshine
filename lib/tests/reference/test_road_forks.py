@@ -51,6 +51,7 @@ from outshine.world.road_connection_repairs import (
     accepts_road_connection,
     protected_road_cuts,
 )
+from outshine.world.road_departure_junctions import ground_departure_junctions
 from outshine.world.road_fork_departures import fit_fork_departure
 from outshine.world.road_fork_pavement import unbuilt_departure_sections
 from outshine.world.road_fork_repairs import _fork_layout, _layouts, road_fork_repairs
@@ -288,7 +289,15 @@ class RoadForkTest(unittest.TestCase):
             )
         graph = RouteGraph((terminal_path, *arms), (), (), (), ())
         source.metric = _project
+        driveway = shapely.LineString([(295, 21), (295, 34)])
+        source.features = (
+            *source.features,
+            ("transportation", driveway, {"class": "service", "id": 48}),
+        )
         receivers = patch_mesh(shapely.union_all(receiving), flat, np.zeros(2), 2.0)
+        unopposed = next(ground_departure_junctions(depart, graph, _project, receivers))
+        (unopposed_east,) = (arm for arm in unopposed if arm.source == 45)
+        self.assertTrue(unopposed_east.course.interpolate(unopposed_east.tie_m).x > 295)
         joined = fit_fork_departure(
             source,
             world,
@@ -315,6 +324,11 @@ class RoadForkTest(unittest.TestCase):
                 part.source for part in connection.road.ground_replacements
             )
         )
+        (east,) = (
+            part for part in connection.road.ground_replacements if part.source == 45
+        )
+        self.assertGreater(east.axis.length, unopposed_east.tie_m / 2)
+        self.assertTrue(route_area(east.axis, 6.5).disjoint(route_area(driveway, 3.4)))
 
     def test_unbuilt_departure_uses_emitted_pavement_on_its_own_level(self):
         deck = SimpleNamespace(

@@ -15,6 +15,10 @@ from outshine.architecture.transport.road_deck_connection import (
 from outshine.architecture.transport.road_forks import _at_grade, _course, _road_flow
 from outshine.architecture.transport.road_grade_contacts import APPROACH_SLOPE_SAMPLE_M
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import route_area
+
+from .road_connection_repairs import independent_ground_carriageways
 
 
 def _ground_owners(graph):
@@ -47,7 +51,22 @@ def _arm_nodes(start, neighbor, owner, upstream, downstream, owners):
     return nodes
 
 
-def ground_departure_junctions(exit, graph, project, pavement):
+def _preferred_ties(approach, width, stations, preserved):
+    first, last = stations[0], stations[-1]
+    middle = stations[(len(stations) - 1) // 2]
+    if first == last or preserved.is_empty:
+        return last, middle, first
+
+    def overlap(tie):
+        prefix = route_area(substring(approach, 0, tie), width)
+        return prefix.intersection(preserved).area
+
+    baseline = overlap(first) + CONTACT_TOLERANCE_M**2
+    preferred = next(tie for tie in reversed(stations) if overlap(tie) <= baseline)
+    return preferred, last, middle, first
+
+
+def ground_departure_junctions(exit, graph, project, pavement, *, features=()):
     if graph is None or len(exit.course.nodes) < 2:
         return
     previous, junction = exit.course.nodes[-2:]
@@ -58,8 +77,13 @@ def ground_departure_junctions(exit, graph, project, pavement):
     if len(arms) < 2:
         return
     owners = _ground_owners(graph)
+    replaced = {way for way, level, _ in exit.course.sections if level == 0}
+    arms = sorted(arms, key=lambda item: (item.point, item.domain))
+    for neighbor in arms:
+        if (junction, neighbor) in owners:
+            replaced.add(owners[junction, neighbor][0])
     choices = []
-    for neighbor in sorted(arms, key=lambda item: (item.point, item.domain)):
+    for neighbor in arms:
         owner = owners.get((junction, neighbor))
         if owner is None:
             return
@@ -82,11 +106,14 @@ def ground_departure_junctions(exit, graph, project, pavement):
         )
         if not stations:
             return
-        ordered = sorted(stations)
-        sampled = (ordered[0], ordered[len(ordered) // 2], ordered[-1])
+        preserved = independent_ground_carriageways(
+            features, route_area(approach, 2 * width), replaced
+        )
+        ties = sorted(reach - station for station in stations)
+        sampled = _preferred_ties(approach, width, ties, preserved)
         choices.append(
             tuple(
-                GroundJunctionArm(approach, width, grade, way, reach - station)
+                GroundJunctionArm(approach, width, grade, way, station)
                 for station in dict.fromkeys(sampled)
             )
         )
