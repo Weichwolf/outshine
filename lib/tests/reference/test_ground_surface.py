@@ -2165,6 +2165,16 @@ class GroundSurfaceTest(unittest.TestCase):
         for point in (Point(-8, -4), Point(0, 4), Point(15, 0.6)):
             self.assertTrue(surfaces["sidewalk"].covers(point))
 
+    def test_crossing_cut_ends_before_a_connected_sidewalk_running_along_the_road(self):
+        road = LineString([(-20, 0), (20, 0)])
+        walk = LineString([(0, -8), (0, 3.1), (18, 3.1)])
+        surfaces = at_grade_routes(
+            [(road, {"class": "minor"}), (walk, {"class": "path"})],
+            box(-20, -10, 20, 10),
+        )
+        self.assertTrue(surfaces["sidewalk"].covers(Point(15, 2.5)))
+        self.assertTrue(surfaces["road"].covers(Point(0, 2.5)))
+
     def test_mapped_footway_survives_inferred_road_width(self):
         road = LineString([(0, 0), (20, 0)])
         footway = LineString([(0, 2), (20, 2)])

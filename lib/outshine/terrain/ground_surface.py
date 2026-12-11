@@ -243,27 +243,31 @@ def carriageway_footprint(roads):
 def _path_footprints(paths, carriageways):
     if not paths:
         return
-    crossings = {}
+    cutouts = {}
     if carriageways:
         axes, road_areas = zip(*carriageways, strict=True)
-        tree = shapely.STRtree(axes)
-        pairs = tree.query([line for _, line, _, _ in paths], predicate="intersects")
+        index = shapely.STRtree(axes)
+        pairs = index.query([line for _, line, _, _ in paths], predicate="intersects")
         for path, road in pairs.T:
-            crossings.setdefault(path, []).append(road)
+            _, line, width, _ = paths[path]
+            area = road_areas[road]
+            crossing = [
+                part
+                for part in shapely.get_parts(line.intersection(area))
+                if part.geom_type == "LineString" and part.intersects(axes[road])
+            ]
+            if crossing:
+                near = shapely.union_all(crossing).buffer(
+                    width / 2, cap_style="square", quad_segs=2
+                )
+                cutouts.setdefault(path, []).append(near.intersection(area))
     for index, (material, line, width, blocked) in enumerate(paths):
         footprint = route_area(line, width)
         if blocked is not None:
             footprint = footprint.difference(blocked, grid_size=1e-6)
-        cutouts = []
-        for road in crossings.get(index, ()):
-            crossing = line.intersection(axes[road])
-            overlap = footprint.intersection(road_areas[road])
-            for part in shapely.get_parts(overlap):
-                if part.geom_type == "Polygon" and part.intersects(crossing):
-                    cutouts.append(part)
-        if cutouts:
+        if index in cutouts:
             footprint = footprint.difference(
-                shapely.union_all(cutouts, grid_size=1e-6), grid_size=1e-6
+                shapely.union_all(cutouts[index], grid_size=1e-6), grid_size=1e-6
             )
         yield material, footprint
 
