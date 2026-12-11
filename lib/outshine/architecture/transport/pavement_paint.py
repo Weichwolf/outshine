@@ -53,12 +53,12 @@ def painted_carriageway(vertices, faces, sections, regions):
     panel, marking = panel[order], marking[order]
     hits, starts, counts = np.unique(panel, return_index=True, return_counts=True)
     regions = np.asarray(regions)
-    paint = regions[marking[starts]]
+    masks = regions[marking[starts]]
     for i in np.flatnonzero(counts > 1):
-        paint[i] = shapely.union_all(
+        masks[i] = shapely.union_all(
             regions[marking[starts[i] : starts[i] + counts[i]]]
         )
-    paint = shapely.intersection(panels[hits], paint)
+    paint = shapely.intersection(panels[hits], masks)
     covered = shapely.area(paint) > 0
     if not covered.any():
         yield "road", vertices, faces
@@ -71,7 +71,7 @@ def painted_carriageway(vertices, faces, sections, regions):
     if untouched.any():
         yield "road", vertices, faces[untouched]
     for material, cells in (
-        ("road", shapely.difference(panels[hits], paint)),
+        ("road", shapely.difference(panels[hits], masks[covered])),
         ("pavement paint", paint),
     ):
         pieces, parents = shapely.get_parts(cells, return_index=True)
