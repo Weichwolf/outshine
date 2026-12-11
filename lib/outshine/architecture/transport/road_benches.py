@@ -9,6 +9,7 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.geodesy import metres_at
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     at_grade_width,
     carriageway_material,
@@ -30,6 +31,28 @@ from .road_landing_grades import (
 )
 
 BENCH_CORE_REACH_WIDTHS = 5
+
+
+@dataclass(frozen=True, slots=True)
+class RetainedRoadBench:
+    grade: BridgeJunction
+    pavement: shapely.Geometry
+
+
+def available_road_benches(benches, pavement, occupied):
+    if not benches:
+        return ()
+    paved = pavement.buffer(CONTACT_TOLERANCE_M)
+    blocked = shapely.union_all(occupied)
+    return tuple(
+        bench.grade
+        for bench in benches
+        if paved.covers(bench.pavement)
+        and (
+            blocked.intersection(bench.grade.footprint).area
+            <= CONTACT_TOLERANCE_M * bench.grade.footprint.length
+        )
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,7 +202,7 @@ def _fit_bench(ground, axis, width, limit, station, frame, pavement, occupied):
     )
 
 
-def fit_road_benches(ground, routes, pavement, protected):
+def fit_road_benches(ground, routes, pavement, protected, *, retained=()):
     if pavement.is_empty:
         return ()
     pavement = pavement.buffer(PAVEMENT_EDGE_MARGIN_M)
@@ -209,7 +232,7 @@ def fit_road_benches(ground, routes, pavement, protected):
         _bench_candidates(ground, axes, pavement),
         key=lambda item: (-item[0], tuple(item[-1].origin), item[5]),
     )
-    patches = []
+    patches = list(retained)
     deadline = monotonic() + GRADE_BUDGET.time_limit_s
     for _, axis, width, limit, owner, station, frame in candidates:
         if monotonic() >= deadline:

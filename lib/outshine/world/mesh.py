@@ -195,7 +195,10 @@ from outshine.world.parking_drive_repairs import (
     mount_parking_bays,
     parking_drive_repairs,
 )
-from outshine.world.returning_road_repairs import coupled_road_fork_repairs
+from outshine.world.returning_road_repairs import (
+    coupled_road_fork_repairs,
+    retained_lower_road_benches,
+)
 from outshine.world.returning_terminal_repairs import returning_terminal_repairs
 from outshine.world.road_connection_repairs import (
     accepts_road_connection,
@@ -489,14 +492,19 @@ def assemble(
             for end in ends
         )
         connections = tuple(item.connection for item in group.spans)
+        grading = retained_lower_road_benches(baseline, group.spans)
+        grading_options = {"retained_road_benches": grading} if grading else {}
         candidate = build(
-            options | {"planned_road_connections": connections}, updated, updated_ends
+            options | grading_options | {"planned_road_connections": connections},
+            updated,
+            updated_ends,
         )
         if candidate is not None and all(
             accepts_road_connection(candidate, item) for item in group.spans
         ):
             current, decks, ends = candidate, updated, updated_ends
             prior, coupled = connections, group.spans
+            options |= grading_options
             current.architecture.road_forks = coupled
 
     def retains_coupled(scene):
@@ -605,6 +613,7 @@ def _assemble(
     water_plan=None,
     planned_road_tunnels=(),
     planned_road_connections=(),
+    retained_road_benches=(),
     planned_parking_drives=(),
     planned_ground_roads=(),
     planned_paths=(),
@@ -941,6 +950,7 @@ def _assemble(
         crossings,
         architecture=architecture,
         planned_ground_roads=planned_ground_roads,
+        retained_road_benches=retained_road_benches,
         terrain_lattice=vertices if ground is not None else None,
         planned_road_tunnels=planned_road_tunnels,
         water=water,

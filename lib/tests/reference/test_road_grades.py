@@ -7,7 +7,11 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.grade_constraints import ROAD_CROSSFALL_LIMIT
 from outshine.architecture.transport.heights import _face_gradients
-from outshine.architecture.transport.road_benches import fit_road_benches
+from outshine.architecture.transport.road_benches import (
+    RetainedRoadBench,
+    available_road_benches,
+    fit_road_benches,
+)
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_grades import (
     _reserved_cells,
@@ -20,6 +24,7 @@ from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     at_grade_width,
     indexed_surface_elevations,
+    route_area,
     terrain_triangles,
 )
 from outshine.terrain.lattice import (
@@ -159,6 +164,31 @@ class RoadGradeTest(unittest.TestCase):
         )
         np.testing.assert_allclose(
             patch_height(edge), source.height(edge), atol=2e-6, rtol=0
+        )
+
+    def test_overhead_crossing_retains_previously_graded_road(self):
+        axis = shapely.LineString([(-20, 0), (20, 0)])
+        routes = ((axis, {"class": "minor"}),)
+        pavement = route_area(axis, ROAD_WIDTH["minor"])
+        source = SimpleNamespace(height=lambda xy: 0.04 * xy[:, 0] + 0.24 * xy[:, 1])
+        vertices, quads = lattice(
+            np.arange(-40, 42, 2), np.arange(-35, 37, 2), source.height
+        )
+        ground = BridgeGround(source, vertices, quads)
+        (original,) = fit_road_benches(ground, routes, pavement, ())
+        covered = original.footprint.intersection(pavement)
+        contract = (RetainedRoadBench(original, covered),)
+        overhead = shapely.box(-21, -10, 21, 10)
+        self.assertEqual(fit_road_benches(ground, routes, pavement, (overhead,)), ())
+        retained = available_road_benches(contract, pavement, ())
+        (updated,) = fit_road_benches(
+            ground, routes, pavement, (overhead,), retained=retained
+        )
+        self.assertIs(updated, original)
+        pier = shapely.box(-1, -1, 1, 1)
+        self.assertEqual(available_road_benches(contract, pavement, (pier,)), ())
+        self.assertEqual(
+            available_road_benches(contract, pavement.difference(pier), ()), ()
         )
 
     def test_road_bench_extends_through_the_steep_approach(self):
