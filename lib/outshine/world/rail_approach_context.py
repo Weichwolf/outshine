@@ -9,7 +9,6 @@ import shapely
 from shapely.ops import substring
 
 from outshine.architecture.buildings.building_envelope import BuildingVolume
-from outshine.architecture.buildings.building_footprints import building_footprints
 from outshine.architecture.buildings.building_foundations import building_foundations
 from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.transport.elevated_rail import (
@@ -43,6 +42,7 @@ from outshine.architecture.transport.rail_deck_supports import (
     SUPPORT_SPACING,
 )
 from outshine.architecture.transport.rail_plaza_tracks import pedestrian_plazas
+from outshine.geometry.polygons import individual_polygons
 from outshine.terrain.ground_surface import at_grade_routes
 from outshine.terrain.lattice import terrain_height
 from outshine.water.water_surface import clipped_water, maximum_water_height
@@ -92,7 +92,7 @@ def _site_buildings(features, domain, extent, height):
         for layer, shape, tags in features
         if layer == "building" and shape.intersects(domain) and not suppressed(tags)
     ]
-    outlines, owners = building_footprints([shape for shape, _ in mapped])
+    outlines, owners = individual_polygons([shape for shape, _ in mapped])
     selected = [
         (outline, mapped[index][1])
         for outline, index in zip(outlines, owners, strict=True)

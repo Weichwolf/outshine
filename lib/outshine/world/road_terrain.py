@@ -6,7 +6,6 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from outshine.architecture.buildings.building_footprints import building_footprints
 from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
     MAXIMUM_GRADE_CHANGE,
@@ -36,6 +35,7 @@ from outshine.architecture.transport.tram_curves import tram_corners
 from outshine.architecture.transport.tram_grades import fit_tram_grades
 from outshine.architecture.transport.tram_rails import TRAM_BED_WIDTH_M
 from outshine.geometry.geodesy import local_metric, metres_at
+from outshine.geometry.polygons import individual_polygons
 from outshine.sources.tiles import covering_tiles, tile_geography, tiles_in_bounds
 from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
 from outshine.terrain.lattice import lattice
@@ -140,7 +140,7 @@ def _shifted_lattice(tiles, project):
 def _reservations(features, *, mercator=False, fit_tram=False, plazas=None):
     for name, geometry, tags in features:
         if name == "building":
-            yield from building_footprints(geometry)[0]
+            yield from individual_polygons(geometry)[0]
         elif name == "water":
             yield shapely.make_valid(geometry)
         elif name == "transportation" and (

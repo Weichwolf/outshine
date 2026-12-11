@@ -3,8 +3,8 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.building_footprints import building_footprints
 from outshine.geometry.geodesy import axes, ecef
+from outshine.geometry.polygons import individual_polygons
 from outshine.world.regional_detail import building_shells
 from shapely.geometry import mapping
 
@@ -87,7 +87,7 @@ class BuildingFootprintTest(unittest.TestCase):
         a = shapely.box(0, 0, 4, 4)
         b = shapely.box(4, 0, 8, 4)
         grouped = shapely.MultiPolygon([a, b])
-        footprints, owners = building_footprints([grouped, shapely.box(9, 0, 12, 4)])
+        footprints, owners = individual_polygons([grouped, shapely.box(9, 0, 12, 4)])
         self.assertEqual(owners.tolist(), [0, 0, 1])
         self.assertTrue(footprints[0].equals(a))
         self.assertTrue(footprints[1].equals(b))
