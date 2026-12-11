@@ -284,7 +284,8 @@ def grass_batches(
         path_radius = np.linalg.norm(path - centre, axis=1).max()
     reach = OPEN_GROUND_REACH_M + path_radius
     materials = (*GROUND_MATERIALS, "forest floor") if woodland else GROUND_MATERIALS
-    support = rock_support(surfaces, centre, reach, blocked, materials=materials)
+    # Each tuft already reserves its full horizontal radius against the route.
+    support = rock_support(surfaces, centre, reach, blocked, materials=materials, route_margin_m=0.0)
     if support is None:
         return
     heights_at, domain = support
