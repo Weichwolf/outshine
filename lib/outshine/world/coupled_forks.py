@@ -61,6 +61,7 @@ class CoupledForkRepair:
     crossings: tuple
     deck_replacements: tuple = ()
     retained_pavements: tuple = ()
+    fallback: "CoupledForkRepair | None" = None
 
     def replace_decks(self, decks):
         keys = [_deck_key(deck) for deck in decks]
