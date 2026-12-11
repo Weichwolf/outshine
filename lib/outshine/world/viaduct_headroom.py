@@ -26,35 +26,16 @@ from outshine.geometry.surface_overlay import (
 
 from .road_deck_repairs import HEADROOM_ALLOWANCE_M
 from .road_overpass_replacements import _surface
+from .road_surface_contacts import measured_road_headroom, owned_road_surface
 
 
 def _key(deck):
     return deck.outline_id, deck.outline_layer
 
 
-def _owned_surface(world, record, material, area, *, underside=False):
-    part = record.faces.get(material)
-    if part is None or material not in world:
-        return None, shapely.Polygon()
-    vertices, faces = map(np.asarray, world[material])
-    return _surface(
-        {material: (vertices, faces[part])}, material, area, underside=underside
-    )
-
-
-def _measured_headroom(world, upper, lower, area):
-    roof, ceiling = _owned_surface(world, upper, "bridge deck", area, underside=True)
-    floor, pavement = _owned_surface(world, lower, "road", area)
-    if roof is None or floor is None:
-        return np.empty((0, 2)), np.empty(0), shapely.Polygon()
-    contact = polygonal_area(pavement.intersection(ceiling))
-    xy, high, low = surface_overlay(roof, floor, contact)
-    return xy, face_height(roof, high, xy) - face_height(floor, low, xy), contact
-
-
 def _overhead_allowance(world, record):
     area = record.deck.footprint
-    slab, _ = _owned_surface(world, record, "bridge deck", area, underside=True)
+    slab, _ = owned_road_surface(world, record, "bridge deck", area, underside=True)
     roofs, _ = _surface(world, "bridge deck", area, underside=True)
     if slab is None or roofs is None:
         return None
@@ -150,7 +131,7 @@ class ViaductHeadroomRepair:
         records = {_key(item.deck): item for item in world.viaduct_surfaces}
         if (upper := records.get(self.key)) is None:
             return False
-        top, _ = _owned_surface(world, upper, "road", upper.deck.pavement)
+        top, _ = owned_road_surface(world, upper, "road", upper.deck.pavement)
         if top is None:
             return False
         slopes = _face_gradients(top.vertices[:, :2], top.triangles, top.vertices[:, 2])
@@ -160,12 +141,8 @@ class ViaductHeadroomRepair:
         for key, area in self.crossings:
             if (lower := records.get(key)) is None:
                 return False
-            _, gaps, covered = _measured_headroom(world, upper, lower, area)
-            if (
-                not len(gaps)
-                or gaps.min() < DEFAULT_ROAD_CLEARANCE_M - CONTACT_TOLERANCE_M
-                or not covered.buffer(CONTACT_TOLERANCE_M).covers(area)
-            ):
+            headroom = measured_road_headroom(world, upper, lower, area)
+            if not headroom.covers(area, DEFAULT_ROAD_CLEARANCE_M):
                 return False
         return True
 
@@ -196,12 +173,17 @@ def viaduct_headroom_repairs(source, world, decks, approaches, connections):
             area = polygonal_area(deck.footprint.intersection(lower.deck.pavement))
             if area.area <= CONTACT_TOLERANCE_M**2:
                 continue
-            points, gaps, covered = _measured_headroom(world, upper, lower, area)
-            if not len(gaps) or not 0 < gaps.min() < DEFAULT_ROAD_CLEARANCE_M:
+            headroom = measured_road_headroom(world, upper, lower, area)
+            if (
+                not len(headroom.clearance)
+                or not 0 < headroom.clearance.min() < DEFAULT_ROAD_CLEARANCE_M
+            ):
                 continue
-            crossings.append((supported, covered))
-            xy.append(points)
-            minimum.append(DEFAULT_ROAD_CLEARANCE_M + HEADROOM_ALLOWANCE_M - gaps)
+            crossings.append((supported, headroom.footprint))
+            xy.append(headroom.points)
+            minimum.append(
+                DEFAULT_ROAD_CLEARANCE_M + HEADROOM_ALLOWANCE_M - headroom.clearance
+            )
         if not crossings:
             continue
         grade, fixed = _fixed_contacts(world, upper, source, approaches, connections)

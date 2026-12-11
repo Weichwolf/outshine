@@ -34,6 +34,7 @@ from outshine.terrain.ground_surface import (
 )
 
 from .road_overpass_replacements import RAIL_HEADROOM_M, _emitted_soffit, _surface
+from .road_surface_contacts import owned_road_surface
 
 HEADROOM_ALLOWANCE_M = 0.03
 
@@ -228,12 +229,8 @@ def keeps_deck_headroom(world, road, swept):
 def _retained_deck_patch(
     world, record, material, expected, overlap, *, underside=False
 ):
-    section = record.faces.get(material)
-    if material not in world or section is None:
-        raise ValueError("The crossing has no emitted retained deck surface")
-    vertices, faces = map(np.asarray, world[material])
-    surface, _ = _surface(
-        {material: (vertices, faces[section])}, material, overlap, underside=underside
+    surface, _ = owned_road_surface(
+        world, record, material, overlap, underside=underside
     )
     if surface is None or not has_matching_surface(
         surface, expected, overlap, PAVEMENT_SEAM_M

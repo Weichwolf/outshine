@@ -19,7 +19,12 @@ from outshine.architecture.transport.road_grade_contacts import (
 )
 from outshine.architecture.transport.viaducts import Viaduct, draw_viaduct
 from outshine.contracts import Mesh
-from outshine.world.geometry_products import LocalGeometry, ViaductSurface
+from outshine.world.geometry_products import (
+    LocalGeometry,
+    RoadBridgeSurface,
+    ViaductSurface,
+)
+from outshine.world.road_surface_contacts import measured_road_headroom
 from outshine.world.viaduct_headroom import viaduct_headroom_repairs
 
 
@@ -29,6 +34,44 @@ def _patch(left, right, height):
 
 
 class RoadDeckProfileTest(unittest.TestCase):
+    def test_crossing_headroom_requires_the_emitted_pavement_of_its_owner(self):
+        world = LocalGeometry()
+        roof = _patch(0, 10, 5.2)
+        assigned = _patch(0, 6, 0.3)
+        other = _patch(6, 10, 0.2)
+        world.geometry.add("bridge deck", roof.vertices, roof.triangles[:, ::-1])
+        world.geometry.add("unpaved road", assigned.vertices, assigned.triangles)
+        world.geometry.add("unpaved road", other.vertices, other.triangles)
+        upper = ViaductSurface(None, {"bridge deck": slice(0, 2)})
+        lower = RoadBridgeSurface(
+            SimpleNamespace(road_material="unpaved road"),
+            {"unpaved road": slice(0, 2)},
+            (),
+        )
+        area = shapely.box(0, 0, 10, 4)
+        measurement = measured_road_headroom(world, upper, lower, area)
+        self.assertFalse(measurement.covers(area, 4.8))
+        self.assertTrue(measurement.covers(shapely.box(0, 0, 6, 4), 4.8))
+        self.assertAlmostEqual(measurement.clearance.min(), 4.9)
+
+    def test_headroom_coverage_uses_the_precision_of_emitted_coordinates(self):
+        world = LocalGeometry()
+        roof = _patch(320, 330, 7.0)
+        floor = _patch(320, 329.75, 2.0)
+        detail = _patch(320.123, 321.246, 2.0)
+        world.geometry.add("bridge deck", roof.vertices, roof.triangles[:, ::-1])
+        world.geometry.add("road", floor.vertices, floor.triangles)
+        world.geometry.add("road", detail.vertices, detail.triangles)
+        upper = ViaductSurface(None, {"bridge deck": slice(0, 2)})
+        lower = ViaductSurface(None, {"road": slice(0, 4)})
+        exact = shapely.box(320, 0, 329.75, 4)
+        rounded = shapely.box(320, 0, 329.750010, 4)
+        missing = shapely.box(320, 0, 329.750100, 4)
+        measurement = measured_road_headroom(world, upper, lower, missing)
+        self.assertTrue(measurement.footprint.equals(exact))
+        self.assertTrue(measurement.covers(rounded, 4.8))
+        self.assertFalse(measurement.covers(missing, 4.8))
+
     def test_viaduct_clearance_repair_keeps_an_installed_seat(self):
         axis = shapely.LineString([(0, 0), (144, 0)])
         upper_area = shapely.box(0, -4, 144, 4)
