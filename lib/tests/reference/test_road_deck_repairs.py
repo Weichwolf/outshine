@@ -474,6 +474,86 @@ class RoadDeckRepairTest(unittest.TestCase):
                 self.assertLess(heights([[0, 0]], ceiling=8)[0], level - 4.8)
                 self.assertEqual(heights([[0, 0]])[0], level)
 
+    def test_bridge_crosses_above_and_below_the_same_network(self):
+        empty = shapely.Polygon()
+        source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=[])
+        west, east = (
+            Viaduct(
+                area,
+                area,
+                1,
+                frozenset(),
+                empty,
+                np.asarray(area.centroid.coords[0]),
+                np.array([1.0, 0.0]),
+                20.0,
+                11.0,
+                0.0,
+                supports=(),
+                outline_id=identity,
+            )
+            for identity, area in enumerate(
+                (shapely.box(-55, -5, -35, 5), shapely.box(35, -5, 55, 5)), 1
+            )
+        )
+        pieces = (shapely.box(-20, -10, -14, 10), shapely.box(14, -10, 20, 10))
+        panels = tuple(
+            patch_mesh(piece, lambda xy, z=z: np.full(len(xy), z), np.zeros(2), 2)
+            for piece, z in zip(pieces, (5.0, 17.0), strict=True)
+        )
+        left, right = panels
+        top = Mesh(
+            np.vstack((left.vertices, right.vertices)),
+            np.vstack((left.triangles, right.triangles + len(left.vertices))),
+        )
+        road = RoadBridgeNetwork(
+            shapely.union_all(pieces),
+            empty,
+            empty,
+            2,
+            frozenset(),
+            None,
+            top,
+            close_surface(top, SLAB_DEPTH),
+            (),
+            (
+                shapely.LineString([(-17, -10), (-17, 10)]),
+                shapely.LineString([(17, -10), (17, 10)]),
+            ),
+            piers=(),
+        )
+        existing = FittedRoadConnection(road, ())
+        world = mesh.assemble(
+            source, 60, (west, east), planned_road_connections=(existing,)
+        )
+        ground = BridgeGround(source, *terrain_grid(source, 60))
+        route = shapely.LineString([(-45, 0), (45, 0)])
+        layout = plan_road_span(route, 3.75, (0, 0), deck_ends=(west, east))
+        tags = {"class": "motorway", "layer": 1}
+        args = (source, world, layout, tags, ground, None, source.height, empty)
+        self.assertIsNone(fit_road_connection(*args))
+        repair = fit_road_connection(
+            *args,
+            observed_sections=(
+                (10, 3, shapely.LineString([(-30, 0), (0, 0)])),
+                (11, 1, shapely.LineString([(0, 0), (30, 0)])),
+            ),
+        )
+        self.assertIsNotNone(repair)
+        mounted = mesh.assemble(
+            source,
+            60,
+            (west, east),
+            planned_road_connections=(existing, repair.connection),
+        )
+        self.assertTrue(accepts_road_connection(mounted, repair))
+        self.assertGreaterEqual(
+            repair.connection.road.height([[-17, 0]])[0], 10.8 - CONTACT_TOLERANCE_M
+        )
+        self.assertLessEqual(
+            repair.connection.road.height([[17, 0]])[0], 11.2 + CONTACT_TOLERANCE_M
+        )
+
     def test_mounted_transition_consumes_only_its_replaced_source_sections(self):
         layer = 1
         approach_axes = (

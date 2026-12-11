@@ -231,11 +231,19 @@ def road_fork_repairs(source, world, radius):
             ):
                 if not extent.covers(layout.footprint):
                     continue
+                sections = _replaced_sections(fork, seats, layout, inlets)
                 repair = fit_road_connection(
-                    source, world, layout, tags, ground, pavement, elevation, occupied
+                    source,
+                    world,
+                    layout,
+                    tags,
+                    ground,
+                    pavement,
+                    elevation,
+                    occupied,
+                    observed_sections=sections,
                 )
                 if repair is not None:
-                    sections = _replaced_sections(fork, seats, layout, inlets)
                     yield replace(
                         repair,
                         connection=replace(
