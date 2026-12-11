@@ -16,6 +16,7 @@ from outshine.architecture.transport.road_bridge_networks import (
     BRIDGE_CLEARANCE_MARGIN_M,
 )
 from outshine.architecture.transport.road_deck_clearance import _station_rows
+from outshine.architecture.transport.road_deck_connection import PAVEMENT_SEAM_M
 from outshine.architecture.transport.road_grade_contacts import APPROACH_SLOPE_SAMPLE_M
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.stacked_road_profiles import (
@@ -34,6 +35,7 @@ from outshine.geometry.polygons import polygons
 from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,
     face_height,
+    has_matching_surface,
     surface_overlay,
 )
 
@@ -45,7 +47,7 @@ from .road_connection_repairs import (
 )
 from .road_crossing_component import road_crossing_component
 from .road_deck_repairs import HEADROOM_ALLOWANCE_M
-from .road_surface_contacts import measured_road_headroom
+from .road_surface_contacts import measured_road_headroom, owned_road_surface
 
 # Give established pavements priority over the provisional height of a new fork.
 NEW_FORK_ADJUSTMENT_WEIGHT = 0.04
@@ -57,13 +59,30 @@ class CoupledForkRepair:
     connections: tuple
     deck_changes: dict
     crossings: tuple
+    deck_replacements: tuple = ()
+    retained_pavements: tuple = ()
 
     def replace_decks(self, decks):
         keys = [_deck_key(deck) for deck in decks]
-        if any(keys.count(key) != 1 for key in self.deck_changes):
+        replacements = {
+            _deck_key(old): (old, new) for old, new in self.deck_replacements
+        }
+        if any(
+            keys.count(key) != 1
+            for key in self.deck_changes.keys() | replacements.keys()
+        ):
+            return None
+        if any(
+            not deck.footprint.equals(replacements[key][0].footprint)
+            or not deck.pavement.equals(replacements[key][0].pavement)
+            for deck, key in zip(decks, keys, strict=True)
+            if key in replacements
+        ):
             return None
         return tuple(
-            replace(deck, deck_grade=self.deck_changes[key])
+            replacements[key][1]
+            if key in replacements
+            else replace(deck, deck_grade=self.deck_changes[key])
             if key in self.deck_changes
             else deck
             for deck, key in zip(decks, keys, strict=True)
@@ -84,6 +103,16 @@ class CoupledForkRepair:
                 if record.deck.footprint.equals(owner.footprint)
             ]
             return records[0] if len(records) == 1 else None
+
+        for deck, pavement, footprint in self.retained_pavements:
+            record = record_for(deck)
+            if record is None:
+                return False
+            actual, _ = owned_road_surface(world, record, "road", footprint)
+            if actual is None or not has_matching_surface(
+                actual, pavement, footprint, PAVEMENT_SEAM_M
+            ):
+                return False
 
         for upper, lower, area in self.crossings:
             ceiling, floor = record_for(upper), record_for(lower)

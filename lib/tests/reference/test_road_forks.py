@@ -10,10 +10,12 @@ from outshine.architecture.transport.road_bridge_relays import RoadBridgeRelay
 from outshine.architecture.transport.road_deck_connection import (
     FittedRoadConnection,
     RoadDeckContact,
+    plan_deck_departure,
 )
 from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
 from outshine.architecture.transport.road_forks import (
     ForkCourse,
+    RoadFork,
     RoadForkExit,
     ground_exit_continuations,
     mapped_linked_road_forks,
@@ -48,6 +50,7 @@ from outshine.world.road_connection_repairs import (
     _retained_floors,
     accepts_road_connection,
 )
+from outshine.world.road_fork_departures import fit_fork_departure
 from outshine.world.road_fork_pavement import unbuilt_departure_sections
 from outshine.world.road_fork_repairs import _fork_layout, _layouts, road_fork_repairs
 from outshine.world.road_merge_approaches import separated_merge_exits
@@ -111,6 +114,110 @@ def _linked_fork_graph():
 
 
 class RoadForkTest(unittest.TestCase):
+    def test_fits_a_departure_without_replacing_the_through_pavement(self):
+        from time import monotonic
+
+        from outshine.architecture.transport.bridge_junctions import patch_mesh
+        from outshine.architecture.transport.road_bridges import BridgeGround
+        from outshine.terrain.ground_surface import indexed_surface_elevations
+
+        def flat(xy):
+            return np.zeros(len(xy))
+
+        road = shapely.box(-45, -4, 220, 4)
+        footprint = shapely.box(-45, -6, 220, 6).union(shapely.box(0, -6, 170, 38))
+        deck = Viaduct(
+            footprint,
+            road,
+            2,
+            frozenset(),
+            shapely.Polygon(),
+            np.zeros(2),
+            np.array([1, 0]),
+            265.0,
+            7.0,
+            0.0,
+            outline_id=41,
+        )
+        elevated = shapely.LineString([(0, 0), (25, 17), (100, 23), (205, 27)])
+        terminal = shapely.LineString([(205, 27), (250, 27)])
+        axis = shapely.LineString([*elevated.coords, terminal.coords[-1]])
+        exit = RoadForkExit(
+            ForkCourse(axis, ((43, 2, elevated), (44, 0, terminal)), ()), axis
+        )
+        through = replace(exit, deck=deck)
+        fork = RoadFork(
+            exit.course,
+            exit.course,
+            (exit.course, exit.course),
+            (("class", "motorway"), ("layer", 2)),
+        )
+        fork = replace(
+            fork, stem=replace(exit.course, axis=shapely.LineString([(-10, 0), (0, 0)]))
+        )
+        source = SimpleNamespace(
+            features=(), height=flat, optimize_bridge_surfaces=False
+        )
+        ground = BridgeGround(source, *terrain_grid(source, 320))
+        retained = patch_mesh(road, deck.height, np.zeros(2), 4.0)
+        slab_top = patch_mesh(footprint, deck.height, np.zeros(2), 4.0)
+        slab = close_surface(slab_top, 1.0)
+        pavement = patch_mesh(route_area(terminal, 8), flat, np.zeros(2), 3.0)
+        mesh = MeshBuffers()
+        mesh.add("road", retained.vertices, retained.triangles)
+        mesh.add("road", pavement.vertices, pavement.triangles)
+        mesh.add("bridge deck", slab.vertices, slab.triangles)
+        record = ViaductSurface(
+            deck,
+            {
+                "road": slice(0, len(retained.triangles)),
+                "bridge deck": slice(0, len(slab.triangles)),
+            },
+        )
+        world = LocalGeometry(
+            mesh,
+            support=SupportProducts(
+                raised_pavement_faces={"road": record.faces["road"]}
+            ),
+            viaduct_surfaces=(record,),
+        )
+        reserved = shapely.box(74, 15, 108, 33)
+        plan = plan_deck_departure(deck, axis, 3.75, 45.0, reserved)
+        self.assertIsNone(plan)
+        repair = fit_fork_departure(
+            source,
+            world,
+            fork,
+            (through, exit),
+            3.75,
+            ((43, 2, elevated),),
+            ground,
+            pavement,
+            indexed_surface_elevations((pavement.vertices, pavement.triangles)),
+            shapely.Polygon(),
+            retained=(),
+            extent=shapely.box(-320, -320, 320, 320),
+            deadline=monotonic() + 8.0,
+        )
+        self.assertIsNotNone(repair)
+        (parent,) = repair.replace_decks((deck,))
+        self.assertTrue(parent.pavement.equals(road))
+        self.assertLess(parent.footprint.area, footprint.area)
+        self.assertTrue(repair.connections[0].contacts[0].matches_deck(parent))
+        self.assertTrue(
+            repair.keeps_clearance(
+                replace(world, viaduct_surfaces=(replace(record, deck=parent),))
+            )
+        )
+        self.assertFalse(
+            repair.keeps_clearance(
+                replace(
+                    world,
+                    viaduct_surfaces=(ViaductSurface(parent, {"road": slice(0, 1)}),),
+                )
+            )
+        )
+
     def test_unbuilt_departure_uses_emitted_pavement_on_its_own_level(self):
         deck = SimpleNamespace(
             outline_id=7, outline_layer=2, footprint=shapely.box(-10, -5, 110, 5)

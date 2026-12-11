@@ -20,6 +20,16 @@ def _pavement_coverage(world, records, area):
     return shapely.union_all(footprints).buffer(PAVEMENT_SEAM_M)
 
 
+def covers_departure_gap(sections, gaps):
+    return any(
+        way == missing_way
+        and layer == missing_layer
+        and axis.intersection(missing).length > CONTACT_TOLERANCE_M
+        for way, layer, axis in sections
+        for missing_way, missing_layer, missing in gaps
+    )
+
+
 def _exit_gaps(world, exit, records, interior, width, claimed):
     missing = []
     for way, layer, axis in exit.course.sections[: -exit.ground_section_count]:

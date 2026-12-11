@@ -205,6 +205,21 @@ class RoadDeckTerminal:
     retired: shapely.Polygon
 
 
+def _retain_deck(deck, footprint):
+    return replace(
+        deck,
+        footprint=footprint,
+        pavement=polygonal_area(deck.pavement.intersection(footprint)),
+        lane_space=polygonal_area(deck.lane_space.intersection(footprint)),
+        road_paint=None
+        if deck.road_paint is None
+        else deck.road_paint.intersection(footprint),
+        supports=tuple(
+            item for item in viaduct_columns(deck) if footprint.covers(item[1])
+        ),
+    )
+
+
 def cut_road_deck_terminal(deck, centre, direction, retiring, protected):
     if (
         deck.outline_id is None
@@ -254,19 +269,51 @@ def cut_road_deck_terminal(deck, centre, direction, retiring, protected):
         or retired.buffer(-CONTACT_TOLERANCE_M).intersects(protected)
     ):
         return None
-    clipped = replace(
-        deck,
-        footprint=retained,
-        pavement=polygonal_area(deck.pavement.intersection(retained)),
-        lane_space=polygonal_area(deck.lane_space.intersection(retained)),
-        road_paint=None
-        if deck.road_paint is None
-        else deck.road_paint.intersection(retained),
-        supports=tuple(
-            item for item in viaduct_columns(deck) if retained.covers(item[1])
-        ),
+    return RoadDeckTerminal(_retain_deck(deck, retained), edge, retired)
+
+
+def plan_deck_departure(deck, axis, width, land_length, reserved):
+    """Give a departure its own span while preserving every used part of the deck."""
+    if (
+        not _span_axis(axis)
+        or width is None
+        or not np.isfinite(width)
+        or width <= 0
+        or deck.outline_id is None
+        or deck.tracks
+        or deck.walks
+        or deck.stack_spacing is not None
+        or deck.steel_truss
+        or deck.stayed_spans
+        or deck.shore_approaches
+        or not deck.pavement.covers(shapely.Point(axis.coords[0]))
+    ):
+        return None
+    used = shapely.union_all(
+        [
+            deck.pavement,
+            deck.lane_space,
+            deck.road_paint,
+            reserved,
+            *deck.guard_contacts,
+        ]
+    ).intersection(deck.footprint)
+    clearing = route_area(axis, 4 * width).difference(used.buffer(width / 4))
+    pieces = tuple(
+        part
+        for part in polygons(deck.footprint.difference(clearing))
+        if part.buffer(CONTACT_TOLERANCE_M).covers(used)
     )
-    return RoadDeckTerminal(clipped, edge, retired)
+    if len(pieces) != 1:
+        return None
+    (footprint,) = pieces
+    parent = deck if footprint.equals(deck.footprint) else _retain_deck(deck, footprint)
+    layout = plan_road_span(axis, width, (0, land_length), deck_ends=(parent, None))
+    if layout is None or layout.footprint.intersection(parent.footprint).area > (
+        CONTACT_TOLERANCE_M**2
+    ):
+        return None
+    return parent, layout
 
 
 def _clearance_area(footprint, reservations):
@@ -991,7 +1038,7 @@ def fit_road_span(
     return fit_prepared_road_span(span, tags.get("layer", 1), ground, replaces=replaces)
 
 
-def fit_prepared_road_span(span, layer, ground, *, replaces=None):
+def fit_prepared_road_span(span, layer, ground, *, replaces=None, deadline=None):
     if span.layout.span_seams:
         return None
     profile = span.profile
@@ -1011,6 +1058,7 @@ def fit_prepared_road_span(span, layer, ground, *, replaces=None):
             terrain_relief_area=profile.terrain_relief_area,
             limit_grade_change=True,
             optimize=False,
+            deadline=deadline,
         )
     except (ValueError, shapely.GEOSException):
         return None

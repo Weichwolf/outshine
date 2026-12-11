@@ -373,7 +373,8 @@ def assemble(
                     source,
                     scene,
                     radius,
-                    retained=planned if coupled_fork is None else (),
+                    retained=planned,
+                    allow_coupled=coupled_fork is None,
                 )
         independent = tuple(road_terminal_repairs(source, scene, radius))
         crossings = tuple(

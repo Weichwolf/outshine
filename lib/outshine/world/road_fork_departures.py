@@ -1,0 +1,161 @@
+"""Fit a missing ramp directly from the installed through road."""
+
+from dataclasses import replace
+from time import monotonic
+
+import shapely
+from shapely.ops import substring
+
+from outshine.architecture.transport.road_deck_connection import (
+    ground_port_stations,
+    plan_deck_departure,
+)
+from outshine.architecture.transport.road_grades import GRADE_LIMITS
+from outshine.geometry.polygons import polygonal_area
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import GroundRouteReplacement
+
+from .coupled_forks import CoupledForkRepair
+from .road_connection_repairs import _crossing_regions, fit_road_connection
+from .road_fork_pavement import covers_departure_gap
+from .road_surface_contacts import owned_road_surface
+
+
+def _departure_sections(exit, layout):
+    reach = layout.footprint.buffer(CONTACT_TOLERANCE_M)
+    return tuple(
+        (way, layer, part)
+        for way, layer, line in exit.course.sections
+        for part in shapely.get_parts(line.intersection(reach))
+        if part.geom_type == "LineString" and part.length > CONTACT_TOLERANCE_M
+    )
+
+
+def _crossings(world, parent, road, layout, tags, sections):
+    for record in world.viaduct_surfaces:
+        deck = record.deck
+        if deck is parent:
+            continue
+        domain = polygonal_area(deck.pavement.intersection(road.footprint))
+        if domain.area <= CONTACT_TOLERANCE_M**2:
+            continue
+        _, paved = owned_road_surface(world, record, "road", domain)
+        if paved.area <= CONTACT_TOLERANCE_M**2:
+            continue
+        above, _ = _crossing_regions(deck, layout, tags.get("layer", 1), sections)
+        lower = polygonal_area(paved.difference(above))
+        upper = polygonal_area(paved.intersection(above))
+        if lower.area > CONTACT_TOLERANCE_M**2:
+            yield road, deck, lower
+        if upper.area > CONTACT_TOLERANCE_M**2:
+            yield deck, road, upper
+
+
+def fit_fork_departure(
+    source,
+    world,
+    fork,
+    exits,
+    width,
+    gaps,
+    ground,
+    pavement,
+    elevation,
+    occupied,
+    *,
+    retained,
+    extent,
+    deadline,
+):
+    split = shapely.Point(fork.stem.axis.coords[-1])
+    parents = {
+        (exit.deck.outline_id, exit.deck.outline_layer)
+        for exit in exits
+        if exit.deck is not None and exit.deck.pavement.covers(split)
+    }
+    if len(parents) != 1:
+        return None
+    (key,) = parents
+    records = [
+        record
+        for record in world.viaduct_surfaces
+        if key == (record.deck.outline_id, record.deck.outline_layer)
+        and record.deck.pavement.covers(split)
+    ]
+    if len(records) != 1:
+        return None
+    (record,) = records
+    deck = record.deck
+    old_pavement, owned = owned_road_surface(world, record, "road", deck.pavement)
+    if old_pavement is None:
+        return None
+    tags = dict(fork.tags)
+    grade = GRADE_LIMITS[tags["class"]]
+    reserved = shapely.union_all(
+        [
+            contact.pavement
+            for connection in retained
+            for contact in connection.contacts
+            if contact.matches_deck(deck)
+        ]
+    )
+    reserved = reserved.union(owned)
+    for exit in exits:
+        if exit.deck is not None or not covers_departure_gap(
+            exit.course.sections, gaps
+        ):
+            continue
+        terminal = exit.course.sections[-exit.ground_section_count :]
+        length = sum(line.length for _, _, line in terminal)
+        last = terminal[-1][2]
+        owners = {way for way, _, _ in terminal}
+        for station in ground_port_stations(last.reverse(), width, pavement, grade):
+            if monotonic() >= deadline:
+                return None
+            axis = substring(exit.axis, 0, exit.axis.length - station)
+            plan = plan_deck_departure(deck, axis, width, length - station, reserved)
+            if plan is None:
+                continue
+            parent, layout = plan
+            if not extent.covers(layout.footprint):
+                continue
+            sections = _departure_sections(exit, layout)
+            if not covers_departure_gap(sections, gaps):
+                continue
+            replacements = tuple(
+                GroundRouteReplacement(way, line)
+                for way, layer, line in sections
+                if layer == 0 and way in owners
+            )
+            layout = replace(
+                layout, ground_sources=frozenset(x.source for x in replacements)
+            )
+            fitted = fit_road_connection(
+                source,
+                world,
+                layout,
+                tags,
+                ground,
+                pavement,
+                elevation,
+                occupied,
+                observed_sections=sections,
+                removed_owners=frozenset({id(deck)}),
+                deadline=deadline,
+            )
+            if fitted is None:
+                continue
+            road = replace(fitted.connection.road, ground_replacements=replacements)
+            connection = replace(
+                fitted.connection, road=road, replaced_source_sections=sections
+            )
+            repair = replace(fitted, connection=connection)
+            return CoupledForkRepair(
+                (*world.architecture.road_forks, repair),
+                (*retained, connection),
+                {},
+                tuple(_crossings(world, deck, road, layout, tags, sections)),
+                ((deck, parent),) if parent is not deck else (),
+                ((parent, old_pavement, owned),),
+            )
+    return None

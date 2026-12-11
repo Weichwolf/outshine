@@ -188,7 +188,13 @@ def _crossing_regions(deck, layout, layer, observed_sections):
 
 
 def _overhead_surfaces(
-    world, layout, layer, revised_soffits, road_supports, observed_sections
+    world,
+    layout,
+    layer,
+    revised_soffits,
+    road_supports,
+    observed_sections,
+    removed_owners,
 ):
     if "bridge deck" not in world:
         return
@@ -196,7 +202,8 @@ def _overhead_surfaces(
     for surface in world.viaduct_surfaces:
         deck = surface.deck
         if (
-            deck.outline_id is None
+            id(deck) in removed_owners
+            or deck.outline_id is None
             or deck.stack_spacing is not None
             or deck.steel_truss
             or deck.shore_approaches
@@ -252,11 +259,18 @@ def _raised_clearance(
     road_supports=None,
     observed_sections=(),
     coupled_owners=frozenset(),
+    removed_owners=frozenset(),
 ):
     area = layout.footprint
     overhead = tuple(
         _overhead_surfaces(
-            world, layout, layer, revised_soffits, road_supports, observed_sections
+            world,
+            layout,
+            layer,
+            revised_soffits,
+            road_supports,
+            observed_sections,
+            removed_owners,
         )
     )
     ceilings = [
@@ -268,6 +282,9 @@ def _raised_clearance(
     excluded = {
         owner: (sections, lower) for owner, sections, _, _, _, lower in overhead
     }
+    for record in world.viaduct_surfaces:
+        if (owner := id(record.deck)) in removed_owners:
+            excluded[owner] = record.faces, shapely.Polygon()
     if coupled_owners:
         for record in world.viaduct_surfaces:
             if (owner := id(record.deck)) in coupled_owners and owner not in excluded:
@@ -351,6 +368,7 @@ def prepare_road_connection(
     *,
     observed_sections=(),
     coupled_owners=frozenset(),
+    removed_owners=frozenset(),
 ):
     cuts = protected_road_cuts(source, layout)
     floors = tuple(_retained_floors(world, layout.footprint, cuts, fitted_only=False))
@@ -360,6 +378,7 @@ def prepare_road_connection(
         tags.get("layer", 1),
         observed_sections=observed_sections,
         coupled_owners=coupled_owners,
+        removed_owners=removed_owners,
     )
     span = prepare_road_span(
         replace(layout, cuts=cuts),
@@ -387,6 +406,8 @@ def fit_road_connection(
     occupied,
     *,
     observed_sections=(),
+    removed_owners=frozenset(),
+    deadline=None,
 ):
     if layout.span_seams:
         return None
@@ -400,10 +421,13 @@ def fit_road_connection(
         elevation,
         occupied,
         observed_sections=observed_sections,
+        removed_owners=removed_owners,
     )
     if span is None:
         return None
-    connection = fit_prepared_road_span(span, tags.get("layer", 1), ground)
+    connection = fit_prepared_road_span(
+        span, tags.get("layer", 1), ground, deadline=deadline
+    )
     if connection is None:
         return None
     return RoadConnectionRepair(

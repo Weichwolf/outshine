@@ -33,7 +33,8 @@ from outshine.terrain.ground_surface import (
 
 from .coupled_forks import fit_coupled_fork
 from .road_connection_repairs import fit_road_connection
-from .road_fork_pavement import unbuilt_departure_sections
+from .road_fork_departures import fit_fork_departure
+from .road_fork_pavement import covers_departure_gap, unbuilt_departure_sections
 from .road_merge_approaches import separated_merge_exits
 
 COUPLED_FORK_SEARCH_S = 18.0
@@ -208,17 +209,7 @@ def _covers_unfitted_road(sections, unfitted, claimed):
     )
 
 
-def _covers_unbuilt_departure(sections, gaps):
-    return any(
-        way == missing_way
-        and layer == missing_layer
-        and axis.intersection(missing).length > CONTACT_TOLERANCE_M
-        for way, layer, axis in sections
-        for missing_way, missing_layer, missing in gaps
-    )
-
-
-def road_fork_repairs(source, world, radius, *, retained=()):
+def road_fork_repairs(source, world, radius, *, retained=(), allow_coupled=True):
     unfitted = defaultdict(list)
     for cap in getattr(world, "unfitted_routes", ()):
         if cap.material in CARRIAGEWAY_MATERIALS:
@@ -290,7 +281,7 @@ def road_fork_repairs(source, world, radius, *, retained=()):
                     sections = _replaced_sections(fork, seats, layout, inlets)
                     if not (
                         _covers_unfitted_road(sections, unfitted, claimed)
-                        or _covers_unbuilt_departure(sections, gaps)
+                        or covers_departure_gap(sections, gaps)
                     ):
                         continue
                     repair = fit_road_connection(
@@ -312,7 +303,7 @@ def road_fork_repairs(source, world, radius, *, retained=()):
                             ),
                         )
                         break
-                    if retained and separated_merge:
+                    if retained and separated_merge and allow_coupled:
                         if coupled_deadline is None:
                             coupled_deadline = monotonic() + COUPLED_FORK_SEARCH_S
                         if monotonic() >= coupled_deadline:
@@ -336,3 +327,27 @@ def road_fork_repairs(source, world, radius, *, retained=()):
                         if coupled is not None:
                             yield coupled
                             break
+        if gaps and allow_coupled:
+            if coupled_deadline is None:
+                coupled_deadline = monotonic() + COUPLED_FORK_SEARCH_S
+            for outlets in chain(
+                (exits,), ground_exit_continuations(exits, graph, source.metric)
+            ):
+                departure = fit_fork_departure(
+                    source,
+                    world,
+                    fork,
+                    outlets,
+                    width,
+                    gaps,
+                    ground,
+                    pavement,
+                    elevation,
+                    occupied,
+                    retained=retained,
+                    extent=extent,
+                    deadline=coupled_deadline,
+                )
+                if departure is not None:
+                    yield departure
+                    break
