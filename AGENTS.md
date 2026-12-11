@@ -18,7 +18,9 @@ I work in complete scenes. Pick a use such as reaching an entrance from a
 station or following a river under a bridge. Identify the missing function
 or most visible defect, isolate it in the smallest useful window, then
 replay the complete scene and an independent site. A local fix is evidence
-for that case. Only the pinned corpus establishes transfer across regions.
+for that case. The pinned corpus measures transfer across regions.
+I inspect the rendered result of every visible change. I fix visible defects
+and recheck the scene. Record any unresolved defect before moving on.
 
 I keep Python generators for buildings and transport under
 `lib/outshine/architecture/`. They share construction types, materials and
@@ -55,7 +57,9 @@ Generate every procedural object's position from globally applicable
 probabilities and deterministic local patterns. Never hand-place an object,
 use an observation or inventory coordinate as an instance position, or tune
 a seed or rule to place an object at a specific site. Improvements must
-transfer wherever the same input conditions occur.
+transfer wherever the same input conditions occur. Specialize global rules
+through local climate, season and weather. Let terrain, materials, drainage
+and shelter explain variation within a site.
 [World input and placement rules](doc/references/procedural/outshine-generation.md#world-inputs-and-development-references)
 
 ## Current development
