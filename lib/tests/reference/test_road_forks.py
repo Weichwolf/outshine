@@ -371,25 +371,43 @@ class RoadForkTest(unittest.TestCase):
         world = LocalGeometry(
             mesh,
             support=SupportProducts(ground_pavement_faces={"road": (slice(0, 8),)}),
-            unfitted_routes=(
-                UnfittedRouteSurface(22, shapely.Polygon(), "road", slice(0, 0)),
-            ),
-        )
-        repair = next(road_fork_repairs(source, world, radius))
-        road = repair.connection.road
-        self.assertEqual(len(road.ground_anchors), 4)
-        self.assertEqual(
-            {
-                way
-                for way, layer, _ in repair.connection.replaced_source_sections
-                if layer
-            },
-            {22, 23, 24, 25, 26},
         )
         probes = np.array(
             [(0, -60), (-35, -20), (55, 0), (100, 60), (100, 95), (135, 72.5)]
         )
-        self.assertTrue(np.isfinite(road.height(probes)).all())
+        for way, area in (
+            (22, shapely.box(-3, -70, 3, -55)),
+            (23, shapely.box(-42, -24, -28, -16)),
+            (25, shapely.box(97, 80, 103, 110)),
+        ):
+            with self.subTest(unfitted_way=way):
+                world = replace(
+                    world,
+                    unfitted_routes=(
+                        UnfittedRouteSurface(way, area, "road", slice(0, 0)),
+                    ),
+                )
+                repair = next(road_fork_repairs(source, world, radius))
+                road = repair.connection.road
+                self.assertEqual(len(road.ground_anchors), 4)
+                self.assertEqual(
+                    {
+                        way
+                        for way, layer, _ in repair.connection.replaced_source_sections
+                        if layer
+                    },
+                    {22, 23, 24, 25, 26},
+                )
+                self.assertTrue(np.isfinite(road.height(probes)).all())
+        unrelated = replace(world.unfitted_routes[0], footprint=shapely.box(0, 0, 3, 4))
+        self.assertIsNone(
+            next(
+                road_fork_repairs(
+                    source, replace(world, unfitted_routes=(unrelated,)), radius
+                ),
+                None,
+            )
+        )
         source.road_bridge_graph = replace(graph, portals=graph.portals[:-1])
         self.assertIsNone(next(road_fork_repairs(source, world, radius), None))
 

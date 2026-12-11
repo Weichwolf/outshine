@@ -1,5 +1,6 @@
 """Fit observed motorway forks against assembled pavement."""
 
+from collections import defaultdict
 from dataclasses import replace
 from itertools import chain, islice
 from time import monotonic
@@ -185,12 +186,22 @@ def _fork_candidates(forks, graph, project, decks, ways):
                 yield fork, width, configuration, ()
 
 
+def _covers_unfitted_road(sections, unfitted, claimed):
+    return any(
+        (way, layer) not in claimed
+        and any(
+            axis.intersection(cap).length > CONTACT_TOLERANCE_M
+            for cap in unfitted.get(way, ())
+        )
+        for way, layer, axis in sections
+    )
+
+
 def road_fork_repairs(source, world, radius, *, retained=()):
-    unfitted = {
-        cap.source_id
-        for cap in getattr(world, "unfitted_routes", ())
-        if cap.material in CARRIAGEWAY_MATERIALS
-    }
+    unfitted = defaultdict(list)
+    for cap in getattr(world, "unfitted_routes", ()):
+        if cap.material in CARRIAGEWAY_MATERIALS:
+            unfitted[cap.source_id].append(cap.footprint)
     if not unfitted or not hasattr(source, "road_terrain"):
         return
     graph = getattr(source, "road_bridge_graph", None)
@@ -204,32 +215,36 @@ def road_fork_repairs(source, world, radius, *, retained=()):
         for way, layer, _ in repair.connection.replaced_source_sections
     }
     extent = shapely.box(-radius, -radius, radius, radius)
-    forks = tuple(
-        fork
-        for fork in mapped_road_forks(graph, source.metric, extent)
-        if any(
-            way in unfitted and (way, layer) not in claimed
-            for way, layer, _ in fork.stem.sections
-        )
-    )
+    forks = tuple(mapped_road_forks(graph, source.metric, extent))
     if not forks:
-        return
-    pavement = Mesh(*world.ground_pavement("road"))
-    if not len(pavement.triangles):
         return
     ways = {
         id(axis): tags["id"]
         for name, axis, tags in chain(source.features, source.viaduct_context)
         if name == "transportation" and "id" in tags
     }
+    candidates = tuple(
+        (fork, width, exits, incoming)
+        for fork, width, exits, incoming in _fork_candidates(
+            forks, graph, source.metric, world.architecture.viaducts, ways
+        )
+        if _covers_unfitted_road(
+            chain(fork.stem.sections, *(exit.course.sections for exit in exits)),
+            unfitted,
+            claimed,
+        )
+    )
+    if not candidates:
+        return
+    pavement = Mesh(*world.ground_pavement("road"))
+    if not len(pavement.triangles):
+        return
     ground = BridgeGround(source, *source.road_terrain.grid(radius))
     elevation = indexed_surface_elevations((pavement.vertices, pavement.triangles))
     occupied = shapely.union_all(world.architecture.building_footprints)
     mounted = tuple(repair.connection for repair in world.architecture.road_forks)
     coupled_deadline = None
-    for fork, width, exits, incoming in _fork_candidates(
-        forks, graph, source.metric, world.architecture.viaducts, ways
-    ):
+    for fork, width, exits, incoming in candidates:
         tags = dict(fork.tags)
         approaches = separated_merge_exits(exits, width, mounted, graph, source.metric)
         for outlets in chain(approaches, (exits,)):
@@ -243,6 +258,8 @@ def road_fork_repairs(source, world, radius, *, retained=()):
                     if not extent.covers(layout.footprint):
                         continue
                     sections = _replaced_sections(fork, seats, layout, inlets)
+                    if not _covers_unfitted_road(sections, unfitted, claimed):
+                        continue
                     repair = fit_road_connection(
                         source,
                         world,
