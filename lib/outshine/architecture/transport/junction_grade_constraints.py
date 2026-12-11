@@ -158,10 +158,12 @@ def junction_grade_constraints(
 
     def faces_in(region, minimum_area=1e-8):
         hit = index.query(region, "intersects")
-        return hit[
-            shapely.area(shapely.intersection(index.geometries[hit], region))
-            > minimum_area
-        ]
+        panels = index.geometries[hit]
+        areas = shapely.area(panels)
+        shapely.prepare(region)
+        boundary = (areas > minimum_area) & ~shapely.covers(region, panels)
+        areas[boundary] = shapely.area(shapely.intersection(panels[boundary], region))
+        return hit[areas > minimum_area]
 
     def add(matrix, positive, negative, target=False):
         upper.append(positive.ravel())
