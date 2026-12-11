@@ -16,6 +16,7 @@ from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
     SLAB_DEPTH,
+    Viaduct,
 )
 from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import (
@@ -149,7 +150,9 @@ class ViaductHeadroomRepair:
 
 def viaduct_headroom_repairs(source, world, decks, approaches, connections):
     installed = world.viaduct_surfaces
-    keys = Counter(map(_key, decks))
+    if len(installed) < 2:
+        return
+    keys = Counter(_key(deck) for deck in decks if isinstance(deck, Viaduct))
     rendered = Counter(_key(record.deck) for record in installed)
     index = shapely.STRtree([record.deck.pavement for record in installed])
     deadline = monotonic() + HeightBudget().time_limit_s
