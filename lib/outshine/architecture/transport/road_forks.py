@@ -47,6 +47,7 @@ class RoadForkExit:
     course: ForkCourse
     axis: shapely.LineString
     deck: Viaduct | None = None
+    ground_section_count: int = 1
 
 
 def _motorway_edges(graph):
@@ -326,6 +327,43 @@ def _ground_exit(branch, portals, outgoing, owners, project):
 
 def road_fork_exits(fork, graph, project, decks, way_by_geometry, width):
     return road_course_exits(fork.exits, graph, project, decks, way_by_geometry, width)
+
+
+def ground_exit_continuations(exits, graph, project):
+    """Offer farther ties along the observed motorway until its first ground junction."""
+    if all(exit.deck is not None for exit in exits):
+        return
+    upstream, downstream = _road_flow(graph)
+    owners = _motorway_edges(graph)
+
+    def ground_node(node):
+        return node.cut is None and _at_grade(node)
+
+    for index, exit in enumerate(exits):
+        nodes = exit.course.nodes
+        if (
+            exit.deck is not None
+            or len(nodes) < 2
+            or not all(ground_node(node) for node in nodes[-2:])
+        ):
+            continue
+        continued = _trace(
+            nodes[-2:], downstream, ground_node, owners, reciprocal=upstream
+        )
+        if len(continued) < 3 or set(nodes[:-2]).intersection(continued[2:]):
+            continue
+        course = _course((*nodes[:-2], *continued), owners, project)
+        if course is not None:
+            added = len(course.sections) - len(exit.course.sections)
+            yield (
+                *exits[:index],
+                RoadForkExit(
+                    course,
+                    course.axis,
+                    ground_section_count=exit.ground_section_count + added,
+                ),
+                *exits[index + 1 :],
+            )
 
 
 def road_course_exits(courses, graph, project, decks, way_by_geometry, width):

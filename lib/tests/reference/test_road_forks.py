@@ -15,6 +15,7 @@ from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
 from outshine.architecture.transport.road_forks import (
     ForkCourse,
     RoadForkExit,
+    ground_exit_continuations,
     mapped_linked_road_forks,
     mapped_road_forks,
     road_fork_exits,
@@ -108,6 +109,50 @@ def _linked_fork_graph():
 
 
 class RoadForkTest(unittest.TestCase):
+    def test_ground_exit_can_reach_the_next_mapped_junction(self):
+        graph = _linked_fork_graph()
+        received = graph.paths[-1]
+        onward = _path(30, [(250, 114), (268, 120), (286, 125)], 0)
+        beyond = _path(31, [(286, 125), (310, 130)], 0)
+        local = _path(32, [(286, 125), (283, 150)], 0)
+        local = replace(
+            local,
+            attributes=replace(
+                local.attributes,
+                kind="service",
+                directions=(1, -1),
+                tags=(("class", "service"),),
+            ),
+        )
+        extended_graph = replace(graph, paths=(*graph.paths, onward, beyond, local))
+        axis = shapely.LineString(
+            _project(*np.asarray([geography(node.point) for node in received.nodes]).T)
+        )
+        exit = RoadForkExit(
+            ForkCourse(axis, ((29, 0, axis),), received.nodes),
+            axis,
+        )
+        retained = replace(exit, deck=SimpleNamespace())
+
+        ((unchanged, continuation),) = tuple(
+            ground_exit_continuations((retained, exit), extended_graph, _project)
+        )
+        self.assertIs(unchanged, retained)
+        self.assertEqual([way for way, _, _ in continuation.course.sections], [29, 30])
+        self.assertEqual(continuation.course.nodes[-1], onward.nodes[-1])
+        self.assertEqual(continuation.ground_section_count, 2)
+        self.assertGreater(continuation.axis.length, axis.length + 30)
+
+        reverse = replace(
+            onward, attributes=replace(onward.attributes, directions=(-1,))
+        )
+        reversed_graph = replace(
+            extended_graph, paths=(*graph.paths, reverse, beyond, local)
+        )
+        self.assertFalse(
+            tuple(ground_exit_continuations((exit,), reversed_graph, _project))
+        )
+
     def test_realigns_crossing_approaches_to_the_same_directed_merge(self):
         incoming = _path(51, [(0, 0), (175, 0), (225, 0)], 1)
         other = _path(52, [(70, 9), (180, 9), (225, 0)], 1)
@@ -410,6 +455,33 @@ class RoadForkTest(unittest.TestCase):
         )
         source.road_bridge_graph = replace(graph, portals=graph.portals[:-1])
         self.assertIsNone(next(road_fork_repairs(source, world, radius), None))
+
+        onward = _path(30, [(250, 114), (286, 127)], 0)
+        source.road_bridge_graph = replace(graph, paths=(*graph.paths, onward))
+        vertices = np.asarray(mesh["road"][0])
+        faces = np.asarray(mesh["road"][1])
+        ground = MeshBuffers()
+        ground.add("road", vertices[:12], faces[:6])
+        axis = shapely.LineString(
+            _project(*np.asarray([geography(node.point) for node in onward.nodes]).T)
+        )
+        vertices = np.asarray(route_area(axis, 9.0).exterior.coords)[:4]
+        ground.add("road", np.c_[vertices, np.zeros(4)], [[0, 1, 2], [0, 2, 3]])
+        extended = replace(world, geometry=ground)
+        repair = next(road_fork_repairs(source, extended, 320), None)
+        self.assertIsNotNone(repair)
+        self.assertTrue(
+            any(
+                way == 30 and layer == 0
+                for way, layer, _ in repair.connection.replaced_source_sections
+            )
+        )
+        self.assertTrue(
+            any(
+                axis.distance(anchor.centroid) < 0.01
+                for anchor in repair.connection.road.ground_anchors
+            )
+        )
 
     def test_road_fork_selects_owned_decks_and_directed_ground_exits(self):
         extent = shapely.box(-100, -100, 100, 100)

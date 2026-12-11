@@ -17,6 +17,7 @@ from outshine.architecture.transport.road_deck_connection import (
 )
 from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
 from outshine.architecture.transport.road_forks import (
+    ground_exit_continuations,
     mapped_linked_road_forks,
     mapped_road_forks,
     road_course_exits,
@@ -53,7 +54,11 @@ def _fork_layout(fork, width, stations, exits, inlets, *, swap=False):
         if exit.deck is None:
             port = next(ports)
             axis = substring(exit.axis, 0, exit.axis.length - port)
-            arms.append((axis, exit.course.sections[-1][2].length - port))
+            ground_length = sum(
+                line.length
+                for _, _, line in exit.course.sections[-exit.ground_section_count :]
+            )
+            arms.append((axis, ground_length - port))
         else:
             arms.append((exit.axis, 0.0))
     if swap:
@@ -94,7 +99,12 @@ def _fork_layout(fork, width, stations, exits, inlets, *, swap=False):
         sources = frozenset(
             chain(
                 _inlet_sources(fork.inlet.sections, lead.length),
-                (exit.course.sections[-1][0] for exit in exits if exit.deck is None),
+                (
+                    way
+                    for exit in exits
+                    if exit.deck is None
+                    for way, _, _ in exit.course.sections[-exit.ground_section_count :]
+                ),
                 (extra.course.sections[0][0] for extra in inlets),
             )
         )
@@ -247,12 +257,18 @@ def road_fork_repairs(source, world, radius, *, retained=()):
     for fork, width, exits, incoming in candidates:
         tags = dict(fork.tags)
         approaches = separated_merge_exits(exits, width, mounted, graph, source.metric)
-        for outlets in chain(approaches, (exits,)):
+        continuations = ground_exit_continuations(exits, graph, source.metric)
+        alternatives = chain(
+            ((outlets, True) for outlets in approaches),
+            ((exits, False),),
+            ((outlets, False) for outlets in continuations),
+        )
+        for outlets, separated_merge in alternatives:
             for inlets in (incoming, ()) if incoming else ((),):
                 layouts = _layouts(
                     fork, inlets, outlets, pavement, width, GRADE_LIMITS[tags["class"]]
                 )
-                if outlets is not exits:
+                if separated_merge:
                     layouts = islice(layouts, len(outlets))
                 for layout, seats in layouts:
                     if not extent.covers(layout.footprint):
@@ -279,7 +295,7 @@ def road_fork_repairs(source, world, radius, *, retained=()):
                             ),
                         )
                         break
-                    if retained and outlets is not exits:
+                    if retained and separated_merge:
                         if coupled_deadline is None:
                             coupled_deadline = monotonic() + COUPLED_FORK_SEARCH_S
                         if monotonic() >= coupled_deadline:
