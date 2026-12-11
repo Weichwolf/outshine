@@ -684,6 +684,21 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertTrue(np.any(system @ flat_chord > limits + 1e-9))
         self.assertTrue(np.all(system @ [0, -0.06, 0, 0] <= limits + 1e-9))
 
+    def test_finished_walk_bounds_a_steep_face_outside_the_swept_route(self):
+        mesh = Mesh([[0, 0, 0], [1, 0, 1], [0, 1, 0]], [[0, 1, 2]])
+        area = shapely.Polygon(mesh.vertices[:, :2])
+        bands = ((shapely.box(-2, -2, -1, -1), np.eye(2)),)
+        baseline, reference, _, _ = junction_grade_constraints(
+            mesh, area, (), shapely.Polygon(), bands, 0.08, 0.02
+        )
+        finished, limits, _, _ = junction_grade_constraints(
+            mesh, area, (), shapely.Polygon(), bands, 0.08, 0.02, surface_grade=0.55
+        )
+        unchanged = np.zeros(4)
+        self.assertTrue(np.all(baseline @ unchanged <= reference))
+        self.assertTrue(np.any(finished @ unchanged > limits))
+        self.assertTrue(np.all(finished @ [0, -0.7, 0, 0] <= limits))
+
     def test_ramp_and_retaining_edges_share_the_noded_ground_correction(self):
         area = shapely.box(0, -1, 4, 1)
         ramp = pavement(*area.bounds)

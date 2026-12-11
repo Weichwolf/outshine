@@ -210,11 +210,27 @@ def _solve(
 
 
 def fit_walk_grades(
-    mesh, area, bands, pinned, vertical_limit, grade, crossfall, *, drainage=()
+    mesh,
+    area,
+    bands,
+    pinned,
+    vertical_limit,
+    grade,
+    crossfall,
+    *,
+    drainage=(),
+    surface_grade=None,
 ):
     grid = shapely.polygons(mesh.vertices[mesh.triangles, :2])
     system, rhs, scale, _ = junction_grade_constraints(
-        mesh, area, (), shapely.Polygon(), bands, grade, crossfall
+        mesh,
+        area,
+        (),
+        shapely.Polygon(),
+        bands,
+        grade,
+        crossfall,
+        surface_grade=surface_grade,
     )
     if drainage:
         system, rhs, scale = constrain_drainage(

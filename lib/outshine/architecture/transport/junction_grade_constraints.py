@@ -140,6 +140,7 @@ def junction_grade_constraints(
     minimum_walk_overlap=1e-8,
     grade_change_limit=VERTICAL_ACCELERATION_M_S2 / LOCAL_CROSSING_SPEED_M_S**2,
     vehicle_reference=None,
+    surface_grade=None,
 ):
     v, f = mesh.vertices, mesh.triangles
     lattice = shapely.STRtree(shapely.polygons(v[f, :2]))
@@ -171,7 +172,7 @@ def junction_grade_constraints(
             relax[1::2] = 1
         elastic.append(relax)
 
-    def slopes(regions, axes, maximum, target=False, carriageway=False):
+    def slopes(regions, axes, maximum, target=False, carriageway=False, enforce=False):
         hard = carriageway and remeshed_faces is not None
         if hard:
             regions = regions[remeshed_faces[owners[regions]]]
@@ -179,7 +180,9 @@ def junction_grade_constraints(
         coefficient = np.einsum("ij,fjk->fik", axes, weights[faces])
         matrix = _gradient_matrix(f[faces], coefficient, len(v))[:, : len(v)]
         baseline = gradients[regions] @ axes.T
-        cap = maximum if target or hard else np.maximum(maximum, abs(baseline))
+        cap = (
+            maximum if target or hard or enforce else np.maximum(maximum, abs(baseline))
+        )
         positive = np.full((len(faces), 2), np.inf)
         negative = np.full_like(positive, np.inf)
         # Each overlap has the same correction gradient as its grid face.
@@ -187,7 +190,13 @@ def junction_grade_constraints(
         np.minimum.at(negative, owner, cap + baseline)
         add(matrix, positive, negative, target)
 
-    slopes(np.arange(len(owners)), np.eye(2), [SHOULDER_GRADE, SHOULDER_GRADE])
+    component = SHOULDER_GRADE if surface_grade is None else surface_grade / np.sqrt(2)
+    slopes(
+        np.arange(len(owners)),
+        np.eye(2),
+        [component, component],
+        enforce=surface_grade is not None,
+    )
     vehicle_count = 0
     for line, width, footprint, limit in roads:
         bands, directions = _road_bands(line, width, footprint)

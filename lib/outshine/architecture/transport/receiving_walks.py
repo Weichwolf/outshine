@@ -32,6 +32,7 @@ from .road_grade_contacts import (
     pavement_seam_step,
     surface_index,
 )
+from .road_grades import SHOULDER_GRADE
 from .route_graph import _attributes
 from .walk_approach_grades import PASSAGE_WIDTH_M
 
@@ -239,7 +240,11 @@ def fit_receiving_floor(layout, ramp, ground, retained_walks):
     swept = shapely.intersects_xy(shapely.union_all(sweeps), *xy.T)
     ramp_height = ramp.surface.partition_heights(world)
     on_ramp = np.isfinite(ramp_height)
-    pinned = on_seam | (contact & (on_walk | on_ramp) & ~swept)
+    retained_ramp = ramp.footprint.difference(layout.footprint, grid_size=1e-6)
+    joins_retained = shapely.dwithin(
+        shapely.points(world), retained_ramp, 4 * CONTACT_TOLERANCE_M
+    )
+    pinned = on_seam | (contact & (on_walk | joins_retained) & ~swept)
     prior = ground.heights(world)
     prior[on_ramp] = ramp_height[on_ramp]
     if not on_seam.any():
@@ -260,6 +265,7 @@ def fit_receiving_floor(layout, ramp, ground, retained_walks):
         layout.width,
         MAXIMUM_GRADE - 0.0002,
         CROSSING_CROSSFALL - 0.0002,
+        surface_grade=SHOULDER_GRADE,
     )
     if dz is None:
         return None
