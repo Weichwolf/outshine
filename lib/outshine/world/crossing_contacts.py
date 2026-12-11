@@ -335,6 +335,18 @@ def _stage_crossing(crossing, pavement, surfaces, fit):
     return staged, product
 
 
+def _stage_crossing_and_ramps(crossing, pavement, surfaces, ramps, fit):
+    if fit is None:
+        return None
+    staged, product = _stage_crossing(crossing, pavement, surfaces, fit)
+    if product is None:
+        return None
+    revised_ramps = _rebuild_ramps(ramps, fit, surfaces | staged)
+    if revised_ramps is None:
+        return None
+    return staged, product, revised_ramps
+
+
 def _crossing_landings(crossing, surfaces):
     domain = shapely.union_all(crossing.landings)
     if domain.is_empty:
@@ -810,20 +822,36 @@ def install_crossing_fits(
         for planner, edge_reservations, bearing_check in (
             () if was_pending else candidates
         ):
-            fit = planner(crossing, routes, surfaces, extent, edge_reservations)
-            if fit is None:
+            args = crossing, routes, surfaces, extent, edge_reservations
+            fit = planner(*args)
+            trial = _stage_crossing_and_ramps(crossing, pavement, surfaces, ramps, fit)
+            if trial is None:
                 continue
-            staged, product = _stage_crossing(crossing, pavement, surfaces, fit)
+            staged, product, revised_ramps = trial
             revised = surfaces | staged
-            if product is None:
+            if bearing_check and not accepts(surfaces, revised, fit.affected):
                 continue
-            revised_ramps = _rebuild_ramps(ramps, fit, revised)
-            if revised_ramps is None:
-                continue
-            if bearing_check and not plinths.accepts(
-                surfaces, revised, fit.affected, meshes, ground_faces
+            if (
+                bearing_check
+                and ramps
+                and _approach_passage(product, (), revised) is None
             ):
-                continue
+                sweep = planner(*args, swept_width=PASSAGE_WIDTH_M)
+                trial = _stage_crossing_and_ramps(
+                    crossing, pavement, surfaces, ramps, sweep
+                )
+                if trial is not None:
+                    panels, swept_crossing, swept_ramps = trial
+                    swept = surfaces | panels
+                    if _approach_passage(
+                        swept_crossing, (), swept
+                    ) is not None and accepts(surfaces, swept, sweep.affected):
+                        staged, product, revised_ramps = (
+                            panels,
+                            swept_crossing,
+                            swept_ramps,
+                        )
+                        fit, revised = sweep, swept
             surfaces = revised
             ramps = revised_ramps
             reserved = reserved.union(fit.affected)
