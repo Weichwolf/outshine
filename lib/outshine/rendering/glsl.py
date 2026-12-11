@@ -1523,6 +1523,33 @@ def save_view(ctx, target, path, *, linear, exposure_ev):
             resource.release()
 
 
+BOUNCE_UNITS = (2, 12, SHORE_TEXTURE_UNIT)
+
+
+def diffuse_transfer(ctx, target, fields, forward, right, up):
+    """Gather one visible diffuse bounce before snow and transparent glazing."""
+    program = ctx.program(vertex_shader=SCREEN, fragment_shader=shader(HERE / "diffuse_transfer.frag"))
+    quad = ctx.vertex_array(program, [])
+    target.use()
+    for unit, name, texture in zip(
+        BOUNCE_UNITS, ("outgoing", "normals", "albedo"), fields, strict=True
+    ):
+        program[name].value = unit
+        texture.use(unit)
+    for name, axis in (("forward", forward), ("right", right), ("up", up)):
+        program[name].value = tuple(axis)
+    ctx.disable(moderngl.DEPTH_TEST)
+    ctx.blend_func = (moderngl.ONE, moderngl.ONE)
+    ctx.enable(moderngl.BLEND)
+    try:
+        quad.render(vertices=3)
+    finally:
+        ctx.disable(moderngl.BLEND)
+        ctx.enable(moderngl.DEPTH_TEST)
+        quad.release()
+        program.release()
+
+
 def draw_snow(ctx, world, matrix, radiance, seed):
     mesh = visible_snow(world, seed)
     if mesh is None:
@@ -2044,7 +2071,20 @@ def render(
     ):
         prog[uniform].value = tuple(axis)
     prog["maxTransmissionShift"].value = MAX_WARP_UV
-    target.use()
+    fields = ()
+    if world.submerged is None:
+        fields = (
+            ctx.texture(target.size, 4, dtype="f4"),
+            ctx.texture(target.size, 3),
+            ctx.texture(target.size, 3),
+        )
+        empty = ctx.framebuffer([fields[0]])
+        empty.clear(alpha=0.0)
+        empty.release()
+        geometry = ctx.framebuffer([scene_colour, *fields], scene_depth)
+        geometry.use()
+    else:
+        target.use()
     prog["viewProjection"].write(m.T.astype("f4").tobytes())
     draw_surfaces(
         ctx,
@@ -2057,6 +2097,12 @@ def render(
         snow_depth_m=world.weather_state.snow_depth_m if world.weather_state else 0.0,
         exterior_entrance_light_level=world.exterior_entrance_light_level,
     )
+    if fields:
+        geometry.release()
+        diffuse_transfer(ctx, target, fields, world.look, right, up)
+        for unit, field in zip(BOUNCE_UNITS, fields, strict=True):
+            defaults[0].use(unit)
+            field.release()
     snowflakes = draw_snow(ctx, world, m, radiance, config["seed"])
     draw_glazing(ctx, target, prog, draws)
     for batch in draws:

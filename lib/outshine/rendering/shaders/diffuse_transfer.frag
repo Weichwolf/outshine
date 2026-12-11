@@ -1,0 +1,65 @@
+#version 410 core
+
+uniform sampler2D outgoing;
+uniform sampler2D normals;
+uniform sampler2D albedo;
+uniform vec3 forward, right, up;
+out vec4 colour;
+
+vec3 ray(vec2 uv) {
+  vec2 p = uv * 2. - 1.;
+  return forward + right * p.x + up * p.y;
+}
+
+void main() {
+  ivec2 pixel = ivec2(gl_FragCoord.xy);
+  vec2 size = vec2(textureSize(outgoing, 0));
+  vec2 uv = gl_FragCoord.xy / size;
+  float depth = texelFetch(outgoing, pixel, 0).a;
+  if (depth <= 0.) discard;
+  vec3 n = normalize(texelFetch(normals, pixel, 0).xyz * 2. - 1.);
+  vec3 point = depth * ray(uv);
+  vec3 view = -normalize(point);
+  vec3 east = normalize(cross(view, up));
+  vec3 north = cross(east, view);
+  vec3 reflected = vec3(0.);
+  const int slices = 12;
+  const int steps = 12;
+  float pixelWidth = depth * 2. * length(up) / size.y;
+  const float reach = 12.;
+  float span = min(reach, pixelWidth * size.y);
+  if (2. * pixelWidth >= reach) discard;
+  float rotation = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
+  for (int i = 0; i < slices; ++i) {
+    float phi = (float(i) + rotation) * (6.2831853 / float(slices));
+    vec3 tangent = east * cos(phi) + north * sin(phi);
+    float a = dot(n, tangent), b = max(0., dot(n, view));
+    float horizon = -a / max(length(vec2(a, b)), .00001);
+    vec2 slope = vec2(dot(tangent, right) / dot(right, right), dot(tangent, up) / dot(up, up));
+    vec2 stepUv = .5 * (slope - (2. * uv - 1.) * dot(tangent, forward)) / depth;
+    for (int j = 1; j <= steps; ++j) {
+      float t = float(j) / float(steps);
+      vec2 at = uv + stepUv * (span * t * t);
+      if (any(lessThan(at, vec2(0.))) || any(greaterThanEqual(at, vec2(1.)))) break;
+      ivec2 q = ivec2(at * size);
+      vec4 source = texelFetch(outgoing, q, 0);
+      if (source.a <= 0.) continue;
+      vec3 delta = ray((vec2(q) + .5) / size) * source.a - point;
+      float distanceM = length(delta);
+      if (distanceM < 2. * pixelWidth || distanceM > reach) continue;
+      vec3 direction = delta / distanceM;
+      float high = dot(direction, view);
+      if (high <= horizon) continue;
+      vec3 emitter = texelFetch(normals, q, 0).xyz * 2. - 1.;
+      // Integrate the newly visible angular interval in d(cos theta) d(phi).
+      float mid = .5 * (horizon + high);
+      float cosine = max(0., a * sqrt(max(0., 1. - mid * mid)) + b * mid);
+      if (dot(emitter, direction) < -2. / 255. && dot(n, direction) > 2. / 255.) {
+        float fade = 1. - smoothstep(.5 * reach, reach, distanceM);
+        reflected += source.rgb * ((high - horizon) * cosine * fade);
+      }
+      horizon = high;
+    }
+  }
+  colour = vec4(texelFetch(albedo, pixel, 0).rgb * reflected * (2. / float(slices)), 0.);
+}
