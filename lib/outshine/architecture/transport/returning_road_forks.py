@@ -10,7 +10,7 @@ from shapely.ops import substring
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import route_area
 
-from .road_connection import spline_road_connection
+from .road_connection import RAMP_RADIUS_M, axis_direction, divert_road_axis
 from .road_deck_connection import (
     RoadFeeder,
     RoadSpanLayout,
@@ -18,9 +18,6 @@ from .road_deck_connection import (
     plan_road_span,
 )
 from .road_forks import RoadFork, RoadForkExit
-
-RAMP_RADIUS_M = 22.5
-ALIGNMENT_ERROR_M = 0.025
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,41 +55,6 @@ def course_sections(course, start, end):
         for way, layer, line in course.sections
         for piece in shapely.get_parts(line.intersection(domain))
         if piece.geom_type == "LineString" and piece.length > CONTACT_TOLERANCE_M
-    )
-
-
-def _point(axis, station):
-    return np.asarray(axis.interpolate(station).coords[0])
-
-
-def _direction(axis, station):
-    return _point(axis, station + 0.2) - _point(axis, station - 0.2)
-
-
-def _divert(axis, station, first, last, shift):
-    if not 0 < first < station < last < axis.length:
-        return None
-    tangent = _direction(axis, station)
-    offset = shift * tangent[::-1] * [1, -1] / np.linalg.norm(tangent)
-    controls = np.array(
-        [_point(axis, first), _point(axis, station) + offset, _point(axis, last)]
-    )
-    distances = np.r_[0, np.cumsum(np.linalg.norm(np.diff(controls, axis=0), axis=1))]
-    curve = spline_road_connection(
-        distances,
-        controls,
-        np.stack((_direction(axis, first), _direction(axis, last))),
-        minimum_radius_m=RAMP_RADIUS_M,
-        error_m=ALIGNMENT_ERROR_M,
-    )
-    if curve is None:
-        return None
-    return shapely.LineString(
-        [
-            *substring(axis, 0, first).coords,
-            *curve.coords[1:],
-            *substring(axis, last, axis.length).coords[1:],
-        ]
     )
 
 
@@ -134,7 +96,7 @@ def returning_fork_layouts(plan, port, width):
     if plan.crossing.distance(entry) > CONTACT_TOLERANCE_M:
         return
     orientation = np.linalg.det(
-        np.stack((_direction(entry, on_entry), _direction(branch, on_branch)))
+        np.stack((axis_direction(entry, on_entry), axis_direction(branch, on_branch)))
     )
     if not orientation:
         return
@@ -154,14 +116,14 @@ def returning_fork_layouts(plan, port, width):
     for (back, ahead), factor, tail_factor in product(
         entry_turns, (6, 5, 4), (2.5, 3, 2)
     ):
-        inlet_curve = _divert(
+        inlet_curve = divert_road_axis(
             entry,
             on_entry,
             max(width, on_entry - back),
             min(on_entry + ahead, entry.length - width),
             side * factor * width,
         )
-        tail_curve = _divert(
+        tail_curve = divert_road_axis(
             branch,
             on_branch,
             on_branch - 2.5 * RAMP_RADIUS_M,

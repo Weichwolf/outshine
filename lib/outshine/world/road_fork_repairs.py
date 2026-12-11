@@ -29,6 +29,7 @@ from outshine.terrain.ground_surface import (
 )
 
 from .road_connection_repairs import fit_road_connection
+from .road_merge_approaches import separated_merge_exits
 
 
 def _inlet_sources(sections, reach):
@@ -220,34 +221,36 @@ def road_fork_repairs(source, world, radius):
     ground = BridgeGround(source, *source.road_terrain.grid(radius))
     elevation = indexed_surface_elevations((pavement.vertices, pavement.triangles))
     occupied = shapely.union_all(world.architecture.building_footprints)
+    mounted = tuple(repair.connection for repair in world.architecture.road_forks)
     for fork, width, exits, incoming in _fork_candidates(
         forks, graph, source.metric, world.architecture.viaducts, ways
     ):
         tags = dict(fork.tags)
-        variants = (incoming, ()) if incoming else ((),)
-        for inlets in variants:
-            for layout, seats in _layouts(
-                fork, inlets, exits, pavement, width, GRADE_LIMITS[tags["class"]]
-            ):
-                if not extent.covers(layout.footprint):
-                    continue
-                sections = _replaced_sections(fork, seats, layout, inlets)
-                repair = fit_road_connection(
-                    source,
-                    world,
-                    layout,
-                    tags,
-                    ground,
-                    pavement,
-                    elevation,
-                    occupied,
-                    observed_sections=sections,
-                )
-                if repair is not None:
-                    yield replace(
-                        repair,
-                        connection=replace(
-                            repair.connection, replaced_source_sections=sections
-                        ),
+        approaches = separated_merge_exits(exits, width, mounted, graph, source.metric)
+        for outlets in chain(approaches, (exits,)):
+            for inlets in (incoming, ()) if incoming else ((),):
+                for layout, seats in _layouts(
+                    fork, inlets, outlets, pavement, width, GRADE_LIMITS[tags["class"]]
+                ):
+                    if not extent.covers(layout.footprint):
+                        continue
+                    sections = _replaced_sections(fork, seats, layout, inlets)
+                    repair = fit_road_connection(
+                        source,
+                        world,
+                        layout,
+                        tags,
+                        ground,
+                        pavement,
+                        elevation,
+                        occupied,
+                        observed_sections=sections,
                     )
-                    break
+                    if repair is not None:
+                        yield replace(
+                            repair,
+                            connection=replace(
+                                repair.connection, replaced_source_sections=sections
+                            ),
+                        )
+                        break

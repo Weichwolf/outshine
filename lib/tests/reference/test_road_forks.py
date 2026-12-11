@@ -7,9 +7,13 @@ import shapely
 from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.returning_road_forks import returning_road_fork
 from outshine.architecture.transport.road_bridge_relays import RoadBridgeRelay
-from outshine.architecture.transport.road_deck_connection import FittedRoadConnection
+from outshine.architecture.transport.road_deck_connection import (
+    FittedRoadConnection,
+    RoadDeckContact,
+)
 from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
 from outshine.architecture.transport.road_forks import (
+    ForkCourse,
     RoadForkExit,
     mapped_linked_road_forks,
     mapped_road_forks,
@@ -43,6 +47,7 @@ from outshine.world.road_connection_repairs import (
     accepts_road_connection,
 )
 from outshine.world.road_fork_repairs import _fork_layout, _layouts, road_fork_repairs
+from outshine.world.road_merge_approaches import separated_merge_exits
 
 
 def _path(way, coords, layer, direction=1):
@@ -103,6 +108,50 @@ def _linked_fork_graph():
 
 
 class RoadForkTest(unittest.TestCase):
+    def test_realigns_crossing_approaches_to_the_same_directed_merge(self):
+        incoming = _path(51, [(0, 0), (175, 0), (225, 0)], 1)
+        other = _path(52, [(70, 9), (180, 9), (225, 0)], 1)
+        landed = shapely.box(200, -6, 257, 14)
+        deck = SimpleNamespace(outline_id=101, outline_layer=1, footprint=landed)
+        raw = shapely.LineString(
+            _project(*np.asarray([geography(node.point) for node in incoming.nodes]).T)
+        )
+        exit = RoadForkExit(ForkCourse(raw, ((51, 1, raw),), incoming.nodes), raw, deck)
+        fitted = shapely.LineString([(70, 8), (100, -3), (125, -3), (153, 8), (201, 8)])
+        footprint = route_area(fitted, 3.75)
+        connection = FittedRoadConnection(
+            SimpleNamespace(axes=(fitted,), footprint=footprint),
+            (
+                RoadDeckContact(
+                    101, 1, landed, shapely.LineString([(201, 6), (201, 10)])
+                ),
+            ),
+            ((52, 1, fitted),),
+        )
+
+        graph = RouteGraph((incoming, other), (), (), (), ())
+        alternatives = tuple(
+            separated_merge_exits((exit,), 3.75, (connection,), graph, _project)
+        )
+        self.assertTrue(alternatives)
+        for (alternative,) in alternatives:
+            self.assertEqual(alternative.axis.coords[0], raw.coords[0])
+            self.assertEqual(alternative.axis.coords[-1], raw.coords[-1])
+            self.assertIs(alternative.course, exit.course)
+            self.assertLessEqual(
+                route_area(alternative.axis, 3.75).intersection(footprint).area, 1e-10
+            )
+
+        reversed_path = replace(
+            other, attributes=replace(other.attributes, directions=(-1,))
+        )
+        opposing = replace(graph, paths=(incoming, reversed_path))
+        self.assertFalse(
+            tuple(
+                separated_merge_exits((exit,), 3.75, (connection,), opposing, _project)
+            )
+        )
+
     def setUp(self):
         entry = _path(1, [(0, -40), (0, 0)], 0)
         stem = _path(2, [(0, 0), (0, 15)], 1)
