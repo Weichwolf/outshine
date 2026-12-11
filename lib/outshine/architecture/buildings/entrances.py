@@ -474,6 +474,8 @@ def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
     if ground is None or not candidates:
         return
     walks = WallGround(footways)
+    owners = np.asarray(tuple(fronts))
+    approaches = shapely.STRtree([front.approach for front in fronts.values()])
     for i, candidate in candidates.items():
         front = fronts[i]
         bottom = forms[i].bottom
@@ -484,10 +486,12 @@ def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
         point, axis, normal = candidate.point, candidate.axis, candidate.normal
         landing = _entry_strip(point, axis, normal, 0, EXTERIOR_LANDING_M, WALK_WIDTH_M)
         area = candidate.approach.union(landing, grid_size=1e-6)
-        if area.intersects(reserved) or any(
-            area.intersection(other.approach).area > CONTACT_TOLERANCE_M
-            for j, other in fronts.items()
-            if i != j
+        if reserved.intersects(area):
+            continue
+        nearby = approaches.query(area, "intersects")
+        possible = approaches.geometries[nearby[owners[nearby] != i]]
+        if np.any(
+            shapely.area(shapely.intersection(area, possible)) > CONTACT_TOLERANCE_M
         ):
             continue
         floor = _entrance_floor(candidate, bottom, bottom, ground)
@@ -574,6 +578,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             ),
         ]
     )
+    shapely.prepare(reserved)
     footprints = shapely.STRtree([form.polygon for form in forms])
     matches = []
     for index, form, tall, regular in eligible:
@@ -615,6 +620,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     result = {}
     stoops = {}
     decided = set()
+    occupied_entrance_ground = None
     for i, tall, candidate in sorted(
         matches,
         key=lambda row: (
@@ -652,11 +658,11 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             ):
                 sill, ramp = fitted
         if sill is not None:
-            cut_area = (
-                forms[i].polygon.difference(reserved.union(destinations))
-                if ramp
-                else None
-            )
+            cut_area = None
+            if ramp:
+                if occupied_entrance_ground is None:
+                    occupied_entrance_ground = reserved.union(destinations)
+                cut_area = forms[i].polygon.difference(occupied_entrance_ground)
             floor = _entrance_floor(
                 candidate, bottom, sill, wall_ground, cut_area=cut_area
             )

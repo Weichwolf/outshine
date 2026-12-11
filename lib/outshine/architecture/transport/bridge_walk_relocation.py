@@ -31,9 +31,12 @@ class RelocatedWalk:
     width: float
     banks: shapely.Geometry
     added_distance_m: float
+    tags: tuple = ()
 
     @property
     def properties(self):
+        if self.tags:
+            return dict(self.tags) | {"width": self.width}
         return {
             "class": "path",
             "subclass": "footway",

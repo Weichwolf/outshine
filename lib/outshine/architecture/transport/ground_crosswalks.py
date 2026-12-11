@@ -6,6 +6,7 @@ import shapely
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     at_grade_width,
@@ -127,12 +128,15 @@ def _warning_pavers(course, width, approaches, pavement):
     return ()
 
 
-def _mesh_panels(meshes):
-    triangles = (
-        np.concatenate([np.asarray(vertices)[faces] for vertices, faces in meshes])
-        if meshes
-        else np.empty((0, 3, 3))
-    )
+def _mesh_panels(meshes, *, bounds=None):
+    batches = []
+    for vertices, faces in meshes:
+        vertices = np.asarray(vertices)
+        if bounds is not None:
+            faces = np.asarray(faces, dtype=int).reshape(-1, 3)
+            faces = faces[scan_window_faces(vertices, faces, bounds)]
+        batches.append(vertices[faces])
+    triangles = np.concatenate(batches) if batches else np.empty((0, 3, 3))
     panels = shapely.polygons(triangles[:, :, :2])
     valid = shapely.area(panels) > 1e-10
     return shapely.STRtree(panels[valid]), triangles[valid]
@@ -214,7 +218,12 @@ def _seams_join(crossing, approaches, *surfaces):
 
 
 def remeasure_crosswalk(crossing, pavement, road_mesh, walk_meshes):
-    supports = _mesh_panels((road_mesh,)), _mesh_panels(walk_meshes)
+    bounds = shapely.total_bounds([crossing.course, crossing.footprint])
+    bounds += CONTACT_TOLERANCE_M * np.array([-1, -1, 1, 1])
+    supports = (
+        _mesh_panels((road_mesh,), bounds=bounds),
+        _mesh_panels(walk_meshes, bounds=bounds),
+    )
     approaches = route_area(crossing.course, crossing.width).difference(pavement)
     if not _seams_join(crossing.footprint, approaches, *supports):
         return None

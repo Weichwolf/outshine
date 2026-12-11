@@ -6,8 +6,12 @@ import numpy as np
 import shapely
 from numpy.polynomial import Polynomial
 from scipy.interpolate import CubicSpline
+from shapely.ops import substring
 
 from .buried_road import MAXIMUM_SECTIONS
+
+RAMP_RADIUS_M = 22.5
+ALIGNMENT_ERROR_M = 0.025
 
 
 def _interior_roots(polynomial):
@@ -94,3 +98,45 @@ def spline_road_connection(stations, points, tangents, *, minimum_radius_m, erro
         sections.append(np.linspace(stations[i], stations[i + 1], intervals + 1)[:-1])
     axis = shapely.LineString(curve(np.r_[*sections, stations[-1]]))
     return axis if axis.is_simple and not axis.is_ring else None
+
+
+def _axis_point(axis, station):
+    return np.asarray(axis.interpolate(station).coords[0])
+
+
+def axis_direction(axis, station):
+    return _axis_point(axis, station + 0.2) - _axis_point(axis, station - 0.2)
+
+
+def divert_road_axis(axis, station, first, last, shift):
+    if not 0 < first < station < last < axis.length:
+        return None
+    tangent = axis_direction(axis, station)
+    speed = np.linalg.norm(tangent)
+    if speed <= 1e-9:
+        return None
+    offset = shift * tangent[::-1] * [1, -1] / speed
+    points = np.array(
+        [
+            _axis_point(axis, first),
+            _axis_point(axis, station) + offset,
+            _axis_point(axis, last),
+        ]
+    )
+    distances = np.r_[0, np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))]
+    curve = spline_road_connection(
+        distances,
+        points,
+        np.stack((axis_direction(axis, first), axis_direction(axis, last))),
+        minimum_radius_m=RAMP_RADIUS_M,
+        error_m=ALIGNMENT_ERROR_M,
+    )
+    if curve is None:
+        return None
+    return shapely.LineString(
+        [
+            *substring(axis, 0, first).coords,
+            *curve.coords[1:],
+            *substring(axis, last, axis.length).coords[1:],
+        ]
+    )

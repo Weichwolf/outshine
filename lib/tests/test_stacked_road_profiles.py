@@ -473,3 +473,36 @@ class StackedRoadProfilesTest(unittest.TestCase):
             xy, a, b = surface_overlay(high, low, contact.footprint)
             gap = face_height(high, a, xy) - face_height(low, b, xy)
             self.assertGreaterEqual(gap.min(), contact.pavement_separation_m - 2e-6)
+
+    def test_adjustment_prefers_the_new_road_in_either_crossing_orientation(self):
+        def height(xy):
+            return np.zeros(len(xy))
+
+        roads, opening = _crossing(height)
+        roads = (replace(roads[0], grade_limits=np.array([0.12])), roads[1])
+        source = SimpleNamespace(height=height, optimize_bridge_surfaces=False)
+        grid = np.arange(-130.0, 131.0, 5.0)
+        ground = BridgeGround(source, *lattice(grid, grid, height))
+        for new in (0, 1):
+            with self.subTest(new=new):
+                fitted = fit_stacked_road_profiles(
+                    tuple(
+                        replace(road, adjustment_weight=0.04 if i == new else 1.0)
+                        for i, road in enumerate(roads)
+                    ),
+                    (opening,),
+                    ground,
+                    source,
+                )
+                self.assertIsNotNone(fitted)
+                movement = [
+                    np.linalg.norm(
+                        surface.vertices[:, 2] - road.pavement.vertices[:, 2]
+                    )
+                    for road, surface in zip(roads, fitted, strict=True)
+                ]
+                self.assertGreater(movement[new], movement[1 - new])
+                high, low = fitted
+                xy, above, below = surface_overlay(high, low, opening.footprint)
+                gap = face_height(high, above, xy) - face_height(low, below, xy)
+                self.assertGreaterEqual(gap.min(), opening.pavement_separation_m - 2e-6)

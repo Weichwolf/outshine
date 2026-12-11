@@ -173,6 +173,7 @@ from outshine.water.water_surface import (
     clipped_water,
     water_bodies,
 )
+from outshine.world.coupled_forks import CoupledForkRepair
 from outshine.world.geometry_products import (
     LocalGeometry,
     RejectedBridgeCap,
@@ -215,11 +216,13 @@ from outshine.world.road_terminal_repairs import (
     road_ground_fork_repairs,
     road_terminal_repairs,
 )
+from outshine.world.viaduct_headroom import viaduct_headroom_repairs
 
 
 def assemble(
     source, radius, viaducts=(), approaches=(), *, road_approach=None, **options
 ):
+    coupled_fork = None
     if road_approach is not None:
         road_approach = road_approach.ready_to_mount()
 
@@ -242,6 +245,7 @@ def assemble(
     def keeps_road_repairs(before, candidate, overpass, transition):
         return (
             (overpass is None or overpass.accepts(candidate))
+            and (coupled_fork is None or coupled_fork.keeps_clearance(candidate))
             and (
                 transition is None
                 or accepts_deck_transition(transition, before, candidate)
@@ -315,23 +319,47 @@ def assemble(
         return scene
 
     def finish(scene, decks, ends, arguments):
-        repairs = road_fork_repairs(source, scene, radius)
+        nonlocal coupled_fork
+        planned = arguments["planned_road_connections"]
+        repairs = road_fork_repairs(
+            source, scene, radius, retained=planned, planning_decks=decks
+        )
         for _ in range(2):
             fork = next(repairs, None)
             if fork is None:
                 break
-            mounted = (*scene.architecture.road_forks, fork)
-            proposed = arguments | {
-                "planned_road_connections": (
-                    *arguments["planned_road_connections"],
-                    fork.connection,
+            revised_decks, revised_ends = decks, ends
+            if isinstance(fork, CoupledForkRepair):
+                revised_decks = fork.replace_decks(decks)
+                if revised_decks is None:
+                    continue
+                changed = {
+                    id(old): new
+                    for old, new in zip(decks, revised_decks, strict=True)
+                    if old is not new
+                }
+                revised_ends = tuple(
+                    replace(end, span=changed[id(end.span)])
+                    if id(end.span) in changed
+                    else end
+                    for end in ends
                 )
-            }
-            candidate = build(proposed, decks, ends)
+                mounted, connections = fork.forks, fork.connections
+            else:
+                mounted, connections = (
+                    (*scene.architecture.road_forks, fork),
+                    (*planned, fork.connection),
+                )
+            proposed = arguments | {"planned_road_connections": connections}
+            candidate = build(proposed, revised_decks, revised_ends)
             if (
                 candidate is not None
                 and all(accepts_road_connection(candidate, item) for item in mounted)
                 and keeps_road_repairs(scene, candidate, accepted, transition)
+                and (
+                    not isinstance(fork, CoupledForkRepair)
+                    or fork.keeps_clearance(candidate)
+                )
             ):
                 if transition is not None:
                     publish_deck_transition(candidate, transition)
@@ -340,7 +368,17 @@ def assemble(
                 )
                 candidate.architecture.road_forks = mounted
                 scene, arguments = candidate, proposed
-                repairs = road_fork_repairs(source, scene, radius)
+                decks, ends, planned = revised_decks, revised_ends, connections
+                if isinstance(fork, CoupledForkRepair):
+                    coupled_fork = fork
+                repairs = road_fork_repairs(
+                    source,
+                    scene,
+                    radius,
+                    retained=planned,
+                    allow_coupled=coupled_fork is None,
+                    planning_decks=decks,
+                )
         independent = tuple(road_terminal_repairs(source, scene, radius))
         crossings = tuple(
             road_terminal_repairs(
@@ -464,6 +502,20 @@ def assemble(
                 candidate.architecture.road_terminal_connections = terminals
                 scene, arguments = candidate, proposed
                 break
+        if source is not None and decks:
+            repairs = viaduct_headroom_repairs(
+                source, scene, decks, ends, arguments["planned_road_connections"]
+            )
+            for repair in itertools.islice(repairs, 2):
+                revised_decks, revised_ends = repair.apply(decks, ends)
+                candidate = build(arguments, revised_decks, revised_ends)
+                if (
+                    candidate is not None
+                    and repair.accepts(candidate)
+                    and preserve_access_context(scene, candidate, accepted, transition)
+                ):
+                    scene, decks, ends = candidate, revised_decks, revised_ends
+                    break
         scene = finish_access(
             scene, decks, ends, arguments, overpass=accepted, transition=transition
         )
@@ -2038,7 +2090,8 @@ def _assemble(
             bridge = prop.get("brunnel") == "bridge"
             level = prop.get("layer", 1 if bridge else 0)
             section = replaced_source_sections.get((prop.get("id"), level))
-            if section is not None and kind in ROAD_WIDTH:
+            replaced_carriageway = section is not None and kind in ROAD_WIDTH
+            if replaced_carriageway:
                 geometry = geometry.difference(section)
             if (
                 kind == "path"
@@ -2111,9 +2164,12 @@ def _assemble(
                 clipped = shapely.union_all(
                     list(polygons(clipped.intersection(bodies)))
                 )
+            cap_axis = None
             if "LineString" in clipped.geom_type:
                 if kind in ("transit", "rail"):
                     continue
+                if replaced_carriageway and (bridge or level):
+                    cap_axis = clipped
                 clipped = clipped.buffer(line_width / 2, cap_style="flat")
             clipped = polygonal_area(clipped)
             if clipped.is_empty:
@@ -2179,6 +2235,12 @@ def _assemble(
             if id(geom) in replaced_walks:
                 clipped = clipped.difference(replaced_walks[id(geom)])
             for poly in polygons(clipped):
+                # Deck trimming can leave ribbon edges detached from their route.
+                if (
+                    cap_axis is not None
+                    and poly.intersection(cap_axis).length <= DECK_END_SNAP_M
+                ):
+                    continue
                 if (bridge or level > 0) and any(
                     poly.intersection(rail_corridors.geometries[i]).area > 1e-6
                     for i in rail_corridors.query(poly, "intersects")

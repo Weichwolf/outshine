@@ -12,12 +12,30 @@ from outshine.architecture.buildings.building_foundations import (
 )
 from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeContacts
 from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 
 
 class BuildingFoundationTest(unittest.TestCase):
+    def test_plinth_comparison_clips_replaced_terrain_and_reuses_retained_paving(self):
+        domain = shapely.box(-5, -5, 5, 5)
+        mesh = patch_mesh(domain, lambda xy: xy[:, 0] / 20, np.zeros(2), 0.4)
+        original = mesh.vertices, mesh.triangles
+        revised = mesh.vertices + [0, 0, 0.03], mesh.triangles
+        before = {"ground": original, "road": original}
+        after = before | {"ground": revised}
+        bounds = (-1.35, -2.15, 1.15, 2.05)
+        contacts = PlinthGradeContacts((), (), (), shapely.Polygon())
+        old, new = contacts._comparison_meshes(before, after, bounds)
+        self.assertIs(old["road"], new["road"])
+        for result, reference in ((old["ground"], original), (new["ground"], revised)):
+            for actual, expected in zip(
+                result, crop_triangles(*reference, bounds), strict=True
+            ):
+                np.testing.assert_array_equal(actual, expected)
+
     def test_joint_grading_keeps_earth_over_the_existing_plinth_sole(self):
         footprint = shapely.box(0, 0, 2, 2)
         foundation = BuildingFoundation(footprint, 0, -1, 0)

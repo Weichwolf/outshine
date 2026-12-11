@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
+from outshine.geometry.face_windows import MeshFaceWindows
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.drainage import (
@@ -30,6 +31,7 @@ class PlinthGradeContacts:
         self.features = features
         self.water = water
         self.index = shapely.STRtree([form.polygon for form in forms])
+        self._windows = MeshFaceWindows()
         self.eligible = {
             form.polygon: form
             for form in forms
@@ -51,14 +53,24 @@ class PlinthGradeContacts:
     def drainage_paths(self, before, after, area):
         return self._drainage_hint(before, after, area, retained_drainage_paths)
 
+    def _comparison_meshes(self, before, after, bounds):
+        old = {
+            name: self._windows.crop(name, *map(np.asarray, mesh), bounds)
+            for name, mesh in before.items()
+            if len(mesh[1])
+        }
+        new = {
+            name: old[name]
+            if before.get(name) is mesh
+            else crop_triangles(*map(np.asarray, mesh), bounds)
+            for name, mesh in after.items()
+            if len(mesh[1])
+        }
+        return old, new
+
     def _drainage_hint(self, before, after, area, choose):
         bounds = area.buffer(DRAINAGE_MARGIN_M * np.sqrt(2)).bounds
-        old, new = (
-            WallGround(
-                {name: crop_triangles(*mesh, bounds) for name, mesh in surfaces.items()}
-            )
-            for surfaces in (before, after)
-        )
+        old, new = map(WallGround, self._comparison_meshes(before, after, bounds))
         return choose(
             old.heights,
             new.heights,
@@ -90,15 +102,8 @@ class PlinthGradeContacts:
                     points,
                     np.concatenate([faces[part] for part in sections]),
                 )
-        old, new = (
-            {
-                name: crop_triangles(
-                    np.asarray(points), np.asarray(faces), window.bounds
-                )
-                for name, (points, faces) in source.items()
-                if len(faces)
-            }
-            for source in (before | unchanged, after | unchanged)
+        old, new = self._comparison_meshes(
+            before | unchanged, after | unchanged, window.bounds
         )
         old_ground, new_ground = WallGround(old), WallGround(new)
         for form, wall in touched:

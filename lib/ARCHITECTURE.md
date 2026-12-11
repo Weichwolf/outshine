@@ -160,6 +160,12 @@ state. They evaluate their own lighting and visibility passes and share the
 sky and display contracts. The PNG records the resolved camera, source
 receipts and render metadata.
 
+Surface roles select reusable material families. Mapped finish colours can
+override the base reflectance. A family defines physical detail scales and
+the albedo and roughness response to its geographic pattern. Cycles and GLSL
+share these inputs and sample the same packed detail across view boundaries.
+Exposure such as pavement wetness changes the response on the finished surface.
+
 `pipeline.prepare()` composes typed inputs and footprint adjustments in
 memory. It exercises the shared contracts independently of source I/O and
 image rendering.

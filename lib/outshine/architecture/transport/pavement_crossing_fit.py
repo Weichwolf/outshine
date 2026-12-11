@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
+from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
@@ -78,16 +79,16 @@ def _road_segment(crossing, routes, kinds=LOCAL_CROSSING_ROADS):
     return None
 
 
-def _local_panels(surfaces, origin, axes, window):
-    lower, upper = np.asarray(window.bounds).reshape(2, 2)
+def _local_panels(surfaces, origin, axes, window, *, windows=None):
+    bounds = window.bounds
     for name, (vertices, faces) in surfaces.items():
-        xy = vertices[:, :2]
-        corners = xy[faces]
-        selected = (corners.max(axis=1) >= lower).all(axis=1) & (
-            corners.min(axis=1) <= upper
-        ).all(axis=1)
+        selected = (
+            scan_window_faces(vertices, faces, bounds)
+            if windows is None
+            else windows.indices(name, vertices, faces, bounds)
+        )
         used, indexed = np.unique(faces[selected], return_inverse=True)
-        xyz = np.c_[_transform(xy[used] - origin, axes.T), vertices[used, 2]]
+        xyz = np.c_[_transform(vertices[used, :2] - origin, axes.T), vertices[used, 2]]
         indexed = indexed.reshape(-1, 3)
         panels = shapely.polygons(xyz[indexed, :2])
         keep = shapely.area(panels) > AREA_TOLERANCE_M2
@@ -176,7 +177,9 @@ def _patch(surfaces, stations, correction, plateau, taper, axes, origin, walk_ba
     return patches
 
 
-def fit_pavement_crossing(crossing, routes, surfaces, extent, reserved):
+def fit_pavement_crossing(
+    crossing, routes, surfaces, extent, reserved, *, windows=None
+):
     if not crossing.marked:
         return None
     contact = _road_segment(crossing, routes)
@@ -210,7 +213,9 @@ def fit_pavement_crossing(crossing, routes, surfaces, extent, reserved):
     if not extent.covers(work):
         return None
     local = dict(
-        _local_panels(surfaces, origin, axes, work.buffer(VEHICLE_WHEELBASE_M))
+        _local_panels(
+            surfaces, origin, axes, work.buffer(VEHICLE_WHEELBASE_M), windows=windows
+        )
     )
     road = local["road"]
     walks = [local[key] for key in PAVED_WALK_MATERIALS]

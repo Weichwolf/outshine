@@ -20,6 +20,7 @@ uniform sampler2D veil;
 uniform sampler2D detailMap;
 uniform vec3 detailScale;
 uniform vec3 detailTint;
+uniform vec3 detailResponse = vec3(1.68, .64, 0.);
 uniform float detailFadeM;
 uniform float barkBoxBlend;
 uniform bool hasDetail;
@@ -52,6 +53,7 @@ uniform vec3 overlayColour;
 uniform float overlayRoughness;
 uniform vec3 overlayScale;
 uniform vec3 overlayTint;
+uniform vec3 overlayResponse = vec3(1.68, .64, 0.);
 uniform float overlayFadeM;
 uniform bool hasShoreSubstrate;
 uniform bool hasShoreDampness;
@@ -705,11 +707,11 @@ void main(){
       if (hasShoreSubstrate)
         mineralGrain=clamp(fine.r*crustGrain.x+crustGrain.y,0.,1.);
       float macro=blendDetailAxes ? boxDetail(detailMap,objectNormal,broadPoint,detailScale.y).a : texture(detailMap,broadUv/detailScale.y).a;
-      float detailReflectance = fine.r * (1.68 + .64 * macro);
+      float detailReflectance = fine.r * (detailResponse.x + detailResponse.y * macro);
       if (canopy)
         canopyReflectance = detailReflectance;
       material.rgb*=detailReflectance*mix(vec3(1.),detailTint,fine.a);
-      material.a=fine.g;
+      material.a=clamp(fine.g + (macro - .5) * detailResponse.z, 0., 1.);
       height = (fine.b-.5) * detailScale.z + (hasWoodlandLitter ? 0. : woodlandHeight.x);
     }
     if (hasWoodlandLitter) {
@@ -773,11 +775,11 @@ void main(){
           ? boxDetail(overlayMap,objectNormal,overlayBroad,overlayScale.y).a
           : texture(overlayMap,overlayBroadUv/overlayScale.y).a;
         float weight = pow(smoothstep(0.,1.,blendWeight),1.35 - .70 * overlay.a);
-        vec3 albedo = overlayColour * overlay.r * (1.68 + .64 * broad) *
+        vec3 albedo = overlayColour * overlay.r * (overlayResponse.x + overlayResponse.y * broad) *
                       mix(vec3(1.),overlayTint,overlay.a);
         if (terrainCoverMode == kLandscapeCover && landscapeSubstrate)
           albedo = albedo*(1.-coverage.a)+coverage.rgb;
-        vec4 exterior = vec4(albedo,overlay.g);
+        vec4 exterior = vec4(albedo,clamp(overlay.g + (broad - .5) * overlayResponse.z, 0., 1.));
         float exteriorHeight = (overlay.b-.5) * overlayScale.z + woodlandHeight.y;
         if (secondaryGroundMode == kBlendSubstrateArea) {
           weight = blendWeight + secondaryBlendWeight;

@@ -6,7 +6,6 @@ from time import monotonic
 
 import shapely
 
-from outshine.architecture.transport.crossing_profiles import ProfileJoin
 from outshine.architecture.transport.returning_road_forks import (
     course_sections,
     returning_fork_layouts,
@@ -25,6 +24,7 @@ from outshine.architecture.transport.road_forks import (
     road_fork_exits,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
+from outshine.architecture.transport.road_profile_contacts import road_span_joins
 from outshine.architecture.transport.route_tiles import geography
 from outshine.architecture.transport.stacked_road_profiles import (
     RoadOpening,
@@ -233,7 +233,7 @@ def _fit_group(
         floors = tuple(
             _retained_floors(world, layout.footprint, cuts, fitted_only=False)
         )
-        lower, upper, columns = _raised_clearance(
+        raised = _raised_clearance(
             world,
             layout,
             tags["layer"],
@@ -257,14 +257,14 @@ def _fit_group(
             ground,
             pavement_height,
             cut_depth_m=SLAB_DEPTH,
-            occupied=occupied.union(columns),
+            occupied=occupied.union(raised.columns),
             ground_pavement=pavement,
             lower=(
                 *_clearance_floors(source, floors, layout.footprint),
-                *lower,
+                *raised.floors,
                 *grading,
             ),
-            upper=upper,
+            upper=raised.ceilings,
         )
         if span is None:
             return None
@@ -274,7 +274,7 @@ def _fit_group(
         openings,
         ground,
         source,
-        joins=(ProfileJoin(0, 1, layouts[0].span_seams[0]),),
+        joins=road_span_joins(layout.span_seams for layout in layouts),
         deadline=deadline,
     )
     if fitted is not None:

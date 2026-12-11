@@ -82,6 +82,9 @@ a realtime comparison backend where appropriate.
 - **Materials and transitions.** Show physical detail at the scales the view
   resolves. Check rock, soil, sand, roads, asphalt and building finishes for
   realistic roughness, surface scale, wet response and varied patterns.
+  Use parameterized material families with thousands of reproducible
+  appearances. Vary aggregate, finish, stains and wear by setting and use.
+  Keep variation continuous across tiles and consistent in Cycles and GLSL.
   Keep Bauhaus forms legible through material detail, joints and reveals.
   Check how glazing reflects the surroundings and reveals the space behind it
   as the view angle and the light on either side change. Inspect soft shoulders

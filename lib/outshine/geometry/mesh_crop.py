@@ -30,16 +30,23 @@ def crop_triangles(vertices, faces, bounds):
     if not len(faces):
         return vertices[:0], faces
     lower, upper = np.asarray(bounds).reshape(2, 2)
-    xy = vertices[:, :2]
-    points_inside = np.all((xy >= lower) & (xy <= upper), axis=1)
-    inside = points_inside[faces].all(axis=1)
-    remaining = vertices[faces[~inside]]
-    positions = remaining[:, :, :2]
-    touches = np.all(positions.max(axis=1) >= lower, axis=1) & np.all(
-        positions.min(axis=1) <= upper, axis=1
+    x, y = vertices[:, :2].T
+    invalid = 1 << 4
+    codes = (~(x >= lower[0])).astype(np.uint8)
+    codes |= (~(x <= upper[0])).astype(np.uint8) << 1
+    codes |= (~(y >= lower[1])).astype(np.uint8) << 2
+    codes |= (~(y <= upper[1])).astype(np.uint8) << 3
+    codes |= (np.isnan(x) | np.isnan(y)).astype(np.uint8) * invalid
+    face_codes = codes[faces]
+    combined = np.bitwise_or.reduce(face_codes, axis=1)
+    inside = combined == 0
+    touches = (
+        (combined < invalid)
+        & ~inside
+        & (np.bitwise_and.reduce(face_codes, axis=1) == 0)
     )
     clipped = []
-    for polygon in remaining[touches]:
+    for polygon in vertices[faces[touches]]:
         for axis, edge, sign in (
             (0, lower[0], 1),
             (1, lower[1], 1),

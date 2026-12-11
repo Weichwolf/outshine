@@ -64,7 +64,7 @@ def fit_road_merge_patch(
         return None
 
     indices, samplers = {}, {}
-    breaks, entries = [], []
+    seam_profiles, entries = [], []
     boundary = footprint.boundary.buffer(CONTACT_TOLERANCE_M)
     for contact in contacts:
         edge, pavement = contact.edge, contact.pavement
@@ -87,27 +87,37 @@ def fit_road_merge_patch(
         profiles = pavement_contact_profiles(pavement, indices[key], edge)
         if not profiles or monotonic() >= deadline:
             return None
-        breaks.extend(shapely.force_2d(profile) for profile in profiles)
+        seam_profiles.extend(profiles)
         entries.append(arrival.coords[0])
 
-    def height(xy):
-        z = ground.height(xy)
-        for sampler in samplers.values():
-            known = sampler.sample(xy).points_enu_m[:, 2]
-            z = np.where(np.isfinite(known), known, z)
-        points = shapely.points(xy)
-        for contact in contacts:
-            on_edge = shapely.dwithin(points, contact.edge, 3e-6)
-            z[on_edge] = (
-                samplers[id(contact.pavement)].sample(xy[on_edge]).points_enu_m[:, 2]
-            )
-        return z
-
     patch = patch_mesh(
-        footprint, height, np.asarray(entries[0]), spacing, breaks=breaks
+        footprint,
+        lambda xy: np.zeros(len(xy)),
+        np.asarray(entries[0]),
+        spacing,
+        breaks=tuple(shapely.force_2d(profile) for profile in seam_profiles),
     )
-    if not np.isfinite(patch.vertices).all():
+    xy = patch.vertices[:, :2]
+    z = ground.height(xy)
+    for sampler in samplers.values():
+        known = sampler.partition_heights(xy)
+        z = np.where(np.isfinite(known), known, z)
+    points = shapely.points(xy)
+    pinned = np.full(len(xy), np.nan)
+    for profile in seam_profiles:
+        on_edge = shapely.dwithin(points, shapely.force_2d(profile), 3e-6)
+        samples = np.asarray(profile.coords)
+        origin = samples[0, :2]
+        direction = samples[-1, :2] - origin
+        distance = (samples[:, :2] - origin) @ direction
+        heights = np.interp((xy[on_edge] - origin) @ direction, distance, samples[:, 2])
+        if np.any(np.abs(heights - pinned[on_edge]) > CONTACT_TOLERANCE_M):
+            return None
+        pinned[on_edge] = heights
+    z = np.where(np.isfinite(pinned), pinned, z)
+    if not np.isfinite(z).all():
         return None
+    patch = Mesh(np.c_[xy, z], patch.triangles)
     index = surface_index(patch)
     covered = shapely.union_all(index.geometries).buffer(CONTACT_TOLERANCE_M)
     if any(not covered.covers(axis) for axis in axes):
@@ -123,7 +133,7 @@ def fit_road_merge_patch(
                 endpoint,
                 contact.width_m,
                 patch,
-                lambda xy, sampler=sampler: sampler.sample(xy).points_enu_m[:, 2],
+                sampler.partition_heights,
                 contact.footprint.buffer(CONTACT_TOLERANCE_M).covers,
                 index=index,
             )
