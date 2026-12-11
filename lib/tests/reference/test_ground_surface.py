@@ -1529,6 +1529,7 @@ class GroundSurfaceTest(unittest.TestCase):
             box(-6, -6, 6, 6),
         )
         self.assertTrue(routes["road"].equals(carriageway))
+        self.assertTrue(routes["sidewalk"].covers(Point(0.1, -0.5)))
 
     def test_walk_dust_continues_across_stone_and_concrete_only_at_the_soil_edge(self):
         source = SimpleNamespace(

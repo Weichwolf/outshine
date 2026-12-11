@@ -264,14 +264,14 @@ def _paved_walk_joins(paths, footprints):
     if not centres:
         return
     joins = shapely.buffer(shapely.points(centres), radii, quad_segs=4)
-    keep = np.ones(len(joins), dtype=bool)
     roads = [area for name in CARRIAGEWAY_MATERIALS for area in footprints[name]]
     if roads:
         index = shapely.STRtree(roads)
-        hits, _ = index.query(joins, predicate="intersects")
-        keep[hits] = False
-    for i in np.flatnonzero(keep):
-        yield finishes[i], joins[i]
+        for i, road in index.query(joins, predicate="intersects").T:
+            joins[i] = joins[i].difference(roads[road])
+    for finish, join in zip(finishes, joins, strict=True):
+        if not join.is_empty:
+            yield finish, join
 
 
 def _path_footprints(paths, carriageways):
