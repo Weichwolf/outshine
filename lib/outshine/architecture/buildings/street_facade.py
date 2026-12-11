@@ -7,6 +7,7 @@ from shapely.affinity import translate
 from outshine.architecture.buildings.entrances import (
     APPROACH_WIDTH_M,
     ENTRY_SLAB_DEPTH_M,
+    TREAD_DEPTH_M,
     door_opening,
     edge_frame,
     entrance_treads,
@@ -24,10 +25,14 @@ from outshine.architecture.buildings.facade import (
     rectangles,
 )
 from outshine.geometry.mesh_buffers import add_polygon_cap
+from outshine.geometry.mesh_members import rectangular_member
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.palette import WINDOW_GLAZING
 
 from .interiors.window_views import WINDOW_RECESS_M, draw_window_rooms
+
+STOOP_HANDRAIL_HEIGHT_M = 0.92
+STOOP_HANDRAIL_INSET_M = 0.12
 
 
 def opening_parts(
@@ -112,10 +117,39 @@ def entrance_steps(front, bottom):
         yield "foundation", panels.reshape(-1, 3), faces.reshape(-1, 3)
 
 
+def _draw_stoop_handrails(meshes, front, a, axis, normal, bottom):
+    treads = tuple(entrance_treads(bottom - front.ground))
+    if len(treads) < 3:
+        return
+    inset = APPROACH_WIDTH_M / 2 - STOOP_HANDRAIL_INSET_M
+    outward = np.array([treads[0][1], treads[-1][1]]) - TREAD_DEPTH_M / 2
+    heights = bottom - np.array([treads[0][2], treads[-1][2]])
+    transverse = np.r_[axis, 0.0]
+    for side in (-inset, inset):
+        centre = a + (front.station + side) * axis
+        seats = np.c_[centre + outward[:, None] * normal, heights]
+        tops = seats + [0.0, 0.0, STOOP_HANDRAIL_HEIGHT_M]
+        rectangular_member(meshes, *tops, transverse, 0.044, 0.045, "painted iron")
+        for seat, top in zip(seats, tops, strict=True):
+            rectangular_member(
+                meshes,
+                seat - [0.0, 0.0, 0.004],
+                seat + [0.0, 0.0, 0.014],
+                transverse,
+                0.09,
+                0.09,
+                "painted iron",
+            )
+            rectangular_member(
+                meshes, seat, top, transverse, 0.035, 0.035, "painted iron"
+            )
+
+
 def _draw_entrance_floor(meshes, front, a, axis, normal, bottom):
     if front.sill is None:
         for name, vertices, faces in entrance_steps(front, bottom):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
+        _draw_stoop_handrails(meshes, front, a, axis, normal, bottom)
     else:
         for section in front.floor:
             add_polygon_cap(meshes, "foundation", section.footprint, section.elevation)

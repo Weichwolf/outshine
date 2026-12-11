@@ -9,8 +9,10 @@ from outshine.architecture.buildings.entrance_canopies import fit_entrance_canop
 from outshine.architecture.buildings.entrances import (
     APPROACH_DEPTH_M,
     DOOR_HEIGHT_M,
+    WALK_WIDTH_M,
     Frontage,
     door_opening,
+    edge_frame,
     frontages,
     pave_entrances,
 )
@@ -27,7 +29,10 @@ from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.normals import vertex_normals
 from outshine.materials.palette import ENTRANCE_LIGHT_LENS, WINDOW_GLAZING
-from outshine.terrain.ground_surface import surface_elevations
+from outshine.terrain.ground_surface import (
+    indexed_surface_elevations,
+    surface_elevations,
+)
 from outshine.terrain.wall_ground import WallGround
 
 
@@ -119,6 +124,24 @@ class LowFacadeTest(unittest.TestCase):
             np.testing.assert_allclose(
                 np.abs(vertex_normals(points, triangles)).max(axis=1), 1.0, atol=1e-8
             )
+
+        corners = shapely.get_coordinates(
+            shapely.orient_polygons(model.polygon).exterior
+        )
+        a, b = corners[front.side : front.side + 2]
+        _, axis, _ = edge_frame(a, b)
+        meshes = MeshBuffers()
+        draw_low_front(
+            meshes, a, b, model.bottom, model.top, "wall", FacadeView((0, -9)), front
+        )
+        rail = np.asarray(meshes["painted iron"][0])
+        across = (rail[:, :2] - a) @ axis - front.station
+        self.assertGreaterEqual(2 * np.min(abs(across)), WALK_WIDTH_M)
+        self.assertEqual(set(np.sign(across)), {-1.0, 1.0})
+        tread_height = indexed_surface_elevations(meshes["foundation"])
+        seating = rail[:, 2] - tread_height(rail[:, :2])
+        self.assertTrue(np.isfinite(seating).all())
+        np.testing.assert_allclose(seating[seating < 0], np.full(16, -0.004))
 
         top = model.bottom + 3.35
         canopy = fit_entrance_canopy(
