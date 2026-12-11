@@ -957,8 +957,6 @@ def render_spotlight_shadows(ctx, prog, draws, world):
     data.use(SPOTLIGHT_TEXTURE_UNIT)
     prog["spotlightCount"].value = count
     prog["spotlightShadowColumns"].value = columns
-    placeholder = ctx.depth_texture((1, 1))
-    placeholder.use(SPOTLIGHT_DEPTH_UNIT)
 
     atlas = ctx.depth_texture(atlas_size)
     atlas.repeat_x = atlas.repeat_y = False
@@ -979,7 +977,6 @@ def render_spotlight_shadows(ctx, prog, draws, world):
             resource.release()
     prog["shadowPass"].value = False
     target.release()
-    placeholder.release()
     atlas.use(SPOTLIGHT_DEPTH_UNIT)
     return data, atlas
 
@@ -1294,10 +1291,34 @@ def set_visibility_layers(program, world, eye_m):
     uniform.value = layers + [(0.0, 0.0, 0.0)] * (uniform.array_length - len(layers))
 
 
+def bind_surface_defaults(ctx, program):
+    """Keep optional samplers complete from the first shadow draw onward."""
+    fallback = ctx.texture((1, 1), 4, data=b"\0" * 4)
+    for name, unit in (
+        ("detailMap", 2),
+        ("overlayMap", 12),
+        ("woodlandReliefMap", WOODLAND_RELIEF_TEXTURE_UNIT),
+        ("surfaceDepositMap", SURFACE_DEPOSIT_TEXTURE_UNIT),
+        ("shoreMap", SHORE_TEXTURE_UNIT),
+        ("shadowDepth", SHADOW_TEXTURE_UNIT),
+        ("reflectionMap", REFLECTION_TEXTURE_UNIT),
+        ("transmissionMap", TRANSMISSION_TEXTURE_UNIT),
+    ):
+        program[name].value = unit
+        fallback.use(unit)
+    if "spotlightDepth" not in program:
+        return (fallback,)
+    program["spotlightData"].value = SPOTLIGHT_TEXTURE_UNIT
+    fallback.use(SPOTLIGHT_TEXTURE_UNIT)
+    program["spotlightDepth"].value = SPOTLIGHT_DEPTH_UNIT
+    depth = ctx.depth_texture((1, 1))
+    depth.use(SPOTLIGHT_DEPTH_UNIT)
+    return fallback, depth
+
+
 def capture_reflections(
     ctx, prog, draws, textures, terrain, world, projection_matrix, planes
 ):
-    prog["reflectionMap"].value = REFLECTION_TEXTURE_UNIT
     prog["reflectionTolerance"].value = LEVEL_TOLERANCE_M
     reaches = np.zeros(2)
     for i in range(2):
@@ -1308,10 +1329,8 @@ def capture_reflections(
             reaches[i] = plane.reach_m
     prog["reflectionRanges"].value = tuple(reaches)
     prog["reflectionCount"].value = len(planes)
-    placeholder = ctx.texture((1, 1), 4, data=b"\0" * 4)
-    placeholder.use(REFLECTION_TEXTURE_UNIT)
     if not planes:
-        return placeholder, 0.0
+        return None, 0.0
     width, height = REFLECTION_SIZE
     size = (width, height * len(planes))
     atlas = ctx.texture(size, 4, dtype="f2")
@@ -1362,7 +1381,6 @@ def capture_reflections(
         set_visibility_layers(prog, world, altitude)
     capture.release()
     depth.release()
-    placeholder.release()
     return atlas, query.elapsed * 1e-6
 
 
@@ -1618,9 +1636,6 @@ def render(
         vertex_shader=shader(HERE / "reference.vert"),
         fragment_shader=fragment,
     )
-    if world.spotlights:
-        prog["spotlightData"].value = SPOTLIGHT_TEXTURE_UNIT
-        prog["spotlightDepth"].value = SPOTLIGHT_DEPTH_UNIT
     prog["viewProjection"].write(m.T.astype("f4").tobytes())
     prog["eye"].value = tuple(world.eye)
     beam = world.solar_disk.beam_direction
@@ -1697,14 +1712,10 @@ def render(
     prog["skyBrdf"].value = 8
     prog["waterSky"].value = 10
     prog["lunarSkyScale"].value = lunar_flux / REFERENCE_SOLAR_IRRADIANCE
-    sky.use(2)
-    prog["detailMap"].value = 2
-    prog["overlayMap"].value = 12
+    defaults = bind_surface_defaults(ctx, prog)
     frame = world.detail_frame
     prog["woodlandReliefSpan"].value = WOODLAND_RELIEF_SPAN_M
     prog["woodlandReliefOffset"].value = tuple(frame.offset(WOODLAND_RELIEF_SPAN_M))
-    prog["woodlandReliefMap"].value = WOODLAND_RELIEF_TEXTURE_UNIT
-    prog["surfaceDepositMap"].value = SURFACE_DEPOSIT_TEXTURE_UNIT
     litter_scale = surface_detail_scale(LEAF_LITTER_DETAIL, "forest floor")
     prog["litterScale"].value = litter_scale
     prog["litterColour"].value = SURFACES["forest floor"][0]
@@ -1718,7 +1729,6 @@ def render(
     prog["wallRunoffPhase"].value = tuple(
         np.remainder(world.detail_frame.origin[:2] / RUNOFF_WAVE_M, 2 * np.pi)
     )
-    prog["shoreMap"].value = SHORE_TEXTURE_UNIT
     prog["detailFrameScale"].value = tuple(frame.scale)
     mineral_waves, mineral_phase = regional_waves(frame, METRES_PER_DEGREE)
     prog["mineralWaveEast"].value = tuple(mineral_waves[:, 0])
@@ -1989,10 +1999,6 @@ def render(
     shadow_atlas.compare_func = ""
     shadow_atlas.repeat_x = shadow_atlas.repeat_y = False
     shadow_target = ctx.framebuffer(depth_attachment=shadow_atlas)
-    placeholder = ctx.depth_texture((1, 1))
-    placeholder.compare_func = ""
-    placeholder.use(SHADOW_TEXTURE_UNIT)
-    prog["shadowDepth"].value = SHADOW_TEXTURE_UNIT
     shadow_target.use()
     shadow_target.clear(depth=1)
     shadow_time = render_shadows(
@@ -2008,7 +2014,6 @@ def render(
             batch.release()
     shadow_target.release()
     shadow_atlas.use(SHADOW_TEXTURE_UNIT)
-    placeholder.release()
     shadow_maps = (shadow_atlas,)
     if world.spotlights:
         shadow_maps += render_spotlight_shadows(ctx, prog, draws, world)
@@ -2016,7 +2021,8 @@ def render(
     reflection, reflection_ms = capture_reflections(
         ctx, prog, draws, textures, terrain_maps, world, m, planes
     )
-    reflection.use(REFLECTION_TEXTURE_UNIT)
+    if reflection is not None:
+        reflection.use(REFLECTION_TEXTURE_UNIT)
     refraction_start = perf_counter()
     refraction = capture_transmission(
         ctx, world, direct_sun * (cloud_sun if cloud_map is not None else 1), textures
@@ -2057,7 +2063,10 @@ def render(
         texture.release()
     for shadow in shadow_maps:
         shadow.release()
-    reflection.release()
+    if reflection is not None:
+        reflection.release()
+    for texture in defaults:
+        texture.release()
     if refraction is not None:
         refraction.release()
     if caustics is not None:
