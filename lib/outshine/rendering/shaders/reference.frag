@@ -35,6 +35,7 @@ uniform sampler2D woodlandReliefMap;
 uniform vec3 woodlandReliefLayers;
 uniform vec3 secondaryGroundTint;
 uniform bool hasGroundBlend;
+uniform vec4 concreteJoint;
 uniform bool hasSupportNormals;
 uniform int secondaryGroundMode;
 uniform vec3 secondaryGroundScale;
@@ -745,6 +746,15 @@ void main(){
     }
     if (hasWallRunoff)
       material.rgb = mix(material.rgb, wallDepositColour, smoothstep(0.,1.,surfaceDepositWeight));
+    if (concreteJoint.x > 0.) {
+      float gap = abs(fract(secondaryBlendWeight) - .5);
+      float footprint = max(fwidth(secondaryBlendWeight), .00001);
+      float joint = clamp((.5 * (concreteJoint.x + footprint) - gap) / footprint,
+                          0., min(1., concreteJoint.x / footprint));
+      material.rgb *= 1. - concreteJoint.y * joint;
+      material.a = mix(material.a, concreteJoint.z, joint);
+      height -= concreteJoint.w * joint;
+    }
     if (hasGroundBlend) {
       vec3 overlayPoint=overlayVaried ? variedDetailPosition(1.,fineWavePhase,overlayFineOffset) : point;
       vec3 overlayBroad=overlayVaried ? variedDetailPosition(broadWaveStretch,broadWavePhase,overlayBroadOffset) : point;

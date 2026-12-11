@@ -1,10 +1,21 @@
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import numpy as np
 
 AGGREGATE_TINT_SLOPE = (0.58, -0.10, -0.67)
 REGIONAL_WAVE_COUNTS = ((97, 37), (53, -121), (-179, 71))
 REGIONAL_WAVE_WEIGHTS = (0.62, 0.38)
+
+
+class ConcreteJoint(NamedTuple):
+    width_fraction: float
+    darkening: float
+    roughness: float
+    depth_m: float
+
+
+WALK_JOINT = ConcreteJoint(0.008, 0.67, 0.94, 0.002)
 
 
 @dataclass(frozen=True)
