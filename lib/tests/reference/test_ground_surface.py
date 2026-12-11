@@ -1517,6 +1517,19 @@ class GroundSurfaceTest(unittest.TestCase):
         detached = at_grade_routes([stone, separate], domain)
         self.assertFalse(detached["sidewalk"].covers(Point(0.2, -0.7)))
 
+    def test_paved_bend_preserves_mapped_carriageway_area_at_the_outer_corner(self):
+        tags = {"class": "path", "surface": "concrete"}
+        carriageway = box(0.15, -2, 2, -0.1)
+        routes = at_grade_routes(
+            [
+                (LineString([(-4, 0), (0, 0)]), tags),
+                (LineString([(0, 0), (0, 4)]), tags),
+                (carriageway, {"class": "service"}),
+            ],
+            box(-6, -6, 6, 6),
+        )
+        self.assertTrue(routes["road"].equals(carriageway))
+
     def test_walk_dust_continues_across_stone_and_concrete_only_at_the_soil_edge(self):
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),

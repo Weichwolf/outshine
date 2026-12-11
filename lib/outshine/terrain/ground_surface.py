@@ -240,7 +240,7 @@ def carriageway_footprint(roads):
     return roads["road"].union(roads.get("unpaved road", shapely.Polygon()))
 
 
-def _paved_walk_joins(paths, carriageways):
+def _paved_walk_joins(paths, footprints):
     """Round shared bends within the narrowest arm, leaving road crossings to their solver."""
     ends = {}
     for material, axis, width, blocked in paths:
@@ -265,8 +265,9 @@ def _paved_walk_joins(paths, carriageways):
         return
     joins = shapely.buffer(shapely.points(centres), radii, quad_segs=4)
     keep = np.ones(len(joins), dtype=bool)
-    if carriageways:
-        index = shapely.STRtree([area for _, area in carriageways])
+    roads = [area for name in CARRIAGEWAY_MATERIALS for area in footprints[name]]
+    if roads:
+        index = shapely.STRtree(roads)
         hits, _ = index.query(joins, predicate="intersects")
         keep[hits] = False
     for i in np.flatnonzero(keep):
@@ -521,7 +522,7 @@ def at_grade_routes(
             footprints[material].extend(area for _, area in open_surfaces[key])
     for material, footprint in _path_footprints(paths, carriageways):
         footprints[material].append(footprint)
-    for material, join in _paved_walk_joins(paths, carriageways):
+    for material, join in _paved_walk_joins(paths, footprints):
         footprints[material].append(join)
     roads, paths, paving, unpaved, unpaved_roads = (
         clip_route_areas(footprints[name], domain) for name in ROUTE_MATERIALS
