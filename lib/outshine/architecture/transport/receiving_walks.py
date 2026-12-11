@@ -32,7 +32,10 @@ from .road_grade_contacts import (
     pavement_seam_step,
     surface_index,
 )
+from .route_graph import _attributes
 from .walk_approach_grades import PASSAGE_WIDTH_M
+
+_RECEIVING_REACH = 1.25
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,17 +54,21 @@ class ReceivingWalkFit:
     walls: tuple
 
 
-def _receiving_ports(origin, receiving, routes, width):
+def _receiving_ports(origin, receiving, routes, width, reach):
     candidates = []
     for axis, tags in routes:
-        if tags.get("class") != "path" or at_grade_width(tags) is None:
+        if (
+            tags.get("class") != "path"
+            or at_grade_width(tags) is None
+            or "walk" not in _attributes(tuple(tags.items())).public_modes
+        ):
             continue
         for line in shapely.get_parts(axis):
             if line.geom_type != "LineString" or not line.dwithin(origin, width):
                 continue
             station = line.project(origin)
             for direction in (-1, 1):
-                target = station + direction * 1.25 * width
+                target = station + direction * reach
                 if not 0 <= target <= line.length:
                     continue
                 position = np.asarray(line.interpolate(target).coords[0])
@@ -92,7 +99,7 @@ def _receiving_ports(origin, receiving, routes, width):
     return sorted(candidates, key=lambda row: row[:2])
 
 
-def receiving_walk_layouts(floor, routes, walks, occupied, reverse):
+def receiving_walk_layouts(floor, routes, walks, occupied, reverse, *, previous=None):
     route = floor.route
     line = route.line.reverse() if reverse else route.line
     sections = route.sections[::-1, ::-1] if reverse else route.sections
@@ -108,7 +115,14 @@ def receiving_walk_layouts(floor, routes, walks, occupied, reverse):
     )
     if receiving.is_empty:
         return
-    ports = _receiving_ports(origin, receiving, routes, width)
+    depths = (1,) if previous is None else (4, 3, 2)
+    ports = [
+        port
+        for depth in depths
+        for port in _receiving_ports(
+            origin, receiving, routes, width, depth * _RECEIVING_REACH * width
+        )[:4]
+    ]
     if not ports:
         return
     levels = route.level_intervals
@@ -126,6 +140,16 @@ def receiving_walk_layouts(floor, routes, walks, occupied, reverse):
     direction = np.asarray(line.coords[1]) - toe
     direction /= np.linalg.norm(direction)
     preferred = width * np.array([5, 6, 7])
+    if previous is not None:
+        preferred = np.r_[line.project(previous.seam.centroid), preferred]
+        former_port = shapely.Point(previous.axis.coords[-1])
+        receiving_direction = np.asarray(former_port.coords[0]) - toe
+        ports = [
+            port
+            for port in ports
+            if (np.asarray(port[1]) - toe) @ receiving_direction > 0
+        ]
+        former_sweep = former_port.buffer(_clearance_radius(PASSAGE_WIDTH_M))
     for row in dict.fromkeys(
         seats[np.argmin(abs(stations[seats, None] - preferred), axis=0)]
     ):
@@ -138,7 +162,7 @@ def receiving_walk_layouts(floor, routes, walks, occupied, reverse):
             ),
             grid_size=1e-6,
         )
-        for _, goal, forward in ports[:4]:
+        for _, goal, forward in ports:
             throats = (
                 toe - width / 2 * direction,
                 toe + width * (0.65 * direction + 0.12 * forward),
@@ -154,7 +178,9 @@ def receiving_walk_layouts(floor, routes, walks, occupied, reverse):
                 )
                 area = shapely.union_all([former, extension, neighbour], grid_size=1e-6)
                 area = area.difference(occupied, grid_size=1e-6).buffer(0)
-                if area.geom_type != "Polygon":
+                if area.geom_type != "Polygon" or (
+                    previous is not None and not area.covers(former_sweep)
+                ):
                     continue
                 domain = area.union(floor.footprint)
                 if domain.buffer(CONTACT_TOLERANCE_M).covers(
@@ -240,9 +266,11 @@ def fit_receiving_floor(layout, ramp, ground, retained_walks):
     return Mesh(np.c_[world, prior + dz], mesh.triangles)
 
 
-def _approach_walk(layout, surfaces):
-    origin = layout.retained.interpolate(2 * layout.width)
-    destination = layout.axis.coords[-1]
+def _approach_walk(layout, surfaces, *, origin=None, destination=None):
+    if origin is None:
+        origin = layout.retained.interpolate(2 * layout.width)
+    if destination is None:
+        destination = layout.axis.coords[-1]
     retained = substring(layout.retained, 0, 3 * layout.width)
     envelope = layout.axis.union(retained).buffer(layout.width)
     panels = []
@@ -267,7 +295,7 @@ def _approach_walk(layout, surfaces):
     )
 
 
-def stage_receiving_walk(layout, ramp, ground, walks, surfaces):
+def stage_receiving_walk(layout, ramp, ground, walks, surfaces, *, previous=None):
     floor = fit_receiving_floor(layout, ramp, ground, walks)
     if floor is None:
         return None
@@ -284,9 +312,21 @@ def stage_receiving_walk(layout, ramp, ground, walks, surfaces):
     staged[material] = replace_terrain_patch(
         *surfaces[material], floor.vertices, floor.triangles, footprint=area
     )
+    assembled = surfaces | staged
     if (
-        _approach_walk(layout, surfaces | staged) is None
+        _approach_walk(layout, assembled) is None
         or _approach_walk(layout, surfaces) is not None
+    ):
+        return None
+    if (
+        previous is not None
+        and _approach_walk(
+            layout,
+            assembled,
+            origin=previous.retained.interpolate(2 * previous.width),
+            destination=previous.axis.coords[-1],
+        )
+        is None
     ):
         return None
     bounds = area.buffer(layout.width).bounds

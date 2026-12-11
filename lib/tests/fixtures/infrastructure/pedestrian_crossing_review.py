@@ -85,6 +85,13 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         for port in shapely.points(ports):
             nearest = min(approaches, key=lambda item: item.course.distance(port))
             guides.append(nearest.course)
+            guides.extend(
+                floor.route.line
+                for floor in architecture.relative_walk_ramps
+                if shapely.dwithin(
+                    shapely.get_point(floor.route.line, [0, -1]), port, case["width_m"]
+                ).any()
+            )
     if crossing is not None:
         local = world.paved_walk_route(
             crossing.course.coords[0],
