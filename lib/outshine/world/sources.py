@@ -10,7 +10,6 @@ from shapely.geometry import box, shape
 
 from outshine.architecture.buildings.building_footprints import (
     building_footprint_omission,
-    building_footprints,
     canonical_building_footprints,
 )
 from outshine.architecture.transport.access_selection import select_transport_access
@@ -56,6 +55,7 @@ from outshine.architecture.transport.transport_levels import transport_level_ove
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import water_bridge_profiles_by_outline
 from outshine.geometry.geodesy import local_metric
+from outshine.geometry.polygons import individual_polygons
 from outshine.sources.coverage import check_source_pins
 from outshine.sources.elevation import Elevation, ElevationDetail
 from outshine.sources.elevation_sources import terrain_detail_sources
@@ -349,7 +349,7 @@ class LocalScene:
             if not extent.intersects(geometry):
                 continue
             if name == "building":
-                footprints, _ = building_footprints(geometry)
+                footprints, _ = individual_polygons(geometry)
                 nearby = footprints[shapely.intersects(extent, footprints)]
                 self.features.extend(
                     (name, footprint, properties) for footprint in nearby
@@ -373,7 +373,7 @@ class LocalScene:
         for _, geometry, tags in self.metric_features(
             {"tile": tile}, ("building",), data, select=select, ids=ids
         ):
-            footprints, _ = building_footprints(geometry)
+            footprints, _ = individual_polygons(geometry)
             yield from ((footprint, tags) for footprint in footprints)
 
     def building_observations(self, extent, *, select=None):

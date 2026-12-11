@@ -1,7 +1,20 @@
-"""Iterate oriented polygon parts of mixed geometries."""
+"""Polygon components, source ownership and spatial queries."""
 
 import numpy as np
 import shapely
+
+
+def individual_polygons(geometries):
+    """Repair each footprint independently, preserving holes and source ownership."""
+    parts, owners = shapely.get_parts(geometries, return_index=True)
+    invalid = ~shapely.is_valid(parts)
+    if invalid.any():
+        parts[invalid] = shapely.make_valid(parts[invalid])
+        parts, parent = shapely.get_parts(parts, return_index=True)
+        parts, descendant = shapely.get_parts(parts, return_index=True)
+        owners = owners[parent[descendant]]
+    polygon = (shapely.get_type_id(parts) == 3) & ~shapely.is_empty(parts)
+    return parts[polygon], owners[polygon]
 
 
 class FootprintIndex:

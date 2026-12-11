@@ -8,11 +8,11 @@ from outshine.architecture.buildings.building_colours import (
     facade_colours,
     wall_material,
 )
-from outshine.architecture.buildings.building_footprints import building_footprints
 from outshine.architecture.buildings.building_foundations import SINK_M
 from outshine.architecture.buildings.building_roofs import plan_roofs
 from outshine.architecture.buildings.structures import suppressed
 from outshine.geometry.geodesy import axes, ecef
+from outshine.geometry.polygons import individual_polygons
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.wall_ground import WallGround
 
@@ -60,7 +60,7 @@ def building_shells(data, nw, se, source, dem, radius, focal, *, distant=False, 
         se,
         lambda p: p if interval(p) or (not distant and p.get("colour")) else None,
     )
-    geoms, owners = building_footprints(geoms)
+    geoms, owners = individual_polygons(geoms)
     if not len(geoms):
         return []
     properties = properties[owners]
