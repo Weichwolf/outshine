@@ -231,6 +231,27 @@ class ClimateNormalsTests(unittest.TestCase):
         self.assertGreater(deep.annual_supply, shallow.annual_supply)
         self.assertLess(deep.deficit_mm, shallow.deficit_mm)
 
+    def test_bank_moisture_uses_the_nearest_inland_water_across_patches(self):
+        source = SimpleNamespace(lat=31.47, lon=-9.62, datum=0, metres=metres_at(31.47))
+        left = shapely.box(-100, -100, 0, 100)
+        right = shapely.box(100, -100, 200, 100)
+        water = shapely.MultiPolygon([left, right])
+        samples = np.array([[3., 0.], [34., 0.], [50., 0.], [97., 0.]])
+
+        def turf(inland):
+            habitat = OpenGroundHabitat(
+                source, lambda xy: np.zeros(len(xy)), water, 112, 9.5, climate_normals(),
+                inland_water=inland,
+            )
+            return habitat.sample(samples).turf
+
+        dry = turf(shapely.Polygon())
+        combined = turf(water)
+        np.testing.assert_array_equal(combined[1:3], dry[1:3])
+        self.assertEqual(combined[0], turf(left)[0])
+        self.assertEqual(combined[3], turf(right)[3])
+        self.assertGreater(combined[3], dry[3])
+
     def test_coastal_water_excludes_land_plants_without_adding_fresh_water(self):
         metres = np.array([90_000., 111_132.])
         source = SimpleNamespace(lat=31.47, lon=-9.62, datum=0, metres=metres)

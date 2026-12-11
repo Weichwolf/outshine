@@ -1,7 +1,7 @@
 """Shared procedural abundance and seasonal composition on open terrain."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from typing import NamedTuple
 
@@ -9,6 +9,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.geodesy import ecef, local_metric
+from outshine.geometry.polygons import FootprintIndex
 from outshine.terrain.natural_substrate import NaturalSubstrate
 from outshine.terrain.site import sample_site
 from outshine.vegetation.canopy_light import canopy_litter_cover, grass_light_response
@@ -45,6 +46,7 @@ WOODLAND_HERB_SCALE = (0.64, 1.16)
 OPEN_GROUND_SOIL_SUPPORTS = frozenset(("grass", "meadow", "scrub"))
 SLOPE_PROBE_M = 7.0
 LANDFORM_PROBE_M = 76.0
+BANK_INFLUENCE_M = 34.0
 
 
 class OpenGroundSample(NamedTuple):
@@ -218,6 +220,11 @@ class OpenGroundHabitat:
     snow_depth_m: float = 0.0
     inland_water: shapely.Geometry | None = None
     substrate: NaturalSubstrate | None = None
+    _banks: FootprintIndex | None = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self):
+        water = self.water if self.inland_water is None else self.inland_water
+        object.__setattr__(self, "_banks", None if water.is_empty else FootprintIndex((water,)))
 
     def sample(self, xy):
         origin = self.source.lon, self.source.lat
@@ -248,11 +255,10 @@ class OpenGroundHabitat:
         if minerals is not None:
             rootable *= 1 - minerals @ np.array((0.56, 0.23))
         land = np.isfinite(height) & ~shapely.intersects_xy(self.water, *xy.T)
-        inland_water = self.water if self.inland_water is None else self.inland_water
         bank = np.zeros(len(xy))
-        if not inland_water.is_empty:
-            distance = shapely.distance(inland_water, shapely.points(xy))
-            bank = 1 - smoothstep(np.clip(distance / 34, 0, 1))
+        if self._banks is not None:
+            distance = self._banks.capped_distance(shapely.points(xy), BANK_INFLUENCE_M)
+            bank = 1 - smoothstep(distance / BANK_INFLUENCE_M)
 
         elevation = np.nan_to_num(height) + self.source.datum
         if self.climate is None:
