@@ -506,7 +506,7 @@ def fit_junction_crossing(
             needs_fit |= bool(np.any(abs(slope @ direction.T) > limits + 1e-7))
     if not needs_fit:
         return None
-    if plinths:
+    if plinths or swept_width is not None:
         limits -= [0.0005, 0.0002]
     supported = shapely.union_all(
         np.concatenate([panels for _, _, panels in local.values()]), grid_size=1e-6

@@ -8,7 +8,8 @@
     "ports_enu_m": [[-37.83, 0.40], [36.41, -0.38]],
     "width_m": 0.80,
     "maximum_grade": 0.08,
-    "maximum_crossfall": 0.02
+    "maximum_crossfall": 0.02,
+    "minimum_swept_trace_m": 74
   },
   {
     "id": "sydney-central-driveway",
