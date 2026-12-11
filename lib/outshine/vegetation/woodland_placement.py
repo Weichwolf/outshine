@@ -33,14 +33,17 @@ def woodland_stem_filter(woodland, features, openings=None):
     if openings is not None:
         reservations.append(openings)
     index = shapely.STRtree(shapely.get_parts(reservations))
+    shapely.prepare(index.geometries)
 
     def available(xy):
         keep = np.ones(len(xy), dtype=bool)
         batch_size = 16384
         for start in range(0, len(xy), batch_size):
-            points = shapely.points(xy[start:start + batch_size])
-            occupied, _ = index.query(points, predicate="intersects")
-            keep[start + occupied] = False
+            batch = xy[start:start + batch_size]
+            sites, parts = index.query(shapely.points(batch))
+            # Keep the reusable prepared polygons on the left of the predicate.
+            occupied = shapely.intersects_xy(index.geometries[parts], *batch[sites].T)
+            keep[start + sites[occupied]] = False
         return keep
 
     return available
