@@ -54,6 +54,18 @@ class WoodlandSitesTest(unittest.TestCase):
         np.testing.assert_array_equal(available(points[-3:]), [False, False, True])
         self.assertEqual(available(points[:0]).size, 0)
 
+    def test_grouped_buildings_reserve_overlaps_but_keep_real_courtyards(self):
+        woods = shapely.box(-25, -20, 25, 20)
+        courtyard = shapely.box(-20, -8, -4, 8).difference(shapely.box(-16, -4, -8, 4))
+        block = shapely.MultiPolygon([courtyard, shapely.box(0, -8, 10, 8), shapely.box(4, -8, 14, 8)])
+        features = [("building", block, {})]
+        sites = np.array([[-12., 0.], [-16.3, 0.], [-8.3, 0.], [7., 0.], [15., 0.]])
+        expected = [True, False, False, False, True]
+        clear = woodland_stem_filter(woods, features)
+        np.testing.assert_array_equal(clear(sites), expected)
+        ground = habitat(None, features=features, woodland_prior=woods)
+        np.testing.assert_array_equal(shapely.contains_xy(ground, *sites.T), expected)
+
     def test_mature_stand_keeps_anchors_and_seeds_when_the_margin_thins(self):
         source = SimpleNamespace(lat=0., lon=0., metres=np.array([111319., 111132.]))
         xy = np.column_stack((np.arange(5) * 20., np.zeros(5)))
