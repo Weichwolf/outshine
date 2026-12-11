@@ -27,6 +27,7 @@ from outshine.architecture.transport.road_deck_transition import (
     plan_deck_transition,
 )
 from outshine.architecture.transport.road_grade_contacts import pavement_seam_step
+from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.road_merge_patch import (
     RoadMergeContact,
     fit_road_merge_patch,
@@ -52,7 +53,7 @@ from outshine.geometry.surface_overlay import (
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
 from outshine.world import ground_deck_repairs, mesh, road_deck_repairs
-from outshine.world.coupled_forks import CoupledForkRepair
+from outshine.world.coupled_forks import CoupledForkRepair, _deck_grade_limit
 from outshine.world.geometry_products import LocalGeometry, ViaductSurface
 from outshine.world.returning_terminal_repairs import ReturningTerminalRepair
 from outshine.world.road_connection_repairs import (
@@ -82,6 +83,31 @@ def _assembly_repair(start):
 
 
 class RoadDeckRepairTest(unittest.TestCase):
+    def test_a_movable_deck_uses_the_grades_of_its_own_carriageways(self):
+        pavement = shapely.box(0, 0, 40, 6)
+        deck = Viaduct(
+            pavement,
+            pavement,
+            1,
+            frozenset(),
+            shapely.Polygon(),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            40,
+            5,
+            0,
+            outline_id=1,
+            carriageway_uses=frozenset({("secondary", 1), ("service", 1)}),
+        )
+        self.assertEqual(_deck_grade_limit(deck), GRADE_LIMITS["secondary"])
+        self.assertIsNone(
+            _deck_grade_limit(replace(deck, carriageway_uses=frozenset()))
+        )
+        uncertain = replace(
+            deck, carriageway_uses=frozenset({("secondary", 1), ("rail", 1)})
+        )
+        self.assertIsNone(_deck_grade_limit(uncertain))
+
     def test_coupled_clearance_keeps_cuts_and_support_columns(self):
         empty = shapely.Polygon()
         area = shapely.box(-42, -3, 42, 3)

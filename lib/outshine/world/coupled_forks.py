@@ -117,8 +117,8 @@ def _adjustable_road(road):
     )
 
 
-def _adjustable_deck(deck):
-    return (
+def _deck_grade_limit(deck):
+    if not (
         deck.outline_id is not None
         and not deck.pavement.is_empty
         and not (
@@ -132,7 +132,11 @@ def _adjustable_deck(deck):
             or deck.guard_contacts
         )
         and isinstance(deck.deck_grade, (RoadDeckLift, type(None)))
-    )
+        and deck.carriageway_uses
+    ):
+        return None
+    limits = [GRADE_LIMITS.get(kind) for kind, _ in deck.carriageway_uses]
+    return min(limits) if all(limit is not None for limit in limits) else None
 
 
 def _fixed_surface(pavement):
@@ -169,7 +173,7 @@ def _lines(geometry, minimum):
     )
 
 
-def _deck_surface(deck, seams, adjustable, ground, grade, budget):
+def _deck_surface(deck, seams, ground, grade, budget):
     span = shapely.get_coordinates(deck.footprint) - deck.origin
     side = deck.direction[::-1] * [-1, 1]
     along, across = span @ deck.direction, span @ side
@@ -197,7 +201,7 @@ def _deck_surface(deck, seams, adjustable, ground, grade, budget):
         APPROACH_SLOPE_SAMPLE_M,
         breaks=(*breaks, *seams),
     )
-    if not adjustable or count < 5:
+    if grade is None or count < 5:
         return _fixed_surface(pavement), None
     basis = _station_rows(
         (pavement.vertices[:, :2] - deck.origin) @ deck.direction, stations
@@ -323,16 +327,16 @@ def fit_coupled_fork(
     }
     if not existing_forks.issubset(id(link.road) for link in retained):
         return None
+    deck_grades = {
+        i: _deck_grade_limit(deck) for i, deck in enumerate(decks, len(retained) + 1)
+    }
     adjustable = {
         0,
+        *(i for i, limit in deck_grades.items() if limit is not None),
         *(
             i
-            for i, owner in enumerate(owners[1:], 1)
-            if (
-                _adjustable_deck(owner)
-                if isinstance(owner, Viaduct)
-                else id(owner) in existing_forks and _adjustable_road(owner)
-            )
+            for i, link in enumerate(retained, 1)
+            if id(link.road) in existing_forks and _adjustable_road(link.road)
         ),
     }
     scope = road_crossing_component(layout, retained, decks, adjustable)
@@ -378,7 +382,7 @@ def fit_coupled_fork(
         owner = owners[i]
         if isinstance(owner, Viaduct):
             profile, plate = _deck_surface(
-                owner, seams[i], i in adjustable, ground, grade, budget
+                owner, seams[i], ground, deck_grades[i], budget
             )
             if profile is None:
                 return None
