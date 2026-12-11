@@ -165,7 +165,7 @@ from outshine.architecture.transport.stacked_bridge_feeders import (
 )
 from outshine.architecture.transport.stair_branches import local_stair_branches
 from outshine.architecture.transport.stair_guards import draw_stair_guards
-from outshine.architecture.transport.stair_landings import local_landings
+from outshine.architecture.transport.stair_landings import LandingPiece, local_landings
 from outshine.architecture.transport.stairs import draw_stair_risers, local_stairways
 from outshine.architecture.transport.stepped_bridge_landings import (
     stepped_bridge_landings,
@@ -387,6 +387,21 @@ def _install_bridge_seats(networks, vertices, faces, extent, protected):
             replace(deck, ground_seats=tuple(seats)) if deck.ground_seats else deck
         )
     return tuple(revised), vertices, faces
+
+
+def sidewalk_contacts(sidewalk, extent, footprints, names, graded, barriers):
+    landings = {
+        label for label, (work, material) in graded.items()
+        if material == "sidewalk" and isinstance(work, LandingPiece)
+    }
+    if landings:
+        sidewalk = shapely.union_all([sidewalk, *(footprints[i] for i in sorted(landings))])
+    occupied = (
+        area for label, area in footprints.items()
+        if names[label] != "sidewalk" and label not in landings
+    )
+    edges = sidewalk_terrain_edges(sidewalk, extent, (*occupied, *barriers))
+    return sidewalk, edges
 
 
 def fit_ground_contacts(
@@ -2582,21 +2597,14 @@ def fit_ground_contacts(
                 breaks.append(
                     edges.buffer(width, quad_segs=4).boundary.intersection(dirt)
                 )
-    sidewalk = roads["sidewalk"]
-    if not sidewalk.is_empty:
-        occupied = (
-            area for label, area in footprints.items() if names[label] != "sidewalk"
+    sidewalk, edges = sidewalk_contacts(
+        roads["sidewalk"], extent, footprints, names, graded, (track_paving, bodies)
+    )
+    if not edges.is_empty:
+        support.sidewalk_terrain_edges = edges
+        breaks.append(
+            edges.buffer(SIDEWALK_DUST_MARGIN_M, quad_segs=4).boundary.intersection(sidewalk)
         )
-        edges = sidewalk_terrain_edges(
-            sidewalk, extent, (*occupied, track_paving, bodies)
-        )
-        if not edges.is_empty:
-            support.sidewalk_terrain_edges = edges
-            breaks.append(
-                edges.buffer(SIDEWALK_DUST_MARGIN_M, quad_segs=4).boundary.intersection(
-                    sidewalk
-                )
-            )
     cover_start = first_tram + len(tram)
     ground_cover = plan_ground_cover(
         source.features,
