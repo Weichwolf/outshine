@@ -61,6 +61,7 @@ from outshine.materials.meadow_material import (
     SWARD_TINT_FADE_M,
     sward_shadow_tile,
 )
+from outshine.materials.mineral_finishes import aggregate_tint_slope
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
@@ -401,7 +402,7 @@ def detail_texels(material, name, *, bands=("Fine", "Broad"), world_variation=Fa
     return texels
 
 
-def detail_nodes(material, name, colour, surface):
+def detail_nodes(material, name, colour, base_roughness, surface):
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
     detail, macro = detail_texels(material, name)
@@ -430,16 +431,18 @@ def detail_nodes(material, name, colour, surface):
     variance = nodes.new("ShaderNodeMath")
     variance.operation = "MULTIPLY_ADD"
     link(macro.outputs["Alpha"], variance.inputs[0])
-    albedo_bias, albedo_variation, roughness_variation = detail_response(name)
+    albedo_bias, albedo_variation, roughness_variation, roughness_bias = detail_response(
+        name, base_roughness
+    )
     variance.inputs[1].default_value = albedo_variation
     variance.inputs[2].default_value = albedo_bias
     roughness = channels.outputs["Green"]
-    if roughness_variation:
+    if roughness_variation or roughness_bias:
         finish = nodes.new("ShaderNodeMath")
         finish.operation = "MULTIPLY_ADD"
         link(macro.outputs["Alpha"], finish.inputs[0])
         finish.inputs[1].default_value = roughness_variation
-        finish.inputs[2].default_value = -0.5 * roughness_variation
+        finish.inputs[2].default_value = roughness_bias - 0.5 * roughness_variation
         rough = nodes.new("ShaderNodeMath")
         rough.operation = "ADD"
         rough.use_clamp = True
@@ -457,6 +460,18 @@ def detail_nodes(material, name, colour, surface):
     base.inputs[0].default_value = colour
     link(tint.outputs[0], base.inputs["Scale"])
     reflectance = base.outputs["Vector"]
+    aggregate = aggregate_tint_slope(name)
+    if any(aggregate):
+        pigment = nodes.new("ShaderNodeVectorMath")
+        pigment.operation = "MULTIPLY_ADD"
+        pigment.inputs[1].default_value = aggregate
+        pigment.inputs[2].default_value = tuple(1 - 0.5 * channel for channel in aggregate)
+        link(macro.outputs["Alpha"], pigment.inputs[0])
+        mixture = nodes.new("ShaderNodeVectorMath")
+        mixture.operation = "MULTIPLY"
+        link(pigment.outputs["Vector"], mixture.inputs[0])
+        link(reflectance, mixture.inputs[1])
+        reflectance = mixture.outputs["Vector"]
     if pigment_tint := surface_detail_tint(name, surface):
         pigment = nodes.new("ShaderNodeMixRGB")
         pigment.blend_type = "MULTIPLY"
@@ -564,8 +579,9 @@ def ground_blend_mask(material, attribute, *, area_weighted=False):
 def ground_blend_fields(material, target, edge, *, area_weighted=False):
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
+    colour, roughness = SURFACES[target]
     ground, ground_roughness, ground_height, variation = detail_nodes(
-        material, SURFACE_DETAIL[target], SURFACES[target][0], target
+        material, SURFACE_DETAIL[target], colour, roughness, target
     )
     if area_weighted:
         return (ground, ground_roughness, ground_height), edge
@@ -739,7 +755,7 @@ def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, su
         height = nodes.new("ShaderNodeValue").outputs[0]
     else:
         reflectance, roughness, height, _ = detail_nodes(
-            material, name, colour, surface
+            material, name, colour, base_roughness, surface
         )
     if surface == RETAINING_RUNOFF_SURFACE:
         reflectance = wall_runoff_tint(material, reflectance)

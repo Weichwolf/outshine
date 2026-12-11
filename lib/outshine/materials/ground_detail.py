@@ -57,7 +57,10 @@ from outshine.materials.mangrove_floor import (
     bake_mangrove_sediment,
 )
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
-from outshine.materials.mineral_finishes import MINERAL_FINISHES
+from outshine.materials.mineral_finishes import (
+    MINERAL_FINISHES,
+    MINERAL_RELIEF_MULTIPLIERS,
+)
 from outshine.materials.needle_litter import (
     NEEDLE_FLOOR,
     NEEDLE_LITTER,
@@ -349,6 +352,7 @@ DETAIL_TINTS = {
     CARBONATE_REEF_STONE: (0.85, 1.02, 0.87),
 }
 SURFACE_RELIEF = {
+    **MINERAL_RELIEF_MULTIPLIERS,
     **{name: recipe.relief for name, recipe in PLANT_MATERIALS.items() if recipe.relief is not None},
     **{worn: 0.12 for worn in SAND_WEAR_MATERIALS.values()},
     SAND_ACCESS: 0.44,
@@ -664,9 +668,9 @@ def surface_detail_tint(detail, material):
     return DETAIL_TINTS.get(material, DETAIL_TINTS.get(detail))
 
 
-def detail_response(detail):
+def detail_response(detail, roughness):
     finish = MINERAL_FINISHES.get(detail)
-    return finish.response if finish is not None else (1.68, 0.64, 0.0)
+    return finish.response(roughness) if finish is not None else (1.68, 0.64, 0.0, 0.0)
 
 
 def masonry_bond(rng, grain, rows_per_tile, columns_per_tile, *, joint_scale=1.0):
@@ -1322,7 +1326,9 @@ def ground_detail(name):
     elif name == "asphalt":
         aggregate = np.maximum(fine - 0.40, 0)
         tint = 0.97 + 0.18 * aggregate + 0.045 * grain
-        roughness = 0.86 - 0.04 * aggregate + 0.018 * patches
+        roughness = (
+            MINERAL_FINISHES[name].reference_roughness - 0.04 * aggregate + 0.018 * patches
+        )
         height = 0.0011 * aggregate + 0.00032 * grain
     elif name == SALT_ROAD:
         tint, roughness, height, macro = salt_road(rng, fine, grain, patches)
@@ -1342,7 +1348,9 @@ def ground_detail(name):
     elif name == "concrete":
         pits = np.maximum(-fine - 1.35, 0)
         tint = 1 - 0.12 * pits + 0.045 * grain
-        roughness = 0.77 + 0.045 * pits + 0.025 * patches
+        roughness = (
+            MINERAL_FINISHES[name].reference_roughness + 0.045 * pits + 0.025 * patches
+        )
         height = -0.0010 * pits + 0.00030 * grain
         macro = 0.5 + 0.21 * np.tanh(0.74 * patches + 0.50 * noise(rng, 29))
     elif name == "sidewalk concrete":
@@ -1353,7 +1361,10 @@ def ground_detail(name):
         )
         pores = np.clip(-fine - 1.17, 0, 1.2)
         tint = 0.99 + 0.135 * paste + 0.24 * aggregate - 0.19 * pores + 0.024 * fine
-        roughness = 0.83 + 0.036 * paste + 0.04 * pores - 0.059 * aggregate
+        roughness = (
+            MINERAL_FINISHES[name].reference_roughness
+            + 0.036 * paste + 0.04 * pores - 0.059 * aggregate
+        )
         height = 0.00115 * aggregate - 0.00095 * pores + 0.00023 * fine
         macro = 0.48 + 0.18 * np.tanh(0.77 * noise(rng, 27) + 0.23 * patches)
     elif name == "rail ballast":
@@ -1673,7 +1684,9 @@ def ground_detail(name):
         pits = np.maximum(-fine - 0.9, 0)
         trowel = noise(rng, (9, 19))
         tint = 1 - 0.045 * pits + 0.022 * grain + 0.026 * trowel
-        roughness = 0.83 + 0.028 * pits + 0.024 * trowel
+        roughness = (
+            MINERAL_FINISHES[name].reference_roughness + 0.028 * pits + 0.024 * trowel
+        )
         height = -0.00060 * pits + 0.00035 * grain + 0.00060 * trowel
         macro = 0.5 + 0.18 * np.tanh(0.48 * patches + 0.71 * noise(rng, 25))
     elif name == "oak bark":

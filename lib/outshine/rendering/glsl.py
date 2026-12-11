@@ -66,6 +66,7 @@ from outshine.materials.meadow_material import (
     SWARD_TINT_FADE_M,
     sward_shadow_tile,
 )
+from outshine.materials.mineral_finishes import aggregate_tint_slope
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
@@ -1211,7 +1212,8 @@ def draw_surfaces(
             bed_map.use(2)
         elif detail is not None:
             prog["detailScale"].value = surface_detail_scale(detail, base)
-            prog["detailResponse"].value = detail_response(detail)
+            prog["detailResponse"].value = detail_response(detail, rough)
+            prog["detailAggregate"].value = aggregate_tint_slope(detail)
             detail_texture(ctx, textures, detail).use(2)
             if detail in VARIED_DETAILS:
                 fine, broad, _ = detail_scale(detail)
@@ -1220,8 +1222,9 @@ def draw_surfaces(
         if target is not None:
             prog["overlayFadeM"].value = FINE_DETAIL_FADE_M.get(overlay, 0.0)
             prog["overlayScale"].value = surface_detail_scale(overlay, target)
-            prog["overlayResponse"].value = detail_response(overlay)
             overlay_colour, overlay_roughness = SURFACES[target]
+            prog["overlayResponse"].value = detail_response(overlay, overlay_roughness)
+            prog["overlayAggregate"].value = aggregate_tint_slope(overlay)
             prog["overlayColour"].value = overlay_colour
             prog["overlayRoughness"].value = overlay_roughness
             prog["overlayTint"].value = (
