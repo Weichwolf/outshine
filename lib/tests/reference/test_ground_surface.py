@@ -900,6 +900,27 @@ class GroundSurfaceTest(unittest.TestCase):
             recentered.pavement_blend(edge_points - [*shift, 0.0]), edge_weights, atol=2e-6,
         )
 
+    def test_pavement_wear_reaches_closer_to_a_sidewalk_end_than_the_soil_shoulder(self):
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("transportation", LineString([(-12, 0), (12, 0)]), {"class": "minor"}),
+                (
+                    "transportation",
+                    LineString([(0, -12), (0, 0)]),
+                    {"class": "path", "subclass": "footway", "surface": "paved"},
+                ),
+            ],
+        )
+        site = assemble(source, 10)
+        asphalt = site.support.natural_pavement_edges
+        soil = site.support.open_shoulder_edges
+        approach = LineString([(0, -10), (0, -ROAD_WIDTH["minor"] / 2)])
+        walk_radius = ROAD_WIDTH["path"] / 2
+        self.assertAlmostEqual(asphalt.distance(approach), walk_radius + PAVEMENT_MARGIN_M)
+        self.assertAlmostEqual(soil.distance(approach), walk_radius + SHOULDER_WIDTH_M)
+        self.assertTrue(soil.difference(asphalt).is_empty)
+
     def test_unmapped_open_ground_gets_the_pavement_margin(self):
         road = LineString([(-12, 0), (12, 0)])
         source = SimpleNamespace(
@@ -2045,15 +2066,18 @@ class GroundSurfaceTest(unittest.TestCase):
                 source, {"tile": (14, 0, 0)}, dem, 700, 25, data, (), (), water_plan=(),
                 roadside_edges=edges,
             )
-        edge = edges[tile.bounds]
+        edge, shoulder = edges[tile.bounds]
         self.assertAlmostEqual(edge.distance(Point(50 + half, 0)), 0)
         self.assertGreater(edge.distance(Point(50 - half, 0)), SHOULDER_WIDTH_M)
 
         world = SimpleNamespace(source=source, canopy_seed=2083, substrate_blends={})
-        distance = indexed_boundary_distance(edge)
+        pavement_distance = indexed_boundary_distance(edge)
+        soil_distance = indexed_boundary_distance(shoulder)
         draws = [
             draw for part in products
-            for draw in SceneView.mineral_roadside_surfaces(world, *part, distance)
+            for draw in SceneView.mineral_roadside_surfaces(
+                world, *part, pavement_distance if part[0] == "road" else soil_distance
+            )
         ]
         names = {name for name, *_ in draws}
         self.assertTrue({OCHRE_PAVEMENT_MARGIN, OCHRE_ROADSIDE, "road", "sidewalk"} <= names)
