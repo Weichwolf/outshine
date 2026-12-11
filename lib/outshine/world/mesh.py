@@ -2090,7 +2090,8 @@ def _assemble(
             bridge = prop.get("brunnel") == "bridge"
             level = prop.get("layer", 1 if bridge else 0)
             section = replaced_source_sections.get((prop.get("id"), level))
-            if section is not None and kind in ROAD_WIDTH:
+            replaced_carriageway = section is not None and kind in ROAD_WIDTH
+            if replaced_carriageway:
                 geometry = geometry.difference(section)
             if (
                 kind == "path"
@@ -2163,9 +2164,12 @@ def _assemble(
                 clipped = shapely.union_all(
                     list(polygons(clipped.intersection(bodies)))
                 )
+            cap_axis = None
             if "LineString" in clipped.geom_type:
                 if kind in ("transit", "rail"):
                     continue
+                if replaced_carriageway and (bridge or level):
+                    cap_axis = clipped
                 clipped = clipped.buffer(line_width / 2, cap_style="flat")
             clipped = polygonal_area(clipped)
             if clipped.is_empty:
@@ -2231,6 +2235,12 @@ def _assemble(
             if id(geom) in replaced_walks:
                 clipped = clipped.difference(replaced_walks[id(geom)])
             for poly in polygons(clipped):
+                # Deck trimming can leave ribbon edges detached from their route.
+                if (
+                    cap_axis is not None
+                    and poly.intersection(cap_axis).length <= DECK_END_SNAP_M
+                ):
+                    continue
                 if (bridge or level > 0) and any(
                     poly.intersection(rail_corridors.geometries[i]).area > 1e-6
                     for i in rail_corridors.query(poly, "intersects")

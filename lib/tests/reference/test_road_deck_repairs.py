@@ -790,6 +790,7 @@ class RoadDeckRepairTest(unittest.TestCase):
 
     def test_mounted_transition_consumes_only_its_replaced_source_sections(self):
         layer = 1
+        width = 2.5
         approach_axes = (
             shapely.LineString([(-36, 0), (0, 0)]),
             shapely.LineString([(0, 0), (36, 0)]),
@@ -810,19 +811,19 @@ class RoadDeckRepairTest(unittest.TestCase):
                 outline_id=identifier,
             )
             for identifier, bounds in (
-                (101, shapely.box(-36, -3.5, -4, 3.5)),
-                (102, shapely.box(4, -3.5, 36, 3.5)),
+                (101, shapely.box(-36, -width, -4, width)),
+                (102, shapely.box(4, -width, 36, width)),
             )
         )
         tags = {"class": "motorway", "brunnel": "bridge", "layer": layer}
         ways = (11, 12)
         approaches = tuple(
-            RoadDeckApproach(deck, axis, way, empty, 0, "motorway", 3.5)
+            RoadDeckApproach(deck, axis, way, empty, 0, "motorway", width)
             for deck, axis, way in zip(decks, approach_axes, ways, strict=True)
         )
         transition = plan_deck_transition(
             RoadDeckJoint(*approaches, (0, 0), 0.0),
-            3.5,
+            width,
             shapely.box(-40, -40, 40, 40),
             (),
             empty,
@@ -836,7 +837,7 @@ class RoadDeckRepairTest(unittest.TestCase):
                 ("transportation", axis, tags | {"id": way})
                 for axis, way in zip(approach_axes, ways, strict=True)
             ]
-            + [("transportation", side_route, tags | {"id": 13})],
+            + [("transportation", side_route, tags | {"id": 11})],
         )
         options = {"planned_road_connections": (transition.connection,)}
         world = mesh.assemble(source, 40, transition.replace_decks(decks), **options)
@@ -850,6 +851,28 @@ class RoadDeckRepairTest(unittest.TestCase):
         self.assertFalse(unmounted.architecture.bridge_networks)
         old = indexed_surface_elevations(unmounted["road"])
         np.testing.assert_allclose(old(probes), 0.035)
+
+        partial = replace(
+            transition.connection,
+            replaced_source_sections=(
+                (11, layer, shapely.LineString([(-36, 0), (-1, 0)])),
+                (12, layer, shapely.LineString([(1, 0), (36, 0)])),
+            ),
+        )
+        world = mesh.assemble(
+            source,
+            40,
+            transition.replace_decks(decks),
+            planned_road_connections=(partial,),
+        )
+        pavement = indexed_surface_elevations(world["road"])
+        np.testing.assert_allclose(
+            pavement([[x, y] for x in (-0.5, 0.5) for y in (-2.4, 0.0, 2.4)]), 6.0
+        )
+        self.assertTrue(np.isneginf(pavement([[-0.5, 2.6], [0.5, -2.6]])).all())
+        (cap,) = world.unfitted_routes
+        self.assertEqual(cap.source_id, 11)
+        self.assertTrue(cap.footprint.covers(side_route))
 
     def test_transition_fits_between_two_retained_carriageways(self):
         empty = shapely.Polygon()
