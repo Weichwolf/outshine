@@ -17,12 +17,21 @@ distributions, materials and visual comparisons.
 
 [World input and placement rules](doc/references/procedural/outshine-generation.md#world-inputs-and-development-references)
 
+The first milestone is a world that works at walking and driving height.
+A route should lead across a junction to a usable entrance, with coherent
+terrain, vegetation, light and materials along the way. Compare overlapping
+views and repeat the journey in a different region.
+
 Current development focuses on the [Python/GLSL reference library](lib/).
-It generates scenes, renders them through GLSL and uses Blender Cycles as
+The [architecture](lib/ARCHITECTURE.md) separates target responsibilities
+from the current execution path.
+The library renders scenes through GLSL and uses Blender Cycles as
 the visual reference. The [roadmap](https://github.com/Weichwolf/outshine/issues/1972)
 tracks generator coverage, functional checks and visual acceptance.
 [Literature](doc/references/) and [concept examples](doc/images/concept/)
 inform implementation choices.
+
+## Earlier native renders
 
 ![Wien rendered in Outshine](doc/images/wien.png)
 
