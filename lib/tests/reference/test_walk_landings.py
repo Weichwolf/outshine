@@ -11,10 +11,31 @@ from outshine.architecture.transport.walk_landings import (
     ground_with_landing,
 )
 from outshine.terrain.lattice import lattice
+from outshine.world.ground_contacts import sidewalk_contacts
 from shapely.geometry import LineString, Point, Polygon, box
 
 
 class WalkLandingTest(unittest.TestCase):
+    def test_fitted_landing_has_one_continuous_soil_edge_across_its_pieces(self):
+        extent = box(-4, -5, 12, 5)
+        stairs = box(-2, -1, 0, 1)
+        port = StairPort((0, 0), np.array([[0, 1], [0, -1]]), 0.0)
+        pieces, _, _ = fit_landing(
+            np.array([[0., 0.], [6., 0.]]), (port, None), 2.,
+            lambda points: np.zeros(len(points)), extent, Polygon(), stairs, "sidewalk", (),
+        )
+        graded = {i: (piece, piece.material) for i, piece in enumerate(pieces)}
+        footprints = {i: piece.footprint for i, piece in enumerate(pieces)}
+        footprints.update({10: stairs, 11: box(9, -5, 10, 5)})
+        names = {i: i for i in graded} | {10: "stairs", 11: "road"}
+        walk, edges = sidewalk_contacts(box(6, -1, 9, 1), extent, footprints, names, graded, ())
+        self.assertTrue(walk.equals(box(0, -1, 9, 1)))
+        for side in (-1, 1):
+            self.assertTrue(edges.covers(LineString([(1, side), (8, side)])))
+        self.assertAlmostEqual(edges.distance(Point(3, 0)), 1)
+        self.assertTrue(edges.disjoint(stairs))
+        self.assertTrue(edges.disjoint(footprints[11]))
+
     def test_stair_landing_meets_shared_walkway_at_its_existing_height(self):
         port = StairPort((0, 0), np.array([[0, 1], [0, -1]]), 0.5)
         pieces, _, _ = fit_landing(
