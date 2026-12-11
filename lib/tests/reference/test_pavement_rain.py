@@ -2,7 +2,11 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
-from outshine.materials.pavement_rain import PAVEMENT_DRY, rain_surfaces
+from outshine.materials.pavement_rain import (
+    PAVEMENT_DRY,
+    rain_surfaces,
+    wet_pavement_roughness,
+)
 from outshine.terrain.forest_roadside import PAVEMENT_MARGIN
 from outshine.terrain.ground_surface import terrain_triangles
 
@@ -48,6 +52,28 @@ class PavementRainTest(unittest.TestCase):
             area(v, f) for _, v, f, response in batches if response == PAVEMENT_DRY
         )
         self.assertAlmostEqual(dry, 50)
+
+    def test_concrete_canopy_shelters_landing_and_matching_finishes_respond_alike(self):
+        finish = plane(0, 10, 0, 0)
+        canopy = plane(2, 6, 3, 3)
+        rain = SimpleNamespace(rain_mm_h=8.0)
+        exposed_responses = {}
+        for name in ("road", "sidewalk", "paving", "bridge deck"):
+            local = {name: finish, "bridge structural concrete": canopy}
+            [(material, vertices, faces, dry), (_, _, _, exposed)] = sorted(
+                rain_surfaces([(name, *finish)], local, rain),
+                key=lambda batch: batch[3][1],
+            )
+            self.assertEqual(material, name)
+            self.assertEqual(dry, PAVEMENT_DRY)
+            self.assertAlmostEqual(area(vertices, faces), 40)
+            self.assertGreater(exposed[1], 0.95)
+            exposed_responses[name] = exposed[0], wet_pavement_roughness(name)
+        self.assertLess(exposed_responses["road"][0], exposed_responses["sidewalk"][0])
+        self.assertLess(exposed_responses["road"][1], exposed_responses["sidewalk"][1])
+        self.assertEqual(
+            len(set(exposed_responses.values())), len(exposed_responses)
+        )
 
     def test_without_rain_the_original_geometry_is_passed_through(self):
         road = plane(0, 10, 0, 0)

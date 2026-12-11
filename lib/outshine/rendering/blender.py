@@ -88,7 +88,7 @@ from outshine.materials.palette import (
 from outshine.materials.pavement_rain import (
     PAVEMENT_ALBEDO,
     PAVEMENT_BASE,
-    WET_ROUGHNESS,
+    wet_pavement_roughness,
 )
 from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering.aurora import visible_aurora
@@ -1373,6 +1373,8 @@ def apply_ground_snow(depth_m):
 
 
 def wet_pavement_material(name, response):
+    if response is None:
+        return None
     albedo, coverage = response
     if not coverage:
         return None
@@ -1402,7 +1404,7 @@ def wet_pavement_material(name, response):
         tree.links.new(roughness.links[0].from_socket, blend.inputs[2])
     else:
         blend.inputs[2].default_value = roughness.default_value
-    blend.inputs[3].default_value = WET_ROUGHNESS
+    blend.inputs[3].default_value = wet_pavement_roughness(name)
     tree.links.new(blend.outputs[0], roughness)
     return material
 

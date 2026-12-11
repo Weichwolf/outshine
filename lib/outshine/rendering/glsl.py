@@ -85,7 +85,7 @@ from outshine.materials.palette import (
     surface_emission,
     surface_properties,
 )
-from outshine.materials.pavement_rain import PAVEMENT_DRY, WET_ROUGHNESS
+from outshine.materials.pavement_rain import PAVEMENT_DRY, wet_pavement_roughness
 from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.display import (
@@ -1112,7 +1112,7 @@ def draw_surfaces(
         prog["surfaceMoisture"].value = (
             (SOIL_WET_ALBEDO_FACTOR, 1, SOIL_WET_ROUGHNESS, 1)
             if name == CHANNEL_BANK
-            else (*batch.pavement_response, WET_ROUGHNESS, 0)
+            else (*batch.pavement_response, wet_pavement_roughness(name), 0)
         )
         prog["backfaceReflectance"].value = BACKFACE_REFLECTANCE.get(base, rgb)
         prog["metalness"].value = METALLIC.get(name, 0.0)

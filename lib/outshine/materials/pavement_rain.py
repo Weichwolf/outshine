@@ -14,13 +14,25 @@ from outshine.terrain.ground_surface import project_triangles, terrain_triangles
 PAVEMENT_DRY = (1.0, 0.0)
 PAVEMENT_BASE = "outshine pavement base"
 PAVEMENT_ALBEDO = "outshine pavement albedo factor"
-WET_ROUGHNESS = 0.24
 RAIN_SCALE_MM_H = 2.0
 SHELTER_SEPARATION_M = 0.04
-_PAVEMENT_DARKENING = {
-    "road": 0.48, PAVEMENT_MARGIN: 0.48, OCHRE_PAVEMENT_MARGIN: 0.48, "pavement paint": 0.22,
+_ASPHALT_RAIN = (0.48, 0.24)
+_PAVEMENT_RAIN = {
+    "road": _ASPHALT_RAIN,
+    PAVEMENT_MARGIN: _ASPHALT_RAIN,
+    OCHRE_PAVEMENT_MARGIN: _ASPHALT_RAIN,
+    "sidewalk": (0.28, 0.39),
+    "paving": (0.20, 0.29),
+    "bridge deck": (0.32, 0.42),
+    "pavement paint": (0.22, 0.24),
 }
-_SHELTER_MATERIALS = frozenset({"road", "bridge deck", "roof", "roof tile"})
+_SHELTER_MATERIALS = frozenset({
+    "road", "bridge deck", "bridge structural concrete", "roof", "roof tile",
+})
+
+
+def wet_pavement_roughness(material):
+    return _PAVEMENT_RAIN.get(material, _ASPHALT_RAIN)[1]
 
 
 def _faces(vertices, faces):
@@ -62,6 +74,12 @@ def _above(cell, signs):
 
 def _covers(faces, triangles, index, overhead):
     road, roof = index.query(faces, predicate="intersects")
+    if not len(road):
+        return {}
+    pavement_min = triangles[:, :, 2].min(axis=1)
+    cover_max = overhead[:, :, 2].max(axis=1)
+    elevated = cover_max[roof] > pavement_min[road] + SHELTER_SEPARATION_M
+    road, roof = road[elevated], roof[elevated]
     if not len(road):
         return {}
     candidates = shapely.intersection(faces[road], index.geometries[roof])
@@ -133,10 +151,11 @@ def rain_surfaces(surfaces, local, weather):
     wetness = -expm1(-rain / RAIN_SCALE_MM_H)
     shelter = None
     for name, vertices, faces in surfaces:
-        if not wetness or name not in _PAVEMENT_DARKENING or not len(faces):
+        if not wetness or name not in _PAVEMENT_RAIN or not len(faces):
             yield name, vertices, faces, PAVEMENT_DRY
             continue
-        material = (1 - _PAVEMENT_DARKENING[name] * wetness, wetness)
+        darkening, _ = _PAVEMENT_RAIN[name]
+        material = (1 - darkening * wetness, wetness)
         if shelter is None:
             shelter = (
                 _roofs(local)

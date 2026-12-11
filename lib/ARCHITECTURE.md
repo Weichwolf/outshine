@@ -160,13 +160,20 @@ state. They evaluate their own lighting and visibility passes and share the
 sky and display contracts. The PNG records the resolved camera, source
 receipts and render metadata.
 
-Surface roles select reusable material families. Mapped finish colours can
-override the base reflectance. A family defines physical detail scales and
-the albedo and roughness response to its geographic pattern. Mineral roles set
-baseline roughness and relief. Broad aggregate color varies within the family
-using the packed macro sample. Cycles and GLSL share these inputs and sample the
-same packed detail across view boundaries.
-Exposure such as pavement wetness changes the response on the finished surface.
+Surface roles select reusable material families. Each family defines default
+reflectance, roughness, relief and detail scales in metres. Mapped finish
+colours override base reflectance. Compatible finishes reuse the same opaque
+shading path and packed detail. Foliage, glazing and water retain their own
+optical responses.
+
+Persistent variation follows geography for continuous surfaces and stable
+component identity where construction changes at a joint. Current mineral
+families vary aggregate colour, roughness and surface detail in geographic
+coordinates. Cycles and GLSL share the inputs across view boundaries. Resolve
+regional mix and component finish before sampling surface detail. Keep changing
+exposure separate from the persistent finish. Pavement rain uses family
+darkening and roughness with shelter from fitted overhead geometry. Altering
+these inputs keeps the same shaders and detail textures.
 
 `pipeline.prepare()` composes typed inputs and footprint adjustments in
 memory. It exercises the shared contracts independently of source I/O and
