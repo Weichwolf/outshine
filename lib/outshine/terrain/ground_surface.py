@@ -240,18 +240,26 @@ def carriageway_footprint(roads):
     return roads["road"].union(roads.get("unpaved road", shapely.Polygon()))
 
 
-def _paved_walk_joins(paths, footprints):
-    """Round shared bends within the narrowest arm, leaving road crossings to their solver."""
-    ends = {}
-    for material, axis, width, blocked in paths:
-        if material not in PAVED_WALK_MATERIALS or blocked is not None:
-            continue
+def _walk_nodes(paths):
+    nodes = {}
+    for i, (_, axis, _, _) in enumerate(paths):
         coords = axis.coords
         for point, neighbour in ((coords[0], coords[1]), (coords[-1], coords[-2])):
-            ends.setdefault(point[:2], []).append((neighbour[:2], material, width))
+            nodes.setdefault(point[:2], []).append((i, neighbour[:2]))
+    return nodes
 
+
+def _paved_walk_joins(paths, nodes, footprints):
+    """Round shared bends within the narrowest arm, leaving road crossings to their solver."""
     centres, radii, finishes = [], [], []
-    for point, arms in ends.items():
+    for point, neighbours in nodes.items():
+        if len(neighbours) < 2:
+            continue
+        arms = [
+            (other, paths[i][0], paths[i][2])
+            for i, other in neighbours
+            if paths[i][0] in PAVED_WALK_MATERIALS and paths[i][3] is None
+        ]
         if len(arms) < 2:
             continue
         x, y = point
@@ -274,7 +282,29 @@ def _paved_walk_joins(paths, footprints):
             yield finish, join
 
 
-def _path_footprints(paths, carriageways):
+def _terminal_cuts(paths, nodes, roads, cutouts):
+    ends = [(point, arms[0]) for point, arms in nodes.items() if len(arms) == 1]
+    if not ends or not roads:
+        return
+    tips = shapely.points([point for point, _ in ends])
+    index = shapely.STRtree([area for _, area in roads])
+    for i, road in index.query(tips, predicate="within").T:
+        path, neighbour = ends[i][1]
+        axis, area = roads[road]
+        previous = shapely.Point(neighbour)
+        if area.covers(previous):
+            continue
+        # Approaches must advance more across the road than along it.
+        tip = tips[i]
+        approach = previous.distance(axis) - tip.distance(axis)
+        if approach <= 0 or 2 * approach**2 <= tip.distance(previous)**2:
+            continue
+        width = paths[path][2]
+        end = shapely.LineString([previous, tip]).buffer(width / 2, cap_style="square")
+        cutouts.setdefault(path, []).append(end.intersection(area))
+
+
+def _path_footprints(paths, nodes, carriageways, restricted):
     if not paths:
         return
     cutouts = {}
@@ -295,6 +325,7 @@ def _path_footprints(paths, carriageways):
                     width / 2, cap_style="square", quad_segs=2
                 )
                 cutouts.setdefault(path, []).append(near.intersection(area))
+    _terminal_cuts(paths, nodes, carriageways + restricted, cutouts)
     for index, (material, line, width, blocked) in enumerate(paths):
         footprint = route_area(line, width)
         if blocked is not None:
@@ -520,9 +551,14 @@ def at_grade_routes(
             )
         else:
             footprints[material].extend(area for _, area in open_surfaces[key])
-    for material, footprint in _path_footprints(paths, carriageways):
+    restricted = [
+        (axis, route_area(axis, width))
+        for axis, width in closed_services if axis not in omitted
+    ]
+    nodes = _walk_nodes(paths)
+    for material, footprint in _path_footprints(paths, nodes, carriageways, restricted):
         footprints[material].append(footprint)
-    for material, join in _paved_walk_joins(paths, footprints):
+    for material, join in _paved_walk_joins(paths, nodes, footprints):
         footprints[material].append(join)
     roads, paths, paving, unpaved, unpaved_roads = (
         clip_route_areas(footprints[name], domain) for name in ROUTE_MATERIALS
