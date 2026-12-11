@@ -33,6 +33,7 @@ from outshine.terrain.ground_surface import (
 
 from .coupled_forks import fit_coupled_fork
 from .road_connection_repairs import fit_road_connection
+from .road_fork_pavement import unbuilt_departure_sections
 from .road_merge_approaches import separated_merge_exits
 
 COUPLED_FORK_SEARCH_S = 18.0
@@ -207,12 +208,22 @@ def _covers_unfitted_road(sections, unfitted, claimed):
     )
 
 
+def _covers_unbuilt_departure(sections, gaps):
+    return any(
+        way == missing_way
+        and layer == missing_layer
+        and axis.intersection(missing).length > CONTACT_TOLERANCE_M
+        for way, layer, axis in sections
+        for missing_way, missing_layer, missing in gaps
+    )
+
+
 def road_fork_repairs(source, world, radius, *, retained=()):
     unfitted = defaultdict(list)
     for cap in getattr(world, "unfitted_routes", ()):
         if cap.material in CARRIAGEWAY_MATERIALS:
             unfitted[cap.source_id].append(cap.footprint)
-    if not unfitted or not hasattr(source, "road_terrain"):
+    if not hasattr(source, "road_terrain") or not (unfitted or world.viaduct_surfaces):
         return
     graph = getattr(source, "road_bridge_graph", None)
     if graph is None:
@@ -233,17 +244,20 @@ def road_fork_repairs(source, world, radius, *, retained=()):
         for name, axis, tags in chain(source.features, source.viaduct_context)
         if name == "transportation" and "id" in tags
     }
-    candidates = tuple(
-        (fork, width, exits, incoming)
-        for fork, width, exits, incoming in _fork_candidates(
-            forks, graph, source.metric, world.architecture.viaducts, ways
-        )
-        if _covers_unfitted_road(
+    candidates = []
+    for fork, width, exits, incoming in _fork_candidates(
+        forks, graph, source.metric, world.architecture.viaducts, ways
+    ):
+        caps = _covers_unfitted_road(
             chain(fork.stem.sections, *(exit.course.sections for exit in exits)),
             unfitted,
             claimed,
         )
-    )
+        gaps = unbuilt_departure_sections(
+            world, fork.stem.axis.coords[-1], exits, width, extent, claimed
+        )
+        if caps or gaps:
+            candidates.append((fork, width, exits, incoming, gaps))
     if not candidates:
         return
     pavement = Mesh(*world.ground_pavement("road"))
@@ -254,7 +268,7 @@ def road_fork_repairs(source, world, radius, *, retained=()):
     occupied = shapely.union_all(world.architecture.building_footprints)
     mounted = tuple(repair.connection for repair in world.architecture.road_forks)
     coupled_deadline = None
-    for fork, width, exits, incoming in candidates:
+    for fork, width, exits, incoming, gaps in candidates:
         tags = dict(fork.tags)
         approaches = separated_merge_exits(exits, width, mounted, graph, source.metric)
         continuations = ground_exit_continuations(exits, graph, source.metric)
@@ -274,7 +288,10 @@ def road_fork_repairs(source, world, radius, *, retained=()):
                     if not extent.covers(layout.footprint):
                         continue
                     sections = _replaced_sections(fork, seats, layout, inlets)
-                    if not _covers_unfitted_road(sections, unfitted, claimed):
+                    if not (
+                        _covers_unfitted_road(sections, unfitted, claimed)
+                        or _covers_unbuilt_departure(sections, gaps)
+                    ):
                         continue
                     repair = fit_road_connection(
                         source,

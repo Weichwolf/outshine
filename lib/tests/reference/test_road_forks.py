@@ -40,6 +40,7 @@ from outshine.world.geometry_products import (
     LocalGeometry,
     SupportProducts,
     UnfittedRouteSurface,
+    ViaductSurface,
 )
 from outshine.world.road_connection_repairs import (
     RoadConnectionRepair,
@@ -47,6 +48,7 @@ from outshine.world.road_connection_repairs import (
     _retained_floors,
     accepts_road_connection,
 )
+from outshine.world.road_fork_pavement import unbuilt_departure_sections
 from outshine.world.road_fork_repairs import _fork_layout, _layouts, road_fork_repairs
 from outshine.world.road_merge_approaches import separated_merge_exits
 
@@ -109,6 +111,69 @@ def _linked_fork_graph():
 
 
 class RoadForkTest(unittest.TestCase):
+    def test_unbuilt_departure_uses_emitted_pavement_on_its_own_level(self):
+        deck = SimpleNamespace(
+            outline_id=7, outline_layer=2, footprint=shapely.box(-10, -5, 110, 5)
+        )
+        lower = SimpleNamespace(outline_id=8, outline_layer=1, footprint=deck.footprint)
+        branch = shapely.LineString([(0, 0), (100, 0)])
+        ground = shapely.LineString([(100, 0), (120, 0)])
+        axis = shapely.LineString([(0, 0), (100, 0), (120, 0)])
+        exit = RoadForkExit(
+            ForkCourse(axis, ((17, 2, branch), (18, 0, ground)), ()), axis
+        )
+        through = replace(exit, deck=deck)
+        mesh = MeshBuffers()
+        for material, start, end, z in (
+            ("road", -10, 25, 10),
+            ("road", 25, 110, 4),
+            ("road", 25, 110, 10),
+            ("bridge deck", -10, 110, 9),
+        ):
+            xy = np.asarray(shapely.box(start, -5, end, 5).exterior.coords)[:4]
+            mesh.add(material, np.c_[xy, np.full(4, z)], [[0, 1, 2], [0, 2, 3]])
+        records = (
+            ViaductSurface(deck, {"road": slice(0, 2), "bridge deck": slice(0, 2)}),
+            ViaductSurface(lower, {"road": slice(2, 4)}),
+        )
+        world = LocalGeometry(mesh, viaduct_surfaces=records)
+        extent = shapely.box(-130, -130, 130, 130)
+
+        def gaps(scene, bounds=extent):
+            return unbuilt_departure_sections(
+                scene, (0, 0), (through, exit), 3.75, bounds, set()
+            )
+
+        ((way, layer, missing),) = gaps(world)
+        self.assertEqual((way, layer), (17, 2))
+        self.assertAlmostEqual(missing.length, 75, delta=0.01)
+        self.assertFalse(gaps(world, shapely.box(-25, -25, 28, 25)))
+        self.assertFalse(gaps(replace(world, viaduct_surfaces=records[1:])))
+        repaired = (*records, ViaductSurface(deck, {"road": slice(4, 6)}))
+        self.assertFalse(gaps(replace(world, viaduct_surfaces=repaired)))
+
+        short_ground = shapely.LineString([(29, 0), (49, 0)])
+        short_axis = shapely.LineString([(0, 0), (25, 0), (27, 0), (29, 0), (49, 0)])
+        split_course = replace(
+            exit.course,
+            axis=short_axis,
+            sections=(
+                (17, 2, shapely.LineString([(0, 0), (25, 0)])),
+                (19, 2, shapely.LineString([(25, 0), (27, 0)])),
+                (20, 2, shapely.LineString([(27, 0), (29, 0)])),
+                (18, 0, short_ground),
+            ),
+        )
+        gaps = unbuilt_departure_sections(
+            world,
+            (0, 0),
+            (through, replace(exit, course=split_course, axis=short_axis)),
+            3.75,
+            extent,
+            set(),
+        )
+        self.assertEqual([way for way, _, _ in gaps], [19, 20])
+
     def test_ground_exit_can_reach_the_next_mapped_junction(self):
         graph = _linked_fork_graph()
         received = graph.paths[-1]
