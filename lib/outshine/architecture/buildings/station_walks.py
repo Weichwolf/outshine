@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 from outshine.architecture.transport.pedestrian_overpasses import (
     CORRIDOR_MARGIN_M,
@@ -29,6 +30,57 @@ PARTITION_GAP_M = 1.6
 EXTERIOR_WALL_MARGIN_M = 0.45
 RAIL_EDGE_MARGIN_M = 0.5
 PLAN_TOLERANCE_M2 = 1e-6
+
+
+def _platform_ramp(line, platforms, space):
+    if line.is_empty or line.geom_type != "LineString":
+        return line
+    start, end = shapely.contains(
+        space, shapely.points(np.asarray(line.coords)[[0, -1]])
+    )
+    if start == end:
+        return line
+    approach = line.reverse() if start else line
+    stops = [
+        approach.project(point)
+        for path in platforms.geometries[platforms.query(approach, "crosses")]
+        for point in shapely.get_parts(path.intersection(approach))
+        if point.geom_type == "Point" and not space.intersects(point)
+    ]
+    if not stops:
+        return line
+    route = substring(approach, 0, max(stops))
+    if route.intersects(space):
+        return line
+    return route.reverse() if start else route
+
+
+def fit_platform_access(paved, halls):
+    approaches = [h.approach_space for h in halls if h.approach_space is not None]
+    if not approaches:
+        return paved
+    platforms = shapely.STRtree(
+        [
+            line
+            for geometry, tags in paved
+            if tags.get("subclass") == "platform"
+            and not (tags.get("layer") or tags.get("brunnel") or tags.get("level"))
+            for line in shapely.get_parts(geometry)
+            if line.geom_type == "LineString" and not line.is_ring
+        ]
+    )
+    if not len(platforms.geometries):
+        return paved
+    space = shapely.union_all(approaches)
+    shapely.prepare(space)
+    return [
+        (_platform_ramp(line, platforms, space), tags)
+        if tags.get("subclass") == "footway"
+        and tags.get("ramp") in (1, "1", "yes")
+        and not (tags.get("layer") or tags.get("brunnel") or tags.get("level"))
+        else (line, tags)
+        for line, tags in paved
+    ]
 
 
 def _approach(toe, direction, platform, connected, stair):

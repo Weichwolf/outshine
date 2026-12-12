@@ -1815,6 +1815,44 @@ class ElevatedRailTest(unittest.TestCase):
             closed = station(rails, line, tags)
             self.assertEqual(support_height(closed["rail ballast"], (0, -3)).size, 0)
 
+    def test_connected_station_parts_share_only_their_through_tracks(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        platform = {"class": "path", "subclass": "platform"}
+        features = [
+            *(
+                ("transportation", shapely.LineString([(-55, y), (55, y)]), rail)
+                for y in (-3, 3)
+            ),
+            *(
+                ("transportation", shapely.LineString([(a, 0), (b, 0)]), platform)
+                for a, b in ((-35, -10), (10, 35))
+            ),
+            ("building", shapely.box(-35, -9, -10, 9), {"render_height": 5}),
+            ("building", shapely.box(10, -9, 35, 9), {"render_height": 5}),
+            ("building", shapely.box(30, -12, 43, 12), {"render_height": 20}),
+            (
+                "building",
+                shapely.box(-10, -9, 10, 9),
+                {"render_height": 15, "render_min_height": 10},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(0, -12), (0, 12)]),
+                {"class": "path", "subclass": "footway", "ramp": 1},
+            ),
+        ]
+        source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=features)
+        world = assemble(source, 60)
+        for y in (-3, 3):
+            for x in np.linspace(-48, 48, 97):
+                head = support_height(world["rail head"], (x, y + 0.75)).max()
+                if 36 <= x <= 42:
+                    ceiling = support_height(world["bridge deck"], (x, y)).max()
+                    self.assertGreaterEqual(ceiling - head, 5.4)
+        features.pop(4)
+        closed = assemble(source, 60)
+        self.assertEqual(support_height(closed["rail ballast"], (0, 3)).size, 0)
+
     def test_mapped_station_cover_joins_parallel_rail_leads(self):
         rail = {"class": "rail", "subclass": "rail"}
         platform = shapely.box(-30, -1.85, 30, 1.85)

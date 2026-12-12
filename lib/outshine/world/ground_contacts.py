@@ -18,7 +18,10 @@ from outshine.architecture.buildings.rail_cross_track_covers import raised_track
 from outshine.architecture.buildings.station_approaches import station_platforms
 from outshine.architecture.buildings.station_concourses import plan_station_concourses
 from outshine.architecture.buildings.station_grade import station_grade
-from outshine.architecture.buildings.station_walks import plan_station_walks
+from outshine.architecture.buildings.station_walks import (
+    fit_platform_access,
+    plan_station_walks,
+)
 from outshine.architecture.buildings.surface_platforms import (
     platform_track_clearances,
 )
@@ -500,6 +503,8 @@ def fit_ground_contacts(
             for part in deck.ground_replacements
         ),
     )
+    if surface_stations:
+        paved = fit_platform_access(paved, surface_stations.values())
     bridge_widths = {
         axis: width
         for deck in architecture.bridge_networks
