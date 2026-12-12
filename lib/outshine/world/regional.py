@@ -95,7 +95,7 @@ from outshine.vegetation.river_park_trees import riverside_verges, verge_tree_si
 from outshine.vegetation.sparse_canopy import regional_sparse_crowns
 from outshine.vegetation.wood_pasture import WOOD_PASTURE_PROFILE, pasture_sites
 from outshine.vegetation.woodland_placement import habitat, regional_woodland
-from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
+from outshine.water.shore_grade import SHORE_REACH_M, bank_reservations, shore_grade
 from outshine.water.shore_mesh import (
     shore_walls,
     water_stage_contacts,
@@ -749,6 +749,7 @@ def tile_surface(
     buildings = ()
     if shore_contacts or has_incision or has_hillslope_relief or granite_relief or rock_face is not None:
         buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
+        buildings = shapely.make_valid(buildings)
     if detail:
         adjoining = [a for a in approaches if tile.intersects(a.footprint)]
         earthworks = [(a, "road") for a in adjoining] + [
@@ -781,20 +782,20 @@ def tile_surface(
                 footprints[salt_code] = wear.footprint
                 salt_route = {salt_code: SALT_ROAD_SURFACE}
         if shore_contacts or granite_relief:
-            protected = shapely.union_all(
-                [
-                    *routes.values(),
-                    *(work.footprint for work, _ in earthworks),
-                    *shapely.make_valid(buildings),
-                ],
-                grid_size=1e-6,
-            )
+            obstacles = [
+                *routes.values(),
+                *(work.footprint for work, _ in earthworks),
+                *buildings,
+            ]
+            if not granite_relief:
+                obstacles = bank_reservations(obstacles, [body.footprint for body in water_plan])
+            protected = shapely.union_all(obstacles, grid_size=1e-6)
     if has_incision or has_hillslope_relief or rock_face is not None:
         # A parent triangle crossing a reservation must keep the entire
         # fitted plane, even if the feature falls between its grid vertices.
         diagonal = np.hypot(np.diff(xx).max(), np.abs(np.diff(yy)).max())
         reserve = shapely.union_all((
-            water, *routes.values(), *shapely.make_valid(buildings),
+            water, *routes.values(), *buildings,
             *(work.footprint for work, _ in graded.values()),
         )).buffer(diagonal, quad_segs=2)
         def hillslope_displacement(points, gradient):
@@ -896,7 +897,7 @@ def tile_surface(
         if roadside_edges is not None and detail and not routes["road"].is_empty:
             road = routes["road"]
             reserved = shapely.union_all((
-                water, *shapely.make_valid(buildings),
+                water, *buildings,
                 *(area for name, area in routes.items() if name != "road"),
                 *(work.footprint for work, _ in graded.values()),
             ))

@@ -62,6 +62,16 @@ def surveyed_bank_profile(sample, points, rim, confidence):
     return rim_height, grade
 
 
+def bank_reservations(obstacles, water):
+    """Keep whole obstacles within one bank reach plus one protection reach."""
+    parts = shapely.get_parts(obstacles)
+    index = shapely.STRtree(parts)
+    _, hits = index.query(
+        water, predicate="dwithin", distance=2 * SHORE_REACH_M + CONTACT_TOLERANCE_M
+    )
+    return parts[np.unique(hits)]
+
+
 @dataclass(frozen=True)
 class ShoreProtection:
     footprint: shapely.Geometry
