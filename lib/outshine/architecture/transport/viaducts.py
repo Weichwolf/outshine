@@ -47,6 +47,7 @@ from outshine.architecture.transport.deck_grades import (
 )
 from outshine.architecture.transport.pavement_paint import draw_projected_paint
 from outshine.architecture.transport.platform_surfaces import draw_elevated_platform
+from outshine.architecture.transport.rail_deck_curves import deck_curve
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
@@ -318,9 +319,17 @@ def _seat_light_rail(deck, upper, carried):
         lanes = shapely.union_all(
             [route_area(axis, carriageway_width(tags)) for axis, _, tags, _ in roads]
         ).intersection(deck.footprint)
-        if not tuple(
-            _track_parts(track, deck, deck.footprint.envelope, lanes.union(walks))
+        occupied = lanes.union(walks)
+        curved = deck_curve(
+            track.axis, track.recipe, (other.axis for other in deck.tracks)
+        )
+        if curved is not track.axis and tuple(
+            _track_parts(
+                replace(track, axis=curved), deck, deck.footprint.envelope, occupied
+            )
         ):
+            track = replace(track, axis=curved)
+        elif not tuple(_track_parts(track, deck, deck.footprint.envelope, occupied)):
             continue
         retained = roads
         deck = replace(
