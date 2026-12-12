@@ -511,6 +511,11 @@ def prepare_tunnel(
     if not domain.covers(footprint) or footprint.intersects(occupied):
         return None
     must_cover = shapely.intersects(cells, protected)
+    if rail_floor and approach_width is not None:
+        # A surface track can share the end cross-section of the approach.
+        for end in (0, -1):
+            if must_cover[end] and cells[end].touches(protected):
+                must_cover[end] = False
     if (
         not allow_open
         and not covered_intervals
