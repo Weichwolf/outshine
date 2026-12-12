@@ -12,13 +12,14 @@ from shapely.geometry import box
 from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
 )
+from outshine.architecture.buildings.platform_ramps import connect_open_platforms
 from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeContacts
 from outshine.architecture.buildings.rail_cross_track_covers import raised_track_covers
+from outshine.architecture.buildings.station_approaches import station_platforms
 from outshine.architecture.buildings.station_concourses import plan_station_concourses
 from outshine.architecture.buildings.station_grade import station_grade
 from outshine.architecture.buildings.station_walks import plan_station_walks
 from outshine.architecture.buildings.surface_platforms import (
-    fit_platform_layout,
     platform_track_clearances,
 )
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
@@ -131,7 +132,6 @@ from outshine.architecture.transport.rail_linked_diamonds import join_linked_dia
 from outshine.architecture.transport.rail_network import (
     deck_tracks,
     route_rail_network,
-    station_approaches,
 )
 from outshine.architecture.transport.rail_plaza_tracks import (
     pedestrian_plazas,
@@ -1892,12 +1892,7 @@ def fit_ground_contacts(
             surface_rails, architecture.rail_tunnels, *journey, spans=spans
         )
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
-    station_formations = tuple(formation for formation, _ in surface_rails)
-    if not mapped_platforms.is_empty:
-        station_formations += tuple(
-            station_approaches(architecture.rail_tunnels, mapped_platforms)
-        )
-    architecture.surface_platforms = fit_platform_layout(
+    architecture.surface_platforms, station_formations = station_platforms(
         transport,
         mapped_platforms,
         tuple(surface_stations.values()),
@@ -1907,9 +1902,10 @@ def fit_ground_contacts(
             crossing_cuts,
             *(roads[name] for name in CARRIAGEWAY_MATERIALS),
         ),
-        station_formations,
+        tuple(formation for formation, _ in surface_rails),
         extent,
         excluded=(bodies, reserved_decks),
+        tunnels=architecture.rail_tunnels,
     )
     station_reservations = (
         bodies,
@@ -1951,6 +1947,24 @@ def fit_ground_contacts(
     )
     aprons.extend(concourse_aprons)
     earthworks.extend((apron, apron.material) for apron in concourse_aprons)
+    if any(p.on_tunnel_approach for p in architecture.surface_platforms):
+        architecture.surface_platforms, platform_aprons = connect_open_platforms(
+            architecture.surface_platforms,
+            station_formations,
+            height,
+            extent,
+            (
+                *station_reservations,
+                *structures,
+                cuts,
+                *(item.footprint for item, _ in earthworks),
+                *(deck.footprint for deck in station_decks),
+                *(stair.footprint for deck in station_decks for stair in deck.stairs),
+                *(stair.footprint for stair in stairs),
+            ),
+        )
+        aprons.extend(platform_aprons)
+        earthworks.extend((apron, apron.material) for apron in platform_aprons)
     station_stairs = tuple(stair for deck in station_decks for stair in deck.stairs)
     if station_stairs:
         replaced_ends = {

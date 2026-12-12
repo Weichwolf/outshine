@@ -19,6 +19,7 @@ from outshine.architecture.transport.elevated_rail import (
     draw_elevated_rail,
 )
 from outshine.architecture.transport.passage_pavement import (
+    MAXIMUM_GRADE,
     GroundSections,
     PavementProfile,
 )
@@ -1509,6 +1510,65 @@ class RailTunnelTest(unittest.TestCase):
         )
         scene.features[-1] = ("transportation", walkway, {"class": "secondary"})
         self.assertFalse(assemble(scene, 38).architecture.rail_tunnels)
+
+    def _platform_at_tunnel_mouth(self):
+        scene = self._station_portal()
+        tags = {
+            "id": 101,
+            "class": "path",
+            "subclass": "platform",
+            "brunnel": "tunnel",
+            "layer": -1,
+        }
+        scene.features.append(("transportation", shapely.box(-23, 2, 26, 12), tags))
+        return scene
+
+    def test_platform_ramp_does_not_cross_a_road(self):
+        scene = self._platform_at_tunnel_mouth()
+        road = shapely.LineString([(-32, 20), (10, 20)])
+        scene.features.append(
+            ("transportation", road, {"class": "secondary", "id": 202})
+        )
+        world = assemble(scene, 38)
+        [platform] = world.architecture.surface_platforms
+        self.assertFalse(platform.landings)
+        x = np.arange(-30, 8, 0.25)
+        heights = indexed_surface_elevations(world["road"])(
+            np.c_[x, np.full_like(x, 20)]
+        )
+        self.assertTrue(np.isfinite(heights).all())
+
+    def test_exposed_platform_connects_ground_to_rail_at_tunnel_mouth(self):
+        scene = self._platform_at_tunnel_mouth()
+        world = assemble(scene, 38)
+        [platform] = world.architecture.surface_platforms
+        [tunnel] = world.architecture.rail_tunnels
+        self.assertEqual((platform.source_way, platform.source_layer), (101, -1))
+        self.assertLessEqual(
+            platform.footprint.bounds[2], tunnel.covered_footprint.bounds[0] + 1e-6
+        )
+        [landing] = platform.landings
+        inside, start = np.array(landing.approach.coords)
+        along = (start - inside) / np.linalg.norm(start - inside)
+        paving = indexed_surface_elevations(world["paving"])
+        ground = indexed_surface_elevations(world["ground"])
+        for offset in (-0.7, 0, 0.7):
+            xy = (
+                start
+                + offset * along[::-1] * [-1, 1]
+                + np.arange(-1, 25, 0.05)[:, None] * along
+            )
+            z = paving(xy)
+            self.assertTrue(np.isfinite(z[0]))
+            self.assertFalse(np.isfinite(z[-1]))
+            z = np.where(np.isfinite(z), z, ground(xy))
+            self.assertTrue(np.isfinite(z).all())
+            self.assertLessEqual(abs(np.diff(z)).max(), 0.05 * MAXIMUM_GRADE + 1e-6)
+        heads = indexed_surface_elevations(world["rail head"])
+        x = np.arange(-22, -15, 0.1)
+        rail = heads(np.c_[x, np.full_like(x, RAIL_HEAD_SPACING_M / 2)])
+        step = paving(np.c_[x, np.full_like(x, BALLAST_WIDTH / 2 + 0.05)]) - rail
+        np.testing.assert_allclose(step, 0.8, atol=0.01)
 
     def test_context_portal_uses_a_through_enclosure_with_enough_roof_height(self):
         scene = self._station_portal()
