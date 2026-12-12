@@ -6,6 +6,7 @@ import shapely
 from outshine.geometry.geodesy import ecef
 from outshine.sources.tiles import tile_geography
 from outshine.vegetation.ground_cover import GroundCoverPlan
+from outshine.vegetation.site_cache import load_sites, site_slot, store_sites
 from outshine.water.shore_grade import smoothstep
 
 
@@ -115,9 +116,22 @@ def bounded_sites(plan, lower, upper):
     yield from bounded_sites(plan, right, upper)
 
 
+def _tile_batches(plan, lower, upper, slot):
+    if slot is not None:
+        cached = load_sites(slot, plan, lower, upper)
+        if cached is not None:
+            yield cached
+            return
+    count = 0
+    for count, sites in enumerate(bounded_sites(plan, lower, upper), 1):
+        yield sites["xy"], sites["marks"]
+    if slot is not None and count == 1:
+        store_sites(slot, plan, lower, upper, sites)
+
+
 def tile_sites(
     source, centre, radius, seed, *, density, cell_size, receipts=None, footprint=None,
-    tiles=None,
+    tiles=None, cache=None,
 ):
     """Draw stable sites from vector coverage or an explicit geographic tile set."""
     anchor = np.array([source.lon, source.lat])
@@ -144,10 +158,16 @@ def tile_sites(
         plan = GroundCoverPlan(
             seed ^ (tile[1] << 24) ^ tile[2], density_m2=density, cell_m=cell_size
         )
+        slot = None
+        if (
+            cache is not None and footprint is None
+            and np.array_equal(lo, sw) and np.array_equal(hi, ne)
+        ):
+            slot = site_slot(cache, tile)
         for first, last in plant_windows(lo, hi, footprint, anchor, source.metres):
             local_lo, local_hi = (np.array([first, last]) - sw) * metres
-            for sites in bounded_sites(plan, local_lo, local_hi):
-                xy = (sw - anchor + sites["xy"] / metres) * source.metres
+            for positions, marks in _tile_batches(plan, local_lo, local_hi, slot):
+                xy = (sw - anchor + positions / metres) * source.metres
                 keep = np.sum((xy - centre) ** 2, axis=1) < radius**2
                 if component_index is not None:
                     candidates = np.flatnonzero(keep)
@@ -159,4 +179,4 @@ def tile_sites(
                 elif footprint is not None:
                     keep &= shapely.contains_xy(footprint, *xy.T)
                 if keep.any():
-                    yield xy[keep], sites["marks"][keep]
+                    yield xy[keep], marks[keep]
