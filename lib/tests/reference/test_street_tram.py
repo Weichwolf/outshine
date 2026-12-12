@@ -10,6 +10,7 @@ from outshine.architecture.transport.rail_turnouts import (
     track_layout,
 )
 from outshine.architecture.transport.route_graph import RouteNode
+from outshine.architecture.transport.tram_curves import CHORD_ERROR_M, MINIMUM_RADIUS_M
 from outshine.architecture.transport.tram_rails import (
     FLANGEWAY_WIDTH_M,
     RAIL_HEAD_SPACING_M,
@@ -17,6 +18,7 @@ from outshine.architecture.transport.tram_rails import (
     TRAM_BED_WIDTH_M,
     street_tram_surfaces,
 )
+from outshine.architecture.transport.tram_switches import tram_exit_fitter
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.lattice import lattice
 
@@ -133,6 +135,52 @@ class StreetTramTests(unittest.TestCase):
         self.assertTrue(surfaces["tram flangeway"].contains(location))
         self.assertFalse(surfaces["tram rail"].covers(location))
         self.assertTrue(surfaces["tram rail"].contains(shapely.Point(0.61, 0.7535)))
+
+    def test_compound_exit_preserves_end_tangents_and_protected_contacts(self):
+        domain = ("tram", 0, "", "", False)
+        for side in (-1, 1):
+            bend = (4, 3 * side)
+            end = (24, 3 * side)
+            courses = [
+                (
+                    tuple(RouteNode(p, domain) for p in points),
+                    shapely.LineString(points),
+                )
+                for points in [
+                    [(-20, 0), (0, 0)],
+                    [(0, 0), (25, 0)],
+                    [end, bend, (0, 0)],
+                ]
+            ]
+            graph = SimpleNamespace(contacts=(), portals=(), rail_layer_joins=())
+
+            def branch(features=(), graph=graph, courses=courses):
+                layout = track_layout(
+                    courses,
+                    TRAM_BED_WIDTH_M / 2,
+                    fit_exit=tram_exit_fitter(graph, courses, features),
+                )
+                [switch] = layout.turnouts
+                return switch.branch
+
+            fitted = branch()
+            xy = np.asarray(fitted.coords)
+            self.assertEqual(tuple(xy[0]), (-20, 0))
+            self.assertEqual(tuple(xy[-1]), end)
+            np.testing.assert_allclose(xy[[1, -2], 1], [0, end[1]], atol=1e-8)
+            vectors = np.diff(xy, axis=0)
+            turns = np.diff(np.unwrap(np.arctan2(vectors[:, 1], vectors[:, 0])))
+            self.assertLess(
+                np.max(np.abs(turns)),
+                2 * np.arccos(1 - CHORD_ERROR_M / MINIMUM_RADIUS_M) + 1e-5,
+            )
+            self.assertGreater(fitted.distance(shapely.Point(bend)), 0.1)
+            obstacle = shapely.Point(bend).buffer(1)
+            self.assertEqual(
+                branch([("building", obstacle, {})]).distance(shapely.Point(bend)), 0
+            )
+            graph.contacts = (SimpleNamespace(rail=courses[2][0][1]),)
+            self.assertEqual(branch().distance(shapely.Point(bend)), 0)
 
     def test_three_arm_turnout_provides_two_switch_positions(self):
         domain = ("tram", 0, "", "", False)
