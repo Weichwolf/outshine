@@ -40,6 +40,23 @@ def passenger_car(axis):
 
 
 class RailVehicleTest(unittest.TestCase):
+    def test_shared_ballast_trims_only_the_shoulder_beside_an_existing_track(self):
+        routes = tuple(shapely.LineString([(0, y), (80, y)]) for y in (0, 2.75))
+        neighbor = shapely.box(15, -5, 65, -1.55)
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-5, -10, 85, 10),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            routes=routes,
+            reserved_beds=(neighbor,),
+        )
+        for axis in routes:
+            path, _ = route_train(beds, axis.coords[0], axis.coords[-1])
+            self.assertAlmostEqual(path.length, axis.length)
+        for bed, _ in beds:
+            self.assertTrue(bed.footprint.disjoint(neighbor))
+
     def test_crop_before_turnout_keeps_both_arms_on_shared_sleepers(self):
         domain = ("rail", 0, "", "", False)
         pivot = (0, 0)

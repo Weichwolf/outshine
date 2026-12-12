@@ -583,9 +583,16 @@ def _fit_parallel_tracks(
         )
         if outline.intersection(blocked).area > 1e-6:
             continue
-        if outline.intersection(other_beds).area > 1e-6 or any(
-            overlaps_tunnel_lead(axis.buffer(1e-6), tunnel_leads) for axis in axes
-        ):
+        if outline.intersection(other_beds).area > 1e-6:
+            clearance = recipe.sleeper_length_m / 2 + RAIL_CONTACT_TOLERANCE_M
+            if shapely.dwithin(group, other_beds, clearance).any():
+                continue
+            outline = outline.difference(
+                other_beds.buffer(RAIL_CONTACT_TOLERANCE_M), grid_size=1e-6
+            )
+            if outline.geom_type != "Polygon":
+                continue
+        if any(overlaps_tunnel_lead(axis.buffer(1e-6), tunnel_leads) for axis in axes):
             continue
         below = tuple(
             t for t in tunnels if outline.intersects(t.footprint.difference(t.openings))
