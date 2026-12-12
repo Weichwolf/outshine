@@ -146,7 +146,6 @@ def street_tram_surfaces(
     *,
     centre_space=None,
     tunnel_footprint=None,
-    carried_paving=None,
     journey=None,
 ):
     lines = tram.axes if isinstance(tram, TrackLayout) else tram
@@ -194,8 +193,6 @@ def street_tram_surfaces(
     )
     if tunnel_footprint is not None:
         bed = bed.difference(tunnel_footprint, grid_size=1e-6)
-    if carried_paving is not None and not carried_paving.is_empty:
-        bed = bed.difference(carried_paving, grid_size=1e-6)
     rail, flangeway = tram_rail_regions(routes, bed, slot_axes=slot_axes)
     slab = bed.difference(pavement, grid_size=1e-6)
     return {"tram rail": rail, "tram flangeway": flangeway, "tram slab": slab}
@@ -216,14 +213,26 @@ def project_rail_heads(meshes, junction, heads):
     meshes.add("rail head", xy, faces)
 
 
-def draw_tram_rails(meshes, routes, junctions):
+def draw_tram_rails(meshes, routes, junctions, embedded):
     if not routes:
         return
     heads = rail_head_footprints(routes)
     index = shapely.STRtree(heads)
+    # An approach shares the street surface. Preserve its switched heads and
+    # wheel grooves, even when they diverge inside the bridge paving.
+    occupied = shapely.union_all(
+        [embedded[name] for name in TRAM_SURFACE_OFFSETS if name in embedded],
+        grid_size=1e-6,
+    )
     for junction in junctions:
         selected = index.query(junction.footprint, predicate="intersects")
-        project_rail_heads(meshes, junction, heads[selected])
+        if not len(selected):
+            continue
+        remaining = shapely.union_all(heads[selected], grid_size=1e-6).difference(
+            occupied, grid_size=1e-6
+        )
+        if not remaining.is_empty:
+            project_rail_heads(meshes, junction, shapely.get_parts(remaining))
     for crossing in {id(crossing.span): crossing for crossing, _ in routes}.values():
         selected = index.query(crossing.footprint, predicate="intersects")
         shapes = shapely.union_all(heads[selected]).intersection(
