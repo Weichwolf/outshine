@@ -15,7 +15,10 @@ from outshine.architecture.transport.bridge_banks import (
     refine_bank_surface,
     road_approach_banks,
 )
-from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.architecture.transport.bridge_junctions import (
+    bridge_bank_fitter,
+    patch_mesh,
+)
 from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
 from outshine.architecture.transport.bridge_passages import (
     CLEARANCE_M,
@@ -23,13 +26,18 @@ from outshine.architecture.transport.bridge_passages import (
     MAXIMUM_GRADE,
     Passage,
     PassageRoute,
+    _retry_parallel_banks,
     fit_water_clearance,
     floor_mesh,
     passage_routes,
     route_sections,
     solve_profiles,
 )
-from outshine.architecture.transport.bridges import WaterCrossing, slab
+from outshine.architecture.transport.bridges import (
+    WaterCrossing,
+    plan_water_crossings,
+    slab,
+)
 from outshine.architecture.transport.cycleway_approaches import (
     cycleway_approaches,
     fit_cycleway,
@@ -72,6 +80,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.lattice import terrain_grid
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
+from outshine.world.region_preparation import fitted_water_crossings
 from outshine.world.view import support_height
 from shapely.geometry import LineString, Point, Polygon, box
 
@@ -657,6 +666,84 @@ class BridgePassageTest(unittest.TestCase):
         np.testing.assert_allclose(z[[0, 2, 3]], [0, 1, 1], atol=3e-6)
         self.assertGreater(z[1], 0.05)
         self.assertLess(z[1], 0.95)
+
+    def test_fitted_channel_adds_missing_span_once_and_skips_pending_culverts(self):
+        domain = box(-60, -60, 60, 60)
+        canal = WaterBody(box(-4, -60, 4, 60), 0.0, water_class="canal")
+        source = SimpleNamespace(
+            features=[
+                (
+                    "transportation",
+                    LineString([(a, 0), (b, 0)]),
+                    {"class": "primary"} | ({"brunnel": "bridge"} if a == -6 else {}),
+                )
+                for a, b in ((-60, -6), (-6, 6), (6, 60))
+            ],
+            covered_height=lambda xy: np.zeros(len(xy)),
+            water_bridge_profiles={},
+        )
+        (road,) = fitted_water_crossings(source, domain, [canal], ())
+        self.assertTrue(road.inferred_carriageway)
+        self.assertFalse(list(fitted_water_crossings(source, domain, [canal], [road])))
+        pending = replace(canal, pending_culvert=True)
+        self.assertFalse(list(fitted_water_crossings(source, domain, [pending], ())))
+
+    def test_adjacent_canal_bridges_share_a_feasible_bank_without_lowering_either(self):
+        domain = box(-60, -60, 60, 60)
+        water = box(-4, -60, 4, 60)
+        routes = []
+        for y, tags in (
+            (0, {"class": "primary"}),
+            (5.5, {"class": "path", "subclass": "footway"}),
+        ):
+            for a, b in ((-60, -6), (-6, 6), (6, 60)):
+                span = {"brunnel": "bridge", "layer": 1} if a == -6 else {}
+                routes.append((LineString([(a, y), (b, y)]), tags | span))
+        features = [("transportation", g, tags) for g, tags in routes]
+        source = SimpleNamespace(features=features, height=lambda xy: np.zeros(len(xy)))
+        vertices, _ = terrain_grid(source, 60)
+        road, walk = plan_water_crossings(features, domain, water, source.height)
+        road = replace(road, span=replace(road.span, elevation=0.32))
+        decks = [road, walk]
+        fit = bridge_bank_fitter(
+            source,
+            decks,
+            domain,
+            water,
+            at_grade_routes(routes, domain),
+            vertices,
+            source.height,
+        )
+        patches, joined = fit(decks)
+        self.assertFalse(joined)
+        revised, banks, joined = _retry_parallel_banks(decks, patches, joined, fit)
+        self.assertEqual(len(joined), 2)
+        self.assertIs(revised[0], road)
+        self.assertGreater(revised[1].span.elevation, walk.span.elevation)
+        self.assertEqual(revised[1].span.grade, walk.span.grade)
+        self.assertEqual(len(banks), 2)
+
+    def test_failed_road_recovery_never_trades_away_a_connected_walk(self):
+        span = WaterSpan(np.zeros(2), np.array([1, 0]), 10, 0.4, 0)
+        area = box(0, -3, 10, 3)
+        road = WaterCrossing(area, span, area, 1, inferred_carriageway=True)
+        path = box(0, 4, 10, 6)
+        walk = WaterCrossing(
+            path,
+            replace(span, origin=np.array([0, 5]), elevation=0),
+            Polygon(),
+            1,
+            walk_surfaces=(("sidewalk", path),),
+        )
+        decks = [road, walk]
+
+        def loses_walk(trial):
+            self.assertGreater(trial[1].span.elevation, 0)
+            return [], [trial[0].span]
+
+        kept, _, joined = _retry_parallel_banks(decks, [], [walk.span], loses_walk)
+        self.assertIs(kept, decks)
+        self.assertIs(joined[0], walk.span)
 
     def test_road_bank_follows_supported_pavement_and_leaves_bridge_open(self):
         domain = box(-24, -12, 24, 12)

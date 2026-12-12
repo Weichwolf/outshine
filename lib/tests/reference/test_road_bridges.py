@@ -1876,6 +1876,14 @@ class RoadBridgeTest(unittest.TestCase):
         (deck,) = fit_remaining_road_crossings(
             source, vertices, quads, extent, shapely.Polygon(), frozenset()
         )
+        bridge_tags = source.features[0][2]
+        del bridge_tags["layer"]
+        (inferred,) = fit_remaining_road_crossings(
+            source, vertices, quads, extent, shapely.Polygon(), frozenset()
+        )
+        self.assertNotIn("layer", bridge_tags)
+        self.assertEqual(inferred.outline_layer, deck.outline_layer)
+        self.assertTrue(inferred.footprint.equals(deck.footprint))
         self.assertEqual(deck.carriageways, frozenset({id(bridge)}))
         self.assertTrue(deck.ground_pavement.covers(shapely.Point(-143, 0)))
         self.assertFalse(deck.lower_routes.intersects(side))

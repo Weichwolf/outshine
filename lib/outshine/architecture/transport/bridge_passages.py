@@ -10,6 +10,7 @@ from scipy.sparse import coo_matrix
 from shapely.ops import substring
 
 from outshine.architecture.transport.bridge_junctions import (
+    BANK_SHOULDER_M,
     bank_walk_openings,
     bridge_bank_fitter,
     bridge_routes,
@@ -385,6 +386,63 @@ def align_walkway_profiles(features, decks, water):
                 )
         result.append(replace(deck, span=nearby[0]) if len(nearby) == 1 else deck)
     return result
+
+
+def _retry_parallel_banks(decks, junctions, spans, fit_banks):
+    """Try one common bank level for neighbouring inferred road and foot spans."""
+    joined = {id(span) for span in spans}
+    roads = [
+        deck
+        for deck in decks
+        if deck.inferred_carriageway and id(deck.span) not in joined
+    ]
+    if not roads:
+        return decks, junctions, spans
+    index = shapely.STRtree([road.footprint for road in roads])
+    trial = list(decks)
+    required = joined.copy()
+    for i, walk in enumerate(decks):
+        if (
+            walk.outline_id is not None
+            or not walk.walk_surfaces
+            or not walk.pavement.is_empty
+            or walk.stair_route is not None
+            or walk.span.crown is not None
+        ):
+            continue
+        ends = _span_ends(walk.span)
+        peers = []
+        for j in index.query(walk.footprint, "dwithin", BANK_SHOULDER_M):
+            road = roads[j]
+            if (
+                road.layer != walk.layer
+                or abs(road.span.direction @ walk.span.direction) < 0.9
+            ):
+                continue
+            # Along the road the spans must overlap, not follow one another.
+            stations = (ends - road.span.origin) @ road.span.direction
+            if stations.max() <= 0 or stations.min() >= road.span.length:
+                continue
+            peers.append(road)
+        if len(peers) != 1:
+            continue
+        # A rigid lift retains the walkway grade and all underside clearances.
+        lift = float(np.min(peers[0].span.height(ends) - walk.span.height(ends)))
+        if lift > 0:
+            trial[i] = replace(
+                walk, span=replace(walk.span, elevation=walk.span.elevation + lift)
+            )
+            required.update((id(walk.span), id(peers[0].span)))
+    if required != joined:
+        patches, fitted = fit_banks(trial)
+        accepted = {id(span) for span in fitted}
+        if all(
+            id(new.span) in accepted
+            for old, new in zip(decks, trial, strict=True)
+            if id(old.span) in required
+        ):
+            return trial, patches, fitted
+    return decks, junctions, spans
 
 
 def _ground_passage_axes(source, domain):
@@ -773,6 +831,9 @@ def bridge_terrain(
         decks, junctions, spans, passages = plan
     else:
         junctions, spans = fit_banks(decks)
+        decks, junctions, spans = _retry_parallel_banks(
+            decks, junctions, spans, fit_banks
+        )
         passages = []
     junctions = list(clip_bank_junctions(junctions, domain))
     joined = {id(span) for span in spans}

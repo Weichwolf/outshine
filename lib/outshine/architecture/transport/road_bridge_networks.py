@@ -2635,7 +2635,9 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
     }
     decks = []
     for axis, tags in roads:
-        layer = tags["layer"]
+        layer = gaps[id(axis)][0].layer
+        if "layer" not in tags:
+            tags = {**tags, "layer": layer}
         keys = tuple(map(tuple, np.round(np.asarray(axis.coords)[[0, -1]], 6)))
         approaches = [contacts.get((layer, key)) for key in keys]
         directions = route_directions(tags)
