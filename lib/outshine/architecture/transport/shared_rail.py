@@ -845,9 +845,7 @@ def ground_junction_rails(
     tunnel_leads = rail_tunnel_leads(courses, graph)
     fitted = []
     terminal_modes = terminal_modes_for(courses) if decks else {}
-    network, deck_terminals = align_deck_terminals(
-        network, decks, terminal_modes, ALIGNMENT_ALLOWANCE_M
-    )
+    network, deck_terminals = align_deck_terminals(network, decks, terminal_modes)
     allowed = rail_terminal_clearance(
         network.axes, allowed, blocked, extent, deck_terminals
     )

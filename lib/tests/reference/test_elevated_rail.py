@@ -2032,7 +2032,7 @@ class ElevatedRailTest(unittest.TestCase):
 
     def test_direct_and_station_approaches_match_both_heads_at_skew_deck_end(self):
         span = shapely.LineString([(-40, 0), (0, 0)])
-        land = shapely.LineString([(0, 0), (180, 16)])
+        land = shapely.LineString([(0, 0), (180, 30)])
         deck = SimpleNamespace(
             tracks=(span,),
             mode="rail",
@@ -2043,13 +2043,13 @@ class ElevatedRailTest(unittest.TestCase):
         for reverse, platform in (
             (False, None),
             (True, None),
-            (False, shapely.box(140, 16, 180, 23)),
-            (True, shapely.box(140, 16, 180, 23)),
+            (False, shapely.box(140, 30, 180, 37)),
+            (True, shapely.box(140, 30, 180, 37)),
         ):
             route = land.reverse() if reverse else land
             [(formation, products)] = plan_surface_rail(
                 (("transportation", land, {"class": "rail"}),),
-                shapely.box(-50, -30, 200, 30),
+                shapely.box(-50, -40, 200, 40),
                 lambda xy: np.zeros(len(xy)),
                 blocked=(),
                 decks=(deck,),
