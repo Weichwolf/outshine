@@ -97,6 +97,7 @@ from outshine.architecture.transport.bus_station_lighting import (
 from outshine.architecture.transport.cable_stayed_bridges import draw_cable_stayed
 from outshine.architecture.transport.elevated_rail import (
     draw_elevated_rail,
+    rail_guard_openings,
 )
 from outshine.architecture.transport.fitted_paths import draw_fitted_paths
 from outshine.architecture.transport.funicular import (
@@ -1489,6 +1490,7 @@ def _assemble(
             else form
             for form in forms
         ]
+    rail_corridors = shapely.STRtree(fitted.surface_rail_corridors)
     rail_tracks_by_layer = defaultdict(list)
     for deck in fitted.rail_decks:
         draw_elevated_rail(
@@ -1500,7 +1502,10 @@ def _assemble(
             architecture.rail_deck_hardware.union(
                 (id(deck), axis) for axis in shared_station_tracks.get(id(deck), ())
             ),
-            guard_openings=rail_portals.get(id(deck), ()),
+            guard_openings=(
+                *rail_portals.get(id(deck), ()),
+                *rail_guard_openings(deck, rail_corridors),
+            ),
             extent=extent,
             head_replacements=fitted.rail_head_replacements,
             forks=tuple(
@@ -2009,7 +2014,6 @@ def _assemble(
     }
     replaced.update(funicular_outlines)
     deck_end_gaps = []
-    rail_corridors = shapely.STRtree(fitted.surface_rail_corridors)
     rejected_bridge_caps = []
     unfitted_routes = []
     path_caps = defaultdict(list)

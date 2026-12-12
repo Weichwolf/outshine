@@ -25,6 +25,7 @@ from outshine.architecture.transport.elevated_rail import (
     deck_footprint,
     draw_elevated_rail,
     plan_elevated_rail,
+    rail_guard_openings,
 )
 from outshine.architecture.transport.elevated_rail_forks import (
     _rail_head_sampler,
@@ -1463,6 +1464,37 @@ class ElevatedRailTest(unittest.TestCase):
         lower_head = heads[heads < deck.elevation].max()
         self.assertGreater(lower_head, 0)
         self.assertGreaterEqual(deck.elevation - SLAB_DEPTH - lower_head, 5.4)
+
+    def test_staggered_guard_opens_only_for_a_joined_ballast_face(self):
+        tracks = (
+            shapely.LineString([(-30, 0), (0, 0)]),
+            shapely.LineString([(-30, 3.85), (5, 3.85)]),
+        )
+        deck = ElevatedRailDeck(
+            deck_footprint(tracks), tracks, (), (), np.array([1.0, 0]), 4.0, "rail", ()
+        )
+        crossing = shapely.box(-1, -20, 1, 20)
+        approach = shapely.box(0, -BALLAST_WIDTH / 2, 15, BALLAST_WIDTH / 2)
+
+        def guards(*beds):
+            meshes = MeshBuffers()
+            draw_elevated_rail(
+                meshes,
+                deck,
+                lambda xy: np.zeros(len(xy)),
+                {},
+                {},
+                guard_openings=rail_guard_openings(deck, shapely.STRtree(beds)),
+            )
+            vertices, faces = meshes["bridge metal"]
+            xy = np.asarray(vertices)[faces][:, :, :2]
+            return shapely.convex_hull(shapely.multipoints(xy))
+
+        passage = shapely.box(0.1, -1.4, 5, 1.4)
+        self.assertTrue(shapely.intersects(guards(crossing), passage).any())
+        joined = guards(approach, crossing)
+        self.assertFalse(shapely.intersects(joined, approach).any())
+        self.assertTrue(shapely.intersects(joined, shapely.box(1, 5.9, 4, 6.1)).any())
 
     def test_parallel_tracks_share_dry_deck_and_clear_the_road(self):
         tracks = [shapely.LineString([(-15, y), (15, y)]) for y in (-3, 3)]
