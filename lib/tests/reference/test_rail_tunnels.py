@@ -49,6 +49,7 @@ from outshine.architecture.transport.rail_design import (
 )
 from outshine.architecture.transport.rail_gallery import draw_gallery, fit_rail_gallery
 from outshine.architecture.transport.rail_hardware import RailRecipe
+from outshine.architecture.transport.rail_network import route_rail_network
 from outshine.architecture.transport.rail_plazas import draw_rail_plaza
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_through_cut import (
@@ -96,6 +97,7 @@ from outshine.terrain.lattice import terrain_grid
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 
+from lib.tests.fixtures.infrastructure.rail_vehicle import check_rail_heads
 from lib.tests.reference.test_pedestrian_tunnels import metric
 from lib.tests.reference.test_route_graph import WEST, layer, way
 
@@ -582,6 +584,7 @@ class RailTunnelTest(unittest.TestCase):
         )
         world = assemble(scene, 61)
         self.assertEqual(len(world.architecture.rail_tunnels), 1)
+        self.assertEqual(world.architecture.rail_tunnels[0].gauge_m, 1.067)
         heads = indexed_surface_elevations(world["rail head"])
         for offset in (-1, 1):
             x = np.linspace(-52, 52, 209)
@@ -1149,6 +1152,30 @@ class RailTunnelTest(unittest.TestCase):
         scene = self._through_cut_scene((6, 1), branch=True)
         scene.height = self._turnout_terrain
         self.assert_tunnel_turnout_contacts(assemble(scene, 350))
+
+    def test_journey_sets_a_buried_switch_across_three_portals(self):
+        scene = self._through_cut_scene((6, 1), branch=True)
+        scene.height = self._turnout_terrain
+        tunnels = assemble(scene, 350).architecture.rail_tunnels
+        endpoints = [
+            point
+            for tunnel in tunnels
+            if not isinstance(tunnel.bore, RailJunctionBore)
+            for point in tunnel.bore.points[[0, -1]][:, [0, -1], :2].mean(axis=1)
+        ]
+        start = min(endpoints, key=lambda point: point[0])
+        branch = max(endpoints, key=lambda point: point[1])
+        scene.rail_route = (branch, start)
+        axis, _, _ = route_rail_network([], tunnels, *scene.rail_route)
+        world = assemble(scene, 350)
+        check_rail_heads(world, axis)
+
+        wrong_gauge = tuple(
+            replace(t, gauge_m=1.067) if isinstance(t.bore, RailJunctionBore) else t
+            for t in tunnels
+        )
+        with self.assertRaisesRegex(ValueError, "no continuous"):
+            route_rail_network([], wrong_gauge, *scene.rail_route)
 
     def assert_tunnel_turnout_contacts(self, world):
         tunnels = world.architecture.rail_tunnels

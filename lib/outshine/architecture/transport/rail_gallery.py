@@ -165,6 +165,7 @@ def fit_rail_gallery(axis, first, last, foundations, occupied, extent):
         enclosures=(base,),
         gallery_base_m=top,
         gallery_portals=portals,
+        gauge_m=first.track.gauge_m,
     )
 
 

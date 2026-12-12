@@ -98,4 +98,5 @@ def fit_rail_portal_approach(
         frozenset(replaces),
         retains,
         extent.bounds,
+        gauge_m=design.track.gauge_m,
     ), bore.footprint

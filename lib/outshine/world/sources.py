@@ -110,7 +110,7 @@ class LocalScene:
         detail_provider="mapterhorn",
         detail_raster=None,
         rail_designs=(),
-        surface_rail_route=None,
+        rail_route=None,
         indoor_routes=(),
         buried_rails=(),
         suspension_designs=(),
@@ -139,7 +139,7 @@ class LocalScene:
             "dry_intermittent_ids": dry_intermittent_ids,
             "optimize_bridge_surfaces": optimize_bridge_surfaces,
         }
-        self.surface_rail_route = surface_rail_route
+        self.rail_route = rail_route
         self._rail_designs = rail_designs_by_way(rail_designs)
         self.indoor_routes = tuple(indoor_routes)
         self.buried_rails = tuple(buried_rails)

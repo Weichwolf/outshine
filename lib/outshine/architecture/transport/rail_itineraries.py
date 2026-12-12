@@ -1,4 +1,4 @@
-"""Select a static journey between fitted surface track ends in local metres."""
+"""Select a static journey between fitted track ends in local metres."""
 
 from collections import defaultdict
 from dataclasses import replace
@@ -148,10 +148,10 @@ def _select_path(tracks, formations, start, end):
             changes[owner] = hardware
         else:
             return path, changes
-    raise ValueError("no continuous surface rail path between the requested ends")
+    raise ValueError("no continuous rail path between the requested ends")
 
 
-def route_surface_train(formations, start, end):
+def route_train(formations, start, end):
     """Return the shortest compatible axis and a copy with its turnouts set."""
     tracks = list(_tracks(formations))
     path, changes = _select_path(tracks, formations, start, end)

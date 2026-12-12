@@ -123,8 +123,8 @@ from outshine.architecture.transport.rail_footbridges import (
     plan_connected_rail_footbridges,
 )
 from outshine.architecture.transport.rail_gallery import draw_gallery
-from outshine.architecture.transport.rail_itineraries import route_surface_train
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
+from outshine.architecture.transport.rail_network import route_rail_network
 from outshine.architecture.transport.rail_plaza_tracks import (
     pedestrian_plazas,
     plaza_switch_surfaces,
@@ -1813,9 +1813,11 @@ def fit_ground_contacts(
     if architecture.landing_ground is not None:
         height = architecture.landing_ground.height
         bridge_ground.cache_clear()
-    journey = getattr(source, "surface_rail_route", None)
+    journey = getattr(source, "rail_route", None)
     if journey is not None:
-        _, surface_rails = route_surface_train(surface_rails, *journey)
+        _, surface_rails, architecture.rail_tunnels = route_rail_network(
+            surface_rails, architecture.rail_tunnels, *journey
+        )
     revised_viaducts, architecture.ramp_rail_conflicts = fit_feeders_over_rails(
         source, viaducts, surface_rails, vertices, quads
     )

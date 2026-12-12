@@ -483,7 +483,13 @@ def _junction_for(
     return (
         junction,
         BuriedContact(elevation),
-        RailTunnel(bore, hardware, frozenset(), covered_footprint=under_roof),
+        RailTunnel(
+            bore,
+            hardware,
+            frozenset(),
+            covered_footprint=under_roof,
+            gauge_m=design.track.gauge_m,
+        ),
         replace(design, maximum_bore_grade=grade),
     )
 
@@ -945,6 +951,7 @@ def _fit_reaches(
                 road_crossing=crossing,
                 closed_end=reach.closed_end,
                 cutting_floor=cutting_floor,
+                gauge_m=design.track.gauge_m,
             )
         )
         finished += underpass

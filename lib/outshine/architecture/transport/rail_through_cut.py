@@ -224,4 +224,5 @@ def fit_through_rail_cut(
         extent.bounds,
         cover,
         cutting_floor=RailCuttingFloor(site, open_cut),
+        gauge_m=design.track.gauge_m,
     )
