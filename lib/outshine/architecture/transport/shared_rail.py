@@ -727,7 +727,7 @@ def _recovered_turnouts(courses, geometry, designed=()):
     return {frozenset(members) for members in ends.values() if len(members) == 3}
 
 
-def _deck_ballast_anchors(axes, outline, decks, terminal_modes):
+def deck_ballast_anchors(axes, outline, decks, terminal_modes):
     if not decks:
         return ()
     ends = {}
@@ -782,6 +782,14 @@ def _deck_ballast_anchors(axes, outline, decks, terminal_modes):
                 )
                 anchors[point] = RailBallastAnchor(course, section, retained)
     return tuple(anchors.values())
+
+
+def anchor_adjustment(anchors, height):
+    if not anchors:
+        return 0.0
+    points = np.array([a.continuation.coords[0] for a in anchors])
+    levels = np.array([a.retained.mesh.vertices[0, 2] for a in anchors])
+    return float(np.max(np.abs(levels - height(points) - BALLAST_DEPTH)))
 
 
 def rail_terminal_clearance(axes, allowed, blocked, extent, terminals):
@@ -891,7 +899,7 @@ def ground_junction_rails(
                     fitted.append(product)
                     occupied = occupied.union(product[0].footprint, grid_size=1e-6)
             continue
-        anchors = _deck_ballast_anchors(layout.axes, outline, decks, terminal_modes)
+        anchors = deck_ballast_anchors(layout.axes, outline, decks, terminal_modes)
         if not anchors and (
             deck_contact_required or not _is_track_junction(layout, recovered_turnouts)
         ):
@@ -904,15 +912,6 @@ def ground_junction_rails(
             for turn in layout.turnouts
         ):
             continue
-        allowance = 0.0
-        if anchors:
-            points = np.array([anchor.continuation.coords[0] for anchor in anchors])
-            elevations = np.array(
-                [anchor.retained.mesh.vertices[0, 2] for anchor in anchors]
-            )
-            allowance = float(
-                np.max(np.abs(elevations - height(points) - BALLAST_DEPTH))
-            )
         bed = fit_rail_bed(
             outline,
             layout,
@@ -920,7 +919,7 @@ def ground_junction_rails(
             height,
             below,
             overpasses,
-            approach_adjustment_m=allowance,
+            approach_adjustment_m=anchor_adjustment(anchors, height),
             anchors=anchors,
         )
         if bed is not None:
