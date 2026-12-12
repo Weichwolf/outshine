@@ -18,6 +18,7 @@ from outshine.architecture.transport.platform_sources import platform_outlines
 from outshine.architecture.transport.rail_approaches import rail_neighbors
 from outshine.architecture.transport.rail_hardware import (
     RAIL_TOP_ABOVE_BED,
+    RailRecipe,
     build_rail_hardware,
 )
 from outshine.architecture.transport.rail_parameters import (
@@ -370,6 +371,84 @@ def _connect_station_parts(forms, extent, halls, spans, maximum_ground):
             hall, approach_space=shapely.union_all([hall.rail_space, *joins])
         )
 
+    _clear_overlapping_halls(halls, original, maximum_ground, clearance)
+
+
+def _clear_overlapping_halls(halls, original, maximum_ground, clearance):
+    """Keep the full track width clear where only a shoulder enters a wing."""
+    if len(halls) < 2:
+        return
+    owners = shapely.STRtree(list(original))
+    for outline, hall in halls.items():
+        adjacent = [
+            original[owner].rail_space
+            for owner in owners.geometries[owners.query(outline, "intersects")]
+            if owner != outline
+        ]
+        if not adjacent:
+            continue
+        envelope = shapely.union_all(adjacent, grid_size=1e-6)
+        extra = polygonal_area(envelope.intersection(outline, grid_size=1e-6))
+        if extra.difference(hall.ballast, grid_size=1e-6).area <= 1e-6:
+            continue
+        ceiling = max(hall.ceiling, maximum_ground(extra) + clearance + 0.15)
+        halls[outline] = replace(
+            hall,
+            openings=polygonal_area(hall.openings.union(extra, grid_size=1e-6)),
+            ballast=polygonal_area(hall.ballast.union(extra, grid_size=1e-6)),
+            roof=polygonal_area(hall.roof.union(extra, grid_size=1e-6)),
+            ceiling=ceiling,
+            ceiling_limit=max(hall.ceiling_limit, ceiling),
+            approach_space=polygonal_area(hall.rail_space.union(extra, grid_size=1e-6))
+            if hall.approach_space is not None
+            else None,
+        )
+
+
+def _station_transitions(features, covers):
+    transitions = {}
+    covered_tracks = {line for lines in covers.values() for line in lines}
+    covered_ends = {}
+    for axis in covered_tracks:
+        for end in (axis.coords[0], axis.coords[-1]):
+            covered_ends.setdefault(end, []).append(axis)
+    for name, geometry, tags in features:
+        if (
+            name != "transportation"
+            or not deck_rail_mode(tags)
+            or not (tags.get("brunnel") or tags.get("layer"))
+        ):
+            continue
+        for line in shapely.get_parts(geometry):
+            if line.geom_type != "LineString" or line.is_empty:
+                continue
+            if covered_tracks and shapely.normalize(line) in covered_tracks:
+                continue
+            # A shorter trace back inside the same gauge does not lead underground.
+            ends = (line.coords[0], line.coords[-1])
+            if (
+                tags.get("class") == "rail"
+                and tags.get("brunnel") == "tunnel"
+                and tags.get("layer") is None
+                and not tags.get("service")
+                and any(
+                    line.length < axis.length
+                    and axis.buffer(RailRecipe().gauge_m / 2, cap_style="flat").covers(
+                        line
+                    )
+                    for end in ends
+                    for axis in covered_ends.get(end, ())
+                )
+            ):
+                continue
+            for end in ends:
+                transitions[end] = (
+                    line
+                    if tags.get("brunnel") == "bridge" and end not in transitions
+                    else None
+                )
+    return transitions
+
 
 def plan_surface_station_halls(
     features, forms, extent, maximum_ground, routes=None, *, covers=None
@@ -385,26 +464,7 @@ def plan_surface_station_halls(
             shapely.line_merge(shapely.MultiLineString(list(raw.geometries)))
         )
     tracks = shapely.STRtree(routes)
-    transitions = {}
-    covered_tracks = {line for lines in covers.values() for line in lines}
-    for name, geometry, tags in features:
-        if (
-            name != "transportation"
-            or not deck_rail_mode(tags)
-            or not (tags.get("brunnel") or tags.get("layer"))
-        ):
-            continue
-        for line in shapely.get_parts(geometry):
-            if line.geom_type != "LineString" or line.is_empty:
-                continue
-            if covered_tracks and shapely.normalize(line) in covered_tracks:
-                continue
-            for end in (line.coords[0], line.coords[-1]):
-                transitions[end] = (
-                    line
-                    if tags.get("brunnel") == "bridge" and end not in transitions
-                    else None
-                )
+    transitions = _station_transitions(features, covers)
     result = {}
     spans = {}
     for form in forms:
