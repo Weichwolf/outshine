@@ -15,6 +15,10 @@ from outshine.architecture.transport.elevated_rail import (
 from outshine.architecture.transport.endpoint_grades import plan_endpoint_transition
 from outshine.architecture.transport.horizontal import plan_horizontal_axis
 from outshine.architecture.transport.passage_pavement import profile_triangles
+from outshine.architecture.transport.rail_deck_alignment import (
+    align_deck_terminals,
+    ramp_allowance,
+)
 from outshine.architecture.transport.rail_hardware import (
     RailRecipe,
     build_rail_hardware,
@@ -419,8 +423,14 @@ def plan_rail_approaches(
                 else:
                     if road_space is not None:
                         occupied = occupied.union(road_space)
+                    aligned, _ = align_deck_terminals(
+                        TrackLayout((line,), ()),
+                        (deck,),
+                        {point: {deck.mode}},
+                        ramp_allowance(width),
+                    )
                     approach = fit_rail_approach(
-                        line,
+                        aligned.ordinary[0],
                         elevation,
                         width,
                         extent,

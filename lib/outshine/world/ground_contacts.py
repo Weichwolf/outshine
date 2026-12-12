@@ -1348,6 +1348,7 @@ def fit_ground_contacts(
                 overpasses=rail_overpasses,
                 project=source.metric if graph is not None else None,
                 bridge_graph=lambda: getattr(source, "rail_context_graph", graph),
+                deck_approaches=rail_approaches,
                 reserved_deck_tracks=(
                     *rail_approaches,
                     *(
