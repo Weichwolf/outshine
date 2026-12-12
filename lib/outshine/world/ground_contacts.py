@@ -3166,15 +3166,21 @@ def fit_ground_contacts(
             *rail_head_replacements,
         },
     )
+    replaced_tracks = {
+        (owner, axis)
+        for owner, (bed, _) in rail_deck_switches.items()
+        for axis in bed.replaced_tracks
+    }
     # Select switches only after every fitted span is in the routing graph.
     journey = getattr(source, "rail_route", None)
     if journey is not None:
         spans = deck_tracks(
             (deck for deck in viaducts if isinstance(deck, Viaduct)),
-            (deck for deck in rail_decks if id(deck) not in rail_deck_switches),
+            rail_decks,
             extent,
             approaches=rail_approaches,
             formations=surface_rails,
+            replaced=replaced_tracks,
             forks=architecture.elevated_rail_forks,
             landings=architecture.viaduct_rail_landings,
         )
@@ -3224,7 +3230,7 @@ def fit_ground_contacts(
         draw_viaduct_stair(meshes, access, height)
     architecture.rail_deck_hardware = frozenset(
         track for formation, _ in surface_rails for track in formation.deck_hardware
-    )
+    ).union(replaced_tracks)
     for _, products in surface_rails:
         for name, points, triangles in products:
             meshes.add(name, points, triangles)
