@@ -18,6 +18,7 @@ from outshine.architecture.transport.bridge_junctions import (
     deck_bank_contacts,
     junction_pavement,
     patch_mesh,
+    pave_tram_approaches,
 )
 from outshine.architecture.transport.bridges import (
     STAIR_SOFFIT_THICKNESS,
@@ -94,6 +95,49 @@ def stepped_bridge_source():
         ],
     )
     return source, water
+
+
+class TramApproachPavingTest(unittest.TestCase):
+    def setUp(self):
+        self.axis = shapely.LineString([(0, -20), (0, 20)])
+        self.junction = shapely.box(-8, -18, 8, 18)
+
+    def pave(self, gap, *reserved):
+        roads = {
+            "road": shapely.box(-8, -20, 8, 20).difference(gap),
+            "unpaved road": gap,
+        }
+        pave_tram_approaches(
+            roads,
+            self.axis.buffer(1.05, cap_style="flat"),
+            self.junction,
+            [(None, self.axis)],
+            reserved,
+        )
+        return roads
+
+    def test_tram_clearance_leaves_no_room_for_an_isolated_footway(self):
+        gap = shapely.box(1, 0, 3, 2)
+        roads = self.pave(gap)
+        self.assertTrue(roads["road"].covers(gap))
+        self.assertTrue(roads["unpaved road"].is_empty)
+
+    def test_keep_platform_and_water_contacts(self):
+        gap = shapely.box(1, 0, 3, 2)
+        for reserve in (gap, shapely.box(2.8, 1, 4, 2)):
+            with self.subTest(reserve=reserve):
+                self.assertFalse(self.pave(gap, reserve)["road"].covers(gap.centroid))
+
+    def test_keep_refuge_median_and_unrelated_gaps(self):
+        for gap in (
+            shapely.box(1, 0, 3.6, 2.5),
+            shapely.box(1, -10, 1.6, 10),
+            shapely.box(2, 0, 2.5, 1),
+            shapely.box(1, 17, 2, 19),
+            shapely.box(1, -1, 9, 1),
+        ):
+            with self.subTest(gap=gap):
+                self.assertFalse(self.pave(gap)["road"].covers(gap.centroid))
 
 
 class BridgeJunctionTest(unittest.TestCase):

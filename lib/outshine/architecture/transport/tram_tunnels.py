@@ -30,19 +30,21 @@ from .tram_rails import (
     draw_embedded_tram_surface,
     tram_rail_regions,
 )
-from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
+from .tram_routes import (
+    TRACK_ENVELOPE_M,
+    TRAM_BED_WIDTH_M,
+    TRAM_BODY_WIDTH_M,
+    TRAM_GRADE_LIMIT,
+)
 from .tram_wire import draw_tram_ramp_wires
 from .tunnel_guards import draw_tunnel_approach_guards
 from .tunnel_lighting import TunnelLuminaire, draw_tunnel_luminaires, tram_luminaires
 from .tunnel_pair_height import fit_shared_terrain
 from .tunnel_pair_layout import approach_lengths, upper_routes
 
-TRAM_BODY_WIDTH_M = 2.4
-TRAM_SIDE_CLEARANCE_M = 0.2
 TRAM_BODY_HEIGHT_M = 3.65
 TRAM_COLLECTOR_ENVELOPE_M = 0.55
 TRAM_OVERHEAD_FIXTURE_SPACE_M = 0.20
-TRACK_ENVELOPE_M = TRAM_BODY_WIDTH_M + 2 * TRAM_SIDE_CLEARANCE_M
 SHELL_CLEARANCE_M = (
     TRAM_BODY_HEIGHT_M
     + TRAM_COLLECTOR_ENVELOPE_M
