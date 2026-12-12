@@ -48,6 +48,7 @@ from outshine.architecture.transport.rail_turnouts import (
     MINIMUM_TURN_RADIUS_M,
     TURN_CHORD_ERROR_M,
     TrackLayout,
+    common_switch_stem,
     course_ends,
     track_layout,
     turnout_centre,
@@ -61,7 +62,10 @@ from outshine.architecture.transport.shared_rail import (
     rail_tunnel_leads,
     shared_tunnel_rails,
 )
-from outshine.architecture.transport.tram_rails import RAIL_HEAD_WIDTH_M
+from outshine.architecture.transport.tram_rails import (
+    FLANGEWAY_WIDTH_M,
+    RAIL_HEAD_WIDTH_M,
+)
 from outshine.architecture.transport.viaducts import viaduct_columns
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.geometry.sampling import SurfaceSampler
@@ -500,6 +504,32 @@ def _parallel_approaches(axes, fitted, height, tunnels, overpasses):
     return maximum, end_heights
 
 
+def _cropped_switch_ends(group, arms, crop, terminals):
+    if len(group) != 2 or not len(arms):
+        return None
+    rim = crop.boundary
+    for a in (group[0].coords[0], group[0].coords[-1]):
+        if a in terminals or not rim.dwithin(
+            shapely.Point(a), RAIL_CONTACT_TOLERANCE_M
+        ):
+            continue
+        for b in (group[1].coords[0], group[1].coords[-1]):
+            if b in terminals or np.linalg.norm(np.subtract(a, b)) >= BALLAST_WIDTH:
+                continue
+            if not rim.dwithin(shapely.Point(b), RAIL_CONTACT_TOLERANCE_M):
+                continue
+            matches = arms.query(shapely.Point(a), "dwithin", RAIL_CONTACT_TOLERANCE_M)
+            for index in matches:
+                arm = arms.geometries[index]
+                other = arms.geometries[index ^ 1]
+                if not other.dwithin(shapely.Point(b), RAIL_CONTACT_TOLERANCE_M):
+                    continue
+                stem = common_switch_stem(arm, other)
+                if stem and crop.disjoint(arm.interpolate(stem)):
+                    return a, b
+    return None
+
+
 def _fit_parallel_tracks(
     candidates,
     fitted,
@@ -511,8 +541,19 @@ def _fit_parallel_tracks(
     overpasses,
     tunnel_leads,
     design_for,
+    network,
+    extent,
+    terminals,
 ):
     found = []
+    arms = shapely.STRtree(
+        [
+            axis
+            for turn in (network.turnouts if network else ())
+            for axis in (turn.main, turn.branch)
+        ]
+    )
+    crop = extent.buffer(-BALLAST_WIDTH / 2)
     for group, outline, recipe, separation in _parallel_track_groups(
         candidates, rejected, overpasses, design_for
     ):
@@ -524,8 +565,15 @@ def _fit_parallel_tracks(
         left, right = shapely.STRtree(group).query(
             group, "dwithin", separation + RAIL_CONTACT_TOLERANCE_M
         )
+        shared = None
         if np.any(left != right):
-            continue
+            shared = _cropped_switch_ends(group, arms, crop, terminals)
+            if (
+                shared is None
+                or group[0].distance(group[1])
+                <= recipe.gauge_m + 2 * RAIL_HEAD_WIDTH_M + FLANGEWAY_WIDTH_M
+            ):
+                continue
         axes = tuple(group)
         replaced = {axis: fitted[axis][0].footprint for axis in axes if axis in fitted}
         other_beds = polygonal_area(
@@ -547,6 +595,13 @@ def _fit_parallel_tracks(
         if approaches is None:
             continue
         adjustment, end_heights = approaches
+        if shared is not None:
+            if end_heights is None:
+                end_heights = dict(
+                    zip(shared, height(np.asarray(shared)) + BALLAST_DEPTH, strict=True)
+                )
+            a, b = shared
+            end_heights[a] = end_heights[b] = (end_heights[a] + end_heights[b]) / 2
         bed = fit_rail_bed(
             outline,
             TrackLayout(axes, ()),
@@ -793,6 +848,9 @@ def plan_surface_rail(
             overpasses,
             tunnel_leads,
             design_for,
+            network,
+            extent,
+            terminals_by_point,
         )
         rejected = [axis for axis in rejected if axis in retry]
         found.extend(parallels)

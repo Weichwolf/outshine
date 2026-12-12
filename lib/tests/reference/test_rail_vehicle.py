@@ -40,6 +40,39 @@ def passenger_car(axis):
 
 
 class RailVehicleTest(unittest.TestCase):
+    def test_crop_before_turnout_keeps_both_arms_on_shared_sleepers(self):
+        domain = ("rail", 0, "", "", False)
+        pivot = (0, 0)
+        courses = tuple(
+            (
+                (RouteNode(pivot, domain), RouteNode(point, domain)),
+                shapely.LineString([pivot, point]),
+            )
+            for point in ((-60, 0), (100, 0), (100, 10))
+        )
+        graph = SimpleNamespace(rail_paths=(), rail_geometry=None, portals=())
+        extent = shapely.box(20 - BALLAST_WIDTH / 2, -15, 110, 25)
+        routes = tuple(line for _, line in courses)
+        beds = plan_surface_rail(
+            (),
+            extent,
+            lambda xy: 0.3 * xy[:, 1] * np.clip((65 - xy[:, 0]) / 45, 0, 1),
+            blocked=(),
+            routes=routes,
+            courses=courses,
+            graph=graph,
+        )
+        for y in (0, 10):
+            start, stop = (20, y / 5), (100, y)
+            forward, _ = route_train(beds, start, stop)
+            reverse, _ = route_train(beds, stop, start)
+            self.assertTrue(forward.equals_exact(reverse.reverse(), 1e-6))
+
+        independent = plan_surface_rail(
+            (), extent, lambda xy: np.zeros(len(xy)), blocked=(), routes=routes
+        )
+        self.assertFalse(any(len(bed.running_axes) > 1 for bed, _ in independent))
+
     def test_parallel_passage_survives_a_crop_between_the_switches(self):
         direct = shapely.LineString([(0, 0), (160, 0)])
         detour = shapely.LineString([(0, 0), (20, 1.4), (140, 1.4), (160, 0)])
