@@ -5,8 +5,8 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.construction_closures import (
     draw_construction_closures,
-    fit_unfinished_paths,
 )
+from outshine.architecture.transport.rail_path_clearance import fit_railside_paths
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
     RouteNode,
@@ -28,7 +28,22 @@ class ConstructionClosureTest(unittest.TestCase):
             (crossing, {"class": "primary_construction"}),
             (axis, works),
         ]
-        self.assertEqual(list(fit_unfinished_paths(routes, [((), axis)])), routes[:-1])
+        self.assertEqual(fit_railside_paths(routes, [((), axis)])[0], routes[:-1])
+
+    def test_railside_stair_keeps_a_connected_landing_and_excludes_a_dead_end(self):
+        rail = shapely.LineString([(-20, 0), (20, 0)])
+        dead = shapely.LineString([(0, 1), (0, 8)])
+        linked = shapely.LineString([(8, 1), (8, 8)])
+        steps = {"class": "path", "subclass": "steps"}
+        walk = {"class": "path", "access": "no", "foot": "yes"}
+        paths = [
+            (shapely.MultiLineString([dead, linked]), steps),
+            (shapely.LineString([(8, -8), (8, 1)]), walk),
+            (shapely.LineString([(12, 1), (12, 8)]), steps | {"layer": 1}),
+        ]
+        retained, skipped = fit_railside_paths(paths, [((), rail)])
+        self.assertEqual(retained, paths)
+        self.assertEqual(skipped, {dead.normalize()})
 
     def test_closed_approach_keeps_the_crossing_clear_and_lands_on_the_road(self):
         ground = ("land", 0, "", "", False)

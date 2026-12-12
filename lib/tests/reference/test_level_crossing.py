@@ -251,6 +251,24 @@ class LevelCrossingTest(unittest.TestCase):
             world = crossing_world(False, road_class="path", road_tags=tags)
             self.assertNotIn("tram flangeway", world)
 
+    def test_restricted_path_stops_before_the_track_without_cutting_the_rails(self):
+        world = crossing_world(
+            False,
+            road_class="path",
+            road_tags={"subclass": "footway", "access": "no"},
+            journey=((-58, 0), (58, 0)),
+        )
+        for side in (-1, 1):
+            self.assertTrue(len(support_height(world["sidewalk"], (0, side * 20))))
+            self.assertTrue(
+                len(
+                    support_height(
+                        world["rail head"], (0, side * RAIL_HEAD_SPACING_M / 2)
+                    )
+                )
+            )
+        self.assertFalse(len(support_height(world["sidewalk"], (0, 0))))
+
     def test_unfinished_walk_does_not_split_operating_tracks(self):
         for y in (-4, 4):
             world = crossing_world(
