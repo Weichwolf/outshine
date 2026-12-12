@@ -134,9 +134,10 @@ def ballast_shoulders(formations, earthworks, extent):
     areas = shapely.STRtree([item.footprint for item, _ in earthworks])
     result = {}
     for bed, _ in formations:
-        if bed.deck_hardware or (bed.layout and bed.layout.turnouts):
+        if bed.deck_hardware:
             continue
-        axes = bed.running_axes or (shapely.LineString(bed.centreline),)
+        axes = bed.layout.axes if bed.layout else bed.running_axes
+        axes = axes or (shapely.LineString(bed.centreline),)
         extra = shapely.union_all(
             [
                 ballast_clearance(axis, bed.footprint, BALLAST_WIDTH / 2, extent)

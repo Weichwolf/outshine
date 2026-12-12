@@ -1,6 +1,6 @@
 """Generate a single bed and switch assembly for overlapping ground tracks."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -69,6 +69,51 @@ def _clip_axes(axes, domain):
     ]
 
 
+def _separate_turnout_joints(layout, recipe):
+    """Keep the frog on the diverging switch, before the next common stem."""
+    turns = list(layout.turnouts)
+    stems = {turn.main.coords[0]: i for i, turn in enumerate(turns)}
+    ends = Counter(axis.coords[k] for axis in layout.axes for k in (0, -1))
+    clearance = recipe.gauge_m + RAIL_HEAD_WIDTH_M + FLANGEWAY_WIDTH_M
+    for i in range(len(turns)):
+        for name, other in (("main", "branch"), ("branch", "main")):
+            axis = getattr(turns[i], name)
+            tip = axis.coords[-1]
+            j = stems.get(tip)
+            if j is None or i == j or ends[tip] != 3:
+                continue
+            adjacent = getattr(turns[i], other)
+            if not adjacent.dwithin(shapely.Point(tip), clearance):
+                continue
+            main, branch = turns[j].main, turns[j].branch
+            if branch.coords[0] != tip:
+                continue
+            # Move only along the identical straight lead of both following arms.
+            lead, longer = sorted(
+                (shapely.LineString(line.coords[:2]) for line in (main, branch)),
+                key=lambda line: line.length,
+            )
+            if not longer.dwithin(shapely.Point(lead.coords[-1]), STEM_TOLERANCE_M):
+                continue
+            overlap = lead.intersection(adjacent.buffer(clearance))
+            distance = overlap.length + recipe.sleeper_width_m / 2
+            if distance + minimum_switch_stem(recipe) >= lead.length:
+                continue
+            joint = lead.interpolate(distance).coords[0]
+            if adjacent.dwithin(shapely.Point(joint), clearance):
+                continue
+            turns[i] = replace(
+                turns[i], **{name: shapely.LineString([*axis.coords, joint])}
+            )
+            turns[j] = replace(
+                turns[j],
+                main=shapely.LineString([joint, *main.coords[1:]]),
+                branch=shapely.LineString([joint, *branch.coords[1:]]),
+            )
+            del stems[tip]
+    return replace(layout, turnouts=tuple(turns))
+
+
 def fit_rail_bed(
     outline,
     layout,
@@ -83,6 +128,15 @@ def fit_rail_bed(
     fixed_deck=None,
     recipe=DEFAULT_RECIPE,
 ):
+    if (
+        len(layout.turnouts) > 1
+        and not anchors
+        and end_heights is None
+        and fixed_deck is None
+        and tuple(axes) == layout.axes
+    ):
+        layout = _separate_turnout_joints(layout, recipe)
+        axes = layout.axes
     hardware = plan_switch_hardware(layout, axes, outline, recipe)
     if hardware is None:
         return None
