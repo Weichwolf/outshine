@@ -30,6 +30,44 @@ def passenger_car(axis):
 
 
 class RailVehicleTest(unittest.TestCase):
+    def test_branch_reaches_trimmed_track_between_two_switches(self):
+        domain = ("rail", 0, "", "", False)
+        lines = [[(0, 0), end] for end in ((-50, 0), (80, 0), (80, 10))]
+        lines.extend([[(80, 10), end] for end in ((120, 15), (120, 24))])
+        courses = tuple(
+            (tuple(RouteNode(p, domain) for p in line), shapely.LineString(line))
+            for line in lines
+        )
+        stock = (
+            shapely.LineString([(-1, 0), (-50, 0)]),
+            shapely.LineString([(1, 0), (80, 0)]),
+        )
+        for offset in (0.0, 0.5):
+            with self.subTest(offset=offset):
+                end = (76, 9.5 + offset)
+                exit_axis = shapely.LineString([(48, 6 + offset), end])
+                beds = plan_surface_rail(
+                    (),
+                    shapely.box(-55, -15, 90, 15),
+                    lambda xy: np.zeros(len(xy)),
+                    blocked=(),
+                    routes=(*stock, exit_axis),
+                    courses=courses,
+                    graph=SimpleNamespace(
+                        rail_paths=(), rail_geometry=None, portals=()
+                    ),
+                )
+                main, _ = route_train(beds, (-50, 0), (80, 0))
+                self.assertAlmostEqual(main.length, 130)
+                if offset:
+                    with self.assertRaises(ValueError):
+                        route_train(beds, (-50, 0), end)
+                else:
+                    branch, _ = route_train(beds, (-50, 0), end)
+                    self.assertAlmostEqual(
+                        branch.length, 50 + np.hypot(*end), delta=0.1
+                    )
+
     def test_station_turnout_preserves_the_tunnel_approach(self):
         extent = shapely.box(-10, -20, 190, 20)
 

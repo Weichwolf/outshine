@@ -76,20 +76,44 @@ def _cut_tail(tail, distance, formation):
     return substring(tail, distance, tail.length)
 
 
-def _switch_windows(turn, approaches, index, ends, replaced, formations, recipe):
+def _branch_span(terminal, direction, arms):
+    # Between two turnouts the layout stops halfway along the shared course.
+    for _, line in arms:
+        if not line.dwithin(terminal, STEM_TOLERANCE_M):
+            continue
+        station = line.project(terminal)
+        if min(station, line.length - station) <= STEM_TOLERANCE_M:
+            continue
+        for limit in (0, line.length):
+            span = substring(line, station, limit)
+            delta = np.subtract(span.coords[1], terminal.coords[0])
+            if (
+                delta @ direction > 0
+                and abs(delta @ (direction[::-1] * [-1, 1])) <= STEM_TOLERANCE_M
+            ):
+                return shapely.LineString([terminal, span.coords[1]])
+    return terminal
+
+
+def _switch_windows(turn, approaches, index, ends, replaced, formations, recipe, arms):
     (_, a, inlet), (_, b, outlet) = approaches
     prev, end = np.asarray(turn.branch.coords[-2:])
     direction = end - prev
     direction /= np.linalg.norm(direction)
     normal = direction[::-1] * [-1, 1]
     terminal = shapely.Point(end)
+    span = _branch_span(terminal, direction, arms)
     aligned = []
-    for j in index.query(terminal, "dwithin", BALLAST_WIDTH):
+    for j in index.query(span, "dwithin", BALLAST_WIDTH):
         owner, tail, bed = ends[j]
         if owner in (a, b) or owner in replaced or bed.gauge_m != recipe.gauge_m:
             continue
         entry, following = np.asarray(tail.coords[:2])
         if (following - entry) @ direction <= 0:
+            continue
+        if not terminal.dwithin(
+            shapely.Point(entry), BALLAST_WIDTH
+        ) and not span.dwithin(shapely.Point(following), STEM_TOLERANCE_M):
             continue
         if abs((entry - end) @ normal) <= STEM_TOLERANCE_M:
             aligned.append((owner, tail, bed))
@@ -136,13 +160,13 @@ def _switch_windows(turn, approaches, index, ends, replaced, formations, recipe)
 
 
 def _windows(
-    turn, axis, approaches, index, ends, replaced, formations, design_for, recipe
+    turn, axis, approaches, index, ends, replaced, formations, design_for, recipe, arms
 ):
     if axis is turn.main:
         branch_design = design_for(turn.branch)
         if branch_design is not None and branch_design.track == recipe:
             yield from _switch_windows(
-                turn, approaches, index, ends, replaced, formations, recipe
+                turn, approaches, index, ends, replaced, formations, recipe, arms
             )
     a, b = (owner for _, owner, _ in approaches)
     for link, leading, trailing in _transition_windows(axis, approaches, formations):
@@ -236,6 +260,7 @@ def connect_turnout_routes(
                 formations,
                 design_for,
                 recipe,
+                arms,
             ):
                 outline = ballast_area(layout.axes)
                 if _blocks_tunnel(outline, tunnel_leads, contacts):
