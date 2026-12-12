@@ -35,7 +35,10 @@ from outshine.architecture.transport.rail_tunnel_context import (
     extend_tunnel_graph,
     rail_layer,
 )
-from outshine.architecture.transport.road_bridge_components import canonical_width_roads
+from outshine.architecture.transport.road_bridge_components import (
+    canonical_width_roads,
+    joined_bridge_axes,
+)
 from outshine.architecture.transport.road_bridges import LowerRouteIndex
 from outshine.architecture.transport.road_curves import fit_road_curves
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
@@ -253,6 +256,7 @@ class LocalScene:
         )
         self.transport_bounds = bounds
         self.transport_graph = route_graph(transport_tiles, bounds=bounds)
+        self.features = joined_bridge_axes(self.features, self.transport_graph, self.metric)
         self.road_terrain = RoadTerrain(self, vectors)
 
     @cached_property

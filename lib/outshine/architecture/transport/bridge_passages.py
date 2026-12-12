@@ -388,7 +388,7 @@ def align_walkway_profiles(features, decks, water):
     return result
 
 
-def _retry_parallel_banks(decks, junctions, spans, fit_banks):
+def _retry_parallel_banks(decks, junctions, spans, fit_banks, *, clearance=None):
     """Try one common bank level for neighbouring inferred road and foot spans."""
     joined = {id(span) for span in spans}
     roads = [
@@ -426,13 +426,24 @@ def _retry_parallel_banks(decks, junctions, spans, fit_banks):
             peers.append(road)
         if len(peers) != 1:
             continue
-        # A rigid lift retains the walkway grade and all underside clearances.
-        lift = float(np.min(peers[0].span.height(ends) - walk.span.height(ends)))
+        elevations = walk.span.height(ends)
+        target = peers[0].span.height(ends)
+        delta = target - elevations
+        if np.max(delta) <= 0:
+            continue
+        lift = float(np.min(delta))
         if lift > 0:
-            trial[i] = replace(
-                walk, span=replace(walk.span, elevation=walk.span.elevation + lift)
-            )
-            required.update((id(walk.span), id(peers[0].span)))
+            span = replace(walk.span, elevation=walk.span.elevation + lift)
+            trial[i] = replace(walk, span=span)
+        else:
+            if clearance is None or walk.navigation is not None:
+                continue
+            grade = float((target[1] - target[0]) / walk.span.length)
+            if abs(grade) > MAXIMUM_GRADE:
+                continue
+            span = replace(walk.span, elevation=float(target[0]), grade=grade)
+            trial[i] = clearance(replace(walk, span=span))
+        required.update((id(walk.span), id(peers[0].span)))
     if required != joined:
         patches, fitted = fit_banks(trial)
         accepted = {id(span) for span in fitted}
@@ -832,7 +843,11 @@ def bridge_terrain(
     else:
         junctions, spans = fit_banks(decks)
         decks, junctions, spans = _retry_parallel_banks(
-            decks, junctions, spans, fit_banks
+            decks,
+            junctions,
+            spans,
+            fit_banks,
+            clearance=lambda deck: fit_water_clearance(source, [deck], floors)[0],
         )
         passages = []
     junctions = list(clip_bank_junctions(junctions, domain))

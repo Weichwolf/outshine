@@ -86,6 +86,22 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
+    def test_unfitted_footbridge_cannot_float_on_a_river_as_a_terrain_cap(self):
+        tags = {"id": 12, "class": "path", "subclass": "footway", "brunnel": "bridge"}
+        source = SimpleNamespace(
+            features=[("transportation", LineString([(-4, 0), (4, 0)]), tags)],
+            height=lambda xy: np.zeros(len(xy)),
+            lon=0.0,
+            lat=0.0,
+            metres=np.full(2, 111000.0),
+            datum=0.0,
+        )
+        water = WaterBody(box(-10, -30, 10, 30), 0)
+        world = assemble(source, 30, water_plan=(water,))
+        self.assertNotIn("sidewalk", world)
+        (rejected,) = world.architecture.rejected_bridge_caps
+        self.assertEqual(rejected.source_id, 12)
+
     def test_scene_recovers_cycleway_and_keeps_an_independent_crossing(self):
         axes = tuple(
             LineString([(a, 0.0), (b, 0.0)])
@@ -722,6 +738,34 @@ class BridgePassageTest(unittest.TestCase):
         self.assertGreater(revised[1].span.elevation, walk.span.elevation)
         self.assertEqual(revised[1].span.grade, walk.span.grade)
         self.assertEqual(len(banks), 2)
+
+    def test_opposing_walk_grade_rechecks_clearance_before_bank_fit(self):
+        road_span = WaterSpan(np.zeros(2), np.array([1, 0]), 30, 1, 0.02)
+        area = box(0, -3, 30, 3)
+        road = WaterCrossing(area, road_span, area, 1, inferred_carriageway=True)
+        path = box(0, 4, 30, 6)
+        walk = WaterCrossing(
+            path,
+            WaterSpan(np.array([30, 5]), np.array([-1, 0]), 30, 1, 0.02),
+            Polygon(),
+            1,
+            walk_surfaces=(("sidewalk", path),),
+        )
+
+        def clearance(deck):
+            self.assertAlmostEqual(deck.span.elevation, 1.6)
+            self.assertAlmostEqual(deck.span.grade, -0.02)
+            return replace(deck, span=replace(deck.span, elevation=1.7))
+
+        def fit(decks):
+            self.assertAlmostEqual(decks[1].span.elevation, 1.7)
+            return [], [deck.span for deck in decks]
+
+        decks, _, joined = _retry_parallel_banks(
+            [road, walk], [], [], fit, clearance=clearance
+        )
+        self.assertEqual(len(joined), 2)
+        self.assertIs(decks[1].span, joined[1])
 
     def test_failed_road_recovery_never_trades_away_a_connected_walk(self):
         span = WaterSpan(np.zeros(2), np.array([1, 0]), 10, 0.4, 0)
