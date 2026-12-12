@@ -33,9 +33,7 @@ void main() {
   float pixelWidth = depth * 2. * length(up) / size.y;
   // Form factors depend on projected solid angle. Scale the search with depth.
   float span = max(1., 2. * length(up));
-  // The wider capture contains direct radiance only. Never count it again
-  // during the return bounce.
-  int limit = accumulate || surroundScale <= 1. ? steps : steps + steps / 2;
+  int limit = surroundScale <= 1. ? steps : steps + steps / 2;
   float rotation = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
   for (int i = 0; i < slices; ++i) {
     float phi = (float(i) + rotation) * (6.2831853 / float(slices));
@@ -48,7 +46,7 @@ void main() {
       float t = float(j) / float(steps);
       vec2 at = uv + stepUv * (span * t * t);
       bool outside = any(lessThan(at, vec2(0.))) || any(greaterThanEqual(at, vec2(1.)));
-      if (outside && (accumulate || surroundScale <= 1.)) break;
+      if (outside && surroundScale <= 1.) break;
       float scale = outside ? surroundScale : 1.;
       vec2 extent = outside ? vec2(textureSize(surroundLight, 0)) : size;
       vec2 sampleUv = (at - .5) / scale + .5;
