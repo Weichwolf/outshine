@@ -13,6 +13,7 @@ from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
 )
 from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeContacts
+from outshine.architecture.buildings.rail_cross_track_covers import raised_track_covers
 from outshine.architecture.buildings.rail_station import (
     platform_ground_parts,
     platform_outlines,
@@ -1188,7 +1189,9 @@ def fit_ground_contacts(
         rail_roads if rail_walks is None else (*rail_roads, rail_walks)
     )
     covered_tunnels = (*tunnels, *(p.bore for p in architecture.pedestrian_tunnels))
+    raised_covers = raised_track_covers(building_forms, rail_courses, rail_features)
     rail_overpasses = (
+        *raised_covers.values(),
         *(deck for deck in viaducts if isinstance(deck, (Viaduct, RoadBridgeNetwork))),
         *architecture.pedestrian_overpasses,
         *surface_stations.values(),
@@ -1320,7 +1323,7 @@ def fit_ground_contacts(
     def rail_surfaces(forks):
         retained = tuple(bed for fork in forks for bed in fork.retained_ground)
         obstacles = (
-            *ground_rail_blockers,
+            *(area for area in ground_rail_blockers if id(area) not in raised_covers),
             *(
                 entry.formation.footprint
                 for entry in architecture.viaduct_rail_landings
