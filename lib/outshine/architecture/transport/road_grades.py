@@ -208,19 +208,23 @@ def _fit_patch(vertices, faces, selected, exterior, prior, limits, directions):
     coefficients = _gradient_weights(xyz[:, :2], local)
     deadline = monotonic() + GRADE_BUDGET.time_limit_s
     weights = np.ones(len(nodes))
+    pavement = local[:face_count][road]
+    triangles = xyz[pavement, :2]
+    area = 0.5 * np.median(abs(np.linalg.det(triangles[:, 1:] - triangles[:, :1])))
+    smoothing_length = 2 * np.sqrt(2 * area)
+    bending = surface_bends(
+        xyz[:, :2],
+        pavement,
+        triangles.mean(axis=1),
+        coefficients[:face_count][road],
+        weight=smoothing_length**4 / area,
+    )
     for fallback in (False, True):
-        options = {}
+        options = {"bending": bending}
         if fallback:
-            pavement = local[:face_count][road]
-            triangles = xyz[pavement, :2]
-            area = 0.5 * np.median(
-                abs(np.linalg.det(triangles[:, 1:] - triangles[:, :1]))
-            )
-            smoothing_length = 2 * np.sqrt(2 * area)
             # A cut or fill moves part of the grade from the road onto its banks.
             # Keep pavement and fixed contacts constrained, allow steeper earthworks.
             relief = np.max(original[certified] - SHOULDER_GRADE, initial=0.0)
-            scale = 1.0
             if relief > 0:
                 frames[:face_count][~road] = (
                     np.eye(2)[None] / (caps[~road] + relief)[:, None, None]
@@ -229,15 +233,9 @@ def _fit_patch(vertices, faces, selected, exterior, prior, limits, directions):
                 # the relief across the patch. Smooth displacement into the bank.
                 scale = max(smoothing_length, GRADE_SUPPORT_M * relief)
                 weights /= scale**2
+                options["bending"] = bending / scale
                 options["smoothing"] = (xyz[:, :2], smoothing_length / scale)
             options["excess_limits"] = excess
-            options["bending"] = surface_bends(
-                xyz[:, :2],
-                pavement,
-                triangles.mean(axis=1),
-                coefficients[:face_count][road],
-                weight=smoothing_length**4 / area / scale**2,
-            )
         remaining = deadline - monotonic()
         if remaining <= 0:
             return None
