@@ -207,6 +207,7 @@ def _fit_patch(vertices, faces, selected, exterior, prior, limits, directions):
     xyz = vertices[nodes]
     coefficients = _gradient_weights(xyz[:, :2], local)
     deadline = monotonic() + GRADE_BUDGET.time_limit_s
+    weights = np.ones(len(nodes))
     for fallback in (False, True):
         options = {}
         if fallback:
@@ -216,16 +217,27 @@ def _fit_patch(vertices, faces, selected, exterior, prior, limits, directions):
                 abs(np.linalg.det(triangles[:, 1:] - triangles[:, :1]))
             )
             smoothing_length = 2 * np.sqrt(2 * area)
-            options = {
-                "excess_limits": excess,
-                "bending": surface_bends(
-                    xyz[:, :2],
-                    pavement,
-                    triangles.mean(axis=1),
-                    coefficients[:face_count][road],
-                    weight=smoothing_length**4 / area,
-                ),
-            }
+            # A cut or fill moves part of the grade from the road onto its banks.
+            # Keep pavement and fixed contacts constrained, allow steeper earthworks.
+            relief = np.max(original[certified] - SHOULDER_GRADE, initial=0.0)
+            scale = 1.0
+            if relief > 0:
+                frames[:face_count][~road] = (
+                    np.eye(2)[None] / (caps[~road] + relief)[:, None, None]
+                )
+                # Compare fractional grade errors with cut depth relative to
+                # the relief across the patch. Smooth displacement into the bank.
+                scale = max(smoothing_length, GRADE_SUPPORT_M * relief)
+                weights /= scale**2
+                options["smoothing"] = (xyz[:, :2], smoothing_length / scale)
+            options["excess_limits"] = excess
+            options["bending"] = surface_bends(
+                xyz[:, :2],
+                pavement,
+                triangles.mean(axis=1),
+                coefficients[:face_count][road],
+                weight=smoothing_length**4 / area / scale**2,
+            )
         remaining = deadline - monotonic()
         if remaining <= 0:
             return None
@@ -236,7 +248,7 @@ def _fit_patch(vertices, faces, selected, exterior, prior, limits, directions):
             coefficients,
             np.flatnonzero(fixed),
             xyz[fixed, 2],
-            np.ones(len(nodes)),
+            weights,
             replace(GRADE_BUDGET, time_limit_s=remaining),
             **options,
         )
