@@ -146,6 +146,7 @@ def street_tram_surfaces(
     *,
     centre_space=None,
     tunnel_footprint=None,
+    journey=None,
 ):
     lines = tram.axes if isinstance(tram, TrackLayout) else tram
     has_turnouts = isinstance(tram, TrackLayout) and tram.turnouts
@@ -173,11 +174,20 @@ def street_tram_surfaces(
             _clip_axes([track.course for track in tracks], ends.intersection(context))
         )
     routes.extend(joined)
+    positions = None
+    if journey is not None:
+        path, positions = journey
+        requested = path.intersection(extent)
+        if not requested.length or not shapely.union_all(routes).buffer(1e-6).covers(
+            requested
+        ):
+            raise ValueError("street tram journey leaves the usable track")
     if not routes:
         return {}
     slot_axes = None
     if has_turnouts:
-        slot_axes = [*_clip_axes(tram.flangeways(SWITCH_SEPARATION_M), usable), *joined]
+        slots = tram.flangeways(SWITCH_SEPARATION_M, positions)
+        slot_axes = [*_clip_axes(slots, usable), *joined]
     bed = clip_route_areas(
         shapely.buffer(routes, half, cap_style="flat", join_style="round"), domain
     )

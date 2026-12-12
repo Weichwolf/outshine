@@ -111,6 +111,7 @@ class LocalScene:
         detail_raster=None,
         rail_designs=(),
         rail_route=None,
+        street_tram_route=None,
         indoor_routes=(),
         buried_rails=(),
         suspension_designs=(),
@@ -140,6 +141,7 @@ class LocalScene:
             "optimize_bridge_surfaces": optimize_bridge_surfaces,
         }
         self.rail_route = rail_route
+        self.street_tram_route = street_tram_route
         self._rail_designs = rail_designs_by_way(rail_designs)
         self.indoor_routes = tuple(indoor_routes)
         self.buried_rails = tuple(buried_rails)

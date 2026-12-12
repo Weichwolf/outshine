@@ -3,10 +3,10 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.rail_itineraries import route_street_tram
 from outshine.architecture.transport.rail_plaza_tracks import plaza_switch_surfaces
 from outshine.architecture.transport.rail_turnouts import (
     TrackLayout,
-    Turnout,
     track_layout,
 )
 from outshine.architecture.transport.route_graph import RouteNode
@@ -263,14 +263,23 @@ class StreetTramTests(unittest.TestCase):
         ]
         formation = track_layout(courses, TRAM_BED_WIDTH_M / 2)
         [switch] = formation.turnouts
-        alternate = TrackLayout(
-            (), (Turnout(switch.members, switch.branch, switch.main),)
-        )
         extent = shapely.box(-21, -8, 21, 14)
-        for state in (formation, alternate):
-            choice = state.turnouts[0].main
+        for choice in (switch.main, switch.branch):
+            ends = choice.coords[0], choice.coords[-1]
+            journey = route_street_tram(formation, *ends)
+            self.assertEqual(journey[0], choice)
+            reverse, positions = route_street_tram(formation, *ends[::-1])
+            self.assertEqual(positions, journey[1])
+            self.assertEqual(reverse, choice.reverse())
             surfaces = street_tram_surfaces(
-                state, extent, extent, (), (), self.vertices, self.faces
+                formation,
+                extent,
+                extent,
+                (),
+                (),
+                self.vertices,
+                self.faces,
+                journey=journey,
             )
             heads = surfaces["tram rail"]
             flangeways = surfaces["tram flangeway"]
@@ -294,6 +303,20 @@ class StreetTramTests(unittest.TestCase):
             [frog] = gaps
             self.assertLess(frog.length, 3 * FLANGEWAY_WIDTH_M)
             self.assertTrue(flangeways.buffer(1e-6).covers(frog))
+            stations = np.linspace(0, frog.length, 101)
+            centres = shapely.get_coordinates(
+                shapely.line_interpolate_point(frog, stations)
+            )
+            normals = np.gradient(centres, axis=0)[:, ::-1] * [-1, 1]
+            normals *= RAIL_HEAD_WIDTH_M / (
+                2 * np.linalg.norm(normals, axis=1)[:, None]
+            )
+            sections = shapely.linestrings(
+                np.stack((centres - normals, centres + normals), axis=1)
+            )
+            self.assertTrue(
+                np.all(shapely.length(shapely.intersection(sections, heads)) > 0)
+            )
 
         node = RouteNode((0, 0), domain, cut=((0, 0),))
         (_, end), line = courses[-1]
@@ -303,6 +326,23 @@ class StreetTramTests(unittest.TestCase):
             ).turnouts,
             (),
         )
+
+    def test_street_journey_requires_connected_and_unobstructed_tracks(self):
+        layout = TrackLayout((self.line,), ())
+        with self.assertRaisesRegex(ValueError, "no continuous"):
+            route_street_tram(layout, (-10, 0), (10, 2))
+        journey = route_street_tram(layout, (-10, 0), (10, 0))
+        with self.assertRaisesRegex(ValueError, "usable track"):
+            street_tram_surfaces(
+                layout,
+                self.extent,
+                self.road,
+                (shapely.box(-1, -2, 1, 2),),
+                (),
+                self.vertices,
+                self.faces,
+                journey=journey,
+            )
 
     def test_consecutive_turnouts_meet_on_the_same_track_section(self):
         domain = ("tram", 0, "", "", False)
@@ -324,6 +364,9 @@ class StreetTramTests(unittest.TestCase):
         layout = track_layout(courses, TRAM_BED_WIDTH_M / 2)
         self.assertEqual(len(layout.turnouts), 2)
         self.assertEqual(layout.ordinary, ())
+        path, positions = route_street_tram(layout, (-20, 0), (44, 0))
+        self.assertEqual(positions, (False, False))
+        self.assertAlmostEqual(path.length, 64)
         extent = shapely.box(-22, -6, 46, 6)
         surfaces = street_tram_surfaces(
             layout, extent, extent, (), (), self.vertices, self.faces

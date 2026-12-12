@@ -125,6 +125,7 @@ from outshine.architecture.transport.rail_footbridges import (
     plan_connected_rail_footbridges,
 )
 from outshine.architecture.transport.rail_gallery import draw_gallery
+from outshine.architecture.transport.rail_itineraries import route_street_tram
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
 from outshine.architecture.transport.rail_network import (
     deck_tracks,
@@ -2446,9 +2447,10 @@ def fit_ground_contacts(
         *(stair.footprint for stair in stairs),
         *(work.footprint for work, _ in earthworks),
     )
+    formation = getattr(source, "street_tram_formation", None)
+    tram_route = getattr(source, "street_tram_route", None)
     tram = street_tram_surfaces(
-        getattr(source, "street_tram_formation", None)
-        or getattr(source, "street_tram_lines", ()),
+        formation or getattr(source, "street_tram_lines", ()),
         extent,
         roads["road"],
         embedded_rail_blockers,
@@ -2456,6 +2458,9 @@ def fit_ground_contacts(
         surface,
         indices,
         tunnel_footprint=tram_footprint,
+        journey=route_street_tram(formation, *tram_route)
+        if tram_route is not None
+        else None,
     )
     head_cuts = {}
     if graph is not None:
