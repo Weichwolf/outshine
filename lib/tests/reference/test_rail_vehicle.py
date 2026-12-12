@@ -35,6 +35,43 @@ def passenger_car(axis):
 
 
 class RailVehicleTest(unittest.TestCase):
+    def test_overlapping_branch_uses_the_free_track_after_a_switch(self):
+        domain = ("rail", 0, "", "", False)
+        start = (-50, 0)
+        main, right, left = (150, 0), (150, -18.75), (150, 12.2)
+        fork = (28, -3.5)
+        lines = [[(0, 0), end] for end in (start, main, fork)]
+        lines.append([(32, 0.4), left])
+        courses = tuple(
+            (tuple(RouteNode(p, domain) for p in line), shapely.LineString(line))
+            for line in lines
+        )
+        routes = tuple(
+            shapely.LineString(line)
+            for line in (
+                [(-1, 0), start],
+                [(1, 0), main],
+                [fork, right],
+                [(62, 3.4), left],
+            )
+        )
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-55, -25, 160, 20),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            routes=routes,
+            courses=courses,
+            graph=SimpleNamespace(rail_paths=(), rail_geometry=None, portals=()),
+        )
+        for end in (main, right, left):
+            forward, _ = route_train(beds, start, end)
+            reverse, _ = route_train(beds, end, start)
+            self.assertTrue(forward.equals_exact(reverse.reverse(), 1e-6))
+        for bed, _ in beds:
+            for section in bed.open_ends:
+                self.assertLess(bed.footprint.distance(section.centroid), 1e-5)
+
     def test_approach_stopping_inside_the_gauge_joins_only_its_own_level(self):
         start, end, siding = (-60, 0), (150, 0), (150, 15)
         main = shapely.LineString([start, end])
