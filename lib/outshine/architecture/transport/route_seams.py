@@ -67,6 +67,8 @@ def _overlapping_support(end, peer, axis, tolerance, *, along_tolerance=None):
     # cell on each side and the same total support for an unanchored match.
     baseline = 2 * (1 if anchored else UNANCHORED_BASELINE_CELLS) * tolerance
     limit = tolerance if along_tolerance is None else along_tolerance
+    if anchored and along_tolerance is None:
+        limit = (_quantization_reach(end, axis) + _quantization_reach(peer, axis)) / 2
     return (
         low <= -tolerance
         and high >= tolerance

@@ -62,6 +62,15 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_oblique_rail_seam_keeps_a_common_anchor_across_way_ids(self):
+        west = way(41, [(4032, 1075), (4119, 1000)], RAIL)
+        east = way(42, [(-31, 1045), (23, 1000)], RAIL)
+        graph = route_graph(
+            {WEST: layer(west, extent=4096), EAST: layer(east, extent=4096)}
+        )
+        self.assertEqual(graph.seam_pairs, ((0, 1),))
+        self.assertEqual(graph.paths[0].nodes[-1], graph.paths[1].nodes[0])
+
     def test_layered_cycleway_recovers_one_ground_port_and_preserves_direction(self):
         tags = {"class": "path", "subclass": "cycleway", "foot": "yes"}
         bridge = way(
