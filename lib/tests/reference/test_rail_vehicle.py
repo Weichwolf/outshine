@@ -35,6 +35,36 @@ def passenger_car(axis):
 
 
 class RailVehicleTest(unittest.TestCase):
+    def test_approach_stopping_inside_the_gauge_joins_only_its_own_level(self):
+        start, end, siding = (-60, 0), (150, 0), (150, 15)
+        main = shapely.LineString([start, end])
+        arm = shapely.LineString([(4, 0.4), siding])
+        routes = (main, shapely.LineString([(34, 3.4), siding]))
+
+        def course(line, level):
+            domain = ("rail", level, "", "", False)
+            return tuple(RouteNode(p, domain) for p in line.coords), line
+
+        def plan(branch, level):
+            return plan_surface_rail(
+                (),
+                shapely.box(-70, -10, 160, 28),
+                lambda xy: np.where(xy[:, 1] > 1.65, 0.0, 2.0),
+                blocked=(),
+                routes=routes,
+                courses=(course(main, 0), course(branch, level)),
+                graph=SimpleNamespace(rail_paths=(), rail_geometry=None, portals=()),
+            )
+
+        for branch in (arm, arm.reverse()):
+            beds = plan(branch, 0)
+            for target in (end, siding):
+                forward, _ = route_train(beds, start, target)
+                reverse, _ = route_train(beds, target, start)
+                self.assertTrue(forward.equals_exact(reverse.reverse(), 1e-6))
+        with self.assertRaisesRegex(ValueError, "no continuous rail path"):
+            route_train(plan(arm, 1), start, siding)
+
     def test_four_arm_crossing_keeps_the_only_clear_through_track(self):
         domain = ("rail", 0, "", "", False)
         node = (0, 0)
