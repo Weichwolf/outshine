@@ -160,15 +160,90 @@ def _switch_windows(turn, approaches, index, ends, replaced, formations, recipe,
         reach *= 2
 
 
+def _portal_exits(courses, tunnel_leads):
+    # Match graph nodes as well as coordinates to keep stacked lines separate.
+    if not len(tunnel_leads):
+        return {}
+    leads = set(tunnel_leads.geometries)
+    exits = {}
+    for nodes, line in courses:
+        for node, lead in ((nodes[-1], line), (nodes[0], line.reverse())):
+            if lead in leads:
+                exits.setdefault((node, lead.coords[-1]), []).append(lead)
+    return exits
+
+
+def _portal_fork(turn, arms, portal_exits, index, ends, replaced, recipe):
+    """Follow a split branch across a missing shared bed to its only seated exit."""
+    tip = shapely.Point(turn.branch.coords[-1])
+    tangent = np.subtract(*turn.branch.coords[-2:][::-1])
+    span = _branch_span(tip, tangent / np.linalg.norm(tangent), arms)
+    if span.geom_type != "LineString":
+        return
+    fork = shapely.Point(span.coords[-1])
+    exits = [
+        lead
+        for nodes, line in arms
+        for end in (0, -1)
+        if line.coords[end] == span.coords[-1]
+        for lead in portal_exits.get((nodes[end], line.coords[end]), ())
+    ]
+    if len(exits) != 2:
+        return
+    seated = []
+    for lead in exits:
+        segment = shapely.LineString(lead.coords[-2:])
+        for j in index.query(segment, "dwithin", STEM_TOLERANCE_M):
+            owner, tail, bed = ends[j]
+            if owner in replaced or bed.gauge_m != recipe.gauge_m:
+                continue
+            entry = shapely.Point(tail.coords[0])
+            stop = shapely.Point(tail.coords[-1])
+            if entry.distance(fork) <= STEM_TOLERANCE_M or not stop.dwithin(
+                shapely.Point(lead.coords[0]), STEM_TOLERANCE_M
+            ):
+                continue
+            if (
+                tail.hausdorff_distance(substring(lead, 0, lead.project(entry)))
+                <= STEM_TOLERANCE_M
+            ):
+                seated.append((lead, entry))
+    if len(seated) != 1:
+        return
+    lead, entry = seated[0]
+    sibling = next(line for line in exits if line is not lead)
+    branch = shapely.LineString([*turn.branch.coords[:-1], fork, entry])
+    if branch.is_simple:
+        yield Turnout(turn.members, turn.main, branch), lead, sibling
+
+
 def _windows(
-    turn, axis, approaches, index, ends, replaced, formations, design_for, recipe, arms
+    turn,
+    axis,
+    approaches,
+    index,
+    ends,
+    replaced,
+    formations,
+    design_for,
+    recipe,
+    arms,
+    portal_exits,
 ):
     if axis is turn.main:
         branch_design = design_for(turn.branch)
         if branch_design is not None and branch_design.track == recipe:
-            yield from _switch_windows(
-                turn, approaches, index, ends, replaced, formations, recipe, arms
-            )
+            args = approaches, index, ends, replaced, formations, recipe, arms
+            for layout, contacts in _switch_windows(turn, *args):
+                yield layout, contacts, None
+            for extended, lead, sibling in _portal_fork(
+                turn, arms, portal_exits, index, ends, replaced, recipe
+            ):
+                design = design_for(extended.branch)
+                if design is None or design.track != recipe:
+                    continue
+                for layout, contacts in _switch_windows(extended, *args):
+                    yield layout, contacts, (lead, sibling)
     a, b = (owner for _, owner, _ in approaches)
     for link, leading, trailing in _transition_windows(axis, approaches, formations):
         yield (
@@ -177,10 +252,11 @@ def _windows(
                 RailJunctionContact(a, link, leading),
                 RailJunctionContact(b, link.reverse(), trailing),
             ),
+            None,
         )
 
 
-def _keeps_portal_end(lead, outline, contacts):
+def _keeps_portal_end(lead, outline, contacts, *, full_tail=False):
     if not outline.covers(shapely.Point(lead.coords[-1])):
         return False
     for contact in contacts:
@@ -191,7 +267,7 @@ def _keeps_portal_end(lead, outline, contacts):
         ):
             continue
         cut, retained = lead.project(start), lead.project(stop)
-        if not STEM_TOLERANCE_M < retained < cut:
+        if retained >= cut or (not full_tail and retained <= STEM_TOLERANCE_M):
             continue
         if tail.hausdorff_distance(substring(lead, retained, cut)) > STEM_TOLERANCE_M:
             continue
@@ -200,12 +276,23 @@ def _keeps_portal_end(lead, outline, contacts):
     return False
 
 
-def _blocks_tunnel(outline, tunnel_leads, contacts):
+def _blocks_tunnel(outline, tunnel_leads, contacts, fork=None):
     for i in tunnel_leads.query(outline, "intersects"):
         lead = tunnel_leads.geometries[i]
+        if fork and lead == fork[1]:
+            # Only the common junction end may be occupied, never the sibling portal.
+            overlap = outline.intersection(lead)
+            if (
+                overlap.geom_type == "LineString"
+                and overlap.dwithin(shapely.Point(lead.coords[-1]), STEM_TOLERANCE_M)
+                and not outline.dwithin(shapely.Point(lead.coords[0]), BALLAST_WIDTH)
+            ):
+                continue
         if outline.intersection(
             lead
-        ).length > STEM_TOLERANCE_M and not _keeps_portal_end(lead, outline, contacts):
+        ).length > STEM_TOLERANCE_M and not _keeps_portal_end(
+            lead, outline, contacts, full_tail=fork and lead == fork[0]
+        ):
             return True
     return False
 
@@ -264,6 +351,7 @@ def _seat(
     design_for,
     linked,
 ):
+    portal_exits = {} if linked else _portal_exits(courses, tunnel_leads)
     fitted = set()
     ends = []
     for i, (formation, _) in enumerate(formations):
@@ -293,7 +381,12 @@ def _seat(
                 branch = design_for(turn.branch)
                 if branch is None or branch.track != recipe:
                     break
-                windows = linked_turnout(turn, centre, index, ends, replaced, recipe)
+                windows = (
+                    (layout, contacts, None)
+                    for layout, contacts in linked_turnout(
+                        turn, centre, index, ends, replaced, recipe
+                    )
+                )
             else:
                 approaches = _approach(
                     axis, axis.project(centre), nearby, ends, replaced, recipe
@@ -311,10 +404,11 @@ def _seat(
                     design_for,
                     recipe,
                     arms,
+                    portal_exits,
                 )
-            for layout, contacts in windows:
+            for layout, contacts, fork in windows:
                 outline = ballast_area(layout.axes)
-                if _blocks_tunnel(outline, tunnel_leads, contacts):
+                if _blocks_tunnel(outline, tunnel_leads, contacts, fork):
                     continue
                 seated = fit_rail_junction_bed(
                     layout,
