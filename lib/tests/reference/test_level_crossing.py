@@ -13,8 +13,10 @@ from outshine.world.view import support_height
 from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
-def crossing_world(shared_vertex, tracks=(64,)):
-    road = {"class": "secondary", "surface": "paved"}
+def crossing_world(
+    shared_vertex, tracks=(64,), *, road_class="secondary", height=None, journey=None
+):
+    road = {"class": road_class, "surface": "paved"}
     rail = {"class": "rail", "subclass": "rail"}
     joins = ((64, y) for y in tracks) if shared_vertex else ()
     road_points = [(64, 6), *joins, (64, 122)]
@@ -34,8 +36,9 @@ def crossing_world(shared_vertex, tracks=(64,)):
     graph = route_graph({WEST: layer(*ways, extent=128)})
     courses = tuple(surface_rail_courses(graph, project))
     source = SimpleNamespace(
-        height=lambda xy: np.zeros(len(xy)),
+        height=height or (lambda xy: np.zeros(len(xy))),
         metric=project,
+        rail_route=journey,
         transport_graph=graph,
         surface_rail_courses=courses,
         surface_rail_lines=tuple(line for _, line in courses),
@@ -82,6 +85,29 @@ class LevelCrossingTest(unittest.TestCase):
             slot = support_height(world["tram flangeway"], (0, side * 0.7165)).max()
             self.assertAlmostEqual(rail - slot, 0.029, delta=0.0003)
             self.assertFalse(len(support_height(world["road"], (0, side * 0.6945))))
+
+    def test_a_train_can_traverse_the_fitted_level_crossing_in_either_direction(self):
+        ends = ((-57.35, 0), (57.35, 0))
+        for journey in (ends, ends[::-1]):
+            world = crossing_world(False, road_class="minor", journey=journey)
+            self.assertIn("tram flangeway", world)
+
+    def test_local_road_crosses_at_rail_knot_with_level_ends_on_a_side_slope(self):
+        def terrain(xy):
+            return 0.1 * xy[:, 1] * np.clip((-xy[:, 0] - 30) / 20, 0, 1)
+
+        world = crossing_world(False, road_class="minor", height=terrain)
+        rail_x = world["rail head"][0][:, 0]
+        for x in (rail_x.min() + 0.001, rail_x.max() - 0.001):
+            levels = [
+                support_height(world["rail head"], (x, y)).max()
+                for y in (-0.7535, 0.7535)
+            ]
+            self.assertAlmostEqual(*levels, delta=0.0001)
+        for side in (-1, 1):
+            head = support_height(world["rail head"], (0, side * 0.7885)).max()
+            road = support_height(world["road"], (0, side * 0.7905)).max()
+            self.assertAlmostEqual(head, road, delta=0.0003)
 
     def test_a_planar_intersection_alone_preserves_the_road_reservation(self):
         world = crossing_world(False)

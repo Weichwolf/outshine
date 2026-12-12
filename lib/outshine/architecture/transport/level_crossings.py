@@ -9,6 +9,8 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from shapely.ops import substring
 
+from outshine.contracts import Mesh
+from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
     carriageway_footprint,
     clip_route_areas,
@@ -24,6 +26,8 @@ from .rail_crossing_surface import (
 )
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
+from .rail_itineraries import FixedRailTrack
+from .rail_routes import surface_rail_courses
 from .rail_switch_hardware import TREAD_WIDTH_M, drape_section, sleeper_footprints
 from .route_tiles import geography
 from .tram_rails import (
@@ -44,6 +48,17 @@ RECIPE = RailRecipe()
 class LevelCrossing:
     footprint: shapely.Polygon
     products: tuple
+    axes: tuple[shapely.LineString, ...]
+    surface: Mesh
+
+    def tracks(self):
+        sampler = SurfaceSampler(self.surface)
+
+        def ballast_height(xy):
+            return sampler.partition_heights(xy) - RAIL_RISE_M
+
+        for axis in self.axes:
+            yield FixedRailTrack(axis, RECIPE.gauge_m, ballast_height)
 
 
 def _pavement_direction(graph, node, project):
@@ -205,14 +220,54 @@ def _build_crossing(tracks, roads, paving, vertices, terrain):
     if surface is None:
         return None
     products = _meshes(surface, outline, tuple(axes), panels)
-    return LevelCrossing(outline, products) if products else None
+    return LevelCrossing(outline, products, tuple(axes), surface) if products else None
+
+
+def _local_crossings(graph, project, courses, local, carriageways):
+    """Recover a missing road vertex where a local road crosses a rail knot."""
+    if graph.rail_geometry is not None:
+        courses = surface_rail_courses(graph, project, source_only=True)
+    lines = [
+        line
+        for nodes, line in courses
+        if nodes[0].domain == ("rail", 0, "", "", False)
+        and len(line.coords) > 2
+        and local.intersects(line)
+    ]
+    if not lines:
+        return
+    index = shapely.STRtree(lines)
+    for path in graph.paths:
+        if path.attributes.kind not in {"minor", "service", "track"} or (
+            path.attributes.domain != ("land", 0, "", "", False)
+        ):
+            continue
+        points = project(*np.asarray([geography(n.point) for n in path.nodes]).T)
+        road = shapely.LineString(points)
+        for i in index.query(road, "crosses"):
+            line = lines[i]
+            contact = line.intersection(road)
+            if contact.geom_type != "Point" or not (
+                local.covers(contact) and carriageways.covers(contact)
+            ):
+                continue
+            knots = shapely.MultiPoint(list(line.coords)[1:-1])
+            if not knots.dwithin(contact, RECIPE.gauge_m / 2):
+                continue
+            station = road.project(contact)
+            delta = np.diff(points, axis=0)
+            stations = np.r_[0, np.cumsum(np.linalg.norm(delta, axis=1))]
+            if np.min(abs(stations - station)) <= GRID_M:
+                continue
+            segment = delta[np.searchsorted(stations, station) - 1]
+            yield CrossingRequest(contact, line, segment / np.linalg.norm(segment))
 
 
 def plan_level_crossings(
     graph, project, courses, extent, roads, blocked, vertices, quads
 ):
     contacts = [item for item in graph.contacts if item.rail.domain[0] == "rail"]
-    if not contacts or not courses:
+    if not courses:
         return ()
     by_node = defaultdict(list)
     relevant = {item.rail for item in contacts}
@@ -220,9 +275,14 @@ def plan_level_crossings(
         for node in relevant.intersection(nodes):
             by_node[node].append(line)
     carriageways = carriageway_footprint(roads)
+    if carriageways.is_empty:
+        return ()
+    local = extent.buffer(-BALLAST_WIDTH / 2 - RESERVATION_GAP_M)
+    inferred = tuple(_local_crossings(graph, project, courses, local, carriageways))
+    if not contacts and not inferred:
+        return ()
     paving = shapely.union_all(list(roads.values()), grid_size=GRID_M)
     fixed = shapely.union_all(blocked)
-    local = extent.buffer(-BALLAST_WIDTH / 2 - RESERVATION_GAP_M)
     requests = []
     for item in contacts:
         arms = by_node[item.rail]
@@ -238,6 +298,15 @@ def plan_level_crossings(
         if direction is None:
             continue
         request = CrossingRequest(contact, arms[0], direction)
+        if (track := request.prepare(extent, paving, fixed)) is not None:
+            requests.append((request, track))
+    for request in inferred:
+        if any(
+            old.course.dwithin(request.contact, GRID_M)
+            and request.contact.dwithin(old.contact, CONTACT_REACH_M)
+            for old, _ in requests
+        ):
+            continue
         if (track := request.prepare(extent, paving, fixed)) is not None:
             requests.append((request, track))
     if not requests:
