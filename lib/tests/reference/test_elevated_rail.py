@@ -119,6 +119,31 @@ from lib.tests.reference.test_route_graph import EAST, WEST, layer, way
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_short_first_chord_preserves_both_heads_on_a_skew_cut(self):
+        angle = np.deg2rad(2)
+        tangent = np.array([np.cos(angle), np.sin(angle)])
+        axis = shapely.LineString([(0, 0), 0.023 * tangent, 31 * tangent])
+        for line in (axis, axis.reverse()):
+            [(bed, products)] = plan_surface_rail(
+                (),
+                shapely.box(-50, -50, 50, 50),
+                lambda xy: np.zeros(len(xy)),
+                blocked=(),
+                routes=(line,),
+            )
+            np.testing.assert_allclose(
+                bed.centreline[[0, -1]], np.asarray(line.coords)[[0, -1]]
+            )
+            sample = indexed_surface_elevations(
+                next((v, f) for material, v, f in products if material == "rail head")
+            )
+            offset = tangent[::-1] * [-1, 1] * RAIL_HEAD_SPACING_M / 2
+            for side in (-1, 1):
+                points = (
+                    np.array([0.001, 0.023, 30.999])[:, None] * tangent + side * offset
+                )
+                self.assertTrue(np.isfinite(sample(points)).all())
+
     def test_profile_break_at_track_joint_keeps_one_vertex_in_both_directions(self):
         profile = SimpleNamespace(
             origin=np.zeros(2),

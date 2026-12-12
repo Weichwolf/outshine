@@ -191,6 +191,15 @@ def _fit_formation(
 ):
     _, sections, _, footprint = layout
     centre = sections.mean(axis=1)
+    # At a clipped end, use the full-width face to recover the tangent.
+    # A very short first chord magnifies the rounding of the two midpoints.
+    if len(centre) >= 4:
+        for end, neighbor in ((0, 1), (-1, -2)):
+            across = sections[end, 1] - sections[end, 0]
+            chord = centre[neighbor] - centre[end]
+            skew = chord @ across
+            if abs(skew) > RAIL_CONTACT_TOLERANCE_M * np.linalg.norm(chord):
+                centre[neighbor] -= across * (skew / (across @ across))
     hardware, _ = build_rail_hardware(centre, 0.0, recipe)
     if hardware is None:
         return None
