@@ -1174,7 +1174,7 @@ def fit_ground_contacts(
             vertices,
             quads,
         )
-        if graph is not None and graph.contacts
+        if graph is not None and rail_courses
         else ()
     )
     crossing_cuts = shapely.union_all(

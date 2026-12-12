@@ -67,6 +67,12 @@ def _crossing_mesh(tracks, outline, pavement, vertices, terrain):
     if not pinned.any() or not end.any():
         return None
     targets = mesh.vertices[:, 2].copy()
+    for track in tracks:
+        for endpoint in (track.axis.coords[0], track.axis.coords[-1]):
+            cap = end & shapely.dwithin(
+                points, shapely.Point(endpoint), track.half_width + 2e-6
+            )
+            targets[cap] = _prior(height, pavement, np.array([endpoint]))[0]
     targets[pinned] = height(mesh.vertices[pinned, :2])
     return mesh, targets, pinned | end
 
