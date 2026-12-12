@@ -91,6 +91,25 @@ def second_crossing_head():
 
 
 class LevelCrossingTest(unittest.TestCase):
+    def test_unfinished_walk_does_not_split_operating_tracks(self):
+        for y in (-4, 4):
+            world = crossing_world(
+                False,
+                tracks=(60, 68),
+                road_class="path_construction",
+                journey=((-58, y), (58, y)),
+            )
+            for side in (-1, 1):
+                self.assertTrue(
+                    len(
+                        support_height(
+                            world["rail head"], (0, y + side * RAIL_HEAD_SPACING_M / 2)
+                        )
+                    )
+                )
+            self.assertFalse(len(support_height(world["sidewalk"], (0, y))))
+            self.assertTrue(len(support_height(world["sidewalk"], (0, 20))))
+
     def test_mapped_exit_fits_the_car_around_a_building(self):
         pivot = (20, 0)
         main = shapely.LineString([(-42, 0), pivot, (58, 0)])

@@ -7,6 +7,9 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.architecture.transport.elevated_rail import TRACK_HALF_WIDTH
+from outshine.architecture.transport.route_class import route_class
+from outshine.architecture.transport.route_tiles import geography
 from outshine.geometry.mesh_members import rectangular_member
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
@@ -15,12 +18,33 @@ from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     route_area,
 )
-from outshine.architecture.transport.route_class import route_class
-from outshine.architecture.transport.route_tiles import geography
 
 GROUND_ROAD = ("land", 0, "", "", False)
 SKID_HALF_M = 0.24
 PANEL_MATERIALS = ("work zone orange", "work zone white")
+
+
+def fit_unfinished_paths(paved, rail_courses):
+    """Stop unfinished path paving outside the running tracks on the same level."""
+    tracks = None
+    for geometry, tags in paved:
+        if (
+            tags.get("class") == "path_construction"
+            and (width := at_grade_width(tags)) is not None
+            and geometry.geom_type in ("LineString", "MultiLineString")
+        ):
+            if tracks is None:
+                tracks = shapely.STRtree([axis for _, axis in rail_courses])
+            reach = TRACK_HALF_WIDTH + width / 2
+            nearby = tracks.query(geometry, "dwithin", distance=reach)
+            if nearby.size:
+                clearance = shapely.union_all(
+                    shapely.buffer(tracks.geometries[nearby], reach)
+                )
+                geometry = geometry.difference(clearance)
+                if geometry.is_empty:
+                    continue
+        yield geometry, tags
 
 
 def closed_road_entries(graph, project):

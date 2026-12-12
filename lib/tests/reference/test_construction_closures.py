@@ -5,6 +5,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.construction_closures import (
     draw_construction_closures,
+    fit_unfinished_paths,
 )
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
@@ -16,6 +17,19 @@ from outshine.geometry.mesh_buffers import MeshBuffers
 
 
 class ConstructionClosureTest(unittest.TestCase):
+    def test_only_unfinished_walks_on_the_track_level_yield_to_rail(self):
+        axis = shapely.LineString([(-20, 0), (20, 0)])
+        crossing = shapely.LineString([(0, -15), (0, 15)])
+        works = {"class": "path_construction"}
+        routes = [
+            (crossing, {"class": "path"}),
+            (crossing, works | {"brunnel": "bridge", "layer": 1}),
+            (crossing, works | {"brunnel": "tunnel", "layer": -1}),
+            (crossing, {"class": "primary_construction"}),
+            (axis, works),
+        ]
+        self.assertEqual(list(fit_unfinished_paths(routes, [((), axis)])), routes[:-1])
+
     def test_closed_approach_keeps_the_crossing_clear_and_lands_on_the_road(self):
         ground = ("land", 0, "", "", False)
         bridge = ("land", 1, "bridge", "", False)

@@ -53,6 +53,7 @@ from outshine.architecture.transport.bridge_seats import (
 )
 from outshine.architecture.transport.construction_closures import (
     draw_construction_closures,
+    fit_unfinished_paths,
 )
 from outshine.architecture.transport.covered_waterways import (
     draw_covered_waterway,
@@ -503,6 +504,9 @@ def fit_ground_contacts(
             for part in deck.ground_replacements
         ),
     )
+    rail_courses = getattr(source, "surface_rail_courses", ())
+    if rail_courses:
+        paved = list(fit_unfinished_paths(paved, rail_courses))
     if surface_stations:
         paved = fit_platform_access(paved, surface_stations.values())
     bridge_widths = {
@@ -1147,7 +1151,6 @@ def fit_ground_contacts(
     ]
     rail_obstacles = [junction_area, *rail_bed_obstacles]
     rail_reservations = [reserved_decks, *rail_obstacles]
-    rail_courses = getattr(source, "surface_rail_courses", ())
     if architecture.funiculars:
         rail_courses = tuple(
             (chain, line)
