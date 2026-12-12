@@ -31,12 +31,11 @@ void main() {
   const int slices = 12;
   const int steps = 12;
   float pixelWidth = depth * 2. * length(up) / size.y;
-  const float reach = 12.;
-  float span = min(reach, max(depth, pixelWidth * size.y));
-  if (2. * pixelWidth >= reach) discard;
+  // Form factors depend on projected solid angle. Scale the search with depth.
+  float span = max(1., 2. * length(up));
   // The wider capture contains direct radiance only. Never count it again
   // during the return bounce.
-  int limit = accumulate || span == reach ? steps : steps + steps / 2;
+  int limit = accumulate || surroundScale <= 1. ? steps : steps + steps / 2;
   float rotation = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
   for (int i = 0; i < slices; ++i) {
     float phi = (float(i) + rotation) * (6.2831853 / float(slices));
@@ -44,7 +43,7 @@ void main() {
     float a = dot(n, tangent), b = max(0., dot(n, view));
     float horizon = -a / max(length(vec2(a, b)), .00001);
     vec2 slope = vec2(dot(tangent, right) / dot(right, right), dot(tangent, up) / dot(up, up));
-    vec2 stepUv = .5 * (slope - (2. * uv - 1.) * dot(tangent, forward)) / depth;
+    vec2 stepUv = .5 * (slope - (2. * uv - 1.) * dot(tangent, forward));
     for (int j = 1; j <= limit; ++j) {
       float t = float(j) / float(steps);
       vec2 at = uv + stepUv * (span * t * t);
@@ -60,7 +59,7 @@ void main() {
       vec2 centre = ((vec2(q) + .5) / extent - .5) * scale + .5;
       vec3 delta = ray(centre) * source.a - point;
       float distanceM = length(delta);
-      if (distanceM < 2. * pixelWidth || distanceM > reach) continue;
+      if (distanceM < 2. * pixelWidth) continue;
       vec3 direction = delta / distanceM;
       float high = dot(direction, view);
       if (high <= horizon) continue;
@@ -70,10 +69,9 @@ void main() {
       float mid = .5 * (horizon + high);
       float cosine = max(0., a * sqrt(max(0., 1. - mid * mid)) + b * mid);
       if (dot(n, direction) > 2. / 255.) {
-        float fade = 1. - smoothstep(.5 * reach, reach, distanceM);
         float weight = (high - horizon) * cosine;
         if (dot(emitter, direction) < -2. / 255.)
-          reflected += source.rgb * (weight * fade);
+          reflected += source.rgb * weight;
         // Even an unlit face can hide sky within the shadow atlas footprint.
         if (accumulate && direction.z > 0.)
           blocked += weight * (1. - smoothstep(.25, .75, distanceM));

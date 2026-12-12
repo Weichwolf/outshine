@@ -41,6 +41,23 @@ class DiffuseTransferTest(unittest.TestCase):
             np.testing.assert_array_equal(rgba[..., 3], 1)
             image = rgba[..., :3]
 
+            # At fixed radiance, a courtyard ten times larger subtends the
+            # same solid angle. Both bounces must survive the scale change.
+            scaled = outgoing.copy()
+            scaled[..., 3] *= 10
+            fields[0].write(scaled.tobytes())
+            target.clear()
+            glsl.diffuse_transfer(
+                ctx, target, fields, (0, 1, 0), (1, 0, 0), (0, 0, 0.75)
+            )
+            larger = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
+            np.testing.assert_allclose(
+                larger.reshape(image.shape).mean(axis=1),
+                image.mean(axis=1),
+                atol=0.0001,
+            )
+            fields[0].write(outgoing.tobytes())
+
             # With a black floor, no light can return to the wall.
             albedo = surface.copy()
             albedo[floor] = 0
