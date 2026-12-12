@@ -2,6 +2,7 @@
 
 import json
 import re
+from contextlib import ExitStack
 from dataclasses import dataclass
 from itertools import chain
 from math import ceil, radians, sqrt, tan
@@ -1545,7 +1546,8 @@ def capture_surroundings(ctx, size, matrix, scale, draw):
     unused = ctx.renderbuffer(extent, components=4)
     light = ctx.texture(extent, 4, dtype="f4")
     normals = ctx.texture(extent, 3)
-    capture = ctx.framebuffer([unused, light, normals], depth)
+    albedo = ctx.texture(extent, 4)
+    capture = ctx.framebuffer([unused, light, normals, albedo], depth)
     wide = matrix.copy()
     wide[:2] /= scale
     try:
@@ -1556,46 +1558,58 @@ def capture_surroundings(ctx, size, matrix, scale, draw):
         capture.release()
         depth.release()
         unused.release()
-    return light, normals
+    return light, normals, albedo
 
 
 def diffuse_transfer(ctx, target, fields, forward, right, up, scale=1.0):
     """Gather two visible diffuse bounces before snow and transparent glazing."""
-    program = ctx.program(vertex_shader=SCREEN, fragment_shader=shader(HERE / "diffuse_transfer.frag"))
+    program = ctx.program(
+        vertex_shader=SCREEN, fragment_shader=shader(HERE / "diffuse_transfer.frag")
+    )
     quad = ctx.vertex_array(program, [])
-    first = ctx.texture(target.size, 4, dtype="f4")
-    intermediate = ctx.framebuffer([first])
-    program["surroundScale"].value = scale
-    program["directLight"].value = BOUNCE_UNITS[3]
-    sources = fields if scale > 1.0 else (*fields, *fields[:2])
     names = ("outgoing", "normals", "albedo", "surroundLight", "surroundNormals")
-    for unit, name, texture in zip(BOUNCE_UNITS, names, sources, strict=True):
+    for unit, name in zip(BOUNCE_UNITS, names, strict=True):
         program[name].value = unit
-        texture.use(unit)
-    for name, axis in (("forward", forward), ("right", right), ("up", up)):
-        program[name].value = tuple(axis)
-    ctx.disable(moderngl.DEPTH_TEST)
-    try:
-        intermediate.use()
-        intermediate.clear(alpha=0.0)
-        program["accumulate"].value = False
-        quad.render(vertices=3)
+    program["directLight"].value = TRANSMISSION_TEXTURE_UNIT
+    fields[0].use(TRANSMISSION_TEXTURE_UNIT)
+    program["forward"].value = tuple(forward)
+    program["accumulate"].value = False
 
+    def gather(inputs, wide, magnification):
+        result = ctx.texture(inputs[0].size, 4, dtype="f4")
+        resources.callback(result.release)
+        buffer = ctx.framebuffer([result])
+        try:
+            buffer.use()
+            buffer.clear(alpha=0.0)
+            program["right"].value = tuple(np.asarray(right) * magnification)
+            program["up"].value = tuple(np.asarray(up) * magnification)
+            program["surroundScale"].value = scale / magnification
+            for unit, texture in zip(BOUNCE_UNITS, (*inputs, *wide[:2]), strict=True):
+                texture.use(unit)
+            quad.render(vertices=3)
+        finally:
+            buffer.release()
+        return result
+
+    ctx.disable(moderngl.DEPTH_TEST)
+    with ExitStack() as resources:
+        resources.callback(program.release)
+        resources.callback(quad.release)
+        resources.callback(ctx.enable, moderngl.DEPTH_TEST)
+        centre = fields[:3]
+        wide = fields[3:] or centre
+        outer = gather(wide, wide, scale) if scale > 1.0 else None
+        first = gather(centre, wide, 1.0)
         target.use()
-        # The return pass stays on screen, freeing the wide light unit.
-        fields[0].use(BOUNCE_UNITS[3])
         first.use(BOUNCE_UNITS[0])
+        if outer is not None:
+            outer.use(BOUNCE_UNITS[3])
         program["accumulate"].value = True
         ctx.blend_func = (moderngl.ONE, moderngl.ONE)
         ctx.enable(moderngl.BLEND)
+        resources.callback(ctx.disable, moderngl.BLEND)
         quad.render(vertices=3)
-    finally:
-        ctx.disable(moderngl.BLEND)
-        ctx.enable(moderngl.DEPTH_TEST)
-        intermediate.release()
-        first.release()
-        quad.release()
-        program.release()
 
 
 def draw_snow(ctx, world, matrix, radiance, seed):
@@ -2157,6 +2171,7 @@ def render(
         geometry.release()
         fields += surroundings
         diffuse_transfer(ctx, target, fields, world.look, right, up, scale)
+        (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
         for unit in BOUNCE_UNITS:
             defaults[0].use(unit)
         for field in fields:

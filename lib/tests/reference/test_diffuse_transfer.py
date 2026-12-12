@@ -158,26 +158,32 @@ class DiffuseTransferTest(unittest.TestCase):
             floor = (depth > 0) & (depth < 3)
             light = np.zeros((side, side, 4), dtype="f4")
             light[..., 3] = np.where(floor, depth, 3)
-            light[floor & (depth >= 1) & (np.abs(x * depth) < 1.5), :3] = 1
+            # Red originates on the floor. Green must travel wall -> floor -> wall.
+            light[floor & (depth >= 1) & (np.abs(x * depth) < 1.5), 0] = 1
+            light[~floor, 1:3] = 1
+            # The floor absorbs blue, so that channel must never return.
+            albedo = np.full((side, side, 4), [255, 255, 255, 0], dtype="u1")
+            albedo[floor, 2] = 0
             normals = np.where(floor[..., None], [128, 128, 255], [128, 0, 128]).astype(
                 "u1"
             )
             return (
                 ctx.texture((side, side), 4, light.tobytes(), dtype="f4"),
                 ctx.texture((side, side), 3, normals.tobytes()),
+                ctx.texture((side, side), 4, albedo.tobytes()),
             )
 
         with context as ctx:
             size = (240, 240)
             target = ctx.framebuffer([ctx.texture(size, 4, dtype="f4")])
-            albedo = ctx.texture(size, 4, bytes([255, 255, 255, 0]) * (240 * 240))
             surround = surfaces(60, 1.5)
             # View factor to a 3 x 2 m floor patch one metre below the wall centre.
             expected = (
                 np.arctan(1.5) - np.arctan(1.5 / np.sqrt(5)) / np.sqrt(5)
             ) / np.pi
+            returned = []
             for tangent in (0.2, 0.5, 1.5):
-                fields = (*surfaces(240, tangent), albedo)
+                fields = surfaces(240, tangent)
                 if tangent < 1.5:
                     fields += surround
                 target.clear()
@@ -191,8 +197,13 @@ class DiffuseTransferTest(unittest.TestCase):
                     1.5 / tangent,
                 )
                 data = target.read(
-                    components=1, dtype="f4", viewport=(115, 115, 10, 10)
+                    components=3, dtype="f4", viewport=(115, 115, 10, 10)
                 )
-                self.assertAlmostEqual(
-                    np.frombuffer(data, dtype="f4").mean(), expected, delta=0.02
+                direct, indirect, absorbed = (
+                    np.frombuffer(data, dtype="f4").reshape(-1, 3).mean(0)
                 )
+                self.assertEqual(absorbed, 0)
+                self.assertAlmostEqual(direct, expected, delta=0.02)
+                returned.append(indirect)
+            self.assertGreater(returned[-1], 0)
+            np.testing.assert_allclose(returned[:-1], returned[-1], rtol=0.1)
