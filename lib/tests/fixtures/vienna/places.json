@@ -225,6 +225,15 @@
       "support": "ground"
     },
     {
+      "id": "Adlerhof-Stair",
+      "origin": "Adlerhof",
+      "offset_east_north_m": [5.95, 91.4],
+      "heading_deg": 352.6,
+      "pitch_deg": -12,
+      "support": "sidewalk",
+      "exposure_ev": 2
+    },
+    {
       "id": "Adlerhof-Courtyard",
       "origin": "Adlerhof",
       "offset_east_north_m": [15.6, 20.1],
