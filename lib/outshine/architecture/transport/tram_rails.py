@@ -146,6 +146,7 @@ def street_tram_surfaces(
     *,
     centre_space=None,
     tunnel_footprint=None,
+    carried_paving=None,
     journey=None,
 ):
     lines = tram.axes if isinstance(tram, TrackLayout) else tram
@@ -193,6 +194,8 @@ def street_tram_surfaces(
     )
     if tunnel_footprint is not None:
         bed = bed.difference(tunnel_footprint, grid_size=1e-6)
+    if carried_paving is not None and not carried_paving.is_empty:
+        bed = bed.difference(carried_paving, grid_size=1e-6)
     rail, flangeway = tram_rail_regions(routes, bed, slot_axes=slot_axes)
     slab = bed.difference(pavement, grid_size=1e-6)
     return {"tram rail": rail, "tram flangeway": flangeway, "tram slab": slab}

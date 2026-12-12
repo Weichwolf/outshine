@@ -595,6 +595,10 @@ def fit_ground_contacts(
     track_paving = shapely.union_all(
         [line.buffer(1.05, cap_style="flat") for _, line in routes]
     )
+    if routes:
+        track_paving = track_paving.intersection(
+            shapely.union_all([junction_area, *(c.footprint for c, _ in routes)])
+        )
     protected = (
         shapely.union_all(
             [
@@ -2433,7 +2437,6 @@ def fit_ground_contacts(
     embedded_rail_blockers = (
         bodies,
         openings if tram_footprint is None else openings.difference(tram_openings),
-        track_paving,
         cuts if tram_footprint is None else cuts.difference(tram_openings),
         crossing_cuts,
         *structures,
@@ -2458,6 +2461,7 @@ def fit_ground_contacts(
         surface,
         indices,
         tunnel_footprint=tram_footprint,
+        carried_paving=track_paving,
         journey=route_street_tram(formation, *tram_route)
         if tram_route is not None
         else None,
@@ -2482,7 +2486,7 @@ def fit_ground_contacts(
             unclaimed_plaza_tracks(plaza_layout, claimed_tracks),
             extent,
             plazas,
-            (*embedded_rail_blockers, claimed_tracks),
+            (*embedded_rail_blockers, track_paving, claimed_tracks),
             viaducts,
             surface,
             indices,
