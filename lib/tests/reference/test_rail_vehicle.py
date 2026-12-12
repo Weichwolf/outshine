@@ -286,6 +286,30 @@ class RailVehicleTest(unittest.TestCase):
         self.assertGreater(offset, 0)
         self.assertLessEqual(offset, ALIGNMENT_ALLOWANCE_M)
 
+    def test_stops_follow_the_fitted_axis_without_bridging_gaps(self):
+        from outshine.architecture.transport.rail_itineraries import FixedRailTrack
+        from outshine.architecture.transport.tram_rails import RAIL_HEAD_WIDTH_M
+
+        def track(a, b):
+            return FixedRailTrack(
+                shapely.LineString([a, b]), 1.435, lambda xy: np.zeros(len(xy))
+            ), ()
+
+        offset = RAIL_HEAD_WIDTH_M / 4
+        line = track((0, 0), (60, 0))
+        start, stop = (10, offset), (50, -offset)
+        path, _ = route_train([line], start, stop)
+        self.assertEqual(list(path.coords), [(10, 0), (50, 0)])
+        self.assertEqual(route_train([line], stop, start)[0], path.reverse())
+        crossing = track((10, -5), (10, 5))
+        with self.assertRaisesRegex(ValueError, "no continuous rail path"):
+            route_train([line, crossing], (10 + offset, offset), stop)
+        for outside in ((-offset, 0), (10, RAIL_HEAD_WIDTH_M)):
+            with self.assertRaisesRegex(ValueError, "no continuous rail path"):
+                route_train([line], outside, stop)
+        with self.assertRaisesRegex(ValueError, "no continuous rail path"):
+            route_train([line, track((60 + offset, 0), (100, 0))], start, (90, 0))
+
     def test_overlapping_branch_uses_the_free_track_after_a_switch(self):
         domain = ("rail", 0, "", "", False)
         start = (-50, 0)

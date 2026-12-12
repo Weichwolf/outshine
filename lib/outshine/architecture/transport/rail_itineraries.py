@@ -52,23 +52,30 @@ def _journey_tracks(tracks, start, end):
     """Cut only the routing axes at stops. Keep the physical switch arms whole."""
     tracks = list(tracks)
     if not tracks:
-        return []
+        return tracks, start, end
     axes = np.asarray([axis for _, axis, _ in tracks])
-    stops = shapely.points([start, end])
-    stop, track = np.nonzero(
-        shapely.dwithin(stops[:, None], axes, RAIL_CONTACT_TOLERANCE_M)
-    )
-    stations = shapely.line_locate_point(axes[track], stops[stop])
+    stops = [start, end]
     cuts = defaultdict(set)
-    for i, station in zip(track, stations, strict=True):
-        if (
-            RAIL_CONTACT_TOLERANCE_M
-            < station
-            < axes[i].length - RAIL_CONTACT_TOLERANCE_M
-        ):
-            cuts[i].add(station)
+    for index, point in enumerate(shapely.points(stops)):
+        nearby = np.flatnonzero(shapely.dwithin(axes, point, RAIL_HEAD_WIDTH_M / 2))
+        exact = nearby[shapely.dwithin(axes[nearby], point, RAIL_CONTACT_TOLERANCE_M)]
+        # A rounded alignment can move a stop. Keep both wheel centres on their
+        # rail heads and never project across a gap or choose between branches.
+        if not len(exact) and len(nearby) != 1:
+            continue
+        for i in exact if len(exact) else nearby:
+            axis = axes[i]
+            station = axis.project(point)
+            if (
+                RAIL_CONTACT_TOLERANCE_M
+                < station
+                < axis.length - RAIL_CONTACT_TOLERANCE_M
+            ):
+                cuts[i].add(station)
+                if not len(exact):
+                    stops[index] = axis.interpolate(station).coords[0]
     if not cuts:
-        return tracks
+        return tracks, *stops
     result = []
     for i, (owner, axis, position) in enumerate(tracks):
         if i not in cuts:
@@ -76,7 +83,7 @@ def _journey_tracks(tracks, start, end):
             continue
         for a, b in pairwise([0, *sorted(cuts[i]), axis.length]):
             result.append((owner, substring(axis, a, b), position))
-    return result
+    return result, *stops
 
 
 def _seat(bed, section):
@@ -271,7 +278,7 @@ def route_street_tram(layout, start, end):
     """Set a static journey on a single shared street surface."""
     if layout is None:
         raise ValueError("street tram journey requires a fitted layout")
-    tracks = _journey_tracks(_layout_tracks(0, layout), start, end)
+    tracks, start, end = _journey_tracks(_layout_tracks(0, layout), start, end)
     if not tracks:
         raise ValueError("no street tram tracks")
     connections = _connections(tracks, start, end)
@@ -292,7 +299,7 @@ def route_street_tram(layout, start, end):
 
 def route_train(formations, start, end):
     """Return the shortest compatible axis and a copy with its turnouts set."""
-    tracks = _journey_tracks(_tracks(formations), start, end)
+    tracks, start, end = _journey_tracks(_tracks(formations), start, end)
     path, changes = _select_path(tracks, formations, start, end)
     result = list(formations)
     for index, hardware in changes.items():
