@@ -284,6 +284,24 @@ class StationRailLinkTest(unittest.TestCase):
             ]
             self.assertEqual(sum(stop is not None for stop in stops), 1)
 
+    def test_shared_profile_without_a_two_door_stop_uses_the_lower_track(self):
+        extent = shapely.box(-10, -10, 90, 10)
+        routes = tuple(shapely.LineString([(0, y), (80, y)]) for y in (-5, 5))
+        half = 5 - BALLAST_WIDTH / 2
+        beds = plan_surface_rail(
+            (),
+            extent,
+            lambda xy: np.where(xy[:, 1] > 0, 1.0, 0.0),
+            blocked=(),
+            routes=routes,
+        )
+        [platform] = plan_surface_platforms(
+            shapely.box(0, -half, 80, half), (), (), [bed for bed, _ in beds], extent
+        )
+        [edge] = platform.boarding_edges
+        self.assertTrue(np.allclose(np.asarray(edge.coords)[:, 1], -half))
+        self.assertGreater(edge.length, 75)
+
     def test_platform_edge_makes_room_for_an_adjacent_track(self):
         rail = shapely.LineString([(-12, 0), (12, 0)])
         platform = shapely.box(-15, 0.8, 15, 5)
