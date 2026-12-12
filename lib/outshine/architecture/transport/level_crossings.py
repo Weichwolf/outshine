@@ -24,6 +24,7 @@ from .crossing_corridors import (
     stock_exit,
     through_axes,
 )
+from .crossing_turnouts import branch_footprint, mapped_forks, mapped_layouts
 from .elevated_rail import BALLAST_WIDTH
 from .rail_approaches import RailFormation
 from .rail_crossing_surface import (
@@ -130,7 +131,7 @@ def _meshes(surface, outline, axes, roads, hardware=None):
             return None
     else:
         heads = hardware.heads
-        grooves = hardware.flangeways.intersection(paving, grid_size=GRID_M)
+        grooves = _strips(axes, flange, FLANGEWAY_WIDTH_M, paving)
     ramp = SECTION[5, 1] - SECTION[6, 1]
     web = _strips(axes, running, 2 * SECTION[3, 0], track)
     foot = _strips(axes, running, SECTION[1, 0] - SECTION[0, 0], track)
@@ -259,18 +260,26 @@ def _build_crossing(tracks, roads, paving, vertices, terrain, *, layout=None):
         return (
             LevelCrossing(outline, products, tuple(axes), surface) if products else None
         )
-    hardware = plan_switch_hardware(
-        layout, layout.axes, outline, required_positions=((0, False),)
+    # Paving stays fixed as trains switch paths. Every exit must have its
+    # own unobstructed groove wherever it enters the road surface.
+    grooves = _strips(
+        layout.axes,
+        (RECIPE.gauge_m - FLANGEWAY_WIDTH_M) / 2,
+        FLANGEWAY_WIDTH_M,
+        contact_pavement,
     )
-    alternate = plan_switch_hardware(
-        layout, layout.axes, outline, required_positions=((0, True),)
-    )
-    if hardware is None or alternate is None:
-        return None
-    if alternate.flangeways.difference(
-        hardware.flangeways.buffer(5 * GRID_M), grid_size=GRID_M
-    ).intersects(contact_pavement):
-        return None
+    # Each branch and finally the through route must be selectable.
+    for selected in reversed(range(-1, len(layout.turnouts))):
+        hardware = plan_switch_hardware(
+            layout,
+            layout.axes,
+            outline,
+            required_positions=tuple(
+                (i, i == selected) for i in range(len(layout.turnouts))
+            ),
+        )
+        if hardware is None or hardware.tread.intersects(grooves):
+            return None
     products = _meshes(surface, outline, layout.axes, panels, hardware)
     parts = tuple(p for p in products if p[0] in {"rail sleeper", "rail head"})
     if len(parts) != 4:
@@ -355,6 +364,17 @@ def _local_crossings(graph, project, courses, local, carriageways):
             yield CrossingRequest(contact, line, segment / np.linalg.norm(segment))
 
 
+def _reaches_boundary(oriented, axis, extent, half_width):
+    return (
+        oriented.length > axis.length
+        and shapely.Point(oriented.coords[0]).dwithin(
+            shapely.Point(axis.coords[0]), GRID_M
+        )
+        and extent.boundary.distance(shapely.Point(oriented.coords[-1]))
+        <= half_width + RESERVATION_GAP_M + GRID_M
+    )
+
+
 def _through_track(track, request, extent, paving, fixed, exits, roads):
     inner = extent.buffer(-BALLAST_WIDTH / 2 - RESERVATION_GAP_M)
     open_area = request.contact.buffer(CONTACT_REACH_M)
@@ -373,15 +393,7 @@ def _through_track(track, request, extent, paving, fixed, exits, roads):
                 continue
             candidate = CrossingTrack(*result, request.road_direction)
             oriented = candidate.axis.reverse() if reverse else candidate.axis
-            if oriented.length <= axis.length or not shapely.Point(
-                oriented.coords[0]
-            ).dwithin(shapely.Point(axis.coords[0]), GRID_M):
-                continue
-            end = oriented.coords[-1]
-            if (
-                extent.boundary.distance(shapely.Point(end))
-                <= candidate.half_width + RESERVATION_GAP_M + GRID_M
-            ):
+            if _reaches_boundary(oriented, axis, extent, candidate.half_width):
                 choices.append((candidate, permitted))
         if len(choices) == 1:
             track, open_area = choices[0]
@@ -459,9 +471,12 @@ def plan_level_crossings(
                 request.road_direction,
             )
             candidate = trial.prepare(extent, paving, fixed)
+            if candidate is None:
+                continue
+            oriented = candidate.axis.reverse() if reverse else candidate.axis
             if (
-                candidate is not None
-                and candidate.axis.length >= longer.length - GRID_M
+                _reaches_boundary(oriented, axis, extent, candidate.half_width)
+                or oriented.length >= longer.length - GRID_M
             ):
                 extended.add(len(requests))
                 track = candidate
@@ -472,7 +487,7 @@ def plan_level_crossings(
     terrain = shapely.STRtree(shapely.polygons(vertices[terrain_triangles(quads), :2]))
     placed = []
     protected = fixed
-    exits = routes = None
+    exits = routes = mapped = None
     reservations = shapely.STRtree([track.footprint for track in tracks])
     for group in _track_groups(tracks):
         selected = []
@@ -486,6 +501,8 @@ def plan_level_crossings(
             continue
         crossing = None
         if len(group) == 1:
+            base = selected[0]
+            extra = ()
             if exits is None:
                 exits, forks = boundary_exits(courses, extent, design_for, RECIPE)
             axis = selected[0].axis
@@ -522,11 +539,56 @@ def plan_level_crossings(
                             layout=layout,
                         )
                         if crossing is not None:
+                            extra = (stock,)
                             break
                     if crossing is None:
                         crossing = _build_crossing(
                             (joined,), roads, paving, vertices, terrain
                         )
+                    if crossing is not None:
+                        base = joined
+            if mapped is None:
+                mapped = tuple(mapped_forks(courses, extent, design_for, RECIPE))
+            if mapped:
+                if extend is None:
+                    extend = ground_rail_extensions(graph, project)
+                if routes is None:
+                    routes = crossing_roads(graph, project)
+                previous = crossing.switch[0].layout if extra else None
+                for proposal, path in mapped_layouts(
+                    base.axis, previous, mapped, local.buffer(-GRID_M), RECIPE, extend
+                ):
+                    area = branch_footprint(
+                        path,
+                        base.footprint,
+                        protected,
+                        paving,
+                        routes,
+                        CONTACT_REACH_M,
+                        RESERVATION_GAP_M,
+                    )
+                    if area is None or any(
+                        i != group[0] for i in reservations.query(area, "intersects")
+                    ):
+                        continue
+                    side = CrossingTrack(
+                        path,
+                        area,
+                        BALLAST_WIDTH / 2,
+                        base.road_direction,
+                        free_exit=True,
+                    )
+                    candidate = _build_crossing(
+                        (base, *extra, side),
+                        roads,
+                        paving,
+                        vertices,
+                        terrain,
+                        layout=proposal,
+                    )
+                    if candidate is not None:
+                        crossing = candidate
+                        break
         if crossing is None:
             crossing = _build_crossing(selected, roads, paving, vertices, terrain)
         if crossing is not None:

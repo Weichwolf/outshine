@@ -25,6 +25,7 @@ def crossing_world(
     siding=False,
     second_road=None,
     spur=False,
+    fork=False,
 ):
     road = {"class": road_class, "surface": "paved"}
     rail = {"class": "rail", "subclass": "rail"}
@@ -45,6 +46,9 @@ def crossing_world(
             way(3, [(0, 72), (55, 60)] if spur else [(0, 68), (78, 59)], rail),
             way(4, [(20, 6), (20, 122)], road | {"class": second_road}),
         ]
+    if fork:
+        ways[1] = way(2, [(39, 64), (64, 64), (84, 64), (122, 64)], rail)
+        ways.append(way(5, [(84, 64), (128, 51)], rail))
     tile_size = WORLD_CELLS >> WEST[0]
     origin = (np.array(WEST[1:]) + 0.5) * tile_size
 
@@ -145,6 +149,26 @@ class LevelCrossingTest(unittest.TestCase):
             self.assertTrue(
                 len(support_height(world["rail head"], second_crossing_head()))
             )
+
+    def test_train_can_take_either_switch_on_opposite_sides_of_a_road(self):
+        west = (-57.35, -8 + (64 - 57.35) * 12 / 55)
+        east = 60 - 1.65 - 0.05 - 1e-6
+        for end in ((57.35, 0), (-9, 4), (east, (east - 20) * 13 / 44)):
+            for route in ((west, end), (end, west)):
+                world = crossing_world(
+                    False,
+                    road_class="service",
+                    second_road="tertiary",
+                    spur=True,
+                    fork=True,
+                    journey=route,
+                )
+                self.assertTrue(len(support_height(world["road"], (0, 0))))
+                self.assertTrue(
+                    len(
+                        support_height(world["rail head"], (0, RAIL_HEAD_SPACING_M / 2))
+                    )
+                )
 
     def test_turnout_after_a_crossing_carries_both_journeys(self):
         west = (-57.35, -8 + (64 - 57.35) * 12 / 55)
