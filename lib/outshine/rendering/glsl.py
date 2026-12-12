@@ -25,8 +25,7 @@ from outshine.materials.canopy_material import (
     WOODLAND_LUMA_SCALE,
     canopy_lighting_tile,
     canopy_transfer_texture,
-    rooted_canopy_lighting,
-    rooted_floor_light,
+    rooted_lighting,
 )
 from outshine.materials.channel_bank import (
     CHANNEL_BANK,
@@ -1951,12 +1950,11 @@ def render(
             transfer.shape[1::-1], 4, transfer.tobytes(), dtype="f4"
         )
         if envelope is not None:
-            rooted = rooted_canopy_lighting(envelope, forest_beam)
+            rooted, floor = rooted_lighting(envelope, forest_beam, horizon_cover.crown_side_ratio)
             texture = ctx.texture(rooted.shape[1::-1], 4, rooted.tobytes(), dtype="f4")
             texture.build_mipmaps()
             cover_maps[SurfaceMap.ROOTED_CANOPY_LIGHT] = texture
             prog["rootedCanopyTransform"].value = envelope.transform
-            floor = rooted_floor_light(envelope, forest_beam, horizon_cover.crown_side_ratio)
             if floor is not None:
                 texture = ctx.texture(floor.shape[1::-1], 4, floor.tobytes(), dtype="f4")
                 texture.build_mipmaps()

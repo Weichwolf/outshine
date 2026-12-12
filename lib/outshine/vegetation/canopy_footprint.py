@@ -16,6 +16,7 @@ CROWN_ENVELOPE_TEXEL_M = 6.0
 CROWN_FOOTPRINT_RADIUS_M = sqrt(8 * (9.0**2 + 12.0**2 / 3))
 CROWN_ENVELOPE_RADIUS_M = sqrt(8 * (3.0**2 + CROWN_ENVELOPE_TEXEL_M**2 / 6))
 CROWN_QUERY_BATCH = 8192
+GRID_BATCH_SAMPLES = (4 * 1024**2) // np.dtype(float).itemsize
 
 
 class CrownPlan:
@@ -41,6 +42,62 @@ class CrownPlan:
             depth[rows] = np.bincount(pairs.row, weights=weight, minlength=len(rows))
             if area_height is not None:
                 area_height[rows] = np.bincount(pairs.row, weights=weight * height[pairs.col], minlength=len(rows))
+        return depth, area_height
+
+    def grid_moments(self, origin, first, size, pitch, radius, *, height=None, metric=None):
+        """Scatter crowns onto a regular grid in terrain or projected beam coordinates."""
+        lower = origin + (first + 0.5) * pitch
+        upper = origin + (first + size - 0.5) * pitch
+        extent = np.full(2, radius) if metric is None else radius * np.linalg.norm(np.linalg.inv(metric), axis=0)
+        centre = (lower + upper) * 0.5
+        candidates = self.roots.query_ball_point(
+            centre, (upper - centre + extent).max(), p=np.inf, return_sorted=True
+        )
+        roots = self.roots.data[candidates]
+        nearby = ((roots >= lower - extent) & (roots <= upper + extent)).all(axis=1)
+        candidates = np.asarray(candidates, dtype=np.intp)[nearby]
+        roots = roots[nearby]
+        depth = np.zeros(size.prod())
+        area_height = np.zeros_like(depth) if height is not None else None
+        width, length = np.ceil(2 * extent / pitch).astype(int)
+        offsets_x, offsets_y = np.arange(width), np.arange(length)
+        # Limit temporary arrays when grazing beams stretch the shadow footprint.
+        batch_size = max(1, min(CROWN_QUERY_BATCH, GRID_BATCH_SAMPLES // (width * length)))
+        normalization = 3 / (pi * radius**2)
+        for start in range(0, len(roots), batch_size):
+            batch = slice(start, start + batch_size)
+            positions = roots[batch]
+            left = np.ceil((positions - lower - extent) / pitch).astype(int)
+            x = left[:, 0, None] + offsets_x
+            y = left[:, 1, None] + offsets_y
+            dx = origin[0] + (x + first[0] + 0.5) * pitch - positions[:, 0, None]
+            dy = origin[1] + (y + first[1] + 0.5) * pitch - positions[:, 1, None]
+            dx, dy = dx[:, None, :], dy[:, :, None]
+            if metric is None:
+                distance_squared = dx**2 + dy**2
+            else:
+                distance_squared = (
+                    (dx * metric[0, 0] + dy * metric[1, 0])**2
+                    + (dx * metric[0, 1] + dy * metric[1, 1])**2
+                )
+            inside = (
+                (distance_squared < radius**2)
+                & (x[:, None, :] >= 0)
+                & (x[:, None, :] < size[0])
+                & (y[:, :, None] >= 0)
+                & (y[:, :, None] < size[1])
+            )
+            i, j, k = np.nonzero(inside)
+            pixel = y[i, j] * size[0] + x[i, k]
+            root = candidates[batch][i]
+            weight = (
+                self.area[root]
+                * normalization
+                * (1 - distance_squared[inside] / radius**2) ** 2
+            )
+            np.add.at(depth, pixel, weight)
+            if height is not None:
+                np.add.at(area_height, pixel, weight * height[root])
         return depth, area_height
 
     def cover(self, coverage):
@@ -126,47 +183,9 @@ class CrownEnvelope:
         pitch = CROWN_ENVELOPE_TEXEL_M / subdivisions
         first = np.array([cols.start, rows.start]) * subdivisions
         size = np.array([cols.stop - cols.start, rows.stop - rows.start]) * subdivisions
-        origin = np.asarray(self.transform[:2])
-        lower = origin + (first + 0.5) * pitch
-        upper = origin + (first + size - 0.5) * pitch
-        radius = CROWN_ENVELOPE_RADIUS_M
-        centre = (lower + upper) * 0.5
-        candidates = self.plan.roots.query_ball_point(
-            centre, (upper - centre).max() + radius, p=np.inf, return_sorted=True
+        depth, area_height = self.plan.grid_moments(
+            np.asarray(self.transform[:2]), first, size, pitch, CROWN_ENVELOPE_RADIUS_M, height=self.crown_height,
         )
-        roots = self.plan.roots.data[candidates]
-        nearby = ((roots >= lower - radius) & (roots <= upper + radius)).all(axis=1)
-        candidates = np.asarray(candidates, dtype=np.intp)[nearby]
-        roots = roots[nearby]
-        depth, area_height = np.zeros((2, size.prod()))
-        offsets = np.arange(int(np.ceil(2 * radius / pitch)))
-        normalization = 3 / (pi * radius**2)
-        for start in range(0, len(roots), CROWN_QUERY_BATCH):
-            batch = slice(start, start + CROWN_QUERY_BATCH)
-            positions = roots[batch]
-            left = np.ceil((positions - lower - radius) / pitch).astype(int)
-            x = left[:, 0, None] + offsets
-            y = left[:, 1, None] + offsets
-            dx = origin[0] + (x + first[0] + 0.5) * pitch - positions[:, 0, None]
-            dy = origin[1] + (y + first[1] + 0.5) * pitch - positions[:, 1, None]
-            distance_squared = dy[:, :, None] ** 2 + dx[:, None, :] ** 2
-            inside = (
-                (distance_squared < radius**2)
-                & (x[:, None, :] >= 0)
-                & (x[:, None, :] < size[0])
-                & (y[:, :, None] >= 0)
-                & (y[:, :, None] < size[1])
-            )
-            i, j, k = np.nonzero(inside)
-            pixel = y[i, j] * size[0] + x[i, k]
-            root = candidates[batch][i]
-            weight = (
-                self.plan.area[root]
-                * normalization
-                * (1 - distance_squared[inside] / radius**2) ** 2
-            )
-            np.add.at(depth, pixel, weight)
-            np.add.at(area_height, pixel, weight * self.crown_height[root])
         mean_height = np.divide(
             area_height, depth, out=np.zeros_like(depth), where=depth > 0
         )

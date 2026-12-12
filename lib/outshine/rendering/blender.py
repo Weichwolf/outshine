@@ -24,8 +24,7 @@ from outshine.materials.canopy_material import (
     WOODLAND_LUMA_SCALE,
     canopy_lighting_tile,
     canopy_transfer_texture,
-    rooted_canopy_lighting,
-    rooted_floor_light,
+    rooted_lighting,
 )
 from outshine.materials.channel_bank import (
     CHANNEL_BANK,
@@ -1923,9 +1922,8 @@ def render(world, place, config, args):
         rooted_light = None
         floor_light = None
         if (envelope := horizon.crown_envelope) is not None:
-            pixels = rooted_canopy_lighting(envelope, beam)
+            pixels, floor = rooted_lighting(envelope, beam, horizon.crown_side_ratio)
             rooted_light = envelope.transform, cover_image("Rooted crown light", SimpleNamespace(pixels=pixels))
-            floor = rooted_floor_light(envelope, beam, horizon.crown_side_ratio)
             if floor is not None:
                 floor_light = envelope.transform, cover_image(
                     "Unresolved crown shadows on ground", SimpleNamespace(pixels=floor),
