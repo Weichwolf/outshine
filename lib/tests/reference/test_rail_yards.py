@@ -58,18 +58,21 @@ def select(courses, graph):
 
 
 class RailYardTest(unittest.TestCase):
-    def test_train_reaches_both_sidings_and_the_stock_exit(self):
+    def test_train_reaches_branching_sidings_and_the_stock_exit(self):
         domain = ("rail", 0, "", "", False)
 
         def course(a, b):
             nodes = tuple(
-                RouteNode((100000 + round(x * 1000), round(y * 1000)), domain)
+                RouteNode((200000 + round(x * 1000), round(y * 1000)), domain)
                 for x, y in (a, b)
             )
             return nodes, shapely.LineString([a, b])
 
         courses = (
-            course((-65, 0), (85, 0)),
+            course((-110, 0), (85, 0)),
+            course((-62, -0.25), (-20, 5)),
+            course((-20, 5), (85, 18.125)),
+            course((-20, 5), (85, 31.25)),
             course((-22, -0.25), (85, 13.125)),
             course((18, -0.25), (85, 8.125)),
         )
@@ -83,27 +86,31 @@ class RailYardTest(unittest.TestCase):
         graph = RouteGraph(paths, (), (), (), ())
         beds = plan_surface_rail(
             (),
-            shapely.box(-75, -15, 95, 25),
+            shapely.box(-125, -15, 95, 45),
             lambda xy: np.zeros(len(xy)),
             blocked=(),
             routes=tuple(line for _, line in courses),
             courses=courses,
             graph=graph,
         )
-        for _, axis in courses:
-            start, end = (-65, 0), axis.coords[-1]
+        for _, axis in (courses[0], *courses[2:]):
+            start, end = (-110, 0), axis.coords[-1]
             route, _ = route_train(beds, start, end)
             back, _ = route_train(beds, end, start)
             self.assertTrue(route.equals_exact(back.reverse(), 1e-6))
 
-        tip = courses[1][0][0]
+        tip = courses[0][0][0]
         road = replace(tip, domain=("road", 0, "", "", False))
         protected = replace(graph, contacts=(RouteContact(road, tip),))
         for other in (protected, RouteGraph((), (), (), (), ())):
             self.assertFalse(
                 list(
                     siding_ladders(
-                        courses, other, shapely.Polygon(), default_rail_design
+                        courses,
+                        other,
+                        shapely.Polygon(),
+                        default_rail_design,
+                        shapely.box(-125, -15, 95, 45),
                     )
                 )
             )

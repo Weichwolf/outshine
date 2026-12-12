@@ -1045,7 +1045,7 @@ def plan_surface_rail(
     if not decks and not tunnels:
         fit_siding_ladders(
             found,
-            siding_ladders(courses, graph, reserved, design_for),
+            siding_ladders(courses, graph, reserved, design_for, extent),
             extent,
             height,
             reserved,

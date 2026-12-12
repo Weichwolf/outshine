@@ -1117,11 +1117,11 @@ def shared_tunnel_rails(
 
 
 def fit_siding_ladders(found, ladders, extent, height, reserved, overpasses):
-    """Reconnect plain siding beds only when both switches fit without losing track."""
+    """Reconnect plain siding beds only when all switches fit without losing track."""
     half = BALLAST_WIDTH / 2
     for courses in ladders:
         proposed = track_layout(courses, ALIGNMENT_ALLOWANCE_M)
-        if len(proposed.turnouts) != 2:
+        if len(proposed.turnouts) * 2 + 1 != len(courses):
             continue
         band = shapely.union_all([line for _, line in courses]).buffer(
             DEFAULT_RECIPE.gauge_m / 2
@@ -1151,15 +1151,11 @@ def fit_siding_ladders(found, ladders, extent, height, reserved, overpasses):
         patches = list(
             _local_switch_outlines(proposed.turnouts, allowed, fixed, allowed)
         )
-        if len(patches) != 2:
+        switches = tuple(t for t, _ in patches)
+        if len(switches) != len(proposed.turnouts) or not _joined_ladder(switches):
             continue
-        (a, left), (b, right) = patches
-        if a.members == b.members or not a.main.boundary.dwithin(
-            b.main.boundary, STEM_TOLERANCE_M
-        ):
-            continue
-        layout = TrackLayout((), (a, b))
-        area = shapely.union_all([left, right], grid_size=1e-6)
+        layout = TrackLayout((), switches)
+        area = shapely.union_all([a for _, a in patches], grid_size=1e-6)
         if area.geom_type != "Polygon" or area.intersection(fixed).area > 1e-6:
             continue
         touched = [
@@ -1175,3 +1171,16 @@ def fit_siding_ladders(found, ladders, extent, height, reserved, overpasses):
             for i in reversed(touched):
                 del found[i]
             found.append(bed.product())
+
+
+def _joined_ladder(switches):
+    ends = {}
+    for switch in switches:
+        boundary = shapely.MultiPoint(
+            [switch.main.coords[0], switch.main.coords[-1], switch.branch.coords[-1]]
+        )
+        for member in switch.members:
+            if member in ends and not boundary.dwithin(ends[member], STEM_TOLERANCE_M):
+                return False
+            ends[member] = boundary
+    return len(ends) == 2 * len(switches) + 1

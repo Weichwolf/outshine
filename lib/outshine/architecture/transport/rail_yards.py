@@ -295,29 +295,59 @@ def _course_ends(courses):
     return ends
 
 
-def siding_ladders(courses, graph, blocked, design_for):
-    """Pair successive siding tips crossing the same stock inside its rails."""
+def siding_ladders(courses, graph, blocked, design_for, extent):
+    """Try the whole siding ladder before falling back to adjacent pairs."""
     ends = _course_ends(courses)
     protected = _protected_nodes(graph)
     services = _siding_edges(graph.rail_paths)
     groups = defaultdict(list)
+    forks = defaultdict(list)
     for stock, lead, front, back, fork, spur in _overruns(
         courses, ends, protected, blocked, design_for, DEFAULT_RECIPE.gauge_m / 2
     ):
         if (
-            services.get(frozenset(lead.nodes[:2]))
+            extent.covers(shapely.Point(spur[1].coords[0]))
+            and services.get(frozenset(lead.nodes[:2]))
             and protected.isdisjoint(lead.nodes)
             and protected.isdisjoint(stock.nodes)
         ):
             groups[stock.index].append((front[1].length, front, back, spur))
+            arms = ends[lead.nodes[-1]]
+            onward = [arm for arm in arms if arm.index != lead.index]
+            if (
+                len(onward) == 2
+                and extent.covers(shapely.Point(lead.axis.coords[-1]))
+                and all(
+                    services.get(frozenset(arm.nodes[:2]))
+                    and protected.isdisjoint(arm.nodes)
+                    and design_for(arm.axis) == design_for(lead.axis)
+                    for arm in onward
+                )
+            ):
+                forks[stock.index].extend((arm.nodes, arm.axis) for arm in onward)
     for index, entries in groups.items():
-        for (station, front, _, first), (stop, prefix, back, second) in pairwise(
-            sorted(entries, key=lambda x: x[0])
-        ):
-            if stop - station < BALLAST_WIDTH or first[0][0] == second[0][0]:
-                continue
-            _, middle, _ = _split_stock(_Arm(index, *prefix), station)
-            yield front, middle, first, second, back
+        entries.sort(key=lambda entry: entry[0])
+        if len(entries) < 2:
+            continue
+        exits = forks[index]
+        if len(entries) > 2 or exits:
+            chain = _ladder_courses(index, entries)
+            if chain:
+                yield (*chain, *exits)
+        for pair in pairwise(entries):
+            if chain := _ladder_courses(index, pair):
+                yield chain
+
+
+def _ladder_courses(index, entries):
+    _, front, _, first = entries[0]
+    courses = [front, first]
+    for (station, _, _, spur), (stop, prefix, _, next_spur) in pairwise(entries):
+        if stop - station < BALLAST_WIDTH or spur[0][0] == next_spur[0][0]:
+            return None
+        _, middle, _ = _split_stock(_Arm(index, *prefix), station)
+        courses.extend((middle, next_spur))
+    return (*courses, entries[-1][2])
 
 
 def plan_yard_throats(courses, lines, graph, blocked, design_for):
