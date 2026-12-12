@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from .horizontal import tangent_arcs
+from .horizontal import corner, tangent_arcs
 from .rail_hardware import RailRecipe
 from .rail_routes import surface_rail_chains
 from .route_tiles import geography
@@ -91,3 +91,45 @@ def tram_corners(graph, project, protected):
                 for i, turn in candidates.items()
             )
     return turns
+
+
+def pinned_bend(xy):
+    """Round a bend through a fixed junction, retaining both outside tangents."""
+    edges = np.diff(xy, axis=0)
+    available = np.linalg.norm(edges, axis=1) - TRAM_BED_WIDTH_M
+    if np.any(available <= 0):
+        return None
+    headings = np.unwrap(np.arctan2(edges[:, 1], edges[:, 0]))
+    angle = headings[1] - headings[0]
+    if not 1e-5 < abs(angle) < np.pi / 2:
+        return None
+    # Divide the tangent change by room on each side. A reverse bend
+    # cancels the lateral offset so the middle arc passes through the pin.
+    alpha = abs(angle) * available / available.sum()
+    beta = 2 * np.arcsin(np.sin(alpha / 2) / np.sqrt(2))
+    radius = min(
+        PREFERRED_RADIUS_M,
+        np.min(available / (2 * np.sin(beta) + np.sin(alpha))),
+        TRAM_BED_WIDTH_M / 2 / (1 - np.cos(alpha.max())),
+    )
+    if radius < MINIMUM_RADIUS_M:
+        return None
+    recipe = {"model": "circle", "radius_m": radius, "error_m": CHORD_ERROR_M}
+
+    def half(heading, offset, reverse):
+        start = xy[1]
+        heading += offset
+        parts = [start[None, :]]
+        for sweep in (-offset - reverse, reverse):
+            cut = radius * np.tan(abs(sweep) / 2)
+            pivot = start + cut * np.array([np.cos(heading), np.sin(heading)])
+            points, _ = corner(pivot[None, :], 0, sweep, heading, cut, recipe)
+            parts.append(points[1:])
+            start = points[-1]
+            heading += sweep
+        return np.vstack(parts)
+
+    sign = np.sign(angle)
+    a = half(headings[0] + np.pi, sign * alpha[0], sign * beta[0])
+    b = half(headings[1], -sign * alpha[1], -sign * beta[1])
+    return np.vstack((a[:0:-1], b))
