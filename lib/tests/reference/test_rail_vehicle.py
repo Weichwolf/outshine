@@ -81,6 +81,28 @@ class RailVehicleTest(unittest.TestCase):
         self.assertFalse(shapely.covers(bed.footprint, away).all())
         self.assertTrue(shapely.covers(shoulder.footprint, away).all())
 
+    def test_cutting_clears_the_inactive_turnout_exit_at_the_crop(self):
+        main = shapely.LineString([(-50, 0), (50, 0)])
+        branch = shapely.LineString([(-50, 0), (-20, 0), (50, 14)])
+        layout = TrackLayout((), (Turnout((), main, branch),))
+        bed = fit_rail_bed(
+            ballast_area(layout.axes),
+            layout,
+            layout.axes,
+            lambda xy: np.zeros(len(xy)),
+            (),
+            (),
+        ).formation
+        self.assertEqual(bed.running_axes, (main,))
+        extent = shapely.box(-51.65, -25, 51.65, 25)
+        shoulder = ballast_shoulders([(bed, ())], [(bed, "rail ballast")], extent)[
+            id(bed)
+        ]
+        for axis in (main, branch):
+            for direction in (axis, axis.reverse()):
+                cars = passenger_car(direction)
+                self.assertTrue(shapely.covers(shoulder.footprint, cars).all())
+
     def test_shared_ballast_trims_only_the_shoulder_beside_an_existing_track(self):
         routes = tuple(shapely.LineString([(0, y), (80, y)]) for y in (0, 2.75))
         neighbor = shapely.box(15, -5, 65, -1.55)
