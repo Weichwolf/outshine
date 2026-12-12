@@ -144,12 +144,7 @@ def overpass_ballast_limits(overpasses, triangles):
 
 
 def _profile_faces(sampler, points):
-    faces = sampler.sample(points).face_indices
-    missing = faces < 0
-    if missing.any():
-        exact = SurfaceSampler(sampler.mesh, xy_tolerance_m=0.0)
-        faces = faces.copy()
-        faces[missing] = exact.sample(points[missing]).face_indices
+    _, faces = sampler.partition_contacts(points)
     if np.any(faces < 0):
         raise ValueError("mapped rail stations lack a complete formation surface")
     return faces

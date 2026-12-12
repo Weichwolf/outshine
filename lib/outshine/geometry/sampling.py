@@ -185,13 +185,20 @@ class SurfaceSampler:
 
     def partition_heights(self, xy: np.ndarray) -> np.ndarray:
         """Resolve heights on an already partitioned, single-valued surface."""
+        return self.partition_contacts(xy)[0]
+
+    def partition_contacts(self, xy: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Resolve height and supporting face together on a partitioned surface."""
         samples = self.sample(xy)
+        faces = samples.face_indices
         heights = samples.points_enu_m[:, 2]
         ambiguous = np.asarray(samples.reasons) == "ambiguous_projected_contact"
         if self.xy_tolerance_m > 0 and ambiguous.any():
             exact = replace(self, xy_tolerance_m=0.0)
             rows = np.flatnonzero(ambiguous)
             result = exact.sample(xy[rows])
+            faces = faces.copy()
+            faces[rows] = result.face_indices
             heights = heights.copy()
             heights[rows] = result.points_enu_m[:, 2]
             exterior = rows[np.asarray(result.reasons) == "outside_surface"]
@@ -202,8 +209,10 @@ class SurfaceSampler:
                 )
                 if nearest.size:
                     chosen, distance_heights, valid = self._contacts(points, nearest)
-                    heights[exterior[chosen[0, valid]]] = distance_heights[valid]
-        return heights
+                    resolved = exterior[chosen[0, valid]]
+                    heights[resolved] = distance_heights[valid]
+                    faces[resolved] = chosen[1, valid]
+        return heights, faces
 
     def sample(
         self,
