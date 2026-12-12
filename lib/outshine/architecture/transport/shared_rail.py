@@ -864,8 +864,8 @@ def ground_junction_rails(
         outline = shapely.union_all([area for _, area in component], grid_size=1e-6)
         if (
             outline.geom_type != "Polygon"
-            or outline.intersection(blocked).area > 1e-6
-            or outline.intersection(occupied).area > 1e-6
+            or outline.intersection(blocked, grid_size=1e-6).area > 1e-6
+            or outline.intersection(occupied, grid_size=1e-6).area > 1e-6
             or overlaps_tunnel_lead(outline, tunnel_leads)
         ):
             continue

@@ -180,11 +180,9 @@ def _yard_fork_contacts(paths, cells, ground, stock, branches, protected):
         ):
             [host] = contact.hosts
             owner = hosts[host]
-            if (
-                contact.station != station
-                or owner not in branches
-                or paths[owner].source != path.source
-            ):
+            if contact.station != station:
+                continue
+            if owner in branches and paths[owner].source != path.source:
                 continue
             target = tree.geometries[host]
             end, adjacent = (
@@ -197,21 +195,24 @@ def _yard_fork_contacts(paths, cells, ground, stock, branches, protected):
             node = _derived_node(path.nodes[side], contact.point.coords[0])
             if incidence.get(node, set()) - {i, owner}:
                 continue
-            nodes = list(path.nodes)
+            choices.append((owner, target.project(contact.point), side, node))
+        if sum(owner in branches for owner, *_ in choices) != 1:
+            continue
+        nodes = list(path.nodes)
+        for _, _, side, node in choices:
             nodes[side] = node
-            revised = replace(path, nodes=tuple(nodes))
-            if route_axis(revised) is not None:
-                choices.append((owner, target.project(contact.point), node, revised))
-        if len(choices) == 1:
-            changes[i] = choices[0]
-    claims = Counter(node for _, _, node, _ in changes.values())
+        revised = replace(path, nodes=tuple(nodes))
+        if route_axis(revised) is not None:
+            changes[i] = (choices, revised)
+    claims = Counter(node for choices, _ in changes.values() for *_, node in choices)
     additions, joins = defaultdict(list), []
-    for i, (owner, station, node, revised) in changes.items():
-        if owner in changes or claims[node] != 1:
+    for i, (choices, revised) in changes.items():
+        if any(owner in changes or claims[node] != 1 for owner, _, _, node in choices):
             continue
         paths[i] = revised
-        additions[owner].append((station, node))
-        joins.append(node)
+        for owner, station, _, node in choices:
+            additions[owner].append((station, node))
+            joins.append(node)
     for owner, nodes in additions.items():
         paths[owner] = insert_route_nodes(paths[owner], route_axis(paths[owner]), nodes)
     return paths, tuple(joins)
