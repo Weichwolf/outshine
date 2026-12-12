@@ -60,6 +60,25 @@ class RailVehicleTest(unittest.TestCase):
         rim = shapely.get_coordinates(shoulder.retaining_edge)
         np.testing.assert_allclose(shoulder.heights(rim), BALLAST_DEPTH)
 
+    def test_bridge_opening_preserves_the_shoulder_along_the_bend(self):
+        angle = np.linspace(0, 1, 51)
+        axis = shapely.LineString(np.c_[np.sin(angle), 1 - np.cos(angle)] * 85)
+        extent = shapely.box(-10, -10, 90, 60)
+        [(bed, _)] = plan_surface_rail(
+            (), extent, lambda xy: np.zeros(len(xy)), blocked=(), routes=(axis,)
+        )
+        seam = shapely.LineString([(0, -3), (0, 3)])
+        bed = replace(bed, open_ends=(seam,))
+        shoulder = ballast_shoulders([(bed, ())], [(bed, "rail ballast")], extent)[
+            id(bed)
+        ]
+        self.assertTrue(seam.intersects(shoulder.footprint))
+        self.assertTrue(seam.disjoint(shoulder.retaining_edge))
+        cars = passenger_car(axis)
+        away = cars[shapely.distance(cars, seam) > BALLAST_WIDTH]
+        self.assertFalse(shapely.covers(bed.footprint, away).all())
+        self.assertTrue(shapely.covers(shoulder.footprint, away).all())
+
     def test_shared_ballast_trims_only_the_shoulder_beside_an_existing_track(self):
         routes = tuple(shapely.LineString([(0, y), (80, y)]) for y in (0, 2.75))
         neighbor = shapely.box(15, -5, 65, -1.55)
