@@ -96,6 +96,34 @@ def _approach_curve(start, heading, tangent, reach, allowance):
     )
 
 
+def _short_approach(start, heading, tangent, limit, allowance):
+    """Return to the original line with two opposite arcs of equal radius."""
+    radius = MINIMUM_TURN_RADIUS_M
+    nose = _RECIPE.sleeper_width_m / 2
+    normal = heading[::-1] * [-1, 1]
+    angle = np.arctan2(tangent @ normal, tangent @ heading)
+    normal *= np.sign(angle)
+    angle = abs(angle)
+    offset = nose * np.sin(angle) + radius * (1 - np.cos(angle))
+    if angle >= np.pi / 2 or offset > allowance:
+        return None
+    # Both arcs must absorb half the peak lateral offset after the first tangent.
+    reverse = np.arccos(1 - offset / (2 * radius))
+    reach = nose * np.cos(angle) + radius * (np.sin(angle) + 2 * np.sin(reverse))
+    if reach >= limit:
+        return None
+    step = 2 * np.arccos(1 - TURN_CHORD_ERROR_M / radius)
+    points = [start + nose * tangent]
+    for a, b in ((angle, -reverse), (-reverse, 0)):
+        count = max(1, int(np.ceil(abs(b - a) / step)))
+        angles = np.linspace(a, b, count + 1)[1:]
+        delta = np.outer(np.sin(angles) - np.sin(a), heading) + np.outer(
+            np.cos(a) - np.cos(angles), normal
+        )
+        points.extend(points[-1] + np.sign(b - a) * radius * delta)
+    return np.asarray(points)
+
+
 def deck_car_clearance(parts, fitted, decks):
     """Protect through cars from the end walls of recovered neighbouring beds."""
     if not parts or not decks or not fitted:
@@ -148,24 +176,37 @@ def align_deck_terminals(layout, decks, terminal_modes, *, width=BALLAST_WIDTH):
     curves, aligned = {}, set()
     for point, arms in ends.items():
         tangent = departures[point]
+        neighbours, splits = zip(*arms, strict=True)
+        vectors = np.subtract(neighbours, point)
+        lengths = np.linalg.norm(vectors, axis=1)
+        if not lengths.all():
+            continue
+        headings = vectors / lengths[:, None]
+        limits = lengths / np.where(splits, 2, 1)
+        # A turnout shares its stem until the first arm bends away.
+        if (
+            len(arms) > 1
+            and np.linalg.norm(headings - headings[0], axis=1).max()
+            <= _DIRECTION_TOLERANCE
+        ):
+            headings[:] = headings[limits.argmin()]
+            limits[:] = limits.min()
         candidates = {}
-        for neighbour, split in arms:
-            arm = np.subtract(neighbour, point)
-            length = np.linalg.norm(arm)
-            if length == 0:
-                break
-            heading = arm / length
+        for neighbour, heading, limit in zip(neighbours, headings, limits, strict=True):
             difference = np.linalg.norm(heading - tangent)
             if difference <= _DIRECTION_TOLERANCE:
                 continue
             reach = max(
                 3 * _RECIPE.sleeper_spacing_m, 6 * MINIMUM_TURN_RADIUS_M * difference
             )
-            if reach >= length / (2 if split else 1):
-                break
-            curve = _approach_curve(
-                np.asarray(point), heading, tangent, reach, allowance
-            )
+            if reach < limit:
+                curve = _approach_curve(
+                    np.asarray(point), heading, tangent, reach, allowance
+                )
+            else:
+                curve = _short_approach(
+                    np.asarray(point), heading, tangent, limit, allowance
+                )
             if curve is None:
                 break
             candidates[point, neighbour] = curve
