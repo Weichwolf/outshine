@@ -17,7 +17,9 @@ from outshine.architecture.transport.rail_approaches import (
     rail_neighbors,
 )
 from outshine.architecture.transport.rail_deck_alignment import (
+    RailTerminal,
     align_deck_terminals,
+    approach_contacts,
     deck_approach_height,
     terminal_modes_for,
 )
@@ -134,10 +136,13 @@ def _independent_ballast(layout, height, tunnels, overpasses, contacts=()):
             return None
         ends = approach.vertices[[0, -1], 2]
     pins = []
-    for end, z in contacts:
+    for end, terminal in contacts:
+        z = terminal.elevation
         if ends is not None:
             ends[end] = z
-        pins.extend(((end, z), (1 if end == 0 else -2, z)))
+        next_index = 1 if end == 0 else -2
+        step = abs(station[next_index] - station[end])
+        pins.extend(((end, z), (next_index, z + step * terminal.outgoing_grade)))
     return fit_ballast(
         station, sections, prior, floor, overpasses, ends=ends, fixed_stations=pins
     )
@@ -208,7 +213,7 @@ def _fit_independent_tracks(
     platforms,
     overpasses,
     *,
-    terminal_heights=None,
+    terminals_by_point=None,
     spread_miters=False,
     trim_shoulders=False,
     design_for=default_rail_design,
@@ -259,9 +264,9 @@ def _fit_independent_tracks(
             contact,
             overhead,
             contacts=[
-                (end, terminal_heights[line.coords[end]])
+                (end, terminals_by_point[line.coords[end]])
                 for end in (0, -1)
-                if terminal_heights and line.coords[end] in terminal_heights
+                if terminals_by_point and line.coords[end] in terminals_by_point
             ],
             verify_footprint=overlap,
             recipe=design.track,
@@ -511,6 +516,7 @@ def plan_surface_rail(
     project=None,
     bridge_graph=None,
     reserved_deck_tracks=(),
+    deck_approaches=None,
     reserved_beds=(),
     design_for=default_rail_design,
 ):
@@ -536,7 +542,7 @@ def plan_surface_rail(
         centre_space = centre_space.difference(
             beds.buffer(RailRecipe().sleeper_length_m / 2 + RAIL_CONTACT_TOLERANCE_M)
         )
-    terminal_heights = {}
+    terminals_by_point = {}
     if decks and courses:
         modes = terminal_modes_for(courses)
         aligned, terminals = align_deck_terminals(
@@ -549,15 +555,28 @@ def plan_surface_rail(
         centre_space = rail_terminal_clearance(
             lines, centre_space, blocked.union(platforms).union(beds), extent, terminals
         )
-        terminal_heights = {
-            track.coords[end]: float(deck.height(track.coords[end])) + BALLAST_DEPTH
+        terminals_by_point = {
+            track.coords[end]: RailTerminal(
+                float(deck.height(track.coords[end])) + BALLAST_DEPTH
+            )
             for deck in decks
             for track in deck.tracks
             for end in (0, -1)
             if track.coords[end] in terminals
             and (track, end) not in reserved_deck_tracks
         }
-    height = deck_approach_height(height, lines, terminal_heights)
+    if deck_approaches:
+        lines, contacts = approach_contacts(lines, deck_approaches)
+        if contacts:
+            centre_space = rail_terminal_clearance(
+                lines,
+                centre_space,
+                blocked.union(platforms).union(beds),
+                extent,
+                contacts,
+            )
+            terminals_by_point.update(contacts)
+    height = deck_approach_height(height, lines, terminals_by_point)
     candidates = _parts_in_clearance(lines, centre_space)
     found = []
     network = None
@@ -664,7 +683,7 @@ def plan_surface_rail(
         tunnels,
         platforms,
         overpasses,
-        terminal_heights=terminal_heights,
+        terminals_by_point=terminals_by_point,
         design_for=design_for,
     )
     if len(candidates) > 1 and (overpasses or rejected):
@@ -694,7 +713,7 @@ def plan_surface_rail(
             platforms,
             overpasses,
             trim_shoulders=True,
-            terminal_heights=terminal_heights,
+            terminals_by_point=terminals_by_point,
             design_for=design_for,
         )
         found.extend(shoulders.values())
@@ -714,7 +733,7 @@ def plan_surface_rail(
                 platforms,
                 overpasses,
                 spread_miters=True,
-                terminal_heights=terminal_heights,
+                terminals_by_point=terminals_by_point,
                 design_for=rounded.get,
             )
             found.extend(fitted_bends.values())
@@ -734,7 +753,7 @@ def plan_surface_rail(
             overpasses,
             spread_miters=True,
             trim_shoulders=not beds.is_empty,
-            terminal_heights=terminal_heights,
+            terminals_by_point=terminals_by_point,
             design_for=design_for,
         )
         found.extend(recovered.values())

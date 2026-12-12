@@ -1,16 +1,21 @@
 """Fit horizontal and vertical continuations at mapped rail deck ends."""
 
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 from .bridge_passages import PROFILE_SPACING_M
-from .elevated_rail import BALLAST_WIDTH
-from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
 from .rail_hardware import RailRecipe
-from .rail_parameters import BALLAST_DEPTH, MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
+from .rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    MAXIMUM_GRADE_CHANGE,
+    MAXIMUM_RAIL_GRADE,
+    RAIL_CONTACT_TOLERANCE_M,
+)
 from .rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
     MINIMUM_TURN_RADIUS_M,
@@ -154,6 +159,55 @@ def align_deck_terminals(layout, decks, terminal_modes, allowance):
     ), frozenset(aligned)
 
 
+@dataclass(frozen=True, slots=True)
+class RailTerminal:
+    elevation: float
+    outgoing_grade: float = 0.0
+
+
+def ramp_allowance(width):
+    return (width - _RECIPE.sleeper_length_m) / 2
+
+
+def approach_contacts(lines, approaches):
+    """Start the remaining surface track at the far end of each fitted ramp."""
+    ramps = {track.coords[end]: bed for (track, end), bed in approaches.items()}
+    contacts = {}
+    remaining = []
+    for line in lines:
+        for end in (0, -1):
+            bed = ramps.get(line.coords[end])
+            if bed is None:
+                continue
+            axis = shapely.LineString(bed.centreline)
+            if axis.coords[-1] == line.coords[end]:
+                axis = axis.reverse()
+            point = shapely.Point(axis.coords[-1])
+            if not line.dwithin(point, RAIL_CONTACT_TOLERANCE_M):
+                continue
+            station = line.project(point)
+            start, stop = (0, line.length) if end == 0 else (line.length, 0)
+            if abs(stop - station) <= RAIL_CONTACT_TOLERANCE_M:
+                continue
+            if axis.hausdorff_distance(
+                substring(line, start, station)
+            ) > ramp_allowance(BALLAST_WIDTH):
+                continue
+            tip = np.asarray(axis.coords[-2:])
+            run = np.linalg.norm(tip[1] - tip[0])
+            z = bed.surface.partition_heights(tip)
+            if run <= RAIL_CONTACT_TOLERANCE_M or not np.isfinite(z).all():
+                continue
+            line = (
+                substring(line, station, stop)
+                if end == 0
+                else substring(line, stop, station)
+            )
+            contacts[line.coords[end]] = RailTerminal(z[1], (z[1] - z[0]) / run)
+        remaining.append(line)
+    return tuple(remaining), contacts
+
+
 def deck_approach_height(height, lines, terminals):
     if not terminals:
         return height
@@ -165,7 +219,8 @@ def deck_approach_height(height, lines, terminals):
         for end in (0, -1):
             links[line.coords[end]].append(line)
     supports = []
-    for point, level in terminals.items():
+    for point, terminal in terminals.items():
+        level = terminal.elevation
         reach = (level - BALLAST_DEPTH - height(np.array([point]))[0]) / grade
         if not np.isfinite(reach) or reach <= 0:
             continue

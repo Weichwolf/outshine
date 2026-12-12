@@ -4,9 +4,11 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.rail_approaches import plan_rail_approaches
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_diamond_geometry import ballast_area
 from outshine.architecture.transport.rail_itineraries import route_train
+from outshine.architecture.transport.rail_network import deck_tracks
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.architecture.transport.rail_tunnels import _matching_formation
 from outshine.architecture.transport.rail_turnout_seats import connect_turnout_routes
@@ -224,6 +226,83 @@ class RailVehicleTest(unittest.TestCase):
                     self.assertAlmostEqual(tie.approach.length, 10)
                     self.assertAlmostEqual(tie.grade, 0)
                     self.assertAlmostEqual(tie.elevation, BALLAST_DEPTH)
+
+    def test_train_can_take_an_oblique_ramp_from_deck_to_surface(self):
+        track = shapely.LineString([(-40, 0), (0, 0)])
+        deck = SimpleNamespace(
+            tracks=(track,),
+            mode="rail",
+            footprint=shapely.box(-40, -2, 0, 2),
+            height=lambda p: 1.5,
+            turnouts=(),
+            track_recipe=lambda t: default_rail_design(t).track,
+        )
+        line = shapely.LineString([(0, 0), (200, 25)])
+        extent = shapely.box(-50, -10, 210, 36)
+        features = [("transportation", line, {"class": "rail"})]
+        vertices = np.c_[np.array(extent.exterior.coords[:4]), np.zeros(4)]
+        ramps = plan_rail_approaches(
+            (deck,),
+            features,
+            extent,
+            shapely.Polygon(),
+            vertices,
+            np.array([[0, 1, 2, 3]]),
+            lambda xy: np.zeros(len(xy)),
+            BALLAST_WIDTH,
+            BALLAST_DEPTH,
+        )
+        ramp = ramps[(track, -1)]
+        spans = list(deck_tracks((), (deck,), extent, approaches=ramps))
+        beds = plan_surface_rail(
+            (),
+            extent,
+            lambda xy: np.zeros(len(xy)),
+            blocked=(ramp.footprint,),
+            routes=(line,),
+            deck_approaches=ramps,
+        )
+        network = [*beds, *((span, ()) for span in spans)]
+        start, stop = track.coords[0], line.coords[-1]
+        route, _ = route_train(network, start, stop)
+        reverse, _ = route_train(network, stop, start)
+        self.assertTrue(route.equals_exact(reverse.reverse(), 1e-6))
+
+    def test_fitted_ramp_meets_surface_bed_in_either_mapping_direction(self):
+        extent = shapely.box(-50, -10, 190, 10)
+        bridge = shapely.LineString([(-40, 0), (0, 0)])
+        [(ramp, _)] = plan_surface_rail(
+            (),
+            extent,
+            lambda xy: 1.05 - 0.01 * xy[:, 0],
+            blocked=(),
+            routes=(shapely.LineString([(0, 0), (60, 0)]),),
+        )
+        line = shapely.LineString([(0, 0), (180, 0)])
+        for course in (line, line.reverse()):
+            with self.subTest(start=course.coords[0]):
+                [(bed, _)] = plan_surface_rail(
+                    (),
+                    extent,
+                    lambda xy: np.zeros(len(xy)),
+                    blocked=(ramp.footprint,),
+                    routes=(course,),
+                    deck_approaches={(bridge, -1): ramp},
+                )
+                joint = np.array([[60.0, 0.0]])
+                self.assertLess(
+                    shapely.LineString(bed.centreline).distance(
+                        shapely.Point(joint[0])
+                    ),
+                    1e-6,
+                )
+                np.testing.assert_allclose(
+                    bed.heights(joint), ramp.heights(joint), atol=1e-6
+                )
+                self.assertAlmostEqual(
+                    bed.heights(joint + [1, 0])[0] - bed.heights(joint)[0], -0.01
+                )
+                self.assertLess(bed.footprint.intersection(ramp.footprint).area, 1e-6)
 
     def test_bridge_descent_continues_across_a_short_station_leg(self):
         deck = SimpleNamespace(
