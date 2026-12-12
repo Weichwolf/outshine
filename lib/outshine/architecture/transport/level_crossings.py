@@ -238,6 +238,8 @@ class CrossingRequest:
 
 
 def _track_groups(tracks):
+    if not tracks:
+        return []
     footprints = np.asarray([track.footprint for track in tracks])
     i, j = shapely.STRtree(footprints).query(footprints, "intersects")
     overlap = shapely.area(shapely.intersection(footprints[i], footprints[j])) > 1e-6
@@ -249,13 +251,13 @@ def _track_groups(tracks):
     return [np.flatnonzero(labels == group) for group in range(groups)]
 
 
-def _linked_tracks(requests, extent, paving, protected):
-    """Fit successive crossings on the same rail as one continuous grade."""
+def _linked_tracks(requests, extent, paving, protected, *, isolated=False):
+    """Fit the rail and paved approaches together across consecutive contacts."""
     requests = [r for request in requests for r in (request, *request.adjacent)]
     by_course = defaultdict(list)
     for request in requests:
         by_course[request.course].append(request)
-    if len(by_course) == len(requests):
+    if not isolated and len(by_course) == len(requests):
         return ()
     windows = shapely.union_all([r.contact.buffer(CONTACT_REACH_M) for r in requests])
     reserved = protected.union(paving.difference(windows))
@@ -622,14 +624,26 @@ def plan_level_crossings(
                 extended.add(len(requests))
                 track = candidate
         requests.append((request, track))
-    if not requests:
+    if not requests and not deferred:
         return ()
-    candidates, tracks = zip(*requests, strict=True)
+    candidates, tracks = zip(*requests, strict=True) if requests else ((), ())
     terrain = shapely.STRtree(shapely.polygons(vertices[terrain_triangles(quads), :2]))
     placed = []
     protected = fixed
     exits = routes = mapped = None
     reservations = shapely.STRtree([track.footprint for track in tracks])
+
+    def fit_group(beds, obstacles, bores):
+        datum = vertices
+        if bores:
+            datum = crossing_embankment(
+                beds, bores, vertices, quads, obstacles, CONTACT_REACH_M
+            )
+        fitted = _build_crossing(beds, roads, paving, datum, terrain, tunnels=bores)
+        if fitted is not None and datum is not vertices:
+            vertices[:, 2] = datum[:, 2]
+        return fitted
+
     for group in _track_groups(tracks):
         selected = []
         for i in group:
@@ -757,17 +771,8 @@ def plan_level_crossings(
                     for other in reservations.query(track.footprint, "intersects")
                 ):
                     continue
-                datum = vertices
-                if bores:
-                    datum = crossing_embankment(
-                        linked, bores, vertices, quads, obstacles, CONTACT_REACH_M
-                    )
-                crossing = _build_crossing(
-                    linked, roads, paving, datum, terrain, tunnels=bores
-                )
+                crossing = fit_group(linked, obstacles, bores)
                 if crossing is not None:
-                    if datum is not vertices:
-                        vertices[:, 2] = datum[:, 2]
                     break
         if crossing is None:
             crossing = _build_crossing(selected, roads, paving, vertices, terrain)
@@ -783,4 +788,20 @@ def plan_level_crossings(
                 if crossing is not None:
                     placed.append(crossing)
                     protected = protected.union(crossing.footprint)
+    # A bore can occupy the only crossing on a course. Group overlapping
+    # approaches across parallel tracks before fitting the shared pavement.
+    isolated = deferred.keys() - {c.course for c in candidates}
+    if isolated:
+        locked = shapely.union_all([permanent, *(c.footprint for c in placed)])
+        beds = [
+            bed
+            for course, stops in deferred.items()
+            if course in isolated
+            for bed in _linked_tracks(stops, extent, paving, locked, isolated=True)
+        ]
+        for group in _track_groups(beds):
+            crossing = fit_group([beds[i] for i in group], locked, covers)
+            if crossing is not None:
+                placed.append(crossing)
+                locked = locked.union(crossing.footprint)
     return tuple(placed)
