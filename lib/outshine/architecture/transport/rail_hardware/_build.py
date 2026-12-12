@@ -58,7 +58,9 @@ def rail_frame(xy, recipe):
     return (lengths, miter, advance), ""
 
 
-def build_rail_hardware(xy, datum_m, recipe=DEFAULT_RECIPE, budget=DEFAULT_BUDGET):
+def build_rail_hardware(
+    xy, datum_m, recipe=DEFAULT_RECIPE, budget=DEFAULT_BUDGET, *, inset_sleepers=False
+):
     xy = np.asarray(xy, dtype=float)
     if xy.ndim != 2 or xy.shape[1] != 2 or len(xy) < 2 or not np.isfinite(xy).all():
         raise ValueError(
@@ -81,10 +83,17 @@ def build_rail_hardware(xy, datum_m, recipe=DEFAULT_RECIPE, budget=DEFAULT_BUDGE
     if count > budget.maximum_sleepers:
         return None, {"valid": False, "reason": "rail_sleeper_budget"}
     rails = sweep_rails(xy, miter, datum_m, recipe.gauge_m, recipe.sleeper_height_m)
+    wanted = sleeper_stations(total, recipe.sleeper_spacing_m, recipe.sleeper_width_m)
+    if inset_sleepers and len(wanted) > 1:
+        inset = recipe.sleeper_spacing_m / 2
+        if wanted[0] < inset:
+            wanted[0], wanted[-1] = inset, total - inset
+            if np.min(np.diff(wanted)) <= recipe.sleeper_width_m:
+                return None, {"valid": False, "reason": "rail_span_too_short"}
     transforms = sleeper_instances(
         xy,
         np.r_[0.0, np.cumsum(lengths)],
-        sleeper_stations(total, recipe.sleeper_spacing_m, recipe.sleeper_width_m),
+        wanted,
         (recipe.sleeper_length_m, recipe.sleeper_width_m, recipe.sleeper_height_m),
         datum_m,
     )

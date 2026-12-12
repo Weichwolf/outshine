@@ -145,19 +145,27 @@ def fit_rail_gallery(axis, first, last, foundations, occupied, extent):
     hardware = _track_hardware(floor, first.track)
     if hardware is None:
         return None
+    opening_radius = RAIL_BORE_WIDTH_M / 2 + GUARD_INSET_M + GUARD_POST_HALF_WIDTH_M
     portals = tuple(
         (
             port.owner,
             shapely.LineString(
                 port.point + PORTAL_REACH_M * np.array([[-1], [1]]) * port.tangent
             ).buffer(
-                RAIL_BORE_WIDTH_M / 2 + GUARD_INSET_M + GUARD_POST_HALF_WIDTH_M,
+                opening_radius,
                 cap_style="flat",
             ),
         )
         for port in (first, last)
         if port.owner is not None
     )
+    # A skew building edge can still cross the track beyond the portal plane.
+    approaches = []
+    for port, edge in ((first, floor.points[0]), (last, floor.points[-1])):
+        slope = np.r_[port.tangent, port.grade]
+        outer = edge - (PORTAL_REACH_M + opening_radius) * slope
+        inner = edge + LINING_DEPTH * slope
+        approaches.append(np.vstack((inner, outer))[profile_triangles(2)])
     return RailTunnel(
         floor,
         hardware,
@@ -165,6 +173,7 @@ def fit_rail_gallery(axis, first, last, foundations, occupied, extent):
         enclosures=(base,),
         gallery_base_m=top,
         gallery_portals=portals,
+        gallery_approaches=tuple(approaches),
         gauge_m=first.track.gauge_m,
     )
 
