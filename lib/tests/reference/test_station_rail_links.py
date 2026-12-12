@@ -82,6 +82,7 @@ class StationRailLinkTest(unittest.TestCase):
             ("transportation", shapely.box(0, 18, 180, 19), {"subclass": "platform"}),
             ("transportation", tracks[0], tags),
             ("transportation", tracks[1].reverse(), tags),
+            ("transportation", shapely.LineString([(185, 4), (180, 4.1)]), tags),
             ("transportation", tracks[2], tags | {"layer": -2}),
             ("transportation", tracks[3], tags | {"service": "siding"}),
         ]
@@ -98,6 +99,21 @@ class StationRailLinkTest(unittest.TestCase):
         solid = halls[outline].solid_below(outline)
         for rail in tracks[:2]:
             self.assertTrue(solid.disjoint(rail.intersection(extent)))
+        continuation = (
+            "transportation",
+            shapely.LineString([(185, 4), (192, 4)]),
+            tags,
+        )
+        self.assertFalse(
+            plan_surface_station_halls(
+                [*features, continuation],
+                [form],
+                extent,
+                lambda area: 0,
+                axes,
+                covers=covers,
+            )
+        )
         self.assertFalse(covered_station_rails(features, [form], extent, leads[1:])[1])
         crossing = (
             "transportation",
