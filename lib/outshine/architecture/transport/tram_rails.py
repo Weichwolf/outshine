@@ -1,5 +1,8 @@
 """Embedded tram rail heads on the same fitted surfaces as their carriageways."""
 
+from collections import defaultdict
+from itertools import combinations
+
 import numpy as np
 import shapely
 
@@ -99,11 +102,40 @@ def tram_underdeck_reservations(decks, vertices, faces, interest):
 
 
 def _clip_axes(lines, usable):
+    parts, owners = shapely.get_parts(
+        shapely.intersection(lines, usable), return_index=True
+    )
+    # A short link between switches can be narrower than the bed is wide.
     return [
         part
-        for part in shapely.get_parts(shapely.intersection(lines, usable))
-        if part.geom_type == "LineString" and part.length >= TRAM_BED_WIDTH_M
+        for part, owner in zip(parts, owners, strict=True)
+        if part.geom_type == "LineString"
+        and not part.is_empty
+        and (part.length >= TRAM_BED_WIDTH_M or part.equals(lines[owner]))
     ]
+
+
+def _track_joins(lines):
+    # Offset the bend as a single curve so the outside rail has no open wedge.
+    arms = defaultdict(list)
+    for line in lines:
+        coords = line.coords
+        for end, inside in ((coords[0], coords[1]), (coords[-1], coords[-2])):
+            arms[end].append(inside)
+    for end, points in arms.items():
+        if len(points) not in (2, 3):
+            continue
+        delta = np.subtract(points, end)
+        lengths = np.linalg.norm(delta, axis=1)
+        if not lengths.all():
+            continue
+        directions = delta / lengths[:, None]
+        gap, a, b = min(
+            (np.linalg.norm(directions[a] + directions[b]), a, b)
+            for a, b in combinations(range(len(points)), 2)
+        )
+        if TURN_CHORD_ERROR_M < gap * RAIL_HEAD_SPACING_M / 2 <= SWITCH_SEPARATION_M:
+            yield shapely.LineString([points[a], end, points[b]])
 
 
 def tram_rail_regions(routes, bed, *, slot_axes=None):
@@ -188,6 +220,9 @@ def street_tram_surfaces(
     if has_turnouts:
         slots = tram.flangeways(SWITCH_SEPARATION_M, positions)
         slot_axes = [*_clip_axes(slots, usable), *joined]
+    routes.extend(list(_track_joins(routes)))
+    if slot_axes is not None:
+        slot_axes.extend(list(_track_joins(slot_axes)))
     bed = clip_route_areas(
         shapely.buffer(routes, half, cap_style="flat", join_style="round"), domain
     )
@@ -216,29 +251,32 @@ def project_rail_heads(meshes, junction, heads):
 def draw_tram_rails(meshes, routes, junctions, embedded):
     if not routes:
         return
-    heads = rail_head_footprints(routes)
-    index = shapely.STRtree(heads)
     # An approach shares the street surface. Preserve its switched heads and
     # wheel grooves, even when they diverge inside the bridge paving.
     occupied = shapely.union_all(
         [embedded[name] for name in TRAM_SURFACE_OFFSETS if name in embedded],
         grid_size=1e-6,
     )
-    for junction in junctions:
-        selected = index.query(junction.footprint, predicate="intersects")
-        if not len(selected):
-            continue
-        remaining = shapely.union_all(heads[selected], grid_size=1e-6).difference(
-            occupied, grid_size=1e-6
-        )
-        if not remaining.is_empty:
-            project_rail_heads(meshes, junction, shapely.get_parts(remaining))
-    for crossing in {id(crossing.span): crossing for crossing, _ in routes}.values():
-        selected = index.query(crossing.footprint, predicate="intersects")
-        shapes = shapely.union_all(heads[selected]).intersection(
+    approaches = []
+    by_span = {}
+    for crossing, course in routes:
+        by_span.setdefault(id(crossing.span), []).append((crossing, course))
+    for group in by_span.values():
+        crossing = group[0][0]
+        heads = rail_head_footprints(group)
+        # Beyond the tie-in the fitted street curve owns the rail alignment.
+        parts = shapely.get_parts(shapely.difference(heads, occupied, grid_size=1e-6))
+        approaches.extend(parts[shapely.intersects(parts, crossing.footprint)])
+        shapes = shapely.union_all(heads).intersection(
             crossing.footprint, grid_size=1e-6
         )
         vertices, faces = cap_mesh(
             shapes, lambda xy, span=crossing.span: span.height(xy) + RAIL_HEAD_RISE_M
         )
         meshes.add("rail head", vertices, faces)
+    index = shapely.STRtree(approaches)
+    for junction in junctions:
+        selected = index.query(junction.footprint, predicate="intersects")
+        if len(selected):
+            surface = shapely.union_all(index.geometries[selected], grid_size=1e-6)
+            project_rail_heads(meshes, junction, shapely.get_parts(surface))

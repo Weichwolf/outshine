@@ -36,6 +36,42 @@ class StreetTramTests(unittest.TestCase):
             (self.line,), self.extent, self.road, (), decks, self.vertices, self.faces
         )
 
+    def test_short_link_retains_both_rails_and_grooves(self):
+        lines = tuple(
+            shapely.LineString([(start, 0), (end, 0)])
+            for start, end in ((-10, -0.6), (-0.6, 0.6), (0.6, 10))
+        )
+        surfaces = street_tram_surfaces(
+            lines, self.extent, self.road, (), (), self.vertices, self.faces
+        )
+        for name in ("tram rail", "tram flangeway"):
+            self.assertTrue(surfaces[name].equals(self.surfaces()[name]))
+
+    def test_offset_rail_and_groove_follow_a_split_bend(self):
+        approach = shapely.LineString([(-8, 0), (0, 0)])
+        exit_track = shapely.LineString([(0, 0), (8, 0.7)])
+        surfaces = street_tram_surfaces(
+            (approach, exit_track),
+            self.extent,
+            self.road,
+            (),
+            (),
+            self.vertices,
+            self.faces,
+        )
+        course = shapely.LineString([(-8, 0), (0, 0), (8, 0.7)])
+        for name, offset in (
+            ("tram rail", RAIL_HEAD_SPACING_M / 2),
+            (
+                "tram flangeway",
+                (RAIL_HEAD_SPACING_M - RAIL_HEAD_WIDTH_M - FLANGEWAY_WIDTH_M) / 2,
+            ),
+        ):
+            outer = course.offset_curve(-offset)
+            self.assertTrue(
+                surfaces[name].covers(outer.intersection(shapely.box(-1, -1, 1, 1)))
+            )
+
     def test_plaza_crossover_cuts_the_owned_rail_at_the_shared_flange(self):
         crossing = shapely.LineString([(0, -6), (0, 6)])
         formation = SimpleNamespace(
