@@ -1,8 +1,10 @@
 import unittest
 from dataclasses import replace
 
+import numpy as np
 import shapely
 from outshine.architecture.transport.rail_design import default_rail_design
+from outshine.architecture.transport.rail_itineraries import route_train
 from outshine.architecture.transport.rail_yards import plan_yard_throats
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
@@ -11,6 +13,7 @@ from outshine.architecture.transport.route_graph import (
     RouteNode,
     RoutePath,
 )
+from outshine.architecture.transport.surface_rail import plan_surface_rail
 
 
 def yard():
@@ -54,6 +57,43 @@ def select(courses, graph):
 
 
 class RailYardTest(unittest.TestCase):
+    def test_trim_a_spur_crossing_its_stock_at_the_tip(self):
+        domain = ("rail", 0, "", "", False)
+
+        def course(a, b):
+            nodes = tuple(
+                RouteNode((round(x * 1000), round(y * 1000)), domain) for x, y in (a, b)
+            )
+            return nodes, shapely.LineString([a, b])
+
+        start, main, branch = (-65, 0), (65, 0), (65, 9)
+        stock = course(start, main)
+        spur = course(branch, (-0.4, -0.05))
+        graph = RouteGraph((), (), (), (), ())
+        courses = (stock, spur)
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-75, -15, 75, 25),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            routes=tuple(line for _, line in courses),
+            courses=courses,
+            graph=graph,
+        )
+        for end in (main, branch):
+            route, _ = route_train(beds, start, end)
+            back, _ = route_train(beds, end, start)
+            self.assertTrue(route.equals_exact(back.reverse(), 1e-6))
+        tip = spur[0][-1]
+        road = replace(tip, domain=("road", 0, "", "", False))
+        protected = replace(graph, contacts=(RouteContact(road, tip),))
+        self.assertIsNone(select(courses, protected))
+        self.assertIsNone(select((stock, course(branch, (-40, -6))), graph))
+        raised = tuple(
+            replace(n, domain=("rail", 1, "bridge", "", False)) for n in spur[0]
+        )
+        self.assertIsNone(select((stock, (raised, spur[1])), graph))
+
     def test_relocates_a_cramped_fork_and_keeps_four_approaches(self):
         courses, graph, nodes = yard()
         plan = select(courses, graph)

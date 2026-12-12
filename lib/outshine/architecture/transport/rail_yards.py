@@ -10,7 +10,7 @@ from shapely.ops import substring
 
 from .rail_parameters import BALLAST_WIDTH
 from .rail_switch_hardware import DEFAULT_RECIPE
-from .rail_turnouts import STEM_TOLERANCE_M
+from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, STEM_TOLERANCE_M
 from .route_tiles import WORLD_CELLS
 
 SIDING_SERVICES = frozenset({"siding", "spur", "yard"})
@@ -103,7 +103,7 @@ def _split_stock(stock, station):
     t = (station - low) / (high - low)
     delta = (a - x + WORLD_CELLS // 2) % WORLD_CELLS - WORLD_CELLS // 2
     point = (x + round(t * delta)) % WORLD_CELLS, y + round(t * (b - y))
-    node = replace(stock.nodes[0], point=point)
+    node = replace(stock.nodes[0], point=point, cut=None)
     if high - station <= STEM_TOLERANCE_M:
         node = stock.nodes[after]
         station = high
@@ -201,13 +201,79 @@ def _overrunning_sidelines(exit_axis, courses, tree, ends, optional, protected):
 
 
 def _protected_nodes(graph):
-    protected = {contact.rail for contact in graph.contacts}
-    protected.update(port.ground for port in (*graph.portals, *graph.rail_cut_links))
+    protected = {contact.rail for contact in getattr(graph, "contacts", ())}
+    protected.update(
+        port.ground for port in (*graph.portals, *getattr(graph, "rail_cut_links", ()))
+    )
     if graph.rail_geometry is not None:
         for crossover in graph.rail_geometry.crossovers:
             protected.update(crossover.turnouts)
             protected.update(crossover.crossings)
     return protected
+
+
+def _overrun_turnouts(courses, lines, ends, protected, blocked, design_for):
+    """Trim a loose rail end crossing its stock within the alignment allowance."""
+    axes = tuple(line for _, line in courses)
+    tree = shapely.STRtree(axes)
+    planned = list(courses)
+    changed, forks = set(), set()
+    for node, arms in ends.items():
+        if node.domain[0] != "rail" or not _terminal(ends, protected, node):
+            continue
+        lead = arms[0]
+        tip = shapely.Point(lead.axis.coords[0])
+        near = [
+            i for i in tree.query(tip, "dwithin", BALLAST_WIDTH / 2) if i != lead.index
+        ]
+        if len(near) != 1 or lead.index in changed or near[0] in changed:
+            continue
+        i = near[0]
+        nodes, line = courses[i]
+        if (
+            nodes[0].domain != node.domain
+            or len(nodes) != len(line.coords)
+            or len(lead.nodes) != len(lead.axis.coords)
+            or node in nodes
+        ):
+            continue
+        if not line.dwithin(tip, ALIGNMENT_ALLOWANCE_M):
+            continue
+        hit = line.intersection(shapely.LineString(lead.axis.coords[:2]))
+        if (
+            hit.geom_type != "Point"
+            or hit.is_empty
+            or not hit.dwithin(tip, BALLAST_WIDTH)
+            or line.boundary.dwithin(hit, BALLAST_WIDTH)
+            or blocked.dwithin(hit, BALLAST_WIDTH / 2)
+        ):
+            continue
+        design = design_for(line)
+        if (
+            design is None
+            or design.track != DEFAULT_RECIPE
+            or design_for(lead.axis) != design
+        ):
+            continue
+        stock = _Arm(i, tuple(nodes), line)
+        front, back, fork = _split_stock(stock, line.project(hit))
+        if fork in ends or fork in protected or fork in forks or fork.cut is not None:
+            continue
+        branch = shapely.LineString([front[1].coords[-1], *lead.axis.coords[1:]])
+        if (
+            not branch.is_simple
+            or branch.length < BALLAST_WIDTH
+            or not branch.intersection(line)
+            .difference(hit.buffer(STEM_TOLERANCE_M))
+            .is_empty
+        ):
+            continue
+        planned[i] = front
+        planned.append(back)
+        planned[lead.index] = ((fork, *lead.nodes[1:]), branch)
+        changed.update((i, lead.index))
+        forks.add(fork)
+    return YardPlan(tuple(planned), tuple(lines), frozenset(forks)) if forks else None
 
 
 def plan_yard_throats(courses, lines, graph, blocked, design_for):
@@ -221,10 +287,9 @@ def plan_yard_throats(courses, lines, graph, blocked, design_for):
         for node, arms in ends.items()
         if len(arms) == 4 and node.cut is None and node.domain[0] == "rail"
     ]
-    if not junctions:
-        return None
-
     protected = _protected_nodes(graph)
+    if not junctions:
+        return _overrun_turnouts(courses, lines, ends, protected, blocked, design_for)
     services = _siding_edges(graph.rail_paths)
     optional = {
         i
@@ -276,7 +341,7 @@ def plan_yard_throats(courses, lines, graph, blocked, design_for):
         turnouts.update((node, fork))
 
     if not proposed:
-        return None
+        return _overrun_turnouts(courses, lines, ends, protected, blocked, design_for)
     removed_axes = [axes[i] for i in sorted(replaced)]
     band = shapely.union_all(removed_axes).buffer(STEM_TOLERANCE_M)
     selected_lines = []
