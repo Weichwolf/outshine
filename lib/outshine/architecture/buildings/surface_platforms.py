@@ -13,7 +13,7 @@ from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_vehicle import passenger_clearance
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
-from outshine.geometry.polygons import polygons
+from outshine.geometry.polygons import polygonal_area, polygons
 
 from .rail_station import (
     BOARDING_EDGE_TOLERANCE_M,
@@ -299,7 +299,9 @@ def plan_surface_platforms(
         if mapped.dwithin(axis, PLATFORM_REACH_M)
     )
     seated = seat_platform_fronts(tuple(polygons(mapped)), axes)
-    available = seated.intersection(extent).difference(obstacles, grid_size=1e-6)
+    available = polygonal_area(seated.intersection(extent)).difference(
+        polygonal_area(obstacles), grid_size=1e-6
+    )
     clearance = passenger_clearance(available, axes, step=BOARDING_SAMPLE_M)
     result = []
     open_boundary = extent.boundary.buffer(2e-6)

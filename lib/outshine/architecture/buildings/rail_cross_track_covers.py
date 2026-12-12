@@ -1,5 +1,7 @@
 """Fit narrow station structures spanning evidenced surface tracks."""
 
+from dataclasses import dataclass
+
 import numpy as np
 import shapely
 from shapely.ops import substring
@@ -108,4 +110,40 @@ def plan_cross_track_covers(features, forms, extent, routes, maximum_ground):
         if not (form.minimum_height or form.passages)
         and extent.covers(form.polygon)
         and (cover := _cover(form, tracks, platforms, maximum_ground)) is not None
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class RailOverhang:
+    footprint: shapely.Polygon
+    bottom: float
+
+    supports = ()
+
+    @property
+    def lower_routes(self):
+        return self.footprint
+
+    def soffit(self, xy):
+        return np.full(len(xy), self.bottom)
+
+
+def raised_track_covers(forms, courses, features):
+    """Use the constructed underside for raised volumes over surface tracks."""
+    clearance = LOWER_CLEARANCE["rail"] + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED
+    candidates = [
+        f
+        for f in forms
+        if f.minimum_height >= clearance and not f.passages and f.station is None
+    ]
+    if not candidates:
+        return {}
+    if courses:
+        tracks = shapely.STRtree([axis for _, axis in courses])
+    else:
+        _, tracks = rail_neighbors(features)
+    return {
+        id(f.polygon): RailOverhang(f.polygon, f.bottom)
+        for f in candidates
+        if len(tracks.query(f.polygon, "intersects"))
     }

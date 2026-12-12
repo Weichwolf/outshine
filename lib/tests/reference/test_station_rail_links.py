@@ -35,6 +35,54 @@ from outshine.world.mesh import assemble
 
 
 class StationRailLinkTest(unittest.TestCase):
+    def test_platform_keeps_its_boarding_area_at_a_window_edge(self):
+        extent = shapely.box(-40, -10, 40, 10)
+        rail = shapely.LineString([(-38, 0), (38, 0)])
+        [(bed, _)] = plan_surface_rail(
+            (), extent, lambda xy: np.zeros(len(xy)), blocked=(), routes=(rail,)
+        )
+        platform = shapely.box(-29, 1.75, 29, 7)
+        touching = shapely.box(-20, 10, 20, 14)
+        mapped = shapely.MultiPolygon([platform, touching])
+        [result] = plan_surface_platforms(mapped, (), (), (bed,), extent)
+        self.assertTrue(result.footprint.covers(platform))
+        self.assertTrue(result.footprint.disjoint(touching))
+
+    def test_rail_passes_under_a_high_concourse_but_not_a_low_storey(self):
+        rail = shapely.LineString([(-39, 0), (39, 0)])
+        outline = shapely.box(-3, -18, 3, 18)
+        x = np.linspace(-10, 10, 81)
+        for bottom in (0, 4, 7):
+            with self.subTest(bottom=bottom):
+                source = SimpleNamespace(
+                    datum=0.0,
+                    height=lambda xy: np.zeros(len(xy)),
+                    features=(
+                        ("transportation", rail, {"class": "rail"}),
+                        (
+                            "building",
+                            outline,
+                            {
+                                "render_min_height": bottom,
+                                "render_height": 15,
+                                "id": 123,
+                            },
+                        ),
+                    ),
+                )
+                world = assemble(source, 40)
+                self.assertIn(outline, world.architecture.building_footprints)
+                heads = indexed_surface_elevations(world["rail head"])
+                for side in (-1, 1):
+                    z = heads(np.c_[x, np.full_like(x, side * RAIL_HEAD_SPACING_M / 2)])
+                    if bottom == 7:
+                        np.testing.assert_allclose(
+                            z, BALLAST_DEPTH + RAIL_TOP_ABOVE_BED
+                        )
+                    else:
+                        self.assertFalse(np.any(np.isfinite(z[abs(x) < 3])))
+                        self.assertTrue(np.all(np.isfinite(z[abs(x) > 8])))
+
     def test_distant_slope_does_not_extend_a_station_cut(self):
         def height(xy):
             return 0.2 * xy[:, 1]
