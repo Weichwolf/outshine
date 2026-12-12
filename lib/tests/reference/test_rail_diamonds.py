@@ -15,6 +15,7 @@ from outshine.architecture.transport.elevated_rail_forks import _rail_head_sampl
 from outshine.architecture.transport.rail_approaches import (
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
+    ballast_shoulders,
 )
 from outshine.architecture.transport.rail_ballast import SPACING_M
 from outshine.architecture.transport.rail_deck_crossing import (
@@ -1565,6 +1566,50 @@ class RailDiamondTest(unittest.TestCase):
             kept, omitted = _crop_crossovers(layout, shapely.box(*bounds))
             self.assertIs(kept, layout)
             self.assertFalse(omitted)
+
+    def test_crossover_retains_all_four_approaches_and_the_portal_tie(self):
+        from outshine.architecture.transport.rail_itineraries import route_train
+        from outshine.architecture.transport.rail_tunnels import _matching_formation
+
+        graph, courses, _, _ = self._crossover_fixture(middle=False)
+        mouth = (56, 0)
+        nodes, lead = next(row for row in courses if row[1].coords[-1] == mouth)
+        portal = SimpleNamespace(
+            ground=nodes[-1],
+            structure=RouteNode(mouth, ("rail", -1, "tunnel", "", False)),
+            enter_modes={"rail"},
+        )
+        graph = replace(graph, portals=(portal,))
+        tracks = plan_surface_rail(
+            (),
+            shapely.box(-61, -15, 61, 30),
+            lambda xy: 0.01 * xy[:, 0],
+            blocked=(),
+            routes=tuple(surface_rail_lines(graph, metric, source_only=True)),
+            courses=courses,
+            graph=graph,
+        )
+        tie = _matching_formation(lead.reverse(), [bed for bed, _ in tracks])
+        self.assertIsNotNone(tie)
+        self.assertEqual(tie.approach.coords[0], mouth)
+        shoulders = ballast_shoulders(
+            tracks,
+            [(bed, "rail ballast") for bed, _ in tracks],
+            shapely.box(-61, -15, 61, 30),
+        )
+        terminal = tracks[tie.formation][0]
+        self.assertTrue(
+            shoulders[id(terminal)].footprint.contains(shapely.Point(mouth))
+        )
+        for start, end in (
+            ((-56, 0), mouth),
+            ((-56, 16), (56, 16)),
+            ((-56, 16), mouth),
+        ):
+            route, _ = route_train(tracks, start, end)
+            reverse, _ = route_train(tracks, end, start)
+            self.assertAlmostEqual(route.length, reverse.length)
+            self.assertGreaterEqual(route.length, 112 - 1e-6)
 
     def test_two_turnout_crossover_builds_a_continuous_bed_without_a_diamond(self):
         fixture = self._crossover_fixture(middle=False)
