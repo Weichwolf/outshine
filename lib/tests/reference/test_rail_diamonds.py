@@ -61,6 +61,7 @@ from outshine.architecture.transport.rail_turnouts import (
 from outshine.architecture.transport.route_graph import RouteNode, route_graph
 from outshine.architecture.transport.route_tiles import geography
 from outshine.architecture.transport.shared_rail import (
+    _crop_crossovers,
     _track_fragments_outside_switch,
     fit_anchored_ground_turnouts,
     fit_rail_bed,
@@ -1528,6 +1529,21 @@ class RailDiamondTest(unittest.TestCase):
             self.assertTrue(
                 np.isfinite(rail(np.c_[x, np.full_like(x, 16 + side)])).all()
             )
+
+    def test_crop_preserves_stock_tracks_when_one_crossover_tip_is_outside(self):
+        graph, courses, _, _ = self._crossover_fixture(middle=False)
+        layout = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+        left, right = layout.turnouts
+        [link] = set(left.members).intersection(right.members)
+        for bounds in ((-36, -5, 60, 20), (-60, -5, 34, 20)):
+            cropped, omitted = _crop_crossovers(layout, shapely.box(*bounds))
+            self.assertEqual(omitted, {link})
+            self.assertFalse(cropped.turnouts)
+            self.assertCountEqual(cropped.ordinary, [left.main, right.main])
+        for bounds in ((-60, -5, 60, 20), (-14, -5, 60, 20)):
+            kept, omitted = _crop_crossovers(layout, shapely.box(*bounds))
+            self.assertIs(kept, layout)
+            self.assertFalse(omitted)
 
     def test_two_turnout_crossover_builds_a_continuous_bed_without_a_diamond(self):
         fixture = self._crossover_fixture(middle=False)
