@@ -1,7 +1,7 @@
 uniform ivec3 skylightShadowTile;
-uniform mat4 skylightProjection[8];
-uniform vec3 skylightDirection[8];
-uniform vec3 skylightRadiance[8];
+uniform mat4 skylightProjection[skySamples];
+uniform vec3 skylightDirection[skySamples];
+uniform vec3 skylightRadiance[skySamples];
 uniform vec3 skylightCentre;
 uniform vec2 skylightFade;
 uniform float skylightInverseDepth;
@@ -57,7 +57,7 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
     if (edge >= .5 || uv.z <= 0. || uv.z >= 1.)
       continue;
     ivec3 tile = skylightShadowTile;
-    tile.xy += ivec2(i % 4, i / 4) * tile.z;
+    tile.xy += ivec2(i % skyColumns, i / skyColumns) * tile.z;
     float slope = sqrt(max(0., 1. - cosine * cosine)) / max(.22, cosine);
     float bias = (.10 + .12 * slope) * skylightInverseDepth;
     vec2 tap = vec2(.75, -.75) / float(tile.z);

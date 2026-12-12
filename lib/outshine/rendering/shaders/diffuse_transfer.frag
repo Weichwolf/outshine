@@ -1,6 +1,7 @@
 #version 410 core
 
 uniform sampler2D outgoing;
+uniform bool accumulate;
 uniform sampler2D normals;
 uniform sampler2D albedo;
 uniform vec3 forward, right, up;
@@ -15,7 +16,8 @@ void main() {
   ivec2 pixel = ivec2(gl_FragCoord.xy);
   vec2 size = vec2(textureSize(outgoing, 0));
   vec2 uv = gl_FragCoord.xy / size;
-  float depth = texelFetch(outgoing, pixel, 0).a;
+  vec4 incident = texelFetch(outgoing, pixel, 0);
+  float depth = incident.a;
   if (depth <= 0.) discard;
   vec3 n = normalize(texelFetch(normals, pixel, 0).xyz * 2. - 1.);
   vec3 point = depth * ray(uv);
@@ -61,5 +63,6 @@ void main() {
       horizon = high;
     }
   }
-  colour = vec4(texelFetch(albedo, pixel, 0).rgb * reflected * (2. / float(slices)), 0.);
+  vec3 bounce = texelFetch(albedo, pixel, 0).rgb * reflected * (2. / float(slices));
+  colour = accumulate ? vec4(incident.rgb + bounce, 0.) : vec4(bounce, depth);
 }
