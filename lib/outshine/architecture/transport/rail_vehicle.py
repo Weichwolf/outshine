@@ -95,6 +95,13 @@ def passenger_clearance(
     return shapely.union_all(conflicts)
 
 
+def passenger_path_clear(axis, obstacles):
+    if obstacles.is_empty:
+        return True
+    axis = shapely.remove_repeated_points(axis)
+    return passenger_clearance(obstacles, (axis, axis.reverse()), step=0.25).is_empty
+
+
 def _tight_bends(axis, half_width):
     """Skip stretches whose tangent variation bounds the car inside the bed."""
     room = half_width - CAR_WIDTH_M / 2 - CAR_MARGIN_M

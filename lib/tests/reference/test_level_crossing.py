@@ -3,8 +3,11 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.crossing_turnouts import mapped_layouts
 from outshine.architecture.transport.level_crossings import _track_approaches
+from outshine.architecture.transport.rail_hardware import RailRecipe
 from outshine.architecture.transport.rail_routes import surface_rail_courses
+from outshine.architecture.transport.rail_vehicle import passenger_clearance
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
@@ -88,6 +91,42 @@ def second_crossing_head():
 
 
 class LevelCrossingTest(unittest.TestCase):
+    def test_mapped_exit_fits_the_car_around_a_building(self):
+        pivot = (20, 0)
+        main = shapely.LineString([(-42, 0), pivot, (58, 0)])
+        legs = (
+            shapely.LineString([pivot, (-42, 0)]),
+            shapely.LineString([pivot, (64, 0)]),
+            shapely.LineString([pivot, (41, 6), (64, 6)]),
+        )
+        fork = shapely.Point(pivot), (0, 1, 2), legs
+
+        def exits(obstacle):
+            return list(
+                mapped_layouts(
+                    main,
+                    None,
+                    (fork,),
+                    shapely.box(-58, -58, 58, 58),
+                    RailRecipe(),
+                    None,
+                    obstacle,
+                )
+            )
+
+        wall = shapely.box(37.9, 7.35, 38.1, 12)
+        ((_, raw),) = exits(shapely.Polygon())
+        self.assertFalse(
+            passenger_clearance(wall, (raw, raw.reverse()), step=0.025).is_empty
+        )
+        ((layout, fitted),) = exits(wall)
+        self.assertEqual(layout.turnouts[0].main, main)
+        self.assertEqual(fitted.coords[-1], raw.coords[-1])
+        self.assertTrue(
+            passenger_clearance(wall, (fitted, fitted.reverse()), step=0.025).is_empty
+        )
+        self.assertFalse(exits(shapely.box(37.9, 7.05, 38.1, 12)))
+
     def test_crossing_bed_narrows_only_to_fit_the_reserved_clearance(self):
         axis = shapely.LineString([(-45, 0), (45, 0)])
         extent = shapely.box(-50, -20, 50, 20)

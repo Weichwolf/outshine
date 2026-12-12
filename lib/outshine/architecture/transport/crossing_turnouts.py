@@ -15,7 +15,9 @@ from .rail_turnouts import (
     course_ends,
     join_track_axes,
     minimum_switch_stem,
+    round_exit_bends,
 )
+from .rail_vehicle import passenger_path_clear
 
 
 def mapped_forks(courses, extent, design_for, recipe):
@@ -34,8 +36,7 @@ def mapped_forks(courses, extent, design_for, recipe):
             yield point, tuple(i for i, _ in arms), legs
 
 
-def _divergence(main, pivot, leg, extent, recipe, extend):
-
+def _divergence(main, pivot, leg, extent, recipe, extend, protected, prefix=None):
     at = main.project(pivot)
     if min(at, main.length - at) < minimum_switch_stem(recipe):
         return
@@ -53,6 +54,26 @@ def _divergence(main, pivot, leg, extent, recipe, extend):
         leg = extend(leg, leg.length + extent.length / 2)
     if extent.covers(leg):
         return
+    for branch in _joined_branches(main, stem, leg, extent, recipe):
+        if _exit_clear(branch, prefix, protected):
+            yield branch
+            continue
+        # Keep the common stem fixed. Only the unused exit can move.
+        rounded = round_exit_bends(leg, BALLAST_WIDTH)
+        if rounded is leg:
+            continue
+        for alternative in _joined_branches(main, stem, rounded, extent, recipe):
+            if _exit_clear(alternative, prefix, protected):
+                yield alternative
+
+
+def _exit_clear(branch, prefix, protected):
+    if prefix is not None:
+        branch = shapely.LineString([*prefix.coords, *branch.coords[1:]])
+    return passenger_path_clear(branch, protected)
+
+
+def _joined_branches(main, stem, leg, extent, recipe):
     joined = join_track_axes(stem, np.asarray(leg.coords), ALIGNMENT_ALLOWANCE_M)
     if joined is None:
         return
@@ -65,7 +86,7 @@ def _divergence(main, pivot, leg, extent, recipe, extend):
             yield part
 
 
-def mapped_layouts(through, previous, forks, inner, recipe, extend):
+def mapped_layouts(through, previous, forks, inner, recipe, extend, protected):
     for point, members, legs in forks:
         if not through.dwithin(point, ALIGNMENT_ALLOWANCE_M):
             continue
@@ -85,7 +106,7 @@ def mapped_layouts(through, previous, forks, inner, recipe, extend):
         if previous is None:
             for axis in (through, through.reverse()):
                 for branch in _divergence(
-                    axis, point, unused[0], inner, recipe, extend
+                    axis, point, unused[0], inner, recipe, extend, protected
                 ):
                     yield TrackLayout((), (Turnout(members, axis, branch),)), branch
             continue
@@ -103,7 +124,9 @@ def mapped_layouts(through, previous, forks, inner, recipe, extend):
         ):
             continue
         rest = substring(first.main, cut, first.main.length)
-        for branch in _divergence(rest, point, unused[0], inner, recipe, extend):
+        for branch in _divergence(
+            rest, point, unused[0], inner, recipe, extend, protected, prefix
+        ):
             yield (
                 TrackLayout(
                     (),

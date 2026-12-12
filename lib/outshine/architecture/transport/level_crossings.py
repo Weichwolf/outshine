@@ -46,6 +46,7 @@ from .rail_switch_hardware import (
     sleeper_footprints,
 )
 from .rail_turnouts import TrackLayout, Turnout
+from .rail_vehicle import passenger_path_clear
 from .route_tiles import geography
 from .tram_rails import (
     FLANGEWAY_DEPTH_M,
@@ -320,6 +321,10 @@ def _switch_tracks(joined, axis, forks, extent, protected, paving):
             continue
         if outline.difference(joined.footprint, grid_size=GRID_M).intersects(paving):
             continue
+        if not passenger_path_clear(branch, protected) or not passenger_path_clear(
+            main, protected
+        ):
+            continue
         layout = TrackLayout((), (Turnout(turn.members, main, branch),))
         yield layout, CrossingTrack(branch, outline, half, joined.road_direction)
 
@@ -556,7 +561,13 @@ def plan_level_crossings(
                     routes = crossing_roads(graph, project)
                 previous = crossing.switch[0].layout if extra else None
                 for proposal, path in mapped_layouts(
-                    base.axis, previous, mapped, local.buffer(-GRID_M), RECIPE, extend
+                    base.axis,
+                    previous,
+                    mapped,
+                    local.buffer(-GRID_M),
+                    RECIPE,
+                    extend,
+                    protected,
                 ):
                     area = branch_footprint(
                         path,
