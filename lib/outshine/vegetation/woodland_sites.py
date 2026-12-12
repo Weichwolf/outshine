@@ -128,6 +128,7 @@ def cohort_sites(
             cell_size=16,
             receipts=receipts,
             footprint=domain if density is not None else None,
+            cache=getattr(source, "canopy_site_cache", None) if canopy else None,
         )
     )
     if not candidates:
