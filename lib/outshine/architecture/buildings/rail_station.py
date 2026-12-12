@@ -506,7 +506,8 @@ def plan_station_halls(features, decks, forms, approaches):
                 form = forms[targets[0]]
                 outline = form.polygon
                 if (
-                    form.passages
+                    form.station is not None
+                    or form.passages
                     or not form.bottom < floor
                     or form.top - ceiling < MINIMUM_LINTEL
                     or outline.boundary.distance(mouth) > CONTACT_TOLERANCE

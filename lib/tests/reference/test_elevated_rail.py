@@ -1868,6 +1868,20 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertTrue(section.covers(shapely.Point(-3, 1.0)))
         self.assertTrue(section.covers(shapely.Point(-3, z + 4.7)))
 
+        # A platform continuing beyond the shed establishes the surface corridor.
+        # The same rails must not also be emitted through the ceiling.
+        name, _, tags = source.features[-1]
+        source.features[-1] = (name, shapely.box(20, -1, 72, 1), tags)
+        through = assemble(source, 80)
+        for y in (-3, 3):
+            levels = support_height(through["rail ballast"], (30, y))
+            self.assertAlmostEqual(levels.min(), BALLAST_DEPTH)
+            self.assertAlmostEqual(levels.max(), BALLAST_DEPTH)
+            for side in (-1, 1):
+                point = (30, y + side * RAIL_HEAD_SPACING_M / 2)
+                top = support_height(through["rail head"], point).max()
+                self.assertAlmostEqual(top, BALLAST_DEPTH + RAIL_TOP_ABOVE_BED)
+
         source.features.pop()
         closed = assemble(source, 80)
         self.assertEqual(support_height(closed["rail ballast"], (30, -3)).size, 0)
