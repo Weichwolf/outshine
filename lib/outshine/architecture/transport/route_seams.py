@@ -63,11 +63,14 @@ def _overlapping_support(end, peer, axis, tolerance, *, along_tolerance=None):
     near, far = _support_in_frame(peer, end.point, axis)
     low, high = max(left[0], near[0]), min(right[0], far[0])
     anchored = any(point in peer.support for point in end.support)
-    reach = tolerance if anchored else UNANCHORED_BASELINE_CELLS * tolerance
+    # The shared baseline can straddle the cut asymmetrically. Keep a full
+    # cell on each side and the same total support for an unanchored match.
+    baseline = 2 * (1 if anchored else UNANCHORED_BASELINE_CELLS) * tolerance
     limit = tolerance if along_tolerance is None else along_tolerance
     return (
-        low <= -reach
-        and high >= reach
+        low <= -tolerance
+        and high >= tolerance
+        and high - low >= baseline
         and all(
             abs(_along_at(distance, left, right) - _along_at(distance, near, far))
             <= limit

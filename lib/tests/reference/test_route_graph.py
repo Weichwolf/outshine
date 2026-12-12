@@ -1346,6 +1346,21 @@ class RouteGraphTest(unittest.TestCase):
             route_graph({WEST: layer(west), EAST: layer(reversed_geometry)}).seam_pairs
         )
 
+    def test_bridge_seam_uses_the_full_asymmetric_buffer_baseline(self):
+        for route in (ROAD, RAIL):
+            tags = route | {"brunnel": "bridge", "layer": 1}
+            west = layer(way(72, [(4, 12), (34, 12)], tags), extent=32)
+            east = way(73, [(-16, 12), (14, 12)], tags)
+            parallel = way(74, [(-16, 13), (14, 13)], tags)
+            with self.subTest(route=route):
+                graph = route_graph({WEST: west, EAST: layer(east, extent=32)})
+                self.assertEqual(graph.seam_pairs, ((0, 1),))
+                self.assertEqual(graph.paths[0].nodes[-1], graph.paths[1].nodes[0])
+                ambiguous = route_graph(
+                    {WEST: west, EAST: layer(east, parallel, extent=32)}
+                )
+                self.assertFalse(ambiguous.seam_pairs)
+
     def test_long_overlapping_tram_buffers_need_a_unique_same_level_peer(self):
         tram = {"class": "transit", "subclass": "tram"}
         west = layer(way(72, [(6, 12), (45, 12)], tram), extent=32)
