@@ -203,6 +203,67 @@ def _through_shed(outline, paths, tracks):
     ]
 
 
+def _connect_station_parts(forms, extent, halls, spans, maximum_ground):
+    if not spans:
+        return
+    tracks = shapely.STRtree(list(spans))
+    clearance = BALLAST_DEPTH + RAIL_TOP_ABOVE_BED + LOWER_CLEARANCE["rail"]
+    links = {}
+    for form in forms:
+        outline = form.polygon
+        raised = form.minimum_height >= clearance
+        if (
+            outline in halls
+            or form.passages
+            or (form.minimum_height and not raised)
+            or not extent.intersects(outline)
+        ):
+            continue
+        joins = []
+        for rail in tracks.geometries[tracks.query(outline, "crosses")]:
+            span = rail.intersection(outline)
+            if span.geom_type != "LineString" or span.length < 2 * TRACK_HALF_WIDTH:
+                continue
+            ends = shapely.points(np.asarray(span.coords)[[0, -1]])
+            if not shapely.dwithin(ends, outline.boundary, CONTACT_TOLERANCE).all():
+                continue
+            if raised:
+                left, right = (
+                    [
+                        owner
+                        for owner, bed in spans[rail]
+                        if bed.dwithin(point, TRACK_HALF_WIDTH)
+                    ]
+                    for point in ends
+                )
+                if left and right and len(set(left + right)) > 1:
+                    links.setdefault(left[0], []).append(span.buffer(TRACK_HALF_WIDTH))
+            elif any(
+                bed.intersection(outline).length >= TRACK_HALF_WIDTH
+                for _, bed in spans[rail]
+            ):
+                joins.append(span)
+        if len(joins) < 2:
+            continue
+        opening = shapely.union_all([line.buffer(TRACK_HALF_WIDTH) for line in joins])
+        roof = opening.intersection(outline)
+        ceiling = maximum_ground(roof) + clearance + 0.15
+        if ceiling + MINIMUM_LINTEL <= form.top:
+            halls[outline] = StationHall(
+                opening,
+                roof,
+                form.bottom,
+                ceiling,
+                roof=roof,
+                ceiling_limit=form.top - MINIMUM_LINTEL,
+            )
+    for outline, joins in links.items():
+        hall = halls[outline]
+        halls[outline] = replace(
+            hall, approach_space=shapely.union_all([hall.rail_space, *joins])
+        )
+
+
 def plan_surface_station_halls(
     features, forms, extent, maximum_ground, routes=None, *, covers=None
 ):
@@ -218,6 +279,7 @@ def plan_surface_station_halls(
         )
     tracks = shapely.STRtree(routes)
     result = {}
+    spans = {}
     for form in forms:
         outline = form.polygon
         if form.minimum_height or form.passages or not extent.intersects(outline):
@@ -238,6 +300,7 @@ def plan_surface_station_halls(
         portals = outline.buffer(TRACK_HALF_WIDTH)
         openings = []
         approaches = []
+        through = []
         covered = covers.get(outline, ())
         for rail in rails:
             for span in shapely.get_parts(rail.intersection(outline)):
@@ -252,6 +315,7 @@ def plan_surface_station_halls(
                         shed is not None or span.distance(boarding) <= PLATFORM_REACH_M
                     )
                 ):
+                    through.append((rail, span))
                     openings.append(
                         rail.buffer(
                             TRACK_HALF_WIDTH, cap_style="flat", join_style="mitre"
@@ -292,6 +356,9 @@ def plan_surface_station_halls(
                 if approaches
                 else None,
             )
+            for rail, span in through:
+                spans.setdefault(rail, []).append((outline, span))
+    _connect_station_parts(forms, extent, result, spans, maximum_ground)
     return result
 
 
