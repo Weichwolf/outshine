@@ -1,15 +1,77 @@
-"""Project the solved terrain into wall coordinates for opening clearance."""
+"""Intersect fitted terrain with wall footings, floors and openings."""
 
 import numpy as np
 import shapely
 
 from outshine.geometry.mesh_crop import crop_triangles
-from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.surface_overlay import (
+    CONTACT_TOLERANCE_M,
+    FACE_SCAN_BATCH,
+    triangle_weights,
+)
 from outshine.terrain.ground_surface import ROUTE_MATERIALS, SOIL_MATERIALS
 
 # The ribbon includes both the recess behind the wall and the projecting sill.
 OPENING_DEPTH_M = 0.18
 GROUND_GAP_M = 0.012
+
+
+def perimeter_minima(a, b, parent, low, xyz):
+    """Lower each wall base to the minimum of its clipped terrain segments."""
+    levels = low.copy()
+    normals = np.cross(xyz[:, 1] - xyz[:, 0], xyz[:, 2] - xyz[:, 0])
+    panels = xyz[np.abs(normals[:, 2]) > 1e-10]
+    if not len(panels):
+        return levels
+    walls = shapely.linestrings(np.stack((a, b), axis=1))
+    index = shapely.STRtree(walls)
+    minimum = panels[:, :, 2].min(axis=1)
+    for start in range(0, len(panels), FACE_SCAN_BATCH):
+        # The broad phase only needs the bounds of the three projected vertices.
+        bounds = shapely.linestrings(panels[start : start + FACE_SCAN_BATCH, :, :2])
+        hits, edges = index.query(bounds)
+        hits += start
+        possible = minimum[hits] < levels[parent[edges]]
+        edges, hits = edges[possible], hits[possible]
+        if not len(edges):
+            continue
+        bottom = _segment_minima(a, b, walls, edges, panels[hits])
+        np.minimum.at(levels, parent[edges], np.maximum(bottom, minimum[hits]))
+    return levels
+
+
+def _segment_minima(a, b, walls, edges, faces):
+    xy = faces[:, :, :2]
+    first = triangle_weights(xy, a[edges])
+    last = triangle_weights(xy, b[edges])
+    # Each barycentric coordinate is affine along the wall. Its zero
+    # clips one end of the interval. Height is affine on the remainder.
+    slope = last - first
+    crossing = np.divide(-first, slope, out=np.zeros_like(first), where=slope != 0)
+    enter = np.max(crossing, axis=1, where=slope > 0, initial=0.0)
+    leave = np.min(crossing, axis=1, where=slope < 0, initial=1.0)
+    keep = (enter <= leave) & ~np.any((slope == 0) & (first < 0), axis=1)
+    # Recheck nearly tangent segments where rounding can reverse a clip
+    # interval or put a collinear wall just outside the triangle.
+    eps = 32 * np.finfo(float).eps
+    uncertain = (np.abs(enter - leave) <= eps) | np.any(
+        (np.abs(slope) <= eps) & (np.abs(first) <= eps), axis=1
+    )
+    z = faces[:, :, 2]
+    base = z[:, 0] + np.einsum("ij,ij->i", first[:, 1:], z[:, 1:] - z[:, :1])
+    rise = np.einsum("ij,ij->i", slope[:, 1:], z[:, 1:] - z[:, :1])
+    bottom = base + np.where(rise > 0, enter, leave) * rise
+    bottom[~keep | uncertain] = np.inf
+    if uncertain.any():
+        subset = np.flatnonzero(uncertain)
+        contact = shapely.intersection(
+            walls[edges[subset]], shapely.polygons(xy[subset])
+        )
+        points, owners = shapely.get_coordinates(contact, return_index=True)
+        touched = subset[owners]
+        weights = triangle_weights(xy[touched], points)
+        np.minimum.at(bottom, touched, np.einsum("ij,ij->i", weights, z[touched]))
+    return bottom
 
 
 class WallGround:
