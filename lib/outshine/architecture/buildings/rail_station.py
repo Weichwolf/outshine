@@ -51,6 +51,7 @@ class StationHall:
     upper_ceiling: float | None = None
     fitted_platforms: tuple = ()
     bridge_entries: tuple = ()
+    surface_joints: frozenset = frozenset()
 
     @property
     def platform_top(self):
@@ -508,6 +509,9 @@ def plan_surface_station_halls(
                 roof=roof,
                 ceiling_limit=max(form.top - MINIMUM_LINTEL, ceiling),
                 bridge_entries=tuple(entries),
+                surface_joints=frozenset(
+                    axis.coords[end] for axis in covered for end in (0, -1)
+                ),
                 approach_space=shapely.union_all([swept, *approaches])
                 if approaches
                 else None,

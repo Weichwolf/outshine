@@ -91,6 +91,10 @@ class StationRailLinkTest(unittest.TestCase):
         halls = plan_surface_station_halls(
             features, [form], extent, lambda area: 0, axes, covers=covers
         )
+        self.assertEqual(
+            halls[outline].surface_joints,
+            {point for track in tracks[:2] for point in track.coords},
+        )
         solid = halls[outline].solid_below(outline)
         for rail in tracks[:2]:
             self.assertTrue(solid.disjoint(rail.intersection(extent)))

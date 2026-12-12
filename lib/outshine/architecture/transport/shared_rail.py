@@ -787,8 +787,10 @@ def rail_tunnel_leads(courses, graph):
     )
 
 
-def overlaps_tunnel_lead(outline, tunnel_leads):
+def overlaps_tunnel_lead(outline, tunnel_leads, *, surface_joints=()):
     nearby = tunnel_leads.geometries[tunnel_leads.query(outline, "intersects")]
+    if surface_joints:
+        nearby = [lead for lead in nearby if lead.coords[0] not in surface_joints]
     return np.any(
         shapely.length(shapely.intersection(nearby, outline)) > STEM_TOLERANCE_M
     )

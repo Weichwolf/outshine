@@ -596,6 +596,10 @@ def _fit_parallel_tracks(
         ]
     )
     crop = extent.buffer(-BALLAST_WIDTH / 2)
+    # A covered station can share ballast while its approach still anchors switches.
+    surface_joints = {
+        joint for cover in overpasses for joint in getattr(cover, "surface_joints", ())
+    }
     for group, outline, recipe, separation in _parallel_track_groups(
         candidates, rejected, overpasses, design_for
     ):
@@ -634,7 +638,12 @@ def _fit_parallel_tracks(
             )
             if outline.geom_type != "Polygon":
                 continue
-        if any(overlaps_tunnel_lead(axis.buffer(1e-6), tunnel_leads) for axis in axes):
+        if any(
+            overlaps_tunnel_lead(
+                axis.buffer(1e-6), tunnel_leads, surface_joints=surface_joints
+            )
+            for axis in axes
+        ):
             continue
         below = tuple(
             t for t in tunnels if outline.intersects(t.footprint.difference(t.openings))
