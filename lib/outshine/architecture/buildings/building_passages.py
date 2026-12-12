@@ -5,14 +5,20 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import polygons
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_width, route_area
+
+from .building_footprints import building_footprint_omission
+from .structures import suppressed
 
 JOIN_TOLERANCE_M = 0.6
 PORTAL_OVERLAP_M = 0.9
 PORTAL_WIDTH_M = 2.4
 VAULT_RISE_M = 0.85
 VAULT_HEIGHT_M = 3.0
+VAULT_SLAB_M = 0.4
+MIN_PASSAGE_BUILDING_M = VAULT_HEIGHT_M + VAULT_SLAB_M
 
 
 def passage_axis(passage):
@@ -80,9 +86,14 @@ class BuildingPassage:
     cover: WalkCover | None = None
 
 
-def building_passages(transport, footprints, extent, height):
-    if not footprints:
-        return {}
+def _passage_cuts(transport, footprints, extent):
+    tunnels = [
+        (g, t)
+        for g, t in transport
+        if t.get("class") == "path" and t.get("brunnel") == "tunnel"
+    ]
+    if not footprints or not tunnels:
+        return
     buildings = shapely.STRtree(footprints)
     walks = shapely.STRtree(
         [
@@ -93,10 +104,7 @@ def building_passages(transport, footprints, extent, height):
             if line.geom_type == "LineString"
         ]
     )
-    passages = {}
-    for geometry, tags in transport:
-        if tags.get("class") != "path" or tags.get("brunnel") != "tunnel":
-            continue
+    for geometry, tags in tunnels:
         for line in shapely.get_parts(geometry.intersection(extent)):
             if line.geom_type != "LineString" or line.length < PORTAL_WIDTH_M:
                 continue
@@ -118,20 +126,69 @@ def building_passages(transport, footprints, extent, height):
                     shapely.LineString(np.vstack([exterior[0], xy, exterior[1]])),
                     PORTAL_WIDTH_M,
                 )
-                floor_tags = tags | {"brunnel": None, "layer": 0}
-                samples = shapely.get_coordinates(
-                    shapely.segmentize(
-                        shapely.GeometryCollection([line, corridor.boundary]), 1
-                    )
-                )
-                elevations = height(samples)
-                passages.setdefault(footprint, []).append(
-                    BuildingPassage(
-                        line,
-                        corridor,
-                        floor_tags,
-                        float(elevations.min()),
-                        float(elevations.max()) + VAULT_HEIGHT_M,
-                    )
-                )
+                yield footprint, line, corridor, tags
+
+
+def passage_wings(footprints, transport, extent):
+    """Infer missing parts only where a connected walk passes through a hidden outline."""
+    parents = [
+        shape
+        for shape, tags in footprints
+        if suppressed(tags)
+        and not tags.get("render_min_height")
+        and tags.get("render_height", 0) > MIN_PASSAGE_BUILDING_M
+    ]
+    if not parents:
+        return
+    parts = shapely.STRtree(
+        [shape for shape, tags in footprints if not suppressed(tags)]
+    )
+    routes = {}
+    for parent, line, corridor, _ in _passage_cuts(transport, parents, extent):
+        # A clipped endpoint cannot establish a portal. Existing parts own their cuts.
+        if extent.covers(corridor) and not len(parts.query(corridor, "intersects")):
+            routes.setdefault(parent, []).append(line)
+    if not routes:
+        return
+    ground = [(g, width) for g, tags in transport if (width := at_grade_width(tags))]
+    axes = shapely.STRtree([g for g, _ in ground])
+    claimed = []
+    for parent, tags in footprints:
+        if parent not in routes:
+            continue
+        occupied = list(parts.geometries[parts.query(parent, "intersects")])
+        occupied.extend(wing for wing in claimed if parent.intersects(wing))
+        for index in axes.query(parent, "intersects"):
+            axis, width = ground[index]
+            for part in shapely.get_parts(axis):
+                if part.intersection(parent).length > JOIN_TOLERANCE_M:
+                    occupied.append(route_area(part, width))
+        remainder = parent.difference(shapely.union_all(occupied))
+        for wing in polygons(remainder):
+            tolerance = wing.buffer(JOIN_TOLERANCE_M)
+            if not any(tolerance.covers(line) for line in routes[parent]):
+                continue
+            if building_footprint_omission(wing, tags) is not None:
+                continue
+            claimed.append(wing)
+            yield wing, {key: value for key, value in tags.items() if key != "hide_3d"}
+
+
+def building_passages(transport, footprints, extent, height):
+    passages = {}
+    for footprint, line, corridor, tags in _passage_cuts(transport, footprints, extent):
+        floor_tags = tags | {"brunnel": None, "layer": 0}
+        samples = shapely.get_coordinates(
+            shapely.segmentize(shapely.GeometryCollection([line, corridor.boundary]), 1)
+        )
+        elevations = height(samples)
+        passages.setdefault(footprint, []).append(
+            BuildingPassage(
+                line,
+                corridor,
+                floor_tags,
+                float(elevations.min()),
+                float(elevations.max()) + VAULT_HEIGHT_M,
+            )
+        )
     return passages

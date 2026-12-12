@@ -184,6 +184,15 @@
       "support": "street"
     },
     {
+      "id": "KarlMarxHof-West-Passage",
+      "exposure_ev": 5,
+      "origin": "KarlMarxHof",
+      "offset_east_north_m": [-31, 155.6],
+      "heading_deg": 282.7,
+      "pitch_deg": 3,
+      "support": "sidewalk"
+    },
+    {
       "id": "KarlMarxHof-Passage-Night",
       "origin": "KarlMarxHof",
       "offset_east_north_m": [84.72, 169.48],
