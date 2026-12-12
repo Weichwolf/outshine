@@ -1564,7 +1564,8 @@ def capture_portal(ctx, world, right, up, surroundings, draw):
     wide = surroundings[0]
     depth = np.frombuffer(wide.read(), "f4").reshape(*wide.size[::-1], 4)[..., 3]
     height = world.eye_height_m
-    anchor = portal_irradiance.floor_anchor(depth, world.look, up, height)
+    normals = np.frombuffer(surroundings[1].read(), "u1").reshape(*depth.shape, 3)
+    anchor = portal_irradiance.floor_anchor(depth, normals, world.look, up, height)
     if anchor is None:
         return None
     radius = 2 * height

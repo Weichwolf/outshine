@@ -26,7 +26,7 @@ def portal_weight(world):
     return max(0.0, 1.0 - distance / world.eye_height_m)
 
 
-def floor_anchor(depth, forward, up, height):
+def floor_anchor(depth, normals, forward, up, height):
     """Find the visible tread roughly two eye heights ahead."""
     horizontal = np.linalg.norm(forward[:2])
     if horizontal == 0:
@@ -40,6 +40,9 @@ def floor_anchor(depth, forward, up, height):
         return None
     rows, cols = depth.shape
     row = int((v + 1) * 0.5 * rows)
+    normal = normals[row, cols // 2].astype(float) * (2 / 255) - 1
+    if normal[2] <= np.linalg.norm(normal[:2]):
+        return None
     z = depth[row, cols // 2]
     offset = (forward + (((row + 0.5) * 2 / rows) - 1) * up) * z
     if abs(offset[2] + height) > height * 0.5:

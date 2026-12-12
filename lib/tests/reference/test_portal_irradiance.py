@@ -31,10 +31,15 @@ class PortalIrradianceTest(unittest.TestCase):
         up = np.array([0.0, 0.0, 2.0])
         row = (np.arange(360) + 0.5) / 360
         depth = 1.7 / np.maximum(0.001, 2 * (1 - 2 * row[:, None]))
-        anchor = floor_anchor(depth, forward, up, 1.7)
+        normals = np.full((*depth.shape, 3), [128, 128, 255], dtype="u1")
+        anchor = floor_anchor(depth, normals, forward, up, 1.7)
         np.testing.assert_allclose(anchor, [0, 3.4, -1.7], atol=0.05)
-        self.assertIsNone(floor_anchor(np.ones_like(depth), forward, up, 1.7))
-        self.assertIsNone(floor_anchor(depth, np.array([0, 0, 1]), up, 1.7))
+        self.assertIsNone(floor_anchor(np.ones_like(depth), normals, forward, up, 1.7))
+        self.assertIsNone(floor_anchor(depth, normals, np.array([0, 0, 1]), up, 1.7))
+        normals[:] = [128, 0, 128]
+        self.assertIsNone(
+            floor_anchor(np.full_like(depth, 3.4), normals, forward, up, 1.7)
+        )
 
     def test_upward_capture_integrates_the_solid_angle_of_a_diffuse_disc(self):
         origin = np.array([3.0, -4.0, 5.0])
