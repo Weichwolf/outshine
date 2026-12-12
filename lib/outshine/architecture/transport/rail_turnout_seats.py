@@ -14,6 +14,7 @@ from .rail_turnouts import (
     STEM_TOLERANCE_M,
     TrackLayout,
     Turnout,
+    minimum_switch_stem,
     round_exit_bends,
 )
 
@@ -121,18 +122,23 @@ def _switch_windows(turn, approaches, index, ends, replaced, formations, recipe,
     if len(aligned) != 1:
         return
     c, exit_axis, exit_bed = aligned[0]
-    distance = outlet.project(terminal)
+    # A short bed between switches must leave room for the second joint.
+    shared = span.geom_type == "LineString" and exit_axis.length < 4 * SPACING_M
+    distance = outlet.project(
+        shapely.Point(exit_axis.coords[0]) if shared else terminal
+    )
     if distance <= 0:
         return
     corridor = turn.main.buffer(ALIGNMENT_ALLOWANCE_M)
     reach = 2 * SPACING_M
     while reach <= MAXIMUM_RAIL_GRADE / MAXIMUM_GRADE_CHANGE:
-        leading = _cut_tail(inlet, reach, formations[a][0])
+        lead = reach + minimum_switch_stem(recipe) if shared else reach
+        leading = _cut_tail(inlet, lead, formations[a][0])
         trailing = _cut_tail(outlet, distance + reach, formations[b][0])
-        branch_tail = _cut_tail(exit_axis, reach, exit_bed)
+        branch_tail = _cut_tail(exit_axis, SPACING_M if shared else reach, exit_bed)
         if leading is None or trailing is None or branch_tail is None:
             return
-        if not corridor.covers(substring(inlet, 0, reach)) or not corridor.covers(
+        if not corridor.covers(substring(inlet, 0, lead)) or not corridor.covers(
             substring(outlet, 0, distance + reach)
         ):
             return
