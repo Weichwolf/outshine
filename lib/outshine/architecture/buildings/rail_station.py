@@ -385,6 +385,7 @@ def plan_surface_station_halls(
         )
     tracks = shapely.STRtree(routes)
     transitions = {}
+    covered_tracks = {line for lines in covers.values() for line in lines}
     for name, geometry, tags in features:
         if (
             name != "transportation"
@@ -394,6 +395,8 @@ def plan_surface_station_halls(
             continue
         for line in shapely.get_parts(geometry):
             if line.geom_type != "LineString" or line.is_empty:
+                continue
+            if covered_tracks and shapely.normalize(line) in covered_tracks:
                 continue
             for end in (line.coords[0], line.coords[-1]):
                 transitions[end] = (
