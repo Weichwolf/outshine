@@ -34,6 +34,7 @@ from .rail_crossing_surface import (
     ROAD_GRADE,
     TRACK_LIFT_M,
     CrossingTrack,
+    crossing_embankment,
     fit_crossing_surface,
 )
 from .rail_design import default_rail_design
@@ -310,7 +311,9 @@ def _linked_tracks(requests, extent, paving, protected):
     return result
 
 
-def _build_crossing(tracks, roads, paving, vertices, terrain, *, layout=None):
+def _build_crossing(
+    tracks, roads, paving, vertices, terrain, *, layout=None, tunnels=()
+):
     axes = np.asarray([track.axis for track in tracks])
     i, j = np.triu_indices(len(tracks), k=1)
     if layout is None and np.any(
@@ -325,7 +328,9 @@ def _build_crossing(tracks, roads, paving, vertices, terrain, *, layout=None):
     if outline.geom_type != "Polygon":
         return None
     panels, contact_pavement = _crossing_pavement(roads, paving, outline)
-    surface = fit_crossing_surface(tracks, outline, contact_pavement, vertices, terrain)
+    surface = fit_crossing_surface(
+        tracks, outline, contact_pavement, vertices, terrain, tunnels=tunnels
+    )
     if surface is None:
         return None
     if layout is None:
@@ -525,6 +530,7 @@ def plan_level_crossings(
     vertices,
     quads,
     *,
+    tunnels=(),
     design_for=default_rail_design,
 ):
     contacts = [item for item in graph.contacts if item.rail.domain[0] == "rail"]
@@ -543,8 +549,25 @@ def plan_level_crossings(
     if not contacts and not inferred:
         return ()
     paving = shapely.union_all(list(roads.values()), grid_size=GRID_M)
-    fixed = shapely.union_all(blocked)
+    permanent = shapely.union_all(
+        [
+            *blocked,
+            *(t.openings if t.covered is not None else t.footprint for t in tunnels),
+        ]
+    )
+    covers = tuple(t for t in tunnels if t.covered is not None)
+    fixed = (
+        shapely.union_all([permanent, *(t.footprint for t in covers)])
+        if covers
+        else permanent
+    )
     requests = []
+    deferred = defaultdict(list)
+
+    def defer_at_bore(request):
+        if any(t.footprint.dwithin(request.contact, CONTACT_REACH_M) for t in covers):
+            deferred[request.course].append(request)
+
     for item in contacts:
         arms = by_node[item.rail]
         xy = project(*np.asarray([geography(item.rail.point)]).T)[0]
@@ -561,6 +584,8 @@ def plan_level_crossings(
         request = CrossingRequest(contact, arms[0], direction)
         if (track := request.prepare(extent, paving, fixed)) is not None:
             requests.append((request, track))
+        else:
+            defer_at_bore(request)
     extended = set()
     extend = None
     for request in inferred:
@@ -572,6 +597,7 @@ def plan_level_crossings(
             continue
         track = request.prepare(extent, paving, fixed)
         if track is None:
+            defer_at_bore(request)
             continue
         if extend is None:
             extend = ground_rail_extensions(graph, project)
@@ -710,16 +736,39 @@ def plan_level_crossings(
                     if candidate is not None:
                         crossing = candidate
                         break
-        if crossing is None and (len(group) > 1 or candidates[group[0]].adjacent):
-            linked = _linked_tracks(
-                [candidates[i] for i in group], extent, paving, protected
-            )
-            if linked and all(
-                other in group
-                for track in linked
-                for other in reservations.query(track.footprint, "intersects")
-            ):
-                crossing = _build_crossing(linked, roads, paving, vertices, terrain)
+        if crossing is None:
+            current = [candidates[i] for i in group]
+            extra = [
+                r
+                for course in dict.fromkeys(c.course for c in current)
+                for r in deferred.get(course, ())
+            ]
+            attempts = []
+            if extra:
+                locked = shapely.union_all([permanent, *(c.footprint for c in placed)])
+                attempts.append(([*current, *extra], locked, covers))
+            if len(current) > 1 or current[0].adjacent:
+                attempts.append((current, protected, ()))
+            for stops, obstacles, bores in attempts:
+                linked = _linked_tracks(stops, extent, paving, obstacles)
+                if not linked or any(
+                    other not in group
+                    for track in linked
+                    for other in reservations.query(track.footprint, "intersects")
+                ):
+                    continue
+                datum = vertices
+                if bores:
+                    datum = crossing_embankment(
+                        linked, bores, vertices, quads, obstacles, CONTACT_REACH_M
+                    )
+                crossing = _build_crossing(
+                    linked, roads, paving, datum, terrain, tunnels=bores
+                )
+                if crossing is not None:
+                    if datum is not vertices:
+                        vertices[:, 2] = datum[:, 2]
+                    break
         if crossing is None:
             crossing = _build_crossing(selected, roads, paving, vertices, terrain)
         if crossing is not None:
