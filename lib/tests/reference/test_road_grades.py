@@ -326,6 +326,18 @@ class RoadGradeTest(unittest.TestCase):
         grades = _face_gradients(xy, result.faces, result.vertices[:, 2])
         self.assertTrue(np.all(np.linalg.norm(grades, axis=1) <= result.limits + 1e-7))
 
+    def test_grading_a_short_ridge_keeps_the_uphill_road_monotone(self):
+        vertices, quads = lattice(
+            np.arange(-32, 33, 2),
+            np.arange(-18, 19, 2),
+            lambda p: 0.04 * p[:, 0] + np.maximum(1 - abs(p[:, 0]) / 4, 0),
+        )
+        road = shapely.box(-18, -3, 18, 3)
+        fit = fit_road_grades(vertices, quads, {0.12: road}, ())
+        self.assertEqual(fit.unresolved_faces, 0)
+        heights = fit.vertices[vertices[:, 1] == 0, 2]
+        self.assertTrue(np.all(np.diff(heights) > 0))
+
     def test_road_axis_can_correct_crossfall_below_the_longitudinal_limit(self):
         vertices, quads = lattice(
             np.arange(-32, 33),

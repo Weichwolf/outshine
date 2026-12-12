@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
+from scipy.ndimage import map_coordinates
 
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
 
@@ -129,6 +130,18 @@ def _support_weight(xy, scale, diagonal, geometries, margin, taper):
     return _smooth((distance - diagonal * scale - margin) / taper)
 
 
+def _axis_height(xy, vertex, anchor, scale, solved, raw):
+    """Follow fitted road heights, retaining the shared DEM datum at tile seams."""
+    span = xy[-1] - xy[0]
+    uv = (anchor - xy[0]) / span
+    indices = uv[:, ::-1].T * (np.array(solved.shape) - 1)[:, None]
+    fitted = map_coordinates(solved, indices, order=1, mode="nearest")
+    edge = np.minimum(abs(xy[vertex] - xy[0]), abs(xy[vertex] - xy[-1])).min(axis=1)
+    interior = (np.minimum(uv, 1 - uv) * abs(span)).min(axis=1)
+    weight = _smooth(np.minimum(edge, interior) * scale / EARTHWORK_TAPER_M)
+    return raw + weight * (fitted - raw)
+
+
 def grade_crossfall(tile, latitude, solved, graph, elevation, reserved=(), absent=()):
     edges, junctions, bends, approaches = _road_layout(graph)
     if not edges:
@@ -215,6 +228,7 @@ def grade_crossfall(tile, latitude, solved, graph, elevation, reserved=(), absen
             (anchor - shoulder, anchor, anchor + shoulder, anchor - fore, anchor + fore)
         )
     )
+    centre = _axis_height(xy, vertex, anchor, local_scale, solved, centre)
     width = 2 * half_width
     crossfall = np.abs(far - lateral) / width
     grade = np.abs(forward - back) / width

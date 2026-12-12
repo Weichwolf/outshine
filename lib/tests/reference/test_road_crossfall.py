@@ -67,6 +67,18 @@ class RoadCrossfallTest(unittest.TestCase):
         np.testing.assert_allclose(np.diff(crown[64, -12:]) / run, 0.04, atol=1e-7)
         np.testing.assert_array_equal(crown[:40], raw[:40])
 
+    def test_crown_preserves_a_road_cut_through_a_hillside(self):
+        graph = RouteGraph((self.road((-240, 0), (-40, 0)),), (), (), (), ())
+        xy, _ = self.tile.grid(self.shape)
+        _, latitude = geodetic(xy.reshape(*self.shape, 2)[:, 0])
+        east = (xy[:, 0] - self.origin[0]).reshape(self.shape)
+        cut = 198 + 0.04 * east
+        crown, _ = grade_crossfall(self.tile, latitude, cut, graph, self.height)
+        middle = (east[64] > -210) & (east[64] < -70)
+        np.testing.assert_allclose(crown[64, middle], cut[64, middle], atol=1e-7)
+        self.assertTrue(np.all(crown[63, middle] < cut[63, middle]))
+        self.assertTrue(np.all(crown[65, middle] < cut[65, middle]))
+
     def test_crown_constraints_reject_a_new_lateral_violation(self):
         x, y = np.meshgrid(np.arange(5), np.arange(5))
         xy = np.c_[x.ravel(), y.ravel()]
