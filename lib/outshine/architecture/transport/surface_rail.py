@@ -59,6 +59,10 @@ from outshine.architecture.transport.rail_turnouts import (
     turnout_centre,
 )
 from outshine.architecture.transport.rail_vehicle import CAR_LENGTH_M
+from outshine.architecture.transport.rail_water_spans import (
+    BankRailCover,
+    bank_rail_height,
+)
 from outshine.architecture.transport.rail_yards import plan_yard_throats
 from outshine.architecture.transport.shared_rail import (
     fit_rail_bed,
@@ -158,6 +162,8 @@ def surface_rail_axes(
 def _independent_ballast(layout, height, tunnels, overpasses, contacts=()):
     station, sections, cells, _ = layout
     centre = sections.mean(axis=1)
+    if overpasses:
+        height = bank_rail_height(height, (shapely.LineString(centre),), overpasses)
     prior = height(centre) + BALLAST_DEPTH
     if not np.isfinite(prior).all():
         return None
@@ -864,7 +870,9 @@ def plan_surface_rail(
 
         yard = (
             None
-            if decks or tunnels or overpasses
+            if decks
+            or tunnels
+            or any(not isinstance(deck, BankRailCover) for deck in overpasses)
             else plan_yard_throats(
                 courses, lines, graph, rail_blockers.union(beds), design_for
             )

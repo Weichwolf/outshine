@@ -294,11 +294,20 @@ def approach_contacts(lines, approaches):
     return tuple(remaining), contacts
 
 
+# The inner ballast edge runs a shorter distance through a bend.
+APPROACH_GRADE = MAXIMUM_RAIL_GRADE * (1 - BALLAST_WIDTH / (2 * MINIMUM_TURN_RADIUS_M))
+
+
+def approach_rise(distance):
+    run = np.maximum(0, distance - PROFILE_SPACING_M)
+    ramp = np.minimum(run, APPROACH_GRADE / MAXIMUM_GRADE_CHANGE)
+    return 0.5 * MAXIMUM_GRADE_CHANGE * ramp**2 + APPROACH_GRADE * (run - ramp)
+
+
 def deck_approach_height(height, lines, terminals, *, terminal_height=None):
     if not terminals:
         return height
-    # The inner ballast edge runs a shorter distance through a bend.
-    grade = MAXIMUM_RAIL_GRADE * (1 - BALLAST_WIDTH / (2 * MINIMUM_TURN_RADIUS_M))
+    grade = APPROACH_GRADE
     # Propagate deck levels through short legs before fitting individual beds.
     links = defaultdict(list)
     for line in lines:
@@ -338,11 +347,7 @@ def deck_approach_height(height, lines, terminals, *, terminal_height=None):
             selected = shapely.intersects_xy(area, *xy.T)
             if not selected.any():
                 continue
-            run = np.maximum(
-                0, np.linalg.norm(xy[selected] - origin, axis=1) - PROFILE_SPACING_M
-            )
-            ramp = np.minimum(run, grade / MAXIMUM_GRADE_CHANGE)
-            fall = 0.5 * MAXIMUM_GRADE_CHANGE * ramp**2 + grade * (run - ramp)
+            fall = approach_rise(np.linalg.norm(xy[selected] - origin, axis=1))
             z[selected] = np.maximum(z[selected], level - fall)
         return z
 

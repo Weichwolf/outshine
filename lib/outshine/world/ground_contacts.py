@@ -158,6 +158,10 @@ from outshine.architecture.transport.rail_tunnels import (
     plan_rail_tunnels,
 )
 from outshine.architecture.transport.rail_walk_spans import bridge_walk_gaps
+from outshine.architecture.transport.rail_water_spans import (
+    bank_rail_covers,
+    split_bank_area,
+)
 from outshine.architecture.transport.relative_walk_approaches import (
     measure_relative_walks,
     relative_walk_approaches,
@@ -1233,7 +1237,9 @@ def fit_ground_contacts(
     )
     covered_tunnels = (*tunnels, *(p.bore for p in architecture.pedestrian_tunnels))
     raised_covers = raised_track_covers(building_forms, rail_courses, rail_features)
+    bank_covers = bank_rail_covers(crossings, rail_courses, bodies, extent)
     rail_overpasses = (
+        *bank_covers.values(),
         *raised_covers.values(),
         *(deck for deck in viaducts if isinstance(deck, (Viaduct, RoadBridgeNetwork))),
         *architecture.pedestrian_overpasses,
@@ -1258,7 +1264,7 @@ def fit_ground_contacts(
     ground_rail_blockers = (
         *rail_bed_obstacles,
         cuts,
-        *(deck.footprint for deck in crossings),
+        *(deck.footprint for deck in crossings if id(deck) not in bank_covers),
         *(
             deck.lower_reservation if isinstance(deck, RoadBridge) else deck.footprint
             for deck in viaducts
@@ -1410,65 +1416,72 @@ def fit_ground_contacts(
                 design_for=rail_design_for,
             )
 
-        fitted = fit(height, (junction_area, *obstacles), reserved)
-        if rail_on_bank:
-            bank_obstacles = (
-                *obstacles,
-                *(head.lower_pavement for head in architecture.water_bridgeheads),
-                *(
-                    walk.ground_apron
-                    for head in architecture.water_bridgeheads
-                    for walk in head.walks
+        if not rail_on_bank:
+            return [*fit(height, (junction_area, *obstacles), reserved), *retained]
+        bank_obstacles = (
+            *obstacles,
+            *(head.lower_pavement for head in architecture.water_bridgeheads),
+            *(
+                walk.ground_apron
+                for head in architecture.water_bridgeheads
+                for walk in head.walks
+            ),
+        )
+        if bank_covers and surface_routes is not None:
+            split = split_bank_area(junction_area, bank_covers.values(), surface_routes)
+            fitted = fit(height, (split, *bank_obstacles), reserved)
+            if not any(split.intersects(route) for route in surface_routes):
+                return [*fitted, *retained]
+        else:
+            fitted = fit(height, (junction_area, *obstacles), reserved)
+        bank_height = bridge_ground().heights
+        bank = fit(
+            bank_height,
+            bank_obstacles,
+            (*reserved, *(formation.footprint for formation, _ in fitted)),
+        )
+        bank = [
+            bed
+            for bed in bank
+            if bed[0].footprint.intersection(junction_area).area > 1e-6
+        ]
+        if fitted and bank:
+            bank_clearance = surface_rail_blockers(
+                (*bank_obstacles, *reserved, platforms), rail_overpasses
+            )
+            fitted = join_bank_rail(
+                fitted,
+                bank,
+                surface_rail_axes(
+                    rail_features,
+                    extent,
+                    rail_decks,
+                    surface_routes,
+                    overpasses=rail_overpasses,
+                    platforms=platforms,
+                    tunnel_leads=rail_tunnel_leads(rail_courses, graph),
                 ),
-            )
-            bank_height = bridge_ground().heights
-            bank = fit(
+                bank_clearance,
+                extent,
                 bank_height,
-                bank_obstacles,
-                (*reserved, *(formation.footprint for formation, _ in fitted)),
+                covered_tunnels,
+                rail_overpasses,
+                rail_design_for,
             )
-            bank = [
-                bed
-                for bed in bank
-                if bed[0].footprint.intersection(junction_area).area > 1e-6
-            ]
-            if fitted and bank:
-                bank_clearance = surface_rail_blockers(
-                    (*bank_obstacles, *reserved, platforms), rail_overpasses
-                )
-                fitted = join_bank_rail(
+            if rail_courses and graph is not None:
+                fitted = join_linked_diamonds(
                     fitted,
-                    bank,
-                    surface_rail_axes(
-                        rail_features,
-                        extent,
-                        rail_decks,
-                        surface_routes,
-                        overpasses=rail_overpasses,
-                        platforms=platforms,
-                        tunnel_leads=rail_tunnel_leads(rail_courses, graph),
-                    ),
-                    bank_clearance,
+                    rail_courses,
+                    graph.rail_paths,
                     extent,
                     bank_height,
+                    bank_clearance,
                     covered_tunnels,
                     rail_overpasses,
                     rail_design_for,
                 )
-                if rail_courses and graph is not None:
-                    fitted = join_linked_diamonds(
-                        fitted,
-                        rail_courses,
-                        graph.rail_paths,
-                        extent,
-                        bank_height,
-                        bank_clearance,
-                        covered_tunnels,
-                        rail_overpasses,
-                        rail_design_for,
-                    )
-            else:
-                fitted = [*fitted, *bank]
+        else:
+            fitted = [*fitted, *bank]
         return [*fitted, *retained]
 
     forks = architecture.elevated_rail_forks
