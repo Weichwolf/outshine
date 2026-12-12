@@ -9,8 +9,7 @@ from outshine.materials.canopy_material import (
     canopy_lighting_tile,
     canopy_ray_path,
     canopy_transfer_texture,
-    rooted_canopy_lighting,
-    rooted_floor_light,
+    rooted_lighting,
     toksvig_alpha_squared,
 )
 from outshine.materials.far_vegetation import (
@@ -878,8 +877,8 @@ class HorizonCoverTest(unittest.TestCase):
         area, height = np.array([86.]), np.array([14.])
         bounds = shapely.box(-540, -540, 540, 540)
         envelope = CrownPlan(crown, area).envelope(height, bounds)
-        east = rooted_canopy_lighting(envelope, (1., 0., 0.15))
-        west = rooted_canopy_lighting(envelope, (-1., 0., 0.15))
+        east = rooted_lighting(envelope, (1., 0., 0.15), 1.4)[0]
+        west = rooted_lighting(envelope, (-1., 0., 0.15), 1.4)[0]
         peak_y, peak_x = np.unravel_index(np.argmax(east[..., 2]), envelope.shape)
         positions = np.array((peak_x, peak_y)) + 0.5
         np.testing.assert_array_equal(np.array(envelope.transform[:2]) + positions * CROWN_ENVELOPE_TEXEL_M, crown[0])
@@ -908,11 +907,14 @@ class HorizonCoverTest(unittest.TestCase):
     def test_rooted_light_halo_keeps_tile_seams_continuous(self):
         roots = np.array([[3., 3.], [110., 125.], [230., 163.], [240., 180.]])
         plan = CrownPlan(roots, np.array([62., 85., 88., 97.]))
-        envelope = plan.envelope(np.array([14., 18., 17., 20.]), shapely.box(-420, -420, 680, 680))
+        floor = CrownFloor(plan.area, np.zeros_like(roots))
+        envelope = plan.envelope(
+            np.array([14., 18., 17., 20.]), shapely.box(-420, -420, 680, 680), floor=floor,
+        )
         beam = (0.72, 0.42, 0.16)
-        whole = rooted_canopy_lighting(envelope, beam)
+        whole = rooted_lighting(envelope, beam, 1.4)
         with patch("outshine.materials.canopy_material.ROOTED_SHADOW_TILE", 47):
-            tiled = rooted_canopy_lighting(envelope, beam)
+            tiled = rooted_lighting(envelope, beam, 1.4)
         np.testing.assert_array_equal(tiled, whole)
 
     def test_crown_rasterization_matches_the_point_kernel_across_tile_halos(self):
@@ -935,13 +937,33 @@ class HorizonCoverTest(unittest.TestCase):
             envelope.height_grid(rows, cols, 2), expected, atol=1e-6, rtol=1e-7
         )
 
+    def test_projected_crown_tiles_match_independent_point_queries(self):
+        rng = np.random.default_rng(942)
+        roots = rng.uniform((-150, -140), (160, 145), (400, 2))
+        areas = rng.uniform(15, 70, len(roots))
+        plan = CrownPlan(roots, areas)
+        origin = np.array([-13.5, 7.5])
+        first = np.array([-16, -11])
+        size = np.array([29, 22])
+        pitch = 3.0
+        radius = 8.5
+        x, y = [np.arange(n) + offset + 0.5 for n, offset in zip(size, first, strict=True)]
+        points = np.stack(np.meshgrid(x, y), axis=-1).reshape(-1, 2) * pitch + origin
+        for angle, stretch in ((0, 1), (0.37, 2), (-1.2, 12)):
+            axis = np.array([np.cos(angle), np.sin(angle)])
+            metric = np.eye(2) + (1 / stretch - 1) * np.outer(axis, axis)
+            reference = CrownPlan(roots @ metric, areas)
+            expected, _ = reference.moments(points @ metric, radius)
+            actual, _ = plan.grid_moments(origin, first, size, pitch, radius, metric=metric)
+            np.testing.assert_allclose(actual, expected, atol=1e-12, rtol=1e-12)
+
     def test_rooted_light_follows_small_changes_in_beam_azimuth(self):
         plan = CrownPlan(np.array([[3., 3.]]), np.array([86.]))
         envelope = plan.envelope(np.array([14.]), shapely.box(-420, -420, 420, 420))
         # The older nearest-cell ray switched samples at this azimuth.
         angles = np.arccos(.75) + np.deg2rad(np.array([-.001, .001]))
         before, after = (
-            rooted_canopy_lighting(envelope, (np.cos(angle), np.sin(angle), .23))
+            rooted_lighting(envelope, (np.cos(angle), np.sin(angle), .23), 1.4)[0]
             for angle in angles
         )
         supported = before[..., 3] == 1.
@@ -961,7 +983,7 @@ class HorizonCoverTest(unittest.TestCase):
             plan = CrownPlan(roots + offset, area)
             bounds = shapely.box(*([-480., -480., 480., 480.] + np.tile(offset, 2)))
             envelope = plan.envelope(height, bounds)
-            lighting = rooted_canopy_lighting(envelope, (0.67, 0.69, 0.23))
+            lighting = rooted_lighting(envelope, (0.67, 0.69, 0.23), 1.4)[0]
             centres = ((points + offset - envelope.transform[:2]) / CROWN_ENVELOPE_TEXEL_M - .5).T[::-1]
             results.append(map_coordinates(lighting[..., 0], centres, order=1))
         for shifted in results[1:]:
@@ -978,7 +1000,7 @@ class HorizonCoverTest(unittest.TestCase):
         def project(grade, direction):
             floor = CrownFloor(area, np.array([grade]))
             envelope = plan.envelope(np.array([15.]), bounds, floor=floor)
-            loss = rooted_floor_light(envelope, direction, 1.4)
+            _, loss = rooted_lighting(envelope, direction, 1.4)
             self.assertTrue(np.all(loss[..., 0] <= loss[..., 3]))
             np.testing.assert_array_equal(loss[0], 0.)
             x = envelope.transform[0] + (np.arange(envelope.shape[1]) + 0.5) * CROWN_ENVELOPE_TEXEL_M

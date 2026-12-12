@@ -1,11 +1,12 @@
 """Filtered forest crown, opening and stand structure for distant terrain."""
 
+from dataclasses import dataclass
 from functools import partial
 
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
-from outshine.vegetation.canopy_footprint import CrownPlan
+from outshine.vegetation.canopy_footprint import CROWN_ENVELOPE_TEXEL_M, CrownPlan
 from outshine.water.shore_grade import smoothstep
 
 CANOPY_DETAIL = "regional canopy"
@@ -133,8 +134,9 @@ def canopy_lighting_tile(packed_height, beam):
     return np.stack((sun, sky, packed_height, np.ones_like(height)), axis=-1, dtype=np.float32)
 
 
-def rooted_canopy_lighting(envelope, beam):
-    """Integrate directional crown lighting over each output texel."""
+def rooted_lighting(envelope, beam, side_ratio):
+    """Share each tile of subpixel support between crown and ground light."""
+    shadows = _floor_shadows(envelope, beam, side_ratio)
     rows, cols = envelope.shape
     pitch = 1 / (cols * envelope.transform[2])
     subdivisions = ROOTED_SHADOW_SUBDIVISIONS
@@ -142,14 +144,17 @@ def rooted_canopy_lighting(envelope, beam):
     halo = CANOPY_RAY_STEPS[-1] + 1
     pad = halo * subdivisions
     result = np.zeros((rows, cols, 4), dtype=np.float32)
+    floor = np.zeros_like(result) if shadows is not None else None
     for row in range(0, rows, ROOTED_SHADOW_TILE):
         bottom = min(row + ROOTED_SHADOW_TILE, rows)
         for col in range(0, cols, ROOTED_SHADOW_TILE):
             right = min(col + ROOTED_SHADOW_TILE, cols)
-            support_points = envelope.points(slice(row, bottom), slice(col, right), subdivisions)
-            weight = envelope.weights(support_points)
+            tile = np.s_[row:bottom, col:right]
+            weight = envelope.weights(envelope.points(*tile, subdivisions))
             if not weight.any():
                 continue
+            if shadows is not None:
+                shadows.write(floor[tile], weight, envelope.transform[:2], col, row)
             height = envelope.height_grid(
                 slice(row - halo, bottom + halo),
                 slice(col - halo, right + halo),
@@ -162,10 +167,10 @@ def rooted_canopy_lighting(envelope, beam):
                 (sun * weight, sky * weight, height[centre] * (weight / CANOPY_LIGHT_HEIGHT_M), weight),
                 axis=-1,
             )
-            result[row:bottom, col:right] = subpixels.reshape(
+            result[tile] = subpixels.reshape(
                 bottom - row, subdivisions, right - col, subdivisions, 4,
             ).mean(axis=(1, 3))
-    return result
+    return result, floor
 
 
 def canopy_ray_path(cosine, side_ratio, minimum_cosine, *, ground_projection=None):
@@ -177,7 +182,29 @@ def canopy_ray_path(cosine, side_ratio, minimum_cosine, *, ground_projection=Non
     return projected_area / np.maximum(ground_projection, minimum_cosine)
 
 
-def rooted_floor_light(envelope, beam, side_ratio):
+@dataclass(frozen=True)
+class _FloorShadows:
+    plan: CrownPlan
+    metric: np.ndarray
+    radius: float
+    support: float
+
+    def write(self, tile, weight, origin, col, row):
+        rows, cols = tile.shape[:2]
+        subdivisions = ROOTED_SHADOW_SUBDIVISIONS
+        depth, _ = self.plan.grid_moments(
+            np.asarray(origin), np.array([col, row]) * subdivisions,
+            np.array([cols, rows]) * subdivisions,
+            CROWN_ENVELOPE_TEXEL_M / subdivisions, self.radius, metric=self.metric,
+        )
+        weight = weight * self.support
+        loss = (-np.expm1(-depth.reshape(weight.shape)) * weight).astype(weight.dtype)
+        shape = rows, subdivisions, cols, subdivisions
+        tile[..., 0] = loss.reshape(shape).mean(axis=(1, 3))
+        tile[..., 3] = weight.reshape(shape).mean(axis=(1, 3))
+
+
+def _floor_shadows(envelope, beam, side_ratio):
     """Bake the beam loss from unresolved crowns onto their sloping ground."""
     beam = np.asarray(beam)
     floor = envelope.floor
@@ -196,23 +223,10 @@ def rooted_floor_light(envelope, beam, side_ratio):
     area = floor.unresolved_area * (max(cosine, 0.10) / effective)
     area *= smoothstep(np.clip((incidence - 0.04) / 0.08, 0, 1))
     used = area > 0
-    shadows = CrownPlan(cast[used] @ metric, area[used])
+    shadows = CrownPlan(cast[used], area[used])
     radius = np.sqrt(4 * envelope.plan.area.mean() / np.pi)
     support = smoothstep(np.clip((cosine - 0.04) / 0.06, 0, 1))
-    rows, cols = envelope.shape
-    subdivisions = ROOTED_SHADOW_SUBDIVISIONS
-    result = np.zeros((rows, cols, 4), dtype=np.float32)
-    for row in range(0, rows, 128):
-        bottom = min(row + 128, rows)
-        points = envelope.points(slice(row, bottom), slice(0, cols), subdivisions)
-        weight = envelope.weights(points) * support
-        valid = weight > 0
-        depth, _ = shadows.moments(points[valid] @ metric, radius)
-        loss = np.zeros_like(weight)
-        loss[valid] = -np.expm1(-depth) * weight[valid]
-        result[row:bottom, :, 0] = loss.reshape(bottom - row, subdivisions, cols, subdivisions).mean(axis=(1, 3))
-        result[row:bottom, :, 3] = weight.reshape(bottom - row, subdivisions, cols, subdivisions).mean(axis=(1, 3))
-    return result
+    return _FloorShadows(shadows, metric, radius, support)
 
 
 def canopy_transfer_texture(beam_cosine, size=128, *, side_ratio=1.0):
