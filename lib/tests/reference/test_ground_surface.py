@@ -153,6 +153,27 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(len(list(scene.take_surface_draws())), 3)
         self.assertEqual(len(builds), 2)
 
+    def test_sparse_bank_preserves_paving_and_cuts_the_last_strip(self):
+        x = np.arange(258)
+        vertices = np.column_stack(
+            (np.repeat(x, 2), np.tile([0, 1], len(x)), np.zeros(516))
+        )
+        faces = (2 * x[:-1, None] + [0, 2, 1, 1, 2, 3]).reshape(-1, 3)
+        base = np.zeros(len(faces), dtype=int)
+        base[256:258] = 1
+        draws = partition_triangles(
+            vertices,
+            faces,
+            base,
+            ("soil", "paving", "bank"),
+            {2: box(64.5, -1, 256.5, 2)},
+            cover_base=0,
+        )
+        areas = dict.fromkeys(("soil", "paving", "bank"), 0.0)
+        for name, points, panels in draws:
+            areas[name] += shapely.area(shapely.polygons(points[panels, :2])).sum()
+        self.assertEqual(areas, {"soil": 65, "paving": 1, "bank": 191})
+
     def test_partition_preserves_the_exact_corners_along_uncut_faces(self):
         x, y = -101.890727626, -250.76052935
         vertices = np.array([

@@ -745,28 +745,58 @@ def partition_ground(vertices, quads, base, names, footprints, *, breaks=()):
     )
 
 
-def partition_triangles(vertices, triangles, base, names, footprints, *, breaks=(), cover_base=None):
-    xyz = vertices[triangles]
-    areas = shapely.polygons(xyz[:, :, :2])
-    boundary = shapely.boundary(list(footprints.values()))
-    edges = shapely.union_all([*boundary, *breaks])
+def _crossing_faces(xy, edges):
     coords, owner = shapely.get_coordinates(shapely.get_parts(edges), return_index=True)
     start = np.flatnonzero(owner[:-1] == owner[1:])
     segments = shapely.linestrings(coords[start[:, None] + [0, 1]])
+    # Sparse boundaries can reject whole blocks before we construct triangle polygons.
+    block_size = 64
+    candidates = slice(None)
+    if len(segments) * block_size < len(xy):
+        starts = np.arange(0, len(xy), block_size)
+        flat = xy.reshape(-1, 2)
+        low = np.minimum.reduceat(flat, 3 * starts, axis=0)
+        high = np.maximum.reduceat(flat, 3 * starts, axis=0)
+        blocks = shapely.box(*low.T, *high.T)
+        touched, _ = shapely.STRtree(segments).query(blocks, predicate="intersects")
+        active = np.zeros(len(blocks), dtype=bool)
+        active[touched] = True
+        candidates = np.flatnonzero(np.repeat(active, block_size)[: len(xy)])
+    areas = shapely.polygons(xy[candidates])
     _, touched = shapely.STRtree(areas).query(segments, predicate="intersects")
-    crossing = np.zeros(len(areas), dtype=bool)
-    crossing[touched] = True
-    fixed_xyz, fixed_faces = xyz[~crossing], triangles[~crossing]
-    fixed = surface_labels(
-        shapely.points(fixed_xyz[:, :, :2].mean(axis=1)), base[~crossing], footprints,
-        cover_base=cover_base,
-    )
+    hits = np.zeros(len(areas), dtype=bool)
+    hits[touched] = True
+    crossing = np.zeros(len(xy), dtype=bool)
+    crossing[candidates] = hits
+    return crossing, areas[hits]
+
+
+def partition_triangles(
+    vertices, triangles, base, names, footprints, *, breaks=(), cover_base=None
+):
+    xyz = vertices[triangles]
+    xy = xyz[:, :, :2]
+    boundary = shapely.boundary(list(footprints.values()))
+    edges = shapely.union_all([*boundary, *breaks])
+    crossing, source = _crossing_faces(xy, edges)
+    fixed_faces = triangles[~crossing]
+    centres = xy[~crossing].mean(axis=1)
+    fixed = base[~crossing]
+    if len(footprints) == 1:
+        label, footprint = next(iter(footprints.items()))
+        inside = shapely.contains_xy(footprint, *centres.T)
+        if cover_base is not None:
+            inside &= fixed == cover_base
+        fixed[inside] = label
+    else:
+        fixed = surface_labels(
+            shapely.points(centres), fixed, footprints, cover_base=cover_base,
+        )
     for label in np.unique(fixed):
         yield names[label], vertices, fixed_faces[fixed == label]
     if not crossing.any():
         return
 
-    source = areas[crossing]
     # A micron grid makes coincident edges stable during GEOS noding.
     grid = 1e-6
     border = shapely.union_all(np.r_[shapely.boundary(source), edges], grid_size=grid)
