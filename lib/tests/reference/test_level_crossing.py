@@ -116,24 +116,34 @@ def second_crossing_head():
 
 class LevelCrossingTest(unittest.TestCase):
     def test_linked_crossings_keep_the_bed_above_a_buried_road(self):
-        source = crossing_source(True, walk_x=96)
+        self.check_buried_road(32, (64,))
+
+    def test_only_crossing_on_parallel_tracks_above_a_buried_road(self):
+        self.check_buried_road(0, (60, 68))
+
+    def test_blocked_crossing_leaves_terrain_untouched(self):
+        self.check_buried_road(0, (64,), portal=True, feasible=False)
+        self.check_buried_road(0, (64,), floor=-1.0, feasible=False)
+
+    def check_buried_road(self, x, tracks, *, floor=-4.4, portal=False, feasible=True):
+        source = crossing_source(True, tracks=tracks, walk_x=64 + x if x else None)
         roads = {
             "road": shapely.box(-3, -60, 3, 60),
-            "sidewalk": shapely.box(31, -60, 33, 60),
+            "sidewalk": shapely.box(31, -60, 33, 60) if x else shapely.Polygon(),
             "paving": shapely.Polygon(),
         }
-        floor = -4.4
-        points = np.array([[(28, y, floor), (36, y, floor)] for y in (-22, 22)])
+        points = np.array([[(x - 4, y, floor), (x + 4, y, floor)] for y in (-22, 22)])
         tunnel = TerrainTunnel(
-            shapely.box(28, -22, 36, 22),
-            shapely.Polygon(),
+            shapely.box(x - 4, -22, x + 4, 22),
+            shapely.box(x - 4, -22, x + 4, 4) if portal else shapely.Polygon(),
             points,
             np.array([[0, 1, 2], [1, 3, 2]]),
             (0, 1),
             4.0,
         )
         vertices, quads = terrain_grid(source, 60)
-        (crossing,) = plan_level_crossings(
+        before = vertices.copy()
+        crossings = plan_level_crossings(
             source.transport_graph,
             source.metric,
             source.surface_rail_courses,
@@ -144,11 +154,21 @@ class LevelCrossingTest(unittest.TestCase):
             quads,
             tunnels=(tunnel,),
         )
-        self.assertGreater(crossing.axes[0].length, 110)
+        if not feasible:
+            self.assertFalse(crossings)
+            np.testing.assert_array_equal(before, vertices)
+            return
+        (crossing,) = crossings
+        self.assertEqual(len(crossing.axes), len(tracks))
+        self.assertTrue(all(axis.length > 110 for axis in crossing.axes))
         rail = indexed_surface_elevations(
             (crossing.surface.vertices, crossing.surface.triangles)
         )
-        z = rail(np.array([[x, 0.0] for x in np.linspace(28, 36, 41)]))
+        z = rail(
+            np.array(
+                [[u, 64 - y] for u in np.linspace(x - 4, x + 4, 41) for y in tracks]
+            )
+        )
         self.assertGreaterEqual(
             z.min() - TRACK_LIFT_M, floor + tunnel.clearance + LINING_DEPTH - 1e-7
         )
