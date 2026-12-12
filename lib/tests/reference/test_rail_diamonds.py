@@ -163,6 +163,57 @@ class RailDiamondTest(unittest.TestCase):
         self.assertAlmostEqual(bed.footprint.area, ballast_area((axis,)).area - 0.8)
         self.assertEqual(bed.footprint.intersection(obstacle).area, 0.0)
 
+    def test_turnout_reaches_only_an_aligned_third_approach(self):
+        domain = ("rail", 0, "", "", False)
+        shared = RouteNode((0, 0), domain)
+        courses = tuple(
+            ((shared, RouteNode(end, domain)), shapely.LineString([(0, 0), end]))
+            for end in ((-50, 0), (80, 0), (40, 5))
+        )
+        stock = tuple(substring(axis, 1, axis.length) for _, axis in courses[:2])
+        for offset in (0.5, 0.0):
+            exit_axis = shapely.LineString([(40, 5 + offset), (80, 10 + offset)])
+            beds = plan_surface_rail(
+                (),
+                shapely.box(-55, -15, 90, 15),
+                lambda xy: np.zeros(len(xy)),
+                blocked=(),
+                routes=(*stock, exit_axis),
+                courses=courses,
+                graph=SimpleNamespace(rail_paths=(), rail_geometry=None, portals=()),
+            )
+            switches = [f for f, _ in beds if f.layout and f.layout.turnouts]
+            if offset:
+                self.assertEqual(switches, [])
+                continue
+            (switch,) = switches
+            self.assertEqual(len(switch.open_ends), 3)
+            for section in switch.open_ends:
+                self.assertEqual(sum(section in f.open_ends for f, _ in beds), 2)
+            for branch, axis in enumerate(switch.layout.axes):
+                hardware = plan_switch_hardware(
+                    switch.layout,
+                    switch.layout.axes,
+                    switch.footprint,
+                    required_positions=((0, bool(branch)),),
+                )
+                self.assertEqual(hardware.positions, (bool(branch),))
+                mesh = switch_meshes(
+                    hardware, switch.layout, switch.footprint, switch.surface.mesh
+                )
+                sample = _rail_head_sampler(((switch, mesh),))
+                stations = np.linspace(0.05, axis.length - 0.05, 501)
+                xy = shapely.get_coordinates(
+                    shapely.line_interpolate_point(axis, stations)
+                )
+                normal = np.gradient(xy, axis=0)[:, ::-1] * [-1, 1]
+                normal /= np.linalg.norm(normal, axis=1)[:, None]
+                for side in (-1, 1):
+                    heights = sample(xy + normal * side * RAIL_HEAD_SPACING_M / 2)
+                    np.testing.assert_allclose(
+                        heights, BALLAST_DEPTH + RAIL_TOP_ABOVE_BED, atol=1e-6
+                    )
+
     def test_surface_rail_joins_built_approaches_at_a_mapped_turnout(self):
         domain = ("rail", 0, "", "", False)
         shared = RouteNode((0, 0), domain)
