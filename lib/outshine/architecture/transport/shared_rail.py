@@ -693,8 +693,14 @@ def rail_tunnel_leads(courses, graph):
         and portal.structure.domain[2] == "tunnel"
         and (portal.enter_modes or portal.exit_modes)
     }
+    # Orient every reservation from the portal towards the surface junction.
     return shapely.STRtree(
-        [line for nodes, line in courses if {nodes[0], nodes[-1]} & rail_mouths]
+        [
+            line if end == 0 else line.reverse()
+            for nodes, line in courses
+            for end in (0, -1)
+            if nodes[end] in rail_mouths
+        ]
     )
 
 

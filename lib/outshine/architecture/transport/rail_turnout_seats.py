@@ -15,7 +15,6 @@ from .rail_turnouts import (
     Turnout,
     round_exit_bends,
 )
-from .shared_rail import overlaps_tunnel_lead
 
 
 def _approach(axis, pivot, indices, ends, replaced, recipe):
@@ -156,6 +155,36 @@ def _windows(
         )
 
 
+def _keeps_portal_end(lead, outline, contacts):
+    if not outline.covers(shapely.Point(lead.coords[-1])):
+        return False
+    for contact in contacts:
+        tail = contact.tail
+        start, stop = shapely.points([tail.coords[0], tail.coords[-1]])
+        if not lead.dwithin(start, STEM_TOLERANCE_M) or not lead.dwithin(
+            stop, STEM_TOLERANCE_M
+        ):
+            continue
+        cut, retained = lead.project(start), lead.project(stop)
+        if not STEM_TOLERANCE_M < retained < cut:
+            continue
+        if tail.hausdorff_distance(substring(lead, retained, cut)) > STEM_TOLERANCE_M:
+            continue
+        if outline.intersection(substring(lead, 0, cut)).length <= STEM_TOLERANCE_M:
+            return True
+    return False
+
+
+def _blocks_tunnel(outline, tunnel_leads, contacts):
+    for i in tunnel_leads.query(outline, "intersects"):
+        lead = tunnel_leads.geometries[i]
+        if outline.intersection(
+            lead
+        ).length > STEM_TOLERANCE_M and not _keeps_portal_end(lead, outline, contacts):
+            return True
+    return False
+
+
 def connect_turnout_routes(
     formations,
     turnouts,
@@ -209,7 +238,7 @@ def connect_turnout_routes(
                 recipe,
             ):
                 outline = ballast_area(layout.axes)
-                if overlaps_tunnel_lead(outline, tunnel_leads):
+                if _blocks_tunnel(outline, tunnel_leads, contacts):
                     continue
                 seated = fit_rail_junction_bed(
                     layout,
