@@ -219,6 +219,14 @@ def _split_arms(line):
     return substring(line, 0, middle), substring(line, middle, line.length)
 
 
+def turnout_centre(arms):
+    junction = set.intersection(*({nodes[0], nodes[-1]} for nodes, _ in arms))
+    if len(junction) != 1:
+        return None
+    nodes, line = arms[0]
+    return shapely.Point(line.coords[0 if nodes[0] in junction else -1])
+
+
 def course_ends(courses):
     ends = defaultdict(list)
     for index, (nodes, _) in enumerate(courses):
