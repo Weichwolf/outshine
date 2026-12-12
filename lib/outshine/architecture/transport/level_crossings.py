@@ -17,6 +17,12 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 
+from .crossing_corridors import (
+    boundary_exits,
+    crossing_roads,
+    crossing_windows,
+    through_axes,
+)
 from .elevated_rail import BALLAST_WIDTH
 from .rail_crossing_surface import (
     RAIL_RISE_M,
@@ -24,6 +30,7 @@ from .rail_crossing_surface import (
     CrossingTrack,
     fit_crossing_surface,
 )
+from .rail_design import default_rail_design
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
 from .rail_itineraries import FixedRailTrack
@@ -269,8 +276,50 @@ def _local_crossings(graph, project, courses, local, carriageways):
             yield CrossingRequest(contact, line, segment / np.linalg.norm(segment))
 
 
+def _through_track(track, request, extent, paving, fixed, exits, roads):
+    inner = extent.buffer(-BALLAST_WIDTH / 2 - RESERVATION_GAP_M)
+    open_area = request.contact.buffer(CONTACT_REACH_M)
+    for reverse in (True, False):
+        axis = track.axis.reverse() if reverse else track.axis
+        choices = []
+        for line in through_axes(axis, exits, inner, RECIPE):
+            extension = substring(line, axis.length, line.length)
+            permitted = shapely.union_all(
+                [open_area, *crossing_windows(extension, roads, CONTACT_REACH_M)]
+            )
+            reserved = fixed.union(paving.difference(permitted))
+            path = line.reverse() if reverse else line
+            result = _track_approaches(path, request.contact, extent, reserved)
+            if result is None:
+                continue
+            candidate = CrossingTrack(*result, request.road_direction)
+            oriented = candidate.axis.reverse() if reverse else candidate.axis
+            if oriented.length <= axis.length or not shapely.Point(
+                oriented.coords[0]
+            ).dwithin(shapely.Point(axis.coords[0]), GRID_M):
+                continue
+            end = oriented.coords[-1]
+            if (
+                extent.boundary.distance(shapely.Point(end))
+                <= candidate.half_width + RESERVATION_GAP_M + GRID_M
+            ):
+                choices.append((candidate, permitted))
+        if len(choices) == 1:
+            track, open_area = choices[0]
+    return track
+
+
 def plan_level_crossings(
-    graph, project, courses, extent, roads, blocked, vertices, quads
+    graph,
+    project,
+    courses,
+    extent,
+    roads,
+    blocked,
+    vertices,
+    quads,
+    *,
+    design_for=default_rail_design,
 ):
     contacts = [item for item in graph.contacts if item.rail.domain[0] == "rail"]
     if not courses:
@@ -344,6 +393,8 @@ def plan_level_crossings(
     terrain = shapely.STRtree(shapely.polygons(vertices[terrain_triangles(quads), :2]))
     placed = []
     protected = fixed
+    exits = routes = None
+    reservations = shapely.STRtree([track.footprint for track in tracks])
     for group in _track_groups(tracks):
         selected = []
         for i in group:
@@ -352,11 +403,34 @@ def plan_level_crossings(
                 track = candidates[i].prepare(extent, paving, protected)
             if track is not None:
                 selected.append(track)
-        crossing = (
-            _build_crossing(selected, roads, paving, vertices, terrain)
-            if selected
-            else None
-        )
+        if not selected:
+            continue
+        crossing = None
+        if len(group) == 1:
+            if exits is None:
+                exits = boundary_exits(courses, extent, design_for, RECIPE)
+            axis = selected[0].axis
+            if axis.coords[0] in exits or axis.coords[-1] in exits:
+                if routes is None:
+                    routes = crossing_roads(graph, project)
+                joined = _through_track(
+                    selected[0],
+                    candidates[group[0]],
+                    extent,
+                    paving,
+                    protected,
+                    exits,
+                    routes,
+                )
+                if joined is not selected[0] and all(
+                    other == group[0]
+                    for other in reservations.query(joined.footprint, "intersects")
+                ):
+                    crossing = _build_crossing(
+                        (joined,), roads, paving, vertices, terrain
+                    )
+        if crossing is None:
+            crossing = _build_crossing(selected, roads, paving, vertices, terrain)
         if crossing is not None:
             placed.append(crossing)
             protected = protected.union(crossing.footprint)

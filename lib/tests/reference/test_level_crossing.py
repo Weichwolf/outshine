@@ -7,6 +7,7 @@ from outshine.architecture.transport.level_crossings import _track_approaches
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
+from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 
@@ -21,6 +22,7 @@ def crossing_world(
     height=None,
     journey=None,
     siding=False,
+    second_road=None,
 ):
     road = {"class": road_class, "surface": "paved"}
     rail = {"class": "rail", "subclass": "rail"}
@@ -34,6 +36,12 @@ def crossing_world(
         ways[1:] = [
             way(2, [(12, 64), (38, 64), (64, 64), (122, 64)], rail),
             way(3, [(38, 64), (12, 72)], rail | {"service": "siding"}),
+        ]
+    if second_road:
+        ways[1:] = [
+            way(2, [(39, 64), (64, 64), (122, 64)], rail),
+            way(3, [(0, 68), (78, 59)], rail),
+            way(4, [(20, 6), (20, 122)], road | {"class": second_road}),
         ]
     tile_size = WORLD_CELLS >> WEST[0]
     origin = (np.array(WEST[1:]) + 0.5) * tile_size
@@ -65,6 +73,12 @@ def crossing_world(
         ],
     )
     return assemble(source, 60)
+
+
+def second_crossing_head():
+    slope = 9 / 78
+    offset = RAIL_HEAD_SPACING_M / 2 * np.hypot(1, slope)
+    return (-44, -4 + 20 * slope + offset)
 
 
 class LevelCrossingTest(unittest.TestCase):
@@ -119,6 +133,28 @@ class LevelCrossingTest(unittest.TestCase):
             False, road_class="service", siding=True, journey=((-52, 0), (57.35, 0))
         )
         self.assertIn("tram flangeway", world)
+
+    def test_inferred_stem_across_a_second_road(self):
+        west = (-57.35, -4 + (64 - 57.35) * 9 / 78)
+        for route in ((west, (57.35, 0)), ((57.35, 0), west)):
+            world = crossing_world(
+                False, road_class="service", second_road="tertiary", journey=route
+            )
+            self.assertTrue(
+                len(support_height(world["rail head"], second_crossing_head()))
+            )
+
+    def test_unverified_major_crossing_keeps_the_original_approach(self):
+        world = crossing_world(
+            False,
+            road_class="service",
+            second_road="primary",
+            journey=((-25, 0), (57.35, 0)),
+        )
+        self.assertIn("tram flangeway", world)
+        self.assertFalse(
+            len(support_height(world["rail head"], second_crossing_head()))
+        )
 
     def test_local_road_crosses_at_rail_knot_with_level_ends_on_a_side_slope(self):
         def terrain(xy):

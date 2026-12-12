@@ -1155,6 +1155,7 @@ def fit_ground_contacts(
             if chain[0].domain[0] != "funicular"
             or not funicular_owned_way(line, architecture.funiculars)
         )
+    rail_design_for = getattr(source, "rail_design_for", default_rail_design)
     level_crossings = (
         plan_level_crossings(
             graph,
@@ -1173,6 +1174,7 @@ def fit_ground_contacts(
             ],
             vertices,
             quads,
+            design_for=rail_design_for,
         )
         if graph is not None and rail_courses
         else ()
@@ -1210,7 +1212,6 @@ def fit_ground_contacts(
         *architecture.pedestrian_overpasses,
         *surface_stations.values(),
     )
-    rail_design_for = getattr(source, "rail_design_for", default_rail_design)
     landing_decks = [
         deck
         for deck in viaducts
