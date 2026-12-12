@@ -7,7 +7,14 @@ import shapely
 from shapely.ops import substring
 
 from .rail_inferred_turnouts import inferred_turnouts
-from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, course_ends, join_track_axes
+from .rail_turnouts import (
+    ALIGNMENT_ALLOWANCE_M,
+    STEM_TOLERANCE_M,
+    common_switch_stem,
+    course_ends,
+    join_track_axes,
+    minimum_switch_stem,
+)
 from .route_tiles import geography
 
 
@@ -15,6 +22,7 @@ def boundary_exits(courses, extent, design_for, recipe):
     """Index outgoing legs at mapped forks and at unambiguous missing switches."""
     ends = course_ends(courses)
     exits = defaultdict(list)
+    forks = {}
     for node, arms in ends.items():
         if len(arms) < 2 or node.domain != ("rail", 0, "", "", False):
             continue
@@ -32,12 +40,13 @@ def boundary_exits(courses, extent, design_for, recipe):
     for turn in inferred_turnouts(courses, ends, design_for):
         if turn.recipe != recipe or not extent.contains(turn.joint):
             continue
+        forks[turn.tip.coords[0]] = turn
         station = turn.stock.project(turn.joint)
         for end in (0, turn.stock.length):
             leg = substring(turn.stock, station, end)
             if not extent.covers(leg):
                 exits[turn.tip.coords[0]].append(leg)
-    return exits
+    return exits, forks
 
 
 def through_axes(axis, exits, inner, recipe):
@@ -96,3 +105,35 @@ def crossing_windows(axis, roads, reach):
             for end in ends
         ):
             yield contact.buffer(reach)
+
+
+def stock_exit(main, turn, extent, obstacles, clearance):
+    """Keep the original straight path beyond the divergence of a curved leg."""
+    start = shapely.Point(main.coords[0])
+    if turn.stock.distance(start) > STEM_TOLERANCE_M or not main.dwithin(
+        turn.tip, STEM_TOLERANCE_M
+    ):
+        return None
+    station = turn.stock.project(start)
+    pivot = turn.stock.project(turn.joint)
+    stock = substring(turn.stock, station, turn.stock.length if pivot > station else 0)
+    if stock.geom_type != "LineString":
+        return None
+    tail = substring(stock, stock.project(turn.joint), stock.length)
+    room = extent.buffer(-clearance).difference(obstacles.buffer(clearance))
+    for part in shapely.get_parts(tail.intersection(room)):
+        if part.geom_type != "LineString" or not part.dwithin(
+            turn.joint, STEM_TOLERANCE_M
+        ):
+            continue
+        end = shapely.Point(part.coords[-1])
+        if main.distance(end) < 2 * clearance:
+            return None
+        branch = substring(stock, 0, stock.project(end))
+        # Snap the common endpoint so the two route choices share one terminal.
+        branch = shapely.LineString([main.coords[0], *branch.coords[1:]])
+        shared = common_switch_stem(main, branch)
+        if shared < minimum_switch_stem(turn.recipe):
+            return None
+        return branch
+    return None

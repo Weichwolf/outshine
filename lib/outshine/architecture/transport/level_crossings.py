@@ -21,9 +21,11 @@ from .crossing_corridors import (
     boundary_exits,
     crossing_roads,
     crossing_windows,
+    stock_exit,
     through_axes,
 )
 from .elevated_rail import BALLAST_WIDTH
+from .rail_approaches import RailFormation
 from .rail_crossing_surface import (
     RAIL_RISE_M,
     TRACK_LIFT_M,
@@ -35,7 +37,14 @@ from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
 from .rail_itineraries import FixedRailTrack
 from .rail_routes import ground_rail_extensions, surface_rail_courses
-from .rail_switch_hardware import TREAD_WIDTH_M, drape_section, sleeper_footprints
+from .rail_switch_hardware import (
+    TREAD_WIDTH_M,
+    SwitchMeshes,
+    drape_section,
+    plan_switch_hardware,
+    sleeper_footprints,
+)
+from .rail_turnouts import TrackLayout, Turnout
 from .route_tiles import geography
 from .tram_rails import (
     FLANGEWAY_DEPTH_M,
@@ -54,9 +63,16 @@ RECIPE = RailRecipe()
 @dataclass(frozen=True, slots=True)
 class LevelCrossing:
     footprint: shapely.Polygon
-    products: tuple
+    fixed_products: tuple
     axes: tuple[shapely.LineString, ...]
     surface: Mesh
+    switch: tuple[RailFormation, SwitchMeshes] | None = None
+
+    @property
+    def products(self):
+        if self.switch is None:
+            return self.fixed_products
+        return (*self.fixed_products, *self.switch[1])
 
     def tracks(self):
         sampler = SurfaceSampler(self.surface)
@@ -90,7 +106,7 @@ def _strips(axes, offset, width, domain):
     return clip_route_areas(track_strips(axes, offset, width), domain)
 
 
-def _meshes(surface, outline, axes, roads):
+def _meshes(surface, outline, axes, roads, hardware=None):
     roads = {name: clip_route_areas((mask,), outline) for name, mask in roads.items()}
     paving = shapely.union_all(list(roads.values()), grid_size=GRID_M)
     track = outline.difference(paving, grid_size=GRID_M)
@@ -105,18 +121,24 @@ def _meshes(surface, outline, axes, roads):
 
     running = (RECIPE.gauge_m + RAIL_HEAD_WIDTH_M) / 2
     flange = (RECIPE.gauge_m - FLANGEWAY_WIDTH_M) / 2
-    heads = _strips(axes, running, RAIL_HEAD_WIDTH_M, outline)
-    grooves = _strips(axes, flange, FLANGEWAY_WIDTH_M, paving)
-    heads = heads.difference(grooves.buffer(4 * GRID_M), grid_size=GRID_M)
-    treads = _strips(axes, running, TREAD_WIDTH_M, outline)
-    if not heads.buffer(5 * GRID_M).covers(treads):
-        return None
+    if hardware is None:
+        heads = _strips(axes, running, RAIL_HEAD_WIDTH_M, outline)
+        grooves = _strips(axes, flange, FLANGEWAY_WIDTH_M, paving)
+        heads = heads.difference(grooves.buffer(4 * GRID_M), grid_size=GRID_M)
+        treads = _strips(axes, running, TREAD_WIDTH_M, outline)
+        if not heads.buffer(5 * GRID_M).covers(treads):
+            return None
+    else:
+        heads = hardware.heads
+        grooves = hardware.flangeways.intersection(paving, grid_size=GRID_M)
     ramp = SECTION[5, 1] - SECTION[6, 1]
     web = _strips(axes, running, 2 * SECTION[3, 0], track)
     foot = _strips(axes, running, SECTION[1, 0] - SECTION[0, 0], track)
-    sleepers = sleeper_footprints(axes, outline, RECIPE).intersection(
-        track, grid_size=GRID_M
-    )
+    sleepers = (
+        hardware.sleepers
+        if hardware is not None
+        else sleeper_footprints(axes, outline, RECIPE)
+    ).intersection(track, grid_size=GRID_M)
     panels = paving.difference(shapely.union_all([heads, grooves]), grid_size=GRID_M)
     sections = [
         ("rail ballast", ballast, -TRACK_LIFT_M, -RAIL_RISE_M),
@@ -214,10 +236,10 @@ def _track_groups(tracks):
     return [np.flatnonzero(labels == group) for group in range(groups)]
 
 
-def _build_crossing(tracks, roads, paving, vertices, terrain):
+def _build_crossing(tracks, roads, paving, vertices, terrain, *, layout=None):
     axes = np.asarray([track.axis for track in tracks])
     i, j = np.triu_indices(len(tracks), k=1)
-    if np.any(
+    if layout is None and np.any(
         shapely.dwithin(axes[i], axes[j], RECIPE.sleeper_length_m + RESERVATION_GAP_M)
     ):
         return None
@@ -232,8 +254,65 @@ def _build_crossing(tracks, roads, paving, vertices, terrain):
     surface = fit_crossing_surface(tracks, outline, contact_pavement, vertices, terrain)
     if surface is None:
         return None
-    products = _meshes(surface, outline, tuple(axes), panels)
-    return LevelCrossing(outline, products, tuple(axes), surface) if products else None
+    if layout is None:
+        products = _meshes(surface, outline, tuple(axes), panels)
+        return (
+            LevelCrossing(outline, products, tuple(axes), surface) if products else None
+        )
+    hardware = plan_switch_hardware(
+        layout, layout.axes, outline, required_positions=((0, False),)
+    )
+    alternate = plan_switch_hardware(
+        layout, layout.axes, outline, required_positions=((0, True),)
+    )
+    if hardware is None or alternate is None:
+        return None
+    if alternate.flangeways.difference(
+        hardware.flangeways.buffer(5 * GRID_M), grid_size=GRID_M
+    ).intersects(contact_pavement):
+        return None
+    products = _meshes(surface, outline, layout.axes, panels, hardware)
+    parts = tuple(p for p in products if p[0] in {"rail sleeper", "rail head"})
+    if len(parts) != 4:
+        return None
+    fixed = tuple(p for p in products if p[0] not in {"rail sleeper", "rail head"})
+    bed = Mesh(surface.vertices - [0, 0, RAIL_RISE_M], surface.triangles)
+    running = layout.running_axes(hardware.positions)
+    formation = RailFormation(
+        outline,
+        np.asarray(running[0].coords),
+        SurfaceSampler(bed),
+        running_axes=running,
+        layout=layout,
+    )
+    return LevelCrossing(
+        outline, fixed, running, surface, (formation, SwitchMeshes(*parts))
+    )
+
+
+def _switch_tracks(joined, axis, forks, extent, protected, paving):
+    for side in (0, -1):
+        turn = forks.get(axis.coords[side])
+        if turn is None:
+            continue
+        main = joined.axis if side == 0 else joined.axis.reverse()
+        half = BALLAST_WIDTH / 2
+        branch = stock_exit(
+            main,
+            turn,
+            extent,
+            protected.union(paving),
+            half + RESERVATION_GAP_M + GRID_M,
+        )
+        if branch is None:
+            continue
+        outline = branch.buffer(half, cap_style="flat", join_style="mitre")
+        if outline.geom_type != "Polygon" or outline.intersects(protected):
+            continue
+        if outline.difference(joined.footprint, grid_size=GRID_M).intersects(paving):
+            continue
+        layout = TrackLayout((), (Turnout(turn.members, main, branch),))
+        yield layout, CrossingTrack(branch, outline, half, joined.road_direction)
 
 
 def _local_crossings(graph, project, courses, local, carriageways):
@@ -408,7 +487,7 @@ def plan_level_crossings(
         crossing = None
         if len(group) == 1:
             if exits is None:
-                exits = boundary_exits(courses, extent, design_for, RECIPE)
+                exits, forks = boundary_exits(courses, extent, design_for, RECIPE)
             axis = selected[0].axis
             if axis.coords[0] in exits or axis.coords[-1] in exits:
                 if routes is None:
@@ -426,9 +505,28 @@ def plan_level_crossings(
                     other == group[0]
                     for other in reservations.query(joined.footprint, "intersects")
                 ):
-                    crossing = _build_crossing(
-                        (joined,), roads, paving, vertices, terrain
-                    )
+                    for layout, stock in _switch_tracks(
+                        joined, axis, forks, extent, protected, paving
+                    ):
+                        if any(
+                            i != group[0]
+                            for i in reservations.query(stock.footprint, "intersects")
+                        ):
+                            continue
+                        crossing = _build_crossing(
+                            (joined, stock),
+                            roads,
+                            paving,
+                            vertices,
+                            terrain,
+                            layout=layout,
+                        )
+                        if crossing is not None:
+                            break
+                    if crossing is None:
+                        crossing = _build_crossing(
+                            (joined,), roads, paving, vertices, terrain
+                        )
         if crossing is None:
             crossing = _build_crossing(selected, roads, paving, vertices, terrain)
         if crossing is not None:

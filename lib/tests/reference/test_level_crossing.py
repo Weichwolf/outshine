@@ -8,6 +8,7 @@ from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 
@@ -23,6 +24,7 @@ def crossing_world(
     journey=None,
     siding=False,
     second_road=None,
+    spur=False,
 ):
     road = {"class": road_class, "surface": "paved"}
     rail = {"class": "rail", "subclass": "rail"}
@@ -40,7 +42,7 @@ def crossing_world(
     if second_road:
         ways[1:] = [
             way(2, [(39, 64), (64, 64), (122, 64)], rail),
-            way(3, [(0, 68), (78, 59)], rail),
+            way(3, [(0, 72), (55, 60)] if spur else [(0, 68), (78, 59)], rail),
             way(4, [(20, 6), (20, 122)], road | {"class": second_road}),
         ]
     tile_size = WORLD_CELLS >> WEST[0]
@@ -143,6 +145,31 @@ class LevelCrossingTest(unittest.TestCase):
             self.assertTrue(
                 len(support_height(world["rail head"], second_crossing_head()))
             )
+
+    def test_turnout_after_a_crossing_carries_both_journeys(self):
+        west = (-57.35, -8 + (64 - 57.35) * 12 / 55)
+        branch = (-9, 4)
+        rail = shapely.LineString([west, branch]).offset_curve(-RAIL_HEAD_SPACING_M / 2)
+        points = shapely.get_coordinates(
+            rail.interpolate(np.arange(0.1, rail.length - 0.1, 0.01))
+        )
+        for end in ((57.35, 0), branch):
+            for route in ((west, end), (end, west)):
+                world = crossing_world(
+                    False,
+                    road_class="service",
+                    second_road="tertiary",
+                    spur=True,
+                    journey=route,
+                )
+                levels = indexed_surface_elevations(world["rail head"])(points)
+                self.assertTrue(np.isfinite(levels).all())
+                # The open groove interrupts the inactive tread only.
+                gap = np.max(np.abs(np.diff(levels)))
+                if end == branch:
+                    self.assertLess(gap, 0.001)
+                else:
+                    self.assertGreater(gap, 0.01)
 
     def test_unverified_major_crossing_keeps_the_original_approach(self):
         world = crossing_world(
