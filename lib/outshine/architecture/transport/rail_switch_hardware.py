@@ -1,6 +1,7 @@
 """Plan a static position and hardware for ballasted switches."""
 
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import numpy as np
 import shapely
@@ -256,6 +257,29 @@ def drape_section(triangles, index, outline, low, high):
     return np.vstack((points, sides)), np.vstack((faces, side_faces.reshape(-1, 3)))
 
 
+class SwitchMeshes(NamedTuple):
+    sleepers: tuple
+    feet: tuple
+    webs: tuple
+    heads: tuple
+
+    def with_running_heads(self, hardware, mesh, recipe):
+        triangles = mesh.vertices[mesh.triangles]
+        tree = shapely.STRtree(shapely.polygons(triangles[:, :, :2]))
+        return self._replace(
+            heads=_heads(hardware, triangles, tree, recipe.sleeper_height_m)
+        )
+
+
+def _heads(hardware, triangles, tree, stem):
+    return (
+        "rail head",
+        *drape_section(
+            triangles, tree, hardware.heads, stem + SECTION[5, 1], stem + SECTION[6, 1]
+        ),
+    )
+
+
 def switch_meshes(
     hardware, layout, outline, mesh, recipe=DEFAULT_RECIPE, *, ballast_infill=None
 ):
@@ -265,21 +289,21 @@ def switch_meshes(
     centre = (recipe.gauge_m + RAIL_HEAD_WIDTH_M) / 2
     foot = _band(layout.axes, centre, SECTION[1, 0] - SECTION[0, 0], outline)
     web = _band(layout.axes, centre, 2 * SECTION[3, 0], outline)
-    sections = (
-        ("rail sleeper", hardware.sleepers, 0.0, stem),
-        ("rail head", foot, stem, stem + SECTION[2, 1]),
-        ("rail head", web, stem + SECTION[2, 1], stem + SECTION[5, 1]),
-        ("rail head", hardware.heads, stem + SECTION[5, 1], stem + SECTION[6, 1]),
+    parts = SwitchMeshes(
+        ("rail sleeper", *drape_section(triangles, tree, hardware.sleepers, 0.0, stem)),
+        (
+            "rail head",
+            *drape_section(triangles, tree, foot, stem, stem + SECTION[2, 1]),
+        ),
+        (
+            "rail head",
+            *drape_section(
+                triangles, tree, web, stem + SECTION[2, 1], stem + SECTION[5, 1]
+            ),
+        ),
+        _heads(hardware, triangles, tree, stem),
     )
-    meshes = [
-        (material, *drape_section(triangles, tree, area, low, high))
-        for material, area, low, high in sections
-    ]
-    if ballast_infill is not None and not ballast_infill.is_empty:
-        meshes.append(
-            (
-                "rail ballast",
-                *drape_section(triangles, tree, ballast_infill, -BALLAST_DEPTH, 0.0),
-            )
-        )
-    return meshes
+    if ballast_infill is None or ballast_infill.is_empty:
+        return parts
+    infill = drape_section(triangles, tree, ballast_infill, -BALLAST_DEPTH, 0.0)
+    return (*parts, ("rail ballast", *infill))

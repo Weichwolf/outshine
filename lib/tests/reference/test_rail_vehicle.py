@@ -3,13 +3,17 @@ from dataclasses import replace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.rail_diamond_geometry import ballast_area
 from outshine.architecture.transport.rail_itineraries import route_surface_train
 from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
+    TrackLayout,
+    Turnout,
     join_track_axes,
     round_exit_bends,
 )
+from outshine.architecture.transport.shared_rail import fit_rail_bed
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
@@ -82,3 +86,46 @@ class RailVehicleTest(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, "no continuous"):
                 route_surface_train([left, (other, parts)], start, end)
+
+    def test_crossover_avoids_a_fixed_track_that_blocks_the_shorter_route(self):
+        turns = []
+        t = np.linspace(0, 1, 21)
+        for side in (-1, 1):
+            start = (60 * side, 0)
+            bend = np.column_stack(((48 - 40 * t) * side, 3 * (1 - np.cos(np.pi * t))))
+            turns.append(
+                Turnout(
+                    (),
+                    shapely.LineString([start, (0, 0)]),
+                    shapely.LineString([start, *bend, (0, 6)]),
+                )
+            )
+        crossing = shapely.LineString([(-6, -6), (-6, 2)])
+        layout = TrackLayout((crossing,), tuple(turns))
+        bed = fit_rail_bed(
+            ballast_area(layout.axes),
+            layout,
+            layout.axes,
+            lambda xy: np.zeros(len(xy)),
+            (),
+            (),
+        )
+        self.assertEqual(bed.hardware.positions, (True, False))
+        original = bed.product()
+        for direction in (1, -1):
+            line, [(selected, meshes)] = route_surface_train(
+                [original], (-60 * direction, 0), (60 * direction, 0)
+            )
+            self.assertIs(meshes.sleepers, original[1].sleepers)
+            self.assertIs(meshes.feet, original[1].feet)
+            self.assertIs(meshes.webs, original[1].webs)
+            self.assertIsNot(meshes.heads, original[1].heads)
+            self.assertEqual(selected.running_axes, layout.running_axes((True, True)))
+            self.assertEqual(line.coords[0], (-60 * direction, 0))
+            self.assertAlmostEqual(
+                line.length, sum(turn.branch.length for turn in turns)
+            )
+            self.assertFalse(shapely.intersects(passenger_car(line), crossing).any())
+        self.assertEqual(original[0].running_axes, layout.running_axes((True, False)))
+        with self.assertRaisesRegex(ValueError, "no continuous"):
+            route_surface_train([original], (-60, 0), (0, 0))

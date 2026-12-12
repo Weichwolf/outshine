@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import replace
+from functools import cache
 from heapq import heappop, heappush
 
 import numpy as np
@@ -10,7 +11,7 @@ from scipy.spatial import cKDTree
 
 from .rail_hardware import RailRecipe
 from .rail_parameters import RAIL_CONTACT_TOLERANCE_M
-from .rail_switch_hardware import plan_switch_hardware, switch_meshes
+from .rail_switch_hardware import SwitchMeshes, plan_switch_hardware, switch_meshes
 from .rail_turnouts import MINIMUM_TURN_RADIUS_M, TURN_CHORD_ERROR_M
 from .tram_rails import RAIL_HEAD_WIDTH_M
 
@@ -43,7 +44,7 @@ def _meets(bed, neighbor, point, direction):
     return np.all(np.abs(delta) <= RAIL_CONTACT_TOLERANCE_M)
 
 
-def _path(tracks, formations, start, end):
+def _connections(tracks, formations, start, end):
     # Each end represents entering a track. Its opposite end is the exit.
     ends = np.array([np.asarray(a.coords)[[0, -1]] for _, a, _ in tracks]).reshape(
         -1, 2
@@ -58,66 +59,124 @@ def _path(tracks, formations, start, end):
     goals = set(targets)
     # Two chords meeting at a tangent can each deviate by half their arc angle.
     cosine = 2 * (1 - TURN_CHORD_ERROR_M / MINIMUM_TURN_RADIUS_M) ** 2 - 1
+
+    @cache
+    def successors(exit_id):
+        bed = formations[tracks[exit_id // 2][0]][0]
+        return tuple(
+            other
+            for other in tree.query_ball_point(ends[exit_id], RAIL_CONTACT_TOLERANCE_M)
+            if tangent[other] @ tangent[exit_id] <= -cosine
+            and _meets(
+                bed,
+                formations[tracks[other // 2][0]][0],
+                ends[exit_id],
+                tangent[exit_id],
+            )
+        )
+
+    return origins, goals, successors
+
+
+def _shortest(lengths, origins, goals, successors, excluded):
     previous = {}
-    pending = []
-    for item in origins:
-        heappush(pending, (tracks[item // 2][1].length, item, -1))
+    pending = [(0, -1, -1)]
     while pending:
         cost, entry, parent = heappop(pending)
         if entry in previous:
             continue
         previous[entry] = parent
-        exit_id = entry ^ 1
-        if exit_id in goals:
+        if entry ^ 1 in goals:
             path = []
             while entry != -1:
                 path.append(entry)
                 entry = previous[entry]
-            return path[::-1]
-        owner = tracks[entry // 2][0]
+            return cost, path[::-1]
+        for other in origins if entry == -1 else successors(entry ^ 1):
+            if other not in previous and other // 2 not in excluded:
+                heappush(pending, (cost + lengths[other // 2], other, entry))
+    return None
+
+
+def _select_path(tracks, formations, start, end):
+    connections = _connections(tracks, formations, start, end)
+    lengths = [axis.length for _, axis, _ in tracks]
+    pending = []
+    seen = set()
+
+    def enqueue(excluded):
+        if excluded in seen:
+            return
+        seen.add(excluded)
+        candidate = _shortest(lengths, *connections, excluded)
+        if candidate is not None:
+            cost, path = candidate
+            heappush(pending, (cost, len(seen), path, excluded))
+
+    @cache
+    def pose(owner, indices):
         bed = formations[owner][0]
-        for other in tree.query_ball_point(ends[exit_id], RAIL_CONTACT_TOLERANCE_M):
-            if other in previous or tangent[other] @ tangent[exit_id] > -cosine:
+        layout = bed.layout
+        recipe = RailRecipe(gauge_m=bed.gauge_m)
+        return plan_switch_hardware(
+            layout,
+            layout.axes,
+            bed.footprint,
+            recipe,
+            required_positions=tuple(tracks[i][2] for i in indices),
+        )
+
+    enqueue(frozenset())
+    while pending:
+        _, _, path, excluded = heappop(pending)
+        required = defaultdict(set)
+        for entry in path:
+            owner, _, position = tracks[entry // 2]
+            if position is not None:
+                required[owner].add(entry // 2)
+        changes = {}
+        for owner, indices in required.items():
+            bed = formations[owner][0]
+            if all(tracks[i][1] in bed.running_axes for i in indices):
                 continue
-            index, axis, _ = tracks[other // 2]
-            neighbor = formations[index][0]
-            if not _meets(bed, neighbor, ends[exit_id], tangent[exit_id]):
-                continue
-            heappush(pending, (cost + axis.length, other, entry))
+            hardware = pose(owner, frozenset(indices))
+            if hardware is None:
+                # Every feasible alternative must omit at least one conflicting arm.
+                for index in sorted(indices):
+                    enqueue(excluded | {index})
+                break
+            changes[owner] = hardware
+        else:
+            return path, changes
     raise ValueError("no continuous surface rail path between the requested ends")
 
 
 def route_surface_train(formations, start, end):
-    """Return the shortest connected axis and a copy with its turnouts set."""
+    """Return the shortest compatible axis and a copy with its turnouts set."""
     tracks = list(_tracks(formations))
-    required = defaultdict(list)
+    path, changes = _select_path(tracks, formations, start, end)
     points = []
-    for entry in _path(tracks, formations, start, end):
-        owner, axis, position = tracks[entry // 2]
+    for entry in path:
+        axis = tracks[entry // 2][1]
         coords = axis.coords[::-1] if entry % 2 else axis.coords[:]
         points.extend(coords[1:] if points else coords)
-        if position is not None:
-            required[owner].append(position)
     result = list(formations)
-    for index, positions in required.items():
+    for index, hardware in changes.items():
         bed, products = formations[index]
         layout = bed.layout
-        if all(
-            (layout.turnouts[i].branch if branch else layout.turnouts[i].main)
-            in bed.running_axes
-            for i, branch in positions
-        ):
-            continue
         recipe = RailRecipe(gauge_m=bed.gauge_m)
-        hardware = plan_switch_hardware(
-            layout, layout.axes, bed.footprint, recipe, required_positions=positions
-        )
-        if hardware is None:
-            raise ValueError(
-                "surface rail path requires incompatible turnout positions"
-            )
         axes = layout.running_axes(hardware.positions)
-        retained = [p for p in products if p[0] not in {"rail head", "rail sleeper"}]
-        parts = switch_meshes(hardware, layout, bed.footprint, bed.surface.mesh, recipe)
-        result[index] = (replace(bed, running_axes=axes), [*retained, *parts])
+        if isinstance(products, SwitchMeshes):
+            parts = products.with_running_heads(hardware, bed.surface.mesh, recipe)
+        else:
+            retained = [
+                p for p in products if p[0] not in {"rail head", "rail sleeper"}
+            ]
+            parts = [
+                *retained,
+                *switch_meshes(
+                    hardware, layout, bed.footprint, bed.surface.mesh, recipe
+                ),
+            ]
+        result[index] = (replace(bed, running_axes=axes), parts)
     return shapely.LineString(points), result
