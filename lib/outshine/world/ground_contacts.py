@@ -124,7 +124,7 @@ from outshine.architecture.transport.rail_footbridges import (
 )
 from outshine.architecture.transport.rail_gallery import draw_gallery
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
-from outshine.architecture.transport.rail_network import route_rail_network
+from outshine.architecture.transport.rail_network import deck_tracks, route_rail_network
 from outshine.architecture.transport.rail_plaza_tracks import (
     pedestrian_plazas,
     plaza_switch_surfaces,
@@ -1813,11 +1813,6 @@ def fit_ground_contacts(
     if architecture.landing_ground is not None:
         height = architecture.landing_ground.height
         bridge_ground.cache_clear()
-    journey = getattr(source, "rail_route", None)
-    if journey is not None:
-        _, surface_rails, architecture.rail_tunnels = route_rail_network(
-            surface_rails, architecture.rail_tunnels, *journey
-        )
     revised_viaducts, architecture.ramp_rail_conflicts = fit_feeders_over_rails(
         source, viaducts, surface_rails, vertices, quads
     )
@@ -1865,6 +1860,20 @@ def fit_ground_contacts(
             key: ramp_fits.get(id(deck), deck) for key, deck in revised_viaducts.items()
         } | ramp_fits
         viaducts = tuple(ramp_fits.get(id(deck), deck) for deck in viaducts)
+    journey = getattr(source, "rail_route", None)
+    if journey is not None:
+        spans = deck_tracks(
+            (deck for deck in viaducts if isinstance(deck, Viaduct)),
+            rail_decks,
+            extent,
+            approaches=rail_approaches,
+            formations=surface_rails,
+            forks=architecture.elevated_rail_forks,
+            landings=architecture.viaduct_rail_landings,
+        )
+        _, surface_rails, architecture.rail_tunnels = route_rail_network(
+            surface_rails, architecture.rail_tunnels, *journey, spans=spans
+        )
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
     architecture.surface_platforms = fit_platform_layout(
         transport,

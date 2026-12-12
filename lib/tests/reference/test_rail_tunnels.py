@@ -16,6 +16,7 @@ from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
     ElevatedRailDeck,
+    draw_elevated_rail,
 )
 from outshine.architecture.transport.passage_pavement import (
     GroundSections,
@@ -49,7 +50,7 @@ from outshine.architecture.transport.rail_design import (
 )
 from outshine.architecture.transport.rail_gallery import draw_gallery, fit_rail_gallery
 from outshine.architecture.transport.rail_hardware import RailRecipe
-from outshine.architecture.transport.rail_network import route_rail_network
+from outshine.architecture.transport.rail_network import deck_tracks, route_rail_network
 from outshine.architecture.transport.rail_plazas import draw_rail_plaza
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_through_cut import (
@@ -62,6 +63,7 @@ from outshine.architecture.transport.rail_tunnels import (
     RAIL_BORE_WIDTH_M,
     RailTunnel,
     _track_hardware,
+    draw_rail_tunnel,
     plan_rail_tunnels,
 )
 from outshine.architecture.transport.rail_turnouts import TrackLayout
@@ -393,6 +395,18 @@ class RailTunnelTest(unittest.TestCase):
             terrain,
             elevated_decks=(receiving,),
         ).tunnels
+        spans = tuple(deck_tracks([deck], [receiving], extent))
+        self.assertEqual(len(spans), 2)
+        self.assertEqual(product.gauge_m, recipe.gauge_m)
+        axis, _, _ = route_rail_network(
+            [], [product], left.coords[0], right.coords[-1], spans=spans
+        )
+        self.assertAlmostEqual(axis.length, 380)
+        meshes = MeshBuffers()
+        draw_viaduct(meshes, deck, terrain, extent=extent)
+        draw_rail_tunnel(meshes, product, terrain)
+        draw_elevated_rail(meshes, receiving, terrain, {}, {}, extent=extent)
+        check_rail_heads(meshes, axis, spacing=recipe.gauge_m + RAIL_HEAD_WIDTH_M)
         bore = product.bore
         self.assertFalse(bore.buried_end)
         np.testing.assert_allclose(
