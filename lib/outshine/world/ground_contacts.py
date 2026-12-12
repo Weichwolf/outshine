@@ -18,6 +18,7 @@ from outshine.architecture.buildings.rail_station import (
     platform_outlines,
 )
 from outshine.architecture.buildings.station_concourses import plan_station_concourses
+from outshine.architecture.buildings.station_grade import station_grade
 from outshine.architecture.buildings.station_walks import plan_station_walks
 from outshine.architecture.buildings.surface_platforms import (
     fit_platform_layout,
@@ -1329,7 +1330,7 @@ def fit_ground_contacts(
             return plan_surface_rail(
                 rail_features,
                 extent,
-                surface_height,
+                station_grade(surface_height, platforms, extent),
                 blocked=blocked,
                 reserved_beds=reserved_beds,
                 platforms=platforms,
