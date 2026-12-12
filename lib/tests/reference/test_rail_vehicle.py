@@ -633,6 +633,39 @@ class RailVehicleTest(unittest.TestCase):
                     self.assertAlmostEqual(tie.grade, 0)
                     self.assertAlmostEqual(tie.elevation, BALLAST_DEPTH)
 
+    def test_competing_ground_routes_keep_a_train_path_to_the_deck(self):
+        track = shapely.LineString([(-40, 0), (0, 0)])
+        deck = SimpleNamespace(
+            tracks=(track,),
+            mode="rail",
+            footprint=shapely.box(-40, -2, 0, 2),
+            height=lambda p: 3.0,
+            turnouts=(),
+            track_recipe=lambda t: default_rail_design(t).track,
+        )
+        extent = shapely.box(-50, -40, 210, 40)
+        domain = ("rail", 0, "", "", False)
+        routes = tuple(shapely.LineString([(0, 0), (200, y)]) for y in (-7, 20))
+        courses = [
+            (tuple(RouteNode(p, domain) for p in line.coords), line) for line in routes
+        ]
+        beds = plan_surface_rail(
+            (),
+            extent,
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            decks=(deck,),
+            routes=routes,
+            courses=courses,
+        )
+        network = [*beds, *((span, ()) for span in deck_tracks((), (deck,), extent))]
+        leads = [bed for bed, _ in beds if np.linalg.norm(bed.centreline[0]) < 1e-5]
+        self.assertEqual(len(leads), 1)
+        start, stop = track.coords[0], tuple(leads[0].centreline[-1])
+        for a, b in ((start, stop), (stop, start)):
+            route, _ = route_train(network, a, b)
+            self.assertTrue(route.covers(track))
+
     def test_train_can_take_an_oblique_ramp_from_deck_to_surface(self):
         track = shapely.LineString([(-40, 0), (0, 0)])
         deck = SimpleNamespace(
