@@ -1125,6 +1125,37 @@ class RailDiamondTest(unittest.TestCase):
                 abs(np.diff(elevations) / np.diff(stations)).max(), 0.030001
             )
 
+    def test_yard_connector_reaches_both_tracks_within_tile_uncertainty(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        siding = rail | {"service": "siding"}
+        for gap, count in ((3, 1), (1, 2)):
+            graph = route_graph(
+                {
+                    WEST: layer(
+                        way(1, [(8, 48), (120, 48)], rail),
+                        way(2, [(8, 60), (120, 60)], siding),
+                        way(2, [(32, 59), (104, 48 + gap)], siding),
+                        extent=128,
+                    )
+                }
+            )
+            self.assertEqual(len(graph.rail_geometry.terminal_joins), count)
+            self.assertEqual(len(graph.paths[0].nodes), 2)
+            courses = tuple(surface_rail_courses(graph, metric))
+            layout = track_layout(
+                courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths
+            )
+            self.assertEqual(len(layout.turnouts), count)
+            if count == 2:
+                for branch in (False, True):
+                    plan = plan_switch_hardware(
+                        layout,
+                        layout.axes,
+                        ballast_area(layout.axes),
+                        required_positions=((0, branch), (1, branch)),
+                    )
+                    self.assertEqual(plan.positions, (branch, branch))
+
     def test_overshooting_yard_branch_fits_a_turnout_on_the_stock_axis(self):
         rail = {"class": "rail", "subclass": "rail"}
         stock = [(8, 48), (120, 48)]
