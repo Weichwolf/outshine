@@ -33,7 +33,7 @@ from outshine.water.optics import (
 )
 from outshine.water.river_control import RiverControl, control_surfaces
 from outshine.water.sediment_relief import SedimentRelief
-from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
+from outshine.water.shore_grade import SHORE_REACH_M, bank_reservations, shore_grade
 from outshine.water.shore_mesh import (
     shore_walls,
     water_stage_contacts,
@@ -940,6 +940,26 @@ class WaterSurfaceTests(TestCase):
         lower = water_clearance(source, floors, np.array([[12, 5], [12, -100]]))
         self.assertAlmostEqual(lower[0], 1 + FLOOR_ABOVE_WATER_M)
         self.assertLess(lower[1], -2 + FLOOR_ABOVE_WATER_M)
+
+    def test_bank_keeps_remote_paving_that_still_influences_the_grade(self):
+        source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0)
+        body = WaterBody(box(-40, -20, 0, 20), 0.0)
+        reach = SHORE_REACH_M
+        paving = box(1.2 * reach, -2, 3 * reach, 2)
+        inland = box(4 * reach, -2, 5 * reach, 2)
+        roads = shapely.MultiPolygon([paving, inland])
+        selected = bank_reservations([roads], [body.footprint])
+        self.assertEqual(list(selected), [paving])
+        extent = box(-20, -15, 6 * reach, 15)
+        x = np.linspace(0, reach, 101)
+        ground = np.column_stack((x, np.zeros_like(x), np.full_like(x, 3)))
+
+        def heights(obstacles):
+            return shore_grade((body,), extent, obstacles).heights(source, ground)
+
+        expected = heights(roads)
+        self.assertTrue(np.any(expected != heights(Polygon())))
+        np.testing.assert_array_equal(heights(shapely.union_all(selected)), expected)
 
     def test_natural_shore_meets_water_and_preserves_pavement(self):
         source = SimpleNamespace(
