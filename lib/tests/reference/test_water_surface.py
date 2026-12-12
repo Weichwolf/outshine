@@ -240,6 +240,21 @@ class WaterSurfaceTests(TestCase):
         self.assertAlmostEqual(upstream.footprint.bounds[2], -1)
         self.assertAlmostEqual(downstream.footprint.bounds[0], 1)
 
+    def test_river_tunnel_leaves_ground_free_between_open_reaches(self):
+        tags = {"class": "river", "id": 42}
+        upstream = box(-30, -6, -10, 6)
+        downstream = box(10, -6, 30, 6)
+        features = [
+            ("water", upstream, tags),
+            ("water", box(-10, -6, 10, 6), tags | {"brunnel": "tunnel"}),
+            ("water", downstream, tags),
+        ]
+        bodies = water_bodies(
+            features, box(-32, -10, 32, 10), np.empty((0, 2)), lambda xy: np.zeros(len(xy))
+        )
+        wet = shapely.union_all([body.footprint for body in bodies])
+        self.assertTrue(wet.equals(upstream.union(downstream)))
+
     def test_axis_exclusions_keep_lake_areas_separate_from_culvert_axes(self):
         axis = LineString([(-30, 0), (30, 0)])
         lake = box(-5, -4, 5, 4)

@@ -170,7 +170,7 @@ def water_bodies(
     inventory = set()
     intermittent = set()
     for name, geometry, tags in features:
-        if name == "water":
+        if name == "water" and tags.get("brunnel") != "tunnel":
             surfaces.append((geometry, tags))
             if tags.get("inventory"):
                 inventory.add((tags["class"], str(tags["id"])))
