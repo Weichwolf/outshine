@@ -2518,6 +2518,25 @@ class BridgeJunctionTest(unittest.TestCase):
         )
         return source, radius, crossing, water
 
+    def test_fitted_street_bend_replaces_the_raw_bridge_approach(self):
+        source, radius, crossing, water = self.mixed_tram_bridge()
+        east = LineString(
+            [(20, 6), (32, 6), (46, 6.5), (60, 6.5), (74, 6), (radius, 6)]
+        )
+        source.street_tram_lines = (source.street_tram_lines[0], east)
+        world = assemble(
+            source, radius, crossings=[crossing], water_plan=[WaterBody(water, -1)]
+        )
+        rails = indexed_surface_elevations(world["rail head"])
+        for side in (-1, 1):
+            offset = side * RAIL_HEAD_SPACING_M / 2
+            self.assertFalse(np.isfinite(rails([[52, 6 + offset]])[0]))
+            course = east.offset_curve(offset)
+            xy = shapely.get_coordinates(
+                shapely.line_interpolate_point(course, np.arange(0, 60, 0.05))
+            )
+            self.assertTrue(np.isfinite(rails(xy)).all())
+
     def test_tram_grade_follows_the_bend_out_of_the_bridge_approach(self):
         source, radius, crossing, water = self.mixed_tram_bridge()
         approach = LineString(

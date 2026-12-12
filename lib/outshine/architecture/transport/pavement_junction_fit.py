@@ -524,7 +524,7 @@ def fit_junction_crossing(
             and axis.dwithin(work, breadth / 2)
         ]
     )
-    local_reserve = reserved.intersection(work, grid_size=1e-6)
+    local_reserve = polygonal_area(reserved).intersection(work, grid_size=1e-6)
     obstacles = shapely.union_all(
         [project(local_reserve), faster_roads, openings, *resting], grid_size=1e-6
     )
