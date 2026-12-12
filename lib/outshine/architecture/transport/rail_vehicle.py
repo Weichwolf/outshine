@@ -150,16 +150,22 @@ def passenger_reservation(axis, half_width):
 
 
 def ballast_clearance(axis, footprint, half_width, extent):
-    """Include end swing at crop faces and lateral swing in tight curves."""
+    """Keep retaining walls outside the car at track ends and in tight curves."""
     if axis.length < CAR_LENGTH_M:
         return shapely.Polygon()
     paths = list(_tight_bends(axis, half_width))
     for direction in (axis, axis.reverse()):
-        if extent.boundary.dwithin(
-            shapely.Point(direction.coords[0]), half_width + 1e-6
-        ):
+        tip = shapely.Point(direction.coords[0])
+        if extent.boundary.dwithin(tip, half_width + 1e-6):
             paths.append(
                 substring(direction, 0, min(direction.length, 2 * CAR_LENGTH_M))
+            )
+        elif footprint.boundary.dwithin(tip, CAR_MARGIN_M):
+            # Include the margin so interpolation cannot round below one car length.
+            paths.append(
+                substring(
+                    direction, 0, min(direction.length, CAR_LENGTH_M + CAR_MARGIN_M)
+                )
             )
     if not paths:
         return shapely.Polygon()

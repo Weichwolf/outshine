@@ -62,6 +62,19 @@ class RailVehicleTest(unittest.TestCase):
         rim = shapely.get_coordinates(shoulder.retaining_edge)
         np.testing.assert_allclose(shoulder.heights(rim), BALLAST_DEPTH)
 
+    def test_car_stopped_at_an_interior_track_end_clears_the_cutting(self):
+        axis = shapely.LineString([(0, 0), (4, 60)])
+        extent = shapely.box(-20, -20, 20, 80)
+        [(bed, _)] = plan_surface_rail(
+            (), extent, lambda xy: np.zeros(len(xy)), blocked=(), routes=(axis,)
+        )
+        shoulder = ballast_shoulders([(bed, ())], [(bed, "rail ballast")], extent)[
+            id(bed)
+        ]
+        cars = passenger_car(axis)
+        self.assertTrue(shapely.contains(shoulder.footprint, cars).all())
+        self.assertTrue(shapely.disjoint(shoulder.retaining_edge, cars).all())
+
     def test_bridge_opening_preserves_the_shoulder_along_the_bend(self):
         angle = np.linspace(0, 1, 51)
         axis = shapely.LineString(np.c_[np.sin(angle), 1 - np.cos(angle)] * 85)
