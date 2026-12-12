@@ -16,7 +16,7 @@ CROWN_ENVELOPE_TEXEL_M = 6.0
 CROWN_FOOTPRINT_RADIUS_M = sqrt(8 * (9.0**2 + 12.0**2 / 3))
 CROWN_ENVELOPE_RADIUS_M = sqrt(8 * (3.0**2 + CROWN_ENVELOPE_TEXEL_M**2 / 6))
 CROWN_QUERY_BATCH = 8192
-GRID_BATCH_SAMPLES = (4 * 1024**2) // np.dtype(float).itemsize
+GRID_BATCH_SAMPLES = 1024**2 // np.dtype(float).itemsize
 
 
 class CrownPlan:
@@ -60,6 +60,17 @@ class CrownPlan:
         depth = np.zeros(size.prod())
         area_height = np.zeros_like(depth) if height is not None else None
         width, length = np.ceil(2 * extent / pitch).astype(int)
+        # Complete the square in x. For an oblique ellipse each row shifts
+        # by -shear * dy and spans at most two horizontal half-chords.
+        shear = 0.0
+        half_chord = extent[0]
+        if metric is not None:
+            gram = metric @ metric.T
+            chord = radius / sqrt(gram[0, 0])
+            chord_width = int(np.ceil(2 * chord / pitch))
+            if chord_width < width:
+                shear = gram[0, 1] / gram[0, 0]
+                half_chord, width = chord, chord_width
         offsets_x, offsets_y = np.arange(width), np.arange(length)
         # Limit temporary arrays when grazing beams stretch the shadow footprint.
         batch_size = max(1, min(CROWN_QUERY_BATCH, GRID_BATCH_SAMPLES // (width * length)))
@@ -67,12 +78,16 @@ class CrownPlan:
         for start in range(0, len(roots), batch_size):
             batch = slice(start, start + batch_size)
             positions = roots[batch]
-            left = np.ceil((positions - lower - extent) / pitch).astype(int)
-            x = left[:, 0, None] + offsets_x
-            y = left[:, 1, None] + offsets_y
-            dx = origin[0] + (x + first[0] + 0.5) * pitch - positions[:, 0, None]
+            bottom = np.ceil((positions[:, 1] - lower[1] - extent[1]) / pitch).astype(int)
+            y = bottom[:, None] + offsets_y
             dy = origin[1] + (y + first[1] + 0.5) * pitch - positions[:, 1, None]
-            dx, dy = dx[:, None, :], dy[:, :, None]
+            start_x = positions[:, 0, None] - lower[0] - half_chord
+            if shear:
+                start_x = start_x - shear * dy
+            left = np.ceil(start_x / pitch).astype(int)
+            x = left[:, :, None] + offsets_x
+            dx = origin[0] + (x + first[0] + 0.5) * pitch - positions[:, 0, None, None]
+            dy = dy[:, :, None]
             if metric is None:
                 distance_squared = dx**2 + dy**2
             else:
@@ -82,13 +97,13 @@ class CrownPlan:
                 )
             inside = (
                 (distance_squared < radius**2)
-                & (x[:, None, :] >= 0)
-                & (x[:, None, :] < size[0])
+                & (x >= 0)
+                & (x < size[0])
                 & (y[:, :, None] >= 0)
                 & (y[:, :, None] < size[1])
             )
             i, j, k = np.nonzero(inside)
-            pixel = y[i, j] * size[0] + x[i, k]
+            pixel = y[i, j] * size[0] + np.broadcast_to(x, inside.shape)[i, j, k]
             root = candidates[batch][i]
             weight = (
                 self.area[root]
