@@ -6,6 +6,7 @@ import shapely
 from .rail_arch import arch_bearings, plan_rail_arch
 
 SUPPORT_SPACING = 36.0
+END_SUPPORT_REACH_M = SUPPORT_SPACING / 3
 SUPPORT_RADIUS = 0.75
 FRAME_SPAN_M = 20.0
 
@@ -45,11 +46,10 @@ def _portal_frames(xy, across, candidates, occupied, domain):
 
 
 def _support_endpoints(stations, candidates, length):
-    end_reach = SUPPORT_SPACING / 3
     return (
         len(candidates) >= 2
-        and stations[candidates[0]] <= end_reach
-        and length - stations[candidates[-1]] <= end_reach
+        and stations[candidates[0]] <= END_SUPPORT_REACH_M
+        and length - stations[candidates[-1]] <= END_SUPPORT_REACH_M
     )
 
 
