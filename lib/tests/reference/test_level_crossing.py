@@ -138,14 +138,18 @@ class LevelCrossingTest(unittest.TestCase):
             self.assertTrue(np.isfinite(floor).all())
             self.assertLess(np.max(abs(np.diff(floor))), FLANGEWAY_DEPTH_M + 0.001)
 
-    def test_public_walk_crosses_both_tracks_with_continuous_footing(self):
-        for joined, offset, track in ((True, 0, -4), (False, 17, 4)):
+    def test_public_paths_cross_both_tracks_with_continuous_footing(self):
+        for joined, offset, track, subclass in (
+            (True, 0, -4, "footway"),
+            (False, 17, 4, "footway"),
+            (False, -17, -4, "cycleway"),
+        ):
             world = crossing_world(
                 joined,
                 tracks=(60, 68),
                 road_class="path",
                 approach_offset=offset,
-                road_tags={"subclass": "footway"},
+                road_tags={"subclass": subclass},
                 journey=((-57.35, track), (57.35, track)),
             )
             y = np.arange(-10, 10, 0.005) + 0.001
@@ -174,6 +178,7 @@ class LevelCrossingTest(unittest.TestCase):
         for tags in (
             {"subclass": "platform"},
             {"subclass": "footway", "access": "private"},
+            {"subclass": "cycleway", "bicycle": "no"},
         ):
             world = crossing_world(False, road_class="path", road_tags=tags)
             self.assertNotIn("tram flangeway", world)
