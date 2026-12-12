@@ -104,6 +104,65 @@ class RailVehicleTest(unittest.TestCase):
                 reverse, _ = route_train(beds, target, (-50, 0))
                 self.assertTrue(route.equals_exact(reverse.reverse(), 1e-6))
 
+    def test_missing_shared_track_reaches_only_unambiguous_portal_exit(self):
+        domain = ("rail", 0, "", "", False)
+        fork = (32, 1.3)
+        main, branch, adjacent = (180, 0), (182, 28), (182, 16)
+        lines = [[(0, 0), end] for end in ((-50, 0), main, fork)]
+        lines.extend([[fork, adjacent], [fork, branch]])
+        courses = tuple(
+            (tuple(RouteNode(p, domain) for p in line), shapely.LineString(line))
+            for line in lines
+        )
+        portals = [
+            SimpleNamespace(
+                ground=nodes[-1],
+                structure=RouteNode(line.coords[-1], ("rail", -1, "tunnel", "", False)),
+                enter_modes={"rail"},
+            )
+            for nodes, line in courses[-2:]
+        ]
+
+        def plan(*extra, links=courses):
+            routes = [
+                shapely.LineString(line)
+                for line in (
+                    [(-2, 0), (-50, 0)],
+                    [(1, 0), main],
+                    [(62, 6.64), branch],
+                    *extra,
+                )
+            ]
+            return plan_surface_rail(
+                (),
+                shapely.box(-55, -15, 190, 40),
+                lambda xy: np.zeros(len(xy)),
+                blocked=(),
+                routes=routes,
+                courses=links,
+                graph=SimpleNamespace(
+                    rail_paths=(), rail_geometry=None, portals=portals
+                ),
+            )
+
+        beds = plan()
+        for end in (main, branch):
+            route, _ = route_train(beds, (-50, 0), end)
+            reverse, _ = route_train(beds, end, (-50, 0))
+            self.assertTrue(route.equals_exact(reverse.reverse(), 1e-6))
+        both = plan([(92, 7.18), adjacent])
+        for start, end in [((62, 6.64), branch), ((92, 7.18), adjacent)]:
+            route, _ = route_train(both, start, end)
+            self.assertAlmostEqual(
+                route.length, shapely.Point(start).distance(shapely.Point(end))
+            )
+
+        nodes, line = courses[-1]
+        elevated = RouteNode(fork, ("rail", 1, "bridge", "", False))
+        stacked = plan(links=(*courses[:-1], ((elevated, nodes[-1]), line)))
+        with self.assertRaisesRegex(ValueError, "no continuous rail path"):
+            route_train(stacked, (-50, 0), branch)
+
     def test_station_turnout_preserves_the_tunnel_approach(self):
         extent = shapely.box(-10, -20, 190, 20)
 
