@@ -975,6 +975,7 @@ def fit_ground_contacts(
         if graph is not None
         else rail_features
     )
+    deck_profiles = rail_deck_profiles(source)
     rail_decks = plan_elevated_rail(
         deck_features,
         extent,
@@ -987,7 +988,7 @@ def fit_ground_contacts(
         ground_routes=roads,
         water_crossings=crossings,
         water_height=partial(maximum_water_height, source, water) if water else None,
-        profile_for=rail_deck_profiles(source),
+        profile_for=deck_profiles,
     )
     rail_decks.extend(
         plan_contextual_water_decks(
@@ -1349,10 +1350,15 @@ def fit_ground_contacts(
         )
 
         def fit(surface_height, blocked, reserved_beds):
+            prior = station_grade(surface_height, platforms, extent)
+            if deck_profiles is not None and any(
+                line.intersects(extent.boundary) for _, line in rail_courses
+            ):
+                prior = deck_profiles.approach_grade(extent, prior)
             return plan_surface_rail(
                 rail_features,
                 extent,
-                station_grade(surface_height, platforms, extent),
+                prior,
                 blocked=blocked,
                 reserved_beds=reserved_beds,
                 platforms=platforms,
