@@ -10,6 +10,28 @@ from shapely.geometry import mapping
 
 
 class BuildingFootprintTest(unittest.TestCase):
+    def test_yard_track_clears_only_a_minor_unoccupied_corner(self):
+        from outshine.architecture.buildings.rail_yard_clearance import fit_yard_corners
+
+        shed = shapely.box(0, 0, 100, 100)
+        yard = {"class": "rail", "service": "yard"}
+        corner = shapely.LineString([(-10, 30), (30, -10)])
+
+        def fit(line, rail=yard, tags=None, extra=()):
+            features = [("transportation", line, rail), *extra]
+            [(outline, _)] = fit_yard_corners(features, [(shed, tags or {})], [line], ())
+            return outline
+
+        fitted = fit(corner)
+        self.assertGreater(fitted.area, 0.9 * shed.area)
+        self.assertAlmostEqual(fitted.distance(corner), 2.2)
+        self.assertEqual(fit(corner, rail={"class": "rail"}), shed)
+        self.assertEqual(fit(corner, tags={"building": "station"}), shed)
+        platform = ("transportation", shapely.box(4, 5, 9, 7), {"subclass": "platform"})
+        self.assertEqual(fit(corner, extra=[platform]), shed)
+        self.assertEqual(fit(shapely.LineString([(-10, 30), (10, 10)])), shed)
+        self.assertEqual(fit(shapely.LineString([(-10, 50), (110, 50)])), shed)
+
     def test_regional_walls_reach_the_fitted_ground_between_footprint_corners(self):
         source = SimpleNamespace(lon=0, lat=0, datum=0, metres=np.ones(2))
         dem = SimpleNamespace(

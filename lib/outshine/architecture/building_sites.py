@@ -39,6 +39,7 @@ from .buildings.covered_station_rails import (
 from .buildings.platform_canopies import fit_platform_annexes, platform_canopies
 from .buildings.rail_cross_track_covers import plan_cross_track_covers
 from .buildings.rail_station import MINIMUM_LINTEL, plan_surface_station_halls
+from .buildings.rail_yard_clearance import fit_yard_corners
 from .buildings.structures import suppressed
 
 
@@ -88,6 +89,7 @@ def survey_buildings(
     footprints = tuple(row for row in footprints if row[0].distance(centre) <= radius)
     canopies = platform_canopies(features, footprints, rail_lines)
     canopy_plans = tuple(dict.fromkeys(canopies.values()))
+    footprints = fit_yard_corners(features, footprints, rail_lines, aliases)
     retained, omissions = [], []
     for outline, tags in footprints:
         if outline in canopies:
