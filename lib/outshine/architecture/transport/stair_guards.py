@@ -141,10 +141,8 @@ def _draw_stair_sides(
             if hi - lo < MIN_RUN_M:
                 continue
             # Keep end caps and rails inside the tread at oblique landings.
-            if lo < 2e-6:
-                lo += min(END_INSET_M, stations[1] / 2)
-            if stations[-1] - hi < 2e-6:
-                hi -= min(END_INSET_M, (stations[-1] - stations[-2]) / 2)
+            lo = max(lo, END_INSET_M)
+            hi = min(hi, stations[-1] - END_INSET_M)
             if hi - lo >= MIN_RUN_M:
                 knots = [lo, *(k for k in knots[1:-1] if lo < k < hi), hi]
             elif compact:
