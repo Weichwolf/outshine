@@ -41,6 +41,7 @@ from outshine.architecture.transport.tram_rails import (
     RAIL_HEAD_SPACING_M,
     RAIL_HEAD_WIDTH_M,
 )
+from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.architecture.transport.viaduct_excavation import pavement_excavation
 from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct, local_viaducts
 from outshine.architecture.transport.water_span import (
@@ -2516,6 +2517,28 @@ class BridgeJunctionTest(unittest.TestCase):
             if tags.get("subclass") == "tram" and not tags.get("brunnel")
         )
         return source, radius, crossing, water
+
+    def test_tram_grade_follows_the_bend_out_of_the_bridge_approach(self):
+        source, radius, crossing, water = self.mixed_tram_bridge()
+        approach = LineString(
+            [(20, 6), (28, 7), (35, 10), (41, 15), (46, 22), (49, 31), (49, 140)]
+        )
+        source.features[-1] = ("transportation", approach, source.features[-1][2])
+        source.street_tram_lines = (source.street_tram_lines[0], approach)
+        world = assemble(
+            source, radius, crossings=[crossing], water_plan=[WaterBody(water, -1)]
+        )
+        rails = indexed_surface_elevations(world["rail head"])
+        for side in (-1, 1):
+            path = approach.offset_curve(side * RAIL_HEAD_SPACING_M / 2)
+            xy = shapely.get_coordinates(
+                shapely.line_interpolate_point(path, np.arange(2, 90, 0.05))
+            )
+            heights = rails(xy)
+            self.assertTrue(np.isfinite(heights).all())
+            self.assertLessEqual(
+                abs(np.diff(heights)).max() / 0.05, TRAM_GRADE_LIMIT + 1e-6
+            )
 
     def test_turnout_can_leave_the_tram_lane_inside_the_bridge_approach(self):
         source, radius, crossing, water = self.mixed_tram_bridge()

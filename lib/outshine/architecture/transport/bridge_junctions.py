@@ -22,7 +22,11 @@ from outshine.architecture.transport.road_grade_contacts import (
     surface_index,
 )
 from outshine.architecture.transport.route_class import route_class
-from outshine.architecture.transport.tram_routes import TRAM_BED_WIDTH_M, tram_routes
+from outshine.architecture.transport.tram_routes import (
+    TRAM_BED_WIDTH_M,
+    TRAM_GRADE_LIMIT,
+    tram_routes,
+)
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygons
 from outshine.terrain.ground_surface import (
@@ -830,6 +834,7 @@ def graded_patch(
     bank_edges,
     road,
     track,
+    carried_track,
     shoulder,
     walkways,
     profiles,
@@ -853,10 +858,12 @@ def graded_patch(
     limits[walk_faces] = 0.08
     track_faces = shapely.intersects(triangles, track)
     limits[track_faces] = 0.065
+    carried_faces = shapely.intersects(triangles, carried_track)
+    limits[carried_faces] = TRAM_GRADE_LIMIT
     blend = np.clip(
         shapely.distance(shapely.centroid(triangles), core) / shoulder, 0, 1
     )
-    blend[walk_faces] = 0
+    blend[walk_faces | carried_faces] = 0
     limits += (0.9 - limits) * blend
     bare_shoulder = (blend > 0) & ~(road_faces | walk_faces | track_faces)
     if bare_shoulder.any():
@@ -920,7 +927,17 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
             for _, route in trams
         ]
     )
-    core = shapely.union_all([sidewalks, *(shape for _, shape in cores)])
+    # Curving rails can leave the straight bank trapezoid before reaching grade.
+    carried_track = shapely.union_all(
+        [
+            route_area(
+                route.intersection(deck.footprint.buffer(APPROACH_REACH)),
+                TRAM_BED_WIDTH_M,
+            )
+            for deck, route in trams
+        ]
+    )
+    core = shapely.union_all([sidewalks, carried_track, *(shape for _, shape in cores)])
     pedestrian_core = shapely.union_all(
         [shape for crossing, shape in cores if crossing.pavement.is_empty]
     )
@@ -958,6 +975,7 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
             bank_edges,
             carriageway,
             track,
+            carried_track,
             shoulder,
             pedestrian,
             profiles,
