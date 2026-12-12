@@ -12,6 +12,7 @@ from scipy.sparse.csgraph import connected_components
 from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.architecture.transport.horizontal import corner
+from outshine.architecture.transport.paired_rail_turnouts import paired_turnouts
 from outshine.architecture.transport.rail_approaches import (
     RAIL_CONTACT_TOLERANCE_M,
     RailFormation,
@@ -754,6 +755,7 @@ def plan_surface_rail(
                 contacts,
             )
             terminals_by_point.update(contacts)
+    terrain = height
     height = deck_approach_height(height, lines, terminals_by_point)
     candidates = _station_candidates(lines, centre_space)
     found = []
@@ -862,6 +864,21 @@ def plan_surface_rail(
                 inferred_turnouts(courses, course_ends(courses), design_for)
             )
         candidates = reserve_stock_tracks(candidates, inferred, occupied)
+    for products, claimed in paired_turnouts(
+        courses,
+        candidates,
+        decks,
+        terminals_by_point,
+        extent,
+        (blocked, platforms, occupied),
+        terrain,
+        tunnels,
+        overpasses,
+        design_for,
+    ):
+        found.extend(products)
+        occupied = shapely.union_all([occupied, *(f.footprint for f, _ in products)])
+        candidates = [line for line in candidates if line not in claimed]
     fitted, rejected, occupied = _fit_independent_tracks(
         candidates,
         blocked,
