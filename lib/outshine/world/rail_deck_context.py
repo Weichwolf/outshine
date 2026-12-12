@@ -1,6 +1,6 @@
 """Resolve rail deck profiles on source courses before viewport clipping."""
 
-from functools import cache, partial
+from functools import cached_property, partial
 
 import shapely
 
@@ -13,31 +13,51 @@ from outshine.architecture.transport.elevated_rail import (
     lower_corridors,
     terrain_upper_bound,
 )
+from outshine.architecture.transport.rail_deck_alignment import (
+    RailTerminal,
+    deck_approach_height,
+)
 from outshine.architecture.transport.rail_deck_profiles import fit_rail_deck_profile
+from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH
+from outshine.architecture.transport.rail_routes import surface_rail_courses
+from outshine.architecture.transport.rail_tunnels import RAIL_APPROACH_REACH_M
 from outshine.architecture.transport.route_tiles import geography
 from outshine.terrain.ground_surface import at_grade_routes, terrain_triangles
 from outshine.terrain.lattice import terrain_height
 
 
 def rail_deck_profiles(source):
-    terrain = getattr(source, "road_terrain", None)
-    if terrain is None:
+    if getattr(source, "road_terrain", None) is None:
         return None
+    return _RailDeckProfiles(source)
 
-    @cache
-    def context():
+
+class _RailDeckProfiles:
+    def __init__(self, source):
+        self.source = source
+        self._profiles = {}
+
+    @cached_property
+    def groups(self):
+        source = self.source
+        graph = source.rail_context_graph
+        if not any(
+            path.attributes.domain[0] == "rail"
+            and path.attributes.domain[2] == "bridge"
+            for path in graph.paths
+        ):
+            return ()
         features = source.viaduct_context
         water = shapely.union_all(
             [area for name, area, _ in features if name == "water"]
         )
-        graph = source.rail_context_graph
         bridges = [
             item
             for item in canonical_rail_deck_features(features, graph, source.metric)
             if item[0] == "transportation" and item[2].get("brunnel") == "bridge"
         ]
         if not bridges:
-            return features, ()
+            return ()
         bounds = shapely.box(*shapely.total_bounds([shape for _, shape, _ in bridges]))
         frontiers = shapely.MultiPoint(
             [
@@ -46,7 +66,7 @@ def rail_deck_profiles(source):
                 if edge.node.domain[0] == "rail" and edge.node.domain[2] == "bridge"
             ]
         )
-        groups = tuple(
+        return tuple(
             group
             for _, mode, group, _, _ in deck_groups(
                 bridges, bounds, water, allow_wet=False
@@ -58,11 +78,14 @@ def rail_deck_profiles(source):
                 for point in (line.coords[0], line.coords[-1])
             )
         )
-        return features, groups
 
-    @cache
-    def fit(group):
-        features, _ = context()
+    def fit(self, group):
+        if group not in self._profiles:
+            self._profiles[group] = self._fit(group)
+        return self._profiles[group]
+
+    def _fit(self, group):
+        features = self.source.viaduct_context
         footprint = deck_footprint(group)
         if footprint.is_empty:
             return None
@@ -73,7 +96,7 @@ def rail_deck_profiles(source):
             for name, shape, _ in features
         ):
             return None
-        grid = terrain.grid(max(map(abs, scope.bounds)))
+        grid = self.source.road_terrain.grid(max(map(abs, scope.bounds)))
         if grid is None:
             return None
         vertices, quads = grid
@@ -111,13 +134,12 @@ def rail_deck_profiles(source):
             lambda area: terrain_upper_bound(area, cells, height),
         )
 
-    def resolve(mode, tracks):
+    def __call__(self, mode, tracks):
         if mode != "rail":
             return None
-        _, groups = context()
         candidates = [
             group
-            for group in groups
+            for group in self.groups
             if len(group) == len(tracks)
             and all(
                 any(other.buffer(4e-6).covers(track) for other in group)
@@ -126,6 +148,43 @@ def rail_deck_profiles(source):
         ]
         if len(candidates) != 1:
             return None
-        return fit(candidates[0])
+        return self.fit(candidates[0])
 
-    return resolve
+    def approach_grade(self, extent, height):
+        """Carry approach grades from connected decks beyond the mesh window."""
+        source = self.source
+        nearby = [
+            group
+            for group in self.groups
+            if all(extent.disjoint(line) for line in group)
+            and any(extent.dwithin(line, RAIL_APPROACH_REACH_M) for line in group)
+        ]
+        if not nearby:
+            return height
+        lines = [
+            line
+            for _, line in surface_rail_courses(
+                source.rail_context_graph, source.metric
+            )
+            if extent.dwithin(line, RAIL_APPROACH_REACH_M)
+        ]
+        ends = {line.coords[end] for line in lines for end in (0, -1)}
+        terminals = {}
+        for group in nearby:
+            ports = [
+                line.coords[end]
+                for line in group
+                for end in (0, -1)
+                if line.coords[end] in ends
+                and extent.dwithin(
+                    shapely.Point(line.coords[end]), RAIL_APPROACH_REACH_M
+                )
+            ]
+            if ports and (profile := self.fit(group)) is not None:
+                for point in ports:
+                    terminals[point] = RailTerminal(
+                        float(profile.height(point)) + BALLAST_DEPTH
+                    )
+        return deck_approach_height(
+            height, lines, terminals, terminal_height=source.covered_height
+        )

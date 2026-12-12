@@ -109,6 +109,7 @@ from outshine.world.rail_approach_context import (
     _plaza_connections,
     plan_contextual_water_decks,
 )
+from outshine.world.rail_deck_context import rail_deck_profiles
 from outshine.world.view import support_height
 from shapely.affinity import rotate
 
@@ -117,7 +118,44 @@ from lib.tests.reference.test_route_graph import EAST, WEST, layer, way
 
 
 class ElevatedRailTest(unittest.TestCase):
-    def test_walk_below_rail_deck_gets_a_checked_crossfall_and_fixed_outside_grade(self):
+    def test_approach_keeps_bridge_grade_when_span_is_outside_view(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        bridge = way(1, [(10, 60), (45, 60)], rail | {"brunnel": "bridge", "layer": 1})
+        approach = way(2, [(45, 60), (110, 60)], rail)
+        separate = way(3, [(45, 68), (110, 68)], rail)
+        graph = route_graph({WEST: layer(bridge, approach, separate, extent=128)})
+        longitude, latitude = geography(graph.paths[0].nodes[-1].point)
+
+        def project(lon, lat):
+            return 10_000 * np.c_[lon - longitude, lat - latitude]
+
+        def flat(xy):
+            return np.zeros(len(xy))
+
+        def local(xy):
+            self.assertTrue((xy[:, 0] >= 10).all())
+            return flat(xy)
+
+        crossing = shapely.LineString([(-25, -15), (-25, 15)])
+        source = SimpleNamespace(
+            rail_context_graph=graph,
+            viaduct_context=(("transportation", crossing, {"class": "secondary"}),),
+            covered_height=flat,
+            metric=project,
+            road_terrain=SimpleNamespace(
+                grid=lambda _: terrain_grid(SimpleNamespace(height=flat), 70)
+            ),
+        )
+        profiles = rail_deck_profiles(source)
+        grade = profiles.approach_grade(shapely.box(10, -20, 70, 20), local)
+        self.assertGreater(grade(np.array([[15, 0]]))[0], 2.0)
+        other_y = project(*geography(graph.paths[2].nodes[0].point))[0, 1]
+        self.assertGreater(abs(other_y), 4.0)
+        self.assertEqual(grade(np.array([[15, other_y]]))[0], 0.0)
+
+    def test_walk_below_rail_deck_gets_a_checked_crossfall_and_fixed_outside_grade(
+        self,
+    ):
         rail = shapely.LineString([(-28, 0), (28, 0)])
         walk = shapely.LineString([(0, -16), (0, 16)])
         source = SimpleNamespace(

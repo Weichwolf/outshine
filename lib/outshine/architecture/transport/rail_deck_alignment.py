@@ -208,7 +208,7 @@ def approach_contacts(lines, approaches):
     return tuple(remaining), contacts
 
 
-def deck_approach_height(height, lines, terminals):
+def deck_approach_height(height, lines, terminals, *, terminal_height=None):
     if not terminals:
         return height
     # The inner ballast edge runs a shorter distance through a bend.
@@ -218,10 +218,11 @@ def deck_approach_height(height, lines, terminals):
     for line in lines:
         for end in (0, -1):
             links[line.coords[end]].append(line)
+    terminal_height = terminal_height or height
     supports = []
     for point, terminal in terminals.items():
         level = terminal.elevation
-        reach = (level - BALLAST_DEPTH - height(np.array([point]))[0]) / grade
+        reach = (level - BALLAST_DEPTH - terminal_height(np.array([point]))[0]) / grade
         if not np.isfinite(reach) or reach <= 0:
             continue
         reach += PROFILE_SPACING_M + grade / MAXIMUM_GRADE_CHANGE
