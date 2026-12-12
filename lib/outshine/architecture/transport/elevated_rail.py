@@ -802,6 +802,7 @@ def draw_elevated_rail(
     *,
     forks=(),
     guard_openings=(),
+    deck_switch=None,
     extent=None,
     head_replacements=None,
 ):
@@ -869,6 +870,19 @@ def draw_elevated_rail(
                 depth,
                 span=deck.profile,
             )
+    if deck_switch is not None:
+        formation, products = deck_switch
+        slab(
+            meshes,
+            "rail ballast",
+            formation.footprint,
+            lambda xy: deck.height(xy) + BALLAST_DEPTH,
+            BALLAST_DEPTH,
+            span=deck.profile,
+        )
+        for material, vertices, faces in products:
+            meshes.add(material, vertices, faces)
+        return
     aliases = {line for fork in forks for line in fork.aliases}
     for line in deck.tracks:
         if line in aliases:

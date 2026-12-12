@@ -107,7 +107,11 @@ def _connections(tracks, start, end, formations=None):
     tangent = adjacent - ends
     tangent /= np.linalg.norm(tangent, axis=1)[:, None]
     tree = cKDTree(ends)
-    origins, targets = tree.query_ball_point([start, end], RAIL_CONTACT_TOLERANCE_M)
+    origins, targets = (
+        ((), ())
+        if start is None and end is None
+        else tree.query_ball_point([start, end], RAIL_CONTACT_TOLERANCE_M)
+    )
     goals = set(targets)
     terminals = goals.union(origins)
     # Two chords meeting at a tangent can each deviate by half their arc angle.
@@ -134,6 +138,19 @@ def _connections(tracks, start, end, formations=None):
         )
 
     return origins, goals, successors
+
+
+def connects_both_ways(formations, candidate):
+    """Every end of the proposed formation must join an existing track in both directions."""
+    network = [*formations, candidate]
+    tracks = list(_tracks(network))
+    _, _, successors = _connections(tracks, None, None, network)
+    return all(
+        any(tracks[j // 2][0] != owner and i in successors(j) for j in successors(i))
+        for k, (owner, _, _) in enumerate(tracks)
+        if owner == len(formations)
+        for i in (2 * k, 2 * k + 1)
+    )
 
 
 def _shortest(lengths, origins, goals, successors, excluded):
