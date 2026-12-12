@@ -7,6 +7,55 @@ import shapely
 from outshine.geometry.polygons import polygons
 
 from .rail_parameters import PLATFORM_REACH_M
+from .route_seams import joined_lines
+
+
+def join_platform_outlines(features, tiles, project):
+    """Recover closed platforms across tile cores before fitting roofs and tracks."""
+    if len(tiles) < 2:
+        return features
+    groups = defaultdict(list)
+    for i, (name, geometry, tags) in enumerate(features):
+        if (
+            name == "transportation"
+            and tags.get("subclass") == "platform"
+            and tags.get("id")
+            and geometry.geom_type.endswith("LineString")
+        ):
+            groups[tuple(sorted(tags.items()))].append(i)
+    repeated = {key for key, indices in groups.items() if len(indices) > 1}
+    if not repeated:
+        return features
+    layers = {
+        tile: {
+            "extent": layer["extent"],
+            "features": [
+                f
+                for f in layer["features"]
+                if f["properties"].get("subclass") == "platform"
+            ],
+        }
+        for tile, layer in tiles.items()
+    }
+    lines = defaultdict(list)
+    for line, tags in joined_lines(layers, project):
+        key = tuple(sorted(tags.items()))
+        if key in repeated:
+            lines[key].append(line)
+    result = list(features)
+    for key, parts in lines.items():
+        indices = groups[key]
+        merged = shapely.line_merge(shapely.MultiLineString(parts))
+        original = sum(
+            part.is_ring for i in indices for part in shapely.get_parts(features[i][1])
+        )
+        if sum(part.is_ring for part in shapely.get_parts(merged)) <= original:
+            continue
+        name, _, tags = features[indices[0]]
+        result[indices[0]] = name, merged, tags
+        for i in indices[1:]:
+            result[i] = None
+    return [row for row in result if row is not None]
 
 
 def platform_outlines(geometry):

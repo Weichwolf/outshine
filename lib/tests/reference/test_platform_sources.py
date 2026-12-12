@@ -1,8 +1,13 @@
 import unittest
 
+import numpy as np
 import shapely
 from outshine.architecture.buildings.rail_station import surface_platform_index
-from outshine.architecture.transport.platform_sources import resolve_platform_levels
+from outshine.architecture.transport.platform_sources import (
+    join_platform_outlines,
+    platform_ground_parts,
+    resolve_platform_levels,
+)
 from outshine.terrain.ground_surface import at_grade_width
 
 
@@ -15,6 +20,38 @@ def tracks(layer):
 
 
 class PlatformSourcesTest(unittest.TestCase):
+    def test_buffered_tile_halves_close_an_island_and_keep_its_access_line(self):
+        left = [(110, 40), (50, 40), (50, 60), (110, 60)]
+        right = [(-10, 40), (50, 40), (50, 60), (-10, 60)]
+        access = [(20, 50), (50, 50)]
+
+        def layer(lines):
+            return {
+                "extent": 100,
+                "features": [
+                    {
+                        "id": self.tags["id"],
+                        "properties": self.tags,
+                        "geometry": {"type": "MultiLineString", "coordinates": lines},
+                    }
+                ],
+            }
+
+        tiles = {(2, 1, 1): layer([left, access]), (2, 2, 1): layer([right])}
+        features = [
+            ("transportation", shapely.MultiLineString(lines), self.tags)
+            for lines in ([left, access], [right])
+        ]
+        joined = join_platform_outlines(
+            features, tiles, lambda x, y: np.column_stack((x, y))
+        )
+        [(name, geometry, tags)] = joined
+        self.assertEqual((name, tags), ("transportation", self.tags))
+        island, path = platform_ground_parts(geometry)
+        self.assertEqual(island.geom_type, "Polygon")
+        self.assertEqual(path.geom_type, "LineString")
+        self.assertTrue(island.touches(path))
+
     def setUp(self):
         self.island = shapely.box(-50, -3, 50, 3)
         self.tags = {"class": "path", "subclass": "platform", "id": 45}
