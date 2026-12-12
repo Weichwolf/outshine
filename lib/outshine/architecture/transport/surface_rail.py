@@ -648,8 +648,10 @@ def plan_surface_rail(
     candidates = _station_candidates(lines, centre_space)
     found = []
     network = None
+    inferred = None
     occupied = beds
     if len(candidates) > 1 and tunnels and courses and not decks:
+        inferred = tuple(inferred_turnouts(courses, course_ends(courses), design_for))
         shared_blocked = blocked.union(shapely.union_all((beds, platforms)))
         shared_allowed, shared_candidates = allowed, candidates
         if not (platforms.is_empty and beds.is_empty):
@@ -666,6 +668,7 @@ def plan_surface_rail(
                 tunnels,
                 height,
                 overpasses=overpasses,
+                inferred=inferred,
             )
         )
         occupied = shapely.union_all([beds, *(f.footprint for f, _ in found)])
@@ -743,9 +746,11 @@ def plan_surface_rail(
             )
             found.extend(fit_junctions(courses, network))
         occupied = shapely.union_all([beds, *(f.footprint for f, _ in found)])
-    inferred = ()
     if network is not None:
-        inferred = tuple(inferred_turnouts(courses, course_ends(courses), design_for))
+        if inferred is None:
+            inferred = tuple(
+                inferred_turnouts(courses, course_ends(courses), design_for)
+            )
         candidates = reserve_stock_tracks(candidates, inferred, occupied)
     fitted, rejected, occupied = _fit_independent_tracks(
         candidates,
