@@ -3,9 +3,16 @@
 import numpy as np
 import shapely
 
+from .horizontal import tangent_arcs
 from .rail_hardware import RailRecipe
 from .rail_turnouts import minimum_switch_stem
-from .tram_curves import CHORD_ERROR_M, MAXIMUM_SHIFT_M, MINIMUM_RADIUS_M
+from .tram_curves import (
+    CHORD_ERROR_M,
+    MAXIMUM_SHIFT_M,
+    MINIMUM_RADIUS_M,
+    PREFERRED_RADIUS_M,
+    pinned_bend,
+)
 from .tram_routes import TRAM_BED_WIDTH_M
 
 
@@ -70,7 +77,31 @@ def compound_exit(stem, exit):
             continue
         path = shapely.LineString(np.vstack((stem[:1:-1], points, exit[end + 1 :])))
         if path.is_simple:
-            return path, shapely.LineString(points[1:-1])
+            return path, shapely.LineString(points[1:-1]), end
+    return None
+
+
+def _next_bend(path, remaining, pinned):
+    xy = np.asarray(path.coords)
+    index = len(xy) - remaining
+    bend = xy[index - 1 : index + 2]
+    if pinned:
+        points = pinned_bend(bend)
+    else:
+        arcs = tangent_arcs(
+            bend,
+            np.array([True, False, True]),
+            preferred_radius=PREFERRED_RADIUS_M,
+            minimum_radius=MINIMUM_RADIUS_M,
+            max_shift=MAXIMUM_SHIFT_M,
+            error=CHORD_ERROR_M,
+            guard=TRAM_BED_WIDTH_M,
+        )
+        points = next((arc for _, arc in arcs), None)
+    if points is not None:
+        joined = shapely.LineString(np.vstack((xy[:index], points, xy[index + 1 :])))
+        if joined.is_simple:
+            return joined, shapely.LineString(points)
     return None
 
 
@@ -79,23 +110,43 @@ def tram_exit_fitter(graph, courses, features):
     locked.update(portal.ground for portal in graph.portals)
     locked.update(join.lower for join in graph.rail_layer_joins)
     obstacles = None
+    pins = None
 
     def fit(index, stem, exit):
-        nonlocal obstacles
+        nonlocal obstacles, pins
         nodes, line = courses[index]
         if len(nodes) != len(line.coords) or any(
             n in locked or n.cut is not None for n in nodes[1:-1]
         ):
-            return None
+            return
         candidate = compound_exit(stem, exit)
         if candidate is None:
-            return None
+            return
         if obstacles is None:
             obstacles = shapely.STRtree(
                 [geom for name, geom, _ in features if name in ("building", "water")]
             )
         if obstacles.query(candidate[1], "dwithin", TRAM_BED_WIDTH_M / 2).size:
-            return None
-        return candidate
+            return
+        path, arc, end = candidate
+        if end + 1 < len(exit):
+            if pins is None:
+                pins = {
+                    node.point
+                    for route in graph.paths
+                    if route.attributes.domain[0] == "tram"
+                    and route.attributes.domain[1] != 0
+                    for node in route.nodes
+                }
+            ordered = nodes if tuple(exit[0]) == line.coords[0] else nodes[::-1]
+            extension = _next_bend(path, len(exit) - end, ordered[end].point in pins)
+            if (
+                extension is not None
+                and not obstacles.query(
+                    extension[1], "dwithin", TRAM_BED_WIDTH_M / 2
+                ).size
+            ):
+                yield extension[0], shapely.MultiLineString([arc, extension[1]])
+        yield path, arc
 
     return fit

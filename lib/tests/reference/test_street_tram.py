@@ -182,6 +182,50 @@ class StreetTramTests(unittest.TestCase):
             graph.contacts = (SimpleNamespace(rail=courses[2][0][1]),)
             self.assertEqual(branch().distance(shapely.Point(bend)), 0)
 
+    def test_outer_bend_keeps_the_other_layer_contact_in_both_directions(self):
+        domain = ("tram", 0, "", "", False)
+        pin = (25, 3)
+        other = RouteNode(pin, ("tram", 1, "", "", False))
+        raised = SimpleNamespace(
+            attributes=SimpleNamespace(domain=other.domain), nodes=(other,)
+        )
+        graph = SimpleNamespace(
+            contacts=(), portals=(), rail_layer_joins=(), paths=(raised,)
+        )
+        for direction in [1, -1]:
+            courses = [
+                (
+                    tuple(RouteNode(p, domain) for p in points),
+                    shapely.LineString(points),
+                )
+                for points in [
+                    [(-20, 0), (0, 0)],
+                    [(0, 0), (36, 0)],
+                    [(0, 0), (4, 3), pin, (33, 8)][::direction],
+                ]
+            ]
+
+            def route(features=(), courses=courses):
+                fit = tram_exit_fitter(graph, courses, features)
+                [turn] = track_layout(
+                    courses, TRAM_BED_WIDTH_M / 2, fit_exit=fit
+                ).turnouts
+                return turn.branch
+
+            line = route()
+            self.assertIn(pin, list(line.coords))
+            self.assertEqual(line.coords[-1], (33, 8))
+            xy = np.array(line.coords)
+            vectors = np.diff(xy, axis=0)
+            angle = np.diff(np.unwrap(np.arctan2(vectors[:, 1], vectors[:, 0])))
+            self.assertLess(
+                np.max(abs(angle)),
+                2 * np.arccos(1 - CHORD_ERROR_M / MINIMUM_RADIUS_M) + 1e-5,
+            )
+            blocked = route([("water", shapely.Point(pin).buffer(0.5), {})])
+            self.assertNotEqual(line, blocked)
+            self.assertGreater(blocked.distance(shapely.Point(4, 3)), 0.1)
+
     def test_three_arm_turnout_provides_two_switch_positions(self):
         domain = ("tram", 0, "", "", False)
         pivot = RouteNode((0, 0), domain)

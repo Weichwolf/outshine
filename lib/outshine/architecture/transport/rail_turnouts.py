@@ -207,9 +207,10 @@ def _turnout(arms, allowance, tracks, paired, fit_exit):
             return None
         original.append(choice)
         if fit_exit is not None and indices[index] not in paired:
-            fitted = fit_exit(indices[index], outward[stem], outward[index])
-            if fitted is not None and clear(fitted[1]):
-                choice = fitted
+            for fitted in fit_exit(indices[index], outward[stem], outward[index]):
+                if clear(fitted[1]):
+                    choice = fitted
+                    break
         if not clear(choice[1]):
             return None
         paths.append(choice[0])
