@@ -335,6 +335,40 @@ def _track_fragments_outside_switch(switch, allowed):
     return np.delete(axes, np.unique(a[a != b]))
 
 
+def _crop_crossovers(network, extent):
+    """Keep both through tracks when a cropped crossover cannot clear its stock rail."""
+    tips = defaultdict(list)
+    for turn in network.turnouts:
+        tips[turn.branch.coords[-1]].append(turn)
+    fixed, omitted = [], set()
+    clearance = DEFAULT_RECIPE.gauge_m + RAIL_HEAD_WIDTH_M + FLANGEWAY_WIDTH_M
+    for join, pair in tips.items():
+        if len(pair) != 2 or not extent.covers(shapely.Point(join)):
+            continue
+        common = set(pair[0].members).intersection(pair[1].members)
+        if len(common) != 1:
+            continue
+        for turn in pair:
+            stem = common_switch_stem(turn.main, turn.branch)
+            if not stem or extent.covers(turn.main.interpolate(stem)):
+                continue
+            main = turn.main.intersection(extent)
+            branch = turn.branch.intersection(extent)
+            if not main.dwithin(branch, clearance):
+                continue
+            fixed.extend(pair)
+            omitted.update(common)
+            break
+    if not fixed:
+        return network, omitted
+    removed = {turn.members for turn in fixed}
+    return replace(
+        network,
+        ordinary=network.ordinary + tuple(turn.main for turn in fixed),
+        turnouts=tuple(t for t in network.turnouts if t.members not in removed),
+    ), omitted
+
+
 def _ground_patches(layout, allowed, blocked):
     for diamond in layout.diamonds:
         patch = _diamond_patch(diamond, allowed)
@@ -903,7 +937,12 @@ def ground_junction_rails(
     )
     if not decks and not _is_track_junction(network, recovered_turnouts):
         return ()
-    tracks = shapely.STRtree([line for _, line in courses])
+    omitted = set()
+    if not decks:
+        network, omitted = _crop_crossovers(network, extent)
+    tracks = shapely.STRtree(
+        [line for i, (_, line) in enumerate(courses) if i not in omitted]
+    )
     tunnel_leads = rail_tunnel_leads(courses, graph)
     fitted = []
     terminal_modes = terminal_modes_for(courses) if decks else {}
