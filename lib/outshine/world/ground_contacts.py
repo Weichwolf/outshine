@@ -57,7 +57,6 @@ from outshine.architecture.transport.bridge_seats import (
 )
 from outshine.architecture.transport.construction_closures import (
     draw_construction_closures,
-    fit_unfinished_paths,
 )
 from outshine.architecture.transport.covered_waterways import (
     draw_covered_waterway,
@@ -146,6 +145,7 @@ from outshine.architecture.transport.rail_network import (
     reserved_deck_tracks,
     route_ground_rail,
 )
+from outshine.architecture.transport.rail_path_clearance import fit_railside_paths
 from outshine.architecture.transport.rail_plaza_tracks import (
     pedestrian_plazas,
     plaza_switch_surfaces,
@@ -515,8 +515,9 @@ def fit_ground_contacts(
         ),
     )
     rail_courses = getattr(source, "surface_rail_courses", ())
+    omitted_steps = set()
     if rail_courses:
-        paved = list(fit_unfinished_paths(paved, rail_courses))
+        paved, omitted_steps = fit_railside_paths(paved, rail_courses)
     if surface_stations:
         paved = fit_platform_access(paved, surface_stations.values())
     bridge_widths = {
@@ -546,6 +547,7 @@ def fit_ground_contacts(
     carried_stairs = {
         path for bridge in architecture.pedestrian_overpasses for path in bridge.flights
     }
+    carried_stairs.update(omitted_steps)
     roads = ground_routes(paved, extent, replaced_paths=carried_stairs)
     architecture.viaduct_stairs = plan_viaduct_stairs(
         source.features,
