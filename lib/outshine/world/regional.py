@@ -53,8 +53,6 @@ from outshine.terrain.ground_surface import (
     clip_route_areas,
     indexed_surface_elevations,
     metric_at_grade_features,
-    partition_ground,
-    partition_triangles,
     route_footprints,
     terrain_triangles,
 )
@@ -104,6 +102,7 @@ from outshine.water.shore_mesh import (
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import clipped_water
 from outshine.world.regional_detail import building_shells, metric_polygons
+from outshine.world.regional_partition import partition_tile
 from outshine.world.road_terrain import dem_longitude
 
 
@@ -176,7 +175,7 @@ def tile_rect(source, tile):
     return (np.column_stack((lon, lat)) - [source.lon, source.lat]) * source.metres
 
 
-def partition_bank_cover(parts, names, cover):
+def partition_bank_cover(parts, names, cover, *, cache=None):
     """Node land-cover cuts on fitted banks and their at-grade route edges together."""
     natural = REGIONAL_CODES["regional soil"]
     by_name = {name: i for i, name in enumerate(names)}
@@ -187,8 +186,8 @@ def partition_bank_cover(parts, names, cover):
     ])
     faces = np.arange(3 * len(corners)).reshape(-1, 3)
     vertices, faces = index_triangles(corners.reshape(-1, 3), faces)
-    for name, points, triangles in partition_triangles(
-        vertices, faces, base, names, cover, cover_base=natural,
+    for name, points, triangles in partition_tile(
+        vertices, faces, base, names, cover, cover_base=natural, cache=cache,
     ):
         if points is vertices:
             used, packed = np.unique(triangles, return_inverse=True)
@@ -909,14 +908,14 @@ def tile_surface(
                 breaks.extend(pavement_margin_breaks(pavement, road))
             if not shoulder.is_empty:
                 breaks.extend(shoulder_breaks(shoulder, neighborhood.difference(reserved), road))
-        partition = partition_triangles if use_triangles else partition_ground
-        parts = partition(
+        cache = getattr(source, "partition_cache", None)
+        parts = partition_tile(
             terrain,
             cells,
             labels.astype(int, copy=False),
             dict(enumerate(names)) | {i: i for i in (*tile_water, *graded)} | salt_route,
             footprints,
-            breaks=breaks,
+            breaks=breaks, cache=cache,
         )
         for name, vertices, triangles in parts:
             if name in graded:
@@ -952,7 +951,7 @@ def tile_surface(
             else:
                 products.append((name, vertices, triangles))
         if banks:
-            products.extend(partition_bank_cover(banks, names, bank_cover))
+            products.extend(partition_bank_cover(banks, names, bank_cover, cache=cache))
         if granite_relief:
             meshes = {
                 index: (v, f) for index, (name, v, f) in enumerate(products)

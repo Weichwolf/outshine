@@ -1,0 +1,104 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+import numpy as np
+import shapely
+from outshine.world import regional_partition as regional
+
+
+class RegionalPartitionTest(TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.cache = Path(directory.name)
+        self.vertices = np.array(
+            [[x, y, x + y] for y in (0, 1) for x in (0, 1, 2)], dtype=float
+        )
+        self.quads = np.array([[0, 1, 4, 3], [1, 2, 5, 4]])
+        self.labels = np.zeros(2, dtype=int)
+        self.names = {0: "soil", 5: "road", 7: "water"}
+        self.areas = {7: shapely.box(0, 0, 0.25, 1), 5: shapely.box(0, 0, 0.5, 1)}
+
+    def draw(self, *, cached=True, **kwargs):
+        return list(
+            regional.partition_tile(
+                self.vertices,
+                self.quads,
+                self.labels,
+                self.names,
+                self.areas,
+                cache=self.cache if cached else None,
+                **kwargs,
+            )
+        )
+
+    def check_parts(self, parts, expected):
+        for (label, points, faces), (name, vertices, indices) in zip(
+            parts, expected, strict=True
+        ):
+            self.assertEqual(label, name)
+            self.assertEqual(points is self.vertices, vertices is self.vertices)
+            np.testing.assert_array_equal(points, vertices, strict=True)
+            np.testing.assert_array_equal(faces, indices, strict=True)
+
+    def test_warm_view_reuses_cuts_but_binds_live_terrain_and_materials(self):
+        self.draw()
+        self.vertices = self.vertices.copy()
+        self.names[5] = "paving"
+        expected = self.draw(cached=False)
+        self.assertTrue(any(v is self.vertices for _, v, _ in expected))
+        self.assertTrue(any(v is not self.vertices for _, v, _ in expected))
+        with patch.object(regional, "partition_triangles", side_effect=AssertionError):
+            self.check_parts(self.draw(), expected)
+
+    def test_refitted_heights_priority_and_new_bank_stations_replace_old_cuts(self):
+        self.draw()
+        self.vertices[0, 2] += 1
+        self.check_parts(self.draw(), self.draw(cached=False))
+        self.areas = dict(reversed(self.areas.items()))
+        self.check_parts(self.draw(), self.draw(cached=False))
+        breaks = [shapely.LineString([(0, 0.5), (2, 0.5)])]
+        self.check_parts(
+            self.draw(breaks=breaks), self.draw(cached=False, breaks=breaks)
+        )
+
+    def test_banks_and_terrain_survive_independently_and_rebuild_truncated_files(self):
+        self.draw()
+        self.draw(cover_base=0)
+        slots = list(self.cache.glob("*.npz"))
+        self.assertEqual(len(slots), 2)
+        for slot in slots:
+            slot.write_bytes(slot.read_bytes()[:20])
+        for base in (None, 0):
+            self.check_parts(
+                self.draw(cover_base=base), self.draw(cached=False, cover_base=base)
+            )
+
+    def test_revisiting_a_view_protects_its_cuts_when_storage_fills(self):
+        from os import utime
+
+        self.draw()
+        (original,) = self.cache.glob("*.npz")
+        budget = original.stat().st_size * 2
+        with patch.object(regional, "_CACHE_BYTES", budget):
+            self.vertices[:, 2] += 1
+            self.draw()
+            (other,) = set(self.cache.glob("*.npz")) - {original}
+            utime(original, (1, 1))
+            utime(other, (2, 2))
+            self.vertices[:, 2] -= 1
+            self.draw()
+            self.vertices[:, 2] += 2
+            self.draw()
+            self.assertTrue(original.exists())
+            self.assertFalse(other.exists())
+            self.assertLessEqual(
+                sum(p.stat().st_size for p in self.cache.glob("*.npz")), budget
+            )
+
+    def test_oversized_partitions_still_render_without_writing(self):
+        with patch.object(regional, "_CACHE_BYTES", 1):
+            self.check_parts(self.draw(), self.draw(cached=False))
+        self.assertFalse(list(self.cache.iterdir()))
