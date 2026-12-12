@@ -169,6 +169,12 @@ class RailVehicleTest(unittest.TestCase):
         route, _ = route_train(beds, start, end)
         reverse, _ = route_train(beds, end, start)
         self.assertTrue(route.equals_exact(reverse.reverse(), 1e-6))
+        stops = [route.interpolate(distance).coords[0] for distance in (24, -30)]
+        partial, selected = route_train(beds, *stops)
+        back, _ = route_train(beds, *reversed(stops))
+        self.assertAlmostEqual(partial.length, route.length - 54)
+        self.assertTrue(partial.equals_exact(back.reverse(), 1e-6))
+        self.assertEqual(route_train(selected, start, end)[0], route)
         offset = route.distance(shapely.Point(pivot))
         self.assertGreater(offset, 0)
         self.assertLessEqual(offset, ALIGNMENT_ALLOWANCE_M)
