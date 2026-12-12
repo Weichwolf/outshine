@@ -38,6 +38,25 @@ from outshine.world.mesh import assemble
 
 
 class StationRailLinkTest(unittest.TestCase):
+    def test_wide_island_has_a_clear_path_between_opposite_boarding_edges(self):
+        outline = shapely.box(0, -25, 100, 25)
+        form = SimpleNamespace(
+            polygon=outline, minimum_height=0, passages=(), bottom=0, top=8
+        )
+        tracks = [shapely.LineString([(-10, y), (90, y)]) for y in (-8, 8)]
+        island = shapely.box(-5, -6, 86, 6)
+        remote = shapely.box(10, 18, 50, 20)
+        features = [
+            ("transportation", area, {"subclass": "platform"})
+            for area in (island, remote)
+        ]
+        hall = plan_surface_station_halls(
+            features, [form], outline, lambda area: 0, tracks
+        )[outline]
+        walls = hall.solid_below(outline)
+        self.assertTrue(walls.disjoint(shapely.box(20, -6, 22, 6)))
+        self.assertTrue(walls.covers(remote))
+
     def test_terminal_shed_opens_only_platform_tracks_across_the_view_edge(self):
         outline = shapely.box(0, -15, 100, 15)
         form = SimpleNamespace(
