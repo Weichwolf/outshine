@@ -1854,6 +1854,19 @@ class ElevatedRailTest(unittest.TestCase):
         closed = assemble(source, 40)
         self.assertEqual(support_height(closed["rail head"], (0, 2.65)).size, 0)
 
+    def test_remote_deck_does_not_consume_platform_track(self):
+        land = shapely.LineString([(0, 0), (100, 0)])
+        span = shapely.LineString([(-25, 0), (0, 0)])
+        extent = shapely.box(-30, -12, 110, 12)
+        features = (("transportation", land, {"class": "rail"}),)
+        deck = SimpleNamespace(tracks=(span,), footprint=shapely.box(-25, -2, 6, 2))
+        island = shapely.box(40, 2, 90, 7)
+        [track] = surface_rail_axes(
+            features, extent, (deck,), (land,), platforms=island
+        )
+        self.assertFalse(track.intersects(deck.footprint))
+        self.assertTrue(track.covers(shapely.LineString([(40, 0), (100, 0)])))
+
     def test_mapped_ground_axis_reaches_a_verified_cover_beyond_the_deck(self):
         land = shapely.LineString([(0, 0), (30, 0)])
         deck_axis = shapely.LineString([(-15, 0), (0, 0)])

@@ -27,6 +27,7 @@ from outshine.architecture.transport.rail_hardware import (
     bake_rail_sleepers,
     build_rail_hardware,
 )
+from outshine.architecture.transport.rail_parameters import PLATFORM_REACH_M
 from outshine.architecture.transport.rail_profiles import fit_ballast, profile_floor
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_turnout_seats import connect_turnout_routes
@@ -53,7 +54,9 @@ from outshine.geometry.sampling import SurfaceSampler
 PLATFORM_SLEEPER_MARGIN_M = 0.10
 
 
-def surface_rail_axes(features, extent, decks, routes, *, overpasses=()):
+def surface_rail_axes(
+    features, extent, decks, routes, *, overpasses=(), platforms=None
+):
     if routes is not None and not decks:
         return routes
     ports, index = rail_neighbors(features)
@@ -78,6 +81,8 @@ def surface_rail_axes(features, extent, decks, routes, *, overpasses=()):
             ],
             grid_size=1e-6,
         )
+        if platforms is not None and not platforms.is_empty:
+            openings = openings.union(platforms.buffer(PLATFORM_REACH_M))
         reserve = shapely.union_all(
             [
                 part
@@ -487,7 +492,9 @@ def plan_surface_rail(
     reserved_beds=(),
     design_for=default_rail_design,
 ):
-    lines = surface_rail_axes(features, extent, decks, routes, overpasses=overpasses)
+    lines = surface_rail_axes(
+        features, extent, decks, routes, overpasses=overpasses, platforms=platforms
+    )
     deck_junctions = bool(decks and courses and graph is not None)
     if not len(lines) and not deck_junctions:
         return ()

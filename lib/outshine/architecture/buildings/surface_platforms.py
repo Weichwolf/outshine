@@ -134,12 +134,12 @@ def _boarding_samples(area, beds, edge_tolerance):
                     yield edge[use], head + BOARDING_HEIGHT_M
 
 
-def seat_platform_fronts(platforms, tracks, *, reach_m=PLATFORM_REACH_M):
+def seat_platform_fronts(platforms, tracks):
     additions = []
     for area in platforms:
-        reach = area.buffer(reach_m)
+        reach = area.buffer(PLATFORM_REACH_M)
         for axis in tracks:
-            if not area.dwithin(axis, reach_m):
+            if not area.dwithin(axis, PLATFORM_REACH_M):
                 continue
             for part in shapely.get_parts(axis.intersection(reach)):
                 if (
@@ -161,7 +161,7 @@ def seat_platform_fronts(platforms, tracks, *, reach_m=PLATFORM_REACH_M):
                 norm = np.linalg.norm(tangent, axis=1)
                 lateral = tangent[:, ::-1] * [-1, 1]
                 side = np.sign((delta * lateral).sum(axis=1))
-                usable = (distance > BALLAST_WIDTH / 2) & (distance <= reach_m)
+                usable = (distance > BALLAST_WIDTH / 2) & (distance <= PLATFORM_REACH_M)
                 usable &= abs((delta * tangent).sum(axis=1)) <= 0.3 * distance * norm
                 links = np.flatnonzero(
                     usable[:-1] & usable[1:] & (side[:-1] == side[1:])
@@ -288,14 +288,13 @@ def plan_surface_platforms(
     obstacles = shapely.union_all(
         [*occupied, *(bed.footprint for bed in rail_formations)], grid_size=1e-6
     )
-    reach = BALLAST_WIDTH / 2 + edge_tolerance
     axes = tuple(
         axis
         for bed in rail_formations
         for axis in _axes(bed)
-        if mapped.dwithin(axis, reach)
+        if mapped.dwithin(axis, PLATFORM_REACH_M)
     )
-    seated = seat_platform_fronts(tuple(polygons(mapped)), axes, reach_m=reach)
+    seated = seat_platform_fronts(tuple(polygons(mapped)), axes)
     available = seated.intersection(extent).difference(obstacles, grid_size=1e-6)
     clearance = passenger_clearance(available, axes, step=BOARDING_SAMPLE_M)
     result = []

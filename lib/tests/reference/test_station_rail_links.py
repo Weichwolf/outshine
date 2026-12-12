@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.rail_station import platform_outlines
+from outshine.architecture.buildings.station_grade import station_grade
 from outshine.architecture.buildings.station_rail_links import plan_station_rail_links
 from outshine.architecture.buildings.surface_platforms import (
     MAXIMUM_BOARDING_ERROR_M,
@@ -23,6 +24,7 @@ from outshine.architecture.transport.rail_hardware import (
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.architecture.transport.rail_vehicle import car_footprints
 from outshine.architecture.transport.surface_rail import plan_surface_rail
+from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaduct_tracks import ViaductTrack
 from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -32,6 +34,55 @@ from outshine.world.mesh import assemble
 
 
 class StationRailLinkTest(unittest.TestCase):
+    def test_distant_slope_does_not_extend_a_station_cut(self):
+        def height(xy):
+            return 0.2 * xy[:, 1]
+
+        grade = station_grade(
+            height, shapely.box(-30, -3, 30, 3), shapely.box(-250, -250, 250, 250)
+        )
+        approaches = np.array([[0, -200], [0, 200]])
+        np.testing.assert_allclose(grade(approaches), height(approaches))
+        np.testing.assert_allclose(grade(np.array([[0, -6], [0, 6]])), 0, atol=1e-8)
+
+    def test_island_tracks_share_a_grade_on_transverse_terrain(self):
+        island = shapely.box(-31, -4, 31, 4)
+        source = SimpleNamespace(
+            datum=0.0,
+            height=lambda xy: 0.01 * xy[:, 0] + 0.1 * xy[:, 1],
+            features=[
+                ("transportation", island, {"class": "path", "subclass": "platform"}),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-48, y), (48, y)]),
+                        {"class": "rail", "subclass": "rail"},
+                    )
+                    for y in (-7, 7)
+                ),
+            ],
+        )
+        world = assemble(source, 48)
+        [platform] = world.architecture.surface_platforms
+        heads = indexed_surface_elevations(world["rail head"])
+        stations = np.linspace(-28, 28, 57)
+        for side in (-1, 1):
+            rail = np.column_stack(
+                (stations, np.full_like(stations, side * (7 - RAIL_HEAD_SPACING_M / 2)))
+            )
+            edge = np.column_stack(
+                (stations, np.full_like(stations, side * (7 - BALLAST_WIDTH / 2)))
+            )
+            self.assertTrue(
+                shapely.dwithin(
+                    shapely.points(edge), platform.footprint.boundary, 1e-5
+                ).all()
+            )
+            np.testing.assert_allclose(
+                platform.heights(edge) - heads(rail), 0.8, atol=MAXIMUM_BOARDING_ERROR_M
+            )
+        self.assertGreater(np.ptp(heads(rail)), 0.45)
+
     def test_platform_edge_makes_room_for_an_adjacent_track(self):
         rail = shapely.LineString([(-12, 0), (12, 0)])
         platform = shapely.box(-15, 0.8, 15, 5)

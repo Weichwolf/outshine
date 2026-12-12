@@ -18,6 +18,9 @@ from outshine.architecture.transport.rail_hardware import (
     RAIL_TOP_ABOVE_BED,
     build_rail_hardware,
 )
+from outshine.architecture.transport.rail_parameters import (
+    PLATFORM_REACH_M,
+)
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygons
 
@@ -25,7 +28,6 @@ PORTAL_HALF_WIDTH = 1.95
 MINIMUM_LINTEL = 0.35
 MAXIMUM_COVER_RISE_M = 3.0
 CONTACT_TOLERANCE = 2e-6
-PLATFORM_REACH_M = 4.0
 BOARDING_HEIGHT_M = 0.8
 BOARDING_EDGE_TOLERANCE_M = 0.8
 
