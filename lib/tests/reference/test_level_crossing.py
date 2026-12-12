@@ -10,7 +10,10 @@ from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_vehicle import passenger_clearance
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
-from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.architecture.transport.tram_rails import (
+    FLANGEWAY_DEPTH_M,
+    RAIL_HEAD_SPACING_M,
+)
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
@@ -23,6 +26,8 @@ def crossing_world(
     tracks=(64,),
     *,
     road_class="secondary",
+    road_tags=None,
+    approach_offset=0,
     height=None,
     journey=None,
     siding=False,
@@ -30,10 +35,10 @@ def crossing_world(
     spur=False,
     fork=False,
 ):
-    road = {"class": road_class, "surface": "paved"}
+    road = {"class": road_class, "surface": "paved"} | (road_tags or {})
     rail = {"class": "rail", "subclass": "rail"}
     joins = ((64, y) for y in tracks) if shared_vertex else ()
-    road_points = [(64, 6), *joins, (64, 122)]
+    road_points = [(64 - approach_offset, 6), *joins, (64 + approach_offset, 122)]
     ways = [
         way(1, road_points, road),
         *(way(i, [(6, y), (64, y), (122, y)], rail) for i, y in enumerate(tracks, 2)),
@@ -91,6 +96,46 @@ def second_crossing_head():
 
 
 class LevelCrossingTest(unittest.TestCase):
+    def test_public_walk_crosses_both_tracks_with_continuous_footing(self):
+        for joined, offset, track in ((True, 0, -4), (False, 17, 4)):
+            world = crossing_world(
+                joined,
+                tracks=(60, 68),
+                road_class="path",
+                approach_offset=offset,
+                road_tags={"subclass": "footway"},
+                journey=((-57.35, track), (57.35, track)),
+            )
+            y = np.arange(-10, 10, 0.005) + 0.001
+            points = np.column_stack((-offset * y / 58, y))
+            floor = np.fmax.reduce(
+                [
+                    indexed_surface_elevations(world[name])(points)
+                    for name in ("sidewalk", "rail head", "tram flangeway")
+                ]
+            )
+            self.assertTrue(np.isfinite(floor).all())
+            self.assertLess(np.max(abs(np.diff(floor))), FLANGEWAY_DEPTH_M + 0.001)
+            for axis in (-4, 4):
+                for side in (-1, 1):
+                    x = np.arange(-55, 55, 0.05)
+                    rail = np.column_stack(
+                        (x, np.full_like(x, axis + side * RAIL_HEAD_SPACING_M / 2))
+                    )
+                    self.assertTrue(
+                        np.isfinite(
+                            indexed_surface_elevations(world["rail head"])(rail)
+                        ).all()
+                    )
+
+    def test_platform_and_private_walk_do_not_imply_public_crossings(self):
+        for tags in (
+            {"subclass": "platform"},
+            {"subclass": "footway", "access": "private"},
+        ):
+            world = crossing_world(False, road_class="path", road_tags=tags)
+            self.assertNotIn("tram flangeway", world)
+
     def test_unfinished_walk_does_not_split_operating_tracks(self):
         for y in (-4, 4):
             world = crossing_world(

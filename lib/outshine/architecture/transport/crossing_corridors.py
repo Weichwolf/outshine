@@ -91,6 +91,19 @@ def crossing_roads(graph, project):
     return shapely.STRtree(lines)
 
 
+def transverse_direction(axis, road, contact, reach, clearance):
+    station = road.project(contact)
+    ends = [road.interpolate(max(0, station + delta)) for delta in (-reach, reach)]
+    if any(
+        axis.distance(end) <= max(clearance, contact.distance(end) * 0.5)
+        for end in ends
+    ):
+        return None
+    chord = np.subtract(ends[1].coords[0], ends[0].coords[0])
+    length = np.linalg.norm(chord)
+    return chord / length if length else None
+
+
 def crossing_windows(axis, roads, reach):
     """Only open paving at transverse ground-level contacts along the continuation."""
     for i in roads.query(axis, "crosses"):
@@ -98,11 +111,9 @@ def crossing_windows(axis, roads, reach):
         contact = road.intersection(axis)
         if contact.geom_type != "Point":
             continue
-        station = road.project(contact)
-        ends = [road.interpolate(max(0, station + delta)) for delta in (-reach, reach)]
-        if all(
-            axis.distance(end) > max(ALIGNMENT_ALLOWANCE_M, contact.distance(end) * 0.5)
-            for end in ends
+        if (
+            transverse_direction(axis, road, contact, reach, ALIGNMENT_ALLOWANCE_M)
+            is not None
         ):
             yield contact.buffer(reach)
 

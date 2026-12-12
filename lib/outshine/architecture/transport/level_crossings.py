@@ -14,6 +14,7 @@ from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
     carriageway_footprint,
     clip_route_areas,
+    path_material,
     terrain_triangles,
 )
 
@@ -23,6 +24,7 @@ from .crossing_corridors import (
     crossing_windows,
     stock_exit,
     through_axes,
+    transverse_direction,
 )
 from .crossing_turnouts import branch_footprint, mapped_forks, mapped_layouts
 from .elevated_rail import BALLAST_WIDTH
@@ -329,24 +331,38 @@ def _switch_tracks(joined, axis, forks, extent, protected, paving):
         yield layout, CrossingTrack(branch, outline, half, joined.road_direction)
 
 
-def _local_crossings(graph, project, courses, local, carriageways):
-    """Recover a missing road vertex where a local road crosses a rail knot."""
+def _local_crossings(graph, project, courses, local, carriageways, roads):
+    """Fit transverse public walks and recover local road crossings at rail knots."""
     if graph.rail_geometry is not None:
         courses = surface_rail_courses(graph, project, source_only=True)
     lines = [
         line
         for nodes, line in courses
-        if nodes[0].domain == ("rail", 0, "", "", False)
-        and len(line.coords) > 2
-        and local.intersects(line)
+        if nodes[0].domain == ("rail", 0, "", "", False) and local.intersects(line)
     ]
     if not lines:
         return
     index = shapely.STRtree(lines)
     for path in graph.paths:
-        if path.attributes.kind not in {"minor", "service", "track"} or (
-            path.attributes.domain != ("land", 0, "", "", False)
-        ):
+        attrs = path.attributes
+        if attrs.domain != ("land", 0, "", "", False):
+            continue
+        walk = attrs.kind == "path"
+        surface = carriageways
+        if walk:
+            tags = dict(attrs.tags)
+            if "walk" not in attrs.public_modes or tags.get("subclass", "") not in {
+                "",
+                "path",
+                "footway",
+                "pedestrian",
+                "crossing",
+            }:
+                continue
+            surface = roads.get(path_material(tags))
+        elif attrs.kind not in {"minor", "service", "track"}:
+            continue
+        if surface is None or surface.is_empty:
             continue
         points = project(*np.asarray([geography(n.point) for n in path.nodes]).T)
         road = shapely.LineString(points)
@@ -354,8 +370,15 @@ def _local_crossings(graph, project, courses, local, carriageways):
             line = lines[i]
             contact = line.intersection(road)
             if contact.geom_type != "Point" or not (
-                local.covers(contact) and carriageways.covers(contact)
+                local.covers(contact) and surface.covers(contact)
             ):
+                continue
+            if walk:
+                direction = transverse_direction(
+                    line, road, contact, CONTACT_REACH_M, PREFERRED_HALF_BED_M
+                )
+                if direction is not None:
+                    yield CrossingRequest(contact, line, direction)
                 continue
             knots = shapely.MultiPoint(list(line.coords)[1:-1])
             if not knots.dwithin(contact, RECIPE.gauge_m / 2):
@@ -426,10 +449,10 @@ def plan_level_crossings(
         for node in relevant.intersection(nodes):
             by_node[node].append(line)
     carriageways = carriageway_footprint(roads)
-    if carriageways.is_empty:
-        return ()
     local = extent.buffer(-BALLAST_WIDTH / 2 - RESERVATION_GAP_M)
-    inferred = tuple(_local_crossings(graph, project, courses, local, carriageways))
+    inferred = tuple(
+        _local_crossings(graph, project, courses, local, carriageways, roads)
+    )
     if not contacts and not inferred:
         return ()
     paving = shapely.union_all(list(roads.values()), grid_size=GRID_M)
