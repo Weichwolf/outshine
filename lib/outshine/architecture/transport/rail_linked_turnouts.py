@@ -52,14 +52,26 @@ def linked_turnout(turn, centre, index, ends, replaced, recipe):
     if len(stems) != 1:
         return
     a, stem, _ = stems[0]
+    axes = (turn.main, turn.branch)
     exits = []
-    for axis in (turn.main, turn.branch):
+    for axis in axes:
         choices = matches(axis)
-        if len(choices) != 1:
+        if len(choices) > 1:
             return
-        exits.append(choices[0])
-    if len({a, *(owner for owner, _, _ in exits)}) != 3:
+        exits.extend(choices)
+    if not exits or any(owner == a for owner, _, _ in exits):
         return
+    if len({owner for owner, _, _ in exits}) == 1:
+        # Both arms can follow the same bed near the toe. Require a unique
+        # tangent beyond the switch before keeping a single through path.
+        _, line, _ = exits[0]
+        witness = substring(line, SPACING_M, 2 * SPACING_M)
+        axes = tuple(
+            axis for axis in axes if axis.buffer(STEM_TOLERANCE_M).covers(witness)
+        )
+        if len(axes) != 1:
+            return
+        exits = exits[:1]
     cut = min(recipe.sleeper_spacing_m, stem.length / 2)
     if stem.length - cut < SPACING_M:
         return
@@ -69,8 +81,10 @@ def linked_turnout(turn, centre, index, ends, replaced, recipe):
     reach = max(centre.distance(shapely.Point(line.coords[0])) for _, line, _ in exits)
     paths = []
     contacts = []
-    for axis, (owner, line, bed) in zip((turn.main, turn.branch), exits, strict=True):
+    for axis, (owner, line, bed) in zip(axes, exits, strict=True):
         trim = reach - centre.distance(shapely.Point(line.coords[0])) + SPACING_M
+        if len(axes) == 1:
+            trim = 2 * SPACING_M
         if line.length <= trim + SPACING_M:
             return
         tail = substring(line, trim, line.length)
@@ -88,5 +102,9 @@ def linked_turnout(turn, centre, index, ends, replaced, recipe):
         link = _link(axis, leading, tail)
         paths.append(link)
         contacts.append(RailJunctionContact(owner, link.reverse(), tail))
-    layout = TrackLayout((), (Turnout(turn.members, *paths),))
+    layout = (
+        TrackLayout(tuple(paths), ())
+        if len(paths) == 1
+        else TrackLayout((), (Turnout(turn.members, *paths),))
+    )
     yield layout, (RailJunctionContact(a, paths[0], leading), *contacts)

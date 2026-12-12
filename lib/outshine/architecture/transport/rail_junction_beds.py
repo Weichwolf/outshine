@@ -50,6 +50,8 @@ def fit_rail_junction_bed(
 ):
     axes = layout.axes
     domain = ballast_area(axes)
+    if domain.geom_type == "MultiPolygon" and len(domain.geoms) == 1:
+        domain = domain.geoms[0]
     if domain.geom_type != "Polygon" or not extent.covers(domain):
         return None
     hardware = plan_switch_hardware(layout, axes, domain, recipe)

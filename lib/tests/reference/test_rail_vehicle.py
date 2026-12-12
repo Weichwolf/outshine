@@ -106,6 +106,46 @@ class RailVehicleTest(unittest.TestCase):
                 reverse, _ = route_train(beds, target, (-50, 0))
                 self.assertTrue(route.equals_exact(reverse.reverse(), 1e-6))
 
+    def test_short_stem_continues_on_the_only_built_exit(self):
+        domain = ("rail", 0, "", "", False)
+        inlet, straight, fork = (-16, 0), (80, 0), (36, 4.5)
+        exits = ((84, 10.5), (84, 14))
+        lines = [[(0, 0), end] for end in (inlet, straight, fork)]
+        lines.extend([[fork, end] for end in exits])
+        courses = tuple(
+            (tuple(RouteNode(p, domain) for p in line), shapely.LineString(line))
+            for line in lines
+        )
+        for end in exits:
+            with self.subTest(exit=end):
+                routes = tuple(
+                    shapely.LineString(line)
+                    for line in (
+                        [(-2, 0), inlet],
+                        [(1, 0), straight],
+                        [(28, 3.5), (34, 4.25)],
+                        [fork, end],
+                    )
+                )
+                beds = plan_surface_rail(
+                    (),
+                    shapely.box(-20, -8, 90, 20),
+                    lambda xy: np.zeros(len(xy)),
+                    blocked=(),
+                    routes=routes,
+                    courses=courses,
+                    graph=SimpleNamespace(
+                        rail_paths=(), rail_geometry=None, portals=()
+                    ),
+                )
+                for target in (straight, end):
+                    route, _ = route_train(beds, inlet, target)
+                    reverse, _ = route_train(beds, target, inlet)
+                    self.assertTrue(route.equals_exact(reverse.reverse(), 1e-6))
+                missing = next(point for point in exits if point != end)
+                with self.assertRaisesRegex(ValueError, "no continuous rail path"):
+                    route_train(beds, inlet, missing)
+
     def test_missing_shared_track_reaches_only_unambiguous_portal_exit(self):
         domain = ("rail", 0, "", "", False)
         fork = (32, 1.3)
