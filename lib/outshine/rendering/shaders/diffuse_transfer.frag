@@ -1,6 +1,6 @@
 #version 410 core
 
-uniform sampler2D outgoing;
+uniform sampler2D outgoing, directLight;
 uniform bool accumulate;
 uniform sampler2D surroundLight, surroundNormals;
 uniform float surroundScale;
@@ -26,6 +26,7 @@ void main() {
   vec3 view = -normalize(point);
   vec3 east = normalize(cross(view, up));
   vec3 north = cross(east, view);
+  float blocked = 0.;
   vec3 reflected = vec3(0.);
   const int slices = 12;
   const int steps = 12;
@@ -68,13 +69,26 @@ void main() {
       // Integrate the newly visible angular interval in d(cos theta) d(phi).
       float mid = .5 * (horizon + high);
       float cosine = max(0., a * sqrt(max(0., 1. - mid * mid)) + b * mid);
-      if (dot(emitter, direction) < -2. / 255. && dot(n, direction) > 2. / 255.) {
+      if (dot(n, direction) > 2. / 255.) {
         float fade = 1. - smoothstep(.5 * reach, reach, distanceM);
-        reflected += source.rgb * ((high - horizon) * cosine * fade);
+        float weight = (high - horizon) * cosine;
+        if (dot(emitter, direction) < -2. / 255.)
+          reflected += source.rgb * (weight * fade);
+        // Even an unlit face can hide sky within the shadow atlas footprint.
+        if (accumulate && direction.z > 0.)
+          blocked += weight * (1. - smoothstep(.25, .75, distanceM));
       }
       horizon = high;
     }
   }
-  vec3 bounce = texelFetch(albedo, pixel, 0).rgb * reflected * (2. / float(slices));
+  vec4 surface = texelFetch(albedo, pixel, 0);
+  float measure = 2. / float(slices);
+  vec3 bounce = surface.rgb * reflected * measure;
+  if (accumulate) {
+    // Normalize by projected sky area. Limit noise on downward-facing surfaces.
+    float sky = max(.5 * (1. + n.z), 1. / float(slices));
+    float loss = min(1., blocked * measure / sky);
+    bounce -= texelFetch(directLight, pixel, 0).rgb * (surface.a * loss);
+  }
   colour = accumulate ? vec4(incident.rgb + bounce, 0.) : vec4(bounce, depth);
 }

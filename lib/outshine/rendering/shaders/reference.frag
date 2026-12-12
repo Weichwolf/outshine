@@ -184,7 +184,7 @@ flat in vec2 rotation;
 layout(location=0) out vec4 colour;
 layout(location=1) out vec4 outgoing;
 layout(location=2) out vec3 bounceNormal;
-layout(location=3) out vec3 bounceAlbedo;
+layout(location=3) out vec4 bounceAlbedo;
 uniform vec3 eye;
 uniform vec3 sun;
 uniform vec3 skySun;
@@ -1123,7 +1123,10 @@ void main(){
   outgoing = vec4(0.);
   if (!waterSurface) {
     bounceNormal = geometricNormal * .5 + .5;
-    bounceAlbedo = throughput * diffuseColour * (1. - diffuseTransmission);
+    const vec3 weights = vec3(.2126, .7152, .0722);
+    float skyShare = dot(throughput * skyDiffuse * canopyLight.y, weights) /
+                     max(dot(diffuseExit, weights), 1e-8);
+    bounceAlbedo = vec4(throughput * diffuseColour * (1. - diffuseTransmission), skyShare);
     outgoing = vec4(max(diffuseExit, vec3(0.)), 1. / gl_FragCoord.w);
   }
 }
