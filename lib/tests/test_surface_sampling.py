@@ -1,10 +1,9 @@
 """Explicit selected surface, shared contacts, ambiguity and bounded omissions."""
 
-from dataclasses import FrozenInstanceError
 import unittest
+from dataclasses import FrozenInstanceError
 
 import numpy as np
-
 from outshine.contracts import Mesh
 from outshine.geometry import SurfaceSampler
 
@@ -22,6 +21,16 @@ class Contacts(unittest.TestCase):
         np.testing.assert_allclose(result.normals_enu, np.tile(normal, (len(xy), 1)), atol=1e-12)
         self.assertEqual(result.face_indices.tolist(), [0, 0, 0, 0, 1])
         self.assertEqual(result.reasons, ("",) * len(xy))
+
+    def test_partition_support_across_a_rounding_gap(self):
+        mesh = Mesh(np.array([[0., 0., 1.], [0., 1., 1.], [-1., 0., 1.],
+                              [1e-6, 0., 2.], [1e-6, 1., 2.], [1., 0., 2.]]),
+                    np.array([[0, 1, 2], [3, 5, 4]]))
+        sampler = SurfaceSampler(mesh, xy_tolerance_m=3e-6)
+        points = np.array([[.2e-6, .5], [.8e-6, .5], [.5e-6, .5], [0., 1.1]])
+        heights, faces = sampler.partition_contacts(points)
+        np.testing.assert_array_equal(faces, [0, 1, -1, -1])
+        np.testing.assert_allclose(heights, [1., 2., np.nan, np.nan])
 
     def test_inputs_owned_and_prepared_output_immutable(self):
         sampler = SurfaceSampler(self.mesh)
@@ -111,7 +120,7 @@ class Contacts(unittest.TestCase):
     def test_numeric_limits_and_zero_candidate_budget(self):
         result = SurfaceSampler(self.mesh).sample(np.array([[1., 1.]]), max_candidates=0)
         self.assertEqual(result.reasons, ("candidate_budget_exhausted",))
-        for options in (dict(xy_tolerance_m=-1), dict(height_tolerance_m=np.nan), dict(max_faces=True)):
+        for options in ({"xy_tolerance_m": -1}, {"height_tolerance_m": np.nan}, {"max_faces": True}):
             with self.assertRaises(ValueError):
                 SurfaceSampler(self.mesh, **options)
         p = np.array([[0., 0., 0.], [1e200, 0, 0], [0, 1e200, 1.]])

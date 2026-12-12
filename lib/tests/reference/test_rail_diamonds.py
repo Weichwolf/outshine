@@ -1221,6 +1221,19 @@ class RailDiamondTest(unittest.TestCase):
                 )
                 self.assertIsNone(graph.rail_geometry)
 
+    def test_grouped_yard_link_overshoots_two_distinct_tracks(self):
+        tags = {"class": "rail", "subclass": "rail", "service": "yard"}
+        lines = ([(8, 48), (120, 48)], [(8, 64), (120, 64)], [(24, 47), (104, 65)])
+        graph = route_graph(
+            {WEST: layer(*(way(1, line, tags) for line in lines), extent=128)}
+        )
+        self.assertEqual(len(graph.rail_geometry.terminal_joins), 2)
+        self.assertEqual(len(graph.paths[0].nodes), 2)
+        courses = tuple(surface_rail_courses(graph, metric))
+        layout = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+        self.assertEqual(len(layout.turnouts), 2)
+        self.assertFalse(layout.diamonds)
+
     def test_diverging_yard_lines_share_a_fork_after_stock_contact_recovery(self):
         rail = {"class": "rail", "subclass": "rail"}
         yard = rail | {"service": "yard"}

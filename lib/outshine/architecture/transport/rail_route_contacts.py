@@ -11,7 +11,7 @@ from shapely.ops import substring
 from .route_geometry import insert_route_nodes, route_axis
 
 _ALIGNED = 0.95
-_BRANCH_SERVICES = frozenset({"yard", "siding", "spur"})
+BRANCH_SERVICES = frozenset({"yard", "siding", "spur"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,7 +180,7 @@ def _yard_fork_contacts(paths, cells, ground, stock, branches, protected):
         ):
             [host] = contact.hosts
             owner = hosts[host]
-            if contact.station != station:
+            if contact.station != station and owner not in branches:
                 continue
             if owner in branches and paths[owner].source != path.source:
                 continue
@@ -196,7 +196,7 @@ def _yard_fork_contacts(paths, cells, ground, stock, branches, protected):
             if incidence.get(node, set()) - {i, owner}:
                 continue
             choices.append((owner, target.project(contact.point), side, node))
-        if sum(owner in branches for owner, *_ in choices) != 1:
+        if not any(owner in branches for owner, *_ in choices):
             continue
         nodes = list(path.nodes)
         for _, _, side, node in choices:
@@ -232,7 +232,7 @@ def recover_rail_geometry(paths, cells, structure_joints=(), *, protected_ends=(
         i
         for i in ground
         if any(
-            key == "service" and value in _BRANCH_SERVICES
+            key == "service" and value in BRANCH_SERVICES
             for key, value in paths[i].attributes.tags
         )
     }
