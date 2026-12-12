@@ -35,6 +35,35 @@ def passenger_car(axis):
 
 
 class RailVehicleTest(unittest.TestCase):
+    def test_curved_turnout_exit_reconnects_beyond_the_first_sleeper(self):
+        domain = ("rail", 0, "", "", False)
+        start, pivot, end = (-110, 0), (0, 0), (120, 30)
+        courses = tuple(
+            (
+                (RouteNode(pivot, domain), RouteNode(point, domain)),
+                shapely.LineString([pivot, point]),
+            )
+            for point in (start, (120, 0), end)
+        )
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-130, -30, 130, 40),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            routes=(
+                shapely.LineString([start, pivot]),
+                shapely.LineString([(2, 0.5), end]),
+            ),
+            courses=courses,
+            graph=SimpleNamespace(rail_paths=(), rail_geometry=None, portals=()),
+        )
+        route, _ = route_train(beds, start, end)
+        reverse, _ = route_train(beds, end, start)
+        self.assertTrue(route.equals_exact(reverse.reverse(), 1e-6))
+        offset = route.distance(shapely.Point(pivot))
+        self.assertGreater(offset, 0)
+        self.assertLessEqual(offset, ALIGNMENT_ALLOWANCE_M)
+
     def test_overlapping_branch_uses_the_free_track_after_a_switch(self):
         domain = ("rail", 0, "", "", False)
         start = (-50, 0)
