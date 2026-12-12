@@ -25,6 +25,27 @@ from .rail_turnouts import (
 )
 
 
+def _tangent_cut(axis, band, tail, station, reach):
+    # A rounded junction may meet the straight approach several sleepers back.
+    allowance = ALIGNMENT_ALLOWANCE_M + STEM_TOLERANCE_M
+    if axis.distance(shapely.Point(tail.coords[0])) > allowance:
+        return None
+    for segment in shapely.get_parts(tail.intersection(band)):
+        if segment.length < 2 * reach:
+            continue
+        distance = tail.project(shapely.Point(segment.coords[0])) + reach
+        offset = axis.project(tail.interpolate(distance))
+        if (
+            substring(tail, 0, distance).hausdorff_distance(
+                substring(axis, station, offset)
+            )
+            <= allowance
+        ):
+            return distance
+        return None
+    return None
+
+
 def _approach(axis, pivot, indices, ends, replaced, recipe):
     band = axis.buffer(STEM_TOLERANCE_M)
     before, after = [], []
@@ -36,10 +57,16 @@ def _approach(axis, pivot, indices, ends, replaced, recipe):
         reach = min(
             recipe.sleeper_spacing_m * 2, np.linalg.norm(next_point - entry) / 2
         )
+        station = axis.project(shapely.Point(entry))
         cut = tail.interpolate(reach)
         if not band.covers(shapely.LineString((cut, shapely.Point(next_point)))):
-            continue
-        station = axis.project(shapely.Point(entry))
+            reach = _tangent_cut(axis, band, tail, station, reach)
+            if reach is None or any(
+                edge.dwithin(substring(tail, 0, reach), BALLAST_WIDTH)
+                for edge in formation.open_ends
+            ):
+                continue
+            cut = tail.interpolate(reach)
         at = axis.project(cut)
         if any(end.dwithin(cut, BALLAST_WIDTH) for end in formation.open_ends):
             continue
