@@ -50,6 +50,10 @@ def passenger_clearance(
     area, axes, *, step, length=20.0, width=2.8, pivot_spacing=14.0, margin=0.05
 ):
     """Reserve a sampled passenger car envelope where it approaches the platform."""
+    # Leave room for simplified corners and the inscribed buffer chords.
+    tolerance = min(0.001, margin)
+    quadrants = 16
+    radius = (margin + tolerance) / np.cos(np.pi / (4 * quadrants))
     conflicts = []
     for axis in axes:
         if axis.length < length:
@@ -62,10 +66,10 @@ def passenger_clearance(
             continue
         spans = np.flatnonzero(close[1:] | close[:-1])
         if not len(spans):
-            conflicts.append(cars[0].buffer(margin))
-            continue
-        corners = shapely.get_coordinates(cars).reshape(len(cars), 5, 2)
-        pairs = np.concatenate([corners[spans], corners[spans + 1]], axis=1)
-        near = shapely.convex_hull(shapely.linestrings(pairs))
-        conflicts.append(shapely.union_all(near).buffer(margin).simplify(0.001))
+            swept = cars[0]
+        else:
+            corners = shapely.get_coordinates(cars).reshape(len(cars), 5, 2)
+            pairs = np.concatenate([corners[spans], corners[spans + 1]], axis=1)
+            swept = shapely.union_all(shapely.convex_hull(shapely.linestrings(pairs)))
+        conflicts.append(swept.buffer(radius, quad_segs=quadrants).simplify(tolerance))
     return shapely.union_all(conflicts)

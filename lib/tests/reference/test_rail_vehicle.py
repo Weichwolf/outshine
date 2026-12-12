@@ -17,7 +17,10 @@ from outshine.architecture.transport.rail_turnouts import (
     join_track_axes,
     round_exit_bends,
 )
-from outshine.architecture.transport.rail_vehicle import car_footprints
+from outshine.architecture.transport.rail_vehicle import (
+    car_footprints,
+    passenger_clearance,
+)
 from outshine.architecture.transport.route_graph import RouteNode
 from outshine.architecture.transport.shared_rail import fit_rail_bed, rail_tunnel_leads
 from outshine.architecture.transport.surface_rail import plan_surface_rail
@@ -194,6 +197,13 @@ class RailVehicleTest(unittest.TestCase):
         )
         self.assertAlmostEqual(first.heights(first.centreline)[0], 3.5 + BALLAST_DEPTH)
         self.assertAlmostEqual(last.heights(last.centreline)[-1], BALLAST_DEPTH)
+
+    def test_platform_keeps_clear_of_car_corners_at_the_end_of_a_track(self):
+        platform = shapely.box(35, 1.4, 45, 3)
+        axis = shapely.LineString([(0, 0), (40, 0)])
+        reserved = passenger_clearance(platform, (axis,), step=0.1)
+        last = passenger_car(axis)[-1]
+        self.assertGreaterEqual(last.distance(platform.difference(reserved)), 0.05)
 
     def test_rigid_car_follows_the_chord_between_pivots(self):
         xy = shapely.get_coordinates(
