@@ -723,6 +723,34 @@ class BridgePassageTest(unittest.TestCase):
         self.assertEqual(revised[1].span.grade, walk.span.grade)
         self.assertEqual(len(banks), 2)
 
+    def test_opposing_walk_grade_rechecks_clearance_before_bank_fit(self):
+        road_span = WaterSpan(np.zeros(2), np.array([1, 0]), 30, 1, 0.02)
+        area = box(0, -3, 30, 3)
+        road = WaterCrossing(area, road_span, area, 1, inferred_carriageway=True)
+        path = box(0, 4, 30, 6)
+        walk = WaterCrossing(
+            path,
+            WaterSpan(np.array([30, 5]), np.array([-1, 0]), 30, 1, 0.02),
+            Polygon(),
+            1,
+            walk_surfaces=(("sidewalk", path),),
+        )
+
+        def clearance(deck):
+            self.assertAlmostEqual(deck.span.elevation, 1.6)
+            self.assertAlmostEqual(deck.span.grade, -0.02)
+            return replace(deck, span=replace(deck.span, elevation=1.7))
+
+        def fit(decks):
+            self.assertAlmostEqual(decks[1].span.elevation, 1.7)
+            return [], [deck.span for deck in decks]
+
+        decks, _, joined = _retry_parallel_banks(
+            [road, walk], [], [], fit, clearance=clearance
+        )
+        self.assertEqual(len(joined), 2)
+        self.assertIs(decks[1].span, joined[1])
+
     def test_failed_road_recovery_never_trades_away_a_connected_walk(self):
         span = WaterSpan(np.zeros(2), np.array([1, 0]), 10, 0.4, 0)
         area = box(0, -3, 10, 3)
