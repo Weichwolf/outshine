@@ -1,7 +1,7 @@
 """Join evidenced level crossings to the paved ground."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -223,9 +223,14 @@ class CrossingRequest:
     contact: shapely.Point
     course: shapely.LineString
     road_direction: np.ndarray
+    adjacent: tuple["CrossingRequest", ...] = ()
 
     def prepare(self, extent, paving, protected):
         permitted = self.contact.buffer(CONTACT_REACH_M)
+        if self.adjacent:
+            permitted = shapely.union_all(
+                [permitted, *(r.contact.buffer(CONTACT_REACH_M) for r in self.adjacent)]
+            )
         reserved = protected.union(paving.difference(permitted))
         track = _track_approaches(self.course, self.contact, extent, reserved)
         return CrossingTrack(*track, self.road_direction) if track is not None else None
@@ -245,6 +250,7 @@ def _track_groups(tracks):
 
 def _linked_tracks(requests, extent, paving, protected):
     """Fit successive crossings on the same rail as one continuous grade."""
+    requests = [r for request in requests for r in (request, *request.adjacent)]
     by_course = defaultdict(list)
     for request in requests:
         by_course[request.course].append(request)
@@ -280,9 +286,25 @@ def _linked_tracks(requests, extent, paving, protected):
             or protected.intersects(outline)
         ):
             return ()
+        # A cut against a reservation has no adjoining bed to pin its height.
+        free_exit = False
+        for side in (-1, 0):
+            end = shapely.Point(axis.coords[side])
+            if end.dwithin(
+                reserved, half + RESERVATION_GAP_M + GRID_M
+            ) and not end.dwithin(course.boundary, GRID_M):
+                if side == 0:
+                    axis = axis.reverse()
+                free_exit = True
+                break
         result.append(
             CrossingTrack(
-                axis, outline, half, first.road_direction, crossings=directions
+                axis,
+                outline,
+                half,
+                first.road_direction,
+                free_exit=free_exit,
+                crossings=directions,
             )
         )
     return result
@@ -391,6 +413,8 @@ def _local_crossings(graph, project, courses, local, carriageways, roads):
     if not lines:
         return
     index = shapely.STRtree(lines)
+    walks = []
+    nearby = defaultdict(list)
     for path in graph.paths:
         attrs = path.attributes
         if attrs.domain != ("land", 0, "", "", False):
@@ -408,7 +432,7 @@ def _local_crossings(graph, project, courses, local, carriageways, roads):
             }:
                 continue
             surface = roads.get(path_material(tags))
-        elif attrs.kind not in {"minor", "service", "track"}:
+        elif attrs.kind not in {"minor", "service", "track", "tertiary", "secondary"}:
             continue
         if surface is None or surface.is_empty:
             continue
@@ -421,12 +445,16 @@ def _local_crossings(graph, project, courses, local, carriageways, roads):
                 local.covers(contact) and surface.covers(contact)
             ):
                 continue
-            if walk:
-                direction = transverse_direction(
-                    line, road, contact, CONTACT_REACH_M, PREFERRED_HALF_BED_M
-                )
-                if direction is not None:
-                    yield CrossingRequest(contact, line, direction)
+            direction = transverse_direction(
+                line, road, contact, CONTACT_REACH_M, PREFERRED_HALF_BED_M
+            )
+            if direction is not None:
+                request = CrossingRequest(contact, line, direction)
+                if walk:
+                    walks.append(request)
+                else:
+                    nearby[line].append(request)
+            if walk or attrs.kind in {"tertiary", "secondary"}:
                 continue
             knots = shapely.MultiPoint(list(line.coords)[1:-1])
             if not knots.dwithin(contact, RECIPE.gauge_m / 2):
@@ -438,6 +466,14 @@ def _local_crossings(graph, project, courses, local, carriageways, roads):
                 continue
             segment = delta[np.searchsorted(stations, station) - 1]
             yield CrossingRequest(contact, line, segment / np.linalg.norm(segment))
+
+    for walk in walks:
+        adjacent = tuple(
+            r
+            for r in nearby[walk.course]
+            if r.contact.dwithin(walk.contact, CONTACT_REACH_M)
+        )
+        yield replace(walk, adjacent=adjacent)
 
 
 def _reaches_boundary(oriented, axis, extent, half_width):
@@ -671,7 +707,7 @@ def plan_level_crossings(
                     if candidate is not None:
                         crossing = candidate
                         break
-        if len(group) > 1:
+        if crossing is None and (len(group) > 1 or candidates[group[0]].adjacent):
             linked = _linked_tracks(
                 [candidates[i] for i in group], extent, paving, protected
             )

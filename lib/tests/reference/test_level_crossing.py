@@ -106,10 +106,17 @@ def second_crossing_head():
 
 class LevelCrossingTest(unittest.TestCase):
     def test_train_crosses_a_street_then_a_walk_on_the_same_grade(self):
+        self.check_street_and_walk(True, "minor", 32)
+
+    def test_close_walk_and_street_share_the_crossing_approach(self):
+        self.check_street_and_walk(False, "secondary", 12)
+        self.check_street_and_walk(False, "secondary", -12)
+
+    def check_street_and_walk(self, shared, street, offset):
         world = crossing_world(
-            True,
-            road_class="minor",
-            walk_x=96,
+            shared,
+            road_class=street,
+            walk_x=64 + offset,
             journey=((-58, 0), (58, 0)),
         )
         x = np.arange(-57, 57, 0.025)
@@ -119,7 +126,7 @@ class LevelCrossingTest(unittest.TestCase):
             )
             heads = indexed_surface_elevations(world["rail head"])(points)
             self.assertTrue(np.isfinite(heads).all())
-        for x_pos, material in ((0, "road"), (32, "sidewalk")):
+        for x_pos, material in ((0, "road"), (offset, "sidewalk")):
             y = np.arange(-10, 10, 0.01) + 0.001
             points = np.column_stack((np.full_like(y, x_pos), y))
             floor = np.fmax.reduce(
