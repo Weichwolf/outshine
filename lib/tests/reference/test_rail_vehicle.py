@@ -1,11 +1,12 @@
 import unittest
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
 from outshine.architecture.transport.rail_diamond_geometry import ballast_area
 from outshine.architecture.transport.rail_itineraries import route_train
-from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
+from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.architecture.transport.rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
     TrackLayout,
@@ -14,6 +15,7 @@ from outshine.architecture.transport.rail_turnouts import (
     round_exit_bends,
 )
 from outshine.architecture.transport.rail_vehicle import car_footprints
+from outshine.architecture.transport.route_graph import RouteNode
 from outshine.architecture.transport.shared_rail import fit_rail_bed
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.contracts import Mesh
@@ -25,6 +27,38 @@ def passenger_car(axis):
 
 
 class RailVehicleTest(unittest.TestCase):
+    def test_bridge_descent_continues_across_a_short_station_leg(self):
+        deck = SimpleNamespace(
+            tracks=(shapely.LineString([(-40, 0), (0, 0)]),),
+            mode="rail",
+            footprint=shapely.box(-40, -2, 0, 2),
+            height=lambda point: 3.5,
+        )
+        lines = [shapely.LineString([(x, 0), (y, 0)]) for x, y in [(0, 14), (14, 175)]]
+        features = [("transportation", line, {"class": "rail"}) for line in lines]
+        domain = ("rail", 0, "", "", False)
+        courses = [
+            (tuple(RouteNode(point, domain) for point in line.coords), line)
+            for line in lines
+        ]
+        formations = plan_surface_rail(
+            features,
+            shapely.box(-41, -10, 180, 10),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            decks=(deck,),
+            routes=lines,
+            courses=courses,
+            platforms=shapely.box(6, 2, 170, 6),
+        )
+        route, _ = route_train(formations, (0, 0), (175, 0))
+        self.assertAlmostEqual(route.length, 175)
+        first, last = sorted(
+            (bed for bed, _ in formations), key=lambda b: b.centreline[0, 0]
+        )
+        self.assertAlmostEqual(first.heights(first.centreline)[0], 3.5 + BALLAST_DEPTH)
+        self.assertAlmostEqual(last.heights(last.centreline)[-1], BALLAST_DEPTH)
+
     def test_rigid_car_follows_the_chord_between_pivots(self):
         xy = shapely.get_coordinates(
             shapely.Point(0, 0).buffer(100, quad_segs=512).exterior

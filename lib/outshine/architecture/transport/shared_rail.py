@@ -19,7 +19,7 @@ from .rail_ballast import (
     fit_connected_rail_ballast,
     fit_shared_ballast,
 )
-from .rail_deck_alignment import align_deck_terminals
+from .rail_deck_alignment import align_deck_terminals, terminal_modes_for
 from .rail_deck_crossing import fit_deck_crossing
 from .rail_diamond_geometry import ballast_area, seat_diamonds_at_turnouts
 from .rail_hardware import RailRecipe, rail_foot_reach
@@ -592,7 +592,7 @@ def fit_anchored_ground_turnouts(
     mapped = seat_diamonds_at_turnouts(mapped, DEFAULT_RECIPE, fixed_terminal=terminal)
     half = BALLAST_WIDTH / 2
     allowed = extent.buffer(-half).difference(blocked.buffer(half))
-    allowed = _rail_terminal_clearance(
+    allowed = rail_terminal_clearance(
         TrackLayout((), anchored).axes, allowed, blocked, extent, {terminal}
     )
     patches = list(_ground_patches(mapped, allowed, blocked))
@@ -778,7 +778,7 @@ def _deck_ballast_anchors(axes, outline, decks, terminal_modes):
     return tuple(anchors.values())
 
 
-def _rail_terminal_clearance(axes, allowed, blocked, extent, terminals):
+def rail_terminal_clearance(axes, allowed, blocked, extent, terminals):
     if not terminals:
         return allowed
     leads = []
@@ -838,19 +838,11 @@ def ground_junction_rails(
     tracks = shapely.STRtree([line for _, line in courses])
     tunnel_leads = rail_tunnel_leads(courses, graph)
     fitted = []
-    terminal_modes = {}
-    if decks:
-        for nodes, axis in courses:
-            for side in (0, -1):
-                node = nodes[side]
-                if node.cut is None:
-                    terminal_modes.setdefault(axis.coords[side], set()).add(
-                        node.domain[0]
-                    )
+    terminal_modes = terminal_modes_for(courses) if decks else {}
     network, deck_terminals = align_deck_terminals(
         network, decks, terminal_modes, ALIGNMENT_ALLOWANCE_M
     )
-    allowed = _rail_terminal_clearance(
+    allowed = rail_terminal_clearance(
         network.axes, allowed, blocked, extent, deck_terminals
     )
     patches = tuple(_ground_patches(network, allowed, blocked))
