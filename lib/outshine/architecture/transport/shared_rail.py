@@ -932,14 +932,27 @@ def ground_junction_rails(
 
 
 def _recover_switch_beds(
-    layout, allowed, blocked, height, tunnels, claimed, overpasses
+    layout, allowed, blocked, height, tunnels, claimed, overpasses, inferred
 ):
     covered = shapely.union_all([t.footprint.difference(t.openings) for t in tunnels])
     fixed = shapely.union_all([bed.formation.footprint for bed in claimed])
     fitted = []
+    # A long common stem can cross a tunnel well before the actual switch.
+    # Leave intervening merges to the surface solver, which also fits the bore floor.
+    merges = defaultdict(list)
+    for proposal in inferred:
+        if not covered.intersects(proposal.joint):
+            merges[proposal.members[0]].append(proposal.joint)
     for switch, outline in _local_switch_outlines(
         layout.turnouts, allowed, blocked, covered
     ):
+        if any(
+            switch.main.dwithin(joint, STEM_TOLERANCE_M)
+            and switch.branch.dwithin(joint, STEM_TOLERANCE_M)
+            for member in switch.members
+            for joint in merges.get(member, ())
+        ):
+            continue
         if outline.intersection(fixed).area > 1e-6:
             continue
         neighbours = [
@@ -967,7 +980,15 @@ def _recover_switch_beds(
 
 
 def shared_tunnel_rails(
-    candidates, courses, allowed, blocked, tunnels, height, *, overpasses=()
+    candidates,
+    courses,
+    allowed,
+    blocked,
+    tunnels,
+    height,
+    *,
+    overpasses=(),
+    inferred=(),
 ):
     beds = shapely.buffer(
         candidates, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
@@ -1002,6 +1023,6 @@ def shared_tunnel_rails(
         if bed is not None:
             result.append(bed)
     recovered = _recover_switch_beds(
-        layout, allowed, blocked, height, tunnels, result, overpasses
+        layout, allowed, blocked, height, tunnels, result, overpasses, inferred
     )
     return [bed.product() for bed in (*result, *recovered)]

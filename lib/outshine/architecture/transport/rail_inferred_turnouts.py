@@ -107,18 +107,28 @@ def reserve_stock_tracks(candidates, proposals, occupied):
     return tracks
 
 
-def _branch_end(arm, index, ends, replaced, recipe):
+def _branch_end(arm, areas, formations, replaced, recipe):
     matches = []
-    for k in index.query(arm, "dwithin", STEM_TOLERANCE_M):
-        j, line, bed = ends[k]
-        if j in replaced or bed.gauge_m != recipe.gauge_m or bed.open_ends:
-            continue
-        a, b = np.asarray(line.coords[:2])
+    direction = np.subtract(arm.coords[-1], arm.coords[0])
+    band = arm.buffer(STEM_TOLERANCE_M)
+    for j in areas.query(arm, "dwithin", STEM_TOLERANCE_M):
+        bed = formations[j][0]
         if (
-            arm.dwithin(shapely.Point(b), STEM_TOLERANCE_M)
-            and (b - a) @ np.subtract(arm.coords[-1], arm.coords[0]) > 0
+            j in replaced
+            or bed.gauge_m != recipe.gauge_m
+            or bed.open_ends
+            or bed.deck_hardware
         ):
-            matches.append((j, line, bed))
+            continue
+        if bed.running_axes and (
+            bed.layout is None or bed.layout.ordinary != bed.running_axes
+        ):
+            continue
+        for axis in bed.running_axes or (shapely.LineString(bed.centreline),):
+            for line in (axis, axis.reverse()):
+                a, b = np.asarray(line.coords[:2])
+                if (b - a) @ direction > 0 and band.covers(shapely.LineString([a, b])):
+                    matches.append((j, line, bed))
     return matches[0] if len(matches) == 1 else None
 
 
@@ -161,7 +171,7 @@ def _smooth_exit(axis):
 
 def switch_windows(proposal, index, ends, areas, formations, replaced):
     joint, recipe = proposal.joint, proposal.recipe
-    branch = _branch_end(proposal.arm, index, ends, replaced, recipe)
+    branch = _branch_end(proposal.arm, areas, formations, replaced, recipe)
     if branch is None:
         return
     j, leg, bed = branch
