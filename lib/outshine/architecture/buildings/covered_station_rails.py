@@ -5,13 +5,16 @@ import shapely
 
 from outshine.architecture.transport.rail_approaches import rail_neighbors
 
-from .rail_station import PLATFORM_REACH_M, surface_platform_index
+from .rail_station import (
+    MINIMUM_COVERED_FRACTION,
+    MINIMUM_TRACK_ALIGNMENT,
+    PLATFORM_REACH_M,
+    surface_platform_index,
+)
 
-MINIMUM_COVERED_FRACTION = 0.75
 MAXIMUM_MOUTH_OFFSET_M = 8.0
 MINIMUM_COVER_LENGTH_M = 12.0
 MAXIMUM_COVER_LENGTH_M = 120.0
-MINIMUM_TRACK_ALIGNMENT = 0.9
 
 
 def _covered_rail_spans(features, extent, routes):
