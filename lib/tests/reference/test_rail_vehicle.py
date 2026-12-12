@@ -106,6 +106,43 @@ class RailVehicleTest(unittest.TestCase):
                 reverse, _ = route_train(beds, target, (-50, 0))
                 self.assertTrue(route.equals_exact(reverse.reverse(), 1e-6))
 
+    def test_linked_switch_spreads_a_level_change_over_the_retained_tracks(self):
+        domain = ("rail", 0, "", "", False)
+        inlet, straight, fork, exit_point = (-50, 0), (80, 0), (80, 10), (160, 20)
+        lines = [[(0, 0), end] for end in (inlet, straight, fork)]
+        lines.extend([[fork, end] for end in (exit_point, (160, 30))])
+        courses = tuple(
+            (tuple(RouteNode(p, domain) for p in line), shapely.LineString(line))
+            for line in lines
+        )
+        routes = tuple(
+            shapely.LineString(line)
+            for line in (
+                [(-1, 0), inlet],
+                [(1, 0), straight],
+                [(54, 6.75), (78, 9.75)],
+                [fork, exit_point],
+            )
+        )
+
+        def height(xy):
+            return np.where((xy[:, 0] >= 79) & (xy[:, 1] > 5), 0.10, 0.0)
+
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-55, -10, 170, 35),
+            height,
+            blocked=(),
+            routes=routes,
+            courses=courses,
+            graph=SimpleNamespace(rail_paths=(), rail_geometry=None, portals=()),
+        )
+        route, _ = route_train(beds, inlet, exit_point)
+        reverse, _ = route_train(beds, exit_point, inlet)
+        self.assertTrue(route.equals_exact(reverse.reverse(), 1e-6))
+        main, _ = route_train(beds, inlet, straight)
+        self.assertAlmostEqual(main.length, 130)
+
     def test_short_stem_continues_on_the_only_built_exit(self):
         domain = ("rail", 0, "", "", False)
         inlet, straight, fork = (-16, 0), (80, 0), (36, 4.5)
