@@ -724,7 +724,9 @@ class LocalScene:
 
     @cached_property
     def street_tram_formation(self):
-        return self.road_terrain.tram_formation(self.transport_graph, self.metric)
+        return self.road_terrain.tram_formation(
+            self.transport_graph, self.metric, self.features
+        )
 
     @cached_property
     def street_tram_lines(self):

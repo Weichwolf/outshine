@@ -170,7 +170,7 @@ def round_exit_bends(axis, guard):
     return curve if curve.is_simple else axis
 
 
-def _turnout(arms, allowance, tracks, paired):
+def _turnout(arms, allowance, tracks, paired, fit_exit):
     indices, outward = zip(*arms, strict=True)
     tangents = np.asarray([xy[1] - xy[0] for xy in outward])
     lengths = np.linalg.norm(tangents, axis=1)
@@ -186,7 +186,14 @@ def _turnout(arms, allowance, tracks, paired):
     exits = sorted(
         (i for i in range(3) if i != stem), key=lambda i: (aligned[stem, i], indices[i])
     )
+
+    def clear(arc):
+        return arc is None or all(
+            other in indices for other in tracks.query(arc, "dwithin", 2 * allowance)
+        )
+
     paths = []
+    original = []
     for index in exits:
         choice = join_track_axes(
             outward[stem],
@@ -198,13 +205,21 @@ def _turnout(arms, allowance, tracks, paired):
         )
         if choice is None:
             return None
-        path, arc = choice
-        if arc is not None and any(
-            other not in indices
-            for other in tracks.query(arc, "dwithin", 2 * allowance)
-        ):
+        original.append(choice)
+        if fit_exit is not None and indices[index] not in paired:
+            fitted = fit_exit(indices[index], outward[stem], outward[index])
+            if fitted is not None and clear(fitted[1]):
+                choice = fitted
+        if not clear(choice[1]):
             return None
-        paths.append(path)
+        paths.append(choice[0])
+    if any(path is not old[0] for path, old in zip(paths, original, strict=True)):
+        shared = common_switch_stem(*paths)
+        tails = [substring(path, shared, path.length) for path in paths]
+        if shared == 0 or tails[0].intersects(tails[1]):
+            if not all(clear(arc) for _, arc in original):
+                return None
+            paths = [path for path, _ in original]
     return Turnout(indices, *paths)
 
 
@@ -282,7 +297,7 @@ def _diamond_pairs(courses, ends, paths):
             )
 
 
-def track_layout(courses, allowance, *, paths=(), continuities=()):
+def track_layout(courses, allowance, *, paths=(), continuities=(), fit_exit=None):
     courses = tuple(courses)
     ends = course_ends(courses)
     pairs = dict(
@@ -314,7 +329,7 @@ def track_layout(courses, allowance, *, paths=(), continuities=()):
                 continue
             diamonds.append(diamond)
         else:
-            turn = _turnout(local, allowance, tracks, paired)
+            turn = _turnout(local, allowance, tracks, paired, fit_exit)
             if turn is None:
                 continue
             turnouts.append(turn)

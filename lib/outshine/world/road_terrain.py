@@ -34,6 +34,7 @@ from outshine.architecture.transport.route_tiles import WORLD_CELLS
 from outshine.architecture.transport.tram_curves import tram_corners
 from outshine.architecture.transport.tram_grades import fit_tram_grades
 from outshine.architecture.transport.tram_rails import TRAM_BED_WIDTH_M
+from outshine.architecture.transport.tram_switches import tram_exit_fitter
 from outshine.geometry.geodesy import local_metric, metres_at
 from outshine.geometry.polygons import individual_polygons
 from outshine.sources.tiles import covering_tiles, tile_geography, tiles_in_bounds
@@ -289,18 +290,16 @@ class RoadTerrain:
             return turn[::-1]
         return turn
 
-    def tram_formation(self, graph, project):
+    def tram_formation(self, graph, project, features=()):
+        courses = tuple(
+            surface_rail_courses(
+                graph, project, kind="transit", mode="tram", curves=self._tram_corner
+            )
+        )
         return track_layout(
-            tuple(
-                surface_rail_courses(
-                    graph,
-                    project,
-                    kind="transit",
-                    mode="tram",
-                    curves=self._tram_corner,
-                )
-            ),
+            courses,
             TRAM_BED_WIDTH_M / 2,
+            fit_exit=tram_exit_fitter(graph, courses, features),
         )
 
     def tram_lines(self, graph, project):
@@ -314,7 +313,7 @@ class RoadTerrain:
         )
         return (
             (
-                *self.tram_lines(graph, project),
+                *self.tram_formation(graph, project, features).axes,
                 *plaza_grading_axes(graph, project, plazas),
             ),
             plazas,
