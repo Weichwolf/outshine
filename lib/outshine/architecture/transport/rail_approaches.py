@@ -123,7 +123,7 @@ class BallastShoulder:
 
     @property
     def retaining_edge(self):
-        return self.footprint.boundary
+        return replace(self.surface.bed, footprint=self.footprint).retaining_edge
 
     def heights(self, ground):
         return self.surface.partition_heights(ground[:, :2])
@@ -134,7 +134,7 @@ def ballast_shoulders(formations, earthworks, extent):
     areas = shapely.STRtree([item.footprint for item, _ in earthworks])
     result = {}
     for bed, _ in formations:
-        if bed.open_ends or bed.deck_hardware or (bed.layout and bed.layout.turnouts):
+        if bed.deck_hardware or (bed.layout and bed.layout.turnouts):
             continue
         axes = bed.running_axes or (shapely.LineString(bed.centreline),)
         extra = shapely.union_all(
@@ -145,6 +145,10 @@ def ballast_shoulders(formations, earthworks, extent):
         )
         if extra.is_empty:
             continue
+        if bed.open_ends:
+            extra = extra.difference(
+                shapely.union_all(bed.open_ends).buffer(BALLAST_WIDTH / 2)
+            )
         other = shapely.union_all(
             [
                 earthworks[i][0].footprint

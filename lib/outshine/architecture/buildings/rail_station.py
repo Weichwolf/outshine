@@ -50,6 +50,7 @@ class StationHall:
     stairwells: shapely.Geometry | None = None
     upper_ceiling: float | None = None
     fitted_platforms: tuple = ()
+    bridge_entries: tuple = ()
 
     @property
     def platform_top(self):
@@ -211,6 +212,7 @@ def _station_shed(outline, platforms, tracks, transitions, *, paths=False):
     evidence = []
     spans = []
     for rail in tracks.geometries[tracks.query(outline, "crosses")]:
+        source = rail
         approach = _station_approach(rail, outline, transitions)
         if approach is None:
             continue
@@ -242,7 +244,7 @@ def _station_shed(outline, platforms, tracks, transitions, *, paths=False):
                 shapely.points(ends), outline.boundary, CONTACT_TOLERANCE
             ).all()
         ):
-            spans.append((rail, direction))
+            spans.append((rail, direction, source))
         if beside:
             evidence.append((span, direction))
     if len(evidence) < 2:
@@ -255,8 +257,8 @@ def _station_shed(outline, platforms, tracks, transitions, *, paths=False):
     ):
         return None
     return (reach.intersection(outline) if paths else boarding), [
-        rail
-        for rail, direction in spans
+        (rail, source)
+        for rail, direction, source in spans
         if abs(direction @ along) >= MINIMUM_TRACK_ALIGNMENT
     ]
 
@@ -412,7 +414,10 @@ def plan_surface_station_halls(
             boarding = shapely.union_all(
                 shapely.make_valid(platforms.geometries[inside])
             ).intersection(outline)
-            rails = tracks.geometries[tracks.query(outline, "crosses")]
+            rails = (
+                (axis, axis)
+                for axis in tracks.geometries[tracks.query(outline, "crosses")]
+            )
         else:
             continue
         if boarding.area <= 1e-6:
@@ -421,8 +426,9 @@ def plan_surface_station_halls(
         openings = []
         approaches = []
         through = []
+        entries = []
         covered = covers.get(outline, ())
-        for rail in rails:
+        for rail, source in rails:
             for span in shapely.get_parts(rail.intersection(outline)):
                 if (
                     span.geom_type == "LineString"
@@ -440,6 +446,13 @@ def plan_surface_station_halls(
                     )
                 ):
                     through.append((rail, span))
+                    if rail is not source:
+                        for end in (0, -1):
+                            joint = source.coords[end]
+                            if joint != rail.coords[end]:
+                                entries.append((joint, source))
+                                tip = shapely.Point(rail.coords[end])
+                                openings.append(tip.buffer(TRACK_HALF_WIDTH))
                     openings.append(
                         rail.buffer(
                             TRACK_HALF_WIDTH, cap_style="flat", join_style="mitre"
@@ -488,6 +501,7 @@ def plan_surface_station_halls(
                 ceiling,
                 roof=roof,
                 ceiling_limit=max(form.top - MINIMUM_LINTEL, ceiling),
+                bridge_entries=tuple(entries),
                 approach_space=shapely.union_all([swept, *approaches])
                 if approaches
                 else None,

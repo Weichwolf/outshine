@@ -17,7 +17,10 @@ from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeCon
 from outshine.architecture.buildings.rail_cross_track_covers import raised_track_covers
 from outshine.architecture.buildings.station_approaches import station_platforms
 from outshine.architecture.buildings.station_concourses import plan_station_concourses
-from outshine.architecture.buildings.station_grade import station_grade
+from outshine.architecture.buildings.station_grade import (
+    fit_deck_clearance,
+    station_grade,
+)
 from outshine.architecture.buildings.station_walks import (
     fit_platform_access,
     plan_station_walks,
@@ -987,20 +990,32 @@ def fit_ground_contacts(
         else rail_features
     )
     deck_profiles = rail_deck_profiles(source)
-    rail_decks = plan_elevated_rail(
-        deck_features,
-        extent,
-        bodies,
-        building_volumes,
-        deck_reservations,
-        vertices,
-        quads,
-        height,
-        ground_routes=roads,
-        water_crossings=crossings,
-        water_height=partial(maximum_water_height, source, water) if water else None,
-        profile_for=deck_profiles,
+
+    def fit_decks(volumes):
+        return plan_elevated_rail(
+            deck_features,
+            extent,
+            bodies,
+            volumes,
+            deck_reservations,
+            vertices,
+            quads,
+            height,
+            ground_routes=roads,
+            water_crossings=crossings,
+            water_height=partial(maximum_water_height, source, water)
+            if water
+            else None,
+            profile_for=deck_profiles,
+        )
+
+    rail_decks = fit_decks(building_volumes)
+    revised_volumes = fit_deck_clearance(
+        surface_stations, rail_decks, building_volumes, rail_courses
     )
+    if revised_volumes is not building_volumes:
+        building_volumes = revised_volumes
+        rail_decks = fit_decks(building_volumes)
     rail_decks.extend(
         plan_contextual_water_decks(
             source,

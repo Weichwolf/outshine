@@ -1814,6 +1814,61 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertFalse(support_height(blocked["rail ballast"], (42, 0)).size)
         self.assertAlmostEqual(support_height(blocked["road"], (40, 0)).max(), 0)
 
+    def test_bridge_enters_a_surface_station_before_the_grade_descends(self):
+        domain = ("rail", 0, "", "", False)
+        tracks = tuple(shapely.LineString([(18, y), (260, y)]) for y in (-4, 4))
+        courses = tuple(
+            (
+                tuple(
+                    RouteNode((int(x * 1000), int(y * 1000)), domain)
+                    for x, y in line.coords
+                ),
+                line,
+            )
+            for line in tracks
+        )
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000, 111000]),
+            surface_rail_courses=courses,
+            surface_rail_lines=tracks,
+            rail_route=((-15, -4), (240, -4)),
+            features=[
+                ("building", shapely.box(14, -10, 120, 10), {"render_height": 10}),
+                (
+                    "transportation",
+                    shapely.LineString([(0, -15), (0, 15)]),
+                    {"class": "minor"},
+                ),
+                (
+                    "transportation",
+                    shapely.box(24, -2, 138, 2),
+                    {"class": "path", "subclass": "platform"},
+                ),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-15, y), (16, y), (18, y)]),
+                        {"class": "rail", "brunnel": "bridge"},
+                    )
+                    for y in (-4, 4)
+                ),
+                *(("transportation", line, {"class": "rail"}) for line in tracks),
+            ],
+        )
+        world = assemble(source, 265)
+        check_rail_heads(world, shapely.LineString(source.rail_route))
+        bed = world["rail ballast"]
+        for y in (-4, 4):
+            before, after = (
+                support_height(bed, (x, y)).max() for x in (17.9999, 18.0001)
+            )
+            self.assertAlmostEqual(before, after, places=5)
+            self.assertGreater(after, support_height(bed, (220, y)).max())
+
     def test_station_opens_rail_level_and_preserves_the_storey_below(self):
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),

@@ -1,16 +1,22 @@
 """Shared longitudinal terrain prior for surface tracks beside platforms."""
 
+from dataclasses import replace
+
 import numpy as np
 import shapely
 
 from outshine.architecture.transport.platform_surfaces import PROFILE_SPACING_M
+from outshine.architecture.transport.rail_deck_alignment import terminal_modes_for
+from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_parameters import (
+    BALLAST_DEPTH,
     BALLAST_WIDTH,
     MAXIMUM_RAIL_GRADE,
 )
+from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygons
 
-from .rail_station import PLATFORM_REACH_M
+from .rail_station import MINIMUM_LINTEL, PLATFORM_REACH_M
 
 
 def station_grade(height, platforms, extent):
@@ -58,3 +64,54 @@ def station_grade(height, platforms, extent):
         return terrain + change / np.maximum(1, weights)
 
     return prior
+
+
+def fit_deck_clearance(halls, decks, volumes, courses):
+    """Raise the shed over a confirmed bridge entry before clipping the final deck."""
+    entries = {
+        point: axis for hall in halls.values() for point, axis in hall.bridge_entries
+    }
+    if not entries:
+        return volumes
+    modes = terminal_modes_for(courses)
+    levels = {}
+    for deck in decks:
+        for course in deck.courses:
+            for point in (course.coords[0], course.coords[-1]):
+                if point in entries and deck.mode in modes.get(point, ()):
+                    levels[point] = max(
+                        levels.get(point, -np.inf), float(deck.height(point))
+                    )
+    if not levels:
+        return volumes
+    outlines = list(halls)
+    tracks = shapely.STRtree([halls[o].ballast for o in outlines])
+    required = {}
+    for point, level in levels.items():
+        for i in tracks.query(entries[point], "intersects"):
+            outline = outlines[i]
+            required[outline] = max(level, required.get(outline, -np.inf))
+    revised = {}
+    for outline, level in required.items():
+        hall = halls[outline]
+        ceiling = (
+            level + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED + LOWER_CLEARANCE["rail"] + 0.15
+        )
+        if ceiling > hall.ceiling:
+            revised[outline] = replace(
+                hall, ceiling=ceiling, ceiling_limit=max(hall.ceiling_limit, ceiling)
+            )
+    if not revised:
+        return volumes
+    result = []
+    for volume in volumes:
+        hall = revised.get(volume.footprint)
+        if hall is not None and volume.bottom == halls[volume.footprint].ceiling:
+            volume = replace(
+                volume,
+                bottom=hall.ceiling,
+                top=max(volume.top, hall.ceiling + MINIMUM_LINTEL),
+            )
+        result.append(volume)
+    halls.update(revised)
+    return result
