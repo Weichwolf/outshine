@@ -1,5 +1,6 @@
 """Fit mapped surface rail to a continuous formation above any covered road."""
 
+from collections import defaultdict
 from dataclasses import replace
 from functools import cache
 
@@ -220,7 +221,7 @@ def _fit_independent_tracks(
 ):
     rejected, fitted = [], {}
     occupied = polygonal_area(occupied)
-    for line in sorted(candidates, key=lambda part: (-part.length, part.wkb)):
+    for line in candidates:
         design = design_for(line)
         if design is None:
             continue
@@ -284,14 +285,59 @@ def _fit_independent_tracks(
     return fitted, rejected, occupied
 
 
-def _track_parts(geometry):
-    return [
-        part
-        for part in shapely.get_parts(geometry)
-        if part.geom_type == "LineString"
+def _usable_track(part):
+    return (
+        part.geom_type == "LineString"
         and part.is_simple
         and part.length >= BALLAST_WIDTH
-    ]
+    )
+
+
+def _track_parts(geometry):
+    return [part for part in shapely.get_parts(geometry) if _usable_track(part)]
+
+
+def _track_priority(line):
+    return -line.length, line.wkb
+
+
+def _station_candidates(lines, clearance):
+    parts, sources = shapely.get_parts(
+        shapely.intersection(lines, clearance), return_index=True
+    )
+    ranked = sorted(
+        (
+            (part, i)
+            for part, i in zip(parts, sources, strict=True)
+            if _usable_track(part)
+        ),
+        key=lambda entry: _track_priority(entry[0]),
+    )
+    candidates = [part for part, _ in ranked]
+    groups = defaultdict(list)
+    for slot, (_, i) in enumerate(ranked):
+        coords = lines[i].coords
+        groups[frozenset((coords[0], coords[-1]))].append(slot)
+
+    # Compare alternatives between the same switches before clipping changes
+    # their relative lengths. Keep unrelated tracks in their original slots.
+    tree = None
+    for slots in groups.values():
+        members = {ranked[slot][1] for slot in slots}
+        if len(members) < 2:
+            continue
+        if tree is None:
+            tree = shapely.STRtree(lines)
+        conflicts = {}
+        for i in members:
+            strip = lines[i].buffer(BALLAST_WIDTH, cap_style="flat")
+            nearby = [j for j in tree.query(strip) if j not in members]
+            overlap = shapely.intersection(tree.geometries[nearby], strip)
+            conflicts[i] = float(shapely.length(overlap).sum())
+        ordered = sorted(slots, key=lambda slot: conflicts[ranked[slot][1]])
+        for slot, choice in zip(slots, ordered, strict=True):
+            candidates[slot] = ranked[choice][0]
+    return candidates
 
 
 def _parts_in_clearance(lines, clearance):
@@ -575,7 +621,7 @@ def plan_surface_rail(
             )
             terminals_by_point.update(contacts)
     height = deck_approach_height(height, lines, terminals_by_point)
-    candidates = _parts_in_clearance(lines, centre_space)
+    candidates = _station_candidates(lines, centre_space)
     found = []
     network = None
     occupied = beds
@@ -665,7 +711,7 @@ def plan_surface_rail(
             }
             if yard.turnout_members_in(extent.buffer(-half)) <= fitted_turnouts:
                 courses, network = yard.courses, yard_layout
-                candidates = _parts_in_clearance(yard.lines, centre_space)
+                candidates = _station_candidates(yard.lines, centre_space)
                 found.extend(yard_beds)
         if network is None:
             network = track_layout(
@@ -703,7 +749,7 @@ def plan_surface_rail(
     found.extend(fitted.values())
     if rejected:
         shoulders, rejected, occupied = _fit_independent_tracks(
-            rejected,
+            sorted(rejected, key=_track_priority),
             blocked,
             occupied,
             height,
@@ -723,7 +769,7 @@ def plan_surface_rail(
         rounded = _rounded_track_parts(rejected, keep, design_for)
         if rounded:
             fitted_bends, _, occupied = _fit_independent_tracks(
-                rounded,
+                sorted(rounded, key=_track_priority),
                 blocked,
                 occupied,
                 height,
@@ -749,7 +795,7 @@ def plan_surface_rail(
             else:
                 parts.extend(full)
         recovered, _, _ = _fit_independent_tracks(
-            parts,
+            sorted(parts, key=_track_priority),
             blocked,
             occupied,
             height,
