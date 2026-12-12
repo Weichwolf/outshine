@@ -169,6 +169,7 @@ from outshine.architecture.transport.road_tunnels import (
     plan_road_tunnels,
 )
 from outshine.architecture.transport.route_portals import is_rail_cut
+from outshine.architecture.transport.shared_rail import rail_tunnel_leads
 from outshine.architecture.transport.stacked_bridge_feeders import (
     fit_feeders_over_rails,
 )
@@ -1403,6 +1404,7 @@ def fit_ground_contacts(
                         surface_routes,
                         overpasses=rail_overpasses,
                         platforms=platforms,
+                        tunnel_leads=rail_tunnel_leads(rail_courses, graph),
                     ),
                     bank_clearance,
                     extent,

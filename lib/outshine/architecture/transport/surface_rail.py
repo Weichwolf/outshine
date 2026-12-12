@@ -69,8 +69,17 @@ from outshine.geometry.sampling import SurfaceSampler
 SLEEPER_MARGIN_M = 0.10
 
 
+def _separate_tunnel_lead(line, footprint, tunnel_leads):
+    if tunnel_leads is None:
+        return False
+    return any(
+        lead.disjoint(footprint) and line.covers(lead)
+        for lead in tunnel_leads.geometries[tunnel_leads.query(line)]
+    )
+
+
 def surface_rail_axes(
-    features, extent, decks, routes, *, overpasses=(), platforms=None
+    features, extent, decks, routes, *, overpasses=(), platforms=None, tunnel_leads=None
 ):
     if routes is not None and not decks:
         return routes
@@ -106,6 +115,7 @@ def surface_rail_axes(
                 for part in shapely.get_parts(
                     line.intersection(footprint)
                     if line.intersection(openings).length > BALLAST_WIDTH
+                    or _separate_tunnel_lead(line, footprint, tunnel_leads)
                     else line
                 )
                 if part.geom_type == "LineString"
@@ -590,8 +600,15 @@ def plan_surface_rail(
     reserved_beds=(),
     design_for=default_rail_design,
 ):
+    tunnel_leads = rail_tunnel_leads(courses, graph)
     lines = surface_rail_axes(
-        features, extent, decks, routes, overpasses=overpasses, platforms=platforms
+        features,
+        extent,
+        decks,
+        routes,
+        overpasses=overpasses,
+        platforms=platforms,
+        tunnel_leads=tunnel_leads,
     )
     deck_junctions = bool(decks and courses and graph is not None)
     if not len(lines) and not deck_junctions:
@@ -774,7 +791,7 @@ def plan_surface_rail(
             height,
             tunnels,
             overpasses,
-            rail_tunnel_leads(courses, graph),
+            tunnel_leads,
             design_for,
         )
         rejected = [axis for axis in rejected if axis in retry]
@@ -865,7 +882,7 @@ def plan_surface_rail(
         reserved,
         tunnels,
         overpasses,
-        rail_tunnel_leads(courses, graph),
+        tunnel_leads,
         design_for,
         inferred=inferred,
     )
