@@ -39,13 +39,17 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
   // Widen the sampled lobe with GGX roughness. Cap its concentration at
   // the angular resolution of this local visibility estimate.
   float concentration = 2. / max(pow(roughness, 4.), .0625) - 2.;
+  // The atlas covers the upper hemisphere. Estimate shelter for ground
+  // radiance with the mirrored lobe so soffits cannot lose all samples.
+  vec3 visibilityNormal = vec3(normal.xy, abs(normal.z));
+  vec3 visibilityReflection = vec3(reflection.xy, abs(reflection.z));
   for (int i = 0; i < skylightDirection.length(); ++i) {
-    float cosine = dot(normal, skylightDirection[i]);
+    float cosine = dot(visibilityNormal, skylightDirection[i]);
     if (cosine <= 0.)
       continue;
     vec3 irradiance = cosine * skylightRadiance[i];
     available += irradiance;
-    float alignment = dot(reflection, skylightDirection[i]);
+    float alignment = dot(visibilityReflection, skylightDirection[i]);
     vec3 specularWeight = irradiance * exp2(concentration * (alignment - 1.));
     specularAvailable += specularWeight;
     vec3 uv = (skylightProjection[i] * vec4(point, 1.)).xyz * .5 + .5;

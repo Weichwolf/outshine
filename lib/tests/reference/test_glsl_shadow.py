@@ -234,8 +234,9 @@ void main() {
                 + glsl.shader(glsl.HERE / "local_skylight.glsl")
                 + """
 void main() {
-  point = gl_FragCoord.x < 1. ? vec3(0.) : vec3(50., 0., 0.);
-  colour = vec4(occludedSkylight(vec3(1., .9, .75), vec3(0., 0., 1.)), 1.);
+  point = gl_FragCoord.x < 2. ? vec3(0.) : vec3(50., 0., 0.);
+  vec3 normal = vec3(0., 0., gl_FragCoord.x < 1. ? 1. : -1.);
+  colour = vec4(occludedSkylight(vec3(1., .9, .75), normal), 1.);
 }
 """
             )
@@ -244,7 +245,7 @@ void main() {
             atlas = ctx.depth_texture((20, 10))
             atlas.compare_func = ""
             depth = ctx.framebuffer(depth_attachment=atlas)
-            target = ctx.simple_framebuffer((2, 1), components=4, dtype="f4")
+            target = ctx.simple_framebuffer((3, 1), components=4, dtype="f4")
             atlas.use(0)
             program["shadowDepth"].value = 0
             program["skylightShadowTile"].value = (3, 1, 4)
@@ -268,9 +269,10 @@ void main() {
                     quad.render(vertices=3)
                     colour = np.frombuffer(
                         target.read(components=3, dtype="f4"), dtype="f4"
-                    ).reshape(2, 3)
+                    ).reshape(3, 3)
                     unoccluded = np.array((1, .9, .75))
-                    np.testing.assert_allclose(colour, (visible * unoccluded, unoccluded), atol=1e-7)
+                    shaded = visible * unoccluded
+                    np.testing.assert_allclose(colour, (shaded, shaded, unoccluded), atol=1e-7)
 
     def test_skylight_depth_preserves_transmission_through_stacked_leaves(self):
         try:

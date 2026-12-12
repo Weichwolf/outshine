@@ -181,7 +181,10 @@ in float secondaryBlendWeight;
 in float surfaceDepositWeight;
 in float wallDrop;
 flat in vec2 rotation;
-out vec4 colour;
+layout(location=0) out vec4 colour;
+layout(location=1) out vec4 outgoing;
+layout(location=2) out vec3 bounceNormal;
+layout(location=3) out vec3 bounceAlbedo;
 uniform vec3 eye;
 uniform vec3 sun;
 uniform vec3 skySun;
@@ -567,7 +570,7 @@ vec4 sampleLandscape(int coarse, int intermediate, int detail, vec2 dx, vec2 dy)
   return value;
 }
 
-vec3 viewAerial(vec3 light, vec3 ray, float distanceKm) {
+vec3 viewAerial(vec3 light, vec3 ray, float distanceKm, out vec3 throughput) {
   Medium air = referenceAir(0.);
   vec3 transmission = segmentTransmission(veil, air, eyeKm, ray.z, distanceKm);
   ivec2 skySize = surfaceMapSize(SURFACE_MAP_SOLAR_SKY);
@@ -584,9 +587,18 @@ vec3 viewAerial(vec3 light, vec3 ray, float distanceKm) {
                 (2.5 / 1.2) * lunarSkyScale;
   }
   light = mix(airlight, light, transmission);
-  if (visibilityLayers[0].z > 0.)
-    light = mix(visibilityAirlight, light, exp(-visibilityDepth(ray, 0., distanceKm)));
+  throughput = transmission;
+  if (visibilityLayers[0].z > 0.) {
+    float veilTransmission = exp(-visibilityDepth(ray, 0., distanceKm));
+    throughput *= veilTransmission;
+    light = mix(visibilityAirlight, light, veilTransmission);
+  }
   return light;
+}
+
+vec3 viewAerial(vec3 light, vec3 ray, float distanceKm) {
+  vec3 throughput;
+  return viewAerial(light, ray, distanceKm, throughput);
 }
 
 void main(){
@@ -966,6 +978,7 @@ void main(){
   vec3 reflected=(b.diffuse+b.specular)*nl;
   vec3 transmitted=material.rgb*(max(0.,dot(n,-sun))/kPi);
   vec3 diffuseColour = material.rgb * (1. - metalness);
+  vec3 skyDiffuse = vec3(0.);
   vec3 front = diffuseColour * (waterSurface ? diffuseSky(n) : unoccludedDiffuseSky(n));
   if (!waterSurface) {
     float roughness = clamp(material.a, 0., 1.);
@@ -978,11 +991,15 @@ void main(){
     front *= sky.diffuse;
     specular *= sky.specular;
 #endif
-    front = (1. - reflectance) * front + reflectance * specular;
+    skyDiffuse = (1. - reflectance) * front;
+    front = skyDiffuse + reflectance * specular;
   }
   vec3 environment = front;
-  if (diffuseTransmission > 0.)
-    environment = mix(front, diffuseColour * diffuseSky(-n), diffuseTransmission);
+  if (diffuseTransmission > 0.) {
+    vec3 back = diffuseColour * diffuseSky(-n);
+    environment = mix(front, back, diffuseTransmission);
+    skyDiffuse = mix(skyDiffuse, back, diffuseTransmission);
+  }
   vec3 directSun = directSunRadiance;
   if (cloudSunMapScale > 0. && cloudSunMapBands > 0) {
     vec3 offset = point - cloudSunMapOrigin;
@@ -999,8 +1016,10 @@ void main(){
       }
     }
   }
-  vec3 solar = mix(reflected, transmitted, diffuseTransmission) * directSun *
-               (shadowMoon ? 1. : visibility * canopyLight.x) * (1. - swardShadow);
+  vec3 beam = directSun * (shadowMoon ? 1. : visibility * canopyLight.x) * (1. - swardShadow);
+  vec3 solar = mix(reflected, transmitted, diffuseTransmission) * beam;
+  vec3 diffuseExit = mix(b.diffuse * nl, transmitted, diffuseTransmission) * beam +
+                     skyDiffuse * canopyLight.y;
   vec3 light = solar + environment * canopyLight.y;
   vec3 moonIrradiance = vec3(0.);
   float lunarVisibility = shadowMoon ? visibility : 1.;
@@ -1013,6 +1032,7 @@ void main(){
     vec3 lunarBeam = directMoonRadiance * lunarVisibility * (shadowMoon ? canopyLight.x : 1.);
     vec3 lunarTransmission = material.rgb * (max(0., dot(n,-moonDirection)) / kPi);
     moonIrradiance = lunarBeam * moonNl;
+    diffuseExit += mix(moonBrdf.diffuse * moonNl, lunarTransmission, diffuseTransmission) * lunarBeam;
     light += mix((moonBrdf.diffuse + moonBrdf.specular) * moonNl,
                  lunarTransmission, diffuseTransmission) * lunarBeam;
   }
@@ -1098,5 +1118,12 @@ void main(){
     vec3 reflected = reflectedEnvironment(ray, ray, lunarVisibility, 0.);
     light = mix(light, mix(bodyLight, reflected, dielectricFresnel(view.z, waterIor)), swash);
   }
-  colour = vec4(viewAerial(light + surfaceEmission, -view, length(point - eye) * .001), 1.);
+  vec3 throughput;
+  colour = vec4(viewAerial(light + surfaceEmission, -view, length(point - eye) * .001, throughput), 1.);
+  outgoing = vec4(0.);
+  if (!waterSurface) {
+    bounceNormal = geometricNormal * .5 + .5;
+    bounceAlbedo = throughput * diffuseColour * (1. - diffuseTransmission);
+    outgoing = vec4(max(diffuseExit, vec3(0.)), 1. / gl_FragCoord.w);
+  }
 }
