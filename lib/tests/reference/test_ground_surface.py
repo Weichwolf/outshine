@@ -2347,6 +2347,44 @@ class GroundSurfaceTest(unittest.TestCase):
         )
         self.assertLess(split["road"].symmetric_difference(whole["road"]).area, 1e-8)
 
+    def test_narrower_aisle_accepts_a_turn_in_both_directions(self):
+        from outshine.architecture.transport.service_maneuver import fit_service_turn
+
+        junction = np.zeros(2)
+        direction = np.array([1.0, 0.0])
+        drive = np.array([0.8, 0.6])
+        road = LineString([-12 * direction, junction])
+        aisle = LineString([junction, 12 * drive])
+        routes = [
+            (road, {"class": "tertiary", "width": 6}),
+            (aisle, {"class": "service", "width": 3.4}),
+        ]
+        domain = box(-15, -15, 15, 15)
+        pavement = at_grade_routes(routes, domain)["road"]
+        for approach, exit_axis in ((direction, drive), (-drive, -direction)):
+            turn = fit_service_turn(approach, exit_axis, junction, 7 * exit_axis, 4.5)
+            self.assertTrue(shapely.covers(pavement, turn.envelope()).all())
+        reverse = [(shapely.reverse(axis), tags) for axis, tags in reversed(routes)]
+        self.assertTrue(pavement.equals(at_grade_routes(reverse, domain)["road"]))
+
+    def test_road_taper_preserves_walks_and_unconnected_endpoints(self):
+        road = LineString([(-10, 0), (0, 0)])
+        aisle = LineString([(0, 0), (10, 0)])
+        walk = box(0, 2, 8, 3)
+        routes = [
+            (road, {"class": "tertiary", "width": 6}),
+            (aisle, {"class": "service", "width": 3.4}),
+            (walk, {"class": "path", "subclass": "pedestrian"}),
+        ]
+        domain = box(-15, -15, 15, 15)
+        surfaces = at_grade_routes(routes, domain)
+        self.assertTrue(surfaces["road"].covers(Point(1, -2.5)))
+        self.assertTrue(surfaces["paving"].covers(walk))
+        self.assertEqual(surfaces["road"].intersection(walk).area, 0)
+        routes[1] = (translate(aisle, xoff=0.1), routes[1][1])
+        separated = at_grade_routes(routes, domain)["road"]
+        self.assertFalse(separated.covers(Point(0.05, 0)))
+
     def test_service_pavement_retains_a_bend_at_an_access_change(self):
         tags = {"class": "service"}
         domain = box(-15, -10, 15, 12)
