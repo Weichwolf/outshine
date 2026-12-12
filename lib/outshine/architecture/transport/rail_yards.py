@@ -212,7 +212,9 @@ def _protected_nodes(graph):
     return protected
 
 
-def _overruns(courses, ends, protected, blocked, design_for, tolerance):
+def _overruns(
+    courses, ends, protected, blocked, design_for, tolerance, *, yard_extent=None
+):
     """Trim a loose rail end crossing its stock within the alignment allowance."""
     axes = tuple(line for _, line in courses)
     tree = shapely.STRtree(axes)
@@ -241,9 +243,13 @@ def _overruns(courses, ends, protected, blocked, design_for, tolerance):
         if (
             hit.geom_type != "Point"
             or hit.is_empty
-            or not hit.dwithin(tip, BALLAST_WIDTH)
             or line.boundary.dwithin(hit, BALLAST_WIDTH)
             or blocked.dwithin(hit, BALLAST_WIDTH / 2)
+        ):
+            continue
+        if not hit.dwithin(tip, BALLAST_WIDTH) and (
+            yard_extent is None
+            or not line.buffer(tolerance).covers(shapely.LineString([tip, hit]))
         ):
             continue
         design = design_for(line)
@@ -258,13 +264,17 @@ def _overruns(courses, ends, protected, blocked, design_for, tolerance):
         if fork in ends or fork in protected or fork.cut is not None:
             continue
         branch = shapely.LineString([front[1].coords[-1], *lead.axis.coords[1:]])
-        if (
-            not branch.is_simple
-            or branch.length < BALLAST_WIDTH
-            or not branch.intersection(line)
-            .difference(hit.buffer(STEM_TOLERANCE_M))
-            .is_empty
+        if not branch.is_simple or branch.length < BALLAST_WIDTH:
+            continue
+        crossings = branch.intersection(line).difference(hit.buffer(STEM_TOLERANCE_M))
+        if yard_extent is not None and lead.nodes[-1] in (
+            stock.nodes[0],
+            stock.nodes[-1],
         ):
+            shared = shapely.Point(branch.coords[-1])
+            if not yard_extent.intersects(shared):
+                crossings = crossings.difference(shared.buffer(STEM_TOLERANCE_M))
+        if not crossings.is_empty:
             continue
         yield stock, lead, front, back, fork, ((fork, *lead.nodes[1:]), branch)
 
@@ -295,6 +305,18 @@ def _course_ends(courses):
     return ends
 
 
+@dataclass(frozen=True, slots=True)
+class _Siding:
+    index: int
+    front: tuple
+    back: tuple
+    spur: tuple
+
+    @property
+    def station(self):
+        return self.front[1].length
+
+
 def siding_ladders(courses, graph, blocked, design_for, extent):
     """Try the whole siding ladder before falling back to adjacent pairs."""
     ends = _course_ends(courses)
@@ -302,8 +324,14 @@ def siding_ladders(courses, graph, blocked, design_for, extent):
     services = _siding_edges(graph.rail_paths)
     groups = defaultdict(list)
     forks = defaultdict(list)
-    for stock, lead, front, back, fork, spur in _overruns(
-        courses, ends, protected, blocked, design_for, DEFAULT_RECIPE.gauge_m / 2
+    for stock, lead, front, back, _, spur in _overruns(
+        courses,
+        ends,
+        protected,
+        blocked,
+        design_for,
+        DEFAULT_RECIPE.gauge_m / 2,
+        yard_extent=extent,
     ):
         if (
             extent.covers(shapely.Point(spur[1].coords[0]))
@@ -311,7 +339,7 @@ def siding_ladders(courses, graph, blocked, design_for, extent):
             and protected.isdisjoint(lead.nodes)
             and protected.isdisjoint(stock.nodes)
         ):
-            groups[stock.index].append((front[1].length, front, back, spur))
+            groups[stock.index].append(_Siding(lead.index, front, back, spur))
             arms = ends[lead.nodes[-1]]
             onward = [arm for arm in arms if arm.index != lead.index]
             if (
@@ -326,28 +354,51 @@ def siding_ladders(courses, graph, blocked, design_for, extent):
             ):
                 forks[stock.index].extend((arm.nodes, arm.axis) for arm in onward)
     for index, entries in groups.items():
-        entries.sort(key=lambda entry: entry[0])
+        entries.sort(key=lambda entry: entry.station)
         if len(entries) < 2:
             continue
         exits = forks[index]
-        if len(entries) > 2 or exits:
-            chain = _ladder_courses(index, entries)
-            if chain:
+        chain = _ladder_courses(index, entries)
+        if chain:
+            nested = _branching_sidings(chain, entries, groups)
+            if nested:
+                yield (*nested, *exits)
+            if len(entries) > 2 or exits:
                 yield (*chain, *exits)
         for pair in pairwise(entries):
             if chain := _ladder_courses(index, pair):
                 yield chain
 
 
+def _branching_sidings(chain, entries, groups):
+    """Split a trimmed siding again where another loose siding joins it."""
+    result = list(chain)
+    for offset, entry in enumerate(entries):
+        nodes, axis = entry.spur
+        index = entry.index
+        children = groups.get(index, ())
+        if len(children) != 1:
+            continue
+        child = children[0].spur
+        point = shapely.Point(child[1].coords[0])
+        if not axis.dwithin(point, STEM_TOLERANCE_M) or axis.boundary.dwithin(
+            point, BALLAST_WIDTH
+        ):
+            continue
+        front, back, fork = _split_stock(_Arm(index, nodes, axis), axis.project(point))
+        result[2 * offset + 1] = front
+        result.extend((back, ((fork, *child[0][1:]), child[1])))
+    return result if len(result) > len(chain) else None
+
+
 def _ladder_courses(index, entries):
-    _, front, _, first = entries[0]
-    courses = [front, first]
-    for (station, _, _, spur), (stop, prefix, _, next_spur) in pairwise(entries):
-        if stop - station < BALLAST_WIDTH or spur[0][0] == next_spur[0][0]:
+    courses = [entries[0].front, entries[0].spur]
+    for a, b in pairwise(entries):
+        if b.station - a.station < BALLAST_WIDTH or a.spur[0][0] == b.spur[0][0]:
             return None
-        _, middle, _ = _split_stock(_Arm(index, *prefix), station)
-        courses.extend((middle, next_spur))
-    return (*courses, entries[-1][2])
+        _, middle, _ = _split_stock(_Arm(index, *b.front), a.station)
+        courses.extend((middle, b.spur))
+    return (*courses, entries[-1].back)
 
 
 def plan_yard_throats(courses, lines, graph, blocked, design_for):

@@ -1120,7 +1120,7 @@ def fit_siding_ladders(found, ladders, extent, height, reserved, overpasses):
     """Reconnect plain siding beds only when all switches fit without losing track."""
     half = BALLAST_WIDTH / 2
     for courses in ladders:
-        proposed = track_layout(courses, ALIGNMENT_ALLOWANCE_M)
+        proposed = track_layout(courses, ALIGNMENT_ALLOWANCE_M, allow_crossovers=False)
         if len(proposed.turnouts) * 2 + 1 != len(courses):
             continue
         band = shapely.union_all([line for _, line in courses]).buffer(
