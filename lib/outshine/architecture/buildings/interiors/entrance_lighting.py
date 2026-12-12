@@ -1,6 +1,8 @@
 from dataclasses import dataclass
+from math import floor
 
 import numpy as np
+import shapely
 
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.mesh_members import rectangular_member
@@ -18,6 +20,24 @@ FIXTURE_DEPTH_M = 0.045
 class EntranceLightSeat:
     ceiling_seat: tuple[float, float, float]
     along_wall: tuple[float, float]
+
+
+def passage_light_seats(passage, cut):
+    """Space downward lights along continuous covered spans beyond daylight reach."""
+    height = passage.crown_m - passage.floor_m
+    for span in shapely.get_parts(passage.route.intersection(cut)):
+        if span.geom_type != "LineString" or height <= 0 or span.length <= 2 * height:
+            continue
+        axis = np.subtract(span.coords[-1], span.coords[0]) / span.length
+        cross = np.array([-axis[1], axis[0]])
+        half = axis * (FIXTURE_LENGTH_M / 2)
+        side = cross * (FIXTURE_WIDTH_M / 2)
+        corners = np.array([-half - side, half - side, half + side, -half + side])
+        count = floor(span.length / (1.5 * height))
+        for station in np.linspace(0, span.length, count + 2)[1:-1]:
+            xy = np.asarray(span.interpolate(station).coords[0])
+            if cut.covers(shapely.Polygon(corners + xy)):
+                yield EntranceLightSeat((*xy, passage.crown_m), tuple(axis))
 
 
 def install_entrance_luminaires(meshes, seats, clearances):

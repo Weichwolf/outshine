@@ -24,6 +24,7 @@ from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
 from .entrances import STREET_STOREY_M, door_opening, has_street_storey
 from .facade import draw_facade
+from .interiors.entrance_lighting import passage_light_seats
 from .rail_station import StationHall
 from .street_facade import draw_low_front, draw_street_storey
 
@@ -122,7 +123,14 @@ def draw_building(
         station_envelope(meshes, form, facade_view, neighbours, front, wall_ground)
     elif passages:
         passage_ceilings(
-            meshes, form.polygon, passages, form.corridor, form.soffit, grade, form.wall
+            meshes,
+            form.polygon,
+            passages,
+            form.corridor,
+            form.soffit,
+            grade,
+            form.wall,
+            entrance_light_seats=entrance_light_seats,
         )
         for pier in form.piers:
             building_walls(
@@ -258,7 +266,17 @@ def station_envelope(meshes, form, view, neighbours, front, wall_ground):
             )
 
 
-def passage_ceilings(meshes, polygon, passages, corridor, storey_top, grade, wall):
+def passage_ceilings(
+    meshes,
+    polygon,
+    passages,
+    corridor,
+    storey_top,
+    grade,
+    wall,
+    *,
+    entrance_light_seats=None,
+):
     if sum(item.corridor.area for item in passages) - corridor.area > 1e-6:
         for cut in polygons(polygon.intersection(corridor)):
             add_polygon_cap(meshes, "wall", cut, lambda xy: storey_top, underside=True)
@@ -268,6 +286,8 @@ def passage_ceilings(meshes, polygon, passages, corridor, storey_top, grade, wal
         panels = list(vault_panels(item, cut, item.crown_m))
         if panels:
             draw_passage_trim(meshes, polygon, item, grade)
+            if entrance_light_seats is not None:
+                entrance_light_seats.extend(passage_light_seats(item, cut))
         if not panels:
             for patch in polygons(cut):
                 passage_ceiling(
