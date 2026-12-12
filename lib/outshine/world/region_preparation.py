@@ -118,6 +118,37 @@ def local_bridge_approaches(source, spans, domain, region):
     return bridge_approaches(spans, features, source.covered_height, water)
 
 
+def fitted_water_crossings(source, domain, water_plan, owned):
+    axes = [
+        geom
+        for name, geom, tags in source.features
+        if name == "transportation"
+        and tags.get("brunnel") == "bridge"
+        and geom.geom_type.endswith("LineString")
+        and geom.intersects(domain)
+    ]
+    if not axes:
+        return
+    routes = shapely.STRtree(axes)
+    water = shapely.union_all(
+        [
+            body.footprint
+            for body in water_plan
+            if not body.pending_culvert
+            and len(routes.query(body.footprint, "intersects"))
+        ]
+    )
+    yield from plan_water_crossings(
+        source.features,
+        domain,
+        water,
+        source.covered_height,
+        owned=owned,
+        profiles=source.water_bridge_profiles,
+        tram_context=lambda: source.tram_bridge_context,
+    )
+
+
 def reference_water(
     source, transport, domain, radius, controls, inventory=(), *, still_water_levels=()
 ):
@@ -441,6 +472,11 @@ def prepare_region(place, config, fov, focal):
     )
     water_plan = with_still_water_beds(water_plan, config.get("still_water_beds", ()))
     water_plan = with_bed_soundings(source, water_plan, config.get("bed_soundings", ()))
+    crossings.extend(
+        fitted_water_crossings(
+            source, domain, water_plan, (*crossings, *transport.crossings)
+        )
+    )
     transport.build_bridges(source, water_plan)
     return PreparedRegion(
         source=source,

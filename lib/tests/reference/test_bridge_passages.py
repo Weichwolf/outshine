@@ -80,6 +80,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.lattice import terrain_grid
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
+from outshine.world.region_preparation import fitted_water_crossings
 from outshine.world.view import support_height
 from shapely.geometry import LineString, Point, Polygon, box
 
@@ -665,6 +666,27 @@ class BridgePassageTest(unittest.TestCase):
         np.testing.assert_allclose(z[[0, 2, 3]], [0, 1, 1], atol=3e-6)
         self.assertGreater(z[1], 0.05)
         self.assertLess(z[1], 0.95)
+
+    def test_fitted_channel_adds_missing_span_once_and_skips_pending_culverts(self):
+        domain = box(-60, -60, 60, 60)
+        canal = WaterBody(box(-4, -60, 4, 60), 0.0, water_class="canal")
+        source = SimpleNamespace(
+            features=[
+                (
+                    "transportation",
+                    LineString([(a, 0), (b, 0)]),
+                    {"class": "primary"} | ({"brunnel": "bridge"} if a == -6 else {}),
+                )
+                for a, b in ((-60, -6), (-6, 6), (6, 60))
+            ],
+            covered_height=lambda xy: np.zeros(len(xy)),
+            water_bridge_profiles={},
+        )
+        (road,) = fitted_water_crossings(source, domain, [canal], ())
+        self.assertTrue(road.inferred_carriageway)
+        self.assertFalse(list(fitted_water_crossings(source, domain, [canal], [road])))
+        pending = replace(canal, pending_culvert=True)
+        self.assertFalse(list(fitted_water_crossings(source, domain, [pending], ())))
 
     def test_adjacent_canal_bridges_share_a_feasible_bank_without_lowering_either(self):
         domain = box(-60, -60, 60, 60)
