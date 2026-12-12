@@ -24,11 +24,12 @@ class DiffuseTransferTest(unittest.TestCase):
         normals = np.empty((height, width, 3), dtype="u1")
         normals[floor] = (128, 128, 255)
         normals[~floor] = (128, 0, 128)
+        surface = np.full((height, width, 4), [128, 128, 128, 0], dtype="u1")
         with context as ctx:
             fields = (
                 ctx.texture(size, 4, outgoing.tobytes(), dtype="f4"),
                 ctx.texture(size, 3, normals.tobytes()),
-                ctx.texture(size, 3, np.full_like(normals, 128).tobytes()),
+                ctx.texture(size, 4, surface.tobytes()),
             )
             target = ctx.framebuffer([ctx.texture(size, 4, dtype="f4")])
             target.clear(alpha=1.0)
@@ -41,7 +42,7 @@ class DiffuseTransferTest(unittest.TestCase):
             image = rgba[..., :3]
 
             # With a black floor, no light can return to the wall.
-            albedo = np.full_like(normals, 128)
+            albedo = surface.copy()
             albedo[floor] = 0
             fields[2].write(albedo.tobytes())
             target.clear()
@@ -50,7 +51,7 @@ class DiffuseTransferTest(unittest.TestCase):
             )
             absorbed = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
             np.testing.assert_array_equal(absorbed, 0)
-            fields[2].write(np.full_like(normals, 128).tobytes())
+            fields[2].write(surface.tobytes())
 
             # Background pixels have no hit depth. Their RGB cannot contribute.
             outgoing[~floor, :, 3] = 0
@@ -79,6 +80,53 @@ class DiffuseTransferTest(unittest.TestCase):
             rtol=0.1,
         )
 
+    def test_shelf_blocks_local_sky_but_preserves_direct_light(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        # A 16 cm shelf projects from a wall 1 m away, 25 cm above the eye.
+        side = 400
+        size = (side, side)
+        slope = (np.arange(side) + 0.5) / side - 0.5
+        depth = 0.25 / np.maximum(slope, 0.001)
+        shelf = (depth < 1) & (depth > 0.84)
+        front = (depth <= 0.84) & (slope < 0.33 / 0.84)
+        light = np.zeros((*size, 4), dtype="f4")
+        light[..., 3] = np.where(shelf, depth, 1)[:, None]
+        light[front, :, 3] = 0.84
+        light[~shelf, :, :3] = 1
+        normals = np.full((*size, 3), [128, 0, 128], dtype="u1")
+        normals[shelf] = [128, 128, 0]
+        # Hold radiance constant and change the sky fraction across the wall.
+        surface = np.zeros((*size, 4), dtype="u1")
+        surface[:, side // 2 :, 3] = 255
+        with context as ctx:
+            fields = (
+                ctx.texture(size, 4, light.tobytes(), dtype="f4"),
+                ctx.texture(size, 3, normals.tobytes()),
+                ctx.texture(size, 4, surface.tobytes()),
+            )
+            target = ctx.framebuffer([ctx.texture(size, 4, dtype="f4")])
+            target.clear(1, 1, 1, 1)
+            glsl.diffuse_transfer(
+                ctx, target, fields, (0, 1, 0), (0.5, 0, 0), (0, 0, 0.5)
+            )
+            result = np.frombuffer(target.read(components=1, dtype="f4"), dtype="f4")
+        wall = result.reshape(size)[:300]
+        np.testing.assert_array_equal(wall[:, :200], 1)
+        np.testing.assert_allclose(wall[:40, 200:], 1, atol=0.01)
+        # Projected solid angle for a long slab under a uniform upper sky.
+        drop = 0.25 - slope[240:300]
+        expected = drop / np.hypot(drop, 0.16)
+        measured = wall[240:, 200:240].reshape(3, -1).mean(axis=1)
+        np.testing.assert_allclose(
+            measured, expected.reshape(3, -1).mean(axis=1), atol=0.08
+        )
+
     def test_cropping_out_the_lit_floor_preserves_its_contribution_to_a_wall(self):
         try:
             from outshine.rendering import glsl
@@ -105,7 +153,7 @@ class DiffuseTransferTest(unittest.TestCase):
         with context as ctx:
             size = (240, 240)
             target = ctx.framebuffer([ctx.texture(size, 4, dtype="f4")])
-            albedo = ctx.texture(size, 3, bytes([255]) * (240 * 240 * 3))
+            albedo = ctx.texture(size, 4, bytes([255, 255, 255, 0]) * (240 * 240))
             surround = surfaces(60, 1.5)
             # View factor to a 3 x 2 m floor patch one metre below the wall centre.
             expected = (

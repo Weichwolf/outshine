@@ -1567,6 +1567,7 @@ def diffuse_transfer(ctx, target, fields, forward, right, up, scale=1.0):
     first = ctx.texture(target.size, 4, dtype="f4")
     intermediate = ctx.framebuffer([first])
     program["surroundScale"].value = scale
+    program["directLight"].value = BOUNCE_UNITS[3]
     sources = fields if scale > 1.0 else (*fields, *fields[:2])
     names = ("outgoing", "normals", "albedo", "surroundLight", "surroundNormals")
     for unit, name, texture in zip(BOUNCE_UNITS, names, sources, strict=True):
@@ -1582,6 +1583,8 @@ def diffuse_transfer(ctx, target, fields, forward, right, up, scale=1.0):
         quad.render(vertices=3)
 
         target.use()
+        # The return pass stays on screen, freeing the wide light unit.
+        fields[0].use(BOUNCE_UNITS[3])
         first.use(BOUNCE_UNITS[0])
         program["accumulate"].value = True
         ctx.blend_func = (moderngl.ONE, moderngl.ONE)
@@ -2142,7 +2145,7 @@ def render(
         fields = (
             ctx.texture(target.size, 4, dtype="f4"),
             ctx.texture(target.size, 3),
-            ctx.texture(target.size, 3),
+            ctx.texture(target.size, 4),
         )
         empty = ctx.framebuffer([fields[0]])
         empty.clear(alpha=0.0)
