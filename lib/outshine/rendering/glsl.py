@@ -233,8 +233,8 @@ LOCAL_SHADOW_RESOLUTION = 2048
 NEAR_SHADOW_WIDTH = 16.0
 NEAR_SHADOW_RESOLUTION = 2048
 SKYLIGHT_SHADOW_SPAN = (96.0, 256.0)
-SKYLIGHT_TILE = 768
-SKYLIGHT_ATLAS_TILES = (4, 2)
+SKYLIGHT_TILE = 512
+SKYLIGHT_ATLAS_TILES = (8, 4)
 SHADOW_TEXTURE_UNIT = 3
 SURFACE_ATLAS_TEXTURE_UNIT = 4
 SHORE_TEXTURE_UNIT = 16
@@ -285,6 +285,12 @@ void main(){ndc=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.;gl_Position=vec4(nd
 
 def shader(path):
     src = path.read_text()
+    if path.name == "local_skylight.glsl":
+        columns, rows = SKYLIGHT_ATLAS_TILES
+        return (
+            f"const int skyColumns = {columns};\n"
+            f"const int skySamples = {columns * rows};\n" + src
+        )
     if path.name == "reference.frag":
         version = "#version 410 core\n"
         waves = (
