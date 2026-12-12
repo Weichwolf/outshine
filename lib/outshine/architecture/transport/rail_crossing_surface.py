@@ -38,6 +38,7 @@ class CrossingTrack:
     footprint: shapely.Polygon
     half_width: float
     road_direction: np.ndarray
+    free_exit: bool = False
 
     def caps(self):
         ends = shapely.points(np.asarray(self.axis.coords)[[0, -1]])
@@ -71,14 +72,20 @@ def _crossing_mesh(tracks, outline, pavement, vertices, terrain):
     if not pinned.any() or not end.any():
         return None
     targets = mesh.vertices[:, 2].copy()
+    level_ends = []
     for track in tracks:
-        for endpoint in (track.axis.coords[0], track.axis.coords[-1]):
+        for side in (0, -1):
+            endpoint = track.axis.coords[side]
             cap = end & shapely.dwithin(
                 points, shapely.Point(endpoint), track.half_width + 2e-6
             )
+            if side == -1 and track.free_exit and not np.any(pinned & cap):
+                level_ends.append(np.flatnonzero(cap))
+                end[cap] = False
+                continue
             targets[cap] = _prior(height, pavement, np.array([endpoint]))[0]
     targets[pinned] = height(mesh.vertices[pinned, :2])
-    return mesh, targets, pinned | end
+    return mesh, targets, pinned | end, level_ends
 
 
 def _grade_rows(mesh, tracks, pavement):
@@ -145,7 +152,7 @@ def fit_crossing_surface(tracks, outline, pavement, vertices, terrain):
     prepared = _crossing_mesh(tracks, outline, pavement, vertices, terrain)
     if prepared is None:
         return None
-    mesh, target, pinned = prepared
+    mesh, target, pinned, level_ends = prepared
     prior = mesh.vertices[:, 2]
     count = len(prior)
     constraints = _grade_rows(mesh, tracks, pavement)
@@ -172,10 +179,22 @@ def fit_crossing_surface(tracks, outline, pavement, vertices, terrain):
         (z, z) if fixed else (h + RAIL_RISE_M - travel, h + RAIL_RISE_M + travel)
         for z, fixed, h in zip(target, pinned, ground, strict=True)
     ]
+    # A cropped exit has no adjoining bed to supply its elevation. Solve
+    # one height for the whole cross section while retaining cut/fill bounds.
+    equal = None
+    if level_ends:
+        pairs = np.concatenate(
+            [np.column_stack((ids[:-1], ids[1:])) for ids in level_ends]
+        )
+        if len(pairs):
+            rows = identity[pairs[:, 0]] - identity[pairs[:, 1]]
+            equal = sparse.hstack((rows, sparse.csr_matrix(rows.shape)), format="csr")
     result = linprog(
         np.r_[np.zeros(count), np.ones(count)],
         A_ub=matrix,
         b_ub=rhs,
+        A_eq=equal,
+        b_eq=None if equal is None else np.zeros(equal.shape[0]),
         bounds=[*bounds, *([(0, None)] * count)],
         method="highs",
         options={"time_limit": 7},
