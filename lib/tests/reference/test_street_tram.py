@@ -88,6 +88,33 @@ class StreetTramTests(unittest.TestCase):
         self.assertTrue(surface["tram slab"].covers(shapely.Point(0, -0.9)))
         self.assertTrue(surface["tram slab"].disjoint(shapely.Point(0, 0.4)))
 
+    def test_adjacent_windows_reproduce_complete_track_across_oblique_seams(self):
+        line = shapely.LineString([(-16, -6), (16, 6)])
+
+        def build(window):
+            return street_tram_surfaces(
+                (line,), window, self.road, (), (), self.vertices, self.faces
+            )
+
+        whole = build(self.extent)
+        windows = [shapely.box(a, -8, b, 8) for a, b in ((-12, 0), (0, 1), (1, 12))]
+        parts = [build(window) for window in windows]
+        for material, region in whole.items():
+            with self.subTest(material=material):
+                stitched = shapely.union_all([part[material] for part in parts])
+                self.assertLess(stitched.symmetric_difference(region).area, 1e-4)
+                self.assertTrue(region.intersects(self.extent.boundary))
+
+    def test_physical_obstacle_at_window_edge_still_stops_the_track(self):
+        line = shapely.LineString([(-16, 0), (16, 0)])
+        obstacle = shapely.box(11, -2, 13, 2)
+        surfaces = street_tram_surfaces(
+            (line,), self.extent, self.road, (obstacle,), (), self.vertices, self.faces
+        )
+        for region in surfaces.values():
+            self.assertAlmostEqual(region.bounds[2], 11 - TRAM_BED_WIDTH_M / 2)
+            self.assertAlmostEqual(region.bounds[0], -12)
+
     def test_tracks_cross_asphalt_and_leave_clear_flange_spaces(self):
         surfaces = self.surfaces()
         rails = surfaces["tram rail"]

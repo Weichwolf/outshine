@@ -154,8 +154,12 @@ def street_tram_surfaces(
     half = TRAM_BED_WIDTH_M / 2
     interest = shapely.union_all(shapely.buffer(lines, 2 * half)).intersection(extent)
     underdecks = tram_underdeck_reservations(decks, vertices, faces, interest)
-    domain = extent.difference(shapely.union_all([*blocked, *underdecks]))
-    usable = domain.buffer(-half, quad_segs=2)
+    # Keep a full accepted segment beyond the bed on either side of a window.
+    # Only physical obstacles need a setback. Crop the finished strips below.
+    obstacles = shapely.union_all([*blocked, *underdecks])
+    domain = extent.difference(obstacles)
+    context = extent.buffer(half + TRAM_BED_WIDTH_M)
+    usable = context.difference(obstacles.buffer(half, quad_segs=2))
     if centre_space is not None:
         usable = usable.intersection(centre_space)
     routes = _clip_axes(lines, usable)
@@ -166,7 +170,7 @@ def street_tram_surfaces(
             continue
         ends = shapely.union_all(shapely.buffer(deck.ground_anchors, TRAM_BED_WIDTH_M))
         joined.extend(
-            _clip_axes([track.course for track in tracks], ends.intersection(extent))
+            _clip_axes([track.course for track in tracks], ends.intersection(context))
         )
     routes.extend(joined)
     if not routes:
