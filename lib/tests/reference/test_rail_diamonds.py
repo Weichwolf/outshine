@@ -644,11 +644,12 @@ class RailDiamondTest(unittest.TestCase):
         courses = tuple(surface_rail_courses(graph, metric))
         return graph, courses, tags, tracks
 
-    def _world(self, fixture, height, radius=61):
+    def _world(self, fixture, height, radius=61, *, journey=None):
         graph, courses, tags, tracks = fixture
         return assemble(
             SimpleNamespace(
                 height=height,
+                surface_rail_route=journey,
                 metric=metric,
                 transport_graph=graph,
                 surface_rail_courses=courses,
@@ -1546,3 +1547,34 @@ class RailDiamondTest(unittest.TestCase):
             self.assertTrue(np.isfinite([left, right]).all())
             self.assertLess(np.max(np.abs(left - right)), 0.001)
             self.assertGreater(np.ptp((left + right) / 2), 0.1)
+
+    def test_requested_crossover_sets_both_turnouts_in_the_world_mesh(self):
+        fixture = self._crossover_fixture(middle=False)
+        graph, courses, _, _ = fixture
+        layout = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+        first, second = (turn.branch for turn in layout.turnouts)
+        axis = shapely.LineString([*first.coords, *second.coords[-2::-1]])
+        journey = (axis.coords[-1], axis.coords[0])
+        world = self._world(fixture, lambda xy: 0.01 * xy[:, 0], journey=journey)
+        heads = indexed_surface_elevations(world["rail head"])
+        bed = indexed_surface_elevations(world["rail ballast"])
+        stations = np.arange(0.05, axis.length - 0.05, 0.05)
+        xy = shapely.get_coordinates(shapely.line_interpolate_point(axis, stations))
+        normal = np.gradient(xy, axis=0)[:, ::-1] * [1, -1]
+        normal /= np.linalg.norm(normal, axis=1)[:, None]
+        for side in (-1, 1):
+            rail = xy + side * normal * RAIL_HEAD_SPACING_M / 2
+            np.testing.assert_allclose(
+                heads(rail) - bed(rail), RAIL_TOP_ABOVE_BED, atol=1e-5
+            )
+
+    def test_diamond_does_not_allow_a_train_to_change_tracks(self):
+        fixture = self._crossover_fixture()
+        graph, courses, _, _ = fixture
+        layout = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+        journey = (
+            layout.turnouts[0].main.coords[0],
+            layout.diamonds[0].axes[0].coords[-1],
+        )
+        with self.assertRaisesRegex(ValueError, "no continuous surface rail path"):
+            self._world(fixture, lambda xy: np.zeros(len(xy)), journey=journey)

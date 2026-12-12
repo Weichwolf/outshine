@@ -280,15 +280,7 @@ def _fit_formation(
         ground,
         np.asarray(max(layout.axes, key=shapely.length).coords),
         surface,
-        running_axes=(
-            *layout.fixed_axes,
-            *(
-                turn.branch if branch else turn.main
-                for turn, branch in zip(
-                    layout.turnouts, hardware.positions, strict=True
-                )
-            ),
-        ),
+        running_axes=layout.running_axes(hardware.positions),
         open_ends=(seam,),
         deck_hardware=tuple((id(deck), track) for track in owned),
     )
