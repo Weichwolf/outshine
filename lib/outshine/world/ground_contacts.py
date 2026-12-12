@@ -127,6 +127,7 @@ from outshine.architecture.transport.rail_crossing_approaches import (
     plan_crossing_approaches,
 )
 from outshine.architecture.transport.rail_cut_bores import plan_rail_cut_bores
+from outshine.architecture.transport.rail_deck_splits import deck_splits
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_footbridges import (
     plan_connected_rail_footbridges,
@@ -136,6 +137,7 @@ from outshine.architecture.transport.rail_itineraries import route_street_tram
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
 from outshine.architecture.transport.rail_network import (
     deck_tracks,
+    reserved_deck_tracks,
     route_ground_rail,
 )
 from outshine.architecture.transport.rail_plaza_tracks import (
@@ -3150,26 +3152,43 @@ def fit_ground_contacts(
             *(roads[name] for name in CARRIAGEWAY_MATERIALS),
         ),
     )
+    rail_deck_switches = deck_splits(
+        rail_decks,
+        rail_courses,
+        surface_rails,
+        {
+            *(axis for axis, _ in rail_approaches),
+            *reserved_deck_tracks(
+                surface_rails,
+                architecture.elevated_rail_forks,
+                architecture.viaduct_rail_landings,
+            ),
+            *rail_head_replacements,
+        },
+    )
     # Select switches only after every fitted span is in the routing graph.
     journey = getattr(source, "rail_route", None)
     if journey is not None:
         spans = deck_tracks(
             (deck for deck in viaducts if isinstance(deck, Viaduct)),
-            rail_decks,
+            (deck for deck in rail_decks if id(deck) not in rail_deck_switches),
             extent,
             approaches=rail_approaches,
             formations=surface_rails,
             forks=architecture.elevated_rail_forks,
             landings=architecture.viaduct_rail_landings,
         )
-        _, surface_rails, architecture.rail_tunnels, level_crossings = (
-            route_ground_rail(
-                surface_rails,
-                architecture.rail_tunnels,
-                level_crossings,
-                spans,
-                journey,
-            )
+        _, selected, architecture.rail_tunnels, level_crossings = route_ground_rail(
+            [*surface_rails, *rail_deck_switches.values()],
+            architecture.rail_tunnels,
+            level_crossings,
+            spans,
+            journey,
+        )
+        split = len(surface_rails)
+        surface_rails = selected[:split]
+        rail_deck_switches = dict(
+            zip(rail_deck_switches, selected[split:], strict=True)
         )
     crossing_openings = (
         shapely.union_all(
@@ -3377,6 +3396,7 @@ def fit_ground_contacts(
         wall_ground=wall_ground,
         walk_guard_sites=tuple(walk_guard_sites),
         rail_decks=rail_decks,
+        rail_deck_switches=rail_deck_switches,
         rail_approaches=rail_approaches,
         rail_head_replacements=rail_head_replacements,
         surface_rail_corridors=tuple(rail.footprint for rail, _ in surface_rails),

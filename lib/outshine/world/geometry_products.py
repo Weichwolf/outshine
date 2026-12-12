@@ -210,6 +210,7 @@ class GroundContactFit:
     wall_ground: WallGround | None
     walk_guard_sites: tuple[WalkGuardSite, ...]
     rail_decks: Sequence
+    rail_deck_switches: Mapping
     rail_approaches: Mapping
     rail_head_replacements: Mapping
     surface_rail_corridors: tuple[BaseGeometry, ...]

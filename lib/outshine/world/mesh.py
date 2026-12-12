@@ -1175,6 +1175,12 @@ def _assemble(
         {
             *(axis for axis, _ in fitted.rail_approaches),
             *(axis for axis, _ in station_tracks),
+            *(
+                axis
+                for deck in fitted.rail_decks
+                if id(deck) in fitted.rail_deck_switches
+                for axis in deck.tracks
+            ),
             *(axis for _, axis in architecture.rail_deck_hardware),
             *(fork.track for fork in architecture.elevated_rail_forks),
             *(landing.track for landing in architecture.viaduct_rail_landings),
@@ -1502,6 +1508,7 @@ def _assemble(
             architecture.rail_deck_hardware.union(
                 (id(deck), axis) for axis in shared_station_tracks.get(id(deck), ())
             ),
+            deck_switch=fitted.rail_deck_switches.get(id(deck)),
             guard_openings=(
                 *rail_portals.get(id(deck), ()),
                 *rail_guard_openings(deck, rail_corridors),

@@ -95,16 +95,20 @@ def _deck_span(axis, gauge, deck):
     return FixedRailTrack(axis, gauge, lambda xy: deck.height(xy) + BALLAST_DEPTH)
 
 
-def deck_tracks(
-    viaducts, elevated, extent, *, approaches=None, formations=(), forks=(), landings=()
-):
-    """Use the fitted deck spans, leaving shared fork hardware to its owner."""
-    reserved = {
+def reserved_deck_tracks(formations, forks, landings):
+    return {
         *(axis for bed, _ in formations for _, axis in bed.deck_hardware),
         *(axis for fork in forks for axis in (fork.track, *fork.aliases)),
         *(fork.crossover.track for fork in forks if fork.crossover is not None),
         *(landing.track for landing in landings),
     }
+
+
+def deck_tracks(
+    viaducts, elevated, extent, *, approaches=None, formations=(), forks=(), landings=()
+):
+    """Use the fitted deck spans, leaving shared fork hardware to its owner."""
+    reserved = reserved_deck_tracks(formations, forks, landings)
     for deck in viaducts:
         if not deck.tracks:
             continue
