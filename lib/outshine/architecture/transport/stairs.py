@@ -243,7 +243,7 @@ def stairway_from_treads(points, corners, heights, material, port_heights=None):
     return Stairway(treads, heights, outline, material, ports, np.round(sections, 6))
 
 
-def local_stairways(features, domain, water, height, *, carried=()):
+def local_stairways(features, domain, water, height, *, carried, rail_space):
     flights = [
         (line, at_grade_width(tags), path_material(tags))
         for name, geom, tags in features
@@ -257,20 +257,21 @@ def local_stairways(features, domain, water, height, *, carried=()):
         )
     ]
     accepted = []
+    displaced = set()
     for line, width, material in sorted(flights, key=lambda row: -row[0].length):
         if width is None:
             continue
         stair = fit_stairway(line, width, height, material)
-        if (
-            stair is not None
-            and domain.covers(stair.footprint)
-            and not water.intersects(stair.footprint)
-            and not any(
-                other.footprint.intersects(stair.footprint) for other in accepted
-            )
+        if stair is None or not domain.covers(stair.footprint):
+            continue
+        if rail_space.intersects(stair.footprint):
+            displaced.add(shapely.normalize(shapely.set_precision(line, 1e-6)))
+            continue
+        if not water.intersects(stair.footprint) and not any(
+            other.footprint.intersects(stair.footprint) for other in accepted
         ):
             accepted.append(stair)
-    return accepted
+    return accepted, displaced
 
 
 def draw_suspended_stair(meshes, stair, depth):

@@ -546,12 +546,21 @@ def fit_ground_contacts(
     if architecture.viaduct_stairs:
         roads = ground_routes(paved, extent, replaced_paths=carried_stairs)
     elevated_stairs += tuple(access.flight for access in architecture.viaduct_stairs)
-    stairs = [
-        *elevated_stairs,
-        *local_stairways(
-            source.features, extent, bodies, height, carried=carried_stairs
-        ),
-    ]
+    station_rails = shapely.union_all(
+        [
+            *(canopy.rail_space for canopy in platform_canopies),
+            *(hall.rail_space for hall in surface_stations.values()),
+        ]
+    )
+    ground_stairs, displaced_steps = local_stairways(
+        source.features,
+        extent,
+        bodies,
+        height,
+        carried=carried_stairs,
+        rail_space=station_rails,
+    )
+    stairs = [*elevated_stairs, *ground_stairs]
     branches, aprons, replaced_paths = local_stair_branches(
         source.features,
         stairs,
@@ -560,7 +569,7 @@ def fit_ground_contacts(
         height,
     )
     stairs.extend(branches)
-    replaced_paths.update(carried_stairs)
+    replaced_paths.update(carried_stairs, displaced_steps)
     water_site = fit_water_crossing_site(
         source,
         extent,
@@ -1117,12 +1126,6 @@ def fit_ground_contacts(
         if span.plaza is not None
     }
     earthworks.extend((plaza.pavement, "paving") for plaza in rail_plazas.values())
-    station_rails = shapely.union_all(
-        [
-            *(canopy.rail_space for canopy in platform_canopies),
-            *(hall.rail_space for hall in surface_stations.values()),
-        ]
-    )
     rail_bed_obstacles = [
         bodies,
         *(
