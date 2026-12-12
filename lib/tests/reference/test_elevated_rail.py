@@ -1993,7 +1993,7 @@ class ElevatedRailTest(unittest.TestCase):
         closed = assemble(source, 40)
         self.assertEqual(support_height(closed["rail head"], (0, 2.65)).size, 0)
 
-    def test_station_approach_matches_both_rail_heads_at_skew_deck_end(self):
+    def test_direct_and_station_approaches_match_both_heads_at_skew_deck_end(self):
         span = shapely.LineString([(-40, 0), (0, 0)])
         land = shapely.LineString([(0, 0), (180, 16)])
         deck = SimpleNamespace(
@@ -2003,7 +2003,12 @@ class ElevatedRailTest(unittest.TestCase):
             height=lambda point: 3.5,
         )
         nodes = tuple(RouteNode((i, 0), ("rail", 0, "", "", False)) for i in range(2))
-        for reverse in (False, True):
+        for reverse, platform in (
+            (False, None),
+            (True, None),
+            (False, shapely.box(140, 16, 180, 23)),
+            (True, shapely.box(140, 16, 180, 23)),
+        ):
             route = land.reverse() if reverse else land
             [(formation, products)] = plan_surface_rail(
                 (("transportation", land, {"class": "rail"}),),
@@ -2013,7 +2018,7 @@ class ElevatedRailTest(unittest.TestCase):
                 decks=(deck,),
                 routes=(route,),
                 courses=((nodes, route),),
-                platforms=shapely.box(140, 16, 180, 23),
+                platforms=platform,
             )
             heads = indexed_surface_elevations(
                 next((v, f) for material, v, f in products if material == "rail head")

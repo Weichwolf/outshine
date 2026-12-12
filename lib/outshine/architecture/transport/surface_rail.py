@@ -83,7 +83,15 @@ def _separate_tunnel_lead(line, footprint, tunnel_leads):
 
 
 def surface_rail_axes(
-    features, extent, decks, routes, *, overpasses=(), platforms=None, tunnel_leads=None
+    features,
+    extent,
+    decks,
+    routes,
+    *,
+    overpasses=(),
+    platforms=None,
+    tunnel_leads=None,
+    direct_terminals=(),
 ):
     if routes is not None and not decks:
         return routes
@@ -95,6 +103,7 @@ def surface_rail_axes(
                 shapely.normalize(line)
                 for track in deck.tracks
                 for port in (track.coords[0], track.coords[-1])
+                if port not in direct_terminals
                 for line in ports.get(port, ())
             },
         )
@@ -663,6 +672,20 @@ def plan_surface_rail(
     design_for=default_rail_design,
 ):
     tunnel_leads = rail_tunnel_leads(courses, graph)
+    modes = terminal_modes_for(courses) if decks and courses else None
+
+    def align(axes):
+        layout = TrackLayout(tuple(line for line in axes if not line.is_empty), ())
+        return align_deck_terminals(layout, decks, modes, ALIGNMENT_ALLOWANCE_M)
+
+    initial_alignment = None
+    direct = frozenset()
+    if modes and routes is not None:
+        # A deck without a ramp can meet a tangent, grade-constrained ground track.
+        initial_alignment = align(routes)
+        reserved = {track.coords[end] for track, end in reserved_deck_tracks}
+        reserved.update(lead.coords[-1] for lead in tunnel_leads.geometries)
+        direct = initial_alignment[1] - reserved
     lines = surface_rail_axes(
         features,
         extent,
@@ -671,6 +694,7 @@ def plan_surface_rail(
         overpasses=overpasses,
         platforms=platforms,
         tunnel_leads=tunnel_leads,
+        direct_terminals=direct,
     )
     deck_junctions = bool(decks and courses and graph is not None)
     if not len(lines) and not deck_junctions:
@@ -690,14 +714,11 @@ def plan_surface_rail(
             beds.buffer(RailRecipe().sleeper_length_m / 2 + RAIL_CONTACT_TOLERANCE_M)
         )
     terminals_by_point = {}
-    if decks and courses:
-        modes = terminal_modes_for(courses)
-        aligned, terminals = align_deck_terminals(
-            TrackLayout(tuple(line for line in lines if not line.is_empty), ()),
-            decks,
-            modes,
-            ALIGNMENT_ALLOWANCE_M,
-        )
+    if modes:
+        if initial_alignment is not None and lines is routes:
+            aligned, terminals = initial_alignment
+        else:
+            aligned, terminals = align(lines)
         lines = aligned.ordinary
         centre_space = rail_terminal_clearance(
             lines, centre_space, blocked.union(platforms).union(beds), extent, terminals
