@@ -374,6 +374,34 @@ class RailVehicleTest(unittest.TestCase):
                         branch.length, 50 + np.hypot(*end), delta=0.1
                     )
 
+    def test_trimmed_straight_exit_leaves_the_shared_toe_to_the_branch(self):
+        domain = ("rail", 0, "", "", False)
+        inlet, straight, fork = (-50, 0), (100, 0), (100, 8)
+        courses = tuple(
+            (
+                (RouteNode((0, 0), domain), RouteNode(end, domain)),
+                shapely.LineString([(0, 0), end]),
+            )
+            for end in (inlet, straight, fork)
+        )
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-55, -10, 105, 25),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            routes=(
+                shapely.LineString([(-1, 0), inlet]),
+                shapely.LineString([(42, 0), straight]),
+                shapely.LineString([(0, 0), fork]),
+            ),
+            courses=courses,
+            graph=SimpleNamespace(rail_paths=(), rail_geometry=None, portals=()),
+        )
+        for exit_point in (straight, fork):
+            forward, _ = route_train(beds, inlet, exit_point)
+            reverse, _ = route_train(beds, exit_point, inlet)
+            self.assertTrue(forward.equals_exact(reverse.reverse(), 1e-6))
+
     def test_train_can_take_both_exits_after_a_short_shared_stem(self):
         domain = ("rail", 0, "", "", False)
         lines = [[(0, 0), end] for end in ((-50, 0), (80, 0), (80, 10))]

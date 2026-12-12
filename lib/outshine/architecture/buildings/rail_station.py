@@ -11,6 +11,7 @@ from outshine.architecture.transport.elevated_rail import (
     BALLAST_WIDTH,
     STATION_CLEARANCE,
     TRACK_HALF_WIDTH,
+    deck_rail_mode,
     track_centreline,
 )
 from outshine.architecture.transport.platform_sources import platform_outlines
@@ -160,7 +161,7 @@ def surface_platform_index(features, *, paths=False):
     )
 
 
-def _station_shed(outline, platforms, tracks, *, paths=False):
+def _station_shed(outline, platforms, tracks, transitions, *, paths=False):
     inside = platforms.query(outline, "intersects")
     if not len(inside):
         return None
@@ -178,6 +179,12 @@ def _station_shed(outline, platforms, tracks, *, paths=False):
         ):
             continue
         ends = np.asarray(span.coords)[[0, -1]]
+        # A surface line ending at a bridge or portal is not a terminal track.
+        if any(
+            tuple(end) in transitions and outline.contains(shapely.Point(end))
+            for end in ends
+        ):
+            continue
         delta = ends[1] - ends[0]
         direction = delta / span.length
         beside = (
@@ -283,6 +290,16 @@ def plan_surface_station_halls(
             shapely.line_merge(shapely.MultiLineString(list(raw.geometries)))
         )
     tracks = shapely.STRtree(routes)
+    transitions = {
+        end
+        for name, geometry, tags in features
+        if name == "transportation"
+        and deck_rail_mode(tags)
+        and (tags.get("brunnel") or tags.get("layer"))
+        for line in shapely.get_parts(geometry)
+        if line.geom_type == "LineString" and not line.is_empty
+        for end in (line.coords[0], line.coords[-1])
+    }
     result = {}
     spans = {}
     for form in forms:
@@ -290,8 +307,8 @@ def plan_surface_station_halls(
         if form.minimum_height or form.passages or not extent.intersects(outline):
             continue
         inside = platforms.query(outline, "intersects")
-        shed = _station_shed(outline, platforms, tracks) or _station_shed(
-            outline, paths, tracks, paths=True
+        shed = _station_shed(outline, platforms, tracks, transitions) or _station_shed(
+            outline, paths, tracks, transitions, paths=True
         )
         if shed is not None:
             boarding, rails = shed

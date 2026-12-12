@@ -112,7 +112,9 @@ def _source_axes(case, features):
         ):
             continue
         kind = family(layer, tags)
-        surface = "tram" if kind == "rail" and tags.get("subclass") == "tram" else kind
+        surface = kind
+        if kind == "rail" and tags.get("subclass") in {"tram", "light_rail"}:
+            surface = tags["subclass"]
         lines[kind, surface, way, tags.get("layer", 0)].update(
             shapely.normalize(part)
             for part in shapely.get_parts(geometry)
@@ -186,6 +188,14 @@ def _tram_support(support, xy):
     return levels
 
 
+def _route_support(support, surface, xy):
+    if surface == "tram":
+        return _tram_support(support, xy)
+    if surface == "light_rail":
+        return np.maximum(support(MATERIALS["rail"], xy), _tram_support(support, xy))
+    return support(MATERIALS[surface], xy)
+
+
 def replay(case, *, snapshot, pins, cache):
     row = {"id": case["id"], "family": case["family"]}
     try:
@@ -214,12 +224,7 @@ def replay(case, *, snapshot, pins, cache):
         start, stop = shapely.points(source.metric(*np.asarray((a, b)).T[::-1]))
         traces = [
             {"source_way": way, "surface": surface}
-            | _support(
-                trace,
-                partial(_tram_support, support)
-                if surface == "tram"
-                else partial(support, MATERIALS[surface]),
-            )
+            | _support(trace, partial(_route_support, support, surface))
             for surface, way, trace in _observed_traces(axes, mode, layer, start, stop)
         ]
         status = "probed" if traces else "no observed trace"
