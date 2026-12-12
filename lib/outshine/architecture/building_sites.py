@@ -25,7 +25,7 @@ from .buildings.building_foundations import (
     seat_foundation_soles,
     uses_foundation,
 )
-from .buildings.building_passages import building_passages
+from .buildings.building_passages import building_passages, passage_wings
 from .buildings.covered_bridge_walks import ROOF_DEPTH_M, covered_bridge_walks
 from .buildings.covered_station_rails import (
     covered_station_rails,
@@ -66,7 +66,9 @@ class BuildingSites:
     footprint_aliases: tuple[BuildingFootprintAlias, ...]
 
 
-def survey_buildings(features, radius, rail_lines, *, observations=None):
+def survey_buildings(
+    features, radius, rail_lines, *, transport, extent, observations=None
+):
     centre = Point(0, 0)
     if observations is None:
         observations = tuple(
@@ -90,6 +92,7 @@ def survey_buildings(features, radius, rail_lines, *, observations=None):
             retained.append((outline, tags))
         else:
             omissions.append(omission)
+    retained.extend(tuple(passage_wings(retained, transport, extent)))
     outlines = {outline for outline, _ in footprints}
     aliases = tuple(alias for alias in aliases if alias.covering in outlines)
     return BuildingSurvey(

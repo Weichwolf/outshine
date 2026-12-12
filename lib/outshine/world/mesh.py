@@ -725,10 +725,14 @@ def _assemble(
     bodies = shapely.union_all([footprint for _, footprint in water])
     bridge_height = getattr(source, "covered_height", source.height)
     building_observations = getattr(source, "building_observations", None)
+    transport = [(g, p) for layer, g, p in source.features if layer == "transportation"]
+    transport.extend(planned_ground_roads)
     building_survey = survey_buildings(
         source.features,
         radius,
         getattr(source, "surface_rail_lines", None),
+        transport=transport,
+        extent=extent,
         observations=building_observations(extent) if building_observations else None,
     )
 
@@ -745,8 +749,6 @@ def _assemble(
         for area, tags in lots
         if tags.get("render_height", 0) > 0 and not suppressed(tags)
     )
-    transport = [(g, p) for layer, g, p in source.features if layer == "transportation"]
-    transport.extend(planned_ground_roads)
     architecture.access_omissions = select_site_access(
         transport,
         [

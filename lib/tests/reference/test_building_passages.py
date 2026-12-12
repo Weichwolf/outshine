@@ -7,6 +7,7 @@ from outshine.architecture.buildings.building_passages import (
     PORTAL_WIDTH_M,
     BuildingPassage,
     building_passages,
+    passage_wings,
 )
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     passage_light_seats,
@@ -214,6 +215,58 @@ class BuildingPassageTest(unittest.TestCase):
             projected = (np.array(ring.coords) - center[:2]) @ planar_axes
             self.assertTrue((abs(projected) <= np.asarray(radii[:2]) + 1e-6).all())
         self.assertEqual(list(passage_probe_regions(walks, (0, 100))), [])
+
+    def test_unrepresented_wing_carries_a_walk_without_duplicating_its_neighbour(self):
+        hidden = HOUSE | {"hide_3d": True, "colour": "#c68d94"}
+        neighbour = shapely.box(2, -5, 4, 5)
+        features = [
+            ("building", self.block, hidden),
+            ("building", neighbour, HOUSE),
+            ("transportation", self.tunnel, TUNNEL),
+            *(("transportation", g, t) for g, t in self.walks),
+        ]
+        meshes = assemble(Survey(features), 16)
+        (passage,) = meshes.architecture.covered_walks
+        self.assertTrue(passage.route.equals(self.tunnel))
+        for x in (-0.75, 0, 0.75):
+            for y in np.linspace(-5.5, 5.5, 45):
+                floor = max(support_height(meshes["paving"], (x, y)))
+                if abs(y) < 5:
+                    ceiling = min(support_height(meshes["wall"], (x, y)))
+                    self.assertGreater(ceiling - floor, 2.4)
+        ((wing, tags),) = passage_wings(
+            [(self.block, hidden), (neighbour, HOUSE)],
+            [(self.tunnel, TUNNEL), *self.walks],
+            shapely.box(-16, -16, 16, 16),
+        )
+        self.assertEqual(wing.intersection(neighbour).area, 0)
+        self.assertEqual(tags["colour"], hidden["colour"])
+        self.assertTrue(hidden["hide_3d"])
+
+    def test_missing_parts_leave_one_walk_under_the_recovered_outline(self):
+        features = [
+            ("building", self.block, HOUSE | {"hide_3d": True}),
+            ("transportation", self.tunnel, TUNNEL),
+            *(("transportation", g, t) for g, t in self.walks),
+        ]
+        meshes = assemble(Survey(features), 16)
+        (passage,) = meshes.architecture.covered_walks
+        self.assertTrue(passage.route.equals(self.tunnel))
+        floor = max(support_height(meshes["paving"], (0, 0)))
+        ceiling = min(support_height(meshes["wall"], (0, 0)))
+        self.assertGreater(ceiling - floor, 2.4)
+
+    def test_hidden_outline_needs_an_unoccupied_complete_crossing(self):
+        hidden = (self.block, HOUSE | {"hide_3d": True})
+        extent = shapely.box(-16, -16, 16, 16)
+        routes = [(self.tunnel, TUNNEL), *self.walks]
+        for footprints, transport, window in (
+            ([hidden], routes[:-1], extent),
+            ([hidden], routes, self.block),
+            ([hidden, (shapely.box(-1, -5, 1, 5), HOUSE)], routes, extent),
+            ([hidden], [*routes, (line((-6, 0), (6, 0)), FOOTWAY)], extent),
+        ):
+            self.assertFalse(list(passage_wings(footprints, transport, window)))
 
     def test_tunnels_without_two_exposed_pedestrian_approaches_stay_buried(self):
         extent = shapely.box(-30, -30, 30, 30)
