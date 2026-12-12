@@ -252,6 +252,49 @@ class RoadGradeTest(unittest.TestCase):
             np.max(abs(sample(left) - sample(right))) / 2, ROAD_CROSSFALL_LIMIT + 1e-6
         )
 
+    def test_window_edge_keeps_the_same_embedded_track_height(self):
+        def height(xy):
+            x, y = xy.T
+            return 0.04 * x + (0.04 + 0.18 * np.maximum(1 - (x / 20) ** 2, 0)) * y
+
+        def grid(bounds):
+            west, south, east, north = bounds
+            return lattice(
+                np.arange(np.floor(west), np.ceil(east) + 1),
+                np.arange(np.floor(south), np.ceil(north) + 1),
+                height,
+            )
+
+        axis = shapely.LineString([(-40, 0), (40, 0)])
+        track = shapely.LineString([(-40, 1), (40, 1)])
+        source = SimpleNamespace(
+            height=height,
+            street_tram_lines=(track,),
+            road_terrain=SimpleNamespace(grid_for_bounds=grid),
+        )
+        road = route_area(axis, ROAD_WIDTH["minor"])
+        x = np.linspace(-12, 5, 86)
+        samples = np.c_[x, np.full_like(x, 1 + RAIL_HEAD_SPACING_M / 2)]
+
+        def profile(east):
+            ground = BridgeGround(source, *grid((-60, -20, east, 20)))
+            window = shapely.box(-60, -20, east, 20)
+            [patch] = fit_road_benches(
+                ground,
+                ((axis, {"class": "minor"}),),
+                road.intersection(window),
+                (),
+                window=window,
+            )
+            mesh = patch.mesh
+            self.assertLessEqual(mesh.vertices[:, 0].max(), east)
+            return indexed_surface_elevations((mesh.vertices, mesh.triangles))(samples)
+
+        complete = profile(60)
+        self.assertTrue(np.isfinite(complete).all())
+        self.assertGreater(np.max(abs(complete - height(samples))), 0.1)
+        np.testing.assert_allclose(profile(5), complete, atol=1e-6, rtol=0)
+
     def test_road_bench_fits_where_a_connected_axis_runs_beyond_available_terrain(self):
         def height(xy):
             x, y = xy.T

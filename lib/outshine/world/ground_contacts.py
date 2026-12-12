@@ -2212,6 +2212,7 @@ def fit_ground_contacts(
             paved,
             roads["road"],
             (*grading_cuts, reserved_decks, *grading_obstacles),
+            window=extent,
             retained=available_road_benches(
                 retained_road_benches,
                 roads["road"],

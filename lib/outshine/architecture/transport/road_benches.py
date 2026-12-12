@@ -9,6 +9,7 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.geodesy import metres_at
+from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     at_grade_width,
@@ -116,6 +117,16 @@ def _crossfall(ground, frame, axis, stations, width):
     return slopes
 
 
+def _bench_ground(ground, axis, start, end, reach, width, frame):
+    terrain = getattr(ground.source, "road_terrain", None)
+    if not hasattr(terrain, "grid_for_bounds"):
+        return ground
+    # A core can run two reaches past the steepest station in either direction.
+    span = substring(axis, max(0, start - 2 * reach), min(axis.length, end + 2 * reach))
+    shoulder = shapely.transform(span.buffer(1.5 * width), frame.to_view)
+    return ground.covering(shoulder, margin=0) or ground
+
+
 def _bench_candidates(ground, axes, pavement):
     for view_axis, width, limit, owner in axes:
         frame = RoadFrame.at(view_axis, ground.source)
@@ -130,10 +141,20 @@ def _bench_candidates(ground, axes, pavement):
             stations = np.linspace(
                 start, end, int(np.ceil((end - start) / spacing)) + 1
             )
-            slopes = np.round(_crossfall(ground, frame, axis, stations, width), 6)
+            support = _bench_ground(ground, axis, start, end, reach, width, frame)
+            slopes = np.round(_crossfall(support, frame, axis, stations, width), 6)
             worst = int(np.argmax(np.where(np.isfinite(slopes), slopes, -np.inf)))
             if slopes[worst] > ROAD_CROSSFALL_LIMIT:
-                yield slopes[worst], axis, width, limit, owner, stations[worst], frame
+                yield (
+                    slopes[worst],
+                    axis,
+                    width,
+                    limit,
+                    owner,
+                    stations[worst],
+                    support,
+                    frame,
+                )
 
 
 def _bench_core(ground, frame, axis, station, width):
@@ -150,7 +171,7 @@ def _bench_core(ground, frame, axis, station, width):
     return substring(axis, *ends[[0, 1], stop])
 
 
-def _fit_bench(ground, axis, width, limit, station, frame, pavement, occupied):
+def _fit_bench(ground, axis, width, limit, station, frame, pavement, occupied, window):
     core = _bench_core(ground, frame, axis, station, width)
     target = route_area(core, width)
     shoulder = target.buffer(width, quad_segs=2)
@@ -174,10 +195,10 @@ def _fit_bench(ground, axis, width, limit, station, frame, pavement, occupied):
         target = route_area(core, width)
         shoulder = target.buffer(width, quad_segs=2)
     area = shoulder.difference(reserved)
-    if (
-        not pavement.covers(shapely.transform(target, frame.to_view))
-        or target.difference(area).area > 1e-6
-    ):
+    required = shapely.transform(target, frame.to_view)
+    if window is not None:
+        required = required.intersection(window)
+    if not pavement.covers(required) or target.difference(area).area > 1e-6:
         return None
     local = frame.terrain(ground, area.bounds)
     fitted = fit_ground_profile(
@@ -210,7 +231,7 @@ def _fit_bench(ground, axis, width, limit, station, frame, pavement, occupied):
     )
 
 
-def fit_road_benches(ground, routes, pavement, protected, *, retained=()):
+def fit_road_benches(ground, routes, pavement, protected, *, retained=(), window=None):
     if pavement.is_empty:
         return ()
     pavement = pavement.buffer(PAVEMENT_EDGE_MARGIN_M)
@@ -242,7 +263,7 @@ def fit_road_benches(ground, routes, pavement, protected, *, retained=()):
     )
     patches = list(retained)
     deadline = monotonic() + GRADE_BUDGET.time_limit_s
-    for _, axis, width, limit, owner, station, frame in candidates:
+    for _, axis, width, limit, owner, station, support, frame in candidates:
         if monotonic() >= deadline:
             break
 
@@ -260,10 +281,21 @@ def fit_road_benches(ground, routes, pavement, protected, *, retained=()):
 
         try:
             patch = _fit_bench(
-                ground, axis, width, limit, station, frame, pavement, occupied
+                support, axis, width, limit, station, frame, pavement, occupied, window
             )
         except (ValueError, shapely.GEOSException):
             continue
-        if patch is not None:
-            patches.append(patch)
+        if patch is None:
+            continue
+        if not ground.extent.covers(patch.footprint):
+            footprint = ground.extent.intersection(patch.footprint)
+            if not footprint.area:
+                continue
+            mesh = Mesh(
+                *crop_triangles(
+                    patch.mesh.vertices, patch.mesh.triangles, ground.extent.bounds
+                )
+            )
+            patch = BridgeJunction(footprint, mesh)
+        patches.append(patch)
     return tuple(patches)
