@@ -158,3 +158,24 @@ def route_rail_network(formations, tunnels, start, end, *, spans=()):
             hardware=hardware,
         )
     return path, selected[: len(formations)], tuple(updated)
+
+
+def route_ground_rail(formations, tunnels, crossings, spans, journey):
+    """Pose switches on shared paved surfaces without re-emitting their beds."""
+    network = list(formations)
+    fixed = list(spans)
+    owners = {}
+    for i, crossing in enumerate(crossings):
+        if crossing.switch is None:
+            fixed.extend(crossing.tracks())
+        else:
+            owners[i] = len(network)
+            network.append(crossing.switch)
+    path, selected, tunnels = route_rail_network(
+        network, tunnels, *journey, spans=fixed
+    )
+    posed = list(crossings)
+    for i, owner in owners.items():
+        bed, _ = selected[owner]
+        posed[i] = replace(crossings[i], switch=selected[owner], axes=bed.running_axes)
+    return path, selected[: len(formations)], tunnels, tuple(posed)

@@ -16,7 +16,11 @@ from .elevated_rail import BALLAST_DEPTH
 from .grade_constraints import corridor_faces
 from .heights import _gradient_weights
 from .passage_pavement import triangle_weights
-from .rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
+from .rail_approaches import (
+    MAXIMUM_BALLAST_CUT,
+    MAXIMUM_GRADE_CHANGE,
+    MAXIMUM_RAIL_GRADE,
+)
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
 from .tram_rails import RAIL_HEAD_WIDTH_M
@@ -160,9 +164,13 @@ def fit_crossing_surface(tracks, outline, pavement, vertices, terrain):
         format="csr",
     )
     rhs = np.r_[prior, -prior, caps, caps]
+    # Limit earthworks at the ballast surface relative to ground. The running
+    # head prior already includes a varying lift through the paved approach.
+    ground = terrain_height(vertices, mesh.vertices[:, :2])
+    travel = MAXIMUM_BALLAST_CUT + 3 * BALLAST_DEPTH
     bounds = [
-        (z, z) if fixed else (z - 0.65, z + 0.65)
-        for z, fixed in zip(target, pinned, strict=True)
+        (z, z) if fixed else (h + RAIL_RISE_M - travel, h + RAIL_RISE_M + travel)
+        for z, fixed, h in zip(target, pinned, ground, strict=True)
     ]
     result = linprog(
         np.r_[np.zeros(count), np.ones(count)],

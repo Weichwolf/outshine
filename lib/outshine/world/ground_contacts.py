@@ -134,7 +134,7 @@ from outshine.architecture.transport.rail_itineraries import route_street_tram
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
 from outshine.architecture.transport.rail_network import (
     deck_tracks,
-    route_rail_network,
+    route_ground_rail,
 )
 from outshine.architecture.transport.rail_plaza_tracks import (
     pedestrian_plazas,
@@ -1905,13 +1905,14 @@ def fit_ground_contacts(
             forks=architecture.elevated_rail_forks,
             landings=architecture.viaduct_rail_landings,
         )
-        _, surface_rails, architecture.rail_tunnels = route_rail_network(
-            surface_rails,
-            architecture.rail_tunnels,
-            *journey,
-            spans=itertools.chain(
-                spans, *(crossing.tracks() for crossing in level_crossings)
-            ),
+        _, surface_rails, architecture.rail_tunnels, level_crossings = (
+            route_ground_rail(
+                surface_rails,
+                architecture.rail_tunnels,
+                level_crossings,
+                spans,
+                journey,
+            )
         )
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
     architecture.surface_platforms, station_formations = station_platforms(
