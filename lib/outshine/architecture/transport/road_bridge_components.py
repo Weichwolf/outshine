@@ -1,9 +1,10 @@
 """Find the complete directed bridge components that reach the local crop."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import numpy as np
 import shapely
+from scipy.cluster.hierarchy import DisjointSet
 
 from outshine.terrain.ground_surface import mapped_carriageway_width
 
@@ -132,3 +133,52 @@ def canonical_width_roads(features, graph, project):
             )
         ),
     )
+
+
+def joined_bridge_axes(features, graph, project):
+    """Replace buffered road fragments only for complete, unambiguous bridge runs."""
+    if not graph.seam_pairs:
+        return features
+    runs = DisjointSet()
+    for a, b in graph.seam_pairs:
+        path = graph.paths[a]
+        if (
+            path.attributes.kind in GRADE_LIMITS
+            and path.attributes.domain[2] == "bridge"
+        ):
+            runs.add(a)
+            runs.add(b)
+            runs.merge(a, b)
+    if not runs:
+        return features
+    sources = defaultdict(list)
+    for i, (name, _, tags) in enumerate(features):
+        if name == "transportation" and tags.get("id"):
+            sources[tags["id"]].append(i)
+    open_sources = {f.source for f in graph.frontiers if f.node.cut is not None}
+    counts = Counter(path.source[1] for path in graph.paths)
+    replaced = set()
+    result = list(features)
+    for run in runs.subsets():
+        paths = [graph.paths[i] for i in sorted(run)]
+        ids = tuple(dict.fromkeys(path.source[1] for path in paths))
+        if any(len(sources[key]) != counts[key] for key in ids):
+            continue
+        rows = sorted(i for key in ids for i in sources[key])
+        if len(rows) != len(paths) or any(
+            features[i][1].geom_type != "LineString" for i in rows
+        ):
+            continue
+        if any(p.source in open_sources for p in paths):
+            continue
+        pieces = [
+            project(*np.asarray([geography(node.point) for node in path.nodes]).T)
+            for path in paths
+        ]
+        line = shapely.line_merge(shapely.MultiLineString(pieces), directed=True)
+        if line.geom_type != "LineString" or not line.is_simple or line.is_ring:
+            continue
+        name, _, tags = features[rows[0]]
+        result[rows[0]] = name, line, tags | {"seam_source_ids": ids}
+        replaced.update(rows[1:])
+    return [row for i, row in enumerate(result) if i not in replaced]

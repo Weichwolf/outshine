@@ -27,7 +27,10 @@ from outshine.architecture.transport.rail_routes import (
     tunnel_rail_courses,
 )
 from outshine.architecture.transport.rail_tunnel_context import extend_tunnel_graph
-from outshine.architecture.transport.road_bridge_components import canonical_width_roads
+from outshine.architecture.transport.road_bridge_components import (
+    canonical_width_roads,
+    joined_bridge_axes,
+)
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
 from outshine.architecture.transport.source_attributes import (
@@ -375,6 +378,39 @@ class RouteGraphTest(unittest.TestCase):
         self.assertEqual(name, "transportation")
         self.assertGreater(len(axis.coords), 3)
         self.assertEqual(observed["width"], "1")
+
+    def test_joined_bridge_retains_both_banks_and_rejects_incomplete_runs(self):
+        tags = ROAD | {"brunnel": "bridge", "layer": 1, "oneway": 1}
+        west = layer(way(72, [(4, 12), (34, 12)], tags), extent=32)
+        east = layer(way(73, [(-16, 12), (14, 12)], tags), extent=32)
+        graph = route_graph({WEST: west, EAST: east})
+        parts = [
+            (
+                "transportation",
+                shapely.LineString([(0, 0), (30, 0)]),
+                tags | {"id": 72},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(12, 0), (42, 0)]),
+                tags | {"id": 73},
+            ),
+        ]
+
+        def project(x, y):
+            return np.column_stack((x, y))
+
+        ((_, axis, observed),) = joined_bridge_axes(parts, graph, project)
+        self.assertEqual(axis.coords[0], geography(graph.paths[0].nodes[0].point))
+        self.assertEqual(axis.coords[-1], geography(graph.paths[1].nodes[-1].point))
+        self.assertEqual(len(axis.coords), 3)
+        self.assertEqual(observed["seam_source_ids"], (72, 73))
+        self.assertEqual(observed["oneway"], 1)
+        for incomplete in (parts[:1], parts + parts[:1]):
+            self.assertEqual(joined_bridge_axes(incomplete, graph, project), incomplete)
+        open_east = layer(way(73, [(-16, 12), (40, 12)], tags), extent=32)
+        open_graph = route_graph({WEST: west, EAST: open_east})
+        self.assertEqual(joined_bridge_axes(parts, open_graph, project), parts)
 
     def test_surface_gauge_follows_connected_source_rail_with_unmarked_fragments(self):
         observed = way(70, [(2, 8), (7, 8)], RAIL | {"gauge": "1000"})
