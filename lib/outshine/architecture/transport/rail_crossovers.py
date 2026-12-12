@@ -13,14 +13,17 @@ from .rail_turnouts import (
     common_switch_stem,
     crossover_pairs,
     minimum_switch_stem,
+    turnout_centre,
 )
 
 
-def _stock_window(turn, track, owner, recipe):
+def _stock_window(turn, track, owner, recipe, exit_owner=None):
     """Retain both ends of an existing track around a replacement switch."""
     axis = turn.main
     start, end = (track.project(shapely.Point(axis.coords[i])) for i in (0, -1))
     if start > end:
+        if exit_owner is not None:
+            return None
         track = track.reverse()
         start, end = track.length - start, track.length - end
     # Leave a full bed width on each side of the contact for the grade transition.
@@ -44,8 +47,42 @@ def _stock_window(turn, track, owner, recipe):
     branch = shapely.LineString([left.coords[0], *branch.coords[1:]])
     return Turnout(turn.members, main, branch), (
         RailJunctionContact(owner, main, substring(track, start, 0)),
-        RailJunctionContact(owner, main.reverse(), substring(track, end, track.length)),
+        RailJunctionContact(
+            owner if exit_owner is None else exit_owner,
+            main.reverse(),
+            substring(track, end, track.length),
+        ),
     )
+
+
+def _split_stock(turn, courses, tracks, recipe):
+    pivot = turnout_centre([courses[i] for i in turn.members])
+    if pivot is None:
+        return None
+    ends = [[], []]
+    station = turn.main.project(pivot)
+    for owner, line in tracks:
+        for tail in (line, line.reverse()):
+            tip = shapely.Point(tail.coords[0])
+            if not pivot.dwithin(tip, 2 * BALLAST_WIDTH):
+                continue
+            if not turn.main.dwithin(tip, ALIGNMENT_ALLOWANCE_M):
+                continue
+            side = turn.main.project(tail.interpolate(BALLAST_WIDTH)) > station
+            ends[side].append((owner, tail))
+    if any(len(side) != 1 for side in ends):
+        return None
+    (a, left), (b, right) = (side[0] for side in ends)
+    if a == b:
+        return None
+    stock = shapely.LineString([*left.coords[::-1], *right.coords])
+    match = _stock_window(turn, stock, a, recipe, b)
+    if match is None:
+        return None
+    _, (first, last) = match
+    if first.tail.length >= left.length or last.tail.length >= right.length:
+        return None
+    return match
 
 
 def portal_crossovers(
@@ -66,7 +103,8 @@ def portal_crossovers(
         seats = []
         for turn in pair:
             matches = []
-            for i in areas.query(turn.main, "intersects"):
+            tracks = []
+            for i in areas.query(turn.main, "dwithin", ALIGNMENT_ALLOWANCE_M):
                 bed = formations[i][0]
                 if (
                     i in replaced
@@ -76,18 +114,22 @@ def portal_crossovers(
                     or bed.gauge_m != recipe.gauge_m
                 ):
                     continue
-                match = _stock_window(
-                    turn, shapely.LineString(bed.centreline), i, recipe
-                )
+                track = shapely.LineString(bed.centreline)
+                tracks.append((i, track))
+                match = _stock_window(turn, track, i, recipe)
                 if match is not None:
                     matches.append(match)
+            if not matches:
+                split = _split_stock(turn, courses, tracks, recipe)
+                if split is not None:
+                    matches.append(split)
             if len(matches) != 1:
                 break
             seats.append(matches[0])
         if len(seats) != 2:
             continue
         (first, a), (second, b) = seats
-        if a[0].owner == b[0].owner:
+        if {c.owner for c in a}.intersection(c.owner for c in b):
             continue
         # A previous clearance pass may already have built the middle of the link.
         connector = courses[link][1]

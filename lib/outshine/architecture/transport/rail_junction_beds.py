@@ -99,7 +99,11 @@ def fit_rail_junction_bed(
         tail = retain_rail_tail(formation, products, contact.tail, anchor)
         if (
             tail is None
-            or tail[0].footprint.intersection(outline, grid_size=1e-6).area > 1e-6
+            or tail[0]
+            .footprint.intersection(outline)
+            .difference(anchor.section.buffer(RAIL_CONTACT_TOLERANCE_M))
+            .area
+            > 1e-6
         ):
             return None
         anchors.append(anchor)
