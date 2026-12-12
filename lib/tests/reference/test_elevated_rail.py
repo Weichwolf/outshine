@@ -1815,6 +1815,31 @@ class ElevatedRailTest(unittest.TestCase):
             closed = station(rails, line, tags)
             self.assertEqual(support_height(closed["rail ballast"], (0, -3)).size, 0)
 
+    def test_station_rail_clearance_precedes_local_terrain_steps(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        platform = {"class": "path", "subclass": "platform"}
+        steps = {"class": "path", "subclass": "steps", "surface": "paved"}
+        source = SimpleNamespace(
+            height=lambda xy: 0.12 * xy[:, 1],
+            features=[
+                ("building", shapely.box(-25, -10, 25, 10), {"render_height": 8}),
+                *(
+                    ("transportation", shapely.LineString([(-50, y), (50, y)]), rail)
+                    for y in (-4, 4)
+                ),
+                ("transportation", shapely.LineString([(-40, 0), (40, 0)]), platform),
+                ("transportation", shapely.LineString([(0, 0), (0, 3)]), steps),
+                ("transportation", shapely.LineString([(35, 12), (35, 15)]), steps),
+            ],
+        )
+        world = assemble(source, 55)
+        for x in np.linspace(-30, 30, 61):
+            for y in (-4, 4):
+                self.assertTrue(support_height(world["rail head"], (x, y + 0.75)).size)
+        self.assertFalse(support_height(world["paving"], (0, 2.5)).size)
+        for y in (12.1, 12.2):
+            self.assertAlmostEqual(support_height(world["paving"], (35, y)).max(), 1.44)
+
     def test_connected_station_parts_share_only_their_through_tracks(self):
         rail = {"class": "rail", "subclass": "rail"}
         platform = {"class": "path", "subclass": "platform"}
