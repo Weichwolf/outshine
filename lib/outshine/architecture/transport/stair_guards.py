@@ -137,17 +137,18 @@ def _draw_stair_sides(
         stations = np.r_[0, np.cumsum(np.linalg.norm(np.diff(side, axis=0), axis=1))]
         position = np.c_[side + inset * inward, z]
         for knots in exposed_runs(side, exterior, stations):
-            if compact:
-                lo, hi = knots[0], knots[-1]
-                if hi - lo < MIN_RUN_M:
-                    continue
-                if lo < 2e-6:
-                    lo += min(END_INSET_M, stations[1] / 2)
-                if stations[-1] - hi < 2e-6:
-                    hi -= min(END_INSET_M, (stations[-1] - stations[-2]) / 2)
-                if hi - lo < MIN_RUN_M:
-                    return False
+            lo, hi = knots[0], knots[-1]
+            if hi - lo < MIN_RUN_M:
+                continue
+            # Keep end caps and rails inside the tread at oblique landings.
+            if lo < 2e-6:
+                lo += min(END_INSET_M, stations[1] / 2)
+            if stations[-1] - hi < 2e-6:
+                hi -= min(END_INSET_M, (stations[-1] - stations[-2]) / 2)
+            if hi - lo >= MIN_RUN_M:
                 knots = [lo, *(k for k in knots[1:-1] if lo < k < hi), hi]
+            elif compact:
+                return False
             draw_guard_run(
                 meshes,
                 knots,
