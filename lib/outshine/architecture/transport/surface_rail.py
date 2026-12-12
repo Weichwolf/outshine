@@ -55,6 +55,7 @@ from outshine.architecture.transport.rail_turnouts import (
     track_layout,
     turnout_centre,
 )
+from outshine.architecture.transport.rail_vehicle import CAR_LENGTH_M
 from outshine.architecture.transport.rail_yards import plan_yard_throats
 from outshine.architecture.transport.shared_rail import (
     fit_rail_bed,
@@ -382,6 +383,20 @@ def _station_candidates(lines, clearance):
 
 def _parts_in_clearance(lines, clearance):
     return _track_parts(shapely.intersection(lines, clearance))
+
+
+def _recoverable_tracks(parts, approaches):
+    """Keep short pieces only where an original approach can still connect."""
+    terminals = None
+    for part in parts:
+        if part.length < CAR_LENGTH_M:
+            if terminals is None:
+                terminals = shapely.STRtree(shapely.boundary(approaches))
+            if not terminals.query(
+                part.boundary, "dwithin", RAIL_CONTACT_TOLERANCE_M
+            ).size:
+                continue
+        yield part
 
 
 def _round_blocked_bends(line, clearance):
@@ -858,6 +873,7 @@ def plan_surface_rail(
             )
             found.extend(fit_junctions(courses, network))
         occupied = shapely.union_all([beds, *(f.footprint for f, _ in found)])
+    approaches = candidates
     if network is not None:
         if inferred is None:
             inferred = tuple(
@@ -961,7 +977,7 @@ def plan_surface_rail(
         if not sweep.is_empty:
             parts = _track_parts(shapely.difference(parts, sweep.buffer(half)))
         recovered, _, _ = _fit_independent_tracks(
-            sorted(parts, key=_track_priority),
+            sorted(_recoverable_tracks(parts, approaches), key=_track_priority),
             blocked,
             occupied,
             height,

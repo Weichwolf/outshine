@@ -1530,6 +1530,27 @@ class RailDiamondTest(unittest.TestCase):
                 np.isfinite(rail(np.c_[x, np.full_like(x, 16 + side)])).all()
             )
 
+    def test_clearance_cuts_do_not_leave_a_short_island_between_stock_tracks(self):
+        stock = [shapely.LineString([(0, y), (100, y)]) for y in (0, 7)]
+        for start, expected in (((10, 0), 2), ((48, 3.5), 3)):
+            with self.subTest(start=start):
+                branch = shapely.LineString([start, (90, 7)])
+                tracks = plan_surface_rail(
+                    (),
+                    shapely.box(-5, -5, 105, 12),
+                    lambda xy: np.zeros(len(xy)),
+                    blocked=(),
+                    routes=(*stock, branch),
+                )
+                self.assertEqual(len(tracks), expected)
+                axes = [shapely.LineString(bed.centreline) for bed, _ in tracks]
+                for line in stock:
+                    self.assertTrue(any(axis.equals(line) for axis in axes))
+                if expected == 3:
+                    self.assertTrue(
+                        any(axis.dwithin(shapely.Point(start), 1e-6) for axis in axes)
+                    )
+
     def test_crop_preserves_stock_tracks_when_one_crossover_tip_is_outside(self):
         graph, courses, _, _ = self._crossover_fixture(middle=False)
         layout = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
