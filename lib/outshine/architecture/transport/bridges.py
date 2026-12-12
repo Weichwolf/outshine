@@ -18,7 +18,9 @@ from outshine.architecture.transport.balanced_cantilever import (
     fit_mapped_cantilever,
 )
 from outshine.architecture.transport.bridge_junctions import (
-    bridge_path_materials,
+    BANK_OVERLAY_GRID_M,
+    BANK_SHOULDER_M,
+    bridge_path_tags,
     bridge_routes,
     merge_bridge_context,
     route_with_banks,
@@ -103,7 +105,9 @@ def unclaimed_bridge_outline(outline, fitted_deck, carried_rails):
             continue
         if carried_rails is not None:
             routes = carried_rails.geometries[carried_rails.query(part, "intersects")]
-            interior = shapely.difference(shapely.intersection(routes, part), part.boundary)
+            interior = shapely.difference(
+                shapely.intersection(routes, part), part.boundary
+            )
             if (shapely.length(interior) >= BALLAST_WIDTH).any():
                 continue
         remaining.append(part)
@@ -539,11 +543,66 @@ def _mapped_walk_span(footprint, routes, other_modes, landings, water, height):
     return line, fitted[1]
 
 
+def _extended_walk(line, banks, tags, approaches, water, width, roads):
+    """Continue a wet bridge stub along its two unique legs to dry vertices."""
+    if tags.get("access") in NON_PUBLIC or tags.get("foot") in NON_PUBLIC:
+        return None
+    legs = []
+    for end in (line.coords[0], line.coords[-1]):
+        if not water.contains(shapely.Point(end)) or len(banks[end]) != 1:
+            return None
+        leg = banks[end][0]
+        ground = approaches.get((0, leg))
+        if (
+            not ground
+            or ground.get("access") in NON_PUBLIC
+            or ground.get("foot") in NON_PUBLIC
+        ):
+            return None
+        if leg.coords[0] != end:
+            leg = shapely.reverse(leg)
+        if len(leg.coords) < 3 or water.intersects(shapely.Point(leg.coords[1])):
+            return None
+        tail = shapely.LineString(leg.coords[1:])
+        legs.append(("transportation", tail, ground))
+    axis = shapely.LineString(
+        [legs[0][1].coords[0], *line.coords, legs[1][1].coords[0]]
+    )
+    ends = np.asarray(axis.coords)[[0, -1]]
+    chord = ends[1] - ends[0]
+    length = np.linalg.norm(chord)
+    if length <= 0 or length < 0.95 * axis.length or not axis.is_simple:
+        return None
+    direction = chord / length
+    peers = []
+    for deck in roads:
+        origin = deck.span.origin
+        stations = (ends - origin) @ deck.span.direction
+        if (
+            abs(direction @ deck.span.direction) >= 0.9
+            and stations.min() >= -width
+            and stations.max() <= deck.span.length + width
+            and shapely.dwithin(
+                shapely.points(ends), deck.footprint, BANK_SHOULDER_M
+            ).all()
+        ):
+            peers.append(deck)
+    if len(peers) != 1:
+        return None
+    z = peers[0].span.height(ends)
+    span = WaterSpan(
+        ends[0], direction, length, float(z[0]), float((z[1] - z[0]) / length)
+    )
+    context = (("transportation", axis, tags), *legs)
+    return (axis, span), context
+
+
 def _axis_spans(
     features, outlines, extent, water, height, exclude, owned, topology, paint_layers
 ):
     endpoints, routes = topology
-    walk_materials = bridge_path_materials(features)
+    walk_tags = bridge_path_tags(features)
+    approaches = None
     ferry_routes = shapely.STRtree(
         [
             geometry
@@ -558,6 +617,8 @@ def _axis_spans(
                 *(crossing.footprint for crossing in owned if crossing.layer == level),
             ]
         )
+        roads = []
+        extensions = []
         candidates = (
             (line, mode, width, kind)
             for line, mode, width, kind in parts
@@ -578,13 +639,32 @@ def _axis_spans(
             span = None if road else solve_water_span(footprint, (line,), water, height)
             follows_path = not road and span is None
             pavement = shapely.Polygon()
+            context = ()
             if road or follows_path:
                 fitted = fit_connected_span(line, endpoints[mode], width, water, height)
+                if fitted is None and follows_path and roads:
+                    if approaches is None:
+                        approaches = bridge_path_tags(features, approaches=True)
+                    extended = _extended_walk(
+                        line,
+                        endpoints[mode],
+                        walk_tags[level, line],
+                        approaches,
+                        water,
+                        width,
+                        roads,
+                    )
+                    if extended is not None:
+                        fitted, context = extended
                 if fitted is None:
                     continue
                 axis, span = fitted
                 footing = width + 2 * ROAD_GUARD_SHOULDER_M if road else width
                 footprint = route_area(axis, footing)
+                if context:
+                    # Keep the route node on the cap even when the bank rounds outward.
+                    ports = shapely.MultiPoint([axis.coords[0], axis.coords[-1]])
+                    footprint = shapely.snap(footprint, ports, BANK_OVERLAY_GRID_M)
                 if road:
                     pavement = route_area(axis, width)
             if road and span.length < 0.95 * line.length:
@@ -601,23 +681,34 @@ def _axis_spans(
                 or abs(span.grade) > grade_limit
             ):
                 continue
-            occupied = occupied.union(footprint)
-            yield WaterCrossing(
+            crossing = WaterCrossing(
                 shapely.orient_polygons(footprint),
                 span,
                 pavement,
                 level,
                 follows_path=follows_path,
+                route_context=context,
                 inferred_carriageway=road,
                 walk_surfaces=()
                 if road
-                else ((walk_materials[level, line], footprint),),
+                else ((path_material(walk_tags[level, line]), footprint),),
                 road_paint=paint_layers[level].carriageway(
                     line, kind, width, pavement, fitted_axis=axis
                 )
                 if road and level in paint_layers
                 else None,
             )
+            if context:
+                extensions.append(crossing)
+                continue
+            occupied = occupied.union(footprint)
+            if road:
+                roads.append(crossing)
+            yield crossing
+        for crossing in extensions:
+            if occupied.intersection(crossing.footprint).area <= 1e-6:
+                occupied = occupied.union(crossing.footprint)
+                yield crossing
 
 
 def owns_crossing_outline(footprint, layer, crossings, *, outline_id=None):

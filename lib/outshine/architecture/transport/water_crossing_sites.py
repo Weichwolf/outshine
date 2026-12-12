@@ -72,7 +72,11 @@ def fit_water_crossing_site(
         ]
         if len(supported) == len(original):
             break
-        original = supported
+        # A speculative walkway must not displace a mapped crossing.
+        primary = [
+            deck for deck in original if not (deck.follows_path and deck.route_context)
+        ]
+        original = primary if len(primary) < len(original) else supported
     feeders = ()
     if crossings and (
         getattr(source, "road_bridge_feeders", None) is not None

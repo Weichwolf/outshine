@@ -704,6 +704,43 @@ class BridgePassageTest(unittest.TestCase):
         pending = replace(canal, pending_culvert=True)
         self.assertFalse(list(fitted_water_crossings(source, domain, [pending], ())))
 
+    def test_short_footbridge_uses_unique_dry_approaches_beside_a_road(self):
+        domain = box(-90, -90, 90, 90)
+        river = box(-23, -90, 20, 90)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        path = {"class": "path", "subclass": "footway", "surface": "paved"}
+        road = {"class": "secondary"}
+        features = [
+            ("transportation", LineString([(x, y) for x in xs]), tags)
+            for y, xs, tags in (
+                (0, (-80, -40), road),
+                (0, (-40, 40), road | bridge),
+                (0, (40, 80), road),
+                (6, (-80, -35, -10), path),
+                (6, (-10, 8), path | bridge),
+                (6, (8, 34, 80), path),
+            )
+        ]
+
+        def plan(rows):
+            return list(
+                plan_water_crossings(rows, domain, river, lambda xy: np.zeros(len(xy)))
+            )
+
+        carriageway, walk = plan(features)
+        self.assertTrue(carriageway.inferred_carriageway)
+        self.assertTrue(walk.requires_bank_fit)
+        self.assertTrue(walk.footprint.covers(LineString([(-35, 6), (34, 6)])))
+        self.assertIn((-35, 6), walk.footprint.exterior.coords)
+        self.assertIn((34, 6), walk.footprint.exterior.coords)
+        self.assertEqual(walk.walk_surfaces[0][0], "sidewalk")
+        branch = ("transportation", LineString([(8, 6), (36, 10), (70, 10)]), path)
+        private = (*features[-1][:2], path | {"access": "private"})
+        for rows in (features + [branch], [*features[:-1], private]):
+            (only_road,) = plan(rows)
+            self.assertTrue(only_road.inferred_carriageway)
+        self.assertFalse(plan(features[3:]))
+
     def test_adjacent_canal_bridges_share_a_feasible_bank_without_lowering_either(self):
         domain = box(-60, -60, 60, 60)
         water = box(-4, -60, 4, 60)
