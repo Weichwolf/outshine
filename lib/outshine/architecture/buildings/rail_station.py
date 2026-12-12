@@ -371,6 +371,39 @@ def _connect_station_parts(forms, extent, halls, spans, maximum_ground):
             hall, approach_space=shapely.union_all([hall.rail_space, *joins])
         )
 
+    _clear_overlapping_halls(halls, original, maximum_ground, clearance)
+
+
+def _clear_overlapping_halls(halls, original, maximum_ground, clearance):
+    """Keep the full track width clear where only a shoulder enters a wing."""
+    if len(halls) < 2:
+        return
+    owners = shapely.STRtree(list(original))
+    for outline, hall in halls.items():
+        adjacent = [
+            original[owner].rail_space
+            for owner in owners.geometries[owners.query(outline, "intersects")]
+            if owner != outline
+        ]
+        if not adjacent:
+            continue
+        envelope = shapely.union_all(adjacent, grid_size=1e-6)
+        extra = polygonal_area(envelope.intersection(outline, grid_size=1e-6))
+        if extra.difference(hall.ballast, grid_size=1e-6).area <= 1e-6:
+            continue
+        ceiling = max(hall.ceiling, maximum_ground(extra) + clearance + 0.15)
+        halls[outline] = replace(
+            hall,
+            openings=polygonal_area(hall.openings.union(extra, grid_size=1e-6)),
+            ballast=polygonal_area(hall.ballast.union(extra, grid_size=1e-6)),
+            roof=polygonal_area(hall.roof.union(extra, grid_size=1e-6)),
+            ceiling=ceiling,
+            ceiling_limit=max(hall.ceiling_limit, ceiling),
+            approach_space=polygonal_area(hall.rail_space.union(extra, grid_size=1e-6))
+            if hall.approach_space is not None
+            else None,
+        )
+
 
 def _station_transitions(features, covers):
     transitions = {}

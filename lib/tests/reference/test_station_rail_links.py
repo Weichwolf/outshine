@@ -207,6 +207,29 @@ class StationRailLinkTest(unittest.TestCase):
         self.assertGreater(room.ceiling, forms[1].top)
         self.assertGreaterEqual(room.ceiling_limit, room.ceiling)
 
+    def test_wing_beside_track_clears_the_car_even_when_the_axis_misses(self):
+        shed = shapely.box(0, -12, 100, 12)
+        wing = shapely.box(36, -10, 52, 3.95)
+        forms = [
+            SimpleNamespace(polygon=p, minimum_height=0, passages=(), bottom=0, top=9)
+            for p in (shed, wing)
+        ]
+        routes = [shapely.LineString([(-10, y), (110, y)]) for y in (-4, 4)]
+        island = shapely.box(6, -2, 94, 2)
+        for order in (forms, forms[::-1]):
+            halls = plan_surface_station_halls(
+                [("transportation", island, {"subclass": "platform"})],
+                order,
+                shed,
+                lambda area: 0,
+                routes,
+            )
+            room = halls[wing]
+            shoulder = shapely.box(37, 2.35, 51, 3.94)
+            self.assertTrue(room.lower_routes.covers(shoulder))
+            self.assertTrue(room.solid_below(wing).disjoint(shoulder))
+            self.assertTrue(room.solid_below(wing).covers(shapely.Point(40, -9)))
+
     def test_external_platform_edge_does_not_cut_a_station_wall(self):
         shed = shapely.box(0, -10, 100, 10)
         form = SimpleNamespace(
