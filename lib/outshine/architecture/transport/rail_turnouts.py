@@ -110,6 +110,17 @@ class TrackLayout:
         )
 
 
+def crossover_pairs(turnouts):
+    tips = defaultdict(list)
+    for turn in turnouts:
+        tips[turn.branch.coords[-1]].append(turn)
+    for pair in tips.values():
+        if len(pair) == 2:
+            common = set(pair[0].members).intersection(pair[1].members)
+            if len(common) == 1:
+                yield pair, common.pop()
+
+
 def join_track_axes(stem, exit, allowance, *, crossover=False):
     knots = np.concatenate((stem[::-1], exit[1:]))
     pivot = len(stem) - 1

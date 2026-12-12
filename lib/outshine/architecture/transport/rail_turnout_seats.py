@@ -7,6 +7,7 @@ from shapely.ops import substring
 from outshine.geometry.polygons import polygonal_area
 
 from .rail_ballast import SPACING_M
+from .rail_crossovers import portal_crossovers
 from .rail_diamond_geometry import ballast_area
 from .rail_inferred_turnouts import inferred_turnouts, switch_windows
 from .rail_junction_beds import RailJunctionContact, fit_rail_junction_bed
@@ -325,7 +326,7 @@ def _keeps_portal_end(lead, outline, contacts, *, full_tail=False):
     return False
 
 
-def _blocks_tunnel(outline, tunnel_leads, contacts, fork=None):
+def _blocks_tunnel(outline, tunnel_leads, contacts, fork=None, *, crossover=False):
     for i in tunnel_leads.query(outline, "intersects"):
         lead = tunnel_leads.geometries[i]
         if fork and lead == fork[1]:
@@ -340,7 +341,7 @@ def _blocks_tunnel(outline, tunnel_leads, contacts, fork=None):
         if outline.intersection(
             lead
         ).length > STEM_TOLERANCE_M and not _keeps_portal_end(
-            lead, outline, contacts, full_tail=fork and lead == fork[0]
+            lead, outline, contacts, full_tail=crossover or (fork and lead == fork[0])
         ):
             return True
     return False
@@ -452,16 +453,18 @@ def _seat(
     formation_areas = shapely.STRtree([bed.footprint for bed, _ in formations])
     replaced = {}
 
-    def fit_one(layout, contacts, fork, recipe, adjustment=0.0):
+    def fit_one(layout, contacts, fork, recipe, adjustment=0.0, *, consumed=None):
         nonlocal blocked
         outline = ballast_area(layout.axes)
-        if _blocks_tunnel(outline, tunnel_leads, contacts, fork):
+        if _blocks_tunnel(
+            outline, tunnel_leads, contacts, fork, crossover=consumed is not None
+        ):
             return False
         seated = fit_rail_junction_bed(
             layout,
             formations,
             contacts[0].owner,
-            (),
+            consumed or (),
             contacts,
             extent,
             blocked,
@@ -484,7 +487,22 @@ def _seat(
             for layout, contacts, fork in windows
         )
 
+    if not linked and len(tunnel_leads):
+        for layout, contacts, recipe, consumed in portal_crossovers(
+            turnouts,
+            courses,
+            tunnel_leads,
+            formations,
+            formation_areas,
+            replaced,
+            design_for,
+        ):
+            if fit_one(layout, contacts, None, recipe, consumed=consumed):
+                fitted.update(t.members for t in layout.turnouts)
+
     for turn in turnouts:
+        if turn.members in fitted:
+            continue
         arms = [courses[i] for i in turn.members]
         centre = turnout_centre(arms)
         if centre is None:

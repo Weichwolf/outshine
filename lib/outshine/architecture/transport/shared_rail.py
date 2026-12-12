@@ -34,6 +34,7 @@ from .rail_turnouts import (
     STEM_TOLERANCE_M,
     TrackLayout,
     common_switch_stem,
+    crossover_pairs,
     minimum_switch_stem,
     track_layout,
 )
@@ -337,16 +338,10 @@ def _track_fragments_outside_switch(switch, allowed):
 
 def _crop_crossovers(network, extent):
     """Keep both through tracks when a cropped crossover cannot clear its stock rail."""
-    tips = defaultdict(list)
-    for turn in network.turnouts:
-        tips[turn.branch.coords[-1]].append(turn)
     fixed, omitted = [], set()
     clearance = DEFAULT_RECIPE.gauge_m + RAIL_HEAD_WIDTH_M + FLANGEWAY_WIDTH_M
-    for join, pair in tips.items():
-        if len(pair) != 2 or not extent.covers(shapely.Point(join)):
-            continue
-        common = set(pair[0].members).intersection(pair[1].members)
-        if len(common) != 1:
+    for pair, link in crossover_pairs(network.turnouts):
+        if not extent.covers(shapely.Point(pair[0].branch.coords[-1])):
             continue
         for turn in pair:
             stem = common_switch_stem(turn.main, turn.branch)
@@ -357,7 +352,7 @@ def _crop_crossovers(network, extent):
             if not main.dwithin(branch, clearance):
                 continue
             fixed.extend(pair)
-            omitted.update(common)
+            omitted.add(link)
             break
     if not fixed:
         return network, omitted
