@@ -86,6 +86,22 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
+    def test_unfitted_footbridge_cannot_float_on_a_river_as_a_terrain_cap(self):
+        tags = {"id": 12, "class": "path", "subclass": "footway", "brunnel": "bridge"}
+        source = SimpleNamespace(
+            features=[("transportation", LineString([(-4, 0), (4, 0)]), tags)],
+            height=lambda xy: np.zeros(len(xy)),
+            lon=0.0,
+            lat=0.0,
+            metres=np.full(2, 111000.0),
+            datum=0.0,
+        )
+        water = WaterBody(box(-10, -30, 10, 30), 0)
+        world = assemble(source, 30, water_plan=(water,))
+        self.assertNotIn("sidewalk", world)
+        (rejected,) = world.architecture.rejected_bridge_caps
+        self.assertEqual(rejected.source_id, 12)
+
     def test_scene_recovers_cycleway_and_keeps_an_independent_crossing(self):
         axes = tuple(
             LineString([(a, 0.0), (b, 0.0)])

@@ -2255,6 +2255,13 @@ def _assemble(
                         clipped = clipped.difference(assigned)
             if clipped.is_empty:
                 continue
+            if bridge and kind == "path" and clipped.intersects(bodies):
+                wet = clipped.intersection(bodies)
+                if wet.area > 1e-6:
+                    rejected_bridge_caps.append(
+                        RejectedBridgeCap(prop.get("id"), level, wet)
+                    )
+                    clipped = clipped.difference(bodies)
             if bridge or level:
                 # An unfitted DEM cap has no vertical clearance through a deck.
                 blocked = planned_path_exclusions if kind == "path" else planned_space
