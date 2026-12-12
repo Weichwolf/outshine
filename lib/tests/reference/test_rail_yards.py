@@ -57,33 +57,72 @@ def select(courses, graph):
     )
 
 
+def siding_course(*points):
+    domain = ("rail", 0, "", "", False)
+    nodes = tuple(
+        RouteNode((200000 + round(1000 * x), round(1000 * y)), domain)
+        for x, y in points
+    )
+    return nodes, shapely.LineString(points)
+
+
+def siding_graph(courses):
+    attr = RouteAttributes(
+        "rail",
+        courses[0][0][0].domain,
+        (1, -1),
+        frozenset({"rail"}),
+        (("service", "yard"),),
+    )
+    paths = tuple(
+        RoutePath(((14, 1, 1), i), attr, nodes) for i, (nodes, _) in enumerate(courses)
+    )
+    return RouteGraph(paths, (), (), (), ())
+
+
 class RailYardTest(unittest.TestCase):
-    def test_train_reaches_branching_sidings_and_the_stock_exit(self):
-        domain = ("rail", 0, "", "", False)
+    def test_nested_siding_rejoins_beyond_the_scene(self):
+        stock = siding_course((-100, 0), (100, 0))
+        first = siding_course((-42, -0.25), (85, 15.625), (180, 27.5))
+        second = siding_course((8, -0.25), (85, 9.375))
+        child = siding_course((-12, 3), (85, 24.825), (180, 27.5))
+        courses = (stock, first, second, child)
+        graph = siding_graph(courses)
 
-        def course(a, b):
-            nodes = tuple(
-                RouteNode((200000 + round(x * 1000), round(y * 1000)), domain)
-                for x, y in (a, b)
+        def plans(extent):
+            return list(
+                siding_ladders(
+                    courses, graph, shapely.Polygon(), default_rail_design, extent
+                )
             )
-            return nodes, shapely.LineString([a, b])
 
+        extent = shapely.box(-110, -15, 105, 45)
+        self.assertEqual(len(plans(extent)[0]), 7)
+        self.assertEqual(len(plans(shapely.box(-110, -15, 200, 45))[0]), 5)
+        beds = plan_surface_rail(
+            (),
+            extent,
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            routes=tuple(axis for _, axis in courses),
+            courses=courses,
+            graph=graph,
+        )
+        for _, axis in courses:
+            start, end = (-100, 0), axis.coords[1]
+            route, _ = route_train(beds, start, end)
+            self.assertEqual(route.coords[-1], end)
+
+    def test_train_reaches_branching_sidings_and_the_stock_exit(self):
         courses = (
-            course((-110, 0), (85, 0)),
-            course((-62, -0.25), (-20, 5)),
-            course((-20, 5), (85, 18.125)),
-            course((-20, 5), (85, 31.25)),
-            course((-22, -0.25), (85, 13.125)),
-            course((18, -0.25), (85, 8.125)),
+            siding_course((-110, 0), (85, 0)),
+            siding_course((-62, -0.25), (-20, 5)),
+            siding_course((-20, 5), (85, 18.125)),
+            siding_course((-20, 5), (85, 31.25)),
+            siding_course((-22, -0.25), (85, 13.125)),
+            siding_course((18, -0.25), (85, 8.125)),
         )
-        attributes = RouteAttributes(
-            "rail", domain, (1, -1), frozenset({"rail"}), (("service", "yard"),)
-        )
-        paths = tuple(
-            RoutePath(((14, 1, 1), i), attributes, nodes)
-            for i, (nodes, _) in enumerate(courses)
-        )
-        graph = RouteGraph(paths, (), (), (), ())
+        graph = siding_graph(courses)
         beds = plan_surface_rail(
             (),
             shapely.box(-125, -15, 95, 45),

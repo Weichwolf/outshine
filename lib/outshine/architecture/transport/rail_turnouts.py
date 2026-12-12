@@ -311,7 +311,15 @@ def _diamond_pairs(courses, ends, paths):
             )
 
 
-def track_layout(courses, allowance, *, paths=(), continuities=(), fit_exit=None):
+def track_layout(
+    courses,
+    allowance,
+    *,
+    paths=(),
+    continuities=(),
+    fit_exit=None,
+    allow_crossovers=True,
+):
     courses = tuple(courses)
     ends = course_ends(courses)
     pairs = dict(
@@ -328,6 +336,8 @@ def track_layout(courses, allowance, *, paths=(), continuities=(), fit_exit=None
         index: _split_arms(lines[index]) for index in incidence if incidence[index] > 1
     }
     paired = split.keys() - {index for node in pairs for index, _ in ends[node]}
+    if not allow_crossovers:
+        paired = set()
     tracks = shapely.STRtree(lines)
     used = defaultdict(set)
     turnouts, diamonds = [], []
