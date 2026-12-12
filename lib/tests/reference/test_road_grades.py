@@ -348,6 +348,31 @@ class RoadGradeTest(unittest.TestCase):
         self.assertLessEqual(abs(gradients[:, 0]).max(), limit + 1e-7)
         self.assertLessEqual(abs(gradients[:, 1]).max(), ROAD_CROSSFALL_LIMIT + 1e-7)
 
+    def test_steep_sidehill_moves_crossfall_into_banks_with_fixed_tile_edges(self):
+        vertices, quads = lattice(
+            np.arange(-60, 61, 4),
+            np.arange(-28, 29, 4),
+            lambda xy: 0.04 * xy[:, 0] + 0.95 * xy[:, 1],
+        )
+        axis = shapely.LineString([(-60, 0), (60, 0)])
+        road = axis.buffer(3)
+        fit = fit_road_grades(
+            vertices, quads, {0.12: road}, (), axes=((axis, 6, 0.12),)
+        )
+        xy = vertices[:, :2]
+        border = (abs(xy) == [60, 28]).any(axis=1)
+        np.testing.assert_array_equal(vertices[border], fit.vertices[border])
+        self.assertGreater(fit.unresolved_faces, 0)
+        faces = terrain_triangles(quads)
+        interior = np.max(abs(xy[faces, 0]), axis=1) <= 20
+        interior &= shapely.intersects(shapely.polygons(xy[faces]), road)
+        grades = _face_gradients(xy, faces[interior], fit.vertices[:, 2])
+        self.assertLessEqual(abs(grades[:, 1]).max(), ROAD_CROSSFALL_LIMIT + 1e-7)
+        self.assertLessEqual(abs(grades[:, 0]).max(), 0.12 + 1e-7)
+        movement = fit.vertices[:, 2] - vertices[:, 2]
+        self.assertGreater(movement.max(), 1)
+        self.assertLess(movement.min(), -1)
+
     def test_steep_through_road_improves_even_when_boundary_grades_cannot_fit(self):
         vertices, quads = lattice(
             np.arange(-32, 33),
