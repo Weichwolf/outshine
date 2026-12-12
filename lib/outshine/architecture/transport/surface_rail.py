@@ -60,9 +60,10 @@ from outshine.architecture.transport.rail_turnouts import (
 )
 from outshine.architecture.transport.rail_vehicle import CAR_LENGTH_M
 from outshine.architecture.transport.rail_water_spans import bank_rail_height
-from outshine.architecture.transport.rail_yards import plan_yard_throats
+from outshine.architecture.transport.rail_yards import plan_yard_throats, siding_ladders
 from outshine.architecture.transport.shared_rail import (
     fit_rail_bed,
+    fit_siding_ladders,
     ground_junction_rails,
     overlaps_tunnel_lead,
     rail_terminal_clearance,
@@ -1041,4 +1042,13 @@ def plan_surface_rail(
         design_for,
         inferred=inferred,
     )
+    if not decks and not tunnels:
+        fit_siding_ladders(
+            found,
+            siding_ladders(courses, graph, reserved, design_for),
+            extent,
+            height,
+            reserved,
+            overpasses,
+        )
     return found

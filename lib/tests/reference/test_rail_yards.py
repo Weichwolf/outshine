@@ -6,7 +6,7 @@ import shapely
 from outshine.architecture.buildings.rail_cross_track_covers import RailOverhang
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_itineraries import route_train
-from outshine.architecture.transport.rail_yards import plan_yard_throats
+from outshine.architecture.transport.rail_yards import plan_yard_throats, siding_ladders
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
     RouteContact,
@@ -58,6 +58,56 @@ def select(courses, graph):
 
 
 class RailYardTest(unittest.TestCase):
+    def test_train_reaches_both_sidings_and_the_stock_exit(self):
+        domain = ("rail", 0, "", "", False)
+
+        def course(a, b):
+            nodes = tuple(
+                RouteNode((100000 + round(x * 1000), round(y * 1000)), domain)
+                for x, y in (a, b)
+            )
+            return nodes, shapely.LineString([a, b])
+
+        courses = (
+            course((-65, 0), (85, 0)),
+            course((-22, -0.25), (85, 13.125)),
+            course((18, -0.25), (85, 8.125)),
+        )
+        attributes = RouteAttributes(
+            "rail", domain, (1, -1), frozenset({"rail"}), (("service", "yard"),)
+        )
+        paths = tuple(
+            RoutePath(((14, 1, 1), i), attributes, nodes)
+            for i, (nodes, _) in enumerate(courses)
+        )
+        graph = RouteGraph(paths, (), (), (), ())
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-75, -15, 95, 25),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            routes=tuple(line for _, line in courses),
+            courses=courses,
+            graph=graph,
+        )
+        for _, axis in courses:
+            start, end = (-65, 0), axis.coords[-1]
+            route, _ = route_train(beds, start, end)
+            back, _ = route_train(beds, end, start)
+            self.assertTrue(route.equals_exact(back.reverse(), 1e-6))
+
+        tip = courses[1][0][0]
+        road = replace(tip, domain=("road", 0, "", "", False))
+        protected = replace(graph, contacts=(RouteContact(road, tip),))
+        for other in (protected, RouteGraph((), (), (), (), ())):
+            self.assertFalse(
+                list(
+                    siding_ladders(
+                        courses, other, shapely.Polygon(), default_rail_design
+                    )
+                )
+            )
+
     def test_trim_a_spur_crossing_its_stock_at_the_tip(self):
         domain = ("rail", 0, "", "", False)
 

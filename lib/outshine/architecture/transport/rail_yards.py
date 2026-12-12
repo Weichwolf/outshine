@@ -212,12 +212,10 @@ def _protected_nodes(graph):
     return protected
 
 
-def _overrun_turnouts(courses, lines, ends, protected, blocked, design_for):
+def _overruns(courses, ends, protected, blocked, design_for, tolerance):
     """Trim a loose rail end crossing its stock within the alignment allowance."""
     axes = tuple(line for _, line in courses)
     tree = shapely.STRtree(axes)
-    planned = list(courses)
-    changed, forks = set(), set()
     for node, arms in ends.items():
         if node.domain[0] != "rail" or not _terminal(ends, protected, node):
             continue
@@ -226,7 +224,7 @@ def _overrun_turnouts(courses, lines, ends, protected, blocked, design_for):
         near = [
             i for i in tree.query(tip, "dwithin", BALLAST_WIDTH / 2) if i != lead.index
         ]
-        if len(near) != 1 or lead.index in changed or near[0] in changed:
+        if len(near) != 1:
             continue
         i = near[0]
         nodes, line = courses[i]
@@ -237,7 +235,7 @@ def _overrun_turnouts(courses, lines, ends, protected, blocked, design_for):
             or node in nodes
         ):
             continue
-        if not line.dwithin(tip, ALIGNMENT_ALLOWANCE_M):
+        if not line.dwithin(tip, tolerance):
             continue
         hit = line.intersection(shapely.LineString(lead.axis.coords[:2]))
         if (
@@ -257,7 +255,7 @@ def _overrun_turnouts(courses, lines, ends, protected, blocked, design_for):
             continue
         stock = _Arm(i, tuple(nodes), line)
         front, back, fork = _split_stock(stock, line.project(hit))
-        if fork in ends or fork in protected or fork in forks or fork.cut is not None:
+        if fork in ends or fork in protected or fork.cut is not None:
             continue
         branch = shapely.LineString([front[1].coords[-1], *lead.axis.coords[1:]])
         if (
@@ -268,20 +266,62 @@ def _overrun_turnouts(courses, lines, ends, protected, blocked, design_for):
             .is_empty
         ):
             continue
+        yield stock, lead, front, back, fork, ((fork, *lead.nodes[1:]), branch)
+
+
+def _overrun_turnouts(courses, lines, ends, protected, blocked, design_for):
+    planned = list(courses)
+    changed, forks = set(), set()
+    for stock, lead, front, back, fork, spur in _overruns(
+        courses, ends, protected, blocked, design_for, ALIGNMENT_ALLOWANCE_M
+    ):
+        i = stock.index
+        if lead.index in changed or i in changed or fork in forks:
+            continue
         planned[i] = front
         planned.append(back)
-        planned[lead.index] = ((fork, *lead.nodes[1:]), branch)
+        planned[lead.index] = spur
         changed.update((i, lead.index))
         forks.add(fork)
     return YardPlan(tuple(planned), tuple(lines), frozenset(forks)) if forks else None
 
 
-def plan_yard_throats(courses, lines, graph, blocked, design_for):
+def _course_ends(courses):
     ends = defaultdict(list)
     for i, (nodes, line) in enumerate(courses):
         arm = _Arm(i, tuple(nodes), line)
         ends[arm.nodes[0]].append(arm)
         ends[arm.nodes[-1]].append(arm.reversed())
+    return ends
+
+
+def siding_ladders(courses, graph, blocked, design_for):
+    """Pair successive siding tips crossing the same stock inside its rails."""
+    ends = _course_ends(courses)
+    protected = _protected_nodes(graph)
+    services = _siding_edges(graph.rail_paths)
+    groups = defaultdict(list)
+    for stock, lead, front, back, fork, spur in _overruns(
+        courses, ends, protected, blocked, design_for, DEFAULT_RECIPE.gauge_m / 2
+    ):
+        if (
+            services.get(frozenset(lead.nodes[:2]))
+            and protected.isdisjoint(lead.nodes)
+            and protected.isdisjoint(stock.nodes)
+        ):
+            groups[stock.index].append((front[1].length, front, back, spur))
+    for index, entries in groups.items():
+        for (station, front, _, first), (stop, prefix, back, second) in pairwise(
+            sorted(entries, key=lambda x: x[0])
+        ):
+            if stop - station < BALLAST_WIDTH or first[0][0] == second[0][0]:
+                continue
+            _, middle, _ = _split_stock(_Arm(index, *prefix), station)
+            yield front, middle, first, second, back
+
+
+def plan_yard_throats(courses, lines, graph, blocked, design_for):
+    ends = _course_ends(courses)
     junctions = [
         node
         for node, arms in ends.items()
