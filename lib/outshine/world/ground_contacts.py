@@ -1899,26 +1899,6 @@ def fit_ground_contacts(
             key: ramp_fits.get(id(deck), deck) for key, deck in revised_viaducts.items()
         } | ramp_fits
         viaducts = tuple(ramp_fits.get(id(deck), deck) for deck in viaducts)
-    journey = getattr(source, "rail_route", None)
-    if journey is not None:
-        spans = deck_tracks(
-            (deck for deck in viaducts if isinstance(deck, Viaduct)),
-            rail_decks,
-            extent,
-            approaches=rail_approaches,
-            formations=surface_rails,
-            forks=architecture.elevated_rail_forks,
-            landings=architecture.viaduct_rail_landings,
-        )
-        _, surface_rails, architecture.rail_tunnels, level_crossings = (
-            route_ground_rail(
-                surface_rails,
-                architecture.rail_tunnels,
-                level_crossings,
-                spans,
-                journey,
-            )
-        )
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
     architecture.surface_platforms, station_formations = station_platforms(
         transport,
@@ -3154,20 +3134,6 @@ def fit_ground_contacts(
     for ford in architecture.fords:
         for name, points, faces in submerged_ford_surfaces(ford):
             meshes.add(name, points, faces)
-    crossing_openings = (
-        shapely.union_all(
-            [tunnel.bore.openings for tunnel in architecture.rail_tunnels]
-        )
-        if any(tunnel.road_crossing is not None for tunnel in architecture.rail_tunnels)
-        else None
-    )
-    for tunnel in architecture.rail_tunnels:
-        if tunnel.gallery_base_m is None:
-            draw_rail_tunnel(meshes, tunnel, height, crossing_openings)
-        else:
-            draw_gallery(meshes, tunnel)
-    for span in architecture.viaduct_rail_approaches:
-        draw_crossing_approach(meshes, span, extent)
     bridge_walk_gaps(
         meshes,
         rail_decks,
@@ -3184,6 +3150,41 @@ def fit_ground_contacts(
             *(roads[name] for name in CARRIAGEWAY_MATERIALS),
         ),
     )
+    # Select switches only after every fitted span is in the routing graph.
+    journey = getattr(source, "rail_route", None)
+    if journey is not None:
+        spans = deck_tracks(
+            (deck for deck in viaducts if isinstance(deck, Viaduct)),
+            rail_decks,
+            extent,
+            approaches=rail_approaches,
+            formations=surface_rails,
+            forks=architecture.elevated_rail_forks,
+            landings=architecture.viaduct_rail_landings,
+        )
+        _, surface_rails, architecture.rail_tunnels, level_crossings = (
+            route_ground_rail(
+                surface_rails,
+                architecture.rail_tunnels,
+                level_crossings,
+                spans,
+                journey,
+            )
+        )
+    crossing_openings = (
+        shapely.union_all(
+            [tunnel.bore.openings for tunnel in architecture.rail_tunnels]
+        )
+        if any(tunnel.road_crossing is not None for tunnel in architecture.rail_tunnels)
+        else None
+    )
+    for tunnel in architecture.rail_tunnels:
+        if tunnel.gallery_base_m is None:
+            draw_rail_tunnel(meshes, tunnel, height, crossing_openings)
+        else:
+            draw_gallery(meshes, tunnel)
+    for span in architecture.viaduct_rail_approaches:
+        draw_crossing_approach(meshes, span, extent)
     for deck in offscreen_decks:
         for track in deck.tracks:
             approach = tuple(rail_approaches.get((track, end)) for end in (0, -1))
