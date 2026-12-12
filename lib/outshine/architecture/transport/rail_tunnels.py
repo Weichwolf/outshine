@@ -147,7 +147,10 @@ def _replacement_tie(lead, index, formation, *, retained=None):
         ):
             return None
     else:
-        approach = shapely.LineString([*list(retained.approach.coords)[:-1], *points])
+        # Remove redundant samples left by cropping a straight switch exit.
+        approach = shapely.LineString(
+            [*list(retained.approach.coords)[:-1], *points]
+        ).simplify(CONTACT_TOLERANCE_M)
         if not approach.is_simple:
             return None
     tip = points[-2:]
@@ -940,6 +943,7 @@ def _fit_context_bore(
     vertices,
     outside_height,
     portal_enclosures,
+    station_walks,
 ):
     contacts = tuple(formations[j].footprint for j in sorted(route.retained))
     layout = _bore_route(route)
@@ -952,13 +956,18 @@ def _fit_context_bore(
         scope = corridor.envelope
         enclosures = _portal_enclosures(trial, portal_enclosures)
         pieces, owners = protected.clipped(scope)
-        solid = shapely.union_all(
-            [
-                shape
-                for shape, owner in zip(pieces, owners, strict=True)
-                if protected.sources[owner] not in enclosures
-            ]
-        )
+        obstacles = [
+            shape
+            for shape, owner in zip(pieces, owners, strict=True)
+            if protected.sources[owner] not in enclosures
+        ]
+        if station_walks is not None:
+            # Interior walkways belong to the hall. Outdoor crossings still need cover.
+            walks = station_walks.occupied(scope)
+            for hall in enclosures:
+                walks = walks.difference(hall)
+            obstacles.append(walks)
+        solid = shapely.union_all(obstacles)
         pieces, owners = formation_index.clipped(scope)
         peers = [
             (j, shape)
@@ -1035,11 +1044,14 @@ def _context_bores(
     design_for,
     portal_enclosures,
     outside_deck,
+    station_walks,
 ):
     courses = tuple(surface_rail_courses(graph, project))
     extend = ground_rail_extensions(graph, project)
     connections = _deck_connections(graph, project) if outside_deck is not None else {}
     protected = FootprintIndex(protected)
+    if station_walks is not None:
+        station_walks = FootprintIndex((station_walks,))
     formation_index = FootprintIndex(f.footprint for f in formations)
 
     def bridge_tie(lead, design):
@@ -1105,6 +1117,7 @@ def _context_bores(
                 vertices,
                 outside_height,
                 portal_enclosures,
+                station_walks,
             )
             if product is None:
                 continue
@@ -1140,6 +1153,7 @@ def plan_rail_tunnels(
     outside_deck=None,
     design_for=default_rail_design,
     portal_enclosures=None,
+    station_walks=None,
 ):
     if graph is None:
         return (), {}
@@ -1157,7 +1171,7 @@ def plan_rail_tunnels(
     terrain = shapely.STRtree(shapely.polygons(vertices[faces, :2]))
     ground = GroundSections(vertices, quads, height, ())
     protected_surfaces = tuple(protected)
-    protected = shapely.union_all(protected_surfaces)
+    protected = shapely.union_all((*protected_surfaces, station_walks))
     occupied = shapely.union_all(occupied)
     upper = [row for row in features if row[2].get("class") != "rail"]
     _, guides, _, _ = upper_routes(upper, extent, set())
@@ -1280,6 +1294,7 @@ def plan_rail_tunnels(
                 design_for,
                 portal_enclosures or {},
                 outside_deck,
+                station_walks,
             )
         )
     return tuple(result), refitted

@@ -1467,7 +1467,7 @@ class RailTunnelTest(unittest.TestCase):
         )
         self.assertEqual(tunnel.bore.clearance, RAIL_BORE_CLEARANCE_M)
 
-    def test_context_portal_uses_a_through_enclosure_with_enough_roof_height(self):
+    def _station_portal(self):
         scene = self._scene((64,), 8)
         project = scene.metric
         scene.metric = lambda lon, lat: project(lon, lat) + [20, 0]
@@ -1484,6 +1484,36 @@ class RailTunnelTest(unittest.TestCase):
         enclosure = shapely.box(-14, -5, 4, 5)
         shell = ("building", enclosure, {"render_height": 7})
         scene.features.append(shell)
+        return scene
+
+    def test_hall_walkway_keeps_the_station_approach_and_boarding_edge(self):
+        scene = self._station_portal()
+        walkway = shapely.LineString([(-9, -18), (-9, 18)])
+        scene.features.extend(
+            [
+                (
+                    "transportation",
+                    shapely.box(-30, 2, -14, 5),
+                    {"class": "path", "subclass": "platform"},
+                ),
+                ("transportation", walkway, {"class": "path", "subclass": "footway"}),
+            ]
+        )
+        world = assemble(scene, 38)
+        [tunnel] = world.architecture.rail_tunnels
+        self.assertTrue(tunnel.replaced_formations)
+        [platform] = world.architecture.surface_platforms
+        self.assertTrue(platform.boarding_edges)
+        self.assertLess(
+            platform.footprint.intersection(tunnel.bore.openings).area, 1e-5
+        )
+        scene.features[-1] = ("transportation", walkway, {"class": "secondary"})
+        self.assertFalse(assemble(scene, 38).architecture.rail_tunnels)
+
+    def test_context_portal_uses_a_through_enclosure_with_enough_roof_height(self):
+        scene = self._station_portal()
+        shell = scene.features[-1]
+        enclosure = shell[1]
         world = assemble(scene, 38)
         [tunnel] = world.architecture.rail_tunnels
         self.assertEqual(tunnel.enclosures, (enclosure,))

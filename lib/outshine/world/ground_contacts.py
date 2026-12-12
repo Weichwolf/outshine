@@ -125,7 +125,11 @@ from outshine.architecture.transport.rail_footbridges import (
 )
 from outshine.architecture.transport.rail_gallery import draw_gallery
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
-from outshine.architecture.transport.rail_network import deck_tracks, route_rail_network
+from outshine.architecture.transport.rail_network import (
+    deck_tracks,
+    route_rail_network,
+    station_approaches,
+)
 from outshine.architecture.transport.rail_plaza_tracks import (
     pedestrian_plazas,
     plaza_switch_surfaces,
@@ -1162,7 +1166,8 @@ def fit_ground_contacts(
         + [canopy.platform for canopy in platform_canopies if canopy.platform_layer > 0]
     )
     platforms = mapped_platforms
-    rail_road_reservations = tuple(roads.values())
+    rail_walks = None
+    rail_roads = tuple(roads.values())
     if not platforms.is_empty or not station_rails.is_empty:
         walks = shapely.union_all(
             [area for name, area in roads.items() if name not in CARRIAGEWAY_MATERIALS]
@@ -1174,13 +1179,14 @@ def fit_ground_contacts(
         platforms = shapely.union_all(
             list(polygons(platform_areas.difference(station_rails, grid_size=1e-6)))
         )
-        rail_road_reservations = (
-            *(roads[name] for name in CARRIAGEWAY_MATERIALS),
-            walks.difference(platforms.union(station_rails), grid_size=1e-6),
-        )
+        rail_walks = walks.difference(platforms.union(station_rails), grid_size=1e-6)
+        rail_roads = tuple(roads[name] for name in CARRIAGEWAY_MATERIALS)
         platforms = platform_track_clearances(
             platforms, tuple(axis for _, axis in rail_courses)
         )
+    rail_road_reservations = (
+        rail_roads if rail_walks is None else (*rail_roads, rail_walks)
+    )
     covered_tunnels = (*tunnels, *(p.bore for p in architecture.pedestrian_tunnels))
     rail_overpasses = (
         *(deck for deck in viaducts if isinstance(deck, (Viaduct, RoadBridgeNetwork))),
@@ -1535,7 +1541,7 @@ def fit_ground_contacts(
             rail_courses,
             [formation for formation, _ in surface_rails],
             extent,
-            rail_cover,
+            (*rail_reservations, *rail_roads, crossing_cuts),
             rail_occupied,
             vertices,
             quads,
@@ -1553,6 +1559,7 @@ def fit_ground_contacts(
             else None,
             design_for=rail_design_for,
             portal_enclosures=rail_enclosures,
+            station_walks=rail_walks,
         )
         for index, bed in revised_beds.items():
             surface_rails[index] = bed
@@ -1877,6 +1884,11 @@ def fit_ground_contacts(
             surface_rails, architecture.rail_tunnels, *journey, spans=spans
         )
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
+    station_formations = tuple(formation for formation, _ in surface_rails)
+    if not mapped_platforms.is_empty:
+        station_formations += tuple(
+            station_approaches(architecture.rail_tunnels, mapped_platforms)
+        )
     architecture.surface_platforms = fit_platform_layout(
         transport,
         mapped_platforms,
@@ -1887,7 +1899,7 @@ def fit_ground_contacts(
             crossing_cuts,
             *(roads[name] for name in CARRIAGEWAY_MATERIALS),
         ),
-        tuple(formation for formation, _ in surface_rails),
+        station_formations,
         extent,
         excluded=(bodies, reserved_decks),
     )
@@ -1897,7 +1909,6 @@ def fit_ground_contacts(
         crossing_cuts,
         *(roads[name] for name in CARRIAGEWAY_MATERIALS),
     )
-    station_formations = tuple(formation for formation, _ in surface_rails)
     station_decks, architecture.surface_platforms = plan_station_walks(
         source.features,
         extent,

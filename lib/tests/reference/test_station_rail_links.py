@@ -9,6 +9,7 @@ from outshine.architecture.buildings.station_rail_links import plan_station_rail
 from outshine.architecture.buildings.surface_platforms import (
     MAXIMUM_BOARDING_ERROR_M,
     fit_platform_layout,
+    plan_surface_platforms,
     platform_track_clearances,
 )
 from outshine.architecture.transport.elevated_rail import (
@@ -82,6 +83,28 @@ class StationRailLinkTest(unittest.TestCase):
                 platform.heights(edge) - heads(rail), 0.8, atol=MAXIMUM_BOARDING_ERROR_M
             )
         self.assertGreater(np.ptp(heads(rail)), 0.45)
+
+    def test_island_between_diverging_grades_marks_only_usable_boarding_runs(self):
+        extent = shapely.box(-10, -10, 50, 10)
+
+        def height(xy):
+            return np.where(xy[:, 1] > 0, xy[:, 0] * 0.014, 0.0)
+
+        routes = tuple(shapely.LineString([(0, y), (40, y)]) for y in (-5, 5))
+        beds = plan_surface_rail((), extent, height, blocked=(), routes=routes)
+        half = 5 - BALLAST_WIDTH / 2
+        [platform] = plan_surface_platforms(
+            shapely.box(0, -half, 40, half), (), (), [bed for bed, _ in beds], extent
+        )
+        self.assertEqual(
+            {np.sign(edge.coords[0][1]) for edge in platform.boarding_edges}, {-1, 1}
+        )
+        for edge in platform.boarding_edges:
+            xy = np.asarray(edge.coords)
+            rail = height(xy) + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED
+            np.testing.assert_allclose(
+                platform.heights(xy) - rail, 0.8, atol=MAXIMUM_BOARDING_ERROR_M + 1e-7
+            )
 
     def test_platform_edge_makes_room_for_an_adjacent_track(self):
         rail = shapely.LineString([(-12, 0), (12, 0)])
