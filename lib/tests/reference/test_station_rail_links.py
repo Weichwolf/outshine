@@ -35,6 +35,29 @@ from outshine.world.mesh import assemble
 
 
 class StationRailLinkTest(unittest.TestCase):
+    def test_diverging_track_recovers_where_sleepers_fit_between_shoulders(self):
+        routes = (
+            shapely.LineString([(-70, 0), (70, 0)]),
+            shapely.LineString([(-60, 0), (-20, 3.2), (60, 3.2)]),
+        )
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-80, -12, 80, 12),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            routes=routes,
+        )
+        self.assertEqual(len(beds), 2)
+        (main, _), (branch, products) = beds
+        self.assertTrue(branch.footprint.covers(shapely.Point(55, 3.2)))
+        self.assertAlmostEqual(main.footprint.intersection(branch.footprint).area, 0)
+        for _, vertices, _ in products:
+            self.assertTrue(
+                shapely.covers(
+                    branch.footprint.buffer(1e-5), shapely.points(vertices[:, :2])
+                ).all()
+            )
+
     def test_platform_keeps_its_boarding_area_at_a_window_edge(self):
         extent = shapely.box(-40, -10, 40, 10)
         rail = shapely.LineString([(-38, 0), (38, 0)])

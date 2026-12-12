@@ -59,7 +59,7 @@ from outshine.architecture.transport.viaducts import viaduct_columns
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.geometry.sampling import SurfaceSampler
 
-PLATFORM_SLEEPER_MARGIN_M = 0.10
+SLEEPER_MARGIN_M = 0.10
 
 
 def surface_rail_axes(
@@ -531,10 +531,8 @@ def plan_surface_rail(
     allowed = extent.buffer(-half).difference(blocked.buffer(half))
     platforms = shapely.Polygon() if platforms is None else platforms
     centre_space = allowed
+    sleeper_clearance = RailRecipe().sleeper_length_m / 2 + SLEEPER_MARGIN_M
     if not platforms.is_empty:
-        sleeper_clearance = (
-            RailRecipe().sleeper_length_m / 2 + PLATFORM_SLEEPER_MARGIN_M
-        )
         centre_space = allowed.difference(platforms.buffer(sleeper_clearance))
         shapely.prepare(platforms)
     beds = polygonal_area(shapely.union_all(reserved_beds))
@@ -737,12 +735,19 @@ def plan_surface_rail(
                 design_for=rounded.get,
             )
             found.extend(fitted_bends.values())
-            keep = keep.difference(
-                shapely.union_all(
-                    [formation.footprint for formation, _ in fitted_bends.values()]
-                ).buffer(half)
+            bends = shapely.union_all(
+                [formation.footprint for formation, _ in fitted_bends.values()]
             )
-        parts = _parts_in_clearance(rejected, keep)
+            keep = keep.difference(bends.buffer(half))
+            centre_space = centre_space.difference(bends.buffer(half))
+        narrow = centre_space.difference(other_beds.buffer(sleeper_clearance))
+        parts = []
+        for line in _parts_in_clearance(rejected, narrow):
+            full = _parts_in_clearance((line,), keep)
+            if line.length - sum(part.length for part in full) >= BALLAST_WIDTH:
+                parts.append(line)
+            else:
+                parts.extend(full)
         recovered, _, _ = _fit_independent_tracks(
             parts,
             blocked,
@@ -752,7 +757,7 @@ def plan_surface_rail(
             platforms,
             overpasses,
             spread_miters=True,
-            trim_shoulders=not beds.is_empty,
+            trim_shoulders=True,
             terminals_by_point=terminals_by_point,
             design_for=design_for,
         )
