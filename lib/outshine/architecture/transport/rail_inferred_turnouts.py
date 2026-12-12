@@ -12,7 +12,9 @@ from .rail_junction_beds import RailJunctionContact
 from .rail_parameters import BALLAST_WIDTH, MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from .rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
+    MINIMUM_TURN_RADIUS_M,
     STEM_TOLERANCE_M,
+    TURN_CHORD_ERROR_M,
     TrackLayout,
     Turnout,
     join_track_axes,
@@ -85,6 +87,43 @@ def _branch_end(arm, index, ends, replaced, recipe):
     return matches[0] if len(matches) == 1 else None
 
 
+def _departure(proposal, owner, index, ends, replaced, lead):
+    """Leave the fitted switch intact and start on its outgoing track."""
+    target = shapely.Point(proposal.arm.coords[-1])
+    exits = [
+        shapely.Point(axis.coords[-1])
+        for switch in owner.layout.turnouts
+        if proposal.members[0] in switch.members
+        for axis in (switch.main, switch.branch)
+        if axis.dwithin(proposal.joint, STEM_TOLERANCE_M)
+    ]
+    matches = []
+    for end in exits:
+        if not proposal.arm.dwithin(end, BALLAST_WIDTH / 2):
+            continue
+        for k in index.query(end, "dwithin", STEM_TOLERANCE_M):
+            i, track, bed = ends[k]
+            if i in replaced or len(bed.open_ends) != 1:
+                continue
+            if not bed.open_ends[0].dwithin(end, STEM_TOLERANCE_M):
+                continue
+            # Retain two profile intervals between the two fitted beds.
+            pivot = track.interpolate(lead + 2 * SPACING_M)
+            if proposal.stock.dwithin(pivot, STEM_TOLERANCE_M) and pivot.distance(
+                target
+            ) < end.distance(target):
+                matches.append((i, bed, pivot))
+    return matches[0] if len(matches) == 1 else None
+
+
+def _smooth_exit(axis):
+    # Reject unrounded corners where the tangent arcs did not fit.
+    edges = np.diff(np.asarray(axis.coords), axis=0)
+    headings = np.arctan2(edges[:, 1], edges[:, 0])
+    limit = 2 * np.arccos(1 - TURN_CHORD_ERROR_M / MINIMUM_TURN_RADIUS_M)
+    return np.all(np.abs(np.diff(np.unwrap(headings))) <= limit)
+
+
 def switch_windows(proposal, index, ends, areas, formations, replaced):
     joint, recipe = proposal.joint, proposal.recipe
     branch = _branch_end(proposal.arm, index, ends, replaced, recipe)
@@ -96,12 +135,18 @@ def switch_windows(proposal, index, ends, areas, formations, replaced):
         return
     i = owners[0]
     main = formations[i][0]
-    if (
-        main.running_axes
-        or main.deck_hardware
-        or main.open_ends
-        or main.gauge_m != recipe.gauge_m
-    ):
+    lead = 4 * SPACING_M
+    if main.gauge_m != recipe.gauge_m or main.deck_hardware:
+        return
+    shifted = main.layout is not None and bool(main.layout.turnouts)
+    if shifted:
+        departure = _departure(proposal, main, index, ends, replaced, lead)
+        if departure is None:
+            return
+        i, main, joint = departure
+        if i == j or main.gauge_m != recipe.gauge_m:
+            return
+    elif main.running_axes or main.open_ends:
         return
     axis = shapely.LineString(main.centreline)
     if not axis.dwithin(joint, STEM_TOLERANCE_M):
@@ -114,7 +159,6 @@ def switch_windows(proposal, index, ends, areas, formations, replaced):
     gap = joint.distance(point)
     if gap <= STEM_TOLERANCE_M:
         return
-    lead = 4 * SPACING_M
     stop = axis.project(point) + lead
     if (
         pivot <= lead + SPACING_M
@@ -142,12 +186,16 @@ def switch_windows(proposal, index, ends, areas, formations, replaced):
         if cut + SPACING_M >= leg.length:
             return
         path = substring(leg, 0, cut)
+        if shifted:
+            path = path.simplify(STEM_TOLERANCE_M)
         joined = join_track_axes(
             stem, np.asarray([stem[0], *path.coords]), ALIGNMENT_ALLOWANCE_M
         )
         if joined is None:
             return
         exit_axis = round_exit_bends(joined[0], BALLAST_WIDTH)
+        if shifted and not _smooth_exit(exit_axis):
+            continue
         tail = substring(leg, cut, leg.length)
         yield (
             TrackLayout((), (Turnout(proposal.members, stock, exit_axis),)),

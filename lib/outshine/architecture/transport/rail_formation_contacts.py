@@ -66,7 +66,10 @@ def retain_rail_tail(formation, products, tail, anchor):
             layout=replace(formation.layout, ordinary=axes)
             if axes
             else formation.layout,
-            open_ends=(*formation.open_ends, anchor.section),
+            open_ends=(
+                *(edge for edge in formation.open_ends if extent.dwithin(edge, margin)),
+                anchor.section,
+            ),
         ),
         tuple(cropped),
     )
