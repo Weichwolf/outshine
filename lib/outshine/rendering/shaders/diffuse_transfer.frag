@@ -2,6 +2,8 @@
 
 uniform sampler2D outgoing;
 uniform bool accumulate;
+uniform sampler2D surroundLight, surroundNormals;
+uniform float surroundScale;
 uniform sampler2D normals;
 uniform sampler2D albedo;
 uniform vec3 forward, right, up;
@@ -29,8 +31,11 @@ void main() {
   const int steps = 12;
   float pixelWidth = depth * 2. * length(up) / size.y;
   const float reach = 12.;
-  float span = min(reach, pixelWidth * size.y);
+  float span = min(reach, max(depth, pixelWidth * size.y));
   if (2. * pixelWidth >= reach) discard;
+  // The wider capture contains direct radiance only. Never count it again
+  // during the return bounce.
+  int limit = accumulate || span == reach ? steps : steps + steps / 2;
   float rotation = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
   for (int i = 0; i < slices; ++i) {
     float phi = (float(i) + rotation) * (6.2831853 / float(slices));
@@ -39,20 +44,27 @@ void main() {
     float horizon = -a / max(length(vec2(a, b)), .00001);
     vec2 slope = vec2(dot(tangent, right) / dot(right, right), dot(tangent, up) / dot(up, up));
     vec2 stepUv = .5 * (slope - (2. * uv - 1.) * dot(tangent, forward)) / depth;
-    for (int j = 1; j <= steps; ++j) {
+    for (int j = 1; j <= limit; ++j) {
       float t = float(j) / float(steps);
       vec2 at = uv + stepUv * (span * t * t);
-      if (any(lessThan(at, vec2(0.))) || any(greaterThanEqual(at, vec2(1.)))) break;
-      ivec2 q = ivec2(at * size);
-      vec4 source = texelFetch(outgoing, q, 0);
+      bool outside = any(lessThan(at, vec2(0.))) || any(greaterThanEqual(at, vec2(1.)));
+      if (outside && (accumulate || surroundScale <= 1.)) break;
+      float scale = outside ? surroundScale : 1.;
+      vec2 extent = outside ? vec2(textureSize(surroundLight, 0)) : size;
+      vec2 sampleUv = (at - .5) / scale + .5;
+      if (any(lessThan(sampleUv, vec2(0.))) || any(greaterThanEqual(sampleUv, vec2(1.)))) break;
+      ivec2 q = ivec2(sampleUv * extent);
+      vec4 source = outside ? texelFetch(surroundLight, q, 0) : texelFetch(outgoing, q, 0);
       if (source.a <= 0.) continue;
-      vec3 delta = ray((vec2(q) + .5) / size) * source.a - point;
+      vec2 centre = ((vec2(q) + .5) / extent - .5) * scale + .5;
+      vec3 delta = ray(centre) * source.a - point;
       float distanceM = length(delta);
       if (distanceM < 2. * pixelWidth || distanceM > reach) continue;
       vec3 direction = delta / distanceM;
       float high = dot(direction, view);
       if (high <= horizon) continue;
-      vec3 emitter = texelFetch(normals, q, 0).xyz * 2. - 1.;
+      vec3 emitter = (outside ? texelFetch(surroundNormals, q, 0) :
+                                texelFetch(normals, q, 0)).xyz * 2. - 1.;
       // Integrate the newly visible angular interval in d(cos theta) d(phi).
       float mid = .5 * (horizon + high);
       float cosine = max(0., a * sqrt(max(0., 1. - mid * mid)) + b * mid);
