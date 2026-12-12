@@ -5,6 +5,7 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.station_grade import station_grade
 from outshine.architecture.buildings.station_rail_links import plan_station_rail_links
+from outshine.architecture.buildings.station_walks import fit_platform_access
 from outshine.architecture.buildings.surface_platforms import (
     MAXIMUM_BOARDING_ERROR_M,
     fit_platform_layout,
@@ -35,6 +36,26 @@ from outshine.world.mesh import assemble
 
 
 class StationRailLinkTest(unittest.TestCase):
+    def test_station_ramp_ends_on_platform_before_tracks_in_either_direction(self):
+        hall = SimpleNamespace(approach_space=shapely.box(-20, -4, 20, 4))
+        platform = shapely.MultiLineString([[(-20, 7), (20, 7)], [(-20, 10), (20, 10)]])
+        access = shapely.LineString([(0, 15), (0, -3)])
+        through = shapely.LineString([(5, 15), (5, -15)])
+        tags = {"class": "path", "subclass": "footway", "ramp": 1}
+        for line in (access, access.reverse()):
+            paved = [
+                (platform, {"class": "path", "subclass": "platform"}),
+                (line, tags),
+                (through, tags),
+                (line, tags | {"layer": -1}),
+            ]
+            _, (ramp, _), (crossing, _), (tunnel, _) = fit_platform_access(
+                paved, [hall]
+            )
+            self.assertTrue(ramp.equals(shapely.LineString([(0, 15), (0, 7)])))
+            self.assertEqual(crossing, through)
+            self.assertEqual(tunnel, line)
+
     def test_diverging_track_recovers_where_sleepers_fit_between_shoulders(self):
         routes = (
             shapely.LineString([(-70, 0), (70, 0)]),
