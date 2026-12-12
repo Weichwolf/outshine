@@ -15,6 +15,7 @@ from outshine.architecture.buildings.platform_canopies import (
 from outshine.architecture.buildings.rail_station import StationHall
 from outshine.architecture.transport.bridge_junctions import BridgeJunction, patch_mesh
 from outshine.architecture.transport.bridges import WaterCrossing
+from outshine.architecture.transport.deck_grades import section_deck_edge
 from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
     DECK_CLEARANCE_MARGIN,
@@ -118,6 +119,17 @@ from lib.tests.reference.test_route_graph import EAST, WEST, layer, way
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_profile_break_at_track_joint_keeps_one_vertex_in_both_directions(self):
+        profile = SimpleNamespace(
+            origin=np.zeros(2),
+            direction=np.array([1.0, 0.0]),
+            deck_breaks=lambda: np.array([2.0, np.nextafter(4.0, 5.0)]),
+        )
+        track = np.array([[0.0, 0.0], [4.0, 0.0], [6.0, 0.0]])
+        for line in (track, track[::-1]):
+            result = section_deck_edge(line, profile)
+            np.testing.assert_array_equal(np.abs(np.diff(result[:, 0])), [2, 2, 2])
+
     def test_approach_keeps_bridge_grade_when_span_is_outside_view(self):
         rail = {"class": "rail", "subclass": "rail"}
         bridge = way(1, [(10, 60), (45, 60)], rail | {"brunnel": "bridge", "layer": 1})

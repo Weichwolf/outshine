@@ -149,6 +149,7 @@ from outshine.architecture.transport.rail_tunnels import (
     draw_rail_tunnel,
     plan_rail_tunnels,
 )
+from outshine.architecture.transport.rail_walk_spans import bridge_walk_gaps
 from outshine.architecture.transport.relative_walk_approaches import (
     measure_relative_walks,
     relative_walk_approaches,
@@ -3167,6 +3168,22 @@ def fit_ground_contacts(
             draw_gallery(meshes, tunnel)
     for span in architecture.viaduct_rail_approaches:
         draw_crossing_approach(meshes, span, extent)
+    bridge_walk_gaps(
+        meshes,
+        rail_decks,
+        rail_approaches,
+        surface_routes,
+        rail_courses,
+        surface_rails,
+        walk_meshes,
+        (
+            *rail_bed_obstacles,
+            cuts,
+            crossing_cuts,
+            junction_area,
+            *(roads[name] for name in CARRIAGEWAY_MATERIALS),
+        ),
+    )
     for deck in offscreen_decks:
         for track in deck.tracks:
             approach = tuple(rail_approaches.get((track, end)) for end in (0, -1))
