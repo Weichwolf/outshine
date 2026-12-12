@@ -1527,3 +1527,22 @@ class RailDiamondTest(unittest.TestCase):
             stations = np.linspace(0.2, axis.length - 0.2, 61)
             xy = shapely.get_coordinates(shapely.line_interpolate_point(axis, stations))
             self.assertTrue(np.isfinite(ballast(xy)).all())
+
+    def test_crossover_levels_the_tracks_across_a_side_slope(self):
+        fixture = self._crossover_fixture(middle=False)
+        graph, courses, _, _ = fixture
+        layout = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+        self.assertEqual(len(layout.turnouts), 2)
+        world = self._world(fixture, lambda xy: 0.025 * xy[:, 1])
+        ballast = indexed_surface_elevations(world["rail ballast"])
+        offset = (RailRecipe().gauge_m + RAIL_HEAD_WIDTH_M) / 2
+        for turnout in layout.turnouts:
+            axis = turnout.branch
+            stations = np.linspace(0.1, axis.length - 0.1, 300)
+            xy = shapely.get_coordinates(shapely.line_interpolate_point(axis, stations))
+            normal = np.gradient(xy, axis=0)[:, ::-1] * [1, -1]
+            delta = normal * (offset / np.linalg.norm(normal, axis=1)[:, None])
+            left, right = ballast(xy + delta), ballast(xy - delta)
+            self.assertTrue(np.isfinite([left, right]).all())
+            self.assertLess(np.max(np.abs(left - right)), 0.001)
+            self.assertGreater(np.ptp((left + right) / 2), 0.1)
