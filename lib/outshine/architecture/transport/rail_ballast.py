@@ -348,10 +348,22 @@ def _ballast_system(
 
     face, heading, _ = corridor_faces(tree, courses, BALLAST_WIDTH)
     gradients = _gradient_weights(xy, faces)
-    for axis in (heading, heading[:, [1, 0]] * [-1, 1]):
+    crossfall = MAXIMUM_RAIL_GRADE
+    if len(anchors) == 2 and len(courses) == 1:
+        change = MAXIMUM_GRADE_CHANGE * SPACING_M
+        if all(
+            np.ptp(anchor.retained.partition_heights(np.asarray(anchor.section.coords)))
+            <= change * anchor.section.length
+            for anchor in anchors
+        ):
+            crossfall = change
+    for axis, limit in (
+        (heading, MAXIMUM_RAIL_GRADE),
+        (heading[:, [1, 0]] * [-1, 1], crossfall),
+    ):
         rows = face_rows(face, np.einsum("fi,fij->fj", axis, gradients[face]))
-        constrain(rows, MAXIMUM_RAIL_GRADE)
-        constrain(-rows, MAXIMUM_RAIL_GRADE)
+        constrain(rows, limit)
+        constrain(-rows, limit)
     for face, points, ceiling in overpass_ballast_limits(overpasses, tree):
         constrain(face_rows(face, triangle_weights(surface[face], points)), ceiling)
 

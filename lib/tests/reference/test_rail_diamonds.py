@@ -11,6 +11,7 @@ from outshine.architecture.transport.elevated_rail import (
     BALLAST_WIDTH,
     ElevatedRailDeck,
 )
+from outshine.architecture.transport.elevated_rail_forks import _rail_head_sampler
 from outshine.architecture.transport.rail_approaches import (
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
@@ -102,7 +103,7 @@ class RailDiamondTest(unittest.TestCase):
         formations = plan_surface_rail(
             (),
             shapely.box(-90, -10, 90, 10),
-            lambda xy: np.zeros(len(xy)),
+            lambda xy: 0.15 * (xy[:, 0] > 50),
             blocked=(shapely.box(0, 6, 2e-7, 8),),
             routes=tuple(routes),
             courses=tuple(courses),
@@ -117,6 +118,24 @@ class RailDiamondTest(unittest.TestCase):
                 ),
                 1,
             )
+
+        sample = _rail_head_sampler(formations)
+        stations = np.linspace(40, 60, 401)
+        profiles = []
+        for side in (-1, 1):
+            offset = np.full_like(stations, side * RAIL_HEAD_SPACING_M / 2)
+            heights = sample(np.c_[stations, offset])
+            profiles.append(heights)
+            self.assertTrue(np.isfinite(heights).all())
+            self.assertAlmostEqual(heights[-1] - heights[0], 0.15)
+            grade = np.diff(heights) / np.diff(stations)
+            self.assertLessEqual(np.max(abs(grade)), MAXIMUM_RAIL_GRADE + 1e-6)
+
+        np.testing.assert_allclose(
+            profiles[0],
+            profiles[1],
+            atol=MAXIMUM_GRADE_CHANGE * SPACING_M * RAIL_HEAD_SPACING_M + 1e-6,
+        )
 
     def test_junction_bed_clips_polygon_blockers_with_line_contacts(self):
         axis = shapely.LineString([(-10, 0), (10, 0)])
