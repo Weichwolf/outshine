@@ -243,6 +243,20 @@ def _matching_formation(lead, formations, gauge_m=DEFAULT_RAIL_DESIGN.track.gaug
                 if tie is not None:
                     contacts[tie.approach.coords[-1]] = tie
         choices.extend(contacts.values())
+    if len(choices) > 1:
+        # A tunnel cannot reach a later joint through an existing track bed.
+        choices = [
+            tie
+            for tie in choices
+            if not any(
+                other.formation != tie.formation
+                and tie.approach.intersection(
+                    formations[other.formation].footprint
+                ).length
+                > CONTACT_TOLERANCE_M
+                for other in choices
+            )
+        ]
     return choices[0] if len(choices) == 1 else None
 
 

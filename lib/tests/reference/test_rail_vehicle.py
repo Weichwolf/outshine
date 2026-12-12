@@ -4,9 +4,12 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_diamond_geometry import ballast_area
 from outshine.architecture.transport.rail_itineraries import route_train
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from outshine.architecture.transport.rail_tunnels import _matching_formation
+from outshine.architecture.transport.rail_turnout_seats import connect_turnout_routes
 from outshine.architecture.transport.rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
     TrackLayout,
@@ -16,7 +19,7 @@ from outshine.architecture.transport.rail_turnouts import (
 )
 from outshine.architecture.transport.rail_vehicle import car_footprints
 from outshine.architecture.transport.route_graph import RouteNode
-from outshine.architecture.transport.shared_rail import fit_rail_bed
+from outshine.architecture.transport.shared_rail import fit_rail_bed, rail_tunnel_leads
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
@@ -27,6 +30,68 @@ def passenger_car(axis):
 
 
 class RailVehicleTest(unittest.TestCase):
+    def test_station_turnout_preserves_the_tunnel_approach(self):
+        extent = shapely.box(-10, -20, 190, 20)
+
+        def height(xy):
+            return np.zeros(len(xy))
+
+        pivot = (40, 0)
+        mouth = (170, 0)
+        lines = [shapely.LineString([pivot, end]) for end in [(0, 0), mouth, (90, 7)]]
+        domain = ("rail", 0, "", "", False)
+        courses = [
+            (tuple(RouteNode(point, domain) for point in line.coords), line)
+            for line in lines
+        ]
+        portal = SimpleNamespace(
+            ground=courses[1][0][-1],
+            structure=RouteNode(mouth, ("rail", -1, "tunnel", "", False)),
+            enter_modes={"rail"},
+        )
+        leads = rail_tunnel_leads(courses, SimpleNamespace(portals=[portal]))
+        turn = Turnout(
+            (0, 1, 2),
+            *(shapely.LineString([(0, 0), pivot, end]) for end in [mouth, (90, 7)]),
+        )
+        for x in (160, 170):
+            with self.subTest(stop=x):
+                formations = plan_surface_rail(
+                    (),
+                    extent,
+                    height,
+                    blocked=(),
+                    routes=(
+                        shapely.LineString([(0, 0), (38.35, 0)]),
+                        shapely.LineString([pivot, (x, 0)]),
+                    ),
+                )
+                connect_turnout_routes(
+                    formations,
+                    (turn,),
+                    courses,
+                    extent,
+                    height,
+                    shapely.Polygon(),
+                    (),
+                    (),
+                    leads,
+                    default_rail_design,
+                )
+                tie = _matching_formation(
+                    lines[1].reverse(), [bed for bed, _ in formations]
+                )
+                self.assertIsNotNone(tie)
+                if x == 170:
+                    self.assertEqual(tie.approach.length, 130)
+                    self.assertIsNone(tie.continuation)
+                else:
+                    route, _ = route_train(formations, (0, 0), (x, 0))
+                    self.assertAlmostEqual(route.length, 160)
+                    self.assertAlmostEqual(tie.approach.length, 10)
+                    self.assertAlmostEqual(tie.grade, 0)
+                    self.assertAlmostEqual(tie.elevation, BALLAST_DEPTH)
+
     def test_bridge_descent_continues_across_a_short_station_leg(self):
         deck = SimpleNamespace(
             tracks=(shapely.LineString([(-40, 0), (0, 0)]),),
