@@ -10,7 +10,12 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from shapely.ops import substring
 
-from outshine.architecture.transport.bridges import edge_guards, slab
+from outshine.architecture.transport.bridges import (
+    GUARD_INSET_M,
+    GUARD_POST_HALF_WIDTH_M,
+    edge_guards,
+    slab,
+)
 from outshine.architecture.transport.deck_grades import section_deck_edge
 from outshine.architecture.transport.rail_arch import (
     RailArch,
@@ -35,7 +40,11 @@ from outshine.architecture.transport.rail_hardware import (
     build_rail_hardware,
     rail_recipe_from_tags,
 )
-from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    RAIL_CONTACT_TOLERANCE_M,
+)
 from outshine.architecture.transport.rail_routes import (
     connected_deck_courses,
     project_rail_courses,
@@ -757,6 +766,30 @@ def track_without_fork_stems(track, stems):
         else:
             last = station
     return substring(track, first, last) if first < last else None
+
+
+def rail_guard_openings(deck, corridors):
+    """Keep inset posts clear where a staggered deck edge follows a joined bed."""
+    reach = GUARD_INSET_M + np.sqrt(2) * GUARD_POST_HALF_WIDTH_M
+    for track in deck.tracks:
+        for end, previous in ((0, 1), (-1, -2)):
+            point = shapely.Point(track.coords[end])
+            nearby = corridors.query(point, "dwithin", RAIL_CONTACT_TOLERANCE_M)
+            if not len(nearby):
+                continue
+            tangent = np.subtract(track.coords[end], track.coords[previous])
+            normal = tangent[::-1] * [-1, 1] / np.linalg.norm(tangent)
+            section = shapely.LineString(
+                track.coords[end] + np.array([[-1], [1]]) * normal * BALLAST_WIDTH / 2
+            )
+            for index in nearby:
+                bed = corridors.geometries[index]
+                if not bed.boundary.buffer(RAIL_CONTACT_TOLERANCE_M).covers(section):
+                    continue
+                contact = deck.footprint.boundary.intersection(bed.buffer(reach))
+                for edge in shapely.get_parts(shapely.line_merge(contact)):
+                    if edge.dwithin(section, RAIL_CONTACT_TOLERANCE_M):
+                        yield edge
 
 
 def draw_elevated_rail(
