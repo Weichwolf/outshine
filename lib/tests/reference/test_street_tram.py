@@ -380,6 +380,16 @@ class StreetTramTests(unittest.TestCase):
                 journey=journey,
             )
 
+    def test_mid_block_stops_do_not_connect_crossing_tracks(self):
+        transverse = shapely.LineString([(0, -12), (0, 12)])
+        layout = TrackLayout((self.line, transverse), ())
+        path, _ = route_street_tram(layout, (6, 0), (-3, 0))
+        self.assertAlmostEqual(path.length, 9)
+        self.assertEqual(path.coords[0], (6, 0))
+        self.assertEqual(path.coords[-1], (-3, 0))
+        with self.assertRaisesRegex(ValueError, "no continuous"):
+            route_street_tram(layout, (6, 0), (0, 5))
+
     def test_consecutive_turnouts_meet_on_the_same_track_section(self):
         domain = ("tram", 0, "", "", False)
         junctions = [(0, 0), (24, 0)]
@@ -403,6 +413,9 @@ class StreetTramTests(unittest.TestCase):
         path, positions = route_street_tram(layout, (-20, 0), (44, 0))
         self.assertEqual(positions, (False, False))
         self.assertAlmostEqual(path.length, 64)
+        section, settings = route_street_tram(layout, (-11, 0), (31, 0))
+        self.assertEqual(positions, settings)
+        self.assertAlmostEqual(section.length, 42)
         extent = shapely.box(-22, -6, 46, 6)
         surfaces = street_tram_surfaces(
             layout, extent, extent, (), (), self.vertices, self.faces

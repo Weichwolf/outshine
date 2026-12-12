@@ -1,14 +1,16 @@
-"""Select a static journey between fitted track ends in local metres."""
+"""Select a static journey between stops on fitted tracks in local metres."""
 
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import cache
 from heapq import heappop, heappush
+from itertools import pairwise
 
 import numpy as np
 import shapely
 from scipy.spatial import cKDTree
+from shapely.ops import substring
 
 from .rail_hardware import RailRecipe
 from .rail_parameters import RAIL_CONTACT_TOLERANCE_M
@@ -46,6 +48,37 @@ def _tracks(formations):
         yield from _layout_tracks(i, bed.layout)
 
 
+def _journey_tracks(tracks, start, end):
+    """Cut only the routing axes at stops. Keep the physical switch arms whole."""
+    tracks = list(tracks)
+    if not tracks:
+        return []
+    axes = np.asarray([axis for _, axis, _ in tracks])
+    stops = shapely.points([start, end])
+    stop, track = np.nonzero(
+        shapely.dwithin(stops[:, None], axes, RAIL_CONTACT_TOLERANCE_M)
+    )
+    stations = shapely.line_locate_point(axes[track], stops[stop])
+    cuts = defaultdict(set)
+    for i, station in zip(track, stations, strict=True):
+        if (
+            RAIL_CONTACT_TOLERANCE_M
+            < station
+            < axes[i].length - RAIL_CONTACT_TOLERANCE_M
+        ):
+            cuts[i].add(station)
+    if not cuts:
+        return tracks
+    result = []
+    for i, (owner, axis, position) in enumerate(tracks):
+        if i not in cuts:
+            result.append(tracks[i])
+            continue
+        for a, b in pairwise([0, *sorted(cuts[i]), axis.length]):
+            result.append((owner, substring(axis, a, b), position))
+    return result
+
+
 def _seat(bed, section):
     if isinstance(bed, FixedRailTrack):
         return bed.heights(section)
@@ -76,11 +109,14 @@ def _connections(tracks, start, end, formations=None):
     tree = cKDTree(ends)
     origins, targets = tree.query_ball_point([start, end], RAIL_CONTACT_TOLERANCE_M)
     goals = set(targets)
+    terminals = goals.union(origins)
     # Two chords meeting at a tangent can each deviate by half their arc angle.
     cosine = 2 * (1 - TURN_CHORD_ERROR_M / MINIMUM_TURN_RADIUS_M) ** 2 - 1
 
     @cache
     def successors(exit_id):
+        if exit_id in terminals:
+            return ()
         owner = tracks[exit_id // 2][0]
         return tuple(
             other
@@ -118,6 +154,12 @@ def _shortest(lengths, origins, goals, successors, excluded):
             if other not in previous and other // 2 not in excluded:
                 heappush(pending, (cost + lengths[other // 2], other, entry))
     return None
+
+
+def _arm_active(bed, position):
+    index, branch = position
+    turn = bed.layout.turnouts[index]
+    return (turn.branch if branch else turn.main) in bed.running_axes
 
 
 def _select_path(tracks, formations, start, end):
@@ -159,7 +201,8 @@ def _select_path(tracks, formations, start, end):
         changes = {}
         for owner, indices in required.items():
             bed = formations[owner][0]
-            if all(tracks[i][1] in bed.running_axes for i in indices):
+
+            if all(_arm_active(bed, tracks[i][2]) for i in indices):
                 continue
             hardware = pose(owner, frozenset(indices))
             if hardware is None:
@@ -186,7 +229,7 @@ def route_street_tram(layout, start, end):
     """Set a static journey on a single shared street surface."""
     if layout is None:
         raise ValueError("street tram journey requires a fitted layout")
-    tracks = list(_layout_tracks(0, layout))
+    tracks = _journey_tracks(_layout_tracks(0, layout), start, end)
     if not tracks:
         raise ValueError("no street tram tracks")
     connections = _connections(tracks, start, end)
@@ -207,7 +250,7 @@ def route_street_tram(layout, start, end):
 
 def route_train(formations, start, end):
     """Return the shortest compatible axis and a copy with its turnouts set."""
-    tracks = list(_tracks(formations))
+    tracks = _journey_tracks(_tracks(formations), start, end)
     path, changes = _select_path(tracks, formations, start, end)
     result = list(formations)
     for index, hardware in changes.items():
