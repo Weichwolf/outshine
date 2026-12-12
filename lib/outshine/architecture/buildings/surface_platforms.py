@@ -217,6 +217,20 @@ def seat_platform_fronts(platforms, tracks):
     return shapely.union_all([*platforms, *additions], grid_size=1e-6)
 
 
+def _lower_platform_profile(stations, band, target):
+    """Keep a usable lower frontage when the opposite rail climbs away."""
+    cap = np.full(len(stations), np.inf)
+    # Bound both ends of each span so interpolation cannot overshoot a rail target.
+    np.minimum.at(cap, band, target)
+    np.minimum.at(cap, band + 1, target)
+    rise = MAXIMUM_RAIL_GRADE * stations
+    forward = np.minimum.accumulate(cap - rise) + rise
+    backward = np.minimum.accumulate((cap + rise)[::-1])[::-1] - rise
+    sampled = np.isfinite(cap)
+    level = np.minimum(forward, backward)
+    return np.interp(stations, stations[sampled], level[sampled])
+
+
 def _fit_platform(area, targets, covered):
     xy, target = map(np.concatenate, zip(*targets, strict=True))
     corners = shapely.get_coordinates(area.minimum_rotated_rectangle)
@@ -266,11 +280,14 @@ def _fit_platform(area, targets, covered):
         method="highs",
         options={"time_limit": 2.0},
     )
-    if not fit.success:
+    if fit.success:
+        elevation, crossfall = fit.x[:count], float(fit.x[count])
+    elif fit.status == 2 and covered.is_empty and len(targets) > 1:
+        elevation = _lower_platform_profile(stations, band, target)
+        crossfall = 0.0
+    else:
         return None
-    return SurfacePlatform(
-        area, origin, along, across, stations, fit.x[:count], float(fit.x[count])
-    )
+    return SurfacePlatform(area, origin, along, across, stations, elevation, crossfall)
 
 
 def _headroom(platform, halls):

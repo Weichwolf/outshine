@@ -256,6 +256,34 @@ class StationRailLinkTest(unittest.TestCase):
                 platform.heights(xy) - rail, 0.8, atol=MAXIMUM_BOARDING_ERROR_M + 1e-7
             )
 
+    def test_high_bypass_track_keeps_the_lower_boarding_front(self):
+        extent = shapely.box(-10, -10, 90, 10)
+        routes = tuple(shapely.LineString([(0, y), (80, y)]) for y in (-5, 5))
+        half = 5 - BALLAST_WIDTH / 2
+        area = shapely.box(0, -half, 80, half)
+
+        def height(xy):
+            return np.where(xy[:, 1] > 0, 2.5, 0.01 * xy[:, 0])
+
+        beds = plan_surface_rail((), extent, height, blocked=(), routes=routes)
+        for limit in (extent, shapely.box(15, -10, 70, 10)):
+            [platform] = plan_surface_platforms(
+                area, (), (), [bed for bed, _ in beds], limit
+            )
+            [edge] = platform.boarding_edges
+            self.assertGreater(edge.length, 50)
+            self.assertTrue(np.allclose(np.asarray(edge.coords)[:, 1], -half))
+            xy = np.asarray(edge.coords)
+            level = height(xy) + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED + 0.8
+            np.testing.assert_allclose(
+                platform.heights(xy), level, atol=MAXIMUM_BOARDING_ERROR_M
+            )
+            stops = [
+                boarding_stop(platform, shapely.LineString(bed.centreline), bed.surface)
+                for bed, _ in beds
+            ]
+            self.assertEqual(sum(stop is not None for stop in stops), 1)
+
     def test_platform_edge_makes_room_for_an_adjacent_track(self):
         rail = shapely.LineString([(-12, 0), (12, 0)])
         platform = shapely.box(-15, 0.8, 15, 5)
