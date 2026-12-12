@@ -37,6 +37,7 @@ from outshine.architecture.transport.rail_tunnel_context import (
 )
 from outshine.architecture.transport.road_bridge_components import canonical_width_roads
 from outshine.architecture.transport.road_bridges import LowerRouteIndex
+from outshine.architecture.transport.road_curves import fit_road_curves
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import (
@@ -223,6 +224,12 @@ class LocalScene:
             if kind == "elevation":
                 self.dem = self.elevation(self.receipts)
         self.access_omissions = tuple(access_omissions)
+        self.features.extend(
+            row
+            for row in waterway_features(waterway_tiles, self.metric)
+            if extent.intersects(row[1])
+        )
+        self.features = fit_road_curves(self.features, radius)
         if detail_raster is not None and "route_protection" in detail_raster:
             corridors = shapely.union_all(
                 [
@@ -239,11 +246,6 @@ class LocalScene:
                 footprint, **detail_raster["route_protection"]
             )
         self.datum = float(self.dem.sample(self.lat, self.lon))
-        self.features.extend(
-            row
-            for row in waterway_features(waterway_tiles, self.metric)
-            if extent.intersects(row[1])
-        )
         east, north = (radius + max(ROAD_WIDTH.values()) / 2) / self.metres
         bounds = (
             *grid_point(self.lon - east, self.lat + north),

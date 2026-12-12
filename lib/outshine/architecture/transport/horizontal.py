@@ -154,3 +154,35 @@ def plan_horizontal_axis(original, recipe):
         "derived_knots": len(result),
         "scope": "Derived horizontal axis only; actual finite road/vehicle/terrain admission required.",
     }
+
+
+def tangent_arcs(
+    xy, locked, *, preferred_radius, minimum_radius, max_shift, error, guard
+):
+    edges = np.diff(xy, axis=0)
+    spans = np.linalg.norm(edges, axis=1)
+    if np.any(spans <= 1e-6):
+        return
+    headings = np.arctan2(edges[:, 1], edges[:, 0])
+    angles = (np.diff(headings) + np.pi) % (2 * np.pi) - np.pi
+    eligible = (~locked[1:-1]) & (abs(angles) > 1e-5) & (abs(angles) < np.pi / 2)
+    tangent = np.tan(abs(angles) / 2)
+    shift_per_radius = (1 / np.cos(abs(angles) / 2)) - 1
+    radius = np.minimum(
+        preferred_radius, max_shift / np.maximum(shift_per_radius, 1e-9)
+    )
+    cut = np.r_[0.0, np.where(eligible, radius * tangent, 0.0), 0.0]
+    required = cut[:-1] + cut[1:]
+    available = spans - error - np.where(locked[:-1] | locked[1:], guard, 0.0)
+    scale = np.minimum(1, np.maximum(0, available) / np.maximum(required, 1e-9))
+    radius *= np.minimum(scale[:-1], scale[1:])
+    for index in np.flatnonzero(eligible & (radius >= minimum_radius)):
+        turn, _ = corner(
+            xy,
+            index + 1,
+            angles[index],
+            headings[index],
+            radius[index] * tangent[index],
+            {"model": "circle", "radius_m": radius[index], "error_m": error},
+        )
+        yield index + 1, turn

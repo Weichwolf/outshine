@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from .horizontal import corner
+from .horizontal import tangent_arcs
 from .rail_hardware import RailRecipe
 from .rail_routes import surface_rail_chains
 from .route_tiles import geography
@@ -17,44 +17,18 @@ CHORD_ERROR_M = 0.002
 RAIL_ENVELOPE_M = RailRecipe().gauge_m + 2 * RAIL_HEAD_WIDTH_M
 
 
-def _candidate_turns(xy, locked):
-    edges = np.diff(xy, axis=0)
-    spans = np.linalg.norm(edges, axis=1)
-    if np.any(spans <= 1e-6):
-        return
-    headings = np.arctan2(edges[:, 1], edges[:, 0])
-    angles = (np.diff(headings) + np.pi) % (2 * np.pi) - np.pi
-    eligible = (~locked[1:-1]) & (abs(angles) > 1e-5) & (abs(angles) < np.pi / 2)
-    tangent = np.tan(abs(angles) / 2)
-    shift_per_radius = (1 / np.cos(abs(angles) / 2)) - 1
-    radius = np.minimum(
-        PREFERRED_RADIUS_M, MAXIMUM_SHIFT_M / np.maximum(shift_per_radius, 1e-9)
-    )
-    cut = np.r_[0.0, np.where(eligible, radius * tangent, 0.0), 0.0]
-    required = cut[:-1] + cut[1:]
-    available = (
-        spans
-        - CHORD_ERROR_M
-        - np.where(locked[:-1] | locked[1:], TRAM_BED_WIDTH_M, 0.0)
-    )
-    scale = np.minimum(1, np.maximum(0, available) / np.maximum(required, 1e-9))
-    radius *= np.minimum(scale[:-1], scale[1:])
-    for index in np.flatnonzero(eligible & (radius >= MINIMUM_RADIUS_M)):
-        turn, _ = corner(
-            xy,
-            index + 1,
-            angles[index],
-            headings[index],
-            radius[index] * tangent[index],
-            {"model": "circle", "radius_m": radius[index], "error_m": CHORD_ERROR_M},
-        )
-        yield index + 1, turn
-
-
 def _track_candidates(chain, xy, contacts, obstacles):
     locked = np.asarray([node in contacts or node.cut is not None for node in chain])
     locked[[0, -1]] = True
-    for index, turn in _candidate_turns(xy, locked):
+    for index, turn in tangent_arcs(
+        xy,
+        locked,
+        preferred_radius=PREFERRED_RADIUS_M,
+        minimum_radius=MINIMUM_RADIUS_M,
+        max_shift=MAXIMUM_SHIFT_M,
+        error=CHORD_ERROR_M,
+        guard=TRAM_BED_WIDTH_M,
+    ):
         replaced = shapely.LineString([turn[0], xy[index], turn[-1]])
         if not obstacles.query(
             replaced, "dwithin", TRAM_BED_WIDTH_M / 2 + MAXIMUM_SHIFT_M
