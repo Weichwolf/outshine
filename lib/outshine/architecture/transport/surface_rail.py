@@ -45,6 +45,7 @@ from outshine.architecture.transport.rail_turnouts import (
     TURN_CHORD_ERROR_M,
     TrackLayout,
     track_layout,
+    turnout_centre,
 )
 from outshine.architecture.transport.rail_yards import plan_yard_throats
 from outshine.architecture.transport.shared_rail import (
@@ -417,6 +418,24 @@ def _overlapping_track_groups(axes, beds, overlaps):
             yield axes[members], outline
 
 
+def _fixed_tracks(candidates, courses, network):
+    if network is None or not network.turnouts:
+        return candidates
+    # Shared ballast locks the ends that must remain trimmable at a switch.
+    centres = shapely.STRtree(
+        [
+            turnout_centre([courses[i] for i in turn.members])
+            for turn in network.turnouts
+        ]
+    )
+    reserved = set(
+        centres.query(
+            shapely.boundary(candidates), "dwithin", RAIL_CONTACT_TOLERANCE_M
+        )[0]
+    )
+    return [line for i, line in enumerate(candidates) if i not in reserved]
+
+
 def _parallel_track_groups(candidates, rejected, overpasses, design_for):
     axes = np.asarray(candidates, dtype=object)
     beds = shapely.buffer(axes, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre")
@@ -733,7 +752,7 @@ def plan_surface_rail(
     if len(candidates) > 1 and (overpasses or rejected):
         retry = set(rejected)
         parallels, occupied = _fit_parallel_tracks(
-            candidates,
+            _fixed_tracks(candidates, courses, network),
             fitted,
             retry,
             blocked.union(platforms),

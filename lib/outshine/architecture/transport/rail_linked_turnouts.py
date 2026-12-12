@@ -42,16 +42,19 @@ def _link(axis, leading, trailing):
     return shapely.LineString([start, *part.coords[1:-1], stop])
 
 
-def linked_turnout(turn, centre, index, ends, replaced, recipe):
+def linked_turnout(turn, centre, index, ends, replaced, recipe, *, approaches=None):
     def matches(axis, inlet=False):
         return list(
             _matches(axis, centre, index, ends, replaced, recipe.gauge_m, inlet=inlet)
         )
 
-    stems = matches(turn.main, True)
-    if len(stems) != 1:
-        return
-    a, stem, _ = stems[0]
+    if approaches is None:
+        stems = matches(turn.main, True)
+        if len(stems) != 1:
+            return
+        a, stem, _ = stems[0]
+    else:
+        _, a, stem = approaches[0]
     axes = (turn.main, turn.branch)
     exits = []
     for axis in axes:
@@ -61,7 +64,10 @@ def linked_turnout(turn, centre, index, ends, replaced, recipe):
         exits.extend(choices)
     if not exits or any(owner == a for owner, _, _ in exits):
         return
-    if len({owner for owner, _, _ in exits}) == 1:
+    owners = {owner for owner, _, _ in exits}
+    if approaches is not None and (len(owners) != 2 or approaches[1][1] not in owners):
+        return
+    if len(owners) == 1:
         # Both arms can follow the same bed near the toe. Require a unique
         # tangent beyond the switch before keeping a single through path.
         _, line, _ = exits[0]

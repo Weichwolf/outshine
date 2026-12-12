@@ -22,6 +22,7 @@ from .rail_turnouts import (
     join_track_axes,
     minimum_switch_stem,
     round_exit_bends,
+    turnout_centre,
 )
 
 
@@ -258,6 +259,7 @@ def _portal_fork(turn, arms, portal_exits, index, ends, replaced, recipe):
 
 def _windows(
     turn,
+    centre,
     axis,
     approaches,
     index,
@@ -269,9 +271,9 @@ def _windows(
     arms,
     portal_exits,
 ):
-    if axis is turn.main:
-        branch_design = design_for(turn.branch)
-        if branch_design is not None and branch_design.track == recipe:
+    other = design_for(turn.branch if axis is turn.main else turn.main)
+    if other is not None and other.track == recipe:
+        if axis is turn.main:
             args = approaches, index, ends, replaced, formations, recipe, arms
             for layout, contacts in _switch_windows(turn, *args):
                 yield layout, contacts, None
@@ -283,6 +285,10 @@ def _windows(
                     continue
                 for layout, contacts in _switch_windows(extended, *args):
                     yield layout, contacts, (lead, sibling)
+        for layout, contacts in linked_turnout(
+            turn, centre, index, ends, replaced, recipe, approaches=approaches
+        ):
+            yield layout, contacts, None
     yield from _through_windows(axis, approaches, formations)
 
 
@@ -477,11 +483,9 @@ def _seat(
 
     for turn in turnouts:
         arms = [courses[i] for i in turn.members]
-        junction = set.intersection(*({nodes[0], nodes[-1]} for nodes, _ in arms))
-        if len(junction) != 1:
+        centre = turnout_centre(arms)
+        if centre is None:
             continue
-        nodes, line = arms[0]
-        centre = shapely.Point(line.coords[0 if nodes[0] in junction else -1])
         nearby = index.query(centre, "dwithin", 2 * BALLAST_WIDTH)
         if len(nearby) < 2:
             continue
@@ -508,6 +512,7 @@ def _seat(
                     continue
                 windows = _windows(
                     turn,
+                    centre,
                     axis,
                     approaches,
                     index,

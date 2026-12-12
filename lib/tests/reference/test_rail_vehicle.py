@@ -57,6 +57,38 @@ class RailVehicleTest(unittest.TestCase):
                     path, _ = route_train(beds, start, stop)
                     self.assertAlmostEqual(path.length, stop[0] - start[0])
 
+    def test_switch_keeps_both_exits_when_the_straight_track_starts_late(self):
+        domain = ("rail", 0, "", "", False)
+        start, pivot, main, branch = (-60, 0), (0, 0), (120, 0), (120, 18)
+        courses = tuple(
+            (
+                (RouteNode(pivot, domain), RouteNode(point, domain)),
+                shapely.LineString([pivot, point]),
+            )
+            for point in (start, main, branch)
+        )
+        for offset in (18, 22, 24):
+            with self.subTest(offset=offset):
+                beds = plan_surface_rail(
+                    (),
+                    shapely.box(-65, -10, 130, 30),
+                    lambda xy: np.zeros(len(xy)),
+                    blocked=(),
+                    routes=(
+                        shapely.LineString([start, (-2, 0)]),
+                        shapely.LineString([(offset, 0), main]),
+                        shapely.LineString([pivot, branch]),
+                    ),
+                    courses=courses,
+                    graph=SimpleNamespace(
+                        rail_paths=(), rail_geometry=None, portals=()
+                    ),
+                )
+                for end in (main, branch):
+                    forward, _ = route_train(beds, start, end)
+                    reverse, _ = route_train(beds, end, start)
+                    self.assertTrue(forward.equals_exact(reverse.reverse(), 1e-6))
+
     def test_curved_turnout_exit_reconnects_beyond_the_first_sleeper(self):
         domain = ("rail", 0, "", "", False)
         start, pivot, end = (-110, 0), (0, 0), (120, 30)
