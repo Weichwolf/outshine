@@ -23,6 +23,7 @@ from outshine.architecture.transport.rail_parameters import (
     PLATFORM_REACH_M,
 )
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
+from outshine.geometry.polygons import polygons
 
 PORTAL_HALF_WIDTH = 1.95
 MINIMUM_LINTEL = 0.35
@@ -343,7 +344,19 @@ def plan_surface_station_halls(
             continue
         mouths = shapely.union_all(openings, grid_size=1e-6)
         swept = mouths.intersection(outline)
-        boarding = boarding.intersection(swept.buffer(PLATFORM_REACH_M, quad_segs=2))
+        if shed is None:
+            boarding = boarding.intersection(
+                swept.buffer(PLATFORM_REACH_M, quad_segs=2)
+            )
+        else:
+            # Reach selects a platform. Clipping its width can wall off the island.
+            boarding = shapely.union_all(
+                [
+                    part
+                    for part in polygons(boarding)
+                    if part.dwithin(swept, PLATFORM_REACH_M)
+                ]
+            )
         clear = mouths.union(boarding, grid_size=1e-6)
         roof = clear.intersection(outline)
         ceiling = (
