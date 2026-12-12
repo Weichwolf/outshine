@@ -68,6 +68,39 @@ class RailVehicleTest(unittest.TestCase):
                         branch.length, 50 + np.hypot(*end), delta=0.1
                     )
 
+    def test_train_can_take_both_exits_after_a_short_shared_stem(self):
+        domain = ("rail", 0, "", "", False)
+        lines = [[(0, 0), end] for end in ((-50, 0), (80, 0), (80, 10))]
+        lines.extend([[(80, 10), end] for end in ((160, 20), (160, 36))])
+        courses = tuple(
+            (tuple(RouteNode(p, domain) for p in line), shapely.LineString(line))
+            for line in lines
+        )
+        routes = tuple(
+            shapely.LineString(line)
+            for line in (
+                [(-1, 0), (-50, 0)],
+                [(1, 0), (80, 0)],
+                [(68, 8.5), (78, 9.75)],
+                [(80, 10), (160, 20)],
+                [(100, 16.5), (160, 36)],
+            )
+        )
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-55, -15, 170, 45),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            routes=routes,
+            courses=courses,
+            graph=SimpleNamespace(rail_paths=(), rail_geometry=None, portals=()),
+        )
+        for target in ((80, 0), (160, 20), (160, 36)):
+            with self.subTest(target=target):
+                route, _ = route_train(beds, (-50, 0), target)
+                reverse, _ = route_train(beds, target, (-50, 0))
+                self.assertTrue(route.equals_exact(reverse.reverse(), 1e-6))
+
     def test_station_turnout_preserves_the_tunnel_approach(self):
         extent = shapely.box(-10, -20, 190, 20)
 
