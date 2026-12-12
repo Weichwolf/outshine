@@ -2116,6 +2116,36 @@ class ElevatedRailTest(unittest.TestCase):
             ((annex, explicit),),
         )
 
+    def test_joined_platform_outline_does_not_pave_a_path_over_the_rails(self):
+        island = shapely.box(-60, -1.25, 60, 1.25)
+        tags = {"class": "path", "subclass": "platform", "id": 12}
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("transportation", island, tags),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-70, y), (70, y)]),
+                        {"class": "rail", "subclass": "rail"},
+                    )
+                    for y in (-3, 3)
+                ),
+            ],
+            ground_tile_joins=[(shapely.LineString(island.exterior), tags)],
+        )
+        world = assemble(source, 48)
+        (platform,) = world.architecture.surface_platforms
+        for y in (-3, 3):
+            for x in (-45, 0, 45):
+                self.assertTrue(support_height(world["rail ballast"], (x, y)).size)
+            self.assertTrue(
+                any(
+                    edge.distance(shapely.Point(0, y)) < 2
+                    for edge in platform.boarding_edges
+                )
+            )
+
     def test_open_air_platform_keeps_its_crop_edges_open(self):
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),
