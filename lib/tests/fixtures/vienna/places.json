@@ -184,6 +184,15 @@
       "support": "street"
     },
     {
+      "id": "KarlMarxHof-Passage-Night",
+      "origin": "KarlMarxHof",
+      "offset_east_north_m": [84.72, 169.48],
+      "heading_deg": 101.65,
+      "pitch_deg": 3,
+      "utc": "2026-10-25T22:00:00Z",
+      "exposure_ev": 7
+    },
+    {
       "id": "KarlMarxHof-Courtyard",
       "origin": "KarlMarxHof",
       "offset_east_north_m": [0, 0],

@@ -127,12 +127,13 @@ out vec4 colour;
 void main() {
   const vec3 up = vec3(0., 0., 1.);
   int pixel = int(gl_FragCoord.x);
-  int light = pixel == 2 ? 1 : 0;
-  vec3 receiver = vec3(pixel == 2 ? 8. : float(pixel), 0., 0.);
+  int light = pixel >= 2 ? 1 : 0;
+  vec3 receiver = vec3(pixel >= 2 ? 8. : float(pixel), 0., 0.);
   float visibility = spotlightVisibility(light, receiver, up);
+  vec3 scattered;
   vec3 direct = localSpotlightRadiance(
-      receiver, up, up, up, vec3(1.), vec3(0.), .6, 1., 0., 1.);
-  colour = vec4(visibility, direct);
+      receiver, up, up, up, vec3(1.), vec3(pixel == 3 ? 1. : 0.), .6, 1., 0., 1., scattered);
+  colour = vec4(visibility, direct.r, scattered.r, scattered.g);
 }
 """,
             )
@@ -140,14 +141,14 @@ void main() {
             sample["spotlightDepth"].value = glsl.SPOTLIGHT_DEPTH_UNIT
             sample["spotlightCount"].value = 2
             sample["spotlightShadowColumns"].value = 2
-            target = ctx.simple_framebuffer((3, 1), components=4, dtype="f4")
+            target = ctx.simple_framebuffer((4, 1), components=4, dtype="f4")
             target.use()
             quad = ctx.vertex_array(sample, [])
             quad.render(vertices=3)
             values = np.frombuffer(
                 target.read(components=4, dtype="f4"), dtype="f4"
-            ).reshape(3, 4)
-            np.testing.assert_allclose(values[:, 0], (0, 1, 1), atol=1e-6)
+            ).reshape(4, 4)
+            np.testing.assert_allclose(values[:, 0], (0, 1, 1, 1), atol=1e-6)
             self.assertEqual(values[0, 1], 0)
             self.assertGreater(values[1, 1], 0)
             softened = 16 + light.radius_m**2
@@ -155,6 +156,10 @@ void main() {
             fade = (1 - (4 / light.reach_m) ** 4) ** 2
             expected = light.reference_intensity[0] * attenuation * fade / pi
             self.assertAlmostEqual(values[2, 1], expected, delta=1e-8)
+            np.testing.assert_array_equal(values[0, 2:], 0)
+            self.assertAlmostEqual(values[2, 2], expected, delta=1e-8)
+            self.assertGreater(values[3, 1], 0)
+            np.testing.assert_array_equal(values[3, 2:], 0)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
             for resource in (quad, target, sample, data, atlas, program, water, *defaults):
                 resource.release()

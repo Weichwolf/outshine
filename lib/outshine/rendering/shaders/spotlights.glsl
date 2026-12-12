@@ -21,7 +21,8 @@ float spotlightVisibility(int index, vec3 position, vec3 normal) {
 
 vec3 localSpotlightRadiance(vec3 position, vec3 normal, vec3 view, vec3 shadowNormal,
                             vec3 diffuse, vec3 f0, float roughness, float nv,
-                            float transmission, float f90) {
+                            float transmission, float f90, out vec3 diffuseExit) {
+  diffuseExit = vec3(0.);
   vec3 radiance = vec3(0.);
   for (int index = 0; index < spotlightCount; ++index) {
     vec4 centre = texelFetch(spotlightData, ivec2(0, index), 0);
@@ -50,8 +51,9 @@ vec3 localSpotlightRadiance(vec3 position, vec3 normal, vec3 view, vec3 shadowNo
     vec3 front = (terms.diffuse + terms.specular) * max(0., nl);
     vec3 back = diffuse * (max(0., -nl) / kPi);
     vec3 facing = dot(toward, shadowNormal) > 0. ? shadowNormal : -shadowNormal;
-    radiance += mix(front, back, transmission) * irradiance *
-                spotlightVisibility(index, position, facing);
+    vec3 received = irradiance * spotlightVisibility(index, position, facing);
+    radiance += mix(front, back, transmission) * received;
+    diffuseExit += mix(terms.diffuse * max(0., nl), back, transmission) * received;
   }
   return radiance;
 }
