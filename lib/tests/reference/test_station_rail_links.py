@@ -21,6 +21,7 @@ from outshine.architecture.transport.rail_hardware import (
     RailRecipe,
 )
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from outshine.architecture.transport.rail_vehicle import car_footprints
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.viaduct_tracks import ViaductTrack
 from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct
@@ -91,6 +92,27 @@ class StationRailLinkTest(unittest.TestCase):
         [platform] = world.architecture.surface_platforms
         self.assertGreater(sum(line.length for line in platform.boarding_edges), 52.0)
 
+    def test_curved_boarding_front_clears_car_ends_and_centre(self):
+        angle = np.linspace(-0.6, 0.6, 121)
+        rail = shapely.LineString(80 * np.column_stack((np.cos(angle), np.sin(angle))))
+        formation = SimpleNamespace(
+            footprint=rail.buffer(BALLAST_WIDTH / 2, cap_style="flat"),
+            running_axes=(rail,),
+            surface=SimpleNamespace(partition_heights=lambda xy: np.zeros(len(xy))),
+        )
+        cars = car_footprints(rail, length=20, width=2.8, pivot_spacing=14, step=0.05)
+        for side in (-1, 1):
+            outline = rail.buffer(side * 6, single_sided=True).difference(
+                rail.buffer(2.2)
+            )
+            [platform] = fit_platform_layout(
+                (), outline, (), (), (formation,), rail.envelope.buffer(10), excluded=()
+            )
+            gaps = shapely.distance(cars, platform.footprint)
+            self.assertGreater(gaps.min(), 0.04)
+            self.assertLess(gaps.max(), 0.15)
+            self.assertGreater(sum(edge.length for edge in platform.boarding_edges), 80)
+
     def test_platform_ring_uses_fitted_surface_rail_despite_source_layer(self):
         rail = shapely.LineString([(-32, 0), (32, 0)])
         formation = SimpleNamespace(
@@ -105,7 +127,9 @@ class StationRailLinkTest(unittest.TestCase):
         args = (shapely.Polygon(), (), (), (formation,), extent)
         [fitted] = fit_platform_layout(((boundary, tags),), *args, excluded=())
         self.assertEqual((fitted.source_way, fitted.source_layer), (85, 1))
-        self.assertAlmostEqual(fitted.footprint.symmetric_difference(outline).area, 0.0)
+        self.assertTrue(fitted.footprint.covers(outline))
+        self.assertAlmostEqual(fitted.footprint.distance(rail), BALLAST_WIDTH / 2)
+        self.assertEqual(fitted.footprint.bounds, (-25, BALLAST_WIDTH / 2, 25, 6))
         self.assertGreater(sum(edge.length for edge in fitted.boarding_edges), 45)
         xy = shapely.get_coordinates(fitted.boarding_edges)
         np.testing.assert_allclose(fitted.heights(xy), 0.4 + RAIL_TOP_ABOVE_BED + 0.8)

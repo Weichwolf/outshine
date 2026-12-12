@@ -13,12 +13,11 @@ from outshine.architecture.transport.rail_turnouts import (
     join_track_axes,
     round_exit_bends,
 )
+from outshine.architecture.transport.rail_vehicle import car_footprints
 from outshine.architecture.transport.shared_rail import fit_rail_bed
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
-
-from lib.tests.fixtures.infrastructure.rail_vehicle import car_footprints
 
 
 def passenger_car(axis):
