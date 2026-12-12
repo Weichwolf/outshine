@@ -43,6 +43,7 @@ from outshine.architecture.transport.bridge_junctions import (
     clip_bank_junctions,
     crossing_features,
     junction_pavement,
+    pave_tram_approaches,
 )
 from outshine.architecture.transport.bridge_passages import CLEARANCE_M
 from outshine.architecture.transport.bridge_seats import (
@@ -228,7 +229,7 @@ from outshine.geometry.mesh_buffers import (
     vertical_faces,
 )
 from outshine.geometry.mesh_crop import crop_triangles
-from outshine.geometry.polygons import polygonal_area, polygons
+from outshine.geometry.polygons import polygons
 from outshine.materials.aeolian_sand import SAND_TRAIL_SHOULDER_M
 from outshine.terrain.bank_cover import draw_bank_cover
 from outshine.terrain.contact_surface import compound_ground
@@ -720,12 +721,22 @@ def fit_ground_contacts(
     carried, crossings = junction_pavement(
         transport, crossings, junctions, joined_spans, roads
     )
+    mapped_platforms = shapely.union_all(
+        [
+            polygon
+            for geometry, tags in transport
+            if tags.get("class") == "path"
+            and tags.get("subclass") == "platform"
+            and at_grade_width(tags) is not None
+            for polygon in platform_outlines(geometry)
+        ]
+        + [canopy.platform for canopy in platform_canopies if canopy.platform_layer > 0]
+    )
     if routes:
-        pavement = polygonal_area(
-            track_paving.intersection(junction_area, grid_size=1e-6)
+        tram_reservations = (bodies, openings, mapped_platforms, *structures)
+        pave_tram_approaches(
+            roads, track_paving, junction_area, routes, tram_reservations
         )
-        roads["road"] = polygonal_area(roads["road"].union(pavement, grid_size=1e-6))
-        roads["unpaved road"] = roads["unpaved road"].difference(pavement)
     bank_grades = []
     if passages:
         bank_grades = bank_slopes(
@@ -863,10 +874,9 @@ def fit_ground_contacts(
                 paved, extent, replaced_paths=replaced_paths, road_widths=road_widths
             )
             if routes:
-                roads["road"] = polygonal_area(
-                    roads["road"].union(pavement, grid_size=1e-6)
+                pave_tram_approaches(
+                    roads, track_paving, junction_area, routes, tram_reservations
                 )
-                roads["unpaved road"] = roads["unpaved road"].difference(pavement)
         for tunnel in tunnels:
             if tunnel.lift is not None:
                 vertices[tunnel.lift.vertices, 2] += tunnel.lift.displacement
@@ -1159,17 +1169,6 @@ def fit_ground_contacts(
     )
     crossing_cuts = shapely.union_all(
         [crossing.footprint for crossing in level_crossings]
-    )
-    mapped_platforms = shapely.union_all(
-        [
-            polygon
-            for geometry, tags in transport
-            if tags.get("class") == "path"
-            and tags.get("subclass") == "platform"
-            and at_grade_width(tags) is not None
-            for polygon in platform_outlines(geometry)
-        ]
-        + [canopy.platform for canopy in platform_canopies if canopy.platform_layer > 0]
     )
     platforms = mapped_platforms
     rail_walks = None

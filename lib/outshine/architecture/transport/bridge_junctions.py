@@ -23,12 +23,13 @@ from outshine.architecture.transport.road_grade_contacts import (
 )
 from outshine.architecture.transport.route_class import route_class
 from outshine.architecture.transport.tram_routes import (
+    TRACK_ENVELOPE_M,
     TRAM_BED_WIDTH_M,
     TRAM_GRADE_LIMIT,
     tram_routes,
 )
 from outshine.contracts import Mesh
-from outshine.geometry.polygons import polygons
+from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     at_grade_routes,
@@ -241,6 +242,37 @@ def _bank_walk_pavement(features, crossings, junctions, ground_ends, roads):
         )
         carried[id(geometry)] = shapely.union_all([bank, *covered])
     return carried, deck_walks
+
+
+def pave_tram_approaches(roads, track_paving, junction_area, routes, reserved):
+    """Close compact paving gaps without taking usable pedestrian islands."""
+    pavement = polygonal_area(track_paving.intersection(junction_area, grid_size=1e-6))
+    paved = polygonal_area(roads["road"].union(pavement, grid_size=1e-6))
+    gaps = [
+        shapely.Polygon(ring)
+        for part in polygons(paved)
+        for ring in part.interiors
+        if ring.intersects(pavement)
+    ]
+    if gaps:
+        protected = shapely.STRtree(reserved)
+        swept = shapely.union_all(
+            [route_area(line, TRACK_ENVELOPE_M) for _, line in routes]
+        )
+        path_width = ROAD_WIDTH["path"]
+        infill = [
+            gap
+            for gap in gaps
+            if 2 * shapely.minimum_bounding_radius(gap) <= TRACK_ENVELOPE_M + path_width
+            and junction_area.covers(gap)
+            and not protected.query(gap, predicate="intersects").size
+            and gap.difference(swept).buffer(-path_width / 2).is_empty
+        ]
+        if infill:
+            paved = shapely.union_all([paved, *infill], grid_size=1e-6)
+            pavement = shapely.union_all([pavement, *infill], grid_size=1e-6)
+    roads["road"] = paved
+    roads["unpaved road"] = roads["unpaved road"].difference(pavement)
 
 
 def junction_pavement(features, crossings, junctions, joined_spans, roads):
