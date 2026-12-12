@@ -1,4 +1,4 @@
-"""Recognize short rail covers with boarding areas and joined surface leads."""
+"""Recognize rail covers with boarding areas and joined surface leads."""
 
 import numpy as np
 import shapely
@@ -20,24 +20,52 @@ MAXIMUM_COVER_LENGTH_M = 120.0
 def _covered_rail_spans(features, extent, routes):
     ends = {point for route in routes for point in (route.coords[0], route.coords[-1])}
     spans = {}
+    unlayered = set()
     for name, geom, tags in features:
         if (
             name != "transportation"
             or tags.get("class") != "rail"
             or tags.get("brunnel") != "tunnel"
-            or tags.get("layer") != -1
+            or tags.get("layer") not in (None, -1)
         ):
             continue
         for part in shapely.get_parts(geom):
-            if (
-                part.geom_type == "LineString"
-                and MINIMUM_COVER_LENGTH_M <= part.length <= MAXIMUM_COVER_LENGTH_M
+            if part.geom_type != "LineString" or part.length < MINIMUM_COVER_LENGTH_M:
+                continue
+            if tags.get("layer") is None:
+                if not tags.get("service") and (
+                    part.coords[0] in ends or part.coords[-1] in ends
+                ):
+                    axis = shapely.normalize(part)
+                    unlayered.add(axis)
+                    spans[axis] = True
+            elif (
+                part.length <= MAXIMUM_COVER_LENGTH_M
                 and part.coords[0] in ends
                 and part.coords[-1] in ends
                 and extent.covers(part)
             ):
                 spans[shapely.normalize(part)] = not tags.get("service")
-    return spans
+    return spans, unlayered, ends
+
+
+def _platform_run(span, outline, reach, extent, ends):
+    inside = span.intersection(outline)
+    return (
+        inside.geom_type == "LineString"
+        and inside.length >= MINIMUM_COVER_LENGTH_M
+        and inside.intersects(extent)
+        and span.crosses(outline)
+        and all(
+            outline.covers(end)
+            or not extent.covers(end)
+            or end.dwithin(outline, MAXIMUM_MOUTH_OFFSET_M)
+            for end in shapely.get_parts(span.boundary)
+            if end.coords[0] not in ends
+        )
+        and inside.intersection(reach).length
+        >= MINIMUM_COVERED_FRACTION * inside.length
+    )
 
 
 def _is_cover(span, outline):
@@ -58,22 +86,27 @@ def covered_station_rails(features, forms, extent, routes):
                 shapely.line_merge(shapely.MultiLineString(list(raw.geometries)))
             )
         )
-    spans = _covered_rail_spans(features, extent, routes)
+    spans, unlayered, ends = _covered_rail_spans(features, extent, routes)
     if not spans:
         return routes, {}
     index = shapely.STRtree(list(spans))
     covers = {}
     for form in sorted(forms, key=lambda item: -item.polygon.area):
         outline = form.polygon
-        if form.minimum_height or form.passages or not extent.covers(outline):
+        if form.minimum_height or form.passages or not extent.intersects(outline):
             continue
         boarding = platforms.geometries[platforms.query(outline, "intersects")]
         if not len(boarding):
             continue
+        reach = shapely.union_all(shapely.make_valid(boarding)).buffer(PLATFORM_REACH_M)
         selected = tuple(
             span
             for span in index.geometries[index.query(outline, "intersects")]
-            if _is_cover(span, outline)
+            if (
+                _platform_run(span, outline, reach, extent, ends)
+                if span in unlayered
+                else extent.covers(outline) and _is_cover(span, outline)
+            )
         )
         primary = [
             span

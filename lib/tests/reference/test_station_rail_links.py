@@ -3,6 +3,10 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.covered_station_rails import (
+    covered_station_rails,
+    join_covered_rail_axes,
+)
 from outshine.architecture.buildings.rail_station import plan_surface_station_halls
 from outshine.architecture.buildings.station_grade import station_grade
 from outshine.architecture.buildings.station_rail_links import plan_station_rail_links
@@ -56,6 +60,42 @@ class StationRailLinkTest(unittest.TestCase):
         walls = hall.solid_below(outline)
         self.assertTrue(walls.disjoint(shapely.box(20, -6, 22, 6)))
         self.assertTrue(walls.covers(remote))
+
+    def test_covered_terminal_tracks_continue_from_surface_leads_to_the_stops(self):
+        outline = shapely.box(0, -25, 200, 25)
+        form = SimpleNamespace(
+            polygon=outline, minimum_height=0, passages=(), bottom=0, top=12
+        )
+        extent = shapely.box(-60, -30, 150, 30)
+        leads = [shapely.LineString([(-50, y), (-20, y)]) for y in (-4, 4, 14, 20)]
+        tracks = [shapely.LineString([(-20, y), (185, y)]) for y in (-4, 4, 14, 20)]
+        tags = {"class": "rail", "brunnel": "tunnel"}
+        features = [
+            ("transportation", shapely.box(0, -2, 180, 2), {"subclass": "platform"}),
+            ("transportation", shapely.box(0, 18, 180, 19), {"subclass": "platform"}),
+            ("transportation", tracks[0], tags),
+            ("transportation", tracks[1].reverse(), tags),
+            ("transportation", tracks[2], tags | {"layer": -2}),
+            ("transportation", tracks[3], tags | {"service": "siding"}),
+        ]
+        routes, covers = covered_station_rails(features, [form], extent, leads)
+        self.assertCountEqual(covers[outline], tracks[:2])
+        axes = join_covered_rail_axes(routes, covers[outline])
+        halls = plan_surface_station_halls(
+            features, [form], extent, lambda area: 0, axes, covers=covers
+        )
+        solid = halls[outline].solid_below(outline)
+        for rail in tracks[:2]:
+            self.assertTrue(solid.disjoint(rail.intersection(extent)))
+        self.assertFalse(covered_station_rails(features, [form], extent, leads[1:])[1])
+        crossing = (
+            "transportation",
+            shapely.box(80, -10, 85, 10),
+            {"subclass": "platform"},
+        )
+        self.assertFalse(
+            covered_station_rails([crossing, *features[1:]], [form], extent, leads)[1]
+        )
 
     def test_terminal_shed_opens_only_platform_tracks_across_the_view_edge(self):
         outline = shapely.box(0, -15, 100, 15)
