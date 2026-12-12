@@ -11,7 +11,7 @@ from scipy.spatial import cKDTree
 
 from .rail_hardware import RailRecipe
 from .rail_parameters import RAIL_CONTACT_TOLERANCE_M
-from .rail_switch_hardware import plan_switch_hardware, switch_meshes
+from .rail_switch_hardware import SwitchMeshes, plan_switch_hardware, switch_meshes
 from .rail_turnouts import MINIMUM_TURN_RADIUS_M, TURN_CHORD_ERROR_M
 from .tram_rails import RAIL_HEAD_WIDTH_M
 
@@ -166,7 +166,17 @@ def route_surface_train(formations, start, end):
         layout = bed.layout
         recipe = RailRecipe(gauge_m=bed.gauge_m)
         axes = layout.running_axes(hardware.positions)
-        retained = [p for p in products if p[0] not in {"rail head", "rail sleeper"}]
-        parts = switch_meshes(hardware, layout, bed.footprint, bed.surface.mesh, recipe)
-        result[index] = (replace(bed, running_axes=axes), [*retained, *parts])
+        if isinstance(products, SwitchMeshes):
+            parts = products.with_running_heads(hardware, bed.surface.mesh, recipe)
+        else:
+            retained = [
+                p for p in products if p[0] not in {"rail head", "rail sleeper"}
+            ]
+            parts = [
+                *retained,
+                *switch_meshes(
+                    hardware, layout, bed.footprint, bed.surface.mesh, recipe
+                ),
+            ]
+        result[index] = (replace(bed, running_axes=axes), parts)
     return shapely.LineString(points), result

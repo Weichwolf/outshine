@@ -113,9 +113,13 @@ class RailVehicleTest(unittest.TestCase):
         self.assertEqual(bed.hardware.positions, (True, False))
         original = bed.product()
         for direction in (1, -1):
-            line, [(selected, _)] = route_surface_train(
+            line, [(selected, meshes)] = route_surface_train(
                 [original], (-60 * direction, 0), (60 * direction, 0)
             )
+            self.assertIs(meshes.sleepers, original[1].sleepers)
+            self.assertIs(meshes.feet, original[1].feet)
+            self.assertIs(meshes.webs, original[1].webs)
+            self.assertIsNot(meshes.heads, original[1].heads)
             self.assertEqual(selected.running_axes, layout.running_axes((True, True)))
             self.assertEqual(line.coords[0], (-60 * direction, 0))
             self.assertAlmostEqual(
