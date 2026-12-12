@@ -21,12 +21,16 @@ from .rail_station import (
     BOARDING_HEIGHT_M,
     PLATFORM_REACH_M,
 )
+from .station_stops import (
+    BOARDING_SAMPLE_M,
+    MAXIMUM_BOARDING_ERROR_M,
+    BoardingStop,
+    boarding_stop,
+)
 
-BOARDING_SAMPLE_M = 0.5
 MINIMUM_BOARDING_RUN_M = 4.0
 BOARDING_SEAT_OVERLAP_M = 0.03
 MAXIMUM_CROSSFALL = 0.02
-MAXIMUM_BOARDING_ERROR_M = 0.15
 MAXIMUM_OUTSIDE_EDGE_ERROR_M = 0.65
 
 
@@ -53,6 +57,7 @@ class SurfacePlatform:
     source_way: int | None = None
     source_layer: int = 0
     on_tunnel_approach: bool = False
+    stops: tuple[BoardingStop, ...] = ()
 
     @property
     def retaining_edge(self):
@@ -96,6 +101,25 @@ class SurfacePlatform:
 
 def _axes(bed):
     return bed.running_axes or (shapely.LineString(bed.centreline),)
+
+
+def fit_boarding_stops(platforms, formations):
+    """Use final landings and tracks after station access has been fitted."""
+    if not platforms or not formations:
+        return platforms
+    index = shapely.STRtree([bed.footprint for bed in formations])
+    result = []
+    for platform in platforms:
+        nearby = index.query(platform.footprint, "dwithin", BOARDING_EDGE_TOLERANCE_M)
+        stops = tuple(
+            stop
+            for i in sorted(nearby)
+            for axis in _axes(formations[i])
+            if (stop := boarding_stop(platform, axis, formations[i].surface))
+            is not None
+        )
+        result.append(replace(platform, stops=stops))
+    return tuple(result)
 
 
 def _boarding_samples(area, beds, edge_tolerance):
