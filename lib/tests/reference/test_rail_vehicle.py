@@ -413,6 +413,55 @@ class RailVehicleTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no continuous rail path"):
             route_train(plan((shapely.box(0.6, -2, 1, 2),)), start, end)
 
+    def test_station_crossing_keeps_an_unrelated_track_and_the_other_portal(self):
+        node = (0, 0)
+        start, stop = (-40, 0), (65, 0)
+        domain = ("rail", 0, "", "", False)
+        courses = [
+            (
+                (RouteNode(node, domain), RouteNode(tip, domain)),
+                shapely.LineString([node, tip]),
+            )
+            for tip in (start, (40, 0), (-40, 6), (40, -6))
+        ]
+        portals = [
+            SimpleNamespace(
+                ground=nodes[-1],
+                structure=RouteNode(line.coords[-1], ("rail", -1, "tunnel", "", False)),
+                enter_modes={"rail"},
+            )
+            for nodes, line in courses
+            if line.coords[-1][0] > 0
+        ]
+        graph = SimpleNamespace(rail_paths=(), rail_geometry=None, portals=portals)
+        neighbor = shapely.LineString([(-40, -5), (0, -5)])
+        roof = shapely.box(40, -3, 70, 3)
+        hall = StationHall(
+            roof, roof, 0, 8, roof=roof, surface_joints=frozenset([(40, 0)])
+        )
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-50, -10, 75, 10),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            courses=courses,
+            graph=graph,
+            overpasses=(hall,),
+            routes=(
+                shapely.LineString([start, node]),
+                shapely.LineString([(1.65, 0), stop]),
+                neighbor,
+            ),
+        )
+        for a, b in [(start, stop), (stop, start), tuple(neighbor.coords)]:
+            axis, _ = route_train(beds, a, b)
+            self.assertAlmostEqual(
+                axis.length, shapely.Point(a).distance(shapely.Point(b))
+            )
+        self.assertFalse(
+            any(bed.footprint.covers(shapely.Point(40, -6)) for bed, _ in beds)
+        )
+
     def test_branch_reaches_trimmed_track_between_two_switches(self):
         domain = ("rail", 0, "", "", False)
         lines = [[(0, 0), end] for end in ((-50, 0), (80, 0), (80, 10))]
