@@ -68,6 +68,19 @@ class BuildingClearanceTests(unittest.TestCase):
         self.assertFalse(kept.geometry.covers(shapely.Point(12, 1.4)))
         self.assertGreater(len(support_height(local["rail ballast"], (11.99, 0))), 0)
 
+    def test_service_tracks_keep_the_building_corner_outside_the_ballast(self):
+        rail = LineString([(-35, 0), (35, 0)])
+        outline = shapely.Polygon([(-8, 5), (0, 0.8), (8, 5), (8, 12), (-8, 12)])
+        for service in ("yard", "siding", "spur"):
+            with self.subTest(service=service):
+                tags = {"class": "rail", "service": service, "id": 91}
+                local = site([building(90, outline), ("transportation", rail, tags)])
+                (change,) = local.architecture.building_adjustments
+                (kept,) = change.adjusted
+                self.assertTrue(kept.geometry.covers(Point(0, 5)))
+                self.assertGreater(kept.geometry.distance(rail), 1.65)
+                self.assertTrue(len(support_height(local["rail ballast"], (0, 0))))
+
     def test_overlapping_source_fragments_form_one_outline_with_a_courtyard(self):
         courtyard = box(-13, -3, -8, 3)
         west = box(-17, -7, 0, 7).difference(courtyard)

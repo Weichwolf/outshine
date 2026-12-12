@@ -103,7 +103,6 @@ def _ground_rail(tags):
     return (
         tags.get("class") == "rail"
         and tags.get("subclass", "rail") in {"rail", "narrow_gauge", "light_rail"}
-        and tags.get("service") not in {"siding", "spur", "yard"}
         and tags.get("layer", 0) in (0, "0")
         and not tags.get("brunnel")
         and not any(route_storey(tags))
