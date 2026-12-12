@@ -535,6 +535,48 @@ class RoadTunnelTest(unittest.TestCase):
         np.testing.assert_allclose(bed.heights(xy), 0.18, atol=1e-7)
         self.assertTrue(all(len(triangles) for _, _, triangles in hardware))
 
+    def test_tunnel_routes_stop_at_the_built_switch_and_exclude_remote_tracks(self):
+        domain = ("land", 0, "", "", False)
+        paths = (
+            ((-48, 0), (0, 0)),
+            ((0, 0), (48, 0)),
+            ((0, 0), (48, 12)),
+            ((-48, 35), (48, 35)),
+        )
+        courses = [
+            (
+                tuple(RouteNode(point, domain) for point in path),
+                shapely.LineString(path),
+            )
+            for path in paths
+        ]
+        outline = shapely.box(18, -20, 22, 20)
+        tunnel = TerrainTunnel(
+            outline,
+            shapely.Polygon(),
+            np.array([[(18, -20, -6), (22, -20, -6)], [(18, 20, -6), (22, 20, -6)]]),
+            profile_triangles(2, 2),
+            (0, 1),
+            PREFERRED_CLEARANCE,
+        )
+        window = shapely.box(-40, -20, 40, 40)
+        pieces = [line.intersection(window) for _, line in courses]
+        [(bed, hardware)] = shared_tunnel_rails(
+            pieces,
+            courses,
+            window,
+            shapely.Polygon(),
+            (tunnel,),
+            lambda xy: np.zeros(len(xy)),
+        )
+        self.assertTrue(bed.running_axes)
+        self.assertTrue(all(window.covers(axis) for axis in bed.running_axes))
+        self.assertTrue(
+            all(bed.footprint.buffer(1e-6).covers(axis) for axis in bed.running_axes)
+        )
+        self.assertTrue(any(axis.length >= 80 for axis in bed.running_axes))
+        self.assertTrue(all(len(triangles) for _, _, triangles in hardware))
+
     def test_single_bore_fits_under_a_platform_and_parallel_yard_track(self):
         road = {"class": "secondary"}
         platform = shapely.box(-15, -38, 4, 38)

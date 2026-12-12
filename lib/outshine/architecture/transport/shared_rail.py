@@ -980,7 +980,7 @@ def shared_tunnel_rails(
     layout = track_layout(courses, ALIGNMENT_ALLOWANCE_M)
     if not layout.turnouts:
         return ()
-    axes = _clip_axes(layout.axes, allowed)
+    patches = tuple(_ground_patches(layout, allowed, blocked))
     result = []
     for outline in near_cover:
         if outline.intersection(blocked).area > 1e-6:
@@ -989,10 +989,16 @@ def shared_tunnel_rails(
         source = shapely.covered_by(candidates, boundary)
         if np.count_nonzero(source) < 2:
             continue
-        local_axes = axes[shapely.covered_by(axes, boundary)]
-        if len(local_axes) < 2:
+        local = _combined_layout(
+            [
+                (patch, area)
+                for patch, area in patches
+                if all(boundary.covers(axis) for axis in patch.axes)
+            ]
+        )
+        if not local.turnouts and not local.diamonds:
             continue
-        bed = fit_rail_bed(outline, layout, local_axes, height, tunnels, overpasses)
+        bed = fit_rail_bed(outline, local, local.axes, height, tunnels, overpasses)
         if bed is not None:
             result.append(bed)
     recovered = _recover_switch_beds(
