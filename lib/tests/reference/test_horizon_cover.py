@@ -36,6 +36,7 @@ from outshine.terrain.horizon_cover import (
     rasterize_samples,
     regional_vegetation,
     sampled_woodland,
+    subpixel_mean,
 )
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
@@ -83,6 +84,13 @@ def woodland_weather(root_zone):
 
 
 class HorizonCoverTest(unittest.TestCase):
+    def test_cover_weights_and_masks_keep_exact_quarter_texels_on_cropped_tiles(self):
+        samples = np.arange(256, dtype=np.uint8).reshape(16, 16)
+        for values in (samples, samples >= 125):
+            patch = values[:, 2:-2].reshape(8, 2, 6, 2)
+            expected = patch.mean(axis=(1, 3), dtype=np.float32)
+            np.testing.assert_array_equal(subpixel_mean(patch), expected, strict=True)
+
     def test_ground_cover_averages_visible_area_before_resizing(self):
         source = SimpleNamespace(lat=0., lon=0.)
         source.metric = lambda lon, lat: local_metric(lon, lat, (0., 0.), np.array([111319.49, 111132.]))

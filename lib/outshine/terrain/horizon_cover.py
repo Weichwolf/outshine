@@ -339,16 +339,20 @@ def distant_cover(
     return replace(cover, receipts=tuple(receipts), crown_envelope=crown_envelope)
 
 
-def atlas_cells(mask, source, lower, upper):
-    pitch = (upper - lower) / np.array(mask.shape[::-1])
-    inverse = Proj(proj="ortho", lon_0=source.lon, lat_0=source.lat, ellps="WGS84")
+def atlas_indices(mask):
     for first in range(0, len(mask), 96):
         rows, cols = np.nonzero(mask[first:first + 96])
         if len(rows):
-            rows += first
-            xy = lower + (np.column_stack((cols, rows)) + 0.5) * pitch
-            lon, lat = inverse(*xy.T, inverse=True)
-            yield rows, cols, lat, lon
+            yield rows + first, cols
+
+
+def atlas_cells(mask, source, lower, upper):
+    pitch = (upper - lower) / np.array(mask.shape[::-1])
+    inverse = Proj(proj="ortho", lon_0=source.lon, lat_0=source.lat, ellps="WGS84")
+    for rows, cols in atlas_indices(mask):
+        xy = lower + (np.column_stack((cols, rows)) + 0.5) * pitch
+        lon, lat = inverse(*xy.T, inverse=True)
+        yield rows, cols, lat, lon
 
 
 def fill_generated_woodland(codes, source, habitat, lower, upper, spacing, support=None, *, seed=0):
@@ -524,10 +528,20 @@ def visible_substrate(ground, soil):
     return np.divide(visible, gap, out=np.broadcast_to(soil, visible.shape).copy(), where=gap > 1e-6)
 
 
+def subpixel_mean(values):
+    """Average four byte or mask samples per texel without reducing strided axes."""
+    total = values[:, 0, :, 0].astype(np.float32)
+    total += values[:, 0, :, 1]
+    total += values[:, 1, :, 0]
+    total += values[:, 1, :, 1]
+    total *= 0.25
+    return total
+
+
 def open_ground_pixels(field, mask):
     """Keep eligible ground and its optical response paired along mixed edges."""
     values = field.filtered()
-    fraction = mask.mean(axis=(1, 3), dtype=np.float32)
+    fraction = subpixel_mean(mask)
     values[fraction == 0] = 0
     rows, cols = np.nonzero((fraction > 0) & (fraction < 1))
     for start in range(0, len(rows), SUBPIXEL_BATCH):
@@ -541,7 +555,7 @@ def open_ground_pixels(field, mask):
 def sparse_woodland_pixels(source, sparse_woodland, subpixels, lower, upper, texel_m):
     shape = subpixels.shape[::2]
     optics = terrain_field(source, sparse_woodland, lower, upper, shape, texel_m, 5).filtered()
-    eligible = (~np.isin(subpixels, SPARSE_CANOPY_EXCLUSIONS)).mean(axis=(1, 3), dtype=np.float32)
+    eligible = subpixel_mean(~np.isin(subpixels, SPARSE_CANOPY_EXCLUSIONS))
     return optics * eligible[..., None]
 
 
@@ -663,7 +677,7 @@ def regional_vegetation(
         if not present[code]:
             continue
         transfer = sparse if code == SPARSE_CODE else low
-        fraction = (subpixels == code).mean(axis=(1, 3), dtype=np.float32)
+        fraction = subpixel_mean(subpixels == code)
         if code in CANOPY_CODES:
             species = CANOPY_CODES[code]
             rows, cols = np.nonzero(fraction)
@@ -783,8 +797,10 @@ def apply_horizon_closure(
     view_field = None
     if density is not None and crown_view is not None and structure is None:
         view_field = woodland_view_field(source, crown_view, lower, upper, (height, width), crown_side_ratio)
-    for rows, cols, lat, lon in atlas_cells(stands, source, lower, upper):
+    batches = atlas_indices(stands) if structure is None else atlas_cells(stands, source, lower, upper)
+    for rows, cols, *geography in batches:
         if structure is not None:
+            lat, lon = geography
             west, south, east, north = structure.bounds
             used = (lon >= west) & (lon <= east) & (lat >= south) & (lat <= north)
             if not used.any():
@@ -793,7 +809,10 @@ def apply_horizon_closure(
         labels = subpixels[rows, :, cols, :]
         delta = np.zeros((len(rows), 4))
         projected = np.zeros((len(rows), 4))
+        present = np.bincount(labels.ravel(), minlength=256)
         for code, optics in woodland.items():
+            if not present[code]:
+                continue
             fraction = (labels == code).mean(axis=(1, 2))
             if not (selected := fraction > 0).any():
                 continue
@@ -895,7 +914,7 @@ def vegetation_contrast(codes, source, lower, pitch, seed, sparse_cover):
     weights[list(VEGETATION_CODES)] = 255
     weights[SPARSE_CODE] = round(255 * sparse_cover)
     width, height = np.array(codes.shape[::-1]) // 2
-    density = weights[codes].reshape(height, 2, width, 2).mean(axis=(1, 3), dtype=np.float32) / 255
+    density = subpixel_mean(weights[codes].reshape(height, 2, width, 2)) / 255
     contrast = np.ones_like(density)
     for first in range(0, height, 128):
         rows, cols = np.nonzero(density[first:first + 128])
