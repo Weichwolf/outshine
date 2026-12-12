@@ -44,7 +44,10 @@ from outshine.architecture.transport.rail_inferred_turnouts import (
 from outshine.architecture.transport.rail_parameters import PLATFORM_REACH_M
 from outshine.architecture.transport.rail_profiles import fit_ballast, profile_floor
 from outshine.architecture.transport.rail_routes import surface_rail_courses
-from outshine.architecture.transport.rail_turnout_seats import connect_turnout_routes
+from outshine.architecture.transport.rail_turnout_seats import (
+    connect_turnout_routes,
+    station_surface_joints,
+)
 from outshine.architecture.transport.rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
     MINIMUM_TURN_RADIUS_M,
@@ -597,9 +600,7 @@ def _fit_parallel_tracks(
     )
     crop = extent.buffer(-BALLAST_WIDTH / 2)
     # A covered station can share ballast while its approach still anchors switches.
-    surface_joints = {
-        joint for cover in overpasses for joint in getattr(cover, "surface_joints", ())
-    }
+    surface_joints = station_surface_joints(overpasses)
     for group, outline, recipe, separation in _parallel_track_groups(
         candidates, rejected, overpasses, design_for
     ):

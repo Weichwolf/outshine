@@ -293,7 +293,7 @@ def _windows(
     yield from _through_windows(axis, approaches, formations)
 
 
-def _through_windows(axis, approaches, formations):
+def _through_windows(axis, approaches, formations, fork=None):
     a, b = (owner for _, owner, _ in approaches)
     for link, leading, trailing in _transition_windows(axis, approaches, formations):
         yield (
@@ -302,22 +302,39 @@ def _through_windows(axis, approaches, formations):
                 RailJunctionContact(a, link, leading),
                 RailJunctionContact(b, link.reverse(), trailing),
             ),
-            None,
+            fork,
         )
 
 
-def _keeps_portal_end(lead, outline, contacts, *, full_tail=False):
+def station_surface_joints(overpasses):
+    return {
+        joint for cover in overpasses for joint in getattr(cover, "surface_joints", ())
+    }
+
+
+def _keeps_portal_end(lead, outline, contacts, *, full_tail=False, covered=False):
     if not outline.covers(shapely.Point(lead.coords[-1])):
         return False
     for contact in contacts:
         tail = contact.tail
+        if covered:
+            mouth = shapely.Point(lead.coords[0])
+            if not tail.dwithin(mouth, STEM_TOLERANCE_M):
+                continue
+            # The retained track continues under the roof past the mapped portal.
+            distance = tail.project(mouth)
+            if distance <= STEM_TOLERANCE_M:
+                continue
+            tail = substring(tail, 0, distance)
         start, stop = shapely.points([tail.coords[0], tail.coords[-1]])
         if not lead.dwithin(start, STEM_TOLERANCE_M) or not lead.dwithin(
             stop, STEM_TOLERANCE_M
         ):
             continue
         cut, retained = lead.project(start), lead.project(stop)
-        if retained >= cut or (not full_tail and retained <= STEM_TOLERANCE_M):
+        if retained >= cut or (
+            not (full_tail or covered) and retained <= STEM_TOLERANCE_M
+        ):
             continue
         if tail.hausdorff_distance(substring(lead, retained, cut)) > STEM_TOLERANCE_M:
             continue
@@ -326,7 +343,9 @@ def _keeps_portal_end(lead, outline, contacts, *, full_tail=False):
     return False
 
 
-def _blocks_tunnel(outline, tunnel_leads, contacts, fork=None, *, crossover=False):
+def _blocks_tunnel(
+    outline, tunnel_leads, contacts, fork=None, *, crossover=False, surface_joints=()
+):
     for i in tunnel_leads.query(outline, "intersects"):
         lead = tunnel_leads.geometries[i]
         if fork and lead == fork[1]:
@@ -341,16 +360,37 @@ def _blocks_tunnel(outline, tunnel_leads, contacts, fork=None, *, crossover=Fals
         if outline.intersection(
             lead
         ).length > STEM_TOLERANCE_M and not _keeps_portal_end(
-            lead, outline, contacts, full_tail=crossover or (fork and lead == fork[0])
+            lead,
+            outline,
+            contacts,
+            full_tail=crossover or (fork and lead == fork[0]),
+            covered=lead.coords[0] in surface_joints,
         ):
             return True
     return False
 
 
+def _station_fork(arms, courses, portal_exits, surface_joints, contacts):
+    i, end = arms[0]
+    node = courses[i][0][-end]
+    point = courses[i][1].coords[-end]
+    leads = portal_exits.get((node, point), ())
+    if len(leads) != 2:
+        return None
+    covered = [lead.coords[0] in surface_joints for lead in leads]
+    if sum(covered) != 1:
+        return None
+    chosen, sibling = leads if covered[0] else leads[::-1]
+    mouth = shapely.Point(chosen.coords[0])
+    if not any(tail.dwithin(mouth, STEM_TOLERANCE_M) for _, _, tail in contacts):
+        return None
+    return chosen, sibling
+
+
 def _through_route(centre, arms, courses, index, ends, replaced, design_for):
-    """Keep one unambiguous path when only two arms of a crossing were built."""
+    """Select the only compatible pair of approaches, ignoring unrelated nearby ends."""
     nearby = index.query(centre, "dwithin", 2 * BALLAST_WIDTH)
-    if len(nearby) != 2:
+    if len(nearby) < 2:
         return None
     outward = [
         np.asarray(courses[i][1].coords)[:: -1 if side else 1] for i, side in arms
@@ -441,7 +481,10 @@ def _seat(
     crossings,
     inferred,
 ):
-    portal_exits = {} if linked else _portal_exits(courses, tunnel_leads)
+    surface_joints = station_surface_joints(overpasses)
+    portal_exits = (
+        _portal_exits(courses, tunnel_leads) if not linked or crossings else {}
+    )
     fitted = set()
     ends = []
     for i, (formation, _) in enumerate(formations):
@@ -457,7 +500,12 @@ def _seat(
         nonlocal blocked
         outline = ballast_area(layout.axes)
         if _blocks_tunnel(
-            outline, tunnel_leads, contacts, fork, crossover=consumed is not None
+            outline,
+            tunnel_leads,
+            contacts,
+            fork,
+            crossover=consumed is not None,
+            surface_joints=surface_joints,
         ):
             return False
         seated = fit_rail_junction_bed(
@@ -555,7 +603,10 @@ def _seat(
             )
             if through is not None:
                 axis, contacts, recipe = through
-                fit(_through_windows(axis, contacts, formations), recipe)
+                fork = _station_fork(
+                    arms, courses, portal_exits, surface_joints, contacts
+                )
+                fit(_through_windows(axis, contacts, formations, fork), recipe)
     for proposal in inferred:
         if not extent.covers(proposal.joint):
             continue
