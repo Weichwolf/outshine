@@ -75,6 +75,26 @@ class StairwayTest(unittest.TestCase):
         self.assertAlmostEqual(stair.ports[0].elevation, 0.4)
         self.assertAlmostEqual(stair.ports[-1].elevation, 8.7)
 
+    def test_stone_guards_leave_oblique_portal_thresholds_open(self):
+        for length, width, rise, steps, going in (
+            (8, 1.8, 1.8, 10, 0.27),
+            (1, 1.5, 0.76, 4, 0.32),
+        ):
+            axis = LineString([(0, 0), (length, 0)])
+            stair = fit_counted_stairway(
+                axis, width, (0, rise), steps, minimum_going=going
+            )
+            mesh = MeshBuffers()
+            draw_stair_guards(mesh, [stair], [])
+            for material in ("stair limestone", "painted iron"):
+                vertices = np.asarray(mesh[material][0])
+                for sign in (-1, 1):
+                    side = vertices[sign * vertices[:, 1] > 0]
+                    self.assertGreater(np.ptp(side[:, 0]), length - 0.5)
+                    station = side[:, 0] - 0.04 * side[:, 1]
+                    self.assertGreater(station.min(), 0)
+                    self.assertLess(station.max(), length)
+
     def test_stair_guards_keep_an_adjacent_walking_corridor_clear(self):
         axis = LineString([(0, 0), (8, 0)])
         stair = fit_counted_stairway(axis, 1.8, (0.0, 1.8), 10)
@@ -98,7 +118,7 @@ class StairwayTest(unittest.TestCase):
         close, above = guards(side, 0.4), guards(side, 4.0)
         self.assertIn("stair limestone", above)
         self.assertNotIn("stair limestone", close)
-        self.assertNotIn("stair limestone", guards(box(-1, 0.59, 0.11, 2.56), 0.4))
+        self.assertIn("stair limestone", guards(box(-1, 0.59, 0.11, 2.56), 0.4))
         vertices = np.asarray(close["painted iron"][0])
         for sign in (-1, 1):
             rail = vertices[sign * vertices[:, 1] > 0]
