@@ -21,6 +21,7 @@ from outshine.architecture.transport.rail_arch import (
     RailArch,
     draw_rail_arch,
 )
+from outshine.architecture.transport.rail_deck_curves import deck_curve
 from outshine.architecture.transport.rail_deck_profiles import (
     RailDeckProfile,
     clears_rail_deck_profile,
@@ -44,6 +45,7 @@ from outshine.architecture.transport.rail_parameters import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
     RAIL_CONTACT_TOLERANCE_M,
+    TRACK_HALF_WIDTH,
 )
 from outshine.architecture.transport.rail_routes import (
     connected_deck_courses,
@@ -61,7 +63,6 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 
-TRACK_HALF_WIDTH = 2.2
 MAX_TRACK_SPACING = 10.0
 VEHICLE_CLEARANCE = 4.8
 DECK_SAMPLE_SPACING = 2.0
@@ -459,6 +460,37 @@ def _track_recipes(tracks, evidence):
         )
 
 
+def _curve_light_rail(group, courses, evidence):
+    fitted = list(group)
+    mapped = dict(courses)
+    measured = dict(evidence)
+    for i, (axis, recipe) in enumerate(
+        zip(group, _track_recipes(group, evidence), strict=True)
+    ):
+        if recipe is None:
+            continue
+        curve = deck_curve(
+            axis, recipe, (other for j, other in enumerate(fitted) if j != i)
+        )
+        if curve is axis:
+            continue
+        # Keep mapped levels and gauges attached to their interval along the bend.
+        parts = []
+        for line, level in courses[axis]:
+            ends = [curve.project(shapely.Point(line.coords[end])) for end in (0, -1)]
+            part = substring(curve, *ends)
+            if part.geom_type != "LineString":
+                break
+            parts.append((part, level))
+        else:
+            fitted[i] = curve
+            mapped[curve] = tuple(parts)
+            for source, target in zip(courses[axis], parts, strict=True):
+                if source in measured:
+                    measured[target] = measured.pop(source)
+    return tuple(fitted), mapped, measured
+
+
 def _frame_workspace(scope, extent, reserved, water, buildings, decks, level, soffit):
     barriers = [
         *(
@@ -515,6 +547,8 @@ def plan_elevated_rail(
     lower = shapely.STRtree([corridor.area for corridor in corridors])
     decks = []
     for level, mode, group, courses, evidence in groups:
+        if mode == "light_rail":
+            group, courses, evidence = _curve_light_rail(group, courses, evidence)
         footprint = deck_footprint(group).intersection(extent)
         if footprint.geom_type != "Polygon" or footprint.is_empty:
             continue

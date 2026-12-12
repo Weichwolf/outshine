@@ -52,6 +52,7 @@ from outshine.architecture.transport.rail_bridge_forks import (
     DeckRailFork,
     retune_fork_to_ground_routes,
 )
+from outshine.architecture.transport.rail_deck_curves import deck_curve
 from outshine.architecture.transport.rail_deck_profiles import fit_rail_deck_profile
 from outshine.architecture.transport.rail_deck_routes import deck_turnout_courses
 from outshine.architecture.transport.rail_deck_supports import (
@@ -76,6 +77,8 @@ from outshine.architecture.transport.rail_parameters import (
     MAXIMUM_RAIL_GRADE,
 )
 from outshine.architecture.transport.rail_turnouts import (
+    MINIMUM_TURN_RADIUS_M,
+    TURN_CHORD_ERROR_M,
     RailDiamond,
     TrackLayout,
     Turnout,
@@ -200,8 +203,16 @@ class ElevatedRailTest(unittest.TestCase):
         source = SimpleNamespace(
             height=lambda xy: 0.14 * xy[:, 0] + 0.03 * xy[:, 1],
             features=[
-                ("transportation", rail, {"class": "rail", "brunnel": "bridge", "id": 1}),
-                ("transportation", walk, {"class": "path", "subclass": "footway", "id": 2}),
+                (
+                    "transportation",
+                    rail,
+                    {"class": "rail", "brunnel": "bridge", "id": 1},
+                ),
+                (
+                    "transportation",
+                    walk,
+                    {"class": "path", "subclass": "footway", "id": 2},
+                ),
             ],
         )
         world = assemble(source, 36)
@@ -224,17 +235,23 @@ class ElevatedRailTest(unittest.TestCase):
     def test_fitted_rail_deck_owns_its_outline_above_a_ground_footway(self):
         track = shapely.LineString([(-32, 0), (32, 0)])
         walk = shapely.LineString([(0, -15), (0, 15)])
-        outline = shapely.MultiPolygon([
-            shapely.box(-32, -7, 32, 7),
-            shapely.box(34, 8, 39, 12),
-        ])
+        outline = shapely.MultiPolygon(
+            [
+                shapely.box(-32, -7, 32, 7),
+                shapely.box(34, 8, 39, 12),
+            ]
+        )
         bridge = {"brunnel": "bridge", "layer": 1}
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),
             features=[
                 ("transportation", track, bridge | {"class": "rail", "id": 1}),
                 ("transportation", outline, bridge | {"class": "bridge", "id": 2}),
-                ("transportation", walk, {"class": "path", "subclass": "footway", "id": 3}),
+                (
+                    "transportation",
+                    walk,
+                    {"class": "path", "subclass": "footway", "id": 3},
+                ),
             ],
         )
         world = assemble(source, 44)
@@ -1286,6 +1303,38 @@ class ElevatedRailTest(unittest.TestCase):
             )
         )
 
+    def test_close_bends_share_an_arc_without_moving_the_bridge_joints(self):
+        source = shapely.LineString([(0, 0), (10, 0), (13, 1), (22, 8)])
+        curve = deck_curve(source, RailRecipe())
+        points = np.asarray(curve.coords)
+        np.testing.assert_allclose(points[[0, -1]], np.asarray(source.coords)[[0, -1]])
+        edges = np.diff(points, axis=0)
+        directions = edges / np.linalg.norm(edges, axis=1)[:, None]
+        expected = np.diff(source.coords, axis=0)[[0, -1]]
+        np.testing.assert_allclose(
+            directions[[0, -1]],
+            expected / np.linalg.norm(expected, axis=1)[:, None],
+            atol=1e-7,
+        )
+        cosine = np.sum(directions[:-1] * directions[1:], axis=1)
+        self.assertGreaterEqual(
+            cosine.min(), 2 * (1 - TURN_CHORD_ERROR_M / MINIMUM_TURN_RADIUS_M) ** 2 - 1
+        )
+        reverse = deck_curve(source.reverse(), RailRecipe())
+        self.assertLess(curve.hausdorff_distance(reverse), 1e-6)
+
+    def test_tight_corner_does_not_move_a_connected_bridge_port(self):
+        axis = shapely.LineString([(0, 0), (1, 0), (1, 10)])
+        self.assertEqual(deck_curve(axis, RailRecipe()), axis)
+
+    def test_deck_bend_does_not_squeeze_a_neighbouring_track(self):
+        axis = shapely.LineString([(-20, 0), (0, 0), (20, 10)])
+        neighbour = shapely.LineString([(-20, 3.2), (-0.8, 3.2), (19.2, 13.2)])
+        self.assertLess(
+            deck_curve(axis, RailRecipe()).distance(neighbour), axis.distance(neighbour)
+        )
+        self.assertEqual(deck_curve(axis, RailRecipe(), [neighbour]), axis)
+
     def test_light_rail_bend_uses_one_deck_across_the_mapped_layer_change(self):
         first = shapely.LineString([(-40, 0), (0, 0)])
         second = shapely.LineString([(0, 0), (30, 15)])
@@ -1293,7 +1342,7 @@ class ElevatedRailTest(unittest.TestCase):
         transit = {"class": "transit", "subclass": "light_rail", "brunnel": "bridge"}
         features = [
             ("transportation", first, transit | {"layer": 1}),
-            ("transportation", second, transit | {"layer": 2}),
+            ("transportation", second, transit | {"layer": 2, "gauge": "1000"}),
             ("transportation", crossing, {"class": "secondary"}),
         ]
         source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)))
@@ -1304,13 +1353,16 @@ class ElevatedRailTest(unittest.TestCase):
             features, extent, empty, (), empty, vertices, quads, source.height
         )
         [course] = deck.tracks
-        self.assertAlmostEqual(course.length, first.length + second.length)
+        self.assertLess(course.length, first.length + second.length)
+        self.assertGreater(len(course.coords), 3)
+        self.assertTrue(deck.footprint.buffer(1e-6).covers(course))
         self.assertEqual([level for level, _ in deck.layer_footprints], [1, 2])
         self.assertTrue(deck.footprint.covers(shapely.Point(0, 0)))
         self.assertGreaterEqual(deck.elevation - SLAB_DEPTH, 4.8)
 
         meshes = MeshBuffers()
         draw_elevated_rail(meshes, deck, source.height, {}, {})
+        self.assertEqual(deck.track_recipe(course).gauge_m, 1.0)
         half_gauge = deck.track_recipe(course).gauge_m / 2
         for side in (-1, 1):
             rail = course.offset_curve(side * half_gauge, join_style="mitre")
