@@ -7,6 +7,7 @@ from outshine.geometry.polygons import polygonal_area
 from .rail_ballast import SPACING_M
 from .rail_diamond_geometry import ballast_area
 from .rail_junction_beds import RailJunctionContact, fit_rail_junction_bed
+from .rail_linked_turnouts import linked_turnout
 from .rail_parameters import BALLAST_WIDTH, MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from .rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
@@ -221,6 +222,49 @@ def connect_turnout_routes(
     tunnel_leads,
     design_for,
 ):
+    def seat(turns, reserved, linked):
+        return _seat(
+            formations,
+            turns,
+            courses,
+            extent,
+            height,
+            reserved,
+            tunnels,
+            overpasses,
+            tunnel_leads,
+            design_for,
+            linked,
+        )
+
+    # Reindex retained beds once, after the first switches have trimmed their exits.
+    fitted, reserved = seat(turnouts, blocked, False)
+    if not fitted:
+        return
+    shared = {i for members in fitted for i in members}
+    pending = [
+        t
+        for t in turnouts
+        if t.members not in fitted and shared.intersection(t.members)
+    ]
+    if pending:
+        seat(pending, reserved, True)
+
+
+def _seat(
+    formations,
+    turnouts,
+    courses,
+    extent,
+    height,
+    blocked,
+    tunnels,
+    overpasses,
+    tunnel_leads,
+    design_for,
+    linked,
+):
+    fitted = set()
     ends = []
     for i, (formation, _) in enumerate(formations):
         if formation.running_axes or formation.deck_hardware:
@@ -240,28 +284,35 @@ def connect_turnout_routes(
         nearby = index.query(centre, "dwithin", 2 * BALLAST_WIDTH)
         if len(nearby) < 2:
             continue
-        for axis in (turn.main, turn.branch):
+        for axis in (turn.main,) if linked else (turn.main, turn.branch):
             design = design_for(axis)
             if design is None:
                 continue
             recipe = design.track
-            approaches = _approach(
-                axis, axis.project(centre), nearby, ends, replaced, recipe
-            )
-            if approaches is None:
-                continue
-            for layout, contacts in _windows(
-                turn,
-                axis,
-                approaches,
-                index,
-                ends,
-                replaced,
-                formations,
-                design_for,
-                recipe,
-                arms,
-            ):
+            if linked:
+                branch = design_for(turn.branch)
+                if branch is None or branch.track != recipe:
+                    break
+                windows = linked_turnout(turn, centre, index, ends, replaced, recipe)
+            else:
+                approaches = _approach(
+                    axis, axis.project(centre), nearby, ends, replaced, recipe
+                )
+                if approaches is None:
+                    continue
+                windows = _windows(
+                    turn,
+                    axis,
+                    approaches,
+                    index,
+                    ends,
+                    replaced,
+                    formations,
+                    design_for,
+                    recipe,
+                    arms,
+                )
+            for layout, contacts in windows:
                 outline = ballast_area(layout.axes)
                 if _blocks_tunnel(outline, tunnel_leads, contacts):
                     continue
@@ -280,6 +331,7 @@ def connect_turnout_routes(
                     formation_areas=formation_areas,
                 )
                 if seated is not None:
+                    fitted.add(turn.members)
                     replaced.update(seated)
                     blocked = polygonal_area(blocked.union(outline, grid_size=1e-6))
                     break
@@ -288,3 +340,4 @@ def connect_turnout_routes(
             break
     for i, pieces in sorted(replaced.items(), reverse=True):
         formations[i : i + 1] = pieces
+    return fitted, blocked

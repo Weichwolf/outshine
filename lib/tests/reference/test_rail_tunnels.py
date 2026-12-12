@@ -1783,6 +1783,32 @@ class RailTunnelTest(unittest.TestCase):
                     ):
                         self.assertFalse(assemble(scene, 92).architecture.rail_tunnels)
 
+    def test_rail_portal_accepts_a_shared_end_but_rejects_overlap(self):
+        def height(xy):
+            return np.zeros(len(xy))
+
+        vertices, quads = terrain_grid(SimpleNamespace(height=height), 100)
+        faces = terrain_triangles(quads)
+        ground = GroundSections(vertices, quads, height, ())
+        tree = shapely.STRtree(shapely.polygons(vertices[faces, :2]))
+        for overlap in (0, 0.1):
+            with self.subTest(overlap=overlap):
+                section = prepare_tunnel(
+                    shapely.LineString(((-90, 0), (48, 0))),
+                    RAIL_BORE_WIDTH_M,
+                    (70, 134),
+                    shapely.box(-100, -100, 100, 100),
+                    shapely.box(-96, -2, -90 + overlap, 2),
+                    shapely.Polygon(),
+                    tree,
+                    ground,
+                    height,
+                    (vertices, faces),
+                    rail_floor=True,
+                    approach_width=BALLAST_WIDTH,
+                )
+                self.assertEqual(section is None, overlap > 0)
+
     def test_coupled_ballast_and_bore_fit_preserves_the_verified_far_end(self):
         def height(xy):
             hill = np.maximum(0, 4.2 - 0.3 * np.maximum(0, abs(xy[:, 0] - 16) - 9))
