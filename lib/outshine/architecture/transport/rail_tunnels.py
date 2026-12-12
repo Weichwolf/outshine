@@ -88,6 +88,7 @@ class RailTunnel:
     portal_enclosures: tuple[shapely.Polygon, ...] = ()
     cutting_floor: RailCuttingFloor | None = None
     gauge_m: float = DEFAULT_RAIL_DESIGN.track.gauge_m
+    gallery_approaches: tuple[np.ndarray, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1352,6 +1353,13 @@ def draw_rail_tunnel(meshes, tunnel, height, crossing_openings=None):
 
 def rail_tunnel_clearance(tunnels):
     floor = np.concatenate(
-        [t.bore.points.reshape(-1, 3)[t.bore.faces] for t in tunnels]
+        [
+            faces
+            for t in tunnels
+            for faces in (
+                t.bore.points.reshape(-1, 3)[t.bore.faces],
+                *t.gallery_approaches,
+            )
+        ]
     )
     return ClearanceCut(floor, RAIL_BORE_CLEARANCE_M)

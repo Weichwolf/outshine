@@ -1503,6 +1503,25 @@ class ViaductTest(unittest.TestCase):
         self.assertTrue(ballast.buffer(4e-6).covers(shapely.MultiPoint(rail_xy)))
         self.assertGreater(rail_xy[:, 0].max(), 99.9)
 
+    def test_skewed_portal_keeps_the_end_sleeper_over_ballast(self):
+        footprint = shapely.Polygon([(-0.6, -5), (24.42, -5), (24.42, 5), (0.6, 5)])
+        track = ViaductTrack(shapely.LineString([(0, 0), (24.42, 0)]), RailRecipe())
+        deck = SimpleNamespace(
+            footprint=footprint,
+            tracks=(track,),
+            gradient=np.zeros(2),
+            deck_grade=None,
+            surface_gradient=lambda _: np.zeros(2),
+            height=lambda xy: np.zeros(len(xy)),
+        )
+        meshes = MeshBuffers()
+        ballast = draw_viaduct_tracks(meshes, deck, shapely.Polygon(), None)
+        for material in ("rail head", "rail sleeper"):
+            points = np.asarray(meshes[material][0])[:, :2]
+            self.assertTrue(ballast.buffer(4e-6).covers(shapely.MultiPoint(points)))
+            self.assertLess(points[:, 0].min(), track.recipe.sleeper_spacing_m)
+        self.assertLessEqual(np.asarray(meshes["rail head"][0])[:, 0].min(), 0.12)
+
     def test_joined_rail_heads_cross_a_skewed_bridge_mouth_at_grade(self):
         recipe = RailRecipe(gauge_m=1.0)
         mapped = ViaductTrack(shapely.LineString([(-65, 0), (0.25, 0)]), recipe)

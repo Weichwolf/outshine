@@ -66,6 +66,7 @@ from outshine.architecture.transport.rail_tunnels import (
     _track_hardware,
     draw_rail_tunnel,
     plan_rail_tunnels,
+    rail_tunnel_clearance,
 )
 from outshine.architecture.transport.rail_turnouts import TrackLayout
 from outshine.architecture.transport.road_tunnels import (
@@ -210,6 +211,17 @@ class RailTunnelTest(unittest.TestCase):
         self.assertTrue(gallery.bore.openings.is_empty)
         ports = dict(gallery.gallery_portals)
         self.assertEqual(set(ports), {17, 18})
+        clearance = rail_tunnel_clearance([gallery])
+        for port in (start, end):
+            face = np.array([[-0.4, 0, 1], [0.4, 0, 1], [0, 0, 2]])
+            for distance, intersects in ((1, True), (6, False)):
+                xy = port.point - distance * port.tangent
+                self.assertEqual(
+                    clearance.intersects_surface(
+                        face + np.r_[xy, port.elevation], [[0, 1, 2]]
+                    ),
+                    intersects,
+                )
         deck = shapely.box(-15, -8, 0, 8)
         guards = tuple(guard_segments(deck, None, (ports[17],), None))
         self.assertFalse(

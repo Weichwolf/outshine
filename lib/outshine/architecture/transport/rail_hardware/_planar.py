@@ -54,7 +54,7 @@ def projected_rail_footprints(rails):
 
 
 def build_planar_rail_hardware(
-    xy, triangle, recipe=DEFAULT_RECIPE, budget=DEFAULT_BUDGET
+    xy, triangle, recipe=DEFAULT_RECIPE, budget=DEFAULT_BUDGET, *, inset_sleepers=False
 ):
     """Construct on one selected infinite affine plane within RailBudget.
 
@@ -79,7 +79,9 @@ def build_planar_rail_hardware(
         local = (np.c_[xy, height] - origin) @ frame[:, :2]
     if not np.isfinite(local).all():
         raise ValueError("planar rail centreline cannot be represented")
-    horizontal, note = build_rail_hardware(local, 0.0, recipe, budget)
+    horizontal, note = build_rail_hardware(
+        local, 0.0, recipe, budget, inset_sleepers=inset_sleepers
+    )
     if horizontal is None:
         return None, note
     rails = Mesh(

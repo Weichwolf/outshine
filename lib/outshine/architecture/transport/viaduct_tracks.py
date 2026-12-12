@@ -166,13 +166,17 @@ def seat_rail_ends(stations, shape, recipe, surface_gradient=None):
     return adjusted
 
 
-def _hardware_on_bed(stations, deck, recipe, clip, bed):
+def _hardware_on_bed(stations, deck, recipe, clip, bed, *, inset_sleepers=False):
     if deck.deck_grade is None:
         xy = stations[0] + np.array([[0, 0], [1, 0], [0, 1]])
         plane = np.c_[xy, deck.height(xy) + BALLAST_DEPTH]
-        hardware, _ = build_planar_rail_hardware(stations, plane, recipe)
+        hardware, _ = build_planar_rail_hardware(
+            stations, plane, recipe, inset_sleepers=inset_sleepers
+        )
     else:
-        hardware, _ = build_rail_hardware(stations, 0.0, recipe)
+        hardware, _ = build_rail_hardware(
+            stations, 0.0, recipe, inset_sleepers=inset_sleepers
+        )
     return hardware if rail_hardware_is_supported(hardware, clip, bed) else None
 
 
@@ -203,6 +207,10 @@ def _track_parts(track, deck, clip, occupied):
             if seated is not None and not np.array_equal(seated, stations):
                 hardware = _hardware_on_bed(seated, deck, track.recipe, clip, allowed)
                 stations = seated
+        if hardware is None:
+            hardware = _hardware_on_bed(
+                stations, deck, track.recipe, clip, allowed, inset_sleepers=True
+            )
         if hardware is not None:
             yield bed, hardware, stations
 
