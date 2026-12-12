@@ -1388,6 +1388,7 @@ def fit_ground_contacts(
                         rail_decks,
                         surface_routes,
                         overpasses=rail_overpasses,
+                        platforms=platforms,
                     ),
                     bank_clearance,
                     extent,
