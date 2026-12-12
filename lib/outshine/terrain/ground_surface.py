@@ -44,6 +44,7 @@ MINERAL_TRAIL_SHOULDER_M = 0.54
 MEADOW_MARGIN_M = 2.4
 DIRT_ROAD_SHOULDER_M = 0.82
 DIRT_ROAD_CENTRE_M = (1.60, 2.45)
+ROAD_TAPER_RATIO = 4.0
 ROAD_AXIS_SNAP_M = 2e-6
 MINIMUM_CARRIED_AXIS_OVERLAP_M = 0.001
 UNPAVED_SURFACES = {
@@ -240,13 +241,41 @@ def carriageway_footprint(roads):
     return roads["road"].union(roads.get("unpaved road", shapely.Polygon()))
 
 
-def _walk_nodes(paths):
+def _route_nodes(routes):
     nodes = {}
-    for i, (_, axis, _, _) in enumerate(paths):
+    for i, (_, axis, _, _) in enumerate(routes):
         coords = axis.coords
         for point, neighbour in ((coords[0], coords[1]), (coords[-1], coords[-2])):
             nodes.setdefault(point[:2], []).append((i, neighbour[:2]))
     return nodes
+
+
+def _road_transitions(routes):
+    """Taper a width change along the narrower arm without moving the shared node."""
+    for point, arms in _route_nodes(routes).items():
+        if len(arms) != 2:
+            continue
+        (i, a), (j, b) = sorted(arms, key=lambda arm: routes[arm[0]][2])
+        material, _, narrow, _ = routes[i]
+        wide = routes[j][2]
+        if narrow == wide:
+            continue
+        centre = np.asarray(point)
+        outgoing, incoming = np.asarray([a, b]) - centre
+        if outgoing @ incoming >= 0:
+            continue
+        length = np.linalg.norm(outgoing)
+        outgoing /= length
+        incoming /= np.linalg.norm(incoming)
+        shoulder = min((wide - narrow) / 2, length / ROAD_TAPER_RATIO)
+        reach = shoulder * ROAD_TAPER_RATIO
+        end = centre + reach * outgoing
+        start_side = incoming[::-1] * [-1, 1] * (narrow / 2 + shoulder)
+        end_side = outgoing[::-1] * [-1, 1] * (narrow / 2)
+        section = shapely.MultiPoint(
+            [centre + start_side, centre - start_side, end + end_side, end - end_side]
+        )
+        yield material, section.convex_hull
 
 
 def _paved_walk_joins(paths, nodes, footprints):
@@ -444,6 +473,11 @@ def ground_route_parts(carried_road_axes=None, carried_routes=()):
     return retained
 
 
+def _merged_surfaces(axes, width):
+    merged = shapely.line_merge(shapely.MultiLineString(axes))
+    return [(axis, route_area(axis, width)) for axis in shapely.get_parts(merged)]
+
+
 def at_grade_routes(
     features,
     domain,
@@ -531,8 +565,7 @@ def at_grade_routes(
     open_surfaces = {}
     for key, (usable, _) in road_axes.items():
         _, width = key
-        merged = shapely.line_merge(shapely.MultiLineString(usable))
-        surfaces = [(axis, route_area(axis, width)) for axis in shapely.get_parts(merged)]
+        surfaces = _merged_surfaces(usable, width)
         open_surfaces[key] = surfaces
         carriageways.extend(surfaces)
     closed_services = [
@@ -541,21 +574,23 @@ def at_grade_routes(
         for axis in closed
     ]
     omitted = _closed_service_omissions(closed_services, carriageways, paths)
+    road_parts = []
     for key, (usable, closed) in road_axes.items():
         material, width = key
         retained = [axis for axis in closed if axis not in omitted]
         if retained:
-            merged = shapely.line_merge(shapely.MultiLineString((*usable, *retained)))
-            footprints[material].extend(
-                route_area(axis, width) for axis in shapely.get_parts(merged)
-            )
+            surfaces = _merged_surfaces((*usable, *retained), width)
         else:
-            footprints[material].extend(area for _, area in open_surfaces[key])
+            surfaces = open_surfaces[key]
+        footprints[material].extend(area for _, area in surfaces)
+        road_parts.extend((material, axis, width, None) for axis, _ in surfaces)
+    for material, join in _road_transitions(road_parts):
+        footprints[material].append(join)
     restricted = [
         (axis, route_area(axis, width))
         for axis, width in closed_services if axis not in omitted
     ]
-    nodes = _walk_nodes(paths)
+    nodes = _route_nodes(paths)
     for material, footprint in _path_footprints(paths, nodes, carriageways, restricted):
         footprints[material].append(footprint)
     for material, join in _paved_walk_joins(paths, nodes, footprints):
