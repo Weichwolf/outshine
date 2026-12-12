@@ -22,6 +22,7 @@ from outshine.architecture.transport.rail_hardware import (
     RailRecipe,
     build_rail_hardware,
 )
+from outshine.architecture.transport.rail_itineraries import terminal_paths
 from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
     MAXIMUM_GRADE_CHANGE,
@@ -39,6 +40,7 @@ from outshine.architecture.transport.rail_vehicle import (
 )
 from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.contracts import Mesh
+from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.sampling import SURFACE_QUERY_LIMIT, SurfaceSampler
 from outshine.terrain.ground_surface import (
     at_grade_routes,
@@ -133,34 +135,27 @@ class BallastShoulder:
         return self.surface.partition_heights(ground[:, :2])
 
 
-def _terminal_sweeps(axis, joins):
-    """Follow the next switch when the retained terminal is shorter than a car."""
-    for tail in (axis, axis.reverse()):
-        for continuation in joins.get(tail.coords[-1], ()):
-            reach = CAR_LENGTH_M + CAR_MARGIN_M - tail.length
-            if continuation.length < reach:
-                continue
-            lead = substring(continuation, 0, reach)
-            yield shapely.LineString([*tail.coords, *lead.coords[1:]])
-
-
 def ballast_shoulders(formations, earthworks, extent):
     """Reserve car swing before placing embankments. Keep the rail contacts fixed."""
     areas = shapely.STRtree([item.footprint for item, _ in earthworks])
-    joins = defaultdict(list)
-    for bed, _ in formations:
-        if bed.layout is not None and bed.layout.turnouts:
-            for axis in bed.layout.axes:
-                joins[axis.coords[0]].append(axis)
-                joins[axis.coords[-1]].append(axis.reverse())
-    result = {}
-    for bed, _ in formations:
+    axes_by_owner = {}
+    short = set()
+    for i, (bed, _) in enumerate(formations):
         if bed.deck_hardware:
             continue
         axes = bed.layout.axes if bed.layout else bed.running_axes
         axes = axes or (shapely.LineString(bed.centreline),)
         if bed.open_ends and len(axes) == 1 and axes[0].length < CAR_LENGTH_M:
-            axes = tuple(_terminal_sweeps(axes[0], joins))
+            short.add(i)
+        else:
+            axes_by_owner[i] = axes
+    if short:
+        axes_by_owner.update(
+            terminal_paths(formations, short, CAR_LENGTH_M + CAR_MARGIN_M)
+        )
+    result = {}
+    for i, axes in axes_by_owner.items():
+        bed, _ = formations[i]
         extra = shapely.union_all(
             [
                 ballast_clearance(axis, bed.footprint, BALLAST_WIDTH / 2, extent)
@@ -180,7 +175,9 @@ def ballast_shoulders(formations, earthworks, extent):
                 if earthworks[i][0] is not bed
             ]
         )
-        expanded = bed.footprint.union(extra.difference(other), grid_size=1e-6)
+        expanded = polygonal_area(
+            bed.footprint.union(extra.difference(other), grid_size=1e-6)
+        )
         if (
             expanded.geom_type == "Polygon"
             and expanded.area > bed.footprint.area + 1e-6

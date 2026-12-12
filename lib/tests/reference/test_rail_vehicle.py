@@ -76,6 +76,36 @@ class RailVehicleTest(unittest.TestCase):
         self.assertTrue(shapely.contains(shoulder.footprint, cars).all())
         self.assertTrue(shapely.disjoint(shoulder.retaining_edge, cars).all())
 
+    def test_short_terminal_clears_a_car_across_two_fitted_joints(self):
+        extent = shapely.box(-2, -5, 45, 5)
+        beds = []
+        for a, b in [(0, 14), (17, 14.0000001), (17, 40)]:
+            axis = shapely.LineString([(a, 0), (b, 0)])
+            layout = TrackLayout((axis,), ())
+            bed = fit_rail_bed(
+                ballast_area(layout.axes),
+                layout,
+                layout.axes,
+                lambda xy: np.zeros(len(xy)),
+                (),
+                (),
+            ).formation
+            seams = tuple(
+                shapely.LineString([(x, -BALLAST_WIDTH / 2), (x, BALLAST_WIDTH / 2)])
+                for x in (a, b)
+                if 0 < x < 40
+            )
+            beds.append((replace(bed, open_ends=seams), ()))
+        first = beds[0][0]
+        axis, _ = route_train(beds, (0, 0), (40, 0))
+        shoulder = ballast_shoulders(beds, beds, extent)[id(first)]
+        self.assertTrue(
+            shapely.disjoint(shoulder.retaining_edge, passenger_car(axis)).all()
+        )
+        last = replace(beds[-1][0], gauge_m=1.0)
+        mismatched = [*beds[:-1], (last, ())]
+        self.assertNotIn(id(first), ballast_shoulders(mismatched, mismatched, extent))
+
     def test_bridge_opening_preserves_the_shoulder_along_the_bend(self):
         angle = np.linspace(0, 1, 51)
         axis = shapely.LineString(np.c_[np.sin(angle), 1 - np.cos(angle)] * 85)

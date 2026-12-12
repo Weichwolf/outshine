@@ -242,6 +242,31 @@ def _path_axis(tracks, path):
     return shapely.LineString(points)
 
 
+def terminal_paths(formations, owners, reach):
+    """Follow fitted track contacts until a whole vehicle fits beyond a short end."""
+    tracks = list(_tracks(formations))
+    _, _, successors = _connections(tracks, None, None, formations)
+    paths = defaultdict(list)
+    for i, (owner, axis, _) in enumerate(tracks):
+        if owner not in owners:
+            continue
+        for entry in (2 * i, 2 * i + 1):
+            if successors(entry):
+                continue
+            pending = [((entry,), axis.length)]
+            while pending:
+                path, length = pending.pop()
+                if length >= reach:
+                    paths[owner].append(substring(_path_axis(tracks, path), 0, reach))
+                    continue
+                for nxt in successors(path[-1] ^ 1):
+                    if nxt not in path and (nxt ^ 1) not in path:
+                        pending.append(
+                            ((*path, nxt), length + tracks[nxt // 2][1].length)
+                        )
+    return paths
+
+
 def route_street_tram(layout, start, end):
     """Set a static journey on a single shared street surface."""
     if layout is None:
