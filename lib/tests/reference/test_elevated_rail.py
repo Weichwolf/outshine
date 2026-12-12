@@ -2029,7 +2029,10 @@ class ElevatedRailTest(unittest.TestCase):
         world = assemble(source, 48)
         (boarding,) = world.architecture.surface_platforms
         self.assertTrue(boarding.boarding_edges)
-        self.assertTrue(boarding.footprint.equals(platform))
+        self.assertTrue(boarding.footprint.covers(platform))
+        for y in (-4.9, 4.9):
+            axis = shapely.LineString([(-40, y), (40, y)])
+            self.assertAlmostEqual(boarding.footprint.distance(axis), BALLAST_WIDTH / 2)
         for station in (-13.0, 2.0, 13.0):
             for y in (-4.9, 4.9):
                 head = y - np.sign(y) * RAIL_HEAD_SPACING_M / 2

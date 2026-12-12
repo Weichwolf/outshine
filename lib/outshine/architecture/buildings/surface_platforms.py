@@ -11,6 +11,7 @@ from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH, deck_ra
 from outshine.architecture.transport.platform_surfaces import PROFILE_SPACING_M
 from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.architecture.transport.rail_vehicle import passenger_clearance
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygons
 
@@ -92,6 +93,10 @@ class SurfacePlatform:
         return level
 
 
+def _axes(bed):
+    return bed.running_axes or (shapely.LineString(bed.centreline),)
+
+
 def _boarding_samples(area, beds, edge_tolerance):
     half = BALLAST_WIDTH / 2
     reach = half + edge_tolerance
@@ -99,8 +104,7 @@ def _boarding_samples(area, beds, edge_tolerance):
     for bed in beds:
         if not bed.footprint.dwithin(area, edge_tolerance):
             continue
-        axes = bed.running_axes or (shapely.LineString(bed.centreline),)
-        for axis in axes:
+        for axis in _axes(bed):
             for part in shapely.get_parts(axis.intersection(near_platform)):
                 if (
                     part.geom_type != "LineString"
@@ -130,11 +134,13 @@ def _boarding_samples(area, beds, edge_tolerance):
                     yield edge[use], head + BOARDING_HEIGHT_M
 
 
-def seat_platform_fronts(platforms, tracks):
+def seat_platform_fronts(platforms, tracks, *, reach_m=PLATFORM_REACH_M):
     additions = []
     for area in platforms:
-        reach = area.buffer(PLATFORM_REACH_M)
+        reach = area.buffer(reach_m)
         for axis in tracks:
+            if not area.dwithin(axis, reach_m):
+                continue
             for part in shapely.get_parts(axis.intersection(reach)):
                 if (
                     part.geom_type != "LineString"
@@ -155,13 +161,21 @@ def seat_platform_fronts(platforms, tracks):
                 norm = np.linalg.norm(tangent, axis=1)
                 lateral = tangent[:, ::-1] * [-1, 1]
                 side = np.sign((delta * lateral).sum(axis=1))
-                usable = (distance > BALLAST_WIDTH / 2) & (distance <= PLATFORM_REACH_M)
+                usable = (distance > BALLAST_WIDTH / 2) & (distance <= reach_m)
                 usable &= abs((delta * tangent).sum(axis=1)) <= 0.3 * distance * norm
                 links = np.flatnonzero(
                     usable[:-1] & usable[1:] & (side[:-1] == side[1:])
                 )
                 if not len(links):
                     continue
+                # End samples can project past a platform corner. Square off the cap.
+                repeated = np.linalg.norm(np.diff(front, axis=0), axis=1) < 1e-6
+                caps = np.r_[False, repeated] | np.r_[repeated, False]
+                caps &= norm > 0
+                unit = tangent[caps] / norm[caps, None]
+                rail[caps] += (delta[caps] * unit).sum(axis=1)[:, None] * unit
+                delta = front - rail
+                distance = np.linalg.norm(delta, axis=1)
                 front += BOARDING_SEAT_OVERLAP_M * np.divide(
                     delta,
                     distance[:, None],
@@ -274,11 +288,21 @@ def plan_surface_platforms(
     obstacles = shapely.union_all(
         [*occupied, *(bed.footprint for bed in rail_formations)], grid_size=1e-6
     )
+    reach = BALLAST_WIDTH / 2 + edge_tolerance
+    axes = tuple(
+        axis
+        for bed in rail_formations
+        for axis in _axes(bed)
+        if mapped.dwithin(axis, reach)
+    )
+    seated = seat_platform_fronts(tuple(polygons(mapped)), axes, reach_m=reach)
+    available = seated.intersection(extent).difference(obstacles, grid_size=1e-6)
+    clearance = passenger_clearance(available, axes, step=BOARDING_SAMPLE_M)
     result = []
     open_boundary = extent.boundary.buffer(2e-6)
-    for area in polygons(
-        mapped.intersection(extent).difference(obstacles, grid_size=1e-6)
-    ):
+    for area in polygons(available.difference(clearance, grid_size=1e-6)):
+        if not area.intersects(mapped):
+            continue
         covered = domain.intersection(area)
         for candidate in (area, *polygons(covered)) if covered.area > 0 else (area,):
             if candidate.buffer(-0.5).is_empty:
