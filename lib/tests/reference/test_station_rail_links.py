@@ -5,6 +5,7 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.station_grade import station_grade
 from outshine.architecture.buildings.station_rail_links import plan_station_rail_links
+from outshine.architecture.buildings.station_stops import boarding_stop
 from outshine.architecture.buildings.station_walks import fit_platform_access
 from outshine.architecture.buildings.surface_platforms import (
     MAXIMUM_BOARDING_ERROR_M,
@@ -157,6 +158,20 @@ class StationRailLinkTest(unittest.TestCase):
         )
         world = assemble(source, 48)
         [platform] = world.architecture.surface_platforms
+        self.assertEqual(len(platform.stops), 2)
+        self.assertEqual(
+            {np.sign(stop.track_point[1]) for stop in platform.stops}, {-1, 1}
+        )
+        paving = indexed_surface_elevations(world["paving"])
+        for stop in platform.stops:
+            self.assertTrue(stop.car.disjoint(platform.footprint))
+            self.assertEqual(len(stop.doors), 2)
+            np.testing.assert_allclose(
+                paving(stop.landings[:, :2]), stop.landings[:, 2], atol=1e-5
+            )
+            np.testing.assert_allclose(
+                stop.landings[:, 2], stop.doors[:, 2], atol=MAXIMUM_BOARDING_ERROR_M
+            )
         heads = indexed_surface_elevations(world["rail head"])
         stations = np.linspace(-28, 28, 57)
         for side in (-1, 1):
@@ -278,6 +293,23 @@ class StationRailLinkTest(unittest.TestCase):
             self.assertGreater(gaps.min(), 0.04)
             self.assertLess(gaps.max(), 0.15)
             self.assertGreater(sum(edge.length for edge in platform.boarding_edges), 80)
+
+    def test_two_doors_require_enough_frontage_and_step_reach(self):
+        axis = shapely.LineString([(-32, 0), (32, 0)])
+        bed = SimpleNamespace(
+            footprint=axis.buffer(BALLAST_WIDTH / 2, cap_style="flat"),
+            running_axes=(axis,),
+            surface=SimpleNamespace(partition_heights=lambda xy: np.zeros(len(xy))),
+        )
+        extent = shapely.box(-40, -10, 40, 10)
+        for length in (10, 25):
+            area = shapely.box(-length / 2, 1.65, length / 2, 5)
+            (platform,) = plan_surface_platforms(area, (), (), (bed,), extent)
+            self.assertIsNone(
+                boarding_stop(platform, axis, bed.surface, step_reach=0.2)
+            )
+            stop = boarding_stop(platform, axis, bed.surface)
+            self.assertEqual(stop is not None, length == 25)
 
     def test_platform_ring_uses_fitted_surface_rail_despite_source_layer(self):
         rail = shapely.LineString([(-32, 0), (32, 0)])

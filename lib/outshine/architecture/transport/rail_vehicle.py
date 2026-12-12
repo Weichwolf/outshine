@@ -10,7 +10,7 @@ PIVOT_SPACING_M = 14.0
 CAR_MARGIN_M = 0.05
 
 
-def car_footprints(axis, *, length, width, pivot_spacing, step):
+def car_poses(axis, *, length, width, pivot_spacing, step):
     if not (0 < pivot_spacing <= length <= axis.length and width > 0 and step > 0):
         raise ValueError("a complete car and positive sampling interval are required")
     xy = np.asarray(axis.coords)
@@ -53,7 +53,13 @@ def car_footprints(axis, *, length, width, pivot_spacing, step):
     corners = centre[:, None, :] + np.stack(
         (half + side, half - side, -half - side, -half + side), axis=1
     )
-    return shapely.polygons(corners)
+    return shapely.polygons(corners), rear, chord
+
+
+def car_footprints(axis, *, length, width, pivot_spacing, step):
+    return car_poses(
+        axis, length=length, width=width, pivot_spacing=pivot_spacing, step=step
+    )[0]
 
 
 def _swept_sections(cars):

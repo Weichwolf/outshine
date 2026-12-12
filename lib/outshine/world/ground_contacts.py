@@ -23,6 +23,7 @@ from outshine.architecture.buildings.station_walks import (
     plan_station_walks,
 )
 from outshine.architecture.buildings.surface_platforms import (
+    fit_boarding_stops,
     platform_track_clearances,
 )
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
@@ -1991,6 +1992,9 @@ def fit_ground_contacts(
         )
         aprons.extend(platform_aprons)
         earthworks.extend((apron, apron.material) for apron in platform_aprons)
+    architecture.surface_platforms = fit_boarding_stops(
+        architecture.surface_platforms, station_formations
+    )
     station_stairs = tuple(stair for deck in station_decks for stair in deck.stairs)
     if station_stairs:
         replaced_ends = {

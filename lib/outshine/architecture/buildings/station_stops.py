@@ -1,0 +1,96 @@
+"""Find a route endpoint and two supported door landings for a passenger car."""
+
+from dataclasses import dataclass
+
+import numpy as np
+import shapely
+
+from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.architecture.transport.rail_parameters import MAXIMUM_RAIL_GRADE
+from outshine.architecture.transport.rail_vehicle import (
+    CAR_LENGTH_M,
+    CAR_MARGIN_M,
+    CAR_WIDTH_M,
+    PIVOT_SPACING_M,
+    car_poses,
+)
+
+from .rail_station import BOARDING_HEIGHT_M
+
+BOARDING_SAMPLE_M = 0.5
+MAXIMUM_BOARDING_ERROR_M = 0.15
+
+
+@dataclass(frozen=True, slots=True)
+class BoardingStop:
+    track_point: tuple[float, float]
+    car: shapely.Polygon
+    doors: np.ndarray
+    landings: np.ndarray
+
+
+def boarding_stop(platform, axis, surface, *, door_width=1.2, step_reach=0.4):
+    """Find a two-door stop for the reference car on a fitted track."""
+    if door_width <= 0 or step_reach <= 0:
+        raise ValueError("positive door width and step reach required")
+    if axis.length < CAR_LENGTH_M or not platform.boarding_edges:
+        return None
+    if not axis.dwithin(platform.footprint, CAR_WIDTH_M / 2 + step_reach):
+        return None
+    cars, rear, chord = car_poses(
+        shapely.remove_repeated_points(axis),
+        length=CAR_LENGTH_M,
+        width=CAR_WIDTH_M,
+        pivot_spacing=PIVOT_SPACING_M,
+        step=BOARDING_SAMPLE_M,
+    )
+    clearance = shapely.distance(cars, platform.footprint)
+    near = (clearance >= CAR_MARGIN_M) & (clearance <= step_reach)
+    if not near.any():
+        return None
+    cars, rear, chord = cars[near], rear[near], chord[near]
+    pivots = np.stack([rear, rear + chord], axis=1)
+    along = chord / PIVOT_SPACING_M
+    normal = along[:, ::-1] * [-1, 1]
+    edges = shapely.union_all(platform.boarding_edges)
+    # Compare both sides at the actual pivot chord. The worst door
+    # determines the step, then prefer the centre of the boarding run.
+    side = np.stack((normal, -normal), axis=1)
+    doors = pivots[:, None] + side[:, :, None] * (CAR_WIDTH_M / 2)
+    reachable = shapely.dwithin(shapely.points(doors), edges, step_reach)
+    pose, hand = np.nonzero(reachable.all(axis=2))
+    if not len(pose):
+        return None
+    out = side[pose, hand]
+    doors = doors[pose, hand]
+    landings = doors + step_reach * out[:, None]
+    floor = surface.partition_heights(pivots[pose].reshape(-1, 2)).reshape(-1, 2)
+    floor = floor + RAIL_TOP_ABOVE_BED + BOARDING_HEIGHT_M
+    levels = platform.heights(landings.reshape(-1, 2)).reshape(-1, 2)
+    error = np.max(np.abs(levels - floor), axis=1)
+    centre = np.asarray(edges.centroid.coords[0])
+    centres = rear[pose] + chord[pose] / 2
+    distance = np.linalg.norm(centres - centre, axis=1)
+    # Ignore sub-sample height gains that would move a stop to the far end.
+    resolution = MAXIMUM_RAIL_GRADE * BOARDING_SAMPLE_M / 2
+    for i in np.lexsort((distance, np.maximum(error, resolution))):
+        if not error[i] <= MAXIMUM_BOARDING_ERROR_M:
+            continue
+        across = along[pose[i]] * (door_width / 2)
+        jambs = doors[i, :, None] + [-across, across]
+        if not shapely.dwithin(shapely.points(jambs), edges, step_reach).all():
+            continue
+        depth = door_width * out[i]
+        pads = shapely.polygons(
+            landings[i, :, None] + [-across, across, across + depth, -across + depth]
+        )
+        if not shapely.covers(platform.footprint, pads).all():
+            continue
+        station = axis.project(shapely.Point(centres[i]))
+        return BoardingStop(
+            axis.interpolate(station).coords[0],
+            cars[pose[i]],
+            np.c_[doors[i], floor[i]],
+            np.c_[landings[i], levels[i]],
+        )
+    return None
