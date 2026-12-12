@@ -35,6 +35,19 @@ from outshine.world.mesh import assemble
 
 
 class StationRailLinkTest(unittest.TestCase):
+    def test_platform_keeps_its_boarding_area_at_a_window_edge(self):
+        extent = shapely.box(-40, -10, 40, 10)
+        rail = shapely.LineString([(-38, 0), (38, 0)])
+        [(bed, _)] = plan_surface_rail(
+            (), extent, lambda xy: np.zeros(len(xy)), blocked=(), routes=(rail,)
+        )
+        platform = shapely.box(-29, 1.75, 29, 7)
+        touching = shapely.box(-20, 10, 20, 14)
+        mapped = shapely.MultiPolygon([platform, touching])
+        [result] = plan_surface_platforms(mapped, (), (), (bed,), extent)
+        self.assertTrue(result.footprint.covers(platform))
+        self.assertTrue(result.footprint.disjoint(touching))
+
     def test_distant_slope_does_not_extend_a_station_cut(self):
         def height(xy):
             return 0.2 * xy[:, 1]
