@@ -1580,36 +1580,44 @@ class RailDiamondTest(unittest.TestCase):
             enter_modes={"rail"},
         )
         graph = replace(graph, portals=(portal,))
-        tracks = plan_surface_rail(
-            (),
-            shapely.box(-61, -15, 61, 30),
-            lambda xy: 0.01 * xy[:, 0],
-            blocked=(),
-            routes=tuple(surface_rail_lines(graph, metric, source_only=True)),
-            courses=courses,
-            graph=graph,
+        continuous = tuple(surface_rail_lines(graph, metric, source_only=True))
+        split = (
+            shapely.LineString([(-56, 16), (56, 16)]),
+            shapely.LineString([(-56, 0), (32 - BALLAST_WIDTH / 2, 0)]),
+            shapely.LineString([mouth, (32, 0)]),
         )
-        tie = _matching_formation(lead.reverse(), [bed for bed, _ in tracks])
-        self.assertIsNotNone(tie)
-        self.assertEqual(tie.approach.coords[0], mouth)
-        shoulders = ballast_shoulders(
-            tracks,
-            [(bed, "rail ballast") for bed, _ in tracks],
-            shapely.box(-61, -15, 61, 30),
-        )
-        terminal = tracks[tie.formation][0]
-        self.assertTrue(
-            shoulders[id(terminal)].footprint.contains(shapely.Point(mouth))
-        )
-        for start, end in (
-            ((-56, 0), mouth),
-            ((-56, 16), (56, 16)),
-            ((-56, 16), mouth),
-        ):
-            route, _ = route_train(tracks, start, end)
-            reverse, _ = route_train(tracks, end, start)
-            self.assertAlmostEqual(route.length, reverse.length)
-            self.assertGreaterEqual(route.length, 112 - 1e-6)
+        for routes in (continuous, split):
+            with self.subTest(split=routes is split):
+                tracks = plan_surface_rail(
+                    (),
+                    shapely.box(-61, -15, 61, 30),
+                    lambda xy: 0.01 * xy[:, 0],
+                    blocked=(),
+                    routes=routes,
+                    courses=courses,
+                    graph=graph,
+                )
+                tie = _matching_formation(lead.reverse(), [bed for bed, _ in tracks])
+                self.assertIsNotNone(tie)
+                self.assertEqual(tie.approach.coords[0], mouth)
+                shoulders = ballast_shoulders(
+                    tracks,
+                    [(bed, "rail ballast") for bed, _ in tracks],
+                    shapely.box(-61, -15, 61, 30),
+                )
+                terminal = tracks[tie.formation][0]
+                self.assertTrue(
+                    shoulders[id(terminal)].footprint.contains(shapely.Point(mouth))
+                )
+                for start, end in (
+                    ((-56, 0), mouth),
+                    ((-56, 16), (56, 16)),
+                    ((-56, 16), mouth),
+                ):
+                    route, _ = route_train(tracks, start, end)
+                    reverse, _ = route_train(tracks, end, start)
+                    self.assertAlmostEqual(route.length, reverse.length)
+                    self.assertGreaterEqual(route.length, 112 - 1e-6)
 
     def test_two_turnout_crossover_builds_a_continuous_bed_without_a_diamond(self):
         fixture = self._crossover_fixture(middle=False)
