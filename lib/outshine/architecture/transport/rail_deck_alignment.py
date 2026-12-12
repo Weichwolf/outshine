@@ -132,7 +132,9 @@ def align_deck_terminals(layout, decks, terminal_modes, *, width=BALLAST_WIDTH):
     departures = _deck_departures(decks, terminal_modes)
     if not departures:
         return layout, frozenset()
-    ends, limits = defaultdict(list), defaultdict(list)
+    # Competing ordinary routes are alternatives until bed fitting picks one.
+    # All arms must be able to meet the same deck tangent and elevation.
+    ends = defaultdict(list)
     for axis in layout.axes:
         split = (
             len(axis.coords) == 2
@@ -142,32 +144,40 @@ def align_deck_terminals(layout, decks, terminal_modes, *, width=BALLAST_WIDTH):
         for side, neighbour in ((0, 1), (-1, -2)):
             point = axis.coords[side]
             if point in departures:
-                arm = np.subtract(axis.coords[neighbour], point)
-                ends[point].append(arm)
-                limits[point].append(np.linalg.norm(arm) / (2 if split else 1))
+                ends[point].append((axis.coords[neighbour], split))
     curves, aligned = {}, set()
     for point, arms in ends.items():
-        lengths = np.linalg.norm(arms, axis=1)
-        directions = np.asarray(arms) / lengths[:, None]
-        heading, tangent = directions[0], departures[point]
-        if np.linalg.norm(directions - heading, axis=1).max() > _DIRECTION_TOLERANCE:
-            continue
-        difference = np.linalg.norm(heading - tangent)
-        if difference <= _DIRECTION_TOLERANCE:
-            aligned.add(point)
-            continue
-        reach = max(
-            3 * _RECIPE.sleeper_spacing_m, 6 * MINIMUM_TURN_RADIUS_M * difference
-        )
-        if reach >= min(limits[point]):
-            continue
-        curve = _approach_curve(np.asarray(point), heading, tangent, reach, allowance)
-        if curve is not None:
-            curves[point] = curve
+        tangent = departures[point]
+        candidates = {}
+        for neighbour, split in arms:
+            arm = np.subtract(neighbour, point)
+            length = np.linalg.norm(arm)
+            if length == 0:
+                break
+            heading = arm / length
+            difference = np.linalg.norm(heading - tangent)
+            if difference <= _DIRECTION_TOLERANCE:
+                continue
+            reach = max(
+                3 * _RECIPE.sleeper_spacing_m, 6 * MINIMUM_TURN_RADIUS_M * difference
+            )
+            if reach >= length / (2 if split else 1):
+                break
+            curve = _approach_curve(
+                np.asarray(point), heading, tangent, reach, allowance
+            )
+            if curve is None:
+                break
+            candidates[point, neighbour] = curve
+        else:
+            curves.update(candidates)
             aligned.add(point)
 
     def align(axis):
-        start, end = curves.get(axis.coords[0]), curves.get(axis.coords[-1])
+        if not curves:
+            return axis
+        start = curves.get((axis.coords[0], axis.coords[1]))
+        end = curves.get((axis.coords[-1], axis.coords[-2]))
         if start is None and end is None:
             return axis
         points = np.asarray(axis.coords)
