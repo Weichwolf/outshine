@@ -143,10 +143,9 @@ def platform_canopies(features, footprints, routes=None):
         if not parallel or min(parallel) >= -edge or max(parallel) <= edge:
             continue
         nearby = tracks.geometries[tracks.query(footprint, "dwithin", TRACK_HALF_WIDTH)]
+        # Reserve the end clearance too, or a walkway corner clips the terminal.
         rail_space = shapely.union_all(
-            shapely.buffer(
-                nearby, TRACK_HALF_WIDTH, cap_style="flat", join_style="mitre"
-            )
+            shapely.buffer(nearby, TRACK_HALF_WIDTH, join_style="mitre")
         ).intersection(footprint.buffer(TRACK_HALF_WIDTH))
         support_zone = footprint.intersection(match).difference(rail_space)
         if support_zone.buffer(-SUPPORT_RADIUS).is_empty:

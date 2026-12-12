@@ -23,7 +23,10 @@ from outshine.architecture.transport.bridge_approaches import (
 from outshine.architecture.transport.busway_bypasses import select_busway_bypasses
 from outshine.architecture.transport.driveway_bypasses import select_driveway_bypasses
 from outshine.architecture.transport.masonry_vaults import masonry_vaults_by_way
-from outshine.architecture.transport.platform_sources import resolve_platform_levels
+from outshine.architecture.transport.platform_sources import (
+    join_platform_outlines,
+    resolve_platform_levels,
+)
 from outshine.architecture.transport.rail_design import (
     index_rail_designs,
     rail_designs_by_way,
@@ -235,7 +238,9 @@ class LocalScene:
             for row in waterway_features(waterway_tiles, self.metric)
             if extent.intersects(row[1])
         )
-        self.features = resolve_platform_levels(self.features)
+        self.features = resolve_platform_levels(
+            join_platform_outlines(self.features, transport_tiles, self.metric)
+        )
         self.features = fit_road_curves(self.features, radius)
         if detail_raster is not None and "route_protection" in detail_raster:
             corridors = shapely.union_all(

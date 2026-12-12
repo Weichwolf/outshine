@@ -5,7 +5,10 @@ from collections import defaultdict
 from dataclasses import dataclass
 from math import ceil
 
-from .route_tiles import WORLD_CELLS
+import numpy as np
+import shapely
+
+from .route_tiles import WORLD_CELLS, geography, ordered_fragments
 
 UNANCHORED_BASELINE_CELLS = 8
 
@@ -197,7 +200,9 @@ def _resolve(
         if not negative or not positive:
             continue
         attributes = dict(tags)
-        oneway = directed or attributes.get("oneway", attributes.get("class") == "motorway") in (
+        oneway = directed or attributes.get(
+            "oneway", attributes.get("class") == "motorway"
+        ) in (
             1,
             -1,
             "1",
@@ -237,3 +242,28 @@ def _resolve(
             peer.path,
         )
     return {end.key for end in proposals}
+
+
+def joined_lines(tiles, project, *, directed=False):
+    fragments = ordered_fragments(tiles)
+    seams, _ = match_seams(fragments, directed=directed)
+    seen = set()
+    for i, fragment in enumerate(fragments):
+        points = [vertex.point for vertex in fragment.vertices]
+        for end in (0, -1):
+            if seam := seams.get((i, end)):
+                points[end] = seam[0]
+        points = tuple(
+            point for j, point in enumerate(points) if not j or points[j - 1] != point
+        )
+        key = fragment.feature, fragment.tags, points
+        if len(points) < 2 or key in seen:
+            continue
+        seen.add(key)
+        tags = dict(fragment.tags)
+        if fragment.feature:
+            tags.setdefault("id", fragment.feature)
+        line = shapely.LineString(
+            project(*np.asarray([geography(p) for p in points]).T)
+        )
+        yield line, tags
