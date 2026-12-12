@@ -52,6 +52,7 @@ class SurfacePlatform:
     boarding_edges: tuple[shapely.LineString, ...] = ()
     source_way: int | None = None
     source_layer: int = 0
+    on_tunnel_approach: bool = False
 
     @property
     def retaining_edge(self):
