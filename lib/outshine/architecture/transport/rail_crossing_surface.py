@@ -22,6 +22,7 @@ from .rail_approaches import (
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
 )
+from .rail_ballast import tunnel_roof_contacts
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
 from .tram_rails import RAIL_HEAD_WIDTH_M
@@ -155,7 +156,72 @@ def _grade_rows(mesh, tracks, pavement):
     ]
 
 
-def fit_crossing_surface(tracks, outline, pavement, vertices, terrain):
+def crossing_embankment(tracks, tunnels, vertices, quads, protected, reach):
+    """Raise the approach datum locally without moving existing structures."""
+    bed = shapely.union_all([t.axis.buffer(t.half_width) for t in tracks])
+    footprint = shapely.union_all([t.footprint for t in tracks])
+    zone = footprint.buffer(2 * reach)
+    ids = np.flatnonzero(shapely.contains_xy(zone, *vertices[:, :2].T))
+    if not len(ids):
+        return vertices
+    cells = quads[np.any(np.isin(quads, ids), axis=1)]
+    polygons = shapely.polygons(vertices[cells, :2])
+    locked = cells[shapely.intersects(polygons, protected)]
+    ids = np.setdiff1d(ids, locked)
+    xy = vertices[ids, :2]
+    rim = vertices[np.setdiff1d(cells, ids)]
+    # Follow the existing grade at the edge. Limiting displacement alone
+    # would add the taper slope to the natural slope of the road.
+    ceiling = np.full(len(ids), np.inf)
+    if len(rim):
+        distance, near = cKDTree(rim[:, :2]).query(
+            xy, k=range(1, min(16, len(rim)) + 1)
+        )
+        ceiling = np.min(rim[near, 2] + ROAD_GRADE * distance, axis=1)
+    raised = vertices.copy()
+    tree = shapely.STRtree([bed])
+    border = shapely.intersects(polygons, footprint.boundary)
+    ties = shapely.STRtree(shapely.intersection(polygons[border], footprint.boundary))
+    for tunnel in tunnels:
+        _, contacts, floor = tunnel_roof_contacts(tunnel, tree)
+        if not len(floor):
+            continue
+        peak = np.argmax(floor)
+        distance = np.linalg.norm(xy - contacts[peak], axis=1)
+        target = (
+            floor[peak]
+            + RAIL_RISE_M
+            - MAXIMUM_BALLAST_CUT
+            - MAXIMUM_RAIL_GRADE * distance
+        )
+        # Where a paved tie lies directly above a bore, terrain interpolation
+        # at the fixed edge must also clear the full structural depth.
+        row, _, heights = tunnel_roof_contacts(tunnel, ties)
+        if len(row):
+            minimum = np.full(len(vertices), -np.inf)
+            np.maximum.at(minimum, cells[border][row], heights[:, None] + RAIL_RISE_M)
+            target = np.maximum(target, minimum[ids])
+        raised[ids, 2] = np.maximum(raised[ids, 2], np.minimum(target, ceiling))
+    return raised
+
+
+def _roof_limits(mesh, tunnels):
+    xy = mesh.vertices[:, :2]
+    tree = shapely.STRtree(shapely.polygons(xy[mesh.triangles]))
+    for tunnel in tunnels:
+        face, contacts, floor = tunnel_roof_contacts(tunnel, tree)
+        if not len(face):
+            continue
+        corners = mesh.triangles[face]
+        weights = triangle_weights(xy[corners], contacts)
+        rows = sparse.csr_matrix(
+            (-weights.ravel(), (np.arange(len(face)).repeat(3), corners.ravel())),
+            shape=(len(face), 2 * len(xy)),
+        )
+        yield rows, -floor - RAIL_RISE_M
+
+
+def fit_crossing_surface(tracks, outline, pavement, vertices, terrain, *, tunnels=()):
     span = np.ptp(np.reshape(outline.bounds, (2, 2)), axis=0)
     if np.prod(np.ceil(span / GRID_STEP_M) + 2) > 65536:
         return None
@@ -181,6 +247,10 @@ def fit_crossing_surface(tracks, outline, pavement, vertices, terrain):
         format="csr",
     )
     rhs = np.r_[prior, -prior, caps, caps]
+    if tunnels:
+        for rows, floor in _roof_limits(mesh, tunnels):
+            matrix = sparse.vstack((matrix, rows), format="csr")
+            rhs = np.r_[rhs, floor]
     # Limit earthworks at the ballast surface relative to ground. The running
     # head prior already includes a varying lift through the paved approach.
     ground = terrain_height(vertices, mesh.vertices[:, :2])

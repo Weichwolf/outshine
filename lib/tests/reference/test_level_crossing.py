@@ -4,10 +4,15 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.crossing_turnouts import mapped_layouts
-from outshine.architecture.transport.level_crossings import _track_approaches
+from outshine.architecture.transport.level_crossings import (
+    _track_approaches,
+    plan_level_crossings,
+)
+from outshine.architecture.transport.rail_crossing_surface import TRACK_LIFT_M
 from outshine.architecture.transport.rail_hardware import RailRecipe
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_vehicle import passenger_clearance
+from outshine.architecture.transport.road_tunnels import LINING_DEPTH, TerrainTunnel
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
 from outshine.architecture.transport.tram_rails import (
@@ -15,13 +20,14 @@ from outshine.architecture.transport.tram_rails import (
     RAIL_HEAD_SPACING_M,
 )
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.lattice import terrain_grid
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 
 from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
-def crossing_world(
+def crossing_source(
     shared_vertex,
     tracks=(64,),
     *,
@@ -95,7 +101,11 @@ def crossing_world(
             for item in ways
         ],
     )
-    return assemble(source, 60)
+    return source
+
+
+def crossing_world(*args, **kwargs):
+    return assemble(crossing_source(*args, **kwargs), 60)
 
 
 def second_crossing_head():
@@ -105,6 +115,44 @@ def second_crossing_head():
 
 
 class LevelCrossingTest(unittest.TestCase):
+    def test_linked_crossings_keep_the_bed_above_a_buried_road(self):
+        source = crossing_source(True, walk_x=96)
+        roads = {
+            "road": shapely.box(-3, -60, 3, 60),
+            "sidewalk": shapely.box(31, -60, 33, 60),
+            "paving": shapely.Polygon(),
+        }
+        floor = -4.4
+        points = np.array([[(28, y, floor), (36, y, floor)] for y in (-22, 22)])
+        tunnel = TerrainTunnel(
+            shapely.box(28, -22, 36, 22),
+            shapely.Polygon(),
+            points,
+            np.array([[0, 1, 2], [1, 3, 2]]),
+            (0, 1),
+            4.0,
+        )
+        vertices, quads = terrain_grid(source, 60)
+        (crossing,) = plan_level_crossings(
+            source.transport_graph,
+            source.metric,
+            source.surface_rail_courses,
+            shapely.box(-60, -60, 60, 60),
+            roads,
+            [],
+            vertices,
+            quads,
+            tunnels=(tunnel,),
+        )
+        self.assertGreater(crossing.axes[0].length, 110)
+        rail = indexed_surface_elevations(
+            (crossing.surface.vertices, crossing.surface.triangles)
+        )
+        z = rail(np.array([[x, 0.0] for x in np.linspace(28, 36, 41)]))
+        self.assertGreaterEqual(
+            z.min() - TRACK_LIFT_M, floor + tunnel.clearance + LINING_DEPTH - 1e-7
+        )
+
     def test_train_crosses_a_street_then_a_walk_on_the_same_grade(self):
         self.check_street_and_walk(True, "minor", 32)
 

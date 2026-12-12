@@ -1169,7 +1169,6 @@ def fit_ground_contacts(
             [
                 *rail_reservations,
                 track_paving,
-                *(tunnel.footprint for tunnel in tunnels),
                 *(
                     passage.bore.footprint
                     for passage in architecture.pedestrian_tunnels
@@ -1177,6 +1176,7 @@ def fit_ground_contacts(
             ],
             vertices,
             quads,
+            tunnels=tunnels,
             design_for=rail_design_for,
         )
         if graph is not None and rail_courses
