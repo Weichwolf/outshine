@@ -21,6 +21,7 @@ from .rail_turnouts import (
     MINIMUM_TURN_RADIUS_M,
     TURN_CHORD_ERROR_M,
 )
+from .rail_vehicle import CAR_LENGTH_M, passenger_clearance
 
 _RECIPE = RailRecipe()
 _DIRECTION_TOLERANCE = RAIL_CONTACT_TOLERANCE_M / BALLAST_WIDTH
@@ -87,6 +88,33 @@ def _approach_curve(start, heading, tangent, reach, allowance):
         + 3 * u * t**2 * controls[2]
         + t**3 * controls[3]
     )
+
+
+def deck_car_clearance(parts, fitted, decks):
+    """Protect through cars from the end walls of recovered neighbouring beds."""
+    if not parts or not decks or not fitted:
+        return shapely.Polygon()
+    ports = defaultdict(list)
+    for deck in decks:
+        for track in deck.tracks:
+            ports[track.coords[0]].append(track)
+            ports[track.coords[-1]].append(track.reverse())
+    half = BALLAST_WIDTH / 2
+    area = shapely.union_all(
+        shapely.buffer(parts, half, cap_style="flat", join_style="mitre")
+    )
+    paths = []
+    for line in fitted:
+        for end in (0, -1):
+            for track in ports.get(line.coords[end], ()):
+                lead = line if end == -1 else line.reverse()
+                approach = substring(lead, -CAR_LENGTH_M, lead.length)
+                if not approach.dwithin(area, CAR_LENGTH_M / 2):
+                    continue
+                span = substring(track, 0, CAR_LENGTH_M)
+                path = shapely.LineString([*approach.coords, *list(span.coords)[1:]])
+                paths.extend((path, path.reverse()))
+    return passenger_clearance(area, paths, step=0.25)
 
 
 def _ramp_allowance(width):

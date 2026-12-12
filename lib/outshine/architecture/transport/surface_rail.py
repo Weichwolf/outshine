@@ -22,6 +22,7 @@ from outshine.architecture.transport.rail_deck_alignment import (
     align_deck_terminals,
     approach_contacts,
     deck_approach_height,
+    deck_car_clearance,
     terminal_modes_for,
 )
 from outshine.architecture.transport.rail_deck_routes import bridge_track_layout
@@ -939,6 +940,9 @@ def plan_surface_rail(
                 parts.append(line)
             else:
                 parts.extend(full)
+        sweep = deck_car_clearance(parts, fitted, decks)
+        if not sweep.is_empty:
+            parts = _track_parts(shapely.difference(parts, sweep.buffer(half)))
         recovered, _, _ = _fit_independent_tracks(
             sorted(parts, key=_track_priority),
             blocked,

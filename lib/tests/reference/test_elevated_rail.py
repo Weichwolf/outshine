@@ -80,6 +80,7 @@ from outshine.architecture.transport.rail_turnouts import (
     Turnout,
     track_layout,
 )
+from outshine.architecture.transport.rail_vehicle import CAR_MARGIN_M, car_footprints
 from outshine.architecture.transport.route_graph import RouteNode, route_graph
 from outshine.architecture.transport.route_portals import (
     RoutePortal,
@@ -2029,6 +2030,46 @@ class ElevatedRailTest(unittest.TestCase):
         source.features.pop()
         closed = assemble(source, 40)
         self.assertEqual(support_height(closed["rail head"], (0, 2.65)).size, 0)
+
+    def test_recovered_bed_clears_car_overhang_across_skew_deck_joint(self):
+        axes = (
+            shapely.LineString([(-70, 0), (0, 0)]),
+            shapely.LineString([(-50, 5), (0, -5)]),
+        )
+        spans = (
+            shapely.LineString([(0, 0), (30, 5)]),
+            shapely.LineString([(0, -5), (30, -11)]),
+        )
+        deck = SimpleNamespace(
+            tracks=spans,
+            mode="rail",
+            footprint=shapely.box(0, -14, 30, 7),
+            height=lambda point: 1.0,
+        )
+        nodes = tuple(RouteNode((i, 0), ("rail", 0, "", "", False)) for i in range(2))
+        beds = plan_surface_rail(
+            tuple(("transportation", axis, {"class": "rail"}) for axis in axes),
+            shapely.box(-80, -25, 50, 25),
+            lambda xy: np.zeros(len(xy)),
+            decks=(deck,),
+            routes=axes,
+            courses=tuple((nodes, axis) for axis in axes),
+            blocked=(),
+        )
+        main, neighbour = (
+            next(b for b, _ in beds if b.footprint.covers(shapely.Point(-1, y)))
+            for y in (0, -5)
+        )
+        path = shapely.line_merge(
+            shapely.MultiLineString([shapely.LineString(main.centreline), spans[0]])
+        )
+        for direction in (path, path.reverse()):
+            cars = car_footprints(
+                direction, length=20, width=2.8, pivot_spacing=14, step=0.1
+            )
+            self.assertGreaterEqual(
+                shapely.distance(cars, neighbour.footprint).min(), CAR_MARGIN_M
+            )
 
     def test_direct_and_station_approaches_match_both_heads_at_skew_deck_end(self):
         span = shapely.LineString([(-40, 0), (0, 0)])
