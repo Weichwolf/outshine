@@ -1890,6 +1890,37 @@ class ElevatedRailTest(unittest.TestCase):
             self.assertLessEqual(abs(grade).max(), MAXIMUM_RAIL_GRADE + 1e-6)
             self.assertAlmostEqual(z[0 if reverse else -1], BALLAST_DEPTH, places=5)
 
+    def test_expanding_the_window_to_a_deck_preserves_the_tunnel_lead(self):
+        mapped = shapely.LineString([(-100, 0), (0, 0)])
+        approach = shapely.LineString([(-70, 0), (0, 0)])
+        span = shapely.LineString([(-140, 0), (-100, 0)])
+        deck = SimpleNamespace(tracks=(span,), footprint=shapely.box(-140, -2, -95, 2))
+        features = (("transportation", mapped, {"class": "rail"}),)
+        extent = shapely.box(-150, -10, 10, 10)
+        leads = shapely.STRtree([approach.reverse()])
+        [local] = surface_rail_axes(
+            features, extent, (), (approach,), tunnel_leads=leads
+        )
+        [expanded] = surface_rail_axes(
+            features, extent, (deck,), (approach,), tunnel_leads=leads
+        )
+        self.assertTrue(expanded.equals(local))
+        [full] = surface_rail_axes(
+            features, extent, (deck,), (mapped,), tunnel_leads=leads
+        )
+        self.assertTrue(full.disjoint(deck.footprint))
+        self.assertTrue(full.covers(approach))
+        direct = shapely.STRtree([mapped.reverse()])
+        reserved = surface_rail_axes(
+            features, extent, (deck,), (mapped,), tunnel_leads=direct
+        )
+        self.assertTrue(all(line.is_empty for line in reserved))
+        crossing = shapely.STRtree([shapely.LineString([(-20, -5), (-20, 5)])])
+        unrelated = surface_rail_axes(
+            features, extent, (deck,), (mapped,), tunnel_leads=crossing
+        )
+        self.assertTrue(all(line.is_empty for line in unrelated))
+
     def test_remote_deck_does_not_consume_platform_track(self):
         land = shapely.LineString([(0, 0), (100, 0)])
         span = shapely.LineString([(-25, 0), (0, 0)])
