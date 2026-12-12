@@ -1777,6 +1777,44 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertFalse(closed.architecture.surface_platforms)
         self.assertEqual(support_height(closed["rail ballast"], (0, 3)).size, 0)
 
+    def test_platform_path_identifies_a_train_shed_across_the_view_boundary(self):
+        path = {"class": "path", "subclass": "platform"}
+        tracks = [
+            (
+                "transportation",
+                shapely.LineString([(-90, y), (90, y)]),
+                {"class": "rail", "subclass": "rail"},
+            )
+            for y in (-3, 3)
+        ]
+        shed = ("building", shapely.box(-65, -9, 15, 9), {"render_height": 4})
+        platform = shapely.LineString([(-75, 0), (25, 0)])
+
+        def station(rails, line, tags):
+            return assemble(
+                SimpleNamespace(
+                    height=lambda xy: np.zeros(len(xy)),
+                    features=[shed, *rails, ("transportation", line, tags)],
+                ),
+                50,
+            )
+
+        world = station(tracks, platform, path)
+        for y in (-3, 3):
+            for x in np.linspace(-40, 35, 76):
+                head = support_height(world["rail head"], (x, y + 0.75)).max()
+                if x < 15:
+                    ceiling = support_height(world["bridge deck"], (x, y)).max()
+                    self.assertGreaterEqual(ceiling - head, 5.4)
+        crossing = shapely.LineString([(0, -15), (0, 15)])
+        for rails, line, tags in (
+            (tracks[:1], platform, path),
+            (tracks, crossing, path),
+            (tracks, platform, path | {"layer": -1, "brunnel": "tunnel"}),
+        ):
+            closed = station(rails, line, tags)
+            self.assertEqual(support_height(closed["rail ballast"], (0, -3)).size, 0)
+
     def test_mapped_station_cover_joins_parallel_rail_leads(self):
         rail = {"class": "rail", "subclass": "rail"}
         platform = shapely.box(-30, -1.85, 30, 1.85)
