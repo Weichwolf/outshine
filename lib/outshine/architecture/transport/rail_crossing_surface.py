@@ -160,7 +160,7 @@ def crossing_embankment(tracks, tunnels, vertices, quads, protected, reach):
     """Raise the approach datum locally without moving existing structures."""
     bed = shapely.union_all([t.axis.buffer(t.half_width) for t in tracks])
     footprint = shapely.union_all([t.footprint for t in tracks])
-    zone = footprint.buffer(reach)
+    zone = footprint.buffer(2 * reach)
     ids = np.flatnonzero(shapely.contains_xy(zone, *vertices[:, :2].T))
     if not len(ids):
         return vertices
@@ -169,7 +169,15 @@ def crossing_embankment(tracks, tunnels, vertices, quads, protected, reach):
     locked = cells[shapely.intersects(polygons, protected)]
     ids = np.setdiff1d(ids, locked)
     xy = vertices[ids, :2]
-    taper = ROAD_GRADE * shapely.distance(shapely.points(xy), zone.boundary)
+    rim = vertices[np.setdiff1d(cells, ids)]
+    # Follow the existing grade at the edge. Limiting displacement alone
+    # would add the taper slope to the natural slope of the road.
+    ceiling = np.full(len(ids), np.inf)
+    if len(rim):
+        distance, near = cKDTree(rim[:, :2]).query(
+            xy, k=range(1, min(16, len(rim)) + 1)
+        )
+        ceiling = np.min(rim[near, 2] + ROAD_GRADE * distance, axis=1)
     raised = vertices.copy()
     tree = shapely.STRtree([bed])
     border = shapely.intersects(polygons, footprint.boundary)
@@ -193,9 +201,7 @@ def crossing_embankment(tracks, tunnels, vertices, quads, protected, reach):
             minimum = np.full(len(vertices), -np.inf)
             np.maximum.at(minimum, cells[border][row], heights[:, None] + RAIL_RISE_M)
             target = np.maximum(target, minimum[ids])
-        raised[ids, 2] = np.maximum(
-            raised[ids, 2], np.minimum(target, vertices[ids, 2] + taper)
-        )
+        raised[ids, 2] = np.maximum(raised[ids, 2], np.minimum(target, ceiling))
     return raised
 
 
