@@ -5,7 +5,10 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.passage_pavement import profile_triangles
-from outshine.architecture.transport.rail_approaches import plan_rail_approaches
+from outshine.architecture.transport.rail_approaches import (
+    ballast_shoulders,
+    plan_rail_approaches,
+)
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_diamond_geometry import ballast_area
 from outshine.architecture.transport.rail_itineraries import route_train
@@ -40,6 +43,23 @@ def passenger_car(axis):
 
 
 class RailVehicleTest(unittest.TestCase):
+    def test_cutting_keeps_retaining_walls_outside_both_car_ends(self):
+        angle = np.linspace(-0.5, 0.5, 51)
+        axis = shapely.LineString(np.c_[np.sin(angle), 1 - np.cos(angle)] * 85)
+        extent = shapely.box(-60, -40, 60, 40)
+        [(bed, _)] = plan_surface_rail(
+            (), extent, lambda xy: np.zeros(len(xy)), blocked=(), routes=(axis,)
+        )
+        shoulder = ballast_shoulders([(bed, ())], [(bed, "rail ballast")], extent)[
+            id(bed)
+        ]
+        for direction in (axis, axis.reverse()):
+            cars = passenger_car(direction)
+            self.assertFalse(shapely.covers(bed.footprint, cars).all())
+            self.assertTrue(shapely.covers(shoulder.footprint, cars).all())
+        rim = shapely.get_coordinates(shoulder.retaining_edge)
+        np.testing.assert_allclose(shoulder.heights(rim), BALLAST_DEPTH)
+
     def test_shared_ballast_trims_only_the_shoulder_beside_an_existing_track(self):
         routes = tuple(shapely.LineString([(0, y), (80, y)]) for y in (0, 2.75))
         neighbor = shapely.box(15, -5, 65, -1.55)
