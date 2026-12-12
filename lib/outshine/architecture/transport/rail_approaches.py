@@ -23,6 +23,7 @@ from outshine.architecture.transport.rail_hardware import (
     build_rail_hardware,
 )
 from outshine.architecture.transport.rail_parameters import (
+    BALLAST_WIDTH,
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
     RAIL_CONTACT_TOLERANCE_M,
@@ -31,6 +32,7 @@ from outshine.architecture.transport.rail_turnouts import (
     MINIMUM_TURN_RADIUS_M,
     TrackLayout,
 )
+from outshine.architecture.transport.rail_vehicle import ballast_clearance
 from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SURFACE_QUERY_LIMIT, SurfaceSampler
@@ -83,6 +85,80 @@ class RailFormation:
         if not np.isfinite(z).all():
             raise ValueError("Unresolved rail approach surface")
         return z
+
+
+@dataclass(frozen=True)
+class ShoulderSurface:
+    bed: RailFormation
+
+    def partition_heights(self, xy):
+        points = np.array(xy, copy=True)
+        outside = ~shapely.intersects_xy(self.bed.footprint, *points.T)
+        if outside.any():
+            projections = shapely.shortest_line(
+                shapely.points(points[outside]), self.bed.footprint
+            )
+            points[outside] = shapely.get_coordinates(
+                shapely.get_point(projections, -1)
+            )
+        return self.bed.heights(points)
+
+
+@dataclass(frozen=True)
+class BallastShoulder:
+    footprint: shapely.Polygon
+    surface: ShoulderSurface
+
+    @property
+    def deck_hardware(self):
+        return self.surface.bed.deck_hardware
+
+    @property
+    def running_axes(self):
+        return self.surface.bed.running_axes
+
+    @property
+    def breaks(self):
+        return self.surface.bed.breaks
+
+    @property
+    def retaining_edge(self):
+        return self.footprint.boundary
+
+    def heights(self, ground):
+        return self.surface.partition_heights(ground[:, :2])
+
+
+def ballast_shoulders(formations, earthworks, extent):
+    """Reserve car swing before placing embankments. Keep the rail contacts fixed."""
+    areas = shapely.STRtree([item.footprint for item, _ in earthworks])
+    result = {}
+    for bed, _ in formations:
+        if bed.open_ends or bed.deck_hardware or (bed.layout and bed.layout.turnouts):
+            continue
+        axes = bed.running_axes or (shapely.LineString(bed.centreline),)
+        extra = shapely.union_all(
+            [
+                ballast_clearance(axis, bed.footprint, BALLAST_WIDTH / 2, extent)
+                for axis in axes
+            ]
+        )
+        if extra.is_empty:
+            continue
+        other = shapely.union_all(
+            [
+                earthworks[i][0].footprint
+                for i in areas.query(extra, "intersects")
+                if earthworks[i][0] is not bed
+            ]
+        )
+        expanded = bed.footprint.union(extra.difference(other), grid_size=1e-6)
+        if (
+            expanded.geom_type == "Polygon"
+            and expanded.area > bed.footprint.area + 1e-6
+        ):
+            result[id(bed)] = BallastShoulder(expanded, ShoulderSurface(bed))
+    return result
 
 
 def rail_neighbors(features, *, mode=None):

@@ -116,7 +116,10 @@ from outshine.architecture.transport.platform_sources import (
     platform_ground_parts,
     platform_outlines,
 )
-from outshine.architecture.transport.rail_approaches import plan_rail_approaches
+from outshine.architecture.transport.rail_approaches import (
+    ballast_shoulders,
+    plan_rail_approaches,
+)
 from outshine.architecture.transport.rail_bank_contacts import join_bank_rail
 from outshine.architecture.transport.rail_bridge_forks import (
     extend_fork_approach,
@@ -2084,9 +2087,16 @@ def fit_ground_contacts(
             bodies = shapely.union_all(
                 [bodies, *(footprint for _, footprint in restored_water)]
             )
+    shoulders = (
+        ballast_shoulders(surface_rails, earthworks, extent) if surface_rails else {}
+    )
+    if shoulders:
+        earthworks = [
+            (shoulders.get(id(work), work), material) for work, material in earthworks
+        ]
     rail_paths = [
         *rail_approaches.values(),
-        *(formation for formation, _ in surface_rails),
+        *(shoulders.get(id(formation), formation) for formation, _ in surface_rails),
     ]
     vaults = tuple(
         tunnel.vault

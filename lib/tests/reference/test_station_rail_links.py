@@ -80,6 +80,93 @@ class StationRailLinkTest(unittest.TestCase):
                 )
             )
 
+    def test_platform_tracks_meet_a_bridge_inside_the_station_wall(self):
+        outline = shapely.box(0, -12, 100, 12)
+        form = SimpleNamespace(
+            polygon=outline, minimum_height=0, passages=(), bottom=0, top=6
+        )
+        routes = [shapely.LineString([(4, y), (110, y)]) for y in (-4, 4)]
+        routes[1] = routes[1].reverse()
+        platform = (
+            "transportation",
+            shapely.box(8, -2, 110, 2),
+            {"subclass": "platform"},
+        )
+        bridges = shapely.MultiLineString([[(-20, -4), (4, -4)], [(4, 4), (-20, 4)]])
+
+        def plan(kind, extra=()):
+            features = [
+                platform,
+                ("transportation", bridges, {"class": "rail", "brunnel": kind}),
+                *extra,
+            ]
+            return plan_surface_station_halls(
+                features, [form], outline, lambda area: 0, routes
+            )
+
+        solid = plan("bridge")[outline].solid_below(outline)
+        self.assertTrue(solid.disjoint(bridges))
+        self.assertTrue(solid.covers(shapely.Point(2, 10)))
+        self.assertFalse(plan("tunnel"))
+        fork = (
+            "transportation",
+            shapely.LineString([(4, -4), (-20, -7)]),
+            {"class": "rail", "brunnel": "bridge"},
+        )
+        self.assertFalse(plan("bridge", [fork]))
+
+    def test_low_cross_wing_clears_the_shared_platform_and_both_tracks(self):
+        shed = shapely.box(0, -12, 100, 12)
+        wing = shapely.box(38, -16, 44, 16)
+        forms = [
+            SimpleNamespace(
+                polygon=outline, minimum_height=0, passages=(), bottom=0, top=height
+            )
+            for outline, height in [(shed, 10), (wing, 4)]
+        ]
+        routes = [shapely.LineString([(-10, y), (110, y)]) for y in (-4, 4)]
+        island = shapely.box(6, -2, 94, 2)
+        halls = plan_surface_station_halls(
+            [("transportation", island, {"subclass": "platform"})],
+            forms,
+            shed,
+            lambda area: 0,
+            routes,
+        )
+        room = halls[wing]
+        solid = room.solid_below(wing)
+        self.assertTrue(solid.disjoint(shapely.box(37, -5, 45, 5)))
+        self.assertTrue(solid.contains(shapely.Point(40, 14)))
+        self.assertGreater(room.ceiling, forms[1].top)
+        self.assertGreaterEqual(room.ceiling_limit, room.ceiling)
+
+    def test_short_wing_inherits_only_a_confirmed_through_track(self):
+        shed = shapely.box(0, -12, 100, 12)
+        wing = shapely.box(36, 2, 39, 10)
+        outside = shapely.affinity.translate(wing, xoff=80)
+        forms = [
+            SimpleNamespace(polygon=p, minimum_height=0, passages=(), bottom=0, top=9)
+            for p in (shed, wing, outside)
+        ]
+        tracks = [shapely.LineString([(-10, y), (140, y)]) for y in (-4, 4)]
+        platform = (
+            "transportation",
+            shapely.box(8, -2, 90, 2),
+            {"subclass": "platform"},
+        )
+        for parts in (forms, forms[::-1]):
+            halls = plan_surface_station_halls(
+                [platform],
+                parts,
+                shapely.box(-20, -20, 150, 20),
+                lambda area: 0,
+                tracks,
+            )
+            wall = halls[wing].solid_below(wing)
+            self.assertTrue(wall.disjoint(tracks[1]))
+            self.assertTrue(wall.covers(shapely.Point(37, 9)))
+            self.assertNotIn(outside, halls)
+
     def test_station_ramp_ends_on_platform_before_tracks_in_either_direction(self):
         hall = SimpleNamespace(approach_space=shapely.box(-20, -4, 20, 4))
         platform = shapely.MultiLineString([[(-20, 7), (20, 7)], [(-20, 10), (20, 10)]])

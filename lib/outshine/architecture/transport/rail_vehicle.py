@@ -147,3 +147,22 @@ def passenger_reservation(axis, half_width):
     paths = (direction for bend in bends for direction in (bend, bend.reverse()))
     sweep = passenger_clearance(outside, paths, step=0.25)
     return bed if sweep.is_empty else bed.union(sweep)
+
+
+def ballast_clearance(axis, footprint, half_width, extent):
+    """Include end swing at crop faces and lateral swing in tight curves."""
+    if axis.length < CAR_LENGTH_M:
+        return shapely.Polygon()
+    paths = list(_tight_bends(axis, half_width))
+    for direction in (axis, axis.reverse()):
+        if extent.boundary.dwithin(
+            shapely.Point(direction.coords[0]), half_width + 1e-6
+        ):
+            paths.append(
+                substring(direction, 0, min(direction.length, 2 * CAR_LENGTH_M))
+            )
+    if not paths:
+        return shapely.Polygon()
+    outside = extent.difference(footprint)
+    directions = (direction for path in paths for direction in (path, path.reverse()))
+    return passenger_clearance(outside, directions, step=0.25).intersection(outside)
