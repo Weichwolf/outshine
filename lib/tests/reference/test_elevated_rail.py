@@ -2188,6 +2188,29 @@ class ElevatedRailTest(unittest.TestCase):
                     )
         self.assertTrue(support_height(world["rail ballast"], (0, 0)).size)
 
+    def test_canopy_keeps_the_terminal_clear_of_the_platform_end_walk(self):
+        roof = shapely.box(-20, -4, 20, 4)
+        platform = shapely.box(-15, -3, 20, 3)
+        features = [
+            ("transportation", platform, {"class": "path", "subclass": "platform"}),
+            *(
+                (
+                    "transportation",
+                    shapely.LineString([(-16, y), (40, y)]),
+                    {"class": "rail"},
+                )
+                for y in (-4, 4)
+            ),
+        ]
+        space = platform_canopies(features, [(roof, {"render_height": 5})])[
+            roof
+        ].rail_space
+        for y in (-4, 4):
+            self.assertTrue(
+                space.covers(shapely.Point(-16, y).buffer(BALLAST_WIDTH / 2))
+            )
+        self.assertTrue(space.disjoint(shapely.LineString([(-19, -6), (-19, 6)])))
+
     def test_omitting_platform_canopies_preserves_tracks_and_small_buildings(self):
         low = {"render_height": 5}
         roof = shapely.box(-16, -5, 16, 5)
