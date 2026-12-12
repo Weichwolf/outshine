@@ -716,7 +716,11 @@ class RailVehicleTest(unittest.TestCase):
             (0, 1, 2),
             *(shapely.LineString([(0, 0), pivot, end]) for end in [mouth, (90, 7)]),
         )
-        for x in (160, 170):
+        roof = shapely.box(170, -5, 190, 5)
+        hall = StationHall(
+            roof, roof, 0, 8, roof=roof, surface_joints=frozenset([mouth])
+        )
+        for x in (160, 170, 185):
             with self.subTest(stop=x):
                 formations = plan_surface_rail(
                     (),
@@ -736,10 +740,15 @@ class RailVehicleTest(unittest.TestCase):
                     height,
                     shapely.Polygon(),
                     (),
-                    (),
+                    (hall,) if x > 170 else (),
                     leads,
                     default_rail_design,
                 )
+                if x > 170:
+                    for start, stop in [((0, 0), (x, 0)), ((x, 0), (0, 0))]:
+                        path, _ = route_train(formations, start, stop)
+                        self.assertAlmostEqual(path.length, x)
+                    continue
                 tie = _matching_formation(
                     lines[1].reverse(), [bed for bed, _ in formations]
                 )

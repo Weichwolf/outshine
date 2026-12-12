@@ -306,18 +306,35 @@ def _through_windows(axis, approaches, formations):
         )
 
 
-def _keeps_portal_end(lead, outline, contacts, *, full_tail=False):
+def station_surface_joints(overpasses):
+    return {
+        joint for cover in overpasses for joint in getattr(cover, "surface_joints", ())
+    }
+
+
+def _keeps_portal_end(lead, outline, contacts, *, full_tail=False, covered=False):
     if not outline.covers(shapely.Point(lead.coords[-1])):
         return False
     for contact in contacts:
         tail = contact.tail
+        if covered:
+            mouth = shapely.Point(lead.coords[0])
+            if not tail.dwithin(mouth, STEM_TOLERANCE_M):
+                continue
+            # The retained track continues under the roof past the mapped portal.
+            distance = tail.project(mouth)
+            if distance <= STEM_TOLERANCE_M:
+                continue
+            tail = substring(tail, 0, distance)
         start, stop = shapely.points([tail.coords[0], tail.coords[-1]])
         if not lead.dwithin(start, STEM_TOLERANCE_M) or not lead.dwithin(
             stop, STEM_TOLERANCE_M
         ):
             continue
         cut, retained = lead.project(start), lead.project(stop)
-        if retained >= cut or (not full_tail and retained <= STEM_TOLERANCE_M):
+        if retained >= cut or (
+            not (full_tail or covered) and retained <= STEM_TOLERANCE_M
+        ):
             continue
         if tail.hausdorff_distance(substring(lead, retained, cut)) > STEM_TOLERANCE_M:
             continue
@@ -326,7 +343,9 @@ def _keeps_portal_end(lead, outline, contacts, *, full_tail=False):
     return False
 
 
-def _blocks_tunnel(outline, tunnel_leads, contacts, fork=None, *, crossover=False):
+def _blocks_tunnel(
+    outline, tunnel_leads, contacts, fork=None, *, crossover=False, surface_joints=()
+):
     for i in tunnel_leads.query(outline, "intersects"):
         lead = tunnel_leads.geometries[i]
         if fork and lead == fork[1]:
@@ -341,7 +360,11 @@ def _blocks_tunnel(outline, tunnel_leads, contacts, fork=None, *, crossover=Fals
         if outline.intersection(
             lead
         ).length > STEM_TOLERANCE_M and not _keeps_portal_end(
-            lead, outline, contacts, full_tail=crossover or (fork and lead == fork[0])
+            lead,
+            outline,
+            contacts,
+            full_tail=crossover or (fork and lead == fork[0]),
+            covered=lead.coords[0] in surface_joints,
         ):
             return True
     return False
@@ -441,6 +464,7 @@ def _seat(
     crossings,
     inferred,
 ):
+    surface_joints = station_surface_joints(overpasses)
     portal_exits = {} if linked else _portal_exits(courses, tunnel_leads)
     fitted = set()
     ends = []
@@ -457,7 +481,12 @@ def _seat(
         nonlocal blocked
         outline = ballast_area(layout.axes)
         if _blocks_tunnel(
-            outline, tunnel_leads, contacts, fork, crossover=consumed is not None
+            outline,
+            tunnel_leads,
+            contacts,
+            fork,
+            crossover=consumed is not None,
+            surface_joints=surface_joints,
         ):
             return False
         seated = fit_rail_junction_bed(
