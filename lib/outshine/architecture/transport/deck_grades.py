@@ -270,12 +270,20 @@ def section_deck_edge(xy, span):
         return xy
     stations = (xy - span.origin) @ span.direction
     breaks = span.deck_breaks()
+    # Projection and interpolation can round the same joint to opposite sides.
+    tolerance = (
+        8
+        * np.finfo(float).eps
+        * max(1.0, np.max(np.abs(xy)), np.max(np.abs(span.origin)))
+    )
     points = []
     for start, end, s0, s1 in zip(
         xy[:-1], xy[1:], stations[:-1], stations[1:], strict=True
     ):
         points.append(start)
-        between = breaks[(breaks > min(s0, s1)) & (breaks < max(s0, s1))]
+        between = breaks[
+            (breaks > min(s0, s1) + tolerance) & (breaks < max(s0, s1) - tolerance)
+        ]
         if len(between):
             if s1 < s0:
                 between = between[::-1]
