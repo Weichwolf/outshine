@@ -103,10 +103,12 @@ def ballast_profile(
                 (faces[face] // 2, triangle_weights(triangles[face], xy), ceiling)
             )
         ends = prior[[0, -1]] if ends is None else ends
-        if np.any(floor[[0, -1]] > ends):
-            return None
-        limits[0] = (ends[0], ends[0])
-        limits[-1] = (ends[1], ends[1])
+        for i, elevation in zip((0, -1), ends, strict=True):
+            if elevation is None:
+                continue
+            if floor[i] > elevation:
+                return None
+            limits[i] = (elevation, elevation)
     for i, z in fixed_stations:
         lower, upper = limits[i]
         if (
