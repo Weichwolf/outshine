@@ -598,6 +598,56 @@ def _extended_walk(line, banks, tags, approaches, water, width, roads):
     return (axis, span), context
 
 
+def _shared_tram_deck(
+    line, span, footprint, pavement, candidates, banks, water, height
+):
+    surfaces = [pavement]
+    ends = shapely.points([line.coords[0], line.coords[-1]])
+    for peer, mode, width, _ in candidates:
+        if mode != "road" or peer == line or not peer.dwithin(footprint, width / 2):
+            continue
+        mouths = shapely.points([peer.coords[0], peer.coords[-1]])
+        reach = width + footprint.area / line.length
+        if not any(
+            shapely.dwithin(ends, order, reach).all()
+            for order in (mouths, mouths[::-1])
+        ):
+            continue
+        lane = route_area(peer, width)
+        if not lane.intersection(footprint).intersects(water) or not crosses_water(
+            peer, water
+        ):
+            continue
+        fit = fit_connected_span(peer, banks, width, water, height, full_width=True)
+        if fit is None:
+            continue
+        axis, other = fit
+        if abs(other.direction @ span.direction) < DECK_EDGE_ALIGNMENT:
+            continue
+        surfaces.append(route_area(axis, width))
+    if len(surfaces) == 1:
+        return footprint, pavement
+    # Both pavement and slab must terminate on the same transverse bank edges.
+    normal = np.array([-span.direction[1], span.direction[0]])
+    basis = np.stack((span.direction, normal))
+    local = (shapely.get_coordinates(surfaces) - span.origin) @ basis.T
+    start, low = local.min(axis=0)
+    end, high = local.max(axis=0)
+
+    def strip(margin):
+        corners = np.array(
+            [
+                [start, low - margin],
+                [end, low - margin],
+                [end, high + margin],
+                [start, high + margin],
+            ]
+        )
+        return shapely.Polygon(span.origin + corners @ basis)
+
+    return strip(ROAD_GUARD_SHOULDER_M), strip(0)
+
+
 def _axis_spans(
     features, outlines, extent, water, height, exclude, owned, topology, paint_layers
 ):
@@ -621,7 +671,7 @@ def _axis_spans(
         )
         roads = []
         extensions = []
-        candidates = (
+        candidates = [
             (line, mode, width, kind)
             for line, mode, width, kind in parts
             if mode in endpoints
@@ -629,27 +679,38 @@ def _axis_spans(
             and line.coords[-1] in endpoints[mode]
             and extent.covers(line)
             and water.intersects(line)
-        )
+        ]
+        corridors = {}
+        if level in trams[0]:
+            for line, mode, width, _ in candidates:
+                if mode != "road":
+                    continue
+                corridor = route_area(line, width + 2 * ROAD_GUARD_SHOULDER_M)
+                for track, _ in linked_tram_routes(
+                    trams, level, corridor, line.length / 2
+                ):
+                    carried = track.intersection(corridor)
+                    offsets = shapely.distance(
+                        line, shapely.points(shapely.get_coordinates(carried))
+                    )
+                    corridors[line] = max(
+                        corridors.get(line, width), 2 * offsets.max() + TRAM_BED_WIDTH_M
+                    )
         for line, mode, width, kind in sorted(
             candidates,
-            key=lambda item: (item[1] == "pedestrian", shapely.normalize(item[0]).wkb),
+            key=lambda item: (
+                item[1] == "pedestrian",
+                item[0] not in corridors,
+                shapely.normalize(item[0]).wkb,
+            ),
         ):
             road = mode == "road"
             if road and not crosses_water(line, water):
                 continue
             footprint = route_area(line, width)
-            carries_tram = False
-            if road and level in trams[0]:
-                corridor = route_area(line, width + 2 * ROAD_GUARD_SHOULDER_M)
-                for track, _ in linked_tram_routes(
-                    trams, level, corridor, line.length / 2
-                ):
-                    carries_tram = True
-                    carried = track.intersection(corridor)
-                    offsets = shapely.distance(
-                        line, shapely.points(shapely.get_coordinates(carried))
-                    )
-                    width = max(width, 2 * offsets.max() + TRAM_BED_WIDTH_M)
+            carries_tram = road and line in corridors
+            if carries_tram:
+                width = corridors[line]
             span = None if road else solve_water_span(footprint, (line,), water, height)
             follows_path = not road and span is None
             pavement = shapely.Polygon()
@@ -683,6 +744,23 @@ def _axis_spans(
                     footprint = shapely.snap(footprint, ports, BANK_OVERLAY_GRID_M)
                 if road:
                     pavement = route_area(axis, width)
+                    if carries_tram:
+                        shared, paved = _shared_tram_deck(
+                            line,
+                            span,
+                            footprint,
+                            pavement,
+                            candidates,
+                            endpoints[mode],
+                            water,
+                            height,
+                        )
+                        if (
+                            extent.covers(shared)
+                            and occupied.intersection(shared).area <= 1e-6
+                            and not len(ferry_routes.query(shared, "intersects"))
+                        ):
+                            footprint, pavement = shared, paved
             if road and span.length < 0.95 * line.length:
                 continue
             grade_limit = (
