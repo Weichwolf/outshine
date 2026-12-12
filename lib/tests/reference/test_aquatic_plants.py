@@ -171,7 +171,11 @@ class AquaticPlantsTest(TestCase):
             self.assertIs(leaves, a)
             self.assertIs(roots, b)
             np.testing.assert_array_equal(poses, same)
-            np.testing.assert_array_equal(poses[:, 2], body.heights(source, poses[:, :2]))
+            # Reprojecting a subset can round by one ULP before subtracting the datum.
+            np.testing.assert_allclose(
+                poses[:, 2], body.heights(source, poses[:, :2]),
+                rtol=0, atol=np.spacing(source.datum),
+            )
             for part, sign in ((leaves, 1), (roots, -1)):
                 for mesh in part.values():
                     vertices, _ = scatter_mesh(mesh, poses[:, :3], poses[:, 3], poses[:, 4])
