@@ -88,6 +88,15 @@ class TrackLayout:
             ),
         )
 
+    def running_axes(self, positions):
+        return (
+            *self.fixed_axes,
+            *(
+                turn.branch if branch else turn.main
+                for turn, branch in zip(self.turnouts, positions, strict=True)
+            ),
+        )
+
     def flangeways(self, separation):
         return (
             *self.fixed_axes,

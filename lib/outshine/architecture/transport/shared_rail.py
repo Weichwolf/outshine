@@ -102,13 +102,7 @@ def fit_rail_bed(
     except ValueError:
         return None
     centre = np.asarray(max(axes, key=shapely.length).coords)
-    running = (
-        *layout.fixed_axes,
-        *(
-            turn.branch if branch else turn.main
-            for turn, branch in zip(layout.turnouts, hardware.positions, strict=True)
-        ),
-    )
+    running = layout.running_axes(hardware.positions)
     refittable = layout if tuple(axes) == layout.axes else None
     return _TrackBed(
         layout,

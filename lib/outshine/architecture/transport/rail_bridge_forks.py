@@ -109,13 +109,7 @@ def retune_fork_to_ground_routes(fork, gaps, *, previous=()):
     )
     if hardware is None:
         return None
-    axes = (
-        *layout.fixed_axes,
-        *(
-            turn.branch if branch else turn.main
-            for turn, branch in zip(layout.turnouts, hardware.positions, strict=True)
-        ),
-    )
+    axes = layout.running_axes(hardware.positions)
     if axes == fork.formation.running_axes:
         return None
     return replace(

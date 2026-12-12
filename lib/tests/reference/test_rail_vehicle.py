@@ -1,13 +1,18 @@
 import unittest
+from dataclasses import replace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.rail_itineraries import route_surface_train
 from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
     join_track_axes,
     round_exit_bends,
 )
+from outshine.architecture.transport.surface_rail import plan_surface_rail
+from outshine.contracts import Mesh
+from outshine.geometry.sampling import SurfaceSampler
 
 from lib.tests.fixtures.infrastructure.rail_vehicle import car_footprints
 
@@ -46,3 +51,34 @@ class RailVehicleTest(unittest.TestCase):
             return shapely.distance(axis, shapely.centroid(passenger_car(axis))).max()
 
         self.assertLess(throw(fitted), throw(raw) / 2)
+
+    def test_route_needs_matching_gauge_and_both_rail_seats(self):
+        def track(start, stop):
+            return plan_surface_rail(
+                (),
+                shapely.box(-42, -10, 42, 10),
+                lambda points: np.zeros(len(points)),
+                blocked=(),
+                routes=(shapely.LineString([(start, 0), (stop, 0)]),),
+            )[0]
+
+        left = track(-35, 0)
+        right = track(0, 35)
+        start, end = (-35, 0), (35, 0)
+        axis, _ = route_surface_train([left, right], start, end)
+        self.assertAlmostEqual(axis.length, 70)
+        bed, parts = right
+
+        def displaced(rise):
+            mesh = bed.surface.mesh
+            vertices = mesh.vertices.copy()
+            vertices[:, 2] += rise
+            return replace(bed, surface=SurfaceSampler(Mesh(vertices, mesh.triangles)))
+
+        for other in (
+            replace(bed, gauge_m=1.0),
+            displaced(3),
+            displaced(bed.surface.mesh.vertices[:, 1] * 0.02),
+        ):
+            with self.assertRaisesRegex(ValueError, "no continuous"):
+                route_surface_train([left, (other, parts)], start, end)
