@@ -53,6 +53,11 @@ def _road_faces(index, carriageways, gradients):
     )
 
 
+def _track_gradients(faces, frames, coefficients, count):
+    derivatives = np.einsum("fki,fij->fkj", frames[:, :1], coefficients)
+    return _gradient_matrix(faces, derivatives, count)[:, :count]
+
+
 def _fit_patch(
     vertices, faces, selected, fixed, caps, roads, trams, smooth_length, cover_nodes
 ):
@@ -97,7 +102,14 @@ def _fit_patch(
     if np.any(over_limit & adjustable):
         rail_excess[adjustable] = np.maximum(before[adjustable] - 1, 0)
         attempts.append((None, excess))
+    penalty = None
     for relaxed, excess_limits in attempts:
+        if penalty is None and (relaxed is not None or excess_limits is not None):
+            # Keep minimizing both grades when fixed contacts force a relaxed fit.
+            rows = slice(-len(corridor), None)
+            penalty = RAIL_HEAD_SPACING_M * _track_gradients(
+                local[rows], rail_frames, coefficients[rows], len(nodes)
+            )
         if relaxed is not None:
             rail_limits[relaxed] /= before[relaxed, None, None]
         heights, _ = solve(
@@ -112,6 +124,7 @@ def _fit_patch(
             excess_limits=excess_limits,
             smoothing=(xy, smooth_length) if smooth_length else None,
             fill_only=fill_only,
+            bending=penalty,
         )
         if heights is None or not np.isfinite(heights).all():
             continue
@@ -243,8 +256,7 @@ def fit_bench_tracks(mesh, grade, lines):
     if not len(selected):
         return mesh
     faces = mesh.triangles[selected]
-    derivatives = np.einsum("fki,fij->fkj", frames[:, :1], _gradient_weights(xy, faces))
-    track = _gradient_matrix(faces, derivatives, len(z))[:, : len(z)]
+    track = _track_gradients(faces, frames, _gradient_weights(xy, faces), len(z))
     slopes = abs(track @ z)
     if not np.any(slopes > 1 + GRADE_TOLERANCE):
         return mesh

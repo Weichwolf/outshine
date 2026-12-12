@@ -188,6 +188,13 @@ def _tram_reservations(features, plazas):
         layer = str(tags.get("layer", ""))
         linear = name == "transportation" and geometry.geom_type.endswith("LineString")
         road_span = tags.get("brunnel") == "bridge" and tags.get("class") in ROAD_WIDTH
+        raised_tram = (
+            tags.get("class") == "transit"
+            and tags.get("subclass") == "tram"
+            and layer.isdecimal()
+            and int(layer) > 0
+            and not any(tags.get(key) for key in ("brunnel", "indoor", "level"))
+        )
         rail_bore = (
             tags.get("class") == "rail"
             and tags.get("brunnel") == "tunnel"
@@ -195,10 +202,13 @@ def _tram_reservations(features, plazas):
             and layer[1:].isdecimal()
             and int(layer) < 0
         )
-        if not linear or not (road_span or rail_bore):
+        if not linear or not (road_span or rail_bore or raised_tram):
             fixed.extend(_reservations((feature,), fit_tram=True, plazas=plazas))
             continue
-        if road_span:
+        if raised_tram:
+            # Preserve possible tie-ins without pinning the ground below the run.
+            width = reach = BALLAST_WIDTH
+        elif road_span:
             # Keep one deck width of ground fixed at each landing.
             width = reach = max(ROAD_WIDTH[tags["class"]], carriageway_width(tags))
         else:

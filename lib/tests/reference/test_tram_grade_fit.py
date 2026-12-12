@@ -47,6 +47,28 @@ class TramGradeFitTests(unittest.TestCase):
         self.assertLess(crosslevel, old_crosslevel)
         self.assertLessEqual(road, 0.14001)
 
+    def test_ground_track_can_grade_under_a_higher_tram_between_tie_ins(self):
+        axis = np.arange(-24, 25, dtype=float)
+        prior, quads = lattice(axis, axis, lambda xy: xy @ [0.10, 0.10])
+        ground = shapely.LineString([(-7, 0), (7, 0)])
+        upper = shapely.LineString([(0, -21), (0, 21)])
+        tags = {"class": "transit", "subclass": "tram", "layer": 1}
+        fixed, cover = _tram_reservations([("transportation", upper, tags)], ())
+        self.assertFalse(cover)
+        fitted = fit_tram_grades(prior, quads, (ground,), (), fixed)
+        self.assertTrue(np.all(self.slopes(fitted)[:2] <= [0.06001, 0.07501]))
+        x, y = prior[:, :2].T
+        ends = (x == 0) & (abs(y) == 20)
+        np.testing.assert_array_equal(fitted[ends], prior[ends])
+        for override in ({"layer": -1}, {"indoor": 1}, {"brunnel": "tunnel"}):
+            with self.subTest(override=override):
+                fixed, _ = _tram_reservations(
+                    [("transportation", upper, tags | override)], ()
+                )
+                self.assertTrue(
+                    any(shapely.intersects_xy(area, 0, 0) for area in fixed)
+                )
+
     def test_tram_under_road_bridge_grades_between_fixed_landings(self):
         axis = np.arange(-24, 25, dtype=float)
         prior, quads = lattice(axis, axis, lambda xy: xy @ [0.10, 0.10])
