@@ -140,6 +140,44 @@ class StationRailLinkTest(unittest.TestCase):
         self.assertGreater(room.ceiling, forms[1].top)
         self.assertGreaterEqual(room.ceiling_limit, room.ceiling)
 
+    def test_external_platform_edge_does_not_cut_a_station_wall(self):
+        shed = shapely.box(0, -10, 100, 10)
+        form = SimpleNamespace(
+            polygon=shed, minimum_height=0, passages=(), bottom=0, top=10
+        )
+        platforms = [shapely.box(6, 2, 94, 4), shapely.box(-8, -4, 0, -3)]
+        track = shapely.LineString([(-10, 0), (110, 0)])
+        halls = plan_surface_station_halls(
+            [("transportation", p, {"subclass": "platform"}) for p in platforms],
+            [form],
+            shed,
+            lambda area: 0,
+            [track],
+        )
+        solid = halls[shed].solid_below(shed)
+        self.assertTrue(solid.disjoint(track))
+        self.assertTrue(solid.covers(shapely.Point(0, -3.5)))
+        self.assertFalse(solid.contains(shapely.Point(50, 3)))
+
+    def test_wing_touching_the_platform_end_only_inherits_the_track_area(self):
+        shed = shapely.box(0, -12, 100, 12)
+        wing = shapely.box(94, 0, 99, 10)
+        forms = [
+            SimpleNamespace(polygon=p, minimum_height=0, passages=(), bottom=0, top=9)
+            for p in (shed, wing)
+        ]
+        routes = [shapely.LineString([(-10, y), (110, y)]) for y in (-4, 4)]
+        halls = plan_surface_station_halls(
+            [("transportation", shapely.box(6, -2, 94, 2), {"subclass": "platform"})],
+            forms,
+            shed,
+            lambda area: 0,
+            routes,
+        )
+        solid = halls[wing].solid_below(wing)
+        self.assertTrue(solid.disjoint(routes[1]))
+        self.assertTrue(solid.covers(shapely.Point(94, 1)))
+
     def test_short_wing_inherits_only_a_confirmed_through_track(self):
         shed = shapely.box(0, -12, 100, 12)
         wing = shapely.box(36, 2, 39, 10)

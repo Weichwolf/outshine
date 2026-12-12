@@ -24,7 +24,7 @@ from outshine.architecture.transport.rail_parameters import (
     PLATFORM_REACH_M,
 )
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
-from outshine.geometry.polygons import polygons
+from outshine.geometry.polygons import polygonal_area, polygons
 
 PORTAL_HALF_WIDTH = 1.95
 MINIMUM_LINTEL = 0.35
@@ -326,10 +326,13 @@ def _connect_station_parts(forms, extent, halls, spans, maximum_ground):
         if not inherited and len(joins) < 2:
             continue
         opening = shapely.union_all([line.buffer(TRACK_HALF_WIDTH) for line in joins])
-        ballast = opening.intersection(outline)
+        ballast = polygonal_area(opening.intersection(outline))
         # An overlapping station wing must also clear the island between tracks.
         shared_floor = shapely.union_all(
-            [original[owner].openings.intersection(outline) for owner in owners]
+            [
+                polygonal_area(original[owner].openings.intersection(outline))
+                for owner in owners
+            ]
         )
         roof = ballast.union(shared_floor)
         ceiling = maximum_ground(roof) + clearance + 0.15
@@ -469,10 +472,10 @@ def plan_surface_station_halls(
         if not openings:
             continue
         mouths = shapely.union_all(openings, grid_size=1e-6)
-        swept = mouths.intersection(outline)
+        swept = polygonal_area(mouths.intersection(outline))
         if shed is None:
-            boarding = boarding.intersection(
-                swept.buffer(PLATFORM_REACH_M, quad_segs=2)
+            boarding = polygonal_area(
+                boarding.intersection(swept.buffer(PLATFORM_REACH_M, quad_segs=2))
             )
         else:
             # Reach selects a platform. Clipping its width can wall off the island.
@@ -483,8 +486,8 @@ def plan_surface_station_halls(
                     if part.dwithin(swept, PLATFORM_REACH_M)
                 ]
             )
-        clear = mouths.union(boarding, grid_size=1e-6)
-        roof = clear.intersection(outline)
+        clear = polygonal_area(mouths.union(boarding, grid_size=1e-6))
+        roof = polygonal_area(clear.intersection(outline))
         ceiling = (
             maximum_ground(roof)
             + BALLAST_DEPTH
