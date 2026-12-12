@@ -185,6 +185,7 @@
     },
     {
       "id": "KarlMarxHof-West-Passage",
+      "exposure_ev": 5,
       "origin": "KarlMarxHof",
       "offset_east_north_m": [-31, 155.6],
       "heading_deg": 282.7,
