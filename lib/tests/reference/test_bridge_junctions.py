@@ -1946,11 +1946,11 @@ class BridgeJunctionTest(unittest.TestCase):
             self.assertEqual(len(support_height(meshes["paving"], (x, 0.8))), 0)
         self.assertAlmostEqual(support_height(meshes["bridge deck"], (0, 0)).max(), 1.2)
 
-    def test_inferred_service_bridge_carries_both_tram_tracks_between_banks(self):
+    def _tram_crossing(self, roads=()):
         water = box(-20, -60, 20, 60).union(box(20, -4, 22.5, -2))
         tram = {"class": "transit", "subclass": "tram"}
         features = [("water", water, {})]
-        for y, tags in ((0, {"class": "service"}), (-1.5, tram), (1.5, tram)):
+        for y, tags in ((0, {"class": "service"}), (-1.5, tram), (1.5, tram), *roads):
             for a, b in ((-60, -22), (-22, 22), (22, 60)):
                 features.append(
                     (
@@ -1967,7 +1967,10 @@ class BridgeJunctionTest(unittest.TestCase):
             metres=np.array([111000.0, 111000.0]),
             features=features,
         )
-        meshes = assemble(source, 60, water_plan=[WaterBody(water, 1.2)])
+        return assemble(source, 60, water_plan=[WaterBody(water, 1.2)])
+
+    def test_inferred_service_bridge_carries_both_tram_tracks_between_banks(self):
+        meshes = self._tram_crossing()
         heads = indexed_surface_elevations(meshes["rail head"])
         x = np.linspace(-26, 26, 521)
         for y in (-1.5, 1.5):
@@ -1976,6 +1979,20 @@ class BridgeJunctionTest(unittest.TestCase):
                 self.assertTrue(
                     np.isfinite(heads(np.c_[x, np.full_like(x, offset)])).all()
                 )
+
+    def test_parallel_carriageways_share_tram_span_without_interior_guards(self):
+        road = {"class": "tertiary"}
+        meshes = self._tram_crossing(((-5, road), (5, road)))
+        surface = indexed_surface_elevations(meshes["road"])
+        x = np.linspace(-26, 26, 521)
+        for y in (-7, -5, -3, 3, 5, 7):
+            z = surface(np.c_[x, np.full_like(x, y)])
+            self.assertTrue(np.isfinite(z).all())
+        guards, faces = meshes["bridge metal"]
+        deck = support_height(meshes["road"], (0, 5)).max()
+        above = faces[guards[faces, 2].max(axis=1) > deck]
+        panels = shapely.polygons(guards[above, :2])
+        self.assertFalse(shapely.intersects(panels, box(-25, -7, 25, 7)).any())
 
     def test_road_axis_spans_offset_shore_with_paved_contacts_and_clearance(self):
         water = box(-20, -140, 22.25, 140)

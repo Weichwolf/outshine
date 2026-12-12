@@ -262,6 +262,7 @@ def junction_pavement(features, crossings, junctions, joined_spans, roads):
         parts = []
         for route in shapely.get_parts(geom):
             matched = []
+            inferred = False
             for crossing in served:
                 if tags.get("layer", 1) != crossing.layer:
                     continue
@@ -272,10 +273,15 @@ def junction_pavement(features, crossings, junctions, joined_spans, roads):
                     matched.append(overlap)
                 elif overlap.length > route.length / 2:
                     matched.append(route)
+                    inferred |= crossing.inferred_carriageway
             if not matched:
                 continue
             parts.extend((*matched, route.intersection(approach_area)))
             surface = approach_pavement(route, neighbors, width)
+            if inferred and material == "road":
+                surface = surface.union(
+                    route_area(route_with_banks(route, neighbors), width)
+                )
             fitted = shapely.get_parts(surface.intersection(approach_area))
             paved = fitted[shapely.get_dimensions(fitted) == 2]
             roads[material] = shapely.union_all(
