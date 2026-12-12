@@ -19,6 +19,9 @@ from outshine.architecture.transport.road_grades import (
     fit_road_grades,
 )
 from outshine.architecture.transport.roadside_clearances import fit_roadside_alignment
+from outshine.architecture.transport.tram_grades import TRAM_CROSSLEVEL_M
+from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.geometry.geodesy import local_metric
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
@@ -164,6 +167,41 @@ class RoadGradeTest(unittest.TestCase):
         )
         np.testing.assert_allclose(
             patch_height(edge), source.height(edge), atol=2e-6, rtol=0
+        )
+
+    def test_embedded_track_and_road_share_the_fitted_bench(self):
+        road = shapely.LineString([(-20, 0), (20, 0)])
+        routes = ((road, {"class": "minor"}),)
+        pavement = route_area(road, ROAD_WIDTH["minor"])
+        track = shapely.LineString([(-35, 1), (35, 1)])
+        source = SimpleNamespace(
+            height=lambda xy: 0.04 * xy[:, 0] + 0.24 * xy[:, 1],
+            street_tram_lines=(track,),
+        )
+        ground = BridgeGround(
+            source,
+            *lattice(np.arange(-40, 42, 2), np.arange(-35, 37, 2), source.height),
+        )
+        [bench] = fit_road_benches(ground, routes, pavement, ())
+        sample = indexed_surface_elevations((bench.mesh.vertices, bench.mesh.triangles))
+        x = np.linspace(-14, 14, 113)
+
+        def profile(y):
+            return sample(np.c_[x, np.full_like(x, y)])
+
+        left, right = (profile(1 + side * RAIL_HEAD_SPACING_M / 2) for side in (-1, 1))
+        self.assertLessEqual(np.max(abs(left - right)), TRAM_CROSSLEVEL_M)
+        for z in (left, right):
+            self.assertLessEqual(np.max(abs(np.diff(z) / np.diff(x))), TRAM_GRADE_LIMIT)
+        self.assertLessEqual(
+            np.max(abs(profile(-2) - profile(2))) / 4, ROAD_CROSSFALL_LIMIT + 1e-6
+        )
+        edge = shapely.get_coordinates(bench.footprint.boundary)
+        np.testing.assert_allclose(sample(edge), source.height(edge), atol=2e-6, rtol=0)
+        source.street_tram_lines = (shapely.reverse(track),)
+        [reverse] = fit_road_benches(ground, routes, pavement, ())
+        np.testing.assert_allclose(
+            reverse.mesh.vertices, bench.mesh.vertices, atol=1e-6, rtol=0
         )
 
     def test_overhead_crossing_retains_previously_graded_road(self):

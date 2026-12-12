@@ -29,6 +29,7 @@ from .road_landing_grades import (
     fit_ground_profile,
     smooth_landing_shoulders,
 )
+from .tram_grades import fit_bench_tracks
 
 BENCH_CORE_REACH_WIDTHS = 5
 
@@ -195,6 +196,13 @@ def _fit_bench(ground, axis, width, limit, station, frame, pavement, occupied):
     mesh = smooth_landing_shoulders(
         patch.mesh, local.height, grade, [reserved], match_boundary=True
     )
+    tracks = [
+        shapely.transform(line, frame.from_view)
+        for line in getattr(ground.source, "street_tram_lines", ())
+        if view_shoulder.intersects(line)
+    ]
+    if tracks:
+        mesh = fit_bench_tracks(mesh, grade, tracks)
     vertices = np.c_[frame.to_view(mesh.vertices[:, :2]), mesh.vertices[:, 2]]
     return BridgeJunction(
         shapely.transform(patch.footprint, frame.to_view),
