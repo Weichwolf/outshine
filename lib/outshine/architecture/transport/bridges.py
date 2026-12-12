@@ -59,6 +59,7 @@ from outshine.architecture.transport.stone_balustrades import (
     stone_guard_runs,
 )
 from outshine.architecture.transport.tram_routes import (
+    TRAM_BED_WIDTH_M,
     TRAM_GRADE_LIMIT,
     linked_tram_routes,
     tram_network,
@@ -602,6 +603,7 @@ def _axis_spans(
 ):
     endpoints, routes = topology
     walk_tags = bridge_path_tags(features)
+    trams = tram_network(features)
     approaches = None
     ferry_routes = shapely.STRtree(
         [
@@ -636,12 +638,26 @@ def _axis_spans(
             if road and not crosses_water(line, water):
                 continue
             footprint = route_area(line, width)
+            carries_tram = False
+            if road and level in trams[0]:
+                corridor = route_area(line, width + 2 * ROAD_GUARD_SHOULDER_M)
+                for track, _ in linked_tram_routes(
+                    trams, level, corridor, line.length / 2
+                ):
+                    carries_tram = True
+                    carried = track.intersection(corridor)
+                    offsets = shapely.distance(
+                        line, shapely.points(shapely.get_coordinates(carried))
+                    )
+                    width = max(width, 2 * offsets.max() + TRAM_BED_WIDTH_M)
             span = None if road else solve_water_span(footprint, (line,), water, height)
             follows_path = not road and span is None
             pavement = shapely.Polygon()
             context = ()
             if road or follows_path:
-                fitted = fit_connected_span(line, endpoints[mode], width, water, height)
+                fitted = fit_connected_span(
+                    line, endpoints[mode], width, water, height, full_width=carries_tram
+                )
                 if fitted is None and follows_path and roads:
                     if approaches is None:
                         approaches = bridge_path_tags(features, approaches=True)

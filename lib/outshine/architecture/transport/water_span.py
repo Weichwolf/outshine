@@ -186,8 +186,8 @@ def crosses_water(line, water):
     )
 
 
-def _bank_tail(end, approaches, water, width):
-    if not water.intersects(shapely.Point(end)):
+def _bank_tail(end, approaches, water, width, contact):
+    if not water.intersects(contact):
         return np.empty((0, 2))
     tails = {}
     for approach in approaches:
@@ -213,9 +213,19 @@ def _bank_tail(end, approaches, water, width):
     return next(iter(tails.values())) if len(tails) == 1 else None
 
 
-def fit_connected_span(route, landings, width, water, terrain):
-    ends = (route.coords[0], route.coords[-1])
-    first, last = (_bank_tail(end, landings[end], water, width) for end in ends)
+def fit_connected_span(route, landings, width, water, terrain, *, full_width=False):
+    def tail(index, neighbor):
+        end = route.coords[index]
+        contact = shapely.Point(end)
+        if full_width:
+            dx, dy = np.subtract(route.coords[neighbor], end)
+            length = np.hypot(dx, dy)
+            if length:
+                side = np.array([-dy, dx]) * (width / 2 / length)
+                contact = LineString([end - side, end + side])
+        return _bank_tail(end, landings[end], water, width, contact)
+
+    first, last = tail(0, 1), tail(-1, -2)
     if first is None or last is None:
         return None
     axis = np.vstack((first[::-1], route.coords, last))

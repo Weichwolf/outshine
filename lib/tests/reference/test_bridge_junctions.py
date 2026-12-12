@@ -1946,6 +1946,37 @@ class BridgeJunctionTest(unittest.TestCase):
             self.assertEqual(len(support_height(meshes["paving"], (x, 0.8))), 0)
         self.assertAlmostEqual(support_height(meshes["bridge deck"], (0, 0)).max(), 1.2)
 
+    def test_inferred_service_bridge_carries_both_tram_tracks_between_banks(self):
+        water = box(-20, -60, 20, 60).union(box(20, -4, 22.5, -2))
+        tram = {"class": "transit", "subclass": "tram"}
+        features = [("water", water, {})]
+        for y, tags in ((0, {"class": "service"}), (-1.5, tram), (1.5, tram)):
+            for a, b in ((-60, -22), (-22, 22), (22, 60)):
+                features.append(
+                    (
+                        "transportation",
+                        LineString([(a, y), (b, y)]),
+                        tags | {"brunnel": "bridge"} if a == -22 else tags,
+                    )
+                )
+        source = SimpleNamespace(
+            height=lambda xy: np.full(len(xy), 2.0),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000.0, 111000.0]),
+            features=features,
+        )
+        meshes = assemble(source, 60, water_plan=[WaterBody(water, 1.2)])
+        heads = indexed_surface_elevations(meshes["rail head"])
+        x = np.linspace(-26, 26, 521)
+        for y in (-1.5, 1.5):
+            for side in (-1, 1):
+                offset = y + side * RAIL_HEAD_SPACING_M / 2
+                self.assertTrue(
+                    np.isfinite(heads(np.c_[x, np.full_like(x, offset)])).all()
+                )
+
     def test_road_axis_spans_offset_shore_with_paved_contacts_and_clearance(self):
         water = box(-20, -140, 22.25, 140)
         service = {"class": "service"}
