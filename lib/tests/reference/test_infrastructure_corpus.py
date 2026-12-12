@@ -13,6 +13,7 @@ from lib.tests.fixtures.infrastructure.catalog import (
 )
 from lib.tests.fixtures.infrastructure.route_review import (
     _observed_traces,
+    _route_support,
     _source_axes,
     _support,
     _tram_support,
@@ -101,6 +102,30 @@ class InfrastructureCorpusTest(unittest.TestCase):
         self.assertEqual(report["supported_samples"], report["samples"])
         self.assertEqual(report["longest_support_gap_m"], 0)
         self.assertGreater(_support(chord, elevations)["longest_support_gap_m"], 10)
+
+    def test_light_rail_changes_from_ballast_to_embedded_tracks(self):
+        line = shapely.LineString([(0, 0), (3, 0)])
+        tags = {"class": "transit", "subclass": "light_rail", "id": 42}
+        axes = _source_axes(
+            {"evidence": [["14/0/0", "transportation", 42, {}]]},
+            [("transportation", line, tags)],
+        )
+        [(kind, surface, _, _)] = axes
+        self.assertEqual((kind, surface), ("rail", "light_rail"))
+
+        def support(materials, xy, *, ceiling=None):
+            x, y = xy.T
+            if "rail ballast" in materials:
+                return np.where(x == 0, 0.2, -np.inf)
+            if "paving" in materials:
+                return np.where(x > 0, 0, -np.inf)
+            if "rail head" in materials:
+                return np.where((x == 1) | ((x == 2) & (y > 0)), 0.007, -np.inf)
+            return np.full(len(x), -np.inf)
+
+        xy = np.c_[np.arange(4), np.zeros(4)]
+        levels = _route_support(support, surface, xy)
+        np.testing.assert_array_equal(levels, [0.2, 0, -np.inf, -np.inf])
 
     def test_tram_slabs_and_pavement_require_both_heads_at_their_level(self):
         xy = np.c_[np.arange(8), np.zeros(8)]
