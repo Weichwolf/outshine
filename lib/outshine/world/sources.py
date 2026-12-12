@@ -125,6 +125,7 @@ class LocalScene:
         self.dry_intermittent_ids = frozenset(map(str, dry_intermittent_ids))
         self._radius = radius
         self._snapshot, self._cache, self._pins = snapshot, Path(cache), pins
+        self.partition_cache = self._cache / "derived" / "regional-partitions"
         self.canopy_site_cache = self._cache / "derived" / "canopy-sites"
         self._route_window_options = {
             "detail_tiles": detail_tiles,
