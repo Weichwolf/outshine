@@ -8,10 +8,14 @@ from outshine.architecture.buildings.building_passages import (
     BuildingPassage,
     building_passages,
 )
+from outshine.architecture.buildings.interiors.entrance_lighting import (
+    passage_light_seats,
+)
 from outshine.architecture.transport.passage_guards import draw_passage_guards
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.sampling import SurfaceSampler
+from outshine.materials.palette import ENTRANCE_LIGHT_LENS
 from outshine.rendering.passage_light import (
     PORTAL_MARGIN_M,
     near_lower_deck,
@@ -99,6 +103,18 @@ class BuildingPassageTest(unittest.TestCase):
         self.assertFalse(near_lower_deck([deck], (0.3, 4.0, 5.4), 38))
         self.assertFalse(near_lower_deck([deck], (42.0, 4.0, 2.0), 38))
 
+    def test_open_court_splits_the_light_run_and_short_portals_stay_clear(self):
+        cut = shapely.box(-15, -1.2, 15, 1.2).difference(shapely.box(-5, -2, 10, 2))
+        route = line((-15, 0), (15, 0))
+        passage = BuildingPassage(route, cut, FOOTWAY, 0, 3)
+        seats = list(passage_light_seats(passage, cut))
+        self.assertEqual(len(seats), 2)
+        for seat in seats:
+            x, y, z = seat.ceiling_seat
+            self.assertTrue(-15 < x < -5)
+            self.assertEqual((y, z), (0, 3))
+        self.assertAlmostEqual(np.mean([seat.ceiling_seat[0] for seat in seats]), -10)
+
     def test_covered_walk_connects_at_grade_approaches(self):
         features = [(self.block, HOUSE), *self.walks, (self.tunnel, TUNNEL)]
         source = Survey(
@@ -110,6 +126,13 @@ class BuildingPassageTest(unittest.TestCase):
         meshes = assemble(source, 16)
         (passage,) = meshes.architecture.covered_walks
         self.assertLess(passage.floor_m, 0)
+        lights = meshes.architecture.entrance_luminaires
+        self.assertTrue(lights)
+        for x, y, z in lights:
+            lens = max(support_height(meshes[ENTRANCE_LIGHT_LENS], (x, y)))
+            self.assertLess(z, lens)
+            self.assertLess(lens, passage.crown_m)
+            self.assertGreater(z - max(support_height(meshes["paving"], (x, y))), 2.9)
         for y in range(-8, 9):
             point = (0.0, y + 0.13)
             pavement = support_height(meshes["paving"], point)

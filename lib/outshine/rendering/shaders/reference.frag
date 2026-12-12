@@ -1049,9 +1049,11 @@ void main(){
   }
 #ifdef OUTSHINE_SPOTLIGHTS
   float waterF0 = (waterIor - 1.) / (waterIor + 1.);
+  vec3 spotlightDiffuse;
   vec3 spotlightRadiance = localSpotlightRadiance(point, n, view, geometricNormal,
       waterSurface ? vec3(0.) : diffuseColour, waterSurface ? vec3(waterF0 * waterF0) : f0,
-      material.a, nv, diffuseTransmission, specularWeight);
+      material.a, nv, diffuseTransmission, specularWeight, spotlightDiffuse);
+  diffuseExit += spotlightDiffuse;
   light += spotlightRadiance;
 #endif
   gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
