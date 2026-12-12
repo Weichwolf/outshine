@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.rail_vehicle import car_footprints
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.terrain.ground_surface import at_grade_width, route_area
 from outshine.water.water_surface import WaterBody
@@ -67,6 +68,41 @@ class BuildingClearanceTests(unittest.TestCase):
         self.assertTrue(kept.geometry.covers(shapely.Point(0, 5)))
         self.assertFalse(kept.geometry.covers(shapely.Point(12, 1.4)))
         self.assertGreater(len(support_height(local["rail ballast"], (11.99, 0))), 0)
+
+    def test_both_sides_of_a_bend_clear_a_passing_car(self):
+        theta = np.linspace(-1, 1, 81)
+        axis = LineString(
+            np.column_stack((25 * np.sin(theta), 25 * np.cos(theta) - 25))
+        )
+        lots = (box(-2, 2.25, 2, 10), box(-2.5, -12, 2.5, -2.36))
+        world = site(
+            [
+                building(1, lots[0]),
+                building(2, lots[1]),
+                (
+                    "transportation",
+                    axis,
+                    {"id": 9, "class": "rail", "subclass": "rail"},
+                ),
+            ]
+        )
+        kept = [
+            part.geometry
+            for change in world.architecture.building_adjustments
+            for part in change.adjusted
+        ]
+        self.assertEqual(len(kept), 2)
+        self.assertGreater(
+            sum(part.area for part in kept), 0.95 * sum(lot.area for lot in lots)
+        )
+        for path in (axis, axis.reverse()):
+            cars = car_footprints(
+                path, length=20, width=2.8, pivot_spacing=14, step=0.01
+            )
+            for lot in lots:
+                self.assertTrue(shapely.intersects(cars, lot).any())
+            for part in kept:
+                self.assertGreaterEqual(shapely.distance(cars, part).min(), 0.05)
 
     def test_service_tracks_keep_the_building_corner_outside_the_ballast(self):
         rail = LineString([(-35, 0), (35, 0)])
