@@ -1,3 +1,5 @@
+from itertools import combinations
+
 import numpy as np
 import shapely
 from shapely.ops import substring
@@ -14,6 +16,8 @@ from .rail_turnouts import (
     STEM_TOLERANCE_M,
     TrackLayout,
     Turnout,
+    four_arm_junctions,
+    join_track_axes,
     minimum_switch_stem,
     round_exit_bends,
 )
@@ -250,6 +254,10 @@ def _windows(
                     continue
                 for layout, contacts in _switch_windows(extended, *args):
                     yield layout, contacts, (lead, sibling)
+    yield from _through_windows(axis, approaches, formations)
+
+
+def _through_windows(axis, approaches, formations):
     a, b = (owner for _, owner, _ in approaches)
     for link, leading, trailing in _transition_windows(axis, approaches, formations):
         yield (
@@ -303,6 +311,35 @@ def _blocks_tunnel(outline, tunnel_leads, contacts, fork=None):
     return False
 
 
+def _through_route(centre, arms, courses, index, ends, replaced, design_for):
+    """Keep one unambiguous path when only two arms of a crossing were built."""
+    nearby = index.query(centre, "dwithin", 2 * BALLAST_WIDTH)
+    if len(nearby) != 2:
+        return None
+    outward = [
+        np.asarray(courses[i][1].coords)[:: -1 if side else 1] for i, side in arms
+    ]
+    candidate = None
+    for first, second in combinations(outward, 2):
+        if (first[1] - first[0]) @ (second[1] - second[0]) >= 0:
+            continue
+        joined = join_track_axes(first, second, ALIGNMENT_ALLOWANCE_M)
+        if joined is None:
+            continue
+        axis, _ = joined
+        design = design_for(axis)
+        if design is None:
+            continue
+        contacts = _approach(
+            axis, axis.project(centre), nearby, ends, replaced, design.track
+        )
+        if contacts is not None:
+            if candidate is not None:
+                return None
+            candidate = axis, contacts, design.track
+    return candidate
+
+
 def connect_turnout_routes(
     formations,
     turnouts,
@@ -315,6 +352,10 @@ def connect_turnout_routes(
     tunnel_leads,
     design_for,
 ):
+    crossings = tuple(four_arm_junctions(courses))
+    if not turnouts and not crossings:
+        return
+
     def seat(turns, reserved, linked):
         return _seat(
             formations,
@@ -328,19 +369,18 @@ def connect_turnout_routes(
             tunnel_leads,
             design_for,
             linked,
+            crossings if linked else (),
         )
 
     # Reindex retained beds once, after the first switches have trimmed their exits.
-    fitted, reserved = seat(turnouts, blocked, False)
-    if not fitted:
-        return
+    fitted, reserved = seat(turnouts, blocked, False) if turnouts else (set(), blocked)
     shared = {i for members in fitted for i in members}
     pending = [
         t
         for t in turnouts
         if t.members not in fitted and shared.intersection(t.members)
     ]
-    if pending:
+    if pending or crossings:
         seat(pending, reserved, True)
 
 
@@ -356,6 +396,7 @@ def _seat(
     tunnel_leads,
     design_for,
     linked,
+    crossings,
 ):
     portal_exits = {} if linked else _portal_exits(courses, tunnel_leads)
     fitted = set()
@@ -368,6 +409,33 @@ def _seat(
     index = shapely.STRtree([shapely.Point(tail.coords[0]) for _, tail, _ in ends])
     formation_areas = shapely.STRtree([bed.footprint for bed, _ in formations])
     replaced = {}
+
+    def fit(windows, recipe):
+        nonlocal blocked
+        for layout, contacts, fork in windows:
+            outline = ballast_area(layout.axes)
+            if _blocks_tunnel(outline, tunnel_leads, contacts, fork):
+                continue
+            seated = fit_rail_junction_bed(
+                layout,
+                formations,
+                contacts[0].owner,
+                (),
+                contacts,
+                extent,
+                blocked,
+                height,
+                tunnels,
+                overpasses,
+                recipe,
+                formation_areas=formation_areas,
+            )
+            if seated is not None:
+                replaced.update(seated)
+                blocked = polygonal_area(blocked.union(outline, grid_size=1e-6))
+                return True
+        return False
+
     for turn in turnouts:
         arms = [courses[i] for i in turn.members]
         junction = set.intersection(*({nodes[0], nodes[-1]} for nodes, _ in arms))
@@ -412,32 +480,17 @@ def _seat(
                     arms,
                     portal_exits,
                 )
-            for layout, contacts, fork in windows:
-                outline = ballast_area(layout.axes)
-                if _blocks_tunnel(outline, tunnel_leads, contacts, fork):
-                    continue
-                seated = fit_rail_junction_bed(
-                    layout,
-                    formations,
-                    contacts[0].owner,
-                    (),
-                    contacts,
-                    extent,
-                    blocked,
-                    height,
-                    tunnels,
-                    overpasses,
-                    recipe,
-                    formation_areas=formation_areas,
-                )
-                if seated is not None:
-                    fitted.add(turn.members)
-                    replaced.update(seated)
-                    blocked = polygonal_area(blocked.union(outline, grid_size=1e-6))
-                    break
-            else:
-                continue
-            break
+            if fit(windows, recipe):
+                fitted.add(turn.members)
+                break
+    for centre, arms in crossings:
+        if extent.covers(centre):
+            through = _through_route(
+                centre, arms, courses, index, ends, replaced, design_for
+            )
+            if through is not None:
+                axis, contacts, recipe = through
+                fit(_through_windows(axis, contacts, formations), recipe)
     for i, pieces in sorted(replaced.items(), reverse=True):
         formations[i : i + 1] = pieces
     return fitted, blocked

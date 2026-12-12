@@ -35,6 +35,47 @@ def passenger_car(axis):
 
 
 class RailVehicleTest(unittest.TestCase):
+    def test_four_arm_crossing_keeps_the_only_clear_through_track(self):
+        domain = ("rail", 0, "", "", False)
+        node = (0, 0)
+        start, end = (-40, 0), (40, 0)
+        courses = tuple(
+            (
+                (RouteNode(node, domain), RouteNode(tip, domain)),
+                shapely.LineString([node, tip]),
+            )
+            for tip in (start, end, (-40, 6), (40, -6))
+        )
+        routes = (
+            shapely.LineString([start, node]),
+            shapely.LineString([(1.65, 0), end]),
+        )
+
+        def plan(blocked):
+            return plan_surface_rail(
+                (),
+                shapely.box(-50, -9, 50, 9),
+                lambda xy: np.zeros(len(xy)),
+                blocked=blocked,
+                routes=routes,
+                courses=courses,
+                graph=SimpleNamespace(
+                    contacts=(),
+                    rail_cut_links=(),
+                    rail_paths=(),
+                    rail_geometry=None,
+                    portals=(),
+                ),
+            )
+
+        beds = plan(())
+        forward, _ = route_train(beds, start, end)
+        reverse, _ = route_train(beds, end, start)
+        self.assertAlmostEqual(forward.length, 80)
+        self.assertTrue(forward.equals_exact(reverse.reverse(), 1e-6))
+        with self.assertRaisesRegex(ValueError, "no continuous rail path"):
+            route_train(plan((shapely.box(0.6, -2, 1, 2),)), start, end)
+
     def test_branch_reaches_trimmed_track_between_two_switches(self):
         domain = ("rail", 0, "", "", False)
         lines = [[(0, 0), end] for end in ((-50, 0), (80, 0), (80, 10))]

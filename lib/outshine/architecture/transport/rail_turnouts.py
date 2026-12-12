@@ -228,6 +228,13 @@ def _course_ends(courses):
     return ends
 
 
+def four_arm_junctions(courses):
+    for arms in _course_ends(courses).values():
+        if len(arms) == 4:
+            i, side = arms[0]
+            yield shapely.Point(courses[i][1].coords[-side]), arms
+
+
 def _diamond(arms, pairs_by_course, allowance):
     outward = dict(arms)
     choices = [

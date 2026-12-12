@@ -772,17 +772,16 @@ def plan_surface_rail(
             design_for,
             courses=courses,
         )
-    if network.turnouts:
-        connect_turnout_routes(
-            found,
-            network.turnouts,
-            courses,
-            extent,
-            height,
-            reserved,
-            tunnels,
-            overpasses,
-            rail_tunnel_leads(courses, graph),
-            design_for,
-        )
+    connect_turnout_routes(
+        found,
+        network.turnouts,
+        courses,
+        extent,
+        height,
+        reserved,
+        tunnels,
+        overpasses,
+        rail_tunnel_leads(courses, graph),
+        design_for,
+    )
     return found
