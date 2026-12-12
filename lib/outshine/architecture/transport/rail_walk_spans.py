@@ -25,7 +25,7 @@ from .rail_parameters import (
     MAXIMUM_RAIL_GRADE,
     RAIL_CONTACT_TOLERANCE_M,
 )
-from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TrackLayout
+from .rail_turnouts import TrackLayout
 from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 
 
@@ -108,7 +108,6 @@ def bridge_walk_gaps(meshes, decks, approaches, routes, courses, beds, walks, bl
         TrackLayout(tuple(a for a in routes if not a.is_empty), ()),
         decks,
         terminal_modes_for(courses),
-        ALIGNMENT_ALLOWANCE_M,
     )
     axes = {}
     for line in layout.ordinary:

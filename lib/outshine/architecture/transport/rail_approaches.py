@@ -17,7 +17,6 @@ from outshine.architecture.transport.horizontal import plan_horizontal_axis
 from outshine.architecture.transport.passage_pavement import profile_triangles
 from outshine.architecture.transport.rail_deck_alignment import (
     align_deck_terminals,
-    ramp_allowance,
 )
 from outshine.architecture.transport.rail_hardware import (
     RailRecipe,
@@ -427,7 +426,7 @@ def plan_rail_approaches(
                         TrackLayout((line,), ()),
                         (deck,),
                         {point: {deck.mode}},
-                        ramp_allowance(width),
+                        width=width,
                     )
                     approach = fit_rail_approach(
                         aligned.ordinary[0],

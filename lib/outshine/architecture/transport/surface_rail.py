@@ -685,7 +685,7 @@ def plan_surface_rail(
 
     def align(axes):
         layout = TrackLayout(tuple(line for line in axes if not line.is_empty), ())
-        return align_deck_terminals(layout, decks, modes, ALIGNMENT_ALLOWANCE_M)
+        return align_deck_terminals(layout, decks, modes)
 
     initial_alignment = None
     direct = frozenset()

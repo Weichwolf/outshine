@@ -89,7 +89,12 @@ def _approach_curve(start, heading, tangent, reach, allowance):
     )
 
 
-def align_deck_terminals(layout, decks, terminal_modes, allowance):
+def _ramp_allowance(width):
+    return (width - _RECIPE.sleeper_length_m) / 2
+
+
+def align_deck_terminals(layout, decks, terminal_modes, *, width=BALLAST_WIDTH):
+    allowance = _ramp_allowance(width)
     departures = _deck_departures(decks, terminal_modes)
     if not departures:
         return layout, frozenset()
@@ -165,10 +170,6 @@ class RailTerminal:
     outgoing_grade: float = 0.0
 
 
-def ramp_allowance(width):
-    return (width - _RECIPE.sleeper_length_m) / 2
-
-
 def approach_contacts(lines, approaches):
     """Start the remaining surface track at the far end of each fitted ramp."""
     ramps = {track.coords[end]: bed for (track, end), bed in approaches.items()}
@@ -191,7 +192,7 @@ def approach_contacts(lines, approaches):
                 continue
             if axis.hausdorff_distance(
                 substring(line, start, station)
-            ) > ramp_allowance(BALLAST_WIDTH):
+            ) > _ramp_allowance(BALLAST_WIDTH):
                 continue
             tip = np.asarray(axis.coords[-2:])
             run = np.linalg.norm(tip[1] - tip[0])
