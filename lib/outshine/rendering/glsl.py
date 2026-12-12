@@ -94,6 +94,7 @@ from outshine.materials.palette import (
 )
 from outshine.materials.pavement_rain import PAVEMENT_DRY, wet_pavement_roughness
 from outshine.materials.posidonia_matte import MATTE_BED
+from outshine.rendering import portal_irradiance
 from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.display import (
     DISPLAY_EXPOSURE_EV,
@@ -1538,22 +1539,17 @@ BOUNCE_UNITS = (
 )
 
 
-def capture_surroundings(ctx, size, matrix, scale, draw):
-    """Keep nearby light sources outside the picture in a coarse, wider projection."""
-    width, height = size
-    extent = (width // 4, height // 4)
+def capture_surroundings(ctx, extent, matrix, draw, *, eye=None):
     depth = ctx.depth_renderbuffer(extent)
     unused = ctx.renderbuffer(extent, components=4)
     light = ctx.texture(extent, 4, dtype="f4")
     normals = ctx.texture(extent, 3)
     albedo = ctx.texture(extent, 4)
     capture = ctx.framebuffer([unused, light, normals, albedo], depth)
-    wide = matrix.copy()
-    wide[:2] /= scale
     try:
         capture.use()
         capture.clear(alpha=0.0, depth=1.0)
-        draw(wide)
+        draw(matrix, eye)
     finally:
         capture.release()
         depth.release()
@@ -1561,7 +1557,36 @@ def capture_surroundings(ctx, size, matrix, scale, draw):
     return light, normals, albedo
 
 
-def diffuse_transfer(ctx, target, fields, forward, right, up, scale=1.0):
+def capture_portal(ctx, world, right, up, surroundings, draw):
+    weight = portal_irradiance.portal_weight(world)
+    if not weight:
+        return None
+    wide = surroundings[0]
+    depth = np.frombuffer(wide.read(), "f4").reshape(*wide.size[::-1], 4)[..., 3]
+    height = world.eye_height_m
+    normals = np.frombuffer(surroundings[1].read(), "u1").reshape(*depth.shape, 3)
+    anchor = portal_irradiance.floor_anchor(depth, normals, world.look, up, height)
+    if anchor is None:
+        return None
+    radius = 2 * height
+    offset = anchor + [0, 0, height * 0.2]
+    matrix = portal_irradiance.upward_projection(world.eye + offset)
+    side = portal_irradiance.SIDE
+    maps = capture_surroundings(ctx, (side, side), matrix, draw, eye=world.eye + offset)
+    try:
+        light = np.frombuffer(maps[0].read(), "f4").reshape(side, side, 4)
+        irradiance = portal_irradiance.hidden_irradiance(
+            light, offset, radius, depth, world.look, right, up
+        )
+        return anchor, radius, weight * irradiance
+    finally:
+        for texture in maps:
+            texture.release()
+
+
+def diffuse_transfer(
+    ctx, target, fields, forward, right, up, scale=1.0, *, floor_probe=None
+):
     """Gather two visible diffuse bounces before snow and transparent glazing."""
     program = ctx.program(
         vertex_shader=SCREEN, fragment_shader=shader(HERE / "diffuse_transfer.frag")
@@ -1572,6 +1597,10 @@ def diffuse_transfer(ctx, target, fields, forward, right, up, scale=1.0):
         program[name].value = unit
     program["directLight"].value = TRANSMISSION_TEXTURE_UNIT
     fields[0].use(TRANSMISSION_TEXTURE_UNIT)
+    if floor_probe is not None:
+        anchor, radius, irradiance = floor_probe
+        program["floorProbe"].value = (*anchor, radius)
+        program["floorIrradiance"].value = tuple(irradiance)
     program["forward"].value = tuple(forward)
     program["accumulate"].value = False
 
@@ -2133,7 +2162,8 @@ def render(
         prog[uniform].value = tuple(axis)
     prog["maxTransmissionShift"].value = MAX_WARP_UV
 
-    def draw_opaque(matrix):
+    def draw_opaque(matrix, eye=None):
+        prog["eye"].value = tuple(world.eye if eye is None else eye)
         prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
         draw_surfaces(
             ctx,
@@ -2150,8 +2180,15 @@ def render(
     # A vertical half-angle of atan(2) includes the ground past the lower frame edge.
     scale = max(1.0, 2.0 / np.linalg.norm(up))
     surroundings = ()
+    floor_probe = None
     if world.submerged is None and scale > 1.0:
-        surroundings = capture_surroundings(ctx, target.size, m, scale, draw_opaque)
+        wide = m.copy()
+        wide[:2] /= scale
+        extent = tuple(side // 4 for side in target.size)
+        surroundings = capture_surroundings(ctx, extent, wide, draw_opaque)
+        floor_probe = capture_portal(
+            ctx, world, right * scale, up * scale, surroundings, draw_opaque
+        )
     fields = ()
     if world.submerged is None:
         fields = (
@@ -2170,7 +2207,9 @@ def render(
     if fields:
         geometry.release()
         fields += surroundings
-        diffuse_transfer(ctx, target, fields, world.look, right, up, scale)
+        diffuse_transfer(
+            ctx, target, fields, world.look, right, up, scale, floor_probe=floor_probe
+        )
         (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
         for unit in BOUNCE_UNITS:
             defaults[0].use(unit)

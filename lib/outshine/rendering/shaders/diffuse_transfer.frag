@@ -7,6 +7,8 @@ uniform float surroundScale;
 uniform sampler2D normals;
 uniform sampler2D albedo;
 uniform vec3 forward, right, up;
+uniform vec4 floorProbe;
+uniform vec3 floorIrradiance;
 out vec4 colour;
 
 vec3 ray(vec2 uv) {
@@ -80,6 +82,13 @@ void main() {
   vec4 surface = texelFetch(albedo, pixel, 0);
   float measure = 2. / float(slices);
   vec3 bounce = surface.rgb * reflected * measure;
+  if (!accumulate && floorProbe.w > 0.) {
+    vec3 delta = (point - floorProbe.xyz) / floorProbe.w;
+    // Limit the sample to the walking surface and its immediate grade.
+    float weight = 1. - smoothstep(.5, 1., length(delta));
+    weight *= 1. - smoothstep(.1, .2, abs(delta.z));
+    bounce += floorIrradiance * surface.rgb * (weight * max(0., n.z));
+  }
   if (accumulate) {
     // Normalize by projected sky area. Limit noise on downward-facing surfaces.
     float sky = max(.5 * (1. + n.z), 1. / float(slices));
