@@ -13,6 +13,7 @@ from outshine.architecture.transport.elevated_rail import (
     TRACK_HALF_WIDTH,
     track_centreline,
 )
+from outshine.architecture.transport.platform_sources import platform_outlines
 from outshine.architecture.transport.rail_approaches import rail_neighbors
 from outshine.architecture.transport.rail_hardware import (
     RAIL_TOP_ABOVE_BED,
@@ -22,7 +23,6 @@ from outshine.architecture.transport.rail_parameters import (
     PLATFORM_REACH_M,
 )
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
-from outshine.geometry.polygons import polygons
 
 PORTAL_HALF_WIDTH = 1.95
 MINIMUM_LINTEL = 0.35
@@ -136,25 +136,6 @@ def with_station_platform(hall, outline, platforms, solid, forms):
     if boarded.is_empty:
         return hall
     return replace(hall, openings=hall.openings.union(boarded), platform=boarded)
-
-
-def platform_outlines(geometry):
-    if geometry.geom_type.endswith("Polygon"):
-        yield from polygons(shapely.make_valid(geometry))
-    elif geometry.geom_type.endswith("LineString"):
-        rings = [part for part in shapely.get_parts(geometry) if part.is_ring]
-        if rings:
-            yield from polygons(shapely.build_area(shapely.union_all(rings)))
-
-
-def platform_ground_parts(geometry):
-    if geometry.geom_type.endswith("LineString") and (
-        areas := tuple(platform_outlines(geometry))
-    ):
-        yield from areas
-        yield from (line for line in shapely.get_parts(geometry) if not line.is_ring)
-    else:
-        yield geometry
 
 
 def surface_platform_index(features):

@@ -3,7 +3,6 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.rail_station import platform_outlines
 from outshine.architecture.buildings.station_grade import station_grade
 from outshine.architecture.buildings.station_rail_links import plan_station_rail_links
 from outshine.architecture.buildings.surface_platforms import (
@@ -16,6 +15,7 @@ from outshine.architecture.transport.elevated_rail import (
     ElevatedRailDeck,
     deck_footprint,
 )
+from outshine.architecture.transport.platform_sources import platform_outlines
 from outshine.architecture.transport.platform_surfaces import draw_elevated_platform
 from outshine.architecture.transport.rail_arch import plan_rail_arch
 from outshine.architecture.transport.rail_hardware import (

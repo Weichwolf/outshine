@@ -14,10 +14,6 @@ from outshine.architecture.buildings.building_foundations import (
 )
 from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeContacts
 from outshine.architecture.buildings.rail_cross_track_covers import raised_track_covers
-from outshine.architecture.buildings.rail_station import (
-    platform_ground_parts,
-    platform_outlines,
-)
 from outshine.architecture.buildings.station_concourses import plan_station_concourses
 from outshine.architecture.buildings.station_grade import station_grade
 from outshine.architecture.buildings.station_walks import plan_station_walks
@@ -109,6 +105,10 @@ from outshine.architecture.transport.pedestrian_bridge_clearance import (
 from outshine.architecture.transport.pedestrian_tunnels import (
     draw_pedestrian_tunnel,
     plan_pedestrian_tunnels,
+)
+from outshine.architecture.transport.platform_sources import (
+    platform_ground_parts,
+    platform_outlines,
 )
 from outshine.architecture.transport.rail_approaches import plan_rail_approaches
 from outshine.architecture.transport.rail_bank_contacts import join_bank_rail

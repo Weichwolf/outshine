@@ -9,9 +9,8 @@ from outshine.architecture.transport.elevated_rail import (
     TRACK_HALF_WIDTH,
     deck_rail_mode,
 )
+from outshine.architecture.transport.platform_sources import platform_outlines
 from outshine.architecture.transport.rail_approaches import rail_neighbors
-
-from .rail_station import platform_outlines
 
 MINIMUM_PLATFORM_OVERLAP = 0.6
 MINIMUM_ROOF_ASPECT = 3.0
