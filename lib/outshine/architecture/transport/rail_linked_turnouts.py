@@ -5,7 +5,7 @@ from shapely.ops import substring
 
 from .rail_ballast import SPACING_M
 from .rail_junction_beds import RailJunctionContact
-from .rail_parameters import BALLAST_WIDTH
+from .rail_parameters import BALLAST_WIDTH, MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, STEM_TOLERANCE_M, TrackLayout, Turnout
 
 
@@ -73,18 +73,25 @@ def linked_turnout(turn, centre, index, ends, replaced, recipe):
             return
         exits = exits[:1]
     cut = min(recipe.sleeper_spacing_m, stem.length / 2)
-    if stem.length - cut < SPACING_M:
-        return
+    reach = max(centre.distance(shapely.Point(line.coords[0])) for _, line, _ in exits)
+    # Keep the shortest joint that fits. Allow a full grade transition on retry.
+    pad = (2 if len(axes) == 1 else 1) * SPACING_M
+    while pad <= MAXIMUM_RAIL_GRADE / MAXIMUM_GRADE_CHANGE:
+        if cut + SPACING_M > stem.length:
+            return
+        yield from _joint(turn, centre, a, stem, axes, exits, reach + pad, cut)
+        cut = pad
+        pad *= 2
+
+
+def _joint(turn, centre, a, stem, axes, exits, reach, cut):
     leading = substring(stem, cut, stem.length)
     if not turn.branch.dwithin(shapely.Point(leading.coords[0]), STEM_TOLERANCE_M):
         return
-    reach = max(centre.distance(shapely.Point(line.coords[0])) for _, line, _ in exits)
     paths = []
     contacts = []
     for axis, (owner, line, bed) in zip(axes, exits, strict=True):
-        trim = reach - centre.distance(shapely.Point(line.coords[0])) + SPACING_M
-        if len(axes) == 1:
-            trim = 2 * SPACING_M
+        trim = reach - centre.distance(shapely.Point(line.coords[0]))
         if line.length <= trim + SPACING_M:
             return
         tail = substring(line, trim, line.length)
