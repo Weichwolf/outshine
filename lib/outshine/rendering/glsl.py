@@ -1529,18 +1529,47 @@ def save_view(ctx, target, path, *, linear, exposure_ev):
             resource.release()
 
 
-BOUNCE_UNITS = (2, 12, SHORE_TEXTURE_UNIT)
+BOUNCE_UNITS = (
+    2,
+    12,
+    SHORE_TEXTURE_UNIT,
+    WOODLAND_RELIEF_TEXTURE_UNIT,
+    SURFACE_DEPOSIT_TEXTURE_UNIT,
+)
 
 
-def diffuse_transfer(ctx, target, fields, forward, right, up):
+def capture_surroundings(ctx, size, matrix, scale, draw):
+    """Keep nearby light sources outside the picture in a coarse, wider projection."""
+    width, height = size
+    extent = (width // 4, height // 4)
+    depth = ctx.depth_renderbuffer(extent)
+    unused = ctx.renderbuffer(extent, components=4)
+    light = ctx.texture(extent, 4, dtype="f4")
+    normals = ctx.texture(extent, 3)
+    capture = ctx.framebuffer([unused, light, normals], depth)
+    wide = matrix.copy()
+    wide[:2] /= scale
+    try:
+        capture.use()
+        capture.clear(alpha=0.0, depth=1.0)
+        draw(wide)
+    finally:
+        capture.release()
+        depth.release()
+        unused.release()
+    return light, normals
+
+
+def diffuse_transfer(ctx, target, fields, forward, right, up, scale=1.0):
     """Gather two visible diffuse bounces before snow and transparent glazing."""
     program = ctx.program(vertex_shader=SCREEN, fragment_shader=shader(HERE / "diffuse_transfer.frag"))
     quad = ctx.vertex_array(program, [])
     first = ctx.texture(target.size, 4, dtype="f4")
     intermediate = ctx.framebuffer([first])
-    for unit, name, texture in zip(
-        BOUNCE_UNITS, ("outgoing", "normals", "albedo"), fields, strict=True
-    ):
+    program["surroundScale"].value = scale
+    sources = fields if scale > 1.0 else (*fields, *fields[:2])
+    names = ("outgoing", "normals", "albedo", "surroundLight", "surroundNormals")
+    for unit, name, texture in zip(BOUNCE_UNITS, names, sources, strict=True):
         program[name].value = unit
         texture.use(unit)
     for name, axis in (("forward", forward), ("right", right), ("up", up)):
@@ -2088,6 +2117,26 @@ def render(
     ):
         prog[uniform].value = tuple(axis)
     prog["maxTransmissionShift"].value = MAX_WARP_UV
+
+    def draw_opaque(matrix):
+        prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
+        draw_surfaces(
+            ctx,
+            prog,
+            draws,
+            textures,
+            terrain_maps,
+            frame,
+            bed_map=bed_map,
+            snow_depth_m=world.weather_state.snow_depth_m if world.weather_state else 0.0,
+            exterior_entrance_light_level=world.exterior_entrance_light_level,
+        )
+
+    # A vertical half-angle of atan(2) includes the ground past the lower frame edge.
+    scale = max(1.0, 2.0 / np.linalg.norm(up))
+    surroundings = ()
+    if world.submerged is None and scale > 1.0:
+        surroundings = capture_surroundings(ctx, target.size, m, scale, draw_opaque)
     fields = ()
     if world.submerged is None:
         fields = (
@@ -2102,23 +2151,14 @@ def render(
         geometry.use()
     else:
         target.use()
-    prog["viewProjection"].write(m.T.astype("f4").tobytes())
-    draw_surfaces(
-        ctx,
-        prog,
-        draws,
-        textures,
-        terrain_maps,
-        frame,
-        bed_map=bed_map,
-        snow_depth_m=world.weather_state.snow_depth_m if world.weather_state else 0.0,
-        exterior_entrance_light_level=world.exterior_entrance_light_level,
-    )
+    draw_opaque(m)
     if fields:
         geometry.release()
-        diffuse_transfer(ctx, target, fields, world.look, right, up)
-        for unit, field in zip(BOUNCE_UNITS, fields, strict=True):
+        fields += surroundings
+        diffuse_transfer(ctx, target, fields, world.look, right, up, scale)
+        for unit in BOUNCE_UNITS:
             defaults[0].use(unit)
+        for field in fields:
             field.release()
     snowflakes = draw_snow(ctx, world, m, radiance, config["seed"])
     draw_glazing(ctx, target, prog, draws)

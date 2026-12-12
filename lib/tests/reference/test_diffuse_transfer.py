@@ -78,3 +78,56 @@ class DiffuseTransferTest(unittest.TestCase):
             expected.reshape(6, 5, 3).mean(axis=1),
             rtol=0.1,
         )
+
+    def test_cropping_out_the_lit_floor_preserves_its_contribution_to_a_wall(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        def surfaces(side, tangent):
+            y, x = (np.indices((side, side)) + 0.5 - side / 2) * (2 * tangent / side)
+            depth = -1 / y
+            floor = (depth > 0) & (depth < 3)
+            light = np.zeros((side, side, 4), dtype="f4")
+            light[..., 3] = np.where(floor, depth, 3)
+            light[floor & (depth >= 1) & (np.abs(x * depth) < 1.5), :3] = 1
+            normals = np.where(floor[..., None], [128, 128, 255], [128, 0, 128]).astype(
+                "u1"
+            )
+            return (
+                ctx.texture((side, side), 4, light.tobytes(), dtype="f4"),
+                ctx.texture((side, side), 3, normals.tobytes()),
+            )
+
+        with context as ctx:
+            size = (240, 240)
+            target = ctx.framebuffer([ctx.texture(size, 4, dtype="f4")])
+            albedo = ctx.texture(size, 3, bytes([255]) * (240 * 240 * 3))
+            surround = surfaces(60, 1.5)
+            # View factor to a 3 x 2 m floor patch one metre below the wall centre.
+            expected = (
+                np.arctan(1.5) - np.arctan(1.5 / np.sqrt(5)) / np.sqrt(5)
+            ) / np.pi
+            for tangent in (0.2, 0.5, 1.5):
+                fields = (*surfaces(240, tangent), albedo)
+                if tangent < 1.5:
+                    fields += surround
+                target.clear()
+                glsl.diffuse_transfer(
+                    ctx,
+                    target,
+                    fields,
+                    (0, 1, 0),
+                    (tangent, 0, 0),
+                    (0, 0, tangent),
+                    1.5 / tangent,
+                )
+                data = target.read(
+                    components=1, dtype="f4", viewport=(115, 115, 10, 10)
+                )
+                self.assertAlmostEqual(
+                    np.frombuffer(data, dtype="f4").mean(), expected, delta=0.02
+                )
