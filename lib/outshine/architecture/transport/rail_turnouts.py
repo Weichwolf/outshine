@@ -219,7 +219,7 @@ def _split_arms(line):
     return substring(line, 0, middle), substring(line, middle, line.length)
 
 
-def _course_ends(courses):
+def course_ends(courses):
     ends = defaultdict(list)
     for index, (nodes, _) in enumerate(courses):
         for endpoint, side in ((nodes[0], 0), (nodes[-1], 1)):
@@ -228,8 +228,8 @@ def _course_ends(courses):
     return ends
 
 
-def four_arm_junctions(courses):
-    for arms in _course_ends(courses).values():
+def four_arm_junctions(courses, ends):
+    for arms in ends.values():
         if len(arms) == 4:
             i, side = arms[0]
             yield shapely.Point(courses[i][1].coords[-side]), arms
@@ -276,7 +276,7 @@ def _diamond_pairs(courses, ends, paths):
 
 def track_layout(courses, allowance, *, paths=(), continuities=()):
     courses = tuple(courses)
-    ends = _course_ends(courses)
+    ends = course_ends(courses)
     pairs = dict(
         _diamond_pairs(courses, ends, chain((p.nodes for p in paths), continuities))
     )

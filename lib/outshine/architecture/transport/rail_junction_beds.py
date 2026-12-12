@@ -47,6 +47,7 @@ def fit_rail_junction_bed(
     recipe,
     *,
     formation_areas=None,
+    approach_adjustment_m=0.0,
 ):
     axes = layout.axes
     domain = ballast_area(axes)
@@ -99,6 +100,7 @@ def fit_rail_junction_bed(
         ),
         tuple(d for d in overpasses if outline.intersects(d.footprint)),
         anchors=tuple(anchors),
+        approach_adjustment_m=approach_adjustment_m,
         recipe=recipe,
     )
     if bed is None:

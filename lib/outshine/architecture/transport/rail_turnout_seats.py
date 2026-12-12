@@ -8,6 +8,7 @@ from outshine.geometry.polygons import polygonal_area
 
 from .rail_ballast import SPACING_M
 from .rail_diamond_geometry import ballast_area
+from .rail_inferred_turnouts import inferred_turnouts, switch_windows
 from .rail_junction_beds import RailJunctionContact, fit_rail_junction_bed
 from .rail_linked_turnouts import linked_turnout
 from .rail_parameters import BALLAST_WIDTH, MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
@@ -16,6 +17,7 @@ from .rail_turnouts import (
     STEM_TOLERANCE_M,
     TrackLayout,
     Turnout,
+    course_ends,
     four_arm_junctions,
     join_track_axes,
     minimum_switch_stem,
@@ -352,8 +354,10 @@ def connect_turnout_routes(
     tunnel_leads,
     design_for,
 ):
-    crossings = tuple(four_arm_junctions(courses))
-    if not turnouts and not crossings:
+    ends = course_ends(courses)
+    crossings = tuple(four_arm_junctions(courses, ends))
+    inferred = tuple(inferred_turnouts(courses, ends, design_for))
+    if not turnouts and not crossings and not inferred:
         return
 
     def seat(turns, reserved, linked):
@@ -370,6 +374,7 @@ def connect_turnout_routes(
             design_for,
             linked,
             crossings if linked else (),
+            inferred if linked else (),
         )
 
     # Reindex retained beds once, after the first switches have trimmed their exits.
@@ -380,7 +385,7 @@ def connect_turnout_routes(
         for t in turnouts
         if t.members not in fitted and shared.intersection(t.members)
     ]
-    if pending or crossings:
+    if pending or crossings or inferred:
         seat(pending, reserved, True)
 
 
@@ -397,6 +402,7 @@ def _seat(
     design_for,
     linked,
     crossings,
+    inferred,
 ):
     portal_exits = {} if linked else _portal_exits(courses, tunnel_leads)
     fitted = set()
@@ -410,31 +416,37 @@ def _seat(
     formation_areas = shapely.STRtree([bed.footprint for bed, _ in formations])
     replaced = {}
 
-    def fit(windows, recipe):
+    def fit_one(layout, contacts, fork, recipe, adjustment=0.0):
         nonlocal blocked
-        for layout, contacts, fork in windows:
-            outline = ballast_area(layout.axes)
-            if _blocks_tunnel(outline, tunnel_leads, contacts, fork):
-                continue
-            seated = fit_rail_junction_bed(
-                layout,
-                formations,
-                contacts[0].owner,
-                (),
-                contacts,
-                extent,
-                blocked,
-                height,
-                tunnels,
-                overpasses,
-                recipe,
-                formation_areas=formation_areas,
-            )
-            if seated is not None:
-                replaced.update(seated)
-                blocked = polygonal_area(blocked.union(outline, grid_size=1e-6))
-                return True
+        outline = ballast_area(layout.axes)
+        if _blocks_tunnel(outline, tunnel_leads, contacts, fork):
+            return False
+        seated = fit_rail_junction_bed(
+            layout,
+            formations,
+            contacts[0].owner,
+            (),
+            contacts,
+            extent,
+            blocked,
+            height,
+            tunnels,
+            overpasses,
+            recipe,
+            formation_areas=formation_areas,
+            approach_adjustment_m=adjustment,
+        )
+        if seated is not None:
+            replaced.update(seated)
+            blocked = polygonal_area(blocked.union(outline, grid_size=1e-6))
+            return True
         return False
+
+    def fit(windows, recipe):
+        return any(
+            fit_one(layout, contacts, fork, recipe)
+            for layout, contacts, fork in windows
+        )
 
     for turn in turnouts:
         arms = [courses[i] for i in turn.members]
@@ -491,6 +503,14 @@ def _seat(
             if through is not None:
                 axis, contacts, recipe = through
                 fit(_through_windows(axis, contacts, formations), recipe)
+    for proposal in inferred:
+        if not extent.covers(proposal.joint):
+            continue
+        for layout, contacts, adjustment in switch_windows(
+            proposal, index, ends, formation_areas, formations, replaced
+        ):
+            if fit_one(layout, contacts, None, proposal.recipe, adjustment):
+                break
     for i, pieces in sorted(replaced.items(), reverse=True):
         formations[i : i + 1] = pieces
     return fitted, blocked
