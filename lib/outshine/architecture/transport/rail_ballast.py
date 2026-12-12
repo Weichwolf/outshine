@@ -69,6 +69,7 @@ class _BallastSystem:
     limits: np.ndarray
     bounds: list
     grades: tuple
+    crossfall_rows: slice
     roof: sparse.csr_matrix | None
     floor: np.ndarray | None
     connections: tuple
@@ -357,13 +358,16 @@ def _ballast_system(
             for anchor in anchors
         ):
             crossfall = change
-    for axis, limit in (
-        (heading, MAXIMUM_RAIL_GRADE),
-        (heading[:, [1, 0]] * [-1, 1], crossfall),
-    ):
+
+    def constrain_slope(axis, limit):
         rows = face_rows(face, np.einsum("fi,fij->fj", axis, gradients[face]))
         constrain(rows, limit)
         constrain(-rows, limit)
+
+    constrain_slope(heading, MAXIMUM_RAIL_GRADE)
+    start = sum(map(len, limits))
+    constrain_slope(heading[:, [1, 0]] * [-1, 1], crossfall)
+    crossfall_rows = slice(start, start + 2 * len(face))
     for face, points, ceiling in overpass_ballast_limits(overpasses, tree):
         constrain(face_rows(face, triangle_weights(surface[face], points)), ceiling)
 
@@ -419,6 +423,7 @@ def _ballast_system(
         bounds,
         [(z - earthwork, z + earthwork) for z in prior] + [(0, None)] * size,
         tuple(tracks),
+        crossfall_rows,
         roof,
         floor,
         seams,
@@ -473,17 +478,23 @@ def fit_shared_ballast(
         end_heights=end_heights,
     )
     size = len(system.mesh.vertices)
+    matrix, limits, bounds = system.matrix, system.limits, system.bounds
+    cost = np.r_[np.zeros(size), np.ones(size)]
+    if len(courses) > 1 and fixed_deck is None:
+        # Trade mean earthwork against peak height difference across the bed.
+        column = np.zeros(len(limits))
+        column[system.crossfall_rows] = -1
+        matrix = sparse.hstack((matrix, column[:, None]), format="csr")
+        limits = limits.copy()
+        limits[system.crossfall_rows] = 0
+        bounds = [*bounds, (0, MAXIMUM_RAIL_GRADE)]
+        cost = np.r_[cost, size * BALLAST_WIDTH]
     heights, height_limits, grades, grade_targets = _anchor_constraints(
-        system.anchors, 2 * size
+        system.anchors, len(cost)
     )
-    matrix = (
-        sparse.vstack((system.matrix, *heights), format="csr")
-        if heights
-        else system.matrix
-    )
-    limits = (
-        np.concatenate((system.limits, *height_limits)) if heights else system.limits
-    )
+    if heights:
+        matrix = sparse.vstack((matrix, *heights), format="csr")
+        limits = np.concatenate((limits, *height_limits))
     seam = sparse.vstack(grades, format="csr") if grades else None
     expected = np.concatenate(grade_targets) if grades else None
     method, options = "highs", {"time_limit": 14}
@@ -493,12 +504,12 @@ def fit_shared_ballast(
             primal_feasibility_tolerance=1e-9, dual_feasibility_tolerance=1e-9
         )
     fit = linprog(
-        np.r_[np.zeros(size), np.ones(size)],
+        cost,
         A_ub=matrix,
         b_ub=limits,
         A_eq=seam,
         b_eq=expected,
-        bounds=system.bounds,
+        bounds=bounds,
         method=method,
         options=options,
     )
