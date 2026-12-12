@@ -26,6 +26,7 @@ from outshine.architecture.transport.road_crossfall import (
 )
 from outshine.architecture.transport.road_grades import (
     carriageway_axes,
+    carriageway_width,
     fit_road_grades,
     ground_carriageways,
 )
@@ -185,22 +186,29 @@ def _tram_reservations(features, plazas):
     for feature in features:
         name, geometry, tags = feature
         layer = str(tags.get("layer", ""))
-        if (
-            name != "transportation"
-            or tags.get("class") != "rail"
-            or tags.get("brunnel") != "tunnel"
-            or not (layer.startswith("-") and layer[1:].isdecimal() and int(layer) < 0)
-            or not geometry.geom_type.endswith("LineString")
-        ):
+        linear = name == "transportation" and geometry.geom_type.endswith("LineString")
+        road_span = tags.get("brunnel") == "bridge" and tags.get("class") in ROAD_WIDTH
+        rail_bore = (
+            tags.get("class") == "rail"
+            and tags.get("brunnel") == "tunnel"
+            and layer.startswith("-")
+            and layer[1:].isdecimal()
+            and int(layer) < 0
+        )
+        if not linear or not (road_span or rail_bore):
             fixed.extend(_reservations((feature,), fit_tram=True, plazas=plazas))
             continue
+        if road_span:
+            # Keep one deck width of ground fixed at each landing.
+            width = reach = max(ROAD_WIDTH[tags["class"]], carriageway_width(tags))
+        else:
+            reach, width = RAIL_PORTAL_TRANSITION_M, RAIL_BORE_WIDTH_M
         for line in shapely.get_parts(geometry):
-            reach = RAIL_PORTAL_TRANSITION_M
-            width = RAIL_BORE_WIDTH_M
             if line.length <= 2 * reach:
                 fixed.append(route_area(line, width))
                 continue
-            cover.append(route_area(line, width))
+            if rail_bore:
+                cover.append(route_area(line, width))
             fixed.extend(
                 (
                     route_area(substring(line, 0, reach), width),

@@ -6,6 +6,7 @@ from outshine.architecture.transport.tram_grades import fit_tram_grades
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.terrain.lattice import lattice, terrain_height
+from outshine.world.road_terrain import _tram_reservations
 
 
 class TramGradeFitTests(unittest.TestCase):
@@ -45,6 +46,28 @@ class TramGradeFitTests(unittest.TestCase):
         self.assertLess(grade, old_grade)
         self.assertLess(crosslevel, old_crosslevel)
         self.assertLessEqual(road, 0.14001)
+
+    def test_tram_under_road_bridge_grades_between_fixed_landings(self):
+        axis = np.arange(-24, 25, dtype=float)
+        prior, quads = lattice(axis, axis, lambda xy: xy @ [0.10, 0.10])
+        track = shapely.LineString([(-7, 0), (7, 0)])
+        deck = shapely.MultiLineString([[(0, -21), (0, 21)], [(14, -4), (14, 4)]])
+        features = [
+            (
+                "transportation",
+                deck,
+                {"class": "secondary", "brunnel": "bridge", "layer": 1},
+            )
+        ]
+        fixed, cover = _tram_reservations(features, ())
+        self.assertFalse(cover)
+        fitted = fit_tram_grades(prior, quads, (track,), (), fixed)
+        self.assertTrue(np.all(self.slopes(fitted)[:2] <= [0.06001, 0.07501]))
+        x, y = prior[:, :2].T
+        keep = ((abs(x) <= 3) & (abs(y) >= 15) & (abs(y) <= 21)) | (
+            (abs(x - 14) <= 3) & (abs(y) <= 4)
+        )
+        np.testing.assert_array_equal(fitted[keep], prior[keep])
 
     def test_track_can_regrade_between_fixed_contacts_on_both_sides(self):
         axis = np.arange(-18, 19, dtype=float)
