@@ -8,7 +8,8 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from .horizontal import corner
+from .horizontal import corner, tangent_arcs
+from .rail_parameters import BALLAST_WIDTH
 
 ALIGNMENT_ALLOWANCE_M = 0.20
 PREFERRED_TURN_RADIUS_M = 20.0
@@ -98,7 +99,7 @@ class TrackLayout:
         )
 
 
-def join_track_axes(stem, exit, allowance):
+def join_track_axes(stem, exit, allowance, *, crossover=False):
     knots = np.concatenate((stem[::-1], exit[1:]))
     pivot = len(stem) - 1
     chords = np.diff(knots[pivot - 1 : pivot + 2], axis=0)
@@ -115,6 +116,11 @@ def join_track_axes(stem, exit, allowance):
         (spans.min() - TURN_CHORD_ERROR_M) / cut_per_radius,
         allowance / shift_per_radius,
     )
+    if crossover:
+        available = spans.min() - BALLAST_WIDTH
+        radius = max(
+            radius, min(available / cut_per_radius, allowance / shift_per_radius)
+        )
     if radius < MINIMUM_TURN_RADIUS_M:
         return None
     turn, _ = corner(
@@ -129,7 +135,33 @@ def join_track_axes(stem, exit, allowance):
     return (line, shapely.LineString(turn)) if line.is_simple else None
 
 
-def _turnout(arms, allowance, tracks):
+def round_exit_bends(axis, guard):
+    xy = np.asarray(axis.coords)
+    locked = np.ones(len(xy), dtype=bool)
+    spans = np.linalg.norm(np.diff(xy, axis=0), axis=1)
+    locked[1:-1] = np.minimum(spans[:-1], spans[1:]) <= guard
+    if locked.all():
+        return axis
+    arcs = dict(
+        tangent_arcs(
+            xy,
+            locked,
+            preferred_radius=np.inf,
+            minimum_radius=MINIMUM_TURN_RADIUS_M,
+            max_shift=ALIGNMENT_ALLOWANCE_M,
+            error=TURN_CHORD_ERROR_M,
+            guard=guard,
+        )
+    )
+    if not arcs:
+        return axis
+    curve = shapely.LineString(
+        np.vstack([arcs.get(i, point) for i, point in enumerate(xy)])
+    )
+    return curve if curve.is_simple else axis
+
+
+def _turnout(arms, allowance, tracks, paired):
     indices, outward = zip(*arms, strict=True)
     tangents = np.asarray([xy[1] - xy[0] for xy in outward])
     lengths = np.linalg.norm(tangents, axis=1)
@@ -147,7 +179,14 @@ def _turnout(arms, allowance, tracks):
     )
     paths = []
     for index in exits:
-        choice = join_track_axes(outward[stem], outward[index], allowance)
+        choice = join_track_axes(
+            outward[stem],
+            outward[index],
+            allowance,
+            crossover=index == exits[1]
+            and indices[index] in paired
+            and len(outward[index]) == 2,
+        )
         if choice is None:
             return None
         path, arc = choice
@@ -235,6 +274,7 @@ def track_layout(courses, allowance, *, paths=(), continuities=()):
     split = {
         index: _split_arms(lines[index]) for index in incidence if incidence[index] > 1
     }
+    paired = split.keys() - {index for node in pairs for index, _ in ends[node]}
     tracks = shapely.STRtree(lines)
     used = defaultdict(set)
     turnouts, diamonds = [], []
@@ -250,7 +290,7 @@ def track_layout(courses, allowance, *, paths=(), continuities=()):
                 continue
             diamonds.append(diamond)
         else:
-            turn = _turnout(local, allowance, tracks)
+            turn = _turnout(local, allowance, tracks, paired)
             if turn is None:
                 continue
             turnouts.append(turn)

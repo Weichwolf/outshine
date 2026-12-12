@@ -1,0 +1,48 @@
+import unittest
+
+import numpy as np
+import shapely
+from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
+from outshine.architecture.transport.rail_turnouts import (
+    ALIGNMENT_ALLOWANCE_M,
+    join_track_axes,
+    round_exit_bends,
+)
+
+from lib.tests.fixtures.infrastructure.rail_vehicle import car_footprints
+
+
+def passenger_car(axis):
+    return car_footprints(axis, length=20, width=2.8, pivot_spacing=14, step=0.1)
+
+
+class RailVehicleTest(unittest.TestCase):
+    def test_rigid_car_follows_the_chord_between_pivots(self):
+        xy = shapely.get_coordinates(
+            shapely.Point(0, 0).buffer(100, quad_segs=512).exterior
+        )
+        arc = shapely.LineString(xy[:256])
+        bodies = passenger_car(arc)
+        distance = shapely.distance(shapely.centroid(bodies), shapely.Point(0, 0))
+        np.testing.assert_allclose(distance, np.sqrt(100**2 - 7**2), atol=0.0002)
+        np.testing.assert_allclose(shapely.area(bodies), 20 * 2.8)
+
+    def test_crossover_keeps_car_ends_off_the_platform(self):
+        stem = np.array([[0, 0], [-40, 0]])
+        exit_axis = np.array([[0, 0], [35, 4]])
+        axis, _ = join_track_axes(
+            stem, exit_axis, ALIGNMENT_ALLOWANCE_M, crossover=True
+        )
+        platform = shapely.box(-40, -6, 0, -BALLAST_WIDTH / 2)
+        self.assertFalse(shapely.intersects(platform, passenger_car(axis)).any())
+
+    def test_exit_arc_reduces_throw_without_moving_the_contacts(self):
+        raw = shapely.LineString([(-30, 0), (0, 0), (30, 2)])
+        fitted = round_exit_bends(raw, BALLAST_WIDTH)
+        self.assertTrue(raw.boundary.equals(fitted.boundary))
+        self.assertTrue(raw.buffer(ALIGNMENT_ALLOWANCE_M).covers(fitted))
+
+        def throw(axis):
+            return shapely.distance(axis, shapely.centroid(passenger_car(axis))).max()
+
+        self.assertLess(throw(fitted), throw(raw) / 2)

@@ -8,7 +8,13 @@ from .rail_ballast import SPACING_M
 from .rail_diamond_geometry import ballast_area
 from .rail_junction_beds import RailJunctionContact, fit_rail_junction_bed
 from .rail_parameters import BALLAST_WIDTH, MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
-from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, STEM_TOLERANCE_M, TrackLayout, Turnout
+from .rail_turnouts import (
+    ALIGNMENT_ALLOWANCE_M,
+    STEM_TOLERANCE_M,
+    TrackLayout,
+    Turnout,
+    round_exit_bends,
+)
 from .shared_rail import overlaps_tunnel_lead
 
 
@@ -117,6 +123,7 @@ def _switch_windows(turn, approaches, index, ends, replaced, formations, recipe)
         branch = shapely.LineString([start, *branch.coords[1:-1], tip])
         if not main.is_simple or not branch.is_simple:
             return
+        branch = round_exit_bends(branch, BALLAST_WIDTH)
         switch = Turnout(turn.members, main, branch)
         yield (
             TrackLayout((), (switch,)),
