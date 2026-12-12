@@ -769,8 +769,17 @@ class RailVehicleTest(unittest.TestCase):
         hall = StationHall(
             roof, roof, 0, 8, roof=roof, surface_joints=frozenset([mouth])
         )
-        for x in (160, 170, 185):
-            with self.subTest(stop=x):
+        shoulder = shapely.box(20, BALLAST_WIDTH / 2 - 0.05, 65, 3)
+        clear = shapely.Polygon()
+        obstructed = shapely.box(20, 1, 65, 3)
+        for x, blocked in (
+            (160, clear),
+            (170, clear),
+            (170, shoulder),
+            (170, obstructed),
+            (185, clear),
+        ):
+            with self.subTest(stop=x, blocked=blocked):
                 formations = plan_surface_rail(
                     (),
                     extent,
@@ -787,7 +796,7 @@ class RailVehicleTest(unittest.TestCase):
                     courses,
                     extent,
                     height,
-                    shapely.Polygon(),
+                    blocked,
                     (),
                     (hall,) if x > 170 else (),
                     leads,
@@ -802,8 +811,18 @@ class RailVehicleTest(unittest.TestCase):
                     lines[1].reverse(), [bed for bed, _ in formations]
                 )
                 self.assertIsNotNone(tie)
-                if x == 170:
+                if blocked is obstructed:
                     self.assertEqual(tie.approach.length, 130)
+                    with self.assertRaisesRegex(ValueError, "no continuous rail path"):
+                        route_train(formations, (0, 0), mouth)
+                elif x == 170:
+                    self.assertEqual(tie.approach.coords[0], mouth)
+                    end = tie.approach.coords[-1]
+                    self.assertTrue(lines[1].dwithin(shapely.Point(end), 1e-6))
+                    self.assertGreater(tie.approach.length, BALLAST_WIDTH)
+                    for start, stop in [((0, 0), mouth), (mouth, (0, 0))]:
+                        path, _ = route_train(formations, start, stop)
+                        self.assertAlmostEqual(path.length, 170)
                     self.assertIsNone(tie.continuation)
                 else:
                     route, _ = route_train(formations, (0, 0), (x, 0))

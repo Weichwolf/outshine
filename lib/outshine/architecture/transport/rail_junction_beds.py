@@ -25,11 +25,17 @@ class RailJunctionContact:
     tail: shapely.LineString
 
 
-def _anchor(axis, surface):
+def _anchor(axis, surface, rim=None, recipe=None):
     centre, inward = np.asarray(axis.coords[:2])
     tangent = inward - centre
     normal = tangent[::-1] * [-1, 1] / np.linalg.norm(tangent)
     section = shapely.LineString(centre + np.outer([-0.5, 0.5], normal * BALLAST_WIDTH))
+    if rim is not None and not rim.covers(section):
+        missing = section.difference(rim)
+        half = shapely.Point(centre).distance(missing) - RAIL_CONTACT_TOLERANCE_M
+        if half < recipe.sleeper_length_m / 2:
+            return None
+        section = shapely.LineString(centre + np.outer([-half, half], normal))
     return RailBallastAnchor(axis, section, surface)
 
 
@@ -79,9 +85,17 @@ def fit_rail_junction_bed(
         return None
     replacements = {i: [] for i in claimed}
     anchors = []
+    rim = outline.boundary.buffer(RAIL_CONTACT_TOLERANCE_M)
     for contact in contacts:
         formation, products = formations[contact.owner]
-        anchor = _anchor(contact.continuation, formation.surface)
+        anchor = _anchor(
+            contact.continuation,
+            formation.surface,
+            rim,
+            recipe,
+        )
+        if anchor is None:
+            return None
         tail = retain_rail_tail(formation, products, contact.tail, anchor)
         if (
             tail is None

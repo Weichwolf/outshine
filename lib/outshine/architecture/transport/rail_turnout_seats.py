@@ -363,7 +363,12 @@ def _blocks_tunnel(
             lead,
             outline,
             contacts,
-            full_tail=crossover or (fork and lead == fork[0]),
+            full_tail=crossover
+            or (fork and lead == fork[0])
+            or (
+                len(contacts) == 2
+                and not outline.dwithin(shapely.Point(lead.coords[0]), BALLAST_WIDTH)
+            ),
             covered=lead.coords[0] in surface_joints,
         ):
             return True
