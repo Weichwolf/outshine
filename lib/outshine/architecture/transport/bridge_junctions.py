@@ -476,7 +476,7 @@ def crossing_routes(crossing, endpoints, routes, *, partial_roads=False):
 
 
 def connected_bridge_crossings(features, crossings):
-    endpoints, routes = bridge_routes(features)
+    endpoints, routes = bridge_routes(crossing_features(features, crossings))
     return [
         crossing
         for crossing in crossings
@@ -484,13 +484,13 @@ def connected_bridge_crossings(features, crossings):
     ]
 
 
-def bridge_path_materials(features):
+def bridge_path_tags(features, *, approaches=False):
     return {
-        (tags.get("layer", 1), line): path_material(tags)
+        (tags.get("layer", 0 if approaches else 1), line): tags
         for name, geometry, tags in features
         if name == "transportation"
         and route_class(tags) == "path"
-        and tags.get("brunnel") == "bridge"
+        and (not tags.get("brunnel") if approaches else tags.get("brunnel") == "bridge")
         and geometry.geom_type.endswith("LineString")
         for line in shapely.get_parts(geometry)
     }
@@ -501,7 +501,7 @@ def deck_bank_contacts(features, crossings, water):
         return crossings
     shapely.prepare(water)
     endpoints, routes = bridge_routes(features)
-    path_materials = bridge_path_materials(features)
+    walk_tags = bridge_path_tags(features)
     planned = []
     for crossing in crossings:
         deck = crossing.footprint
@@ -540,7 +540,9 @@ def deck_bank_contacts(features, crossings, water):
                     if mode == "road":
                         paving.append(extension)
                     else:
-                        walks.append((path_materials[crossing.layer, route], extension))
+                        walks.append(
+                            (path_material(walk_tags[crossing.layer, route]), extension)
+                        )
         if deck is not crossing.footprint or len(paving) > 1:
             crossing = replace(
                 crossing,
