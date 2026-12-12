@@ -2436,7 +2436,8 @@ class BridgeJunctionTest(unittest.TestCase):
         )
 
     def test_separate_tram_lane_joins_both_mixed_deck_approaches(self):
-        water = box(-15, -100, 15, 100)
+        radius = 165
+        water = box(-15, -radius, 15, radius)
         deck = box(-20, -6, 20, 9)
         span = WaterSpan(np.array([-20, 0]), np.array([1, 0]), 40, 2.5, 0)
         crossing = WaterCrossing(deck, span, box(-20, -3.25, 20, 3.25), 1)
@@ -2455,16 +2456,25 @@ class BridgeJunctionTest(unittest.TestCase):
             source.features.extend(
                 ("transportation", LineString([(a, y), (b, y)]), properties)
                 for a, b, properties in (
-                    (-100, -20, tags),
+                    (-radius, -20, tags),
                     (-20, 20, tags | {"brunnel": "bridge", "layer": 1}),
-                    (20, 100, tags),
+                    (20, radius, tags),
                 )
             )
+        source.street_tram_lines = tuple(
+            line
+            for _, line, tags in source.features
+            if tags.get("subclass") == "tram" and not tags.get("brunnel")
+        )
         world = assemble(
-            source, 100, crossings=[crossing], water_plan=[WaterBody(water, -1)]
+            source, radius, crossings=[crossing], water_plan=[WaterBody(water, -1)]
         )
         rails = indexed_surface_elevations(world["rail head"])
         offset = (RailRecipe().gauge_m + RAIL_HEAD_WIDTH_M) / 2
+        run = np.arange(1 - radius, radius, 0.1)
+        for side in (-1, 1):
+            samples = np.c_[run, np.full_like(run, 6 + side * offset)]
+            self.assertTrue(np.isfinite(rails(samples)).all())
         x, y = np.meshgrid([-20.02, -19.98, 19.98, 20.02], [6 - offset, 6 + offset])
         head = rails(np.c_[x.ravel(), y.ravel()])
         np.testing.assert_allclose(head, 2.5 + RAIL_HEAD_RISE_M, atol=0.002)

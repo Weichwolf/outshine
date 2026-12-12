@@ -24,6 +24,14 @@ class FixedRailTrack:
     heights: Callable[[np.ndarray], np.ndarray]
 
 
+def _layout_tracks(owner, layout):
+    for axis in layout.fixed_axes:
+        yield owner, axis, None
+    for j, turn in enumerate(layout.turnouts):
+        yield owner, turn.main, (j, False)
+        yield owner, turn.branch, (j, True)
+
+
 def _tracks(formations):
     for i, (bed, _) in enumerate(formations):
         if isinstance(bed, FixedRailTrack):
@@ -35,11 +43,7 @@ def _tracks(formations):
             for axis in bed.running_axes or (shapely.LineString(bed.centreline),):
                 yield i, axis, None
             continue
-        for axis in bed.layout.fixed_axes:
-            yield i, axis, None
-        for j, turn in enumerate(bed.layout.turnouts):
-            yield i, turn.main, (j, False)
-            yield i, turn.branch, (j, True)
+        yield from _layout_tracks(i, bed.layout)
 
 
 def _seat(bed, section):
@@ -59,7 +63,7 @@ def _meets(bed, neighbor, point, direction):
     return np.all(np.abs(delta) <= RAIL_CONTACT_TOLERANCE_M)
 
 
-def _connections(tracks, formations, start, end):
+def _connections(tracks, start, end, formations=None):
     # Each end represents entering a track. Its opposite end is the exit.
     ends = np.array([np.asarray(a.coords)[[0, -1]] for _, a, _ in tracks]).reshape(
         -1, 2
@@ -77,16 +81,19 @@ def _connections(tracks, formations, start, end):
 
     @cache
     def successors(exit_id):
-        bed = formations[tracks[exit_id // 2][0]][0]
+        owner = tracks[exit_id // 2][0]
         return tuple(
             other
             for other in tree.query_ball_point(ends[exit_id], RAIL_CONTACT_TOLERANCE_M)
             if tangent[other] @ tangent[exit_id] <= -cosine
-            and _meets(
-                bed,
-                formations[tracks[other // 2][0]][0],
-                ends[exit_id],
-                tangent[exit_id],
+            and (
+                formations is None
+                or _meets(
+                    formations[owner][0],
+                    formations[tracks[other // 2][0]][0],
+                    ends[exit_id],
+                    tangent[exit_id],
+                )
             )
         )
 
@@ -114,7 +121,7 @@ def _shortest(lengths, origins, goals, successors, excluded):
 
 
 def _select_path(tracks, formations, start, end):
-    connections = _connections(tracks, formations, start, end)
+    connections = _connections(tracks, start, end, formations)
     lengths = [axis.length for _, axis, _ in tracks]
     pending = []
     seen = set()
@@ -166,15 +173,42 @@ def _select_path(tracks, formations, start, end):
     raise ValueError("no continuous rail path between the requested ends")
 
 
-def route_train(formations, start, end):
-    """Return the shortest compatible axis and a copy with its turnouts set."""
-    tracks = list(_tracks(formations))
-    path, changes = _select_path(tracks, formations, start, end)
+def _path_axis(tracks, path):
     points = []
     for entry in path:
         axis = tracks[entry // 2][1]
         coords = axis.coords[::-1] if entry % 2 else axis.coords[:]
         points.extend(coords[1:] if points else coords)
+    return shapely.LineString(points)
+
+
+def route_street_tram(layout, start, end):
+    """Set a static journey on a single shared street surface."""
+    if layout is None:
+        raise ValueError("street tram journey requires a fitted layout")
+    tracks = list(_layout_tracks(0, layout))
+    if not tracks:
+        raise ValueError("no street tram tracks")
+    connections = _connections(tracks, start, end)
+    result = _shortest([axis.length for _, axis, _ in tracks], *connections, ())
+    if result is None:
+        raise ValueError("no continuous street tram path between the requested ends")
+    _, path = result
+    selected = {}
+    for entry in path:
+        position = tracks[entry // 2][2]
+        if position is not None:
+            index, branch = position
+            if selected.setdefault(index, branch) != branch:
+                raise ValueError("journey requires changing a turnout during travel")
+    positions = tuple(selected.get(i, False) for i in range(len(layout.turnouts)))
+    return _path_axis(tracks, path), positions
+
+
+def route_train(formations, start, end):
+    """Return the shortest compatible axis and a copy with its turnouts set."""
+    tracks = list(_tracks(formations))
+    path, changes = _select_path(tracks, formations, start, end)
     result = list(formations)
     for index, hardware in changes.items():
         bed, products = formations[index]
@@ -194,4 +228,4 @@ def route_train(formations, start, end):
                 ),
             ]
         result[index] = (replace(bed, running_axes=axes), parts)
-    return shapely.LineString(points), result
+    return _path_axis(tracks, path), result

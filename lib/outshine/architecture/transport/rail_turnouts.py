@@ -97,13 +97,15 @@ class TrackLayout:
             ),
         )
 
-    def flangeways(self, separation):
+    def flangeways(self, separation, positions=None):
+        if positions is None:
+            positions = (False,) * len(self.turnouts)
         return (
             *self.fixed_axes,
             *(
                 axis
-                for switch in self.turnouts
-                for axis in switch.flangeways(separation)
+                for switch, branch in zip(self.turnouts, positions, strict=True)
+                for axis in switch.flangeways(separation, branch_selected=branch)
             ),
         )
 

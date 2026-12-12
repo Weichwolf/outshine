@@ -146,6 +146,8 @@ def street_tram_surfaces(
     *,
     centre_space=None,
     tunnel_footprint=None,
+    carried_paving=None,
+    journey=None,
 ):
     lines = tram.axes if isinstance(tram, TrackLayout) else tram
     has_turnouts = isinstance(tram, TrackLayout) and tram.turnouts
@@ -173,16 +175,27 @@ def street_tram_surfaces(
             _clip_axes([track.course for track in tracks], ends.intersection(context))
         )
     routes.extend(joined)
+    positions = None
+    if journey is not None:
+        path, positions = journey
+        requested = path.intersection(extent)
+        if not requested.length or not shapely.union_all(routes).buffer(1e-6).covers(
+            requested
+        ):
+            raise ValueError("street tram journey leaves the usable track")
     if not routes:
         return {}
     slot_axes = None
     if has_turnouts:
-        slot_axes = [*_clip_axes(tram.flangeways(SWITCH_SEPARATION_M), usable), *joined]
+        slots = tram.flangeways(SWITCH_SEPARATION_M, positions)
+        slot_axes = [*_clip_axes(slots, usable), *joined]
     bed = clip_route_areas(
         shapely.buffer(routes, half, cap_style="flat", join_style="round"), domain
     )
     if tunnel_footprint is not None:
         bed = bed.difference(tunnel_footprint, grid_size=1e-6)
+    if carried_paving is not None and not carried_paving.is_empty:
+        bed = bed.difference(carried_paving, grid_size=1e-6)
     rail, flangeway = tram_rail_regions(routes, bed, slot_axes=slot_axes)
     slab = bed.difference(pavement, grid_size=1e-6)
     return {"tram rail": rail, "tram flangeway": flangeway, "tram slab": slab}
