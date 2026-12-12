@@ -209,8 +209,12 @@ def _fit_platform(area, targets, covered):
     band = np.clip(np.searchsorted(stations, contact) - 1, 0, count - 2)
     mix = np.clip((contact - stations[band]) / spacing[band], 0.0, 1.0)
     outside = ~shapely.dwithin(shapely.points(xy), covered, 2e-6)
+    # Opposite approaches can have different grades. Fit the common deck
+    # first, then accept only continuous boarding runs within tolerance.
     outside_limit = (
-        MAXIMUM_BOARDING_ERROR_M if outside.all() else MAXIMUM_OUTSIDE_EDGE_ERROR_M
+        MAXIMUM_BOARDING_ERROR_M
+        if outside.all() and len(targets) == 1
+        else MAXIMUM_OUTSIDE_EDGE_ERROR_M
     )
     columns = np.column_stack(
         (band, band + 1, np.full(len(xy), count), count + 1 + outside)
