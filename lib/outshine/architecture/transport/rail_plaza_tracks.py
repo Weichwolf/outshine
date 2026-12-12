@@ -46,6 +46,21 @@ def unclaimed_plaza_tracks(layout, claimed):
     return TrackLayout(tuple(ordinary), tuple(turnouts), tuple(diamonds))
 
 
+def open_light_rail_courses(graph, project, features):
+    courses = tuple(
+        surface_rail_courses(graph, project, kind="transit", mode="light_rail")
+    )
+    if not courses:
+        return ()
+    plazas = pedestrian_plazas(
+        (shape, tags) for layer, shape, tags in features if layer == "transportation"
+    )
+    shapely.prepare(plazas)
+    return tuple(
+        (nodes, axis) for nodes, axis in courses if not plazas.intersects(axis)
+    )
+
+
 def plaza_track_layout(graph, project, plazas):
     if graph is None or plazas.is_empty:
         return TrackLayout((), ())

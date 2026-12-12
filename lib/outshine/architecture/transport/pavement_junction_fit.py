@@ -524,7 +524,10 @@ def fit_junction_crossing(
             and axis.dwithin(work, breadth / 2)
         ]
     )
-    obstacles = shapely.union_all([project(reserved), faster_roads, openings, *resting])
+    local_reserve = reserved.intersection(work, grid_size=1e-6)
+    obstacles = shapely.union_all(
+        [project(local_reserve), faster_roads, openings, *resting], grid_size=1e-6
+    )
     blocked = polygonal_area(obstacles.intersection(area))
     bounds = _pavement_areas(local, area)
     walk_ground = shapely.union_all(
