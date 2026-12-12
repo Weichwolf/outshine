@@ -27,7 +27,7 @@ from .rail_crossing_surface import (
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
 from .rail_itineraries import FixedRailTrack
-from .rail_routes import surface_rail_courses
+from .rail_routes import ground_rail_extensions, surface_rail_courses
 from .rail_switch_hardware import TREAD_WIDTH_M, drape_section, sleeper_footprints
 from .route_tiles import geography
 from .tram_rails import (
@@ -152,6 +152,12 @@ def _track_approaches(line, contact, extent, reserved):
     clearances = [extent.boundary.distance(approach)]
     if not reserved.is_empty:
         clearances.append(reserved.distance(approach))
+        # Preserve a reachable junction even when a wider shoulder would cut it off.
+        for start, end in ((0, station), (station, line.length)):
+            arm = substring(line, start, end)
+            room = reserved.distance(arm)
+            if room >= BALLAST_WIDTH / 2 + RESERVATION_GAP_M + GRID_M:
+                clearances.append(room)
     half_width = min(PREFERRED_HALF_BED_M, min(clearances) - RESERVATION_GAP_M - GRID_M)
     if half_width < BALLAST_WIDTH / 2:
         return None
@@ -300,6 +306,8 @@ def plan_level_crossings(
         request = CrossingRequest(contact, arms[0], direction)
         if (track := request.prepare(extent, paving, fixed)) is not None:
             requests.append((request, track))
+    extended = set()
+    extend = None
     for request in inferred:
         if any(
             old.course.dwithin(request.contact, GRID_M)
@@ -307,8 +315,29 @@ def plan_level_crossings(
             for old, _ in requests
         ):
             continue
-        if (track := request.prepare(extent, paving, fixed)) is not None:
-            requests.append((request, track))
+        track = request.prepare(extent, paving, fixed)
+        if track is None:
+            continue
+        if extend is None:
+            extend = ground_rail_extensions(graph, project)
+        for reverse in (True, False):
+            axis = track.axis.reverse() if reverse else track.axis
+            longer = extend(axis, axis.length + CONTACT_REACH_M)
+            if longer.length <= axis.length:
+                continue
+            trial = CrossingRequest(
+                request.contact,
+                longer.reverse() if reverse else longer,
+                request.road_direction,
+            )
+            candidate = trial.prepare(extent, paving, fixed)
+            if (
+                candidate is not None
+                and candidate.axis.length >= longer.length - GRID_M
+            ):
+                extended.add(len(requests))
+                track = candidate
+        requests.append((request, track))
     if not requests:
         return ()
     candidates, tracks = zip(*requests, strict=True)
@@ -331,7 +360,7 @@ def plan_level_crossings(
         if crossing is not None:
             placed.append(crossing)
             protected = protected.union(crossing.footprint)
-        elif len(group) > 1:
+        elif len(group) > 1 or group[0] in extended:
             for i in group:
                 track = candidates[i].prepare(extent, paving, protected)
                 if track is None:

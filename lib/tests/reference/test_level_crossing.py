@@ -14,7 +14,13 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 def crossing_world(
-    shared_vertex, tracks=(64,), *, road_class="secondary", height=None, journey=None
+    shared_vertex,
+    tracks=(64,),
+    *,
+    road_class="secondary",
+    height=None,
+    journey=None,
+    siding=False,
 ):
     road = {"class": road_class, "surface": "paved"}
     rail = {"class": "rail", "subclass": "rail"}
@@ -24,6 +30,11 @@ def crossing_world(
         way(1, road_points, road),
         *(way(i, [(6, y), (64, y), (122, y)], rail) for i, y in enumerate(tracks, 2)),
     ]
+    if siding:
+        ways[1:] = [
+            way(2, [(12, 64), (38, 64), (64, 64), (122, 64)], rail),
+            way(3, [(38, 64), (12, 72)], rail | {"service": "siding"}),
+        ]
     tile_size = WORLD_CELLS >> WEST[0]
     origin = (np.array(WEST[1:]) + 0.5) * tile_size
 
@@ -72,6 +83,17 @@ class LevelCrossingTest(unittest.TestCase):
             _track_approaches(axis, contact, extent, shapely.box(-4, 1.68, 7, 8))
         )
 
+    def test_a_corner_beyond_the_crossing_does_not_cut_off_the_junction(self):
+        axis = shapely.LineString([(-45, 0), (45, 0)])
+        extent = shapely.box(-50, -20, 50, 20)
+        building = shapely.box(-36, 2.2, -28, 8)
+        path, bed, half_width = _track_approaches(
+            axis, shapely.Point(0, 0), extent, building
+        )
+        self.assertEqual(path, axis)
+        self.assertAlmostEqual(half_width, 2.15, delta=2e-6)
+        self.assertGreaterEqual(bed.distance(building), 0.05)
+
     def test_running_heads_meet_road_at_a_shared_source_vertex(self):
         world = crossing_world(True)
         for side in (-1, 1):
@@ -91,6 +113,12 @@ class LevelCrossingTest(unittest.TestCase):
         for journey in (ends, ends[::-1]):
             world = crossing_world(False, road_class="minor", journey=journey)
             self.assertIn("tram flangeway", world)
+
+    def test_crossing_keeps_the_through_route_past_a_siding(self):
+        world = crossing_world(
+            False, road_class="service", siding=True, journey=((-52, 0), (57.35, 0))
+        )
+        self.assertIn("tram flangeway", world)
 
     def test_local_road_crosses_at_rail_knot_with_level_ends_on_a_side_slope(self):
         def terrain(xy):
