@@ -28,7 +28,10 @@ from outshine.architecture.transport.pavement_assembly import join_profiled_pave
 from outshine.architecture.transport.pavement_junction_fit import (
     _solve as solve_junction_correction,
 )
-from outshine.architecture.transport.pavement_junction_fit import _subdivision
+from outshine.architecture.transport.pavement_junction_fit import (
+    _subdivision,
+    fit_junction_crossing,
+)
 from outshine.architecture.transport.pavement_link_layouts import (
     pavement_link_layouts,
     restricted_walk_pavement,
@@ -63,7 +66,9 @@ from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     replace_terrain_patch,
     route_area,
+    terrain_triangles,
 )
+from outshine.terrain.lattice import lattice
 from outshine.world.mesh import assemble
 from scipy.sparse import eye
 
@@ -132,6 +137,31 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_crossing_preserves_reserved_area_with_a_dangling_edge(self):
+        def strip(rows):
+            vertices, quads = lattice(
+                [-60, 60], rows, lambda xy: 0.14 * np.clip(xy[:, 1], -0.5, 0.5)
+            )
+            return vertices, terrain_triangles(quads)
+
+        surfaces = {
+            "road": strip([-1.7, -0.5, 0.5, 1.7]),
+            "sidewalk": strip([-60, -1.7]),
+            "paving": strip([1.7, 60]),
+        }
+        line = shapely.LineString([(0, -3), (0, 3)])
+        crossing = SimpleNamespace(
+            marked=True, road=1, span=line, course=line, width=1.8
+        )
+        axis = shapely.LineString([(-60, 0), (60, 0)])
+        routes = [(axis, {"class": "service", "id": 1})]
+        args = crossing, routes, surfaces, shapely.box(-60, -60, 60, 60)
+        edge = shapely.LineString([(4, 1), (2, 0)])
+        clear = shapely.GeometryCollection([shapely.box(4, 1, 6, 2), edge])
+        blocked = shapely.GeometryCollection([shapely.box(-2, -1, 2, 1), edge])
+        self.assertIsNotNone(fit_junction_crossing(*args, clear))
+        self.assertIsNone(fit_junction_crossing(*args, blocked))
+
     def test_ramp_receiver_ports_respect_walk_access(self):
         receiving = shapely.box(-8, -2, 8, 2)
         line = shapely.LineString([(-8, 0), (8, 0)])
