@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -13,9 +14,46 @@ from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.world.mesh import assemble
 
 
 class RailWalkSpanTest(unittest.TestCase):
+    def test_journey_includes_the_span_fitted_over_the_walk(self):
+        approach = shapely.LineString([(0, 0), (60, 0)])
+        nodes = tuple(RouteNode((i, 0), ("rail", 0, "", "", False)) for i in range(2))
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            surface_rail_lines=(approach,),
+            surface_rail_courses=((nodes, approach),),
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString([(-20, 0), (0, 0)]),
+                    {"class": "rail", "brunnel": "bridge"},
+                ),
+                ("transportation", approach, {"class": "rail"}),
+                (
+                    "transportation",
+                    shapely.LineString([(-10, -15), (-10, 15)]),
+                    {"class": "minor"},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(0, -15), (0, 15)]),
+                    {"class": "path", "subclass": "footway", "surface": "paved"},
+                ),
+            ],
+        )
+        stops = ((-10, 0), (10, 0))
+        for journey in (stops, stops[::-1]):
+            source.rail_route = journey
+            world = assemble(source, 45)
+            heads = indexed_surface_elevations(world["rail head"])
+            x = np.linspace(-10, 10, 401)
+            for side in (-1, 1):
+                z = heads(np.c_[x, np.full_like(x, side * RAIL_HEAD_SPACING_M / 2)])
+                self.assertTrue(np.isfinite(z).all())
+
     def crossing(self, *, walk_z=0.0, rail_z=5.0, obstacle=None, reverse=False):
         track = shapely.LineString([(-20, 0), (0, 0)])
         if reverse:
