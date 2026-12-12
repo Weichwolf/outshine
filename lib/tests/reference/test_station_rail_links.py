@@ -140,6 +140,33 @@ class StationRailLinkTest(unittest.TestCase):
         self.assertGreater(room.ceiling, forms[1].top)
         self.assertGreaterEqual(room.ceiling_limit, room.ceiling)
 
+    def test_short_wing_inherits_only_a_confirmed_through_track(self):
+        shed = shapely.box(0, -12, 100, 12)
+        wing = shapely.box(36, 2, 39, 10)
+        outside = shapely.affinity.translate(wing, xoff=80)
+        forms = [
+            SimpleNamespace(polygon=p, minimum_height=0, passages=(), bottom=0, top=9)
+            for p in (shed, wing, outside)
+        ]
+        tracks = [shapely.LineString([(-10, y), (140, y)]) for y in (-4, 4)]
+        platform = (
+            "transportation",
+            shapely.box(8, -2, 90, 2),
+            {"subclass": "platform"},
+        )
+        for parts in (forms, forms[::-1]):
+            halls = plan_surface_station_halls(
+                [platform],
+                parts,
+                shapely.box(-20, -20, 150, 20),
+                lambda area: 0,
+                tracks,
+            )
+            wall = halls[wing].solid_below(wing)
+            self.assertTrue(wall.disjoint(tracks[1]))
+            self.assertTrue(wall.covers(shapely.Point(37, 9)))
+            self.assertNotIn(outside, halls)
+
     def test_station_ramp_ends_on_platform_before_tracks_in_either_direction(self):
         hall = SimpleNamespace(approach_space=shapely.box(-20, -4, 20, 4))
         platform = shapely.MultiLineString([[(-20, 7), (20, 7)], [(-20, 10), (20, 10)]])

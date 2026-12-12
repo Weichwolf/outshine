@@ -267,26 +267,31 @@ def _connect_station_parts(forms, extent, halls, spans, maximum_ground):
     tracks = shapely.STRtree(list(spans))
     clearance = BALLAST_DEPTH + RAIL_TOP_ABOVE_BED + LOWER_CLEARANCE["rail"]
     links = {}
+    original = halls.copy()
     for form in forms:
         outline = form.polygon
         raised = form.minimum_height >= clearance
         if (
-            outline in halls
-            or form.passages
+            form.passages
             or (form.minimum_height and not raised)
             or not extent.intersects(outline)
         ):
             continue
         joins = []
         owners = set()
+        inherited = False
+        existing = original.get(outline)
+        cleared = existing.ballast.buffer(CONTACT_TOLERANCE) if existing else None
         for rail in tracks.geometries[tracks.query(outline, "crosses")]:
             span = rail.intersection(outline)
-            if span.geom_type != "LineString" or span.length < 2 * TRACK_HALF_WIDTH:
+            if span.geom_type != "LineString" or span.length <= CONTACT_TOLERANCE:
                 continue
             ends = shapely.points(np.asarray(span.coords)[[0, -1]])
             if not shapely.dwithin(ends, outline.boundary, CONTACT_TOLERANCE).all():
                 continue
             if raised:
+                if span.length < 2 * TRACK_HALF_WIDTH:
+                    continue
                 left, right = (
                     [
                         owner
@@ -298,26 +303,53 @@ def _connect_station_parts(forms, extent, halls, spans, maximum_ground):
                 if left and right and len(set(left + right)) > 1:
                     links.setdefault(left[0], []).append(span.buffer(TRACK_HALF_WIDTH))
             else:
-                shared = {
-                    owner
-                    for owner, bed in spans[rail]
-                    if bed.intersection(outline).length >= TRACK_HALF_WIDTH
-                }
+                if cleared is not None and cleared.covers(span):
+                    continue
+                shared = set()
+                for owner, bed in spans[rail]:
+                    if owner == outline:
+                        continue
+                    if shapely.dwithin(ends, bed, CONTACT_TOLERANCE).all():
+                        inherited = True
+                        shared.add(owner)
+                    elif (
+                        existing is None
+                        and span.length >= 2 * TRACK_HALF_WIDTH
+                        and bed.intersection(outline).length >= TRACK_HALF_WIDTH
+                    ):
+                        shared.add(owner)
                 if shared:
                     owners.update(shared)
                     joins.append(span)
-        if len(joins) < 2:
+        if not inherited and len(joins) < 2:
             continue
         opening = shapely.union_all([line.buffer(TRACK_HALF_WIDTH) for line in joins])
         ballast = opening.intersection(outline)
         # An overlapping station wing must also clear the island between tracks.
         shared_floor = shapely.union_all(
-            [halls[owner].openings.intersection(outline) for owner in owners]
+            [original[owner].openings.intersection(outline) for owner in owners]
         )
         roof = ballast.union(shared_floor)
         ceiling = maximum_ground(roof) + clearance + 0.15
         limit = form.top - MINIMUM_LINTEL
-        if ceiling <= limit or shared_floor.difference(ballast).area > 1e-6:
+        if existing is not None:
+            hall = existing
+            halls[outline] = replace(
+                hall,
+                openings=hall.openings.union(opening),
+                ballast=hall.ballast.union(ballast),
+                roof=hall.roof.union(ballast),
+                ceiling=max(hall.ceiling, ceiling),
+                ceiling_limit=max(hall.ceiling_limit, ceiling),
+                approach_space=hall.rail_space.union(ballast)
+                if hall.approach_space is not None
+                else None,
+            )
+        elif (
+            inherited
+            or ceiling <= limit
+            or shared_floor.difference(ballast).area > 1e-6
+        ):
             halls[outline] = StationHall(
                 opening.union(shared_floor),
                 ballast,
