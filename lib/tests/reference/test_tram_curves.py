@@ -3,7 +3,9 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.elevated_rail_forks import _rail_head_sampler
 from outshine.architecture.transport.rail_plaza_tracks import (
+    open_light_rail_courses,
     pedestrian_plazas,
     plaza_grading_axes,
     plaza_track_layout,
@@ -13,8 +15,11 @@ from outshine.architecture.transport.rail_routes import surface_rail_lines
 from outshine.architecture.transport.rail_turnouts import TrackLayout, Turnout
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
+from outshine.architecture.transport.surface_rail import plan_surface_rail
+from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.geometry.geodesy import local_metric
 from outshine.world.road_terrain import RoadTerrain, metres_at
+from outshine.world.sources import LocalScene
 
 TILE = (14, 8192, 8191)
 EXTENT = 4096
@@ -41,6 +46,41 @@ def peak_turn(line):
 
 
 class TramCurveTest(unittest.TestCase):
+    def test_open_light_rail_reaches_ground_tracks_without_claiming_street_trams(self):
+        light = {"class": "transit", "subclass": "light_rail"}
+        features = [
+            way(1, [(970, 1000), (1080, 1000)], light),
+            way(2, [(970, 1010), (1080, 1010)], light),
+            way(3, [(970, 1020), (1080, 1020)]),
+            way(4, [(970, 1030), (1080, 1030)], light | {"brunnel": "bridge"}),
+            way(5, [(970, 1040), (1080, 1040)], light | {"brunnel": "tunnel"}),
+        ]
+        scene = LocalScene.__new__(LocalScene)
+        scene.transport_graph = route_graph(
+            {TILE: {"extent": EXTENT, "features": features}}
+        )
+        scene.metric = project
+        scene.features = ()
+        tracks = scene.surface_rail_lines
+        self.assertEqual(len(tracks), 2)
+        formations = plan_surface_rail(
+            (),
+            shapely.union_all(tracks).envelope.buffer(10),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            routes=tracks,
+            courses=scene.surface_rail_courses,
+            graph=scene.transport_graph,
+            project=project,
+        )
+        sample = _rail_head_sampler(formations)
+        for track in tracks:
+            x0, y, x1, _ = track.bounds
+            stations = np.linspace(x0 + 0.1, x1 - 0.1, 100)
+            for side in (-1, 1):
+                lateral = np.full_like(stations, y + side * RAIL_HEAD_SPACING_M / 2)
+                self.assertTrue(np.isfinite(sample(np.c_[stations, lateral])).all())
+
     def test_keeps_the_whole_through_track_at_a_claimed_turnout(self):
         through = shapely.LineString([(0, 0), (60, 0)])
         branch = shapely.LineString([(0, 0), (20, 0), (60, 5)])
@@ -73,6 +113,10 @@ class TramCurveTest(unittest.TestCase):
             [(offered, pedestrian), (axis.buffer(20), {**pedestrian, "layer": 1})]
         )
         self.assertTrue(areas.equals(offered))
+        ((_, free),) = open_light_rail_courses(
+            graph, project, [("transportation", offered, pedestrian)]
+        )
+        self.assertFalse(free.intersects(areas))
         (running,) = plaza_track_layout(graph, project, areas).axes
         self.assertTrue(running.equals(axis))
         (graded,) = plaza_grading_axes(graph, project, areas)

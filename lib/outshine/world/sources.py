@@ -27,10 +27,8 @@ from outshine.architecture.transport.rail_design import (
     index_rail_designs,
     rail_designs_by_way,
 )
-from outshine.architecture.transport.rail_routes import (
-    surface_rail_courses,
-    surface_rail_lines,
-)
+from outshine.architecture.transport.rail_plaza_tracks import open_light_rail_courses
+from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_tunnel_context import (
     extend_tunnel_graph,
     rail_layer,
@@ -256,7 +254,9 @@ class LocalScene:
         )
         self.transport_bounds = bounds
         self.transport_graph = route_graph(transport_tiles, bounds=bounds)
-        self.features = joined_bridge_axes(self.features, self.transport_graph, self.metric)
+        self.features = joined_bridge_axes(
+            self.features, self.transport_graph, self.metric
+        )
         self.road_terrain = RoadTerrain(self, vectors)
 
     @cached_property
@@ -342,7 +342,9 @@ class LocalScene:
         return height - self.datum
 
     def add_features(self, receipt, extent, data=None):
-        for name, geometry, properties in self.metric_features(receipt, LOCAL_LAYERS, data):
+        for name, geometry, properties in self.metric_features(
+            receipt, LOCAL_LAYERS, data
+        ):
             if name == "waterway" and geometry.geom_type in (
                 "LineString",
                 "MultiLineString",
@@ -695,16 +697,28 @@ class LocalScene:
         return tuple(joined)
 
     @cached_property
+    def open_light_rail_courses(self):
+        return open_light_rail_courses(self.transport_graph, self.metric, self.features)
+
+    @cached_property
     def surface_rail_courses(self):
-        return tuple(surface_rail_courses(self.transport_graph, self.metric))
+        return (
+            *surface_rail_courses(self.transport_graph, self.metric),
+            *self.open_light_rail_courses,
+        )
 
     @cached_property
     def surface_rail_lines(self):
-        if self.transport_graph.rail_geometry is not None:
-            return tuple(
-                surface_rail_lines(self.transport_graph, self.metric, source_only=True)
+        if self.transport_graph.rail_geometry is None:
+            courses = self.surface_rail_courses
+        else:
+            courses = (
+                *surface_rail_courses(
+                    self.transport_graph, self.metric, source_only=True
+                ),
+                *self.open_light_rail_courses,
             )
-        return tuple(line for _, line in self.surface_rail_courses)
+        return tuple(line for _, line in courses)
 
     @cached_property
     def street_tram_formation(self):
