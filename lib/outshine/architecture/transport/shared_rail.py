@@ -150,6 +150,7 @@ def fit_rail_bed(
             overpasses=overpasses,
             approach_adjustment_m=approach_adjustment_m,
             anchors=anchors,
+            allow_turnout_earthwork=bool(layout.turnouts),
             end_heights=end_heights,
             fixed_deck=fixed_deck,
         )
