@@ -44,6 +44,7 @@ from outshine.water.river_control import RiverControl
 from outshine.water.tidal_exposure import refine_tidal_exposure
 from outshine.water.water_surface import WaterBody, water_bodies, with_still_water_beds
 
+from . import LOCAL_RADIUS_M
 from .regional import (
     RegionalTransport,
     bridgehead_sources,
@@ -56,7 +57,6 @@ from .road_terrain import dem_longitude
 from .sources import LocalScene
 from .waterway_sources import waterway_features
 
-LOCAL_RADIUS_M = 250
 # Fine and intermediate ground cover need full crown context around every
 # sample. Keep the incomplete-source taper outside this geographic window.
 CANOPY_CONTEXT_M = (

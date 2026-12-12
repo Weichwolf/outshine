@@ -15,6 +15,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
+from outshine.world import LOCAL_RADIUS_M
+
 
 @dataclass(frozen=True, slots=True)
 class Camera:
@@ -26,8 +28,15 @@ class Camera:
     vertical_fov_deg: float = 54.0
     above_ground: bool = True
     exposure_ev: float = 0.0
+    offset_east_north_m: tuple[float, float] = (0.0, 0.0)
 
     def __post_init__(self):
+        if len(self.offset_east_north_m) != 2 or not all(
+            isfinite(value) and abs(value) < LOCAL_RADIUS_M
+            for value in self.offset_east_north_m
+        ):
+            raise ValueError("camera offset must stay inside the local terrain window")
+
         if (
             not all(
                 map(
@@ -82,6 +91,7 @@ def render_png(
 ):
     """Render a geographic view. Camera height is above solved ground by default.
 
+    East and north offsets move the eye within a shared geographic frame.
     Camera exposure adds stops to the selected renderer's display preset.
     Cloudy views can use a surface weather sample with elevation_m, temperature_c
     and dew_point_c to estimate the cloud base from the same station for all poses.
@@ -115,6 +125,8 @@ def render_png(
         "exposure_ev": camera.exposure_ev,
         "weather": weather,
     }
+    if any(camera.offset_east_north_m):
+        place["offset_east_north_m"] = list(camera.offset_east_north_m)
     if not camera.above_ground:
         place["absolute_eye_m"] = camera.height_m
     if weather_series is not None:

@@ -9,9 +9,37 @@ from unittest.mock import patch
 
 from outshine import Camera, render_png
 from outshine.rendering.image import _needs_sky_archive, blender_run
+from outshine.world import LOCAL_RADIUS_M
 
 
 class RenderCameraTest(unittest.TestCase):
+    def test_walk_uses_one_source_origin_across_both_backends(self):
+        for backend in ("glsl", "blender"):
+            with (
+                self.subTest(backend=backend),
+                patch("outshine.rendering.image.render_scene") as render,
+            ):
+                for offset in ((0.0, 0.0), (1.5, -2.0)):
+                    camera = Camera(48.2, 16.4, 45, offset_east_north_m=offset)
+                    render_png(camera, "walk.png", backend=backend)
+                start, stop = (call.args[0] for call in render.call_args_list)
+                self.assertNotIn("offset_east_north_m", start)
+                self.assertEqual(stop.pop("offset_east_north_m"), [1.5, -2.0])
+                self.assertEqual(start, stop)
+
+    def test_camera_offset_requires_two_finite_coordinates_inside_the_window(self):
+        for offset in (
+            (0,),
+            (float("nan"), 0),
+            (0, -LOCAL_RADIUS_M),
+            (LOCAL_RADIUS_M, 0),
+        ):
+            with (
+                self.subTest(offset=offset),
+                self.assertRaisesRegex(ValueError, "offset"),
+            ):
+                Camera(48.2, 16.4, 45, offset_east_north_m=offset)
+
     def test_blender_launch_releases_the_scene_used_for_sky_export(self):
         class SkyView:
             pass

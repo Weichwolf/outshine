@@ -15,6 +15,14 @@ def main():
     parser.add_argument(
         "--heading", type=float, required=True, help="degrees clockwise from north"
     )
+    parser.add_argument(
+        "--offset",
+        nargs=2,
+        type=float,
+        metavar=("EAST_M", "NORTH_M"),
+        default=(0.0, 0.0),
+        help="move the camera in metres from the latitude and longitude origin",
+    )
     parser.add_argument("--pitch", type=float, default=0)
     parser.add_argument(
         "--exposure", type=float, default=0, help="camera exposure in stops"
@@ -119,6 +127,7 @@ def main():
             args.fov,
             above_ground=not args.absolute_height,
             exposure_ev=args.exposure,
+            offset_east_north_m=tuple(args.offset),
         )
         render_png(
             camera,
