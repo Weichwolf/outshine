@@ -42,6 +42,7 @@ from outshine.architecture.buildings.parking_stair_access import (
     plan_parking_stair_access,
 )
 from outshine.architecture.buildings.platform_underpass import (
+    access_track_clearance,
     draw_platform_underpass,
     fit_platform_underpass,
     obstructed_access_heads,
@@ -2339,6 +2340,9 @@ def _assemble(
             circulation=circulation,
         )
     if access_heads:
+        clearance = access_track_clearance(access_heads, meshes)
+        if clearance is None:
+            return None
         underpass = fit_platform_underpass(
             access_heads,
             architecture.surface_platforms,
@@ -2358,18 +2362,20 @@ def _assemble(
                 ),
                 *(area for cut in indoor_clearances for area in cut.index.geometries),
             ),
+            clearance,
         )
         if underpass is None:
-            return None
-        architecture.platform_underpass = underpass
-        draw_platform_underpass(meshes, underpass)
-        support.transport_openings = shapely.union_all(
-            [
-                support.transport_openings,
-                *(stair.footprint for stair in underpass.stairs),
-            ]
-        )
-        indoor_clearances = (*indoor_clearances, *underpass.cuts())
+            architecture.omitted_platform_access = access_heads
+        else:
+            architecture.platform_underpass = underpass
+            draw_platform_underpass(meshes, underpass)
+            support.transport_openings = shapely.union_all(
+                [
+                    support.transport_openings,
+                    *(stair.footprint for stair in underpass.stairs),
+                ]
+            )
+            indoor_clearances = (*indoor_clearances, *underpass.cuts())
 
     @cache
     def buried_ground():

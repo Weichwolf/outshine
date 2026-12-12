@@ -37,6 +37,7 @@ class ArchitecturePlan:
     station_footbridges: tuple = ()
     bus_station_luminaires: tuple = ()
     platform_underpass: object | None = None
+    omitted_platform_access: tuple = ()
     road_bridges: tuple = ()
     bridge_networks: tuple = ()
     viaducts: tuple = ()

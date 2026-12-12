@@ -49,15 +49,18 @@ def station(*, paired=True, two_platforms=True):
 
 
 class PlatformUnderpassTest(unittest.TestCase):
+    def assert_running_tracks(self, geometry):
+        heads = indexed_surface_elevations(geometry["rail head"])
+        for x in (-3.75, -2.25, 2.25, 3.75):
+            ys = np.linspace(-4, 4, 161)
+            self.assertTrue(np.isfinite(heads(np.c_[np.full(len(ys), x), ys])).all())
+
     def test_shared_passage_restores_two_tracks_and_joins_real_platforms(self):
         geometry = assemble(station(), 50)
         passage = geometry.architecture.platform_underpass
         self.assertIsNotNone(passage)
         self.assertNotIn("roof", geometry)
-        heads = indexed_surface_elevations(geometry["rail head"])
-        for x in (-3.75, -2.25, 2.25, 3.75):
-            ys = np.linspace(-4, 4, 161)
-            self.assertTrue(np.isfinite(heads(np.c_[np.full(len(ys), x), ys])).all())
+        self.assert_running_tracks(geometry)
 
         ceiling = geometry["bridge structural concrete"]
         ramp = geometry["station terrazzo"]
@@ -95,14 +98,23 @@ class PlatformUnderpassTest(unittest.TestCase):
                 portal_headroom.intersects_surface(*geometry["station wall panel"])
             )
 
-    def test_keeps_original_enclosures_without_a_shared_and_linkable_layout(self):
+    def test_missing_second_landing_preserves_tracks_without_dangling_stairs(self):
+        geometry = assemble(station(two_platforms=False), 50)
+        plan = geometry.architecture
+        self.assertIsNone(plan.platform_underpass)
+        self.assertEqual(len(plan.omitted_platform_access), 2)
+        self.assertNotIn("roof", geometry)
+        self.assert_running_tracks(geometry)
+
+    def test_keeps_unrelated_enclosures_and_step_free_access(self):
         accessible = station()
         accessible.features.append(
             ("transportation", shapely.Point(-3, 0), {"subclass": "elevator"})
         )
-        for source in (station(paired=False), station(two_platforms=False), accessible):
+        for source in (station(paired=False), accessible):
             geometry = assemble(source, 50)
             self.assertIsNone(geometry.architecture.platform_underpass)
             self.assertTrue(support_height(geometry["roof"], (-3, 0)).size)
             self.assertTrue(support_height(geometry["roof"], (3, 0)).size)
+            self.assertFalse(geometry.architecture.omitted_platform_access)
             self.assertFalse(support_height(geometry["rail head"], (-2.25, 0)).size)
