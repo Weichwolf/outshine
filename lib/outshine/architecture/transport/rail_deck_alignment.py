@@ -1,4 +1,4 @@
-"""Fit a common horizontal continuation at a mapped rail deck end."""
+"""Fit horizontal and vertical continuations at mapped rail deck ends."""
 
 from collections import defaultdict
 from dataclasses import replace
@@ -6,13 +6,28 @@ from dataclasses import replace
 import numpy as np
 import shapely
 
+from .bridge_passages import PROFILE_SPACING_M
 from .elevated_rail import BALLAST_WIDTH
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
 from .rail_hardware import RailRecipe
-from .rail_turnouts import MINIMUM_TURN_RADIUS_M, TURN_CHORD_ERROR_M
+from .rail_parameters import BALLAST_DEPTH, MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
+from .rail_turnouts import (
+    ALIGNMENT_ALLOWANCE_M,
+    MINIMUM_TURN_RADIUS_M,
+    TURN_CHORD_ERROR_M,
+)
 
 _RECIPE = RailRecipe()
 _DIRECTION_TOLERANCE = RAIL_CONTACT_TOLERANCE_M / BALLAST_WIDTH
+
+
+def terminal_modes_for(courses):
+    modes = defaultdict(set)
+    for nodes, axis in courses:
+        for end in (0, -1):
+            if nodes[end].cut is None:
+                modes[axis.coords[end]].add(nodes[end].domain[0])
+    return modes
 
 
 def _deck_departures(decks, terminal_modes):
@@ -47,10 +62,15 @@ def _approach_curve(start, heading, tangent, reach, allowance):
     speed = 3 * (steps @ heading).min()
     acceleration = 6 * np.linalg.norm(np.diff(steps, axis=0), axis=1).max()
     offset = (controls - start) @ (heading[::-1] * [-1, 1])
+    # The last two controls lie on the original axis. Check the actual
+    # lateral extremum of (1-t)^2 ((1-t)a + 3tb), not its control hull.
+    a, b = abs(offset[:2])
+    t = (b - a) / (3 * b - a) if b > a else 0.0
+    excursion = (1 - t) ** 2 * ((1 - t) * a + 3 * t * b)
     if (
         speed <= 0
         or acceleration * MINIMUM_TURN_RADIUS_M > speed**2
-        or abs(offset).max() > allowance
+        or excursion > allowance
     ):
         return None
     count = max(2, int(np.ceil(np.sqrt(acceleration / (8 * TURN_CHORD_ERROR_M)))))
@@ -132,3 +152,56 @@ def align_deck_terminals(layout, decks, terminal_modes, allowance):
             for diamond in layout.diamonds
         ),
     ), frozenset(aligned)
+
+
+def deck_approach_height(height, lines, terminals):
+    if not terminals:
+        return height
+    # The inner ballast edge runs a shorter distance through a bend.
+    grade = MAXIMUM_RAIL_GRADE * (1 - BALLAST_WIDTH / (2 * MINIMUM_TURN_RADIUS_M))
+    # Propagate deck levels through short legs before fitting individual beds.
+    links = defaultdict(list)
+    for line in lines:
+        for end in (0, -1):
+            links[line.coords[end]].append(line)
+    supports = []
+    for point, level in terminals.items():
+        reach = (level - BALLAST_DEPTH - height(np.array([point]))[0]) / grade
+        if not np.isfinite(reach) or reach <= 0:
+            continue
+        reach += PROFILE_SPACING_M + grade / MAXIMUM_GRADE_CHANGE
+        origin = shapely.Point(point)
+        pending = [point]
+        connected = set()
+        while pending:
+            node = pending.pop()
+            for line in links[node]:
+                if line in connected:
+                    continue
+                connected.add(line)
+                for end in (0, -1):
+                    other = line.coords[end]
+                    if other != node and origin.dwithin(shapely.Point(other), reach):
+                        pending.append(other)
+        if connected:
+            area = shapely.MultiLineString(
+                sorted(connected, key=lambda line: line.wkb)
+            ).buffer(BALLAST_WIDTH / 2 + ALIGNMENT_ALLOWANCE_M)
+            shapely.prepare(area)
+            supports.append((np.asarray(point), level - BALLAST_DEPTH, area))
+
+    def prior(xy):
+        z = np.array(height(xy), dtype=float, copy=True)
+        for origin, level, area in supports:
+            selected = shapely.intersects_xy(area, *xy.T)
+            if not selected.any():
+                continue
+            run = np.maximum(
+                0, np.linalg.norm(xy[selected] - origin, axis=1) - PROFILE_SPACING_M
+            )
+            ramp = np.minimum(run, grade / MAXIMUM_GRADE_CHANGE)
+            fall = 0.5 * MAXIMUM_GRADE_CHANGE * ramp**2 + grade * (run - ramp)
+            z[selected] = np.maximum(z[selected], level - fall)
+        return z
+
+    return prior if supports else height

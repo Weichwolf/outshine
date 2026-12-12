@@ -1854,6 +1854,42 @@ class ElevatedRailTest(unittest.TestCase):
         closed = assemble(source, 40)
         self.assertEqual(support_height(closed["rail head"], (0, 2.65)).size, 0)
 
+    def test_station_approach_matches_both_rail_heads_at_skew_deck_end(self):
+        span = shapely.LineString([(-40, 0), (0, 0)])
+        land = shapely.LineString([(0, 0), (180, 16)])
+        deck = SimpleNamespace(
+            tracks=(span,),
+            mode="rail",
+            footprint=shapely.box(-40, -2, 0, 2),
+            height=lambda point: 3.5,
+        )
+        nodes = tuple(RouteNode((i, 0), ("rail", 0, "", "", False)) for i in range(2))
+        for reverse in (False, True):
+            route = land.reverse() if reverse else land
+            [(formation, products)] = plan_surface_rail(
+                (("transportation", land, {"class": "rail"}),),
+                shapely.box(-50, -30, 200, 30),
+                lambda xy: np.zeros(len(xy)),
+                blocked=(),
+                decks=(deck,),
+                routes=(route,),
+                courses=((nodes, route),),
+                platforms=shapely.box(140, 16, 180, 23),
+            )
+            heads = indexed_surface_elevations(
+                next((v, f) for material, v, f in products if material == "rail head")
+            )
+            np.testing.assert_allclose(
+                heads([[0.02, side * RAIL_HEAD_SPACING_M / 2] for side in (-1, 1)]),
+                3.5 + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED,
+                atol=1e-5,
+            )
+            xy = formation.centreline
+            z = formation.heights(xy)
+            grade = np.diff(z) / np.linalg.norm(np.diff(xy, axis=0), axis=1)
+            self.assertLessEqual(abs(grade).max(), MAXIMUM_RAIL_GRADE + 1e-6)
+            self.assertAlmostEqual(z[0 if reverse else -1], BALLAST_DEPTH, places=5)
+
     def test_remote_deck_does_not_consume_platform_track(self):
         land = shapely.LineString([(0, 0), (100, 0)])
         span = shapely.LineString([(-25, 0), (0, 0)])

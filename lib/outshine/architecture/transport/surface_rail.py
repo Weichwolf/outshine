@@ -16,6 +16,11 @@ from outshine.architecture.transport.rail_approaches import (
     RailFormation,
     rail_neighbors,
 )
+from outshine.architecture.transport.rail_deck_alignment import (
+    align_deck_terminals,
+    deck_approach_height,
+    terminal_modes_for,
+)
 from outshine.architecture.transport.rail_deck_routes import bridge_track_layout
 from outshine.architecture.transport.rail_design import (
     DEFAULT_RAIL_DESIGN,
@@ -43,6 +48,7 @@ from outshine.architecture.transport.shared_rail import (
     fit_rail_bed,
     ground_junction_rails,
     overlaps_tunnel_lead,
+    rail_terminal_clearance,
     rail_tunnel_leads,
     shared_tunnel_rails,
 )
@@ -111,7 +117,7 @@ def surface_rail_axes(
     return shapely.get_parts(shapely.line_merge(shapely.MultiLineString(lines)))
 
 
-def _independent_ballast(layout, height, tunnels, overpasses):
+def _independent_ballast(layout, height, tunnels, overpasses, contacts=()):
     station, sections, cells, _ = layout
     centre = sections.mean(axis=1)
     prior = height(centre) + BALLAST_DEPTH
@@ -119,13 +125,22 @@ def _independent_ballast(layout, height, tunnels, overpasses):
         return None
     floor = profile_floor(cells, tunnels)
     ends = None
-    if any(getattr(cover, "at_grade", False) for cover in overpasses):
+    if (overpasses and contacts) or any(
+        getattr(cover, "at_grade", False) for cover in overpasses
+    ):
         # Terrain samples at cropped ends can violate the grade before clearance is applied.
         approach = fit_ballast(station, sections, prior, floor)
         if approach is None:
             return None
         ends = approach.vertices[[0, -1], 2]
-    return fit_ballast(station, sections, prior, floor, overpasses, ends=ends)
+    pins = []
+    for end, z in contacts:
+        if ends is not None:
+            ends[end] = z
+        pins.extend(((end, z), (1 if end == 0 else -2, z)))
+    return fit_ballast(
+        station, sections, prior, floor, overpasses, ends=ends, fixed_stations=pins
+    )
 
 
 def _fit_formation(
@@ -135,6 +150,7 @@ def _fit_formation(
     platform,
     overpasses,
     *,
+    contacts=(),
     verify_footprint=False,
     recipe=DEFAULT_RAIL_DESIGN.track,
 ):
@@ -150,7 +166,7 @@ def _fit_formation(
         ).all()
     ):
         return None
-    mesh = _independent_ballast(layout, height, tunnels, overpasses)
+    mesh = _independent_ballast(layout, height, tunnels, overpasses, contacts)
     if mesh is None:
         return None
     formation = RailFormation(
@@ -192,6 +208,7 @@ def _fit_independent_tracks(
     platforms,
     overpasses,
     *,
+    terminal_heights=None,
     spread_miters=False,
     trim_shoulders=False,
     design_for=default_rail_design,
@@ -241,6 +258,11 @@ def _fit_independent_tracks(
             tunnels,
             contact,
             overhead,
+            contacts=[
+                (end, terminal_heights[line.coords[end]])
+                for end in (0, -1)
+                if terminal_heights and line.coords[end] in terminal_heights
+            ],
             verify_footprint=overlap,
             recipe=design.track,
         )
@@ -514,6 +536,28 @@ def plan_surface_rail(
         centre_space = centre_space.difference(
             beds.buffer(RailRecipe().sleeper_length_m / 2 + RAIL_CONTACT_TOLERANCE_M)
         )
+    terminal_heights = {}
+    if decks and courses:
+        modes = terminal_modes_for(courses)
+        aligned, terminals = align_deck_terminals(
+            TrackLayout(tuple(line for line in lines if not line.is_empty), ()),
+            decks,
+            modes,
+            ALIGNMENT_ALLOWANCE_M,
+        )
+        lines = aligned.ordinary
+        centre_space = rail_terminal_clearance(
+            lines, centre_space, blocked.union(platforms).union(beds), extent, terminals
+        )
+        terminal_heights = {
+            track.coords[end]: float(deck.height(track.coords[end])) + BALLAST_DEPTH
+            for deck in decks
+            for track in deck.tracks
+            for end in (0, -1)
+            if track.coords[end] in terminals
+            and (track, end) not in reserved_deck_tracks
+        }
+    height = deck_approach_height(height, lines, terminal_heights)
     candidates = _parts_in_clearance(lines, centre_space)
     found = []
     network = None
@@ -620,6 +664,7 @@ def plan_surface_rail(
         tunnels,
         platforms,
         overpasses,
+        terminal_heights=terminal_heights,
         design_for=design_for,
     )
     if len(candidates) > 1 and (overpasses or rejected):
@@ -649,6 +694,7 @@ def plan_surface_rail(
             platforms,
             overpasses,
             trim_shoulders=True,
+            terminal_heights=terminal_heights,
             design_for=design_for,
         )
         found.extend(shoulders.values())
@@ -668,6 +714,7 @@ def plan_surface_rail(
                 platforms,
                 overpasses,
                 spread_miters=True,
+                terminal_heights=terminal_heights,
                 design_for=rounded.get,
             )
             found.extend(fitted_bends.values())
@@ -687,6 +734,7 @@ def plan_surface_rail(
             overpasses,
             spread_miters=True,
             trim_shoulders=not beds.is_empty,
+            terminal_heights=terminal_heights,
             design_for=design_for,
         )
         found.extend(recovered.values())
