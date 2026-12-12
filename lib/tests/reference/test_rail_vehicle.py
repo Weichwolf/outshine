@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.rail_station import StationHall
 from outshine.architecture.transport.passage_pavement import profile_triangles
 from outshine.architecture.transport.rail_approaches import (
     ballast_shoulders,
@@ -646,6 +647,50 @@ class RailVehicleTest(unittest.TestCase):
         stacked = plan(links=(*courses[:-1], ((elevated, nodes[-1]), line)))
         with self.assertRaisesRegex(ValueError, "no continuous rail path"):
             route_train(stacked, (-50, 0), branch)
+
+    def test_covered_station_approaches_share_ballast_without_a_retaining_wall(self):
+        outline = shapely.box(-20, -10, 20, 10)
+        domain = ("rail", 0, "", "", False)
+        routes = []
+        courses = []
+        portals = []
+        for y in (0, 3.05):
+            joint = (-20, y)
+            lead = shapely.LineString([(-90, y), joint])
+            nodes = tuple(RouteNode(point, domain) for point in lead.coords)
+            courses.append((nodes, lead))
+            portals.append(
+                SimpleNamespace(
+                    ground=nodes[-1],
+                    structure=RouteNode(joint, ("rail", -1, "tunnel", "", False)),
+                    enter_modes={"rail"},
+                )
+            )
+            routes.append(shapely.LineString([*lead.coords, (90, y)]))
+        graph = SimpleNamespace(rail_paths=(), rail_geometry=None, portals=portals)
+        hall = StationHall(
+            outline,
+            outline,
+            0,
+            7,
+            roof=outline,
+            surface_joints=frozenset(line.coords[-1] for _, line in courses),
+        )
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-100, -20, 100, 20),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            routes=routes,
+            courses=courses,
+            graph=graph,
+            overpasses=(hall,),
+        )
+        [(bed, _)] = beds
+        self.assertTrue(bed.footprint.covers(shapely.box(-85, 0, 85, 3.05)))
+        for axis in routes:
+            path, _ = route_train(beds, axis.coords[0], axis.coords[-1])
+            self.assertAlmostEqual(path.length, axis.length)
 
     def test_station_turnout_preserves_the_tunnel_approach(self):
         extent = shapely.box(-10, -20, 190, 20)
