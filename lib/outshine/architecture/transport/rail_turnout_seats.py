@@ -386,10 +386,13 @@ def connect_turnout_routes(
     overpasses,
     tunnel_leads,
     design_for,
+    *,
+    inferred=None,
 ):
     ends = course_ends(courses)
     crossings = tuple(four_arm_junctions(courses, ends))
-    inferred = tuple(inferred_turnouts(courses, ends, design_for))
+    if inferred is None:
+        inferred = tuple(inferred_turnouts(courses, ends, design_for))
     if not turnouts and not crossings and not inferred:
         return
 

@@ -155,6 +155,30 @@ class RailVehicleTest(unittest.TestCase):
             for section in bed.open_ends:
                 self.assertLess(bed.footprint.distance(section.centroid), 1e-5)
 
+    def test_inferred_merge_feeds_both_exits_of_the_next_switch(self):
+        domain = ("rail", 0, "", "", False)
+        west, north = (-70, 0), (-70, 8.4)
+        joint, east, branch = (0, 0), (120, 0), (120, 18)
+        lines = ((west, joint), (joint, east), (joint, branch), (north, (-16, 0.3)))
+        courses = tuple(
+            (tuple(RouteNode(p, domain) for p in line), shapely.LineString(line))
+            for line in lines
+        )
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-80, -10, 130, 30),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            routes=tuple(line for _, line in courses),
+            courses=courses,
+            graph=SimpleNamespace(rail_paths=(), rail_geometry=None, portals=()),
+        )
+        for inlet in (west, north):
+            for outlet in (east, branch):
+                forward, _ = route_train(beds, inlet, outlet)
+                reverse, _ = route_train(beds, outlet, inlet)
+                self.assertTrue(forward.equals_exact(reverse.reverse(), 1e-6))
+
     def test_approach_stopping_inside_the_gauge_joins_only_its_own_level(self):
         start, end, siding = (-60, 0), (150, 0), (150, 15)
         main = shapely.LineString([start, end])

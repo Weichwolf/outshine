@@ -18,6 +18,7 @@ from .rail_turnouts import (
     TrackLayout,
     Turnout,
     join_track_axes,
+    minimum_switch_stem,
     round_exit_bends,
 )
 
@@ -25,6 +26,7 @@ from .rail_turnouts import (
 @dataclass(frozen=True, slots=True)
 class InferredTurnout:
     joint: shapely.Point
+    tip: shapely.Point
     members: tuple[int, int]
     stock: shapely.LineString
     arm: shapely.LineString
@@ -68,8 +70,41 @@ def inferred_turnouts(courses, ends, design_for):
         ):
             continue
         yield InferredTurnout(
-            joint, (int(j), i), stock, shapely.LineString([joint, q]), design.track
+            joint, tip, (int(j), i), stock, shapely.LineString([joint, q]), design.track
         )
+
+
+def reserve_stock_tracks(candidates, proposals, occupied):
+    if not proposals:
+        return candidates
+    tracks = list(candidates)
+    index = shapely.STRtree(tracks)
+    for proposal in proposals:
+        joint = proposal.joint
+        if occupied.intersects(joint):
+            continue
+        at_joint = index.query(joint, "dwithin", STEM_TOLERANCE_M)
+        if len(at_joint) != 1:
+            continue
+        stock = tracks[at_joint[0]]
+        if not proposal.stock.buffer(STEM_TOLERANCE_M).covers(stock):
+            continue
+        tips = index.query(proposal.tip, "dwithin", STEM_TOLERANCE_M)
+        branches = [i for i in tips if i != at_joint[0]]
+        if len(branches) != 1:
+            continue
+        j = branches[0]
+        line = tracks[j]
+        start, end = shapely.points([line.coords[0], line.coords[-1]])
+        if not (
+            proposal.tip.dwithin(start, STEM_TOLERANCE_M)
+            or proposal.tip.dwithin(end, STEM_TOLERANCE_M)
+        ):
+            continue
+        free = line.difference(stock.buffer(BALLAST_WIDTH))
+        if free.geom_type == "LineString" and free.length >= BALLAST_WIDTH:
+            tracks[j] = free
+    return tracks
 
 
 def _branch_end(arm, index, ends, replaced, recipe):
@@ -146,7 +181,7 @@ def switch_windows(proposal, index, ends, areas, formations, replaced):
         i, main, joint = departure
         if i == j or main.gauge_m != recipe.gauge_m:
             return
-    elif main.running_axes or main.open_ends:
+    elif main.running_axes:
         return
     axis = shapely.LineString(main.centreline)
     if not axis.dwithin(joint, STEM_TOLERANCE_M):
@@ -159,6 +194,14 @@ def switch_windows(proposal, index, ends, areas, formations, replaced):
     gap = joint.distance(point)
     if gap <= STEM_TOLERANCE_M:
         return
+    if main.open_ends:
+        if len(main.open_ends) != 1 or not main.open_ends[0].dwithin(
+            shapely.Point(axis.coords[0]), STEM_TOLERANCE_M
+        ):
+            return
+        lead = min(lead, pivot - 2 * SPACING_M)
+        if lead < minimum_switch_stem(recipe):
+            return
     stop = axis.project(point) + lead
     if (
         pivot <= lead + SPACING_M

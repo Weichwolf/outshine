@@ -35,6 +35,10 @@ from outshine.architecture.transport.rail_hardware import (
     bake_rail_sleepers,
     build_rail_hardware,
 )
+from outshine.architecture.transport.rail_inferred_turnouts import (
+    inferred_turnouts,
+    reserve_stock_tracks,
+)
 from outshine.architecture.transport.rail_parameters import PLATFORM_REACH_M
 from outshine.architecture.transport.rail_profiles import fit_ballast, profile_floor
 from outshine.architecture.transport.rail_routes import surface_rail_courses
@@ -44,6 +48,7 @@ from outshine.architecture.transport.rail_turnouts import (
     MINIMUM_TURN_RADIUS_M,
     TURN_CHORD_ERROR_M,
     TrackLayout,
+    course_ends,
     track_layout,
     turnout_centre,
 )
@@ -738,6 +743,10 @@ def plan_surface_rail(
             )
             found.extend(fit_junctions(courses, network))
         occupied = shapely.union_all([beds, *(f.footprint for f, _ in found)])
+    inferred = ()
+    if network is not None:
+        inferred = tuple(inferred_turnouts(courses, course_ends(courses), design_for))
+        candidates = reserve_stock_tracks(candidates, inferred, occupied)
     fitted, rejected, occupied = _fit_independent_tracks(
         candidates,
         blocked,
@@ -853,5 +862,6 @@ def plan_surface_rail(
         overpasses,
         rail_tunnel_leads(courses, graph),
         design_for,
+        inferred=inferred,
     )
     return found
