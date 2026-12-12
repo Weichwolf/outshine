@@ -32,6 +32,7 @@ from outshine.water.optics import (
     water_contact,
 )
 from outshine.water.river_control import RiverControl, control_surfaces
+from outshine.water.river_crossings import fit_river_crossings
 from outshine.water.sediment_relief import SedimentRelief
 from outshine.water.shore_grade import SHORE_REACH_M, bank_reservations, shore_grade
 from outshine.water.shore_mesh import (
@@ -81,6 +82,45 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_shared_river_stages_follow_the_axis_across_two_bridges(self):
+        river = WaterBody(box(-5, 0, 5, 120), 40.0, water_class="river")
+        axis = LineString([(0, 0), (0, 120)])
+        channels = [(axis, {"class": "river"})]
+        source = SimpleNamespace(
+            lon=0.0,
+            lat=0.0,
+            metres=np.full(2, 111000.0),
+            features=[
+                (
+                    "transportation",
+                    LineString([(-10, y), (10, y)]),
+                    {"brunnel": "bridge"},
+                )
+                for y in (24, 96)
+            ],
+        )
+
+        def terrain(xy):
+            return np.interp(
+                xy[:, 1], [0, 24, 48, 72, 96, 120], [50, 49, 44, 46, 30, 29]
+            )
+
+        (fitted,) = fit_river_crossings(source, [river], channels, terrain)
+        xy = np.array([[0, y] for y in range(0, 121, 24)])
+        np.testing.assert_allclose(
+            fitted.level_at(xy / source.metres), [50, 49, 45, 45, 30, 29]
+        )
+        for body in (
+            fitted,
+            replace(river, intermittent=True),
+            replace(river, control=object()),
+        ):
+            self.assertIs(
+                fit_river_crossings(source, [body], channels, terrain)[0], body
+            )
+        fork = channels + [(LineString([(3, 0), (3, 120)]), {"class": "river"})]
+        self.assertIs(fit_river_crossings(source, [river], fork, terrain)[0], river)
+
     def test_axis_junction_matches_mesh_rims_and_preserves_distinct_reaches(self):
         trunk = LineString([(-20, 0), (0, 0), (20, 0)])
         inlet = LineString([(-6, 15), (0, 0)])

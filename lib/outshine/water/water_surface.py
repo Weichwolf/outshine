@@ -27,6 +27,7 @@ from outshine.water.connected_water import (
 )
 from outshine.water.geodetic import local_points
 from outshine.water.river_control import RiverControl, RiverProfile
+from outshine.water.river_crossings import WATER_MESH_SPACING_M, fit_river_crossings
 from outshine.water.shore_mesh import refine_water_rim
 
 if TYPE_CHECKING:
@@ -75,7 +76,7 @@ class WaterBody:
         )
 
     def mesh(self, source, footprint, *, bank_stations=None):
-        outline = shapely.segmentize(footprint, 24.0)
+        outline = shapely.segmentize(footprint, WATER_MESH_SPACING_M)
         sections = (
             self.profile.sections(outline)
             if isinstance(self.profile, ChannelProfile)
@@ -240,6 +241,7 @@ def water_bodies(
     if regional_height is not None:
         measure_canal = partial(footprint_water_level, height=regional_height, complete=True)
     fitted = fit_open_canals(inlets, waterways, barriers, measure_canal)
+    fitted = fit_river_crossings(source, fitted, waterways, coarse_height)
     yield from fitted
     if axes and hasattr(source, "metres"):
         for channel in fit_axis_channels(
