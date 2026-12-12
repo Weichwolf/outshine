@@ -473,10 +473,11 @@ def fit_ground_contacts(
     surface_stations = surface_stations or {}
     transport = [(g, p) for layer, g, p in source.features if layer == "transportation"]
     transport.extend(planned_ground_roads)
+    ground_transport = (*transport, *getattr(source, "ground_tile_joins", ()))
     paved = [
         *(
             (part, tags)
-            for geometry, tags in transport
+            for geometry, tags in ground_transport
             for part in (
                 platform_ground_parts(geometry)
                 if tags.get("subclass") == "platform"
@@ -484,7 +485,6 @@ def fit_ground_contacts(
                 else (geometry,)
             )
         ),
-        *getattr(source, "ground_tile_joins", ()),
         *((p.corridor, p.properties) for p in covered_walks),
         *(
             (walk.course, walk.properties)
@@ -744,7 +744,7 @@ def fit_ground_contacts(
     mapped_platforms = shapely.union_all(
         [
             polygon
-            for geometry, tags in transport
+            for geometry, tags in ground_transport
             if tags.get("class") == "path"
             and tags.get("subclass") == "platform"
             and at_grade_width(tags) is not None
