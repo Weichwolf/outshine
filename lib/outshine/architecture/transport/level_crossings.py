@@ -31,6 +31,7 @@ from .elevated_rail import BALLAST_WIDTH
 from .rail_approaches import RailFormation
 from .rail_crossing_surface import (
     RAIL_RISE_M,
+    ROAD_GRADE,
     TRACK_LIFT_M,
     CrossingTrack,
     fit_crossing_surface,
@@ -177,7 +178,9 @@ def _crossing_pavement(roads, paving, outline):
     return panels, local.union(infill, grid_size=GRID_M)
 
 
-def _track_approaches(line, contact, extent, reserved):
+def _track_approaches(
+    line, contact, extent, reserved, *, preferred=PREFERRED_HALF_BED_M
+):
     station = line.project(contact)
     if min(station, line.length - station) < CONTACT_REACH_M:
         return None
@@ -191,7 +194,7 @@ def _track_approaches(line, contact, extent, reserved):
             room = reserved.distance(arm)
             if room >= BALLAST_WIDTH / 2 + RESERVATION_GAP_M + GRID_M:
                 clearances.append(room)
-    half_width = min(PREFERRED_HALF_BED_M, min(clearances) - RESERVATION_GAP_M - GRID_M)
+    half_width = min(preferred, min(clearances) - RESERVATION_GAP_M - GRID_M)
     if half_width < BALLAST_WIDTH / 2:
         return None
     allowance = half_width + RESERVATION_GAP_M
@@ -238,6 +241,51 @@ def _track_groups(tracks):
     )
     groups, labels = connected_components(adjacency, directed=False)
     return [np.flatnonzero(labels == group) for group in range(groups)]
+
+
+def _linked_tracks(requests, extent, paving, protected):
+    """Fit successive crossings on the same rail as one continuous grade."""
+    by_course = defaultdict(list)
+    for request in requests:
+        by_course[request.course].append(request)
+    if len(by_course) == len(requests):
+        return ()
+    windows = shapely.union_all([r.contact.buffer(CONTACT_REACH_M) for r in requests])
+    reserved = protected.union(paving.difference(windows))
+    # Include the approach to each crossing so its grade can meet the rail.
+    # Keep the pavement edge inside the patch even at branching walkways.
+    approaches = paving.intersection(windows).buffer(TRACK_LIFT_M).intersection(windows)
+    result = []
+    directions = tuple((r.contact, r.road_direction) for r in requests)
+    for course, stops in by_course.items():
+        first = stops[0]
+        fit = _track_approaches(
+            course, first.contact, extent, reserved, preferred=BALLAST_WIDTH / 2
+        )
+        if fit is None:
+            return ()
+        axis, bed, half = fit
+        if any(not axis.dwithin(stop.contact, GRID_M) for stop in stops):
+            return ()
+        zone = axis.buffer(half + TRACK_LIFT_M / ROAD_GRADE, cap_style="flat")
+        landings = [
+            part
+            for part in shapely.get_parts(zone.intersection(approaches))
+            if part.intersects(axis)
+        ]
+        outline = shapely.union_all([bed, *landings])
+        if (
+            outline.geom_type != "Polygon"
+            or not extent.covers(outline)
+            or protected.intersects(outline)
+        ):
+            return ()
+        result.append(
+            CrossingTrack(
+                axis, outline, half, first.road_direction, crossings=directions
+            )
+        )
+    return result
 
 
 def _build_crossing(tracks, roads, paving, vertices, terrain, *, layout=None):
@@ -623,6 +671,16 @@ def plan_level_crossings(
                     if candidate is not None:
                         crossing = candidate
                         break
+        if len(group) > 1:
+            linked = _linked_tracks(
+                [candidates[i] for i in group], extent, paving, protected
+            )
+            if linked and all(
+                other in group
+                for track in linked
+                for other in reservations.query(track.footprint, "intersects")
+            ):
+                crossing = _build_crossing(linked, roads, paving, vertices, terrain)
         if crossing is None:
             crossing = _build_crossing(selected, roads, paving, vertices, terrain)
         if crossing is not None:

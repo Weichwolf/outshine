@@ -28,6 +28,7 @@ def crossing_world(
     road_class="secondary",
     road_tags=None,
     approach_offset=0,
+    walk_x=None,
     height=None,
     journey=None,
     siding=False,
@@ -43,6 +44,14 @@ def crossing_world(
         way(1, road_points, road),
         *(way(i, [(6, y), (64, y), (122, y)], rail) for i, y in enumerate(tracks, 2)),
     ]
+    if walk_x is not None:
+        ways.append(
+            way(
+                9,
+                [(walk_x, 6), (walk_x, 122)],
+                {"class": "path", "subclass": "footway"},
+            )
+        )
     if siding:
         ways[1:] = [
             way(2, [(12, 64), (38, 64), (64, 64), (122, 64)], rail),
@@ -96,6 +105,32 @@ def second_crossing_head():
 
 
 class LevelCrossingTest(unittest.TestCase):
+    def test_train_crosses_a_street_then_a_walk_on_the_same_grade(self):
+        world = crossing_world(
+            True,
+            road_class="minor",
+            walk_x=96,
+            journey=((-58, 0), (58, 0)),
+        )
+        x = np.arange(-57, 57, 0.025)
+        for side in (-1, 1):
+            points = np.column_stack(
+                (x, np.full_like(x, side * RAIL_HEAD_SPACING_M / 2))
+            )
+            heads = indexed_surface_elevations(world["rail head"])(points)
+            self.assertTrue(np.isfinite(heads).all())
+        for x_pos, material in ((0, "road"), (32, "sidewalk")):
+            y = np.arange(-10, 10, 0.01) + 0.001
+            points = np.column_stack((np.full_like(y, x_pos), y))
+            floor = np.fmax.reduce(
+                [
+                    indexed_surface_elevations(world[name])(points)
+                    for name in (material, "rail head", "tram flangeway")
+                ]
+            )
+            self.assertTrue(np.isfinite(floor).all())
+            self.assertLess(np.max(abs(np.diff(floor))), FLANGEWAY_DEPTH_M + 0.001)
+
     def test_public_walk_crosses_both_tracks_with_continuous_footing(self):
         for joined, offset, track in ((True, 0, -4), (False, 17, 4)):
             world = crossing_world(
