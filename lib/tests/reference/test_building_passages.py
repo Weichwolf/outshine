@@ -261,6 +261,7 @@ class BuildingPassageTest(unittest.TestCase):
         extent = shapely.box(-16, -16, 16, 16)
         routes = [(self.tunnel, TUNNEL), *self.walks]
         for footprints, transport, window in (
+            ([(self.block, hidden[1] | {"render_height": 3.2})], routes, extent),
             ([hidden], routes[:-1], extent),
             ([hidden], routes, self.block),
             ([hidden, (shapely.box(-1, -5, 1, 5), HOUSE)], routes, extent),

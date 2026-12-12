@@ -17,6 +17,8 @@ PORTAL_OVERLAP_M = 0.9
 PORTAL_WIDTH_M = 2.4
 VAULT_RISE_M = 0.85
 VAULT_HEIGHT_M = 3.0
+VAULT_SLAB_M = 0.4
+MIN_PASSAGE_BUILDING_M = VAULT_HEIGHT_M + VAULT_SLAB_M
 
 
 def passage_axis(passage):
@@ -134,7 +136,7 @@ def passage_wings(footprints, transport, extent):
         for shape, tags in footprints
         if suppressed(tags)
         and not tags.get("render_min_height")
-        and tags.get("render_height", 0) > VAULT_HEIGHT_M
+        and tags.get("render_height", 0) > MIN_PASSAGE_BUILDING_M
     ]
     if not parents:
         return

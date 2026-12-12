@@ -25,7 +25,12 @@ from .buildings.building_foundations import (
     seat_foundation_soles,
     uses_foundation,
 )
-from .buildings.building_passages import building_passages, passage_wings
+from .buildings.building_passages import (
+    MIN_PASSAGE_BUILDING_M,
+    VAULT_SLAB_M,
+    building_passages,
+    passage_wings,
+)
 from .buildings.covered_bridge_walks import ROOF_DEPTH_M, covered_bridge_walks
 from .buildings.covered_station_rails import (
     covered_station_rails,
@@ -161,7 +166,8 @@ def fit_building_sites(
     roofs = {
         polygon: by_footprint[polygon].seat_m + properties["render_height"]
         for polygon, properties, _ in buildings
-        if polygon in by_footprint and properties.get("render_height", 0) > 3.4
+        if polygon in by_footprint
+        and properties.get("render_height", 0) > MIN_PASSAGE_BUILDING_M
     }
     towers = bridge_towers(source.features, planar_decks, bridge_height)
     if towers:
@@ -178,7 +184,9 @@ def fit_building_sites(
         if polygon in passages:
             ridge = by_footprint[polygon].seat_m + properties["render_height"]
             passages[polygon] = [
-                item for item in passages[polygon] if item.crown_m + 0.4 < ridge
+                item
+                for item in passages[polygon]
+                if item.crown_m + VAULT_SLAB_M < ridge
             ]
     bridge_walks = tuple(covered_bridge_walks(transport, roofs, extent, sections))
     replaced_walks = {}
