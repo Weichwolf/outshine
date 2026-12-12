@@ -90,6 +90,12 @@ class ElevatedRailDeck:
     support_sole_m: tuple[float, ...] = ()
 
     @cached_property
+    def shared_tip_switch(self):
+        from .rail_deck_splits import shared_tip_switch
+
+        return shared_tip_switch(self)
+
+    @cached_property
     def superstructure(self):
         return (
             shapely.union_all([self.footprint, *self.headers])
@@ -904,6 +910,7 @@ def draw_elevated_rail(
                 depth,
                 span=deck.profile,
             )
+    aliases = {line for fork in forks for line in fork.aliases}
     if deck_switch is not None:
         formation, products = deck_switch
         slab(
@@ -916,8 +923,7 @@ def draw_elevated_rail(
         )
         for material, vertices, faces in products:
             meshes.add(material, vertices, faces)
-        return
-    aliases = {line for fork in forks for line in fork.aliases}
+        aliases.update(formation.replaced_tracks)
     for line in deck.tracks:
         if line in aliases:
             continue

@@ -9,9 +9,11 @@ from outshine.architecture.transport.elevated_rail import (
     deck_footprint,
 )
 from outshine.architecture.transport.rail_approaches import RailFormation
+from outshine.architecture.transport.rail_deck_alignment import _deck_departures
 from outshine.architecture.transport.rail_deck_profiles import RailDeckProfile
 from outshine.architecture.transport.rail_deck_splits import deck_splits
 from outshine.architecture.transport.rail_itineraries import route_train
+from outshine.architecture.transport.rail_network import deck_tracks
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
@@ -81,3 +83,26 @@ class DeckSplitTests(unittest.TestCase):
         self.assertFalse(plan([*self.beds, approach((-30, 1), (0, 1))]))
         self.courses[0] = ((4, 1), self.courses[0][1])
         self.assertFalse(plan(self.beds))
+
+    def test_shared_lead_preserves_independent_neighbour(self):
+        main = self.deck.tracks[0]
+        branch = shapely.LineString([(32, 5), (16, 3), (0, 0)])
+        neighbour = shapely.LineString([(0, -5), (32, -5)])
+        tracks = (main, neighbour, branch)
+        deck = replace(self.deck, tracks=tracks, footprint=deck_footprint(tracks))
+        modes = {(0, 0): {"rail"}}
+        np.testing.assert_allclose(_deck_departures([deck], modes)[0, 0], [-1, 0])
+        switch = deck_splits([deck], (), self.beds, {neighbour})[id(deck)]
+        replaced = {(id(deck), axis) for axis in switch[0].replaced_tracks}
+        spans = list(deck_tracks([], [deck], None, replaced=replaced))
+        self.assertEqual([span.axis for span in spans], [neighbour])
+        for end in [(56, 0), (56, 8)]:
+            for start, stop in [((-30, 0), end), (end, (-30, 0))]:
+                path, _ = route_train([*self.beds, switch], start, stop)
+                self.assertEqual(path.coords[-1], stop)
+        self.assertFalse(deck_splits([deck], (), self.beds, {branch}))
+        self.assertFalse(deck_splits([deck], (), self.beds[:-1], ()))
+        conflict = shapely.LineString([(0, -2), (32, -2)])
+        blocked = replace(deck, tracks=(main, conflict, branch))
+        self.assertFalse(_deck_departures([blocked], modes))
+        self.assertFalse(deck_splits([blocked], (), self.beds, ()))

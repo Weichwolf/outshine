@@ -1,6 +1,7 @@
 """Carry a single fitted lead onto two diverging tracks on the same deck."""
 
 from collections import defaultdict
+from dataclasses import dataclass
 
 import numpy as np
 import shapely
@@ -23,6 +24,11 @@ from .rail_turnouts import (
 from .road_connection import cubic_road_connection
 
 
+@dataclass(frozen=True)
+class DeckSwitchFormation(RailFormation):
+    replaced_tracks: tuple = ()
+
+
 def _branch(main, other, recipe):
     stem = minimum_switch_stem(recipe)
     start, along = np.asarray(main.coords[:2])
@@ -43,9 +49,15 @@ def _branch(main, other, recipe):
     return shapely.LineString([start, *curve.coords, end])
 
 
-def _switch(deck, main, other, recipe):
+def _switch(deck, main, other, recipe, tracks):
     branch = _branch(main, other, recipe)
     if branch is None or not branch.is_simple or main.crosses(branch):
+        return None
+    if any(
+        min(main.distance(line), branch.distance(line)) < BALLAST_WIDTH
+        for line in deck.tracks
+        if line not in tracks
+    ):
         return None
     layout = TrackLayout((), (Turnout((), main, branch),))
     outline = shapely.union_all(
@@ -77,20 +89,54 @@ def _switch(deck, main, other, recipe):
     )
     vertices, index = np.unique(vertices, axis=0, return_inverse=True)
     mesh = Mesh(vertices, index.ravel()[faces])
-    bed = RailFormation(
+    bed = DeckSwitchFormation(
         outline,
         np.asarray(main.coords),
         SurfaceSampler(mesh, xy_tolerance_m=RAIL_CONTACT_TOLERANCE_M),
         layout.running_axes(hardware.positions),
+        replaced_tracks=tracks,
         layout=layout,
         gauge_m=recipe.gauge_m,
     )
     return bed, switch_meshes(hardware, layout, outline, mesh, recipe)
 
 
+def shared_tip_switch(deck):
+    """Find an unambiguous shared lead before fitting the adjoining ground track."""
+    if deck.mode != "rail" or deck.turnouts or len(deck.tracks) < 2:
+        return None
+    tips = defaultdict(list)
+    for line in deck.tracks:
+        tips[line.coords[0]].append((line, 0))
+        tips[line.coords[-1]].append((line, -1))
+    pairs = [members for members in tips.values() if len(members) > 1]
+    if len(pairs) != 1 or len(pairs[0]) != 2:
+        return None
+    tracks = tuple(line for line, _ in pairs[0])
+    recipe, other = map(deck.track_recipe, tracks)
+    if recipe != other:
+        return None
+    a, b = (line if end == 0 else line.reverse() for line, end in pairs[0])
+    if np.linalg.norm(np.subtract(a.coords[-1], b.coords[-1])) < BALLAST_WIDTH:
+        return None
+    for main, branch in ((a, b), (b, a)):
+        product = _switch(deck, main, branch, recipe, tracks)
+        if product is not None:
+            return product
+    return None
+
+
 def deck_splits(decks, courses, beds, reserved):
     paired = {}
+    found = {}
     for deck in decks:
+        product = deck.shared_tip_switch
+        if product is not None:
+            if not any(
+                line in reserved for line in product[0].replaced_tracks
+            ) and connects_both_ways(beds, product):
+                found[id(deck)] = product
+            continue
         if (
             deck.mode != "rail"
             or deck.turnouts
@@ -111,7 +157,7 @@ def deck_splits(decks, courses, beds, reserved):
                 ):
                     paired[id(deck)] = deck, main, other
     if not paired:
-        return {}
+        return found
     joins = defaultdict(set)
     for nodes, line in courses:
         for end in (0, -1):
@@ -134,7 +180,6 @@ def deck_splits(decks, courses, beds, reserved):
             > 0
         )
 
-    found = {}
     for owner, (deck, a, b) in paired.items():
         if not joins[a.coords[0]].intersection(joins[b.coords[0]]):
             continue
@@ -148,7 +193,7 @@ def deck_splits(decks, courses, beds, reserved):
         if recipe != other:
             continue
         main, branch = (a, b) if connected(a.coords[0]) else (b, a)
-        product = _switch(deck, main, branch, recipe)
+        product = _switch(deck, main, branch, recipe, deck.tracks)
         if product is not None and connects_both_ways(beds, product):
             found[owner] = product
     return found

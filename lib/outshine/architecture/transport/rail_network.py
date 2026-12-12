@@ -105,7 +105,15 @@ def reserved_deck_tracks(formations, forks, landings):
 
 
 def deck_tracks(
-    viaducts, elevated, extent, *, approaches=None, formations=(), forks=(), landings=()
+    viaducts,
+    elevated,
+    extent,
+    *,
+    approaches=None,
+    formations=(),
+    forks=(),
+    landings=(),
+    replaced=(),
 ):
     """Use the fitted deck spans, leaving shared fork hardware to its owner."""
     reserved = reserved_deck_tracks(formations, forks, landings)
@@ -125,7 +133,7 @@ def deck_tracks(
     for deck in elevated:
         switched = {turn.track for turn in deck.turnouts}
         for axis in deck.tracks:
-            if axis in reserved or axis in switched:
+            if axis in reserved or axis in switched or (id(deck), axis) in replaced:
                 continue
             gauge = deck.track_recipe(axis).gauge_m
             yield _deck_span(axis, gauge, deck)

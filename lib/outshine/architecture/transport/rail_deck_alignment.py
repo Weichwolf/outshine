@@ -39,12 +39,18 @@ def terminal_modes_for(courses):
 def _deck_departures(decks, terminal_modes):
     departures = defaultdict(list)
     for deck in decks:
+        switch = getattr(deck, "shared_tip_switch", None)
+        if switch is not None:
+            main = switch[0].layout.turnouts[0].main
         for track in deck.tracks:
             for endpoint, neighbour in ((0, 1), (-1, -2)):
                 point = track.coords[endpoint]
                 if deck.mode not in terminal_modes.get(point, ()):
                     continue
-                tangent = np.subtract(point, track.coords[neighbour])
+                if switch is not None and point == main.coords[0]:
+                    tangent = np.subtract(point, main.coords[1])
+                else:
+                    tangent = np.subtract(point, track.coords[neighbour])
                 tangent /= np.linalg.norm(tangent)
                 options = departures[point]
                 if all(
