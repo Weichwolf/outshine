@@ -2,6 +2,12 @@
 
 import numpy as np
 import shapely
+from shapely.ops import substring
+
+CAR_LENGTH_M = 20.0
+CAR_WIDTH_M = 2.8
+PIVOT_SPACING_M = 14.0
+CAR_MARGIN_M = 0.05
 
 
 def car_footprints(axis, *, length, width, pivot_spacing, step):
@@ -17,7 +23,11 @@ def car_footprints(axis, *, length, width, pivot_spacing, step):
     overhang = (length - pivot_spacing) / 2
     count = int(np.ceil((axis.length - length) / step)) + 1
     stations = np.linspace(overhang, axis.length - pivot_spacing - overhang, count)
-    rear = shapely.get_coordinates(shapely.line_interpolate_point(axis, stations))
+    rear_segment = np.searchsorted(knots[1:], stations)
+    rear = (
+        xy[rear_segment]
+        + directions[rear_segment] * (stations - knots[rear_segment])[:, None]
+    )
     # The first forward intersection with the pivot circle fixes the rigid wheelbase.
     segment = np.searchsorted(knots[1:], stations + pivot_spacing)
     segment = np.minimum(segment, len(spans) - 1)
@@ -46,8 +56,23 @@ def car_footprints(axis, *, length, width, pivot_spacing, step):
     return shapely.polygons(corners)
 
 
+def _swept_sections(cars):
+    if len(cars) < 2:
+        return cars
+    corners = shapely.get_coordinates(cars).reshape(len(cars), 5, 2)[:, :4]
+    pairs = np.concatenate([corners[:-1], corners[1:]], axis=1)
+    return shapely.convex_hull(shapely.linestrings(pairs))
+
+
 def passenger_clearance(
-    area, axes, *, step, length=20.0, width=2.8, pivot_spacing=14.0, margin=0.05
+    area,
+    axes,
+    *,
+    step,
+    length=CAR_LENGTH_M,
+    width=CAR_WIDTH_M,
+    pivot_spacing=PIVOT_SPACING_M,
+    margin=CAR_MARGIN_M,
 ):
     """Reserve a sampled passenger car envelope where it approaches the platform."""
     # Leave room for simplified corners and the inscribed buffer chords.
@@ -61,15 +86,58 @@ def passenger_clearance(
         cars = car_footprints(
             axis, length=length, width=width, pivot_spacing=pivot_spacing, step=step
         )
-        close = shapely.dwithin(cars, area, margin)
+        sections = _swept_sections(cars)
+        close = shapely.dwithin(sections, area, margin)
         if not close.any():
             continue
-        spans = np.flatnonzero(close[1:] | close[:-1])
-        if not len(spans):
-            swept = cars[0]
-        else:
-            corners = shapely.get_coordinates(cars).reshape(len(cars), 5, 2)
-            pairs = np.concatenate([corners[spans], corners[spans + 1]], axis=1)
-            swept = shapely.union_all(shapely.convex_hull(shapely.linestrings(pairs)))
+        swept = shapely.union_all(sections[close])
         conflicts.append(swept.buffer(radius, quad_segs=quadrants).simplify(tolerance))
     return shapely.union_all(conflicts)
+
+
+def passenger_path_clear(axis, obstacles):
+    if obstacles.is_empty:
+        return True
+    axis = shapely.remove_repeated_points(axis)
+    return passenger_clearance(obstacles, (axis, axis.reverse()), step=0.25).is_empty
+
+
+def _tight_bends(axis, half_width):
+    """Skip stretches whose tangent variation bounds the car inside the bed."""
+    room = half_width - CAR_WIDTH_M / 2 - CAR_MARGIN_M
+    if room <= 0:
+        yield axis
+        return
+    # For a heading range a, the chord deviates from the rail by at most
+    # half the pivot spacing times tan(a/2). Each end adds overhang*tan(a).
+    overhang = (CAR_LENGTH_M - PIVOT_SPACING_M) / 2
+    angle = min(2 * np.arctan2(room, PIVOT_SPACING_M / 2), np.arctan2(room, overhang))
+    reach = CAR_LENGTH_M / np.cos(angle)
+    edges = np.diff(np.asarray(axis.coords), axis=0)
+    turns = abs(np.diff(np.unwrap(np.arctan2(edges[:, 1], edges[:, 0]))))
+    changes = np.r_[0, np.cumsum(turns)]
+    if changes[-1] <= angle:
+        return
+    knots = np.cumsum(np.linalg.norm(edges, axis=1))[:-1]
+    ends = np.searchsorted(knots, knots + reach, side="right")
+    hot = knots[changes[ends] - changes[:-1] > angle]
+    if not len(hot):
+        return
+    for group in np.split(hot, np.flatnonzero(np.diff(hot) > 2 * reach) + 1):
+        start = max(0, group[0] - reach)
+        stop = min(axis.length, group[-1] + reach)
+        yield substring(axis, start, stop)
+
+
+def passenger_reservation(axis, half_width):
+    """Extend the construction setback only where the car swings beyond it."""
+    bed = axis.buffer(half_width, cap_style="square", join_style="mitre")
+    if axis.length < CAR_LENGTH_M or len(axis.coords) < 3:
+        return bed
+    bends = tuple(_tight_bends(shapely.remove_repeated_points(axis), half_width))
+    if not bends:
+        return bed
+    outside = shapely.box(*bed.bounds).buffer(CAR_LENGTH_M / 2).difference(bed)
+    paths = (direction for bend in bends for direction in (bend, bend.reverse()))
+    sweep = passenger_clearance(outside, paths, step=0.25)
+    return bed if sweep.is_empty else bed.union(sweep)

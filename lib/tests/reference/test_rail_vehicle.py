@@ -708,6 +708,14 @@ class RailVehicleTest(unittest.TestCase):
         self.assertAlmostEqual(first.heights(first.centreline)[0], 3.5 + BALLAST_DEPTH)
         self.assertAlmostEqual(last.heights(last.centreline)[-1], BALLAST_DEPTH)
 
+    def test_sweep_catches_a_pier_between_two_sampled_poses(self):
+        axis = shapely.LineString([(0, 0), (45, 0)])
+        pier = shapely.box(22, 1, 23, 2)
+        cars = car_footprints(axis, length=20, width=2.8, pivot_spacing=14, step=25)
+        self.assertFalse(shapely.intersects(cars, pier).any())
+        swept = passenger_clearance(pier, (axis,), step=25)
+        self.assertTrue(swept.covers(shapely.Point(22.5, 1.4)))
+
     def test_platform_keeps_clear_of_car_corners_at_the_end_of_a_track(self):
         platform = shapely.box(35, 1.4, 45, 3)
         axis = shapely.LineString([(0, 0), (40, 0)])

@@ -36,6 +36,7 @@ from .transport.deck_clearance import DeckClearance, support_reservation
 from .transport.elevated_rail import TRACK_HALF_WIDTH
 from .transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from .transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from .transport.rail_vehicle import passenger_reservation
 from .transport.relative_walk_approaches import (
     relative_walk_approaches,
     relative_walk_layer,
@@ -345,9 +346,7 @@ class BuildingClearances:
                     (
                         axis,
                         tags.get("id"),
-                        axis.buffer(
-                            TRACK_HALF_WIDTH, cap_style="square", join_style="mitre"
-                        ),
+                        passenger_reservation(axis, TRACK_HALF_WIDTH),
                     )
                     for axis in shapely.get_parts(geometry)
                     if axis.geom_type == "LineString"
