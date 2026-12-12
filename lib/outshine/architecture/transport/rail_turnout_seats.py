@@ -8,7 +8,7 @@ from .rail_ballast import SPACING_M
 from .rail_diamond_geometry import ballast_area
 from .rail_junction_beds import RailJunctionContact, fit_rail_junction_bed
 from .rail_parameters import BALLAST_WIDTH, MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
-from .rail_turnouts import STEM_TOLERANCE_M, TrackLayout
+from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, STEM_TOLERANCE_M, TrackLayout, Turnout
 from .shared_rail import overlaps_tunnel_lead
 
 
@@ -48,18 +48,11 @@ def _transition_windows(axis, approaches, formations):
     while reach <= MAXIMUM_RAIL_GRADE / MAXIMUM_GRADE_CHANGE:
         extended = []
         for _, owner, tail in approaches:
-            if tail.length <= reach + SPACING_M or not band.covers(
-                substring(tail, 0, reach)
-            ):
-                return
-            cut = tail.interpolate(reach)
-            if any(
-                end.dwithin(cut, BALLAST_WIDTH)
-                for end in formations[owner][0].open_ends
-            ):
+            retained = _cut_tail(tail, reach, formations[owner][0])
+            if retained is None or not band.covers(substring(tail, 0, reach)):
                 return
             extended.append(
-                (axis.project(cut), owner, substring(tail, reach, tail.length))
+                (axis.project(shapely.Point(retained.coords[0])), owner, retained)
             )
         (start, _, leading), (stop, _, trailing) = extended
         coordinates = np.array(substring(axis, start, stop).coords)
@@ -67,6 +60,93 @@ def _transition_windows(axis, approaches, formations):
         coordinates[-1] = trailing.coords[0]
         yield shapely.LineString(coordinates), leading, trailing
         reach *= 2
+
+
+def _cut_tail(tail, distance, formation):
+    if distance <= 0 or tail.length <= distance + SPACING_M:
+        return None
+    cut = tail.interpolate(distance)
+    if any(edge.dwithin(cut, BALLAST_WIDTH) for edge in formation.open_ends):
+        return None
+    return substring(tail, distance, tail.length)
+
+
+def _switch_windows(turn, approaches, index, ends, replaced, formations, recipe):
+    (_, a, inlet), (_, b, outlet) = approaches
+    prev, end = np.asarray(turn.branch.coords[-2:])
+    direction = end - prev
+    direction /= np.linalg.norm(direction)
+    normal = direction[::-1] * [-1, 1]
+    terminal = shapely.Point(end)
+    aligned = []
+    for j in index.query(terminal, "dwithin", BALLAST_WIDTH):
+        owner, tail, bed = ends[j]
+        if owner in (a, b) or owner in replaced or bed.gauge_m != recipe.gauge_m:
+            continue
+        entry, following = np.asarray(tail.coords[:2])
+        if (following - entry) @ direction <= 0:
+            continue
+        if abs((entry - end) @ normal) <= STEM_TOLERANCE_M:
+            aligned.append((owner, tail, bed))
+    if len(aligned) != 1:
+        return
+    c, exit_axis, exit_bed = aligned[0]
+    distance = outlet.project(terminal)
+    if distance <= 0:
+        return
+    corridor = turn.main.buffer(ALIGNMENT_ALLOWANCE_M)
+    reach = 2 * SPACING_M
+    while reach <= MAXIMUM_RAIL_GRADE / MAXIMUM_GRADE_CHANGE:
+        leading = _cut_tail(inlet, reach, formations[a][0])
+        trailing = _cut_tail(outlet, distance + reach, formations[b][0])
+        branch_tail = _cut_tail(exit_axis, reach, exit_bed)
+        if leading is None or trailing is None or branch_tail is None:
+            return
+        if not corridor.covers(substring(inlet, 0, reach)) or not corridor.covers(
+            substring(outlet, 0, distance + reach)
+        ):
+            return
+        tip = np.asarray(branch_tail.coords[0])
+        if (tip - end) @ direction <= 0 or abs((tip - end) @ normal) > STEM_TOLERANCE_M:
+            return
+        start = shapely.Point(leading.coords[0])
+        stop = shapely.Point(trailing.coords[0])
+        main = substring(turn.main, turn.main.project(start), turn.main.project(stop))
+        branch = substring(turn.branch, turn.branch.project(start), turn.branch.length)
+        main = shapely.LineString([start, *main.coords[1:-1], stop])
+        branch = shapely.LineString([start, *branch.coords[1:-1], tip])
+        if not main.is_simple or not branch.is_simple:
+            return
+        switch = Turnout(turn.members, main, branch)
+        yield (
+            TrackLayout((), (switch,)),
+            (
+                RailJunctionContact(a, main, leading),
+                RailJunctionContact(b, main.reverse(), trailing),
+                RailJunctionContact(c, branch.reverse(), branch_tail),
+            ),
+        )
+        reach *= 2
+
+
+def _windows(
+    turn, axis, approaches, index, ends, replaced, formations, design_for, recipe
+):
+    if axis is turn.main:
+        branch_design = design_for(turn.branch)
+        if branch_design is not None and branch_design.track == recipe:
+            yield from _switch_windows(
+                turn, approaches, index, ends, replaced, formations, recipe
+            )
+    a, b = (owner for _, owner, _ in approaches)
+    for link, leading, trailing in _transition_windows(axis, approaches, formations):
+        yield (
+            TrackLayout((link,), ()),
+            (
+                RailJunctionContact(a, link, leading),
+                RailJunctionContact(b, link.reverse(), trailing),
+            ),
+        )
 
 
 def connect_turnout_routes(
@@ -110,21 +190,24 @@ def connect_turnout_routes(
             )
             if approaches is None:
                 continue
-            a, b = (owner for _, owner, _ in approaches)
-            for link, leading, trailing in _transition_windows(
-                axis, approaches, formations
+            for layout, contacts in _windows(
+                turn,
+                axis,
+                approaches,
+                index,
+                ends,
+                replaced,
+                formations,
+                design_for,
+                recipe,
             ):
-                outline = ballast_area((link,))
+                outline = ballast_area(layout.axes)
                 if overlaps_tunnel_lead(outline, tunnel_leads):
                     continue
-                contacts = (
-                    RailJunctionContact(a, link, leading),
-                    RailJunctionContact(b, link.reverse(), trailing),
-                )
                 seated = fit_rail_junction_bed(
-                    TrackLayout((link,), ()),
+                    layout,
                     formations,
-                    a,
+                    contacts[0].owner,
                     (),
                     contacts,
                     extent,
