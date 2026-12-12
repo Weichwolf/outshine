@@ -1533,10 +1533,11 @@ BOUNCE_UNITS = (2, 12, SHORE_TEXTURE_UNIT)
 
 
 def diffuse_transfer(ctx, target, fields, forward, right, up):
-    """Gather one visible diffuse bounce before snow and transparent glazing."""
+    """Gather two visible diffuse bounces before snow and transparent glazing."""
     program = ctx.program(vertex_shader=SCREEN, fragment_shader=shader(HERE / "diffuse_transfer.frag"))
     quad = ctx.vertex_array(program, [])
-    target.use()
+    first = ctx.texture(target.size, 4, dtype="f4")
+    intermediate = ctx.framebuffer([first])
     for unit, name, texture in zip(
         BOUNCE_UNITS, ("outgoing", "normals", "albedo"), fields, strict=True
     ):
@@ -1545,13 +1546,23 @@ def diffuse_transfer(ctx, target, fields, forward, right, up):
     for name, axis in (("forward", forward), ("right", right), ("up", up)):
         program[name].value = tuple(axis)
     ctx.disable(moderngl.DEPTH_TEST)
-    ctx.blend_func = (moderngl.ONE, moderngl.ONE)
-    ctx.enable(moderngl.BLEND)
     try:
+        intermediate.use()
+        intermediate.clear(alpha=0.0)
+        program["accumulate"].value = False
+        quad.render(vertices=3)
+
+        target.use()
+        first.use(BOUNCE_UNITS[0])
+        program["accumulate"].value = True
+        ctx.blend_func = (moderngl.ONE, moderngl.ONE)
+        ctx.enable(moderngl.BLEND)
         quad.render(vertices=3)
     finally:
         ctx.disable(moderngl.BLEND)
         ctx.enable(moderngl.DEPTH_TEST)
+        intermediate.release()
+        first.release()
         quad.release()
         program.release()
 

@@ -5,7 +5,7 @@ from outshine.rendering.image import gl_context
 
 
 class DiffuseTransferTest(unittest.TestCase):
-    def test_wall_bounces_its_colour_onto_the_floor_without_lighting_itself(self):
+    def test_wall_lights_floor_and_receives_only_the_return_bounce(self):
         try:
             from outshine.rendering import glsl
 
@@ -40,6 +40,18 @@ class DiffuseTransferTest(unittest.TestCase):
             np.testing.assert_array_equal(rgba[..., 3], 1)
             image = rgba[..., :3]
 
+            # With a black floor, no light can return to the wall.
+            albedo = np.full_like(normals, 128)
+            albedo[floor] = 0
+            fields[2].write(albedo.tobytes())
+            target.clear()
+            glsl.diffuse_transfer(
+                ctx, target, fields, (0, 1, 0), (1, 0, 0), (0, 0, 0.75)
+            )
+            absorbed = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
+            np.testing.assert_array_equal(absorbed, 0)
+            fields[2].write(np.full_like(normals, 128).tobytes())
+
             # Background pixels have no hit depth. Their RGB cannot contribute.
             outgoing[~floor, :, 3] = 0
             fields[0].write(outgoing.tobytes())
@@ -50,7 +62,9 @@ class DiffuseTransferTest(unittest.TestCase):
             unlit = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
             np.testing.assert_array_equal(unlit, 0.25)
 
-        np.testing.assert_array_equal(image[~floor], 0)
+        returned = image[~floor, :, 0]
+        self.assertGreater(returned[:10].mean(), 0.0)
+        self.assertLess(returned.max(), image[floor, :, 0].max() * 0.5)
         # Differential floor patch facing a perpendicular 6 by 3.75 m Lambertian wall.
         distance = 3.0 - depth[floor]
         diagonal = np.hypot(distance, 3.75)
