@@ -633,6 +633,50 @@ class RailVehicleTest(unittest.TestCase):
                     self.assertAlmostEqual(tie.grade, 0)
                     self.assertAlmostEqual(tie.elevation, BALLAST_DEPTH)
 
+    def test_short_turnout_stem_joins_an_oblique_deck(self):
+        track = shapely.LineString([(-40, -3.2), (0, 0)])
+        deck = SimpleNamespace(
+            tracks=(track,),
+            mode="rail",
+            footprint=track.buffer(2, cap_style="flat"),
+            height=lambda p: 0.0,
+            turnouts=(),
+            track_recipe=lambda t: default_rail_design(t).track,
+        )
+        for stem in (3.1, 4.0, 5.85):
+            with self.subTest(stem=stem):
+                pivot = (stem, 0)
+                domain = ("rail", 0, "", "", False)
+                courses = tuple(
+                    (
+                        (RouteNode(pivot, domain), RouteNode(end, domain)),
+                        shapely.LineString([pivot, end]),
+                    )
+                    for end in ((0, 0), (104, 0), (104, 4))
+                )
+                extent = shapely.box(-50, -15, 110, 15)
+                beds = plan_surface_rail(
+                    (),
+                    extent,
+                    lambda xy: np.zeros(len(xy)),
+                    blocked=(),
+                    decks=(deck,),
+                    routes=tuple(axis for _, axis in courses),
+                    courses=courses,
+                    graph=SimpleNamespace(
+                        rail_paths=(), rail_geometry=None, portals=()
+                    ),
+                )
+                network = [
+                    *beds,
+                    *((span, ()) for span in deck_tracks((), (deck,), extent)),
+                ]
+                for stop in ((104, 0), (104, 4)):
+                    start = track.coords[0]
+                    forward, _ = route_train(network, start, stop)
+                    reverse, _ = route_train(network, stop, start)
+                    self.assertTrue(forward.equals_exact(reverse.reverse(), 1e-6))
+
     def test_competing_ground_routes_keep_a_train_path_to_the_deck(self):
         track = shapely.LineString([(-40, 0), (0, 0)])
         deck = SimpleNamespace(
