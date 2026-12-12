@@ -3,10 +3,18 @@
 import numpy as np
 import shapely
 
+from outshine.contracts import Mesh
+from outshine.geometry.surface_overlay import triangle_weights
 from outshine.terrain.ground_surface import terrain_triangles
 
 from .grade_constraints import ROAD_CROSSFALL_LIMIT, axial_frames, corridor_faces
-from .heights import _face_gradients, _gradient_weights
+from .heights import (
+    _face_gradients,
+    _gradient_matrix,
+    _gradient_weights,
+    fit_height_adjustment,
+)
+from .road_grade_contacts import GRADE_CHANGE_PER_M
 from .road_grades import GRADE_BUDGET, GRADE_SUPPORT_M, SHOULDER_GRADE, _patches
 from .tram_rails import RAIL_HEAD_SPACING_M, RAIL_HEAD_WIDTH_M, track_offsets
 from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
@@ -180,3 +188,81 @@ def fit_tram_grades(
                 nodes, heights = fit
                 result[nodes, 2] = heights
     return result
+
+
+def _twist_cost(mesh, index, lines):
+    """Penalize change in crosslevel between consecutive paired rail samples."""
+    from scipy.sparse import csc_matrix
+
+    half = RAIL_HEAD_SPACING_M / 2
+    size = len(mesh.vertices)
+    cost = csc_matrix((size, size))
+    window = shapely.box(*shapely.total_bounds(index.geometries)).buffer(
+        TRAM_BED_WIDTH_M
+    )
+    for line in shapely.get_parts(
+        shapely.normalize(shapely.intersection(lines, window))
+    ):
+        if line.length < RAIL_HEAD_SPACING_M:
+            continue
+        station = np.arange(0, line.length, half)
+        centre = shapely.get_coordinates(shapely.line_interpolate_point(line, station))
+        along = np.gradient(centre, axis=0)
+        lengths = np.linalg.norm(along, axis=1)
+        if np.any(lengths < 1e-8):
+            continue
+        offset = along[:, ::-1] * [half, -half] / lengths[:, None]
+        pair = np.stack((centre + offset, centre - offset), axis=1)
+        points = shapely.points(pair)
+        hit = index.nearest(points.ravel()).reshape(-1, 2)
+        valid = shapely.intersects(index.geometries[hit], points).all(axis=1)
+        if not np.any(valid[:-1] & valid[1:]):
+            continue
+        nodes = mesh.triangles[hit[valid].ravel()]
+        weights = triangle_weights(mesh.vertices[nodes, :2], pair[valid].reshape(-1, 2))
+        signed = weights.reshape(-1, 2, 3) * np.array([1, -1])[:, None]
+        rows = np.repeat(np.arange(len(signed)), 6)
+        level = csc_matrix(
+            (signed.ravel(), (rows, nodes.ravel())), shape=(len(signed), size)
+        )
+        adjacent = np.diff(np.flatnonzero(valid)) == 1
+        twist = (level[1:] - level[:-1])[adjacent] / half
+        cost += twist.T @ twist
+    # Match the longitudinal grade-change scale over the track gauge.
+    return cost * (half * TRAM_BED_WIDTH_M / GRADE_CHANGE_PER_M**2)
+
+
+def fit_bench_tracks(mesh, grade, lines):
+    """Keep road constraints and boundary heights while levelling embedded tracks."""
+    from scipy.sparse import diags, vstack
+
+    xy, z = mesh.vertices[:, :2], mesh.vertices[:, 2]
+    panels = shapely.polygons(xy[mesh.triangles])
+    index = shapely.STRtree(panels)
+    selected, frames = _tram_faces(index, lines)
+    if not len(selected):
+        return mesh
+    faces = mesh.triangles[selected]
+    derivatives = np.einsum("fki,fij->fkj", frames[:, :1], _gradient_weights(xy, faces))
+    track = _gradient_matrix(faces, derivatives, len(z))[:, : len(z)]
+    slopes = abs(track @ z)
+    if not np.any(slopes > 1 + GRADE_TOLERANCE):
+        return mesh
+    # Each row measures grade relative to its design limit. Where terrain
+    # contacts preclude that limit, never increase the existing excess.
+    constraints = vstack((grade.gradients, track), format="csc")
+    limits = np.r_[grade.limits, np.maximum(1, slopes)]
+    weights = shapely.area(panels[selected]) * RAIL_HEAD_SPACING_M**2
+    penalty = track.T @ diags(weights) @ track
+    penalty += _twist_cost(mesh, index, lines)
+    free = np.setdiff1d(np.arange(len(z)), grade.pins)
+    fitted = fit_height_adjustment(
+        z,
+        vstack((constraints, -constraints), format="csc"),
+        np.tile(limits, 2),
+        diags(grade.weights, format="csc") + penalty,
+        free,
+        (penalty @ z)[free],
+        GRADE_BUDGET,
+    )
+    return mesh if fitted is None else Mesh(np.c_[xy, fitted], mesh.triangles)
