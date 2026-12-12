@@ -9,6 +9,8 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from shapely.ops import substring
 
+from outshine.contracts import Mesh
+from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
     carriageway_footprint,
     clip_route_areas,
@@ -24,6 +26,7 @@ from .rail_crossing_surface import (
 )
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
+from .rail_itineraries import FixedRailTrack
 from .rail_routes import surface_rail_courses
 from .rail_switch_hardware import TREAD_WIDTH_M, drape_section, sleeper_footprints
 from .route_tiles import geography
@@ -45,6 +48,17 @@ RECIPE = RailRecipe()
 class LevelCrossing:
     footprint: shapely.Polygon
     products: tuple
+    axes: tuple[shapely.LineString, ...]
+    surface: Mesh
+
+    def tracks(self):
+        sampler = SurfaceSampler(self.surface)
+
+        def ballast_height(xy):
+            return sampler.partition_heights(xy) - RAIL_RISE_M
+
+        for axis in self.axes:
+            yield FixedRailTrack(axis, RECIPE.gauge_m, ballast_height)
 
 
 def _pavement_direction(graph, node, project):
@@ -206,7 +220,7 @@ def _build_crossing(tracks, roads, paving, vertices, terrain):
     if surface is None:
         return None
     products = _meshes(surface, outline, tuple(axes), panels)
-    return LevelCrossing(outline, products) if products else None
+    return LevelCrossing(outline, products, tuple(axes), surface) if products else None
 
 
 def _local_crossings(graph, project, courses, local, carriageways):

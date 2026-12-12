@@ -1905,7 +1905,12 @@ def fit_ground_contacts(
             landings=architecture.viaduct_rail_landings,
         )
         _, surface_rails, architecture.rail_tunnels = route_rail_network(
-            surface_rails, architecture.rail_tunnels, *journey, spans=spans
+            surface_rails,
+            architecture.rail_tunnels,
+            *journey,
+            spans=itertools.chain(
+                spans, *(crossing.tracks() for crossing in level_crossings)
+            ),
         )
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
     architecture.surface_platforms, station_formations = station_platforms(

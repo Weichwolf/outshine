@@ -13,7 +13,9 @@ from outshine.world.view import support_height
 from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
-def crossing_world(shared_vertex, tracks=(64,), *, road_class="secondary", height=None):
+def crossing_world(
+    shared_vertex, tracks=(64,), *, road_class="secondary", height=None, journey=None
+):
     road = {"class": road_class, "surface": "paved"}
     rail = {"class": "rail", "subclass": "rail"}
     joins = ((64, y) for y in tracks) if shared_vertex else ()
@@ -36,6 +38,7 @@ def crossing_world(shared_vertex, tracks=(64,), *, road_class="secondary", heigh
     source = SimpleNamespace(
         height=height or (lambda xy: np.zeros(len(xy))),
         metric=project,
+        rail_route=journey,
         transport_graph=graph,
         surface_rail_courses=courses,
         surface_rail_lines=tuple(line for _, line in courses),
@@ -82,6 +85,12 @@ class LevelCrossingTest(unittest.TestCase):
             slot = support_height(world["tram flangeway"], (0, side * 0.7165)).max()
             self.assertAlmostEqual(rail - slot, 0.029, delta=0.0003)
             self.assertFalse(len(support_height(world["road"], (0, side * 0.6945))))
+
+    def test_a_train_can_traverse_the_fitted_level_crossing_in_either_direction(self):
+        ends = ((-57.35, 0), (57.35, 0))
+        for journey in (ends, ends[::-1]):
+            world = crossing_world(False, road_class="minor", journey=journey)
+            self.assertIn("tram flangeway", world)
 
     def test_local_road_crosses_at_rail_knot_with_level_ends_on_a_side_slope(self):
         def terrain(xy):
