@@ -308,7 +308,8 @@ def _fit_trial(heads, slots, direction, ceiling, solid, extent):
     )
 
 
-def fit_platform_underpass(heads, platforms, meshes, forms, extent, excluded):
+def access_track_clearance(heads, meshes):
+    """Keep the running lines only if the fitted beds cross both access sites."""
     bounds = (
         shapely.union_all([head.footprint for head in heads])
         .buffer(2 * SEARCH_REACH_M)
@@ -323,6 +324,13 @@ def fit_platform_underpass(heads, platforms, meshes, forms, extent, excluded):
         for head in heads
     ):
         return None
+    return rail_area, bounds
+
+
+def fit_platform_underpass(
+    heads, platforms, meshes, forms, extent, excluded, clearance
+):
+    rail_area, bounds = clearance
     ground = tuple(_surface_triangles(meshes, (*CUT_MATERIALS, "rail ballast"), bounds))
     ceiling = WallGround.from_triangles(np.concatenate(ground))
     solid = shapely.union_all([*excluded, *(form.polygon for form in forms)])
