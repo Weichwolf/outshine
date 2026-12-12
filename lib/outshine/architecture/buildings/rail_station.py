@@ -159,15 +159,14 @@ def surface_platform_index(features, *, paths=False):
     )
 
 
-def _through_shed(outline, paths, tracks):
-    inside = paths.query(outline, "intersects")
+def _station_shed(outline, platforms, tracks, *, paths=False):
+    inside = platforms.query(outline, "intersects")
     if not len(inside):
         return None
-    boarding = (
-        shapely.union_all(paths.geometries[inside])
-        .intersection(outline)
-        .buffer(PLATFORM_REACH_M)
-    )
+    boarding = shapely.union_all(
+        shapely.make_valid(platforms.geometries[inside])
+    ).intersection(outline)
+    reach = boarding.buffer(PLATFORM_REACH_M)
     evidence = []
     spans = []
     for rail in tracks.geometries[tracks.query(outline, "crosses")]:
@@ -178,14 +177,19 @@ def _through_shed(outline, paths, tracks):
         ):
             continue
         ends = np.asarray(span.coords)[[0, -1]]
-        if not shapely.dwithin(
-            shapely.points(ends), outline.boundary, CONTACT_TOLERANCE
-        ).all():
-            continue
         delta = ends[1] - ends[0]
         direction = delta / span.length
-        spans.append((rail, direction))
-        if span.intersection(boarding).length >= MINIMUM_COVERED_FRACTION * span.length:
+        beside = (
+            span.intersection(reach).length >= MINIMUM_COVERED_FRACTION * span.length
+        )
+        if (
+            beside
+            or shapely.dwithin(
+                shapely.points(ends), outline.boundary, CONTACT_TOLERANCE
+            ).all()
+        ):
+            spans.append((rail, direction))
+        if beside:
             evidence.append((span, direction))
     if len(evidence) < 2:
         return None
@@ -196,7 +200,7 @@ def _through_shed(outline, paths, tracks):
         for span, direction in evidence
     ):
         return None
-    return boarding.intersection(outline), [
+    return (reach.intersection(outline) if paths else boarding), [
         rail
         for rail, direction in spans
         if abs(direction @ along) >= MINIMUM_TRACK_ALIGNMENT
@@ -285,7 +289,9 @@ def plan_surface_station_halls(
         if form.minimum_height or form.passages or not extent.intersects(outline):
             continue
         inside = platforms.query(outline, "intersects")
-        shed = _through_shed(outline, paths, tracks)
+        shed = _station_shed(outline, platforms, tracks) or _station_shed(
+            outline, paths, tracks, paths=True
+        )
         if shed is not None:
             boarding, rails = shed
         elif len(inside) and extent.covers(outline):
@@ -307,12 +313,16 @@ def plan_surface_station_halls(
                 if (
                     span.geom_type == "LineString"
                     and span.length >= 2 * TRACK_HALF_WIDTH
-                    and outline.boundary.distance(shapely.Point(span.coords[0]))
-                    < CONTACT_TOLERANCE
-                    and outline.boundary.distance(shapely.Point(span.coords[-1]))
-                    < CONTACT_TOLERANCE
                     and (
-                        shed is not None or span.distance(boarding) <= PLATFORM_REACH_M
+                        shed is not None
+                        or (
+                            span.distance(boarding) <= PLATFORM_REACH_M
+                            and shapely.dwithin(
+                                shapely.get_parts(span.boundary),
+                                outline.boundary,
+                                CONTACT_TOLERANCE,
+                            ).all()
+                        )
                     )
                 ):
                     through.append((rail, span))

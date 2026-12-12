@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.rail_station import plan_surface_station_halls
 from outshine.architecture.buildings.station_grade import station_grade
 from outshine.architecture.buildings.station_rail_links import plan_station_rail_links
 from outshine.architecture.buildings.station_stops import boarding_stop
@@ -37,6 +38,29 @@ from outshine.world.mesh import assemble
 
 
 class StationRailLinkTest(unittest.TestCase):
+    def test_terminal_shed_opens_only_platform_tracks_across_the_view_edge(self):
+        outline = shapely.box(0, -15, 100, 15)
+        form = SimpleNamespace(
+            polygon=outline, minimum_height=0, passages=(), bottom=0, top=6
+        )
+        routes = [shapely.LineString([(-20, y), (90, y)]) for y in (-4, 4, 12)]
+        platform = shapely.box(-10, -2, 88, 2)
+        features = [("transportation", platform, {"subclass": "platform"})]
+        for extent in (shapely.box(-30, -20, 60, 20), shapely.box(-30, -20, 110, 20)):
+            halls = plan_surface_station_halls(
+                features, [form], extent, lambda area: 0, routes
+            )
+            solid = halls[outline].solid_below(outline)
+            for track in routes[:2]:
+                self.assertTrue(solid.disjoint(track.interpolate(50)))
+            self.assertTrue(solid.covers(routes[-1].interpolate(50)))
+            self.assertTrue(solid.covers(shapely.Point(98, 4)))
+            self.assertFalse(
+                plan_surface_station_halls(
+                    features, [form], extent, lambda area: 0, routes[:1]
+                )
+            )
+
     def test_station_ramp_ends_on_platform_before_tracks_in_either_direction(self):
         hall = SimpleNamespace(approach_space=shapely.box(-20, -4, 20, 4))
         platform = shapely.MultiLineString([[(-20, 7), (20, 7)], [(-20, 10), (20, 10)]])
