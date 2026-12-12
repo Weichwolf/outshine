@@ -330,13 +330,11 @@ const vec2 penumbraSamples[16] = vec2[16](
   vec2(-0.5475069, 0.7787722), vec2(-0.1264868, -0.9760897));
 
 float localDepthVisibility(ivec3 tile, vec3 uv,
-                           vec2 span, mat4 projection, vec3 normal, float slope) {
+                           vec2 span, mat4 projection, vec3 normal, float facing, float slope) {
   float texel = span.x / float(tile.z);
   float bias = texel * (.5 + .8 * slope) / span.y;
-  float base = compareShadowDepth(tile, vec3(uv.xy, uv.z - bias));
-  float facing = dot(normal, sun);
   if (abs(facing) < .1)
-    return base;
+    return compareShadowDepth(tile, vec3(uv.xy, uv.z - bias));
 
   // Compare neighboring samples against the receiver plane at each offset.
   vec3 right = normalize(vec3(projection[0][0], projection[1][0], projection[2][0]));
@@ -356,12 +354,24 @@ float localDepthVisibility(ivec3 tile, vec3 uv,
       ++blockers;
     }
   }
-  if (blockers == 0)
-    return base;
-
-  float radius = angularRadius * (totalGap / float(blockers));
-  if (radius <= .5 * texel)
-    return base;
+  float radius = angularRadius * totalGap / float(max(blockers, 1));
+  if (radius <= texel) {
+    // Pair adjacent taps of a 1:2:1 tent along each axis for four bilinear comparisons.
+    vec2 pixel = uv.xy * float(tile.z) - .5;
+    vec2 f = fract(pixel);
+    vec2 base = floor(pixel) + .5;
+    vec2 weights[2] = vec2[2](3. - 2. * f, 1. + 2. * f);
+    vec2 offsets[2] = vec2[2]((f - 1.) / weights[0], f / weights[1] + 1.);
+    float contact = 0.;
+    for (int y = 0; y < 2; ++y) {
+      for (int x = 0; x < 2; ++x) {
+        vec2 at = (base + vec2(offsets[x].x, offsets[y].y)) / float(tile.z);
+        float receiver = uv.z + dot(receiverPlane, at - uv.xy) - bias;
+        contact += weights[x].x * weights[y].y * compareShadowDepth(tile, vec3(at, receiver));
+      }
+    }
+    return contact / 16.;
+  }
   float visibility = 0.;
   for (int i = 0; i < penumbraSamples.length(); ++i) {
     vec2 offset = penumbraSamples[i] * (radius / span.x);
@@ -371,12 +381,13 @@ float localDepthVisibility(ivec3 tile, vec3 uv,
   return visibility / float(penumbraSamples.length());
 }
 
-float sunVisibility(vec3 position, vec3 normal) {
+float celestialVisibility(vec3 position, vec3 normal) {
   vec4 worldPoint = vec4(position, 1.);
   vec3 localUV = (localShadowMatrix * worldPoint).xyz * .5 + .5;
   float localWeight = shadowWeight(localUV);
   // Transmitting leaves can be lit on either side of the receiver plane.
-  float lightAngle = abs(dot(normal, shadowMoon ? moonDirection : sun));
+  float facing = dot(normal, shadowMoon ? moonDirection : sun);
+  float lightAngle = abs(facing);
   float slope = sqrt(max(0., 1. - lightAngle * lightAngle)) / max(lightAngle, .10);
   vec3 regionalUV = (shadowMatrix * worldPoint).xyz * .5 + .5;
   float regionalVisibility = 1.;
@@ -400,11 +411,11 @@ float sunVisibility(vec3 position, vec3 normal) {
   float nearWeight = shadowWeight(nearUV);
   float localVisibility = nearWeight < 1.
     ? localDepthVisibility(localShadowTile, localUV, localShadowSpan,
-                           localShadowMatrix, normal, slope) : 1.;
+                           localShadowMatrix, normal, facing, slope) : 1.;
   if (nearWeight > 0.) {
     vec2 nearSpan = vec2(nearShadowWidth, localShadowSpan.y);
     float nearVisibility = localDepthVisibility(nearShadowTile, nearUV,
-                                                nearSpan, nearShadowMatrix, normal, slope);
+                                                nearSpan, nearShadowMatrix, normal, facing, slope);
     localVisibility = mix(localVisibility, nearVisibility, nearWeight);
   }
   return mix(regionalVisibility, localVisibility * outsideVisibility, localWeight);
@@ -974,7 +985,7 @@ void main(){
   vec3 f0 = specularWeight * mix(dielectricF0, material.rgb, metalness);
   Brdf b = metalRoughBrdf(material.rgb * (1. - metalness), f0, specularWeight,
       pow(material.a, 4.), nl, nv, max(0., dot(n, h)), max(0., dot(view, h)));
-  float visibility = sunVisibility(point, geometricNormal);
+  float visibility = celestialVisibility(point, geometricNormal);
   vec3 reflected=(b.diffuse+b.specular)*nl;
   vec3 transmitted=material.rgb*(max(0.,dot(n,-sun))/kPi);
   vec3 diffuseColour = material.rgb * (1. - metalness);

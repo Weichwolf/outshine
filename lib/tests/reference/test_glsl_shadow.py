@@ -520,7 +520,7 @@ void main() {
                 resource.release()
             batch.release()
 
-    def test_local_solar_shadows_keep_contact_and_soften_with_distance(self):
+    def test_local_celestial_shadows_keep_contact_and_soften_with_distance(self):
         try:
             import moderngl
             from outshine.rendering import glsl
@@ -541,11 +541,11 @@ uniform bool shadowStrip;
 void main() {
     if (shadowStrip) {
         float x = (gl_FragCoord.x / 512. - .5) * .4;
-        colour = vec4(sunVisibility(vec3(x, 0., 0.), vec3(0., 0., 1.)), 0., 0., 1.);
+        colour = vec4(celestialVisibility(vec3(x, 0., 0.), vec3(0., 0., 1.)), 0., 0., 1.);
         return;
     }
     vec3 normal = vec3(0., 0., gl_FragCoord.x < 1. ? 1. : -1.);
-    colour = vec4(sunVisibility(vec3(0.), normal), 0., 0., 1.);
+    colour = vec4(celestialVisibility(vec3(0.), normal), 0., 0., 1.);
 }
 """
             )
@@ -592,20 +592,36 @@ void main() {
             program["shadowStrip"].value = True
             strip = ctx.simple_framebuffer((512, 1), components=4, dtype="f4")
             x = ((np.arange(512) + 0.5) / 512 - 0.5) * 0.4
+
+            def edge(gap):
+                near_fb.use()
+                near_fb.clear(depth=1)
+                near_fb.clear(
+                    depth=0.5 - gap / glsl.LOCAL_SHADOW_SPAN[1],
+                    viewport=(0, 0, size // 2, size),
+                )
+                strip.use()
+                quad.render(vertices=3)
+                return np.frombuffer(strip.read(components=1, dtype="f4"), dtype="f4")
+
+            # The half-plane covers three quarters and one quarter at the
+            # two nearest texel centres, with a linear transition between taps.
+            texel = glsl.NEAR_SHADOW_WIDTH / size
+            contact = np.interp(x / texel, [-1.5, -0.5, 0.5, 1.5], [0, 0.25, 0.75, 1])
+            np.testing.assert_allclose(edge(0.16), contact, atol=1e-4)
+
             for gap, tolerance in ((2.0, 0.003), (8.0, 0.006), (32.0, 0.025)):
                 with self.subTest(blocker_distance=gap):
-                    near_fb.use()
-                    near_fb.clear(depth=1)
-                    near_fb.clear(
-                        depth=0.5 - gap / glsl.LOCAL_SHADOW_SPAN[1],
-                        viewport=(0, 0, size // 2, size),
-                    )
-                    strip.use()
-                    quad.render(vertices=3)
-                    visibility = np.frombuffer(
-                        strip.read(components=1, dtype="f4"), dtype="f4"
-                    )
+                    visibility = edge(gap)
                     # Visible fraction of the uniform solar disc past a straight edge.
                     t = np.clip(x / (gap * tan(0.0046542)), -1, 1)
                     expected = 0.5 + (np.arcsin(t) + t * np.sqrt(1 - t * t)) / np.pi
                     self.assertLess(np.mean(np.abs(visibility - expected)), tolerance)
+
+            solar = edge(8.0)
+            # A grazing sun must not disable filtering when the moon lights the wall.
+            program["shadowMoon"].value = True
+            program["sun"].value = (1, 0, 0)
+            program["moonDirection"].value = (0, 0, 1)
+            program["moonHalfAngleRad"].value = program["sunHalfAngleRad"].value
+            np.testing.assert_allclose(edge(8.0), solar, atol=1e-5)
