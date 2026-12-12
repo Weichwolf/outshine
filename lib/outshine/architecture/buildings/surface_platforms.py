@@ -8,6 +8,7 @@ from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, diags, vstack
 
 from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH, deck_rail_mode
+from outshine.architecture.transport.platform_sources import platform_outlines
 from outshine.architecture.transport.platform_surfaces import PROFILE_SPACING_M
 from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
@@ -19,7 +20,6 @@ from .rail_station import (
     BOARDING_EDGE_TOLERANCE_M,
     BOARDING_HEIGHT_M,
     PLATFORM_REACH_M,
-    platform_outlines,
 )
 
 BOARDING_SAMPLE_M = 0.5
