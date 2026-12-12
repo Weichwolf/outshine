@@ -14,7 +14,7 @@ from outshine.architecture.buildings.structures import suppressed
 from outshine.geometry.geodesy import axes, ecef
 from outshine.geometry.polygons import individual_polygons
 from outshine.terrain.ground_surface import terrain_triangles
-from outshine.terrain.wall_ground import WallGround
+from outshine.terrain.wall_ground import perimeter_minima
 
 SKYLINE_MIN_PIXEL_HEIGHT = 2.0
 
@@ -133,7 +133,7 @@ def building_shells(data, nw, se, source, dem, radius, focal, *, distant=False, 
     edge = np.flatnonzero(owner[:-1] == owner[1:])
     a, b = pts[edge], pts[edge + 1]
     parent = parent[owner[edge]]
-    sole = wall_footings(polys, low, heights[index, 0] == 0, ground)
+    sole = wall_footings(a, b, parent, low, heights[index, 0] == 0, ground)
     walls = np.stack(
         (
             np.c_[a, sole[parent]],
@@ -170,11 +170,16 @@ def building_shells(data, nw, se, source, dem, radius, focal, *, distant=False, 
     return products
 
 
-def wall_footings(polys, low, grounded, ground):
+def wall_footings(a, b, parent, low, grounded, ground):
     """Extend at-grade shells through the lowest fitted perimeter contact."""
     if not ground or not grounded.any():
         return low
-    limits = shapely.total_bounds(polys[grounded]).reshape(2, 2)
+    active = grounded[parent]
+    if not active.any():
+        return low
+    a, b, parent = a[active], b[active], parent[active]
+    # Each ring is closed, so its starts contain every endpoint.
+    limits = a.min(axis=0), a.max(axis=0)
     triangles = []
     for vertices, faces in ground:
         if not len(faces):
@@ -191,12 +196,8 @@ def wall_footings(polys, low, grounded, ground):
         triangles.append(xyz[overlaps])
     if not triangles:
         return low
-    support = WallGround.from_triangles(np.concatenate(triangles))
-    sole = low.copy()
-    for i in np.flatnonzero(grounded):
-        bottom = support.minimum(polys[i].boundary)
-        if bottom < low[i]:
-            sole[i] = bottom - SINK_M
+    sole = perimeter_minima(a, b, parent, low, np.concatenate(triangles))
+    sole[sole < low] -= SINK_M
     return sole
 
 
