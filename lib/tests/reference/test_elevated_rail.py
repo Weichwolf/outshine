@@ -112,6 +112,7 @@ from outshine.world.rail_approach_context import (
 from outshine.world.view import support_height
 from shapely.affinity import rotate
 
+from lib.tests.fixtures.infrastructure.rail_vehicle import check_rail_heads
 from lib.tests.reference.test_route_graph import EAST, WEST, layer, way
 
 
@@ -1549,7 +1550,10 @@ class ElevatedRailTest(unittest.TestCase):
                 ),
             ],
         )
+        source.rail_route = ((-15, 0), (230, 0))
         meshes = assemble(source, 260)
+        check_rail_heads(meshes, shapely.LineString(source.rail_route))
+        del source.rail_route
         bed = meshes["rail ballast"]
         stations = np.r_[14.9999, 15.0001, np.arange(16.0, 228, 3)]
         z = [support_height(bed, (x, 0)).max() for x in stations]

@@ -87,6 +87,7 @@ class RailTunnel:
     closed_end: bool = False
     portal_enclosures: tuple[shapely.Polygon, ...] = ()
     cutting_floor: RailCuttingFloor | None = None
+    gauge_m: float = DEFAULT_RAIL_DESIGN.track.gauge_m
 
 
 @dataclass(frozen=True, slots=True)
@@ -660,7 +661,15 @@ def _rail_tunnel_products(alignments, bores, covers):
             for tie in alignment.ties
             if tie.formation is not None and tie.section is not None
         )
-        products.append(RailTunnel(bore, hardware, alignment.replaced, retained_ends))
+        products.append(
+            RailTunnel(
+                bore,
+                hardware,
+                alignment.replaced,
+                retained_ends,
+                gauge_m=alignment.design.track.gauge_m,
+            )
+        )
     return tuple(products)
 
 

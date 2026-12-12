@@ -34,6 +34,8 @@ class RailJunctionBore:
     ports: tuple[shapely.LineString, ...]
     points: np.ndarray
     faces: np.ndarray
+    layout: TrackLayout
+    running_axes: tuple[shapely.LineString, ...]
     openings: shapely.Polygon = field(default_factory=shapely.Polygon)
     clearance: float = RAIL_BORE_CLEARANCE_M
     lift: None = None
@@ -143,10 +145,12 @@ def build_rail_junction(junction, elevation, recipe):
             junction.ports,
             points,
             faces,
+            junction.layout,
+            junction.layout.running_axes(hardware.positions),
             openings,
             partial_roof=partial_roof,
         ),
-        tuple(switch_meshes(hardware, junction.layout, footprint, mesh, recipe)),
+        switch_meshes(hardware, junction.layout, footprint, mesh, recipe),
     )
 
 

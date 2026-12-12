@@ -264,7 +264,12 @@ def _fit_deck_bore(
     return (
         None
         if hardware is None
-        else RailTunnel(replace(bore, buried_end=last is None), hardware, frozenset())
+        else RailTunnel(
+            replace(bore, buried_end=last is None),
+            hardware,
+            frozenset(),
+            gauge_m=first.track.gauge_m,
+        )
     )
 
 

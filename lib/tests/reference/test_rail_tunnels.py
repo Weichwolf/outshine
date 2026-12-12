@@ -16,6 +16,7 @@ from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
     ElevatedRailDeck,
+    draw_elevated_rail,
 )
 from outshine.architecture.transport.passage_pavement import (
     GroundSections,
@@ -49,6 +50,7 @@ from outshine.architecture.transport.rail_design import (
 )
 from outshine.architecture.transport.rail_gallery import draw_gallery, fit_rail_gallery
 from outshine.architecture.transport.rail_hardware import RailRecipe
+from outshine.architecture.transport.rail_network import deck_tracks, route_rail_network
 from outshine.architecture.transport.rail_plazas import draw_rail_plaza
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_through_cut import (
@@ -61,6 +63,7 @@ from outshine.architecture.transport.rail_tunnels import (
     RAIL_BORE_WIDTH_M,
     RailTunnel,
     _track_hardware,
+    draw_rail_tunnel,
     plan_rail_tunnels,
 )
 from outshine.architecture.transport.rail_turnouts import TrackLayout
@@ -96,6 +99,7 @@ from outshine.terrain.lattice import terrain_grid
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 
+from lib.tests.fixtures.infrastructure.rail_vehicle import check_rail_heads
 from lib.tests.reference.test_pedestrian_tunnels import metric
 from lib.tests.reference.test_route_graph import WEST, layer, way
 
@@ -391,6 +395,18 @@ class RailTunnelTest(unittest.TestCase):
             terrain,
             elevated_decks=(receiving,),
         ).tunnels
+        spans = tuple(deck_tracks([deck], [receiving], extent))
+        self.assertEqual(len(spans), 2)
+        self.assertEqual(product.gauge_m, recipe.gauge_m)
+        axis, _, _ = route_rail_network(
+            [], [product], left.coords[0], right.coords[-1], spans=spans
+        )
+        self.assertAlmostEqual(axis.length, 380)
+        meshes = MeshBuffers()
+        draw_viaduct(meshes, deck, terrain, extent=extent)
+        draw_rail_tunnel(meshes, product, terrain)
+        draw_elevated_rail(meshes, receiving, terrain, {}, {}, extent=extent)
+        check_rail_heads(meshes, axis, spacing=recipe.gauge_m + RAIL_HEAD_WIDTH_M)
         bore = product.bore
         self.assertFalse(bore.buried_end)
         np.testing.assert_allclose(
@@ -582,6 +598,7 @@ class RailTunnelTest(unittest.TestCase):
         )
         world = assemble(scene, 61)
         self.assertEqual(len(world.architecture.rail_tunnels), 1)
+        self.assertEqual(world.architecture.rail_tunnels[0].gauge_m, 1.067)
         heads = indexed_surface_elevations(world["rail head"])
         for offset in (-1, 1):
             x = np.linspace(-52, 52, 209)
@@ -1149,6 +1166,30 @@ class RailTunnelTest(unittest.TestCase):
         scene = self._through_cut_scene((6, 1), branch=True)
         scene.height = self._turnout_terrain
         self.assert_tunnel_turnout_contacts(assemble(scene, 350))
+
+    def test_journey_sets_a_buried_switch_across_three_portals(self):
+        scene = self._through_cut_scene((6, 1), branch=True)
+        scene.height = self._turnout_terrain
+        tunnels = assemble(scene, 350).architecture.rail_tunnels
+        endpoints = [
+            point
+            for tunnel in tunnels
+            if not isinstance(tunnel.bore, RailJunctionBore)
+            for point in tunnel.bore.points[[0, -1]][:, [0, -1], :2].mean(axis=1)
+        ]
+        start = min(endpoints, key=lambda point: point[0])
+        branch = max(endpoints, key=lambda point: point[1])
+        scene.rail_route = (branch, start)
+        axis, _, _ = route_rail_network([], tunnels, *scene.rail_route)
+        world = assemble(scene, 350)
+        check_rail_heads(world, axis)
+
+        wrong_gauge = tuple(
+            replace(t, gauge_m=1.067) if isinstance(t.bore, RailJunctionBore) else t
+            for t in tunnels
+        )
+        with self.assertRaisesRegex(ValueError, "no continuous"):
+            route_rail_network([], wrong_gauge, *scene.rail_route)
 
     def assert_tunnel_turnout_contacts(self, world):
         tunnels = world.architecture.rail_tunnels

@@ -4,7 +4,7 @@ from dataclasses import replace
 import numpy as np
 import shapely
 from outshine.architecture.transport.rail_diamond_geometry import ballast_area
-from outshine.architecture.transport.rail_itineraries import route_surface_train
+from outshine.architecture.transport.rail_itineraries import route_train
 from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
@@ -69,7 +69,7 @@ class RailVehicleTest(unittest.TestCase):
         left = track(-35, 0)
         right = track(0, 35)
         start, end = (-35, 0), (35, 0)
-        axis, _ = route_surface_train([left, right], start, end)
+        axis, _ = route_train([left, right], start, end)
         self.assertAlmostEqual(axis.length, 70)
         bed, parts = right
 
@@ -85,7 +85,7 @@ class RailVehicleTest(unittest.TestCase):
             displaced(bed.surface.mesh.vertices[:, 1] * 0.02),
         ):
             with self.assertRaisesRegex(ValueError, "no continuous"):
-                route_surface_train([left, (other, parts)], start, end)
+                route_train([left, (other, parts)], start, end)
 
     def test_crossover_avoids_a_fixed_track_that_blocks_the_shorter_route(self):
         turns = []
@@ -113,7 +113,7 @@ class RailVehicleTest(unittest.TestCase):
         self.assertEqual(bed.hardware.positions, (True, False))
         original = bed.product()
         for direction in (1, -1):
-            line, [(selected, meshes)] = route_surface_train(
+            line, [(selected, meshes)] = route_train(
                 [original], (-60 * direction, 0), (60 * direction, 0)
             )
             self.assertIs(meshes.sleepers, original[1].sleepers)
@@ -128,4 +128,4 @@ class RailVehicleTest(unittest.TestCase):
             self.assertFalse(shapely.intersects(passenger_car(line), crossing).any())
         self.assertEqual(original[0].running_axes, layout.running_axes((True, False)))
         with self.assertRaisesRegex(ValueError, "no continuous"):
-            route_surface_train([original], (-60, 0), (0, 0))
+            route_train([original], (-60, 0), (0, 0))

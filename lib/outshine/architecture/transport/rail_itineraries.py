@@ -1,7 +1,8 @@
-"""Select a static journey between fitted surface track ends in local metres."""
+"""Select a static journey between fitted track ends in local metres."""
 
 from collections import defaultdict
-from dataclasses import replace
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from functools import cache
 from heapq import heappop, heappush
 
@@ -16,8 +17,18 @@ from .rail_turnouts import MINIMUM_TURN_RADIUS_M, TURN_CHORD_ERROR_M
 from .tram_rails import RAIL_HEAD_WIDTH_M
 
 
+@dataclass(frozen=True, slots=True)
+class FixedRailTrack:
+    axis: shapely.LineString
+    gauge_m: float
+    heights: Callable[[np.ndarray], np.ndarray]
+
+
 def _tracks(formations):
     for i, (bed, _) in enumerate(formations):
+        if isinstance(bed, FixedRailTrack):
+            yield i, bed.axis, None
+            continue
         if bed.deck_hardware:
             continue
         if bed.layout is None:
@@ -31,6 +42,12 @@ def _tracks(formations):
             yield i, turn.branch, (j, True)
 
 
+def _seat(bed, section):
+    if isinstance(bed, FixedRailTrack):
+        return bed.heights(section)
+    return bed.surface.partition_heights(section)
+
+
 def _meets(bed, neighbor, point, direction):
     if bed.gauge_m != neighbor.gauge_m:
         return False
@@ -38,9 +55,7 @@ def _meets(bed, neighbor, point, direction):
         return True
     offset = direction[::-1] * [-1, 1] * ((bed.gauge_m + RAIL_HEAD_WIDTH_M) / 2)
     section = np.array([point - offset, point, point + offset])
-    delta = bed.surface.partition_heights(section) - neighbor.surface.partition_heights(
-        section
-    )
+    delta = _seat(bed, section) - _seat(neighbor, section)
     return np.all(np.abs(delta) <= RAIL_CONTACT_TOLERANCE_M)
 
 
@@ -148,10 +163,10 @@ def _select_path(tracks, formations, start, end):
             changes[owner] = hardware
         else:
             return path, changes
-    raise ValueError("no continuous surface rail path between the requested ends")
+    raise ValueError("no continuous rail path between the requested ends")
 
 
-def route_surface_train(formations, start, end):
+def route_train(formations, start, end):
     """Return the shortest compatible axis and a copy with its turnouts set."""
     tracks = list(_tracks(formations))
     path, changes = _select_path(tracks, formations, start, end)
