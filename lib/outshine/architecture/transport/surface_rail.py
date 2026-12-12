@@ -59,10 +59,7 @@ from outshine.architecture.transport.rail_turnouts import (
     turnout_centre,
 )
 from outshine.architecture.transport.rail_vehicle import CAR_LENGTH_M
-from outshine.architecture.transport.rail_water_spans import (
-    BankRailCover,
-    bank_rail_height,
-)
+from outshine.architecture.transport.rail_water_spans import bank_rail_height
 from outshine.architecture.transport.rail_yards import plan_yard_throats
 from outshine.architecture.transport.shared_rail import (
     fit_rail_bed,
@@ -870,14 +867,15 @@ def plan_surface_rail(
 
         yard = (
             None
-            if decks
-            or tunnels
-            or any(not isinstance(deck, BankRailCover) for deck in overpasses)
+            if decks or tunnels
             else plan_yard_throats(
                 courses, lines, graph, rail_blockers.union(beds), design_for
             )
         )
-        if yard is not None:
+        # The bed fit checks overhead clearance at the actual intersection.
+        if yard is not None and (
+            required := yard.turnout_members_in(extent.buffer(-half))
+        ):
             yard_layout = track_layout(
                 yard.courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths
             )
@@ -888,7 +886,7 @@ def plan_surface_rail(
                 if formation.layout is not None
                 for turnout in formation.layout.turnouts
             }
-            if yard.turnout_members_in(extent.buffer(-half)) <= fitted_turnouts:
+            if required <= fitted_turnouts:
                 courses, network = yard.courses, yard_layout
                 candidates = _station_candidates(yard.lines, centre_space)
                 found.extend(yard_beds)

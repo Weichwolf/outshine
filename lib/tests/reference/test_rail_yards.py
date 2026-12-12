@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.rail_cross_track_covers import RailOverhang
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_itineraries import route_train
 from outshine.architecture.transport.rail_yards import plan_yard_throats
@@ -71,19 +72,31 @@ class RailYardTest(unittest.TestCase):
         spur = course(branch, (-0.4, -0.05))
         graph = RouteGraph((), (), (), (), ())
         courses = (stock, spur)
-        beds = plan_surface_rail(
-            (),
-            shapely.box(-75, -15, 75, 25),
-            lambda xy: np.zeros(len(xy)),
-            blocked=(),
-            routes=tuple(line for _, line in courses),
-            courses=courses,
-            graph=graph,
-        )
-        for end in (main, branch):
-            route, _ = route_train(beds, start, end)
-            back, _ = route_train(beds, end, start)
-            self.assertTrue(route.equals_exact(back.reverse(), 1e-6))
+
+        def fit(*covers):
+            return plan_surface_rail(
+                (),
+                shapely.box(-75, -15, 75, 25),
+                lambda xy: np.zeros(len(xy)),
+                blocked=(),
+                routes=tuple(line for _, line in courses),
+                courses=courses,
+                graph=graph,
+                overpasses=covers,
+            )
+
+        roof = shapely.box(-10, -5, 10, 5)
+        for beds in (
+            fit(),
+            fit(RailOverhang(roof, 7.0)),
+            fit(RailOverhang(shapely.box(20, 15, 30, 20), 2.0)),
+        ):
+            for end in (main, branch):
+                route, _ = route_train(beds, start, end)
+                back, _ = route_train(beds, end, start)
+                self.assertTrue(route.equals_exact(back.reverse(), 1e-6))
+        with self.assertRaises(ValueError):
+            route_train(fit(RailOverhang(roof, 2.0)), start, branch)
         tip = spur[0][-1]
         road = replace(tip, domain=("road", 0, "", "", False))
         protected = replace(graph, contacts=(RouteContact(road, tip),))
