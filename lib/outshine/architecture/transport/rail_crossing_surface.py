@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from scipy import sparse
 from scipy.optimize import linprog
+from scipy.spatial import cKDTree
 
 from outshine.contracts import Mesh
 from outshine.terrain.lattice import terrain_height
@@ -39,6 +40,7 @@ class CrossingTrack:
     half_width: float
     road_direction: np.ndarray
     free_exit: bool = False
+    crossings: tuple[tuple[shapely.Point, np.ndarray], ...] = ()
 
     def caps(self):
         ends = shapely.points(np.asarray(self.axis.coords)[[0, -1]])
@@ -98,6 +100,14 @@ def _grade_rows(mesh, tracks, pavement):
     regions = [pavement.intersection(track.footprint) for track in tracks]
     track, road = tree.query(regions, "intersects")
     driving = np.asarray([track.road_direction for track in tracks])[track]
+    for i, bed in enumerate(tracks):
+        if not bed.crossings:
+            continue
+        mask = track == i
+        centres = xy[faces[road[mask]]].mean(axis=1)
+        contacts, directions = zip(*bed.crossings, strict=True)
+        index = cKDTree(shapely.get_coordinates(contacts))
+        driving[mask] = np.asarray(directions)[index.query(centres)[1]]
     directions = np.vstack(
         (along, along[:, ::-1] * [-1, 1], driving, driving[:, ::-1] * [-1, 1])
     )
