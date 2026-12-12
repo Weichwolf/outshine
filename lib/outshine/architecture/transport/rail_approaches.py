@@ -22,7 +22,7 @@ from outshine.architecture.transport.rail_hardware import (
     RailRecipe,
     build_rail_hardware,
 )
-from outshine.architecture.transport.rail_itineraries import terminal_paths
+from outshine.architecture.transport.rail_itineraries import joint_paths, terminal_paths
 from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
     MAXIMUM_GRADE_CHANGE,
@@ -143,7 +143,9 @@ def ballast_shoulders(formations, earthworks, extent):
     for i, (bed, _) in enumerate(formations):
         if bed.deck_hardware:
             continue
-        axes = bed.layout.axes if bed.layout else bed.running_axes
+        axes = bed.running_axes
+        if bed.layout:
+            axes = (*bed.layout.axes, *joint_paths(bed.layout, CAR_LENGTH_M))
         axes = axes or (shapely.LineString(bed.centreline),)
         if bed.open_ends and len(axes) == 1 and axes[0].length < CAR_LENGTH_M:
             short.add(i)

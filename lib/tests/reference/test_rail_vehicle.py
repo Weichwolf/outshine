@@ -125,6 +125,26 @@ class RailVehicleTest(unittest.TestCase):
         self.assertFalse(shapely.covers(bed.footprint, away).all())
         self.assertTrue(shapely.covers(shoulder.footprint, away).all())
 
+    def test_car_swing_across_a_joint_clears_the_inside_retaining_wall(self):
+        left = shapely.LineString([(-45, 0), (-2, 0), (0, 0.16)])
+        right = shapely.LineString([(0, 0.16), (45, 3.76)])
+        layout = TrackLayout((left, right), ())
+        bed = fit_rail_bed(
+            ballast_area(layout.axes),
+            layout,
+            layout.axes,
+            lambda xy: np.zeros(len(xy)),
+            (),
+            (),
+        ).formation
+        axis = shapely.LineString([*left.coords, right.coords[-1]])
+        cars = passenger_car(axis)
+        self.assertFalse(shapely.covers(bed.footprint, cars).all())
+        shoulders = ballast_shoulders(
+            [(bed, ())], [(bed, "rail ballast")], shapely.box(-55, -10, 55, 10)
+        )
+        self.assertTrue(shapely.covers(shoulders[id(bed)].footprint, cars).all())
+
     def test_turnout_crosses_sloping_ground_without_moving_fixed_approaches(self):
         main = shapely.LineString([(-50, 0), (50, 0)])
         branch = shapely.LineString([(-50, 0), (20, 0), (50, 4)])

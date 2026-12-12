@@ -19,6 +19,7 @@ from outshine.architecture.transport.rail_approaches import (
     MAXIMUM_RAIL_GRADE,
 )
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.architecture.transport.rail_water_spans import bank_rail_height
 from outshine.architecture.transport.road_tunnels import (
     LINING_DEPTH,
     TunnelSection,
@@ -282,6 +283,7 @@ def _ballast_system(
     fixed_deck=None,
     end_heights=None,
 ):
+    terrain = bank_rail_height(terrain, courses, overpasses)
     minimum, maximum = np.asarray(outline.bounds).reshape(2, 2)
     if (
         len(courses) > MAXIMUM_RAIL_BED_COURSES

@@ -249,6 +249,21 @@ def _path_axis(tracks, path):
     return shapely.LineString(points)
 
 
+def joint_paths(layout, reach):
+    """Sample each traversable joint with one vehicle length on either side."""
+    tracks = list(_layout_tracks(0, layout))
+    if len(tracks) < 2:
+        return
+    _, _, successors = _connections(tracks, None, None)
+    for exit_id in range(2 * len(tracks)):
+        for entry in successors(exit_id):
+            if entry <= exit_id:
+                continue
+            pivot = tracks[exit_id // 2][1].length
+            axis = _path_axis(tracks, (exit_id ^ 1, entry))
+            yield substring(axis, max(0, pivot - reach), pivot + reach)
+
+
 def terminal_paths(formations, owners, reach):
     """Follow fitted track contacts until a whole vehicle fits beyond a short end."""
     tracks = list(_tracks(formations))

@@ -1238,6 +1238,16 @@ def pier_positions(crossing):
         yield xy, width, lateral
 
 
+def pier_footprints(crossing):
+    for xy, width, lateral in pier_positions(crossing):
+        pier = shapely.LineString(
+            [xy - 0.22 * width * lateral, xy + 0.22 * width * lateral]
+        ).buffer(min(2.0, 0.065 * width))
+        if crossing.navigation is not None and pier.intersects(crossing.navigation[0]):
+            continue
+        yield xy, pier
+
+
 def _stair_side(meshes, frame, origin, xy, low, high, material="bridge deck"):
     points = origin + xy @ frame
     low, high = np.broadcast_to(low, 2), np.broadcast_to(high, 2)
@@ -1532,16 +1542,9 @@ def draw_water_crossings(
                 )
             covered[crossing.layer].append(footprint)
             continue
-        for xy, width, lateral in pier_positions(crossing):
+        for xy, pier in pier_footprints(crossing):
             if not footprint.contains(shapely.Point(xy)) or not water.contains(
                 shapely.Point(xy)
-            ):
-                continue
-            pier = shapely.LineString(
-                [xy - 0.22 * width * lateral, xy + 0.22 * width * lateral]
-            ).buffer(min(2.0, 0.065 * width))
-            if crossing.navigation is not None and pier.intersects(
-                crossing.navigation[0]
             ):
                 continue
             if crossing.axis is not None and not footprint.covers(pier):
