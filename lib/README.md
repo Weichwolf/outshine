@@ -45,6 +45,13 @@ surface. `--absolute-height` selects a height above sea level. Coordinates use
 the Web Mercator domain of the elevation and OSM providers. Source cache and
 snapshot can be selected via `--cache` and `--snapshot`.
 
+For a short walk, keep the same latitude, longitude, snapshot and cache.
+Move the eye with `--offset EAST_M NORTH_M` or set
+`Camera(..., offset_east_north_m=(east, north))`. Surface-relative height
+follows the ground at each stop. The shared origin lets unchanged terrain
+cuts survive a camera move. Start a new frame before leaving the local
+terrain window. The PNG records the origin, offset and resolved camera.
+
 Direct and paired PNGs from the Python render client carry versioned JSON
 in the `Outshine.Render` text entry. It records the requested and solved
 camera, scenario time, weather, seed, renderer, display settings and source

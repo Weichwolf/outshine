@@ -589,6 +589,7 @@ from outshine.weather.climate_normals import climate_normals
 from outshine.weather.geomagnetic import GeomagneticActivity
 from outshine.weather.solar import solar_disk_transport
 from outshine.weather.view import view_weather
+from outshine.world import LOCAL_RADIUS_M
 from outshine.world.architecture_lights import (
     architecture_spotlights,
     exterior_entrance_light_level,
@@ -596,7 +597,7 @@ from outshine.world.architecture_lights import (
 from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
 from outshine.world.mesh import assemble
-from outshine.world.region_preparation import LOCAL_RADIUS_M, prepare_region
+from outshine.world.region_preparation import prepare_region
 from outshine.world.regional import (
     beyond_region,
     join_horizon_ground,
@@ -1125,7 +1126,7 @@ class SceneView:
         )
         self.local = assemble(
             self.source,
-            250,
+            LOCAL_RADIUS_M,
             self.viaducts,
             approaches,
             crossings=crossings,
