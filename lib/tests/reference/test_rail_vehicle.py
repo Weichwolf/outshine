@@ -34,8 +34,10 @@ from outshine.architecture.transport.road_tunnels import (
 from outshine.architecture.transport.route_graph import RouteNode
 from outshine.architecture.transport.shared_rail import fit_rail_bed, rail_tunnel_leads
 from outshine.architecture.transport.surface_rail import plan_surface_rail
+from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
+from outshine.terrain.ground_surface import indexed_surface_elevations
 
 
 def passenger_car(axis):
@@ -933,6 +935,42 @@ class RailVehicleTest(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, "no continuous"):
                 route_train([left, (other, parts)], start, end)
+
+    def test_diverging_train_clears_the_common_lead_of_the_next_switch(self):
+        first = Turnout(
+            (),
+            shapely.LineString([(-40, 0), (0, 0)]),
+            shapely.LineString([(-40, 0), (-20, 0), (5, 1.8)]),
+        )
+        second = Turnout(
+            (),
+            shapely.LineString([(0, 0), (15, 0), (40, 0)]),
+            shapely.LineString([(0, 0), (15, 0), (40, -4)]),
+        )
+        layout = TrackLayout((), (first, second))
+        bed = fit_rail_bed(
+            ballast_area(layout.axes),
+            layout,
+            layout.axes,
+            lambda xy: np.zeros(len(xy)),
+            (),
+            (),
+        )
+        original = bed.product()
+        for exit in ((5, 1.8), (40, 0), (40, -4)):
+            for start, end in (((-40, 0), exit), (exit, (-40, 0))):
+                line, [(_, parts)] = route_train([original], start, end)
+                self.assertEqual(line.coords[0], start)
+                self.assertEqual(line.coords[-1], end)
+                height = indexed_surface_elevations(parts.heads[1:])
+                for side in (-1, 1):
+                    head = line.offset_curve(side * RAIL_HEAD_SPACING_M / 2)
+                    probes = shapely.line_interpolate_point(
+                        head, np.arange(0.025, head.length, 0.05)
+                    )
+                    self.assertTrue(
+                        np.isfinite(height(shapely.get_coordinates(probes))).all()
+                    )
 
     def test_crossover_avoids_a_fixed_track_that_blocks_the_shorter_route(self):
         turns = []
