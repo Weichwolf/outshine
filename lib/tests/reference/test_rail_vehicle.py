@@ -35,6 +35,28 @@ def passenger_car(axis):
 
 
 class RailVehicleTest(unittest.TestCase):
+    def test_parallel_passage_survives_a_crop_between_the_switches(self):
+        direct = shapely.LineString([(0, 0), (160, 0)])
+        detour = shapely.LineString([(0, 0), (20, 1.4), (140, 1.4), (160, 0)])
+        adjacent = shapely.LineString([(10, 3.8), (155, 3.8)])
+        for limit, routes in (
+            (90, (detour, direct, adjacent)),
+            (170, (adjacent, direct.reverse(), detour)),
+        ):
+            with self.subTest(limit=limit):
+                beds = plan_surface_rail(
+                    (),
+                    shapely.box(-10, -15, limit, 15),
+                    lambda xy: np.zeros(len(xy)),
+                    blocked=(),
+                    routes=routes,
+                )
+                for line in (direct, adjacent):
+                    start, end = line.coords
+                    stop = (min(end[0], limit - BALLAST_WIDTH / 2), end[1])
+                    path, _ = route_train(beds, start, stop)
+                    self.assertAlmostEqual(path.length, stop[0] - start[0])
+
     def test_curved_turnout_exit_reconnects_beyond_the_first_sleeper(self):
         domain = ("rail", 0, "", "", False)
         start, pivot, end = (-110, 0), (0, 0), (120, 30)
