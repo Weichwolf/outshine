@@ -28,6 +28,7 @@ from outshine.architecture.transport.bridges import (
 )
 from outshine.architecture.transport.heights import _gradient_matrix, _gradient_weights
 from outshine.architecture.transport.rail_hardware import RailRecipe
+from outshine.architecture.transport.rail_turnouts import TrackLayout, Turnout
 from outshine.architecture.transport.road_bridge_networks import fit_road_deck_landings
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_landing_grades import (
@@ -2435,7 +2436,7 @@ class BridgeJunctionTest(unittest.TestCase):
             crossing.span.height(crossing.axis.coords),
         )
 
-    def test_separate_tram_lane_joins_both_mixed_deck_approaches(self):
+    def mixed_tram_bridge(self):
         radius = 165
         water = box(-15, -radius, 15, radius)
         deck = box(-20, -6, 20, 9)
@@ -2466,6 +2467,26 @@ class BridgeJunctionTest(unittest.TestCase):
             for _, line, tags in source.features
             if tags.get("subclass") == "tram" and not tags.get("brunnel")
         )
+        return source, radius, crossing, water
+
+    def test_turnout_can_leave_the_tram_lane_inside_the_bridge_approach(self):
+        source, radius, crossing, water = self.mixed_tram_bridge()
+        west, east = source.street_tram_lines
+        exit_track = LineString([west.coords[0], (-50, 6), (-41, 5), (-25, -3)])
+        source.street_tram_formation = TrackLayout(
+            (east,), (Turnout((0, 1, 2), west, exit_track),)
+        )
+        source.street_tram_route = (exit_track.coords[0], exit_track.coords[-1])
+        world = assemble(
+            source, radius, crossings=[crossing], water_plan=[WaterBody(water, -1)]
+        )
+        rails = indexed_surface_elevations(world["rail head"])
+        outer = exit_track.offset_curve(-RAIL_HEAD_SPACING_M / 2)
+        points = shapely.line_interpolate_point(outer, np.arange(110, 130, 0.01))
+        self.assertTrue(np.isfinite(rails(shapely.get_coordinates(points))).all())
+
+    def test_separate_tram_lane_joins_both_mixed_deck_approaches(self):
+        source, radius, crossing, water = self.mixed_tram_bridge()
         world = assemble(
             source, radius, crossings=[crossing], water_plan=[WaterBody(water, -1)]
         )

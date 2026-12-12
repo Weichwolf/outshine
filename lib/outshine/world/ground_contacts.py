@@ -2461,7 +2461,6 @@ def fit_ground_contacts(
         surface,
         indices,
         tunnel_footprint=tram_footprint,
-        carried_paving=track_paving,
         journey=route_street_tram(formation, *tram_route)
         if tram_route is not None
         else None,
@@ -3296,7 +3295,7 @@ def fit_ground_contacts(
         water_stage_walls(meshes, source, cap, contacts)
     if len(banks):
         shore_walls(meshes, "ground", source, shore, dry_banks=banks)
-    draw_tram_rails(meshes, routes, junctions)
+    draw_tram_rails(meshes, routes, junctions, tram)
     if graph is not None:
         draw_construction_closures(meshes, graph, source.metric, extent, transport)
     walk_edges = {}
