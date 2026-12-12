@@ -70,6 +70,7 @@ class _BallastSystem:
     bounds: list
     grades: tuple
     crossfall_rows: slice
+    terrain_rows: slice
     roof: sparse.csr_matrix | None
     floor: np.ndarray | None
     connections: tuple
@@ -87,7 +88,8 @@ class _ConnectedProfile:
     expected: np.ndarray
 
 
-def _fit_course_ends(ends, constrain, *, pin_terrain):
+def _fit_course_ends(ends, constrain):
+    free = []
     for coincident in ends.values():
         joined = set()
         for (i, a), (j, b) in combinations(enumerate(coincident), 2):
@@ -97,10 +99,8 @@ def _fit_course_ends(ends, constrain, *, pin_terrain):
             constrain(a.grade + b.grade, rate)
             constrain(-a.grade - b.grade, rate)
             joined.update((i, j))
-        for i, end in enumerate(coincident):
-            if pin_terrain and i not in joined:
-                constrain(end.height, end.target + 0.06)
-                constrain(-end.height, -end.target + 0.06)
+        free.extend(end for i, end in enumerate(coincident) if i not in joined)
+    return free
 
 
 def tunnel_roof_contacts(tunnel, tree):
@@ -405,9 +405,12 @@ def _ballast_system(
             )
         tracks.append(pitch)
 
-    _fit_course_ends(
-        ends, constrain, pin_terrain=not (connections or anchors or fixed_deck)
-    )
+    free = _fit_course_ends(ends, constrain)
+    terrain_start = sum(map(len, limits))
+    if not (connections or anchors or fixed_deck):
+        for end in free:
+            constrain(end.height, end.target + 0.06)
+            constrain(-end.height, -end.target + 0.06)
     matrix = sparse.vstack(matrices, format="csr")
     bounds = np.concatenate(limits)
     earthwork = MAXIMUM_BED_ADJUSTMENT_M + approach_adjustment_m
@@ -419,6 +422,7 @@ def _ballast_system(
         [(z - earthwork, z + earthwork) for z in prior] + [(0, None)] * size,
         tuple(tracks),
         crossfall_rows,
+        slice(terrain_start, len(bounds)),
         roof,
         floor,
         seams,
@@ -460,6 +464,7 @@ def fit_shared_ballast(
     anchors=(),
     fixed_deck=None,
     end_heights=None,
+    allow_turnout_earthwork=False,
 ):
     system = _ballast_system(
         outline,
@@ -498,16 +503,33 @@ def fit_shared_ballast(
         options.update(
             primal_feasibility_tolerance=1e-9, dual_feasibility_tolerance=1e-9
         )
-    fit = linprog(
-        cost,
-        A_ub=matrix,
-        b_ub=limits,
-        A_eq=seam,
-        b_eq=expected,
-        bounds=bounds,
-        method=method,
-        options=options,
-    )
+
+    def solve(matrix, limits):
+        return linprog(
+            cost,
+            A_ub=matrix,
+            b_ub=limits,
+            A_eq=seam,
+            b_eq=expected,
+            bounds=bounds,
+            method=method,
+            options=options,
+        )
+
+    fit = solve(matrix, limits)
+    pins = system.terrain_rows
+    if (
+        fit.status == 2
+        and allow_turnout_earthwork
+        and end_heights is None
+        and pins.start < pins.stop
+    ):
+        # Adjacent DEM samples can disagree by more than the permitted
+        # crossfall. Keep grade, clearance and bounded cut/fill on every vertex.
+        keep = np.ones(len(limits), dtype=bool)
+        keep[pins] = False
+        matrix, limits = matrix[keep], limits[keep]
+        fit = solve(matrix, limits)
     if not fit.success:
         raise ValueError(fit.message)
     error = float(np.max(matrix @ fit.x - limits))

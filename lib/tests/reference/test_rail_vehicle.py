@@ -125,6 +125,27 @@ class RailVehicleTest(unittest.TestCase):
         self.assertFalse(shapely.covers(bed.footprint, away).all())
         self.assertTrue(shapely.covers(shoulder.footprint, away).all())
 
+    def test_turnout_crosses_sloping_ground_without_moving_fixed_approaches(self):
+        main = shapely.LineString([(-50, 0), (50, 0)])
+        branch = shapely.LineString([(-50, 0), (20, 0), (50, 4)])
+        layout = TrackLayout((), (Turnout((), main, branch),))
+        area = ballast_area(layout.axes)
+
+        def hillside(xy):
+            return 0.028 * xy[:, 0] + 0.1 * xy[:, 1]
+
+        args = area, layout, layout.axes, hillside, (), ()
+        bed = fit_rail_bed(*args)
+        self.assertIsNotNone(bed)
+        for axis in layout.axes:
+            path, _ = route_train([bed.product()], axis.coords[0], axis.coords[-1])
+            self.assertAlmostEqual(path.length, axis.length)
+        exits = [axis.coords[-1] for axis in layout.axes]
+        ends = dict(
+            zip(exits, hillside(np.asarray(exits)) + BALLAST_DEPTH, strict=True)
+        )
+        self.assertIsNone(fit_rail_bed(*args, end_heights=ends))
+
     def test_cutting_clears_the_inactive_turnout_exit_at_the_crop(self):
         main = shapely.LineString([(-50, 0), (50, 0)])
         branch = shapely.LineString([(-50, 0), (-20, 0), (50, 14)])
