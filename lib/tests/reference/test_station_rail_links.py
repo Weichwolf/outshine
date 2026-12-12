@@ -7,7 +7,10 @@ from outshine.architecture.buildings.covered_station_rails import (
     covered_station_rails,
     join_covered_rail_axes,
 )
-from outshine.architecture.buildings.rail_station import plan_surface_station_halls
+from outshine.architecture.buildings.rail_station import (
+    StationHall,
+    plan_surface_station_halls,
+)
 from outshine.architecture.buildings.station_grade import station_grade
 from outshine.architecture.buildings.station_rail_links import plan_station_rail_links
 from outshine.architecture.buildings.station_stops import boarding_stop
@@ -34,7 +37,11 @@ from outshine.architecture.transport.rail_vehicle import car_footprints
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaduct_tracks import ViaductTrack
-from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct
+from outshine.architecture.transport.viaducts import (
+    LOWER_CLEARANCE,
+    SLAB_DEPTH,
+    Viaduct,
+)
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
@@ -335,6 +342,36 @@ class StationRailLinkTest(unittest.TestCase):
                     else:
                         self.assertFalse(np.any(np.isfinite(z[abs(x) < 3])))
                         self.assertTrue(np.all(np.isfinite(z[abs(x) > 8])))
+
+    def test_track_follows_station_clearance_across_a_sloping_view_edge(self):
+        outline = shapely.box(-60, -10, 10, 10)
+        extent = shapely.box(-50, -12, 50, 12)
+        track = shapely.LineString([(-70, 0), (70, 0)])
+        ceiling = LOWER_CLEARANCE["rail"] + RAIL_TOP_ABOVE_BED + BALLAST_DEPTH
+        hall = StationHall(outline, outline, 0, ceiling, roof=outline)
+        for axis in (track, track.reverse()):
+            [(bed, products)] = plan_surface_rail(
+                (),
+                extent,
+                lambda xy: -0.01 * xy[:, 0],
+                blocked=(),
+                routes=(axis,),
+                overpasses=(hall,),
+            )
+            self.assertTrue(
+                bed.footprint.covers(shapely.LineString([(-48, 0), (48, 0)]))
+            )
+            heads = next(
+                vertices for name, vertices, _ in products if name == "rail head"
+            )
+            self.assertLessEqual(
+                heads[heads[:, 0] <= 10, 2].max() + LOWER_CLEARANCE["rail"],
+                ceiling + 1e-6,
+            )
+            self.assertAlmostEqual(
+                bed.surface.sample(np.array([[40.0, 0.0]])).points_enu_m[0, 2],
+                BALLAST_DEPTH - 0.4,
+            )
 
     def test_distant_slope_does_not_extend_a_station_cut(self):
         def height(xy):

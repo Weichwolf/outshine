@@ -160,7 +160,14 @@ def _independent_ballast(layout, height, tunnels, overpasses, contacts=()):
         return None
     floor = profile_floor(cells, tunnels)
     ends = None
-    if (overpasses and contacts) or any(
+    if (
+        overpasses
+        and not contacts
+        and all(getattr(cover, "at_grade", False) for cover in overpasses)
+    ):
+        # A station roof constrains clearance, not the height of a free track end.
+        ends = (None, None)
+    elif (overpasses and contacts) or any(
         getattr(cover, "at_grade", False) for cover in overpasses
     ):
         # Terrain samples at cropped ends can violate the grade before clearance is applied.
