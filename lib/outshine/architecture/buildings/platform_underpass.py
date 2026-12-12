@@ -195,6 +195,17 @@ def _surface_triangles(meshes, materials, bounds):
 
 def _stair_slots(platforms, head, normal, blocked):
     centre = np.array(head.footprint.centroid.coords[0])
+    # Orient the flight from the local track, independent of platform clipping.
+    station = head.track.project(shapely.Point(centre))
+    along = np.subtract(
+        head.track.interpolate(station + FLIGHT_LENGTH_M / 2).coords[0],
+        head.track.interpolate(max(0, station - FLIGHT_LENGTH_M / 2)).coords[0],
+    )
+    length = np.linalg.norm(along)
+    if length == 0:
+        return []
+    along /= -length if along[1] < 0 else length
+    across = along[::-1] * [-1, 1]
     candidates = []
     for platform in platforms:
         if not platform.footprint.dwithin(shapely.Point(centre), SEARCH_REACH_M):
@@ -203,8 +214,6 @@ def _stair_slots(platforms, head, normal, blocked):
         walk = platform.footprint.difference(
             edge.buffer(PLATFORM_NOSING_WIDTH_M + PLATFORM_WARNING_WIDTH_M)
         )
-        along = platform.along * (-1 if platform.along[1] < 0 else 1)
-        across = along[::-1] * [-1, 1]
         distances = np.arange(-SEARCH_REACH_M, SEARCH_REACH_M + 0.1, 0.75)
         places = (
             centre

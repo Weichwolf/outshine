@@ -217,7 +217,21 @@ def seat_platform_fronts(platforms, tracks):
     return shapely.union_all([*platforms, *additions], grid_size=1e-6)
 
 
-def _fit_platform(area, targets, covered):
+def _lower_platform_profile(stations, band, target):
+    """Keep a usable lower frontage when the opposite rail climbs away."""
+    cap = np.full(len(stations), np.inf)
+    # Bound both ends of each span so interpolation cannot overshoot a rail target.
+    np.minimum.at(cap, band, target)
+    np.minimum.at(cap, band + 1, target)
+    rise = MAXIMUM_RAIL_GRADE * stations
+    forward = np.minimum.accumulate(cap - rise) + rise
+    backward = np.minimum.accumulate((cap + rise)[::-1])[::-1] - rise
+    sampled = np.isfinite(cap)
+    level = np.minimum(forward, backward)
+    return np.interp(stations, stations[sampled], level[sampled])
+
+
+def _fit_platform(area, targets, covered, formations):
     xy, target = map(np.concatenate, zip(*targets, strict=True))
     corners = shapely.get_coordinates(area.minimum_rotated_rectangle)
     edges = np.diff(corners, axis=0)
@@ -266,11 +280,30 @@ def _fit_platform(area, targets, covered):
         method="highs",
         options={"time_limit": 2.0},
     )
-    if not fit.success:
+
+    def deck(elevation, crossfall):
+        platform = SurfacePlatform(
+            area, origin, along, across, stations, elevation, crossfall
+        )
+        return replace(
+            platform, boarding_edges=tuple(_boarding_edges(platform, targets))
+        )
+
+    if fit.success:
+        shared = deck(fit.x[:count], float(fit.x[count]))
+        if (
+            len(targets) == 1
+            or not covered.is_empty
+            or fit.x[-1] <= MAXIMUM_BOARDING_ERROR_M
+            or fit_boarding_stops((shared,), formations)[0].stops
+        ):
+            return shared
+    elif fit.status == 2 and covered.is_empty and len(targets) > 1:
+        shared = None
+    else:
         return None
-    return SurfacePlatform(
-        area, origin, along, across, stations, fit.x[:count], float(fit.x[count])
-    )
+    lower = deck(_lower_platform_profile(stations, band, target), 0.0)
+    return lower if fit_boarding_stops((lower,), formations)[0].stops else shared
 
 
 def _headroom(platform, halls):
@@ -342,16 +375,13 @@ def plan_surface_platforms(
             )
             if not targets:
                 continue
-            platform = _fit_platform(candidate, targets, covered)
+            platform = _fit_platform(candidate, targets, covered, rail_formations)
             if platform is None or not _headroom(platform, halls):
                 continue
-            edges = tuple(_boarding_edges(platform, targets))
-            if edges:
-                result.append(
-                    replace(platform, open_boundary=open_boundary, boarding_edges=edges)
-                )
-            if candidate is area and edges:
-                break
+            if platform.boarding_edges:
+                result.append(replace(platform, open_boundary=open_boundary))
+                if candidate is area:
+                    break
     return tuple(result)
 
 

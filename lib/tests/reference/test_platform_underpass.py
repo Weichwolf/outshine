@@ -98,6 +98,20 @@ class PlatformUnderpassTest(unittest.TestCase):
                 portal_headroom.intersects_surface(*geometry["station wall panel"])
             )
 
+    def test_distant_platform_bend_does_not_rotate_access_stairs(self):
+        straight = assemble(station(), 50).architecture.platform_underpass
+        source = station()
+        bend = shapely.Polygon([(4.65, -35), (14, -35), (18, 35), (9, 35), (4.65, 18)])
+        source.features = [
+            (kind, bend, tags)
+            if tags.get("subclass") == "platform" and shape.centroid.x > 0
+            else (kind, shape, tags)
+            for kind, shape, tags in source.features
+        ]
+        curved = assemble(source, 50).architecture.platform_underpass
+        for a, b in zip(straight.stairs, curved.stairs, strict=True):
+            self.assertLess(a.footprint.hausdorff_distance(b.footprint), 1e-6)
+
     def test_missing_second_landing_preserves_tracks_without_dangling_stairs(self):
         geometry = assemble(station(two_platforms=False), 50)
         plan = geometry.architecture
