@@ -56,11 +56,16 @@ def linked_turnout(turn, centre, index, ends, replaced, recipe, *, approaches=No
     else:
         _, a, stem = approaches[0]
     axes = (turn.main, turn.branch)
+    main, branch = map(matches, axes)
     exits = []
-    for axis in axes:
-        choices = matches(axis)
+    for choices, other in ((main, branch), (branch, main)):
+        # Near the toe a bed can match both arms. Reserve a forced exit first.
         if len(choices) > 1:
-            return
+            if len(other) != 1:
+                return
+            choices = [exit_ for exit_ in choices if exit_[0] != other[0][0]]
+            if len(choices) != 1:
+                return
         exits.extend(choices)
     if not exits or any(owner == a for owner, _, _ in exits):
         return
