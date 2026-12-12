@@ -1114,3 +1114,64 @@ def shared_tunnel_rails(
         layout, allowed, blocked, height, tunnels, result, overpasses, inferred
     )
     return [bed.product() for bed in (*result, *recovered)]
+
+
+def fit_siding_ladders(found, ladders, extent, height, reserved, overpasses):
+    """Reconnect plain siding beds only when both switches fit without losing track."""
+    half = BALLAST_WIDTH / 2
+    for courses in ladders:
+        proposed = track_layout(courses, ALIGNMENT_ALLOWANCE_M)
+        if len(proposed.turnouts) != 2:
+            continue
+        band = shapely.union_all([line for _, line in courses]).buffer(
+            DEFAULT_RECIPE.gauge_m / 2
+        )
+        candidates = {
+            i: shapely.LineString(b.centreline)
+            for i, (b, _) in enumerate(found)
+            if not (
+                b.layout
+                or b.running_axes
+                or b.open_ends
+                or b.deck_hardware
+                or b.replaced_road
+            )
+            and b.gauge_m == DEFAULT_RECIPE.gauge_m
+            and band.covers(shapely.LineString(b.centreline))
+        }
+        if len(candidates) < 2:
+            continue
+        fixed = shapely.union_all(
+            [
+                reserved,
+                *(b.footprint for i, (b, _) in enumerate(found) if i not in candidates),
+            ]
+        )
+        allowed = extent.buffer(-half).difference(fixed.buffer(half))
+        patches = list(
+            _local_switch_outlines(proposed.turnouts, allowed, fixed, allowed)
+        )
+        if len(patches) != 2:
+            continue
+        (a, left), (b, right) = patches
+        if a.members == b.members or not a.main.boundary.dwithin(
+            b.main.boundary, STEM_TOLERANCE_M
+        ):
+            continue
+        layout = TrackLayout((), (a, b))
+        area = shapely.union_all([left, right], grid_size=1e-6)
+        if area.geom_type != "Polygon" or area.intersection(fixed).area > 1e-6:
+            continue
+        touched = [
+            i
+            for i in candidates
+            if area.intersection(found[i][0].footprint).area > 1e-6
+        ]
+        corridor = shapely.union_all(layout.axes).buffer(DEFAULT_RECIPE.gauge_m / 2)
+        if len(touched) < 2 or not all(corridor.covers(candidates[i]) for i in touched):
+            continue
+        bed = fit_rail_bed(area, layout, layout.axes, height, (), overpasses)
+        if bed is not None:
+            for i in reversed(touched):
+                del found[i]
+            found.append(bed.product())
