@@ -16,6 +16,7 @@ from outshine.architecture.buildings.rail_cross_track_covers import (
     plan_cross_track_covers,
 )
 from outshine.architecture.buildings.rail_station import (
+    PLATFORM_REACH_M,
     StationHall,
     plan_surface_station_halls,
 )
@@ -50,7 +51,12 @@ from outshine.architecture.transport.rail_hardware import (
     RailRecipe,
 )
 from outshine.architecture.transport.rail_network import route_ground_rail
-from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    MAXIMUM_GRADE_CHANGE,
+    MAXIMUM_RAIL_GRADE,
+)
 from outshine.architecture.transport.rail_vehicle import car_footprints
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
@@ -634,6 +640,32 @@ class StationRailLinkTest(unittest.TestCase):
             np.testing.assert_allclose(
                 *elevations, atol=0.005 if material == "paving" else 1e-6
             )
+
+    def test_station_exit_retains_grade_across_overlapping_windows(self):
+        platform = shapely.box(-60, -4, 60, 4)
+        end = 60 + 2 * PLATFORM_REACH_M + BALLAST_WIDTH
+        distance = end + np.arange(-1, 40, dtype=float)
+        for direction in (-1, 1):
+
+            def terrain(xy, direction=direction):
+                return 0.2 * xy[:, 1] + direction * 0.12 * np.maximum(
+                    0, abs(xy[:, 0]) - end
+                )
+
+            for side in (-1, 1):
+                xy = np.c_[side * distance, np.zeros_like(distance)]
+                levels = []
+                for offset in (0, 40 * side):
+                    window = shapely.box(offset - 120, -30, offset + 120, 30)
+                    heights = station_grade(terrain, platform, window, survey=terrain)
+                    levels.append(heights(xy))
+                np.testing.assert_allclose(*levels)
+                grades = np.diff(levels[0])
+                self.assertLessEqual(abs(grades).max(), MAXIMUM_RAIL_GRADE + 1e-7)
+                self.assertLessEqual(
+                    abs(np.diff(grades)).max(), MAXIMUM_GRADE_CHANGE + 1e-7
+                )
+                self.assertGreater(direction * (levels[0][-1] - levels[0][0]), 0.5)
 
     def test_distant_slope_does_not_extend_a_station_cut(self):
         def height(xy):

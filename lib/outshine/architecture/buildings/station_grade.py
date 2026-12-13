@@ -1,6 +1,6 @@
 """Shared longitudinal terrain prior for surface tracks beside platforms."""
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -14,12 +14,44 @@ from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_parameters import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
+    MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
 )
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygons
 
 from .rail_station import MINIMUM_LINTEL, PLATFORM_REACH_M
+
+
+@dataclass(frozen=True)
+class _StationPlane:
+    group: shapely.Geometry
+    origin: np.ndarray
+    along: np.ndarray
+    gradient: np.ndarray
+    level: float
+    run: float
+    first: float
+    last: float
+    width: float
+
+    def approach(self, xy, terrain, distance):
+        offset = xy - self.origin
+        station = offset @ self.along
+        extension = station - np.clip(station, self.first, self.last)
+        outside = abs(extension)
+        across = abs(offset @ (self.along[::-1] * [1, -1]))
+        influence = np.clip(2 - across / self.width, 0, 1)
+        influence *= np.clip(3 - outside / self.run, 0, 1)
+        delta = self.level + offset @ self.gradient - terrain
+        rate = MAXIMUM_RAIL_GRADE + np.sign(delta * extension) * (
+            self.gradient @ self.along
+        )
+        ramp = np.minimum(outside, rate / MAXIMUM_GRADE_CHANGE)
+        limit = 0.5 * MAXIMUM_GRADE_CHANGE * ramp**2 + rate * (outside - ramp)
+        # Only the longitudinal part of the offset belongs to this approach.
+        influence *= outside / np.maximum(distance, np.maximum(outside, 1e-9))
+        return np.sign(delta) * np.maximum(0, abs(delta) - limit), influence
 
 
 def station_grade(height, platforms, extent, *, survey=None):
@@ -33,9 +65,8 @@ def station_grade(height, platforms, extent, *, survey=None):
         if not group.intersects(extent):
             continue
         outline = group if survey is not None else group.intersection(extent)
-        edges = np.diff(
-            shapely.get_coordinates(outline.minimum_rotated_rectangle), axis=0
-        )
+        rectangle = shapely.get_coordinates(outline.minimum_rotated_rectangle)
+        edges = np.diff(rectangle, axis=0)
         lengths = np.linalg.norm(edges, axis=1)
         along = edges[lengths.argmax()] / lengths.max()
         origin = np.asarray(outline.centroid.coords[0])
@@ -50,7 +81,21 @@ def station_grade(height, platforms, extent, *, survey=None):
         gradient = along * grade
         correction = level + (samples - origin) @ gradient - z
         run = max(corridor, np.max(abs(correction)) / MAXIMUM_RAIL_GRADE)
-        plans.append((group, origin, gradient, level, run))
+        projected = (rectangle - origin) @ along
+        width = abs((rectangle - origin) @ (along[::-1] * [1, -1])).max()
+        plans.append(
+            _StationPlane(
+                group,
+                origin,
+                along,
+                gradient,
+                level,
+                run,
+                projected.min(),
+                projected.max(),
+                width,
+            )
+        )
 
     if not plans:
         return height
@@ -60,14 +105,22 @@ def station_grade(height, platforms, extent, *, survey=None):
         points = shapely.points(xy)
         change = np.zeros(len(xy))
         weights = np.zeros(len(xy))
-        for group, origin, gradient, level, run in plans:
-            delta = level + (xy - origin) @ gradient - terrain
-            distance = shapely.distance(points, group)
-            # Fade each cut or fill over the run needed to regain the terrain.
-            weight = np.maximum(0, 1 - distance / run)
+        distances = []
+        for plan in plans:
+            delta = plan.level + (xy - plan.origin) @ plan.gradient - terrain
+            distance = shapely.distance(points, plan.group)
+            distances.append(distance)
+            weight = np.maximum(0, 1 - distance / plan.run)
             weights += weight
             change += delta * weight
-        return terrain + change / np.maximum(1, weights)
+        fitted = terrain + change / np.maximum(1, weights)
+        change.fill(0)
+        weights.fill(0)
+        for plan, distance in zip(plans, distances, strict=True):
+            correction, influence = plan.approach(xy, fitted, distance)
+            change += correction * influence
+            weights += influence
+        return fitted + change / np.maximum(1, weights)
 
     return prior
 
