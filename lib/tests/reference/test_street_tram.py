@@ -9,7 +9,7 @@ from outshine.architecture.transport.rail_turnouts import (
     TrackLayout,
     track_layout,
 )
-from outshine.architecture.transport.route_graph import RouteNode
+from outshine.architecture.transport.route_graph import RouteNode, route_graph
 from outshine.architecture.transport.tram_curves import CHORD_ERROR_M, MINIMUM_RADIUS_M
 from outshine.architecture.transport.tram_rails import (
     FLANGEWAY_WIDTH_M,
@@ -18,7 +18,7 @@ from outshine.architecture.transport.tram_rails import (
     TRAM_BED_WIDTH_M,
     street_tram_surfaces,
 )
-from outshine.architecture.transport.tram_switches import tram_exit_fitter
+from outshine.architecture.transport.tram_switches import tram_exit_fitter, tram_layout
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.lattice import lattice
 
@@ -35,6 +35,36 @@ class StreetTramTests(unittest.TestCase):
         return street_tram_surfaces(
             (self.line,), self.extent, self.road, (), decks, self.vertices, self.faces
         )
+
+    def test_short_spur_overrun_forms_a_routable_switch_in_either_direction(self):
+        domain = ("tram", 0, "", "", False)
+
+        def course(start, end):
+            return (
+                RouteNode(start, domain),
+                RouteNode(end, domain),
+            ), shapely.LineString([start, end])
+
+        graph = route_graph({})
+        through = course((-20, 0), (20, 0))
+        for tip, exit in [((-0.2, -0.02), (20, 2)), ((20, 2), (-0.2, -0.02))]:
+            layout = tram_layout(graph, (through, course(tip, exit)), ())
+            self.assertEqual(len(layout.turnouts), 1)
+            start = (-20, 0)
+            for goal in [(20, 0), (20, 2)]:
+                path, setting = route_street_tram(layout, start, goal)
+                reverse, back = route_street_tram(layout, goal, start)
+                self.assertEqual(setting, back)
+                self.assertTrue(path.equals_exact(reverse.reverse(), 1e-7))
+                self.assertTrue(path.is_simple)
+        for tip, exit in [
+            ((-0.2, 0.02), (20, 2)),
+            ((0, -0.02), (0, 20)),
+            ((-2, -0.02), (20, 0.2)),
+        ]:
+            layout = tram_layout(graph, (through, course(tip, exit)), ())
+            self.assertFalse(layout.turnouts)
+            self.assertEqual(len(layout.ordinary), 2)
 
     def test_short_link_retains_both_rails_and_grooves(self):
         lines = tuple(
