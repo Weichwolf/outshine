@@ -841,7 +841,6 @@ class BridgePassageTest(unittest.TestCase):
                 )
 
     def test_discarded_terrain_border_cannot_break_a_bank_connection(self):
-        crop = box(-12, -12, 12, 12)
         water = box(-4, -40, 4, 40)
         routes = [
             (LineString([(a, 0), (b, 0)]), {"class": "primary"} | tags)
@@ -858,24 +857,34 @@ class BridgePassageTest(unittest.TestCase):
 
         source = SimpleNamespace(features=features, height=height)
         source.road_terrain = SimpleNamespace(grid=lambda r: terrain_grid(source, r))
-        vertices, _ = terrain_grid(source, 12)
-        decks = list(plan_water_crossings(features, crop, water, height))
-        self.assertEqual(len(decks), 1)
-        fit = bridge_bank_fitter(
-            source, decks, crop, water, at_grade_routes(routes, crop), vertices, height
-        )
-        patches, joined = fit(decks)
-        self.assertEqual(len(joined), 1)
-        self.assertEqual(len(patches), 2)
-        for patch in patches:
-            x = 6 if patch.footprint.centroid.x > 0 else -6
-            points = np.array([[x, -1], [x, 0], [x, 1]])
-            sample = indexed_surface_elevations(
-                (patch.mesh.vertices, patch.mesh.triangles)
-            )
-            np.testing.assert_allclose(
-                sample(points), joined[0].height(points), atol=1e-6
-            )
+        # Crop either the deck shoulder or just the approach beyond it.
+        for radius in (12, 32):
+            with self.subTest(radius=radius):
+                crop = box(-radius, -radius, radius, radius)
+                vertices, _ = terrain_grid(source, radius)
+                decks = list(plan_water_crossings(features, crop, water, height))
+                self.assertEqual(len(decks), 1)
+                fit = bridge_bank_fitter(
+                    source,
+                    decks,
+                    crop,
+                    water,
+                    at_grade_routes(routes, crop),
+                    vertices,
+                    height,
+                )
+                patches, joined = fit(decks)
+                self.assertEqual(len(joined), 1)
+                self.assertEqual(len(patches), 2)
+                for patch in patches:
+                    x = 6 if patch.footprint.centroid.x > 0 else -6
+                    points = np.array([[x, -1], [x, 0], [x, 1]])
+                    sample = indexed_surface_elevations(
+                        (patch.mesh.vertices, patch.mesh.triangles)
+                    )
+                    np.testing.assert_allclose(
+                        sample(points), joined[0].height(points), atol=1e-6
+                    )
 
     def test_adjacent_canal_bridges_share_a_feasible_bank_without_lowering_either(self):
         domain = box(-60, -60, 60, 60)

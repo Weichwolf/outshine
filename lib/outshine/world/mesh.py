@@ -2303,9 +2303,15 @@ def _assemble(
                     and poly.intersection(cap_axis).length <= DECK_END_SNAP_M
                 ):
                     continue
-                if (bridge or level > 0) and any(
-                    poly.intersection(rail_corridors.geometries[i]).area > 1e-6
-                    for i in rail_corridors.query(poly, "intersects")
+                if (bridge or level > 0) and (
+                    (
+                        not fitted.track_paving.is_empty
+                        and poly.intersection(fitted.track_paving).area > 1e-6
+                    )
+                    or any(
+                        poly.intersection(rail_corridors.geometries[i]).area > 1e-6
+                        for i in rail_corridors.query(poly, "intersects")
+                    )
                 ):
                     rejected_bridge_caps.append(
                         RejectedBridgeCap(prop.get("id"), level, poly)

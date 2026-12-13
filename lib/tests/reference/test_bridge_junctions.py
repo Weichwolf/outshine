@@ -2840,6 +2840,28 @@ class BridgeJunctionTest(unittest.TestCase):
         )
         return source, radius, crossing, water
 
+    def test_unfitted_deck_cannot_cover_the_fitted_tram_approach(self):
+        source, radius, crossing, water = self.mixed_tram_bridge()
+        for identity, y in ((1, 6), (2, 13)):
+            source.features.append(
+                (
+                    "transportation",
+                    box(22, y - 1, 25, y + 1),
+                    {
+                        "class": "bridge",
+                        "brunnel": "bridge",
+                        "layer": 1,
+                        "id": identity,
+                    },
+                )
+            )
+        world = assemble(
+            source, radius, crossings=[crossing], water_plan=[WaterBody(water, -1)]
+        )
+        self.assertEqual(
+            {cap.source_id for cap in world.architecture.rejected_bridge_caps}, {1}
+        )
+
     def test_street_journey_has_both_wheel_grooves_up_to_the_bridge(self):
         source, radius, crossing, water = self.mixed_tram_bridge()
         source.street_tram_formation = TrackLayout(source.street_tram_lines, ())

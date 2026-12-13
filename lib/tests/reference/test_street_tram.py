@@ -420,6 +420,26 @@ class StreetTramTests(unittest.TestCase):
                 journey=journey,
             )
 
+    def test_rounded_excavation_rim_keeps_the_bridge_track_open(self):
+        deck = shapely.box(-12, -3, 0, 3)
+        cut = shapely.box(-2, -2, 1e-6, 2)
+        track = shapely.LineString([(0, 0), (10, 0)])
+        layout = TrackLayout((track,), ())
+        surfaces = street_tram_surfaces(
+            layout,
+            self.extent,
+            self.road,
+            (deck, cut),
+            (),
+            self.vertices,
+            self.faces,
+            water_tracks=((SimpleNamespace(footprint=deck), self.line),),
+            journey=route_street_tram(layout, (0, 0), (10, 0)),
+        )
+        for sign in (-1, 1):
+            head = track.offset_curve(sign * RAIL_HEAD_SPACING_M / 2)
+            self.assertTrue(surfaces["tram rail"].covers(head.interpolate(0.01)))
+
     def test_bridge_track_cannot_bypass_a_blocked_bank(self):
         deck = shapely.box(-12, -3, 0, 3)
         track = shapely.LineString([(0, 0), (10, 0)])

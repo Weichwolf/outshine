@@ -99,6 +99,7 @@ def bridge_bank_fitter(source, decks, domain, water, roads, vertices, terrain):
     surface = getattr(source, "road_terrain", None)
     if surface is not None and any(
         shapely.dwithin(deck.footprint, domain.boundary, BANK_SHOULDER_M)
+        or shapely.dwithin(approach_core(deck), domain.boundary, BANK_SHOULDER_M)
         for deck in decks
     ):
         reach = BANK_SHOULDER_M
