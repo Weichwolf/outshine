@@ -970,13 +970,24 @@ def plan_level_crossings(
     exits = routes = mapped = None
     reservations = shapely.STRtree([track.footprint for track in tracks])
 
-    def fit_group(beds, obstacles, bores):
-        datum = vertices
-        if bores:
-            datum = crossing_embankment(
+    def fit_group(beds, obstacles, bores=(), pavement=paving):
+        # Only commit changes to the shared terrain after both routes fit.
+        datum = (
+            crossing_embankment(
                 beds, bores, vertices, quads, obstacles, CONTACT_REACH_M
             )
-        fitted = _build_crossing(beds, roads, paving, datum, terrain, tunnels=bores)
+            if bores
+            else vertices.copy()
+        )
+        fitted = _build_crossing(
+            beds,
+            roads,
+            pavement,
+            datum,
+            terrain,
+            tunnels=bores,
+            grading=None if bores else (quads, obstacles),
+        )
         if fitted is not None and datum is not vertices:
             vertices[:, 2] = datum[:, 2]
         return fitted
@@ -1118,7 +1129,7 @@ def plan_level_crossings(
                 if crossing is not None:
                     break
         if crossing is None:
-            crossing = _build_crossing(selected, roads, paving, vertices, terrain)
+            crossing = fit_group(selected, protected)
         if crossing is not None:
             placed.append(crossing)
             protected = protected.union(crossing.footprint)
@@ -1127,7 +1138,7 @@ def plan_level_crossings(
                 track = candidates[i].prepare(extent, paving, protected)
                 if track is None:
                     continue
-                crossing = _build_crossing((track,), roads, paving, vertices, terrain)
+                crossing = fit_group((track,), protected)
                 if crossing is not None:
                     placed.append(crossing)
                     protected = protected.union(crossing.footprint)
@@ -1187,17 +1198,8 @@ def plan_level_crossings(
             for bed in shared:
                 for point, _ in bed.crossings:
                     gaps[point.coords[0]] = "unfitted_surface"
-            datum = vertices.copy()
-            crossing = _build_crossing(
-                shared,
-                roads,
-                pavement,
-                datum,
-                terrain,
-                grading=(quads, locked),
-            )
+            crossing = fit_group(shared, locked, pavement=pavement)
             if crossing is not None:
-                vertices[:, 2] = datum[:, 2]
                 placed.append(crossing)
                 locked = locked.union(crossing.footprint)
     return _placed_crossings(placed, gaps, local)
