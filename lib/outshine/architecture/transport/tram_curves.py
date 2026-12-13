@@ -20,6 +20,13 @@ CHORD_ERROR_M = 0.002
 RAIL_ENVELOPE_M = RailRecipe().gauge_m + 2 * RAIL_HEAD_WIDTH_M
 
 
+def _bed_blocked(turn, obstacles):
+    return (
+        obstacles.query(shapely.LineString(turn), "dwithin", TRAM_BED_WIDTH_M / 2).size
+        > 0
+    )
+
+
 def _track_candidates(chain, xy, contacts, shared, obstacles, route, axes):
     locked = np.asarray([node in contacts or node.cut is not None for node in chain])
     locked[[0, -1]] = True
@@ -39,19 +46,16 @@ def _track_candidates(chain, xy, contacts, shared, obstacles, route, axes):
         guard=TRAM_BED_WIDTH_M,
     ):
         replaced = shapely.LineString([turn[0], xy[index], turn[-1]])
-        if obstacles.query(
-            replaced, "dwithin", TRAM_BED_WIDTH_M / 2 + MAXIMUM_SHIFT_M
-        ).size:
-            continue
         nearby = axes.query(replaced, "dwithin", RAIL_ENVELOPE_M)
         neighbours = axes.geometries[nearby[nearby != route]]
-        if any(line.boundary.dwithin(replaced, RAIL_ENVELOPE_M) for line in neighbours):
-            yield index, (turn, replaced)
-            continue
-        if any(
+        near_endpoint = any(
+            line.boundary.dwithin(replaced, RAIL_ENVELOPE_M) for line in neighbours
+        )
+        diverging = not near_endpoint and any(
             replaced.disjoint(line) and not _clears_crossing(turn, xy, index, line)
             for line in neighbours
-        ):
+        )
+        if diverging or _bed_blocked(turn, obstacles):
             # Shorten both tangents about the pivot before indexing proposals.
             # The half-angle tangent is the ratio of chord to bisector length.
             legs = np.diff(np.asarray(replaced.coords), axis=0)
@@ -59,6 +63,8 @@ def _track_candidates(chain, xy, contacts, shared, obstacles, route, axes):
             a, b = legs / lengths[:, None]
             cut = MINIMUM_RADIUS_M * np.linalg.norm(a - b) / np.linalg.norm(a + b)
             turn = xy[index] + min(1.0, cut / lengths[0]) * (turn - xy[index])
+            if _bed_blocked(turn, obstacles):
+                continue
             replaced = shapely.LineString([turn[0], xy[index], turn[-1]])
         yield index, (turn, replaced)
 

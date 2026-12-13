@@ -154,6 +154,24 @@ class TramGradeFitTests(unittest.TestCase):
             grades = np.diff(terrain_height(fitted, head)) / np.diff(samples)
             self.assertLessEqual(np.abs(grades).max(), TRAM_GRADE_LIMIT + 1e-7)
 
+    def test_walkway_under_track_preserves_cover_and_access(self):
+        passage = shapely.MultiLineString([[(-15, 0), (15, 0)], [(0, 8), (0, 10)]])
+        tags = {"class": "path", "layer": -1, "brunnel": "tunnel"}
+        for mode in ("footway", "corridor", "steps", "platform"):
+            with self.subTest(mode=mode):
+                feature = ("transportation", passage, tags | {"subclass": mode})
+                fixed, cover = _tram_reservations([feature], None)
+                pinned = shapely.union_all(fixed)
+                for x, y in ((-15, 0), (15, 0), (0, 9)):
+                    self.assertTrue(shapely.intersects_xy(pinned, x, y))
+                if mode in {"footway", "corridor"}:
+                    self.assertFalse(shapely.intersects_xy(pinned, 0, 0))
+                    self.assertTrue(
+                        shapely.intersects_xy(shapely.union_all(cover), 0, 0)
+                    )
+                else:
+                    self.assertTrue(shapely.intersects_xy(pinned, 0, 0))
+
     def test_tram_grading_preserves_cover_between_tunnel_portals(self):
         axis = np.arange(-24, 25, dtype=float)
         prior, quads = lattice(axis, axis, lambda xy: xy @ [0.08, 0.015])

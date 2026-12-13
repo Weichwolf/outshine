@@ -15,7 +15,9 @@ from outshine.architecture.transport.rail_turnouts import TrackLayout, Turnout
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
 from outshine.architecture.transport.surface_rail import plan_surface_rail
+from outshine.architecture.transport.tram_curves import tram_corners
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.architecture.transport.tram_routes import TRAM_BED_WIDTH_M
 from outshine.geometry.geodesy import local_metric
 from outshine.world.road_terrain import RoadTerrain, metres_at
 from outshine.world.sources import LocalScene
@@ -129,6 +131,18 @@ class TramCurveTest(unittest.TestCase):
         graph = route_graph(tile, bounds=bounds)
         raw = tuple(surface_rail_lines(graph, project, kind="transit", mode="tram"))
         return graph, raw, terrain.tram_lines(graph, project)
+
+    def test_fits_bed_beside_a_wall_without_cutting_through_it(self):
+        graph, (raw,), (preferred,) = self.axes(course=COURSE[:3])
+        x, y = raw.coords[1]
+        wall = shapely.box(x - 5, y + 1.22, x, y + 5)
+        self.assertLess(preferred.distance(wall), TRAM_BED_WIDTH_M / 2)
+        (turn,) = tram_corners(graph, project, [wall]).values()
+        fitted = shapely.LineString([raw.coords[0], *turn, raw.coords[-1]])
+        self.assertGreater(fitted.distance(wall), TRAM_BED_WIDTH_M / 2)
+        self.assertLess(peak_turn(fitted), peak_turn(raw))
+        closer = shapely.box(x - 5, y + 1.1, x, y + 5)
+        self.assertFalse(tram_corners(graph, project, [closer]))
 
     def test_surface_turn_crosses_buried_tracks_but_avoids_portals(self):
         course = COURSE[:3]
