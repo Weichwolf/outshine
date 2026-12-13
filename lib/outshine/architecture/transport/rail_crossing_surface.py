@@ -58,7 +58,7 @@ def _prior(height, pavement, xy):
 def _crossing_mesh(tracks, outline, pavement, vertices, terrain):
     height = partial(terrain_height, vertices)
     caps = shapely.union_all([track.caps() for track in tracks])
-    tie = pavement.intersection(outline.boundary)
+    tie = pavement.intersection(outline.boundary, grid_size=1e-6)
     parent = terrain.query(tie.buffer(0.35), "intersects")
     native_edges = shapely.union_all(shapely.boundary(terrain.geometries[parent]))
     breaks = native_edges.intersection(tie.buffer(0.35))

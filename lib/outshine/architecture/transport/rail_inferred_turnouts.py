@@ -33,7 +33,7 @@ class InferredTurnout:
     recipe: RailRecipe
 
 
-def inferred_turnouts(courses, ends, design_for):
+def inferred_turnouts(courses, ends, design_for, *, allow_overshoot=False):
     tree = shapely.STRtree([axis for _, axis in courses])
     for node, arms in ends.items():
         if len(arms) != 1 or node.domain[0] != "rail":
@@ -61,8 +61,12 @@ def inferred_turnouts(courses, ends, design_for):
         span = np.linalg.norm(q - p)
         if span <= STEM_TOLERANCE_M:
             continue
-        back = shapely.LineString([p, p + (p - q) * BALLAST_WIDTH * 2 / span])
+        reach = BALLAST_WIDTH * 2
+        back = shapely.LineString([p, p + (p - q) * reach / span])
         joint = stock.intersection(back)
+        if allow_overshoot and joint.is_empty and span > reach:
+            # A simplified branch can continue just beyond the stock centreline.
+            joint = stock.intersection(shapely.LineString([p, line.interpolate(reach)]))
         if (
             joint.geom_type != "Point"
             or joint.is_empty
