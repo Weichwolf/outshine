@@ -40,6 +40,7 @@ from outshine.architecture.transport.road_landing_grades import (
     landing_grade_candidates,
     smooth_landing_shoulders,
 )
+from outshine.architecture.transport.tram_grades import TRAM_CROSSLEVEL_M
 from outshine.architecture.transport.tram_rails import (
     RAIL_HEAD_RISE_M,
     RAIL_HEAD_SPACING_M,
@@ -229,6 +230,38 @@ class BridgeJunctionTest(unittest.TestCase):
             sample = self._east_bridge_exit(height, vertices)
             points = np.array([[12, 0], [12, 0.5], [12, 1.25]])
             np.testing.assert_allclose(sample(points), height(points), atol=1e-6)
+
+    def test_bank_shoulder_preserves_parallel_and_crossing_tram_tracks(self):
+        vertices, quads = lattice(
+            np.arange(13), np.arange(-6, 7), lambda xy: np.zeros(len(xy))
+        )
+        faces = quads[:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3)
+        span = WaterSpan(np.zeros(2), np.array([-1.0, 0.0]), 20, 0.5, 0)
+        edge = LineString([(0, -6), (0, 6)])
+        road = box(0, -6, 12, 6)
+        for line, limit in (
+            (LineString([(0, 0), (12, 0)]), TRAM_GRADE_LIMIT),
+            (LineString([(2, -6), (2, 6)]), TRAM_CROSSLEVEL_M / RAIL_HEAD_SPACING_M),
+        ):
+            fitted = graded_patch(
+                Mesh(vertices, faces),
+                footprint=road,
+                exterior=LineString([(12, -6), (12, 6)]),
+                core=edge,
+                bank_edges=[(edge, span)],
+                road=road,
+                track=line.buffer(1.5),
+                carried_track=Polygon(),
+                shoulder=10,
+                walkways=Polygon(),
+                profiles=[],
+                track_lines=[line],
+            )
+            z = fitted.vertices[:, 2]
+            np.testing.assert_allclose(z[vertices[:, 0] == 0], 0.5, atol=1e-6)
+            row = vertices[:, 1] == 0
+            heights = z[row][np.argsort(vertices[row, 0])]
+            self.assertLessEqual(np.max(abs(np.diff(heights)[1:3])), limit + 1e-6)
 
     def test_extending_the_crop_past_a_rise_preserves_a_flat_bridge_exit(self):
         span = WaterSpan(np.zeros(2), np.array([-1.0, 0.0]), 20, 0, 0)
