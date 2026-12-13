@@ -203,6 +203,25 @@ def draw_embedded_tram_surface(meshes, name, points, faces, area):
     meshes.add(material, xyz, inverse.reshape(-1, 3))
 
 
+def _water_bridge_joins(tracks, obstacles, context):
+    """Carry each fitted bridge track through the setback at its own bank."""
+    for crossing, course in tracks:
+        deck = crossing.footprint
+        contacts = course.intersection(deck.boundary)
+        for point in shapely.get_parts(contacts):
+            if point.geom_type != "Point" or not context.covers(point):
+                continue
+            tie = point.buffer(TRAM_BED_WIDTH_M)
+            # The bridge owns the far side. Keep the full clearance from
+            # every other obstruction on the approach.
+            local = obstacles.intersection(tie.buffer(TRAM_BED_WIDTH_M / 2))
+            other = local.difference(deck, grid_size=1e-6)
+            clear = tie.difference(other.buffer(TRAM_BED_WIDTH_M / 2))
+            for part in _clip_axes([course], clear):
+                if part.dwithin(point, 1e-6):
+                    yield part
+
+
 def street_tram_surfaces(
     tram,
     extent,
@@ -212,6 +231,7 @@ def street_tram_surfaces(
     vertices,
     faces,
     *,
+    water_tracks=(),
     centre_space=None,
     tunnel_footprint=None,
     journey=None,
@@ -232,7 +252,7 @@ def street_tram_surfaces(
     if centre_space is not None:
         usable = usable.intersection(centre_space)
     routes = _clip_axes(lines, usable)
-    joined = []
+    joined = list(_water_bridge_joins(water_tracks, obstacles, context))
     for deck in decks:
         tracks = getattr(deck, "tram_tracks", ())
         if not tracks:
