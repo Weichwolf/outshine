@@ -146,7 +146,7 @@ class TramApproachPavingTest(unittest.TestCase):
 
 
 class BridgeJunctionTest(unittest.TestCase):
-    def _east_bridge_exit(self, height, vertices, *branches, walkway=None):
+    def _east_bridge_exit(self, height, vertices, *branches, walkway=None, island=None):
         road = {"class": "primary"}
         axis = LineString([(-6, 0), (6, 0)])
         ends = [(LineString([(6 * i, 0), (40 * i, 0)]), road) for i in (-1, 1)]
@@ -163,6 +163,8 @@ class BridgeJunctionTest(unittest.TestCase):
             deck = replace(deck, footprint=box(-6, -4, 6, 7), pedestrian_paving=walkway)
         domain = box(-24, -18, 24, 18)
         water = box(-6, -22, 6, 22)
+        if island is not None:
+            water = water.difference(island)
 
         patches, _ = bridge_junctions(
             features,
@@ -176,6 +178,14 @@ class BridgeJunctionTest(unittest.TestCase):
         )
         east = next(p.mesh for p in patches if p.footprint.centroid.x > 0)
         return indexed_surface_elevations((east.vertices, east.triangles))
+
+    def test_island_touching_deck_side_cannot_cancel_a_road_landing(self):
+        def height(xy):
+            return np.full(len(xy), 0.8)
+
+        vertices, _ = lattice(np.arange(-26, 27), np.arange(-20, 21), height)
+        sample = self._east_bridge_exit(height, vertices, island=box(3, 4, 5, 6))
+        np.testing.assert_allclose(sample([[6, -2], [6, 0], [6, 2]]), 0, atol=1e-6)
 
     def test_walk_joining_on_deck_still_meets_the_opposite_bank(self):
         def height(xy):
