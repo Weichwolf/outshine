@@ -196,6 +196,16 @@ class TramCurveTest(unittest.TestCase):
         self.assertTrue(raw[0].disjoint(raw[1]))
         self.assertEqual(retained[0].coords[1], raw[0].coords[1])
 
+    def test_turnout_branch_rounds_before_leaving_the_through_track_envelope(self):
+        main = [(970, 1000), (1000, 1000), (1040, 1000)]
+        branch = [main[1], (1012, 998), (1030, 987), (1060, 963)]
+        for points in (branch, branch[::-1]):
+            _, _, axes = self.axes(way(2, points), course=main)
+            self.assertEqual(len(axes), 2)
+            self.assertEqual(axes[0].coords[0], axes[1].coords[0])
+            self.assertNotEqual(axes[0].coords[-1], axes[1].coords[-1])
+            self.assertLess(max(map(peak_turn, axes)), np.deg2rad(2))
+
     def test_extra_survey_knots_preserve_a_diverging_track_curve(self):
         neighbour = way(2, [(970, 999), (1050, 1003)])
         main = [COURSE[0], (1000, 1000), *COURSE[1:]]
