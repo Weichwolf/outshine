@@ -146,7 +146,7 @@ class TramApproachPavingTest(unittest.TestCase):
 
 
 class BridgeJunctionTest(unittest.TestCase):
-    def _east_bridge_exit(self, height, vertices, *branches):
+    def _east_bridge_exit(self, height, vertices, *branches, walkway=None):
         road = {"class": "primary"}
         axis = LineString([(-6, 0), (6, 0)])
         ends = [(LineString([(6 * i, 0), (40 * i, 0)]), road) for i in (-1, 1)]
@@ -159,6 +159,8 @@ class BridgeJunctionTest(unittest.TestCase):
         deck = WaterCrossing(
             box(-6, -4, 6, 4), span, route_area(axis, 7), 1, outline_id=2
         )
+        if walkway is not None:
+            deck = replace(deck, footprint=box(-6, -4, 6, 7), pedestrian_paving=walkway)
         domain = box(-24, -18, 24, 18)
         water = box(-6, -22, 6, 22)
 
@@ -174,6 +176,22 @@ class BridgeJunctionTest(unittest.TestCase):
         )
         east = next(p.mesh for p in patches if p.footprint.centroid.x > 0)
         return indexed_surface_elevations((east.vertices, east.triangles))
+
+    def test_walk_joining_on_deck_still_meets_the_opposite_bank(self):
+        def height(xy):
+            return np.maximum(xy[:, 1] - 3, 0) / 20
+
+        vertices, _ = lattice(np.arange(-26, 27), np.arange(-20, 21), height)
+        path = {"class": "path", "subclass": "footway"}
+        sample = self._east_bridge_exit(
+            height,
+            vertices,
+            (LineString([(-4, 4), (-4, 6)]), path),
+            (LineString([(-4, 6), (5, 6)]), path | {"brunnel": "bridge"}),
+            (LineString([(5, 6), (15, 6)]), path),
+            walkway=box(-6, 5, 6, 7),
+        )
+        np.testing.assert_allclose(sample([[6, 5.6], [6, 6], [6, 6.4]]), 0, atol=1e-6)
 
     def test_cycleway_crossing_the_road_bank_keeps_a_rideable_grade(self):
         def height(xy):

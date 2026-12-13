@@ -710,7 +710,7 @@ def bank_constraints(crossings, endpoints, routes, roads, trams):
                     for mouth in bank
                 )
             contacts_at_both_ends |= all(openings)
-            if all(openings) or (mode == "road" and any(openings)):
+            if any(openings):
                 gates = [edge for bank in openings for edge in bank]
                 contacts.extend(gates)
                 if mode == "road":
