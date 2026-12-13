@@ -52,7 +52,7 @@ from .rail_switch_hardware import (
     plan_switch_hardware,
     sleeper_footprints,
 )
-from .rail_turnouts import TrackLayout, Turnout
+from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TrackLayout, Turnout
 from .rail_vehicle import CAR_MARGIN_M, CAR_WIDTH_M, passenger_path_clear
 from .route_tiles import geography
 from .tram_rails import (
@@ -454,7 +454,9 @@ def _switch_tracks(joined, axis, forks, extent, protected, paving):
         yield layout, CrossingTrack(branch, outline, half, joined.road_direction)
 
 
-def _local_crossings(graph, project, courses, local, carriageways, roads, design_for):
+def _local_crossings(
+    graph, project, courses, local, carriageways, roads, design_for, gaps
+):
     """Fit transverse public paths and recover local road crossings at rail knots."""
     heavy = (
         surface_rail_courses(graph, project, source_only=True)
@@ -516,10 +518,18 @@ def _local_crossings(graph, project, courses, local, carriageways, roads, design
                 continue
             line = lines[i]
             contact = line.intersection(road)
-            if contact.geom_type != "Point" or not (
-                local.covers(contact) and surface.covers(contact)
-            ):
+            if contact.geom_type != "Point":
+                for point in shapely.get_parts(contact):
+                    if (
+                        point.geom_type == "Point"
+                        and local.covers(point)
+                        and surface.covers(point)
+                    ):
+                        gaps.setdefault(point.coords[0], "multiple_intersections")
                 continue
+            if not local.covers(contact) or not surface.covers(contact):
+                continue
+            gaps.setdefault(contact.coords[0], "unconfirmed_intersection")
             direction = transverse_direction(
                 line, road, contact, CONTACT_REACH_M, PREFERRED_HALF_BED_M
             )
@@ -741,6 +751,34 @@ def _through_track(track, request, extent, paving, fixed, exits, roads):
     return track
 
 
+def _placed_crossings(placed, gaps, local):
+    """Resolve contacts carried by another approach or a selectable switch exit."""
+    if gaps and placed:
+        tracks = shapely.STRtree(
+            [
+                axis
+                for panel in placed
+                for axis in (
+                    panel.axes if panel.switch is None else panel.switch[0].layout.axes
+                )
+            ]
+        )
+        locations = list(gaps)
+        matched, _ = tracks.query(
+            shapely.points(locations), "dwithin", ALIGNMENT_ALLOWANCE_M
+        )
+        for index in np.unique(matched):
+            point = locations[index]
+            if gaps[point] != "missing_pavement":
+                del gaps[point]
+    if gaps:
+        boundary = local.boundary
+        for point, reason in gaps.items():
+            if boundary.dwithin(shapely.Point(point), CONTACT_REACH_M):
+                gaps[point] = f"near_crop_{reason}"
+    return tuple(placed)
+
+
 def plan_level_crossings(
     graph,
     project,
@@ -753,8 +791,10 @@ def plan_level_crossings(
     *,
     tunnels=(),
     station_surfaces=None,
+    gaps=None,
     design_for=default_rail_design,
 ):
+    gaps = {} if gaps is None else gaps
     contacts = [item for item in graph.contacts if item.rail.domain[0] == "rail"]
     if not courses:
         return ()
@@ -767,11 +807,11 @@ def plan_level_crossings(
     local = extent.buffer(-BALLAST_WIDTH / 2 - RESERVATION_GAP_M)
     inferred = tuple(
         _local_crossings(
-            graph, project, courses, local, carriageways, roads, design_for
+            graph, project, courses, local, carriageways, roads, design_for, gaps
         )
     )
     if not contacts and not inferred:
-        return ()
+        return _placed_crossings((), gaps, local)
     paving = shapely.union_all(list(roads.values()), grid_size=GRID_M)
     permanent = shapely.union_all(
         [
@@ -796,16 +836,20 @@ def plan_level_crossings(
         arms = by_node[item.rail]
         xy = project(*np.asarray([geography(item.rail.point)]).T)[0]
         contact = shapely.Point(xy)
-        if (
-            len(arms) != 1
-            or not local.covers(contact)
-            or not carriageways.covers(contact)
-        ):
+        if not local.covers(contact):
+            continue
+        if len(arms) != 1:
+            gaps[contact.coords[0]] = "ambiguous_track" if arms else "missing_track"
+            continue
+        if not carriageways.covers(contact):
+            gaps[contact.coords[0]] = "missing_pavement"
             continue
         direction = _pavement_direction(graph, item.road, project)
         if direction is None:
+            gaps[contact.coords[0]] = "ambiguous_road"
             continue
         request = CrossingRequest(contact, arms[0], direction)
+        gaps[contact.coords[0]] = "unfitted_approach"
         if (track := request.prepare(extent, paving, fixed)) is not None:
             requests.append((request, track))
         else:
@@ -814,6 +858,7 @@ def plan_level_crossings(
     extend = None
     light = [r for r in inferred if r.light_rail]
     for request in inferred:
+        gaps[request.contact.coords[0]] = "unfitted_approach"
         if request.light_rail:
             continue
         if any(
@@ -850,7 +895,9 @@ def plan_level_crossings(
                 track = candidate
         requests.append((request, track))
     if not requests and not deferred and not light:
-        return ()
+        return _placed_crossings((), gaps, local)
+    for request, _ in requests:
+        gaps[request.contact.coords[0]] = "unfitted_surface"
     candidates, tracks = zip(*requests, strict=True) if requests else ((), ())
     terrain = shapely.STRtree(shapely.polygons(vertices[terrain_triangles(quads), :2]))
     placed = []
@@ -1030,7 +1077,7 @@ def plan_level_crossings(
                 placed.append(crossing)
                 locked = locked.union(crossing.footprint)
     if not light:
-        return tuple(placed)
+        return _placed_crossings(placed, gaps, local)
     locked = shapely.union_all([fixed, *(c.footprint for c in placed)])
     extend = ground_rail_extensions(graph, project, kind="transit", mode="light_rail")
     for linked in (False, True):
@@ -1066,6 +1113,9 @@ def plan_level_crossings(
             shared = [beds[i] for i in group]
             if not any(bed.crossings for bed in shared):
                 continue
+            for bed in shared:
+                for point, _ in bed.crossings:
+                    gaps[point.coords[0]] = "unfitted_surface"
             datum = vertices.copy()
             crossing = _build_crossing(
                 shared,
@@ -1079,4 +1129,4 @@ def plan_level_crossings(
                 vertices[:, 2] = datum[:, 2]
                 placed.append(crossing)
                 locked = locked.union(crossing.footprint)
-    return tuple(placed)
+    return _placed_crossings(placed, gaps, local)

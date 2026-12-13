@@ -56,6 +56,7 @@ class ArchitecturePlan:
     water_bridgeheads: tuple = ()
     water_bridge_feeders: tuple = ()
     road_crossing_gaps: tuple = ()
+    level_crossing_gaps: dict[tuple[float, float], str] = field(default_factory=dict)
     overpass_lower_routes: tuple = ()
     rejected_bridge_caps: tuple = ()
     road_deck_end_gaps: tuple = ()

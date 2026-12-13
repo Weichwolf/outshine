@@ -2,6 +2,7 @@
 
 import json
 import sys
+from collections import Counter
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -2223,6 +2224,7 @@ def render(world, place, config, args):
     if not linear:
         parameters["display"] = display_parameters(scene.view_settings.exposure)
     record_render(image, parameters, linear=linear)
+    crossing_gaps = Counter(world.local.architecture.level_crossing_gaps.values())
     road_gaps = len(world.local.architecture.road_crossing_gaps)
     shared_rail_gaps = sum(
         gap.shared_with_light_rail
@@ -2257,6 +2259,11 @@ def render(world, place, config, args):
                 **(
                     {"unresolved_shared_light_rail_fragments": shared_rail_gaps}
                     if shared_rail_gaps
+                    else {}
+                ),
+                **(
+                    {"unresolved_level_crossings": crossing_gaps}
+                    if crossing_gaps
                     else {}
                 ),
                 **({"unjoined_road_deck_ends": deck_end_gaps} if deck_end_gaps else {}),

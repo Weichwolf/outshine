@@ -1227,6 +1227,7 @@ def fit_ground_contacts(
             vertices,
             quads,
             tunnels=tunnels,
+            gaps=architecture.level_crossing_gaps,
             station_surfaces=(platforms, rail_walks)
             if rail_walks is not None
             else None,
