@@ -2,14 +2,48 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.tram_grades import fit_tram_grades
+from outshine.architecture.transport.road_grade_contacts import GRADE_CHANGE_PER_M
+from outshine.architecture.transport.road_landing_grades import LandingGrade
+from outshine.architecture.transport.tram_grades import (
+    TRAM_CROSSLEVEL_M,
+    fit_bench_tracks,
+    fit_tram_grades,
+)
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
+from outshine.contracts import Mesh
+from outshine.terrain.ground_surface import (
+    indexed_surface_elevations,
+    terrain_triangles,
+)
 from outshine.terrain.lattice import lattice, terrain_height
 from outshine.world.road_terrain import _tram_reservations
+from scipy.sparse import csc_matrix
 
 
 class TramGradeFitTests(unittest.TestCase):
+    def test_levelling_crossfall_preserves_vertical_curve_at_fixed_ends(self):
+        axis = np.arange(-10.0, 11)
+        vertices, quads = lattice(
+            axis, axis, lambda xy: 0.002 * xy[:, 0] ** 2 + 0.085 * xy[:, 1]
+        )
+        mesh = Mesh(vertices, terrain_triangles(quads))
+        pins = np.flatnonzero((abs(vertices[:, :2]) == 10).any(axis=1))
+        grade = LandingGrade(
+            csc_matrix((0, len(vertices))), np.empty(0), pins, np.ones(len(vertices))
+        )
+        line = shapely.LineString([(-10, 0), (10, 0)])
+        fitted = fit_bench_tracks(mesh, grade, [line], shapely.box(-10, -10, 10, 10))
+        np.testing.assert_array_equal(fitted.vertices[pins], vertices[pins])
+        height = indexed_surface_elevations((fitted.vertices, fitted.triangles))
+        heads = [
+            height(np.c_[axis, np.full(len(axis), side * RAIL_HEAD_SPACING_M / 2)])
+            for side in (-1, 1)
+        ]
+        self.assertLess(abs(heads[0][10] - heads[1][10]), TRAM_CROSSLEVEL_M)
+        for head in heads:
+            self.assertLessEqual(abs(np.diff(head, 2)).max(), GRADE_CHANGE_PER_M + 1e-7)
+
     def crossing(self, crossfall):
         axis = np.linspace(-24, 24, 49)
         prior, quads = lattice(axis, axis, lambda xy: xy @ [0.10, crossfall])
