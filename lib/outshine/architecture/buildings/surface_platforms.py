@@ -427,6 +427,30 @@ def plan_surface_platforms(
     return tuple(result)
 
 
+def _platform_half_width(line, mapped, width):
+    """Continue a surveyed island along its open centreline."""
+    half = width / 2
+    ends = shapely.points([line.coords[0], line.coords[-1]])
+    if not shapely.dwithin(ends, mapped, half).any():
+        return half
+    overlap = max(
+        shapely.get_parts(line.intersection(mapped)),
+        key=lambda part: part.length,
+        default=None,
+    )
+    if (
+        overlap is None
+        or overlap.length <= width
+        or not shapely.dwithin(ends, overlap, half).any()
+    ):
+        return half
+    count = 1 + int(np.ceil(overlap.length / width))
+    sample = shapely.line_interpolate_point(
+        overlap, np.linspace(0, overlap.length, count)
+    )
+    return max(half, float(np.median(shapely.distance(sample, mapped.boundary))))
+
+
 def _platform_paths(transport, mapped, extent):
     for geometry, tags in transport:
         if (
@@ -442,7 +466,8 @@ def _platform_paths(transport, mapped, extent):
         for line in shapely.get_parts(geometry):
             if line.is_ring or not extent.intersects(line) or mapped.covers(line):
                 continue
-            yield line.buffer(width / 2, cap_style="flat")
+            half = _platform_half_width(line, mapped, width)
+            yield line.buffer(half, cap_style="flat")
 
 
 def fit_platform_layout(transport, mapped, halls, occupied, rails, extent, *, excluded):
