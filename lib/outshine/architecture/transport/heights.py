@@ -275,10 +275,13 @@ def _conic_fit(
         (np.zeros((len(faces), 1, 3)), -coefficients), axis=1
     )
     # Balance the two sides of each cone on thin triangles from polygon cuts.
-    scale = np.sqrt(np.maximum(abs(coefficients).max(axis=(1, 2)), 1.0))
-    cone_coefficients /= scale[:, None, None]
+    tolerance = 1e-9
+    cone_scale = np.sqrt(np.maximum(abs(coefficients).max(axis=(1, 2)), 1.0))
+    # Unscaling a residual must not amplify solver tolerance beyond the grade check.
+    cone_scale = np.minimum(cone_scale, GRADE_NORMALIZED_TOLERANCE / tolerance)
+    cone_coefficients /= cone_scale[:, None, None]
     matrix = _gradient_matrix(faces, cone_coefficients, len(target))[:, :count]
-    right = np.c_[1.0 / scale, np.zeros((len(faces), 2))].ravel()
+    right = np.c_[1.0 / cone_scale, np.zeros((len(faces), 2))].ravel()
     cones = [clarabel.SecondOrderConeT(3) for _ in faces]
     blocks, rhs = [matrix], [right]
     if area_weighted:
@@ -336,7 +339,7 @@ def _conic_fit(
     settings.time_limit = seconds
     settings.max_iter = iterations
     settings.max_threads = 1
-    settings.tol_feas = settings.tol_gap_abs = settings.tol_gap_rel = 1e-9
+    settings.tol_feas = settings.tol_gap_abs = settings.tol_gap_rel = tolerance
     setup_ms = (time.perf_counter() - began) * 1000
     solver = clarabel.DefaultSolver(
         quadratic,

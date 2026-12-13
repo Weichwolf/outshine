@@ -103,9 +103,17 @@ def bridge_bank_fitter(source, decks, domain, water, roads, vertices, terrain):
     ):
         reach = BANK_SHOULDER_M
         for deck in decks:
-            if deck.axis is None or not deck.footprint.intersects(domain):
+            if not deck.footprint.intersects(domain):
                 continue
-            mouths = shapely.points([deck.axis.coords[0], deck.axis.coords[-1]])
+            if deck.axis is None:
+                if not deck.requires_bank_fit:
+                    continue
+                span = deck.span
+                mouths = shapely.points(
+                    [span.origin, span.origin + span.length * span.direction]
+                )
+            else:
+                mouths = shapely.points([deck.axis.coords[0], deck.axis.coords[-1]])
             outside = shapely.distance(mouths, domain).max()
             if outside > 0 and (
                 outside <= APPROACH_REACH or deck.outline_id is not None
@@ -744,7 +752,7 @@ def bank_walk_openings(features, decks, junctions, joined):
                     continue
                 if path_areas:
                     openings.extend(
-                        edge.intersection(rim)
+                        edge.intersection(dry)
                         for bank in route_bank_edges(deck, way, width, endpoints[mode])
                         for edge in bank
                     )
