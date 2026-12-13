@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.grade_constraints import ROAD_CROSSFALL_LIMIT
 from outshine.architecture.transport.street_relief import street_datum
+from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.terrain.lattice import lattice, terrain_height
 
 
@@ -91,6 +92,23 @@ class StreetReliefTest(unittest.TestCase):
         )
         far = vertices[:, 1] >= 160
         np.testing.assert_array_equal(both[far], vertices[far])
+
+    def test_shared_slope_retains_the_hill_while_easing_the_tram_approach(self):
+        vertices = self.vertices.copy()
+        x, y = vertices[:, :2].T
+        vertices[:, 2] = np.clip(x, -20, 20) * 0.11 + np.clip(y, -12, 12) * 0.10
+        # The parallel street occupies separate terrain faces.
+        self.assertIs(self.fit(vertices, self.track, self.road), vertices)
+        shared = self.fit(vertices, self.track, self.track)
+        approach = (y == 0) & (abs(x) <= 72)
+        profile = shared[approach, 2]
+        grade = np.diff(profile) / np.diff(x[approach])
+        self.assertLessEqual(np.max(abs(grade)), TRAM_GRADE_LIMIT + 1e-4)
+        self.assertGreater(
+            profile[-1] - profile[0], 0.75 * np.ptp(vertices[approach, 2])
+        )
+        edge = (abs(x) == 96) | (abs(y) == 96)
+        np.testing.assert_array_equal(shared[edge], vertices[edge])
 
     def test_no_regrading_for_a_distant_road_or_longitudinal_slope(self):
         far = shapely.LineString([(-72, 72), (72, 72)])
