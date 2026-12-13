@@ -39,9 +39,14 @@ from outshine.architecture.transport.tram_rails import TRAM_BED_WIDTH_M
 from outshine.architecture.transport.tram_switches import tram_exit_fitter
 from outshine.geometry.geodesy import local_metric, metres_at
 from outshine.geometry.polygons import individual_polygons
-from outshine.sources.tiles import covering_tiles, tile_geography, tiles_in_bounds
+from outshine.sources.tiles import (
+    covering_tiles,
+    mercator_samples,
+    tile_geography,
+    tiles_in_bounds,
+)
 from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
-from outshine.terrain.lattice import lattice
+from outshine.terrain.lattice import lattice, lattice_height
 
 from .crown_surface import CrownPatch, CrownSurface
 
@@ -701,6 +706,34 @@ class RoadTerrain:
                     longitude, latitude, self.crowns.fit(tile, patch)
                 )
         return self.tiles[tile]
+
+    def ground_height(self, points):
+        """Sample complete lots from the same fitted tiles as the street surface."""
+        source = self.source
+        lon, lat = (np.asarray(points) / source.metres + [source.lon, source.lat]).T
+        lon = dem_longitude(lon)
+        side = 1 << TERRAIN_ZOOM
+        cells = np.clip(
+            np.floor(mercator_samples(lat, lon) * side), 0, side - 1
+        ).astype(int)
+        keys, owners = np.unique(cells, axis=0, return_inverse=True)
+        result = np.empty(len(points))
+        for i, (x, y) in enumerate(keys):
+            mask = owners == i
+            tile = self._tile((TERRAIN_ZOOM, int(x), int(y)))
+            if tile is None:
+                result[mask] = source.covered_height(points[mask])
+            else:
+                result[mask] = (
+                    lattice_height(
+                        tile.longitude,
+                        tile.latitude,
+                        tile.height.ravel(),
+                        np.column_stack((lon[mask], lat[mask])),
+                    )
+                    - source.datum
+                )
+        return result
 
     def grid(self, radius):
         keys = terrain_tiles(self.source.lat, self.source.lon, radius)

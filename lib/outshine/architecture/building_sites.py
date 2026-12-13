@@ -133,21 +133,29 @@ def fit_building_sites(
     ground_maximum,
     *,
     water=(),
+    foundation_height=None,
     ground_bounds=None,
     road_decks=(),
     bridgeheads=(),
     wet_footprint=None,
 ):
+    if foundation_height is None:
+        foundation_height = bridge_height
     foundations = building_foundations(
         [
             polygon
             for polygon, properties in survey.footprints
             if uses_foundation(properties)
         ],
-        bridge_height,
+        foundation_height,
     )
     footprints, foundations, joined = combine_attached_buildings(
-        survey.footprints, foundations, bridge_height, transport, wet_footprint, extent
+        survey.footprints,
+        foundations,
+        foundation_height,
+        transport,
+        wet_footprint,
+        extent,
     )
     foundations = seat_foundation_soles(foundations, ground_bounds)
     covering = {alias.observation.geometry: alias.covering for alias in joined}
@@ -313,7 +321,7 @@ def fit_building_sites(
             foundations,
             structures,
             clearances,
-            getattr(source, "coarse_height", bridge_height),
+            foundation_height,
         )
     return BuildingSites(
         tuple(forms),

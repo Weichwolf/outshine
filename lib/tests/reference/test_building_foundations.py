@@ -16,6 +16,7 @@ from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.mesh import assemble
+from outshine.world.road_terrain import RoadTerrain, TerrainTile, _geography
 from outshine.world.view import support_height
 
 
@@ -185,6 +186,30 @@ class BuildingFoundationTest(unittest.TestCase):
             [foundation], shapely.MultiPolygon([near, *far])
         ).heights(ground)
         np.testing.assert_array_equal(placed, expected)
+
+    def test_foundation_follows_the_regraded_street_across_a_tile_edge(self):
+        source = SimpleNamespace(
+            lon=0,
+            lat=0,
+            metres=np.array([111320.0, 111320.0]),
+            datum=32.0,
+            covered_height=lambda xy: np.full(len(xy), 20.0),
+        )
+        terrain = RoadTerrain(source, {})
+        for x in (32767, 32768):
+            key = (16, x, 32767)
+            lon, lat = _geography(key)
+            heights = (
+                source.datum + (lon[None, :] * 0.02 + lat[:, None] * 0.03) * 111320.0
+            )
+            terrain.tiles[key] = TerrainTile(lon, lat, heights)
+        footprint = shapely.box(-6, 2, 6, 10)
+        (pad,) = building_foundations([footprint], terrain.ground_height)
+        self.assertAlmostEqual(pad.platform_m, 0.42)
+        points = np.array([[6.0, 10.0], [-6.0, 2.0], [0.0, 2.0], [1.0, -1.0]])
+        np.testing.assert_allclose(
+            terrain.ground_height(points), [0.42, -0.06, 0.06, 20.0]
+        )
 
     def test_foundation_stays_at_the_same_height_when_the_crop_cuts_the_lot(self):
         footprint = shapely.box(5, -2, 13, 2)

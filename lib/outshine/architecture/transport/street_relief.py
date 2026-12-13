@@ -80,7 +80,14 @@ def street_datum(
     severe = severe[distance_to(streets)[faces[severe]].min(axis=1) < GRADE_SUPPORT_M]
     distance = distance_to(np.union1d(severe, streets))
     reach = 2 * GRADE_SUPPORT_M
-    free = (distance < 4 * reach) & ((xy > xy.min(0)) & (xy < xy.max(0))).all(1)
+    # Leave one more bank width beyond the slope penalty for connecting
+    # side streets to meet the fixed terrain without a sharp ramp.
+    bank_width = 2 * reach
+    runout = 2 * bank_width
+    road_distance = distance[faces[roads]].mean(axis=1)
+    if np.any((road_distance >= runout - GRADE_SUPPORT_M) & (road_distance < runout)):
+        runout += bank_width
+    free = (distance < runout) & ((xy > xy.min(0)) & (xy < xy.max(0))).all(1)
     if water:
         free[faces[index.query(water, "intersects")[1]]] = False
     if not free.any():
@@ -92,7 +99,7 @@ def street_datum(
     local = faces[active]
     gradient = _gradient_matrix(local, weights[active], len(z))[:, : len(z)]
     offset = distance[local]
-    bank = np.clip(2 - offset.mean(axis=1) / (2 * reach), 0, 1)
+    bank = np.clip(2 - offset.mean(axis=1) / bank_width, 0, 1)
     street = (
         np.clip(1 - (offset.max(axis=1) - max(spacing)) / GRADE_SUPPORT_M, 0, 1) ** 2
     )
@@ -103,7 +110,7 @@ def street_datum(
         (roads, heading, ROAD_CROSSFALL_LIMIT),
         (hit, bearing, TRAM_CROSSLEVEL_M / RAIL_HEAD_SPACING_M),
     ):
-        taper = np.maximum(0, 1 - distance[faces[ids]].mean(axis=1) / (4 * reach)) ** 2
+        taper = np.maximum(0, 1 - distance[faces[ids]].mean(axis=1) / runout) ** 2
         side = direction[:, ::-1] * [1, -1]
         coefficients = np.einsum("ij,ijk->ik", side, weights[ids])
         scale = reach * SHOULDER_GRADE / limit
