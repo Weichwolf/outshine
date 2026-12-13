@@ -675,9 +675,7 @@ def fit_ground_contacts(
         extent,
         bodies,
         height,
-        reserved=shapely.union_all([link.footprint for link in links])
-        if links
-        else None,
+        reserved=shapely.union_all([track_paving, *(link.footprint for link in links)]),
         shared_walk=shapely.union_all(
             [
                 f.walk_landing.walkway

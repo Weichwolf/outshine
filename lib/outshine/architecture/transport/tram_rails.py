@@ -12,6 +12,7 @@ from outshine.architecture.transport.rail_turnouts import (
     TURN_CHORD_ERROR_M,
     TrackLayout,
 )
+from outshine.architecture.transport.road_grade_contacts import TOLERANCE_M
 from outshine.architecture.transport.tram_routes import TRAM_BED_WIDTH_M
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.geometry.mesh_buffers import (
@@ -220,7 +221,7 @@ def _water_bridge_joins(tracks, obstacles, context):
             # The bridge owns the far side. Keep the full clearance from
             # every other obstruction on the approach.
             local = obstacles.intersection(tie.buffer(TRAM_BED_WIDTH_M / 2))
-            other = local.difference(deck, grid_size=1e-6)
+            other = local.difference(deck.buffer(TOLERANCE_M), grid_size=1e-6)
             clear = tie.difference(other.buffer(TRAM_BED_WIDTH_M / 2))
             for part in _clip_axes([course], clear):
                 if part.dwithin(point, 1e-6):
