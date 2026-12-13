@@ -929,6 +929,7 @@ def graded_patch(
     shoulder,
     walkways,
     profiles,
+    track_lines=(),
 ):
     xy = mesh.vertices[:, :2]
     points = shapely.points(xy)
@@ -966,9 +967,23 @@ def graded_patch(
     grade_change = _bank_grade_change(mesh, footprint, profiles)
     # Keep a distant terrain outlier from shifting the entire approach.
     fit = partial(fit_surface_heights, mesh, frames, fixed=pins, area_weighted=True)
-    result = fit(ceiling=grade_change)
+    rails = None
+    if track_lines and track_faces.any():
+        from .tram_grades import track_gradients
+
+        _, slopes = track_gradients(mesh, shapely.STRtree(triangles), track_lines)
+        if slopes is not None:
+            bounds = np.maximum(1, abs(slopes @ mesh.vertices[:, 2]))
+            rails = vstack((slopes, -slopes), format="csc"), np.tile(bounds, 2)
+    ceiling = grade_change if rails is None else rails
+    if rails is not None and grade_change is not None:
+        ceiling = (
+            vstack((rails[0], grade_change[0]), format="csc"),
+            np.r_[rails[1], grade_change[1]],
+        )
+    result = fit(ceiling=ceiling)
     if result.mesh is None and grade_change is not None:
-        result = fit()
+        result = fit(ceiling=rails)
     return result.mesh
 
 
@@ -1009,19 +1024,19 @@ def bridge_junctions(
     bank_edges, carriageway, sidewalks, cores, profiles = bank_constraints(
         served, endpoints, routes, roads, trams
     )
+    tracks = [
+        geom
+        for name, geom, tags in features
+        if name == "transportation"
+        and tags.get("subclass") == "tram"
+        and not tags.get("brunnel")
+    ] + [route for _, route in trams]
     track = shapely.union_all(
-        [
-            route_area(geom, TRAM_BED_WIDTH_M).intersection(domain)
-            for name, geom, tags in features
-            if name == "transportation"
-            and tags.get("subclass") == "tram"
-            and not tags.get("brunnel")
-        ]
-        + [
-            route_area(route, TRAM_BED_WIDTH_M).intersection(domain)
-            for _, route in trams
-        ]
+        [route_area(line, TRAM_BED_WIDTH_M).intersection(domain) for line in tracks]
     )
+    track_lines = [
+        part for part in shapely.get_parts(tracks) if part.geom_type == "LineString"
+    ]
     # Curving rails can leave the straight bank trapezoid before reaching grade.
     carried_track = shapely.union_all(
         [
@@ -1088,6 +1103,7 @@ def bridge_junctions(
             shoulder,
             pedestrian,
             profiles,
+            track_lines,
         )
         if solved is None:
             failed.add(group)

@@ -245,6 +245,16 @@ def _twist_cost(mesh, index, lines):
     return cost * (half * TRAM_BED_WIDTH_M / GRADE_CHANGE_PER_M**2)
 
 
+def track_gradients(mesh, index, lines):
+    """Return affected faces and normalized grade and crosslevel rows."""
+    selected, frames = _tram_faces(index, lines)
+    if not len(selected):
+        return selected, None
+    faces = mesh.triangles[selected]
+    weights = _gradient_weights(mesh.vertices[:, :2], faces)
+    return selected, _track_gradients(faces, frames, weights, len(mesh.vertices))
+
+
 def fit_bench_tracks(mesh, grade, lines):
     """Keep road constraints and boundary heights while levelling embedded tracks."""
     from scipy.sparse import diags, vstack
@@ -252,11 +262,9 @@ def fit_bench_tracks(mesh, grade, lines):
     xy, z = mesh.vertices[:, :2], mesh.vertices[:, 2]
     panels = shapely.polygons(xy[mesh.triangles])
     index = shapely.STRtree(panels)
-    selected, frames = _tram_faces(index, lines)
-    if not len(selected):
+    selected, track = track_gradients(mesh, index, lines)
+    if track is None:
         return mesh
-    faces = mesh.triangles[selected]
-    track = _track_gradients(faces, frames, _gradient_weights(xy, faces), len(z))
     slopes = abs(track @ z)
     if not np.any(slopes > 1 + GRADE_TOLERANCE):
         return mesh
