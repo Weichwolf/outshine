@@ -10,7 +10,9 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.tram_rails import (
+    FLANGEWAY_DEPTH_M,
     RAIL_HEAD_RISE_M,
     RAIL_HEAD_SPACING_M,
 )
@@ -165,34 +167,61 @@ def _support(trace, sampler):
     }
 
 
-def _tram_support(support, xy):
-    slab = support(MATERIALS["tram"], xy)
-    pavement = support(("road", "unpaved road", "paving", "station terrazzo"), xy)
+def _rail_support(support, surface, xy):
+    # Ballast rises toward the groove floor as it meets a paved crossing.
+    beds = []
+    if surface != "tram":
+        beds.append((MATERIALS["rail"], FLANGEWAY_DEPTH_M, RAIL_TOP_ABOVE_BED))
+    if surface != "rail":
+        beds.append((MATERIALS["tram"], RAIL_HEAD_RISE_M, RAIL_HEAD_RISE_M))
+    rise = RAIL_HEAD_RISE_M if surface == "tram" else 0.0
+    for materials in (MATERIALS["road"], MATERIALS["path"]):
+        beds.append((materials, rise, rise))
+
     tangent = np.gradient(xy, axis=0)
     normal = tangent[:, ::-1] * [-1, 1]
     length = np.linalg.norm(normal, axis=1)
     located = length > 0
     normal[located] *= RAIL_HEAD_SPACING_M / (2 * length[located, None])
     levels = np.full(len(xy), -np.inf)
-    for bed in (slab, pavement):
+    for materials, low, high in beds:
+        bed = support(materials, xy)
         active = located & np.isfinite(bed) & (bed > levels)
         if not active.any():
             continue
         axis, offset = xy[active], normal[active]
-        expected = bed[active] + RAIL_HEAD_RISE_M
-        ceiling = expected + RAIL_LEVEL_TOLERANCE_M
+        floor = bed[active] + low - RAIL_LEVEL_TOLERANCE_M
+        ceiling = bed[active] + high + RAIL_LEVEL_TOLERANCE_M
         left = support(("rail head",), axis - offset, ceiling=ceiling)
         right = support(("rail head",), axis + offset, ceiling=ceiling)
-        supported = np.minimum(left, right) >= expected - RAIL_LEVEL_TOLERANCE_M
+        supported = np.minimum(left, right) >= floor
+        supported &= np.isclose(left, right, atol=2 * RAIL_LEVEL_TOLERANCE_M, rtol=0)
         levels[active] = np.where(supported, bed[active], levels[active])
     return levels
 
 
+def _crossing_support(support, materials, xy):
+    """Count a flush rail or groove only between two supported approaches."""
+    levels = support(materials, xy)
+    valid = np.isfinite(levels)
+    gaps = np.flatnonzero(valid[:-2] & ~valid[1:-1] & valid[2:]) + 1
+    if not len(gaps):
+        return levels
+    before, after = levels[gaps - 1], levels[gaps + 1]
+    floor = np.maximum(before, after) - RAIL_LEVEL_TOLERANCE_M
+    ceiling = np.minimum(before, after) + RAIL_LEVEL_TOLERANCE_M
+    head = support(("rail head",), xy[gaps], ceiling=ceiling)
+    groove = support(("tram flangeway",), xy[gaps], ceiling=ceiling - FLANGEWAY_DEPTH_M)
+    surface = np.maximum(head, groove + FLANGEWAY_DEPTH_M)
+    levels[gaps] = np.where(surface >= floor, surface, -np.inf)
+    return levels
+
+
 def _route_support(support, surface, xy):
-    if surface == "tram":
-        return _tram_support(support, xy)
-    if surface == "light_rail":
-        return np.maximum(support(MATERIALS["rail"], xy), _tram_support(support, xy))
+    if surface in {"rail", "tram", "light_rail"}:
+        return _rail_support(support, surface, xy)
+    if surface in {"road", "path"}:
+        return _crossing_support(support, MATERIALS[surface], xy)
     return support(MATERIALS[surface], xy)
 
 
