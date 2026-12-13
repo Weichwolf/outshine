@@ -1,6 +1,7 @@
 import unittest
 from dataclasses import replace
 from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 import shapely
@@ -27,6 +28,7 @@ from outshine.architecture.transport.bridge_passages import (
     Passage,
     PassageRoute,
     _retry_parallel_banks,
+    fit_bridge_levels,
     fit_water_clearance,
     floor_mesh,
     passage_routes,
@@ -226,6 +228,76 @@ class BridgePassageTest(unittest.TestCase):
         self.assertEqual(
             [cap.source_id for cap in world.architecture.rejected_bridge_caps], [71]
         )
+
+    def test_higher_underpass_trial_keeps_last_connected_bridge(self):
+        source = SimpleNamespace(
+            features=[
+                (
+                    "transportation",
+                    LineString([(a, 0), (b, 0)]),
+                    {"class": "secondary", **tags},
+                )
+                for a, b, tags in (
+                    (-30, -10, {}),
+                    (-10, 10, {"brunnel": "bridge", "layer": 1}),
+                    (10, 30, {}),
+                )
+            ],
+            height=lambda xy: np.zeros(len(xy)),
+        )
+        deck = WaterCrossing(
+            box(-10, -4, 10, 4),
+            WaterSpan(np.array([-10, 0]), np.array([1, 0]), 20, 1.5, 0),
+            box(-10, -3, 10, 3),
+            1,
+        )
+        line = LineString([(8, -12), (8, 12)])
+        station, sections, _, footprint = route_sections(line, 2)
+        under = np.flatnonzero(abs(station - 12) <= 4)
+        walk = PassageRoute(
+            line,
+            station,
+            sections,
+            footprint,
+            ((0, under, np.full(len(under), -1.5)),),
+            np.zeros(len(station)),
+            "sidewalk",
+            (),
+        )
+        vertices, quads = terrain_grid(source, 30)
+        raised = SimpleNamespace(
+            mesh=Mesh(
+                np.array([[5.0, -15, 2], [11, -15, 2], [11, 15, 2], [5, 15, 2]]),
+                np.array([[0, 1, 2], [0, 2, 3]]),
+            )
+        )
+
+        def fit_banks(decks):
+            span = decks[0].span
+            if 2.9 <= span.elevation <= 3.1:
+                return [raised], [span]
+            return [], []
+
+        with mock.patch(
+            "outshine.architecture.transport.bridge_passages.passage_routes",
+            return_value=[walk],
+        ):
+            decks, junctions, spans, passages = fit_bridge_levels(
+                source,
+                [deck],
+                box(-30, -30, 30, 30),
+                box(-5, -30, 5, 30),
+                vertices,
+                quads,
+                source.height,
+                (),
+                (),
+                fit_banks,
+            )
+        self.assertIs(spans[0], decks[0].span)
+        self.assertAlmostEqual(spans[0].elevation, 3)
+        self.assertEqual(junctions, [raised])
+        self.assertEqual(passages, [])
 
     def test_passage_preserves_clearance_between_profile_stations(self):
         line = LineString([(0, 0), (48, 0)])

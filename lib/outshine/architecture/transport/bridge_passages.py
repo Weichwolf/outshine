@@ -755,6 +755,17 @@ def fit_bridge_levels(
     routes = passage_routes(source, eligible, domain, water, floors, blocked, stairs)
     if not routes:
         return None
+    # A further lift for underpass clearance can make the bank grades infeasible.
+    # Keep the first complete bank fit without claiming a usable passage.
+    bank_plan = None
+
+    def fit_trial(decks):
+        nonlocal bank_plan
+        junctions, spans = fit_banks(decks)
+        if bank_plan is None and len(spans) == len(decks):
+            bank_plan = decks, junctions, spans, []
+        return junctions, spans
+
     outdoor = [route for route in routes if not route.mapped_tunnel]
     ground = [route for route in outdoor if not route.layer]
     previous = len(routes) + 1
@@ -763,11 +774,16 @@ def fit_bridge_levels(
             continue
         previous = len(group)
         result = _fit_passage_levels(
-            group, crossings, eligible, vertices, quads, terrain, fit_banks
+            group, crossings, eligible, vertices, quads, terrain, fit_trial
         )
         if result is not None:
             return result
-    return None
+    if bank_plan is None:
+        return None
+    junctions, spans = fit_banks(crossings)
+    if len(spans) == len(crossings):
+        return crossings, junctions, spans, []
+    return bank_plan
 
 
 def _fit_passage_levels(
