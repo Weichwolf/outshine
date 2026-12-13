@@ -2307,6 +2307,34 @@ class GroundSurfaceTest(unittest.TestCase):
                 self.assertTrue(routes["sidewalk"].covers(Point(0, -2)))
                 self.assertAlmostEqual(routes["sidewalk"].intersection(asphalt).length, 1.8, places=2)
 
+    def test_walk_finish_changes_inside_crossing_keep_both_lanes(self):
+        lane = (LineString([(-10, 0), (10, 0)]), {"class": "minor"})
+        domain = box(-10, -8, 10, 8)
+        asphalt = at_grade_routes([lane], domain)["road"]
+        for sign in (-1, 1):
+            tip = (0, sign * 0.02)
+            split = (0, sign * 1.4)
+            walks = [
+                (LineString([(0, -6 * sign), tip]), {"class": "path"}),
+                (LineString([split, tip]), {"class": "path", "surface": "sett"}),
+                (LineString([split, (0, sign * 6)]), {"class": "path"}),
+            ]
+            routes = at_grade_routes([lane, *walks], domain)
+            self.assertAlmostEqual(routes["road"].symmetric_difference(asphalt).area, 0)
+            for y in (-4, 4):
+                self.assertTrue(routes["sidewalk"].covers(Point(0, y)))
+
+    def test_walk_turning_along_a_lane_keeps_the_parallel_arm(self):
+        routes = at_grade_routes(
+            [
+                (LineString([(-10, 0), (10, 0)]), {"class": "minor"}),
+                (LineString([(0, -6), (0, 2)]), {"class": "path"}),
+                (LineString([(0, 2), (9, 2)]), {"class": "path", "surface": "sett"}),
+            ],
+            box(-10, -8, 10, 8),
+        )
+        self.assertTrue(routes["paving"].covers(Point(5, 2)))
+
     def test_split_walk_across_restricted_lane_keeps_its_continuous_surface(self):
         road = (LineString([(-8, 0), (8, 0)]), {"class": "service", "access": "no"})
         paths = [
