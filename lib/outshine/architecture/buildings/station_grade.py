@@ -6,7 +6,10 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.platform_surfaces import PROFILE_SPACING_M
-from outshine.architecture.transport.rail_deck_alignment import terminal_modes_for
+from outshine.architecture.transport.rail_deck_alignment import (
+    approach_rise,
+    terminal_modes_for,
+)
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_parameters import (
     BALLAST_DEPTH,
@@ -68,9 +71,10 @@ def station_grade(height, platforms, extent):
 
 def fit_deck_clearance(halls, decks, volumes, courses):
     """Raise the shed over a confirmed bridge entry before clipping the final deck."""
-    entries = {
-        point: axis for hall in halls.values() for point, axis in hall.bridge_entries
-    }
+    entries = {}
+    for hall in halls.values():
+        for point, axis in hall.bridge_entries:
+            entries.setdefault(point, []).append(axis)
     if not entries:
         return volumes
     modes = terminal_modes_for(courses)
@@ -88,9 +92,12 @@ def fit_deck_clearance(halls, decks, volumes, courses):
     tracks = shapely.STRtree([halls[o].ballast for o in outlines])
     required = {}
     for point, level in levels.items():
-        for i in tracks.query(entries[point], "intersects"):
-            outline = outlines[i]
-            required[outline] = max(level, required.get(outline, -np.inf))
+        for axis in entries[point]:
+            # A span downstream of a deck needs the approach height at the roof.
+            grade = level - approach_rise(axis.distance(shapely.Point(point)))
+            for i in tracks.query(axis, "intersects"):
+                outline = outlines[i]
+                required[outline] = max(grade, required.get(outline, -np.inf))
     revised = {}
     for outline, level in required.items():
         hall = halls[outline]
