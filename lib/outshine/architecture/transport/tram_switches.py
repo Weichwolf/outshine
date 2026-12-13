@@ -1,11 +1,14 @@
 """Fit closely spaced switch bends together inside the tram corridor."""
 
+from collections import Counter
+
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 from .horizontal import tangent_arcs
 from .rail_hardware import RailRecipe
-from .rail_turnouts import minimum_switch_stem
+from .rail_turnouts import course_ends, minimum_switch_stem, track_layout
 from .tram_curves import (
     CHORD_ERROR_M,
     MAXIMUM_SHIFT_M,
@@ -13,7 +16,99 @@ from .tram_curves import (
     PREFERRED_RADIUS_M,
     pinned_bend,
 )
+from .tram_rails import RAIL_HEAD_WIDTH_M
 from .tram_routes import TRAM_BED_WIDTH_M
+
+
+def _spur_splits(graph, courses):
+    """Split a through track where a nearly tangent spur overruns its junction."""
+    ends = course_ends(courses)
+    fixed = {pair.rail for pair in graph.contacts}
+    fixed.update(portal.ground for portal in (*graph.portals, *graph.rail_cut_links))
+    fixed.update(join.lower for join in graph.rail_layer_joins)
+    fixed.update(edge.node for edge in graph.frontiers)
+    index = shapely.STRtree([line for _, line in courses])
+    candidates = []
+    for node, arms in ends.items():
+        if len(arms) != 1 or node in fixed:
+            continue
+        branch, side = arms[0]
+        _, spur = courses[branch]
+        if side:
+            spur = spur.reverse()
+        tip = shapely.Point(spur.coords[0])
+        nearby = index.query(tip, "dwithin", RAIL_HEAD_WIDTH_M / 2)
+        others = nearby[nearby != branch]
+        if len(others) != 1:
+            continue
+        main = int(others[0])
+        trunk, line = courses[main]
+        if trunk[0].domain != node.domain:
+            continue
+        hit = line.intersection(spur)
+        if hit.geom_type != "Point" or not line.crosses(spur):
+            continue
+        overrun = spur.project(hit)
+        if overrun > TRAM_BED_WIDTH_M / 2 or overrun >= tip.distance(
+            shapely.Point(spur.coords[1])
+        ):
+            continue
+        station = line.project(hit)
+        if min(station, line.length - station) < TRAM_BED_WIDTH_M:
+            continue
+        lead = np.subtract(spur.coords[1], hit.coords[0])
+        tangent = np.subtract(
+            line.interpolate(station + overrun).coords[0],
+            line.interpolate(station - overrun).coords[0],
+        )
+        # Stay within the available lateral shift over one bed width.
+        lateral = abs(lead[0] * tangent[1] - lead[1] * tangent[0])
+        if lateral * TRAM_BED_WIDTH_M > MAXIMUM_SHIFT_M * abs(lead @ tangent):
+            continue
+        candidates.append((main, branch, node, side, station, hit))
+    # Ambiguous overlapping repairs keep their mapped layout.
+    counts = Counter(i for main, branch, *_ in candidates for i in (main, branch))
+    result = list(courses)
+    repairs = []
+    for main, branch, node, side, station, hit in candidates:
+        if counts[main] != 1 or counts[branch] != 1:
+            continue
+        trunk, line = courses[main]
+        nodes, spur = courses[branch]
+        xy = np.array(spur.coords)
+        xy[0 if side == 0 else -1] = hit.coords[0]
+        result[branch] = nodes, shapely.LineString(xy)
+        result[main] = (trunk[0], node), substring(line, 0, station)
+        repairs.append((main, branch, len(result)))
+        result.append(((node, trunk[-1]), substring(line, station, line.length)))
+    return tuple(result), repairs
+
+
+def tram_layout(graph, courses, features):
+    def fit(lines):
+        return track_layout(
+            lines,
+            TRAM_BED_WIDTH_M / 2,
+            fit_exit=tram_exit_fitter(graph, lines, features),
+        )
+
+    split, repairs = _spur_splits(graph, courses)
+    layout = fit(split)
+    if not repairs:
+        return layout
+    # Restore the original course IDs to verify every mapped switch survives.
+    mapped = fit(courses)
+    owners = {tail: main for main, _, tail in repairs}
+    required = {frozenset(repair) for repair in repairs}
+    retained = Counter()
+    for switch in layout.turnouts:
+        members = frozenset(switch.members)
+        if members in required:
+            required.remove(members)
+        else:
+            retained[frozenset(owners.get(i, i) for i in members)] += 1
+    original = Counter(frozenset(s.members) for s in mapped.turnouts)
+    return layout if not required and retained >= original else mapped
 
 
 def _mean_curve(xy, spans, half):
