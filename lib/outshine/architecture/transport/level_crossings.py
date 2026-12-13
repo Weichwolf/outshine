@@ -571,7 +571,9 @@ def _walk_continuations(direct, linked, extend):
     return found
 
 
-def _light_rail_beds(requests, extent, paving, protected, extend, continuations):
+def _light_rail_beds(
+    requests, extent, paving, protected, extend, continuations, carriageways
+):
     """Keep the full open courses between obstacles, including parallel tracks."""
     half = BALLAST_WIDTH / 2
     by_course = defaultdict(list)
@@ -593,34 +595,41 @@ def _light_rail_beds(requests, extent, paving, protected, extend, continuations)
     reserved = protected.union(outside)
     room = extent.buffer(-half).difference(reserved.buffer(half))
     for course, stops in by_course.items():
+        through = course in continuations
         stops.extend(continuations.get(course, ()))
-        corridor, obstacles = room, reserved
-        if requests[0].linked_walk and len(stops) > 1:
-            # Fit bordering pavement into the shared bed without opening a
-            # new crossing through either running head.
-            edge = outside.intersection(course.buffer(half + RESERVATION_GAP_M))
-            shoulder = shapely.union_all(
-                [
-                    part
-                    for part in shapely.get_parts(edge)
-                    if part.distance(course) > RECIPE.gauge_m / 2 + RAIL_HEAD_WIDTH_M
-                ]
-            )
-            if not shoulder.is_empty:
-                obstacles = protected.union(outside.difference(shoulder.buffer(GRID_M)))
-                corridor = extent.buffer(-half).difference(obstacles.buffer(half))
+        original = course
+        extensions = []
         for reverse in (False, True):
             oriented = course.reverse() if reverse else course
             if room.contains(shapely.Point(oriented.coords[-1])):
                 longer = extend(oriented, oriented.length + CONTACT_REACH_M)
                 if longer.length > oriented.length:
-                    extra = substring(longer, oriented.length, longer.length)
-                    corridor = corridor.union(
-                        extra.buffer(half)
-                        .difference(obstacles.buffer(half - RESERVATION_GAP_M))
-                        .intersection(extent.buffer(-half))
-                    )
+                    extensions.append(substring(longer, oriented.length, longer.length))
                     course = longer.reverse() if reverse else longer
+
+        corridor, obstacles = room, reserved
+        if through or (requests[0].linked_walk and len(stops) > 1):
+            # Embed a bordering plaza edge along a confirmed through route.
+            # For isolated walk links keep both running heads clear.
+            path = course if through else original
+            clearance = GRID_M if through else RECIPE.gauge_m / 2 + RAIL_HEAD_WIDTH_M
+            edge = outside.intersection(path.buffer(half + RESERVATION_GAP_M))
+            shoulder = shapely.union_all(
+                [
+                    part
+                    for part in shapely.get_parts(edge)
+                    if part.distance(path) > clearance and part.disjoint(carriageways)
+                ]
+            )
+            if not shoulder.is_empty:
+                obstacles = protected.union(outside.difference(shoulder.buffer(GRID_M)))
+                corridor = extent.buffer(-half).difference(obstacles.buffer(half))
+        for extra in extensions:
+            corridor = corridor.union(
+                extra.buffer(half)
+                .difference(obstacles.buffer(half - RESERVATION_GAP_M))
+                .intersection(extent.buffer(-half))
+            )
         for axis in shapely.get_parts(course.intersection(corridor)):
             if axis.geom_type != "LineString":
                 continue
@@ -1006,7 +1015,13 @@ def plan_level_crossings(
             reserved = locked.union(platforms.buffer(-RAIL_CONTACT_TOLERANCE_M))
         beds = tuple(
             _light_rail_beds(
-                selected, extent, pavement, reserved, extend, continuations
+                selected,
+                extent,
+                pavement,
+                reserved,
+                extend,
+                continuations,
+                carriageways,
             )
         )
         if linked:
