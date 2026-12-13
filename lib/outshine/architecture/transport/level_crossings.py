@@ -263,6 +263,7 @@ class CrossingRequest:
     adjacent: tuple["CrossingRequest", ...] = ()
     light_rail: bool = False
     linked_walk: bool = False
+    street: bool = False
 
     def prepare(self, extent, paving, protected):
         permitted = self.contact.buffer(CONTACT_REACH_M)
@@ -523,6 +524,9 @@ def _local_crossings(
     walks = defaultdict(list)
     short = defaultdict(list)
     nearby = defaultdict(list)
+    street_nodes = {
+        item.road for item in graph.contacts if item.rail.domain[0] == "light_rail"
+    }
     for path in graph.paths:
         attrs = path.attributes
         if attrs.domain != ("land", 0, "", "", False):
@@ -553,8 +557,6 @@ def _local_crossings(
             group = mode, path_material(tags)
             walks[group].append(road)
         for i in index.query(road, "crosses"):
-            if i >= first_light and not is_path:
-                continue
             line = lines[i]
             contact = line.intersection(road)
             if contact.geom_type != "Point":
@@ -572,6 +574,17 @@ def _local_crossings(
             direction = transverse_direction(
                 line, road, contact, CONTACT_REACH_M, PREFERRED_HALF_BED_M
             )
+            if i >= first_light and not is_path:
+                # One shared road node can anchor the adjacent parallel track.
+                if direction is not None and any(
+                    node in street_nodes
+                    and contact.dwithin(shapely.Point(xy), CONTACT_REACH_M)
+                    for node, xy in zip(path.nodes, points, strict=True)
+                ):
+                    yield CrossingRequest(
+                        contact, line, direction, light_rail=True, street=True
+                    )
+                continue
             if direction is None and is_path and i >= first_light:
                 short[group].append((road, line, contact))
             if direction is not None:
@@ -661,11 +674,21 @@ def _light_rail_beds(
     """Keep the full open courses between obstacles, including parallel tracks."""
     half = BALLAST_WIDTH / 2
     by_course = defaultdict(list)
+    windows = []
     for request in requests:
         by_course[request.course].append(request)
-    windows = shapely.union_all(
-        [r.contact.buffer(2 * PREFERRED_HALF_BED_M) for r in requests]
-    )
+        if not request.street:
+            windows.append(request.contact.buffer(2 * PREFERRED_HALF_BED_M))
+            continue
+        # A junction may run beside a track beyond the transverse approach.
+        overlap = carriageways.intersection(
+            request.course.buffer(half + RESERVATION_GAP_M)
+        )
+        windows.extend(
+            part.buffer(GRID_M)
+            for part in shapely.get_parts(overlap)
+            if part.covers(request.contact)
+        )
     if continuations:
         openings = [
             r.contact.buffer(CONTACT_REACH_M).intersection(
@@ -675,7 +698,7 @@ def _light_rail_beds(
             for r in stops
         ]
         paving = paving.difference(shapely.union_all(openings))
-    outside = paving.difference(windows)
+    outside = paving.difference(shapely.union_all(windows))
     reserved = protected.union(outside)
     room = extent.buffer(-half).difference(reserved.buffer(half))
     for course, stops in by_course.items():
