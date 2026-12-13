@@ -8,18 +8,35 @@ from scipy.ndimage import distance_transform_edt
 from scipy.sparse import eye, vstack
 from scipy.sparse.linalg import spsolve
 
-from outshine.terrain.ground_surface import terrain_triangles
+from outshine.terrain.ground_surface import at_grade_width, terrain_triangles
 from outshine.terrain.lattice import axes
 
 from .grade_constraints import ROAD_CROSSFALL_LIMIT, corridor_faces
 from .heights import _gradient_matrix, _gradient_weights
+from .passage_pavement import MAXIMUM_GRADE
+from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .road_grades import GRADE_BUDGET, GRADE_SUPPORT_M, SHOULDER_GRADE
 from .tram_grades import TRAM_CROSSLEVEL_M
 from .tram_rails import RAIL_HEAD_SPACING_M
 from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
 
 
-def street_datum(vertices, quads, tracks, carriageways, water, *, seam=None):
+def _walks(features):
+    for name, shape, tags in features:
+        if name != "transportation" or tags.get("class") != "path":
+            continue
+        width = at_grade_width(tags)
+        if width is None:
+            continue
+        grade = SHOULDER_GRADE if tags.get("subclass") == "steps" else MAXIMUM_GRADE
+        for line in shapely.get_parts(shape):
+            if line.geom_type == "LineString" and not line.is_empty:
+                yield line, width, grade
+
+
+def street_datum(
+    vertices, quads, tracks, carriageways, water, *, features=(), seam=None
+):
     """Reduce excessive transverse DEM relief before placing fixed contacts."""
     if not tracks or not carriageways:
         return vertices
@@ -119,10 +136,21 @@ def street_datum(vertices, quads, tracks, carriageways, water, *, seam=None):
     road, road_limits = directional(
         roads, heading, np.asarray(limits)[owner], ROAD_CROSSFALL_LIMIT
     )
-    bounds = np.r_[
-        track_limits, road_limits, np.maximum(abs(gradient @ prior), SHOULDER_GRADE)
-    ]
-    matrix = vstack((track, road, gradient), format="csc")
+    corridors = [track, road]
+    targets = [track_limits, road_limits]
+    walks = tuple(_walks(features))
+    if walks:
+        lines, widths, grades = zip(*walks, strict=True)
+        paths, tangent, path = corridor_faces(index, lines, widths)
+        walk, walk_limits = directional(
+            paths, tangent, np.asarray(grades)[path], CROSSING_CROSSFALL
+        )
+        corridors.append(walk)
+        targets.append(walk_limits)
+    bounds = np.concatenate(
+        [*targets, np.maximum(abs(gradient @ prior), SHOULDER_GRADE)]
+    )
+    matrix = vstack((*corridors, gradient), format="csc")
     shift = _fit_profile(
         cost,
         objective,
@@ -130,6 +158,7 @@ def street_datum(vertices, quads, tracks, carriageways, water, *, seam=None):
         matrix @ prior,
         bounds,
         len(track_limits),
+        sum(map(len, targets)),
         reach,
     )
     result = vertices.copy()
@@ -137,7 +166,9 @@ def street_datum(vertices, quads, tracks, carriageways, water, *, seam=None):
     return result
 
 
-def _fit_profile(cost, objective, gradients, prior, limits, rail_rows, reach):
+def _fit_profile(
+    cost, objective, gradients, prior, limits, rail_rows, corridor_rows, reach
+):
     # Penalize excess on both sides of each directional bound. An immovable
     # edge can force a miss, which must not cancel the rest of the corridor.
     count = len(limits)
@@ -147,6 +178,7 @@ def _fit_profile(cost, objective, gradients, prior, limits, rail_rows, reach):
     # Relative costs, not acceptance thresholds. Prefer rail continuity
     # over holding a bank at its original slope.
     penalties = np.full(count, reach / 0.14)
+    penalties[:corridor_rows] = reach / 0.04
     penalties[:rail_rows] = reach / 0.001
     quadratic = sparse.block_diag((cost, sparse.diags(penalties**2)), format="csc")
     settings = clarabel.DefaultSettings()

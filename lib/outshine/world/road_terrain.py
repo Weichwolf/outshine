@@ -459,7 +459,9 @@ class RoadTerrain:
             vertices[quads, 1 - axis].mean(axis=1) - axes[q, 1 - axis]
         ) <= 4 * max(ROAD_WIDTH.values())
         water = [g for n, g, _ in local if n == "water"]
-        fitted = street_datum(vertices, quads, tracks, roads, water, seam=focus)
+        fitted = street_datum(
+            vertices, quads, tracks, roads, water, features=local, seam=focus
+        )
         return None if fitted is vertices else fitted[:, 2].reshape(height.shape)
 
     def _grade_tile(self, tile):
@@ -532,7 +534,9 @@ class RoadTerrain:
             vertices, quads = lattice(axes[:, 0], axes[:, 1], heights)
             if trams and carriageways:
                 water = [shape for name, shape, _ in local if name == "water"]
-                fitted = street_datum(vertices, quads, trams, carriageways, water)
+                fitted = street_datum(
+                    vertices, quads, trams, carriageways, water, features=local
+                )
                 adjusted = fitted is not vertices
                 vertices = fitted
             if roads:
@@ -639,7 +643,9 @@ class RoadTerrain:
         original = vertices
         if any(surface.street_adjusted for surface in surfaces):
             water = [shape for name, shape, _ in local if name == "water"]
-            vertices = street_datum(vertices, quads, trams, roads, water, seam=focus)
+            vertices = street_datum(
+                vertices, quads, trams, roads, water, features=local, seam=focus
+            )
         fit = fit_tram_grades(
             vertices,
             quads,
