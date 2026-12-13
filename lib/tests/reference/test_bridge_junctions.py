@@ -2052,7 +2052,7 @@ class BridgeJunctionTest(unittest.TestCase):
             bank = support_height(meshes["sidewalk"], (x, 0)).max()
             self.assertAlmostEqual(bank, deck.max(), delta=0.002)
 
-    def test_bridgehead_uses_supported_terrain_beyond_the_draw_extent(self):
+    def test_bridgehead_matches_the_region_with_or_without_outer_terrain(self):
         tags = {"class": "path", "subclass": "footway", "surface": "paved"}
         height = lambda xy: 1.0 - 0.25 * np.maximum(12 - abs(xy[:, 0] - 26), 0)
 
@@ -2080,17 +2080,22 @@ class BridgeJunctionTest(unittest.TestCase):
         )
         span = WaterSpan(np.array([9, 0]), np.array([1, 0]), 38, 1.6, 0)
         crossing = WaterCrossing(box(9, -0.9, 47, 0.9), span, shapely.Polygon(), 1)
-        meshes = assemble(source, 50, crossings=[crossing])
-        path = meshes["sidewalk"]
-        self.assertAlmostEqual(support_height(path, (47.01, 0)).max(), 1.6, delta=0.002)
-        self.assertGreater(support_height(path, (49.9, 0)).max(), 1.35)
-        self.assertEqual(support_height(path, (50.01, 0)).size, 0)
-        seam = TerrainSeam(
-            meshes.support.terrain_lattice, 50, meshes.support.bank_boundary
-        )
-        at_edge = support_height(path, (50, 0)).max()
-        self.assertGreater(at_edge, 1.35)
-        self.assertAlmostEqual(seam.height(np.array([[50, 0]]))[0], at_edge)
+        for outer_grid in (grid, lambda radius: grid(radius) if radius <= 50 else None):
+            with self.subTest(outer_grid=outer_grid):
+                source.road_terrain.grid = outer_grid
+                meshes = assemble(source, 50, crossings=[crossing])
+                path = meshes["sidewalk"]
+                self.assertAlmostEqual(
+                    support_height(path, (47.01, 0)).max(), 1.6, delta=0.002
+                )
+                self.assertGreater(support_height(path, (49.9, 0)).max(), 1.35)
+                self.assertEqual(support_height(path, (50.01, 0)).size, 0)
+                seam = TerrainSeam(
+                    meshes.support.terrain_lattice, 50, meshes.support.bank_boundary
+                )
+                at_edge = support_height(path, (50, 0)).max()
+                self.assertGreater(at_edge, 1.35)
+                self.assertAlmostEqual(seam.height(np.array([[50, 0]]))[0], at_edge)
 
     def test_mapped_walking_route_opens_the_actual_side_exit(self):
         tags = {"class": "path", "subclass": "footway", "surface": "paved"}
