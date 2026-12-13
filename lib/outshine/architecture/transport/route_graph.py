@@ -75,6 +75,7 @@ class RoutePath:
 class RouteContact:
     road: RouteNode
     rail: RouteNode
+    shared_alignment: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -276,7 +277,12 @@ def _level_crossings(paths):
                 incidence[b].add(a.point)
     road_vertices = {n.point: n for n, adjacent in roads.items() if len(adjacent) >= 2}
     return tuple(
-        RouteContact(road_vertices[n.point], n)
+        RouteContact(
+            road_vertices[n.point],
+            n,
+            shared_alignment=len(adjacent) == 2
+            and adjacent == roads[road_vertices[n.point]],
+        )
         for n, adjacent in sorted(
             railway.items(), key=lambda item: (item[0].point, item[0].domain)
         )

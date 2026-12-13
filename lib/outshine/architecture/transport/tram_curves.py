@@ -17,13 +17,19 @@ CHORD_ERROR_M = 0.002
 RAIL_ENVELOPE_M = RailRecipe().gauge_m + 2 * RAIL_HEAD_WIDTH_M
 
 
-def _track_candidates(chain, xy, contacts, obstacles, route, axes):
+def _track_candidates(chain, xy, contacts, shared, obstacles, route, axes):
     locked = np.asarray([node in contacts or node.cut is not None for node in chain])
     locked[[0, -1]] = True
     for index, turn in tangent_arcs(
         xy,
         locked,
-        preferred_radius=PREFERRED_RADIUS_M,
+        # Minimize lateral displacement where rails follow the street axis.
+        preferred_radius=np.asarray(
+            [
+                MINIMUM_RADIUS_M if n in shared else PREFERRED_RADIUS_M
+                for n in chain[1:-1]
+            ]
+        ),
         minimum_radius=MINIMUM_RADIUS_M,
         max_shift=MAXIMUM_SHIFT_M,
         error=CHORD_ERROR_M,
@@ -125,11 +131,12 @@ def tram_corners(graph, project, protected):
     ]
     axes = np.asarray([shapely.LineString(xy) for xy in courses], dtype=object)
     obstacles = shapely.STRtree(protected)
-    contacts = {pair.rail for pair in graph.contacts}
+    shared = {pair.rail for pair in graph.contacts if pair.shared_alignment}
+    contacts = {pair.rail for pair in graph.contacts if not pair.shared_alignment}
     contacts.update(portal.ground for portal in graph.portals)
     raw = shapely.STRtree(axes)
     proposals = [
-        dict(_track_candidates(chain, xy, contacts, obstacles, route, raw))
+        dict(_track_candidates(chain, xy, contacts, shared, obstacles, route, raw))
         if len(chain) > 2 and axis.is_simple
         else {}
         for route, (chain, xy, axis) in enumerate(
