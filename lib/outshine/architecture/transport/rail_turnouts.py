@@ -157,11 +157,13 @@ def join_track_axes(stem, exit, allowance, *, crossover=False):
     return (line, shapely.LineString(turn)) if line.is_simple else None
 
 
-def round_exit_bends(axis, guard):
+def round_exit_bends(axis, guard, *, region=None):
     xy = np.asarray(axis.coords)
     locked = np.ones(len(xy), dtype=bool)
     spans = np.linalg.norm(np.diff(xy, axis=0), axis=1)
     locked[1:-1] = np.minimum(spans[:-1], spans[1:]) <= guard
+    if region is not None:
+        locked[1:-1] |= ~shapely.intersects_xy(region, *xy[1:-1].T)
     if locked.all():
         return axis
     arcs = dict(

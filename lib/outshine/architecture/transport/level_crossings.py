@@ -57,7 +57,7 @@ from .rail_switch_hardware import (
     plan_switch_hardware,
     sleeper_footprints,
 )
-from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TrackLayout, Turnout
+from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TrackLayout, Turnout, round_exit_bends
 from .rail_vehicle import CAR_LENGTH_M, CAR_MARGIN_M, CAR_WIDTH_M, passenger_path_clear
 from .route_tiles import geography
 from .tram_rails import (
@@ -1135,27 +1135,44 @@ def plan_level_crossings(
     reservations = shapely.STRtree([track.footprint for track in tracks])
 
     def fit_group(beds, obstacles, bores=(), pavement=paving, *, layout=None):
-        # Only commit changes to the shared terrain after both routes fit.
-        datum = (
-            crossing_embankment(
-                beds, bores, vertices, quads, obstacles, CONTACT_REACH_M
+        candidates = [beds]
+        if layout is None and len(beds) == 1 and not bores:
+            bed = beds[0]
+            curve = round_exit_bends(bed.axis, BALLAST_WIDTH, region=pavement)
+            if (
+                curve is not bed.axis
+                and bed.footprint.buffer(GRID_M).covers(
+                    curve.buffer(
+                        TRACK_CORE_HALF_M, cap_style="flat", join_style="mitre"
+                    )
+                )
+                and passenger_path_clear(curve, obstacles)
+            ):
+                candidates.insert(0, (replace(bed, axis=curve),))
+        for candidate in candidates:
+            # Only commit changes to the shared terrain after both routes fit.
+            datum = (
+                crossing_embankment(
+                    candidate, bores, vertices, quads, obstacles, CONTACT_REACH_M
+                )
+                if bores
+                else vertices.copy()
             )
-            if bores
-            else vertices.copy()
-        )
-        fitted = _build_crossing(
-            beds,
-            roads,
-            pavement,
-            datum,
-            terrain,
-            layout=layout,
-            tunnels=bores,
-            grading=None if bores else (quads, obstacles),
-        )
-        if fitted is not None and datum is not vertices:
-            vertices[:, 2] = datum[:, 2]
-        return fitted
+            fitted = _build_crossing(
+                candidate,
+                roads,
+                pavement,
+                datum,
+                terrain,
+                layout=layout,
+                tunnels=bores,
+                grading=None if bores else (quads, obstacles),
+            )
+            if fitted is not None:
+                if datum is not vertices:
+                    vertices[:, 2] = datum[:, 2]
+                return fitted
+        return None
 
     pending = set(range(len(tracks)))
 

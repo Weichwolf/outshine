@@ -12,6 +12,7 @@ from outshine.architecture.transport.level_crossings import (
 from outshine.architecture.transport.rail_crossing_surface import TRACK_LIFT_M
 from outshine.architecture.transport.rail_hardware import RailRecipe
 from outshine.architecture.transport.rail_routes import surface_rail_courses
+from outshine.architecture.transport.rail_turnouts import ALIGNMENT_ALLOWANCE_M
 from outshine.architecture.transport.rail_vehicle import passenger_clearance
 from outshine.architecture.transport.road_tunnels import LINING_DEPTH, TerrainTunnel
 from outshine.architecture.transport.route_graph import route_graph
@@ -39,6 +40,7 @@ def crossing_source(
     road_tags=None,
     road_nodes=None,
     approach_offset=0,
+    rail_offset=0,
     walk_x=None,
     walk_links=None,
     second_walk=None,
@@ -59,7 +61,10 @@ def crossing_source(
     road_points = [(64 - approach_offset, 6), *joins, (64 + approach_offset, 122)]
     ways = [
         way(1, road_nodes or road_points, road),
-        *(way(i, [(6, y), (64, y), (122, y)], rail) for i, y in enumerate(tracks, 2)),
+        *(
+            way(i, [(6, y), (64, y), (122, y + rail_offset)], rail)
+            for i, y in enumerate(tracks, 2)
+        ),
     ]
     if walk_links:
         ways[:1] = [
@@ -244,6 +249,36 @@ class LevelCrossingTest(unittest.TestCase):
         self.assertFalse(world.architecture.level_crossing_gaps)
         self.assertIn("tram flangeway", world)
         self.assertTrue(len(support_height(world["sidewalk"], (8, -4))))
+
+    def test_through_track_rounds_the_shared_road_node_between_fixed_ends(self):
+        for offset in (-6, 6):
+            source = crossing_source(True, rail_offset=offset)
+            vertices, quads = terrain_grid(source, 60)
+            (panel,) = plan_level_crossings(
+                source.transport_graph,
+                source.metric,
+                source.surface_rail_courses,
+                shapely.box(-60, -60, 60, 60),
+                {
+                    "road": shapely.box(-4, -60, 4, 60),
+                    "sidewalk": shapely.Polygon(),
+                    "paving": shapely.Polygon(),
+                },
+                [],
+                vertices,
+                quads,
+            )
+            (axis,) = panel.axes
+            xy = np.asarray(axis.coords)
+            self.assertLess(xy[0, 0], -57)
+            self.assertGreater(xy[-1, 0], 57)
+            np.testing.assert_allclose(xy[:2, 1], 0, atol=1e-5)
+            np.testing.assert_allclose(xy[-2:, 1], -offset * xy[-2:, 0] / 58, atol=1e-5)
+            headings = np.unwrap(np.arctan2(*np.diff(xy, axis=0).T[::-1]))
+            self.assertLess(np.max(abs(np.diff(headings))), np.deg2rad(1))
+            self.assertLessEqual(
+                axis.distance(shapely.Point(0, 0)), ALIGNMENT_ALLOWANCE_M + 1e-5
+            )
 
     def test_two_walk_crossings_keep_one_route_past_a_narrow_midpoint(self):
         walks = shapely.union_all(
