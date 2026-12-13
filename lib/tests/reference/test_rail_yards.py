@@ -81,6 +81,39 @@ def siding_graph(courses):
 
 
 class RailYardTest(unittest.TestCase):
+    def _station_loop(self, platform):
+        courses = (
+            siding_course((-240, 0), (0, 0)),
+            siding_course((0, 0), (450, 0)),
+            siding_course((450, 0), (320, 1.6), (22, 1), (0, 0)),
+            *(
+                siding_course((-240, y), (-60, y), (15, y), (260, y), (450, y))
+                for y in (3.4, 7)
+            ),
+        )
+        return plan_surface_rail(
+            (),
+            shapely.box(-110, -24, 142, 24),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            courses=courses,
+            routes=tuple(axis for _, axis in courses),
+            platforms=shapely.box(0, platform, 160, 18),
+            graph=siding_graph(courses),
+        )
+
+    def test_passing_loop_retains_both_neighbouring_routes(self):
+        beds = self._station_loop(12)
+        for y, exit_y in ((0, 0), (0, 3.3), (3.4, 6.6), (7, 9.9)):
+            path, _ = route_train(beds, (-90, y), (115, exit_y))
+            np.testing.assert_allclose(path.coords[-1], (115, exit_y))
+
+    def test_platform_prevents_loop_from_displacing_an_existing_track(self):
+        beds = self._station_loop(9)
+        for y in (0, 3.4, 7):
+            path, _ = route_train(beds, (-90, y), (115, y))
+            self.assertAlmostEqual(path.length, 205)
+
     def test_nested_siding_rejoins_beyond_the_scene(self):
         stock = siding_course((-100, 0), (100, 0))
         first = siding_course((-42, -0.25), (85, 15.625), (180, 27.5))

@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import replace
-from functools import cache
+from functools import cache, partial
 
 import numpy as np
 import shapely
@@ -44,6 +44,7 @@ from outshine.architecture.transport.rail_inferred_turnouts import (
 from outshine.architecture.transport.rail_parameters import PLATFORM_REACH_M
 from outshine.architecture.transport.rail_profiles import fit_ballast, profile_floor
 from outshine.architecture.transport.rail_routes import surface_rail_courses
+from outshine.architecture.transport.rail_station_loops import station_loops
 from outshine.architecture.transport.rail_turnout_seats import (
     connect_turnout_routes,
     station_surface_joints,
@@ -762,6 +763,73 @@ def plan_surface_rail(
     reserved_beds=(),
     design_for=default_rail_design,
 ):
+    fit = partial(
+        _fit_tracks,
+        features,
+        extent,
+        height,
+        blocked=blocked,
+        tunnels=tunnels,
+        decks=decks,
+        graph=graph,
+        platforms=platforms,
+        overpasses=overpasses,
+        project=project,
+        bridge_graph=bridge_graph,
+        reserved_deck_tracks=reserved_deck_tracks,
+        deck_approaches=deck_approaches,
+        reserved_beds=reserved_beds,
+        design_for=design_for,
+    )
+    baseline = fit(routes, courses)
+    if (
+        decks
+        or tunnels
+        or not courses
+        or graph is None
+        or routes is None
+        or platforms is None
+        or platforms.is_empty
+    ):
+        return baseline
+
+    def switches(products):
+        return {
+            frozenset(t.members)
+            for f, _ in products
+            if f.layout
+            for t in f.layout.turnouts
+        }
+
+    fitted = switches(baseline)
+    for loop in station_loops(courses, routes, extent, platforms, design_for, fitted):
+        candidate = fit(loop.routes, loop.courses, loop)
+        if fitted < switches(candidate) and loop.supported_by(candidate):
+            return candidate
+    return baseline
+
+
+def _fit_tracks(
+    features,
+    extent,
+    height,
+    routes,
+    courses,
+    loop=None,
+    *,
+    blocked,
+    tunnels,
+    decks,
+    graph,
+    platforms,
+    overpasses,
+    project,
+    bridge_graph,
+    reserved_deck_tracks,
+    deck_approaches,
+    reserved_beds,
+    design_for,
+):
     tunnel_leads = rail_tunnel_leads(courses, graph)
     modes = terminal_modes_for(courses) if decks and courses else None
 
@@ -910,6 +978,11 @@ def plan_surface_rail(
                 designed_turnouts=designed,
             )
 
+        if loop is not None:
+            found.extend(fit_junctions(courses, loop.layout, (loop.node,)))
+            if not found:
+                return ()
+            occupied = shapely.union_all([beds, *(f.footprint for f, _ in found)])
         yard = (
             None
             if decks or tunnels
