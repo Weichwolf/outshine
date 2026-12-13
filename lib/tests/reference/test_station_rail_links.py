@@ -43,6 +43,7 @@ from outshine.architecture.transport.rail_hardware import (
     RAIL_TOP_ABOVE_BED,
     RailRecipe,
 )
+from outshine.architecture.transport.rail_network import route_ground_rail
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.architecture.transport.rail_vehicle import car_footprints
 from outshine.architecture.transport.surface_rail import plan_surface_rail
@@ -405,6 +406,29 @@ class StationRailLinkTest(unittest.TestCase):
             self.assertTrue(ramp.equals(shapely.LineString([(0, 15), (0, 7)])))
             self.assertEqual(crossing, through)
             self.assertEqual(tunnel, line)
+
+    def test_eased_parallel_tracks_carry_passing_cars_between_fixed_ends(self):
+        axes = (
+            shapely.LineString([(-45, 0), (45, 0)]),
+            shapely.LineString([(-45, 4.1), (0, 2.91), (45, 3.55)]),
+        )
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-50, -10, 50, 10),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            routes=axes,
+        )
+        sweeps = []
+        for axis in axes:
+            ends = [axis.coords[0], axis.coords[-1]]
+            route = route_ground_rail(beds, (), (), (), ends)[0]
+            self.assertLessEqual(route.hausdorff_distance(axis), 0.2 + 1e-6)
+            cars = car_footprints(
+                route, length=20, width=2.8, pivot_spacing=14, step=0.25
+            )
+            sweeps.append(shapely.union_all(cars))
+        self.assertGreater(sweeps[0].distance(sweeps[1]), 0.1)
 
     def test_diverging_track_recovers_where_sleepers_fit_between_shoulders(self):
         routes = (

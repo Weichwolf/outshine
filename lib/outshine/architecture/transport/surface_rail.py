@@ -413,12 +413,12 @@ def _recoverable_tracks(parts, approaches):
         yield part
 
 
-def _round_blocked_bends(line, clearance):
+def _round_blocked_bends(line, clearance, *, isolated=False):
     knots = np.asarray(line.coords)
     points = shapely.points(knots)
     clear = shapely.dwithin(clearance, points, RAIL_CONTACT_TOLERANCE_M)
     bends = np.flatnonzero(clear[:-2] & ~clear[1:-1] & clear[2:]) + 1
-    if not len(bends):
+    if not len(bends) or (isolated and len(bends) != 1):
         return line
     segments = np.diff(knots, axis=0)
     lengths = np.linalg.norm(segments, axis=1)
@@ -430,10 +430,14 @@ def _round_blocked_bends(line, clearance):
         angle = (headings[i] - headings[i - 1] + np.pi) % (2 * np.pi) - np.pi
         if abs(angle) < 1e-5:
             continue
-        trim = min(
-            min(lengths[i - 1 : i + 1]) / 2,
-            ALIGNMENT_ALLOWANCE_M / np.tan(abs(angle) / 4),
-        )
+        run = min(lengths[i - 1 : i + 1])
+        trim = ALIGNMENT_ALLOWANCE_M / np.tan(abs(angle) / 4)
+        if isolated:
+            # Preserve both tangents and avoid duplicate knots at the arc ends.
+            if trim >= run - RAIL_CONTACT_TOLERANCE_M:
+                continue
+        else:
+            trim = min(trim, run / 2)
         radius = trim / np.tan(abs(angle) / 2)
         if radius < MINIMUM_TURN_RADIUS_M:
             continue
@@ -452,6 +456,46 @@ def _round_blocked_bends(line, clearance):
         return line
     rounded = shapely.LineString(np.vstack((*parts, knots[start:])))
     return rounded if rounded.is_simple else line
+
+
+def _ease_parallel_bends(candidates, centre_space, design_for):
+    """Ease one crowded corner before the first bed claims both shoulders."""
+    tree = shapely.STRtree(candidates)
+    result = list(candidates)
+    for i, axis in enumerate(candidates):
+        if len(axis.coords) < 3:
+            continue
+        design = design_for(axis)
+        if design is None:
+            continue
+        spacing = (BALLAST_WIDTH + design.track.sleeper_length_m) / 2 + SLEEPER_MARGIN_M
+        for j in sorted(tree.query(axis, "dwithin", spacing)):
+            if j == i:
+                continue
+            other = result[j]
+            distance = axis.distance(other)
+            if not spacing - ALIGNMENT_ALLOWANCE_M <= distance < spacing:
+                continue
+            keep = centre_space.difference(other.buffer(spacing))
+            eased = _round_blocked_bends(axis, keep, isolated=True)
+            if (
+                eased is axis
+                or eased.distance(other) < spacing
+                or design_for(eased) != design
+            ):
+                continue
+            changed = eased.difference(axis.buffer(RAIL_CONTACT_TOLERANCE_M))
+            nearby = tree.query(
+                changed, "dwithin", BALLAST_WIDTH + ALIGNMENT_ALLOWANCE_M
+            )
+            if any(
+                k not in (i, j) and changed.dwithin(result[k], BALLAST_WIDTH)
+                for k in nearby
+            ):
+                continue
+            result[i] = eased
+            break
+    return result
 
 
 def _rounded_track_parts(lines, clearance, design_for):
@@ -919,6 +963,7 @@ def plan_surface_rail(
         found.extend(products)
         occupied = shapely.union_all([occupied, *(f.footprint for f, _ in products)])
         candidates = [line for line in candidates if line not in claimed]
+    candidates = _ease_parallel_bends(candidates, centre_space, design_for)
     fitted, rejected, occupied = _fit_independent_tracks(
         candidates,
         blocked,
