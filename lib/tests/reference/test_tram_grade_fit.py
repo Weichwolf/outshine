@@ -154,6 +154,31 @@ class TramGradeFitTests(unittest.TestCase):
             grades = np.diff(terrain_height(fitted, head)) / np.diff(samples)
             self.assertLessEqual(np.abs(grades).max(), TRAM_GRADE_LIMIT + 1e-7)
 
+    def test_internal_stair_between_concourses_is_not_a_surface_portal(self):
+        def path(points, mode, **tags):
+            return (
+                "transportation",
+                shapely.LineString(points),
+                {"class": "path", "subclass": mode, **tags},
+            )
+
+        stair = path([(0, 0), (9, 0)], "steps", indoor=1, layer=-2, level=-2)
+        upper = path([(-12, 0), (0, 0)], "corridor", brunnel="tunnel", layer=-2)
+        lower = path([(9, 0), (9, 12)], "corridor", layer=-3)
+        crossing = path([(4, -6), (4, 6)], "footway")
+        approach = path([(0, -6), (0, 0)], "footway")
+        connected = [stair, upper, lower, crossing]
+        for paths in (connected, connected[::-1]):
+            fixed, cover = _tram_reservations(paths, None)
+            for x, y in ((-1, 0), (4, 0), (9, 1)):
+                self.assertFalse(shapely.intersects_xy(shapely.union_all(fixed), x, y))
+                self.assertTrue(shapely.intersects_xy(shapely.union_all(cover), x, y))
+            for x, y in ((-11, 0), (9, 11)):
+                self.assertTrue(shapely.intersects_xy(shapely.union_all(fixed), x, y))
+        for paths in ([stair, upper], [*connected, approach]):
+            fixed, _ = _tram_reservations(paths, None)
+            self.assertTrue(shapely.intersects_xy(shapely.union_all(fixed), 0, 0))
+
     def test_walkway_under_track_preserves_cover_and_access(self):
         passage = shapely.MultiLineString([[(-15, 0), (15, 0)], [(0, 8), (0, 10)]])
         tags = {"class": "path", "layer": -1, "brunnel": "tunnel"}
