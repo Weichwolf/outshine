@@ -31,6 +31,7 @@ def crossing_source(
     shared_vertex,
     tracks=(64,),
     *,
+    light_rail=False,
     road_class="secondary",
     road_tags=None,
     approach_offset=0,
@@ -45,6 +46,8 @@ def crossing_source(
 ):
     road = {"class": road_class, "surface": "paved"} | (road_tags or {})
     rail = {"class": "rail", "subclass": "rail"}
+    if light_rail:
+        rail = {"class": "transit", "subclass": "light_rail"}
     joins = ((64, y) for y in tracks) if shared_vertex else ()
     road_points = [(64 - approach_offset, 6), *joins, (64 + approach_offset, 122)]
     ways = [
@@ -89,7 +92,7 @@ def crossing_source(
         return (grid - origin) * (128 / tile_size) * [1, -1]
 
     graph = route_graph({WEST: layer(*ways, extent=128)})
-    courses = tuple(surface_rail_courses(graph, project))
+    courses = tuple(surface_rail_courses(graph, project, kind=rail["class"]))
     source = SimpleNamespace(
         height=height or (lambda xy: np.zeros(len(xy))),
         metric=project,
@@ -214,15 +217,17 @@ class LevelCrossingTest(unittest.TestCase):
             self.assertLess(np.max(abs(np.diff(floor))), FLANGEWAY_DEPTH_M + 0.001)
 
     def test_public_paths_cross_both_tracks_with_continuous_footing(self):
-        for joined, offset, track, subclass in (
-            (True, 0, -4, "footway"),
-            (False, 17, 4, "footway"),
-            (False, -17, -4, "cycleway"),
+        for joined, offset, track, subclass, light_rail in (
+            (True, 0, -4, "footway", False),
+            (False, 17, 4, "footway", False),
+            (False, 17, 4, "footway", True),
+            (False, -17, -4, "cycleway", False),
         ):
             world = crossing_world(
                 joined,
                 tracks=(60, 68),
                 road_class="path",
+                light_rail=light_rail,
                 approach_offset=offset,
                 road_tags={"subclass": subclass},
                 journey=((-57.35, track), (57.35, track)),
@@ -248,6 +253,42 @@ class LevelCrossingTest(unittest.TestCase):
                             indexed_surface_elevations(world["rail head"])(rail)
                         ).all()
                     )
+
+    def test_light_rail_regrades_a_walk_landing_only_when_both_routes_fit(self):
+        for lift, feasible in ((0.6, True), (2.0, False)):
+            source = crossing_source(
+                False,
+                light_rail=True,
+                road_class="path",
+                road_tags={"subclass": "footway"},
+                height=lambda xy, lift=lift: (
+                    lift * np.exp(-((xy[:, 0] - 2) ** 2 + (xy[:, 1] - 3) ** 2) / 9)
+                ),
+            )
+            vertices, quads = terrain_grid(source, 60)
+            before = vertices.copy()
+            crossings = plan_level_crossings(
+                source.transport_graph,
+                source.metric,
+                source.surface_rail_courses,
+                shapely.box(-60, -60, 60, 60),
+                {
+                    "road": shapely.Polygon(),
+                    "paving": shapely.Polygon(),
+                    "sidewalk": shapely.box(-0.9, -60, 0.9, 60),
+                },
+                [],
+                vertices,
+                quads,
+            )
+            self.assertEqual(bool(crossings), feasible)
+            if not feasible:
+                np.testing.assert_array_equal(vertices, before)
+                continue
+            changes = abs(vertices[:, 2] - before[:, 2])
+            self.assertGreater(changes.max(), 0)
+            self.assertLessEqual(changes.max(), TRACK_LIFT_M)
+            self.assertTrue(np.all(changes[np.abs(vertices[:, 0]) > 5] == 0))
 
     def test_platform_and_private_walk_do_not_imply_public_crossings(self):
         for tags in (

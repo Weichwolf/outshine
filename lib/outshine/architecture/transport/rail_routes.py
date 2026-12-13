@@ -98,8 +98,8 @@ def rail_course_topology(paths):
     return links, continues
 
 
-def ground_rail_extensions(graph, project):
-    paths = tuple(_ground_paths(graph, "rail", "rail", False))
+def ground_rail_extensions(graph, project, *, kind="rail", mode="rail"):
+    paths = tuple(_ground_paths(graph, kind, mode, False))
     links, continues = rail_course_topology(paths)
     nodes = tuple(links)
     if not nodes:

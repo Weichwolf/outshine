@@ -58,6 +58,7 @@ from .tram_rails import (
     RAIL_HEAD_WIDTH_M,
     track_strips,
 )
+from .tram_routes import TRAM_GRADE_LIMIT
 
 PREFERRED_HALF_BED_M = 2.6
 CONTACT_REACH_M = 15.0
@@ -225,6 +226,7 @@ class CrossingRequest:
     course: shapely.LineString
     road_direction: np.ndarray
     adjacent: tuple["CrossingRequest", ...] = ()
+    light_rail: bool = False
 
     def prepare(self, extent, paving, protected):
         permitted = self.contact.buffer(CONTACT_REACH_M)
@@ -314,7 +316,7 @@ def _linked_tracks(requests, extent, paving, protected, *, isolated=False):
 
 
 def _build_crossing(
-    tracks, roads, paving, vertices, terrain, *, layout=None, tunnels=()
+    tracks, roads, paving, vertices, terrain, *, layout=None, tunnels=(), grading=None
 ):
     axes = np.asarray([track.axis for track in tracks])
     i, j = np.triu_indices(len(tracks), k=1)
@@ -331,7 +333,13 @@ def _build_crossing(
         return None
     panels, contact_pavement = _crossing_pavement(roads, paving, outline)
     surface = fit_crossing_surface(
-        tracks, outline, contact_pavement, vertices, terrain, tunnels=tunnels
+        tracks,
+        outline,
+        contact_pavement,
+        vertices,
+        terrain,
+        tunnels=tunnels,
+        grading=grading,
     )
     if surface is None:
         return None
@@ -408,15 +416,27 @@ def _switch_tracks(joined, axis, forks, extent, protected, paving):
         yield layout, CrossingTrack(branch, outline, half, joined.road_direction)
 
 
-def _local_crossings(graph, project, courses, local, carriageways, roads):
+def _local_crossings(graph, project, courses, local, carriageways, roads, design_for):
     """Fit transverse public paths and recover local road crossings at rail knots."""
-    if graph.rail_geometry is not None:
-        courses = surface_rail_courses(graph, project, source_only=True)
+    heavy = (
+        surface_rail_courses(graph, project, source_only=True)
+        if graph.rail_geometry is not None
+        else courses
+    )
     lines = [
         line
-        for nodes, line in courses
+        for nodes, line in heavy
         if nodes[0].domain == ("rail", 0, "", "", False) and local.intersects(line)
     ]
+    first_light = len(lines)
+    # Use only open light rail. Plaza tracks already own their paving.
+    for nodes, line in courses:
+        if nodes[0].domain == ("light_rail", 0, "", "", False) and local.intersects(
+            line
+        ):
+            design = design_for(line)
+            if design is not None and design.track == RECIPE:
+                lines.append(line)
     if not lines:
         return
     index = shapely.STRtree(lines)
@@ -449,6 +469,8 @@ def _local_crossings(graph, project, courses, local, carriageways, roads):
         points = project(*np.asarray([geography(n.point) for n in path.nodes]).T)
         road = shapely.LineString(points)
         for i in index.query(road, "crosses"):
+            if i >= first_light and not is_path:
+                continue
             line = lines[i]
             contact = line.intersection(road)
             if contact.geom_type != "Point" or not (
@@ -459,7 +481,9 @@ def _local_crossings(graph, project, courses, local, carriageways, roads):
                 line, road, contact, CONTACT_REACH_M, PREFERRED_HALF_BED_M
             )
             if direction is not None:
-                request = CrossingRequest(contact, line, direction)
+                request = CrossingRequest(
+                    contact, line, direction, light_rail=i >= first_light
+                )
                 if is_path:
                     path_requests.append(request)
                 else:
@@ -495,6 +519,55 @@ def _local_crossings(graph, project, courses, local, carriageways, roads):
             if r.contact.dwithin(request.contact, CONTACT_REACH_M)
         )
         yield replace(request, adjacent=adjacent)
+
+
+def _light_rail_beds(requests, extent, paving, protected, extend):
+    """Keep the full open courses between obstacles, including parallel tracks."""
+    half = BALLAST_WIDTH / 2
+    by_course = defaultdict(list)
+    for request in requests:
+        by_course[request.course].append(request)
+    windows = shapely.union_all(
+        [r.contact.buffer(2 * PREFERRED_HALF_BED_M) for r in requests]
+    )
+    obstacles = protected.union(paving.difference(windows))
+    room = extent.buffer(-half).difference(obstacles.buffer(half))
+    for course, stops in by_course.items():
+        corridor = room
+        for reverse in (False, True):
+            oriented = course.reverse() if reverse else course
+            if room.contains(shapely.Point(oriented.coords[-1])):
+                longer = extend(oriented, oriented.length + CONTACT_REACH_M)
+                if longer.length > oriented.length:
+                    extra = substring(longer, oriented.length, longer.length)
+                    corridor = corridor.union(
+                        extra.buffer(half)
+                        .difference(obstacles.buffer(half - RESERVATION_GAP_M))
+                        .intersection(extent.buffer(-half))
+                    )
+                    course = longer.reverse() if reverse else longer
+        for axis in shapely.get_parts(course.intersection(corridor)):
+            if axis.geom_type != "LineString":
+                continue
+            contacts = tuple(
+                (r.contact, r.road_direction)
+                for r in stops
+                if axis.dwithin(r.contact, GRID_M)
+            )
+            width = min(half, axis.distance(obstacles))
+            outline = axis.buffer(width, cap_style="flat", join_style="mitre")
+            if (
+                outline.geom_type == "Polygon"
+                and outline.intersection(obstacles).area <= GRID_M
+            ):
+                yield CrossingTrack(
+                    axis,
+                    outline,
+                    width,
+                    stops[0].road_direction,
+                    crossings=contacts,
+                    grade=TRAM_GRADE_LIMIT,
+                )
 
 
 def _reaches_boundary(oriented, axis, extent, half_width):
@@ -557,7 +630,9 @@ def plan_level_crossings(
     carriageways = carriageway_footprint(roads)
     local = extent.buffer(-BALLAST_WIDTH / 2 - RESERVATION_GAP_M)
     inferred = tuple(
-        _local_crossings(graph, project, courses, local, carriageways, roads)
+        _local_crossings(
+            graph, project, courses, local, carriageways, roads, design_for
+        )
     )
     if not contacts and not inferred:
         return ()
@@ -601,7 +676,10 @@ def plan_level_crossings(
             defer_at_bore(request)
     extended = set()
     extend = None
+    light = [r for r in inferred if r.light_rail]
     for request in inferred:
+        if request.light_rail:
+            continue
         if any(
             old.course.dwithin(request.contact, GRID_M)
             and request.contact.dwithin(old.contact, CONTACT_REACH_M)
@@ -635,7 +713,7 @@ def plan_level_crossings(
                 extended.add(len(requests))
                 track = candidate
         requests.append((request, track))
-    if not requests and not deferred:
+    if not requests and not deferred and not light:
         return ()
     candidates, tracks = zip(*requests, strict=True) if requests else ((), ())
     terrain = shapely.STRtree(shapely.polygons(vertices[terrain_triangles(quads), :2]))
@@ -813,6 +891,30 @@ def plan_level_crossings(
         for group in _track_groups(beds):
             crossing = fit_group([beds[i] for i in group], locked, covers)
             if crossing is not None:
+                placed.append(crossing)
+                locked = locked.union(crossing.footprint)
+    if light:
+        locked = shapely.union_all([fixed, *(c.footprint for c in placed)])
+        extend = ground_rail_extensions(
+            graph, project, kind="transit", mode="light_rail"
+        )
+        beds = tuple(_light_rail_beds(light, extent, paving, locked, extend))
+        for group in _track_groups(beds):
+            # Adjacent track may share ballast even when it misses the walkway.
+            shared = [beds[i] for i in group]
+            if not any(bed.crossings for bed in shared):
+                continue
+            datum = vertices.copy()
+            crossing = _build_crossing(
+                shared,
+                roads,
+                paving,
+                datum,
+                terrain,
+                grading=(quads, locked),
+            )
+            if crossing is not None:
+                vertices[:, 2] = datum[:, 2]
                 placed.append(crossing)
                 locked = locked.union(crossing.footprint)
     return tuple(placed)
