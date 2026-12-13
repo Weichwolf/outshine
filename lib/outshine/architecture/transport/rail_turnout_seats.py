@@ -542,7 +542,15 @@ def _seat(
     tried = set()
 
     def fit(windows, recipe):
+        through = None
         for layout, contacts, fork in windows:
+            if (
+                not layout.turnouts
+                and len(contacts) == 2
+                and fork is None
+                and through is None
+            ):
+                through = contacts
             if fit_one(layout, contacts, fork, recipe):
                 return True
             if len(contacts) != 3 or not layout.turnouts or fork is not None:
@@ -566,6 +574,30 @@ def _seat(
                 if fit_one(group, retained, None, recipe, consumed=consumed):
                     fitted.update(t.members for t in group.turnouts)
                     return True
+        if through:
+            # A free clipped end can absorb a vertical transition too long for the gap.
+            anchor, free = sorted(through, key=lambda contact: -contact.tail.length)
+            terminal = shapely.Point(free.tail.coords[-1])
+            bed = formations[free.owner][0]
+            if (
+                not bed.open_ends
+                and terminal.dwithin(
+                    extent.boundary, BALLAST_WIDTH / 2 + STEM_TOLERANCE_M
+                )
+                and not terminal.dwithin(blocked, BALLAST_WIDTH / 2)
+                and not len(tunnel_leads.query(terminal, "dwithin", BALLAST_WIDTH))
+            ):
+                axis = shapely.LineString(
+                    [*anchor.continuation.coords, *free.tail.coords[1:]]
+                )
+                contact = RailJunctionContact(anchor.owner, axis, anchor.tail)
+                return fit_one(
+                    TrackLayout((axis,), ()),
+                    (contact,),
+                    None,
+                    recipe,
+                    consumed=(free.owner,),
+                )
         return False
 
     if not linked and len(tunnel_leads):

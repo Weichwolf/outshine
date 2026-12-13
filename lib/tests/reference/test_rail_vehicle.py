@@ -859,6 +859,71 @@ class RailVehicleTest(unittest.TestCase):
             path, _ = route_train(beds, axis.coords[0], axis.coords[-1])
             self.assertAlmostEqual(path.length, axis.length)
 
+    def test_through_route_can_regrade_a_free_clipped_tail(self):
+        extent = shapely.box(-100, -20, 60 + BALLAST_WIDTH / 2, 20)
+        domain = ("rail", 0, "", "", False)
+        pivot = (0, 0)
+        lines = [
+            shapely.LineString([pivot, end]) for end in [(-90, 0), (60, 0), (60, 8)]
+        ]
+        courses = [
+            (tuple(RouteNode(point, domain) for point in line.coords), line)
+            for line in lines
+        ]
+        turn = Turnout(
+            (0, 1, 2),
+            *(shapely.LineString([(-90, 0), pivot, end]) for end in [(60, 0), (60, 8)]),
+        )
+
+        def height(xy):
+            return np.where(xy[:, 0] > 0, -1.0, 0.0)
+
+        formations = plan_surface_rail(
+            (),
+            extent,
+            height,
+            blocked=(),
+            routes=(
+                shapely.LineString([(-90, 0), pivot]),
+                shapely.LineString([(1.65, 0), (60, 0)]),
+            ),
+        )
+
+        def connect(beds):
+            connect_turnout_routes(
+                beds,
+                (turn,),
+                courses,
+                extent,
+                height,
+                shapely.Polygon(),
+                (),
+                (),
+                shapely.STRtree([]),
+                default_rail_design,
+            )
+
+        terminal = shapely.LineString([(60, -1), (60, 1)])
+        attached = [
+            (replace(bed, open_ends=(terminal,)), products)
+            if bed.footprint.intersects(terminal)
+            else (bed, products)
+            for bed, products in formations
+        ]
+
+        def terminal_heights(beds):
+            [bed] = [bed for bed, _ in beds if terminal in bed.open_ends]
+            return bed.surface.partition_heights(shapely.get_coordinates(terminal))
+
+        original = terminal_heights(attached)
+        connect(attached)
+        np.testing.assert_allclose(terminal_heights(attached), original)
+
+        connect(formations)
+        for start, stop in [((-90, 0), (60, 0)), ((60, 0), (-90, 0))]:
+            path, _ = route_train(formations, start, stop)
+            self.assertAlmostEqual(path.length, 150)
+
     def test_station_turnout_preserves_the_tunnel_approach(self):
         extent = shapely.box(-10, -20, 190, 20)
 
