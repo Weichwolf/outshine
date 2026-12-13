@@ -37,7 +37,7 @@ def _walks(features):
 def street_datum(
     vertices, quads, tracks, carriageways, water, *, features=(), seam=None
 ):
-    """Reduce excessive transverse DEM relief before placing fixed contacts."""
+    """Fit shared street and tram relief before placing fixed contacts."""
     if not tracks or not carriageways:
         return vertices
     xy, z = vertices[:, :2], vertices[:, 2]
@@ -47,10 +47,13 @@ def street_datum(
     weights = _gradient_weights(xy, faces)
     slopes = np.einsum("fij,fj->fi", weights[hit], z[faces[hit]])
     crossfall = abs(np.sum(slopes * bearing[:, ::-1] * [1, -1], axis=1))
+    grade = abs(np.sum(slopes * bearing, axis=1))
+    severe = hit[crossfall > SHOULDER_GRADE]
     if seam is None:
-        severe = hit[crossfall > SHOULDER_GRADE]
+        compound = hit[(crossfall > ROAD_CROSSFALL_LIMIT) & (grade > TRAM_GRADE_LIMIT)]
+        if not len(severe) and not len(compound):
+            return vertices
     else:
-        grade = abs(np.sum(slopes * bearing, axis=1))
         severe = hit[
             seam[hit // 2]
             & (
@@ -58,8 +61,16 @@ def street_datum(
                 | (crossfall > TRAM_CROSSLEVEL_M / RAIL_HEAD_SPACING_M)
             )
         ]
-    if not len(severe):
-        return vertices
+        if not len(severe):
+            return vertices
+
+    lines, widths, limits = zip(*carriageways, strict=True)
+    roads, heading, owner = corridor_faces(index, lines, widths)
+    seeds = severe
+    if seam is None:
+        seeds = np.union1d(severe, np.intersect1d(compound, roads))
+        if not len(seeds):
+            return vertices
 
     east, north = axes(vertices)
     spacing = (north[1] - north[0], east[1] - east[0])
@@ -71,14 +82,12 @@ def street_datum(
             outside.reshape(len(north), len(east)), sampling=spacing
         ).ravel()
 
-    lines, widths, limits = zip(*carriageways, strict=True)
-    roads, heading, owner = corridor_faces(index, lines, widths)
-    distance = distance_to(severe)
+    distance = distance_to(seeds)
     streets = roads[distance[faces[roads]].max(axis=1) < GRADE_SUPPORT_M]
     if not len(streets):
         return vertices
-    severe = severe[distance_to(streets)[faces[severe]].min(axis=1) < GRADE_SUPPORT_M]
-    distance = distance_to(np.union1d(severe, streets))
+    nearby = distance_to(streets)[faces].min(axis=1) < GRADE_SUPPORT_M
+    distance = distance_to(np.union1d(seeds[nearby[seeds]], streets))
     reach = 2 * GRADE_SUPPORT_M
     bank_width = 2 * reach
     # Follow connected pavement across the lattice. A separate road near
@@ -127,7 +136,11 @@ def street_datum(
     edit = weighted[:, free]
     cost = eye(free.sum(), format="csc") + edit.T @ edit
     prior = z - z.mean()
-    objective = edit.T @ (weighted @ prior)
+    # For moderate shared slopes smooth the displacement, preserving the hillside.
+    # Only severe relief needs smoothing of absolute elevations.
+    objective = (
+        edit.T @ (weighted @ prior) if nearby[severe].any() else np.zeros(free.sum())
+    )
 
     def directional(ids, direction, along, across):
         keep = active[ids]
