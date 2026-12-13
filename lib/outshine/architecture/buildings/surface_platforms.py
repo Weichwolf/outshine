@@ -6,13 +6,18 @@ import numpy as np
 import shapely
 from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, diags, vstack
+from shapely.ops import substring
 
 from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH, deck_rail_mode
 from outshine.architecture.transport.platform_sources import platform_outlines
 from outshine.architecture.transport.platform_surfaces import PROFILE_SPACING_M
 from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
-from outshine.architecture.transport.rail_vehicle import passenger_clearance
+from outshine.architecture.transport.rail_parameters import RAIL_CONTACT_TOLERANCE_M
+from outshine.architecture.transport.rail_vehicle import (
+    CAR_LENGTH_M,
+    passenger_clearance,
+)
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import at_grade_width
@@ -385,12 +390,21 @@ def plan_surface_platforms(
     extent,
     *,
     edge_tolerance=BOARDING_EDGE_TOLERANCE_M,
+    continuations=(),
 ):
     if mapped.is_empty or not rail_formations:
         return ()
     domain = shapely.union_all([hall.footprint for hall in halls])
     obstacles = shapely.union_all(
-        [*occupied, *(bed.footprint for bed in rail_formations)], grid_size=1e-6
+        [
+            *occupied,
+            *(bed.footprint for bed in rail_formations),
+            *(
+                track.buffer(BALLAST_WIDTH / 2, cap_style="flat")
+                for track in continuations
+            ),
+        ],
+        grid_size=1e-6,
     )
     axes = tuple(
         axis
@@ -398,6 +412,7 @@ def plan_surface_platforms(
         for axis in _axes(bed)
         if mapped.dwithin(axis, PLATFORM_REACH_M)
     )
+    axes += continuations
     seated = seat_platform_fronts(tuple(polygons(mapped)), axes)
     available = polygonal_area(seated.intersection(extent)).difference(
         polygonal_area(obstacles), grid_size=1e-6
@@ -467,7 +482,64 @@ def _platform_paths(transport, mapped, extent):
             if line.is_ring or not extent.intersects(line) or mapped.covers(line):
                 continue
             half = _platform_half_width(line, mapped, width)
-            yield line.buffer(half, cap_style="flat")
+            yield line, line.buffer(half, cap_style="flat")
+
+
+def _clipped_tracks(transport, rails, extent):
+    """Recover one car length of clearance beyond a cropped station track."""
+    crop = extent.buffer(-BALLAST_WIDTH / 2).boundary
+    short = [
+        axis
+        for bed in rails
+        for axis in _axes(bed)
+        if axis.length < CAR_LENGTH_M and axis.dwithin(crop, RAIL_CONTACT_TOLERANCE_M)
+    ]
+    if not short:
+        return
+    lines = shapely.STRtree(
+        [
+            line
+            for geometry, tags in transport
+            if deck_rail_mode(tags)
+            and not tags.get("brunnel")
+            and not tags.get("layer")
+            for line in shapely.get_parts(geometry)
+            if line.geom_type == "LineString"
+            and line.length >= CAR_LENGTH_M
+            and line.crosses(extent)
+        ]
+    )
+    for axis in short:
+        for start, end in ((0, -1), (-1, 0)):
+            tip = shapely.Point(axis.coords[end])
+            if not tip.dwithin(crop, RAIL_CONTACT_TOLERANCE_M):
+                continue
+            origin = shapely.Point(axis.coords[start])
+            for i in lines.query(tip, "dwithin", RAIL_CONTACT_TOLERANCE_M):
+                line = lines.geometries[i]
+                if not line.dwithin(origin, RAIL_CONTACT_TOLERANCE_M):
+                    continue
+                a, b = line.project(origin), line.project(tip)
+                if abs(abs(b - a) - axis.length) > RAIL_CONTACT_TOLERANCE_M:
+                    continue
+                guide = substring(
+                    line, a, np.clip(b + np.sign(b - a) * CAR_LENGTH_M, 0, line.length)
+                )
+                if guide.length >= CAR_LENGTH_M and guide.crosses(extent):
+                    yield guide
+
+
+def _continues_at_boundary(platform, crossing, continuations):
+    if not continuations or not platform.footprint.dwithin(
+        crossing, RAIL_CONTACT_TOLERANCE_M
+    ):
+        return False
+    reach = BALLAST_WIDTH / 2 + BOARDING_EDGE_TOLERANCE_M
+    return any(
+        edge.dwithin(track, reach)
+        for track in continuations
+        for edge in platform.boarding_edges
+    )
 
 
 def fit_platform_layout(transport, mapped, halls, occupied, rails, extent, *, excluded):
@@ -476,15 +548,36 @@ def fit_platform_layout(transport, mapped, halls, occupied, rails, extent, *, ex
     paths = tuple(_platform_paths(transport, mapped, extent))
     if paths:
         # A centreline can continue a mapped platform beyond its surveyed end.
-        outline = shapely.union_all([mapped, *paths], grid_size=1e-6)
+        outline = shapely.union_all(
+            [mapped, *(area for _, area in paths)], grid_size=1e-6
+        )
         blocked = shapely.union_all(excluded).difference(mapped, grid_size=1e-6)
+        crossing = shapely.union_all(
+            [
+                line.intersection(extent.boundary)
+                for line, _ in paths
+                if line.length >= CAR_LENGTH_M and line.crosses(extent)
+            ]
+        )
+        continuations = (
+            ()
+            if crossing.is_empty
+            else tuple(_clipped_tracks(transport, rails, extent))
+        )
         fitted = plan_surface_platforms(
-            outline, halls, (*occupied, blocked), rails, extent
+            outline,
+            halls,
+            (*occupied, blocked),
+            rails,
+            extent,
+            continuations=continuations,
         )
         resolved = [
             platform
             for platform in fit_boarding_stops(fitted, rails)
-            if platform.stops or platform.footprint.relate_pattern(mapped, "2********")
+            if platform.stops
+            or platform.footprint.relate_pattern(mapped, "2********")
+            or _continues_at_boundary(platform, crossing, continuations)
         ]
     else:
         resolved = list(plan_surface_platforms(mapped, halls, occupied, rails, extent))
