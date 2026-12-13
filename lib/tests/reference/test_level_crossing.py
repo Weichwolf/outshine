@@ -296,6 +296,48 @@ class LevelCrossingTest(unittest.TestCase):
             any(axis.covers(route) for crossing in crossings for axis in crossing.axes)
         )
 
+    def test_bordering_walk_can_share_the_shoulder_but_not_the_running_head(self):
+        source = crossing_source(
+            False,
+            light_rail=True,
+            road_class="path",
+            road_tags={"subclass": "footway"},
+            second_walk=96,
+            walk_links=[(6, 62, {}), (66, 62, {}), (66, 122, {})],
+        )
+        for edge, connected in ((1.3, True), (0.5, False)):
+            walks = shapely.union_all(
+                [
+                    shapely.box(-0.9, -60, 0.9, 60),
+                    shapely.box(31.1, -60, 32.9, 60),
+                    shapely.box(-3, edge, 49, 5),
+                ]
+            )
+            vertices, quads = terrain_grid(source, 60)
+            crossings = plan_level_crossings(
+                source.transport_graph,
+                source.metric,
+                source.surface_rail_courses,
+                shapely.box(-60, -60, 60, 60),
+                {
+                    "road": shapely.Polygon(),
+                    "paving": shapely.Polygon(),
+                    "sidewalk": walks,
+                },
+                [],
+                vertices,
+                quads,
+            )
+            route = shapely.LineString([(-57, 0), (57, 0)])
+            self.assertEqual(
+                any(
+                    axis.covers(route)
+                    for crossing in crossings
+                    for axis in crossing.axes
+                ),
+                connected,
+            )
+
     def test_walk_crossing_uses_only_connected_public_approaches(self):
         for start, tags, expected in (
             (66, {}, True),
