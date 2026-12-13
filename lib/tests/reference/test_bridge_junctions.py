@@ -15,6 +15,7 @@ from outshine.architecture.transport.bridge_approaches import (
 )
 from outshine.architecture.transport.bridge_junctions import (
     BridgeJunction,
+    bank_walk_openings,
     bridge_junctions,
     deck_bank_contacts,
     graded_patch,
@@ -1169,13 +1170,17 @@ class BridgeJunctionTest(unittest.TestCase):
                 underside = indexed_surface_elevations((stone, indices))
                 water_z = indexed_surface_elevations(world["water"])
                 deck = indexed_surface_elevations(world["paving"])
-                p, q = np.meshgrid(np.linspace(-2.9, 2.9, 31), np.linspace(-1.8, 1.8, 17))
+                p, q = np.meshgrid(
+                    np.linspace(-2.9, 2.9, 31), np.linspace(-1.8, 1.8, 17)
+                )
                 opening = np.c_[p.ravel(), q.ravel()]
                 headroom = -underside(opening) - water_z(opening)
                 self.assertTrue(np.isfinite(headroom).all())
                 self.assertGreaterEqual(headroom.min(), 2.40 - 2e-6)
                 self.assertGreater(-underside([[0.0, 0.0]])[0], 2.40)
-                self.assertGreaterEqual((deck(opening) + underside(opening)).min(), 0.25 - 2e-6)
+                self.assertGreaterEqual(
+                    (deck(opening) + underside(opening)).min(), 0.25 - 2e-6
+                )
                 shoulder = -underside([[9.8, 0]])[0]
                 if centres == 1:
                     self.assertGreater(-underside([[0.0, 0.0]])[0], 2.55)
@@ -2055,11 +2060,39 @@ class BridgeJunctionTest(unittest.TestCase):
             features=features,
         )
         meshes = assemble(source, 50)
-        for x in (-17.01, -16.55, -15.99, 0, 15.99, 16.55, 17.01):
+        for x in (-17.01, -16.55, -16.2, -15.99, 0, 15.99, 16.2, 16.55, 17.01):
             self.assertAlmostEqual(support_height(meshes["paving"], (x, 0)).max(), 2)
             self.assertAlmostEqual(support_height(meshes["paving"], (x, 0.55)).max(), 2)
             self.assertEqual(len(support_height(meshes["paving"], (x, 0.8))), 0)
-        self.assertAlmostEqual(support_height(meshes["bridge deck"], (0, 0)).max(), 1.2)
+        # Both landings extend a metre to dry ground, giving a 34 m span.
+        for x in (-16.2, 0, 16.2):
+            self.assertAlmostEqual(
+                support_height(meshes["bridge deck"], (x, 0)).max(), 2 - 34 / 40
+            )
+
+    def test_guard_leaves_oblique_walk_exit_open_on_the_joined_bank(self):
+        tags = {"class": "path", "subclass": "footway"}
+        water = box(-5, -20, 5, 20)
+        exit_path = LineString([(4, 0), (12, 4)])
+        features = [
+            ("transportation", LineString([(-12, 0), (-6, 0)]), tags),
+            (
+                "transportation",
+                LineString([(-6, 0), (4, 0)]),
+                tags | {"brunnel": "bridge"},
+            ),
+            ("transportation", exit_path, tags),
+        ]
+        (deck,) = plan_water_crossings(
+            features, box(-10, -10, 10, 10), water, lambda xy: np.zeros(len(xy))
+        )
+        bank = BridgeJunction(box(5, -10, 10, 10), None)
+        (opened,) = bank_walk_openings(features, [deck], [bank], {id(deck.span)})
+        guards = list(
+            guard_segments(deck.footprint, None, [opened.bank_contact], water)
+        )
+        self.assertTrue(guards)
+        self.assertGreater(shapely.union_all(guards).distance(exit_path), 0.6)
 
     def _tram_crossing(self, roads=()):
         water = box(-20, -60, 20, 60).union(box(20, -4, 22.5, -2))

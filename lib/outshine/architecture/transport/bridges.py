@@ -677,7 +677,7 @@ def _axis_spans(
             if mode in endpoints
             and line.coords[0] in endpoints[mode]
             and line.coords[-1] in endpoints[mode]
-            and extent.covers(line)
+            and extent.intersects(line)
             and water.intersects(line)
         ]
         corridors = {}
@@ -711,7 +711,9 @@ def _axis_spans(
             carries_tram = road and line in corridors
             if carries_tram:
                 width = corridors[line]
-            span = None if road else solve_water_span(footprint, (line,), water, height)
+            span = None
+            if not road and not water.intersects(line.boundary):
+                span = solve_water_span(footprint, (line,), water, height)
             follows_path = not road and span is None
             pavement = shapely.Polygon()
             context = ()
@@ -756,7 +758,7 @@ def _axis_spans(
                             height,
                         )
                         if (
-                            extent.covers(shared)
+                            extent.intersects(shared)
                             and occupied.intersection(shared).area <= 1e-6
                             and not len(ferry_routes.query(shared, "intersects"))
                         ):
@@ -768,7 +770,7 @@ def _axis_spans(
             )
             if (
                 footprint.geom_type != "Polygon"
-                or not extent.covers(footprint)
+                or not extent.intersects(footprint)
                 or (exclude is not None and exclude.covers(footprint))
                 or occupied.intersection(footprint).area > 1e-6
                 or (road and len(ferry_routes.query(footprint, "intersects")) > 0)

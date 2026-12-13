@@ -741,6 +741,33 @@ class BridgePassageTest(unittest.TestCase):
             self.assertTrue(only_road.inferred_carriageway)
         self.assertFalse(plan(features[3:]))
 
+    def test_cropped_bridge_still_reaches_the_dry_approach(self):
+        water = box(-4, -40, 5, 40)
+        crop = box(-2, -12, 12, 12)
+        for tags in ({"class": "path", "subclass": "footway"}, {"class": "primary"}):
+            with self.subTest(tags=tags):
+                features = [
+                    ("transportation", LineString([(a, 0), (b, 0)]), tags | extra)
+                    for a, b, extra in (
+                        (-40, -6, {}),
+                        (-6, 4, {"brunnel": "bridge", "layer": 1}),
+                        (4, 6, {}),
+                        (6, 40, {}),
+                    )
+                ]
+
+                def plan(domain, height=lambda xy: np.zeros(len(xy)), rows=features):
+                    return list(plan_water_crossings(rows, domain, water, height))
+
+                (whole,) = plan(box(-40, -40, 40, 40))
+                (visible,) = plan(crop)
+                self.assertTrue(whole.footprint.equals(visible.footprint))
+                self.assertTrue(visible.footprint.covers(LineString([(4, 0), (5, 0)])))
+                self.assertFalse(plan(box(10, -12, 20, 12)))
+                self.assertFalse(
+                    plan(crop, lambda xy: np.where(xy[:, 0] < -2, np.nan, 0))
+                )
+
     def test_discarded_terrain_border_cannot_break_a_bank_connection(self):
         crop = box(-12, -12, 12, 12)
         water = box(-4, -40, 4, 40)
