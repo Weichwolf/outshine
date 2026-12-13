@@ -155,3 +155,23 @@ def branch_footprint(path, shared, protected, paving, routes, reach, gap):
         return None
     area = area.difference(fringe.buffer(gap))
     return area if area.geom_type == "Polygon" else None
+
+
+def shared_approach(main, clipped, contact, recipe):
+    """Divert from the clear stem and rejoin the clipped leg before the road."""
+    at = main.project(shapely.Point(clipped.coords[0]))
+    reach = clipped.project(contact)
+    if at <= minimum_switch_stem(recipe) or reach <= BALLAST_WIDTH:
+        return None
+    stem = substring(main, 0, at)
+    tail = substring(clipped, reach / 2, clipped.length)
+    # Round just the connector so the stem and the road contact stay fixed.
+    link = shapely.LineString([*stem.coords[-2:], *tail.coords[:2]])
+    branch = shapely.LineString(
+        [*stem.coords[:-2], *round_exit_bends(link, 0).coords, *tail.coords[2:]]
+    )
+    if not branch.is_simple or not branch.dwithin(contact, 1e-6):
+        return None
+    if common_switch_stem(main, branch) < minimum_switch_stem(recipe):
+        return None
+    return branch
