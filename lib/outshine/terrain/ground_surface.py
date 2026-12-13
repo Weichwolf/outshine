@@ -338,26 +338,40 @@ def _shared_approach(tip, arms, paths):
     return shapely.minimum_bounding_radius(shapely.multipoints(ends)) <= width / 4
 
 
-def _terminal_cuts(paths, nodes, roads, cutouts):
+def _terminal_cuts(paths, nodes, carriageways, restricted, cutouts):
     """Clip transverse approaches even when overlapping tiles repeat an endpoint."""
+    roads = carriageways + restricted
     if not nodes or not roads:
         return
-    tips = shapely.points(list(nodes))
+    street_ends = {
+        end
+        for axis, _ in carriageways
+        for end in (axis.coords[0], axis.coords[-1])
+        if end in nodes
+    }
+    points = list(nodes)
+    tips = shapely.points(points)
     branches = list(nodes.values())
     index = shapely.STRtree([area for _, area in roads])
     for i, road in index.query(tips, predicate="within").T:
         axis, area = roads[road]
         tip = tips[i]
         arms = branches[i]
-        if len(arms) > 1 and not _shared_approach(tip, arms, paths):
-            continue
+        terminal = len(arms) == 1 or _shared_approach(tip, arms, paths)
+        junction = road < len(carriageways) and points[i] in street_ends
         for path, neighbour in arms:
+            width = paths[path][2]
+            # A side street can end just short of the through axis at a shared node.
+            at_axis = junction and tip.dwithin(axis, width / 2)
+            if not terminal and not at_axis:
+                continue
             previous = shapely.Point(neighbour)
             if area.covers(previous):
                 continue
-            if not _transverse_arm(axis, tip, previous, tip.distance(previous)):
+            if not at_axis and not _transverse_arm(
+                axis, tip, previous, tip.distance(previous)
+            ):
                 continue
-            width = paths[path][2]
             end = shapely.LineString([previous, tip]).buffer(
                 width / 2, cap_style="square"
             )
@@ -416,7 +430,7 @@ def _path_footprints(paths, nodes, carriageways, restricted):
                 paths, nodes, path, axes[road], road_areas[road]
             ):
                 cutouts.setdefault(arm, []).append(cut)
-    _terminal_cuts(paths, nodes, carriageways + restricted, cutouts)
+    _terminal_cuts(paths, nodes, carriageways, restricted, cutouts)
     for index, (material, line, width, blocked) in enumerate(paths):
         footprint = route_area(line, width)
         if blocked is not None:
