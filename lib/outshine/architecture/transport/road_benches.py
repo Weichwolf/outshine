@@ -223,7 +223,7 @@ def _fit_bench(ground, axis, width, limit, station, frame, pavement, occupied, w
         if view_shoulder.intersects(line)
     ]
     if tracks:
-        mesh = fit_bench_tracks(mesh, grade, tracks)
+        mesh = fit_bench_tracks(mesh, grade, tracks, patch.footprint)
     vertices = np.c_[frame.to_view(mesh.vertices[:, :2]), mesh.vertices[:, 2]]
     return BridgeJunction(
         shapely.transform(patch.footprint, frame.to_view),

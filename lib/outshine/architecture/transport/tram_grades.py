@@ -284,7 +284,7 @@ def track_gradients(mesh, index, lines):
     return selected, _track_gradients(faces, frames, weights, len(mesh.vertices))
 
 
-def fit_bench_tracks(mesh, grade, lines):
+def fit_bench_tracks(mesh, grade, lines, footprint):
     """Keep road constraints and boundary heights while levelling embedded tracks."""
     from scipy.sparse import diags, vstack
 
@@ -304,6 +304,12 @@ def fit_bench_tracks(mesh, grade, lines):
     weights = shapely.area(panels[selected]) * RAIL_HEAD_SPACING_M**2
     penalty = track.T @ diags(weights) @ track
     penalty += _twist_cost(mesh, index, lines)
+    bends = track_curvature(mesh, index, footprint, lines)
+    if bends is not None:
+        constraints = vstack((constraints, bends), format="csc")
+        limits = np.r_[limits, np.maximum(GRADE_CHANGE_PER_M, abs(bends @ z))]
+        area_per_head = TRAM_BED_WIDTH_M * APPROACH_SLOPE_SAMPLE_M / 4
+        penalty += (bends.T @ bends) * (area_per_head / GRADE_CHANGE_PER_M**2)
     free = np.setdiff1d(np.arange(len(z)), grade.pins)
     fitted = fit_height_adjustment(
         z,
