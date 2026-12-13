@@ -2294,6 +2294,24 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertTrue(surfaces["road"].covers(Point(10, 0)))
         self.assertFalse(surfaces["road"].covers(Point(10, 8)))
 
+    def test_cycle_fork_at_offset_side_street_clears_the_through_lanes(self):
+        junction = (0, 0.08)
+        primary = (LineString([(-15, 0), (15, 0)]), {"class": "primary"})
+        side = (LineString([(0, -10), junction]), {"class": "minor"})
+        cycle = {"class": "path", "subclass": "cycleway"}
+        arms = [
+            (LineString([junction, (-12, 6)]), cycle),
+            (LineString([(12, 6), junction]), cycle),
+        ]
+        domain = box(-15, -10, 15, 10)
+        surfaces = at_grade_routes([primary, side, *arms], domain)
+        self.assertTrue(surfaces["road"].covers(box(-9, -2, 9, 2)))
+        for x in (-10, 10):
+            self.assertTrue(surfaces["sidewalk"].covers(Point(x, 5)))
+        joint = surfaces["road"].union(surfaces["sidewalk"])
+        for axis, _ in arms:
+            self.assertTrue(joint.covers(axis))
+
     def test_walk_ending_inside_a_lane_meets_the_edge_in_either_direction(self):
         lane = LineString([(-8, 0), (8, 0)])
         approach = LineString([(0, -4), (0.2, -0.8)])
