@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 
+from outshine.architecture.transport.footway_joins import footway_joins, public_footway
 from outshine.architecture.transport.route_class import (
     closed_service_road,
     route_class,
@@ -278,7 +279,7 @@ def _road_transitions(routes):
         yield material, section.convex_hull
 
 
-def _paved_walk_joins(paths, nodes, footprints):
+def _paved_walk_joins(paths, nodes, footprints, eligible):
     """Round shared bends within the narrowest arm, leaving road crossings to their solver."""
     centres, radii, finishes = [], [], []
     for point, neighbours in nodes.items():
@@ -297,10 +298,19 @@ def _paved_walk_joins(paths, nodes, footprints):
             continue
         centres.append(point)
         radii.append(min(width for _, _, width in arms) / 2)
-        finishes.append("sidewalk" if any(m == "sidewalk" for _, m, _ in arms) else "paving")
-    if not centres:
+        finishes.append(
+            "sidewalk" if any(m == "sidewalk" for _, m, _ in arms) else "paving"
+        )
+    joins = (
+        list(shapely.buffer(shapely.points(centres), radii, quad_segs=4))
+        if centres
+        else []
+    )
+    for join in footway_joins(paths, nodes, eligible):
+        finishes.append("sidewalk")
+        joins.append(join)
+    if not joins:
         return
-    joins = shapely.buffer(shapely.points(centres), radii, quad_segs=4)
     roads = [area for name in CARRIAGEWAY_MATERIALS for area in footprints[name]]
     if roads:
         index = shapely.STRtree(roads)
@@ -527,6 +537,7 @@ def at_grade_routes(
 ):
     footprints = {name: [] for name in ROUTE_MATERIALS}
     road_axes, paths = {}, []
+    eligible = set()
     retained_routes = ground_route_parts(carried_road_axes, carried_routes)
     for geom, props in features:
         kind = route_class(props)
@@ -590,6 +601,14 @@ def at_grade_routes(
                     usable, closed = road_axes.setdefault((material, adjusted), ([], []))
                     (closed if closed_service_road(props) else usable).extend(axes)
                 else:
+                    if (
+                        material == "sidewalk"
+                        and blocked is None
+                        and public_footway(props)
+                        and len(axes) == 1
+                        and axes[0] == part
+                    ):
+                        eligible.add(len(paths))
                     paths.extend((material, axis, width, blocked) for axis in axes)
             continue
         area = route_area(geom, width)
@@ -628,7 +647,7 @@ def at_grade_routes(
     nodes = _route_nodes(paths)
     for material, footprint in _path_footprints(paths, nodes, carriageways, restricted):
         footprints[material].append(footprint)
-    for material, join in _paved_walk_joins(paths, nodes, footprints):
+    for material, join in _paved_walk_joins(paths, nodes, footprints, eligible):
         footprints[material].append(join)
     roads, paths, paving, unpaved, unpaved_roads = (
         clip_route_areas(footprints[name], domain) for name in ROUTE_MATERIALS
