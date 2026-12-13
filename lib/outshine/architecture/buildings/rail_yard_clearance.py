@@ -1,10 +1,12 @@
-"""Reserve through yard tracks at the corners of unclassified sheds."""
+"""Fit unclassified building footprints around through tracks."""
 
 import shapely
 
 from ..transport.rail_parameters import RAIL_CONTACT_TOLERANCE_M, TRACK_HALF_WIDTH
 from ..transport.rail_route_contacts import BRANCH_SERVICES
-from .building_footprints import UNTYPED_BUILDING_FIELDS
+from ..transport.route_class import route_storey
+from ..transport.route_graph import NON_PUBLIC
+from .building_footprints import untyped_ground_lot
 
 
 def fit_yard_corners(features, footprints, rail_lines, aliases):
@@ -27,10 +29,7 @@ def fit_yard_corners(features, footprints, rail_lines, aliases):
 
     def fit(outline, tags):
         if (
-            tags.keys() - UNTYPED_BUILDING_FIELDS
-            or tags.get("building") not in (None, "yes")
-            or tags.get("render_min_height", 0)
-            or outline.interiors
+            not untyped_ground_lot(outline, tags)
             or outline in shared
             or stations.query(outline, "intersects").size
         ):
@@ -64,3 +63,50 @@ def fit_yard_corners(features, footprints, rail_lines, aliases):
         return shapely.orient_polygons(main)
 
     return tuple((fit(outline, tags), tags) for outline, tags in footprints)
+
+
+def rail_walk_conflicts(transport, footprints, rail_lines, aliases):
+    """Measure buildable area left at public crossings of through tracks."""
+    if rail_lines is None or not len(rail_lines) or not footprints:
+        return {}
+    spans, lots = [], []
+    tracks = shapely.STRtree(rail_lines)
+    shared = {alias.covering for alias in aliases}
+    for outline, tags in footprints:
+        if (
+            outline.area > (2 * TRACK_HALF_WIDTH) ** 2
+            or outline in shared
+            or not untyped_ground_lot(outline, tags)
+        ):
+            continue
+        for i in tracks.query(outline, "crosses"):
+            axis = tracks.geometries[i]
+            if axis.boundary.intersects(outline):
+                continue
+            span = axis.intersection(outline)
+            if span.geom_type != "LineString":
+                continue
+            spans.append(span)
+            lots.append((outline, axis))
+    if not spans:
+        return {}
+    index = shapely.STRtree(spans)
+    conflicts = {}
+    for geometry, tags in transport:
+        if (
+            tags.get("class") != "path"
+            or tags.get("subclass") not in {"footway", "pedestrian", "path", "crossing"}
+            or tags.get("brunnel")
+            or str(tags.get("layer", 0)) != "0"
+            or route_storey(tags) != ("", False)
+            or tags.get("access") in NON_PUBLIC
+            or tags.get("foot") in NON_PUBLIC
+        ):
+            continue
+        for line in shapely.get_parts(geometry):
+            if line.geom_type == "LineString":
+                for i in index.query(line, "crosses"):
+                    outline, axis = lots[i]
+                    area = outline.difference(axis.buffer(TRACK_HALF_WIDTH)).area
+                    conflicts[outline] = min(area, conflicts.get(outline, area))
+    return conflicts

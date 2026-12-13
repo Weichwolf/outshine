@@ -33,19 +33,28 @@ class BuildingFootprintOmission:
     width_m: float
     length_m: float
     minimum_width_m: float
+    remaining_area_m2: float | None = None
 
 
-def building_footprint_omission(outline, tags):
-    if (
-        tags.keys() - UNTYPED_BUILDING_FIELDS
-        or tags.get("building") not in (None, "yes")
-        or tags.get("render_min_height", 0) != 0
-        or outline.interiors
-    ):
+def untyped_ground_lot(outline, tags):
+    return (
+        not (tags.keys() - UNTYPED_BUILDING_FIELDS)
+        and tags.get("building") in (None, "yes")
+        and tags.get("render_min_height", 0) == 0
+        and not outline.interiors
+    )
+
+
+def building_footprint_omission(outline, tags, *, remaining_area_m2=None):
+    if not untyped_ground_lot(outline, tags):
         return None
+    no_room = (
+        remaining_area_m2 is not None
+        and remaining_area_m2 < MINIMUM_ENVELOPE_WIDTH_M**2
+    )
     x0, y0, x1, y1 = outline.bounds
     # Any enclosing rectangle side is bounded by the axis-aligned diagonal.
-    if outline.area >= MINIMUM_ROW_WIDTH_M * hypot(x1 - x0, y1 - y0):
+    if not no_room and outline.area >= MINIMUM_ROW_WIDTH_M * hypot(x1 - x0, y1 - y0):
         return None
     # GEOS can set floating-point flags while still returning a finite envelope.
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -61,7 +70,7 @@ def building_footprint_omission(outline, tags):
         if length >= NARROW_ROW_ASPECT * width
         else MINIMUM_ENVELOPE_WIDTH_M
     )
-    if width >= minimum:
+    if not no_room and width >= minimum:
         return None
     identifier = tags.get("id")
     return BuildingFootprintOmission(
@@ -71,6 +80,7 @@ def building_footprint_omission(outline, tags):
         float(width),
         float(length),
         minimum,
+        remaining_area_m2,
     )
 
 

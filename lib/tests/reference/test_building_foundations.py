@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.building_sites import survey_buildings
 from outshine.architecture.buildings.building_form import building_form
 from outshine.architecture.buildings.building_foundations import (
     SINK_M,
@@ -19,6 +20,38 @@ from outshine.world.view import support_height
 
 
 class BuildingFoundationTest(unittest.TestCase):
+    def test_unusable_lot_at_ground_walk_and_through_rail_crossing(self):
+        def survey(building=None, path=None, *, end=15, offset=0):
+            tags = {"id": 1, "render_height": 8} | (building or {})
+            outline = shapely.box(-2, offset - 2, 2, offset + 2)
+            track = shapely.LineString([(-15, 0), (end, 0)])
+            walk = shapely.LineString([(0, -15), (0, 15)])
+            route = {"class": "path", "subclass": "footway"} | (path or {})
+            return survey_buildings(
+                [("building", outline, tags), ("transportation", walk, route)],
+                20,
+                (track,),
+                transport=[(walk, route)],
+                extent=shapely.box(-20, -20, 20, 20),
+            )
+
+        plan = survey()
+        self.assertFalse(plan.footprints)
+        (conflict,) = plan.omissions
+        self.assertEqual(conflict.remaining_area_m2, 0)
+        self.assertEqual(conflict.observation.source_id, "building:1")
+        for retained in (
+            survey({"building": "station"}),
+            survey({"render_min_height": 4}),
+            survey(path={"level": -1}),
+            survey(path={"brunnel": "bridge"}),
+            survey(path={"access": "private"}),
+            survey(end=0),
+            survey(offset=1.8),
+        ):
+            self.assertEqual(len(retained.footprints), 1)
+            self.assertFalse(retained.omissions)
+
     def test_plinth_comparison_clips_replaced_terrain_and_reuses_retained_paving(self):
         domain = shapely.box(-5, -5, 5, 5)
         mesh = patch_mesh(domain, lambda xy: xy[:, 0] / 20, np.zeros(2), 0.4)
