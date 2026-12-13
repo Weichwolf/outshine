@@ -150,6 +150,68 @@ def _separated(turn, replaced, route, axes, tracks, proposals, xy, index, forks)
     )
 
 
+def _paired_bends(chain, xy, candidates, contacts, obstacles, route, tracks):
+    """Replace two competing bends by one arc tangent to both outer legs."""
+    if len(chain) < 4 or not candidates:
+        return {}
+    vectors = np.diff(xy, axis=0)
+    spans = np.linalg.norm(vectors, axis=1)
+    headings = np.unwrap(np.arctan2(vectors[:, 1], vectors[:, 0]))
+    angles = np.diff(headings)
+    sweep = angles[:-1] + angles[1:]
+    tangent = MINIMUM_RADIUS_M * np.tan(abs(angles) / 2)
+    paired = (
+        (angles[:-1] * angles[1:] > 0)
+        & (abs(sweep) < np.pi / 2)
+        & (tangent[:-1] + tangent[1:] > spans[1:-1])
+    )
+    pairs = {}
+    for k in np.flatnonzero(paired):
+        i = k + 1
+        if (i in candidates) == (i + 1 in candidates) or i - 1 in pairs:
+            continue
+        if any(node.cut is not None or node in contacts for node in chain[i : i + 2]):
+            continue
+        # Distances from the two knots to the intersection of the outer lines.
+        offsets = spans[i] * np.sin(angles[k : k + 2][::-1]) / np.sin(sweep[k])
+        cut = MINIMUM_RADIUS_M * np.tan(abs(sweep[k]) / 2)
+        trims = cut - offsets
+        if i - 2 in pairs:
+            left = pairs[i - 2][-1]
+        else:
+            left = candidates[i - 1][-1] if i - 1 in candidates else xy[i - 1]
+        right = candidates[i + 2][0] if i + 2 in candidates else xy[i + 2]
+        free = np.linalg.norm(xy[i : i + 2] - [left, right], axis=1)
+        guard = [
+            TRAM_BED_WIDTH_M
+            if j in (0, len(xy) - 1) or chain[j] in contacts or chain[j].cut is not None
+            else CHORD_ERROR_M
+            for j in (i - 1, i + 2)
+        ]
+        if np.any(trims <= 0) or np.any(free - trims < guard):
+            continue
+        pivot = xy[i] + offsets[0] * vectors[k] / spans[k]
+        turn, _ = corner(
+            pivot[None],
+            0,
+            sweep[k],
+            headings[k],
+            cut,
+            {"model": "circle", "radius_m": MINIMUM_RADIUS_M, "error_m": CHORD_ERROR_M},
+        )
+        arc = shapely.LineString(turn)
+        prior = shapely.LineString([turn[0], xy[i], xy[i + 1], turn[-1]])
+        if not prior.buffer(MAXIMUM_SHIFT_M).covers(arc) or _bed_blocked(
+            turn, obstacles
+        ):
+            continue
+        near = tracks.query(arc, "dwithin", TRAM_BED_WIDTH_M + MAXIMUM_SHIFT_M)
+        if np.any(near != route):
+            continue
+        pairs[i] = turn
+    return pairs
+
+
 def tram_corners(graph, project, protected):
     chains = list(surface_rail_chains(graph, kind="transit", mode="tram"))
     courses = [
@@ -202,18 +264,20 @@ def tram_corners(graph, project, protected):
                 forks[route],
             )
         }
-        if (
-            candidates
-            and shapely.LineString(
-                np.concatenate(
-                    [candidates.get(i, xy[i : i + 1]) for i in range(len(xy))]
-                )
-            ).is_simple
-        ):
-            turns.update(
-                (tuple(node.point for node in chain[i - 1 : i + 2]), turn)
-                for i, turn in candidates.items()
-            )
+        if not candidates:
+            continue
+        pairs = _paired_bends(chain, xy, candidates, contacts, obstacles, route, tracks)
+        segments = [
+            pairs.get(i, candidates.get(i, xy[i : i + 1]))
+            for i in range(len(xy))
+            if i - 1 not in pairs
+        ]
+        if not shapely.LineString(np.concatenate(segments)).is_simple:
+            continue
+        for i, turn in candidates.items():
+            turns[tuple(node.point for node in chain[i - 1 : i + 2])] = turn
+        for i, turn in pairs.items():
+            turns[tuple(node.point for node in chain[i - 1 : i + 3])] = turn
     return turns
 
 

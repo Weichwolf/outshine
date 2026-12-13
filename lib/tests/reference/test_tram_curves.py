@@ -164,6 +164,43 @@ class TramCurveTest(unittest.TestCase):
                     _, _, (track,) = self.axes(bore, course=course)
                     np.testing.assert_array_equal(track.coords, expected.coords)
 
+    def test_short_link_uses_one_circle_in_both_directions(self):
+        course = [(970, 1000), (1000, 1000), (1005, 998), (1035, 970)]
+        graph, (raw,), (axis,) = self.axes(course=course)
+        self.assertLess(peak_turn(axis), np.deg2rad(2.1))
+        self.assertLess(axis.hausdorff_distance(raw), 0.45)
+        self.assertTrue(axis.is_simple)
+        points = np.asarray(axis.coords)[1:-1]
+        a, b = np.diff(points, axis=0)[:2]
+        centre = points[0] + np.linalg.solve(
+            np.stack([a, b]), [a @ a / 2, b @ b / 2 + a @ b]
+        )
+        np.testing.assert_allclose(
+            np.linalg.norm(points - centre, axis=1), 12, atol=1e-5
+        )
+        _, _, (reverse,) = self.axes(course=course[::-1])
+        if reverse.coords[0] != axis.coords[0]:
+            reverse = reverse.reverse()
+        np.testing.assert_allclose(axis.coords, reverse.coords, atol=1e-7)
+        stride = WORLD_CELLS >> TILE[0]
+        cell = stride // EXTENT
+        x, y = TILE[1] * stride, TILE[2] * stride
+        _, _, (cropped,) = self.axes(
+            course=course,
+            bounds=(x + 960 * cell, y + 960 * cell, x + 1002 * cell, y + 1010 * cell),
+        )
+        np.testing.assert_array_equal(cropped.coords, axis.coords)
+        wall = shapely.Point(points[len(points) // 2]).buffer(0.2)
+        self.assertFalse(
+            any(len(key) == 4 for key in tram_corners(graph, project, [wall]))
+        )
+
+    def test_joint_bend_cannot_replace_a_fixed_street_contact(self):
+        course = [(970, 1000), (1000, 1000), (1005, 998), (1035, 970)]
+        street = way(2, [(1000, 960), course[1], (1000, 1040)], {"class": "secondary"})
+        _, (raw,), (track,) = self.axes(street, course=course)
+        self.assertTrue(track.covers(shapely.Point(raw.coords[1])))
+
     def test_same_rounded_geometry_for_a_tile_and_a_smaller_crop(self):
         _, (raw,), (full,) = self.axes()
         stride = WORLD_CELLS >> TILE[0]

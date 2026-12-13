@@ -184,11 +184,11 @@ def project_rail_courses(chains, project, *, curves=None):
         lonlat = np.asarray([geography(node.point) for node in chain])
         if curves is not None and len(chain) > 2:
             points = [lonlat[:1]]
-            for index, (before, middle, after) in enumerate(
-                zip(chain, chain[1:], chain[2:]), start=1
-            ):
-                turn = curves(before, middle, after)
+            index = 1
+            while index < len(chain) - 1:
+                turn, count = curves(chain[index - 1 : index + 3])
                 points.append(lonlat[index : index + 1] if turn is None else turn)
+                index += count
             lonlat = np.concatenate([*points, lonlat[-1:]])
         line = LineString(project(*lonlat.T))
         if not line.is_ring and line.is_simple:
