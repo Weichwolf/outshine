@@ -15,6 +15,7 @@ from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_vehicle import passenger_clearance
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygonal_area, polygons
+from outshine.terrain.ground_surface import at_grade_width
 
 from .rail_station import (
     BOARDING_EDGE_TOLERANCE_M,
@@ -124,6 +125,24 @@ class SurfacePlatform:
 
 def _axes(bed):
     return bed.running_axes or (shapely.LineString(bed.centreline),)
+
+
+def platform_rims(platforms, railbeds):
+    """Join each shared wall directly from the ballast to the platform lip."""
+    if not platforms:
+        return {}
+    index = shapely.STRtree([bed.footprint for bed in railbeds])
+    rims = {}
+    for platform in platforms:
+        for i in index.query(platform.footprint, "dwithin", 2e-6):
+            bed = railbeds[i]
+            rims.setdefault(id(bed), []).append(
+                (platform.footprint.boundary, platform.heights)
+            )
+            rims.setdefault(id(platform), []).append(
+                (bed.footprint.boundary, platform.heights)
+            )
+    return rims
 
 
 def fit_boarding_stops(platforms, formations):
@@ -408,6 +427,28 @@ def plan_surface_platforms(
     return tuple(result)
 
 
+def _platform_paths(transport, mapped, extent):
+    for geometry, tags in transport:
+        if (
+            tags.get("subclass") != "platform"
+            or tags.get("class") != "path"
+            or tags.get("level")
+            or tags.get("indoor")
+            or tags.get("brunnel")
+            or not geometry.geom_type.endswith("LineString")
+            or (width := at_grade_width(tags)) is None
+        ):
+            continue
+        for line in shapely.get_parts(geometry):
+            if (
+                line.is_ring
+                or not extent.intersects(line)
+                or mapped.dwithin(line, width / 2)
+            ):
+                continue
+            yield line.buffer(width / 2, cap_style="flat")
+
+
 def fit_platform_layout(transport, mapped, halls, occupied, rails, extent, *, excluded):
     resolved = list(plan_surface_platforms(mapped, halls, occupied, rails, extent))
     if not rails:
@@ -422,6 +463,15 @@ def fit_platform_layout(transport, mapped, halls, occupied, rails, extent, *, ex
         ]
     )
     reserved = [*occupied, *excluded, *(item.footprint for item in resolved)]
+    paths = tuple(_platform_paths(transport, mapped, extent))
+    if paths:
+        fitted = plan_surface_platforms(
+            shapely.union_all(paths), halls, reserved, rails, extent
+        )
+        for platform in fit_boarding_stops(fitted, rails):
+            if platform.stops:
+                resolved.append(platform)
+                reserved.append(platform.footprint)
     candidates = sorted(
         (
             (tags["layer"], tags["id"], geometry)
