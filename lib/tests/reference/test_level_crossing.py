@@ -168,6 +168,7 @@ class LevelCrossingTest(unittest.TestCase):
         )
         vertices, quads = terrain_grid(source, 60)
         before = vertices.copy()
+        gaps = {}
         crossings = plan_level_crossings(
             source.transport_graph,
             source.metric,
@@ -178,11 +179,14 @@ class LevelCrossingTest(unittest.TestCase):
             vertices,
             quads,
             tunnels=(tunnel,),
+            gaps=gaps,
         )
         if not feasible:
+            self.assertEqual(gaps, {(0, 0): "unfitted_approach"})
             self.assertFalse(crossings)
             np.testing.assert_array_equal(before, vertices)
             return
+        self.assertFalse(gaps)
         (crossing,) = crossings
         self.assertEqual(len(crossing.axes), len(tracks))
         self.assertTrue(all(axis.length > 110 for axis in crossing.axes))
@@ -469,6 +473,7 @@ class LevelCrossingTest(unittest.TestCase):
             )
             vertices, quads = terrain_grid(source, 60)
             before = vertices.copy()
+            gaps = {}
             crossings = plan_level_crossings(
                 source.transport_graph,
                 source.metric,
@@ -482,8 +487,10 @@ class LevelCrossingTest(unittest.TestCase):
                 [],
                 vertices,
                 quads,
+                gaps=gaps,
             )
             self.assertEqual(bool(crossings), feasible)
+            self.assertEqual(gaps, {} if feasible else {(0, 0): "unfitted_surface"})
             if not feasible:
                 np.testing.assert_array_equal(vertices, before)
                 continue
@@ -499,6 +506,7 @@ class LevelCrossingTest(unittest.TestCase):
             {"subclass": "cycleway", "bicycle": "no"},
         ):
             world = crossing_world(False, road_class="path", road_tags=tags)
+            self.assertFalse(world.architecture.level_crossing_gaps)
             self.assertNotIn("tram flangeway", world)
 
     def test_restricted_path_stops_before_the_track_without_cutting_the_rails(self):
@@ -721,11 +729,24 @@ class LevelCrossingTest(unittest.TestCase):
 
     def test_a_planar_intersection_alone_preserves_the_road_reservation(self):
         world = crossing_world(False)
+        self.assertEqual(
+            world.architecture.level_crossing_gaps, {(0, 0): "unconfirmed_intersection"}
+        )
         self.assertNotIn("tram flangeway", world)
         self.assertFalse(len(support_height(world["rail head"], (0, 0.7535))))
 
+    def test_short_crop_reports_the_missing_approach_separately(self):
+        source = crossing_source(True)
+        cropped = assemble(source, 12)
+        self.assertEqual(
+            cropped.architecture.level_crossing_gaps,
+            {(0, 0): "near_crop_unfitted_approach"},
+        )
+        self.assertFalse(assemble(source, 60).architecture.level_crossing_gaps)
+
     def test_adjacent_tracks_share_one_road_crossing(self):
         world = crossing_world(True, tracks=(64, 68))
+        self.assertFalse(world.architecture.level_crossing_gaps)
         for axis in (0.0, -4.0):
             for offset in (-0.7535, 0.7535):
                 head = support_height(world["rail head"], (0, axis + offset))
