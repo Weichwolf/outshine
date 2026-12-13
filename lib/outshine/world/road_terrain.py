@@ -29,6 +29,7 @@ from outshine.architecture.transport.road_grades import (
     fit_road_grades,
     ground_carriageways,
 )
+from outshine.architecture.transport.route_class import route_storey
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS
 from outshine.architecture.transport.street_relief import street_datum
@@ -187,8 +188,63 @@ def _reservations(features, *, mercator=False, fit_tram=False, plazas=None):
             yield route_area(geometry, width)
 
 
+def _below_ground(value):
+    layer = str(value)
+    return layer.startswith("-") and layer[1:].isdecimal() and int(layer) < 0
+
+
+def _passage_reservations(paths, approaches, fixed, cover):
+    passages, stairs = [], []
+    width = ROAD_WIDTH["path"]
+    for geometry, tags in paths:
+        mode = tags.get("subclass")
+        role = tags.get("brunnel")
+        storey, indoor = route_storey(tags)
+        if role in (None, "tunnel") and (not storey or _below_ground(storey)):
+            if mode == "steps" and indoor and storey:
+                stairs.extend(shapely.get_parts(geometry))
+                continue
+            if mode == "corridor" or (mode == "footway" and role == "tunnel"):
+                passages.extend(
+                    (line, bool(role)) for line in shapely.get_parts(geometry)
+                )
+                continue
+        approaches.append(geometry)
+        fixed.append(route_area(geometry, width))
+
+    # Never infer a portal solely from a plan-view crossing on another floor.
+    landings = set()
+    if stairs:
+        ends = {line.coords[i] for line, _ in passages for i in (0, -1)}
+        surface = shapely.STRtree(approaches)
+        for stair in stairs:
+            pair = {stair.coords[0], stair.coords[-1]}
+            if (
+                len(pair) == 2
+                and pair <= ends
+                and not surface.query(stair.boundary, predicate="intersects").size
+            ):
+                landings.update(pair)
+                cover.append(route_area(stair, width))
+            else:
+                fixed.append(route_area(stair, width))
+    for line, tunnel in passages:
+        start, end = line.coords[0] in landings, line.coords[-1] in landings
+        if (not tunnel and not (start or end)) or line.length <= 2 * width:
+            fixed.append(route_area(line, width))
+            continue
+        cover.append(route_area(line, width))
+        if not start:
+            fixed.append(route_area(substring(line, 0, width), width))
+        if not end:
+            fixed.append(
+                route_area(substring(line, line.length - width, line.length), width)
+            )
+
+
 def _tram_reservations(features, plazas):
     fixed, cover = [], []
+    paths, approaches = [], []
     for feature in features:
         name, geometry, tags = feature
         layer = str(tags.get("layer", ""))
@@ -201,26 +257,22 @@ def _tram_reservations(features, plazas):
             and int(layer) > 0
             and not any(tags.get(key) for key in ("brunnel", "indoor", "level"))
         )
-        buried = (
-            tags.get("brunnel") == "tunnel"
-            and layer.startswith("-")
-            and layer[1:].isdecimal()
-            and int(layer) < 0
+        rail_bore = (
+            tags.get("class") in {"rail", "transit"}
+            and tags.get("brunnel") == "tunnel"
+            and _below_ground(layer)
         )
-        rail_bore = buried and tags.get("class") in {"rail", "transit"}
-        passage = (
-            buried
-            and tags.get("class") == "path"
-            and tags.get("subclass") in {"footway", "corridor"}
-        )
-        if not linear or not (road_span or rail_bore or passage or raised_tram):
+        if name == "transportation" and tags.get("class") == "path":
+            if linear and _below_ground(layer) and not road_span:
+                paths.append((geometry, tags))
+                continue
+            approaches.append(geometry)
+        if not linear or not (road_span or rail_bore or raised_tram):
             fixed.extend(_reservations((feature,), fit_tram=True, plazas=plazas))
             continue
         if raised_tram:
             # Preserve possible tie-ins without pinning the ground below the run.
             width = reach = BALLAST_WIDTH
-        elif passage:
-            width = reach = ROAD_WIDTH["path"]
         elif road_span:
             # Keep one deck width of ground fixed at each landing.
             width = reach = max(ROAD_WIDTH[tags["class"]], carriageway_width(tags))
@@ -230,7 +282,7 @@ def _tram_reservations(features, plazas):
             if line.length <= 2 * reach:
                 fixed.append(route_area(line, width))
                 continue
-            if rail_bore or passage:
+            if rail_bore:
                 cover.append(route_area(line, width))
             fixed.extend(
                 (
@@ -240,6 +292,7 @@ def _tram_reservations(features, plazas):
                     ),
                 )
             )
+    _passage_reservations(paths, approaches, fixed, cover)
     return fixed, cover
 
 
