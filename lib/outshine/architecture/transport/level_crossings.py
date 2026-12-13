@@ -58,7 +58,7 @@ from .rail_switch_hardware import (
     sleeper_footprints,
 )
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TrackLayout, Turnout
-from .rail_vehicle import CAR_MARGIN_M, CAR_WIDTH_M, passenger_path_clear
+from .rail_vehicle import CAR_LENGTH_M, CAR_MARGIN_M, CAR_WIDTH_M, passenger_path_clear
 from .route_tiles import geography
 from .tram_rails import (
     FLANGEWAY_DEPTH_M,
@@ -383,8 +383,30 @@ def _linked_tracks(
     return result
 
 
-def _through_shoulder(track, course, extent, paving, protected):
-    """Carry a crossing exit to the crop where only the ballast margin conflicts."""
+def _clear_walk_edge(tail, sidewalk, paving):
+    """Shift free knots away from a parallel walk, keeping the tie point fixed."""
+    required = TRACK_CORE_HALF_M + RESERVATION_GAP_M
+    # Keep the mapped centreline between the running rails.
+    if tail.distance(sidewalk) < required - RECIPE.gauge_m / 2:
+        return None
+    xy = np.asarray(tail.coords).copy()
+    free = xy[1:]
+    knots = shapely.points(free)
+    near = shapely.distance(knots, sidewalk) < required
+    if not near.any():
+        return None
+    edges = shapely.shortest_line(knots[near], sidewalk)
+    edge = shapely.get_coordinates(edges)[1::2]
+    normal = free[near] - edge
+    free[near] = (
+        edge + normal * ((required + GRID_M) / np.linalg.norm(normal, axis=1))[:, None]
+    )
+    aligned = shapely.LineString(xy)
+    return aligned if aligned.distance(paving) >= required else None
+
+
+def _through_shoulder(track, course, extent, paving, protected, *, sidewalk=None):
+    """Carry the rail past a tight paved edge without shrinking the car envelope."""
     end = shapely.Point(track.axis.coords[-1])
     half = BALLAST_WIDTH / 2
     clearance = half + RESERVATION_GAP_M
@@ -410,14 +432,24 @@ def _through_shoulder(track, course, extent, paving, protected):
     )
     if tail is None or not tail.dwithin(inner.boundary, GRID_M):
         return None
-    if not TRACK_CORE_HALF_M + RESERVATION_GAP_M <= tail.distance(
-        paving
-    ) < clearance or tail.dwithin(protected, clearance):
+    room = tail.distance(paving)
+    if room >= clearance:
+        return None
+    if room < TRACK_CORE_HALF_M + RESERVATION_GAP_M:
+        if sidewalk is None:
+            return None
+        tail = _clear_walk_edge(tail, sidewalk, paving)
+        if tail is None:
+            return None
+    if tail.dwithin(protected, clearance):
         return None
     axis = shapely.LineString([*track.axis.coords, *tail.coords[1:]])
-    if not axis.is_simple or not passenger_path_clear(
-        axis, protected.union(paving.difference(track.footprint))
-    ):
+    if not axis.is_simple or not passenger_path_clear(axis, protected):
+        return None
+    # Check car overhang across the join. Earlier contacts already share
+    # their pavement with the rails and are fixed by the crossing fit.
+    approach = substring(axis, max(0, track.axis.length - CAR_LENGTH_M), axis.length)
+    if not passenger_path_clear(approach, paving.difference(track.footprint)):
         return None
     bed = axis.buffer(half, cap_style="flat", join_style="mitre")
     area = track.footprint.union(bed.difference(paving.buffer(RESERVATION_GAP_M)))
@@ -1126,6 +1158,30 @@ def plan_level_crossings(
         return fitted
 
     pending = set(range(len(tracks)))
+
+    def fit_exit(track, course, own):
+        for axis in (track.axis, track.axis.reverse()):
+            longer = _through_shoulder(
+                replace(track, axis=axis),
+                course,
+                extent,
+                paving,
+                protected,
+                sidewalk=roads.get("sidewalk"),
+            )
+            if longer is None:
+                continue
+            added = longer.footprint.difference(track.footprint.buffer(GRID_M))
+            if any(
+                i in pending and i not in own
+                for i in reservations.query(added, "intersects")
+            ):
+                continue
+            fitted = fit_group((longer,), protected)
+            if fitted is not None:
+                return fitted
+        return None
+
     groups = _track_groups(tracks)
     # One route can span disjoint approach footprints. Fit it before
     # individual spurs reserve the space needed for its vertical curve.
@@ -1141,7 +1197,9 @@ def plan_level_crossings(
         linked = _linked_tracks(stops, extent, paving, protected)
         if not linked or not passenger_path_clear(linked[0].axis, protected):
             continue
-        crossing = fit_group(linked, protected)
+        crossing = fit_exit(linked[0], stops[0].course, indices)
+        if crossing is None:
+            crossing = fit_group(linked, protected)
         if crossing is not None:
             pending.difference_update(indices)
             placed.append(crossing)
@@ -1280,20 +1338,7 @@ def plan_level_crossings(
                 if crossing is not None:
                     break
         if crossing is None and len(group) == 1:
-            track = selected[0]
-            for axis in (track.axis, track.axis.reverse()):
-                longer = _through_shoulder(
-                    replace(track, axis=axis),
-                    current[0].course,
-                    extent,
-                    paving,
-                    protected,
-                )
-                if longer is None or overlaps_pending(longer.footprint):
-                    continue
-                crossing = fit_group((longer,), protected)
-                if crossing is not None:
-                    break
+            crossing = fit_exit(selected[0], current[0].course, group)
         if crossing is None:
             crossing = fit_group(selected, protected)
         if (
