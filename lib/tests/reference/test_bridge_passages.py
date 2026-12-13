@@ -1101,10 +1101,10 @@ class BridgePassageTest(unittest.TestCase):
         ground_height = lambda xy: np.zeros(len(xy))
         vertices, quads = terrain_grid(SimpleNamespace(height=ground_height), 12)
         ground = GroundSections(vertices, quads, ground_height, ())
-        pocket = box(-5, -0.75, 5, 0.75)
-        footprint = box(-8, -4, 8, 4).difference(pocket)
-        axes = tuple(LineString([(-7, y), (7, y)]) for y in (-2, 2))
-        height = lambda xy: 2 + 0.02 * xy[:, 0]
+        pocket = box(-5, -2.25, 5, 2.25)
+        footprint = box(-8, -6, 8, 6).difference(pocket)
+        axes = tuple(LineString([(-7, y), (7, y)]) for y in (-4, 4))
+        height = lambda xy: 2 + 0.02 * xy[:, 0] + 0.03 * xy[:, 1]
         mesh = patch_mesh(footprint, height, np.zeros(2), 1)
         rail = RailFormation(
             footprint,
@@ -1117,7 +1117,7 @@ class BridgePassageTest(unittest.TestCase):
         )
         [pocket_bank] = [bank for bank in banks if bank.footprint.covers(Point(0, 0))]
         self.assertTrue(pocket_bank.exterior.is_empty)
-        probes = np.array([[-3, 0, 0], [0, 0, 0], [3, 0, 0]])
+        probes = np.array([[-3, -1, 0], [0, 0, 0], [3, 1, 0]])
         np.testing.assert_allclose(
             pocket_bank.heights(probes), height(probes), atol=0.02
         )

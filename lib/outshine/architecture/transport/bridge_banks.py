@@ -9,7 +9,11 @@ import shapely
 
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_passages import Passage
-from outshine.architecture.transport.heights import HeightBudget, fit_surface_heights
+from outshine.architecture.transport.heights import (
+    HeightBudget,
+    fit_surface_heights,
+    harmonic_interior,
+)
 from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.surface import _sorted_boundary
 from outshine.contracts import Mesh
@@ -275,6 +279,12 @@ def fit_approach_bank(
         spacing,
         breaks=breaks,
     )
+    budget = HeightBudget(time_limit_s=float("inf"))
+    if (
+        len(mesh.vertices) > budget.max_vertices
+        or len(mesh.triangles) > budget.max_faces
+    ):
+        return None
     xy = mesh.vertices[:, :2]
     sites = shapely.points(xy)
     boundary = shapely.dwithin(sites, footprint.boundary, 2e-6)
@@ -305,6 +315,8 @@ def fit_approach_bank(
     native = boundary & ~supported
     heights[native] = mesh.vertices[native, 2]
     heights[rim] = approach_rim(seed, mesh.vertices[rim])
+    if allow_fill and contact.length >= 2 * exterior.length and not supported.any():
+        heights = harmonic_interior(xy, mesh.triangles, heights, boundary)
     flexible = rim & allow_fill
     ranges = {
         i: (min(ground_z, target_z), max(ground_z, target_z))
@@ -323,7 +335,7 @@ def fit_approach_bank(
         fixed=dict(zip(np.flatnonzero(fixed), heights[fixed], strict=True)),
         ranges=ranges,
         area_weighted=allow_fill,
-        budget=HeightBudget(time_limit_s=float("inf")),
+        budget=budget,
     ).mesh
     if fitted is not None:
         return replace(
@@ -404,7 +416,7 @@ def daylight_bands(path, ground, occupied, reach):
 def _rail_bed_pockets(path, occupied):
     if len(path.running_axes) < 2:
         return
-    radius = BALLAST_WIDTH / 2
+    radius = BALLAST_WIDTH
     footprint = path.footprint
     closed = footprint.buffer(radius, quad_segs=4).buffer(-radius, quad_segs=4)
     for area in polygons(closed.difference(footprint, grid_size=1e-6)):
