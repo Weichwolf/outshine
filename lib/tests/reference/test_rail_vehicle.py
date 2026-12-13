@@ -859,6 +859,35 @@ class RailVehicleTest(unittest.TestCase):
             path, _ = route_train(beds, axis.coords[0], axis.coords[-1])
             self.assertAlmostEqual(path.length, axis.length)
 
+    def test_clipping_a_turnout_preserves_the_through_journey(self):
+        domain = ("rail", 0, "", "", False)
+        node = (0, 0)
+        start = (-100, -12)
+        courses = tuple(
+            (
+                (RouteNode(node, domain), RouteNode(tip, domain)),
+                shapely.LineString([node, tip]),
+            )
+            for tip in (start, (100, 10), (100, 22))
+        )
+        for reach in (14, 22):
+            with self.subTest(reach=reach):
+                beds = plan_surface_rail(
+                    (),
+                    shapely.box(-105, -30, reach + BALLAST_WIDTH / 2, 20),
+                    lambda xy: np.where(xy[:, 0] > 0, -1.01, 0.0),
+                    blocked=(),
+                    routes=tuple(line for _, line in courses),
+                    courses=courses,
+                    graph=SimpleNamespace(
+                        rail_paths=(), rail_geometry=None, portals=()
+                    ),
+                )
+                end = (reach, reach / 10)
+                forward, _ = route_train(beds, start, end)
+                reverse, _ = route_train(beds, end, start)
+                self.assertTrue(forward.equals_exact(reverse.reverse(), 1e-6))
+
     def test_through_route_can_regrade_a_free_clipped_tail(self):
         extent = shapely.box(-100, -20, 60 + BALLAST_WIDTH / 2, 20)
         domain = ("rail", 0, "", "", False)

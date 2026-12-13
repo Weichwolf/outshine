@@ -357,6 +357,49 @@ def _track_priority(line):
     return -line.length, line.wkb
 
 
+def _recovery_order(parts, network, extent):
+    """Keep a clipped turnout's through track ahead of overlapping branch stubs."""
+    ordered = sorted(parts, key=_track_priority)
+    if len(ordered) < 2 or network is None or not network.turnouts:
+        return ordered
+    boundary = extent.boundary
+    clipped = [
+        i
+        for i, line in enumerate(ordered)
+        if line.boundary.dwithin(boundary, BALLAST_WIDTH / 2 + RAIL_CONTACT_TOLERANCE_M)
+    ]
+    if len(clipped) < 2:
+        return ordered
+    mains = shapely.STRtree([turn.main for turn in network.turnouts])
+    shoulders = shapely.buffer(
+        [ordered[i] for i in clipped],
+        BALLAST_WIDTH / 2,
+        cap_style="flat",
+        join_style="mitre",
+    )
+    index = shapely.STRtree(shoulders)
+    promoted = {}
+    for slot, i in enumerate(clipped):
+        line = ordered[i]
+        candidates = mains.query(line, "dwithin", RAIL_CONTACT_TOLERANCE_M)
+        if not any(
+            mains.geometries[j].buffer(RAIL_CONTACT_TOLERANCE_M).covers(line)
+            for j in candidates
+        ):
+            continue
+        for j in sorted(index.query(shoulders[slot], "intersects")):
+            other = clipped[j]
+            if other >= i:
+                break
+            if shoulders[slot].intersection(shoulders[j]).area > 1e-6:
+                promoted[i] = other
+                break
+    order = sorted(
+        range(len(ordered)), key=lambda i: (promoted.get(i, i), i not in promoted)
+    )
+    return [ordered[i] for i in order]
+
+
 def _station_candidates(lines, clearance):
     parts, sources = shapely.get_parts(
         shapely.intersection(lines, clearance), return_index=True
@@ -1121,7 +1164,7 @@ def _fit_tracks(
         if not sweep.is_empty:
             parts = _track_parts(shapely.difference(parts, sweep.buffer(half)))
         recovered, _, _ = _fit_independent_tracks(
-            sorted(_recoverable_tracks(parts, approaches), key=_track_priority),
+            _recovery_order(_recoverable_tracks(parts, approaches), network, extent),
             blocked,
             occupied,
             height,
