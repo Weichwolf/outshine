@@ -49,7 +49,7 @@ from .rail_design import default_rail_design
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
 from .rail_itineraries import FixedRailTrack
-from .rail_parameters import RAIL_CONTACT_TOLERANCE_M
+from .rail_parameters import RAIL_CONTACT_TOLERANCE_M, TRACK_HALF_WIDTH
 from .rail_routes import ground_rail_extensions, surface_rail_courses
 from .rail_switch_hardware import (
     TREAD_WIDTH_M,
@@ -59,7 +59,13 @@ from .rail_switch_hardware import (
     sleeper_footprints,
 )
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TrackLayout, Turnout, round_exit_bends
-from .rail_vehicle import CAR_LENGTH_M, CAR_MARGIN_M, CAR_WIDTH_M, passenger_path_clear
+from .rail_vehicle import (
+    CAR_LENGTH_M,
+    CAR_MARGIN_M,
+    CAR_WIDTH_M,
+    passenger_path_clear,
+    passenger_reservation,
+)
 from .route_graph import _attributes
 from .route_tiles import geography
 from .tram_rails import (
@@ -92,6 +98,13 @@ class LevelCrossing:
         if self.switch is None:
             return self.fixed_products
         return (*self.fixed_products, *self.switch[1])
+
+    def train_clearance(self):
+        """Reserve every switch position, including the sweep through bends."""
+        axes = self.axes if self.switch is None else self.switch[0].layout.axes
+        return shapely.union_all(
+            [passenger_reservation(axis, TRACK_HALF_WIDTH) for axis in axes]
+        )
 
     def tracks(self):
         sampler = SurfaceSampler(self.surface)
