@@ -326,33 +326,9 @@ class StreetTramTests(unittest.TestCase):
             for side in (-1, 1):
                 groove = shapely.offset_curve(choice, side * groove_offset)
                 self.assertTrue(flangeways.buffer(1e-6).covers(groove))
-            gaps = [
-                piece
-                for side in (-1, 1)
-                for piece in shapely.get_parts(
-                    shapely.offset_curve(
-                        choice, side * RAIL_HEAD_SPACING_M / 2
-                    ).difference(heads)
-                )
-                if piece.length > 1e-4
-            ]
-            [frog] = gaps
-            self.assertLess(frog.length, 3 * FLANGEWAY_WIDTH_M)
-            self.assertTrue(flangeways.buffer(1e-6).covers(frog))
-            stations = np.linspace(0, frog.length, 101)
-            centres = shapely.get_coordinates(
-                shapely.line_interpolate_point(frog, stations)
-            )
-            normals = np.gradient(centres, axis=0)[:, ::-1] * [-1, 1]
-            normals *= RAIL_HEAD_WIDTH_M / (
-                2 * np.linalg.norm(normals, axis=1)[:, None]
-            )
-            sections = shapely.linestrings(
-                np.stack((centres - normals, centres + normals), axis=1)
-            )
-            self.assertTrue(
-                np.all(shapely.length(shapely.intersection(sections, heads)) > 0)
-            )
+                running = shapely.offset_curve(choice, side * RAIL_HEAD_SPACING_M / 2)
+                tread = running.buffer(RAIL_HEAD_WIDTH_M / 2 - 0.001, cap_style="flat")
+                self.assertTrue(heads.buffer(1e-6).covers(tread))
 
         node = RouteNode((0, 0), domain, cut=((0, 0),))
         (_, end), line = courses[-1]
