@@ -907,6 +907,15 @@ def plan_water_crossings(
     profiles=None,
     tram_context=None,
 ):
+    # A covered river still explains a mapped span. Keep this evidence local
+    # to bridge planning so it cannot flood the surface or cut the terrain.
+    covered = [
+        shapely.make_valid(geometry)
+        for name, geometry, tags in features
+        if name == "water" and tags.get("brunnel") == "tunnel"
+    ]
+    if covered:
+        water = shapely.union_all([water, *covered])
     if water.is_empty:
         return
     profiles = profiles or {}

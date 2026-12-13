@@ -2141,10 +2141,13 @@ class BridgeJunctionTest(unittest.TestCase):
         self.assertTrue(guards)
         self.assertGreater(shapely.union_all(guards).distance(exit_path), 0.6)
 
-    def _tram_crossing(self, roads=()):
+    def _tram_crossing(self, roads=(), *, covered=False):
         water = box(-20, -60, 20, 60).union(box(20, -4, 22.5, -2))
         tram = {"class": "transit", "subclass": "tram"}
-        features = [("water", water, {})]
+        river = {"class": "river"}
+        if covered:
+            river["brunnel"] = "tunnel"
+        features = [("water", water, river)]
         for y, tags in ((0, {"class": "service"}), (-1.5, tram), (1.5, tram), *roads):
             for a, b in ((-60, -22), (-22, 22), (22, 60)):
                 features.append(
@@ -2162,7 +2165,20 @@ class BridgeJunctionTest(unittest.TestCase):
             metres=np.array([111000.0, 111000.0]),
             features=features,
         )
-        return assemble(source, 60, water_plan=[WaterBody(water, 1.2)])
+        return assemble(
+            source, 60, water_plan=None if covered else [WaterBody(water, 1.2)]
+        )
+
+    def test_covered_river_keeps_trams_at_street_level_without_surface_water(self):
+        meshes = self._tram_crossing(covered=True)
+        self.assertNotIn("water", meshes)
+        heads = indexed_surface_elevations(meshes["rail head"])
+        run = np.arange(-25, 25, 0.1)
+        for y in (-1.5, 1.5):
+            for side in (-1, 1):
+                offset = y + side * RAIL_HEAD_SPACING_M / 2
+                z = heads(np.c_[run, np.full_like(run, offset)])
+                np.testing.assert_allclose(z, 2 + RAIL_HEAD_RISE_M, atol=0.002)
 
     def test_inferred_service_bridge_carries_both_tram_tracks_between_banks(self):
         meshes = self._tram_crossing()
