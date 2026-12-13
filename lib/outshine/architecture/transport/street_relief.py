@@ -4,7 +4,7 @@ import clarabel
 import numpy as np
 import shapely
 from scipy import sparse
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import binary_propagation, distance_transform_edt
 from scipy.sparse import eye, vstack
 from scipy.sparse.linalg import spsolve
 
@@ -80,13 +80,17 @@ def street_datum(
     severe = severe[distance_to(streets)[faces[severe]].min(axis=1) < GRADE_SUPPORT_M]
     distance = distance_to(np.union1d(severe, streets))
     reach = 2 * GRADE_SUPPORT_M
-    # Leave one more bank width beyond the slope penalty for connecting
-    # side streets to meet the fixed terrain without a sharp ramp.
     bank_width = 2 * reach
-    runout = 2 * bank_width
-    road_distance = distance[faces[roads]].mean(axis=1)
-    if np.any((road_distance >= runout - GRADE_SUPPORT_M) & (road_distance < runout)):
-        runout += bank_width
+    # Follow connected pavement across the lattice. A separate road near
+    # the outer edge must not expand the earthworks for the tram corridor.
+    shape = (len(north) - 1, len(east) - 1)
+    pavement = np.zeros(shape, dtype=bool)
+    pavement.flat[roads // 2] = True
+    seeds = np.zeros(shape, dtype=bool)
+    seeds.flat[streets // 2] = True
+    connected = binary_propagation(seeds, mask=pavement)
+    approach = distance[quads[connected.ravel()]].max()
+    runout = np.clip(approach + GRADE_SUPPORT_M, 2 * bank_width, 5 * bank_width)
     free = (distance < runout) & ((xy > xy.min(0)) & (xy < xy.max(0))).all(1)
     if water:
         free[faces[index.query(water, "intersects")[1]]] = False
@@ -99,7 +103,7 @@ def street_datum(
     local = faces[active]
     gradient = _gradient_matrix(local, weights[active], len(z))[:, : len(z)]
     offset = distance[local]
-    bank = np.clip(2 - offset.mean(axis=1) / bank_width, 0, 1)
+    bank = np.clip((runout - offset.mean(axis=1)) / (runout - bank_width), 0, 1)
     street = (
         np.clip(1 - (offset.max(axis=1) - max(spacing)) / GRADE_SUPPORT_M, 0, 1) ** 2
     )
