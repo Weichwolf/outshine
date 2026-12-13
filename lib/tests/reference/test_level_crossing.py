@@ -495,13 +495,18 @@ class LevelCrossingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing running head"):
             floor(other)
 
-    def test_light_rail_regrades_a_walk_landing_only_when_both_routes_fit(self):
+    def test_crossing_regrades_a_landing_only_when_both_routes_fit(self):
+        for light_rail in (False, True):
+            with self.subTest(light_rail=light_rail):
+                self.check_landing_grade(light_rail)
+
+    def check_landing_grade(self, light_rail):
         for lift, feasible in ((0.6, True), (2.0, False)):
             source = crossing_source(
-                False,
-                light_rail=True,
-                road_class="path",
-                road_tags={"subclass": "footway"},
+                not light_rail,
+                light_rail=light_rail,
+                road_class="path" if light_rail else "minor",
+                road_tags={"subclass": "footway"} if light_rail else {},
                 height=lambda xy, lift=lift: (
                     lift * np.exp(-((xy[:, 0] - 2) ** 2 + (xy[:, 1] - 3) ** 2) / 9)
                 ),
@@ -515,9 +520,13 @@ class LevelCrossingTest(unittest.TestCase):
                 source.surface_rail_courses,
                 shapely.box(-60, -60, 60, 60),
                 {
-                    "road": shapely.Polygon(),
+                    "road": shapely.Polygon()
+                    if light_rail
+                    else shapely.box(-3, -60, 3, 60),
                     "paving": shapely.Polygon(),
-                    "sidewalk": shapely.box(-0.9, -60, 0.9, 60),
+                    "sidewalk": shapely.box(-0.9, -60, 0.9, 60)
+                    if light_rail
+                    else shapely.Polygon(),
                 },
                 [],
                 vertices,
