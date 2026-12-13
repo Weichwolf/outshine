@@ -13,6 +13,35 @@ class FootwayJoinTest(unittest.TestCase):
     def setUp(self):
         self.tags = {"class": "path", "subclass": "footway"}
 
+    def test_parallel_walk_releases_both_wheel_tracks_and_keeps_approaches(self):
+        road = (shapely.LineString([(-6, 0), (6, 0)]), {"class": "tertiary"})
+        path = shapely.LineString([(-10, 2), (-6, 0.4), (6, 0.8), (10, 2)])
+        for axis in (path, path.reverse()):
+            surfaces = at_grade_routes([road, (axis, self.tags)], self.domain)
+            self.assertTrue(surfaces["road"].covers(shapely.box(-5, -1, 5, 1)))
+            walk = surfaces["sidewalk"]
+            self.assertEqual(walk.geom_type, "Polygon")
+            self.assertTrue(walk.covers(shapely.LineString([(-5, 3.9), (5, 3.9)])))
+            for x in (-9.9, 9.9):
+                self.assertTrue(walk.covers(shapely.Point(x, 2)))
+
+    def test_walk_cannot_be_shifted_across_a_service_access(self):
+        roads = [
+            (shapely.LineString([(-9, y), (9, y)]), {"class": "minor"}) for y in (0, 6)
+        ]
+        walk = shapely.LineString([(-7, 0.6), (7, 0.6)])
+        # A service access ends inside the proposed walking strip.
+        access = (shapely.LineString([(0, 6), (0, 3)]), {"class": "service"})
+        surfaces = at_grade_routes([*roads, access, (walk, self.tags)], self.domain)
+        self.assertTrue(surfaces["sidewalk"].covers(walk))
+
+    def test_parallel_shift_cannot_disconnect_a_side_path(self):
+        road = (shapely.LineString([(-9, 0), (9, 0)]), {"class": "minor"})
+        walk = (shapely.LineString([(-7, 0.6), (7, 0.6)]), self.tags)
+        spur = (shapely.LineString([(0, 0.6), (0, 2)]), self.tags)
+        surfaces = at_grade_routes([road, walk, spur], self.domain)
+        self.assertTrue(surfaces["sidewalk"].covers(walk[0]))
+
     def test_staggered_ends_share_a_continuous_walking_strip(self):
         routes = [(self.west, self.tags), (self.east, self.tags)]
         walk = at_grade_routes(routes, self.domain)["sidewalk"]
