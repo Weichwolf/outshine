@@ -145,6 +145,20 @@ class TramCurveTest(unittest.TestCase):
         self.assertLess(full.hausdorff_distance(raw), 0.45)
         self.assertLess(peak_turn(full), peak_turn(raw) / 4)
 
+    def test_shared_street_allows_a_bend_but_a_side_road_fixes_the_join(self):
+        road = {"class": "secondary"}
+        shared = way(2, COURSE[::-1], road)
+        graph, (raw,), (curved,) = self.axes(shared)
+        self.assertEqual(len(graph.contacts), 2)
+        self.assertTrue(all(c.shared_alignment for c in graph.contacts))
+        self.assertLess(peak_turn(curved), peak_turn(raw) / 4)
+        self.assertLess(curved.hausdorff_distance(raw), 0.45)
+
+        branch = way(3, [COURSE[1], (1020, 1040)], road)
+        graph, (raw,), (joined,) = self.axes(shared, branch)
+        self.assertEqual(sum(c.shared_alignment for c in graph.contacts), 1)
+        self.assertEqual(joined.coords[1], raw.coords[1])
+
     def test_preserves_a_mapped_road_contact_and_the_diamond_approach(self):
         street = way(2, [(1020, 960), COURSE[1], (1020, 1040)], {"class": "secondary"})
         graph, (raw,), (curved,) = self.axes(street)
