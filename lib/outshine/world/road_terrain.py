@@ -346,14 +346,15 @@ class RoadTerrain:
             self.parents[parent] = project, features, index, transport, unproject
         return self.parents[parent]
 
-    def _tram_corner(self, before, middle, after):
-        if before.cut is not None or middle.cut is not None or after.cut is not None:
-            return None
+    def _tram_corner(self, nodes):
+        """Consume both interior knots only when all four source nodes match."""
+        if any(node.cut is not None for node in nodes[:3]):
+            return None, 1
         stride = WORLD_CELLS >> VECTOR_ZOOM
-        x, y = middle.point
+        x, y = nodes[1].point
         parent = VECTOR_ZOOM, x // stride, y // stride
         if parent not in self.vectors:
-            return None
+            return None, 1
         if parent not in self.tram_curves:
             project, features, _, transport, unproject = self._parent(parent)
             lat, lon = tile_geography([[0, 1], [1, 0]], 1, parent)
@@ -371,11 +372,17 @@ class RoadTerrain:
                 key: unproject(turn) for key, turn in turns.items()
             }
         candidates = self.tram_curves[parent]
-        key = before.point, middle.point, after.point
+        key = tuple(node.point for node in nodes)
+        if len(nodes) == 4 and nodes[-1].cut is None:
+            if (turn := candidates.get(key)) is not None:
+                return turn, 2
+            if (turn := candidates.get(key[::-1])) is not None:
+                return turn[::-1], 2
+        key = key[:3]
         turn = candidates.get(key)
         if turn is None and (turn := candidates.get(key[::-1])) is not None:
-            return turn[::-1]
-        return turn
+            return turn[::-1], 1
+        return turn, 1
 
     def tram_formation(self, graph, project, features=()):
         courses = tuple(
