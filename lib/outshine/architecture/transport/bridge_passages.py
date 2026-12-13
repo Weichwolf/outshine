@@ -429,7 +429,7 @@ def _retry_parallel_banks(decks, junctions, spans, fit_banks, *, clearance=None)
         elevations = walk.span.height(ends)
         target = peers[0].span.height(ends)
         delta = target - elevations
-        if np.max(delta) <= 0:
+        if not np.any(delta):
             continue
         lift = float(np.min(delta))
         if lift > 0:
