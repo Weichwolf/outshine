@@ -58,7 +58,21 @@ def _keeps_crossing(replaced, arc, neighbour, alternatives):
     )
 
 
-def _separated(turn, replaced, route, axes, tracks, proposals):
+def _clears_crossing(turn, legs, neighbour):
+    # A bend can begin inside the rail envelope of the preceding crossing.
+    # Only release it when the tracks diverge all the way out of that envelope.
+    distances = shapely.distance(shapely.points(turn), neighbour)
+    if distances[0] > distances[-1]:
+        distances = distances[::-1]
+        legs = legs[::-1]
+    return (
+        distances[-1] > RAIL_ENVELOPE_M
+        and np.all(np.diff(distances) > 0)
+        and shapely.LineString(legs[:2]).crosses(neighbour)
+    )
+
+
+def _separated(turn, replaced, route, axes, tracks, proposals, legs):
     arc = shapely.LineString(turn)
     neighbours = tracks.query(replaced, "dwithin", TRAM_BED_WIDTH_M + MAXIMUM_SHIFT_M)
     neighbours = neighbours[neighbours != route]
@@ -68,7 +82,10 @@ def _separated(turn, replaced, route, axes, tracks, proposals):
         return False
     return all(
         _keeps_crossing(replaced, arc, axes[i], proposals[i])
-        for i in neighbours[prior <= RAIL_ENVELOPE_M]
+        if distance == 0
+        else _clears_crossing(turn, legs, axes[i])
+        for i, distance in zip(neighbours, prior, strict=True)
+        if distance <= RAIL_ENVELOPE_M
     )
 
 
@@ -101,7 +118,15 @@ def tram_corners(graph, project, protected):
         candidates = {
             index: turn
             for index, (turn, replaced) in options.items()
-            if _separated(turn, replaced, route, axes, tracks, proposals)
+            if _separated(
+                turn,
+                replaced,
+                route,
+                axes,
+                tracks,
+                proposals,
+                xy[index - 1 : index + 2],
+            )
         }
         if (
             candidates

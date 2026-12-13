@@ -171,6 +171,17 @@ class TramCurveTest(unittest.TestCase):
         self.assertLess(peak_turn(curved[0]), peak_turn(raw[0]) / 4)
         self.assertEqual(raw[1], curved[1])
 
+    def test_rounds_the_departure_only_after_a_real_crossing(self):
+        through = way(2, [(1013, 960), (1013, 1040)])
+        _, raw, curved = self.axes(through)
+        self.assertEqual(raw[0].intersection(raw[1]), curved[0].intersection(curved[1]))
+        self.assertLess(peak_turn(curved[0]), peak_turn(raw[0]) / 4)
+
+        short = way(2, [(1013, 960), (1013, 999)])
+        _, raw, retained = self.axes(short)
+        self.assertTrue(raw[0].disjoint(raw[1]))
+        self.assertEqual(retained[0].coords[1], raw[0].coords[1])
+
     def test_rounds_parallel_tracks_without_consuming_the_bed_clearance(self):
         for offset in (4, 5):
             with self.subTest(offset=offset):
