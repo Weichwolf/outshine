@@ -15,7 +15,7 @@ from outshine.architecture.transport.rail_turnouts import TrackLayout, Turnout
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
 from outshine.architecture.transport.surface_rail import plan_surface_rail
-from outshine.architecture.transport.tram_curves import tram_corners
+from outshine.architecture.transport.tram_curves import _keeps_crossing, tram_corners
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.tram_routes import TRAM_BED_WIDTH_M
 from outshine.geometry.geodesy import local_metric
@@ -242,6 +242,28 @@ class TramCurveTest(unittest.TestCase):
         _, inputs, outputs = self.axes(diamond)
         original_contact = inputs[0].intersection(inputs[1])
         self.assertTrue(original_contact.equals(outputs[0].intersection(outputs[1])))
+
+    def test_crossing_survives_either_or_both_tracks_rounding(self):
+        other = way(2, [(1021, 960), (1021, 1001), (1035, 1040)])
+        _, raw, fitted = self.axes(other, course=COURSE[:3])
+        contact = raw[0].intersection(raw[1])
+        for before, after in zip(raw, fitted, strict=True):
+            self.assertLess(peak_turn(after), peak_turn(before) / 4)
+        for a in (raw[0], fitted[0]):
+            for b in (raw[1], fitted[1]):
+                self.assertTrue(a.crosses(b))
+                hit = a.intersection(b)
+                self.assertEqual(hit.geom_type, "Point")
+                self.assertLess(hit.distance(contact), TRAM_BED_WIDTH_M / 2)
+
+    def test_rejects_excess_combined_crossing_shift(self):
+        a = shapely.LineString([(-4, 0), (-1, 0), (4, 0)])
+        b = shapely.LineString([(-4, -2), (1, 0.5), (4, 2)])
+        first = shapely.LineString([(-4, 0), (-1, 0.35), (2, 0.35), (4, 0)])
+        second = shapely.LineString([(-4, -2), (-1, -0.85), (2, 0.65), (4, 2)])
+        self.assertTrue(_keeps_crossing(a, first, b, {}))
+        self.assertTrue(_keeps_crossing(b, second, a, {}))
+        self.assertFalse(_keeps_crossing(a, first, b, {1: (second.coords, b)}))
 
     def test_rounds_a_bend_through_a_transverse_track_between_nodes(self):
         crossing = way(2, [(1021, 960), (1021, 1040)])

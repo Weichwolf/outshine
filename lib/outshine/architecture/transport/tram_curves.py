@@ -69,26 +69,45 @@ def _track_candidates(chain, xy, contacts, shared, obstacles, route, axes):
         yield index, (turn, replaced)
 
 
-def _keeps_crossing(replaced, arc, neighbour, alternatives):
-    # Preserve a single transverse crossing away from fixed vertices.
-    # Only one axis may move through the contact.
-    before = replaced.intersection(neighbour)
-    if before.geom_type != "Point" or before.equals(shapely.Point(replaced.coords[1])):
-        return False
-    if not replaced.crosses(neighbour) or not arc.crosses(neighbour):
-        return False
-    after = arc.intersection(neighbour)
+def _single_crossing(first, second, contact):
+    hit = first.intersection(second)
     return (
-        after.geom_type == "Point"
-        and before.dwithin(after, TRAM_BED_WIDTH_M / 2)
-        and not np.any(np.all(np.asarray(neighbour.coords) == before.coords[0], axis=1))
-        and all(
-            original.disjoint(replaced)
-            and original.disjoint(arc)
-            and shapely.LineString(turn).disjoint(arc)
-            for turn, original in alternatives.values()
-        )
+        hit.geom_type == "Point"
+        and first.crosses(second)
+        and contact.dwithin(hit, TRAM_BED_WIDTH_M / 2)
     )
+
+
+def _keeps_crossing(replaced, arc, neighbour, alternatives):
+    contact = replaced.intersection(neighbour)
+    if (
+        contact.geom_type != "Point"
+        or not replaced.crosses(neighbour)
+        or contact.equals(shapely.Point(replaced.coords[1]))
+        or np.any(np.all(np.asarray(neighbour.coords) == contact.coords[0], axis=1))
+        or not _single_crossing(arc, neighbour, contact)
+    ):
+        return False
+    # Either curve can be rejected later. Keep the same transverse crossing
+    # in every combination of original tangents and proposed arcs.
+    for turn, original in alternatives.values():
+        other = shapely.LineString(turn)
+        if original.intersects(replaced):
+            if not all(
+                _single_crossing(first, second, contact)
+                for first, second in (
+                    (replaced, original),
+                    (arc, original),
+                    (replaced, other),
+                    (arc, other),
+                )
+            ):
+                return False
+        elif not (
+            original.disjoint(arc) and other.disjoint(replaced) and other.disjoint(arc)
+        ):
+            return False
+    return True
 
 
 def _clears_crossing(turn, xy, index, neighbour, forks=()):
