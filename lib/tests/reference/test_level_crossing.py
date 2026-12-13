@@ -449,6 +449,32 @@ class LevelCrossingTest(unittest.TestCase):
             self.assertTrue(np.isfinite(floor).all())
             self.assertLess(np.max(abs(np.diff(floor))), FLANGEWAY_DEPTH_M + 0.001)
 
+    def test_railside_footway_crosses_the_road_only_outside_train_clearance(self):
+        for y, clear in ((3.5, True), (2.8, False)):
+            with self.subTest(offset=y):
+                source = crossing_source(True, road_class="service")
+                source.features.append(
+                    (
+                        "transportation",
+                        shapely.LineString([(-18, y), (18, y)]),
+                        {"class": "path", "subclass": "footway", "id": 17},
+                    )
+                )
+                world = assemble(source, 60)
+                self.assertFalse(world.architecture.level_crossing_gaps)
+                self.assertEqual(bool(world.architecture.ground_crosswalks), clear)
+                for start in (-14, 14):
+                    path = world.paved_walk_route(
+                        (start, y),
+                        (-start, y),
+                        shapely.box(-17, y - 1.2, 17, y + 1.2),
+                        width=0.8,
+                        maximum_grade=0.12,
+                        maximum_crossfall=0.10,
+                        maximum_traces=20,
+                    )
+                    self.assertEqual(path is not None, clear)
+
     def test_bent_footway_remains_routable_across_two_grooved_tracks(self):
         world = crossing_world(
             True,

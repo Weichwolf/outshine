@@ -2887,16 +2887,14 @@ def fit_ground_contacts(
             ]
         ).intersection(extent)
     )
-    reserved_paint = shapely.union_all(
-        [
-            bodies,
-            junction_area,
-            reserved_decks,
-            crossing_cuts,
-            track_paving,
-            *approach_markings,
-        ]
+    paint_obstacles = (
+        bodies,
+        junction_area,
+        reserved_decks,
+        track_paving,
+        *approach_markings,
     )
+    reserved_paint = shapely.union_all([*paint_obstacles, crossing_cuts])
     ground_pavement = {}
     fitted_path_cut = shapely.union_all(
         [passage.footprint for passage in fitted_passages]
@@ -3045,6 +3043,12 @@ def fit_ground_contacts(
         add_ground_surface(material, ramp.vertices, ramp.triangles)
         roads[material] = roads[material].union(floor.footprint)
 
+    # Crossing pavement is fixed before the train chooses its switch positions.
+    for crossing in level_crossings:
+        for name, points, triangles in crossing.fixed_products:
+            if name in ROUTE_MATERIALS:
+                add_ground_surface(name, points, triangles)
+
     def ground_mesh(material):
         if material not in ground_pavement:
             return np.empty((0, 3)), np.empty((0, 3), dtype=int)
@@ -3065,7 +3069,15 @@ def fit_ground_contacts(
         paved,
         roads["road"],
         walk_areas,
-        shapely.union_all([reserved_paint, road_cut, fitted_path_cut, *structures]),
+        shapely.union_all(
+            [
+                *paint_obstacles,
+                road_cut,
+                fitted_path_cut,
+                *structures,
+                *(crossing.train_clearance() for crossing in level_crossings),
+            ]
+        ),
         road_mesh,
         walk_meshes,
         connections=connections,
@@ -3339,7 +3351,8 @@ def fit_ground_contacts(
         )
     for crossing in level_crossings:
         for name, points, triangles in crossing.products:
-            add_ground_surface(name, points, triangles)
+            if name not in ROUTE_MATERIALS:
+                meshes.add(name, points, triangles)
     support.ground_pavement_faces = {
         name: tuple(parts) for name, parts in ground_pavement.items()
     }
