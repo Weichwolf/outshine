@@ -15,7 +15,7 @@ GRADE_NORMALIZED_TOLERANCE = 1e-7
 
 @dataclass(frozen=True, slots=True)
 class HeightBudget:
-    """Offline solver limit and explicit input/iteration caps; no frame-time claim."""
+    """Input and iteration caps always apply. Use positive infinity for untimed solves."""
 
     time_limit_s: float = 8.0
     max_iterations: int = 100
@@ -23,8 +23,8 @@ class HeightBudget:
     max_faces: int = 65536
 
     def __post_init__(self):
-        if not isfinite(self.time_limit_s) or self.time_limit_s < 0:
-            raise ValueError("finite nonnegative solver time required")
+        if not self.time_limit_s >= 0:
+            raise ValueError("nonnegative solver time required")
         if any(
             type(value) is not int or value <= 0
             for value in (self.max_iterations, self.max_vertices, self.max_faces)

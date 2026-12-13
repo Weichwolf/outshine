@@ -3,9 +3,8 @@
 import unittest
 
 import numpy as np
-
-from outshine.contracts import Mesh
 from outshine.architecture.transport import HeightBudget, fit_surface_heights
+from outshine.contracts import Mesh
 
 
 class TransportHeights(unittest.TestCase):
@@ -63,6 +62,16 @@ class TransportHeights(unittest.TestCase):
         self.assertFalse(failed.report["valid"])
         self.assertEqual(failed.report["solver_status"], "PrimalInfeasible")
 
+    def test_untimed_fit_still_obeys_iteration_limit(self):
+        source = Mesh(self.vertices, self.faces)
+        budget = HeightBudget(time_limit_s=float("inf"), max_iterations=1)
+        result = fit_surface_heights(source, self.frames, budget=budget)
+        self.assertEqual(result.report["solver_status"], "MaxIterations")
+        self.assertEqual(result.report["iterations"], 1)
+        self.assertNotIn("solver_time_limit_s", result.report)
+        with self.assertRaises(ValueError):
+            HeightBudget(time_limit_s=float("nan"))
+
     def test_budgets_produce_explained_absence(self):
         source = Mesh(self.vertices, self.faces)
         for budget, reason in ((HeightBudget(max_vertices=2), "input_budget_exhausted"),
@@ -88,7 +97,7 @@ class TransportHeights(unittest.TestCase):
         vertices[:, 1] = 0
         with self.assertRaises(ValueError):
             fit_surface_heights(Mesh(vertices, self.faces), self.frames)
-        for budget in (dict(time_limit_s=-1), dict(max_iterations=0), dict(max_faces=2.5)):
+        for budget in ({"time_limit_s": -1}, {"max_iterations": 0}, {"max_faces": 2.5}):
             with self.assertRaises(ValueError):
                 HeightBudget(**budget)
 
