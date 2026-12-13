@@ -17,7 +17,7 @@ CHORD_ERROR_M = 0.002
 RAIL_ENVELOPE_M = RailRecipe().gauge_m + 2 * RAIL_HEAD_WIDTH_M
 
 
-def _track_candidates(chain, xy, contacts, obstacles):
+def _track_candidates(chain, xy, contacts, obstacles, route, axes):
     locked = np.asarray([node in contacts or node.cut is not None for node in chain])
     locked[[0, -1]] = True
     for index, turn in tangent_arcs(
@@ -30,10 +30,29 @@ def _track_candidates(chain, xy, contacts, obstacles):
         guard=TRAM_BED_WIDTH_M,
     ):
         replaced = shapely.LineString([turn[0], xy[index], turn[-1]])
-        if not obstacles.query(
+        if obstacles.query(
             replaced, "dwithin", TRAM_BED_WIDTH_M / 2 + MAXIMUM_SHIFT_M
         ).size:
+            continue
+        nearby = axes.query(replaced, "dwithin", RAIL_ENVELOPE_M)
+        neighbours = axes.geometries[nearby[nearby != route]]
+        if any(line.boundary.dwithin(replaced, RAIL_ENVELOPE_M) for line in neighbours):
             yield index, (turn, replaced)
+            continue
+        if any(
+            replaced.disjoint(line)
+            and not _clears_crossing(turn, xy[index - 1 : index + 2], line)
+            for line in neighbours
+        ):
+            # Shorten both tangents about the pivot before indexing proposals.
+            # The half-angle tangent is the ratio of chord to bisector length.
+            legs = np.diff(np.asarray(replaced.coords), axis=0)
+            lengths = np.linalg.norm(legs, axis=1)
+            a, b = legs / lengths[:, None]
+            cut = MINIMUM_RADIUS_M * np.linalg.norm(a - b) / np.linalg.norm(a + b)
+            turn = xy[index] + min(1.0, cut / lengths[0]) * (turn - xy[index])
+            replaced = shapely.LineString([turn[0], xy[index], turn[-1]])
+        yield index, (turn, replaced)
 
 
 def _keeps_crossing(replaced, arc, neighbour, alternatives):
@@ -77,7 +96,16 @@ def _separated(turn, replaced, route, axes, tracks, proposals, legs):
     neighbours = tracks.query(replaced, "dwithin", TRAM_BED_WIDTH_M + MAXIMUM_SHIFT_M)
     neighbours = neighbours[neighbours != route]
     prior = shapely.distance(replaced, axes[neighbours])
-    clearance = shapely.distance(arc, tracks.geometries[neighbours])
+    clearance = shapely.distance(arc, axes[neighbours])
+    combined = tracks.geometries[neighbours]
+    # At a crossing, compare both shapes against the same moving neighbour.
+    required = np.where(
+        prior <= RAIL_ENVELOPE_M, shapely.distance(replaced, combined), prior
+    )
+    if np.any(
+        shapely.distance(arc, combined) < np.minimum(required, TRAM_BED_WIDTH_M) - 1e-7
+    ):
+        return False
     if np.any(clearance < np.minimum(prior, TRAM_BED_WIDTH_M) - 1e-7):
         return False
     return all(
@@ -99,11 +127,14 @@ def tram_corners(graph, project, protected):
     obstacles = shapely.STRtree(protected)
     contacts = {pair.rail for pair in graph.contacts}
     contacts.update(portal.ground for portal in graph.portals)
+    raw = shapely.STRtree(axes)
     proposals = [
-        dict(_track_candidates(chain, xy, contacts, obstacles))
+        dict(_track_candidates(chain, xy, contacts, obstacles, route, raw))
         if len(chain) > 2 and axis.is_simple
         else {}
-        for chain, xy, axis in zip(chains, courses, axes, strict=True)
+        for route, (chain, xy, axis) in enumerate(
+            zip(chains, courses, axes, strict=True)
+        )
     ]
     tracks = shapely.STRtree(
         [
