@@ -14,7 +14,11 @@ from .heights import (
     _gradient_weights,
     fit_height_adjustment,
 )
-from .road_grade_contacts import GRADE_CHANGE_PER_M
+from .road_grade_contacts import (
+    APPROACH_SLOPE_SAMPLE_M,
+    GRADE_CHANGE_PER_M,
+    sample_weights,
+)
 from .road_grades import GRADE_BUDGET, GRADE_SUPPORT_M, SHOULDER_GRADE, _patches
 from .tram_rails import RAIL_HEAD_SPACING_M, RAIL_HEAD_WIDTH_M, track_offsets
 from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
@@ -243,6 +247,31 @@ def _twist_cost(mesh, index, lines):
         cost += twist.T @ twist
     # Match the longitudinal grade-change scale over the track gauge.
     return cost * (half * TRAM_BED_WIDTH_M / GRADE_CHANGE_PER_M**2)
+
+
+def track_curvature(mesh, index, footprint, lines):
+    """Sample grade change on both running heads without spanning gaps in the bank."""
+    from scipy.sparse import csc_matrix, vstack
+
+    rails = track_offsets(lines, RAIL_HEAD_SPACING_M / 2)
+    parts = shapely.get_parts(shapely.intersection(rails, footprint))
+    rows = []
+    for line in dict.fromkeys(shapely.normalize(parts)):
+        if line.length < 2 * APPROACH_SLOPE_SAMPLE_M:
+            continue
+        count = int(np.ceil(line.length / (APPROACH_SLOPE_SAMPLE_M / 2))) + 1
+        stations = np.linspace(0, line.length, count)
+        xy = shapely.get_coordinates(shapely.line_interpolate_point(line, stations))
+        samples = sample_weights(mesh, index, xy)
+        if samples is None:
+            continue
+        nodes, weights = samples
+        heights = csc_matrix(
+            (weights.ravel(), (np.repeat(np.arange(count), 3), nodes.ravel())),
+            shape=(count, len(mesh.vertices)),
+        )
+        rows.append((heights[2:] - 2 * heights[1:-1] + heights[:-2]) / stations[1] ** 2)
+    return vstack(rows, format="csc") if rows else None
 
 
 def track_gradients(mesh, index, lines):

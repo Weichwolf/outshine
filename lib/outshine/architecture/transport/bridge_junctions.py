@@ -967,12 +967,14 @@ def graded_patch(
     grade_change = _bank_grade_change(mesh, footprint, profiles)
     # Keep a distant terrain outlier from shifting the entire approach.
     fit = partial(fit_surface_heights, mesh, frames, fixed=pins, area_weighted=True)
-    rails = None
+    rails = curvature = None
     if track_lines and track_faces.any():
-        from .tram_grades import track_gradients
+        from .tram_grades import track_curvature, track_gradients
 
-        _, slopes = track_gradients(mesh, shapely.STRtree(triangles), track_lines)
+        index = shapely.STRtree(triangles)
+        _, slopes = track_gradients(mesh, index, track_lines)
         if slopes is not None:
+            curvature = track_curvature(mesh, index, footprint, track_lines)
             bounds = np.maximum(1, abs(slopes @ mesh.vertices[:, 2]))
             rails = vstack((slopes, -slopes), format="csc"), np.tile(bounds, 2)
     ceiling = grade_change if rails is None else rails
@@ -981,6 +983,14 @@ def graded_patch(
             vstack((rails[0], grade_change[0]), format="csc"),
             np.r_[rails[1], grade_change[1]],
         )
+    if curvature is not None:
+        smooth = (
+            vstack((ceiling[0], curvature, -curvature), format="csc"),
+            np.r_[ceiling[1], np.full(2 * curvature.shape[0], GRADE_CHANGE_PER_M)],
+        )
+        result = fit(ceiling=smooth)
+        if result.mesh is not None:
+            return result.mesh
     result = fit(ceiling=ceiling)
     if result.mesh is None and grade_change is not None:
         result = fit(ceiling=rails)
