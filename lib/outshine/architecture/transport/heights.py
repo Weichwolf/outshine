@@ -59,6 +59,28 @@ def _gradient_weights(xy, faces):
     )
 
 
+def harmonic_interior(xy, faces, heights, boundary):
+    """Minimize integrated squared grade inside a triangulated, fixed rim."""
+    from scipy import sparse
+    from scipy.sparse.linalg import spsolve
+
+    free = ~boundary
+    if not free.any():
+        return heights
+    weights = _gradient_weights(xy, faces)
+    u, v = (xy[faces[:, i]] - xy[faces[:, 0]] for i in (1, 2))
+    area = abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0])
+    local = np.einsum("fki,fkj,f->fij", weights, weights, area)
+    rows = np.repeat(faces, 3, axis=1)
+    columns = np.tile(faces, (1, 3))
+    matrix = sparse.csr_matrix(
+        (local.ravel(), (rows.ravel(), columns.ravel())), shape=(len(xy), len(xy))
+    )[free]
+    result = heights.copy()
+    result[free] = spsolve(matrix[:, free], -(matrix[:, boundary] @ heights[boundary]))
+    return result
+
+
 def _face_gradients(xy, faces, heights):
     z = heights[faces]
     z = z - z[:, :1]
