@@ -1014,12 +1014,33 @@ def plan_level_crossings(
         return fitted
 
     pending = set(range(len(tracks)))
+    groups = _track_groups(tracks)
+    # One route can span disjoint approach footprints. Fit it before
+    # individual spurs reserve the space needed for its vertical curve.
+    by_course = defaultdict(list)
+    for group_id, group in enumerate(groups):
+        for i in group:
+            by_course[candidates[i].course].append((group_id, i))
+    for entries in sorted(by_course.values(), key=len, reverse=True):
+        if entries[0][0] == entries[-1][0]:
+            continue
+        indices = [i for _, i in entries]
+        stops = [candidates[i] for i in indices]
+        linked = _linked_tracks(stops, extent, paving, protected)
+        if not linked or not passenger_path_clear(linked[0].axis, protected):
+            continue
+        crossing = fit_group(linked, protected)
+        if crossing is not None:
+            pending.difference_update(indices)
+            placed.append(crossing)
+            protected = protected.union(crossing.footprint)
 
     def overlaps_pending(area):
         # Earlier groups have either become protected geometry or failed.
         return any(i in pending for i in reservations.query(area, "intersects"))
 
-    for group in _track_groups(tracks):
+    for members in groups:
+        group = [i for i in members if i in pending]
         pending.difference_update(group)
         selected = []
         for i in group:
