@@ -35,9 +35,15 @@ TRAM_SURFACE_OFFSETS = {
 
 
 def track_offsets(lines, centre):
-    return shapely.offset_curve(
+    offsets = shapely.offset_curve(
         np.asarray(lines, dtype=object)[:, None], [-centre, centre], join_style="round"
     ).ravel()
+    # GEOS can split a near-straight offset at a shared vertex. Preserve gaps
+    # and direction so wheel stations still follow the original axis.
+    split = shapely.get_type_id(offsets) == shapely.GeometryType.MULTILINESTRING
+    if split.any():
+        offsets[split] = shapely.line_merge(offsets[split], directed=True)
+    return offsets
 
 
 def track_strips(lines, centre, width):

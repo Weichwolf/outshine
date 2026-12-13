@@ -8,7 +8,10 @@ from outshine.architecture.transport.rail_hardware import (
 )
 from outshine.architecture.transport.rail_parameters import RAIL_CONTACT_TOLERANCE_M
 from outshine.architecture.transport.rail_vehicle import car_poses
-from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.architecture.transport.tram_rails import (
+    RAIL_HEAD_SPACING_M,
+    track_offsets,
+)
 from outshine.architecture.transport.tram_routes import TRAM_BODY_WIDTH_M
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -45,14 +48,20 @@ def crossing_vehicle_floor(
     )
 
 
+def wheel_paths(axis):
+    heads = track_offsets([axis], RAIL_HEAD_SPACING_M / 2)
+    if any(head.is_empty or head.geom_type != "LineString" for head in heads):
+        raise ValueError("broken wheel trajectory")
+    return heads
+
+
 def _floor(heads, axis, length, width, wheelbase, step, base_height, datum=None):
     footprint, rear, chord = car_poses(
         axis, length=length, width=width, pivot_spacing=wheelbase, step=step
     )
     pivots = shapely.points(np.vstack((rear, rear + chord)))
     levels = []
-    for side in (-1, 1):
-        edge = axis.offset_curve(side * RAIL_HEAD_SPACING_M / 2)
+    for edge in wheel_paths(axis):
         stations = shapely.line_locate_point(edge, pivots)
         xy = shapely.get_coordinates(shapely.line_interpolate_point(edge, stations))
         if datum is None:
