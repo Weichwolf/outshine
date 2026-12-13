@@ -2973,7 +2973,7 @@ def fit_ground_contacts(
                 surfaces = [(ground_material, bank.vertices, bank.triangles)]
                 wall_sections = None
             else:
-                slopes = [slope for slope in bank_grades if slope.approach is earthwork]
+                slopes = [slope for slope in bank_grades if slope.borders(earthwork)]
                 rim = partial(bank_rim, slopes=slopes) if slopes else None
                 wall_sections = [] if recessed else None
                 surfaces = earthwork_meshes(

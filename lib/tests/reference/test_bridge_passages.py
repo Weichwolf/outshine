@@ -1097,6 +1097,36 @@ class BridgePassageTest(unittest.TestCase):
         banks = approach_banks([rail], ground, occupied, domain, rail=True)
         self.assertTrue(all(bank.footprint.disjoint(road) for bank in banks))
 
+    def test_parallel_beds_share_free_ground_but_preserve_the_service_lane(self):
+        domain = box(-24, -24, 24, 24)
+        terrain = lambda xy: np.zeros(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=terrain), 24)
+        ground = GroundSections(vertices, quads, terrain, ())
+        rails = []
+        for y, z in [(-3, 1.8), (3, 2.2)]:
+            footprint = box(-18, y - 1, 18, y + 1)
+            mesh = Mesh(
+                np.c_[np.array(footprint.exterior.coords[:4]), np.full(4, z)],
+                np.array([[0, 1, 2], [0, 2, 3]]),
+            )
+            rails.append(
+                RailFormation(
+                    footprint, np.array([[-18, y], [18, y]]), SurfaceSampler(mesh)
+                )
+            )
+        protected = rails[0].footprint.union(rails[1].footprint)
+        probes = np.array([[0, -2, 0], [0, 0, 0], [0, 2, 0]])
+        for order in (rails, rails[::-1]):
+            banks = approach_banks(order, ground, protected, domain, rail=True)
+            [shared] = [bank for bank in banks if bank.footprint.covers(Point(0, 0))]
+            self.assertTrue(all(shared.borders(rail) for rail in rails))
+            np.testing.assert_allclose(shared.heights(probes), [1.8, 2, 2.2], atol=0.01)
+        lane = box(-24, -1, 24, 1)
+        banks = approach_banks(rails, ground, protected.union(lane), domain, rail=True)
+        self.assertTrue(
+            all(bank.footprint.intersection(lane).area == 0 for bank in banks)
+        )
+
     def test_enclosed_rail_bank_follows_the_surrounding_bed(self):
         ground_height = lambda xy: np.zeros(len(xy))
         vertices, quads = terrain_grid(SimpleNamespace(height=ground_height), 12)
