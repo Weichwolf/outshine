@@ -428,10 +428,32 @@ def fit_platform_layout(transport, mapped, halls, occupied, rails, extent, *, ex
     return tuple(resolved)
 
 
-def platform_track_clearances(mapped, tracks):
+def station_walk_reservations(mapped, walks, tracks):
     if mapped.is_empty or not tracks:
-        return mapped
-    index = shapely.STRtree(tracks)
+        return mapped, walks
+    # Rounded footway ends can extend beyond a mapped platform. Fit them
+    # with its edge, leaving separate paths and crossings as reservations.
+    half = BALLAST_WIDTH / 2
+    reach = mapped.buffer(half)
+    axes = shapely.STRtree(tracks)
+    edges, paths = [], []
+    for part in polygons(walks):
+        if (
+            axes.query(part, "dwithin", half).size
+            and part.dwithin(mapped, 1e-6)
+            and reach.covers(part)
+            and not axes.query(part, "intersects").size
+        ):
+            edges.append(part)
+        else:
+            paths.append(part)
+    if edges:
+        mapped = shapely.union_all([mapped, *edges], grid_size=1e-6)
+        walks = shapely.union_all(paths, grid_size=1e-6)
+    return _fit_platform_edges(mapped, axes), walks
+
+
+def _fit_platform_edges(mapped, index):
     half = BALLAST_WIDTH / 2
     result = []
     for platform in polygons(mapped):

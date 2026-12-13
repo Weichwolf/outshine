@@ -25,7 +25,7 @@ from outshine.architecture.buildings.surface_platforms import (
     MAXIMUM_BOARDING_ERROR_M,
     fit_platform_layout,
     plan_surface_platforms,
-    platform_track_clearances,
+    station_walk_reservations,
 )
 from outshine.architecture.transport.elevated_rail import (
     ElevatedRailDeck,
@@ -607,15 +607,31 @@ class StationRailLinkTest(unittest.TestCase):
     def test_platform_edge_makes_room_for_an_adjacent_track(self):
         rail = shapely.LineString([(-12, 0), (12, 0)])
         platform = shapely.box(-15, 0.8, 15, 5)
-        fitted = platform_track_clearances(platform, (rail,))
+        fitted, _ = station_walk_reservations(platform, shapely.Polygon(), (rail,))
         self.assertTrue(fitted.is_valid)
         self.assertAlmostEqual(fitted.distance(rail), BALLAST_WIDTH / 2)
         self.assertTrue(fitted.covers(shapely.Point(0, 3)))
 
+    def test_platform_fits_path_ends_without_erasing_paths_or_crossings(self):
+        rail = shapely.LineString([(-20, 0), (20, 0)])
+        platform = shapely.box(-15, 1.1, 15, 5)
+        end = shapely.box(-1, 0.6, 1, 1.1)
+        crossing = shapely.box(4, -0.2, 5, 1.1)
+        path = shapely.box(-18, 0.8, -15, 2)
+        separate = shapely.box(8, 0.5, 9, 1)
+        rear = shapely.box(-1, 5, 1, 6)
+        reserved = shapely.union_all([path, crossing, separate, rear])
+        fitted, walks = station_walk_reservations(
+            platform, reserved.union(end), (rail,)
+        )
+        self.assertTrue(walks.equals(reserved))
+        self.assertAlmostEqual(fitted.distance(rail), BALLAST_WIDTH / 2)
+
     def test_platform_core_survives_a_track_clearance_proposal(self):
         rail = shapely.LineString([(-12, 0), (12, 0)])
         platform = shapely.box(-15, 0.8, 15, 2.5)
-        self.assertTrue(platform_track_clearances(platform, (rail,)).equals(platform))
+        fitted, _ = station_walk_reservations(platform, shapely.Polygon(), (rail,))
+        self.assertTrue(fitted.equals(platform))
 
     def test_rail_bed_handles_area_overlap_and_edge_contact_at_platforms(self):
         rail = shapely.LineString([(-12, 0), (12, 0)])
