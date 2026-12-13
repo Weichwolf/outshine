@@ -337,3 +337,26 @@ def plan_station_walks(features, extent, platforms, halls, rails, structures, re
             grid_size=1e-6,
         )
     return tuple(decks), tuple(platforms)
+
+
+def open_crossing_walk(halls, walk, platform, height):
+    """Open the station shell and foundation along a fitted public approach."""
+    changed = {}
+    for outline, hall in halls.items():
+        if not hall.at_grade or not outline.intersects(platform):
+            continue
+        inside = walk.intersection(outline, grid_size=1e-6)
+        if inside.area <= PLAN_TOLERANCE_M2:
+            continue
+        if hall.concourse is not None and hall.concourse.intersects(inside):
+            return False
+        points = shapely.get_coordinates(inside.segmentize(JOIN_RUN_M))
+        if not np.all(height(points) + LOWER_CLEARANCE["path"] <= hall.ceiling):
+            return False
+        changed[outline] = replace(
+            hall,
+            openings=hall.openings.union(inside, grid_size=1e-6),
+            roof=hall.roof.union(inside, grid_size=1e-6),
+        )
+    halls.update(changed)
+    return True

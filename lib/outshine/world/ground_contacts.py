@@ -12,7 +12,10 @@ from shapely.geometry import box
 from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
 )
-from outshine.architecture.buildings.platform_ramps import connect_open_platforms
+from outshine.architecture.buildings.platform_ramps import (
+    connect_open_platforms,
+    fit_crossing_walks,
+)
 from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeContacts
 from outshine.architecture.buildings.rail_cross_track_covers import raised_track_covers
 from outshine.architecture.buildings.station_approaches import station_platforms
@@ -2012,6 +2015,13 @@ def fit_ground_contacts(
         )
         aprons.extend(platform_aprons)
         earthworks.extend((apron, apron.material) for apron in platform_aprons)
+    architecture.surface_platforms = fit_crossing_walks(
+        architecture.surface_platforms,
+        transport,
+        level_crossings,
+        height,
+        surface_stations,
+    )
     architecture.surface_platforms = fit_boarding_stops(
         architecture.surface_platforms, station_formations
     )

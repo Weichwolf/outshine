@@ -11,10 +11,15 @@ from outshine.architecture.transport.passage_pavement import (
     MINIMUM_END_CROSSFALL_REACH_M,
 )
 from outshine.architecture.transport.stair_branches import StairApron
-from outshine.terrain.ground_surface import ROAD_WIDTH
+from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
 
-from .station_walks import JOIN_RUN_M, MAXIMUM_TOE_CORRECTION_M
-from .surface_platforms import BOARDING_SAMPLE_M, PlatformLanding
+from .station_walks import JOIN_RUN_M, MAXIMUM_TOE_CORRECTION_M, open_crossing_walk
+from .surface_platforms import (
+    BOARDING_SAMPLE_M,
+    MINIMUM_BOARDING_RUN_M,
+    PlatformEndRamp,
+    PlatformLanding,
+)
 
 
 def _end_ramp(platform, edge, direction, height, extent, blocked):
@@ -106,3 +111,106 @@ def connect_open_platforms(platforms, formations, height, extent, obstacles):
                 blocked.append(ramp.footprint)
         result.append(p)
     return tuple(result), tuple(ramps)
+
+
+def _walk_end(platform, route, height):
+    """Keep the through walk at grade and rise inside the non-boarding end."""
+    origin, along, across = platform.origin, platform.along, platform.across
+    points = shapely.get_coordinates(platform.footprint) - origin
+    span = points @ along
+    contact = (
+        shapely.get_coordinates(route.intersection(platform.footprint)) - origin
+    ) @ along
+    if not len(contact):
+        return None
+    sign = 1 if contact.min() - span.min() < span.max() - contact.max() else -1
+    direction = sign * along
+    toe = (sign * contact).max() + JOIN_RUN_M
+    boarding = (shapely.get_coordinates(platform.boarding_edges) - origin) @ direction
+    if toe >= boarding.min():
+        return None
+    side = points @ across
+    limits = np.array([side.min() - 1, side.max() + 1])
+
+    def section(at):
+        return origin + at * direction + np.outer(limits, across)
+
+    cut = shapely.LineString(section(toe)).intersection(platform.footprint)
+    if cut.geom_type != "LineString" or cut.length < ROAD_WIDTH["path"]:
+        return None
+    xy = shapely.get_coordinates(
+        cut.interpolate(
+            np.linspace(0, cut.length, 1 + int(np.ceil(cut.length / BOARDING_SAMPLE_M)))
+        )
+    )
+    offsets = (xy - origin) @ across
+    ground = height(xy)
+    if not np.isfinite(ground).all():
+        return None
+    # The ramp twists from the ground crossfall to the boarding crossfall.
+    # Reserve slope for both before choosing the longitudinal run.
+    crossfall = max(
+        abs(platform.crossfall), np.max(abs(np.diff(ground) / np.diff(offsets)))
+    )
+    if crossfall >= MAXIMUM_GRADE:
+        return None
+    grade = np.sqrt(MAXIMUM_GRADE**2 - crossfall**2)
+    end = (sign * span).max()
+
+    def beyond(at):
+        return shapely.Polygon(np.vstack([section(at), section(end + 1)[::-1]]))
+
+    shape = platform.footprint.intersection(beyond(toe))
+    if shape.geom_type != "Polygon" or shape.intersects(route):
+        return None
+    for crest in np.arange(toe + BOARDING_SAMPLE_M, end, BOARDING_SAMPLE_M):
+        run = crest - toe
+        top = platform.heights(xy + direction * run)
+        # Reserve the change in rise across the width for diagonal mesh edges.
+        rise = top - ground
+        if np.max(abs(rise)) + np.ptp(rise) <= run * grade:
+            break
+    else:
+        return None
+    level = beyond(crest)
+    edges = tuple(
+        part
+        for edge in platform.boarding_edges
+        for part in shapely.get_parts(edge.intersection(level))
+        if part.length >= MINIMUM_BOARDING_RUN_M
+    )
+    if not edges:
+        return None
+    ramp = PlatformEndRamp(
+        direction, toe, run, offsets, ground, shapely.LineString(section(crest))
+    )
+    return replace(platform, footprint=shape, boarding_edges=edges, end_ramp=ramp)
+
+
+def fit_crossing_walks(platforms, transport, panels, height, halls):
+    if not platforms or not panels:
+        return platforms
+    crossings = shapely.STRtree([axis for p in panels for axis in p.axes])
+    walks = [
+        (line, width)
+        for geom, tags in transport
+        if tags.get("subclass") == "footway" and (width := at_grade_width(tags))
+        for line in shapely.get_parts(geom)
+        if line.geom_type == "LineString" and crossings.query(line, "intersects").size
+    ]
+    result = []
+    for platform in platforms:
+        if platform.boarding_edges and not platform.landings:
+            for line, width in walks:
+                if line.crosses(platform.footprint) and line.boundary.disjoint(
+                    platform.footprint
+                ):
+                    walk = line.buffer(width / 2, cap_style="flat", join_style="mitre")
+                    fitted = _walk_end(platform, walk, height)
+                    if fitted is not None and open_crossing_walk(
+                        halls, walk, platform.footprint, height
+                    ):
+                        platform = fitted
+                        break
+        result.append(platform)
+    return tuple(result)

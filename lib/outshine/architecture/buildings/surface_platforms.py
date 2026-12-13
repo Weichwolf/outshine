@@ -43,6 +43,16 @@ class PlatformLanding:
 
 
 @dataclass(frozen=True, slots=True)
+class PlatformEndRamp:
+    direction: np.ndarray
+    toe: float
+    run: float
+    offsets: np.ndarray
+    ground: np.ndarray
+    crest: shapely.LineString
+
+
+@dataclass(frozen=True, slots=True)
 class SurfacePlatform:
     footprint: shapely.Polygon
     origin: np.ndarray
@@ -58,6 +68,7 @@ class SurfacePlatform:
     source_layer: int = 0
     on_tunnel_approach: bool = False
     stops: tuple[BoardingStop, ...] = ()
+    end_ramp: PlatformEndRamp | None = None
 
     @property
     def retaining_edge(self):
@@ -76,6 +87,7 @@ class SurfacePlatform:
         edges = shapely.linestrings(ends)
         return (
             *edges,
+            *((self.end_ramp.crest,) if self.end_ramp else ()),
             *(
                 shapely.LineString(landing.edge)
                 .buffer(landing.run, quad_segs=2)
@@ -95,6 +107,17 @@ class SurfacePlatform:
             )
             level += np.clip(1 - distance / landing.run, 0, 1) * (
                 landing.elevation - level
+            )
+        if ramp := self.end_ramp:
+            distance = relative @ ramp.direction - ramp.toe
+            low = np.interp(relative @ self.across, ramp.offsets, ramp.ground)
+            high = np.interp(
+                (ramp.toe + ramp.run) * (ramp.direction @ self.along),
+                self.stations,
+                self.elevation,
+            ) + self.crossfall * (relative @ self.across)
+            level = np.where(
+                distance < ramp.run, low + (high - low) * distance / ramp.run, level
             )
         return level
 

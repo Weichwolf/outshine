@@ -10,6 +10,7 @@ from outshine.architecture.buildings.covered_station_rails import (
     covered_station_rails,
     join_covered_rail_axes,
 )
+from outshine.architecture.buildings.platform_ramps import fit_crossing_walks
 from outshine.architecture.buildings.rail_cross_track_covers import (
     clear_station_overhangs,
     plan_cross_track_covers,
@@ -27,6 +28,7 @@ from outshine.architecture.buildings.station_stops import boarding_stop
 from outshine.architecture.buildings.station_walks import fit_platform_access
 from outshine.architecture.buildings.surface_platforms import (
     MAXIMUM_BOARDING_ERROR_M,
+    SurfacePlatform,
     fit_platform_layout,
     plan_surface_platforms,
     station_walk_reservations,
@@ -35,6 +37,7 @@ from outshine.architecture.transport.elevated_rail import (
     ElevatedRailDeck,
     deck_footprint,
 )
+from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.platform_sources import platform_outlines
 from outshine.architecture.transport.platform_surfaces import draw_elevated_platform
 from outshine.architecture.transport.rail_arch import plan_rail_arch
@@ -386,6 +389,67 @@ class StationRailLinkTest(unittest.TestCase):
             self.assertTrue(wall.disjoint(tracks[1]))
             self.assertTrue(wall.covers(shapely.Point(37, 9)))
             self.assertNotIn(outside, halls)
+
+    def test_crossing_walk_meets_platform_ramp_before_first_boarding_stop(self):
+        panel = SimpleNamespace(axes=(shapely.LineString([(0, -4), (80, -4)]),))
+        tags = {"class": "path", "subclass": "footway"}
+        edge = shapely.LineString([(15, 0), (65, 0)])
+        platform = SurfacePlatform(
+            shapely.box(0, 0, 80, 4),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            np.array([0.0, 1.0]),
+            np.array([0.0, 80.0]),
+            np.array([1.2, 1.2]),
+            0.0,
+            boarding_edges=(edge,),
+        )
+
+        shell = shapely.box(0, -3, 80, 5)
+        hall = StationHall(platform.footprint, shapely.Polygon(), 0, 5, roof=shell)
+
+        def fit(x, end=6, ceiling=5):
+            halls = {shell: replace(hall, ceiling=ceiling)}
+            walk = shapely.LineString([(x, -6), (x, end)])
+            (fitted,) = fit_crossing_walks(
+                (platform,), [(walk, tags)], (panel,), lambda xy: xy[:, 1] * 0.01, halls
+            )
+            if fitted is platform:
+                self.assertEqual(halls[shell].openings, hall.openings)
+            else:
+                self.assertTrue(halls[shell].solid_below(shell).disjoint(walk))
+            return fitted
+
+        for sign in (-1, 1):
+            x = 5 if sign == 1 else 75
+            fitted = fit(x)
+            self.assertTrue(
+                fitted.footprint.disjoint(shapely.LineString([(x, -6), (x, 6)]))
+            )
+            ramp = fitted.end_ramp
+            start = sign * ramp.toe
+            self.assertTrue(fitted.boarding_edges)
+            for e in fitted.boarding_edges:
+                self.assertTrue(
+                    np.all(
+                        (shapely.get_coordinates(e)[:, 0] - start) * sign
+                        >= ramp.run - 1e-6
+                    )
+                )
+            for y in (0.0, 2.0, 4.0):
+                stations = np.linspace(0, ramp.run + 1, 201)
+                xy = np.column_stack(
+                    (start + sign * stations, np.full_like(stations, y))
+                )
+                z = fitted.heights(xy)
+                self.assertAlmostEqual(z[0], y * 0.01)
+                self.assertAlmostEqual(z[-1], 1.2)
+                self.assertLessEqual(
+                    np.max(np.abs(np.diff(z))) / stations[1], MAXIMUM_GRADE + 1e-6
+                )
+            self.assertIs(fit(x, ceiling=1), platform)
+            self.assertIs(fit(x, 2), platform)
+            self.assertIs(fit(40), platform)
 
     def test_station_ramp_ends_on_platform_before_tracks_in_either_direction(self):
         hall = SimpleNamespace(approach_space=shapely.box(-20, -4, 20, 4))
