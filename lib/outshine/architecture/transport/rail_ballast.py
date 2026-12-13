@@ -499,7 +499,11 @@ def fit_shared_ballast(
         limits = np.concatenate((limits, *height_limits))
     seam = sparse.vstack(grades, format="csr") if grades else None
     expected = np.concatenate(grade_targets) if grades else None
-    method, options = "highs", {"time_limit": 14}
+    pins = system.terrain_rows
+    refit = allow_turnout_earthwork and end_heights is None and pins.start < pins.stop
+    # Infeasible terrain pins at switches can stall dual simplex before refitting.
+    method = "highs-ipm" if refit else "highs"
+    options = {"time_limit": 14}
     if fixed_deck is not None:
         method = "highs-ds"
         options.update(
@@ -519,13 +523,7 @@ def fit_shared_ballast(
         )
 
     fit = solve(matrix, limits)
-    pins = system.terrain_rows
-    if (
-        fit.status == 2
-        and allow_turnout_earthwork
-        and end_heights is None
-        and pins.start < pins.stop
-    ):
+    if fit.status == 2 and refit:
         # Adjacent DEM samples can disagree by more than the permitted
         # crossfall. Keep grade, clearance and bounded cut/fill on every vertex.
         keep = np.ones(len(limits), dtype=bool)
