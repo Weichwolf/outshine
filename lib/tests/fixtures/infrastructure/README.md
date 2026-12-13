@@ -54,6 +54,12 @@ PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
   --case af-nairobi-central-2
 ```
 
+Add `--rail-journeys` without a case filter to drive every development
+turnout and crossing. Each route checks both running heads, return routing
+and sampled vehicle bodies against emitted triangles in both directions.
+The probes use an 8 m tram module or a 12 m inspection car. A clear sample
+set covers those poses only. Stacked tracks need an explicit running level.
+
 The JSON lines retain alternative source traces, join their fragments and
 sample the generated surfaces along the actual curves. Rail traces require
 both running heads at the expected spacing. The 5 cm height tolerance

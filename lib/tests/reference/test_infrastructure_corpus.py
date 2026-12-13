@@ -5,6 +5,8 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.rail_hardware import RAIL_SECTION_HEIGHT
+from outshine.terrain.ground_surface import indexed_surface_elevations
 
 from lib.tests.fixtures.infrastructure.catalog import (
     CONTINENTS,
@@ -12,6 +14,7 @@ from lib.tests.fixtures.infrastructure.catalog import (
     load_survey,
 )
 from lib.tests.fixtures.infrastructure.rail_journeys import distinct_exits
+from lib.tests.fixtures.infrastructure.rail_vehicle import body_clearance
 from lib.tests.fixtures.infrastructure.route_review import (
     _observed_traces,
     _route_support,
@@ -85,6 +88,43 @@ class InfrastructureCorpusTest(unittest.TestCase):
             self.assertFalse(distinct_exits(stock, same_track))
         diverging = shapely.LineString([(-30, 0), (0, 0), (30, 1)])
         self.assertTrue(distinct_exits(stock, diverging))
+
+    def test_train_follows_grade_below_deck_and_detects_low_beam_and_side_wall(self):
+        axis = shapely.LineString([(0, 0), (24, 0)])
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        track = np.array([[0, -1, 0], [24, -1, 0.72], [24, 1, 0.72], [0, 1, 0]])
+        deck = np.array([[18, -4, 4.3], [19, -4, 4.3], [19, 4, 4.3], [18, 4, 4.3]])
+        wall = np.array([[7, 1.25, 0], [9, 1.25, 0], [9, 1.25, 5], [7, 1.25, 5]])
+        world = {
+            "rail head": (track, faces),
+            "bridge deck": (deck, faces),
+            "wall": (wall, faces),
+        }
+        heads = indexed_surface_elevations(world["rail head"])
+        poses, hits = body_clearance(world, axis, False, heads)
+        self.assertGreater(poses, 0)
+        self.assertEqual(hits, ["wall"])
+        self.assertEqual(body_clearance(world, axis, True, heads)[1], [])
+        world["beam"] = (deck - [0, 0, 0.1], faces)
+        self.assertEqual(body_clearance(world, axis, False, heads)[1], ["beam", "wall"])
+
+    def test_rail_foot_is_part_of_the_same_track_but_a_lower_line_is_ambiguous(self):
+        axis = shapely.LineString([(0, 0), (20, 0)])
+        track = np.array([[0, -1, 0], [20, -1, 0], [20, 1, 0], [0, 1, 0]])
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+
+        def check(depth):
+            mesh = (
+                np.vstack((track, track - [0, 0, depth])),
+                np.vstack((faces, faces + 4)),
+            )
+            return body_clearance(
+                {"rail head": mesh}, axis, False, indexed_surface_elevations(mesh)
+            )
+
+        self.assertEqual(check(RAIL_SECTION_HEIGHT)[1], [])
+        with self.assertRaisesRegex(ValueError, "stacked tracks"):
+            check(6.0)
 
     def test_route_review_samples_the_observed_bend_at_the_selected_layer(self):
         bend = shapely.LineString([(0, 0), (0, 12), (9, 12)])

@@ -14,6 +14,8 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world import ground_contacts
 from outshine.world.road_terrain import metres_at
 
+from .rail_vehicle import body_clearance
+
 
 def _ports(case):
     stops = []
@@ -49,8 +51,7 @@ def distinct_exits(a, b):
     )
 
 
-def _unsupported(mesh, path):
-    height = indexed_surface_elevations(mesh["rail head"])
+def _unsupported(height, path):
     missing = 0
     for side in (-1, 1):
         head = path.offset_curve(side * RAIL_HEAD_SPACING_M / 2)
@@ -97,7 +98,11 @@ def _drive(assemble, stops, exit_index, tram):
         _, mesh = assemble(planned_connections=plan)
     if len(paths) != 1:
         raise ValueError("journey was not assembled once")
-    return paths[0], _unsupported(mesh, paths[0])
+    path = paths[0]
+    heads = indexed_surface_elevations(mesh["rail head"])
+    missing = _unsupported(heads, path)
+    poses, collisions = (0, []) if missing else body_clearance(mesh, path, tram, heads)
+    return path, missing, poses, collisions
 
 
 def review(case, assemble):
@@ -106,12 +111,14 @@ def review(case, assemble):
     paths = []
     trips = []
     for index in range(1, len(stops)):
-        path, missing = _drive(assemble, stops, index, tram)
+        path, missing, poses, collisions = _drive(assemble, stops, index, tram)
         paths.append(path)
         trips.append(
             {
                 "length_m": round(path.length, 2),
                 "unsupported_samples": missing,
+                "body_poses": poses,
+                "body_intersections": collisions,
                 "exit_shift_m": round(
                     stops[index].distance(shapely.Point(path.coords[-1])), 3
                 ),
@@ -122,4 +129,6 @@ def review(case, assemble):
         result["error"] = "turnout exits share one track"
     elif any(trip["unsupported_samples"] for trip in trips):
         result["error"] = "missing rail head support"
+    elif any(trip["body_intersections"] for trip in trips):
+        result["error"] = "vehicle body intersects scene"
     return result
