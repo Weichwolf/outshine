@@ -94,6 +94,7 @@ def merge_bridge_context(features, context):
 
 
 def bridge_bank_fitter(source, decks, domain, water, roads, vertices, terrain):
+    crop = domain
     features = crossing_features(source.features, decks)
     surface = getattr(source, "road_terrain", None)
     if surface is not None and any(
@@ -139,6 +140,7 @@ def bridge_bank_fitter(source, decks, domain, water, roads, vertices, terrain):
         bridge_junctions,
         features,
         domain=domain,
+        crop=crop,
         water=water,
         roads=roads,
         vertices=vertices,
@@ -933,7 +935,9 @@ def _road_bank_contacts(crossing, dry, endpoints, routes):
     return False
 
 
-def bridge_junctions(features, crossings, domain, water, roads, vertices, terrain):
+def bridge_junctions(
+    features, crossings, domain, water, roads, vertices, terrain, *, crop=None
+):
     endpoints, routes = bridge_routes(features)
     served = [
         crossing
@@ -980,7 +984,13 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
     shoulder = BANK_SHOULDER_M
     spacing = (vertices[1, 0] - vertices[0, 0]) / 2
     lattice = vertices[0, :2]
-    outline = core.buffer(shoulder, quad_segs=2).intersection(domain.buffer(-1))
+    grading = core.buffer(shoulder, quad_segs=2)
+    limit = domain.buffer(-1)
+    outline = grading.intersection(limit)
+    exterior = outline.boundary
+    if crop is not None and limit.contains_properly(crop):
+        # The outer sampling window is discarded. Only pin actual terrain seams.
+        exterior = grading.boundary
     barriers = shapely.union_all([water, *(c.footprint for c in crossings)])
     pieces = [
         piece
@@ -1002,7 +1012,7 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
         solved = graded_patch(
             mesh,
             piece,
-            outline.boundary,
+            exterior,
             core,
             bank_edges,
             carriageway,
