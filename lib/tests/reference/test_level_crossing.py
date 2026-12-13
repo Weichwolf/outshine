@@ -41,6 +41,7 @@ def crossing_source(
     second_road=None,
     spur=False,
     fork=False,
+    yard=False,
 ):
     road = {"class": road_class, "surface": "paved"} | (road_tags or {})
     rail = {"class": "rail", "subclass": "rail"}
@@ -72,6 +73,12 @@ def crossing_source(
     if fork:
         ways[1] = way(2, [(39, 64), (64, 64), (84, 64), (122, 64)], rail)
         ways.append(way(5, [(84, 64), (128, 51)], rail))
+    if yard:
+        ways = [
+            way(1, [(64, 6), (64, 68), (96, 73)], road),
+            way(2, [(35, 64), (122, 64)], rail),
+            way(3, [(0, 72), (55, 60)], rail),
+        ]
     tile_size = WORLD_CELLS >> WEST[0]
     origin = (np.array(WEST[1:]) + 0.5) * tile_size
 
@@ -375,6 +382,15 @@ class LevelCrossingTest(unittest.TestCase):
             False, road_class="service", siding=True, journey=((-52, 0), (57.35, 0))
         )
         self.assertIn("tram flangeway", world)
+
+    def test_turning_yard_road_keeps_both_exits_of_an_overshooting_siding(self):
+        west = (-57.35, -8 + (64 - 57.35) * 12 / 55)
+        for end in ((57.35, 0), (-9, 4)):
+            world = crossing_world(
+                False, road_class="service", yard=True, journey=(west, end)
+            )
+            self.assertIn("tram flangeway", world)
+            self.assertTrue(len(support_height(world["road"], (0, 0))))
 
     def test_inferred_stem_across_a_second_road(self):
         west = (-57.35, -4 + (64 - 57.35) * 9 / 78)

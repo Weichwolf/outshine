@@ -468,6 +468,17 @@ def _local_crossings(graph, project, courses, local, carriageways, roads):
                 continue
             knots = shapely.MultiPoint(list(line.coords)[1:-1])
             if not knots.dwithin(contact, RECIPE.gauge_m / 2):
+                if attrs.kind == "service":
+                    # A yard road may turn immediately after clearing the ballast.
+                    across = transverse_direction(
+                        line,
+                        road,
+                        contact,
+                        2 * PREFERRED_HALF_BED_M,
+                        PREFERRED_HALF_BED_M,
+                    )
+                    if across is not None:
+                        yield CrossingRequest(contact, line, across)
                 continue
             station = road.project(contact)
             delta = np.diff(points, axis=0)

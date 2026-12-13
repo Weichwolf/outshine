@@ -37,7 +37,7 @@ def boundary_exits(courses, extent, design_for, recipe):
             design = design_for(line)
             if design is not None and design.track == recipe:
                 exits[line.coords[0]].append(line)
-    for turn in inferred_turnouts(courses, ends, design_for):
+    for turn in inferred_turnouts(courses, ends, design_for, allow_overshoot=True):
         if turn.recipe != recipe or not extent.contains(turn.joint):
             continue
         forks[turn.tip.coords[0]] = turn
@@ -121,8 +121,10 @@ def crossing_windows(axis, roads, reach):
 def stock_exit(main, turn, extent, obstacles, clearance):
     """Keep the original straight path beyond the divergence of a curved leg."""
     start = shapely.Point(main.coords[0])
-    if turn.stock.distance(start) > STEM_TOLERANCE_M or not main.dwithin(
-        turn.tip, STEM_TOLERANCE_M
+    if turn.stock.distance(start) > STEM_TOLERANCE_M:
+        return None
+    if not main.dwithin(turn.tip, STEM_TOLERANCE_M) and not main.dwithin(
+        turn.joint, ALIGNMENT_ALLOWANCE_M
     ):
         return None
     station = turn.stock.project(start)
