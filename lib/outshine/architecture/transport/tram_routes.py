@@ -57,7 +57,7 @@ def tram_network(features):
     return carried, neighbors
 
 
-def linked_tram_routes(network, layer, footprint, minimum=0):
+def _linked_chains(network, layer, footprint, minimum):
     carried, neighbors = network
     for line in carried.get(layer, ()):
         if line.intersection(footprint).length <= max(minimum, line.length / 2):
@@ -66,22 +66,27 @@ def linked_tram_routes(network, layer, footprint, minimum=0):
         b = bank_route(line.coords[-1], layer, neighbors)
         if a is None or b is None:
             continue
-        chain = [*(shapely.reverse(part) for part in reversed(a)), line, *b]
-        coords = [
-            *chain[0].coords,
-            *(xy for part in chain[1:] for xy in part.coords[1:]),
-        ]
-        yield line, shapely.LineString(coords)
+        yield line, [*(shapely.reverse(part) for part in reversed(a)), line, *b]
 
 
-def tram_routes(features, crossings):
+def _course(chain):
+    return shapely.LineString(
+        [*chain[0].coords, *(xy for part in chain[1:] for xy in part.coords[1:])]
+    )
+
+
+def linked_tram_routes(network, layer, footprint, minimum=0):
+    for line, chain in _linked_chains(network, layer, footprint, minimum):
+        yield line, _course(chain)
+
+
+def water_tram_links(features, crossings):
+    """Keep both bank leads for paving, only the span and raised links for routing."""
     if not crossings:
-        return []
+        return
     network = tram_network(features)
-    return [
-        (crossing, course)
-        for crossing in crossings
-        for _, course in linked_tram_routes(
+    for crossing in crossings:
+        for _, chain in _linked_chains(
             network, crossing.layer, crossing.footprint, crossing.span.length / 2
-        )
-    ]
+        ):
+            yield crossing, _course(chain), _course(chain[1:-1])

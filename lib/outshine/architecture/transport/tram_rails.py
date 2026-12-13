@@ -6,7 +6,6 @@ from itertools import combinations
 import numpy as np
 import shapely
 
-from outshine.architecture.transport.bridges import cap_mesh
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.rail_hardware import RailRecipe
 from outshine.architecture.transport.rail_turnouts import (
@@ -15,7 +14,11 @@ from outshine.architecture.transport.rail_turnouts import (
 )
 from outshine.architecture.transport.tram_routes import TRAM_BED_WIDTH_M
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
-from outshine.geometry.mesh_buffers import boundary_edges, vertical_faces
+from outshine.geometry.mesh_buffers import (
+    boundary_edge_mask,
+    boundary_edges,
+    vertical_faces,
+)
 from outshine.terrain.ground_surface import clip_route_areas, project_triangles
 
 RAIL_HEAD_WIDTH_M = 0.072
@@ -189,12 +192,14 @@ def tram_rail_regions(routes, bed, *, switch_grooves=None, running_path=None):
     return rail, flangeway
 
 
-def draw_embedded_tram_surface(meshes, name, points, faces, area):
+def draw_embedded_tram_surface(meshes, name, points, faces, area, *, open_edges=None):
     rise = TRAM_SURFACE_OFFSETS[name]
     material = "rail head" if name == "tram rail" else name
     edges = points[faces[:, [[0, 1], [1, 2], [2, 0]]]].reshape(-1, 2, 3)
     rims = boundary_edges(edges, area.boundary)
     if rise < 0:
+        if open_edges is not None:
+            rims = rims[~boundary_edge_mask(rims, open_edges)]
         rims = rims[:, ::-1]
     vertical_faces(meshes, material, rims, rims[:, :, 2] + rise)
     used, inverse = np.unique(faces, return_inverse=True)
@@ -266,9 +271,10 @@ def street_tram_surfaces(
     if journey is not None:
         path, positions = journey
         requested = path.intersection(extent)
-        if not requested.length or not shapely.union_all(routes).buffer(1e-6).covers(
-            requested
-        ):
+        carried = [line.intersection(c.footprint) for c, line in water_tracks]
+        if not requested.length or not shapely.union_all([*routes, *carried]).buffer(
+            1e-6
+        ).covers(requested):
             raise ValueError("street tram journey leaves the usable track")
     if not routes:
         return {}
@@ -301,9 +307,7 @@ def project_rail_heads(meshes, junction, heads):
     meshes.add("rail head", xy, faces)
 
 
-def draw_tram_rails(meshes, routes, junctions, embedded):
-    if not routes:
-        return
+def draw_tram_approaches(meshes, routes, junctions, embedded):
     # An approach shares the street surface. Preserve its switched heads and
     # wheel grooves, even when they diverge inside the bridge paving.
     occupied = shapely.union_all(
@@ -320,13 +324,6 @@ def draw_tram_rails(meshes, routes, junctions, embedded):
         # Beyond the tie-in the fitted street curve owns the rail alignment.
         parts = shapely.get_parts(shapely.difference(heads, occupied, grid_size=1e-6))
         approaches.extend(parts[shapely.intersects(parts, crossing.footprint)])
-        shapes = shapely.union_all(heads).intersection(
-            crossing.footprint, grid_size=1e-6
-        )
-        vertices, faces = cap_mesh(
-            shapes, lambda xy, span=crossing.span: span.height(xy) + RAIL_HEAD_RISE_M
-        )
-        meshes.add("rail head", vertices, faces)
     index = shapely.STRtree(approaches)
     for junction in junctions:
         selected = index.query(junction.footprint, predicate="intersects")

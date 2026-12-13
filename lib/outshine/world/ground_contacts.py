@@ -209,10 +209,10 @@ from outshine.architecture.transport.surface_rail import (
 from outshine.architecture.transport.tram_rails import (
     TRAM_SURFACE_OFFSETS,
     draw_embedded_tram_surface,
-    draw_tram_rails,
+    draw_tram_approaches,
     street_tram_surfaces,
 )
-from outshine.architecture.transport.tram_routes import tram_routes
+from outshine.architecture.transport.tram_routes import water_tram_links
 from outshine.architecture.transport.tram_tunnels import (
     draw_tram_tunnel,
     plan_tram_tunnels,
@@ -627,10 +627,13 @@ def fit_ground_contacts(
     openings, junction_area = water_site.openings, water_site.junction_area
     if replaced_paths:
         roads = ground_routes(paved, extent, replaced_paths=replaced_paths)
-    routes = tram_routes(
-        crossing_features(source.features, crossings),
-        [c for c in crossings if any(c.span is span for span in joined_spans)],
+    bridge_tracks = list(
+        water_tram_links(
+            crossing_features(source.features, crossings),
+            [c for c in crossings if any(c.span is span for span in joined_spans)],
+        )
     )
+    routes = [(c, line) for c, line, _ in bridge_tracks]
     track_paving = shapely.union_all(
         [line.buffer(1.05, cap_style="flat") for _, line in routes]
     )
@@ -2531,6 +2534,9 @@ def fit_ground_contacts(
         *(work.footprint for work, _ in earthworks),
     )
     formation = getattr(source, "street_tram_formation", None)
+    if formation is not None and bridge_tracks:
+        tram_links = tuple(link for _, _, link in bridge_tracks)
+        formation = replace(formation, ordinary=formation.ordinary + tram_links)
     tram_route = getattr(source, "street_tram_route", None)
     tram = street_tram_surfaces(
         formation or getattr(source, "street_tram_lines", ()),
@@ -2919,7 +2925,14 @@ def fit_ground_contacts(
         ):
             points, faces = cut_terrain(points, faces, ramp_cut)
         if name in TRAM_SURFACE_OFFSETS:
-            draw_embedded_tram_surface(meshes, name, points, faces, tram[name])
+            open_edges = None
+            if routes and name == "tram flangeway":
+                open_edges = shapely.union_all(
+                    [c.footprint.boundary for c, _ in routes]
+                )
+            draw_embedded_tram_surface(
+                meshes, name, points, faces, tram[name], open_edges=open_edges
+            )
             continue
         if name in graded:
             earthwork, ground_material = graded[name]
@@ -3436,7 +3449,17 @@ def fit_ground_contacts(
         water_stage_walls(meshes, source, cap, contacts)
     if len(banks):
         shore_walls(meshes, "ground", source, shore, dry_banks=banks)
-    draw_tram_rails(meshes, routes, junctions, tram)
+    if routes:
+        draw_tram_approaches(meshes, routes, junctions, tram)
+        tracks = {}
+        for crossing, line in routes:
+            tracks.setdefault(id(crossing.span), []).append(line)
+        crossings = [
+            replace(c, tram_courses=tuple(tracks[id(c.span)]))
+            if id(c.span) in tracks
+            else c
+            for c in crossings
+        ]
     if graph is not None:
         draw_construction_closures(meshes, graph, source.metric, extent, transport)
     walk_edges = {}

@@ -177,6 +177,7 @@ def slab(
     span=None,
     paint=None,
     top_holes=None,
+    tram_courses=(),
 ):
     polygon = shapely.orient_polygons(polygon)
     sections = _slab_sections(polygon, span) if span is not None else None
@@ -184,13 +185,25 @@ def slab(
     top, faces = cap(polygon)
     surfaces = []
     remaining = polygon if top_holes is None else polygon.difference(top_holes)
+    if tram_courses:
+        from .tram_rails import (
+            FLANGEWAY_DEPTH_M,
+            draw_embedded_tram_surface,
+            tram_rail_regions,
+        )
+
+        heads, grooves = tram_rail_regions(tram_courses, remaining)
+        draw_embedded_tram_surface(meshes, "tram rail", *cap(heads), heads)
+        floor, triangles = cap(grooves)
+        meshes.add("tram flangeway", floor - [0, 0, FLANGEWAY_DEPTH_M], triangles)
+        remaining = remaining.difference(grooves)
     for surface, area in (("road", paved), ("paving", pedestrian), *walk_surfaces):
         if area is not None and not area.is_empty:
             assigned = remaining.intersection(area)
             remaining = remaining.difference(assigned)
             if assigned.area > 0:
                 surfaces.append((surface, assigned))
-    if not surfaces and top_holes is None:
+    if not surfaces and top_holes is None and not tram_courses:
         meshes.add(material, top, faces)
     else:
         meshes.add(material, *cap(remaining))
@@ -201,13 +214,25 @@ def slab(
                 draw_projected_paint(
                     meshes, shapely.get_parts(paint), vertices, triangles
                 )
+    wall_height, inset = height, 0.0
+    if tram_courses:
+        # An open trough cuts the wearing course all the way to both banks.
+        inset = FLANGEWAY_DEPTH_M
+        skin = shapely.orient_polygons(polygon.difference(grooves))
+        slab_walls(meshes, material, skin, height, inset, span=span)
+
+        def wall_height(xy):
+            return height(xy) - inset
+
     if recess is None or recess.is_empty or thickness <= recess_thickness:
         meshes.add(material, top - [0, 0, thickness], faces[:, ::-1])
-        slab_walls(meshes, material, polygon, height, thickness, span=span)
+        slab_walls(meshes, material, polygon, wall_height, thickness - inset, span=span)
         return
     shoulder = polygon.difference(recess)
     shallow = polygon.intersection(recess)
-    slab_walls(meshes, material, polygon, height, recess_thickness, span=span)
+    slab_walls(
+        meshes, material, polygon, wall_height, recess_thickness - inset, span=span
+    )
     slab_walls(
         meshes,
         material,
@@ -495,6 +520,7 @@ class WaterCrossing:
     route_context: tuple = ()
     arch_centres: int = 1
     pier_layout_width_m: float | None = None
+    tram_courses: tuple[shapely.LineString, ...] = ()
 
     @property
     def requires_bank_fit(self):
@@ -1514,6 +1540,7 @@ def draw_water_crossings(
                 recess=crossing.stair_recess,
                 span=span if span.crown is not None else None,
                 paint=crossing.road_paint,
+                tram_courses=crossing.tram_courses,
             )
         else:
             draw_stepped_bridge(meshes, crossing, water, height)
