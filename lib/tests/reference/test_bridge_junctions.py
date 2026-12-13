@@ -2769,6 +2769,35 @@ class BridgeJunctionTest(unittest.TestCase):
         points = shapely.line_interpolate_point(outer, np.arange(110, 130, 0.01))
         self.assertTrue(np.isfinite(rails(shapely.get_coordinates(points))).all())
 
+    def test_straight_road_deck_carries_tram_from_outside_the_crop(self):
+        source, _, crossing, water = self.mixed_tram_bridge()
+        source.features.append(
+            (
+                "transportation",
+                crossing.footprint,
+                {"class": "bridge", "layer": 1, "brunnel": "bridge"},
+            )
+        )
+        west, east = source.street_tram_lines
+        source.features = [row for row in source.features if row[1] != east]
+        source.street_tram_lines = (west,)
+        context = [("transportation", east, {"class": "transit", "subclass": "tram"})]
+        (deck,) = plan_water_crossings(
+            source.features,
+            box(-50, -50, 10, 50),
+            water,
+            source.height,
+            tram_context=lambda: context,
+        )
+        world = assemble(
+            source, 50, crossings=[deck], water_plan=[WaterBody(water, -2)]
+        )
+        rails = indexed_surface_elevations(world["rail head"])
+        for side in (-1, 1):
+            run = np.arange(-21, 10, 0.1)
+            samples = np.c_[run, np.full_like(run, 6 + side * RAIL_HEAD_SPACING_M / 2)]
+            self.assertTrue(np.isfinite(rails(samples)).all())
+
     def test_separate_tram_lane_joins_both_mixed_deck_approaches(self):
         source, radius, crossing, water = self.mixed_tram_bridge()
         world = assemble(
