@@ -36,6 +36,22 @@ def _height(u, v, corners):
     return a + np.where(u >= v, u * (b - a) + v * (c - b), v * (d - a) + u * (c - d))
 
 
+def terrain_stencil(vertices, points):
+    """Vertices and linear weights on the same diagonal as terrain_height."""
+    east, north = axes(vertices)
+    first, u, v = _cell(east, north, points)
+    ids = first[:, None] + [0, 1, len(east) + 1, len(east)]
+    weights = np.column_stack(
+        (
+            1 - np.maximum(u, v),
+            np.maximum(u - v, 0),
+            np.minimum(u, v),
+            np.maximum(v - u, 0),
+        )
+    )
+    return ids, weights
+
+
 def terrain_height(vertices, points):
     east, north = axes(vertices)
     first, u, v = _cell(east, north, points)

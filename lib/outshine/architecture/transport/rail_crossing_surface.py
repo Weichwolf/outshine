@@ -10,7 +10,7 @@ from scipy.optimize import linprog
 from scipy.spatial import cKDTree
 
 from outshine.contracts import Mesh
-from outshine.terrain.lattice import terrain_height
+from outshine.terrain.lattice import terrain_height, terrain_stencil
 
 from .bridge_junctions import patch_mesh
 from .elevated_rail import BALLAST_DEPTH
@@ -42,6 +42,7 @@ class CrossingTrack:
     road_direction: np.ndarray
     free_exit: bool = False
     crossings: tuple[tuple[shapely.Point, np.ndarray], ...] = ()
+    grade: float = MAXIMUM_RAIL_GRADE
 
     def caps(self):
         ends = shapely.points(np.asarray(self.axis.coords)[[0, -1]])
@@ -114,7 +115,7 @@ def _grade_rows(mesh, tracks, pavement):
     )
     selected = np.r_[rail, rail, road, road]
     cap = np.repeat(
-        [MAXIMUM_RAIL_GRADE, RAIL_CROSSFALL, ROAD_GRADE, ROAD_GRADE],
+        [min(bed.grade for bed in tracks), RAIL_CROSSFALL, ROAD_GRADE, ROAD_GRADE],
         [len(rail), len(rail), len(road), len(road)],
     )
     weights = np.einsum("fi,fij->fj", directions, gradients[selected])
@@ -221,7 +222,55 @@ def _roof_limits(mesh, tunnels):
         yield rows, -floor - RAIL_RISE_M
 
 
-def fit_crossing_surface(tracks, outline, pavement, vertices, terrain, *, tunnels=()):
+def _fit_pavement_datum(
+    mesh, pinned, tie, vertices, quads, protected, grades, matrix, rhs, bounds
+):
+    """Solve the smallest local earthwork that connects both sides of a path."""
+    xy = mesh.vertices[:, :2]
+    contact = shapely.dwithin(shapely.points(xy), tie, 2e-6)
+    ids, weights = terrain_stencil(vertices, xy)
+    candidates = np.unique(ids[contact])
+    cells = quads[np.isin(quads, candidates).any(axis=1)]
+    locked = cells[shapely.intersects(shapely.polygons(vertices[cells, :2]), protected)]
+    movable = np.setdiff1d(
+        candidates, np.r_[locked.ravel(), ids[pinned & ~contact].ravel()]
+    )
+    if not len(movable):
+        return None
+    # Unknowns are relative rail heights and positive/negative terrain changes.
+    # Moving a ground vertex shifts the grade rows but preserves the cut/fill
+    # bounds and exact pavement contacts in this coordinate system.
+    blend = sparse.csr_matrix(
+        (weights.ravel(), (np.arange(len(xy)).repeat(4), ids.ravel())),
+        shape=(len(xy), len(vertices)),
+    )[:, movable]
+    shift = grades @ blend
+    n = len(xy)
+    changes = sparse.vstack((sparse.csr_matrix((2 * n, len(movable))), shift, -shift))
+    matrix = sparse.hstack((matrix, changes, -changes), format="csr")
+    # One metre of earthwork costs as much as moving the whole deck one metre.
+    result = linprog(
+        np.r_[np.zeros(n), np.ones(n), np.full(2 * len(movable), n)],
+        A_ub=matrix,
+        b_ub=rhs,
+        bounds=[
+            *bounds,
+            *([(0, None)] * n),
+            *([(0, TRACK_LIFT_M)] * (2 * len(movable))),
+        ],
+        method="highs",
+        options={"time_limit": 7},
+    )
+    if not result.success or np.max(matrix @ result.x - rhs) > 1e-7:
+        return None
+    up, down = np.split(result.x[2 * n :], 2)
+    vertices[movable, 2] += up - down
+    return Mesh(np.c_[xy, result.x[: len(xy)] + blend @ (up - down)], mesh.triangles)
+
+
+def fit_crossing_surface(
+    tracks, outline, pavement, vertices, terrain, *, tunnels=(), grading=None
+):
     span = np.ptp(np.reshape(outline.bounds, (2, 2)), axis=0)
     if np.prod(np.ceil(span / GRID_STEP_M) + 2) > 65536:
         return None
@@ -279,6 +328,11 @@ def fit_crossing_surface(tracks, outline, pavement, vertices, terrain, *, tunnel
         method="highs",
         options={"time_limit": 7},
     )
+    if result.status == 2 and grading is not None and not tunnels and equal is None:
+        tie = pavement.intersection(outline.boundary, grid_size=1e-6)
+        return _fit_pavement_datum(
+            mesh, pinned, tie, vertices, *grading, grades, matrix, rhs, bounds
+        )
     if not result.success or np.max(matrix @ result.x - rhs) > 1e-7:
         return None
     return Mesh(np.c_[mesh.vertices[:, :2], result.x[:count]], mesh.triangles)
