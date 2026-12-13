@@ -923,6 +923,44 @@ class StationRailLinkTest(unittest.TestCase):
             stop = boarding_stop(platform, axis, bed.surface)
             self.assertEqual(stop is not None, length == 25)
 
+    def test_window_edge_keeps_platform_without_inventing_a_stop(self):
+        def station(radius, rail_start=-45, path_start=-45):
+            source = SimpleNamespace(
+                datum=0.0,
+                height=lambda xy: np.zeros(len(xy)),
+                features=[
+                    (
+                        "transportation",
+                        shapely.LineString([(rail_start, 0), (0, 0)]),
+                        {"class": "rail", "subclass": "rail"},
+                    ),
+                    (
+                        "transportation",
+                        shapely.LineString([(0, 3), (path_start, 3)]),
+                        {"class": "path", "subclass": "platform"},
+                    ),
+                ],
+            )
+            return assemble(source, radius)
+
+        local = station(16)
+        [tip] = local.architecture.surface_platforms
+        self.assertFalse(tip.stops)
+        full = station(50)
+        [platform] = full.architecture.surface_platforms
+        self.assertEqual(len(platform.stops), 1)
+        overlap = platform.footprint.intersection(shapely.box(-16, -16, 16, 16))
+        self.assertAlmostEqual(tip.footprint.symmetric_difference(overlap).area, 0)
+        xy = np.array([[-15, 3], [-8, 3], [-1, 3]])
+        np.testing.assert_allclose(
+            indexed_surface_elevations(local["paving"])(xy),
+            indexed_surface_elevations(full["paving"])(xy),
+            atol=1e-5,
+        )
+        for ends in ({"rail_start": -14}, {"path_start": -14}):
+            with self.subTest(ends=ends):
+                self.assertFalse(station(16, **ends).architecture.surface_platforms)
+
     def test_wide_island_keeps_both_faces_beyond_the_surveyed_end(self):
         rails = []
         for y in (-5.5, 5.5):
