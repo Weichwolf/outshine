@@ -180,9 +180,9 @@ def _continue_exit(arm, ends, optional, protected):
     joined = shapely.LineString([*arm.axis.coords, *through.axis.coords[1:]])
     if not joined.is_simple:
         return None
-    return (arm.nodes + through.nodes[1:], joined), (
-        arm.index,
-        through.index,
+    return (
+        (arm.nodes + through.nodes[1:], joined),
+        (arm.index, through.index),
         spur.index,
     )
 
@@ -293,7 +293,8 @@ def _overrun_turnouts(courses, lines, ends, protected, blocked, design_for):
         planned[lead.index] = spur
         changed.update((i, lead.index))
         forks.add(fork)
-    return YardPlan(tuple(planned), tuple(lines), frozenset(forks)) if forks else None
+    if forks:
+        yield YardPlan(tuple(planned), tuple(lines), frozenset(forks))
 
 
 def _course_ends(courses):
@@ -401,7 +402,8 @@ def _ladder_courses(index, entries):
     return (*courses, entries[-1].back)
 
 
-def plan_yard_throats(courses, lines, graph, blocked, design_for):
+def yard_plans(courses, lines, graph, blocked, design_for):
+    """Try relocating paired switches before dropping any terminal sidings."""
     ends = _course_ends(courses)
     junctions = [
         node
@@ -410,7 +412,10 @@ def plan_yard_throats(courses, lines, graph, blocked, design_for):
     ]
     protected = _protected_nodes(graph)
     if not junctions:
-        return _overrun_turnouts(courses, lines, ends, protected, blocked, design_for)
+        yield from _overrun_turnouts(
+            courses, lines, ends, protected, blocked, design_for
+        )
+        return
     services = _siding_edges(graph.rail_paths)
     optional = {
         i
@@ -422,6 +427,7 @@ def plan_yard_throats(courses, lines, graph, blocked, design_for):
     axes = tuple(line for _, line in courses)
     tree = shapely.STRtree(axes)
     replaced, proposed, turnouts = set(), [], set()
+    optional_exits = []
     for node in sorted(junctions, key=lambda node: node.point):
         arms = ends[node]
         if any(arm.index not in optional or arm.index in replaced for arm in arms):
@@ -440,30 +446,63 @@ def plan_yard_throats(courses, lines, graph, blocked, design_for):
             continue
         front, back, branch, fork, edit = relocation
         removed = {stock.index, lead.index}
-        added = [front, back, branch]
-        for exit_arm in exits:
-            continuation = _continue_exit(exit_arm, ends, optional, protected)
-            if continuation is None:
-                continue
-            path, used = continuation
-            removed.update(used)
-            removed.update(
-                _overrunning_sidelines(
-                    path[1], courses, tree, ends, optional, protected
-                )
-            )
-            added.append(path)
-        if removed & replaced or any(
-            i not in removed for i in tree.query(edit, "crosses")
-        ):
+        if any(i not in removed for i in tree.query(edit, "crosses")):
             continue
         replaced.update(removed)
-        proposed.extend(added)
+        proposed.extend((front, back, branch))
         turnouts.update((node, fork))
+        optional_exits.extend(exits)
 
     if not proposed:
-        return _overrun_turnouts(courses, lines, ends, protected, blocked, design_for)
-    removed_axes = [axes[i] for i in sorted(replaced)]
+        yield from _overrun_turnouts(
+            courses, lines, ends, protected, blocked, design_for
+        )
+        return
+
+    continuations = []
+    for arm in optional_exits:
+        continuation = _continue_exit(arm, ends, optional, protected)
+        if continuation is not None:
+            continuations.append((arm.nodes[-1], *continuation))
+    if not any(
+        tree.query(axes[spur], "crosses").size for _, _, _, spur in continuations
+    ):
+        required = turnouts.union(node for node, *_ in continuations)
+        yield _yard_plan(courses, lines, proposed, replaced, required)
+    if not continuations:
+        return
+
+    omitted = []
+    for _, path, through, spur in continuations:
+        used = (*through, spur)
+        if not replaced.isdisjoint(used):
+            continue
+        replaced.update(used)
+        omitted.append(axes[spur])
+        replaced.update(
+            _overrunning_sidelines(path[1], courses, tree, ends, optional, protected)
+        )
+        proposed.append(path)
+    if omitted:
+        yield _yard_plan(
+            courses, _without_spurs(lines, omitted), proposed, replaced, turnouts
+        )
+
+
+def _without_spurs(lines, omitted):
+    """Match the original siding even when snapping moved its switch end."""
+    tree = shapely.STRtree(omitted)
+    for line in lines:
+        if not any(
+            line.boundary.intersects(omitted[i].boundary)
+            and line.hausdorff_distance(omitted[i]) < DEFAULT_RECIPE.gauge_m / 2
+            for i in tree.query(line.boundary)
+        ):
+            yield line
+
+
+def _yard_plan(courses, lines, proposed, replaced, turnouts):
+    removed_axes = [courses[i][1] for i in sorted(replaced)]
     band = shapely.union_all(removed_axes).buffer(STEM_TOLERANCE_M)
     selected_lines = []
     for line in lines:
@@ -476,5 +515,5 @@ def plan_yard_throats(courses, lines, graph, blocked, design_for):
         else:
             selected_lines.append(line)
     selected_lines.extend(line for _, line in proposed)
-    proposed.extend(course for i, course in enumerate(courses) if i not in replaced)
-    return YardPlan(tuple(proposed), tuple(selected_lines), frozenset(turnouts))
+    retained = (course for i, course in enumerate(courses) if i not in replaced)
+    return YardPlan((*proposed, *retained), tuple(selected_lines), frozenset(turnouts))

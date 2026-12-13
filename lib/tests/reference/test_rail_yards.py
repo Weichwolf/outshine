@@ -6,7 +6,7 @@ import shapely
 from outshine.architecture.buildings.rail_cross_track_covers import RailOverhang
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_itineraries import route_train
-from outshine.architecture.transport.rail_yards import plan_yard_throats, siding_ladders
+from outshine.architecture.transport.rail_yards import siding_ladders, yard_plans
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
     RouteContact,
@@ -48,12 +48,15 @@ def yard():
 
 
 def select(courses, graph):
-    return plan_yard_throats(
-        courses,
-        tuple(axis for _, axis in courses),
-        graph,
-        shapely.Polygon(),
-        default_rail_design,
+    return next(
+        yard_plans(
+            courses,
+            tuple(axis for _, axis in courses),
+            graph,
+            shapely.Polygon(),
+            default_rail_design,
+        ),
+        None,
     )
 
 
@@ -251,6 +254,46 @@ class RailYardTest(unittest.TestCase):
             {shapely.normalize(axis) for _, axis in plan.courses},
             {shapely.normalize(axis) for _, axis in reverse_order.courses},
         )
+
+    def test_relocated_yard_connects_clear_spur_and_drops_unsnapped_copy_in_fallback(
+        self,
+    ):
+        courses = tuple(
+            siding_course(*points)
+            for points in (
+                ((0, 0), (-320, 0)),
+                ((0, 0), (-190, -3), (-320, -28)),
+                ((0, 0), (280, 0)),
+                ((0, 0), (32, 9)),
+                ((32, 9), (320, 90)),
+                ((32, 9), (-100, 10)),
+            )
+        )
+        graph = siding_graph(courses)
+        start = courses[-1][1].coords[-1]
+        raw = shapely.LineString([start, (32, 8.7)])
+        routes = (*[line for _, line in courses[:-1]], raw)
+        full, fallback = yard_plans(
+            courses, routes, graph, shapely.Polygon(), default_rail_design
+        )
+        self.assertEqual(len(full.turnouts), 3)
+        self.assertEqual(len(fallback.turnouts), 2)
+        self.assertFalse(
+            any(line.intersects(shapely.Point(start)) for line in fallback.lines)
+        )
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-165, -80, 155, 90),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            courses=courses,
+            graph=graph,
+            routes=routes,
+        )
+        end = courses[4][1].interpolate(75).coords[0]
+        route, _ = route_train(beds, start, end)
+        back, _ = route_train(beds, end, start)
+        self.assertTrue(route.equals_exact(back.reverse(), 1e-6))
 
     def test_preserves_a_spur_with_a_protected_crossing(self):
         courses, graph, nodes = yard()

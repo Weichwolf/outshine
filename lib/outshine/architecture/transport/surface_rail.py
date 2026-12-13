@@ -61,7 +61,7 @@ from outshine.architecture.transport.rail_turnouts import (
 )
 from outshine.architecture.transport.rail_vehicle import CAR_LENGTH_M
 from outshine.architecture.transport.rail_water_spans import bank_rail_height
-from outshine.architecture.transport.rail_yards import plan_yard_throats, siding_ladders
+from outshine.architecture.transport.rail_yards import siding_ladders, yard_plans
 from outshine.architecture.transport.shared_rail import (
     fit_rail_bed,
     fit_siding_ladders,
@@ -983,17 +983,18 @@ def _fit_tracks(
             if not found:
                 return ()
             occupied = shapely.union_all([beds, *(f.footprint for f, _ in found)])
-        yard = (
-            None
+        plans = (
+            ()
             if decks or tunnels
-            else plan_yard_throats(
+            else yard_plans(
                 courses, lines, graph, rail_blockers.union(beds), design_for
             )
         )
         # The bed fit checks overhead clearance at the actual intersection.
-        if yard is not None and (
-            required := yard.turnout_members_in(extent.buffer(-half))
-        ):
+        for yard in plans:
+            required = yard.turnout_members_in(extent.buffer(-half))
+            if not required:
+                continue
             yard_layout = track_layout(
                 yard.courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths
             )
@@ -1008,6 +1009,7 @@ def _fit_tracks(
                 courses, network = yard.courses, yard_layout
                 candidates = _station_candidates(yard.lines, centre_space)
                 found.extend(yard_beds)
+                break
         if network is None:
             network = track_layout(
                 courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths
