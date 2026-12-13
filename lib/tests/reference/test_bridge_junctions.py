@@ -15,6 +15,7 @@ from outshine.architecture.transport.bridge_approaches import (
 )
 from outshine.architecture.transport.bridge_junctions import (
     BridgeJunction,
+    bank_ground_cut,
     bank_walk_openings,
     bridge_junctions,
     deck_bank_contacts,
@@ -234,6 +235,15 @@ class BridgeJunctionTest(unittest.TestCase):
             sample = self._east_bridge_exit(height, vertices)
             points = np.array([[12, 0], [12, 0.5], [12, 1.25]])
             np.testing.assert_allclose(sample(points), height(points), atol=1e-6)
+
+    def test_rounded_bank_cut_leaves_no_terrain_strip_at_the_deck(self):
+        deck = box(0, -5, 30, 5)
+        for rounding in (-0.5e-6, 0.5e-6):
+            bank = box(-10, -4, rounding, 4)
+            cut = bank_ground_cut(bank, [deck])
+            self.assertTrue(cut.covers(LineString([(-1, 0), (0, 0)])))
+            self.assertFalse(cut.intersects(box(0.001, -4, 29, 4)))
+            self.assertTrue(cut.covers(bank))
 
     def test_bank_shoulder_preserves_parallel_and_crossing_tram_tracks(self):
         vertices, quads = lattice(
