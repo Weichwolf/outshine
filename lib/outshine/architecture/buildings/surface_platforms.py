@@ -132,6 +132,13 @@ def _axes(bed):
     return bed.running_axes or (shapely.LineString(bed.centreline),)
 
 
+def ballast_partition(footprint, rims):
+    """Node the bed against platform lips before the ground fills rounding gaps."""
+    boundary = shapely.GeometryCollection([edge for edge, _ in rims])
+    joined = shapely.snap(footprint, boundary, 2e-6)
+    return joined if joined.is_valid else footprint
+
+
 def platform_rims(platforms, railbeds):
     """Join each shared wall directly from the ballast to the platform lip."""
     if not platforms:
@@ -466,7 +473,7 @@ def _platform_half_width(line, mapped, width):
     return max(half, float(np.median(shapely.distance(sample, mapped.boundary))))
 
 
-def _platform_paths(transport, mapped, extent):
+def _platform_paths(transport, mapped, extent=None):
     for geometry, tags in transport:
         if (
             tags.get("subclass") != "platform"
@@ -479,10 +486,42 @@ def _platform_paths(transport, mapped, extent):
         ):
             continue
         for line in shapely.get_parts(geometry):
-            if line.is_ring or not extent.intersects(line) or mapped.covers(line):
+            if (
+                line.is_ring
+                or (extent is not None and not extent.intersects(line))
+                or mapped.covers(line)
+            ):
                 continue
             half = _platform_half_width(line, mapped, width)
             yield line, line.buffer(half, cap_style="flat")
+
+
+def _ground_tracks(transport):
+    for geometry, tags in transport:
+        if deck_rail_mode(tags) and not tags.get("brunnel") and not tags.get("layer"):
+            yield from (
+                line
+                for line in shapely.get_parts(geometry)
+                if line.geom_type == "LineString"
+            )
+
+
+def station_footprint(transport, mapped):
+    """Group full platform sources before the local ground partition clips them."""
+    paths = [area for _, area in _platform_paths(transport, mapped)]
+    if not paths:
+        return mapped
+    tracks = shapely.STRtree(list(_ground_tracks(transport)))
+    return shapely.union_all(
+        [
+            mapped,
+            *(
+                area
+                for area in paths
+                if len(tracks.query(area, "dwithin", PLATFORM_REACH_M))
+            ),
+        ]
+    )
 
 
 def _clipped_tracks(transport, rails, extent):
@@ -499,14 +538,8 @@ def _clipped_tracks(transport, rails, extent):
     lines = shapely.STRtree(
         [
             line
-            for geometry, tags in transport
-            if deck_rail_mode(tags)
-            and not tags.get("brunnel")
-            and not tags.get("layer")
-            for line in shapely.get_parts(geometry)
-            if line.geom_type == "LineString"
-            and line.length >= CAR_LENGTH_M
-            and line.crosses(extent)
+            for line in _ground_tracks(transport)
+            if line.length >= CAR_LENGTH_M and line.crosses(extent)
         ]
     )
     for axis in short:

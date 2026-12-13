@@ -29,6 +29,7 @@ from outshine.architecture.buildings.station_walks import fit_platform_access
 from outshine.architecture.buildings.surface_platforms import (
     MAXIMUM_BOARDING_ERROR_M,
     SurfacePlatform,
+    ballast_partition,
     fit_platform_layout,
     plan_surface_platforms,
     platform_rims,
@@ -597,6 +598,43 @@ class StationRailLinkTest(unittest.TestCase):
                 BALLAST_DEPTH - 0.4,
             )
 
+    def test_shared_rail_grade_uses_the_full_station_survey_before_clipping(self):
+        def survey(xy):
+            x, y = xy.T
+            return 0.0006 * x**2 + 0.015 * x + 0.07 * y
+
+        source = SimpleNamespace(
+            datum=0.0,
+            height=survey,
+            coarse_height=survey,
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString([(-80, 0), (20, 0)]),
+                    {"class": "path", "subclass": "platform"},
+                ),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-85, y), (20, y)]),
+                        {"class": "rail", "subclass": "rail"},
+                    )
+                    for y in (-4, 4)
+                ),
+            ],
+        )
+        samples = np.array([[-25, 0], [-10, 0], [0, 0], [10, 0]])
+        views = [assemble(source, radius) for radius in (32, 96)]
+        for material, y in (("rail ballast", -4), ("rail ballast", 4), ("paving", 0)):
+            elevations = [
+                indexed_surface_elevations(world[material])(samples + [0, y])
+                for world in views
+            ]
+            self.assertTrue(np.isfinite(elevations).all())
+            np.testing.assert_allclose(
+                *elevations, atol=0.005 if material == "paving" else 1e-6
+            )
+
     def test_distant_slope_does_not_extend_a_station_cut(self):
         def height(xy):
             return 0.2 * xy[:, 1]
@@ -607,6 +645,16 @@ class StationRailLinkTest(unittest.TestCase):
         approaches = np.array([[0, -200], [0, 200]])
         np.testing.assert_allclose(grade(approaches), height(approaches))
         np.testing.assert_allclose(grade(np.array([[0, -6], [0, 6]])), 0, atol=1e-8)
+
+    def test_platform_lip_leaves_no_ground_strip_at_a_train_door(self):
+        bed = SimpleNamespace(footprint=shapely.box(0, 0, 20, 3))
+        island = SimpleNamespace(
+            footprint=shapely.box(4, 3.000001, 16, 6), heights=None
+        )
+        rims = platform_rims([island], [bed])
+        partition = ballast_partition(bed.footprint, rims[id(bed)])
+        threshold = shapely.box(9, 2.75, 11, 3.15)
+        self.assertTrue(partition.union(island.footprint).covers(threshold))
 
     def test_depressed_island_has_one_wall_below_the_door(self):
         def section(y, height):

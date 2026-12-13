@@ -29,8 +29,10 @@ from outshine.architecture.buildings.station_walks import (
     plan_station_walks,
 )
 from outshine.architecture.buildings.surface_platforms import (
+    ballast_partition,
     fit_boarding_stops,
     platform_rims,
+    station_footprint,
     station_walk_reservations,
 )
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
@@ -1378,6 +1380,13 @@ def fit_ground_contacts(
         )
     )
 
+    survey = getattr(source, "coarse_height", None)
+    station_area = (
+        station_footprint(transport, mapped_platforms)
+        if survey is not None
+        else platforms
+    )
+
     def rail_surfaces(forks):
         retained = tuple(bed for fork in forks for bed in fork.retained_ground)
         obstacles = (
@@ -1394,7 +1403,7 @@ def fit_ground_contacts(
         )
 
         def fit(surface_height, blocked, reserved_beds):
-            prior = station_grade(surface_height, platforms, extent)
+            prior = station_grade(surface_height, station_area, extent, survey=survey)
             if deck_profiles is not None and any(
                 line.intersects(extent.boundary) for _, line in rail_courses
             ):
@@ -2896,6 +2905,11 @@ def fit_ground_contacts(
         architecture.surface_platforms,
         [work for work, material in earthworks if material == "rail ballast"],
     )
+
+    if station_rims:
+        for label, (work, material) in graded.items():
+            if material == "rail ballast" and (rims := station_rims.get(id(work))):
+                footprints[label] = ballast_partition(footprints[label], rims)
 
     def add_ground_surface(material, points, faces):
         if material in ROUTE_MATERIALS and len(faces):

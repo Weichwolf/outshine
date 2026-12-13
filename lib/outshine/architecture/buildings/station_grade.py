@@ -22,14 +22,17 @@ from outshine.geometry.polygons import polygons
 from .rail_station import MINIMUM_LINTEL, PLATFORM_REACH_M
 
 
-def station_grade(height, platforms, extent):
+def station_grade(height, platforms, extent, *, survey=None):
     if platforms.is_empty:
         return height
     # Include the neighbouring track behind each platform track.
     corridor = 2 * PLATFORM_REACH_M + BALLAST_WIDTH
     plans = []
-    for group in polygons(platforms.intersection(extent).buffer(corridor)):
-        outline = group.intersection(extent)
+    source = platforms if survey is not None else platforms.intersection(extent)
+    for group in polygons(source.buffer(corridor)):
+        if not group.intersects(extent):
+            continue
+        outline = group if survey is not None else group.intersection(extent)
         edges = np.diff(
             shapely.get_coordinates(outline.minimum_rotated_rectangle), axis=0
         )
@@ -39,7 +42,7 @@ def station_grade(height, platforms, extent):
         samples = shapely.get_coordinates(
             outline.convex_hull.segmentize(PROFILE_SPACING_M)
         )[:-1]
-        z = height(samples)
+        z = height(samples) if survey is None else survey(samples)
         if not np.isfinite(z).all():
             continue
         slope, level = np.polyfit((samples - origin) @ along, z, 1)
