@@ -274,8 +274,11 @@ def _conic_fit(
     cone_coefficients = np.concatenate(
         (np.zeros((len(faces), 1, 3)), -coefficients), axis=1
     )
+    # Balance the two sides of each cone on thin triangles from polygon cuts.
+    scale = np.sqrt(np.maximum(abs(coefficients).max(axis=(1, 2)), 1.0))
+    cone_coefficients /= scale[:, None, None]
     matrix = _gradient_matrix(faces, cone_coefficients, len(target))[:, :count]
-    right = np.c_[np.full(len(faces), 1.0), np.zeros((len(faces), 2))].ravel()
+    right = np.c_[1.0 / scale, np.zeros((len(faces), 2))].ravel()
     cones = [clarabel.SecondOrderConeT(3) for _ in faces]
     blocks, rhs = [matrix], [right]
     if area_weighted:

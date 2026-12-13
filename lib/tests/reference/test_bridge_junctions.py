@@ -15,7 +15,9 @@ from outshine.architecture.transport.bridge_approaches import (
 )
 from outshine.architecture.transport.bridge_junctions import (
     BridgeJunction,
+    bridge_junctions,
     deck_bank_contacts,
+    graded_patch,
     junction_pavement,
     patch_mesh,
     pave_tram_approaches,
@@ -54,9 +56,11 @@ from outshine.architecture.transport.water_span import (
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import (
+    at_grade_routes,
     cut_terrain,
     indexed_surface_elevations,
     partition_ground,
+    route_area,
     terrain_triangles,
 )
 from outshine.terrain.lattice import lattice
@@ -141,6 +145,72 @@ class TramApproachPavingTest(unittest.TestCase):
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_bridge_exit_keeps_the_same_camber_across_shifted_terrain_windows(self):
+        road = {"class": "primary"}
+        axis = LineString([(-6, 0), (6, 0)])
+        ends = [(LineString([(6 * i, 0), (40 * i, 0)]), road) for i in (-1, 1)]
+        features = [
+            ("transportation", axis, road | {"brunnel": "bridge", "layer": 1}),
+            *(("transportation", line, tags) for line, tags in ends),
+        ]
+        span = WaterSpan(np.array([-6, 0]), np.array([1.0, 0.0]), 12, 0, 0)
+        deck = WaterCrossing(
+            box(-6, -4, 6, 4), span, route_area(axis, 7), 1, outline_id=2
+        )
+        domain = box(-24, -18, 24, 18)
+        water = box(-6, -22, 6, 22)
+
+        def height(xy):
+            return 0.04 * np.abs(xy[:, 1])
+
+        for south in (-22.5, -20):
+            vertices, _ = lattice(
+                np.arange(-26, 27, 2), np.arange(south, 23, 2.5), height
+            )
+            patches, _ = bridge_junctions(
+                features,
+                (deck,),
+                domain,
+                water,
+                at_grade_routes(ends, domain),
+                vertices,
+                height,
+                crop=domain.buffer(-5),
+            )
+            east = next(p.mesh for p in patches if p.footprint.centroid.x > 0)
+            sample = indexed_surface_elevations((east.vertices, east.triangles))
+            points = np.array([[12, 0], [12, 0.5], [12, 1.25]])
+            np.testing.assert_allclose(sample(points), height(points), atol=1e-6)
+
+    def test_extending_the_crop_past_a_rise_preserves_a_flat_bridge_exit(self):
+        span = WaterSpan(np.zeros(2), np.array([-1.0, 0.0]), 20, 0, 0)
+        edge = LineString([(0, -3), (0, 3)])
+        empty = Polygon()
+        for length in (12, 24):
+            vertices, quads = lattice(
+                np.arange(length + 1),
+                np.arange(-3, 4),
+                lambda xy: np.where(xy[:, 0] > 18, 2.0, 0.0),
+            )
+            triangles = quads[:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3)
+            road = box(0, -3, length, 3)
+            fitted = graded_patch(
+                Mesh(vertices, triangles),
+                footprint=road,
+                exterior=empty,
+                core=road,
+                bank_edges=[(edge, span)],
+                road=road,
+                track=empty,
+                carried_track=empty,
+                shoulder=20,
+                walkways=empty,
+                profiles=[],
+            )
+            np.testing.assert_allclose(
+                fitted.vertices[vertices[:, 0] <= 6, 2], 0, atol=1e-5
+            )
+
     def test_diagonal_patch_preserves_the_dense_mesh_with_fewer_ground_samples(self):
         centre = LineString([(0, 0), (170, 159)])
         footprint = centre.buffer(5, cap_style="flat").difference(box(71, 66, 72, 67))
