@@ -999,11 +999,20 @@ def bridge_junctions(
     pedestrian_core = shapely.union_all(
         [shape for crossing, shape in cores if crossing.pavement.is_empty]
     )
-    walkways = shapely.union_all(
-        [shape for name, shape in roads.items() if name != "road"]
-    )
-    pedestrian = walkways.intersection(pedestrian_core).union(sidewalks)
     shoulder = BANK_SHOULDER_M
+    # Carry paved paths through the junction and reserve the outer shoulder
+    # for returning to the fixed terrain at the edge of the bank patch.
+    walk_zone = core.buffer(shoulder / 2, quad_segs=2)
+    pedestrian = shapely.union_all(
+        [sidewalks]
+        + [
+            shape.intersection(
+                walk_zone if name in {"sidewalk", "paving"} else pedestrian_core
+            )
+            for name, shape in roads.items()
+            if name != "road"
+        ]
+    )
     east, north = map(_bank_stations, axes(vertices))
     grading = core.buffer(shoulder, quad_segs=2)
     limit = domain.buffer(-1)
