@@ -268,6 +268,30 @@ def _fit_pavement_datum(
     return Mesh(np.c_[xy, result.x[: len(xy)] + blend @ (up - down)], mesh.triangles)
 
 
+def _cut_floor(tracks, pavement, vertices, xy, ground):
+    """Allow a hillside cut down to the low edge of the same cross-section."""
+    floor = ground.copy()
+    points = shapely.points(xy)
+    for track in tracks:
+        axis, half = track.axis, track.half_width
+        ids = np.flatnonzero(
+            shapely.dwithin(track.footprint, points, 1e-6)
+            & ~shapely.dwithin(pavement, points, half)
+        )
+        if not len(ids):
+            continue
+        station = shapely.line_locate_point(axis, points[ids])
+        centre = shapely.get_coordinates(axis.interpolate(station))
+        start = axis.interpolate(np.maximum(0, station - GRID_STEP_M / 2))
+        end = axis.interpolate(station + GRID_STEP_M / 2)
+        tangent = shapely.get_coordinates(end) - shapely.get_coordinates(start)
+        length = np.linalg.norm(tangent, axis=1)
+        normal = tangent[:, ::-1] * [half, -half] / np.maximum(length[:, None], 1e-9)
+        for edge in (centre - normal, centre + normal):
+            floor[ids] = np.minimum(floor[ids], terrain_height(vertices, edge))
+    return floor
+
+
 def fit_crossing_surface(
     tracks, outline, pavement, vertices, terrain, *, tunnels=(), grading=None
 ):
@@ -318,21 +342,34 @@ def fit_crossing_surface(
         if len(pairs):
             rows = identity[pairs[:, 0]] - identity[pairs[:, 1]]
             equal = sparse.hstack((rows, sparse.csr_matrix(rows.shape)), format="csr")
-    result = linprog(
-        np.r_[np.zeros(count), np.ones(count)],
-        A_ub=matrix,
-        b_ub=rhs,
-        A_eq=equal,
-        b_eq=None if equal is None else np.zeros(equal.shape[0]),
-        bounds=[*bounds, *([(0, None)] * count)],
-        method="highs",
-        options={"time_limit": 7},
-    )
+
+    def solve(bounds):
+        return linprog(
+            np.r_[np.zeros(count), np.ones(count)],
+            A_ub=matrix,
+            b_ub=rhs,
+            A_eq=equal,
+            b_eq=None if equal is None else np.zeros(equal.shape[0]),
+            bounds=[*bounds, *([(0, None)] * count)],
+            method="highs",
+            options={"time_limit": 7},
+        )
+
+    result = solve(bounds)
     if result.status == 2 and grading is not None and not tunnels and equal is None:
         tie = pavement.intersection(outline.boundary, grid_size=1e-6)
-        return _fit_pavement_datum(
+        adjusted = _fit_pavement_datum(
             mesh, pinned, tie, vertices, *grading, grades, matrix, rhs, bounds
         )
+        if adjusted is not None:
+            return adjusted
+    if result.status == 2:
+        floor = _cut_floor(tracks, pavement, vertices, mesh.vertices[:, :2], ground)
+        cuts = np.flatnonzero(~pinned & (floor < ground - 1e-6))
+        if len(cuts):
+            for i in cuts:
+                bounds[i] = (floor[i] + RAIL_RISE_M - travel, bounds[i][1])
+            result = solve(bounds)
     if not result.success or np.max(matrix @ result.x - rhs) > 1e-7:
         return None
     return Mesh(np.c_[mesh.vertices[:, :2], result.x[:count]], mesh.triangles)

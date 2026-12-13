@@ -495,6 +495,43 @@ class LevelCrossingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing running head"):
             floor(other)
 
+    def test_hillside_cut_needs_a_low_bank_on_the_same_cross_section(self):
+        for hillside in (True, False):
+
+            def height(xy, hillside=hillside):
+                relief = np.maximum(xy[:, 1] + 1.5, 0) if hillside else 4.0
+                return relief * np.exp(-((xy[:, 0] - 30) ** 2) / 100)
+
+            source = crossing_source(True, road_class="minor", height=height)
+            vertices, quads = terrain_grid(source, 60)
+            before = vertices.copy()
+            crossings = plan_level_crossings(
+                source.transport_graph,
+                source.metric,
+                source.surface_rail_courses,
+                shapely.box(-60, -60, 60, 60),
+                {"road": shapely.box(-3, -60, 3, 60), "paving": shapely.Polygon()},
+                [],
+                vertices,
+                quads,
+            )
+            np.testing.assert_array_equal(vertices, before)
+            self.assertEqual(bool(crossings), hillside)
+            if hillside:
+                (panel,) = crossings
+                self.assertGreater(panel.axes[0].length, 110)
+                heads = [
+                    indexed_surface_elevations((v, f))
+                    for name, v, f in panel.products
+                    if name == "rail head"
+                ]
+                x = np.arange(-55, 55, 0.05)
+                for side in (-1, 1):
+                    y = np.full_like(x, side * RAIL_HEAD_SPACING_M / 2)
+                    xy = np.column_stack((x, y))
+                    z = np.maximum.reduce([sample(xy) for sample in heads])
+                    self.assertTrue(np.isfinite(z).all())
+
     def test_crossing_regrades_a_landing_only_when_both_routes_fit(self):
         for light_rail in (False, True):
             with self.subTest(light_rail=light_rail):
