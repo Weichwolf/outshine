@@ -35,6 +35,7 @@ from outshine.architecture.transport.rail_hardware import RailRecipe
 from outshine.architecture.transport.rail_turnouts import TrackLayout, Turnout
 from outshine.architecture.transport.road_bridge_networks import fit_road_deck_landings
 from outshine.architecture.transport.road_bridges import BridgeGround
+from outshine.architecture.transport.road_grade_contacts import GRADE_CHANGE_PER_M
 from outshine.architecture.transport.road_landing_grades import (
     LandingGrade,
     landing_grade_candidates,
@@ -263,6 +264,36 @@ class BridgeJunctionTest(unittest.TestCase):
             row = vertices[:, 1] == 0
             heights = z[row][np.argsort(vertices[row, 0])]
             self.assertLessEqual(np.max(abs(np.diff(heights)[1:3])), limit + 1e-6)
+
+    def test_tram_bank_rounds_a_sag_even_when_both_slopes_are_drivable(self):
+        vertices, quads = lattice(
+            np.arange(21), np.arange(-4, 5), lambda xy: 0.05 * abs(xy[:, 0] - 10)
+        )
+        faces = quads[:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3)
+        bank = box(0, -4, 20, 4)
+        edge = LineString([(0, -4), (0, 4)])
+        span = WaterSpan(np.zeros(2), np.array([-1.0, 0.0]), 20, 0.5, 0)
+        line = LineString([(0, 0), (20, 0)])
+        bed = line.buffer(1.5)
+        fitted = graded_patch(
+            Mesh(vertices, faces),
+            footprint=bank,
+            exterior=LineString([(20, -4), (20, 4)]),
+            core=bank,
+            bank_edges=[(edge, span)],
+            road=bank,
+            track=bed,
+            carried_track=bed,
+            shoulder=10,
+            walkways=Polygon(),
+            profiles=[],
+            track_lines=[line],
+        )
+        sample = indexed_surface_elevations((fitted.vertices, fitted.triangles))
+        for side in (-1, 1):
+            z = sample([[x, side * RAIL_HEAD_SPACING_M / 2] for x in range(21)])
+            np.testing.assert_allclose(z[[0, -1]], 0.5, atol=1e-6)
+            self.assertLessEqual(max(abs(np.diff(z, n=2))), GRADE_CHANGE_PER_M + 1e-6)
 
     def test_extending_the_crop_past_a_rise_preserves_a_flat_bridge_exit(self):
         span = WaterSpan(np.zeros(2), np.array([-1.0, 0.0]), 20, 0, 0)
