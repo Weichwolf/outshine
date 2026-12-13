@@ -311,6 +311,12 @@ def _paved_walk_joins(paths, nodes, footprints):
             yield finish, join
 
 
+def _transverse_arm(axis, tip, outer, length):
+    # Advance more across the road than along it.
+    advance = outer.distance(axis) - tip.distance(axis)
+    return advance > 0 and 2 * advance**2 > length**2
+
+
 def _terminal_cuts(paths, nodes, roads, cutouts):
     ends = [(point, arms[0]) for point, arms in nodes.items() if len(arms) == 1]
     if not ends or not roads:
@@ -323,14 +329,51 @@ def _terminal_cuts(paths, nodes, roads, cutouts):
         previous = shapely.Point(neighbour)
         if area.covers(previous):
             continue
-        # Approaches must advance more across the road than along it.
         tip = tips[i]
-        approach = previous.distance(axis) - tip.distance(axis)
-        if approach <= 0 or 2 * approach**2 <= tip.distance(previous)**2:
+        if not _transverse_arm(axis, tip, previous, tip.distance(previous)):
             continue
         width = paths[path][2]
         end = shapely.LineString([previous, tip]).buffer(width / 2, cap_style="square")
         cutouts.setdefault(path, []).append(end.intersection(area))
+
+
+def _walk_crossing(paths, nodes, path, axis, area):
+    """Follow the crossing across material splits until it exits the carriageway."""
+    pending = [(path, axis)]
+    visited = set()
+    while pending:
+        index, contact = pending.pop()
+        _, line, width, _ = paths[index]
+        for part in shapely.get_parts(line.intersection(area)):
+            if part.geom_type != "LineString" or not part.intersects(contact):
+                continue
+            if contact is not axis:
+                outer = (
+                    part.coords[-1]
+                    if part.coords[0] == contact.coords[0]
+                    else part.coords[0]
+                )
+                if not _transverse_arm(
+                    axis, contact, shapely.Point(outer), part.length
+                ):
+                    continue
+            key = index, part
+            if key in visited:
+                continue
+            visited.add(key)
+            yield (
+                index,
+                part.buffer(width / 2, cap_style="square", quad_segs=2).intersection(
+                    area
+                ),
+            )
+            for end in (part.coords[0], part.coords[-1]):
+                arms = nodes.get(end, ())
+                if len(arms) != 2 or not area.contains(shapely.Point(end)):
+                    continue
+                for other, _ in arms:
+                    if other != index:
+                        pending.append((other, shapely.Point(end)))
 
 
 def _path_footprints(paths, nodes, carriageways, restricted):
@@ -342,18 +385,10 @@ def _path_footprints(paths, nodes, carriageways, restricted):
         index = shapely.STRtree(axes)
         pairs = index.query([line for _, line, _, _ in paths], predicate="intersects")
         for path, road in pairs.T:
-            _, line, width, _ = paths[path]
-            area = road_areas[road]
-            crossing = [
-                part
-                for part in shapely.get_parts(line.intersection(area))
-                if part.geom_type == "LineString" and part.intersects(axes[road])
-            ]
-            if crossing:
-                near = shapely.union_all(crossing).buffer(
-                    width / 2, cap_style="square", quad_segs=2
-                )
-                cutouts.setdefault(path, []).append(near.intersection(area))
+            for arm, cut in _walk_crossing(
+                paths, nodes, path, axes[road], road_areas[road]
+            ):
+                cutouts.setdefault(arm, []).append(cut)
     _terminal_cuts(paths, nodes, carriageways + restricted, cutouts)
     for index, (material, line, width, blocked) in enumerate(paths):
         footprint = route_area(line, width)
