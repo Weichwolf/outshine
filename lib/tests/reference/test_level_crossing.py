@@ -37,6 +37,7 @@ def crossing_source(
     light_rail=False,
     road_class="secondary",
     road_tags=None,
+    road_nodes=None,
     approach_offset=0,
     walk_x=None,
     walk_links=None,
@@ -56,7 +57,7 @@ def crossing_source(
     joins = ((64, y) for y in tracks) if shared_vertex else ()
     road_points = [(64 - approach_offset, 6), *joins, (64 + approach_offset, 122)]
     ways = [
-        way(1, road_points, road),
+        way(1, road_nodes or road_points, road),
         *(way(i, [(6, y), (64, y), (122, y)], rail) for i, y in enumerate(tracks, 2)),
     ]
     if walk_links:
@@ -289,6 +290,40 @@ class LevelCrossingTest(unittest.TestCase):
                             indexed_surface_elevations(world["rail head"])(rail)
                         ).all()
                     )
+
+    def test_one_shared_light_rail_node_carries_a_street_across_both_tracks(self):
+        world = crossing_world(
+            False,
+            light_rail=True,
+            tracks=(64, 69),
+            road_class="minor",
+            road_nodes=[(64, 6), (64, 69), (64, 122)],
+            road_tags={"oneway": 1},
+        )
+        self.assertFalse(world.architecture.level_crossing_gaps)
+        heads = indexed_surface_elevations(world["rail head"])
+        x = np.arange(-55, 55, 0.05)
+        for axis in (0, -5):
+            for side in (-1, 1):
+                y = np.full_like(x, axis + side * RAIL_HEAD_SPACING_M / 2)
+                self.assertTrue(np.isfinite(heads(np.column_stack((x, y)))).all())
+        y = np.arange(-12, 7, 0.01)
+        points = np.column_stack((np.zeros_like(y), y))
+        floor = np.maximum.reduce(
+            [
+                indexed_surface_elevations(world[name])(points)
+                for name in ("road", "rail head", "tram flangeway")
+            ]
+        )
+        self.assertTrue(np.isfinite(floor).all())
+        self.assertLess(np.max(abs(np.diff(floor))), FLANGEWAY_DEPTH_M + 0.001)
+
+    def test_light_rail_without_a_shared_node_keeps_the_street_reserved(self):
+        world = crossing_world(False, light_rail=True, road_class="minor")
+        self.assertEqual(
+            world.architecture.level_crossing_gaps, {(0, 0): "unconfirmed_intersection"}
+        )
+        self.assertNotIn("tram flangeway", world)
 
     def test_through_track_crosses_a_split_walk_beyond_a_fork(self):
         source = crossing_source(
