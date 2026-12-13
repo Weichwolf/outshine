@@ -268,8 +268,22 @@ def _fit_pavement_datum(
     return Mesh(np.c_[xy, result.x[: len(xy)] + blend @ (up - down)], mesh.triangles)
 
 
+def _crest_floor(track, station, vertices, ground):
+    """Trim a local crest toward its chord, bounded by a vertical curve."""
+    reach = track.grade / MAXIMUM_GRADE_CHANGE
+    left = np.maximum(0, station - reach)
+    right = np.minimum(track.axis.length, station + reach)
+    start, end = (
+        terrain_height(vertices, shapely.get_coordinates(track.axis.interpolate(at)))
+        for at in (left, right)
+    )
+    chord = start + (end - start) * (station - left) / (right - left)
+    sag = 0.5 * MAXIMUM_GRADE_CHANGE * (station - left) * (right - station)
+    return np.maximum(chord, ground - sag)
+
+
 def _cut_floor(tracks, pavement, vertices, xy, ground):
-    """Allow a hillside cut down to the low edge of the same cross-section."""
+    """Use the lower shoulder or a shallow crest cut away from paved contacts."""
     floor = ground.copy()
     points = shapely.points(xy)
     for track in tracks:
@@ -281,6 +295,8 @@ def _cut_floor(tracks, pavement, vertices, xy, ground):
         if not len(ids):
             continue
         station = shapely.line_locate_point(axis, points[ids])
+        crest = _crest_floor(track, station, vertices, ground[ids])
+        floor[ids] = np.minimum(floor[ids], crest)
         centre = shapely.get_coordinates(axis.interpolate(station))
         start = axis.interpolate(np.maximum(0, station - GRID_STEP_M / 2))
         end = axis.interpolate(station + GRID_STEP_M / 2)

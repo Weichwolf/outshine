@@ -576,7 +576,8 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
                 if name in pavement
                 for panel in _surface_areas(pavement[name])
             ),
-        ]
+        ],
+        grid_size=1e-6,
     )
     shapely.prepare(reserved)
     footprints = shapely.STRtree([form.polygon for form in forms])

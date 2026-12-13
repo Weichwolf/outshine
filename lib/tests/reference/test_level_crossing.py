@@ -238,6 +238,37 @@ class LevelCrossingTest(unittest.TestCase):
         self.assertIn("tram flangeway", world)
         self.assertTrue(len(support_height(world["sidewalk"], (8, -4))))
 
+    def test_two_walk_crossings_keep_one_route_past_a_narrow_midpoint(self):
+        walks = shapely.union_all(
+            [shapely.box(x - 1, -60, x + 1, 60) for x in (-24, 24)]
+        )
+        for offset in (-24, 24):
+            source = crossing_source(
+                False,
+                road_class="path",
+                road_tags={"subclass": "footway"},
+                road_nodes=[(64 - offset, 6), (64 - offset, 122)],
+                walk_x=64 + offset,
+            )
+            vertices, quads = terrain_grid(source, 60)
+            obstacle = shapely.box(-2, 2, 2, 6)
+            (panel,) = plan_level_crossings(
+                source.transport_graph,
+                source.metric,
+                source.surface_rail_courses,
+                shapely.box(-60, -60, 60, 60),
+                {
+                    "road": shapely.Polygon(),
+                    "sidewalk": walks,
+                    "paving": shapely.Polygon(),
+                },
+                [obstacle],
+                vertices,
+                quads,
+            )
+            self.assertTrue(panel.footprint.disjoint(obstacle))
+            self.assertGreater(panel.axes[0].length, 110)
+
     def test_paired_crossing_keeps_a_clear_track_beside_a_structure(self):
         source = crossing_source(False, road_class="secondary", walk_x=80)
         for clearance, feasible in ((2, True), (1, False)):
@@ -531,7 +562,28 @@ class LevelCrossingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing running head"):
             floor(other)
 
-    def test_hillside_cut_needs_a_low_bank_on_the_same_cross_section(self):
+    def test_shallow_crest_can_be_cut_without_lifting_a_constrained_street(self):
+        source = crossing_source(
+            True,
+            road_class="minor",
+            height=lambda xy: 1.05 * np.exp(-((xy[:, 0] - 20) ** 2) / 100),
+        )
+        vertices, quads = terrain_grid(source, 60)
+        before = vertices.copy()
+        (panel,) = plan_level_crossings(
+            source.transport_graph,
+            source.metric,
+            source.surface_rail_courses,
+            shapely.box(-60, -60, 60, 60),
+            {"road": shapely.box(-3, -60, 3, 60), "paving": shapely.Polygon()},
+            [shapely.box(-5, 3, 5, 6), shapely.box(-5, -6, 5, -3)],
+            vertices,
+            quads,
+        )
+        np.testing.assert_array_equal(vertices, before)
+        self.assertGreater(panel.axes[0].length, 110)
+
+    def test_deep_hillside_cut_needs_a_low_bank_on_the_same_cross_section(self):
         for hillside in (True, False):
 
             def height(xy, hillside=hillside):
