@@ -48,6 +48,22 @@ def _tracks(formations):
         yield from _layout_tracks(i, bed.layout)
 
 
+def _shared_lead(tracks, nearby, point):
+    """A turnout lists the common approach once per switch position."""
+    if len(nearby) != 2:
+        return False
+    (owner, main, position), (other, branch, alternate) = (tracks[i] for i in nearby)
+    if (
+        owner != other
+        or position is None
+        or alternate != (position[0], not position[1])
+    ):
+        return False
+    a = main.interpolate(main.project(point))
+    b = branch.interpolate(branch.project(point))
+    return a.dwithin(b, RAIL_CONTACT_TOLERANCE_M)
+
+
 def _journey_tracks(tracks, start, end):
     """Cut only the routing axes at stops. Keep the physical switch arms whole."""
     tracks = list(tracks)
@@ -61,7 +77,11 @@ def _journey_tracks(tracks, start, end):
         exact = nearby[shapely.dwithin(axes[nearby], point, RAIL_CONTACT_TOLERANCE_M)]
         # A rounded alignment can move a stop. Keep both wheel centres on their
         # rail heads and never project across a gap or choose between branches.
-        if not len(exact) and len(nearby) != 1:
+        if (
+            not len(exact)
+            and len(nearby) != 1
+            and not _shared_lead(tracks, nearby, point)
+        ):
             continue
         for i in exact if len(exact) else nearby:
             axis = axes[i]

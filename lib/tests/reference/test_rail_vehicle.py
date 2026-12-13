@@ -350,6 +350,29 @@ class RailVehicleTest(unittest.TestCase):
         self.assertGreater(offset, 0)
         self.assertLessEqual(offset, ALIGNMENT_ALLOWANCE_M)
 
+    def test_reprojected_stop_serves_both_exits_only_on_the_shared_lead(self):
+        main = shapely.LineString([(-50, 0), (50, 0)])
+        branch = shapely.LineString([(-50, 0), (20, 0), (50, 4)])
+        layout = TrackLayout((), (Turnout((), main, branch),))
+        bed = fit_rail_bed(
+            ballast_area(layout.axes),
+            layout,
+            layout.axes,
+            lambda xy: np.zeros(len(xy)),
+            (),
+            (),
+        )
+        beds = [bed.product()]
+        for exit_point in ((50, 0), (50, 4)):
+            reference, _ = route_train(beds, (-15, 0), exit_point)
+            shifted = (-15, 0.0001)
+            forward, _ = route_train(beds, shifted, exit_point)
+            reverse, _ = route_train(beds, exit_point, shifted)
+            self.assertTrue(forward.equals_exact(reference, 1e-6))
+            self.assertTrue(reverse.equals_exact(reference.reverse(), 1e-6))
+            with self.assertRaisesRegex(ValueError, "no continuous rail path"):
+                route_train(beds, (20.1, 0.006), exit_point)
+
     def test_stops_follow_the_fitted_axis_without_bridging_gaps(self):
         from outshine.architecture.transport.rail_itineraries import FixedRailTrack
         from outshine.architecture.transport.tram_rails import RAIL_HEAD_WIDTH_M
