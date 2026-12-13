@@ -277,24 +277,38 @@ class LevelCrossingTest(unittest.TestCase):
             fork=True,
             second_walk=96,
         )
-        vertices, quads = terrain_grid(source, 60)
         walks = shapely.union_all(
             [shapely.box(x - 0.9, -60, x + 0.9, 60) for x in (0, 32)]
         )
-        crossings = plan_level_crossings(
-            source.transport_graph,
-            source.metric,
-            source.surface_rail_courses,
-            shapely.box(-60, -60, 60, 60),
-            {"road": shapely.Polygon(), "paving": shapely.Polygon(), "sidewalk": walks},
-            [],
-            vertices,
-            quads,
-        )
         route = shapely.LineString([(-24, 0), (57, 0)])
-        self.assertTrue(
-            any(axis.covers(route) for crossing in crossings for axis in crossing.axes)
-        )
+        empty = shapely.Polygon()
+        edge = shapely.box(-16, 0.61, -8, 4)
+        across = shapely.box(-16, -0.1, -8, 4)
+        for shoulder, road, connected in (
+            (empty, empty, True),
+            (edge, empty, True),
+            (across, empty, False),
+            (empty, edge, False),
+        ):
+            vertices, quads = terrain_grid(source, 60)
+            crossings = plan_level_crossings(
+                source.transport_graph,
+                source.metric,
+                source.surface_rail_courses,
+                shapely.box(-60, -60, 60, 60),
+                {"road": road, "paving": empty, "sidewalk": walks.union(shoulder)},
+                [],
+                vertices,
+                quads,
+            )
+            self.assertEqual(
+                any(
+                    axis.covers(route)
+                    for crossing in crossings
+                    for axis in crossing.axes
+                ),
+                connected,
+            )
 
     def test_bordering_walk_can_share_the_shoulder_but_not_the_running_head(self):
         source = crossing_source(
