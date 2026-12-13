@@ -25,7 +25,7 @@ from .rail_approaches import (
 from .rail_ballast import tunnel_roof_contacts
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
-from .tram_rails import RAIL_HEAD_WIDTH_M
+from .tram_rails import RAIL_HEAD_WIDTH_M, track_offsets
 
 RAIL_RISE_M = RailRecipe().sleeper_height_m + SECTION[6, 1]
 TRACK_LIFT_M = BALLAST_DEPTH + RAIL_RISE_M
@@ -128,10 +128,7 @@ def _grade_rows(mesh, tracks, pavement):
     )
     radius = (RailRecipe().gauge_m + RAIL_HEAD_WIDTH_M) / 2
     curvature = []
-    heads = shapely.offset_curve(
-        np.asarray(axes)[:, None], [-radius, radius], join_style="round"
-    )
-    for head in heads.ravel():
+    for head in track_offsets(axes, radius):
         if head.geom_type != "LineString" or head.length <= 1:
             return None
         samples = np.linspace(

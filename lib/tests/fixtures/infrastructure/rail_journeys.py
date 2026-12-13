@@ -6,15 +6,12 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.rail_itineraries import _tracks, route_street_tram
 from outshine.architecture.transport.rail_network import route_ground_rail
-from outshine.architecture.transport.tram_rails import (
-    RAIL_HEAD_SPACING_M,
-    RAIL_HEAD_WIDTH_M,
-)
+from outshine.architecture.transport.tram_rails import RAIL_HEAD_WIDTH_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world import ground_contacts
 from outshine.world.road_terrain import metres_at
 
-from .rail_vehicle import body_clearance
+from .rail_vehicle import body_clearance, wheel_paths
 
 
 def _ports(case):
@@ -53,10 +50,7 @@ def distinct_exits(a, b):
 
 def _unsupported(height, path):
     missing = 0
-    for side in (-1, 1):
-        head = path.offset_curve(side * RAIL_HEAD_SPACING_M / 2)
-        if head.is_empty or head.geom_type != "LineString":
-            raise ValueError("broken wheel trajectory")
+    for head in wheel_paths(path):
         samples = head.interpolate(np.arange(0.005, head.length, 0.01))
         missing += np.count_nonzero(
             ~np.isfinite(height(shapely.get_coordinates(samples)))

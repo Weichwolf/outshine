@@ -35,7 +35,10 @@ from outshine.architecture.transport.road_tunnels import (
 from outshine.architecture.transport.route_graph import RouteNode
 from outshine.architecture.transport.shared_rail import fit_rail_bed, rail_tunnel_leads
 from outshine.architecture.transport.surface_rail import plan_surface_rail
-from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.architecture.transport.tram_rails import (
+    RAIL_HEAD_SPACING_M,
+    track_offsets,
+)
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -46,6 +49,26 @@ def passenger_car(axis):
 
 
 class RailVehicleTest(unittest.TestCase):
+    def test_resampled_diagonal_track_keeps_both_wheel_paths_continuous(self):
+        axis = shapely.LineString(np.round(np.linspace([0, 0], [20, 9.84], 12), 6))
+        for line in (axis, axis.reverse()):
+            for head in track_offsets([line], RAIL_HEAD_SPACING_M / 2):
+                self.assertEqual(head.geom_type, "LineString")
+                self.assertAlmostEqual(head.length, line.length, places=5)
+                for end in (0, -1):
+                    self.assertAlmostEqual(
+                        shapely.Point(head.coords[end]).distance(
+                            shapely.Point(line.coords[end])
+                        ),
+                        RAIL_HEAD_SPACING_M / 2,
+                    )
+
+    def test_missing_rail_section_keeps_wheel_paths_separate(self):
+        broken = shapely.MultiLineString([[(0, 0), (10, 0)], [(10.01, 0), (20, 0)]])
+        for head in track_offsets([broken], RAIL_HEAD_SPACING_M / 2):
+            first, second = shapely.get_parts(head)
+            self.assertAlmostEqual(first.distance(second), 0.01)
+
     def test_cutting_keeps_retaining_walls_outside_both_car_ends(self):
         angle = np.linspace(-0.5, 0.5, 51)
         axis = shapely.LineString(np.c_[np.sin(angle), 1 - np.cos(angle)] * 85)

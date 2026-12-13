@@ -11,7 +11,12 @@ from outshine.terrain.ground_surface import clip_route_areas, project_triangles
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
 from .rail_parameters import BALLAST_DEPTH
-from .tram_rails import FLANGEWAY_WIDTH_M, RAIL_HEAD_WIDTH_M, track_strips
+from .tram_rails import (
+    FLANGEWAY_WIDTH_M,
+    RAIL_HEAD_WIDTH_M,
+    track_offsets,
+    track_strips,
+)
 
 GRID_M = 1e-6
 TREAD_WIDTH_M = 0.050
@@ -159,9 +164,7 @@ def _diamond_sleepers(diamonds, axes, outline, recipe):
 
 
 def rail_frogs(axes, head_centre):
-    first, second = shapely.offset_curve(
-        np.asarray(axes, dtype=object)[:, None], [-head_centre, head_centre]
-    )
+    first, second = track_offsets(axes, head_centre).reshape(2, 2)
     frogs = shapely.intersection(first[:, None], second)
     if not np.all(shapely.get_type_id(frogs) == shapely.GeometryType.POINT):
         return None
