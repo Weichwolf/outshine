@@ -2575,6 +2575,31 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertTrue(products["sidewalk"].covers(Point(4.1, -4.8)))
         self.assertEqual(products["road"].intersection(products["sidewalk"]).area, 0)
 
+    def test_through_street_keeps_both_lanes_across_a_plaza(self):
+        plaza = (box(-6, -6, 6, 6), {"class": "path", "subclass": "pedestrian"})
+        street = {"class": "tertiary", "width": 5}
+        routes = [
+            (LineString([(-10, 0), (0, 0)]), street),
+            (LineString([(10, 0), (0, 0)]), street),
+            plaza,
+        ]
+        surfaces = at_grade_routes(routes, box(-8, -8, 8, 8))
+        self.assertTrue(surfaces["road"].covers(box(-8, -2.5, 8, 2.5)))
+        self.assertAlmostEqual(surfaces["paving"].area, 12 * 7)
+        self.assertTrue(surfaces["paving"].union(surfaces["road"]).covers(plaza[0]))
+
+    def test_plaza_retains_paving_over_access_and_terminal_streets(self):
+        plaza = (box(-6, -6, 6, 6), {"class": "path", "subclass": "pedestrian"})
+        for end, tags in (
+            (0, {"class": "minor"}),
+            (9, {"class": "service"}),
+            (9, {"class": "minor", "access": "private"}),
+            (9, {"class": "minor", "motor_vehicle": "no"}),
+        ):
+            street = (LineString([(-10, 0), (end, 0)]), tags)
+            surfaces = at_grade_routes([plaza, street], box(-8, -8, 8, 8))
+            self.assertTrue(surfaces["paving"].equals(plaza[0]))
+
     def test_pedestrian_area_takes_precedence_over_an_unpaved_path(self):
         trail = LineString([(0, 0), (20, 0)])
         square = box(8, -2, 12, 2)

@@ -8,7 +8,7 @@ from itertools import chain
 from .rail_route_contacts import RailGeometry, recover_rail_geometry
 from .road_bridge_contacts import RoadBridgeGeometry, recover_road_bridge_joins
 from .road_bridge_relays import RoadBridgeRelay, road_bridge_relays
-from .route_class import route_class, route_directions, route_storey
+from .route_class import NON_PUBLIC, route_class, route_directions, route_storey
 from .route_portals import (
     RouteBridgeJoint,
     RoutePortal,
@@ -41,15 +41,6 @@ ROADS = {
     "raceway",
 }
 RAILS = {"rail", "transit"}
-NON_PUBLIC = {
-    "no",
-    "private",
-    "destination",
-    "customers",
-    "delivery",
-    "agricultural",
-    "forestry",
-}
 
 
 @dataclass(frozen=True, slots=True)

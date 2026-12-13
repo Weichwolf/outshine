@@ -1,5 +1,15 @@
 """Separate the geometry class from the construction suffix in source routes."""
 
+NON_PUBLIC = {
+    "no",
+    "private",
+    "destination",
+    "customers",
+    "delivery",
+    "agricultural",
+    "forestry",
+}
+
 _VEHICLE_ACCESS_KEYS = frozenset(
     {
         "vehicle",
