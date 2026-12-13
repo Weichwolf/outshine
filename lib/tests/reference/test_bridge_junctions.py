@@ -146,10 +146,11 @@ class TramApproachPavingTest(unittest.TestCase):
 
 
 class BridgeJunctionTest(unittest.TestCase):
-    def test_bridge_exit_keeps_the_same_camber_across_shifted_terrain_windows(self):
+    def _east_bridge_exit(self, height, vertices, *branches):
         road = {"class": "primary"}
         axis = LineString([(-6, 0), (6, 0)])
         ends = [(LineString([(6 * i, 0), (40 * i, 0)]), road) for i in (-1, 1)]
+        ends.extend(branches)
         features = [
             ("transportation", axis, road | {"brunnel": "bridge", "layer": 1}),
             *(("transportation", line, tags) for line, tags in ends),
@@ -161,6 +162,35 @@ class BridgeJunctionTest(unittest.TestCase):
         domain = box(-24, -18, 24, 18)
         water = box(-6, -22, 6, 22)
 
+        patches, _ = bridge_junctions(
+            features,
+            (deck,),
+            domain,
+            water,
+            at_grade_routes(ends, domain),
+            vertices,
+            height,
+            crop=domain.buffer(-5),
+        )
+        east = next(p.mesh for p in patches if p.footprint.centroid.x > 0)
+        return indexed_surface_elevations((east.vertices, east.triangles))
+
+    def test_cycleway_crossing_the_road_bank_keeps_a_rideable_grade(self):
+        def height(xy):
+            return np.where(abs(xy[:, 1]) > 5, 2.0, 0.0)
+
+        vertices, _ = lattice(np.arange(-26, 27), np.arange(-20, 21), height)
+        branch = (
+            LineString([(12, 0), (12, 12)]),
+            {"class": "path", "subclass": "cycleway"},
+        )
+        sample = self._east_bridge_exit(height, vertices, branch)
+        for x in (11.6, 12, 12.4):
+            points = np.array([[x, y] for y in np.arange(0, 12.1, 0.25)])
+            grades = np.abs(np.diff(sample(points))) / 0.25
+            self.assertLessEqual(grades.max(), 0.085 + 1e-6)
+
+    def test_bridge_exit_keeps_the_same_camber_across_shifted_terrain_windows(self):
         def height(xy):
             return 0.04 * np.abs(xy[:, 1])
 
@@ -168,18 +198,7 @@ class BridgeJunctionTest(unittest.TestCase):
             vertices, _ = lattice(
                 np.arange(-26, 27, 2), np.arange(south, 23, 2.5), height
             )
-            patches, _ = bridge_junctions(
-                features,
-                (deck,),
-                domain,
-                water,
-                at_grade_routes(ends, domain),
-                vertices,
-                height,
-                crop=domain.buffer(-5),
-            )
-            east = next(p.mesh for p in patches if p.footprint.centroid.x > 0)
-            sample = indexed_surface_elevations((east.vertices, east.triangles))
+            sample = self._east_bridge_exit(height, vertices)
             points = np.array([[12, 0], [12, 0.5], [12, 1.25]])
             np.testing.assert_allclose(sample(points), height(points), atol=1e-6)
 
