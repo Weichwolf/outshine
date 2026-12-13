@@ -9,6 +9,7 @@ import shapely
 from shapely.geometry import shape
 
 from outshine.architecture.transport.footway_joins import footway_joins, public_footway
+from outshine.architecture.transport.roadside_walks import fit_roadside_walks
 from outshine.architecture.transport.route_class import (
     closed_service_road,
     route_class,
@@ -660,6 +661,11 @@ def at_grade_routes(
         for axis, width in closed_services if axis not in omitted
     ]
     nodes = _route_nodes(paths)
+    relocated = fit_roadside_walks(paths, nodes, eligible, open_surfaces)
+    if relocated:
+        for i, replacement in relocated.items():
+            paths[i] = replacement
+        nodes = _route_nodes(paths)
     for material, footprint in _path_footprints(paths, nodes, carriageways, restricted):
         footprints[material].append(footprint)
     for material, join in _paved_walk_joins(paths, nodes, footprints, eligible):
