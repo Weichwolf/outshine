@@ -40,14 +40,15 @@ def _crossings(outline, tracks, platforms):
             axis, max(0, station - STATION_CONTEXT_M), station + STATION_CONTEXT_M
         )
         if len(platforms.query(lead, "dwithin", PLATFORM_REACH_M)):
-            yield span
+            yield axis, span
 
 
 def _cover(form, tracks, platforms, maximum_ground):
     outline = form.polygon
-    spans = tuple(_crossings(outline, tracks, platforms))
-    if len(spans) < 2:
+    crossings = tuple(_crossings(outline, tracks, platforms))
+    if len(crossings) < 2:
         return None
+    _, spans = zip(*crossings, strict=True)
     directions = np.asarray([np.subtract(l.coords[-1], l.coords[0]) for l in spans])
     directions /= np.linalg.norm(directions, axis=1)[:, None]
     if np.min(abs(directions @ directions[0])) < 0.95:
@@ -103,7 +104,12 @@ def _cover(form, tracks, platforms, maximum_ground):
     )
     if ceiling + MINIMUM_LINTEL > form.top + MAXIMUM_COVER_RISE_M:
         return None
-    return StationHall(openings, openings, form.bottom, ceiling, roof=openings)
+    entries = tuple(
+        (axis.coords[end], span) for axis, span in crossings for end in (0, -1)
+    )
+    return StationHall(
+        openings, openings, form.bottom, ceiling, roof=openings, bridge_entries=entries
+    )
 
 
 def plan_cross_track_covers(features, forms, extent, routes, maximum_ground):
