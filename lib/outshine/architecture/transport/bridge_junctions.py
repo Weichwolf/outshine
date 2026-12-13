@@ -399,6 +399,14 @@ def pedestrian_area_ports(routes, ends, areas):
             ends[end] = [path]
 
 
+def _bridge_mode(kind, tags):
+    if tags.get("subclass") == "tram":
+        return "tram"
+    if kind == "path":
+        return "pedestrian" if tags.get("subclass") != "steps" else None
+    return "road" if kind in ROAD_WIDTH else None
+
+
 def bridge_routes(features):
     ends, routes = {"road": {}, "pedestrian": {}}, {}
     road_fragments = defaultdict(set)
@@ -421,13 +429,8 @@ def bridge_routes(features):
             continue
         if not geom.geom_type.endswith("LineString"):
             continue
-        if tags.get("subclass") == "tram":
-            mode = "tram"
-        elif kind == "path" and tags.get("subclass") != "steps":
-            mode = "pedestrian"
-        elif kind in ROAD_WIDTH and kind != "path":
-            mode = "road"
-        else:
+        mode = _bridge_mode(kind, tags)
+        if mode is None:
             continue
         for line in shapely.get_parts(geom):
             if line.is_empty:
@@ -455,6 +458,40 @@ def bridge_routes(features):
         routes, ends["pedestrian"], sorted(pedestrian_areas, key=lambda area: area.wkb)
     )
     return ends, routes
+
+
+def complete_bank_contacts(topology, extent, water, context):
+    """Recover only matching ground approaches beyond a cropped bridge."""
+    ends, routes = topology
+    if context is None:
+        return {}
+    missing = {
+        (mode, end)
+        for parts in routes.values()
+        for line, mode, _, _ in parts
+        if mode in ends and line.intersects(extent) and line.intersects(water)
+        for end in (line.coords[0], line.coords[-1])
+        if end not in ends[mode] and not extent.covers(shapely.Point(end))
+    }
+    contacts = defaultdict(list)
+    if not missing:
+        return contacts
+    for name, shape, tags in context():
+        if name != "transportation" or not shape.geom_type.endswith("LineString"):
+            continue
+        if tags.get("brunnel") or at_grade_width(tags) is None:
+            continue
+        mode = _bridge_mode(route_class(tags), tags)
+        if mode not in ends:
+            continue
+        for line in shapely.get_parts(shape):
+            if line.is_empty:
+                continue
+            for end in (line.coords[0], line.coords[-1]):
+                if (mode, end) in missing:
+                    ends[mode].setdefault(end, []).append(line)
+                    contacts[mode, end].append((name, line, tags))
+    return contacts
 
 
 def _continues_past_bank(route, crossing, banks, width):

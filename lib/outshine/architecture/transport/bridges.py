@@ -22,6 +22,7 @@ from outshine.architecture.transport.bridge_junctions import (
     BANK_SHOULDER_M,
     bridge_path_tags,
     bridge_routes,
+    complete_bank_contacts,
     merge_bridge_context,
     route_with_banks,
 )
@@ -649,8 +650,18 @@ def _shared_tram_deck(
 
 
 def _axis_spans(
-    features, outlines, extent, water, height, exclude, owned, topology, paint_layers
+    features,
+    outlines,
+    extent,
+    water,
+    height,
+    exclude,
+    owned,
+    topology,
+    paint_layers,
+    bank_context,
 ):
+    contacts = complete_bank_contacts(topology, extent, water, bank_context)
     endpoints, routes = topology
     walk_tags = bridge_path_tags(features)
     trams = tram_network(features)
@@ -783,7 +794,11 @@ def _axis_spans(
                 pavement,
                 level,
                 follows_path=follows_path,
-                route_context=context,
+                route_context=(
+                    *context,
+                    *contacts.get((mode, line.coords[0]), ()),
+                    *contacts.get((mode, line.coords[-1]), ()),
+                ),
                 inferred_carriageway=road,
                 walk_surfaces=()
                 if road
@@ -906,6 +921,7 @@ def plan_water_crossings(
     owned=(),
     profiles=None,
     tram_context=None,
+    bank_context=None,
 ):
     # A covered river still explains a mapped span. Keep this evidence local
     # to bridge planning so it cannot flood the surface or cut the terrain.
@@ -1236,6 +1252,7 @@ def plan_water_crossings(
         owned,
         topology,
         paint_layers,
+        bank_context,
     )
 
 

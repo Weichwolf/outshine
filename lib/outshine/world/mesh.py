@@ -784,6 +784,7 @@ def _assemble(
                 span_water,
                 bridge_height,
                 profiles=getattr(source, "water_bridge_profiles", None),
+                bank_context=lambda: getattr(source, "viaduct_context", ()),
                 tram_context=lambda: getattr(source, "tram_bridge_context", ()),
             )
         )

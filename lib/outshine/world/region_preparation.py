@@ -145,6 +145,7 @@ def fitted_water_crossings(source, domain, water_plan, owned):
         source.covered_height,
         owned=owned,
         profiles=source.water_bridge_profiles,
+        bank_context=lambda: getattr(source, "viaduct_context", ()),
         tram_context=lambda: source.tram_bridge_context,
     )
 
@@ -308,6 +309,7 @@ def prepare_region(place, config, fov, focal):
             water,
             source.covered_height,
             profiles=source.water_bridge_profiles,
+            bank_context=lambda: getattr(source, "viaduct_context", ()),
             tram_context=lambda: source.tram_bridge_context,
         )
     )
