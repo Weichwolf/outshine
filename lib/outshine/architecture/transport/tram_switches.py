@@ -20,15 +20,15 @@ from .tram_rails import RAIL_HEAD_WIDTH_M
 from .tram_routes import TRAM_BED_WIDTH_M
 
 
-def _spur_splits(graph, courses):
-    """Split a through track where a nearly tangent spur overruns its junction."""
+def _spur_candidates(graph, courses):
+    """Prefer measured crossings to inferred near misses on either course."""
     ends = course_ends(courses)
     fixed = {pair.rail for pair in graph.contacts}
     fixed.update(portal.ground for portal in (*graph.portals, *graph.rail_cut_links))
     fixed.update(join.lower for join in graph.rail_layer_joins)
     fixed.update(edge.node for edge in graph.frontiers)
     index = shapely.STRtree([line for _, line in courses])
-    candidates = []
+    candidates, gaps = [], []
     for node, arms in ends.items():
         if len(arms) != 1 or node in fixed:
             continue
@@ -49,30 +49,51 @@ def _spur_splits(graph, courses):
         # Ignore only that shared endpoint when checking for one crossing.
         far = nodes[0 if side else -1]
         returning = far in (trunk[0], trunk[-1]) and len(ends.get(far, ())) == 3
-        if not returning and not tip.dwithin(line, RAIL_HEAD_WIDTH_M / 2):
-            continue
-        hit = line.intersection(spur)
-        if returning:
-            hit = hit.difference(shapely.Point(spur.coords[-1]))
-        if hit.geom_type != "Point" or not line.crosses(spur):
-            continue
-        overrun = spur.project(hit)
-        reach = TRAM_BED_WIDTH_M if returning else TRAM_BED_WIDTH_M / 2
-        if overrun > reach or overrun >= tip.distance(shapely.Point(spur.coords[1])):
-            continue
+        gap = line.disjoint(spur)
+        if gap:
+            hit = line.interpolate(line.project(tip))
+            sample = TRAM_BED_WIDTH_M / 2
+            connector = shapely.LineString([hit, spur.coords[1]])
+            if not connector.intersection(line).difference(hit.buffer(1e-7)).is_empty:
+                continue
+            if not any(
+                shapely.Point(p).distance(line) >= TRAM_BED_WIDTH_M
+                for p in spur.coords[1:]
+            ):
+                continue
+        else:
+            if not returning and not tip.dwithin(line, RAIL_HEAD_WIDTH_M / 2):
+                continue
+            hit = line.intersection(spur)
+            if returning:
+                hit = hit.difference(shapely.Point(spur.coords[-1]))
+            if hit.geom_type != "Point" or not line.crosses(spur):
+                continue
+            sample = spur.project(hit)
+            reach = TRAM_BED_WIDTH_M if returning else TRAM_BED_WIDTH_M / 2
+            if sample > reach or sample >= tip.distance(shapely.Point(spur.coords[1])):
+                continue
         station = line.project(hit)
         if min(station, line.length - station) < TRAM_BED_WIDTH_M:
             continue
         lead = np.subtract(spur.coords[1], hit.coords[0])
         tangent = np.subtract(
-            line.interpolate(station + overrun).coords[0],
-            line.interpolate(station - overrun).coords[0],
+            line.interpolate(station + sample).coords[0],
+            line.interpolate(station - sample).coords[0],
         )
         # Stay within the available lateral shift over one bed width.
         lateral = abs(lead[0] * tangent[1] - lead[1] * tangent[0])
         if lateral * TRAM_BED_WIDTH_M > MAXIMUM_SHIFT_M * abs(lead @ tangent):
             continue
-        candidates.append((main, branch, node, side, station, hit))
+        target = gaps if gap else candidates
+        target.append((main, branch, node, side, station, hit))
+    occupied = {i for main, branch, *_ in candidates for i in (main, branch)}
+    return candidates, [
+        g for g in gaps if g[0] not in occupied and g[1] not in occupied
+    ]
+
+
+def _spur_splits(courses, candidates):
     # Ambiguous overlapping repairs keep their mapped layout.
     counts = Counter(i for main, branch, *_ in candidates for i in (main, branch))
     result = list(courses)
@@ -99,12 +120,20 @@ def tram_layout(graph, courses, features):
             fit_exit=tram_exit_fitter(graph, lines, features),
         )
 
-    split, repairs = _spur_splits(graph, courses)
-    layout = fit(split)
-    if not repairs:
-        return layout
-    # Restore the original course IDs to verify every mapped switch survives.
+    crossings, gaps = _spur_candidates(graph, courses)
     mapped = fit(courses)
+    plans = [crossings + gaps, crossings] if gaps and crossings else [crossings or gaps]
+    for plan in plans:
+        split, repairs = _spur_splits(courses, plan)
+        if repairs:
+            layout = fit(split)
+            if _retains_turnouts(layout, repairs, mapped):
+                return layout
+    return mapped
+
+
+def _retains_turnouts(layout, repairs, mapped):
+    # Restore the original course IDs to verify every mapped switch survives.
     owners = {tail: main for main, _, tail in repairs}
     required = {frozenset(repair) for repair in repairs}
     retained = Counter()
@@ -115,7 +144,7 @@ def tram_layout(graph, courses, features):
         else:
             retained[frozenset(owners.get(i, i) for i in members)] += 1
     original = Counter(frozenset(s.members) for s in mapped.turnouts)
-    return layout if not required and retained >= original else mapped
+    return not required and retained >= original
 
 
 def _mean_curve(xy, spans, half):
