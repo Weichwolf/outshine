@@ -935,10 +935,10 @@ def graded_patch(
     return result.mesh
 
 
-def bank_components(pieces, crossings):
-    index = shapely.STRtree([crossing.footprint for crossing in crossings])
-    banks, decks = index.query(pieces, predicate="dwithin", distance=2e-6)
-    size = len(pieces) + len(crossings)
+def bank_components(pieces, bank_edges):
+    index = shapely.STRtree([edge for edge, _ in bank_edges])
+    banks, decks = index.query(pieces, predicate="dwithin", distance=TOLERANCE_M)
+    size = len(pieces) + len(bank_edges)
     links = coo_matrix(
         (np.ones(len(banks), dtype=bool), (banks, len(pieces) + decks)),
         shape=(size, size),
@@ -1027,7 +1027,7 @@ def bridge_junctions(
         for piece in shapely.get_parts(outline.difference(barriers, grid_size=1e-6))
         if piece.geom_type == "Polygon" and piece.intersects(core)
     ]
-    banks, decks = bank_components(pieces, served)
+    banks, decks = bank_components(pieces, bank_edges)
     groups = set(decks)
     failed = set()
     products = []
