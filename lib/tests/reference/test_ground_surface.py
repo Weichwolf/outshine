@@ -2537,6 +2537,26 @@ class GroundSurfaceTest(unittest.TestCase):
         for dy in (6, 12, 30):
             self.assertTrue(products["road"].covers(Point(10, dy)))
 
+    def test_overlapping_footway_copies_leave_both_kerbs_clear(self):
+        road = (LineString([(-8, 0), (8, 0)]), {"class": "minor"})
+        paths = [
+            (LineString(points), {"class": "path", "subclass": "footway"})
+            for points in (
+                [(0, 6), (0, 1)],
+                [(0, 1), (0, 7)],
+                [(0, 0), (0, -1)],
+                [(0, -1), (0, 0)],
+                [(0, -1), (0, -6)],
+                [(0, -8), (0, -1)],
+            )
+        ]
+        domain = box(-8, -8, 8, 8)
+        expected = at_grade_routes([road], domain)["road"]
+        surfaces = at_grade_routes([road, *paths], domain)
+        self.assertAlmostEqual(surfaces["road"].area, expected.area)
+        for y in (-5, 5):
+            self.assertTrue(surfaces["sidewalk"].covers(Point(0, y)))
+
     def test_crossing_and_terminating_footways_keep_the_carriageway(self):
         road = LineString([(-8, 0), (8, 0)])
         crossing = LineString([(-2, -5), (0.8, 5)])
