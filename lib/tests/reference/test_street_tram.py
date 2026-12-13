@@ -36,7 +36,9 @@ class StreetTramTests(unittest.TestCase):
             (self.line,), self.extent, self.road, (), decks, self.vertices, self.faces
         )
 
-    def test_short_spur_overrun_forms_a_routable_switch_in_either_direction(self):
+    def test_short_spur_gap_or_overrun_forms_a_routable_switch_in_either_direction(
+        self,
+    ):
         domain = ("tram", 0, "", "", False)
 
         def course(start, end):
@@ -47,16 +49,25 @@ class StreetTramTests(unittest.TestCase):
 
         graph = route_graph({})
         through = course((-20, 0), (20, 0))
-        for tip, exit in [((-0.2, -0.02), (20, 2)), ((20, 2), (-0.2, -0.02))]:
-            layout = tram_layout(graph, (through, course(tip, exit)), ())
-            self.assertEqual(len(layout.turnouts), 1)
-            start = (-20, 0)
-            for goal in [(20, 0), (20, 2)]:
-                path, setting = route_street_tram(layout, start, goal)
-                reverse, back = route_street_tram(layout, goal, start)
-                self.assertEqual(setting, back)
-                self.assertTrue(path.equals_exact(reverse.reverse(), 1e-7))
-                self.assertTrue(path.is_simple)
+        for tip, exit in [((-0.2, -0.02), (20, 2)), ((0.15, 0.2), (20, 3))]:
+            for spur in (course(tip, exit), course(exit, tip)):
+                layout = tram_layout(graph, (through, spur), ())
+                self.assertEqual(len(layout.turnouts), 1)
+                start = (-20, 0)
+                settings = []
+                for goal in [(20, 0), exit]:
+                    path, setting = route_street_tram(layout, start, goal)
+                    reverse, back = route_street_tram(layout, goal, start)
+                    self.assertEqual(setting, back)
+                    self.assertTrue(path.equals_exact(reverse.reverse(), 1e-7))
+                    self.assertTrue(path.is_simple)
+                    settings.append(setting)
+                self.assertNotEqual(*settings)
+        crossing = course((-0.2, -0.02), (20, 2))
+        gap = course((5, -0.2), (20, -3))
+        layout = tram_layout(graph, (through, crossing, gap), ())
+        self.assertEqual(len(layout.turnouts), 1)
+        self.assertIn(gap[1], layout.ordinary)
         for tip, exit in [
             ((-0.2, 0.02), (20, 2)),
             ((0, -0.02), (0, 20)),
