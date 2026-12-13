@@ -43,6 +43,7 @@ from outshine.architecture.transport.road_landing_grades import (
 )
 from outshine.architecture.transport.tram_grades import TRAM_CROSSLEVEL_M
 from outshine.architecture.transport.tram_rails import (
+    FLANGEWAY_DEPTH_M,
     FLANGEWAY_WIDTH_M,
     RAIL_HEAD_RISE_M,
     RAIL_HEAD_SPACING_M,
@@ -58,6 +59,7 @@ from outshine.architecture.transport.water_span import (
     water_bridge_profiles_by_outline,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import (
     at_grade_routes,
@@ -2843,6 +2845,50 @@ class BridgeJunctionTest(unittest.TestCase):
                     (stations, np.full_like(stations, 6 + side * spacing / 2))
                 )
                 self.assertTrue(np.isfinite(elevation(xy)).all(), name)
+
+    def test_journey_crosses_both_banks_with_open_grooves_and_raised_lead(self):
+        source, radius, crossing, water = self.mixed_tram_bridge()
+        west, _ = source.street_tram_lines
+        east = LineString([(30, 6), (radius, 6)])
+        tags = source.features.pop()[2]
+        source.features.extend(
+            [
+                ("transportation", LineString([(20, 6), (30, 6)]), tags | {"layer": 1}),
+                ("transportation", east, tags),
+            ]
+        )
+        source.street_tram_formation = TrackLayout((west, east), ())
+        source.street_tram_route = ((-40, 6), (40, 6))
+        world = assemble(
+            source, radius, crossings=[crossing], water_plan=[WaterBody(water, -1)]
+        )
+        heads = indexed_surface_elevations(world["rail head"])
+        grooves = indexed_surface_elevations(world["tram flangeway"])
+        road = indexed_surface_elevations(world["road"])
+        stations = np.arange(-39.995, 40, 0.01)
+        deck = abs(stations) < 20
+        for side in (-1, 1):
+            head = 6 + side * RAIL_HEAD_SPACING_M / 2
+            slot = 6 + side * (RailRecipe().gauge_m - FLANGEWAY_WIDTH_M) / 2
+            xy = np.c_[stations, np.full_like(stations, slot)]
+            self.assertTrue(
+                np.isfinite(heads(np.c_[stations, np.full_like(stations, head)])).all()
+            )
+            self.assertTrue(np.isfinite(grooves(xy)).all())
+            np.testing.assert_allclose(
+                grooves(xy[deck]), 2.5 - FLANGEWAY_DEPTH_M, atol=1e-6
+            )
+            self.assertFalse(np.isfinite(road(xy[deck])).any())
+            # Vertical end walls are invisible to a height probe.
+            rim = np.array(
+                [[-20.01, -0.01], [20.01, -0.01], [20.01, 0.01], [-20.01, 0.01]]
+            )
+            floor = np.column_stack(
+                (rim + [0, slot], np.full(4, 2.5 - FLANGEWAY_DEPTH_M / 2))
+            )
+            flange = ClearanceCut(floor[[[0, 1, 2], [0, 2, 3]]], FLANGEWAY_DEPTH_M)
+            for name in ("bridge deck", "tram flangeway", "road", "rail head"):
+                self.assertFalse(flange.intersects_surface(*world[name]), name)
 
     def test_fitted_street_bend_replaces_the_raw_bridge_approach(self):
         source, radius, crossing, water = self.mixed_tram_bridge()

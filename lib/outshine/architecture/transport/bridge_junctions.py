@@ -26,7 +26,7 @@ from outshine.architecture.transport.tram_routes import (
     TRACK_ENVELOPE_M,
     TRAM_BED_WIDTH_M,
     TRAM_GRADE_LIMIT,
-    tram_routes,
+    water_tram_links,
 )
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area, polygons
@@ -1030,7 +1030,7 @@ def bridge_junctions(
     ]
     if not served:
         return [], []
-    trams = tram_routes(features, served)
+    trams = [(c, line) for c, line, _ in water_tram_links(features, served)]
     bank_edges, carriageway, sidewalks, cores, profiles = bank_constraints(
         served, endpoints, routes, roads, trams
     )
