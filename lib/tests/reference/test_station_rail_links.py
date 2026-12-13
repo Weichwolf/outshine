@@ -923,6 +923,39 @@ class StationRailLinkTest(unittest.TestCase):
             stop = boarding_stop(platform, axis, bed.surface)
             self.assertEqual(stop is not None, length == 25)
 
+    def test_wide_island_keeps_both_faces_beyond_the_surveyed_end(self):
+        rails = []
+        for y in (-5.5, 5.5):
+            axis = shapely.LineString([(-60, y), (60, y)])
+            rails.append(
+                SimpleNamespace(
+                    footprint=axis.buffer(BALLAST_WIDTH / 2, cap_style="flat"),
+                    running_axes=(axis,),
+                    surface=SimpleNamespace(
+                        partition_heights=lambda xy: np.zeros(len(xy))
+                    ),
+                )
+            )
+        path = shapely.LineString([(-45, 0), (45, 0)])
+        tags = {"class": "path", "subclass": "platform"}
+        mapped = shapely.box(-50, -3, -12, 3)
+        window = shapely.box(-5, -10, 50, 10)
+        for line, extent in (
+            (path, window),
+            (path.reverse(), shapely.box(-55, -10, 50, 10)),
+        ):
+            [island] = fit_platform_layout(
+                [(line, tags)], mapped, (), (), rails, extent, excluded=()
+            )
+            self.assertEqual(len(island.stops), 2)
+            self.assertTrue(island.footprint.covers(shapely.box(0, -3, 40, 3)))
+        crossing = shapely.box(-35, -12, -20, 12)
+        self.assertFalse(
+            fit_platform_layout(
+                [(path, tags)], crossing, (), (), rails, window, excluded=()
+            )
+        )
+
     def test_platform_path_continues_a_partial_outline_across_the_view_boundary(self):
         rail = shapely.LineString([(-55, 0), (55, 0)])
         bed = SimpleNamespace(
