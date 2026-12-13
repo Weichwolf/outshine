@@ -16,7 +16,6 @@ from lib.tests.fixtures.infrastructure.route_review import (
     _route_support,
     _source_axes,
     _support,
-    _tram_support,
 )
 
 HERE = Path(__file__).resolve().parent.parent / "fixtures" / "infrastructure"
@@ -120,7 +119,11 @@ class InfrastructureCorpusTest(unittest.TestCase):
             if "paving" in materials:
                 return np.where(x > 0, 0, -np.inf)
             if "rail head" in materials:
-                return np.where((x == 1) | ((x == 2) & (y > 0)), 0.007, -np.inf)
+                return np.where(
+                    x == 0,
+                    0.552,
+                    np.where((x == 1) | ((x == 2) & (y > 0)), 0.007, -np.inf),
+                )
             return np.full(len(x), -np.inf)
 
         xy = np.c_[np.arange(4), np.zeros(4)]
@@ -146,5 +149,47 @@ class InfrastructureCorpusTest(unittest.TestCase):
                 )
             return np.full(len(points), -np.inf)
 
-        observed = _tram_support(surfaces, xy)
+        observed = _route_support(surfaces, "tram", xy)
         np.testing.assert_array_equal(observed, [0, 0, -np.inf, -np.inf] * 2)
+
+    def test_rail_requires_both_running_heads_across_walk_road_and_ballast(self):
+        xy = np.column_stack((np.arange(7), np.zeros(7)))
+
+        def surfaces(materials, points, *, ceiling=None):
+            station, side = points.T
+            if "rail ballast" in materials:
+                return np.where(station < 2, -0.352, -np.inf)
+            if "road" in materials:
+                return np.where((station >= 2) & (station < 4), 0, -np.inf)
+            if "sidewalk" in materials:
+                return np.where(station >= 4, 0, -np.inf)
+            self.assertEqual(materials, ("rail head",))
+            self.assertTrue(np.allclose(abs(side), 0.7535))
+            level = np.where((station % 2 == 1) & (side < 0), -np.inf, 0)
+            return np.where((station == 6) | (level > ceiling), -np.inf, level)
+
+        levels = _route_support(surfaces, "rail", xy)
+        np.testing.assert_array_equal(
+            levels, [-0.352, -np.inf, 0, -np.inf, 0, -np.inf, -np.inf]
+        )
+
+    def test_crossing_support_needs_flush_metal_between_paved_approaches(self):
+        xy = np.column_stack((np.arange(10), np.zeros(10)))
+
+        def samples(materials, points, *, ceiling=None):
+            x = points[:, 0]
+            if "road" in materials or "sidewalk" in materials:
+                return np.where(x % 2 == 0, 1.0, -np.inf)
+            if "rail head" in materials:
+                z = np.where(
+                    x == 3, -np.inf, np.where(x == 5, 2.0, np.where(x == 7, 0.0, 1.0))
+                )
+            else:
+                z = np.where(x == 3, 0.971, -np.inf)
+            return np.where(z <= ceiling, z, -np.inf)
+
+        for surface in ("road", "path"):
+            levels = _route_support(samples, surface, xy)
+            np.testing.assert_allclose(
+                levels, [1, 1, 1, 1, 1, -np.inf, 1, -np.inf, 1, -np.inf]
+            )

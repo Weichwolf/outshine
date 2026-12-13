@@ -55,9 +55,12 @@ PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
 ```
 
 The JSON lines retain alternative source traces, join their fragments and
-sample the generated surfaces along the actual curves. Tram slabs and shared
-paving both require two rail heads within 5 cm of their expected height above
-the bed. A higher rail cannot mask a matching head below it. Use a support gap
+sample the generated surfaces along the actual curves. Rail traces require
+both running heads at the expected spacing. The 5 cm height tolerance
+applies to the range of heights above the bed, including the transition
+from exposed ballast to the groove floor. Road and
+footway traces accept a single missing pavement sample between paved samples
+only where a rail or groove meets their level. Use a support gap
 to choose a candidate for inspection. A matching material in plan can belong
 to another level. A relocated but functional route can lie outside the
 observed alignment. Verify levels, direction, grades, physical clearances,
