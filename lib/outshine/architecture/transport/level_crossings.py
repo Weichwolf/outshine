@@ -147,9 +147,9 @@ def _meshes(surface, outline, axes, roads, vertices, terrain, hardware=None):
     shoulder_width = 2 * TRACK_LIFT_M
     approach = paving.buffer(shoulder_width)
     shoulders = clip_route_areas((bed,), approach)
-    bank = track.difference(core, grid_size=GRID_M).difference(
-        approach.boundary, grid_size=GRID_M
-    )
+    # Snapping a tapered bank can leave a zero-width tail beside the polygons.
+    bank = polygonal_area(track.difference(core, grid_size=GRID_M))
+    bank = bank.difference(approach.boundary, grid_size=GRID_M)
     ballast = bed.difference(shoulders, grid_size=GRID_M)
 
     def shoulder_top(xy):
