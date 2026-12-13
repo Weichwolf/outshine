@@ -123,9 +123,9 @@ class TramCurveTest(unittest.TestCase):
         self.assertTrue(areas.covers(graded))
         self.assertAlmostEqual(graded.length, axis.length - 10)
 
-    def axes(self, *features, bounds=None):
+    def axes(self, *features, bounds=None, course=COURSE):
         source = SimpleNamespace(metric_features=lambda *args, **kwargs: ())
-        tile = {TILE: {"extent": EXTENT, "features": [way(1, COURSE), *features]}}
+        tile = {TILE: {"extent": EXTENT, "features": [way(1, course), *features]}}
         terrain = RoadTerrain(source, {TILE: {"transportation": tile[TILE]}})
         graph = route_graph(tile, bounds=bounds)
         raw = tuple(surface_rail_lines(graph, project, kind="transit", mode="tram"))
@@ -195,6 +195,19 @@ class TramCurveTest(unittest.TestCase):
         _, raw, retained = self.axes(short)
         self.assertTrue(raw[0].disjoint(raw[1]))
         self.assertEqual(retained[0].coords[1], raw[0].coords[1])
+
+    def test_extra_survey_knots_preserve_a_diverging_track_curve(self):
+        neighbour = way(2, [(970, 999), (1050, 1003)])
+        main = [COURSE[0], (1000, 1000), *COURSE[1:]]
+        for course in (main, main[::-1]):
+            _, raw, curved = self.axes(neighbour, course=course)
+            before = raw[0].intersection(raw[1])
+            self.assertEqual(before.geom_type, "Point")
+            self.assertTrue(
+                before.equals_exact(curved[0].intersection(curved[1]), 1e-7)
+            )
+            axis = max(curved, key=lambda line: len(line.coords))
+            self.assertLess(peak_turn(axis), np.deg2rad(2))
 
     def test_shortens_tangents_where_two_tracks_diverge(self):
         neighbour = way(2, [(970, 1002), (1014, 1002), (1040, 1022)])

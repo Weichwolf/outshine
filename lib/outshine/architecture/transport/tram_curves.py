@@ -46,8 +46,7 @@ def _track_candidates(chain, xy, contacts, shared, obstacles, route, axes):
             yield index, (turn, replaced)
             continue
         if any(
-            replaced.disjoint(line)
-            and not _clears_crossing(turn, xy[index - 1 : index + 2], line)
+            replaced.disjoint(line) and not _clears_crossing(turn, xy, index, line)
             for line in neighbours
         ):
             # Shorten both tangents about the pivot before indexing proposals.
@@ -83,21 +82,40 @@ def _keeps_crossing(replaced, arc, neighbour, alternatives):
     )
 
 
-def _clears_crossing(turn, legs, neighbour):
-    # A bend can begin inside the rail envelope of the preceding crossing.
-    # Only release it when the tracks diverge all the way out of that envelope.
+def _clears_crossing(turn, xy, index, neighbour):
+    """Follow the narrowing gap back to a crossing, even across survey knots."""
     distances = shapely.distance(shapely.points(turn), neighbour)
+    approach, departure = xy[:index][::-1], xy[index + 1 :]
     if distances[0] > distances[-1]:
         distances = distances[::-1]
-        legs = legs[::-1]
-    return (
-        distances[-1] > RAIL_ENVELOPE_M
-        and np.all(np.diff(distances) > 0)
-        and shapely.LineString(legs[:2]).crosses(neighbour)
-    )
+        turn = turn[::-1]
+        approach, departure = departure, approach
+    if not np.all(np.diff(distances) > 0):
+        return False
+    previous, gap = turn[-1], distances[-1]
+    for point in departure:
+        if gap > RAIL_ENVELOPE_M:
+            break
+        segment = shapely.LineString([previous, point])
+        farther = shapely.Point(point).distance(neighbour)
+        if farther <= gap or segment.distance(neighbour) < gap - 1e-7:
+            return False
+        previous, gap = point, farther
+    if gap <= RAIL_ENVELOPE_M:
+        return False
+    previous, gap = turn[0], distances[0]
+    for point in approach:
+        segment = shapely.LineString([previous, point])
+        if segment.crosses(neighbour):
+            return True
+        closer = shapely.Point(point).distance(neighbour)
+        if closer >= gap or segment.distance(neighbour) < closer - 1e-7:
+            return False
+        previous, gap = point, closer
+    return False
 
 
-def _separated(turn, replaced, route, axes, tracks, proposals, legs):
+def _separated(turn, replaced, route, axes, tracks, proposals, xy, index):
     arc = shapely.LineString(turn)
     neighbours = tracks.query(replaced, "dwithin", TRAM_BED_WIDTH_M + MAXIMUM_SHIFT_M)
     neighbours = neighbours[neighbours != route]
@@ -117,7 +135,7 @@ def _separated(turn, replaced, route, axes, tracks, proposals, legs):
     return all(
         _keeps_crossing(replaced, arc, axes[i], proposals[i])
         if distance == 0
-        else _clears_crossing(turn, legs, axes[i])
+        else _clears_crossing(turn, xy, index, axes[i])
         for i, distance in zip(neighbours, prior, strict=True)
         if distance <= RAIL_ENVELOPE_M
     )
@@ -163,7 +181,8 @@ def tram_corners(graph, project, protected):
                 axes,
                 tracks,
                 proposals,
-                xy[index - 1 : index + 2],
+                xy,
+                index,
             )
         }
         if (
