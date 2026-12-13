@@ -227,6 +227,42 @@ class LevelCrossingTest(unittest.TestCase):
         self.check_street_and_walk(False, "secondary", 12)
         self.check_street_and_walk(False, "secondary", -12)
 
+    def test_walk_can_turn_parallel_after_clearing_the_track(self):
+        world = crossing_world(
+            False,
+            road_class="path",
+            road_tags={"subclass": "footway"},
+            road_nodes=[(64, 6), (64, 68), (88, 68)],
+        )
+        self.assertFalse(world.architecture.level_crossing_gaps)
+        self.assertIn("tram flangeway", world)
+        self.assertTrue(len(support_height(world["sidewalk"], (8, -4))))
+
+    def test_paired_crossing_keeps_a_clear_track_beside_a_structure(self):
+        source = crossing_source(False, road_class="secondary", walk_x=80)
+        for clearance, feasible in ((2, True), (1, False)):
+            vertices, quads = terrain_grid(source, 60)
+            building = shapely.box(2.1, clearance, 4, 9)
+            crossings = plan_level_crossings(
+                source.transport_graph,
+                source.metric,
+                source.surface_rail_courses,
+                shapely.box(-60, -60, 60, 60),
+                {
+                    "road": shapely.box(-2, -60, 2, 60),
+                    "sidewalk": shapely.box(15, -60, 17, 60),
+                    "paving": shapely.Polygon(),
+                },
+                [building],
+                vertices,
+                quads,
+            )
+            self.assertEqual(bool(crossings), feasible)
+            if feasible:
+                (panel,) = crossings
+                self.assertTrue(panel.footprint.disjoint(building))
+                self.assertGreater(panel.axes[0].length, 110)
+
     def check_street_and_walk(self, shared, street, offset):
         world = crossing_world(
             shared,

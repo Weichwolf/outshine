@@ -343,7 +343,16 @@ def _linked_tracks(
             or not extent.covers(outline)
             or protected.intersects(outline)
         ):
-            return ()
+            # The extra landing can hit a neighbouring structure even when
+            # the full track and its swept passenger envelope fit.
+            if not passenger_path_clear(axis, protected):
+                return ()
+            result.append(
+                CrossingTrack(
+                    axis, bed, half, first.road_direction, crossings=directions
+                )
+            )
+            continue
         # A cut against a reservation has no adjoining bed to pin its height.
         free_exit = False
         for side in (-1, 0):
@@ -585,8 +594,18 @@ def _local_crossings(
                         contact, line, direction, light_rail=True, street=True
                     )
                 continue
-            if direction is None and is_path and i >= first_light:
-                short[group].append((road, line, contact))
+            if direction is None and is_path:
+                if i >= first_light:
+                    short[group].append((road, line, contact))
+                else:
+                    # A footway can turn along the track just beyond the bed.
+                    direction = transverse_direction(
+                        line,
+                        road,
+                        contact,
+                        2 * PREFERRED_HALF_BED_M,
+                        PREFERRED_HALF_BED_M,
+                    )
             if direction is not None:
                 request = CrossingRequest(
                     contact, line, direction, light_rail=i >= first_light
@@ -644,7 +663,9 @@ def _local_crossings(
         adjacent = tuple(
             r
             for r in nearby[request.course]
-            if r.contact.dwithin(request.contact, CONTACT_REACH_M)
+            if r.contact.dwithin(
+                request.contact, CONTACT_REACH_M + PREFERRED_HALF_BED_M
+            )
         )
         yield replace(request, adjacent=adjacent)
 
@@ -992,7 +1013,14 @@ def plan_level_crossings(
             vertices[:, 2] = datum[:, 2]
         return fitted
 
+    pending = set(range(len(tracks)))
+
+    def overlaps_pending(area):
+        # Earlier groups have either become protected geometry or failed.
+        return any(i in pending for i in reservations.query(area, "intersects"))
+
     for group in _track_groups(tracks):
+        pending.difference_update(group)
         selected = []
         for i in group:
             track = tracks[i]
@@ -1021,17 +1049,11 @@ def plan_level_crossings(
                     exits,
                     routes,
                 )
-                if joined is not selected[0] and all(
-                    other == group[0]
-                    for other in reservations.query(joined.footprint, "intersects")
-                ):
+                if joined is not selected[0] and not overlaps_pending(joined.footprint):
                     for layout, stock in _switch_tracks(
                         joined, axis, forks, extent, protected, paving, edge_contacts
                     ):
-                        if any(
-                            i != group[0]
-                            for i in reservations.query(stock.footprint, "intersects")
-                        ):
+                        if overlaps_pending(stock.footprint):
                             continue
                         crossing = _build_crossing(
                             (joined, stock),
@@ -1076,9 +1098,7 @@ def plan_level_crossings(
                         CONTACT_REACH_M,
                         RESERVATION_GAP_M,
                     )
-                    if area is None or any(
-                        i != group[0] for i in reservations.query(area, "intersects")
-                    ):
+                    if area is None or overlaps_pending(area):
                         continue
                     side = CrossingTrack(
                         path,
@@ -1120,9 +1140,7 @@ def plan_level_crossings(
                     stops, extent, paving, obstacles, widen_landings=widen
                 )
                 if not linked or any(
-                    other not in group
-                    for track in linked
-                    for other in reservations.query(track.footprint, "intersects")
+                    overlaps_pending(track.footprint) for track in linked
                 ):
                     continue
                 crossing = fit_group(linked, obstacles, bores)
