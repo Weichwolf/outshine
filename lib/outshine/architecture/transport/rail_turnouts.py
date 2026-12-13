@@ -109,7 +109,9 @@ def crossover_pairs(turnouts):
                 yield pair, common.pop()
 
 
-def join_track_axes(stem, exit, allowance, *, crossover=False):
+def join_track_axes(
+    stem, exit, allowance, *, crossover=False, preferred_radius=PREFERRED_TURN_RADIUS_M
+):
     knots = np.concatenate((stem[::-1], exit[1:]))
     pivot = len(stem) - 1
     chords = np.diff(knots[pivot - 1 : pivot + 2], axis=0)
@@ -122,7 +124,7 @@ def join_track_axes(stem, exit, allowance, *, crossover=False):
     cut_per_radius = np.tan(abs(angle) / 2)
     shift_per_radius = 1 / np.cos(angle / 2) - 1
     radius = min(
-        PREFERRED_TURN_RADIUS_M,
+        preferred_radius,
         (spans.min() - TURN_CHORD_ERROR_M) / cut_per_radius,
         allowance / shift_per_radius,
     )
@@ -215,7 +217,16 @@ def _turnout(arms, allowance, tracks, paired, fit_exit):
                     choice = fitted
                     break
         if not clear(choice[1]):
-            return None
+            if fit_exit is None:
+                return None
+            choice = join_track_axes(
+                outward[stem],
+                outward[index],
+                allowance,
+                preferred_radius=MINIMUM_TURN_RADIUS_M,
+            )
+            if choice is None or not clear(choice[1]):
+                return None
         paths.append(choice[0])
     if any(path is not old[0] for path, old in zip(paths, original, strict=True)):
         shared = common_switch_stem(*paths)

@@ -66,6 +66,29 @@ class StreetTramTests(unittest.TestCase):
             self.assertFalse(layout.turnouts)
             self.assertEqual(len(layout.ordinary), 2)
 
+    def test_returning_siding_uses_a_compact_switch_beside_another_track(self):
+        def course(*points):
+            nodes = tuple(RouteNode(p, ("tram", 0, "", "", False)) for p in points)
+            return nodes, shapely.LineString(points)
+
+        trunk = course((-40, 0), (40, 0))
+        siding = [(-1.5, -0.3), (10, 2), (30, 2), (40, 0)]
+        neighbour = course((-10, -1.95), (-2.5, -1.95))
+        lead = course((40, 0), (80, 0))
+        graph = route_graph({})
+        for points in (siding, siding[::-1]):
+            layout = tram_layout(graph, (trunk, course(*points), neighbour, lead), ())
+            self.assertEqual(len(layout.turnouts), 2)
+            switch = layout.turnouts[0]
+            self.assertIn(neighbour[1], layout.ordinary)
+            for axis in (switch.main, switch.branch):
+                path, _ = route_street_tram(
+                    layout, (-20, 0), axis.interpolate(50).coords[0]
+                )
+                self.assertTrue(path.is_simple)
+        separate = course(*siding[:-1], (40, 1))
+        self.assertFalse(tram_layout(graph, (trunk, separate), ()).turnouts)
+
     def test_short_link_retains_both_rails_and_grooves(self):
         lines = tuple(
             shapely.LineString([(start, 0), (end, 0)])
