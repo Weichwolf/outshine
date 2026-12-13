@@ -246,9 +246,7 @@ def tram_exit_fitter(graph, courses, features):
     def fit(index, stem, exit):
         nonlocal obstacles, pins
         nodes, line = courses[index]
-        if len(nodes) != len(line.coords) or any(
-            n in locked or n.cut is not None for n in nodes[1:-1]
-        ):
+        if any(n in locked or n.cut is not None for n in nodes[1:-1]):
             return
         candidate = compound_exit(stem, exit)
         if candidate is None:
@@ -260,7 +258,8 @@ def tram_exit_fitter(graph, courses, features):
         if obstacles.query(candidate[1], "dwithin", TRAM_BED_WIDTH_M / 2).size:
             return
         path, arc, end = candidate
-        if end + 1 < len(exit):
+        resampled = len(nodes) != len(line.coords)
+        if resampled or end + 1 < len(exit):
             if pins is None:
                 pins = {
                     node.point
@@ -269,8 +268,13 @@ def tram_exit_fitter(graph, courses, features):
                     and route.attributes.domain[1] != 0
                     for node in route.nodes
                 }
+            if resampled and any(node.point in pins for node in nodes[1:-1]):
+                return
+        if end + 1 < len(exit):
             ordered = nodes if tuple(exit[0]) == line.coords[0] else nodes[::-1]
-            extension = _next_bend(path, len(exit) - end, ordered[end].point in pins)
+            extension = _next_bend(
+                path, len(exit) - end, not resampled and ordered[end].point in pins
+            )
             if (
                 extension is not None
                 and not obstacles.query(

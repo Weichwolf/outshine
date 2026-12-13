@@ -309,6 +309,32 @@ class StreetTramTests(unittest.TestCase):
             graph.contacts = (SimpleNamespace(rail=courses[2][0][1]),)
             self.assertEqual(branch().distance(shapely.Point(bend)), 0)
 
+    def test_switch_fits_through_sampled_arc_unless_a_layer_contact_is_fixed(self):
+        domain = ("tram", 0, "", "", False)
+        graph = SimpleNamespace(contacts=(), portals=(), rail_layer_joins=(), paths=())
+        nodes = tuple(RouteNode(p, domain) for p in [(0, 0), (4, 3), (26, 3)])
+        samples = [(0, 0), (4, 3), (5, 3.25), (6, 3.3), (8, 3), (26, 3)]
+        stem = np.array([(0.0, 0.0), (-20.0, 0.0)])
+        for direction in (1, -1):
+            course = (nodes[::direction], shapely.LineString(samples[::direction]))
+            graph.paths = ()
+            fit = tram_exit_fitter(graph, [course], ())
+            path, _ = next(fit(0, stem, np.array(samples)))
+            vectors = np.diff(path.coords, axis=0)
+            turns = np.diff(np.unwrap(np.arctan2(vectors[:, 1], vectors[:, 0])))
+            self.assertLess(
+                max(abs(turns)),
+                2 * np.arccos(1 - CHORD_ERROR_M / MINIMUM_RADIUS_M) + 1e-5,
+            )
+            raised = RouteNode(nodes[1].point, ("tram", 1, "", "", False))
+            graph.paths = (
+                SimpleNamespace(
+                    attributes=SimpleNamespace(domain=raised.domain), nodes=(raised,)
+                ),
+            )
+            fit = tram_exit_fitter(graph, [course], ())
+            self.assertFalse(list(fit(0, stem, np.array(samples))))
+
     def test_outer_bend_keeps_the_other_layer_contact_in_both_directions(self):
         domain = ("tram", 0, "", "", False)
         pin = (25, 3)
