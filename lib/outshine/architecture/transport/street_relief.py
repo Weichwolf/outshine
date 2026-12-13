@@ -12,9 +12,10 @@ from outshine.terrain.ground_surface import at_grade_width, terrain_triangles
 from outshine.terrain.lattice import axes
 
 from .grade_constraints import ROAD_CROSSFALL_LIMIT, corridor_faces
-from .heights import _gradient_matrix, _gradient_weights
+from .heights import _gradient_matrix, _gradient_weights, surface_bends
 from .passage_pavement import MAXIMUM_GRADE
 from .pavement_crossing_fit import CROSSING_CROSSFALL
+from .road_grade_contacts import GRADE_CHANGE_PER_M
 from .road_grades import GRADE_BUDGET, GRADE_SUPPORT_M, SHOULDER_GRADE
 from .tram_grades import TRAM_CROSSLEVEL_M
 from .tram_rails import RAIL_HEAD_SPACING_M
@@ -141,6 +142,18 @@ def street_datum(
     objective = (
         edit.T @ (weighted @ prior) if nearby[severe].any() else np.zeros(free.sum())
     )
+
+    # Couple adjacent track faces in absolute grade, including across tile seams.
+    # Normalize the grade change over one lattice step like the bank slope.
+    affected = np.unique(hit[active[hit]])
+    band = faces[affected]
+    scale = reach * SHOULDER_GRADE / (GRADE_CHANGE_PER_M * max(spacing))
+    bends = surface_bends(
+        xy, band, xy[band].mean(axis=1), weights[affected], weight=scale**2
+    )
+    adjustment = bends[:, free]
+    cost += adjustment.T @ adjustment
+    objective += adjustment.T @ (bends @ prior)
 
     def directional(ids, direction, along, across):
         keep = active[ids]

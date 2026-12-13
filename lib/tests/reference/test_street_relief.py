@@ -110,6 +110,19 @@ class StreetReliefTest(unittest.TestCase):
         edge = (abs(x) == 96) | (abs(y) == 96)
         np.testing.assert_array_equal(shared[edge], vertices[edge])
 
+    def test_shared_crest_spreads_the_grade_reversal_across_track_panels(self):
+        vertices = self.vertices.copy()
+        x, y = vertices[:, :2].T
+        vertices[:, 2] = 0.09 * (np.clip(y, -8, 8) - np.minimum(abs(x), 40))
+        fitted = self.fit(vertices, self.track, self.track)
+        section = (y == 0) & (abs(x) <= 56)
+        profile = fitted[section, 2]
+        grade = np.diff(profile) / np.diff(x[section])
+        self.assertGreater(profile.max(), max(profile[0], profile[-1]))
+        self.assertLess(np.max(abs(np.diff(grade))), TRAM_GRADE_LIMIT)
+        self.assertGreater(grade.max(), 0)
+        self.assertLess(grade.min(), 0)
+
     def test_no_regrading_for_a_distant_road_or_longitudinal_slope(self):
         far = shapely.LineString([(-72, 72), (72, 72)])
         self.assertIs(self.fit(self.vertices, self.track, far), self.vertices)
