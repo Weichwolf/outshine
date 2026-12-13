@@ -241,6 +241,8 @@ def drape_section(triangles, index, outline, low, high):
     select = (shapely.get_type_id(cells) == 3) & (shapely.area(cells) > 1e-10)
     points, faces = project_triangles(cells[select], triangles[parent[owner[select]]])
     points[:, 2] += high(points[:, :2]) if callable(high) else high
+    if low is None:
+        return points, faces
     edges = points[faces[:, [[0, 1], [1, 2], [2, 0]]]].reshape(-1, 2, 3)
     rim = outline.boundary
     xy = edges[:, :, :2]
