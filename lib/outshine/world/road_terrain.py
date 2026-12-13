@@ -202,7 +202,7 @@ def _tram_reservations(features, plazas):
             and not any(tags.get(key) for key in ("brunnel", "indoor", "level"))
         )
         rail_bore = (
-            tags.get("class") == "rail"
+            tags.get("class") in {"rail", "transit"}
             and tags.get("brunnel") == "tunnel"
             and layer.startswith("-")
             and layer[1:].isdecimal()
@@ -301,10 +301,11 @@ class RoadTerrain:
             boundary = shapely.box(*lower, *upper).boundary.buffer(
                 TRAM_BED_WIDTH_M / 2, quad_segs=1
             )
+            fixed, _ = _tram_reservations(features, None)
             turns = tram_corners(
                 route_graph(transport),
                 project,
-                [boundary, *_reservations(features, fit_tram=True)],
+                [boundary, *fixed],
             )
             self.tram_curves[parent] = {
                 key: unproject(turn) for key, turn in turns.items()

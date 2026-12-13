@@ -1,5 +1,4 @@
 import unittest
-from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -124,12 +123,32 @@ class TramCurveTest(unittest.TestCase):
         self.assertAlmostEqual(graded.length, axis.length - 10)
 
     def axes(self, *features, bounds=None, course=COURSE):
-        source = SimpleNamespace(metric_features=lambda *args, **kwargs: ())
+        source = LocalScene.__new__(LocalScene)
         tile = {TILE: {"extent": EXTENT, "features": [way(1, course), *features]}}
         terrain = RoadTerrain(source, {TILE: {"transportation": tile[TILE]}})
         graph = route_graph(tile, bounds=bounds)
         raw = tuple(surface_rail_lines(graph, project, kind="transit", mode="tram"))
         return graph, raw, terrain.tram_lines(graph, project)
+
+    def test_surface_turn_crosses_buried_tracks_but_avoids_portals(self):
+        course = COURSE[:3]
+        _, (raw,), (open_turn,) = self.axes(course=course)
+        self.assertLess(peak_turn(open_turn), peak_turn(raw))
+        for kind in (
+            {"class": "rail"},
+            TRAM,
+            {"class": "transit", "subclass": "subway"},
+        ):
+            tunnel = kind | {"brunnel": "tunnel", "layer": -1}
+            for start, tags, expected in (
+                (900, tunnel, open_turn),
+                (999, tunnel, raw),
+                (900, tunnel | {"layer": 0}, raw),
+            ):
+                with self.subTest(start=start, tags=tags):
+                    bore = way(2, [(1020, start), (1020, 1100)], tags)
+                    _, _, (track,) = self.axes(bore, course=course)
+                    np.testing.assert_array_equal(track.coords, expected.coords)
 
     def test_same_rounded_geometry_for_a_tile_and_a_smaller_crop(self):
         _, (raw,), (full,) = self.axes()
