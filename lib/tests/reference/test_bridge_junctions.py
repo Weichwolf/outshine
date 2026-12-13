@@ -50,7 +50,10 @@ from outshine.architecture.transport.tram_rails import (
     RAIL_HEAD_SPACING_M,
     RAIL_HEAD_WIDTH_M,
 )
-from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
+from outshine.architecture.transport.tram_routes import (
+    TRAM_GRADE_LIMIT,
+    water_tram_links,
+)
 from outshine.architecture.transport.viaduct_excavation import pavement_excavation
 from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct, local_viaducts
 from outshine.architecture.transport.water_span import (
@@ -2899,6 +2902,48 @@ class BridgeJunctionTest(unittest.TestCase):
             flange = ClearanceCut(floor[[[0, 1, 2], [0, 2, 3]]], FLANGEWAY_DEPTH_M)
             for name in ("bridge deck", "tram flangeway", "road", "rail head"):
                 self.assertFalse(flange.intersects_surface(*world[name]), name)
+
+    def test_oblique_street_joins_the_deck_on_a_routable_curve(self):
+        source, radius, crossing, water = self.mixed_tram_bridge()
+        west, _ = source.street_tram_lines
+        east = LineString([(20, 6), (40, 3), (radius, 3)])
+        source.features[-1] = ("transportation", east, source.features[-1][2])
+        source.street_tram_formation = TrackLayout((west, east), ())
+        source.street_tram_route = ((-30, 6), (30, 4.5))
+        world = assemble(
+            source, radius, crossings=[crossing], water_plan=[WaterBody(water, -1)]
+        )
+        ((_, course, link),) = water_tram_links(source.features, [crossing])
+        self.assertGreater(link.length, 40)
+        for name, spacing in (
+            ("rail head", RAIL_HEAD_SPACING_M),
+            ("tram flangeway", RailRecipe().gauge_m - FLANGEWAY_WIDTH_M),
+        ):
+            elevation = indexed_surface_elevations(world[name])
+            for side in (-1, 1):
+                axis = course.offset_curve(side * spacing / 2)
+                start = axis.project(shapely.Point(20, 6))
+                xy = shapely.get_coordinates(
+                    axis.interpolate(start + np.arange(-12, 8, 0.01))
+                )
+                self.assertTrue(np.isfinite(elevation(xy)).all(), name)
+
+    def test_bridge_curve_keeps_the_neighbouring_track_clear_in_either_order(self):
+        source, radius, crossing, _ = self.mixed_tram_bridge()
+        _, _, tags = source.features[-1]
+        source.features[-1] = ("transportation", LineString([(20, 6), (40, 9)]), tags)
+        neighbour = [
+            ("transportation", LineString([(a, 3.9), (b, 3.9)]), properties)
+            for a, b, properties in (
+                (-radius, -20, tags),
+                (-20, 20, tags | {"brunnel": "bridge", "layer": 1}),
+                (20, radius, tags),
+            )
+        ]
+        for features in (source.features + neighbour, neighbour + source.features):
+            links = [line for _, _, line in water_tram_links(features, [crossing])]
+            self.assertEqual(len(links), 2)
+            self.assertAlmostEqual(links[0].distance(links[1]), 2.1)
 
     def test_fitted_street_bend_replaces_the_raw_bridge_approach(self):
         source, radius, crossing, water = self.mixed_tram_bridge()
