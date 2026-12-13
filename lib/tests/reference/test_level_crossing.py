@@ -39,6 +39,7 @@ def crossing_source(
     approach_offset=0,
     walk_x=None,
     walk_links=None,
+    second_walk=None,
     height=None,
     journey=None,
     siding=False,
@@ -84,6 +85,11 @@ def crossing_source(
     if fork:
         ways[1] = way(2, [(39, 64), (64, 64), (84, 64), (122, 64)], rail)
         ways.append(way(5, [(84, 64), (128, 51)], rail))
+    if second_walk is not None:
+        ways.extend(
+            way(30 + i, [(second_walk, a), (second_walk, b)], road)
+            for i, (a, b) in enumerate(((6, 62), (66, 62), (66, 122)))
+        )
     if yard:
         ways = [
             way(1, [(64, 6), (64, 68), (96, 73)], road),
@@ -261,6 +267,34 @@ class LevelCrossingTest(unittest.TestCase):
                             indexed_surface_elevations(world["rail head"])(rail)
                         ).all()
                     )
+
+    def test_through_track_crosses_a_split_walk_beyond_a_fork(self):
+        source = crossing_source(
+            False,
+            light_rail=True,
+            road_class="path",
+            road_tags={"subclass": "footway"},
+            fork=True,
+            second_walk=96,
+        )
+        vertices, quads = terrain_grid(source, 60)
+        walks = shapely.union_all(
+            [shapely.box(x - 0.9, -60, x + 0.9, 60) for x in (0, 32)]
+        )
+        crossings = plan_level_crossings(
+            source.transport_graph,
+            source.metric,
+            source.surface_rail_courses,
+            shapely.box(-60, -60, 60, 60),
+            {"road": shapely.Polygon(), "paving": shapely.Polygon(), "sidewalk": walks},
+            [],
+            vertices,
+            quads,
+        )
+        route = shapely.LineString([(-24, 0), (57, 0)])
+        self.assertTrue(
+            any(axis.covers(route) for crossing in crossings for axis in crossing.axes)
+        )
 
     def test_walk_crossing_uses_only_connected_public_approaches(self):
         for start, tags, expected in (
