@@ -12,6 +12,29 @@ TRAM_BED_WIDTH_M = 2.04
 TRAM_GRADE_LIMIT = 0.06
 
 
+def _ground_lead(lines):
+    """A tile cut can duplicate an approach up to a rounded last point."""
+    if len(lines) < 2:
+        return next(iter(lines), None)
+    from .tram_curves import MAXIMUM_SHIFT_M
+
+    longest = max(lines, key=lambda line: line.length)
+    coords = longest.coords
+    for line in lines:
+        if line is longest:
+            continue
+        end = len(line.coords) - 1
+        if end < 2 or end >= len(coords) or line.coords[:-1] != coords[:end]:
+            return None
+        segment = shapely.LineString(coords[end - 1 : end + 1])
+        tip = shapely.Point(line.coords[-1])
+        if not 0 < segment.project(tip) < segment.length or not segment.dwithin(
+            tip, MAXIMUM_SHIFT_M
+        ):
+            return None
+    return longest
+
+
 def bank_route(port, layer, neighbors):
     route = []
     visited = {port}
@@ -24,9 +47,8 @@ def bank_route(port, layer, neighbors):
         elevated = [line for line, level in candidates if level == layer and layer != 0]
         ground = [line for line, level in candidates if level == 0]
         if len(elevated) != 1:
-            if elevated or len(ground) != 1:
-                return None
-            return [*route, ground[0]]
+            lead = None if elevated else _ground_lead(ground)
+            return None if lead is None else [*route, lead]
         line = elevated[0]
         route.append(line)
         port = line.coords[-1]

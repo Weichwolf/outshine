@@ -2928,6 +2928,20 @@ class BridgeJunctionTest(unittest.TestCase):
                 )
                 self.assertTrue(np.isfinite(elevation(xy)).all(), name)
 
+    def test_tile_cut_on_a_bank_is_not_a_second_tram_exit(self):
+        source, radius, crossing, _ = self.mixed_tram_bridge()
+        tags = source.features.pop()[2]
+        lead = [(20, 6), (30, 6), (40, 6)]
+        whole = ("transportation", LineString([*lead, (radius, 6)]), tags)
+        cut = ("transportation", LineString([*lead, (60, 6.18)]).reverse(), tags)
+        for ends in ([cut, whole], [whole, cut]):
+            ((_, course, _),) = water_tram_links(source.features + ends, [crossing])
+            self.assertEqual(course.coords[-1], (radius, 6))
+        branch = ("transportation", LineString([*lead, (60, 9)]), tags)
+        self.assertFalse(
+            list(water_tram_links(source.features + [whole, branch], [crossing]))
+        )
+
     def test_bridge_curve_keeps_the_neighbouring_track_clear_in_either_order(self):
         source, radius, crossing, _ = self.mixed_tram_bridge()
         _, _, tags = source.features[-1]
