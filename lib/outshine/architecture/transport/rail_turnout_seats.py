@@ -591,11 +591,16 @@ def _seat(
                     [*anchor.continuation.coords, *free.tail.coords[1:]]
                 )
                 contact = RailJunctionContact(anchor.owner, axis, anchor.tail)
+                fixed_z = formations[anchor.owner][0].heights(
+                    np.asarray(anchor.tail.coords[:1])
+                )[0]
+                free_z = bed.heights(np.asarray(free.tail.coords[:1]))[0]
                 return fit_one(
                     TrackLayout((axis,), ()),
                     (contact,),
                     None,
                     recipe,
+                    adjustment=abs(fixed_z - free_z),
                     consumed=(free.owner,),
                 )
         return False
