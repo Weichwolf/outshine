@@ -13,6 +13,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
+    PAVED_WALK_MATERIALS,
     carriageway_footprint,
     clip_route_areas,
     path_material,
@@ -59,6 +60,7 @@ from .rail_switch_hardware import (
 )
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TrackLayout, Turnout, round_exit_bends
 from .rail_vehicle import CAR_LENGTH_M, CAR_MARGIN_M, CAR_WIDTH_M, passenger_path_clear
+from .route_graph import _attributes
 from .route_tiles import geography
 from .tram_rails import (
     FLANGEWAY_DEPTH_M,
@@ -83,6 +85,7 @@ class LevelCrossing:
     axes: tuple[shapely.LineString, ...]
     surface: Mesh
     switch: tuple[RailFormation, SwitchMeshes] | None = None
+    walk_contact: Mesh | None = None
 
     @property
     def products(self):
@@ -98,6 +101,28 @@ class LevelCrossing:
 
         for axis in self.axes:
             yield FixedRailTrack(axis, RECIPE.gauge_m, ballast_height)
+
+
+def rail_walk_guides(transport, crossings):
+    """Use the same local paths as the pavement, including joins at tile edges."""
+    index = shapely.STRtree(
+        [c.footprint for c in crossings if c.walk_contact is not None]
+    )
+    for geometry, tags in transport:
+        if (
+            tags.get("class") != "path"
+            or path_material(tags) not in PAVED_WALK_MATERIALS
+        ):
+            continue
+        attrs = _attributes(tags)
+        if (
+            attrs.domain != ("land", 0, "", "", False)
+            or "walk" not in attrs.public_modes
+        ):
+            continue
+        for line in shapely.get_parts(geometry):
+            if line.geom_type == "LineString" and len(index.query(line, "intersects")):
+                yield line
 
 
 def _pavement_direction(graph, node, project):
@@ -171,7 +196,7 @@ def _meshes(surface, outline, axes, roads, vertices, terrain, hardware=None):
         heads = heads.difference(grooves.buffer(4 * GRID_M), grid_size=GRID_M)
         treads = _strips(axes, running, TREAD_WIDTH_M, outline)
         if not heads.buffer(5 * GRID_M).covers(treads):
-            return None
+            return (), None
     else:
         heads = hardware.heads
         grooves = _strips(axes, flange, FLANGEWAY_WIDTH_M, paving)
@@ -183,7 +208,8 @@ def _meshes(surface, outline, axes, roads, vertices, terrain, hardware=None):
         if hardware is not None
         else sleeper_footprints(axes, outline, RECIPE)
     ).intersection(track, grid_size=GRID_M)
-    panels = paving.difference(shapely.union_all([heads, grooves]), grid_size=GRID_M)
+    slots = shapely.union_all([heads, grooves])
+    panels = paving.difference(slots, grid_size=GRID_M)
     sections = [
         ("rail ballast", ballast, -TRACK_LIFT_M, -RAIL_RISE_M),
         ("rail ballast", shoulders, -TRACK_LIFT_M, shoulder_top),
@@ -199,7 +225,15 @@ def _meshes(surface, outline, axes, roads, vertices, terrain, hardware=None):
     ]
     triangles = surface.vertices[surface.triangles]
     index = shapely.STRtree(shapely.polygons(triangles[:, :, :2]))
-    return tuple(
+    # A pedestrian steps across the narrow flangeway at pavement height.
+    # Keep the actual slots and rail heads intact for rendering and trains.
+    walk_slots = clip_route_areas(
+        [roads[k] for k in PAVED_WALK_MATERIALS if k in roads], slots, grid_size=GRID_M
+    )
+    contact = None
+    if walk_slots.area > 1e-9:
+        contact = Mesh(*drape_section(triangles, index, walk_slots, None, 0.0))
+    products = tuple(
         _ballast_bank(
             bank, core, outline, vertices, terrain, triangles, index, shoulder_top
         )
@@ -208,6 +242,7 @@ def _meshes(surface, outline, axes, roads, vertices, terrain, hardware=None):
         for name, domain, low, high in sections
         if not domain.is_empty and domain.area > 1e-9
     )
+    return products, contact
 
 
 def _crossing_pavement(roads, paving, outline):
@@ -549,9 +584,13 @@ def _build_crossing(
     if surface is None:
         return None
     if layout is None:
-        products = _meshes(surface, outline, tuple(axes), panels, vertices, terrain)
+        products, contact = _meshes(
+            surface, outline, tuple(axes), panels, vertices, terrain
+        )
         return (
-            LevelCrossing(outline, products, tuple(axes), surface) if products else None
+            LevelCrossing(outline, products, tuple(axes), surface, walk_contact=contact)
+            if products
+            else None
         )
     # Paving stays fixed as trains switch paths. Every exit must have its
     # own unobstructed groove wherever it enters the road surface.
@@ -573,7 +612,7 @@ def _build_crossing(
         )
         if hardware is None or hardware.tread.intersects(grooves):
             return None
-    products = _meshes(
+    products, contact = _meshes(
         surface, outline, layout.axes, panels, vertices, terrain, hardware
     )
     parts = tuple(p for p in products if p[0] in {"rail sleeper", "rail head"})
@@ -590,7 +629,7 @@ def _build_crossing(
         layout=layout,
     )
     return LevelCrossing(
-        outline, fixed, running, surface, (formation, SwitchMeshes(*parts))
+        outline, fixed, running, surface, (formation, SwitchMeshes(*parts)), contact
     )
 
 

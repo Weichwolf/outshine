@@ -139,6 +139,11 @@ class LocalGeometry(Mapping):
         """Trace a walk in the caller's eligible window over built pavement."""
         bounds = window.bounds
         surfaces = []
+        for contact in self.support.rail_walk_contacts:
+            vertices, faces = crop_triangles(
+                contact.vertices, contact.triangles, bounds
+            )
+            surfaces.append(vertices[faces])
         for material in (*PAVED_WALK_MATERIALS, "road"):
             vertices, faces = crop_triangles(*self.ground_pavement(material), bounds)
             surfaces.append(vertices[faces])
@@ -171,12 +176,18 @@ class LocalGeometry(Mapping):
                 crossing.connected_course
                 for crossing in crossings
                 if crossing.connected_course is not None
-            ) + tuple(
+            )
+            + tuple(
                 footway.course
                 for footway in self.architecture.covered_footways
                 if footway.footprint.intersects(window)
             ),
             guides=(
+                *(
+                    line
+                    for line in self.support.rail_walk_guides
+                    if line.intersects(window)
+                ),
                 *(crossing.course for crossing in crossings),
                 *(
                     approach.course

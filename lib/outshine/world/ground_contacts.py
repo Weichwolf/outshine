@@ -105,7 +105,10 @@ from outshine.architecture.transport.funicular import (
 from outshine.architecture.transport.graded_footways import grade_relative_walks
 from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
 from outshine.architecture.transport.ground_lane_markings import ground_lane_markings
-from outshine.architecture.transport.level_crossings import plan_level_crossings
+from outshine.architecture.transport.level_crossings import (
+    plan_level_crossings,
+    rail_walk_guides,
+)
 from outshine.architecture.transport.passage_pavement import GroundSections
 from outshine.architecture.transport.paved_rail_approaches import (
     plan_paved_rail_approaches,
@@ -3325,6 +3328,15 @@ def fit_ground_contacts(
     for _, products in surface_rails:
         for name, points, triangles in products:
             meshes.add(name, points, triangles)
+    support.rail_walk_contacts = tuple(
+        crossing.walk_contact
+        for crossing in level_crossings
+        if crossing.walk_contact is not None
+    )
+    if support.rail_walk_contacts:
+        support.rail_walk_guides = tuple(
+            rail_walk_guides(ground_transport, level_crossings)
+        )
     for crossing in level_crossings:
         for name, points, triangles in crossing.products:
             add_ground_surface(name, points, triangles)

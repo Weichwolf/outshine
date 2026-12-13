@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from shapely.geometry.base import BaseGeometry
 
     from outshine.architecture.transport.stair_landings import LandingPiece
+    from outshine.contracts import Mesh
     from outshine.terrain.bank_cover import GrassBank
     from outshine.water.shore_grade import ShoreGrade
 
@@ -31,6 +32,8 @@ class SupportProducts:
     suspended_route_decks: tuple[SuspendedRouteDeck, ...] = ()
     raised_pavement_faces: dict[str, slice] = field(default_factory=dict)
     ground_pavement_faces: dict[str, tuple[slice, ...]] = field(default_factory=dict)
+    rail_walk_contacts: tuple[Mesh, ...] = ()
+    rail_walk_guides: tuple[BaseGeometry, ...] = ()
     bank_boundary: tuple = ()
     trail_litter_edges: BaseGeometry | None = None
     trail_shoulders: object | None = None

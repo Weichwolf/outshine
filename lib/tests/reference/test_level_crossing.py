@@ -449,6 +449,35 @@ class LevelCrossingTest(unittest.TestCase):
             self.assertTrue(np.isfinite(floor).all())
             self.assertLess(np.max(abs(np.diff(floor))), FLANGEWAY_DEPTH_M + 0.001)
 
+    def test_bent_footway_remains_routable_across_two_grooved_tracks(self):
+        world = crossing_world(
+            True,
+            tracks=(60, 68),
+            road_class="path",
+            road_tags={"subclass": "footway"},
+            road_nodes=[(52, 6), (64, 48), (64, 60), (64, 68), (64, 80), (76, 122)],
+        )
+        window = shapely.box(-12, -50, 12, 50)
+        start, finish = (-8, 44), (8, -44)
+
+        def walk(a, b, width):
+            return world.paved_walk_route(
+                a,
+                b,
+                window,
+                width=width,
+                maximum_grade=0.10,
+                maximum_crossfall=0.08,
+                maximum_traces=20,
+            )
+
+        forward = walk(start, finish, 0.8)
+        self.assertIsNotNone(forward)
+        self.assertTrue(forward.equals_exact(walk(finish, start, 0.8).reverse(), 1e-5))
+        self.assertIsNone(walk(start, finish, 2.4))
+        self.assertIsNone(walk((-8, 4), (8, 4), 0.8))
+        self.assertIn("tram flangeway", world)
+
     def test_public_paths_cross_both_tracks_with_continuous_footing(self):
         for joined, offset, track, subclass, light_rail in (
             (True, 0, -4, "footway", False),
