@@ -988,6 +988,7 @@ def _assemble(
         lambda: GroundSections(vertices, quads, grade, ()),
         lambda area: station_ground().maximum(area),
         water=water_plan,
+        foundation_height=getattr(surface, "ground_height", None),
         ground_bounds=lambda area: station_ground().elevation_range(area),
         road_decks=(
             *planar_decks,

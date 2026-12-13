@@ -53,9 +53,12 @@ def terrain_stencil(vertices, points):
 
 
 def terrain_height(vertices, points):
-    east, north = axes(vertices)
+    return lattice_height(*axes(vertices), vertices[:, 2], points)
+
+
+def lattice_height(east, north, heights, points):
     first, u, v = _cell(east, north, points)
-    return _height(u, v, vertices[first[:, None] + [0, 1, len(east) + 1, len(east)], 2])
+    return _height(u, v, heights[first[:, None] + [0, 1, len(east) + 1, len(east)]])
 
 
 def corridor_lattice(east, north, corridor, elevation):
