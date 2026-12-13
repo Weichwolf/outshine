@@ -182,6 +182,17 @@ class TramCurveTest(unittest.TestCase):
         self.assertTrue(raw[0].disjoint(raw[1]))
         self.assertEqual(retained[0].coords[1], raw[0].coords[1])
 
+    def test_shortens_tangents_where_two_tracks_diverge(self):
+        neighbour = way(2, [(970, 1002), (1014, 1002), (1040, 1022)])
+        _, raw, curved = self.axes(neighbour)
+        self.assertTrue(curved[0].disjoint(curved[1]))
+        self.assertGreaterEqual(
+            curved[0].distance(curved[1]), raw[0].distance(raw[1]) - 1e-7
+        )
+        self.assertLess(peak_turn(curved[0]), peak_turn(raw[0]) / 4)
+        np.testing.assert_array_equal(curved[0].coords[0], raw[0].coords[0])
+        np.testing.assert_array_equal(curved[0].coords[-1], raw[0].coords[-1])
+
     def test_rounds_parallel_tracks_without_consuming_the_bed_clearance(self):
         for offset in (4, 5):
             with self.subTest(offset=offset):
