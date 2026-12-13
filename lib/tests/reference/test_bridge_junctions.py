@@ -2117,6 +2117,38 @@ class BridgeJunctionTest(unittest.TestCase):
                 support_height(meshes["bridge deck"], (x, 0)).max(), 2 - 34 / 40
             )
 
+    def test_cropped_bridge_recovers_only_the_matching_far_bank(self):
+        water = box(-10, -20, 10, 20)
+        crop = box(-25, -20, 2, 20)
+        road = {"class": "minor"}
+        walk = {"class": "path", "subclass": "footway"}
+
+        def leg(start, end, tags):
+            return ("transportation", LineString([(start, 0), (end, 0)]), tags)
+
+        def plan(tags, context):
+            return list(
+                plan_water_crossings(
+                    [leg(-30, -12, tags), leg(-12, 12, tags | {"brunnel": "bridge"})],
+                    crop,
+                    water,
+                    lambda xy: np.ones(len(xy)),
+                    bank_context=lambda: context,
+                )
+            )
+
+        for tags, other in ((road, walk), (walk, road)):
+            with self.subTest(mode=tags["class"]):
+                unrelated = [
+                    leg(12, 30, other),
+                    leg(13, 30, tags),
+                    leg(12, 30, tags | {"brunnel": "tunnel"}),
+                ]
+                self.assertEqual(plan(tags, unrelated), [])
+                bank = leg(12, 30, tags)
+                (crossing,) = plan(tags, [*unrelated, bank])
+                self.assertEqual(crossing.route_context, (bank,))
+
     def test_guard_leaves_oblique_walk_exit_open_on_the_joined_bank(self):
         tags = {"class": "path", "subclass": "footway"}
         water = box(-5, -20, 5, 20)
