@@ -356,6 +356,61 @@ class StreetTramTests(unittest.TestCase):
                 journey=journey,
             )
 
+    def test_selected_crossing_carries_both_treads_without_closing_active_grooves(self):
+        skew = shapely.LineString([(-10, -3), (10, 3)])
+        layout = TrackLayout((self.line, skew), ())
+        for selected in layout.axes:
+            for path in (selected, selected.reverse()):
+                journey = route_street_tram(layout, *path.coords)
+                surfaces = street_tram_surfaces(
+                    layout,
+                    self.extent,
+                    self.road,
+                    (),
+                    (),
+                    self.vertices,
+                    self.faces,
+                    journey=journey,
+                )
+                for side in (-1, 1):
+                    head = path.offset_curve(side * RAIL_HEAD_SPACING_M / 2)
+                    slot = head.offset_curve(
+                        -side * (RAIL_HEAD_WIDTH_M + FLANGEWAY_WIDTH_M) / 2
+                    )
+                    for axis, material, width in (
+                        (head, "tram rail", RAIL_HEAD_WIDTH_M),
+                        (slot, "tram flangeway", FLANGEWAY_WIDTH_M),
+                    ):
+                        strip = axis.buffer(width / 2 - 1e-6, cap_style="flat")
+                        self.assertTrue(surfaces[material].buffer(1e-6).covers(strip))
+
+    def test_short_journey_leaves_next_crossing_unset(self):
+        layout = TrackLayout(
+            (self.line, *(shapely.LineString([(x, -6), (x, 6)]) for x in (-5, 5))),
+            (),
+        )
+
+        def surfaces(journey):
+            return street_tram_surfaces(
+                layout,
+                self.extent,
+                self.road,
+                (),
+                (),
+                self.vertices,
+                self.faces,
+                journey=journey,
+            )
+
+        original = surfaces(None)
+        active = surfaces(route_street_tram(layout, (-9, 0), (0, 0)))
+        for material in ("tram rail", "tram flangeway"):
+            changes = original[material].symmetric_difference(
+                active[material], grid_size=1e-6
+            )
+            self.assertGreater(changes.area, 0)
+            self.assertTrue(shapely.box(-6, -1, -4, 1).covers(changes))
+
     def test_mid_block_stops_do_not_connect_crossing_tracks(self):
         transverse = shapely.LineString([(0, -12), (0, 12)])
         layout = TrackLayout((self.line, transverse), ())

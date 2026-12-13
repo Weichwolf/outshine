@@ -169,7 +169,7 @@ def _switch_grooves(layout, positions, usable, joined):
     return strips
 
 
-def tram_rail_regions(routes, bed, *, switch_grooves=None):
+def tram_rail_regions(routes, bed, *, switch_grooves=None, running_path=None):
     heads = track_strips(routes, RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_WIDTH_M)
     if switch_grooves is None:
         grooves = track_strips(
@@ -178,6 +178,13 @@ def tram_rail_regions(routes, bed, *, switch_grooves=None):
         flangeway = clip_route_areas(grooves, bed)
     else:
         flangeway = shapely.set_precision(clip_route_areas(switch_grooves, bed), 1e-6)
+    if running_path is not None:
+        # Set movable crossing noses on the selected itinerary only. Keep the
+        # original bed and rail strips so a missing track cannot be invented.
+        running = track_strips(
+            [running_path], RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_WIDTH_M
+        )
+        flangeway = flangeway.difference(shapely.union_all(running), grid_size=1e-6)
     rail = clip_route_areas(heads, bed).difference(flangeway, grid_size=1e-6)
     return rail, flangeway
 
@@ -235,7 +242,7 @@ def street_tram_surfaces(
             _clip_axes([track.course for track in tracks], ends.intersection(context))
         )
     routes.extend(joined)
-    positions = None
+    positions = path = None
     if journey is not None:
         path, positions = journey
         requested = path.intersection(extent)
@@ -252,7 +259,9 @@ def street_tram_surfaces(
     )
     if tunnel_footprint is not None:
         bed = bed.difference(tunnel_footprint, grid_size=1e-6)
-    rail, flangeway = tram_rail_regions(routes, bed, switch_grooves=grooves)
+    rail, flangeway = tram_rail_regions(
+        routes, bed, switch_grooves=grooves, running_path=path
+    )
     slab = bed.difference(pavement, grid_size=1e-6)
     return {"tram rail": rail, "tram flangeway": flangeway, "tram slab": slab}
 
