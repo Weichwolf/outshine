@@ -300,6 +300,41 @@ class LevelCrossingTest(unittest.TestCase):
                     panel.axes[0].dwithin(shapely.Point(side * 52, 0), 1e-6), through
                 )
 
+    def test_crossing_exit_follows_a_converging_walk_if_the_car_clears(self):
+        source = crossing_source(True)
+        for side in (-1, 1):
+            for limit, through in ((1.32, True), (0.45, False)):
+                walk = shapely.Polygon(
+                    [
+                        (side * 25, 1.85),
+                        (side * 54, limit),
+                        (side * 54, 4),
+                        (side * 25, 4),
+                    ]
+                )
+                (panel,) = plan_level_crossings(
+                    source.transport_graph,
+                    source.metric,
+                    source.surface_rail_courses,
+                    shapely.box(-54, -54, 54, 54),
+                    {
+                        "road": shapely.box(-2, -54, 2, 54),
+                        "sidewalk": walk,
+                        "paving": shapely.Polygon(),
+                    },
+                    [],
+                    *terrain_grid(source, 60),
+                )
+                (axis,) = panel.axes
+                self.assertTrue(axis.dwithin(shapely.Point(0, 0), 1e-6))
+                self.assertEqual(max(side * x for x, _ in axis.coords) > 52, through)
+                self.assertTrue(panel.footprint.disjoint(walk))
+                self.assertTrue(
+                    passenger_clearance(
+                        walk, (axis, axis.reverse()), step=0.025
+                    ).is_empty
+                )
+
     def test_fork_shares_the_clear_approach_past_a_wall_before_the_road(self):
         source = crossing_source(True, split_approach=True)
         wall = shapely.box(-30, 2.45, -25, 10)
