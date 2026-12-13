@@ -22,7 +22,7 @@ from outshine.architecture.transport.tram_rails import (
     RAIL_HEAD_SPACING_M,
 )
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.ground_surface import at_grade_width, indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
@@ -905,6 +905,24 @@ class LevelCrossingTest(unittest.TestCase):
         self.assertEqual(path, axis)
         self.assertAlmostEqual(half_width, 2.15, delta=2e-6)
         self.assertGreaterEqual(bed.distance(building), 0.05)
+
+    def test_crossing_approach_keeps_its_full_width_past_a_house(self):
+        source = crossing_source(True, road_class="minor", journey=((-45, 0), (45, 0)))
+        source.features.append(
+            (
+                "building",
+                shapely.box(0.7, 8, 12, 23),
+                {"id": 71, "render_height": 10, "render_min_height": 0},
+            )
+        )
+        world = assemble(source, 60)
+        self.assertIn("tram flangeway", world)
+        (lot,) = world.architecture.building_footprints
+        self.assertTrue(lot.covers(shapely.Point(10, 12)))
+        half_width = at_grade_width(source.features[0][2]) / 2
+        self.assertAlmostEqual(lot.bounds[0], half_width, places=5)
+        for x in (-0.8, 0.8):
+            self.assertGreater(len(support_height(world["road"], (x, 12))), 0)
 
     def test_running_heads_meet_road_at_a_shared_source_vertex(self):
         world = crossing_world(True)

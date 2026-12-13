@@ -92,14 +92,6 @@ def _bent_reservations(owner, bent):
         )
 
 
-def _through_axis(axis, outline):
-    return (
-        axis.crosses(outline)
-        and not outline.covers(shapely.get_point(axis, 0))
-        and not outline.covers(shapely.get_point(axis, -1))
-    )
-
-
 def _ground_rail(tags):
     return (
         tags.get("class") == "rail"
@@ -503,7 +495,9 @@ class BuildingClearances:
                 )
         for index in self.road_index.query(outline, predicate="intersects"):
             axis, identifier, kind, pavement = self.roads[index]
-            if not _through_axis(axis, outline):
+            # Preserve access terminating in a building. Through traffic needs
+            # the full pavement even when its centreline misses the facade.
+            if any(outline.covers(shapely.get_point(axis, i)) for i in (0, -1)):
                 continue
             occupied = polygonal_area(
                 outline.intersection(pavement, grid_size=OVERLAY_GRID_M)
