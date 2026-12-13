@@ -323,7 +323,7 @@ def fit_approach_bank(
         fixed=dict(zip(np.flatnonzero(fixed), heights[fixed], strict=True)),
         ranges=ranges,
         area_weighted=allow_fill,
-        budget=HeightBudget(time_limit_s=0.5),
+        budget=HeightBudget(time_limit_s=float("inf")),
     ).mesh
     if fitted is not None:
         return replace(
