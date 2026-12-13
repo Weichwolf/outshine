@@ -327,24 +327,39 @@ def _transverse_arm(axis, tip, outer, length):
     return advance > 0 and 2 * advance**2 > length**2
 
 
+def _shared_approach(tip, arms, paths):
+    """Check the common reach without mistaking a short through link for a copy."""
+    segments = [shapely.LineString([tip, other]) for _, other in arms]
+    reach = min(shapely.length(segments))
+    ends = shapely.line_interpolate_point(segments, reach)
+    width = min(paths[path][2] for path, _ in arms)
+    return shapely.minimum_bounding_radius(shapely.multipoints(ends)) <= width / 4
+
+
 def _terminal_cuts(paths, nodes, roads, cutouts):
-    ends = [(point, arms[0]) for point, arms in nodes.items() if len(arms) == 1]
-    if not ends or not roads:
+    """Clip transverse approaches even when overlapping tiles repeat an endpoint."""
+    if not nodes or not roads:
         return
-    tips = shapely.points([point for point, _ in ends])
+    tips = shapely.points(list(nodes))
+    branches = list(nodes.values())
     index = shapely.STRtree([area for _, area in roads])
     for i, road in index.query(tips, predicate="within").T:
-        path, neighbour = ends[i][1]
         axis, area = roads[road]
-        previous = shapely.Point(neighbour)
-        if area.covers(previous):
-            continue
         tip = tips[i]
-        if not _transverse_arm(axis, tip, previous, tip.distance(previous)):
+        arms = branches[i]
+        if len(arms) > 1 and not _shared_approach(tip, arms, paths):
             continue
-        width = paths[path][2]
-        end = shapely.LineString([previous, tip]).buffer(width / 2, cap_style="square")
-        cutouts.setdefault(path, []).append(end.intersection(area))
+        for path, neighbour in arms:
+            previous = shapely.Point(neighbour)
+            if area.covers(previous):
+                continue
+            if not _transverse_arm(axis, tip, previous, tip.distance(previous)):
+                continue
+            width = paths[path][2]
+            end = shapely.LineString([previous, tip]).buffer(
+                width / 2, cap_style="square"
+            )
+            cutouts.setdefault(path, []).append(end.intersection(area))
 
 
 def _walk_crossing(paths, nodes, path, axis, area):
@@ -379,7 +394,7 @@ def _walk_crossing(paths, nodes, path, axis, area):
             )
             for end in (part.coords[0], part.coords[-1]):
                 arms = nodes.get(end, ())
-                if len(arms) != 2 or not area.contains(shapely.Point(end)):
+                if len(arms) < 2 or not area.contains(shapely.Point(end)):
                     continue
                 for other, _ in arms:
                     if other != index:
