@@ -27,7 +27,7 @@ from outshine.architecture.buildings.station_walks import (
 )
 from outshine.architecture.buildings.surface_platforms import (
     fit_boarding_stops,
-    platform_track_clearances,
+    station_walk_reservations,
 )
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
 from outshine.architecture.transport.bridge_banks import (
@@ -1229,8 +1229,8 @@ def fit_ground_contacts(
         )
         rail_walks = walks.difference(platforms.union(station_rails), grid_size=1e-6)
         rail_roads = tuple(roads[name] for name in CARRIAGEWAY_MATERIALS)
-        platforms = platform_track_clearances(
-            platforms, tuple(axis for _, axis in rail_courses)
+        platforms, rail_walks = station_walk_reservations(
+            platforms, rail_walks, tuple(axis for _, axis in rail_courses)
         )
     rail_road_reservations = (
         rail_roads if rail_walks is None else (*rail_roads, rail_walks)
