@@ -32,6 +32,38 @@ class StreetReliefTest(unittest.TestCase):
         )
         np.testing.assert_allclose(fit, reverse, atol=1e-8)
 
+    def test_only_at_grade_footways_reduce_crossfall(self):
+        walk = shapely.LineString([(-52, 12), (52, 12)])
+        tags = {"class": "path", "subclass": "footway"}
+        ground = self.fit(self.vertices, self.track, self.road)
+
+        def profile(properties):
+            return street_datum(
+                self.vertices,
+                self.quads,
+                (self.track,),
+                ((self.road, 3.4, 0.17),),
+                (),
+                features=(("transportation", walk, properties),),
+            )
+
+        x = np.arange(-44, 45)
+
+        def crossfall(fit):
+            left, right = (
+                terrain_height(fit, np.column_stack((x, np.full(len(x), y))))
+                for y in (11.3, 12.7)
+            )
+            return np.max(abs(left - right)) / 1.4
+
+        self.assertGreater(crossfall(ground), ROAD_CROSSFALL_LIMIT)
+        self.assertLess(crossfall(profile(tags)), ROAD_CROSSFALL_LIMIT)
+        self.assertLess(
+            crossfall(profile(tags | {"subclass": "steps"})), ROAD_CROSSFALL_LIMIT
+        )
+        for extra in ({"brunnel": "tunnel"}, {"brunnel": "bridge", "layer": 1}):
+            np.testing.assert_allclose(profile(tags | extra), ground)
+
     def test_unconnected_steep_track_has_no_earthworks_from_distant_street(self):
         axis = np.arange(-200, 201, 4, dtype=float)
         vertices, quads = lattice(axis, axis, lambda xy: xy[:, 1] * 0.65)

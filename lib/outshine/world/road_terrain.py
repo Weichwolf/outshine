@@ -97,6 +97,7 @@ class TerrainTile:
     longitude: np.ndarray
     latitude: np.ndarray
     height: np.ndarray
+    street_adjusted: bool = False
 
 
 def _geography(tile):
@@ -246,6 +247,8 @@ class RoadTerrain:
         self.tiles = {}
         self.parents = {}
         self.tram_curves = {}
+        self.raw_grades = {}
+        self.edge_profiles = {}
         self.grades = {}
         self.tram_seams = {}
         self.reservations = {}
@@ -400,10 +403,102 @@ class RoadTerrain:
             frame, latitude, heights, graph, elevation, reserved, absent
         )
 
+    def _initial_grade(self, tile):
+        if tile not in self.raw_grades:
+            self.raw_grades[tile] = self._surface_grades(tile)
+        return self.raw_grades[tile]
+
+    def _edge_profile(self, first, second, axis):
+        # A corner-centred solve pins the midpoint of each original tile edge.
+        # Fit the middle half first, with the same border for both neighbours.
+        parents = sorted({_vector_parent(first), _vector_parent(second)})
+        if self.tram_sources.isdisjoint(parents) or not all(
+            p in self.vectors for p in parents
+        ):
+            return None
+        project = self._parent(parents[0])[0]
+        q = CELLS_PER_TILE // 4
+        middle = slice(q, -q)
+
+        def strip(a, b):
+            return np.concatenate((a[-q - 1 : -1], b[: q + 1]))
+
+        west_lon, south_lat = _geography(first)
+        east_lon, north_lat = _geography(second)
+        lon = west_lon[middle] if axis == 0 else strip(west_lon, east_lon)
+        lat = strip(south_lat, north_lat) if axis == 0 else south_lat[middle]
+        corners = np.array(((lon[0], lat[0]), (lon[-1], lat[-1])))
+        local = tuple(self._seam_features(parents, corners, project))
+        if not any(
+            n == "transportation" and t.get("subclass") in {"tram", "light_rail"}
+            for n, _, t in local
+        ):
+            return None
+        a, b = self._initial_grade(first), self._initial_grade(second)
+        if a is None or b is None or not (a.street_adjusted or b.street_adjusted):
+            return None
+        stride = WORLD_CELLS >> TERRAIN_ZOOM
+        x, y = first[1] * stride, second[2] * stride
+        west = x + stride * (1 if axis == 0 else 3) // 4
+        north = y + stride * (3 if axis == 0 else 1) // 4
+        graph = self._seam_graph(parents, west, north, stride // 2)
+        tracks, _ = self._embedded_rail(graph, project, local)
+        if not tracks:
+            return None
+        axes = project(lon, lat)
+        roads = tuple(
+            carriageway_axes(graph.paths, project, shapely.box(*axes[0], *axes[-1]))
+        )
+        height = (
+            strip(a.height[:, middle], b.height[:, middle])
+            if axis == 0
+            else strip(a.height[middle].T, b.height[middle].T).T
+        )
+        vertices, quads = lattice(axes[:, 0], axes[:, 1], height)
+        focus = abs(
+            vertices[quads, 1 - axis].mean(axis=1) - axes[q, 1 - axis]
+        ) <= 4 * max(ROAD_WIDTH.values())
+        water = [g for n, g, _ in local if n == "water"]
+        fitted = street_datum(
+            vertices, quads, tracks, roads, water, features=local, seam=focus
+        )
+        return None if fitted is vertices else fitted[:, 2].reshape(height.shape)
+
     def _grade_tile(self, tile):
-        if tile not in self.grades:
-            self.grades[tile] = self._surface_grades(tile)
-        return self.grades[tile]
+        if tile in self.grades:
+            return self.grades[tile]
+        grade = self._initial_grade(tile)
+        if grade is None:
+            return None
+        zoom, x, y = tile
+        q = CELLS_PER_TILE // 4
+        height = grade.height
+        for axis in (0, 1):
+            for step in (-1, 1):
+                adjacent = (
+                    zoom,
+                    (x + step * axis) % (1 << zoom),
+                    y - step * (1 - axis),
+                )
+                if not 0 <= adjacent[2] < 1 << zoom:
+                    continue
+                key = (tile, adjacent, axis) if step > 0 else (adjacent, tile, axis)
+                if key not in self.edge_profiles:
+                    self.edge_profiles[key] = self._edge_profile(*key)
+                patch = self.edge_profiles[key]
+                if patch is None:
+                    continue
+                if height is grade.height:
+                    height = height.copy()
+                dest = slice(-q - 1, None) if step > 0 else slice(0, q + 1)
+                src = slice(0, q + 1) if step > 0 else slice(q, None)
+                np.moveaxis(height, axis, 0)[dest, q:-q] = np.moveaxis(patch, axis, 0)[
+                    src
+                ]
+        if height is not grade.height:
+            grade = TerrainTile(grade.longitude, grade.latitude, height, True)
+        self.grades[tile] = grade
+        return grade
 
     def _surface_grades(self, tile):
         _, x, y = tile
@@ -434,11 +529,16 @@ class RoadTerrain:
         trams, plazas = self._embedded_rail(graph, project, local)
         carriageways = tuple(carriageway_axes(graph.paths, project, bounds))
         roads = ground_carriageways(carriageways, bounds, local)
+        adjusted = False
         if roads or trams:
             vertices, quads = lattice(axes[:, 0], axes[:, 1], heights)
             if trams and carriageways:
                 water = [shape for name, shape, _ in local if name == "water"]
-                vertices = street_datum(vertices, quads, trams, carriageways, water)
+                fitted = street_datum(
+                    vertices, quads, trams, carriageways, water, features=local
+                )
+                adjusted = fitted is not vertices
+                vertices = fitted
             if roads:
                 vertices = fit_road_grades(
                     vertices,
@@ -458,7 +558,17 @@ class RoadTerrain:
                     tunnel_cover=covered,
                 )
             heights = vertices[:, 2].reshape(heights.shape)
-        return TerrainTile(longitude, latitude, heights)
+        return TerrainTile(longitude, latitude, heights, adjusted)
+
+    def _seam_graph(self, parents, west, north, span):
+        transport = {
+            parent: layer
+            for parent in parents
+            if (layer := self.vectors[parent].get("transportation")) is not None
+        }
+        return route_graph(
+            transport, bounds=(west, north, (west + span) % WORLD_CELLS, north + span)
+        )
 
     def _seam_features(self, parents, corners, project):
         for parent in parents:
@@ -513,17 +623,9 @@ class RoadTerrain:
             for name, geometry, tags in local
         ):
             return None
-        transport = {
-            parent: layer
-            for parent in parents
-            if (layer := self.vectors[parent].get("transportation")) is not None
-        }
         stride = WORLD_CELLS >> zoom
         west, north = x * stride + stride // 2, y * stride + stride // 2
-        graph = route_graph(
-            transport,
-            bounds=(west, north, (west + stride) % WORLD_CELLS, north + stride),
-        )
+        graph = self._seam_graph(parents, west, north, stride)
         trams, plazas = self._embedded_rail(graph, project, local)
         if not trams:
             return None
@@ -538,6 +640,12 @@ class RoadTerrain:
             carriageway_axes(graph.paths, project, shapely.box(*lower, *upper))
         )
         protected, covered = _tram_reservations(local, plazas)
+        original = vertices
+        if any(surface.street_adjusted for surface in surfaces):
+            water = [shape for name, shape, _ in local if name == "water"]
+            vertices = street_datum(
+                vertices, quads, trams, roads, water, features=local, seam=focus
+            )
         fit = fit_tram_grades(
             vertices,
             quads,
@@ -548,7 +656,7 @@ class RoadTerrain:
             focus=focus,
             smooth_length=max(ROAD_WIDTH.values()) / 2,
         )
-        return None if fit is vertices else fit[:, 2].reshape((CELLS_PER_TILE + 1,) * 2)
+        return None if fit is original else fit[:, 2].reshape((CELLS_PER_TILE + 1,) * 2)
 
     def _tram_seam_heights(self, tile, heights):
         zoom, x, y = tile
