@@ -589,11 +589,26 @@ def _light_rail_beds(requests, extent, paving, protected, extend, continuations)
             for r in stops
         ]
         paving = paving.difference(shapely.union_all(openings))
-    obstacles = protected.union(paving.difference(windows))
-    room = extent.buffer(-half).difference(obstacles.buffer(half))
+    outside = paving.difference(windows)
+    reserved = protected.union(outside)
+    room = extent.buffer(-half).difference(reserved.buffer(half))
     for course, stops in by_course.items():
         stops.extend(continuations.get(course, ()))
-        corridor = room
+        corridor, obstacles = room, reserved
+        if requests[0].linked_walk and len(stops) > 1:
+            # Fit bordering pavement into the shared bed without opening a
+            # new crossing through either running head.
+            edge = outside.intersection(course.buffer(half + RESERVATION_GAP_M))
+            shoulder = shapely.union_all(
+                [
+                    part
+                    for part in shapely.get_parts(edge)
+                    if part.distance(course) > RECIPE.gauge_m / 2 + RAIL_HEAD_WIDTH_M
+                ]
+            )
+            if not shoulder.is_empty:
+                obstacles = protected.union(outside.difference(shoulder.buffer(GRID_M)))
+                corridor = extent.buffer(-half).difference(obstacles.buffer(half))
         for reverse in (False, True):
             oriented = course.reverse() if reverse else course
             if room.contains(shapely.Point(oriented.coords[-1])):
