@@ -32,6 +32,7 @@ from outshine.architecture.transport.road_grades import (
 )
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS
+from outshine.architecture.transport.street_relief import street_datum
 from outshine.architecture.transport.tram_curves import tram_corners
 from outshine.architecture.transport.tram_grades import fit_tram_grades
 from outshine.architecture.transport.tram_rails import TRAM_BED_WIDTH_M
@@ -435,6 +436,9 @@ class RoadTerrain:
         roads = ground_carriageways(carriageways, bounds, local)
         if roads or trams:
             vertices, quads = lattice(axes[:, 0], axes[:, 1], heights)
+            if trams and carriageways:
+                water = [shape for name, shape, _ in local if name == "water"]
+                vertices = street_datum(vertices, quads, trams, carriageways, water)
             if roads:
                 vertices = fit_road_grades(
                     vertices,
