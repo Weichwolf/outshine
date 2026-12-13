@@ -39,6 +39,15 @@ def _anchor(axis, surface, rim=None, recipe=None):
     return RailBallastAnchor(axis, section, surface)
 
 
+def junction_footprint(layout):
+    domain = ballast_area(layout.axes)
+    if domain.geom_type == "MultiPolygon" and layout.ordinary and layout.turnouts:
+        # Buffer consecutive rails together so rounded end caps cannot split a bed.
+        paths = shapely.line_merge(shapely.MultiLineString(layout.axes), directed=True)
+        domain = ballast_area(shapely.get_parts(paths))
+    return domain
+
+
 def fit_rail_junction_bed(
     layout,
     formations,
@@ -53,10 +62,12 @@ def fit_rail_junction_bed(
     recipe,
     *,
     formation_areas=None,
+    domain=None,
     approach_adjustment_m=0.0,
 ):
     axes = layout.axes
-    domain = ballast_area(axes)
+    if domain is None:
+        domain = junction_footprint(layout)
     if domain.geom_type == "MultiPolygon" and len(domain.geoms) == 1:
         domain = domain.geoms[0]
     if domain.geom_type != "Polygon" or not extent.covers(domain):

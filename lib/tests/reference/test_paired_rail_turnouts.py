@@ -84,3 +84,45 @@ class PairedRailTurnoutTest(unittest.TestCase):
         ):
             self.assertTrue(beds)
             self.assertFalse(any(b.layout and b.layout.turnouts for b, _ in beds))
+
+    def test_platform_fork_and_portal_share_a_graded_station_entrance(self):
+        for side in (1, -1):
+            with self.subTest(side=side):
+                self._drive_station_entrance(side)
+
+    def _drive_station_entrance(self, side):
+        def course(*points):
+            line = shapely.LineString([(x, side * y) for x, y in points])
+            nodes = tuple(
+                RouteNode(line.coords[i], ("rail", 0, "", "", False)) for i in (0, -1)
+            )
+            return nodes, line
+
+        courses = (
+            course((-24, 0), (0, 0)),
+            course((0, 0), (80, 0)),
+            course((340, -30), (0, 0)),
+            course((80, 0), (112, 1.6), (260, 18)),
+            course((80, 0), (112, -1), (260, -13)),
+        )
+        mouth = courses[2][0][0]
+        portal = SimpleNamespace(
+            structure=RouteNode(mouth.point, ("rail", -1, "tunnel", "", False)),
+            ground=mouth,
+            enter_modes=("rail",),
+            exit_modes=("rail",),
+        )
+        beds = plan_surface_rail(
+            (),
+            shapely.box(-7, -50, 360, 50),
+            lambda xy: np.clip(xy[:, 0] - 80, -20, 60) * 0.05,
+            blocked=(),
+            routes=[a for _, a in courses],
+            courses=courses,
+            graph=SimpleNamespace(rail_geometry=None, rail_paths=(), portals=(portal,)),
+        )
+        start = (-5, 0)
+        for end in (mouth.point, courses[3][1].coords[-1], courses[4][1].coords[-1]):
+            path, _ = route_train(beds, start, end)
+            back, _ = route_train(beds, end, start)
+            self.assertTrue(path.equals_exact(back.reverse(), 1e-5))
