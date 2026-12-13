@@ -156,6 +156,16 @@ def bridge_bank_fitter(source, decks, domain, water, roads, vertices, terrain):
     )
 
 
+def bank_ground_cut(footprint, decks):
+    """Remove base terrain left between a rounded bank rim and its deck."""
+    if footprint.is_empty or not decks:
+        return footprint
+    # Either boundary can round toward the other. Keep the rest of the bed intact.
+    seams = shapely.union_all(shapely.boundary(decks))
+    contact = seams.buffer(TOLERANCE_M).intersection(footprint.buffer(2 * TOLERANCE_M))
+    return footprint.union(contact)
+
+
 def clip_bank_junctions(junctions, extent):
     for junction in junctions:
         if extent.covers(junction.footprint):

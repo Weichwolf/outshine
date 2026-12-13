@@ -47,6 +47,7 @@ from outshine.architecture.transport.bridge_banks import (
 )
 from outshine.architecture.transport.bridge_contacts import bank_cuts
 from outshine.architecture.transport.bridge_junctions import (
+    bank_ground_cut,
     clip_bank_junctions,
     crossing_features,
     junction_pavement,
@@ -2267,7 +2268,11 @@ def fit_ground_contacts(
                 shapely.union_all(passage_ports), grid_size=1e-6
             )
     names.update({i: i for i in stair_tops.keys() | graded.keys()})
-    surface, indices = compound_ground(vertices, quads, junctions, junction_area)
+    bank_cut = bank_ground_cut(
+        junction_area,
+        [c.footprint for c in crossings if id(c.span) in joined_road_spans],
+    )
+    surface, indices = compound_ground(vertices, quads, junctions, bank_cut)
     for joined in paved_rail_approaches.values():
         patch = joined.terrain_patch
         clipped = crop_triangles(patch.vertices, patch.triangles, extent.bounds)
