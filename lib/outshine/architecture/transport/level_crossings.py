@@ -10,6 +10,7 @@ from scipy.sparse.csgraph import connected_components
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
     carriageway_footprint,
@@ -178,7 +179,7 @@ def _crossing_pavement(roads, paving, outline):
         return roads, local
     panels = dict(roads)
     panels["paving"] = panels["paving"].union(infill, grid_size=GRID_M)
-    return panels, local.union(infill, grid_size=GRID_M)
+    return panels, polygonal_area(local.union(infill, grid_size=GRID_M))
 
 
 def _track_approaches(
@@ -551,7 +552,26 @@ def _local_crossings(graph, project, courses, local, carriageways, roads, design
         yield replace(request, adjacent=adjacent)
 
 
-def _light_rail_beds(requests, extent, paving, protected, extend):
+def _walk_continuations(direct, linked, extend):
+    """Locate walk crossings on the unique continuation through a rail fork."""
+    if not linked:
+        return {}
+    index = shapely.STRtree([r.contact for r in linked])
+    found = {}
+    for course in dict.fromkeys(r.course for r in direct):
+        for line in (course, course.reverse()):
+            longer = extend(line, line.length + CONTACT_REACH_M)
+            if longer.length <= line.length:
+                continue
+            tail = substring(longer, line.length, longer.length)
+            for i in index.query(tail, "dwithin", GRID_M):
+                request = linked[i]
+                if tail.intersection(request.course).length > GRID_M:
+                    found.setdefault(course, []).append(request)
+    return found
+
+
+def _light_rail_beds(requests, extent, paving, protected, extend, continuations):
     """Keep the full open courses between obstacles, including parallel tracks."""
     half = BALLAST_WIDTH / 2
     by_course = defaultdict(list)
@@ -560,9 +580,19 @@ def _light_rail_beds(requests, extent, paving, protected, extend):
     windows = shapely.union_all(
         [r.contact.buffer(2 * PREFERRED_HALF_BED_M) for r in requests]
     )
+    if continuations:
+        openings = [
+            r.contact.buffer(CONTACT_REACH_M).intersection(
+                r.course.buffer(half + RESERVATION_GAP_M)
+            )
+            for stops in continuations.values()
+            for r in stops
+        ]
+        paving = paving.difference(shapely.union_all(openings))
     obstacles = protected.union(paving.difference(windows))
     room = extent.buffer(-half).difference(obstacles.buffer(half))
     for course, stops in by_course.items():
+        stops.extend(continuations.get(course, ()))
         corridor = room
         for reverse in (False, True):
             oriented = course.reverse() if reverse else course
@@ -949,12 +979,21 @@ def plan_level_crossings(
         if not selected:
             continue
         pavement, reserved = paving, locked
-        if linked and station_surfaces is not None:
+        continuations = {}
+        if not linked:
+            continuations = _walk_continuations(
+                selected, [r for r in light if r.linked_walk], extend
+            )
+        if (linked or continuations) and station_surfaces is not None:
             platforms, station_walks = station_surfaces
             pavement = carriageways.union(station_walks)
             # Fitted platform edges may coincide with the ballast edge.
             reserved = locked.union(platforms.buffer(-RAIL_CONTACT_TOLERANCE_M))
-        beds = tuple(_light_rail_beds(selected, extent, pavement, reserved, extend))
+        beds = tuple(
+            _light_rail_beds(
+                selected, extent, pavement, reserved, extend, continuations
+            )
+        )
         if linked:
             beds = _through_walk_beds(beds)
         for group in _track_groups(beds):
