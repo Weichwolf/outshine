@@ -840,6 +840,39 @@ class BridgePassageTest(unittest.TestCase):
         self.assertEqual(revised[1].span.grade, walk.span.grade)
         self.assertEqual(len(banks), 2)
 
+    def test_higher_parallel_walk_can_meet_both_banks_only_after_clearance_check(self):
+        span = WaterSpan(np.zeros(2), np.array([1, 0]), 30, 0, 0.01)
+        area = box(0, -3, 30, 3)
+        road = WaterCrossing(area, span, area, 1, inferred_carriageway=True)
+        path = box(0, 4, 30, 6)
+        walk = WaterCrossing(
+            path,
+            WaterSpan(np.array([30, 5]), np.array([-1, 0]), 30, 0.9, -0.005),
+            Polygon(),
+            1,
+            walk_surfaces=(("sidewalk", path),),
+        )
+        decks = [road, walk]
+
+        def clearance(deck):
+            self.assertAlmostEqual(deck.span.elevation, 0.3)
+            self.assertAlmostEqual(deck.span.grade, -0.01)
+            return replace(deck, span=replace(deck.span, elevation=0.34))
+
+        def fit(trial):
+            self.assertIs(trial[0], road)
+            self.assertAlmostEqual(trial[1].span.elevation, 0.34)
+            return [], [deck.span for deck in trial]
+
+        kept, _, joined = _retry_parallel_banks(decks, [], [], fit)
+        self.assertIs(kept, decks)
+        self.assertFalse(joined)
+        revised, _, joined = _retry_parallel_banks(
+            decks, [], [], fit, clearance=clearance
+        )
+        self.assertEqual(len(joined), 2)
+        self.assertIs(revised[1].span, joined[1])
+
     def test_opposing_walk_grade_rechecks_clearance_before_bank_fit(self):
         road_span = WaterSpan(np.zeros(2), np.array([1, 0]), 30, 1, 0.02)
         area = box(0, -3, 30, 3)
