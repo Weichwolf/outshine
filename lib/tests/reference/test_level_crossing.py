@@ -276,6 +276,30 @@ class LevelCrossingTest(unittest.TestCase):
             self.assertTrue(panel.footprint.disjoint(obstacle))
             self.assertGreater(panel.axes[0].length, 110)
 
+    def test_road_beside_a_crossing_exit_can_trim_ballast_only(self):
+        source = crossing_source(True)
+        for side in (-1, 1):
+            for distance, through in ((1.56, True), (1.32, False)):
+                start, end = sorted((side * 30, side * 54))
+                lane = shapely.box(start, distance, end, distance + 5)
+                (panel,) = plan_level_crossings(
+                    source.transport_graph,
+                    source.metric,
+                    source.surface_rail_courses,
+                    shapely.box(-54, -54, 54, 54),
+                    {
+                        "road": shapely.box(-2, -54, 2, 54).union(lane),
+                        "sidewalk": shapely.Polygon(),
+                        "paving": shapely.Polygon(),
+                    },
+                    [],
+                    *terrain_grid(source, 60),
+                )
+                self.assertTrue(panel.footprint.disjoint(lane))
+                self.assertEqual(
+                    panel.axes[0].dwithin(shapely.Point(side * 52, 0), 1e-6), through
+                )
+
     def test_fork_shares_the_clear_approach_past_a_wall_before_the_road(self):
         source = crossing_source(True, split_approach=True)
         wall = shapely.box(-30, 2.45, -25, 10)
