@@ -1088,12 +1088,11 @@ def bridge_junctions(
     )
     east, north = map(_bank_stations, axes(vertices))
     grading = core.buffer(shoulder, quad_segs=2)
-    limit = domain.buffer(-1)
+    # Regional terrain takes the fitted bank heights at the crop boundary.
+    # A missing outer grid must not pin a strip of raw DEM across the approach.
+    limit = domain if crop is not None else domain.buffer(-1)
     outline = grading.intersection(limit)
-    exterior = outline.boundary
-    if crop is not None and limit.contains_properly(crop):
-        # The outer sampling window is discarded. Only pin actual terrain seams.
-        exterior = grading.boundary
+    exterior = grading.boundary if crop is not None else outline.boundary
     barriers = shapely.union_all([water, *(c.footprint for c in crossings)])
     pieces = [
         piece
