@@ -159,6 +159,18 @@ class TramCurveTest(unittest.TestCase):
         original_contact = inputs[0].intersection(inputs[1])
         self.assertTrue(original_contact.equals(outputs[0].intersection(outputs[1])))
 
+    def test_rounds_a_bend_through_a_transverse_track_between_nodes(self):
+        crossing = way(2, [(1021, 960), (1021, 1040)])
+        _, raw, curved = self.axes(crossing)
+        before = raw[0].intersection(raw[1])
+        after = curved[0].intersection(curved[1])
+        self.assertTrue(curved[0].crosses(curved[1]))
+        self.assertEqual(after.geom_type, "Point")
+        self.assertGreater(before.distance(after), 0)
+        self.assertLess(before.distance(after), RAIL_HEAD_SPACING_M / 2)
+        self.assertLess(peak_turn(curved[0]), peak_turn(raw[0]) / 4)
+        self.assertEqual(raw[1], curved[1])
+
     def test_rounds_parallel_tracks_without_consuming_the_bed_clearance(self):
         for offset in (4, 5):
             with self.subTest(offset=offset):

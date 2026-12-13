@@ -36,14 +36,39 @@ def _track_candidates(chain, xy, contacts, obstacles):
             yield index, (turn, replaced)
 
 
-def _separated(turn, replaced, route, axes, tracks):
+def _keeps_crossing(replaced, arc, neighbour, alternatives):
+    # Preserve a single transverse crossing away from fixed vertices.
+    # Only one axis may move through the contact.
+    before = replaced.intersection(neighbour)
+    if before.geom_type != "Point" or before.equals(shapely.Point(replaced.coords[1])):
+        return False
+    if not replaced.crosses(neighbour) or not arc.crosses(neighbour):
+        return False
+    after = arc.intersection(neighbour)
+    return (
+        after.geom_type == "Point"
+        and before.dwithin(after, TRAM_BED_WIDTH_M / 2)
+        and not np.any(np.all(np.asarray(neighbour.coords) == before.coords[0], axis=1))
+        and all(
+            original.disjoint(replaced)
+            and original.disjoint(arc)
+            and shapely.LineString(turn).disjoint(arc)
+            for turn, original in alternatives.values()
+        )
+    )
+
+
+def _separated(turn, replaced, route, axes, tracks, proposals):
     arc = shapely.LineString(turn)
     neighbours = tracks.query(replaced, "dwithin", TRAM_BED_WIDTH_M + MAXIMUM_SHIFT_M)
     neighbours = neighbours[neighbours != route]
     prior = shapely.distance(replaced, axes[neighbours])
     clearance = shapely.distance(arc, tracks.geometries[neighbours])
-    return np.all(prior > RAIL_ENVELOPE_M) and np.all(
-        clearance >= np.minimum(prior, TRAM_BED_WIDTH_M) - 1e-7
+    if np.any(clearance < np.minimum(prior, TRAM_BED_WIDTH_M) - 1e-7):
+        return False
+    return all(
+        _keeps_crossing(replaced, arc, axes[i], proposals[i])
+        for i in neighbours[prior <= RAIL_ENVELOPE_M]
     )
 
 
@@ -76,7 +101,7 @@ def tram_corners(graph, project, protected):
         candidates = {
             index: turn
             for index, (turn, replaced) in options.items()
-            if _separated(turn, replaced, route, axes, tracks)
+            if _separated(turn, replaced, route, axes, tracks, proposals)
         }
         if (
             candidates
