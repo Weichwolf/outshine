@@ -138,17 +138,46 @@ def _track_joins(lines):
             yield shapely.LineString([points[a], end, points[b]])
 
 
-def tram_rail_regions(routes, bed, *, slot_axes=None):
-    gauge = RailRecipe().gauge_m
+def _switch_grooves(layout, positions, usable, joined):
+    """A movable frog interrupts only the inactive groove at the running head."""
+    if positions is None:
+        positions = (False,) * len(layout.turnouts)
+    slots = [*_clip_axes(layout.fixed_axes, usable), *joined]
+    offset = (RailRecipe().gauge_m - FLANGEWAY_WIDTH_M) / 2
+    strips = []
+    all_axes = slots.copy()
+    for switch, branch in zip(layout.turnouts, positions, strict=True):
+        if not (switch.main.intersects(usable) or switch.branch.intersects(usable)):
+            continue
+        active, *other = switch.flangeways(SWITCH_SEPARATION_M, branch_selected=branch)
+        running = _clip_axes([active], usable)
+        slots.extend(running)
+        all_axes.extend(running)
+        if not other or not (tail := _clip_axes(other, usable)):
+            continue
+        all_axes.extend(tail)
+        grooves = track_strips(tail, offset, FLANGEWAY_WIDTH_M)
+        if running:
+            heads = shapely.union_all(
+                track_strips(running, RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_WIDTH_M)
+            )
+            grooves = shapely.difference(grooves, heads, grid_size=1e-6)
+        strips.extend(grooves)
+    slots.extend(_track_joins(all_axes))
+    if slots:
+        strips.extend(track_strips(slots, offset, FLANGEWAY_WIDTH_M))
+    return strips
+
+
+def tram_rail_regions(routes, bed, *, switch_grooves=None):
     heads = track_strips(routes, RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_WIDTH_M)
-    grooves = track_strips(
-        routes if slot_axes is None else slot_axes,
-        (gauge - FLANGEWAY_WIDTH_M) / 2,
-        FLANGEWAY_WIDTH_M,
-    )
-    flangeway = clip_route_areas(grooves, bed)
-    if slot_axes is not None:
-        flangeway = shapely.set_precision(flangeway, 1e-6)
+    if switch_grooves is None:
+        grooves = track_strips(
+            routes, (RailRecipe().gauge_m - FLANGEWAY_WIDTH_M) / 2, FLANGEWAY_WIDTH_M
+        )
+        flangeway = clip_route_areas(grooves, bed)
+    else:
+        flangeway = shapely.set_precision(clip_route_areas(switch_grooves, bed), 1e-6)
     rail = clip_route_areas(heads, bed).difference(flangeway, grid_size=1e-6)
     return rail, flangeway
 
@@ -216,19 +245,14 @@ def street_tram_surfaces(
             raise ValueError("street tram journey leaves the usable track")
     if not routes:
         return {}
-    slot_axes = None
-    if has_turnouts:
-        slots = tram.flangeways(SWITCH_SEPARATION_M, positions)
-        slot_axes = [*_clip_axes(slots, usable), *joined]
+    grooves = _switch_grooves(tram, positions, usable, joined) if has_turnouts else None
     routes.extend(list(_track_joins(routes)))
-    if slot_axes is not None:
-        slot_axes.extend(list(_track_joins(slot_axes)))
     bed = clip_route_areas(
         shapely.buffer(routes, half, cap_style="flat", join_style="round"), domain
     )
     if tunnel_footprint is not None:
         bed = bed.difference(tunnel_footprint, grid_size=1e-6)
-    rail, flangeway = tram_rail_regions(routes, bed, slot_axes=slot_axes)
+    rail, flangeway = tram_rail_regions(routes, bed, switch_grooves=grooves)
     slab = bed.difference(pavement, grid_size=1e-6)
     return {"tram rail": rail, "tram flangeway": flangeway, "tram slab": slab}
 
