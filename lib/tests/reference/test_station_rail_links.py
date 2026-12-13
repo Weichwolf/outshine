@@ -923,6 +923,29 @@ class StationRailLinkTest(unittest.TestCase):
             stop = boarding_stop(platform, axis, bed.surface)
             self.assertEqual(stop is not None, length == 25)
 
+    def test_platform_path_continues_a_partial_outline_across_the_view_boundary(self):
+        rail = shapely.LineString([(-55, 0), (55, 0)])
+        bed = SimpleNamespace(
+            footprint=rail.buffer(BALLAST_WIDTH / 2, cap_style="flat"),
+            running_axes=(rail,),
+            surface=SimpleNamespace(partition_heights=lambda xy: np.zeros(len(xy))),
+        )
+        outline = shapely.box(-50, 1.72, -15, 6)
+        tags = {"class": "path", "subclass": "platform"}
+        path = shapely.LineString([(-35, 4), (45, 4)])
+        barrier = shapely.box(34, 0, 50, 8)
+        for left in (-52, -10):
+            with self.subTest(left=left):
+                extent = shapely.box(left, -10, 52, 10)
+                [platform] = fit_platform_layout(
+                    [(path, tags)], outline, (), (), (bed,), extent, excluded=(barrier,)
+                )
+                self.assertEqual(len(platform.stops), 1)
+                self.assertTrue(platform.footprint.covers(shapely.Point(25, 4)))
+                self.assertAlmostEqual(platform.footprint.intersection(barrier).area, 0)
+                if left == -52:
+                    self.assertTrue(platform.footprint.covers(shapely.Point(-45, 5)))
+
     def test_platform_ring_uses_fitted_surface_rail_despite_source_layer(self):
         rail = shapely.LineString([(-32, 0), (32, 0)])
         formation = SimpleNamespace(

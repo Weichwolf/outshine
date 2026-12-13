@@ -440,19 +440,29 @@ def _platform_paths(transport, mapped, extent):
         ):
             continue
         for line in shapely.get_parts(geometry):
-            if (
-                line.is_ring
-                or not extent.intersects(line)
-                or mapped.dwithin(line, width / 2)
-            ):
+            if line.is_ring or not extent.intersects(line) or mapped.covers(line):
                 continue
             yield line.buffer(width / 2, cap_style="flat")
 
 
 def fit_platform_layout(transport, mapped, halls, occupied, rails, extent, *, excluded):
-    resolved = list(plan_surface_platforms(mapped, halls, occupied, rails, extent))
     if not rails:
-        return tuple(resolved)
+        return ()
+    paths = tuple(_platform_paths(transport, mapped, extent))
+    if paths:
+        # A centreline can continue a mapped platform beyond its surveyed end.
+        outline = shapely.union_all([mapped, *paths], grid_size=1e-6)
+        blocked = shapely.union_all(excluded).difference(mapped, grid_size=1e-6)
+        fitted = plan_surface_platforms(
+            outline, halls, (*occupied, blocked), rails, extent
+        )
+        resolved = [
+            platform
+            for platform in fit_boarding_stops(fitted, rails)
+            if platform.stops or platform.footprint.relate_pattern(mapped, "2********")
+        ]
+    else:
+        resolved = list(plan_surface_platforms(mapped, halls, occupied, rails, extent))
     elevated = shapely.STRtree(
         [
             axis
@@ -463,15 +473,6 @@ def fit_platform_layout(transport, mapped, halls, occupied, rails, extent, *, ex
         ]
     )
     reserved = [*occupied, *excluded, *(item.footprint for item in resolved)]
-    paths = tuple(_platform_paths(transport, mapped, extent))
-    if paths:
-        fitted = plan_surface_platforms(
-            shapely.union_all(paths), halls, reserved, rails, extent
-        )
-        for platform in fit_boarding_stops(fitted, rails):
-            if platform.stops:
-                resolved.append(platform)
-                reserved.append(platform.footprint)
     candidates = sorted(
         (
             (tags["layer"], tags["id"], geometry)
