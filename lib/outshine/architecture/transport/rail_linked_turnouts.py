@@ -6,7 +6,13 @@ from shapely.ops import substring
 from .rail_ballast import SPACING_M
 from .rail_junction_beds import RailJunctionContact
 from .rail_parameters import BALLAST_WIDTH, MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
-from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, STEM_TOLERANCE_M, TrackLayout, Turnout
+from .rail_turnouts import (
+    ALIGNMENT_ALLOWANCE_M,
+    STEM_TOLERANCE_M,
+    TrackLayout,
+    Turnout,
+    turnout_centre,
+)
 
 
 def _matches(axis, centre, index, ends, replaced, gauge, *, inlet=False):
@@ -126,3 +132,106 @@ def _joint(turn, centre, a, stem, axes, exits, reach, cut):
         else TrackLayout((), (Turnout(turn.members, *paths),))
     )
     yield layout, (RailJunctionContact(a, paths[0], leading), *contacts)
+
+
+def portal_throats(turnouts, courses, portal_exits):
+    """Find successive switches whose shared leg feeds two platform tracks."""
+    if not portal_exits:
+        return {}
+    stems = {t.main.coords[0]: t for t in turnouts}
+    pairs = {}
+    for first in turnouts:
+        second = stems.get(first.main.coords[-1])
+        if second is None or len(set(first.members).intersection(second.members)) != 1:
+            continue
+        arms = [courses[i] for i in first.members]
+        centre = turnout_centre(arms)
+        if centre is None:
+            continue
+        nodes, line = arms[0]
+        node = nodes[0] if line.coords[0] == centre.coords[0] else nodes[-1]
+        leads = portal_exits.get((node, centre.coords[0]), ())
+        if len(leads) == 1:
+            pairs[second.members] = first, second, leads[0]
+    return pairs
+
+
+def _throat_tracks(first, lead, index, ends, excluded, recipe):
+    junction = shapely.Point(lead.coords[-1])
+    corridor = lead.buffer(STEM_TOLERANCE_M)
+    common = first.main.buffer(STEM_TOLERANCE_M).intersection(
+        first.branch.buffer(STEM_TOLERANCE_M)
+    )
+    portals, entries = [], []
+    for i in index.query(junction, "dwithin", 2 * BALLAST_WIDTH):
+        owner, line, bed = ends[i]
+        if owner in excluded or bed.gauge_m != recipe.gauge_m:
+            continue
+        if corridor.covers(line):
+            portals.append((owner, line))
+        elif not bed.open_ends and common.covers(line):
+            start, stop = shapely.points([line.coords[0], line.coords[-1]])
+            if first.main.project(start) > first.main.project(stop):
+                entries.append((owner, line))
+    if len(entries) == len(portals) == 1:
+        return entries[0], portals[0]
+    return None
+
+
+def fit_throat_windows(pair, switch, contacts, index, ends, replaced, recipe):
+    """Refit unanchored approaches as one bed while keeping the portal track."""
+    first, second, lead = pair
+    inlet, left, right = contacts
+    consumed = {c.owner for c in contacts}
+    if len(consumed) != 3:
+        return
+    join = shapely.Point(switch.main.coords[0])
+    link = substring(second.main, 0, second.main.project(join))
+    if link.geom_type != "LineString" or not link.dwithin(join, STEM_TOLERANCE_M):
+        return
+
+    def extend(axis):
+        return shapely.LineString([*link.coords[:-1], *axis.coords])
+
+    local = Turnout(switch.members, extend(switch.main), extend(switch.branch))
+    if (
+        not shapely.union_all([first.main, link])
+        .buffer(ALIGNMENT_ALLOWANCE_M)
+        .covers(inlet.tail)
+    ):
+        return
+    tracks = _throat_tracks(first, lead, index, ends, consumed.union(replaced), recipe)
+    if tracks is None:
+        return
+    (entry, stem), (owner, track) = tracks
+    start = shapely.Point(stem.coords[-1])
+    main = substring(first.main, first.main.project(start), first.main.length)
+    if main.geom_type != "LineString":
+        return
+    split = track.intersection(
+        shapely.union_all([main, local.main, local.branch]).buffer(BALLAST_WIDTH)
+    )
+    if split.is_empty:
+        return
+    reach = max(
+        track.project(p) for p in shapely.points(shapely.get_coordinates(split))
+    )
+    pad = SPACING_M
+    while pad <= MAXIMUM_RAIL_GRADE / MAXIMUM_GRADE_CHANGE:
+        if reach + pad + SPACING_M >= track.length:
+            return
+        tail = substring(track, reach + pad, track.length)
+        tip = shapely.Point(tail.coords[0])
+        branch = substring(
+            first.branch, first.branch.project(start), first.branch.project(tip)
+        )
+        if branch.geom_type == "LineString" and branch.dwithin(tip, STEM_TOLERANCE_M):
+            branch = shapely.LineString([*branch.coords[:-1], tip])
+            gate = Turnout(first.members, main, branch)
+            layout = TrackLayout((left.tail, right.tail), (gate, local))
+            yield (
+                layout,
+                (RailJunctionContact(owner, branch.reverse(), tail),),
+                consumed | {entry},
+            )
+        pad *= 2

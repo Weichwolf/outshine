@@ -8,10 +8,13 @@ from outshine.geometry.polygons import polygonal_area
 
 from .rail_ballast import SPACING_M
 from .rail_crossovers import portal_crossovers
-from .rail_diamond_geometry import ballast_area
 from .rail_inferred_turnouts import inferred_turnouts, switch_windows
-from .rail_junction_beds import RailJunctionContact, fit_rail_junction_bed
-from .rail_linked_turnouts import linked_turnout
+from .rail_junction_beds import (
+    RailJunctionContact,
+    fit_rail_junction_bed,
+    junction_footprint,
+)
+from .rail_linked_turnouts import fit_throat_windows, linked_turnout, portal_throats
 from .rail_parameters import BALLAST_WIDTH, MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from .rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
@@ -503,7 +506,7 @@ def _seat(
 
     def fit_one(layout, contacts, fork, recipe, adjustment=0.0, *, consumed=None):
         nonlocal blocked
-        outline = ballast_area(layout.axes)
+        outline = junction_footprint(layout)
         if _blocks_tunnel(
             outline,
             tunnel_leads,
@@ -526,6 +529,7 @@ def _seat(
             overpasses,
             recipe,
             formation_areas=formation_areas,
+            domain=outline,
             approach_adjustment_m=adjustment,
         )
         if seated is not None:
@@ -534,11 +538,35 @@ def _seat(
             return True
         return False
 
+    pairs = portal_throats(turnouts, courses, portal_exits)
+    tried = set()
+
     def fit(windows, recipe):
-        return any(
-            fit_one(layout, contacts, fork, recipe)
-            for layout, contacts, fork in windows
-        )
+        for layout, contacts, fork in windows:
+            if fit_one(layout, contacts, fork, recipe):
+                return True
+            if len(contacts) != 3 or not layout.turnouts or fork is not None:
+                continue
+            switch = layout.turnouts[0]
+            pair = pairs.get(switch.members)
+            if pair is None or switch.members in tried:
+                continue
+            tried.add(switch.members)
+            first = pair[0]
+            if any(
+                (design := design_for(axis)) is None or design.track != recipe
+                for axis in (first.main, first.branch)
+            ):
+                continue
+            if any(formations[c.owner][0].open_ends for c in contacts):
+                continue
+            for group, retained, consumed in fit_throat_windows(
+                pair, switch, contacts, index, ends, replaced, recipe
+            ):
+                if fit_one(group, retained, None, recipe, consumed=consumed):
+                    fitted.update(t.members for t in group.turnouts)
+                    return True
+        return False
 
     if not linked and len(tunnel_leads):
         for layout, contacts, recipe, consumed in portal_crossovers(
@@ -553,6 +581,9 @@ def _seat(
             if fit_one(layout, contacts, None, recipe, consumed=consumed):
                 fitted.update(t.members for t in layout.turnouts)
 
+    # Try the two platform tracks before a simple through route claims their stem.
+    if pairs:
+        turnouts = sorted(turnouts, key=lambda turn: turn.members not in pairs)
     for turn in turnouts:
         if turn.members in fitted:
             continue
