@@ -19,11 +19,13 @@ from outshine.architecture.transport.tram_rails import (
     FLANGEWAY_DEPTH_M,
     RAIL_HEAD_SPACING_M,
 )
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 
+from lib.tests.fixtures.infrastructure.rail_vehicle import crossing_vehicle_floor
 from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
@@ -253,6 +255,54 @@ class LevelCrossingTest(unittest.TestCase):
                             indexed_surface_elevations(world["rail head"])(rail)
                         ).all()
                     )
+
+    def test_car_stays_on_the_selected_track_under_an_overpass(self):
+        source = crossing_source(
+            False, light_rail=True, road_class="path", road_tags={"subclass": "footway"}
+        )
+        vertices, quads = terrain_grid(source, 60)
+        (crossing,) = plan_level_crossings(
+            source.transport_graph,
+            source.metric,
+            source.surface_rail_courses,
+            shapely.box(-60, -60, 60, 60),
+            {
+                "road": shapely.Polygon(),
+                "paving": shapely.Polygon(),
+                "sidewalk": shapely.box(-0.9, -60, 0.9, 60),
+            },
+            [],
+            vertices,
+            quads,
+        )
+
+        def floor(world):
+            return crossing_vehicle_floor(
+                world,
+                crossing.surface,
+                crossing.axes[0],
+                length=8,
+                width=2.4,
+                wheelbase=5,
+                step=0.5,
+                base_height=0.15,
+            )
+
+        world = MeshBuffers()
+        for name, points, faces in crossing.products:
+            if name == "rail head":
+                world.add(name, points, faces)
+        world.pack()
+        expected = floor(world)
+        points, faces = world["rail head"]
+        other = MeshBuffers()
+        for dz in (-5, 7):
+            other.add("rail head", points + [0, 0, dz], faces)
+        other.pack()
+        world.add("rail head", *other["rail head"])
+        np.testing.assert_allclose(floor(world), expected)
+        with self.assertRaisesRegex(ValueError, "missing running head"):
+            floor(other)
 
     def test_light_rail_regrades_a_walk_landing_only_when_both_routes_fit(self):
         for lift, feasible in ((0.6, True), (2.0, False)):
