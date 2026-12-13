@@ -1,11 +1,14 @@
 """Round tram axes inside their source corridor, away from fixed contacts."""
 
+from itertools import permutations
+
 import numpy as np
 import shapely
 
 from .horizontal import corner, tangent_arcs
 from .rail_hardware import RailRecipe
 from .rail_routes import surface_rail_chains
+from .rail_turnouts import course_ends
 from .route_tiles import geography
 from .tram_rails import RAIL_HEAD_WIDTH_M
 from .tram_routes import TRAM_BED_WIDTH_M
@@ -82,8 +85,8 @@ def _keeps_crossing(replaced, arc, neighbour, alternatives):
     )
 
 
-def _clears_crossing(turn, xy, index, neighbour):
-    """Follow the narrowing gap back to a crossing, even across survey knots."""
+def _clears_crossing(turn, xy, index, neighbour, forks=()):
+    """Trace a narrowing gap back to a crossing or a shared turnout."""
     distances = shapely.distance(shapely.points(turn), neighbour)
     approach, departure = xy[:index][::-1], xy[index + 1 :]
     if distances[0] > distances[-1]:
@@ -112,10 +115,10 @@ def _clears_crossing(turn, xy, index, neighbour):
         if closer >= gap or segment.distance(neighbour) < closer - 1e-7:
             return False
         previous, gap = point, closer
-    return False
+    return tuple(previous) in forks
 
 
-def _separated(turn, replaced, route, axes, tracks, proposals, xy, index):
+def _separated(turn, replaced, route, axes, tracks, proposals, xy, index, forks):
     arc = shapely.LineString(turn)
     neighbours = tracks.query(replaced, "dwithin", TRAM_BED_WIDTH_M + MAXIMUM_SHIFT_M)
     neighbours = neighbours[neighbours != route]
@@ -135,7 +138,7 @@ def _separated(turn, replaced, route, axes, tracks, proposals, xy, index):
     return all(
         _keeps_crossing(replaced, arc, axes[i], proposals[i])
         if distance == 0
-        else _clears_crossing(turn, xy, index, axes[i])
+        else _clears_crossing(turn, xy, index, axes[i], forks.get(i, ()))
         for i, distance in zip(neighbours, prior, strict=True)
         if distance <= RAIL_ENVELOPE_M
     )
@@ -167,6 +170,13 @@ def tram_corners(graph, project, protected):
             for xy, options in zip(courses, proposals, strict=True)
         ]
     )
+    # Only a mapped three-arm junction can justify a shared endpoint.
+    forks = [{} for _ in chains]
+    for arms in course_ends(zip(chains, axes, strict=True)).values():
+        if len(arms) == 3:
+            for (route, side), (other, _) in permutations(arms, 2):
+                point = courses[route][0 if side == 0 else -1]
+                forks[route].setdefault(other, set()).add(tuple(point))
     turns = {}
     for route, (chain, xy, options) in enumerate(
         zip(chains, courses, proposals, strict=True)
@@ -183,6 +193,7 @@ def tram_corners(graph, project, protected):
                 proposals,
                 xy,
                 index,
+                forks[route],
             )
         }
         if (
