@@ -58,16 +58,29 @@ class ClearanceCut:
             )
         )
 
-    def _contacts(self, triangles):
+    def _candidate_pairs(self, triangles):
         xy = triangles[:, :, :2]
         bounds = shapely.box(*np.c_[xy.min(axis=1), xy.max(axis=1)].T)
-        candidates = defaultdict(list)
         face_ids, prism_ids = self.index.query(bounds)
         z = triangles[:, :, 2]
         possible = (z.max(axis=1)[face_ids] >= self.z_min[prism_ids]) & (
             z.min(axis=1)[face_ids] <= self.z_max[prism_ids]
         )
-        for face, prism in zip(face_ids[possible], prism_ids[possible], strict=True):
+        face_ids, prism_ids = face_ids[possible], prism_ids[possible]
+        # Bound scratch space when many consecutive vehicle poses overlap.
+        batch = 16_384
+        for start in range(0, len(face_ids), batch):
+            faces = face_ids[start : start + batch]
+            prisms = prism_ids[start : start + batch]
+            planes = self.planes[prisms]
+            projected = np.einsum("nvi,npi->nvp", triangles[faces], planes[:, :, :3])
+            # Reject only if all three vertices lie outside the same plane.
+            keep = (projected.max(axis=1) + planes[:, :, 3] >= -1e-9).all(axis=1)
+            yield from zip(faces[keep], prisms[keep], strict=True)
+
+    def _contacts(self, triangles):
+        candidates = defaultdict(list)
+        for face, prism in self._candidate_pairs(triangles):
             candidates[face].append(prism)
         for face, prisms in candidates.items():
             origin = triangles[face, 0]
