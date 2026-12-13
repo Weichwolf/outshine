@@ -33,6 +33,32 @@ class RoadCurveTest(unittest.TestCase):
             line.buffer(PAINT_WIDTH_M / 2 + 1e-6).covers(shapely.union_all(paint))
         )
 
+    def test_short_links_favour_more_bends_then_larger_heading_changes(self):
+        for turns, expected in (
+            ([18, 22], [2]),
+            ([18, 22, 18], [1, 3]),
+            ([18, 22, 18, 20], [2, 4]),
+        ):
+            with self.subTest(turns=turns):
+                headings = np.deg2rad(np.cumsum([0, *turns]))
+                lengths = np.array([30, *([3] * (len(turns) - 1)), 30])
+                edges = np.column_stack((np.cos(headings), np.sin(headings)))
+                xy = np.vstack(([0, 0], np.cumsum(edges * lengths[:, None], axis=0)))
+
+                def fit(points):
+                    road = ("transportation", shapely.LineString(points), self.tags)
+                    return fit_road_curves([road], 200)[0][1]
+
+                axis = fit(xy)
+                np.testing.assert_allclose(
+                    axis.coords, fit(xy[::-1]).coords[::-1], atol=1e-8
+                )
+                rounded = np.flatnonzero(
+                    shapely.distance(axis, shapely.points(xy)) > 1e-6
+                )
+                np.testing.assert_array_equal(rounded, expected)
+                self.assertTrue(axis.is_simple)
+
     def test_crossing_approach_and_built_contacts_are_unchanged(self):
         crossing = shapely.LineString([(2, -10), (2, 10)])
         for obstacle in [

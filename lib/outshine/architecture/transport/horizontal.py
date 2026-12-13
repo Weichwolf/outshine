@@ -156,6 +156,35 @@ def plan_horizontal_axis(original, recipe):
     }
 
 
+def _recover_bends(xy, tangent, available, radius, eligible, minimum_radius):
+    """Reuse gaps left by rejected arcs without moving fitted tangents."""
+    fitted = eligible & (radius >= minimum_radius)
+    cuts = np.r_[0.0, np.where(fitted, radius * tangent, 0), 0.0]
+    room = available - cuts[:-1] - cuts[1:]
+    needed = minimum_radius * tangent
+    fits = eligible & ~fitted & (needed <= np.minimum(room[:-1], room[1:]))
+    conflict = fits[:-1] & fits[1:] & (needed[:-1] + needed[1:] > room[1:-1])
+    for start in np.flatnonzero(conflict & ~np.r_[False, conflict[:-1]]):
+        end = start + 1
+        while end < len(conflict) and conflict[end]:
+            end += 1
+        # In a path of mutually exclusive neighbours maximize count, then
+        # removed heading change. Traverse from a stable end for ties.
+        order = range(start, end + 1)
+        if tuple(xy[start + 1]) > tuple(xy[end + 1]):
+            order = order[::-1]
+        skip = take = (0, 0)
+        for i in order:
+            adjacent = (skip[0] + 1, skip[1] + round(np.arctan(tangent[i]), 12))
+            fits[i] = adjacent > take
+            skip, take = take, max(take, adjacent)
+        selected = False
+        for i in reversed(order):
+            fits[i] &= not selected
+            selected = fits[i]
+    radius[fits] = minimum_radius
+
+
 def tangent_arcs(
     xy, locked, *, preferred_radius, minimum_radius, max_shift, error, guard
 ):
@@ -175,7 +204,10 @@ def tangent_arcs(
     required = cut[:-1] + cut[1:]
     available = spans - error - np.where(locked[:-1] | locked[1:], guard, 0.0)
     scale = np.minimum(1, np.maximum(0, available) / np.maximum(required, 1e-9))
+    eligible &= radius >= minimum_radius
     radius *= np.minimum(scale[:-1], scale[1:])
+    if len(radius) > 1 and np.any(eligible & (radius < minimum_radius)):
+        _recover_bends(xy, tangent, available, radius, eligible, minimum_radius)
     for index in np.flatnonzero(eligible & (radius >= minimum_radius)):
         turn, _ = corner(
             xy,
