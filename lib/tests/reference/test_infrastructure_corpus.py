@@ -11,6 +11,7 @@ from lib.tests.fixtures.infrastructure.catalog import (
     case_tiles,
     load_survey,
 )
+from lib.tests.fixtures.infrastructure.rail_journeys import distinct_exits
 from lib.tests.fixtures.infrastructure.route_review import (
     _observed_traces,
     _route_support,
@@ -76,6 +77,14 @@ class InfrastructureCorpusTest(unittest.TestCase):
                     )
                 if row["family"] == "turnout":
                     self.assertGreaterEqual(len(row["links"]), 3)
+
+    def test_turnout_requires_two_exits_even_if_both_journeys_have_support(self):
+        stock = shapely.LineString([(-30, 0), (30, 0)])
+        for station in (29.97, 32):
+            same_track = shapely.LineString([(-30, 0), (station, 0)])
+            self.assertFalse(distinct_exits(stock, same_track))
+        diverging = shapely.LineString([(-30, 0), (0, 0), (30, 1)])
+        self.assertTrue(distinct_exits(stock, diverging))
 
     def test_route_review_samples_the_observed_bend_at_the_selected_layer(self):
         bend = shapely.LineString([(0, 0), (0, 12), (9, 12)])

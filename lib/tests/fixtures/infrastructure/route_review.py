@@ -225,9 +225,13 @@ def _route_support(support, surface, xy):
     return support(MATERIALS[surface], xy)
 
 
-def replay(case, *, snapshot, pins, cache):
+def replay(case, *, snapshot, pins, cache, rail_journeys=False):
     row = {"id": case["id"], "family": case["family"]}
     try:
+        if rail_journeys:
+            from .rail_journeys import review
+
+            return row | review(case, partial(_assemble, case, snapshot, pins, cache))
         source, mesh = _assemble(case, snapshot, pins, cache)
     except (ValueError, FileNotFoundError) as failure:
         return row | {"error": str(failure)}
@@ -281,12 +285,14 @@ def main():
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--continent", choices=CONTINENTS, action="append", default=[])
     parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument("--rail-journeys", action="store_true")
     args = parser.parse_args()
     catalog = json.loads((HERE / "cases.json").read_text())
     cases = [
         case
         for case in catalog["cases"]
         if case["split"] == "development"
+        and (not args.rail_journeys or case["family"] in {"turnout", "crossing"})
         and (not args.continent or case["continent"] in args.continent)
         and (not args.case or case["id"] in args.case)
     ]
@@ -298,7 +304,11 @@ def main():
         for source in group
     }
     run = partial(
-        replay, snapshot=catalog["source_snapshot"], pins=pins, cache=args.cache
+        replay,
+        snapshot=catalog["source_snapshot"],
+        pins=pins,
+        cache=args.cache,
+        rail_journeys=args.rail_journeys,
     )
     errors = False
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
