@@ -1,6 +1,6 @@
-"""Fit narrow station structures spanning evidenced surface tracks."""
+"""Fit station structures spanning evidenced surface tracks."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -10,6 +10,7 @@ from outshine.architecture.transport.rail_approaches import rail_neighbors
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 
+from .building_envelope import outline_matches
 from .rail_station import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
@@ -29,7 +30,7 @@ STATION_CONTEXT_M = 20.0
 def _crossings(outline, tracks, platforms):
     for axis in tracks.geometries[tracks.query(outline, "crosses")]:
         span = axis.intersection(outline)
-        if span.geom_type != "LineString" or not 1 < span.length <= MAX_COVER_DEPTH_M:
+        if span.geom_type != "LineString" or span.length <= 1:
             continue
         ends = shapely.points(np.asarray(span.coords)[[0, -1]])
         if not shapely.dwithin(ends, outline.boundary, CONTACT_TOLERANCE).all():
@@ -55,7 +56,9 @@ def _cover(form, tracks, platforms, maximum_ground):
     centres = shapely.get_coordinates(shapely.centroid(spans)) @ lateral
     if np.min(np.diff(np.sort(centres))) < BALLAST_WIDTH:
         return None
-    if np.ptp(centres) + 2 * TRACK_HALF_WIDTH > MAX_UNSUPPORTED_WIDTH_M:
+    width = np.ptp(centres) + 2 * TRACK_HALF_WIDTH
+    depth = max(span.length for span in spans)
+    if depth > max(MAX_COVER_DEPTH_M, width):
         return None
     nearby = tracks.geometries[tracks.query(outline, "dwithin", TRACK_HALF_WIDTH)]
     openings = outline.intersection(
@@ -73,6 +76,24 @@ def _cover(form, tracks, platforms, maximum_ground):
     sides = shapely.get_coordinates(seats) @ lateral
     if sides.min() >= centres.min() or sides.max() <= centres.max():
         return None
+    if width > MAX_UNSUPPORTED_WIDTH_M or depth > MAX_COVER_DEPTH_M:
+        # Check each clear span between solid piers independently.
+        # A neighbouring track may graze a corner without passing through it.
+        bays = [
+            part
+            for part in shapely.get_parts(openings)
+            if part.area > 0 and shapely.intersects(spans, part).any()
+        ]
+        if len(bays) < 2:
+            return None
+        for bay in bays:
+            across = shapely.get_coordinates(bay) @ lateral
+            if (
+                np.ptp(across) > MAX_UNSUPPORTED_WIDTH_M
+                or sides.min() >= across.min()
+                or sides.max() <= across.max()
+            ):
+                return None
     ceiling = (
         maximum_ground(openings)
         + BALLAST_DEPTH
@@ -147,3 +168,33 @@ def raised_track_covers(forms, courses, features):
         for f in candidates
         if len(tracks.query(f.polygon, "intersects"))
     }
+
+
+def clear_station_overhangs(forms, halls):
+    """Keep raised building parts inside a station above its solved rail hall."""
+    if not halls:
+        return forms
+    parents = [i for i, f in enumerate(forms) if f.polygon in halls]
+    raised = [
+        i
+        for i, f in enumerate(forms)
+        if f.minimum_height and not f.passages and not f.station
+    ]
+    result = list(forms)
+    for child, parent, _ in outline_matches(
+        [f.polygon for f in forms], parents, raised
+    ):
+        form = result[child]
+        hall = halls[forms[parent].polygon]
+        if not hall.ballast.intersects(form.polygon):
+            continue
+        ceiling = hall.ceiling
+        if ceiling <= form.bottom or ceiling + MINIMUM_LINTEL > form.top:
+            continue
+        result[child] = replace(
+            form,
+            bottom=ceiling,
+            soffit=ceiling,
+            minimum_height=form.minimum_height + (ceiling - form.bottom),
+        )
+    return result

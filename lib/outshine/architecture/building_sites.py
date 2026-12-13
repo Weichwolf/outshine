@@ -37,7 +37,10 @@ from .buildings.covered_station_rails import (
     join_covered_rail_axes,
 )
 from .buildings.platform_canopies import fit_platform_annexes, platform_canopies
-from .buildings.rail_cross_track_covers import plan_cross_track_covers
+from .buildings.rail_cross_track_covers import (
+    clear_station_overhangs,
+    plan_cross_track_covers,
+)
 from .buildings.rail_station import MINIMUM_LINTEL, plan_surface_station_halls
 from .buildings.rail_yard_clearance import fit_yard_corners
 from .buildings.structures import suppressed
@@ -276,6 +279,7 @@ def fit_building_sites(
             else form
             for form in forms
         ]
+        forms = clear_station_overhangs(forms, surface_stations)
     structures = (*towers, *(form.polygon for form in forms))
     adjustments = ()
     if forms and ground_bounds is not None:
