@@ -73,6 +73,7 @@ CONTACT_REACH_M = 15.0
 RESERVATION_GAP_M = 0.05
 GRID_M = 1e-6
 RECIPE = RailRecipe()
+TRACK_CORE_HALF_M = max(RECIPE.sleeper_length_m, CAR_WIDTH_M) / 2 + CAR_MARGIN_M
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,7 +144,7 @@ def _meshes(surface, outline, axes, roads, vertices, terrain, hardware=None):
     roads = {name: clip_route_areas((mask,), outline) for name, mask in roads.items()}
     paving = shapely.union_all(list(roads.values()), grid_size=GRID_M)
     track = outline.difference(paving, grid_size=GRID_M)
-    half = max(RECIPE.sleeper_length_m, CAR_WIDTH_M) / 2 + CAR_MARGIN_M
+    half = TRACK_CORE_HALF_M
     core = shapely.union_all(
         shapely.buffer(axes, half, cap_style="square", join_style="mitre"),
         grid_size=GRID_M,
@@ -382,6 +383,53 @@ def _linked_tracks(
     return result
 
 
+def _through_shoulder(track, course, extent, paving, protected):
+    """Carry a crossing exit to the crop where only the ballast margin conflicts."""
+    end = shapely.Point(track.axis.coords[-1])
+    half = BALLAST_WIDTH / 2
+    clearance = half + RESERVATION_GAP_M
+    if not end.dwithin(course, GRID_M) or end.dwithin(
+        extent.boundary, track.half_width + RESERVATION_GAP_M + GRID_M
+    ):
+        return None
+    station = course.project(end)
+    if course.project(shapely.Point(track.axis.coords[-2])) > station:
+        course = course.reverse()
+        station = course.length - station
+    inner = extent.buffer(-clearance)
+    rest = substring(course, station, course.length)
+    if rest.geom_type != "LineString" or inner.covers(rest):
+        return None
+    tail = next(
+        (
+            part
+            for part in shapely.get_parts(rest.intersection(inner))
+            if part.geom_type == "LineString" and part.dwithin(end, GRID_M)
+        ),
+        None,
+    )
+    if tail is None or not tail.dwithin(inner.boundary, GRID_M):
+        return None
+    if not TRACK_CORE_HALF_M + RESERVATION_GAP_M <= tail.distance(
+        paving
+    ) < clearance or tail.dwithin(protected, clearance):
+        return None
+    axis = shapely.LineString([*track.axis.coords, *tail.coords[1:]])
+    if not axis.is_simple or not passenger_path_clear(
+        axis, protected.union(paving.difference(track.footprint))
+    ):
+        return None
+    bed = axis.buffer(half, cap_style="flat", join_style="mitre")
+    area = track.footprint.union(bed.difference(paving.buffer(RESERVATION_GAP_M)))
+    if (
+        area.geom_type != "Polygon"
+        or area.intersects(protected)
+        or not extent.covers(area)
+    ):
+        return None
+    return replace(track, axis=axis, footprint=area, free_exit=True)
+
+
 def _paired_turnouts(requests, beds, forks, protected, paving, extent):
     half = BALLAST_WIDTH / 2
     for pivot, members, legs in forks:
@@ -427,14 +475,17 @@ def _paired_turnouts(requests, beds, forks, protected, paving, extent):
                 passenger_path_clear(path, protected) for path in (axis, branch)
             ):
                 continue
-            layout = TrackLayout((), (Turnout(members, axis, branch),))
-            yield (
-                (
-                    replace(main, axis=axis),
-                    replace(side, axis=branch, footprint=area, half_width=half),
-                ),
-                layout,
+            main = replace(main, axis=axis)
+            side = replace(side, axis=branch, footprint=area, half_width=half)
+            longer = _through_shoulder(
+                main, requests[i].course, extent, paving, protected
             )
+            if longer is not None:
+                yield (
+                    (longer, side),
+                    TrackLayout((), (Turnout(members, longer.axis, branch),)),
+                )
+            yield (main, side), TrackLayout((), (Turnout(members, axis, branch),))
 
 
 def _build_crossing(
@@ -1228,6 +1279,21 @@ def plan_level_crossings(
                 crossing = fit_group(linked, obstacles, bores)
                 if crossing is not None:
                     break
+        if crossing is None and len(group) == 1:
+            track = selected[0]
+            for axis in (track.axis, track.axis.reverse()):
+                longer = _through_shoulder(
+                    replace(track, axis=axis),
+                    current[0].course,
+                    extent,
+                    paving,
+                    protected,
+                )
+                if longer is None or overlaps_pending(longer.footprint):
+                    continue
+                crossing = fit_group((longer,), protected)
+                if crossing is not None:
+                    break
         if crossing is None:
             crossing = fit_group(selected, protected)
         if (
@@ -1240,7 +1306,7 @@ def plan_level_crossings(
             for pair, layout in _paired_turnouts(
                 current, selected, mapped, protected, paving, extent
             ):
-                if overlaps_pending(pair[1].footprint):
+                if any(overlaps_pending(t.footprint) for t in pair):
                     continue
                 crossing = fit_group(pair, protected, layout=layout)
                 if crossing is not None:
