@@ -41,7 +41,7 @@ from outshine.terrain.ground_surface import (
     path_width,
     route_area,
 )
-from outshine.terrain.lattice import corridor_lattice, terrain_height
+from outshine.terrain.lattice import axes, corridor_lattice, terrain_height
 
 BANK_SHOULDER_M = 20.0
 BANK_OVERLAY_GRID_M = 1e-6
@@ -807,6 +807,18 @@ def patch_mesh(footprint, terrain, lattice, spacing, *, breaks=()):
         start + spacing * np.arange(lo, hi + 1)
         for start, lo, hi in zip(lattice, first, last, strict=True)
     )
+    return _patch_on_grid(footprint, terrain, east, north, breaks)
+
+
+def _bank_stations(axis):
+    # Subdivide actual terrain cells so overlapping windows share the same knots.
+    stations = np.empty(2 * len(axis) - 1)
+    stations[::2] = axis
+    stations[1::2] = (axis[:-1] + axis[1:]) / 2
+    return stations
+
+
+def _patch_on_grid(footprint, terrain, east, north, breaks):
     # The planar cuts determine the final terrain sample positions.
     vertices, quads, _ = corridor_lattice(
         east, north, footprint, lambda xy: np.zeros(len(xy))
@@ -907,9 +919,11 @@ def graded_patch(
         )
     frames = np.eye(2)[None] / limits[:, None, None]
     grade_change = _bank_grade_change(mesh, footprint, profiles)
-    result = fit_surface_heights(mesh, frames, fixed=pins, ceiling=grade_change)
+    # Keep a distant terrain outlier from shifting the entire approach.
+    fit = partial(fit_surface_heights, mesh, frames, fixed=pins, area_weighted=True)
+    result = fit(ceiling=grade_change)
     if result.mesh is None and grade_change is not None:
-        result = fit_surface_heights(mesh, frames, fixed=pins)
+        result = fit()
     return result.mesh
 
 
@@ -982,8 +996,7 @@ def bridge_junctions(
     )
     pedestrian = walkways.intersection(pedestrian_core).union(sidewalks)
     shoulder = BANK_SHOULDER_M
-    spacing = (vertices[1, 0] - vertices[0, 0]) / 2
-    lattice = vertices[0, :2]
+    east, north = map(_bank_stations, axes(vertices))
     grading = core.buffer(shoulder, quad_segs=2)
     limit = domain.buffer(-1)
     outline = grading.intersection(limit)
@@ -1008,7 +1021,7 @@ def bridge_junctions(
         # Clip rounding can leave a contact endpoint just off its bank edge.
         nodes = shapely.MultiPoint(shapely.get_coordinates(breaks))
         bank = shapely.snap(piece, nodes, 2e-6)
-        mesh = patch_mesh(bank, terrain, lattice, spacing, breaks=breaks)
+        mesh = _patch_on_grid(bank, terrain, east, north, breaks)
         solved = graded_patch(
             mesh,
             piece,
