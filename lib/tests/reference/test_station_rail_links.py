@@ -31,8 +31,10 @@ from outshine.architecture.buildings.surface_platforms import (
     SurfacePlatform,
     fit_platform_layout,
     plan_surface_platforms,
+    platform_rims,
     station_walk_reservations,
 )
+from outshine.architecture.transport.bridge_approach import earthwork_meshes
 from outshine.architecture.transport.elevated_rail import (
     ElevatedRailDeck,
     deck_footprint,
@@ -605,6 +607,87 @@ class StationRailLinkTest(unittest.TestCase):
         approaches = np.array([[0, -200], [0, 200]])
         np.testing.assert_allclose(grade(approaches), height(approaches))
         np.testing.assert_allclose(grade(np.array([[0, -6], [0, 6]])), 0, atol=1e-8)
+
+    def test_depressed_island_has_one_wall_below_the_door(self):
+        def section(y, height):
+            footprint = shapely.box(0, y, 20, y + 3)
+            return SimpleNamespace(
+                footprint=footprint,
+                retaining_edge=footprint.boundary,
+                heights=lambda xyz: np.full(len(xyz), height),
+            )
+
+        track = section(0, -5.0)
+        island = section(3, -4.0)
+        rims = platform_rims([island], [track])
+        shared = []
+        for work in (track, island):
+            xy = shapely.get_coordinates(work.footprint)[:-1]
+            ground = np.c_[xy, np.zeros(len(xy))]
+            faces = np.array([[0, 1, 2], [2, 3, 0]])
+            walls = []
+            list(
+                earthwork_meshes(
+                    ground,
+                    faces,
+                    work,
+                    "paving",
+                    shared_rims=rims[id(work)],
+                    wall_sections=walls,
+                )
+            )
+            [(bottom, top)] = walls
+            joint = (bottom[:, :, 1] == 3).all(axis=1)
+            np.testing.assert_allclose(top[~joint, :, 2], 0)
+            shared.extend(zip(bottom[joint], top[joint], strict=True))
+        [(base, lip)] = shared
+        np.testing.assert_allclose(base[:, 2], -5)
+        np.testing.assert_allclose(lip[:, 2], -4)
+
+    def test_open_platform_path_serves_both_tracks_at_grade(self):
+        path = shapely.LineString([(-36, 0), (36, 0)])
+        tracks = [
+            (
+                "transportation",
+                shapely.LineString([(-48, y), (48, y)]),
+                {"class": "rail", "subclass": "rail"},
+            )
+            for y in (-4, 4)
+        ]
+
+        def station(geometry, **tags):
+            source = SimpleNamespace(
+                datum=0.0,
+                height=lambda xy: np.zeros(len(xy)),
+                features=[
+                    *tracks,
+                    (
+                        "transportation",
+                        geometry,
+                        {"class": "path", "subclass": "platform", **tags},
+                    ),
+                ],
+            )
+            return assemble(source, 48)
+
+        world = station(path)
+        [platform] = world.architecture.surface_platforms
+        self.assertEqual(len(platform.stops), 2)
+        paving = indexed_surface_elevations(world["paving"])
+        for stop in platform.stops:
+            self.assertTrue(stop.car.disjoint(platform.footprint))
+            np.testing.assert_allclose(
+                paving(stop.landings[:, :2]),
+                stop.doors[:, 2],
+                atol=MAXIMUM_BOARDING_ERROR_M,
+            )
+        for tags in ({"brunnel": "tunnel"}, {"layer": 1}, {"subclass": "footway"}):
+            with self.subTest(tags=tags):
+                self.assertFalse(station(path, **tags).architecture.surface_platforms)
+        fragment = shapely.LineString([(-6, 0), (6, 0)])
+        self.assertFalse(station(fragment).architecture.surface_platforms)
+        crosswalk = shapely.LineString([(0, -36), (0, 36)])
+        self.assertFalse(station(crosswalk).architecture.surface_platforms)
 
     def test_island_tracks_share_a_grade_on_transverse_terrain(self):
         island = shapely.box(-31, -4, 31, 4)

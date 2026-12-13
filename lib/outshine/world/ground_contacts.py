@@ -30,6 +30,7 @@ from outshine.architecture.buildings.station_walks import (
 )
 from outshine.architecture.buildings.surface_platforms import (
     fit_boarding_stops,
+    platform_rims,
     station_walk_reservations,
 )
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
@@ -2891,6 +2892,10 @@ def fit_ground_contacts(
     separately_drawn = bridge_floors | {id(passage) for passage in fitted_passages}
     whole_walk_networks = {id(path) for path in lower_walk_networks}
     recessed_wall_sections = []
+    station_rims = platform_rims(
+        architecture.surface_platforms,
+        [work for work, material in earthworks if material == "rail ballast"],
+    )
 
     def add_ground_surface(material, points, faces):
         if material in ROUTE_MATERIALS and len(faces):
@@ -2970,6 +2975,7 @@ def fit_ground_contacts(
                     )
                     else "bridge deck",
                     wall_sections=wall_sections,
+                    shared_rims=station_rims.get(id(earthwork), ()),
                 )
             for material, graded_vertices, indices in surfaces:
                 if id(earthwork) in separately_drawn and material == ground_material:

@@ -111,6 +111,7 @@ def earthwork_meshes(
     *,
     wall_material="bridge deck",
     wall_sections=None,
+    shared_rims=(),
 ):
     used, remap = np.unique(faces, return_inverse=True)
     ground = ground[used]
@@ -124,10 +125,16 @@ def earthwork_meshes(
     edges = edges[rim]
     if rim_height is not None and len(edges):
         ground[:, 2] = rim_height(ground)
-    changed = (np.abs(top[edges, 2] - ground[edges, 2]) > 0.005).any(axis=1)
-    edges = edges[changed]
-    if len(edges):
-        tread, crest = top[edges], ground[edges]
+    tread, crest = top[edges], ground[edges]
+    if shared_rims and len(edges):
+        centres = shapely.points(mid[rim])
+        for boundary, heights in shared_rims:
+            hit = shapely.dwithin(centres, boundary, 2e-6)
+            if hit.any():
+                crest[hit, :, 2] = heights(tread[hit].reshape(-1, 3)).reshape(-1, 2)
+    changed = (np.abs(tread[:, :, 2] - crest[:, :, 2]) > 0.005).any(axis=1)
+    if changed.any():
+        tread, crest = tread[changed], crest[changed]
         if wall_sections is not None:
             wall_sections.append((tread, crest))
         walls = np.concatenate((tread, crest[:, ::-1]), axis=1)
