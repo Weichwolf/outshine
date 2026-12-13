@@ -28,7 +28,12 @@ from .crossing_corridors import (
     through_axes,
     transverse_direction,
 )
-from .crossing_turnouts import branch_footprint, mapped_forks, mapped_layouts
+from .crossing_turnouts import (
+    branch_footprint,
+    mapped_forks,
+    mapped_layouts,
+    shared_approach,
+)
 from .elevated_rail import BALLAST_WIDTH
 from .rail_approaches import RailFormation
 from .rail_crossing_surface import (
@@ -375,6 +380,61 @@ def _linked_tracks(
             )
         )
     return result
+
+
+def _paired_turnouts(requests, beds, forks, protected, paving, extent):
+    half = BALLAST_WIDTH / 2
+    for pivot, members, legs in forks:
+        if not all(r.course.dwithin(pivot, GRID_M) for r in requests):
+            continue
+        # A request can extend beyond the mapped course. Match its contact
+        # to a distinct exit instead of comparing the entire centreline.
+        exits = [
+            {i for i, leg in enumerate(legs) if leg.dwithin(r.contact, GRID_M)}
+            for r in requests
+        ]
+        if not all(exits) or len(exits[0] | exits[1]) < 2:
+            continue
+        for i in (0, 1):
+            main, side = beds[i], beds[1 - i]
+            axis = main.axis
+            if shapely.Point(axis.coords[-1]).dwithin(pivot, GRID_M):
+                axis = axis.reverse()
+            if not shapely.Point(axis.coords[0]).dwithin(pivot, GRID_M):
+                continue
+            request = requests[1 - i]
+            clipped = side.axis
+            if clipped.project(pivot) > clipped.length / 2:
+                clipped = clipped.reverse()
+            if not axis.dwithin(clipped, RECIPE.sleeper_length_m + RESERVATION_GAP_M):
+                continue
+            branch = shared_approach(axis, clipped, request.contact, RECIPE)
+            if branch is None:
+                continue
+            area = branch.buffer(half, cap_style="flat", join_style="mitre")
+            if (
+                area.geom_type != "Polygon"
+                or not extent.covers(area)
+                or protected.intersects(area)
+            ):
+                continue
+            extra = area.difference(
+                main.footprint.union(side.footprint), grid_size=GRID_M
+            )
+            if extra.intersection(paving).area > GRID_M:
+                continue
+            if not all(
+                passenger_path_clear(path, protected) for path in (axis, branch)
+            ):
+                continue
+            layout = TrackLayout((), (Turnout(members, axis, branch),))
+            yield (
+                (
+                    replace(main, axis=axis),
+                    replace(side, axis=branch, footprint=area, half_width=half),
+                ),
+                layout,
+            )
 
 
 def _build_crossing(
@@ -991,7 +1051,7 @@ def plan_level_crossings(
     exits = routes = mapped = None
     reservations = shapely.STRtree([track.footprint for track in tracks])
 
-    def fit_group(beds, obstacles, bores=(), pavement=paving):
+    def fit_group(beds, obstacles, bores=(), pavement=paving, *, layout=None):
         # Only commit changes to the shared terrain after both routes fit.
         datum = (
             crossing_embankment(
@@ -1006,6 +1066,7 @@ def plan_level_crossings(
             pavement,
             datum,
             terrain,
+            layout=layout,
             tunnels=bores,
             grading=None if bores else (quads, obstacles),
         )
@@ -1169,6 +1230,21 @@ def plan_level_crossings(
                     break
         if crossing is None:
             crossing = fit_group(selected, protected)
+        if (
+            crossing is None
+            and len(selected) == len(group) == 2
+            and len(courses_in_group) == 2
+        ):
+            if mapped is None:
+                mapped = tuple(mapped_forks(courses, extent, design_for, RECIPE))
+            for pair, layout in _paired_turnouts(
+                current, selected, mapped, protected, paving, extent
+            ):
+                if overlaps_pending(pair[1].footprint):
+                    continue
+                crossing = fit_group(pair, protected, layout=layout)
+                if crossing is not None:
+                    break
         if crossing is not None:
             placed.append(crossing)
             protected = protected.union(crossing.footprint)

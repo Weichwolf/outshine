@@ -49,6 +49,7 @@ def crossing_source(
     spur=False,
     fork=False,
     yard=False,
+    split_approach=False,
 ):
     road = {"class": road_class, "surface": "paved"} | (road_tags or {})
     rail = {"class": "rail", "subclass": "rail"}
@@ -97,6 +98,12 @@ def crossing_source(
             way(1, [(64, 6), (64, 68), (96, 73)], road),
             way(2, [(35, 64), (122, 64)], rail),
             way(3, [(0, 72), (55, 60)], rail),
+        ]
+    if split_approach:
+        ways = [
+            way(1, [(64, 6), (64, 59), (64, 64), (64, 122)], road),
+            way(2, [(10, 78), (19, 64), (64, 64), (122, 64)], rail),
+            way(3, [(19, 64), (64, 59), (122, 52)], rail),
         ]
     tile_size = WORLD_CELLS >> WEST[0]
     origin = (np.array(WEST[1:]) + 0.5) * tile_size
@@ -268,6 +275,34 @@ class LevelCrossingTest(unittest.TestCase):
             )
             self.assertTrue(panel.footprint.disjoint(obstacle))
             self.assertGreater(panel.axes[0].length, 110)
+
+    def test_fork_shares_the_clear_approach_past_a_wall_before_the_road(self):
+        source = crossing_source(True, split_approach=True)
+        wall = shapely.box(-30, 2.45, -25, 10)
+        gaps = {}
+        (panel,) = plan_level_crossings(
+            source.transport_graph,
+            source.metric,
+            source.surface_rail_courses,
+            shapely.box(-60, -60, 60, 60),
+            {
+                "road": shapely.box(-2, -60, 2, 60),
+                "sidewalk": shapely.Polygon(),
+                "paving": shapely.Polygon(),
+            },
+            [wall],
+            *terrain_grid(source, 60),
+            gaps=gaps,
+        )
+        self.assertFalse(gaps)
+        self.assertTrue(panel.footprint.disjoint(wall))
+        main, branch = panel.switch[0].layout.axes
+        for line, y in ((main, 0), (branch, 5)):
+            self.assertEqual(line.coords[0], (-45, 0))
+            self.assertTrue(line.dwithin(shapely.Point(0, y), 1e-6))
+            self.assertTrue(
+                passenger_clearance(wall, (line, line.reverse()), step=0.025).is_empty
+            )
 
     def test_paired_crossing_keeps_a_clear_track_beside_a_structure(self):
         source = crossing_source(False, road_class="secondary", walk_x=80)
