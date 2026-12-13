@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 
+import numpy as np
 import shapely
 
 TRAM_BODY_WIDTH_M = 2.4
@@ -80,13 +81,53 @@ def linked_tram_routes(network, layer, footprint, minimum=0):
         yield line, _course(chain)
 
 
+def _bank_alignment(chain, link, footprint):
+    """Clamp the bridge spline to both street tangents and retain raised waypoints."""
+    from .road_connection import MAXIMUM_SECTIONS, spline_road_connection
+    from .tram_curves import CHORD_ERROR_M, MAXIMUM_SHIFT_M, MINIMUM_RADIUS_M
+
+    # Intermediate knots keep a short turn from bowing an entire long span.
+    if link.length >= MAXIMUM_SECTIONS * MINIMUM_RADIUS_M:
+        return link
+    xy = np.asarray(link.segmentize(MINIMUM_RADIUS_M).coords)
+    stations = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xy, axis=0), axis=1))]
+    tangents = [xy[0] - chain[0].coords[-2], chain[-1].coords[1] - xy[-1]]
+    curve = spline_road_connection(
+        stations,
+        xy,
+        tangents,
+        minimum_radius_m=MINIMUM_RADIUS_M,
+        error_m=CHORD_ERROR_M,
+    )
+    if curve is None or curve.hausdorff_distance(link) > MAXIMUM_SHIFT_M:
+        return link
+    contacts = link.intersection(footprint.boundary).union(link.boundary)
+    sides = footprint.boundary.difference(contacts.buffer(TRAM_BED_WIDTH_M))
+    if curve.dwithin(sides, TRAM_BED_WIDTH_M / 2):
+        return link
+    return curve
+
+
 def water_tram_links(features, crossings):
     """Keep both bank leads for paving, only the span and raised links for routing."""
     if not crossings:
         return
     network = tram_network(features)
     for crossing in crossings:
-        for _, chain in _linked_chains(
-            network, crossing.layer, crossing.footprint, crossing.span.length / 2
-        ):
-            yield crossing, _course(chain), _course(chain[1:-1])
+        chains = [
+            chain
+            for _, chain in _linked_chains(
+                network, crossing.layer, crossing.footprint, crossing.span.length / 2
+            )
+        ]
+        links = [_course(chain[1:-1]) for chain in chains]
+        curves = [
+            _bank_alignment(chain, link, crossing.footprint)
+            for chain, link in zip(chains, links, strict=True)
+        ]
+        # Test against both possible alignments so input order cannot decide clearance.
+        index = shapely.STRtree(links + curves)
+        for i, chain in enumerate(chains):
+            nearby = index.query(curves[i], "dwithin", TRAM_BED_WIDTH_M)
+            selected = links[i] if np.any(nearby % len(links) != i) else curves[i]
+            yield crossing, _course((chain[0], selected, chain[-1])), selected
