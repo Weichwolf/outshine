@@ -2540,6 +2540,7 @@ def fit_ground_contacts(
         viaducts,
         surface,
         indices,
+        water_tracks=routes,
         tunnel_footprint=tram_footprint,
         journey=route_street_tram(formation, *tram_route)
         if tram_route is not None

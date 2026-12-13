@@ -420,6 +420,24 @@ class StreetTramTests(unittest.TestCase):
                 journey=journey,
             )
 
+    def test_bridge_track_cannot_bypass_a_blocked_bank(self):
+        deck = shapely.box(-12, -3, 0, 3)
+        track = shapely.LineString([(0, 0), (10, 0)])
+        layout = TrackLayout((track,), ())
+        pier = shapely.box(0.35, 0.5, 0.65, 1)
+        with self.assertRaisesRegex(ValueError, "usable track"):
+            street_tram_surfaces(
+                layout,
+                self.extent,
+                self.road,
+                (deck, pier),
+                (),
+                self.vertices,
+                self.faces,
+                water_tracks=((SimpleNamespace(footprint=deck), self.line),),
+                journey=route_street_tram(layout, (0, 0), (10, 0)),
+            )
+
     def test_selected_crossing_carries_both_treads_without_closing_active_grooves(self):
         skew = shapely.LineString([(-10, -3), (10, 3)])
         layout = TrackLayout((self.line, skew), ())

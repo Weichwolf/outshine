@@ -42,6 +42,7 @@ from outshine.architecture.transport.road_landing_grades import (
 )
 from outshine.architecture.transport.tram_grades import TRAM_CROSSLEVEL_M
 from outshine.architecture.transport.tram_rails import (
+    FLANGEWAY_WIDTH_M,
     RAIL_HEAD_RISE_M,
     RAIL_HEAD_SPACING_M,
     RAIL_HEAD_WIDTH_M,
@@ -2792,6 +2793,25 @@ class BridgeJunctionTest(unittest.TestCase):
             if tags.get("subclass") == "tram" and not tags.get("brunnel")
         )
         return source, radius, crossing, water
+
+    def test_street_journey_has_both_wheel_grooves_up_to_the_bridge(self):
+        source, radius, crossing, water = self.mixed_tram_bridge()
+        source.street_tram_formation = TrackLayout(source.street_tram_lines, ())
+        source.street_tram_route = ((40, 6), (20, 6))
+        world = assemble(
+            source, radius, crossings=[crossing], water_plan=[WaterBody(water, -1)]
+        )
+        stations = np.arange(20.01, 22, 0.01)
+        for name, spacing in (
+            ("rail head", RAIL_HEAD_SPACING_M),
+            ("tram flangeway", RailRecipe().gauge_m - FLANGEWAY_WIDTH_M),
+        ):
+            elevation = indexed_surface_elevations(world[name])
+            for side in (-1, 1):
+                xy = np.column_stack(
+                    (stations, np.full_like(stations, 6 + side * spacing / 2))
+                )
+                self.assertTrue(np.isfinite(elevation(xy)).all(), name)
 
     def test_fitted_street_bend_replaces_the_raw_bridge_approach(self):
         source, radius, crossing, water = self.mixed_tram_bridge()
