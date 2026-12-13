@@ -11,6 +11,7 @@ from shapely.geometry import shape
 from outshine.architecture.transport.footway_joins import footway_joins, public_footway
 from outshine.architecture.transport.roadside_walks import fit_roadside_walks
 from outshine.architecture.transport.route_class import (
+    NON_PUBLIC,
     closed_service_road,
     route_class,
     route_directions,
@@ -539,6 +540,27 @@ def _merged_surfaces(axes, width):
     return [(axis, route_area(axis, width)) for axis in shapely.get_parts(merged)]
 
 
+def _plaza_surfaces(plazas, streets):
+    """Keep the carriageway between two exterior approaches to a plaza."""
+    if not plazas or not streets:
+        yield from plazas
+        return
+    corridors = [
+        (axis, width)
+        for width, lines in streets.items()
+        for axis in shapely.get_parts(shapely.line_merge(shapely.MultiLineString(lines)))
+    ]
+    index = shapely.STRtree([axis for axis, _ in corridors])
+    for material, plaza in plazas:
+        cuts = []
+        for i in index.query(plaza, predicate="crosses"):
+            axis, width = corridors[i]
+            if plaza.intersects(axis.boundary):
+                continue
+            cuts.append(route_area(axis, width))
+        yield material, plaza.difference(shapely.union_all(cuts)) if cuts else plaza
+
+
 def at_grade_routes(
     features,
     domain,
@@ -552,6 +574,8 @@ def at_grade_routes(
     sand_area=None,
 ):
     footprints = {name: [] for name in ROUTE_MATERIALS}
+    plazas = []
+    streets = {}
     road_axes, paths = {}, []
     eligible = set()
     retained_routes = ground_route_parts(carried_road_axes, carried_routes)
@@ -614,6 +638,15 @@ def at_grade_routes(
                         if road_widths
                         else width
                     )
+                    if (
+                        kind not in {"service", "track"}
+                        and props.get("class") == kind
+                        and all(
+                            props.get(key) not in NON_PUBLIC
+                            for key in ("access", "vehicle", "motor_vehicle")
+                        )
+                    ):
+                        streets.setdefault(adjusted, []).extend(axes)
                     usable, closed = road_axes.setdefault((material, adjusted), ([], []))
                     (closed if closed_service_road(props) else usable).extend(axes)
                 else:
@@ -630,6 +663,11 @@ def at_grade_routes(
         area = route_area(geom, width)
         if blocked is not None:
             area = area.difference(blocked, grid_size=1e-6)
+        if kind == "path" and props.get("subclass") == "pedestrian":
+            plazas.extend((material, part) for part in shapely.get_parts(area))
+        else:
+            footprints[material].append(area)
+    for material, area in _plaza_surfaces(plazas, streets):
         footprints[material].append(area)
     carriageways = []
     open_surfaces = {}
