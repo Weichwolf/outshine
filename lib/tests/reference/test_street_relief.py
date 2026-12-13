@@ -1,0 +1,50 @@
+import unittest
+
+import numpy as np
+import shapely
+from outshine.architecture.transport.grade_constraints import ROAD_CROSSFALL_LIMIT
+from outshine.architecture.transport.street_relief import street_datum
+from outshine.terrain.lattice import lattice, terrain_height
+
+
+class StreetReliefTest(unittest.TestCase):
+    def setUp(self):
+        axis = np.arange(-96, 97, 4, dtype=float)
+        self.vertices, self.quads = lattice(axis, axis, lambda xy: xy @ [0.01, 0.56])
+        self.track = shapely.LineString([(-72, 0), (72, 0)])
+        self.road = shapely.LineString([(-72, 6), (72, 6)])
+
+    def fit(self, vertices, track, road, water=()):
+        return street_datum(vertices, self.quads, (track,), ((road, 3.4, 0.17),), water)
+
+    def test_parallel_street_and_tram_share_the_hillside(self):
+        bank = shapely.box(-96, -96, 96, -64)
+        fit = self.fit(self.vertices, self.track, self.road, [bank])
+        x, y, _ = self.vertices.T
+        fixed = (abs(x) == 96) | (abs(y) == 96) | (y <= -64)
+        np.testing.assert_array_equal(fit[fixed], self.vertices[fixed])
+        np.testing.assert_array_equal(fit[:, :2], self.vertices[:, :2])
+        for centre in (0, 6):
+            xy = np.array([[0, centre - 1.5], [0, centre + 1.5]])
+            self.assertLess(np.ptp(terrain_height(fit, xy)) / 3, ROAD_CROSSFALL_LIMIT)
+        reverse = self.fit(
+            self.vertices, self.track.reverse(), self.road.reverse(), [bank]
+        )
+        np.testing.assert_allclose(fit, reverse, atol=1e-8)
+
+    def test_unconnected_steep_track_has_no_earthworks_from_distant_street(self):
+        axis = np.arange(-200, 201, 4, dtype=float)
+        vertices, quads = lattice(axis, axis, lambda xy: xy[:, 1] * 0.65)
+        other = shapely.LineString([(-72, 172), (72, 172)])
+        both = street_datum(
+            vertices, quads, (self.track, other), ((self.road, 3.4, 0.17),), ()
+        )
+        far = vertices[:, 1] >= 160
+        np.testing.assert_array_equal(both[far], vertices[far])
+
+    def test_no_regrading_for_a_distant_road_or_longitudinal_slope(self):
+        far = shapely.LineString([(-72, 72), (72, 72)])
+        self.assertIs(self.fit(self.vertices, self.track, far), self.vertices)
+        grade = self.vertices.copy()
+        grade[:, 2] = grade[:, 0] * 0.26
+        self.assertIs(self.fit(grade, self.track, self.road), grade)
