@@ -735,6 +735,30 @@ class LevelCrossingTest(unittest.TestCase):
         self.assertNotIn("tram flangeway", world)
         self.assertFalse(len(support_height(world["rail head"], (0, 0.7535))))
 
+    def test_interior_crossing_carries_the_same_track_over_a_walk_near_the_crop(self):
+        source = crossing_source(True, walk_x=44, journey=((-25, 0), (25, 0)))
+        for radius in (31, 60):
+            with self.subTest(radius=radius):
+                world = assemble(source, radius)
+                self.assertFalse(world.architecture.level_crossing_gaps)
+                heads = indexed_surface_elevations(world["rail head"])
+                for side in (-1, 1):
+                    x = np.arange(-25, 25, 0.05)
+                    xy = np.column_stack(
+                        (x, np.full_like(x, side * RAIL_HEAD_SPACING_M / 2))
+                    )
+                    self.assertTrue(np.isfinite(heads(xy)).all())
+                y = np.arange(-5, 5, 0.01)
+                walk = np.column_stack((np.full_like(y, -20), y))
+                z = np.maximum.reduce(
+                    [
+                        indexed_surface_elevations(world[name])(walk)
+                        for name in ("sidewalk", "rail head", "tram flangeway")
+                    ]
+                )
+                self.assertTrue(np.isfinite(z).all())
+                self.assertLess(np.max(abs(np.diff(z))), FLANGEWAY_DEPTH_M + 0.001)
+
     def test_short_crop_reports_the_missing_approach_separately(self):
         source = crossing_source(True)
         cropped = assemble(source, 12)

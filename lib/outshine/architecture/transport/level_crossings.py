@@ -289,7 +289,9 @@ def _track_groups(tracks):
     return [np.flatnonzero(labels == group) for group in range(groups)]
 
 
-def _linked_tracks(requests, extent, paving, protected, *, isolated=False):
+def _linked_tracks(
+    requests, extent, paving, protected, *, isolated=False, widen_landings=True
+):
     """Fit the rail and paved approaches together across consecutive contacts."""
     requests = [r for request in requests for r in (request, *request.adjacent)]
     by_course = defaultdict(list)
@@ -301,19 +303,33 @@ def _linked_tracks(requests, extent, paving, protected, *, isolated=False):
     reserved = protected.union(paving.difference(windows))
     # Include the approach to each crossing so its grade can meet the rail.
     # Keep the pavement edge inside the patch even at branching walkways.
-    approaches = paving.intersection(windows).buffer(TRACK_LIFT_M).intersection(windows)
+    if widen_landings:
+        approaches = (
+            paving.intersection(windows).buffer(TRACK_LIFT_M).intersection(windows)
+        )
     result = []
     directions = tuple((r.contact, r.road_direction) for r in requests)
     for course, stops in by_course.items():
         first = stops[0]
         fit = _track_approaches(
-            course, first.contact, extent, reserved, preferred=BALLAST_WIDTH / 2
+            course,
+            first.contact,
+            extent,
+            reserved,
+            preferred=BALLAST_WIDTH / 2 if widen_landings else PREFERRED_HALF_BED_M,
         )
         if fit is None:
             return ()
         axis, bed, half = fit
         if any(not axis.dwithin(stop.contact, GRID_M) for stop in stops):
             return ()
+        if not widen_landings:
+            result.append(
+                CrossingTrack(
+                    axis, bed, half, first.road_direction, crossings=directions
+                )
+            )
+            continue
         zone = axis.buffer(half + TRACK_LIFT_M / ROAD_GRADE, cap_style="flat")
         landings = [
             part
@@ -425,33 +441,56 @@ def _build_crossing(
     )
 
 
-def _switch_tracks(joined, axis, forks, extent, protected, paving):
+def _stock_reservations(stock, paving, edge_contacts):
+    stops = tuple(
+        (request.contact, request.road_direction)
+        for requests in edge_contacts.values()
+        for request in requests
+        if stock.dwithin(request.contact, GRID_M)
+    )
+    if stops:
+        windows = shapely.union_all(
+            [point.buffer(CONTACT_REACH_M) for point, _ in stops]
+        )
+        yield paving.difference(windows), stops
+    yield paving, ()
+
+
+def _switch_tracks(joined, axis, forks, extent, protected, paving, edge_contacts):
     for side in (0, -1):
         turn = forks.get(axis.coords[side])
         if turn is None:
             continue
         main = joined.axis if side == 0 else joined.axis.reverse()
         half = BALLAST_WIDTH / 2
-        branch = stock_exit(
-            main,
-            turn,
-            extent,
-            protected.union(paving),
-            half + RESERVATION_GAP_M + GRID_M,
-        )
-        if branch is None:
-            continue
-        outline = branch.buffer(half, cap_style="flat", join_style="mitre")
-        if outline.geom_type != "Polygon" or outline.intersects(protected):
-            continue
-        if outline.difference(joined.footprint, grid_size=GRID_M).intersects(paving):
-            continue
-        if not passenger_path_clear(branch, protected) or not passenger_path_clear(
-            main, protected
-        ):
-            continue
-        layout = TrackLayout((), (Turnout(turn.members, main, branch),))
-        yield layout, CrossingTrack(branch, outline, half, joined.road_direction)
+        for road, stops in _stock_reservations(turn.stock, paving, edge_contacts):
+            branch = stock_exit(
+                main,
+                turn,
+                extent,
+                protected.union(road),
+                half + RESERVATION_GAP_M + GRID_M,
+            )
+            if branch is None or any(
+                not branch.dwithin(point, GRID_M) for point, _ in stops
+            ):
+                continue
+            outline = branch.buffer(half, cap_style="flat", join_style="mitre")
+            if outline.geom_type != "Polygon" or outline.intersects(protected):
+                continue
+            if outline.difference(joined.footprint, grid_size=GRID_M).intersects(road):
+                continue
+            if not passenger_path_clear(branch, protected) or not passenger_path_clear(
+                main, protected
+            ):
+                continue
+            layout = TrackLayout((), (Turnout(turn.members, main, branch),))
+            yield (
+                layout,
+                CrossingTrack(
+                    branch, outline, half, joined.road_direction, crossings=stops
+                ),
+            )
 
 
 def _local_crossings(
@@ -827,10 +866,13 @@ def plan_level_crossings(
     )
     requests = []
     deferred = defaultdict(list)
+    edge_contacts = defaultdict(list)
 
-    def defer_at_bore(request):
+    def defer(request):
         if any(t.footprint.dwithin(request.contact, CONTACT_REACH_M) for t in covers):
             deferred[request.course].append(request)
+        elif local.boundary.dwithin(request.contact, CONTACT_REACH_M):
+            edge_contacts[request.course].append(request)
 
     for item in contacts:
         arms = by_node[item.rail]
@@ -853,7 +895,7 @@ def plan_level_crossings(
         if (track := request.prepare(extent, paving, fixed)) is not None:
             requests.append((request, track))
         else:
-            defer_at_bore(request)
+            defer(request)
     extended = set()
     extend = None
     light = [r for r in inferred if r.light_rail]
@@ -869,7 +911,7 @@ def plan_level_crossings(
             continue
         track = request.prepare(extent, paving, fixed)
         if track is None:
-            defer_at_bore(request)
+            defer(request)
             continue
         if extend is None:
             extend = ground_rail_extensions(graph, project)
@@ -950,7 +992,7 @@ def plan_level_crossings(
                     for other in reservations.query(joined.footprint, "intersects")
                 ):
                     for layout, stock in _switch_tracks(
-                        joined, axis, forks, extent, protected, paving
+                        joined, axis, forks, extent, protected, paving, edge_contacts
                     ):
                         if any(
                             i != group[0]
@@ -1024,19 +1066,25 @@ def plan_level_crossings(
                         break
         if crossing is None:
             current = [candidates[i] for i in group]
-            extra = [
-                r
-                for course in dict.fromkeys(c.course for c in current)
-                for r in deferred.get(course, ())
+            courses_in_group = dict.fromkeys(c.course for c in current)
+            extra = [r for course in courses_in_group for r in deferred.get(course, ())]
+            # Only a full interior approach on the same course may carry a
+            # clipped contact. Keep the regular fit as a fallback.
+            edge = [
+                r for course in courses_in_group for r in edge_contacts.get(course, ())
             ]
             attempts = []
+            if edge:
+                attempts.append(([*current, *edge], protected, (), False))
             if extra:
                 locked = shapely.union_all([permanent, *(c.footprint for c in placed)])
-                attempts.append(([*current, *extra], locked, covers))
+                attempts.append(([*current, *extra], locked, covers, True))
             if len(current) > 1 or current[0].adjacent:
-                attempts.append((current, protected, ()))
-            for stops, obstacles, bores in attempts:
-                linked = _linked_tracks(stops, extent, paving, obstacles)
+                attempts.append((current, protected, (), True))
+            for stops, obstacles, bores, widen in attempts:
+                linked = _linked_tracks(
+                    stops, extent, paving, obstacles, widen_landings=widen
+                )
                 if not linked or any(
                     other not in group
                     for track in linked
