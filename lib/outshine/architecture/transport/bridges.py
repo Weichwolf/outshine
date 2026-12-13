@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from functools import partial
+from functools import cache, partial
 from itertools import pairwise
 
 import numpy as np
@@ -979,7 +979,11 @@ def plan_water_crossings(
     endpoints, bridge_axes = topology
     occupied = defaultdict(list)
     trams = None
-    context_rows = ()
+
+    @cache
+    def context_rows():
+        return () if tram_context is None else tuple(tram_context())
+
     for level, outline_id, footprint in mapped_bridge_outlines(outlines, extent):
         occupied[level].append(footprint)
         if exclude is not None and exclude.covers(footprint):
@@ -999,8 +1003,7 @@ def plan_water_crossings(
             span = fit_joined_road_span(footprint, axes, water, height)
             if span is None and any(mode == "tram" for _, mode, _, _ in axes):
                 if trams is None:
-                    context_rows = () if tram_context is None else tram_context()
-                    trams = tram_network(merge_bridge_context(features, context_rows))
+                    trams = tram_network(merge_bridge_context(features, context_rows()))
                 fitted = _curved_tram_span(footprint, trams, level, water, height)
                 if fitted is not None:
                     curved_axis, span = fitted
@@ -1158,14 +1161,23 @@ def plan_water_crossings(
             and (layer_paint := paint_layers.get(level)) is not None
         ):
             paint = layer_paint.mapped_deck(axes, paved, span.length)
-        context = (
-            tuple(row for row in context_rows if row[1].dwithin(footprint, span.length))
-            if curved_axis is not None
-            else ()
-        )
+        context = ()
+        if curved_axis is not None or (
+            not extent.covers(footprint)
+            and any(
+                mode == "tram" and line.intersects(footprint)
+                for line, mode, _, _ in axes
+            )
+        ):
+            context = tuple(
+                row
+                for row in context_rows()
+                if (curved_axis is not None or row[2].get("subclass") == "tram")
+                and row[1].dwithin(footprint, span.length)
+            )
         bank_paths = endpoints["pedestrian"]
         side_paths = sidewalks[level]
-        if context:
+        if context and curved_axis is not None:
             linked_features = merge_bridge_context(features, context)
             bank_paths = bridge_routes(linked_features)[0]["pedestrian"]
             side_paths = [
