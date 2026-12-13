@@ -69,3 +69,72 @@ class TramTileSeamTest(unittest.TestCase):
         self.assertLessEqual(
             abs(np.diff(terrain_height(terrain_vertices, rail_points)))[0], 0.07501
         )
+
+    def test_road_and_tram_remove_a_ridge_at_the_middle_of_a_shared_edge(self):
+        for vertical in (False, True):
+            with self.subTest(vertical=vertical):
+                self.check_midpoint_profile(vertical)
+
+    def check_midpoint_profile(self, vertical):
+        parent = (14, 8192, 8191)
+        first = (16, 4 * parent[1] + 1, 4 * parent[2] + 2)
+        if vertical:
+            second = (16, first[1], first[2] - 1)
+            centre = (1536, 2048)
+        else:
+            second = (16, first[1] + 1, first[2])
+            centre = (2048, 2560)
+        layer = {"extent": 4096, "features": []}
+        for i, tags in enumerate(
+            ({"class": "transit", "subclass": "tram"}, {"class": "service"})
+        ):
+            axis = [(d, 10 * i) for d in (-400, 400)]
+            points = [
+                (centre[0] + y, centre[1] + x)
+                if vertical
+                else (centre[0] + x, centre[1] + y)
+                for x, y in axis
+            ]
+            layer["features"].append(
+                {
+                    "id": i + 1,
+                    "properties": tags,
+                    "geometry": {"type": "LineString", "coordinates": points},
+                }
+            )
+
+        def features(receipt, names, data, *, project):
+            for feature in layer["features"]:
+                lat, lon = tile_geography(
+                    feature["geometry"]["coordinates"], 4096, parent
+                )
+                yield (
+                    "transportation",
+                    shapely.LineString(project(lon, lat)),
+                    feature["properties"],
+                )
+
+        terrain = RoadTerrain(
+            SimpleNamespace(metric_features=features),
+            {parent: {"transportation": layer}},
+        )
+        project = terrain._parent(parent)[0]
+        mid = project(*tile_geography([centre], 4096, parent)[::-1])[0]
+
+        def grade(key):
+            longitude, latitude = _geography(key)
+            station = project(longitude, latitude) - mid
+            ridge = np.maximum(0, 12 - 0.4 * abs(station[:, int(vertical)]))
+            height = np.broadcast_to(
+                ridge[:, None] if vertical else ridge, (len(ridge), len(ridge))
+            )
+            return TerrainTile(longitude, latitude, height, key == first)
+
+        terrain._surface_grades = grade
+        after, before = (terrain._grade_tile(key) for key in (second, first))
+        a, b = (item.height if vertical else item.height.T for item in (before, after))
+        np.testing.assert_array_equal(a[-1], b[0])
+        profile = np.r_[a[:-1, 64], b[:, 64]]
+        xy = project(before.longitude, before.latitude)
+        step = xy[1, int(vertical)] - xy[0, int(vertical)]
+        self.assertLess(np.max(abs(np.diff(profile))) / step, 0.061)

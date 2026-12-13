@@ -1,7 +1,9 @@
 """Estimate a shared ground datum beneath steep street and tram corridors."""
 
+import clarabel
 import numpy as np
 import shapely
+from scipy import sparse
 from scipy.ndimage import distance_transform_edt
 from scipy.sparse import eye, vstack
 from scipy.sparse.linalg import spsolve
@@ -11,13 +13,13 @@ from outshine.terrain.lattice import axes
 
 from .grade_constraints import ROAD_CROSSFALL_LIMIT, corridor_faces
 from .heights import _gradient_matrix, _gradient_weights
-from .road_grades import GRADE_SUPPORT_M, SHOULDER_GRADE
+from .road_grades import GRADE_BUDGET, GRADE_SUPPORT_M, SHOULDER_GRADE
 from .tram_grades import TRAM_CROSSLEVEL_M
 from .tram_rails import RAIL_HEAD_SPACING_M
-from .tram_routes import TRAM_BED_WIDTH_M
+from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
 
 
-def street_datum(vertices, quads, tracks, carriageways, water):
+def street_datum(vertices, quads, tracks, carriageways, water, *, seam=None):
     """Reduce excessive transverse DEM relief before placing fixed contacts."""
     if not tracks or not carriageways:
         return vertices
@@ -28,7 +30,17 @@ def street_datum(vertices, quads, tracks, carriageways, water):
     weights = _gradient_weights(xy, faces)
     slopes = np.einsum("fij,fj->fi", weights[hit], z[faces[hit]])
     crossfall = abs(np.sum(slopes * bearing[:, ::-1] * [1, -1], axis=1))
-    severe = hit[crossfall > SHOULDER_GRADE]
+    if seam is None:
+        severe = hit[crossfall > SHOULDER_GRADE]
+    else:
+        grade = abs(np.sum(slopes * bearing, axis=1))
+        severe = hit[
+            seam[hit // 2]
+            & (
+                (grade > TRAM_GRADE_LIMIT)
+                | (crossfall > TRAM_CROSSLEVEL_M / RAIL_HEAD_SPACING_M)
+            )
+        ]
     if not len(severe):
         return vertices
 
@@ -42,8 +54,8 @@ def street_datum(vertices, quads, tracks, carriageways, water):
             outside.reshape(len(north), len(east)), sampling=spacing
         ).ravel()
 
-    lines, widths, _ = zip(*carriageways, strict=True)
-    roads, heading, _ = corridor_faces(index, lines, widths)
+    lines, widths, limits = zip(*carriageways, strict=True)
+    roads, heading, owner = corridor_faces(index, lines, widths)
     distance = distance_to(severe)
     streets = roads[distance[faces[roads]].max(axis=1) < GRADE_SUPPORT_M]
     if not len(streets):
@@ -86,6 +98,70 @@ def street_datum(vertices, quads, tracks, carriageways, water):
     weighted = vstack(rows, format="csc")
     edit = weighted[:, free]
     cost = eye(free.sum(), format="csc") + edit.T @ edit
+    prior = z - z.mean()
+    objective = edit.T @ (weighted @ prior)
+
+    def directional(ids, direction, along, across):
+        keep = active[ids]
+        idx = ids[keep]
+        tangent = direction[keep]
+        frames = np.stack((tangent, tangent[:, ::-1] * [1, -1]), axis=1)
+        terms = np.einsum("fki,fij->fkj", frames, weights[idx])
+        matrix = _gradient_matrix(faces[idx], terms, len(z))[:, : len(z)]
+        bounds = np.empty((len(idx), 2))
+        bounds[:, 0] = np.broadcast_to(along, ids.shape)[keep]
+        bounds[:, 1] = across
+        return matrix, bounds.ravel()
+
+    track, track_limits = directional(
+        hit, bearing, TRAM_GRADE_LIMIT, TRAM_CROSSLEVEL_M / RAIL_HEAD_SPACING_M
+    )
+    road, road_limits = directional(
+        roads, heading, np.asarray(limits)[owner], ROAD_CROSSFALL_LIMIT
+    )
+    bounds = np.r_[
+        track_limits, road_limits, np.maximum(abs(gradient @ prior), SHOULDER_GRADE)
+    ]
+    matrix = vstack((track, road, gradient), format="csc")
+    shift = _fit_profile(
+        cost,
+        objective,
+        matrix[:, free],
+        matrix @ prior,
+        bounds,
+        len(track_limits),
+        reach,
+    )
     result = vertices.copy()
-    result[free, 2] += spsolve(cost, -edit.T @ (weighted @ (z - z.mean())))
+    result[free, 2] += shift if shift is not None else spsolve(cost, -objective)
     return result
+
+
+def _fit_profile(cost, objective, gradients, prior, limits, rail_rows, reach):
+    # Penalize excess on both sides of each directional bound. An immovable
+    # edge can force a miss, which must not cancel the rest of the corridor.
+    count = len(limits)
+    slack = eye(count, format="csc")
+    constraints = sparse.bmat([[gradients, -slack], [-gradients, -slack]], format="csc")
+    rhs = np.r_[limits - prior, limits + prior]
+    # Relative costs, not acceptance thresholds. Prefer rail continuity
+    # over holding a bank at its original slope.
+    penalties = np.full(count, reach / 0.14)
+    penalties[:rail_rows] = reach / 0.001
+    quadratic = sparse.block_diag((cost, sparse.diags(penalties**2)), format="csc")
+    settings = clarabel.DefaultSettings()
+    settings.verbose = False
+    settings.max_threads = 1
+    settings.max_iter = GRADE_BUDGET.max_iterations
+    settings.time_limit = GRADE_BUDGET.time_limit_s
+    fit = clarabel.DefaultSolver(
+        sparse.triu(quadratic, format="csc"),
+        np.r_[objective, np.zeros(count)],
+        constraints,
+        rhs,
+        [clarabel.NonnegativeConeT(2 * count)],
+        settings,
+    ).solve()
+    if fit.status in (clarabel.SolverStatus.Solved, clarabel.SolverStatus.AlmostSolved):
+        return np.asarray(fit.x[: len(objective)])
+    return None
