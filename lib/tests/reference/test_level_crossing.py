@@ -5,6 +5,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.crossing_turnouts import mapped_layouts
 from outshine.architecture.transport.level_crossings import (
+    PREFERRED_HALF_BED_M,
     _track_approaches,
     plan_level_crossings,
 )
@@ -196,6 +197,23 @@ class LevelCrossingTest(unittest.TestCase):
         self.assertGreaterEqual(
             z.min() - TRACK_LIFT_M, floor + tunnel.clearance + LINING_DEPTH - 1e-7
         )
+
+    def test_crossing_banks_meet_rolling_ground_along_both_approaches(self):
+        world = crossing_world(
+            True,
+            height=lambda xy: (
+                0.02 * xy[:, 0] + 0.035 * xy[:, 1] + 0.2 * np.sin(xy[:, 0] / 6)
+            ),
+        )
+        ground = indexed_surface_elevations(world["ground"])
+        ballast = indexed_surface_elevations(world["rail ballast"])
+        x = np.r_[-48:-10:0.1, 10:48:0.1]
+        for side in (-1, 1):
+            rim = np.column_stack((x, np.full_like(x, side * PREFERRED_HALF_BED_M)))
+            offset = np.array([0, side * 0.0001])
+            outer, inner = ground(rim + offset), ballast(rim - offset)
+            self.assertTrue(np.isfinite(outer).all() and np.isfinite(inner).all())
+            np.testing.assert_allclose(outer, inner, atol=0.0001)
 
     def test_train_crosses_a_street_then_a_walk_on_the_same_grade(self):
         self.check_street_and_walk(True, "minor", 32)

@@ -18,6 +18,7 @@ from outshine.terrain.ground_surface import (
     path_material,
     terrain_triangles,
 )
+from outshine.terrain.lattice import terrain_height
 
 from .crossing_corridors import (
     boundary_exits,
@@ -52,7 +53,7 @@ from .rail_switch_hardware import (
     sleeper_footprints,
 )
 from .rail_turnouts import TrackLayout, Turnout
-from .rail_vehicle import passenger_path_clear
+from .rail_vehicle import CAR_MARGIN_M, CAR_WIDTH_M, passenger_path_clear
 from .route_tiles import geography
 from .tram_rails import (
     FLANGEWAY_DEPTH_M,
@@ -115,13 +116,41 @@ def _strips(axes, offset, width, domain):
     return clip_route_areas(track_strips(axes, offset, width), domain)
 
 
-def _meshes(surface, outline, axes, roads, hardware=None):
+def _ballast_bank(bank, core, outline, vertices, terrain, triangles, index, top):
+    if bank.area <= GRID_M**2:
+        return
+    # Node the outer rim at the same lattice edges as the cut terrain.
+    rim = outline.boundary
+    cells = terrain.geometries[terrain.query(rim, "intersects")]
+    seams = shapely.multilinestrings(shapely.get_exterior_ring(cells))
+    bank = bank.difference(seams, grid_size=GRID_M)
+    points, faces = drape_section(triangles, index, bank, None, top)
+    xy = points[:, :2]
+    samples = shapely.points(xy)
+    inner = shapely.distance(samples, core)
+    outer = shapely.distance(samples, rim)
+    blend = inner / np.maximum(inner + outer, GRID_M)
+    points[:, 2] += blend * (terrain_height(vertices, xy) - points[:, 2])
+    yield "rail ballast", points, faces
+
+
+def _meshes(surface, outline, axes, roads, vertices, terrain, hardware=None):
     roads = {name: clip_route_areas((mask,), outline) for name, mask in roads.items()}
     paving = shapely.union_all(list(roads.values()), grid_size=GRID_M)
     track = outline.difference(paving, grid_size=GRID_M)
+    half = max(RECIPE.sleeper_length_m, CAR_WIDTH_M) / 2 + CAR_MARGIN_M
+    core = shapely.union_all(
+        shapely.buffer(axes, half, cap_style="square", join_style="mitre"),
+        grid_size=GRID_M,
+    )
+    bed = clip_route_areas((track,), core, grid_size=GRID_M)
     shoulder_width = 2 * TRACK_LIFT_M
-    shoulders = clip_route_areas((track,), paving.buffer(shoulder_width))
-    ballast = track.difference(shoulders, grid_size=GRID_M)
+    approach = paving.buffer(shoulder_width)
+    shoulders = clip_route_areas((bed,), approach)
+    bank = track.difference(core, grid_size=GRID_M).difference(
+        approach.boundary, grid_size=GRID_M
+    )
+    ballast = bed.difference(shoulders, grid_size=GRID_M)
 
     def shoulder_top(xy):
         distance = shapely.distance(shapely.points(xy), paving)
@@ -165,6 +194,10 @@ def _meshes(surface, outline, axes, roads, hardware=None):
     triangles = surface.vertices[surface.triangles]
     index = shapely.STRtree(shapely.polygons(triangles[:, :, :2]))
     return tuple(
+        _ballast_bank(
+            bank, core, outline, vertices, terrain, triangles, index, shoulder_top
+        )
+    ) + tuple(
         (name, *drape_section(triangles, index, domain, low, high))
         for name, domain, low, high in sections
         if not domain.is_empty and domain.area > 1e-9
@@ -347,7 +380,7 @@ def _build_crossing(
     if surface is None:
         return None
     if layout is None:
-        products = _meshes(surface, outline, tuple(axes), panels)
+        products = _meshes(surface, outline, tuple(axes), panels, vertices, terrain)
         return (
             LevelCrossing(outline, products, tuple(axes), surface) if products else None
         )
@@ -371,7 +404,9 @@ def _build_crossing(
         )
         if hardware is None or hardware.tread.intersects(grooves):
             return None
-    products = _meshes(surface, outline, layout.axes, panels, hardware)
+    products = _meshes(
+        surface, outline, layout.axes, panels, vertices, terrain, hardware
+    )
     parts = tuple(p for p in products if p[0] in {"rail sleeper", "rail head"})
     if len(parts) != 4:
         return None
