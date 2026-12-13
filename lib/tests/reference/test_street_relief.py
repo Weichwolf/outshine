@@ -64,6 +64,24 @@ class StreetReliefTest(unittest.TestCase):
         for extra in ({"brunnel": "tunnel"}, {"brunnel": "bridge", "layer": 1}):
             np.testing.assert_allclose(profile(tags | extra), ground)
 
+    def test_only_connected_approaches_extend_the_bank(self):
+        axis = np.arange(-280, 281, 8, dtype=float)
+        vertices, quads = lattice(axis, axis, lambda xy: np.clip(xy[:, 1] * 0.9, 0, 55))
+        street = (self.road, 6, 0.12)
+        stations = np.arange(160, 225, dtype=float)
+        points = np.column_stack((np.zeros_like(stations), stations))
+
+        def approach(start):
+            ramp = shapely.LineString([(0, start), (0, 224)])
+            fitted = street_datum(
+                vertices, quads, (self.track,), (street, (ramp, 6, 0.12)), ()
+            )
+            return terrain_height(fitted, points)
+
+        # A continuous uphill approach must not flatten at a patch boundary.
+        self.assertTrue(np.all(np.diff(approach(0)) > 0))
+        np.testing.assert_array_equal(approach(104), 55)
+
     def test_unconnected_steep_track_has_no_earthworks_from_distant_street(self):
         axis = np.arange(-200, 201, 4, dtype=float)
         vertices, quads = lattice(axis, axis, lambda xy: xy[:, 1] * 0.65)
