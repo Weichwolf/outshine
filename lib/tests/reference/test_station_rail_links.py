@@ -1,11 +1,17 @@
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.building_form import building_form
 from outshine.architecture.buildings.covered_station_rails import (
     covered_station_rails,
     join_covered_rail_axes,
+)
+from outshine.architecture.buildings.rail_cross_track_covers import (
+    clear_station_overhangs,
+    plan_cross_track_covers,
 )
 from outshine.architecture.buildings.rail_station import (
     StationHall,
@@ -49,6 +55,57 @@ from outshine.world.mesh import assemble
 
 
 class StationRailLinkTest(unittest.TestCase):
+    def test_station_clearance_carries_through_raised_building_parts(self):
+        outline = shapely.box(-50, -20, 50, 20)
+        rails = shapely.box(-50, -3, 50, 3)
+        hall = StationHall(rails, rails, 0, 8, roof=rails)
+        part = building_form(
+            shapely.box(-25, -15, 25, 15),
+            3,
+            16,
+            SimpleNamespace(height=lambda xy: np.zeros(len(xy))),
+            None,
+            (),
+            "wall",
+            None,
+        )
+        adjacent = replace(part, polygon=shapely.box(-25, 5, 25, 15))
+        separate = replace(part, polygon=shapely.box(40, 0, 80, 10))
+        parent = replace(part, polygon=outline, station=hall, minimum_height=0)
+        fitted, other, outside, _ = clear_station_overhangs(
+            [part, adjacent, separate, parent], {outline: hall}
+        )
+        self.assertEqual(fitted.volumes(fitted.top)[0].bottom, hall.ceiling)
+        self.assertEqual(fitted.top, part.top)
+        self.assertEqual(fitted.soffit, hall.ceiling)
+        self.assertIs(other, adjacent)
+        self.assertIs(outside, separate)
+
+    def test_station_concourse_spans_separate_track_bays(self):
+        outline = shapely.box(-5, -18, 5, 18)
+        form = SimpleNamespace(
+            polygon=outline, bottom=0, top=8, minimum_height=0, passages=()
+        )
+        platforms = [
+            (
+                "transportation",
+                shapely.box(-25, y - 2, 25, y + 2),
+                {"subclass": "platform"},
+            )
+            for y in (-6, 6)
+        ]
+
+        def fit(offsets):
+            axes = [shapely.LineString([(-50, y), (50, y)]) for y in offsets]
+            return plan_cross_track_covers(
+                platforms, [form], shapely.box(-60, -40, 60, 40), axes, lambda _: 0
+            )
+
+        hall = fit([-10, -2, 2, 10])[outline]
+        self.assertEqual(len(shapely.get_parts(hall.openings)), 3)
+        self.assertTrue(hall.solid_below(outline).covers(shapely.Point(0, 6)))
+        self.assertFalse(fit([-10, -6, -2, 2, 6, 10]))
+
     def test_wide_island_has_a_clear_path_between_opposite_boarding_edges(self):
         outline = shapely.box(0, -25, 100, 25)
         form = SimpleNamespace(
