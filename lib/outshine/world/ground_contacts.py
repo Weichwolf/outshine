@@ -1187,32 +1187,6 @@ def fit_ground_contacts(
             or not funicular_owned_way(line, architecture.funiculars)
         )
     rail_design_for = getattr(source, "rail_design_for", default_rail_design)
-    level_crossings = (
-        plan_level_crossings(
-            graph,
-            source.metric,
-            rail_courses,
-            extent,
-            roads,
-            [
-                *rail_reservations,
-                track_paving,
-                *(
-                    passage.bore.footprint
-                    for passage in architecture.pedestrian_tunnels
-                ),
-            ],
-            vertices,
-            quads,
-            tunnels=tunnels,
-            design_for=rail_design_for,
-        )
-        if graph is not None and rail_courses
-        else ()
-    )
-    crossing_cuts = shapely.union_all(
-        [crossing.footprint for crossing in level_crossings]
-    )
     platforms = mapped_platforms
     rail_walks = None
     rail_roads = tuple(roads.values())
@@ -1234,6 +1208,35 @@ def fit_ground_contacts(
         )
     rail_road_reservations = (
         rail_roads if rail_walks is None else (*rail_roads, rail_walks)
+    )
+    level_crossings = (
+        plan_level_crossings(
+            graph,
+            source.metric,
+            rail_courses,
+            extent,
+            roads,
+            [
+                *rail_reservations,
+                track_paving,
+                *(
+                    passage.bore.footprint
+                    for passage in architecture.pedestrian_tunnels
+                ),
+            ],
+            vertices,
+            quads,
+            tunnels=tunnels,
+            station_surfaces=(platforms, rail_walks)
+            if rail_walks is not None
+            else None,
+            design_for=rail_design_for,
+        )
+        if graph is not None and rail_courses
+        else ()
+    )
+    crossing_cuts = shapely.union_all(
+        [crossing.footprint for crossing in level_crossings]
     )
     covered_tunnels = (*tunnels, *(p.bore for p in architecture.pedestrian_tunnels))
     raised_covers = raised_track_covers(building_forms, rail_courses, rail_features)

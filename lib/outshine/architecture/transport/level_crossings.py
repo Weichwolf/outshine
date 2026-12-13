@@ -41,6 +41,7 @@ from .rail_design import default_rail_design
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
 from .rail_itineraries import FixedRailTrack
+from .rail_parameters import RAIL_CONTACT_TOLERANCE_M
 from .rail_routes import ground_rail_extensions, surface_rail_courses
 from .rail_switch_hardware import (
     TREAD_WIDTH_M,
@@ -227,6 +228,7 @@ class CrossingRequest:
     road_direction: np.ndarray
     adjacent: tuple["CrossingRequest", ...] = ()
     light_rail: bool = False
+    linked_walk: bool = False
 
     def prepare(self, extent, paving, protected):
         permitted = self.contact.buffer(CONTACT_REACH_M)
@@ -441,6 +443,8 @@ def _local_crossings(graph, project, courses, local, carriageways, roads, design
         return
     index = shapely.STRtree(lines)
     path_requests = []
+    walks = defaultdict(list)
+    short = defaultdict(list)
     nearby = defaultdict(list)
     for path in graph.paths:
         attrs = path.attributes
@@ -468,6 +472,9 @@ def _local_crossings(graph, project, courses, local, carriageways, roads, design
             continue
         points = project(*np.asarray([geography(n.point) for n in path.nodes]).T)
         road = shapely.LineString(points)
+        if is_path and first_light < len(lines):
+            group = mode, path_material(tags)
+            walks[group].append(road)
         for i in index.query(road, "crosses"):
             if i >= first_light and not is_path:
                 continue
@@ -480,6 +487,8 @@ def _local_crossings(graph, project, courses, local, carriageways, roads, design
             direction = transverse_direction(
                 line, road, contact, CONTACT_REACH_M, PREFERRED_HALF_BED_M
             )
+            if direction is None and is_path and i >= first_light:
+                short[group].append((road, line, contact))
             if direction is not None:
                 request = CrossingRequest(
                     contact, line, direction, light_rail=i >= first_light
@@ -511,6 +520,27 @@ def _local_crossings(graph, project, courses, local, carriageways, roads, design
                 continue
             segment = delta[np.searchsorted(stations, station) - 1]
             yield CrossingRequest(contact, line, segment / np.linalg.norm(segment))
+
+    for group, candidates in short.items():
+        chains = shapely.line_merge(shapely.MultiLineString(walks[group]))
+        tree = shapely.STRtree(shapely.get_parts(chains))
+        for road, line, contact in candidates:
+            for k in tree.query(road, "covered_by"):
+                chain = tree.geometries[k]
+                if (
+                    chain.length <= road.length
+                    or not chain.is_simple
+                    or chain.is_closed
+                ):
+                    continue
+                direction = transverse_direction(
+                    line, chain, contact, CONTACT_REACH_M, PREFERRED_HALF_BED_M
+                )
+                if direction is not None:
+                    yield CrossingRequest(
+                        contact, line, direction, light_rail=True, linked_walk=True
+                    )
+                    break
 
     for request in path_requests:
         adjacent = tuple(
@@ -570,6 +600,22 @@ def _light_rail_beds(requests, extent, paving, protected, extend):
                 )
 
 
+def _through_walk_beds(beds):
+    """Reserve through tracks before competing spurs at inferred walk crossings."""
+    through = []
+    for group in _track_groups(beds):
+        selected = []
+        candidates = (beds[i] for i in group if beds[i].crossings)
+        for bed in sorted(candidates, key=lambda b: b.axis.length, reverse=True):
+            if not any(
+                bed.axis.dwithin(b.axis, RECIPE.sleeper_length_m + RESERVATION_GAP_M)
+                for b in selected
+            ):
+                selected.append(bed)
+        through.extend(selected)
+    return through
+
+
 def _reaches_boundary(oriented, axis, extent, half_width):
     return (
         oriented.length > axis.length
@@ -617,6 +663,7 @@ def plan_level_crossings(
     quads,
     *,
     tunnels=(),
+    station_surfaces=None,
     design_for=default_rail_design,
 ):
     contacts = [item for item in graph.contacts if item.rail.domain[0] == "rail"]
@@ -893,12 +940,23 @@ def plan_level_crossings(
             if crossing is not None:
                 placed.append(crossing)
                 locked = locked.union(crossing.footprint)
-    if light:
-        locked = shapely.union_all([fixed, *(c.footprint for c in placed)])
-        extend = ground_rail_extensions(
-            graph, project, kind="transit", mode="light_rail"
-        )
-        beds = tuple(_light_rail_beds(light, extent, paving, locked, extend))
+    if not light:
+        return tuple(placed)
+    locked = shapely.union_all([fixed, *(c.footprint for c in placed)])
+    extend = ground_rail_extensions(graph, project, kind="transit", mode="light_rail")
+    for linked in (False, True):
+        selected = [r for r in light if r.linked_walk == linked]
+        if not selected:
+            continue
+        pavement, reserved = paving, locked
+        if linked and station_surfaces is not None:
+            platforms, station_walks = station_surfaces
+            pavement = carriageways.union(station_walks)
+            # Fitted platform edges may coincide with the ballast edge.
+            reserved = locked.union(platforms.buffer(-RAIL_CONTACT_TOLERANCE_M))
+        beds = tuple(_light_rail_beds(selected, extent, pavement, reserved, extend))
+        if linked:
+            beds = _through_walk_beds(beds)
         for group in _track_groups(beds):
             # Adjacent track may share ballast even when it misses the walkway.
             shared = [beds[i] for i in group]
@@ -908,7 +966,7 @@ def plan_level_crossings(
             crossing = _build_crossing(
                 shared,
                 roads,
-                paving,
+                pavement,
                 datum,
                 terrain,
                 grading=(quads, locked),

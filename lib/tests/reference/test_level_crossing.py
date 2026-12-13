@@ -38,6 +38,7 @@ def crossing_source(
     road_tags=None,
     approach_offset=0,
     walk_x=None,
+    walk_links=None,
     height=None,
     journey=None,
     siding=False,
@@ -56,6 +57,11 @@ def crossing_source(
         way(1, road_points, road),
         *(way(i, [(6, y), (64, y), (122, y)], rail) for i, y in enumerate(tracks, 2)),
     ]
+    if walk_links:
+        ways[:1] = [
+            way(20 + i, [(64, start), (64, end)], road | tags)
+            for i, (start, end, tags) in enumerate(walk_links)
+        ]
     if walk_x is not None:
         ways.append(
             way(
@@ -255,6 +261,44 @@ class LevelCrossingTest(unittest.TestCase):
                             indexed_surface_elevations(world["rail head"])(rail)
                         ).all()
                     )
+
+    def test_walk_crossing_uses_only_connected_public_approaches(self):
+        for start, tags, expected in (
+            (66, {}, True),
+            (67, {}, False),
+            (66, {"access": "private"}, False),
+        ):
+            source = crossing_source(
+                False,
+                light_rail=True,
+                road_class="path",
+                road_tags={"subclass": "footway"},
+                walk_links=[(6, 62, {}), (66, 62, {}), (start, 122, tags)],
+            )
+            vertices, quads = terrain_grid(source, 60)
+            walk = shapely.box(-0.9, -60, 0.9, 60)
+            platform = shapely.box(10, 1.65, 42, 5)
+            crossings = plan_level_crossings(
+                source.transport_graph,
+                source.metric,
+                source.surface_rail_courses,
+                shapely.box(-60, -60, 60, 60),
+                {
+                    "road": shapely.Polygon(),
+                    "paving": shapely.Polygon(),
+                    "sidewalk": walk.union(shapely.box(10, 1, 42, 5)),
+                },
+                [],
+                vertices,
+                quads,
+                station_surfaces=(platform, walk),
+            )
+            self.assertEqual(bool(crossings), expected, (start, tags))
+
+            if expected:
+                (crossing,) = crossings
+                self.assertGreater(crossing.axes[0].length, 110)
+                self.assertLess(crossing.footprint.intersection(platform).area, 1e-6)
 
     def test_car_stays_on_the_selected_track_under_an_overpass(self):
         source = crossing_source(
