@@ -33,11 +33,11 @@ def _spur_splits(graph, courses):
         if len(arms) != 1 or node in fixed:
             continue
         branch, side = arms[0]
-        _, spur = courses[branch]
+        nodes, spur = courses[branch]
         if side:
             spur = spur.reverse()
         tip = shapely.Point(spur.coords[0])
-        nearby = index.query(tip, "dwithin", RAIL_HEAD_WIDTH_M / 2)
+        nearby = index.query(tip, "dwithin", MAXIMUM_SHIFT_M)
         others = nearby[nearby != branch]
         if len(others) != 1:
             continue
@@ -45,13 +45,20 @@ def _spur_splits(graph, courses):
         trunk, line = courses[main]
         if trunk[0].domain != node.domain:
             continue
+        # A returning siding already has a mapped join at its far end.
+        # Ignore only that shared endpoint when checking for one crossing.
+        far = nodes[0 if side else -1]
+        returning = far in (trunk[0], trunk[-1]) and len(ends.get(far, ())) == 3
+        if not returning and not tip.dwithin(line, RAIL_HEAD_WIDTH_M / 2):
+            continue
         hit = line.intersection(spur)
+        if returning:
+            hit = hit.difference(shapely.Point(spur.coords[-1]))
         if hit.geom_type != "Point" or not line.crosses(spur):
             continue
         overrun = spur.project(hit)
-        if overrun > TRAM_BED_WIDTH_M / 2 or overrun >= tip.distance(
-            shapely.Point(spur.coords[1])
-        ):
+        reach = TRAM_BED_WIDTH_M if returning else TRAM_BED_WIDTH_M / 2
+        if overrun > reach or overrun >= tip.distance(shapely.Point(spur.coords[1])):
             continue
         station = line.project(hit)
         if min(station, line.length - station) < TRAM_BED_WIDTH_M:
