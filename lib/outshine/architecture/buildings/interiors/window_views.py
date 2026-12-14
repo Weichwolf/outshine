@@ -118,7 +118,9 @@ def _neighboring(openings):
     return all(right - left <= 1.25 * BAY_PITCH_M for left, right in pairwise(centres))
 
 
-def _draw_room(meshes, xy, openings, a, axis, normal, bottom, ceiling, doorway, storey):
+def _draw_room(
+    meshes, xy, openings, a, axis, normal, bottom, ceiling, doorway, storey, curtains
+):
     floor_level = FINISHED_FLOOR_M if doorway is None else doorway[1]
     floor = np.column_stack((xy[:, 0], np.full(4, floor_level), xy[:, 1]))
     upper = floor.copy()
@@ -137,7 +139,7 @@ def _draw_room(meshes, xy, openings, a, axis, normal, bottom, ceiling, doorway, 
     lining[:, 2] = near
     placed(meshes, "interior plaster", lining, faces[:, ::-1], a, axis, normal, bottom)
 
-    if doorway is None:
+    if curtains and doorway is None:
         for opening in openings:
             draw_curtains(
                 meshes,
@@ -180,6 +182,7 @@ def draw_window_rooms(
     clearance=None,
     doorway=None,
     storey=0,
+    curtains=True,
     entrance_light_seats=None,
 ):
     if footprint is None:
@@ -213,6 +216,7 @@ def draw_window_rooms(
                     ceiling,
                     doorway if doorway in group else None,
                     storey,
+                    curtains,
                 )
                 if entrance_light_seats is not None and doorway in group:
                     station = (doorway[0] + doorway[2]) / 2

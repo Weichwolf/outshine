@@ -14,7 +14,9 @@ from outshine.architecture.buildings.building_foundations import SINK_M
 from outshine.architecture.buildings.building_roofs import plan_roofs
 from outshine.architecture.buildings.facade import (
     BAY_PITCH_M,
+    HALL_PITCH_M,
     STOREY_PITCH_M,
+    clerestory_bounds,
     window_proportions,
 )
 from outshine.architecture.buildings.structures import suppressed
@@ -189,7 +191,7 @@ def building_shells(
         for lot in unique:
             key = groups.get(lot, lot)
             windows = window_proportions(attributes[key], outlines[key], source)
-            families.append((windows.width, windows.height))
+            families.append((windows.width, windows.height, windows.clerestory))
         return np.asarray(families)[remap].T
 
     windows = visible_windows(
@@ -285,9 +287,12 @@ def visible_windows(a, b, bottom, top, area, footprint_height, focal, proportion
     if not use.any():
         return None
     a, delta, outward, h, bottom = a[use], delta[use], outward[use], h[use], bottom[use]
-    width, height = proportions(use)
-    cols = np.maximum(1, np.rint(length[use] / BAY_PITCH_M).astype(int))
+    width, height, clerestory = proportions(use)
+    halls = clerestory.astype(bool)
+    pitch = np.where(halls, HALL_PITCH_M, BAY_PITCH_M)
+    cols = np.maximum(1, np.rint(length[use] / pitch).astype(int))
     floors = np.maximum(1, np.rint(h / STOREY_PITCH_M).astype(int))
+    floors[halls] = 1
     counts = cols * floors
     owner = np.repeat(np.arange(len(counts)), counts)
     i = np.arange(len(owner)) - np.repeat(np.cumsum(counts) - counts, counts)
@@ -296,6 +301,12 @@ def visible_windows(a, b, bottom, top, area, footprint_height, focal, proportion
     half = delta[owner] * (width[owner] / (2 * cols[owner]))[:, None]
     mid = bottom[owner] + (i // cols[owner] + 0.5) * h[owner] / floors[owner]
     dz = height[owner] * h[owner] / (2 * floors[owner])
+    if halls.any():
+        selected = halls[owner]
+        owners = owner[selected]
+        sill, head = clerestory_bounds(h[owners])
+        mid[selected] = bottom[owners] + (sill + head) / 2
+        dz[selected] = (head - sill) / 2
     verts = np.stack(
         (
             np.c_[start - half, mid - dz],

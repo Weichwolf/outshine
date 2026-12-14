@@ -14,12 +14,14 @@ from outshine.architecture.buildings.entrances import (
 )
 from outshine.architecture.buildings.facade import (
     BAY_PITCH_M,
+    HALL_PITCH_M,
     MIN_WINDOW_WALL_M,
     RELIEF_M,
     RELIEF_PIXELS,
     SILL_MARGIN_M,
     STANDARD,
     bay_detail,
+    clerestory_bounds,
     clipped_wall,
     draw_facade,
     face_grid,
@@ -312,6 +314,8 @@ def street_openings(width, height, detail, entry, bottom, windows=STANDARD):
     half_window = pitch * windows.width / 2
     sill = min(0.91, height * (1 - windows.height) / 2 + 0.15)
     head = height - 0.72
+    if windows.clerestory:
+        sill, head = clerestory_bounds(height)
     if entry is not None:
         threshold = 0.0 if entry.sill is None else entry.sill - bottom
         door = door_opening(entry.station, threshold)
@@ -359,7 +363,8 @@ def draw_street_storey(
     if face.is_empty:
         return
     clear = opening_area(face, buried, bottom)
-    columns = max(1, round(width / BAY_PITCH_M))
+    pitch = HALL_PITCH_M if windows.clerestory else BAY_PITCH_M
+    columns = max(1, round(width / pitch))
     detail, _ = bay_detail(
         view,
         np.asarray(view.eye) - a,
@@ -407,6 +412,7 @@ def draw_street_storey(
         footprint,
         doorway=doorway,
         clearance=clearance,
+        curtains=not windows.clerestory,
         entrance_light_seats=entrance_light_seats,
     )
     for opening, material, relief in openings:
@@ -434,6 +440,17 @@ def draw_street_storey(
     base = wall.replace("wall", "street base", 1)
     holes = [shapely.box(*opening) for opening, _, _ in openings]
     placed(meshes, base, *clipped_wall(face, holes), a, axis, normal, bottom)
+    if windows.clerestory and (detail == 2).any():
+        piers = []
+        for i in np.flatnonzero((detail[:-1] == 2) | (detail[1:] == 2)) + 1:
+            u = width * i / columns
+            if entry is not None and abs(u - entry.station) < CANOPY_WIDTH_M / 2 + 0.18:
+                continue
+            if clear.covers(shapely.box(u - 0.18, 0, u + 0.18, height - 0.20)):
+                piers.append([u - 0.18, u + 0.18])
+        if piers:
+            ribs = members(piers, [[0, height - 0.20]], 0, 0.18)
+            placed(meshes, "street trim", *ribs, a, axis, normal, bottom)
     if (detail == 2).any():
         belt = shapely.LineString([(0, height - 0.20), (width, height - 0.20)])
         spans = [
