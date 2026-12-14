@@ -174,7 +174,32 @@ def _direct_entry(polygon, point, axis, normal, paths, nearby, reserved, obstacl
     return None
 
 
-def _entry_candidates(form, paths, obstacles, reserved, neighbours, tall, regular):
+def _walk_link(point, normal, end, route):
+    for origin in (point, end):
+        connector = shapely.shortest_line(shapely.Point(origin), route)
+        delta = shapely.get_coordinates(connector)[-1] - origin
+        run = np.linalg.norm(delta)
+        if run <= CONTACT_TOLERANCE_M:
+            continue
+        direction = delta / run
+        target = origin + delta
+        distance = np.linalg.norm(target - point)
+        if distance < 2.35 or (target - point) @ normal < max(
+            0.55 * distance, APPROACH_DEPTH_M
+        ):
+            continue
+        for depth in (PATH_OVERLAP_M, WALK_WIDTH_M):
+            tie = target + depth * direction
+            axis = tie - end
+            across = axis[::-1] * [-1, 1] * (WALK_WIDTH_M / (2 * np.linalg.norm(axis)))
+            if route.covers(shapely.LineString([tie - across, tie + across])):
+                return tie, distance
+    return None
+
+
+def _entry_candidates(
+    form, paths, obstacles, reserved, neighbours, tall, regular, *, street=False
+):
     polygon = shapely.orient_polygons(form.polygon)
     candidates = []
     for side, (a, b) in enumerate(pairwise(np.asarray(polygon.exterior.coords))):
@@ -209,10 +234,14 @@ def _entry_candidates(form, paths, obstacles, reserved, neighbours, tall, regula
             if not len(nearby):
                 continue
             if (
-                direct := _direct_entry(
-                    polygon, point, axis, normal, paths, nearby, reserved, obstacles
+                not street
+                and (
+                    direct := _direct_entry(
+                        polygon, point, axis, normal, paths, nearby, reserved, obstacles
+                    )
                 )
-            ) is not None:
+                is not None
+            ):
                 landing, depth = direct
                 candidates.append(
                     EntryCandidate(
@@ -257,22 +286,24 @@ def _entry_candidates(form, paths, obstacles, reserved, neighbours, tall, regula
                 continue
             for index in nearby:
                 route = paths.geometries[index]
-                connector = shapely.shortest_line(centre, route)
-                delta = shapely.get_coordinates(connector)[-1] - point
-                distance = np.linalg.norm(delta)
-                if distance < 2.35 or delta @ normal < 0.55 * distance:
+                link = _walk_link(point, normal, end, route)
+                if link is None:
                     continue
-                tie = point + delta * (1 + PATH_OVERLAP_M / distance)
+                tie, distance = link
                 access = shapely.LineString([end - 0.35 * normal, tie])
-                along = tie - end
-                lateral = along[::-1] * [-1, 1] / np.linalg.norm(along)
-                edge = shapely.LineString(
-                    tie + np.outer([-0.5, 0.5], lateral * WALK_WIDTH_M)
-                )
-                if not route.covers(edge):
-                    continue
                 approach = apron.union(route_area(access, WALK_WIDTH_M))
-                if polygon.intersects(approach) or reserved.intersects(approach):
+                if street:
+                    overlap = approach.intersection(reserved)
+                    if not shapely.Point(tie).buffer(WALK_WIDTH_M).covers(
+                        overlap
+                    ) or not route.covers(overlap.buffer(-CONTACT_TOLERANCE_M)):
+                        continue
+                    approach = approach.difference(reserved)
+                    if approach.geom_type != "Polygon" or approach.interiors:
+                        continue
+                if polygon.intersects(approach) or (
+                    not street and reserved.intersects(approach)
+                ):
                     continue
                 if obstacles.query(approach, "intersects").size:
                     continue
@@ -527,6 +558,25 @@ def _public_frontages(footprints, features):
     return set(hosts[first[count == 1]])
 
 
+def _street_contacts(transport, carriageways, excluded):
+    """Allow public local street edges only where the built carriageway agrees."""
+    local = []
+    barriers = [excluded]
+    for shape, tags in transport:
+        if tags.get("class") == "path" or not (width := at_grade_width(tags)):
+            continue
+        public = (
+            tags.get("class") in {"minor", "service"}
+            and tags.get("access") not in NON_PUBLIC
+            and tags.get("foot") not in NON_PUBLIC
+        )
+        (local if public else barriers).append(route_area(shape, width))
+    streets = carriageways.intersection(shapely.union_all(local)).difference(
+        shapely.union_all(barriers)
+    )
+    return shapely.STRtree(shapely.get_parts(streets))
+
+
 def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=None):
     eligible = []
     for index, (form, _) in enumerate(zip(forms, neighbours, strict=True)):
@@ -566,9 +616,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     paths = shapely.STRtree(
         list(shapely.get_parts(destinations.difference(restrictions)))
     )
-    if not len(paths.geometries):
-        return {}
-    reserved = shapely.union_all(
+    protected = shapely.union_all(
         [
             water,
             *(
@@ -577,29 +625,41 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
                 if name in ground
                 for panel in _surface_areas(ground[name])
             ),
-            *(
-                panel
-                for name in CARRIAGEWAY_MATERIALS
-                if name in pavement
-                for panel in _surface_areas(pavement[name])
-            ),
         ],
         grid_size=1e-6,
     )
+    roads = tuple(
+        pavement[name]
+        for name in CARRIAGEWAY_MATERIALS
+        if name in pavement and len(pavement[name][1])
+    )
+    carriageways = shapely.union_all(
+        [panel for mesh in roads for panel in _surface_areas(mesh)], grid_size=1e-6
+    )
+    reserved = protected.union(carriageways, grid_size=1e-6)
     shapely.prepare(reserved)
+    streets = _street_contacts(transport, carriageways, protected.union(restrictions))
     footprints = shapely.STRtree([form.polygon for form in forms])
     matches = []
     for index, form, tall, regular in eligible:
-        if not paths.query(form.polygon, "dwithin", distance=18.0).size:
-            continue
-        nearby = footprints.query(form.polygon, "dwithin", 20.0)
-        barriers = shapely.STRtree(footprints.geometries[nearby[nearby != index]])
-        matches.extend(
-            (index, tall, row)
-            for row in _entry_candidates(
-                form, paths, barriers, reserved, neighbours[index], tall, regular
+        for network in (paths, streets):
+            if not network.query(form.polygon, "dwithin", distance=18.0).size:
+                continue
+            nearby = footprints.query(form.polygon, "dwithin", 20.0)
+            barriers = shapely.STRtree(footprints.geometries[nearby[nearby != index]])
+            rows = _entry_candidates(
+                form,
+                network,
+                barriers,
+                reserved,
+                neighbours[index],
+                tall,
+                regular,
+                street=network is streets,
             )
-        )
+            if rows:
+                matches.extend((index, tall, row) for row in rows)
+                break
     if not matches:
         return {}
     public_frontages = _public_frontages(footprints, features)
@@ -608,6 +668,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     ]
     support = [
         *walk_support,
+        *(indexed_surface_elevations(mesh) for mesh in roads),
         *(
             indexed_surface_elevations(ground[name])
             for name in SOIL_MATERIALS

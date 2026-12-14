@@ -97,6 +97,42 @@ class LowFacadeTest(unittest.TestCase):
                         self.assertGreater(before.area, after.area)
                     self.assertLess(expected.symmetric_difference(after).area, 1e-6)
 
+    def test_local_street_contact_ends_at_the_public_road_edge(self):
+        model = SimpleNamespace(
+            polygon=shapely.box(-4, 0, 4, 7),
+            foundation=SimpleNamespace(apron_m=0),
+            bottom=0.5,
+            top=4.5,
+            passages=(),
+            group=None,
+        )
+
+        def slab(south, north):
+            return (
+                [(-8, south, 0), (8, south, 0), (8, north, 0), (-8, north, 0)],
+                [[0, 1, 2], [0, 2, 3]],
+            )
+
+        terrain = {"ground": slab(-4, 0)}
+        pavement = {"road": slab(-8, -4)}
+        ground = WallGround(terrain | pavement)
+        street = shapely.LineString([(-8, -6), (8, -6)])
+
+        def solve(**tags):
+            features = [
+                ("transportation", street, {"class": "minor", "width": 4} | tags)
+            ]
+            return frontages(
+                [model], [()], features, shapely.Polygon(), terrain, pavement, ground
+            )
+
+        entry = solve()[0]
+        self.assertAlmostEqual(entry.approach.bounds[1], -4)
+        self.assertEqual(solve(access="private"), {})
+        self.assertEqual(solve(foot="no"), {})
+        self.assertEqual(solve(brunnel="bridge"), {})
+        self.assertEqual(solve(**{"class": "primary"}), {})
+
     def test_small_building_gets_grounded_stoop_where_the_full_apron_fits(self):
         model = SimpleNamespace(
             polygon=shapely.box(-4, 0, 4, 7),
