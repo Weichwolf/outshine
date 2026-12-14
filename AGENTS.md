@@ -114,8 +114,8 @@ a realtime comparison backend where appropriate.
   infrastructure where they meet natural surfaces. Verify shared improvements
   at a second site under comparable conditions.
 - I keep the latest 3D GLSL progress renders per view in `build/shots/places/`.
-  I keep selected Cycles renders that show the visual target in
-  `build/shots/showcase/` and 2D and 3D diagnostic plots in
+  I curate Cycles renders in `build/shots/showcase/` with an even mix of
+  vegetation, architecture and long views. I keep 2D and 3D diagnostic plots in
   `build/shots/experiments/`. I publish images on request. Retain validated
   recipes, pinned inputs and useful counterexamples. Record visible defects
   and findings in the issues.
