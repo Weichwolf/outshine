@@ -93,6 +93,34 @@ class FacadeTest(unittest.TestCase):
                 self.assertTrue(footprint.contains_properly(room))
                 self.assertTrue(shapely.disjoint(room, floors[:i]).all())
 
+    def test_narrow_wing_shares_depth_between_opposed_facades(self):
+        for angle, depth in product((0, 37), (3.35, 3.5, 4.5)):
+            footprint = rotate(shapely.box(0, 0, 17, depth), angle)
+            plans = []
+            for a, b in pairwise(np.asarray(footprint.exterior.coords)):
+                axis = (b - a) / np.linalg.norm(b - a)
+                eye = (a + b) / 2 + 5 * axis[::-1] * [1, -1]
+                mesh = MeshBuffers()
+                draw_facade(
+                    mesh,
+                    a,
+                    b,
+                    0,
+                    3.2,
+                    FacadeView(eye),
+                    grounded=False,
+                    bays=True,
+                    room_footprint=footprint,
+                )
+                points = np.asarray(mesh.get("interior floor", ([], []))[0])
+                if np.linalg.norm(b - a) > 10:
+                    self.assertEqual(WINDOW_GLAZING in mesh, depth >= 3.5)
+                for floor in points.reshape(-1, 4, 3):
+                    room = shapely.Polygon(floor[:, :2])
+                    self.assertTrue(footprint.contains_properly(room))
+                    self.assertTrue(shapely.disjoint(room, plans).all())
+                    plans.append(room)
+
     def test_upper_rooms_are_stable_and_disjoint_on_both_sides_of_a_corner(self):
         footprint = shapely.box(0, 0, 18, 16)
 
