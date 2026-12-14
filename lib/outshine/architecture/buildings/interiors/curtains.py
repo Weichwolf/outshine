@@ -12,7 +12,8 @@ def draw_curtains(
 ):
     left, sill, right, head = opening
     width = right - left
-    if sill <= floor:
+    balcony = sill == floor
+    if sill < floor:
         return
     # Local bay measures and orientation survive a change of camera origin.
     key = (left, right, *normal, storey)
@@ -20,7 +21,7 @@ def draw_curtains(
     if seed % 5 == 0:
         return
     depth = near - 0.10
-    if width > head - sill:
+    if not balcony and width > head - sill:
         drop = 0.12 + 0.56 * ((seed >> 8) & 255) / 255
         hem = head - drop * (head - sill)
         span = [[left, right]]
@@ -40,12 +41,17 @@ def draw_curtains(
 
     draw = 0.16 + 0.28 * ((seed >> 8) & 255) / 255
     balance = 0.05 * (((seed >> 16) & 255) / 127.5 - 1)
+    if balcony:
+        # Gather behind one leaf and leave the entire other leaf accessible.
+        panels = ((left, draw),) if seed & 1 else ((right, -draw),)
+    else:
+        panels = ((left, draw + balance), (right, balance - draw))
     folds = max(2, round(width / 0.38))
     t = np.linspace(0, 1, folds * 6 + 1)
     ripple = np.sin(2 * np.pi * folds * t)
     index = 2 * np.arange(len(t) - 1)[:, None]
     faces = (index + [0, 2, 3, 0, 3, 1]).reshape(-1, 3)
-    for edge, span in ((left, draw + balance), (right, balance - draw)):
+    for edge, span in panels:
         x = edge + width * span * t
         hem = np.column_stack(
             (x, np.full_like(x, floor + 0.04), depth + 0.035 * ripple)

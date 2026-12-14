@@ -7,4 +7,6 @@ centre paths; the caller separately verifies generated 3D meshes and headroom.
 
 from .placement import Furnishing, access, candidates, layout, placed
 
-__all__ = ["Furnishing", "access", "candidates", "layout", "placed"]
+FINISHED_FLOOR_M = 0.015
+
+__all__ = ["FINISHED_FLOOR_M", "Furnishing", "access", "candidates", "layout", "placed"]

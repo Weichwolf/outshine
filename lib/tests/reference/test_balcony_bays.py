@@ -54,6 +54,34 @@ class BalconyBays(unittest.TestCase):
             rail = guards[(guards[:, 0] < 8) & (guards[:, 1] < -1.1)]
             self.assertTrue(np.isclose(rail[:, 2], sill - 0.015 + 1.1).any())
 
+    def test_balcony_curtains_keep_one_leaf_clear(self):
+        mesh = self.facade()
+        cloth = np.asarray(mesh["linen curtain"][0])
+        glazing = np.asarray(mesh[WINDOW_GLAZING][0]).reshape(-1, 4, 3)
+        covered = 0
+        for door in glazing:
+            if np.ptp(door[:, 2]) < 2:
+                continue
+            left, right = door[:, 0].min(), door[:, 0].max()
+            sill = door[:, 2].min()
+            panel = cloth[
+                (cloth[:, 0] >= left)
+                & (cloth[:, 0] <= right)
+                & (cloth[:, 2] >= sill)
+                & (cloth[:, 2] < sill + 3.2)
+            ]
+            if not len(panel):
+                continue
+            covered += 1
+            centre = (left + right) / 2
+            self.assertTrue(
+                (panel[:, 0] < centre).all() or (panel[:, 0] > centre).all()
+            )
+            self.assertGreater(panel[:, 1].min(), door[:, 1].max())
+            self.assertGreater(panel[:, 2].min(), sill)
+            self.assertGreater(panel[:, 2].max(), door[:, 2].max())
+        self.assertGreater(covered, 0)
+
     def test_stack_keeps_deck_extents_and_guard_coverage_past_window_detail(self):
         def trim_points(mesh):
             vertices, faces = map(np.asarray, mesh["street trim"])
