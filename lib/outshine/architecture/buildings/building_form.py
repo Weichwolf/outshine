@@ -497,6 +497,7 @@ def building_walls(
                     exposed_wall(a, b, bottom, floor_top, neighbours),
                     entry,
                     buried,
+                    windows=windows,
                     footprint=lower if extra else room_footprint,
                     clearance=room_clearance(polygon, a, b) if extra else None,
                     entrance_light_seats=entrance_light_seats,

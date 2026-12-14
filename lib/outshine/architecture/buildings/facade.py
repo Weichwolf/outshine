@@ -65,7 +65,7 @@ def facade_bands(width, height, columns, grounded, windows=STANDARD):
     rise = 0.0
     if grounded and floors > 1:
         rise = height / floors * 1.17
-        yield 0.0, FacadeRepeat(width, rise, columns, 1, 0.49, 0.62)
+        yield 0.0, FacadeRepeat(width, rise, columns, 1, windows.width, 0.62)
         floors -= 1
     yield (
         rise,
@@ -137,6 +137,11 @@ def members(u, v, setback, projection):
     return points.reshape(-1, 3), faces.reshape(-1, 3)
 
 
+def pane_dividers(width):
+    panes = max(2, round(width / 0.9))
+    return width * np.arange(1, panes) / panes
+
+
 def detailed_bays(repeat, glazing=None):
     plan = RecessPlan(repeat)
     surface = recess_surface(plan)
@@ -163,8 +168,7 @@ def detailed_bays(repeat, glazing=None):
     )
     width = u[0, 1] - u[0, 0]
     if width > 1.05:
-        panes = max(2, round(width / 0.9))
-        centres = u[:, :1] + width * np.arange(1, panes) / panes
+        centres = u[:, :1] + pane_dividers(width)
         sash = centres.reshape(-1, 1) + [-0.0275, 0.0275]
         yield (
             "frame",

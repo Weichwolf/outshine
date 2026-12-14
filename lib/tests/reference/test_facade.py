@@ -10,6 +10,7 @@ from outshine.architecture.buildings.building_envelope import (
     building_neighbours,
 )
 from outshine.architecture.buildings.building_form import building_walls
+from outshine.architecture.buildings.entrance_canopies import CANOPY_WIDTH_M
 from outshine.architecture.buildings.entrances import (
     STREET_STOREY_M,
     Frontage,
@@ -17,7 +18,9 @@ from outshine.architecture.buildings.entrances import (
     frontages,
 )
 from outshine.architecture.buildings.facade import (
+    PORTRAIT,
     RIBBON,
+    SILL_MARGIN_M,
     STANDARD,
     FacadeView,
     draw_facade,
@@ -25,7 +28,10 @@ from outshine.architecture.buildings.facade import (
     window_proportions,
 )
 from outshine.architecture.buildings.facades import FacadeRepeat
-from outshine.architecture.buildings.street_facade import draw_street_storey
+from outshine.architecture.buildings.street_facade import (
+    draw_street_storey,
+    street_openings,
+)
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
@@ -36,6 +42,63 @@ from shapely.affinity import rotate
 
 
 class FacadeTest(unittest.TestCase):
+    def test_street_ledges_follow_the_upper_window_family(self):
+        for windows in (PORTRAIT, STANDARD, RIBBON):
+            mesh = MeshBuffers()
+            building_walls(
+                mesh,
+                shapely.box(0, 0, 13.6, 10),
+                0,
+                STREET_STOREY_M + 3.2,
+                FacadeView((7, -8)),
+                [],
+                grounded=True,
+                wall="wall",
+                windows=windows,
+            )
+            ledges = np.asarray(mesh["window sill"][0])
+            front = ledges[ledges[:, 1] < 0]
+            ground = front[:, 2] < STREET_STOREY_M
+            edges = np.unique(front[ground, 0])
+            np.testing.assert_allclose(edges, np.unique(front[~ground, 0]))
+            np.testing.assert_allclose(
+                edges[1::2] - edges[::2], 3.4 * windows.width + 2 * SILL_MARGIN_M
+            )
+
+    def test_low_ribbon_front_keeps_its_width_below_the_upper_floor(self):
+        mesh = MeshBuffers()
+        draw_facade(
+            mesh,
+            np.zeros(2),
+            np.array([10.2, 0]),
+            0,
+            5.5,
+            FacadeView((5, -10)),
+            grounded=True,
+            bays=True,
+            windows=RIBBON,
+        )
+        ledges = np.asarray(mesh["window sill"][0])
+        lower = ledges[:, 2] < 3
+        np.testing.assert_allclose(
+            np.unique(ledges[lower, 0]), np.unique(ledges[~lower, 0])
+        )
+
+    def test_off_axis_entry_shrinks_neighbouring_ribbon_without_moving_it(self):
+        entry = SimpleNamespace(station=3.0, sill=0.0)
+        for level in (1, 2):
+            door, right = street_openings(
+                6.8, STREET_STOREY_M, [level] * 2, entry, 0, RIBBON
+            )
+            self.assertEqual(door[1], "entrance door")
+            (left, _, end, _), material, detailed = right
+            self.assertEqual(material, "glass")
+            self.assertEqual(detailed, level == 2)
+            self.assertAlmostEqual((left + end) / 2, 5.1)
+            self.assertAlmostEqual(
+                left - SILL_MARGIN_M, entry.station + CANOPY_WIDTH_M / 2
+            )
+
     def test_recessed_bays_have_rooms_beside_a_low_entrance(self):
         footprint = shapely.Polygon(
             [(0, 0), (5, 0), (5, 1), (10, 1), (10, 0), (15, 0), (15, 14), (0, 14)]
