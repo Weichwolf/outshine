@@ -74,35 +74,54 @@ def opening_parts(
         yield "frame", *members(vertical, [[z0, z1]], -depth, -0.045)
         yield "frame", *members([[x0, x1]], [[z1 - 0.055, z1]], -depth, -0.045)
         if material == "entrance door":
-            latch = x1 - 0.19
-            height = z0 + 1.03
-            yield (
-                "stainless steel",
-                *members(
-                    [[latch - 0.025, latch + 0.025]],
-                    [[height - 0.12, height + 0.04]],
-                    -depth,
-                    -depth + 0.008,
-                ),
-            )
-            yield (
-                "stainless steel",
-                *members(
-                    [[latch - 0.012, latch + 0.012]],
-                    [[height - 0.014, height + 0.014]],
-                    -depth + 0.008,
-                    -depth + 0.055,
-                ),
-            )
-            yield (
-                "stainless steel",
-                *members(
-                    [[latch - 0.13, latch + 0.012]],
-                    [[height - 0.012, height + 0.012]],
-                    -depth + 0.041,
-                    -depth + 0.063,
-                ),
-            )
+            yield from _entry_leaf(opening, depth, glazed_entry)
+
+
+def _entry_leaf(opening, depth, glazed):
+    """Mount the infill and hardware on the recessed door backing."""
+    x0, z0, x1, z1 = opening
+    left, right = x0 + 0.075, x1 - 0.075
+    yield (
+        "stainless steel",
+        *members([[left, right]], [[z0 + 0.035, z0 + 0.205]], -depth, -depth + 0.006),
+    )
+    latch = x1 - 0.19
+    height = z0 + 1.03
+    if not glazed:
+        # Leave a full-height lock stile beside the timber facing.
+        edges = np.linspace(left, latch - 0.06, 9)
+        slats = np.column_stack((edges[:-1], edges[1:] - 0.008))
+        yield (
+            "timber louvre",
+            *members(slats, [[z0 + 0.23, z1 - 0.08]], -depth, -depth + 0.022),
+        )
+    yield (
+        "stainless steel",
+        *members(
+            [[latch - 0.025, latch + 0.025]],
+            [[height - 0.12, height + 0.04]],
+            -depth,
+            -depth + 0.008,
+        ),
+    )
+    yield (
+        "stainless steel",
+        *members(
+            [[latch - 0.012, latch + 0.012]],
+            [[height - 0.014, height + 0.014]],
+            -depth + 0.008,
+            -depth + 0.082,
+        ),
+    )
+    yield (
+        "stainless steel",
+        *members(
+            [[latch - 0.13, latch + 0.012]],
+            [[height - 0.012, height + 0.012]],
+            -depth + 0.082,
+            -depth + 0.104,
+        ),
+    )
 
 
 def entrance_steps(front, bottom):
