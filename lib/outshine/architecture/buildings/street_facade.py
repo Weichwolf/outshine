@@ -125,24 +125,37 @@ def _entry_leaf(opening, depth, glazed):
 
 
 def entrance_steps(front, bottom):
-    u = np.array(
-        [front.station - APPROACH_WIDTH_M / 2, front.station + APPROACH_WIDTH_M / 2]
-    )
+    """Keep tread support intact and expose only the visible riser above the next tread."""
+    half = APPROACH_WIDTH_M / 2
+    left, right = front.station - half, front.station + half
     rise = bottom - front.ground
-    for begin, end, drop in entrance_treads(rise, front.risers):
-        height = -drop
-        points = [
-            [u[0], height, begin],
-            [u[1], height, begin],
-            [u[1], height, end],
-            [u[0], height, end],
-        ]
-        skirt = [[x, -rise - ENTRY_SLAB_DEPTH_M, n] for x, _, n in points]
-        panels = np.asarray([*points, *skirt])[
-            [[0, 3, 2, 1], [0, 4, 7, 3], [1, 2, 6, 5], [3, 7, 6, 2]]
-        ]
-        faces = 4 * np.arange(len(panels))[:, None] + [0, 1, 2, 0, 2, 3]
-        yield "foundation", panels.reshape(-1, 3), faces.reshape(-1, 3)
+    base = -rise - ENTRY_SLAB_DEPTH_M
+    treads = tuple(entrance_treads(rise, front.risers))
+    for i, (begin, end, drop) in enumerate(treads):
+        top = -drop
+        foot = -treads[i + 1][2] if i + 1 < len(treads) else base
+        lip = top - min(0.045, (top - foot) / 2)
+
+        footprint = [(left, begin), (right, begin), (right, end), (left, end)]
+        rings = [[(x, y, z) for x, z in footprint] for y in (top, lip, base)]
+        tread, rim, skirt = rings
+        riser = [(left, foot, end), (right, foot, end)]
+        core = np.array(
+            [
+                [tread[0], tread[3], tread[2], tread[1]],
+                [rim[0], skirt[0], skirt[3], rim[3]],
+                [rim[1], rim[2], skirt[2], skirt[1]],
+                [rim[3], *riser, rim[2]],
+            ]
+        )
+        nosing = np.array(
+            [
+                [tread[0], rim[0], rim[3], tread[3]],
+                [tread[1], tread[2], rim[2], rim[1]],
+                [tread[3], rim[3], rim[2], tread[2]],
+            ]
+        )
+        yield core, nosing
 
 
 def _draw_stoop_handrails(meshes, front, a, axis, normal, bottom, entrance_light_seats):
@@ -183,8 +196,19 @@ def _draw_stoop_handrails(meshes, front, a, axis, normal, bottom, entrance_light
 
 def _draw_entrance_floor(meshes, front, a, axis, normal, bottom, entrance_light_seats):
     if front.sill is None:
-        for name, vertices, faces in entrance_steps(front, bottom):
-            placed(meshes, name, vertices, faces, a, axis, normal, bottom)
+        flights = zip(*entrance_steps(front, bottom), strict=True)
+        for name, group in zip(("foundation", "portal stone"), flights):
+            panels = np.concatenate(group)
+            placed(
+                meshes,
+                name,
+                panels.reshape(-1, 3),
+                face_grid(len(panels)),
+                a,
+                axis,
+                normal,
+                bottom,
+            )
         _draw_stoop_handrails(
             meshes, front, a, axis, normal, bottom, entrance_light_seats
         )
