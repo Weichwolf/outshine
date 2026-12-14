@@ -33,6 +33,7 @@ from .interiors.window_views import (
     room_strips,
 )
 from .rail_station import StationHall
+from .roof_edges import draw_roof_edge
 from .street_facade import draw_low_front, draw_street_storey
 
 
@@ -122,6 +123,13 @@ def draw_building(
     if wall_top == form.top:
         for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
             add_polygon_cap(meshes, "roof", roof, lambda xy: form.top)
+    if (
+        wall_top == form.top
+        and form.station is None
+        and rail_enclosure is None
+        and wall_top - form.bottom >= 2.75
+    ):
+        draw_roof_edge(meshes, form, facade_view, neighbours)
     if form.minimum_height > 0:
         for underside in polygons(
             exposed_cap(form.polygon, form.bottom, neighbours, underside=True)
