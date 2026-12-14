@@ -331,6 +331,7 @@ def storey_glazing(
                 bottom + row * height,
                 height,
                 footprint,
+                storey=row,
                 recess=recess,
                 other_walls=other_walls,
             )

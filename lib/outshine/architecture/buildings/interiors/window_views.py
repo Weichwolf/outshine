@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from ..facade import BAY_PITCH_M, clipped_wall, face_grid, members, placed
+from .curtains import draw_curtains
 from .entrance_lighting import EntranceLightSeat
 
 WINDOW_RECESS_M = 0.135
@@ -30,7 +31,7 @@ def _neighboring(openings):
     return all(right - left <= 1.25 * BAY_PITCH_M for left, right in pairwise(centres))
 
 
-def _draw_room(meshes, xy, openings, a, axis, normal, bottom, ceiling, doorway):
+def _draw_room(meshes, xy, openings, a, axis, normal, bottom, ceiling, doorway, storey):
     floor_level = 0.015 if doorway is None else doorway[1]
     floor = np.column_stack((xy[:, 0], np.full(4, floor_level), xy[:, 1]))
     upper = floor.copy()
@@ -48,6 +49,21 @@ def _draw_room(meshes, xy, openings, a, axis, normal, bottom, ceiling, doorway):
     )
     lining[:, 2] = near
     placed(meshes, "interior plaster", lining, faces[:, ::-1], a, axis, normal, bottom)
+
+    if doorway is None:
+        for opening in openings:
+            draw_curtains(
+                meshes,
+                opening,
+                a,
+                axis,
+                normal,
+                bottom,
+                floor_level,
+                ceiling,
+                near,
+                storey,
+            )
 
     joinery_top = (
         floor_level + 0.46
@@ -76,6 +92,7 @@ def draw_window_rooms(
     recess=WINDOW_RECESS_M,
     other_walls=None,
     doorway=None,
+    storey=0,
     entrance_light_seats=None,
 ):
     if footprint is None:
@@ -108,6 +125,7 @@ def draw_window_rooms(
                     bottom,
                     ceiling,
                     doorway if doorway in group else None,
+                    storey,
                 )
                 if entrance_light_seats is not None and doorway in group:
                     station = (doorway[0] + doorway[2]) / 2
