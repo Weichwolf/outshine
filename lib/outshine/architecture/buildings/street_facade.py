@@ -14,6 +14,7 @@ from outshine.architecture.buildings.entrances import (
 )
 from outshine.architecture.buildings.facade import (
     BAY_PITCH_M,
+    MIN_WINDOW_WALL_M,
     RELIEF_PIXELS,
     STANDARD,
     bay_detail,
@@ -187,6 +188,7 @@ def draw_low_front(
     grounded=True,
     bays=True,
     room_floor_min=-np.inf,
+    lower_footprint=None,
     windows=STANDARD,
     entrance_light_seats=None,
 ):
@@ -217,6 +219,7 @@ def draw_low_front(
         buried=buried,
         room_footprint=footprint,
         room_floor_min=room_floor_min,
+        lower_footprint=lower_footprint,
         windows=windows,
         wall_opening=aperture if entry_visible else None,
     )
@@ -280,6 +283,7 @@ def draw_street_storey(
     buried=None,
     *,
     footprint=None,
+    clearance=None,
     entrance_light_seats=None,
 ):
     if np.linalg.norm(b - a) < 0.01:
@@ -305,7 +309,7 @@ def draw_street_storey(
         bottom,
         top,
     )
-    if width <= 2.0:
+    if width <= MIN_WINDOW_WALL_M:
         detail.fill(0)
     if entry is not None:
         sill = 0.0 if entry.sill is None else entry.sill - bottom
@@ -340,6 +344,7 @@ def draw_street_storey(
         height,
         footprint,
         doorway=doorway,
+        clearance=clearance,
         entrance_light_seats=entrance_light_seats,
     )
     for opening, material, relief in openings:

@@ -26,6 +26,12 @@ from .entrances import STREET_STOREY_M, door_opening, has_street_storey
 from .facade import STANDARD, WindowProportions, draw_facade
 from .hillside import BASEMENT_BAND_M, draw_retained_wall
 from .interiors.entrance_lighting import passage_light_seats
+from .interiors.window_views import (
+    MAX_ROOM_DEPTH_M,
+    ROOM_JAMB_M,
+    room_clearance,
+    room_strips,
+)
 from .rail_station import StationHall
 from .street_facade import draw_low_front, draw_street_storey
 
@@ -326,6 +332,26 @@ def passage_ceiling(meshes, panel, boundary, storey_top, elevation, wall):
         vertical_faces(meshes, wall, edges, elevation(edges[:, :, :2]))
 
 
+def _street_room_plans(polygon, room_side, front):
+    """Keep other street-level rooms clear of the primary bays and lobby."""
+    if room_side is None:
+        return polygon, None
+    exterior = np.asarray(polygon.exterior.coords)
+    principal = polygon
+    if front is not None and (front.side != room_side or not front.public_entry):
+        a, b = exterior[front.side : front.side + 2]
+        axis = (b - a) / np.linalg.norm(b - a)
+        opening = door_opening(front.station, 0)
+        jambs = a + np.outer([opening[0] - ROOM_JAMB_M, opening[2] + ROOM_JAMB_M], axis)
+        corridor = np.vstack(
+            (jambs, jambs[::-1] + axis[::-1] * [-1, 1] * MAX_ROOM_DEPTH_M)
+        )
+        principal = polygon.difference(shapely.Polygon(corridor))
+    return principal, principal.difference(
+        room_strips(exterior[None, room_side : room_side + 2])
+    )
+
+
 def building_walls(
     meshes,
     polygon,
@@ -353,6 +379,9 @@ def building_walls(
     elif grounded and bays and top - bottom >= 2.75:
         exterior = np.asarray(polygon.exterior.coords)
         room_side = int(np.argmax(np.linalg.norm(np.diff(exterior, axis=0), axis=1)))
+    principal, lower = (
+        _street_room_plans(polygon, room_side, front) if grounded else (polygon, None)
+    )
     for ring_index, ring in enumerate([polygon.exterior, *polygon.interiors]):
         corners = np.asarray(ring.coords)
         basement = (
@@ -370,7 +399,9 @@ def building_walls(
             edges = np.stack((support[:-1], support[1:]), axis=1)
             vertical_faces(meshes, foundation_material, edges, foundation.sole_m)
         for side, (a, b) in enumerate(itertools.pairwise(corners)):
-            room_footprint = polygon if ring_index == 0 and side == room_side else None
+            room_footprint = (
+                principal if ring_index == 0 and side == room_side else None
+            )
             if foundation and (neighbours or basement):
                 draw_retained_wall(
                     meshes,
@@ -418,12 +449,19 @@ def building_walls(
                     grounded=grounded,
                     bays=bays,
                     room_floor_min=bottom + STREET_STOREY_M,
+                    lower_footprint=lower,
                     windows=windows,
                     entrance_light_seats=entrance_light_seats,
                 )
                 continue
             floor_top = min(top, bottom + STREET_STOREY_M) if street_floor else bottom
             if street_floor:
+                extra = (
+                    room_footprint is None
+                    and not ring_index
+                    and lower is not None
+                    and (np.asarray(view.eye) - a) @ ((b - a)[::-1] * [1, -1]) > 0
+                )
                 draw_street_storey(
                     meshes,
                     a,
@@ -435,7 +473,8 @@ def building_walls(
                     exposed_wall(a, b, bottom, floor_top, neighbours),
                     entry,
                     buried,
-                    footprint=room_footprint,
+                    footprint=lower if extra else room_footprint,
+                    clearance=room_clearance(polygon, a, b) if extra else None,
                     entrance_light_seats=entrance_light_seats,
                 )
             if floor_top >= top:
@@ -456,7 +495,6 @@ def building_walls(
                 room_footprint=polygon
                 if ring_index == 0 and grounded and bays
                 else None,
-                room_floor_min=bottom + STREET_STOREY_M
-                if not street_floor
-                else floor_top,
+                room_floor_min=bottom + STREET_STOREY_M,
+                lower_footprint=lower,
             )
