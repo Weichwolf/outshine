@@ -1,0 +1,66 @@
+"""Stepped cappings on exposed flat roof edges."""
+
+import numpy as np
+import shapely
+
+from outshine.geometry.mesh_buffers import (
+    add_polygon_cap,
+    boundary_edge_mask,
+    vertical_faces,
+)
+from outshine.geometry.polygons import polygons
+
+from .facade import RELIEF_PIXELS
+
+
+def draw_roof_edge(meshes, form, view, neighbours):
+    footprint = form.polygon
+    projection = 0.08 + 0.12 * form.windows.width
+    reach = projection * view.focal / RELIEF_PIXELS
+    if abs(form.top - view.elevation) > reach or not footprint.dwithin(
+        shapely.Point(view.eye), reach
+    ):
+        return
+
+    # Keep the top datum and turn the cap around outer and courtyard corners.
+    top = form.top
+    ledge = top - 0.095
+    base = ledge - 0.055
+    blocked = [
+        volume.footprint
+        for volume, _ in neighbours
+        if volume.top > base and volume.bottom <= top
+    ]
+    mask = shapely.union_all(blocked)
+    exposed = footprint.boundary.difference(mask)
+    if exposed.is_empty:
+        return
+    occupied = footprint.union(mask) if blocked else footprint
+    boundary = occupied.boundary
+
+    def rim(width):
+        outline = footprint.buffer(width, join_style="mitre", mitre_limit=1.5)
+        parts = polygons(outline.difference(occupied))
+        return shapely.union_all(
+            [p for p in parts if p.intersection(exposed).length > 0]
+        )
+
+    cap = rim(projection)
+    neck = rim(projection * 0.45)
+    for material, plan, upper, lower in (
+        ("street trim", cap, top, ledge),
+        ("frame", neck, ledge, base),
+    ):
+        for part in polygons(plan):
+            for ring in (part.exterior, *part.interiors):
+                xy = np.asarray(ring.coords)
+                points = np.column_stack((xy, np.full(len(xy), upper)))
+                edges = np.stack((points[:-1], points[1:]), axis=1)
+                vertical_faces(
+                    meshes, material, edges[~boundary_edge_mask(edges, boundary)], lower
+                )
+    add_polygon_cap(meshes, "street trim", cap, lambda xy: top)
+    add_polygon_cap(
+        meshes, "street trim", cap.difference(neck), lambda xy: ledge, underside=True
+    )
+    add_polygon_cap(meshes, "frame", neck, lambda xy: base, underside=True)

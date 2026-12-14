@@ -3,15 +3,50 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.building_roofs import (
     compile_gable,
     gable_plan,
     plan_roofs,
 )
+from outshine.architecture.buildings.facade import STANDARD, FacadeView
+from outshine.architecture.buildings.roof_edges import draw_roof_edge
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.world.mesh import assemble
 
 
 class BuildingRoofTest(unittest.TestCase):
+    def test_flat_capping_returns_into_court_and_stops_at_adjoining_wing(self):
+        court = shapely.box(5, 5, 15, 15)
+        footprint = shapely.box(0, 0, 20, 20).difference(court)
+        wing = shapely.box(20, -1, 30, 21)
+        form = SimpleNamespace(polygon=footprint, top=8, windows=STANDARD)
+        mesh = MeshBuffers()
+        draw_roof_edge(mesh, form, FacadeView(), [(BuildingVolume(wing, 0, 12), False)])
+        vertices, faces = map(np.asarray, mesh["street trim"])
+        triangles = vertices[faces]
+        top = triangles[(triangles[:, :, 2] == form.top).all(axis=1)]
+        rim = shapely.union_all(shapely.polygons(top[:, :, :2]))
+        self.assertTrue(rim.contains(shapely.Point(5.04, 10)))
+        self.assertTrue(rim.contains(shapely.Point(-0.04, -0.04)))
+        self.assertEqual(rim.intersection(wing).area, 0)
+        self.assertEqual(rim.intersection(footprint).area, 0)
+        self.assertEqual(vertices[:, 2].max(), form.top)
+        self.assertGreater(
+            np.asarray(mesh["frame"][0])[:, 0].min(), vertices[:, 0].min()
+        )
+
+    def test_no_trim_under_a_stacked_floor_or_below_detail_scale(self):
+        footprint = shapely.box(0, 0, 20, 20)
+        form = SimpleNamespace(polygon=footprint, top=8, windows=STANDARD)
+        mesh = MeshBuffers()
+        draw_roof_edge(
+            mesh, form, FacadeView(), [(BuildingVolume(footprint, 8, 12), True)]
+        )
+        draw_roof_edge(mesh, form, FacadeView((900, 0)), [])
+        self.assertNotIn("street trim", mesh)
+        self.assertNotIn("frame", mesh)
+
     def test_gable_closes_ends_within_mapped_height(self):
         footprint = shapely.box(0, 0, 20, 8)
         plan = gable_plan(
