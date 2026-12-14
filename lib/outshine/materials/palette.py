@@ -470,6 +470,7 @@ SURFACES = {
     "linen curtain": ((0.74, 0.68, 0.56), 0.91),
     "interior plaster": ((0.62, 0.59, 0.51), 0.81),
     "interior floor": ((0.30, 0.28, 0.23), 0.58),
+    "timber louvre": ((0.36, 0.175, 0.070), 0.61),
     "interior joinery": ((0.30, 0.17, 0.09), 0.59),
     "entrance door": ((0.072, 0.048, 0.030), 0.54),
     **PARCEL_SURFACES,

@@ -483,6 +483,7 @@ def draw_facade(
                     bottom + rise,
                     wall,
                     detailed=detailed,
+                    screen_side=1 if start < columns // 2 else -1,
                 )
                 continue
             if visible is None:
