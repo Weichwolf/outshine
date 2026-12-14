@@ -271,7 +271,7 @@ def bay_detail(
         >= OPENING_PIXELS
     )
     detailed = scale * RELIEF_M >= RELIEF_PIXELS
-    return np.where(visible, np.where(detailed, 2, 1), 0)
+    return np.where(visible, np.where(detailed, 2, 1), 0), scale
 
 
 def storey_glazing(
@@ -397,7 +397,7 @@ def draw_facade(
     offset = np.asarray(view.eye) - a
     columns = max(1, round(width / BAY_PITCH_M))
     pitch = width / columns
-    detail = bay_detail(
+    detail, scale = bay_detail(
         view, offset, axis, normal, pitch, columns, bottom, top, windows
     )
     balconies = {}
@@ -408,7 +408,7 @@ def draw_facade(
         and height / max(1, round(height / STOREY_PITCH_M)) >= 2.5
     ):
         balconies = balcony_bays.balcony_columns(
-            balcony_site, a, axis, normal, pitch, columns, detail == 2
+            balcony_site, a, axis, normal, pitch, scale, RELIEF_PIXELS
         )
     boundaries = np.r_[0, np.flatnonzero(detail[1:] != detail[:-1]) + 1, columns]
     if balconies:
@@ -452,7 +452,7 @@ def draw_facade(
         offset_m = start * pitch
         origin = a + offset_m * axis
         span_m = (stop - start) * pitch
-        if detail[start] == 0:
+        if detail[start] == 0 and start not in balconies:
             if visible is None:
                 wall_panel(meshes, origin, a + stop * pitch * axis, bottom, top, wall)
             continue
@@ -482,6 +482,7 @@ def draw_facade(
                     normal,
                     bottom + rise,
                     wall,
+                    detailed=detailed,
                 )
                 continue
             if visible is None:

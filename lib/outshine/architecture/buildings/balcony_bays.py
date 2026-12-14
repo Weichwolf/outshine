@@ -6,9 +6,13 @@ from functools import lru_cache
 import numpy as np
 import shapely
 
-from .balconies import BalconyPlan, balcony_surface
+from .balconies import BalconyPlan, balcony_plates, balcony_surface
 from .building_colours import building_seed
 
+UPSTAND_M = 0.38
+RAIL_M = 0.05
+POST_M = 0.025
+MAX_SPACING_M = 0.12
 RESIDENTIAL = {"apartments", "residential", "hotel", "dormitory", "flats"}
 
 
@@ -43,7 +47,8 @@ def balcony_site(form, tags, buildings):
     return BalconySite(buildings, seed or 0)
 
 
-def balcony_columns(site, a, axis, normal, pitch, columns, detailed):
+def balcony_columns(site, a, axis, normal, pitch, scale, min_pixels):
+    columns = len(scale)
     if pitch < 2.7 or columns < 3:
         return {}
     plan = BalconyPlan(min(pitch - 0.36, 3.2), back_m=0.18)
@@ -51,7 +56,7 @@ def balcony_columns(site, a, axis, normal, pitch, columns, detailed):
     bays = {}
     for col in range((site.seed >> 4) % min(stride, columns), columns, stride):
         centre = (col + 0.5) * pitch
-        if not detailed[col] or (
+        if scale[col] * plan.depth_m < min_pixels or (
             site.entrance is not None
             and abs(site.entrance - centre) < plan.width_m / 2 + 1.2
         ):
@@ -88,13 +93,13 @@ def picket_guard(plan):
     half = (plan.width_m - plan.guard_m) / 2
     front = plan.depth_m - plan.guard_m / 2
     top = plan.guard_height_m
-    rail = 0.05
-    post = 0.025
-    lower = 0.38
+    rail = RAIL_M
+    post = POST_M
+    lower = UPSTAND_M
     vertices, triangles = [], []
 
     def run(start, end, depth, side=False):
-        count = int(np.ceil((end - start) / 0.12))
+        count = int(np.ceil((end - start) / MAX_SPACING_M))
         centres = np.linspace(start, end, count + 1)
         if side:
             centres = centres[1:-1]
@@ -128,16 +133,109 @@ def picket_guard(plan):
     )
 
 
-def draw_stack(meshes, plan, repeat, glazing, a, axis, normal, bottom, wall):
+def _edge_band(plan, low, high):
+    from .facade import face_grid
+
+    half = plan.width_m / 2
+    rim = np.array([[-half, 0], [-half, plan.depth_m], [half, plan.depth_m], [half, 0]])
+    edges = np.stack((rim[:-1], rim[1:]), axis=1)
+    panels = edges[:, [0, 1, 1, 0]].reshape(-1, 2)
+    return np.column_stack(
+        (panels[:, 0], np.tile([low, low, high, high], 3), panels[:, 1])
+    ), face_grid(3)
+
+
+@lru_cache(maxsize=64)
+def _plate_parts(plan, open_guard):
+    base = replace(plan, guard_height_m=UPSTAND_M) if open_guard else plan
+    plates = balcony_plates(base)
+    points = plates["vertices"][:, [0, 2, 1]]
+    points[:, 2] *= -1
+    parts = []
+    for role, material in enumerate(("street trim", "wall")):
+        faces = plates["faces"][plates["roles"] == role]
+        used, indices = np.unique(faces, return_inverse=True)
+        parts.append((material, points[used], indices.reshape(-1, 3)))
+    parts.append(("street trim", *_edge_band(plan, -plan.slab_m, 0)))
+    if open_guard:
+        # Fold projected picket area into the handrail when the bars are subpixel.
+        span = plan.width_m - plan.guard_m
+        posts = np.ceil(span / MAX_SPACING_M) + 1
+        height = plan.guard_height_m
+        coverage = RAIL_M + (height - RAIL_M - UPSTAND_M) * posts * POST_M / span
+        parts.append(("painted iron", *_edge_band(plan, height - coverage, height)))
+    return tuple(parts)
+
+
+@lru_cache(maxsize=64)
+def _flat_door(pitch, height):
+    from .facade import face_grid, rectangles
+
+    left, sill, right, head = door_opening(pitch / 2, height)
+    edges = rectangles([[0, left], [right, pitch]], [[0, height]])
+    bands = rectangles([[left, right]], [[0, sill], [head, height]])
+    pane = rectangles([[left, right]], [[sill, head]])
+
+    def surface(quads):
+        xy = quads.reshape(-1, 2)
+        return np.column_stack((xy, np.zeros(len(xy)))), face_grid(len(quads))
+
+    return surface(np.vstack((edges, bands))), surface(pane)
+
+
+def _draw_plates(meshes, plan, repeat, a, axis, normal, bottom, wall, open_guard):
+    from .facade import placed
+
+    pitch, height = repeat.cell_size_m
+    panel, glass = _flat_door(pitch, height)
+    centre = a + axis * (pitch / 2)
+    floors = np.arange(repeat.rows)[:, None, None] * [0, height, 0]
+
+    def stack(material, vertices, faces, origin):
+        points = (vertices + floors).reshape(-1, 3)
+        indices = faces + np.arange(repeat.rows)[:, None, None] * len(vertices)
+        placed(
+            meshes,
+            material,
+            points,
+            indices.reshape(-1, 3),
+            origin,
+            axis,
+            normal,
+            bottom,
+        )
+
+    stack(wall, *panel, a)
+    stack("glass", *glass, a)
+    for material, vertices, faces in _plate_parts(plan, open_guard):
+        stack(wall if material == "wall" else material, vertices, faces, centre)
+
+
+def draw_stack(
+    meshes, plan, repeat, glazing, a, axis, normal, bottom, wall, *, detailed
+):
     from outshine.materials.palette import WINDOW_GLAZING
 
     from .facade import clipped_wall, placed
     from .street_facade import opening_parts
 
     pitch, height = repeat.cell_size_m
+    open_guard = repeat.opening_width < repeat.opening_height
+    if not detailed:
+        _draw_plates(
+            meshes,
+            plan,
+            repeat,
+            a,
+            axis,
+            normal,
+            bottom,
+            wall,
+            open_guard,
+        )
+        return
     opening = door_opening(pitch / 2, height)
     panel = clipped_wall(shapely.box(0, 0, pitch, height), [shapely.box(*opening)])
-    open_guard = repeat.opening_width < repeat.opening_height
     if open_guard:
         plan, bars, indices = picket_guard(plan)
     deck, (slab, guard) = deck_parts(plan)

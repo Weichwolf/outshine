@@ -305,7 +305,7 @@ def draw_street_storey(
         return
     clear = opening_area(face, buried, bottom)
     columns = max(1, round(width / BAY_PITCH_M))
-    detail = bay_detail(
+    detail, _ = bay_detail(
         view,
         np.asarray(view.eye) - a,
         axis,

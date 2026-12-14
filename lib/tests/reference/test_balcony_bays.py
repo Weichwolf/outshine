@@ -17,7 +17,7 @@ from outshine.materials.palette import WINDOW_GLAZING
 class BalconyBays(unittest.TestCase):
     footprint = shapely.box(0, 0, 17, 15)
 
-    def facade(self, *obstacles, entrance=None, windows=STANDARD):
+    def facade(self, *obstacles, entrance=None, windows=STANDARD, eye=(6, -8)):
         mesh = MeshBuffers()
         site = BalconySite(shapely.STRtree([self.footprint, *obstacles]), 16, entrance)
         draw_facade(
@@ -26,7 +26,7 @@ class BalconyBays(unittest.TestCase):
             np.array([17, 0]),
             3.4,
             9.8,
-            FacadeView((6, -8)),
+            FacadeView(eye),
             grounded=False,
             bays=True,
             room_footprint=self.footprint,
@@ -53,6 +53,33 @@ class BalconyBays(unittest.TestCase):
             self.assertAlmostEqual(deck[:, 1].min(), -1.2)
             rail = guards[(guards[:, 0] < 8) & (guards[:, 1] < -1.1)]
             self.assertTrue(np.isclose(rail[:, 2], sill - 0.015 + 1.1).any())
+
+    def test_stack_keeps_deck_extents_and_guard_coverage_past_window_detail(self):
+        def trim_points(mesh):
+            vertices, faces = map(np.asarray, mesh["street trim"])
+            return vertices[np.unique(faces)]
+
+        def front_area(mesh):
+            points, faces = map(np.asarray, mesh["painted iron"])
+            triangles = points[faces]
+            front = triangles[(triangles[:, :, 1] < -1.1).all(axis=1)]
+            return shapely.union_all(shapely.polygons(front[:, :, [0, 2]])).area
+
+        near = self.facade(eye=(6, -69))
+        middle = self.facade(eye=(6, -71))
+        self.assertNotIn("interior floor", middle)
+        self.assertNotIn("frame", middle)
+        self.assertLess(len(middle["painted iron"][1]), len(near["painted iron"][1]))
+        self.assertAlmostEqual(front_area(middle) / front_area(near), 1, delta=0.05)
+        for windows in STANDARD, LANDSCAPE:
+            near = self.facade(eye=(6, -69), windows=windows)
+            deck = trim_points(near)
+            for eye in ((6, -71), (140, -2)):
+                distant = self.facade(eye=eye, windows=windows)
+                plates = trim_points(distant)
+                np.testing.assert_allclose(plates.min(axis=0), deck.min(axis=0))
+                np.testing.assert_allclose(plates.max(axis=0), deck.max(axis=0))
+            self.assertNotIn("street trim", self.facade(eye=(6, -800), windows=windows))
 
     def test_horizontal_bays_keep_a_solid_guard_instead_of_pickets(self):
         mesh = self.facade(windows=LANDSCAPE)
