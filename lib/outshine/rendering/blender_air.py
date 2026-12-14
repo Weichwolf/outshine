@@ -102,7 +102,7 @@ def math_node(tree, op, *inputs):
     return node.outputs[0]
 
 
-def zenith_rays(tree, scene, world):
+def aerial_rays(tree, scene, world):
     settings = scene.render
     scale = settings.resolution_percentage / 100
     width, height = (
@@ -113,15 +113,33 @@ def zenith_rays(tree, scene, world):
     focal = world.focal * scale
     x = (np.arange(width) + 0.5 - width / 2) / focal
     y = (np.arange(height) + 0.5 - height / 2)[:, None] / focal
-    vertical = (world.look[2] + x * right[2] + y * up[2]) / np.sqrt(1 + x * x + y * y)
-    image = bpy.data.images.new("Ray zenith", width, height, float_buffer=True)
+    length = np.sqrt(1 + x * x + y * y)
+    vertical = (world.look[2] + x * right[2] + y * up[2]) / length
+    image = bpy.data.images.new("Air rays", width, height, float_buffer=True)
     image.colorspace_settings.name = "Non-Color"
     pixels = np.ones((height, width, 4), dtype="f4")
-    pixels[..., :3] = 0.5 + 0.5 * vertical[..., None]
+    pixels[..., 0] = 0.5 + 0.5 * vertical
+    pixels[..., 1] = length
     image.pixels.foreach_set(pixels.ravel())
     rays = tree.nodes.new("CompositorNodeImage")
     rays.image = image
-    return math_node(tree, "MULTIPLY_ADD", rays.outputs["Image"], 2, -1)
+    channels = tree.nodes.new("CompositorNodeSeparateColor")
+    tree.links.new(rays.outputs["Image"], channels.inputs[0])
+    return math_node(
+        tree, "MULTIPLY_ADD", channels.outputs[0], 2, -1
+    ), channels.outputs[1]
+
+
+def air_distance_km(tree, surface, clip_m, ray_length, *, cycles):
+    distance = math_node(tree, "MULTIPLY", surface.outputs["Mist"], clip_m * 0.001)
+    if cycles:
+        # A glossy sample through thin glass can put the far clip into Mist.
+        # Bound the filtered path by the visible surface along the camera ray.
+        path = math_node(tree, "MULTIPLY", surface.outputs["Depth"], ray_length)
+        distance = math_node(
+            tree, "MINIMUM", distance, math_node(tree, "MULTIPLY", path, 0.001)
+        )
+    return distance
 
 
 def density_column(tree, vertical, curvature, eye_km, distance, scale_height):
@@ -473,7 +491,8 @@ def configure_aerial(
         return 0.0
     ground = scene.view_layers[0]
     ground.use_pass_mist = True
-    if airlight_world is not None or cloud_airlight is not None:
+    cycles = scene.render.engine == "CYCLES"
+    if cycles or airlight_world is not None or cloud_airlight is not None:
         ground.use_pass_z = True
     if surface_filter is not None:
         ground.use_pass_position = True
@@ -509,7 +528,8 @@ def configure_aerial(
         airlight = tree.nodes.new("CompositorNodeImage")
         airlight.image = sky_image
 
-    distance = math_node(tree, "MULTIPLY", surface.outputs["Mist"], mist.depth * 0.001)
+    vertical, ray_length = aerial_rays(tree, scene, world)
+    distance = air_distance_km(tree, surface, mist.depth, ray_length, cycles=cycles)
     clear_distance = distance
     if airlight_world is not None or cloud_airlight is not None:
         has_surface = math_node(
@@ -518,7 +538,6 @@ def configure_aerial(
     if airlight_world is not None:
         # Camera-visible sky is already transported to the observer.
         clear_distance = math_node(tree, "MULTIPLY", has_surface, distance)
-    vertical = zenith_rays(tree, scene, world)
     molecular, aerosol_depth, curvature = atmospheric_columns(
         tree, world, eye_altitude_m, clear_distance, vertical
     )
