@@ -229,7 +229,14 @@ def _entry_candidates(form, paths, obstacles, reserved, neighbours, tall, regula
                     )
                 )
             if not regular or not polygon.covers(
-                _entry_strip(point, axis, normal, -ENTRY_LANDING_M, 0, WALK_WIDTH_M)
+                _entry_strip(
+                    point,
+                    axis,
+                    normal,
+                    -ENTRY_LANDING_M,
+                    -CONTACT_TOLERANCE_M,
+                    WALK_WIDTH_M,
+                )
             ):
                 continue
             end = point + APPROACH_DEPTH_M * normal
