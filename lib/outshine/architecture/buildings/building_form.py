@@ -453,6 +453,7 @@ def building_walls(
                 buried = buried.difference(
                     shapely.box(*door_opening(entry.station, entry.sill))
                 )
+            reserved = None
             if blocked_openings is not None and ring_index == 0:
                 reserved = blocked_openings(a, b)
                 if reserved is not None:
@@ -500,6 +501,7 @@ def building_walls(
                     entry,
                     buried,
                     windows=windows,
+                    reserved=reserved,
                     footprint=lower if extra else room_footprint,
                     clearance=room_clearance(polygon, a, b) if extra else None,
                     entrance_light_seats=entrance_light_seats,

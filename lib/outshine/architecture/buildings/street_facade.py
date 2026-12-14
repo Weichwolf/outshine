@@ -347,6 +347,7 @@ def draw_street_storey(
     buried=None,
     *,
     windows=STANDARD,
+    reserved=None,
     footprint=None,
     clearance=None,
     entrance_light_seats=None,
@@ -441,12 +442,14 @@ def draw_street_storey(
     holes = [shapely.box(*opening) for opening, _, _ in openings]
     placed(meshes, base, *clipped_wall(face, holes), a, axis, normal, bottom)
     if windows.clerestory and (detail == 2).any():
+        # Pilasters may embed in terrain but must leave service portals clear.
+        bearing = opening_area(face, reserved, bottom)
         piers = []
         for i in np.flatnonzero((detail[:-1] == 2) | (detail[1:] == 2)) + 1:
             u = width * i / columns
             if entry is not None and abs(u - entry.station) < CANOPY_WIDTH_M / 2 + 0.18:
                 continue
-            if clear.covers(shapely.box(u - 0.18, 0, u + 0.18, height - 0.20)):
+            if bearing.covers(shapely.box(u - 0.18, 0, u + 0.18, height - 0.20)):
                 piers.append([u - 0.18, u + 0.18])
         if piers:
             ribs = members(piers, [[0, height - 0.20]], 0, 0.18)

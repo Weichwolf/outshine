@@ -8,6 +8,7 @@ from outshine.architecture.buildings.facade import HALL, FacadeView, window_prop
 from outshine.architecture.buildings.street_facade import street_openings
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
+from outshine.terrain.wall_ground import WallGround
 from outshine.world.regional_detail import visible_windows
 
 
@@ -39,6 +40,9 @@ class HallFrontage(unittest.TestCase):
             if a[1] == b[1] == 0:
                 return shapely.box(5, 0, 8, 4.6)
 
+        ground = WallGround.from_triangles(
+            np.array([[[-2, -1, 0.0], [70, -1, 0.18], [34, 5, 0.09]]])
+        )
         building_walls(
             mesh,
             self.footprint,
@@ -50,6 +54,7 @@ class HallFrontage(unittest.TestCase):
             wall="wall",
             windows=HALL,
             blocked_openings=service,
+            wall_ground=ground,
         )
         self.assertNotIn("linen curtain", mesh)
         glass = np.asarray(mesh[WINDOW_GLAZING][0])
@@ -59,8 +64,9 @@ class HallFrontage(unittest.TestCase):
         self.assertGreater(front[:, 0].min(), 8)
         ribs = np.asarray(mesh["street trim"][0])
         feet = ribs[(ribs[:, 1] < 0) & (ribs[:, 2] == 0)]
+        # Eight piers still contact the sloped surface. One clears the portal.
+        self.assertEqual(len(np.unique(feet[:, 0])), 16)
         self.assertGreater(feet[:, 0].min(), 8)
-        self.assertGreater(len(feet), 0)
 
     def test_regional_glass_matches_the_same_high_band_at_street_level(self):
         _, vertices, faces = visible_windows(
