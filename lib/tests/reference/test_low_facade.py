@@ -166,11 +166,11 @@ class LowFacadeTest(unittest.TestCase):
         model.bottom = 1.0
         model.top = 5.0
         tall = solve()[0]
-        stairs = list(entrance_steps(tall, model.bottom))
-        self.assertEqual(len(stairs), 7)
-        self.assertAlmostEqual(stairs[0][1][2, 2], 0.72)
-        self.assertAlmostEqual(stairs[-1][1][2, 2], 2.52)
-        self.assertGreater(4 - stairs[-1][1][2, 2], 1)
+        treads = [core[0] for core, _ in entrance_steps(tall, model.bottom)]
+        self.assertEqual(len(treads), 7)
+        self.assertAlmostEqual(treads[0][2, 2], 0.72)
+        self.assertAlmostEqual(treads[-1][2, 2], 2.52)
+        self.assertGreater(4 - treads[-1][2, 2], 1)
         model.bottom = 1.6
         model.top = 5.6
         self.assertEqual(solve(), {})
@@ -229,8 +229,8 @@ class LowFacadeTest(unittest.TestCase):
         front = frontages(
             [model], [()], [], shapely.Polygon(), terrain, pavement, ground
         )[0]
-        stairs = list(entrance_steps(front, model.bottom))
-        foot = stairs[-1][1][2, 2]
+        treads = [core[0] for core, _ in entrance_steps(front, model.bottom)]
+        foot = treads[-1][2, 2]
         meshes = MeshBuffers()
         meshes.add("ground", *terrain["ground"])
         pave_entrances(meshes, {0: front})
@@ -251,9 +251,9 @@ class LowFacadeTest(unittest.TestCase):
         mesh = front.walk.mesh
         contact = mesh.vertices[np.isclose(mesh.vertices[:, 1], -foot)]
         self.assertGreaterEqual(np.ptp(contact[:, 0]), WALK_WIDTH_M - 1e-6)
-        rise = (model.bottom - front.ground) / len(stairs)
+        rise = (model.bottom - front.ground) / len(treads)
         np.testing.assert_allclose(
-            model.bottom + stairs[-1][1][2, 1] - contact[:, 2], rise, atol=1e-6
+            model.bottom + treads[-1][2, 1] - contact[:, 2], rise, atol=1e-6
         )
         street = mesh.vertices[np.isclose(mesh.vertices[:, 1], -7)]
         self.assertGreaterEqual(len(street), 2)
@@ -283,13 +283,32 @@ class LowFacadeTest(unittest.TestCase):
         self.assertTrue(front.needs_paving)
         stairs = list(entrance_steps(front, model.bottom))
         self.assertEqual(len(stairs), 4)
-        np.testing.assert_allclose(
-            [points[0, 1] for _, points, _ in stairs], [0, -0.125, -0.25, -0.375]
-        )
-        for _, points, triangles in stairs:
-            self.assertLess(points[:, 1].min(), -0.5)
-            np.testing.assert_allclose(
-                np.abs(vertex_normals(points, triangles)).max(axis=1), 1.0, atol=1e-8
+        levels = [core[0, 0, 1] for core, _ in stairs]
+        np.testing.assert_allclose(levels, [0, -0.125, -0.25, -0.375])
+        for i, (core, stone) in enumerate(stairs):
+            tread, left, right, riser = core
+            self.assertLess(left[:, 1].min(), -0.5)
+            self.assertLess(right[:, 1].min(), -0.5)
+            np.testing.assert_allclose(stone[-1, [0, 3]], tread[[1, 2]])
+            np.testing.assert_allclose(stone[-1, [1, 2]], riser[[0, 3]])
+            if i + 1 < len(stairs):
+                next_tread = stairs[i + 1][0][0]
+                np.testing.assert_allclose(riser[[1, 2]], next_tread[[0, 3]])
+            else:
+                self.assertLess(riser[:, 1].min(), -0.5)
+            panels = np.concatenate([core, stone])
+            normals = np.cross(panels[:, 1] - panels[:, 0], panels[:, 2] - panels[:, 0])
+            np.testing.assert_array_equal(
+                np.sign(normals),
+                [
+                    [0, 1, 0],
+                    [-1, 0, 0],
+                    [1, 0, 0],
+                    [0, 0, 1],
+                    [-1, 0, 0],
+                    [1, 0, 0],
+                    [0, 0, 1],
+                ],
             )
 
         corners = shapely.get_coordinates(
