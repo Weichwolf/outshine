@@ -149,6 +149,44 @@ class LowFacadeTest(unittest.TestCase):
         model.top = 4.13
         self.assertIsNone(solve()[0].walk)
 
+    def test_sloping_street_keeps_the_last_riser_level_across_the_walk(self):
+        model = SimpleNamespace(
+            polygon=shapely.box(-4, 0, 4, 7),
+            foundation=SimpleNamespace(apron_m=0),
+            bottom=1.0,
+            top=5,
+            passages=(),
+            group=None,
+        )
+
+        def slope(south, north):
+            return (
+                [
+                    (x, y, 0.05 * x)
+                    for x, y in [(-8, south), (8, south), (8, north), (-8, north)]
+                ],
+                [[0, 1, 2], [0, 2, 3]],
+            )
+
+        terrain = {"ground": slope(-7, 0)}
+        pavement = {"sidewalk": slope(-9, -7)}
+        ground = WallGround(terrain | pavement)
+        front = frontages(
+            [model], [()], [], shapely.Polygon(), terrain, pavement, ground
+        )[0]
+        stairs = list(entrance_steps(front, model.bottom))
+        foot = stairs[-1][1][2, 2]
+        mesh = front.walk.mesh
+        contact = mesh.vertices[np.isclose(mesh.vertices[:, 1], -foot)]
+        self.assertGreaterEqual(np.ptp(contact[:, 0]), WALK_WIDTH_M - 1e-6)
+        rise = (model.bottom - front.ground) / len(stairs)
+        np.testing.assert_allclose(
+            model.bottom + stairs[-1][1][2, 1] - contact[:, 2], rise, atol=1e-6
+        )
+        street = mesh.vertices[np.isclose(mesh.vertices[:, 1], -7)]
+        self.assertGreaterEqual(len(street), 2)
+        np.testing.assert_allclose(street[:, 2], street[:, 0] * 0.05, atol=1e-6)
+
     def test_small_building_gets_grounded_stoop_where_the_full_apron_fits(self):
         model = SimpleNamespace(
             polygon=shapely.box(-4, 0, 4, 7),

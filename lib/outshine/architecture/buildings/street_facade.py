@@ -103,7 +103,7 @@ def entrance_steps(front, bottom):
         [front.station - APPROACH_WIDTH_M / 2, front.station + APPROACH_WIDTH_M / 2]
     )
     rise = bottom - front.ground
-    for begin, end, drop in entrance_treads(rise):
+    for begin, end, drop in entrance_treads(rise, front.risers):
         height = -drop
         points = [
             [u[0], height, begin],
@@ -120,7 +120,7 @@ def entrance_steps(front, bottom):
 
 
 def _draw_stoop_handrails(meshes, front, a, axis, normal, bottom, entrance_light_seats):
-    treads = tuple(entrance_treads(bottom - front.ground))
+    treads = tuple(entrance_treads(bottom - front.ground, front.risers))
     if len(treads) < 3:
         return
     inset = APPROACH_WIDTH_M / 2 - STOOP_HANDRAIL_INSET_M

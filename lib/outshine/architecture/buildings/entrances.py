@@ -93,6 +93,7 @@ class Frontage:
     pave_landing: bool = False
     walk: EntranceWalk | None = None
     public_entry: bool = False
+    risers: int | None = None
 
     @property
     def needs_paving(self):
@@ -325,7 +326,10 @@ def _entry_candidates(
                 ):
                     continue
                 access = shapely.LineString([end - 0.35 * normal, tie])
-                approach = apron.union(route_area(access, WALK_WIDTH_M))
+                foot = _entry_strip(
+                    end, axis, normal, -TREAD_DEPTH_M, LANDING_DEPTH_M, WALK_WIDTH_M
+                )
+                approach = apron.union(route_area(access, WALK_WIDTH_M)).union(foot)
                 if street:
                     overlap = approach.intersection(reserved)
                     if not shapely.Point(tie).buffer(WALK_WIDTH_M).covers(
@@ -433,8 +437,9 @@ def _paving_sill(candidate, samples, bottom, support):
     return sill if contact is not None else None
 
 
-def entrance_treads(rise):
-    count = int(np.ceil(rise / RISER_M))
+def entrance_treads(rise, count=None):
+    if count is None:
+        count = int(np.ceil(rise / RISER_M))
     edges = np.r_[
         0.0, _flight_depth(count) - np.arange(count - 1, -1, -1) * TREAD_DEPTH_M
     ]
@@ -443,11 +448,11 @@ def entrance_treads(rise):
     )
 
 
-def _stoop_supported(candidate, bottom, landing, ground):
+def _stoop_supported(candidate, bottom, landing, ground, count=None):
     if ground.height_range(candidate.approach) is None:
         return False
     skirt = landing - ENTRY_SLAB_DEPTH_M
-    for start, stop, drop in entrance_treads(bottom - landing):
+    for start, stop, drop in entrance_treads(bottom - landing, count):
         footprint = _entry_strip(
             candidate.point,
             candidate.axis,
@@ -579,6 +584,56 @@ def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
         )
         if walk is not None:
             fronts[i] = replace(front, sill=bottom, floor=floor, walk=walk)
+
+
+def _level_stair_contacts(fronts, candidates, forms, ground, pavement):
+    """Tie the lower riser to a level edge while retaining the public surface."""
+    if ground is None:
+        return
+    routes = None
+    for index, candidate in candidates.items():
+        front = fronts[index]
+        if front.walk is not None:
+            continue
+        point, axis, normal = candidate.point, candidate.axis, candidate.normal
+        end = point + candidate.depth * normal
+        edge = shapely.LineString(end + np.outer([-0.5, 0.5], axis * APPROACH_WIDTH_M))
+        levels = ground.height_range(edge)
+        if levels is None or levels[1] - levels[0] <= SILL_MAX_STEP_M:
+            continue
+        stairs = _entry_strip(point, axis, normal, 0, candidate.depth, APPROACH_WIDTH_M)
+        area = front.approach.difference(stairs, grid_size=1e-6)
+        if area.geom_type != "Polygon" or area.is_empty:
+            continue
+        if routes is None:
+            routes = WallGround(pavement)
+        start = area.intersection(
+            _entry_strip(
+                end,
+                axis,
+                normal,
+                -CONTACT_TOLERANCE_M,
+                ENTRY_SLAB_DEPTH_M / 2,
+                APPROACH_WIDTH_M,
+            )
+        )
+        bottom = forms[index].bottom
+        count = int(np.ceil((bottom - front.ground) / RISER_M))
+        faces = ground.index.query(area, "intersects")
+        grade = max(
+            MAXIMUM_GRADE, np.linalg.norm(ground.slopes[faces], axis=1).max(initial=0)
+        )
+        for level in (front.ground, max(bottom - count * 0.18, levels[0])):
+            if level != front.ground and not _stoop_supported(
+                candidate, bottom, level, ground, count
+            ):
+                continue
+            walk = fit_entrance_walk(
+                area, start, edge, level, WALK_WIDTH_M, ground, routes, grade=grade
+            )
+            if walk is not None:
+                fronts[index] = replace(front, walk=walk, ground=level, risers=count)
+                break
 
 
 def _public_frontages(footprints, features):
@@ -849,6 +904,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         {name: pavement[name] for name in WALK_MATERIALS if name in pavement},
         reserved.union(restrictions),
     )
+    _level_stair_contacts(result, stoops, forms, wall_ground, pavement)
     return result
 
 

@@ -30,7 +30,9 @@ def _contact_profiles(ground, edge):
     return shapely.intersection(ground.index.geometries[hits], edge, grid_size=1e-6)
 
 
-def fit_entrance_walk(area, landing, doorway, level, width, ground, walk):
+def fit_entrance_walk(
+    area, landing, doorway, level, width, ground, walk, *, grade=MAXIMUM_GRADE
+):
     tol = CONTACT_TOLERANCE_M
     nearby = walk.index.geometries[walk.index.query(area, "intersects")]
     if not len(nearby):
@@ -45,7 +47,7 @@ def fit_entrance_walk(area, landing, doorway, level, width, ground, walk):
         return None
     levels = walk.height_range(contact)
     run = contact.distance(landing)
-    if levels is None or run * MAXIMUM_GRADE < max(abs(z - level) for z in levels):
+    if levels is None or run * grade < max(abs(z - level) for z in levels):
         return None
 
     native_pieces = _contact_profiles(walk, contact)
@@ -78,7 +80,7 @@ def fit_entrance_walk(area, landing, doorway, level, width, ground, walk):
         return None
     contact_levels = dict(zip(on_contact, levels, strict=True))
     landing_pins = dict.fromkeys(on_landing, level)
-    frames = np.broadcast_to(np.eye(2) / MAXIMUM_GRADE, (len(surface.triangles), 2, 2))
+    frames = np.broadcast_to(np.eye(2) / grade, (len(surface.triangles), 2, 2))
     fit = fit_surface_heights(
         surface, frames, fixed=contact_levels | landing_pins, budget=FIT_BUDGET
     )
