@@ -36,6 +36,7 @@ from .buildings.covered_station_rails import (
     covered_station_rails,
     join_covered_rail_axes,
 )
+from .buildings.facade import window_proportions
 from .buildings.platform_canopies import fit_platform_annexes, platform_canopies
 from .buildings.rail_cross_track_covers import (
     clear_station_overhangs,
@@ -225,6 +226,7 @@ def fit_building_sites(
         if polygon in roofs:
             roof = roofs[polygon] - by_footprint[polygon].seat_m
         if roof > floor:
+            group = groups.get(polygon)
             forms.append(
                 building_form(
                     polygon,
@@ -234,7 +236,10 @@ def fit_building_sites(
                     by_footprint.get(polygon) if floor == 0 else None,
                     passages.get(polygon, ()),
                     wall,
-                    groups.get(polygon),
+                    group,
+                    windows=window_proportions(
+                        tags[group] if group is not None else properties
+                    ),
                 )
             )
             form_tags.append(properties)

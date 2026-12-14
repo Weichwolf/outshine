@@ -9,7 +9,12 @@ from outshine.architecture.buildings.building_envelope import (
 )
 from outshine.architecture.buildings.building_form import building_walls
 from outshine.architecture.buildings.entrances import STREET_STOREY_M, frontages
-from outshine.architecture.buildings.facade import FacadeView, draw_facade, flat_bays
+from outshine.architecture.buildings.facade import (
+    FacadeView,
+    draw_facade,
+    flat_bays,
+    window_proportions,
+)
 from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.street_facade import draw_street_storey
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -266,6 +271,36 @@ class FacadeTest(unittest.TestCase):
         self.assertIn("street base #c68d94", mesh)
         self.assertIn("entrance door", mesh)
         self.assertGreater(np.min(np.asarray(mesh["glass"][0])[:, 2]), 1.4)
+
+    def test_building_identity_and_use_keep_the_opening_across_detail_levels(self):
+        families = {window_proportions({"id": i}) for i in range(32)}
+        self.assertGreater(len(families), 1)
+        historical = window_proportions({"historic": "yes", "building": "office"})
+        office = window_proportions({"building": "office"})
+        self.assertGreater(office.width, historical.width)
+        self.assertLess(office.height, historical.height)
+        for windows in families | {office, historical}:
+            for distance in (10, 120):
+                with self.subTest(windows=windows, distance=distance):
+                    meshes = MeshBuffers()
+                    draw_facade(
+                        meshes,
+                        np.zeros(2),
+                        np.array([3.4, 0]),
+                        0,
+                        3.2,
+                        FacadeView((1.7, -distance)),
+                        grounded=False,
+                        bays=True,
+                        windows=windows,
+                    )
+                    pane = np.asarray(meshes["glass"][0])[:, [0, 2]]
+                    np.testing.assert_allclose(pane.mean(axis=0), [1.7, 1.6])
+                    frame = 0.12 if distance == 10 else 0
+                    np.testing.assert_allclose(
+                        np.ptp(pane, axis=0) + frame,
+                        [windows.width * 3.4, windows.height * 3.2],
+                    )
 
     def test_flat_facade_fills_the_wall_once(self):
         repeat = FacadeRepeat(29, 12, 8, 4, 0.42, 0.55)
