@@ -11,7 +11,7 @@ from outshine.geometry.polygons import polygons
 from .building_clearances import BuildingClearances, bridge_clearances
 from .buildings.attached_buildings import combine_attached_buildings
 from .buildings.bridge_towers import bridge_towers
-from .buildings.building_colours import facade_colours, facade_material
+from .buildings.building_colours import facade_finishes, facade_material
 from .buildings.building_envelope import building_groups
 from .buildings.building_footprints import (
     BuildingFootprintAlias,
@@ -171,8 +171,8 @@ def fit_building_sites(
     )
     geometries = tuple(polygon for polygon, _ in footprints)
     tags = [p for _, p in footprints]
-    colours = facade_colours(geometries, tags)
     parents = building_groups(geometries, tags)
+    colours = facade_finishes(geometries, tags, source, parents)
     groups = {geometries[i]: parent for i, parent in parents.items()}
     buildings = [
         (polygon, properties, facade_material(colour))

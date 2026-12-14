@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.building_colours import facade_finishes
 from outshine.architecture.buildings.building_envelope import (
     BuildingVolume,
     building_neighbours,
@@ -339,6 +340,10 @@ class FacadeTest(unittest.TestCase):
             products = building_shells(
                 tile, nw, se, source, dem, 10, 700, tile_id=tile_id
             )
+            (colour,) = facade_finishes(
+                [outline], [parent | {"id": identity}], source, {}
+            )
+            self.assertIn(f"regional walls {colour}", {name for name, _, _ in products})
             panes = next(v[f] for name, v, f in products if name == "glass")
             windows = window_proportions(parent | {"id": identity}, outline, source)
             widths.add(windows.width)

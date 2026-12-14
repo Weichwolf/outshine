@@ -538,7 +538,21 @@ void main() {
                 declaration
                 + """
 uniform bool shadowStrip;
+uniform bool grazingWall;
 void main() {
+    if (grazingWall) {
+        float x = (gl_FragCoord.x / 512. - .5) * 6.;
+        vec2 span = vec2(nearShadowWidth, localShadowSpan.y);
+        float slope = 78.;
+        // Derivatives of world coordinates perturb the measured plane at grazing angles.
+        float measuredSlope = slope + 6. * sin(gl_FragCoord.x);
+        vec3 n = normalize(vec3(measuredSlope, 0., 1.));
+        vec3 uv = vec3(.5 + x / float(nearShadowTile.z), .5,
+                       .5 + x * slope * span.x / (float(nearShadowTile.z) * span.y));
+        colour = vec4(localDepthVisibility(nearShadowTile, uv, span, nearShadowMatrix,
+                                           n, n.z, 10.), 0., 0., 1.);
+        return;
+    }
     if (shadowStrip) {
         float x = (gl_FragCoord.x / 512. - .5) * .4;
         colour = vec4(celestialVisibility(vec3(x, 0., 0.), vec3(0., 0., 1.)), 0., 0., 1.);
@@ -625,3 +639,17 @@ void main() {
             program["moonDirection"].value = (0, 0, 1)
             program["moonHalfAngleRad"].value = program["sunHalfAngleRad"].value
             np.testing.assert_allclose(edge(8.0), solar, atol=1e-5)
+
+            program["grazingWall"].value = True
+            for gap, expected in ((0.0, 1.0), (0.15, 0.0)):
+                near_fb.use()
+                for column in range(-4, 4):
+                    height = (column + 0.5) * texel * 78 - gap
+                    near_fb.clear(
+                        depth=0.5 + height / glsl.LOCAL_SHADOW_SPAN[1],
+                        viewport=(size // 2 + column, 0, 1, size),
+                    )
+                strip.use()
+                quad.render(vertices=3)
+                result = np.frombuffer(strip.read(components=1, dtype="f4"), dtype="f4")
+                np.testing.assert_allclose(result, expected, atol=1e-4)
