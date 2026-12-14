@@ -10,6 +10,7 @@ from ..facade import clipped_wall, face_grid, opening_axes, placed
 from ..facades import FacadeRepeat
 from ..recessed_facades import RecessPlan
 from . import FINISHED_FLOOR_M
+from .bookcases import draw_bookcase, fit_bookcase
 from .curtains import HEM_RIPPLE_M, TRACK_OFFSET_M, draw_curtains
 from .window_views import MIN_JAMB_M, ROOM_JAMB_M, room_strips
 
@@ -102,8 +103,11 @@ def _draw(meshes, wall, xy, spans):
     upper = np.column_stack((xy, np.full(4, ceiling)))
     shell = np.vstack((floor, upper))
     quads = np.array([[1, 5, 6, 2], [2, 6, 7, 3], [7, 6, 5, 4]])
+    bookcase = fit_bookcase(xy, ceiling)
     for row in range(band.rows):
         bottom = wall.bottom + row * height
+        if bookcase is not None:
+            draw_bookcase(meshes, bookcase, bottom, row)
         rise = [0, 0, bottom]
         meshes.add("interior floor", floor + rise, face_grid(1))
         meshes.add(

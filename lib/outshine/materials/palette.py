@@ -471,6 +471,8 @@ SURFACES = {
     "interior plaster": ((0.62, 0.59, 0.51), 0.81),
     "interior floor": ((0.30, 0.28, 0.23), 0.58),
     "timber louvre": ((0.36, 0.175, 0.070), 0.61),
+    "book linen": ((0.57, 0.43, 0.26), 0.87),
+    "book cloth": ((0.055, 0.135, 0.14), 0.85),
     "interior joinery": ((0.30, 0.17, 0.09), 0.59),
     "entrance door": ((0.072, 0.048, 0.030), 0.54),
     **PARCEL_SURFACES,
