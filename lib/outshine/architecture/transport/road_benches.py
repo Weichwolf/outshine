@@ -1,7 +1,6 @@
 """Fit carriageway benches where the underlying terrain is too steep."""
 
 from dataclasses import dataclass
-from time import monotonic
 
 import numpy as np
 import shapely
@@ -23,7 +22,7 @@ from outshine.terrain.lattice import lattice
 from .bridge_junctions import BridgeJunction
 from .grade_constraints import ROAD_CROSSFALL_LIMIT
 from .road_bridges import BridgeGround
-from .road_grades import GRADE_BUDGET, GRADE_LIMITS
+from .road_grades import GRADE_LIMITS
 from .road_landing_grades import (
     LANDING_MESH_SPACING_M,
     PAVEMENT_EDGE_MARGIN_M,
@@ -262,10 +261,7 @@ def fit_road_benches(ground, routes, pavement, protected, *, retained=(), window
         key=lambda item: (-item[0], tuple(item[-1].origin), item[5]),
     )
     patches = list(retained)
-    deadline = monotonic() + GRADE_BUDGET.time_limit_s
     for _, axis, width, limit, owner, station, support, frame in candidates:
-        if monotonic() >= deadline:
-            break
 
         def occupied(area, owner=owner):
             nearby = fixed.geometries[fixed.query(area, "intersects")]
