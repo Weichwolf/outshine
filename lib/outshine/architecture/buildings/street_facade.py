@@ -15,7 +15,9 @@ from outshine.architecture.buildings.entrances import (
 from outshine.architecture.buildings.facade import (
     BAY_PITCH_M,
     MIN_WINDOW_WALL_M,
+    RELIEF_M,
     RELIEF_PIXELS,
+    SILL_MARGIN_M,
     STANDARD,
     bay_detail,
     clipped_wall,
@@ -23,6 +25,7 @@ from outshine.architecture.buildings.facade import (
     face_grid,
     members,
     opening_area,
+    pane_dividers,
     placed,
     rectangles,
 )
@@ -31,6 +34,7 @@ from outshine.geometry.mesh_members import rectangular_member
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.palette import WINDOW_GLAZING
 
+from .entrance_canopies import CANOPY_WIDTH_M
 from .interiors.window_views import WINDOW_RECESS_M, draw_window_rooms
 from .stoop_lighting import draw_stoop_luminaire
 
@@ -69,8 +73,8 @@ def opening_parts(
         yield "window sill", reveal, sides[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
         vertical = [[x0, x0 + 0.055], [x1 - 0.055, x1]]
         if material in ("glass", WINDOW_GLAZING) and x1 - x0 >= 1.25:
-            midpoint = (x0 + x1) / 2
-            vertical.append([midpoint - 0.023, midpoint + 0.023])
+            centres = x0 + pane_dividers(x1 - x0)
+            vertical.extend(centres[:, None] + [-0.023, 0.023])
         yield "frame", *members(vertical, [[z0, z1]], -depth, -0.045)
         yield "frame", *members([[x0, x1]], [[z1 - 0.055, z1]], -depth, -0.045)
         if material == "entrance door":
@@ -302,21 +306,28 @@ def draw_low_front(
         )
 
 
-def street_openings(width, height, detail, entry, bottom):
+def street_openings(width, height, detail, entry, bottom, windows=STANDARD):
     pitch = width / len(detail)
     stations = (np.arange(len(detail)) + 0.5) * pitch
-    half_window = min(0.66, pitch * 0.27)
-    aperture = None
+    half_window = pitch * windows.width / 2
+    sill = min(0.91, height * (1 - windows.height) / 2 + 0.15)
+    head = height - 0.72
     if entry is not None:
         threshold = 0.0 if entry.sill is None else entry.sill - bottom
         door = door_opening(entry.station, threshold)
-        aperture = shapely.box(*door)
         near = np.argmin(abs(stations - entry.station))
         yield door, "entrance door", detail[near] == 2
     for u, lod in zip(stations, detail, strict=True):
-        window = (u - half_window, 0.91, u + half_window, height - 0.72)
-        if lod and (aperture is None or not aperture.intersects(shapely.box(*window))):
-            yield window, "glass", lod == 2
+        if not lod:
+            continue
+        half = half_window
+        if entry is not None:
+            # Preserve the bay axis alongside an off-centre entrance.
+            half = min(
+                half, abs(u - entry.station) - CANOPY_WIDTH_M / 2 - SILL_MARGIN_M
+            )
+        if half >= 0.35:
+            yield (u - half, sill, u + half, head), "glass", lod == 2
 
 
 def draw_street_storey(
@@ -331,6 +342,7 @@ def draw_street_storey(
     entry,
     buried=None,
     *,
+    windows=STANDARD,
     footprint=None,
     clearance=None,
     entrance_light_seats=None,
@@ -357,6 +369,7 @@ def draw_street_storey(
         columns,
         bottom,
         top,
+        windows,
     )
     if width <= MIN_WINDOW_WALL_M:
         detail.fill(0)
@@ -367,7 +380,7 @@ def draw_street_storey(
     openings = [
         (opening, material, relief)
         for opening, material, relief in street_openings(
-            width, height, detail, entry, bottom
+            width, height, detail, entry, bottom, windows
         )
         if clear.covers(shapely.box(*opening))
     ]
@@ -412,6 +425,12 @@ def draw_street_storey(
             _draw_entrance_floor(
                 meshes, entry, a, axis, normal, bottom, entrance_light_seats
             )
+        elif relief:
+            x0, z0, x1, _ = opening
+            ledge = (x0 - SILL_MARGIN_M, z0 - SILL_MARGIN_M, x1 + SILL_MARGIN_M, z0)
+            if clear.covers(shapely.box(*ledge)):
+                sill = members([[ledge[0], ledge[2]]], [[ledge[1], z0]], 0, RELIEF_M)
+                placed(meshes, "window sill", *sill, a, axis, normal, bottom)
     base = wall.replace("wall", "street base", 1)
     holes = [shapely.box(*opening) for opening, _, _ in openings]
     placed(meshes, base, *clipped_wall(face, holes), a, axis, normal, bottom)
