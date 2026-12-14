@@ -24,6 +24,7 @@ from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
 from .entrances import STREET_STOREY_M, door_opening, has_street_storey
 from .facade import STANDARD, WindowProportions, draw_facade
+from .hillside import BASEMENT_BAND_M, draw_retained_wall
 from .interiors.entrance_lighting import passage_light_seats
 from .rail_station import StationHall
 from .street_facade import draw_low_front, draw_street_storey
@@ -354,25 +355,33 @@ def building_walls(
         room_side = int(np.argmax(np.linalg.norm(np.diff(exterior, axis=0), axis=1)))
     for ring_index, ring in enumerate([polygon.exterior, *polygon.interiors]):
         corners = np.asarray(ring.coords)
-        if foundation and not neighbours:
+        basement = (
+            foundation
+            and not foundation.apron_m
+            and grounded
+            and bays
+            and not ring_index
+            and blocked_openings is None
+            and wall_ground is not None
+            and bottom - foundation.sole_m >= BASEMENT_BAND_M
+        )
+        if foundation and not neighbours and not basement:
             support = np.column_stack((corners, np.full(len(corners), bottom)))
             edges = np.stack((support[:-1], support[1:]), axis=1)
             vertical_faces(meshes, foundation_material, edges, foundation.sole_m)
         for side, (a, b) in enumerate(itertools.pairwise(corners)):
             room_footprint = polygon if ring_index == 0 and side == room_side else None
-            if foundation and neighbours:
-                sole = foundation.sole_m
-                draw_facade(
+            if foundation and (neighbours or basement):
+                draw_retained_wall(
                     meshes,
                     a,
                     b,
-                    sole,
+                    foundation.sole_m,
                     bottom,
                     view,
-                    grounded=False,
-                    bays=False,
-                    wall=foundation_material,
-                    exposed=exposed_wall(a, b, sole, bottom, neighbours),
+                    neighbours,
+                    foundation_material,
+                    wall_ground if basement else None,
                 )
             entry = (
                 front

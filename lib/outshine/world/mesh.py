@@ -18,7 +18,9 @@ from outshine.architecture.buildings.bridge_towers import (
 from outshine.architecture.buildings.building_envelope import (
     building_neighbours,
 )
-from outshine.architecture.buildings.building_form import draw_building
+from outshine.architecture.buildings.building_form import (
+    draw_building,
+)
 from outshine.architecture.buildings.building_foundations import (
     SINK_M,
 )
@@ -33,6 +35,7 @@ from outshine.architecture.buildings.entrances import (
     pave_entrances,
 )
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.hillside import fit_hillside_storeys
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     EntranceLightSeat,
     install_entrance_luminaires,
@@ -1712,6 +1715,12 @@ def _assemble(
         material: ground_geometry.ground_pavement(material)
         for material in (*WALK_MATERIALS, *CARRIAGEWAY_MATERIALS)
     }
+    forms = [
+        fit_hillside_storeys(form, wall_ground)
+        if form.polygon not in rail_enclosures and form.polygon not in building_service
+        else form
+        for form in forms
+    ]
     fronts = frontages(
         forms, neighbours, source.features, bodies, meshes, pavement, wall_ground
     )

@@ -10,7 +10,11 @@ from outshine.architecture.buildings.building_envelope import (
     building_neighbours,
 )
 from outshine.architecture.buildings.building_form import building_walls
-from outshine.architecture.buildings.entrances import STREET_STOREY_M, frontages
+from outshine.architecture.buildings.entrances import (
+    STREET_STOREY_M,
+    _entry_candidates,
+    frontages,
+)
 from outshine.architecture.buildings.facade import (
     RIBBON,
     STANDARD,
@@ -27,6 +31,7 @@ from outshine.materials.palette import WINDOW_GLAZING
 from outshine.sources.tiles import tile_geography
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.regional_detail import building_shells
+from shapely.affinity import rotate
 
 
 class FacadeTest(unittest.TestCase):
@@ -237,6 +242,27 @@ class FacadeTest(unittest.TestCase):
                 normals = np.cross(b - a, c - a)
                 self.assertTrue((normals[:, 2] > 0).all())
                 self.assertLessEqual(np.max(abs(normals[:, 1] / normals[:, 2])), 0.08)
+
+    def test_rotating_the_street_preserves_all_four_approaches(self):
+        for angle in range(0, 180, 5):
+            with self.subTest(angle=angle):
+                home = SimpleNamespace(
+                    polygon=rotate(shapely.box(-6, 0, 6, 10), angle, origin=(0, 0)),
+                    bottom=0,
+                )
+                sidewalk = rotate(shapely.box(-12, -6, 12, -4), angle, origin=(0, 0))
+                candidates = _entry_candidates(
+                    home,
+                    shapely.STRtree([sidewalk]),
+                    shapely.STRtree([]),
+                    shapely.Polygon(),
+                    [],
+                    tall=True,
+                    regular=True,
+                )
+                np.testing.assert_allclose(
+                    sorted(c.station for c in candidates), [1.5, 4.5, 7.5, 10.5]
+                )
 
     def test_parts_of_one_street_front_share_an_entrance(self):
         shapes = [
