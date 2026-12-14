@@ -146,12 +146,14 @@ class FacadeTest(unittest.TestCase):
 
         first, second = corner((-6, -8)), corner((-8, -6))
         np.testing.assert_allclose(first, second, atol=1e-12, rtol=0)
-        floors = shapely.polygons(first[:, :, :2])
-        near_wall = np.isclose(first[:, :, :2].min(axis=1), 0.18)
-        west, south = floors[near_wall[:, 0]], floors[near_wall[:, 1]]
-        self.assertTrue(len(west) and len(south))
-        overlap = shapely.intersection(west[:, None], south)
-        self.assertLess(shapely.area(overlap).max(), 1e-10)
+        for level in np.unique(first[:, 0, 2]):
+            floors = shapely.polygons(first[first[:, 0, 2] == level, :, :2])
+            for index, room in enumerate(floors):
+                self.assertTrue(shapely.disjoint(room, floors[:index]).all())
+            # The two sets of bays now share exactly one floor at the corner.
+            self.assertEqual(
+                sum(np.allclose(room.bounds[:2], (0.18, 0.18)) for room in floors), 1
+            )
 
     def test_upper_rooms_keep_the_same_walls_as_the_camera_moves_along_the_facade(self):
         footprint = shapely.box(0, 0, 86, 12)
@@ -198,7 +200,11 @@ class FacadeTest(unittest.TestCase):
 
         def upper_panes(mesh):
             glazed = np.asarray(mesh.get(WINDOW_GLAZING, ([], []))[0]).reshape(-1, 3)
-            return glazed[glazed[:, 2] > STREET_STOREY_M]
+            upper = glazed[glazed[:, 2] > STREET_STOREY_M]
+            # Side windows may also light a room on the near facade.
+            side = np.isclose(upper[:, 0], 0.18) | np.isclose(upper[:, 0], 11.82)
+            self.assertTrue(np.all(upper[side, 1] < 3))
+            return upper[~side]
 
         near = build((6, -5))
         panes = upper_panes(near)

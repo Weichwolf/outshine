@@ -19,6 +19,7 @@ RELIEF_PIXELS = 1.2
 BAY_PITCH_M = 3.4
 MIN_WINDOW_WALL_M = 2.0
 STOREY_PITCH_M = 3.2
+MIN_UPPER_STOREY_M = 2.5
 SILL_MARGIN_M = 0.075
 
 
@@ -289,6 +290,7 @@ def storey_glazing(
     floor_min,
     lower_footprint,
     balconies,
+    shared,
 ):
     from .interiors.window_views import MAX_ROOM_WINDOWS, draw_window_rooms
 
@@ -311,6 +313,8 @@ def storey_glazing(
         if intact is None
         else intact.reshape(repeat.columns, repeat.rows)
     )
+    if shared:
+        available[list(shared)] = False
     near &= available
     glazing = np.zeros_like(near)
     recess = RecessPlan(repeat).depth_m
@@ -363,6 +367,8 @@ def draw_facade(
     wall_opening=None,
     balcony_site=None,
     windows=STANDARD,
+    corners=None,
+    side=None,
 ):
     span = b - a
     width = np.linalg.norm(span)
@@ -405,120 +411,149 @@ def draw_facade(
         balcony_site is not None
         and visible is None
         and not grounded
-        and height / max(1, round(height / STOREY_PITCH_M)) >= 2.5
+        and height / max(1, round(height / STOREY_PITCH_M)) >= MIN_UPPER_STOREY_M
     ):
         balconies = balcony_bays.balcony_columns(
             balcony_site, a, axis, normal, pitch, scale, RELIEF_PIXELS
         )
-    boundaries = np.r_[0, np.flatnonzero(detail[1:] != detail[:-1]) + 1, columns]
-    if balconies:
-        selected = np.array(list(balconies))
-        boundaries = np.unique(np.r_[boundaries, selected, selected + 1])
-    bands = []
-    detailed_columns = detail == 2
-    with_rooms = (
-        room_footprint is not None and offset @ normal > 0 and detailed_columns.any()
-    )
-    if with_rooms:
-        from .interiors.window_views import room_clearance
+    repeats = tuple(facade_bands(width, height, columns, grounded, windows))
 
-        clearance = room_clearance(room_footprint, a, b)
-    for rise, band in facade_bands(width, height, columns, grounded, windows):
-        glazing = None
+    def emit_bays(shared):
+        boundaries = np.r_[0, np.flatnonzero(detail[1:] != detail[:-1]) + 1, columns]
+        if balconies:
+            selected = np.array(list(balconies))
+            boundaries = np.unique(np.r_[boundaries, selected, selected + 1])
+        bands = []
+        detailed_columns = detail == 2
+        with_rooms = (
+            room_footprint is not None
+            and offset @ normal > 0
+            and detailed_columns.any()
+        )
         if with_rooms:
-            available = (
-                None
-                if visible is None
-                else intact_windows(clear, band, 0.0, rise, True)[0]
-            )
-            glazing = storey_glazing(
-                meshes,
-                band,
-                a,
-                axis,
-                normal,
-                bottom + rise,
-                view,
-                room_footprint,
-                clearance,
-                available,
-                detailed_columns,
-                room_floor_min,
-                lower_footprint,
-                balconies,
-            )
-        bands.append((rise, band, glazing))
-    for start, stop in pairwise(boundaries):
-        offset_m = start * pitch
-        origin = a + offset_m * axis
-        span_m = (stop - start) * pitch
-        if detail[start] == 0 and start not in balconies:
-            if visible is None:
-                wall_panel(meshes, origin, a + stop * pitch * axis, bottom, top, wall)
-            continue
-        detailed = detail[start] == 2
-        for rise, band, room_glazing in bands:
-            repeat = replace(band, width_m=span_m, columns=int(stop - start))
-            if visible is None:
-                intact = None
-            else:
-                intact, quads, openings = intact_windows(
-                    clear, repeat, offset_m, rise, detailed
+            from .interiors.window_views import room_clearance
+
+            clearance = room_clearance(room_footprint, a, b)
+        for rise, band in repeats:
+            glazing = None
+            if with_rooms:
+                available = (
+                    None
+                    if visible is None
+                    else intact_windows(clear, band, 0.0, rise, True)[0]
                 )
-                holes.extend(openings)
-            glazing = (
-                room_glazing[start:stop]
-                if detailed and room_glazing is not None
-                else None
-            )
-            if start in balconies:
-                balcony_bays.draw_stack(
+                glazing = storey_glazing(
                     meshes,
-                    balconies[start],
-                    repeat,
-                    glazing,
-                    origin,
+                    band,
+                    a,
                     axis,
                     normal,
                     bottom + rise,
-                    wall,
-                    detailed=detailed,
-                    screen_side=1 if start < columns // 2 else -1,
+                    view,
+                    room_footprint,
+                    clearance,
+                    available,
+                    detailed_columns,
+                    room_floor_min,
+                    lower_footprint,
+                    balconies,
+                    shared,
                 )
+            if shared:
+                if glazing is None:
+                    glazing = np.zeros((band.columns, band.rows), dtype=bool)
+                glazing[list(shared)] = True
+            bands.append((rise, band, glazing))
+        for start, stop in pairwise(boundaries):
+            offset_m = start * pitch
+            origin = a + offset_m * axis
+            span_m = (stop - start) * pitch
+            if detail[start] == 0 and start not in balconies:
+                if visible is None:
+                    wall_panel(
+                        meshes, origin, a + stop * pitch * axis, bottom, top, wall
+                    )
                 continue
-            if visible is None:
-                emit = detailed_bays(repeat, glazing) if detailed else flat_bays(repeat)
-                for name, points, faces in emit:
-                    placed(
+            detailed = detail[start] == 2
+            for rise, band, room_glazing in bands:
+                repeat = replace(band, width_m=span_m, columns=int(stop - start))
+                if visible is None:
+                    intact = None
+                else:
+                    intact, quads, openings = intact_windows(
+                        clear, repeat, offset_m, rise, detailed
+                    )
+                    holes.extend(openings)
+                glazing = (
+                    room_glazing[start:stop]
+                    if detailed and room_glazing is not None
+                    else None
+                )
+                if start in balconies:
+                    balcony_bays.draw_stack(
                         meshes,
-                        wall if name == "wall" else name,
-                        points,
-                        faces,
+                        balconies[start],
+                        repeat,
+                        glazing,
                         origin,
                         axis,
                         normal,
                         bottom + rise,
+                        wall,
+                        detailed=detailed,
+                        screen_side=1 if start < columns // 2 else -1,
                     )
-            else:
-                for name, points, faces in isolated_bays(
-                    repeat,
-                    intact,
-                    quads,
-                    offset_m,
-                    rise,
-                    detailed=detailed,
-                    glazing=glazing,
-                ):
-                    placed(
-                        meshes,
-                        wall if name == "wall" else name,
-                        points,
-                        faces,
-                        a,
-                        axis,
-                        normal,
-                        bottom,
+                    continue
+                if visible is None:
+                    emit = (
+                        detailed_bays(repeat, glazing)
+                        if detailed
+                        else flat_bays(repeat)
                     )
-    if visible is not None:
-        vertices, faces = clipped_wall(visible, holes)
-        placed(meshes, wall, vertices, faces, a, axis, normal, bottom)
+                    for name, points, faces in emit:
+                        placed(
+                            meshes,
+                            wall if name == "wall" else name,
+                            points,
+                            faces,
+                            origin,
+                            axis,
+                            normal,
+                            bottom + rise,
+                        )
+                else:
+                    for name, points, faces in isolated_bays(
+                        repeat,
+                        intact,
+                        quads,
+                        offset_m,
+                        rise,
+                        detailed=detailed,
+                        glazing=glazing,
+                    ):
+                        placed(
+                            meshes,
+                            wall if name == "wall" else name,
+                            points,
+                            faces,
+                            a,
+                            axis,
+                            normal,
+                            bottom,
+                        )
+        if visible is not None:
+            vertices, faces = clipped_wall(visible, holes)
+            placed(meshes, wall, vertices, faces, a, axis, normal, bottom)
+
+    if corners is not None and not grounded and columns >= 2:
+        eligible = detail == 2
+        if balconies:
+            eligible[list(balconies)] = False
+        band = repeats[0][1]
+        if visible is not None and (eligible[0] or eligible[-1]):
+            intact = intact_windows(clear, band, 0, 0, True)[0]
+            eligible &= intact.reshape(columns, band.rows).all(axis=1)
+        if eligible[0] or eligible[-1]:
+            corners.add(side, emit_bays, band, eligible, bottom, offset @ normal > 0)
+            return
+    emit_bays(())

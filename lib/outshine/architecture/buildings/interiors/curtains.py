@@ -6,6 +6,9 @@ import numpy as np
 
 from ..facade import face_grid, members, placed, rectangles
 
+TRACK_OFFSET_M = 0.10
+HEM_RIPPLE_M = 0.035
+
 
 def draw_curtains(
     meshes, opening, a, axis, normal, bottom, floor, ceiling, near, storey
@@ -20,7 +23,7 @@ def draw_curtains(
     seed = crc32(np.rint(np.asarray(key) * 100).astype("<i4").tobytes())
     if seed % 5 == 0:
         return
-    depth = near - 0.10
+    depth = near - TRACK_OFFSET_M
     if not balcony and width > head - sill:
         drop = 0.12 + 0.56 * ((seed >> 8) & 255) / 255
         hem = head - drop * (head - sill)
@@ -54,7 +57,7 @@ def draw_curtains(
     for edge, span in panels:
         x = edge + width * span * t
         hem = np.column_stack(
-            (x, np.full_like(x, floor + 0.04), depth + 0.035 * ripple)
+            (x, np.full_like(x, floor + 0.04), depth + HEM_RIPPLE_M * ripple)
         )
         top = hem.copy()
         top[:, 1] = ceiling - 0.025

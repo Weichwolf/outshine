@@ -23,8 +23,9 @@ from .building_envelope import BuildingVolume, exposed_cap, exposed_wall
 from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
 from .entrances import STREET_STOREY_M, door_opening, has_street_storey
-from .facade import STANDARD, WindowProportions, draw_facade
+from .facade import MIN_UPPER_STOREY_M, STANDARD, WindowProportions, draw_facade
 from .hillside import BASEMENT_BAND_M, draw_retained_wall
+from .interiors.corner_rooms import CornerRooms
 from .interiors.entrance_lighting import passage_light_seats
 from .interiors.window_views import (
     MAX_ROOM_DEPTH_M,
@@ -390,11 +391,23 @@ def building_walls(
     elif grounded and bays and top - bottom >= 2.75:
         exterior = np.asarray(polygon.exterior.coords)
         room_side = int(np.argmax(np.linalg.norm(np.diff(exterior, axis=0), axis=1)))
+    # Align the upper floor across all walls when it fits above the primary entry.
+    if (
+        grounded
+        and room_side is not None
+        and top - bottom >= STREET_STOREY_M + MIN_UPPER_STOREY_M
+    ):
+        street = True
     principal, lower = (
         _street_room_plans(polygon, room_side, front) if grounded else (polygon, None)
     )
     for ring_index, ring in enumerate([polygon.exterior, *polygon.interiors]):
         corners = np.asarray(ring.coords)
+        shared = (
+            CornerRooms(polygon)
+            if street and grounded and bays and not ring_index
+            else None
+        )
         basement = (
             foundation
             and not foundation.apron_m
@@ -501,6 +514,8 @@ def building_walls(
                 top,
                 view,
                 balcony_site=site,
+                corners=shared,
+                side=side,
                 grounded=grounded and not street,
                 windows=windows,
                 bays=bays,
@@ -513,3 +528,5 @@ def building_walls(
                 room_floor_min=bottom + STREET_STOREY_M,
                 lower_footprint=lower,
             )
+        if shared is not None:
+            shared.draw(meshes)
