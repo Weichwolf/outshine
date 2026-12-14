@@ -1,7 +1,7 @@
 """Fit and emit building envelopes with their solved openings and foundations."""
 
 import itertools
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 import numpy as np
@@ -20,10 +20,10 @@ from outshine.geometry.polygons import polygons
 
 from .building_colours import facade_material, wall_material
 from .building_envelope import BuildingVolume, exposed_cap, exposed_wall
-from .building_foundations import BuildingFoundation
+from .building_foundations import SINK_M, BuildingFoundation
 from .building_passages import vault_panels
 from .entrances import STREET_STOREY_M, door_opening, has_street_storey
-from .facade import STANDARD, WindowProportions, draw_facade
+from .facade import BAY_PITCH_M, STANDARD, WindowProportions, draw_facade
 from .interiors.entrance_lighting import passage_light_seats
 from .rail_station import StationHall
 from .street_facade import draw_low_front, draw_street_storey
@@ -69,6 +69,38 @@ class BuildingForm:
                 BuildingVolume(self.polygon, self.soffit, top),
             ]
         return [BuildingVolume(self.polygon, foot, top)]
+
+
+def fit_hillside_storeys(form, ground):
+    """Use exposed retained volume when a complete downhill bay clears grade."""
+    pad = form.foundation
+    if (
+        ground is None
+        or pad is None
+        or pad.apron_m
+        or form.minimum_height
+        or form.passages
+        or form.station is not None
+        or form.bottom - pad.sole_m < STREET_STOREY_M
+    ):
+        return form
+    corners = np.asarray(form.polygon.exterior.coords)
+    level = form.bottom
+    for a, b in itertools.pairwise(corners):
+        count = int(np.linalg.norm(b - a) / BAY_PITCH_M)
+        if not count:
+            continue
+        edge = shapely.LineString([a, b])
+        if ground.minimum(edge) > level - STREET_STOREY_M:
+            continue
+        for start, end in itertools.pairwise(np.linspace(a, b, count + 1)):
+            grade = ground.height_range(shapely.LineString([start, end]))
+            if grade is None:
+                continue
+            floor = max(grade[1], pad.sole_m + SINK_M)
+            levels = int((form.bottom - floor) / STREET_STOREY_M)
+            level = min(level, form.bottom - levels * STREET_STOREY_M)
+    return form if level == form.bottom else replace(form, bottom=level, soffit=level)
 
 
 def building_form(

@@ -4,13 +4,17 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.building_sites import survey_buildings
-from outshine.architecture.buildings.building_form import building_form
+from outshine.architecture.buildings.building_form import (
+    building_form,
+    fit_hillside_storeys,
+)
 from outshine.architecture.buildings.building_foundations import (
     SINK_M,
     BuildingFoundation,
     BuildingStamps,
     building_foundations,
 )
+from outshine.architecture.buildings.entrances import STREET_STOREY_M, frontages
 from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeContacts
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.geometry.mesh_crop import crop_triangles
@@ -21,6 +25,60 @@ from outshine.world.view import support_height
 
 
 class BuildingFoundationTest(unittest.TestCase):
+    def test_downhill_storey_connects_to_sidewalk_without_moving_roof_or_footings(self):
+        lot = shapely.box(-6, 0, 6, 10)
+        pad = BuildingFoundation(lot, STREET_STOREY_M - 0.5, -1, 0)
+        home = building_form(lot, 0, 8, None, pad, (), "plaster", None)
+        faces = [[0, 1, 2], [0, 2, 3]]
+        pavement = {
+            "sidewalk": ([(-7, -3, 0), (7, -3, 0), (7, 0, 0), (-7, 0, 0)], faces)
+        }
+        terrain = WallGround(
+            {
+                **pavement,
+                "ground": (
+                    [
+                        (-7, 0, 0),
+                        (7, 0, 0),
+                        (7, 2, 0),
+                        (-7, 2, 0),
+                        (7, 10, 7),
+                        (-7, 10, 7),
+                    ],
+                    [*faces, [3, 2, 4], [3, 4, 5]],
+                ),
+            }
+        )
+        fitted = fit_hillside_storeys(home, terrain)
+        self.assertEqual(fitted.bottom, 0)
+        self.assertEqual(fitted.top, home.top)
+        self.assertEqual(fitted.volumes(fitted.top), home.volumes(home.top))
+        entries = frontages(
+            [fitted], [[]], [], shapely.Polygon(), {}, pavement, terrain
+        )
+        self.assertAlmostEqual(entries[0].sill, 0)
+        self.assertTrue(
+            terrain.buried(np.array([6, 10]), np.array([-6, 10]), 0, 6).covers(
+                shapely.Point(6, 2)
+            )
+        )
+
+        for z, half_width in [(3.0, 7), (0, 0.25)]:
+            support = WallGround(
+                {
+                    "ground": (
+                        [
+                            (-half_width, -1, z),
+                            (half_width, -1, z),
+                            (half_width, 1, z),
+                            (-half_width, 1, z),
+                        ],
+                        faces,
+                    )
+                }
+            )
+            self.assertIs(fit_hillside_storeys(home, support), home)
+
     def test_unusable_lot_at_ground_walk_and_through_rail_crossing(self):
         def survey(building=None, path=None, *, end=15, offset=0):
             tags = {"id": 1, "render_height": 8} | (building or {})
