@@ -4,8 +4,11 @@ from types import SimpleNamespace
 import numpy as np
 from outshine.architecture.buildings.building_colours import (
     facade_colours,
+    facade_finishes,
     mapped_colour,
 )
+from outshine.architecture.buildings.building_envelope import building_groups
+from outshine.geometry.geodesy import LocalMetricFrame, metres_at
 from outshine.materials.palette import surface_properties
 from outshine.world.mesh import assemble
 from outshine.world.regional_detail import building_shells
@@ -17,6 +20,42 @@ PAINTED_PART = PART | {"colour": "DCD2C8"}
 
 
 class BuildingColourTest(unittest.TestCase):
+    def test_detached_buildings_keep_their_finish_when_the_origin_moves(self):
+        def street(lon, lat):
+            frame = LocalMetricFrame(lat, lon, 0, tuple(metres_at(lat)))
+            outlines = [
+                box(
+                    *frame.metric(
+                        np.array([x, x + 0.0001]), np.array([45, 45.0001])
+                    ).ravel()
+                )
+                for x in np.linspace(7, 7.01, 24)
+            ]
+            return facade_finishes(
+                outlines, [PART | {"id": 17}] * len(outlines), frame, {}
+            )
+
+        colours = street(7, 45)
+        self.assertEqual(colours, street(7.002, 44.999))
+        self.assertGreater(len(set(colours)), 1)
+
+    def test_wings_share_the_parent_finish_unless_painted(self):
+        outlines = [
+            box(0, 0, 18, 10),
+            box(1, 1, 6, 8),
+            box(7, 1, 12, 8),
+            box(13, 1, 17, 8),
+        ]
+        tags = [
+            {"id": 43, "hide_3d": True, "render_height": 16},
+            PART | {"id": 10},
+            PART | {"id": 11},
+            PART | {"id": 12, "building:colour": "#835"},
+        ]
+        colours = facade_finishes(outlines, tags, None, building_groups(outlines, tags))
+        self.assertIsNotNone(colours[0])
+        self.assertEqual(colours, [colours[0]] * 3 + ["#883355"])
+
     def test_colour_is_opaque_and_converted_to_linear_reflectance_once(self):
         self.assertEqual(mapped_colour({"colour": "#ABC"}), "#aabbcc")
         self.assertIsNone(mapped_colour({"colour": "#1122337f"}))

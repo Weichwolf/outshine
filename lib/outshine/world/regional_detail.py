@@ -6,6 +6,7 @@ from shapely.geometry import box, shape
 
 from outshine.architecture.buildings.building_colours import (
     facade_colours,
+    facade_finishes,
     wall_material,
 )
 from outshine.architecture.buildings.building_envelope import building_groups
@@ -81,7 +82,13 @@ def building_shells(
     if not len(geoms):
         return []
     properties = properties[owners]
-    colours = np.asarray(facade_colours(geoms, properties), dtype=object)
+    groups = {} if distant else building_groups(geoms, properties)
+    colours = np.asarray(
+        facade_colours(geoms, properties)
+        if distant
+        else facade_finishes(geoms, properties, source, groups),
+        dtype=object,
+    )
     heights = np.asarray([interval(p) or (0.0, 0.0) for p in properties])
     renderable = heights[:, 1] > heights[:, 0]
     if distant:
@@ -176,7 +183,6 @@ def building_shells(
         return products
 
     def proportions(use):
-        groups = building_groups(outlines, attributes)
         lots = np.flatnonzero(renderable)[index[parent[use]]]
         unique, remap = np.unique(lots, return_inverse=True)
         families = []
