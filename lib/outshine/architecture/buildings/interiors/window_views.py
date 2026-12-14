@@ -51,7 +51,15 @@ def room_clearance(footprint, a, b):
 
 
 def _room_outline(openings, a, axis, normal, footprint, recess, clearance):
-    left, right = openings[0][0] - 0.25, openings[-1][2] + 0.25
+    for jamb in (0.25, 0.06) if clearance is not None else (0.25,):
+        left, right = openings[0][0] - jamb, openings[-1][2] + jamb
+        outline = _fit_room(left, right, a, axis, normal, footprint, recess, clearance)
+        if outline is not None:
+            return outline
+    return None
+
+
+def _fit_room(left, right, a, axis, normal, footprint, recess, clearance):
     near = -recess
     if clearance is not None and (left < 0 or right > clearance.width):
         return None
