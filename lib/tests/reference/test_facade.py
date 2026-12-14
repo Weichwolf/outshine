@@ -20,7 +20,9 @@ from outshine.architecture.buildings.street_facade import draw_street_storey
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
+from outshine.sources.tiles import tile_geography
 from outshine.terrain.wall_ground import WallGround
+from outshine.world.regional_detail import building_shells
 
 
 class FacadeTest(unittest.TestCase):
@@ -272,6 +274,50 @@ class FacadeTest(unittest.TestCase):
         self.assertIn("street base #c68d94", mesh)
         self.assertIn("entrance door", mesh)
         self.assertGreater(np.min(np.asarray(mesh["glass"][0])[:, 2]), 1.4)
+
+    def test_regional_windows_keep_the_mapped_parent_proportions(self):
+        tile_id = (14, 8936, 5684)
+        lat, lon = tile_geography([[2048, 2048]], 4096, tile_id)
+        source = LocalMetricFrame(lat[0], lon[0], 0, tuple(metres_at(lat[0])))
+
+        def local(points):
+            lat, lon = tile_geography(points, 4096, tile_id)
+            return source.metric(lon, lat)
+
+        nw, se = local([[0, 0], [4096, 4096]])
+        dem = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, **kw: (np.zeros_like(lat), None)
+        )
+        parent = {"hide_3d": True, "render_height": 16}
+        part = {"render_min_height": 2.4, "render_height": 12}
+        shell = shapely.box(2028, 1970, 2068, 2010)
+        wing = shapely.box(2035, 1977, 2061, 2003)
+        outline = shapely.Polygon(local(shell.exterior.coords))
+        width = np.ptp(local(wing.exterior.coords)[:, 0])
+        widths = set()
+        for identity in range(1, 9):
+            features = [
+                {
+                    "id": ident,
+                    "geometry": shapely.geometry.mapping(box),
+                    "properties": tags,
+                }
+                for ident, box, tags in ((identity, shell, parent), (100, wing, part))
+            ]
+            tile = {"building": {"extent": 4096, "features": features}}
+            products = building_shells(
+                tile, nw, se, source, dem, 10, 700, tile_id=tile_id
+            )
+            panes = next(v[f] for name, v, f in products if name == "glass")
+            windows = window_proportions(parent | {"id": identity}, outline, source)
+            widths.add(windows.width)
+            np.testing.assert_allclose(
+                np.ptp(panes[:, :, 0], axis=1), width / 3 * windows.width
+            )
+            np.testing.assert_allclose(
+                np.ptp(panes[:, :, 2], axis=1), 3.2 * windows.height
+            )
+        self.assertGreater(len(widths), 1)
 
     def test_detached_members_of_a_tile_feature_keep_their_own_windows_after_a_move(
         self,
