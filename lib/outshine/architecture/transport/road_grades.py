@@ -1,9 +1,8 @@
 """Fit carriageways and shoulders on a single continuous terrain lattice."""
 
 from collections import defaultdict
-from dataclasses import dataclass, replace
-from math import ceil
-from time import monotonic
+from dataclasses import dataclass
+from math import ceil, inf
 
 import numpy as np
 import shapely
@@ -37,7 +36,9 @@ GRADE_LIMITS = {
     "busway": 0.10,
 }
 SHOULDER_GRADE = 0.55
-GRADE_BUDGET = HeightBudget()
+# These grades determine terrain, entrances and eye height across separate render processes.
+# Bound the work by mesh size and solver iterations so scheduling cannot move a door.
+GRADE_BUDGET = HeightBudget(time_limit_s=inf)
 GRADE_SUPPORT_M = 2 * max(ROAD_WIDTH.values())
 
 
@@ -206,7 +207,6 @@ def _fit_patch(vertices, faces, selected, exterior, prior, limits, directions):
     frames = np.concatenate((np.eye(2)[None] / caps[:, None, None], axis_frames))
     xyz = vertices[nodes]
     coefficients = _gradient_weights(xyz[:, :2], local)
-    deadline = monotonic() + GRADE_BUDGET.time_limit_s
     weights = np.ones(len(nodes))
     pavement = local[:face_count][road]
     triangles = xyz[pavement, :2]
@@ -236,9 +236,6 @@ def _fit_patch(vertices, faces, selected, exterior, prior, limits, directions):
                 options["bending"] = bending / scale
                 options["smoothing"] = (xyz[:, :2], smoothing_length / scale)
             options["excess_limits"] = excess
-        remaining = deadline - monotonic()
-        if remaining <= 0:
-            return None
         heights, _ = solve(
             local,
             xyz[:, 2],
@@ -247,7 +244,7 @@ def _fit_patch(vertices, faces, selected, exterior, prior, limits, directions):
             np.flatnonzero(fixed),
             xyz[fixed, 2],
             weights,
-            replace(GRADE_BUDGET, time_limit_s=remaining),
+            GRADE_BUDGET,
             **options,
         )
         if heights is None or not np.isfinite(heights).all():

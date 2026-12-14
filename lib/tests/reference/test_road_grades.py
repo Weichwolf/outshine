@@ -204,6 +204,25 @@ class RoadGradeTest(unittest.TestCase):
             reverse.mesh.vertices, bench.mesh.vertices, atol=1e-6, rtol=0
         )
 
+    def test_both_hillside_streets_keep_their_grade_in_either_source_order(self):
+        routes = [
+            (shapely.LineString([(-20, y), (20, y)]), {"class": "minor"})
+            for y in (-20, 20)
+        ]
+        pavement = shapely.union_all(
+            [route_area(axis, ROAD_WIDTH["minor"]) for axis, _ in routes]
+        )
+        source = SimpleNamespace(height=lambda xy: 0.04 * xy[:, 0] + 0.24 * xy[:, 1])
+        ground = BridgeGround(
+            source,
+            *lattice(np.arange(-40, 42, 2), np.arange(-60, 62, 2), source.height),
+        )
+        original = fit_road_benches(ground, routes, pavement, ())
+        self.assertEqual(len(original), 2)
+        repeated = fit_road_benches(ground, routes[::-1], pavement, ())
+        for first, second in zip(original, repeated, strict=True):
+            np.testing.assert_array_equal(first.mesh.vertices, second.mesh.vertices)
+
     def test_overhead_crossing_retains_previously_graded_road(self):
         axis = shapely.LineString([(-20, 0), (20, 0)])
         routes = ((axis, {"class": "minor"}),)
