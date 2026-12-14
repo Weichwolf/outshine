@@ -342,7 +342,7 @@ float localDepthVisibility(ivec3 tile, vec3 uv,
   vec2 receiverPlane = vec2(dot(normal, right), dot(normal, up)) *
                        (span.x / (facing * span.y));
   if (abs(facing) < .1)
-    return compareShadowDepth(tile, vec3(uv.xy, uv.z - .5 * texel / span.y),
+    return compareShadowDepth(tile, vec3(uv.xy, uv.z - bias),
                               receiverPlane / float(tile.z));
   float angularRadius = tan(shadowMoon ? moonHalfAngleRad : sunHalfAngleRad);
   float searchRadius = angularRadius * kLocalBlockerReachM / span.x;

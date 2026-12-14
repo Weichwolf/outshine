@@ -544,7 +544,9 @@ void main() {
         float x = (gl_FragCoord.x / 512. - .5) * 6.;
         vec2 span = vec2(nearShadowWidth, localShadowSpan.y);
         float slope = 78.;
-        vec3 n = normalize(vec3(slope, 0., 1.));
+        // Derivatives of world coordinates perturb the measured plane at grazing angles.
+        float measuredSlope = slope + 6. * sin(gl_FragCoord.x);
+        vec3 n = normalize(vec3(measuredSlope, 0., 1.));
         vec3 uv = vec3(.5 + x / float(nearShadowTile.z), .5,
                        .5 + x * slope * span.x / (float(nearShadowTile.z) * span.y));
         colour = vec4(localDepthVisibility(nearShadowTile, uv, span, nearShadowMatrix,
