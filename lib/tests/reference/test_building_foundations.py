@@ -6,7 +6,6 @@ import shapely
 from outshine.architecture.building_sites import survey_buildings
 from outshine.architecture.buildings.building_form import (
     building_form,
-    fit_hillside_storeys,
 )
 from outshine.architecture.buildings.building_foundations import (
     SINK_M,
@@ -15,8 +14,14 @@ from outshine.architecture.buildings.building_foundations import (
     building_foundations,
 )
 from outshine.architecture.buildings.entrances import STREET_STOREY_M, frontages
+from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.hillside import (
+    draw_retained_wall,
+    fit_hillside_storeys,
+)
 from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeContacts
 from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.mesh import assemble
@@ -25,6 +30,39 @@ from outshine.world.view import support_height
 
 
 class BuildingFoundationTest(unittest.TestCase):
+    def test_retained_wall_opens_only_complete_downhill_windows(self):
+        for left, right, panes in [(0, 2.6, 1), (2, 2, 0), (0, 0, 3)]:
+            with self.subTest(left=left, right=right):
+                ground = WallGround(
+                    {
+                        "ground": (
+                            [
+                                (-1, -1, left),
+                                (11, -1, right),
+                                (11, 1, right),
+                                (-1, 1, left),
+                            ],
+                            [[0, 1, 2], [0, 2, 3]],
+                        )
+                    }
+                )
+                mesh = MeshBuffers()
+                draw_retained_wall(
+                    mesh,
+                    np.array([0.0, 0.0]),
+                    np.array([10.0, 0.0]),
+                    -1,
+                    2.6,
+                    FacadeView((5, -6)),
+                    [],
+                    "foundation",
+                    ground,
+                )
+                self.assertEqual(len(mesh.get("glass", ([], []))[1]), 2 * panes)
+                if panes:
+                    sill = np.asarray(mesh["window sill"][0])
+                    self.assertTrue(np.all(sill[:, 2] > ground.heights(sill[:, :2])))
+
     def test_downhill_storey_connects_to_sidewalk_without_moving_roof_or_footings(self):
         lot = shapely.box(-6, 0, 6, 10)
         pad = BuildingFoundation(lot, STREET_STOREY_M - 0.5, -1, 0)

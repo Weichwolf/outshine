@@ -1,7 +1,7 @@
 """Fit and emit building envelopes with their solved openings and foundations."""
 
 import itertools
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Literal
 
 import numpy as np
@@ -20,10 +20,11 @@ from outshine.geometry.polygons import polygons
 
 from .building_colours import facade_material, wall_material
 from .building_envelope import BuildingVolume, exposed_cap, exposed_wall
-from .building_foundations import SINK_M, BuildingFoundation
+from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
 from .entrances import STREET_STOREY_M, door_opening, has_street_storey
-from .facade import BAY_PITCH_M, STANDARD, WindowProportions, draw_facade
+from .facade import STANDARD, WindowProportions, draw_facade
+from .hillside import BASEMENT_BAND_M, draw_retained_wall
 from .interiors.entrance_lighting import passage_light_seats
 from .rail_station import StationHall
 from .street_facade import draw_low_front, draw_street_storey
@@ -69,38 +70,6 @@ class BuildingForm:
                 BuildingVolume(self.polygon, self.soffit, top),
             ]
         return [BuildingVolume(self.polygon, foot, top)]
-
-
-def fit_hillside_storeys(form, ground):
-    """Use exposed retained volume when a complete downhill bay clears grade."""
-    pad = form.foundation
-    if (
-        ground is None
-        or pad is None
-        or pad.apron_m
-        or form.minimum_height
-        or form.passages
-        or form.station is not None
-        or form.bottom - pad.sole_m < STREET_STOREY_M
-    ):
-        return form
-    corners = np.asarray(form.polygon.exterior.coords)
-    level = form.bottom
-    for a, b in itertools.pairwise(corners):
-        count = int(np.linalg.norm(b - a) / BAY_PITCH_M)
-        if not count:
-            continue
-        edge = shapely.LineString([a, b])
-        if ground.minimum(edge) > level - STREET_STOREY_M:
-            continue
-        for start, end in itertools.pairwise(np.linspace(a, b, count + 1)):
-            grade = ground.height_range(shapely.LineString([start, end]))
-            if grade is None:
-                continue
-            floor = max(grade[1], pad.sole_m + SINK_M)
-            levels = int((form.bottom - floor) / STREET_STOREY_M)
-            level = min(level, form.bottom - levels * STREET_STOREY_M)
-    return form if level == form.bottom else replace(form, bottom=level, soffit=level)
 
 
 def building_form(
@@ -386,25 +355,33 @@ def building_walls(
         room_side = int(np.argmax(np.linalg.norm(np.diff(exterior, axis=0), axis=1)))
     for ring_index, ring in enumerate([polygon.exterior, *polygon.interiors]):
         corners = np.asarray(ring.coords)
-        if foundation and not neighbours:
+        basement = (
+            foundation
+            and not foundation.apron_m
+            and grounded
+            and bays
+            and not ring_index
+            and blocked_openings is None
+            and wall_ground is not None
+            and bottom - foundation.sole_m >= BASEMENT_BAND_M
+        )
+        if foundation and not neighbours and not basement:
             support = np.column_stack((corners, np.full(len(corners), bottom)))
             edges = np.stack((support[:-1], support[1:]), axis=1)
             vertical_faces(meshes, foundation_material, edges, foundation.sole_m)
         for side, (a, b) in enumerate(itertools.pairwise(corners)):
             room_footprint = polygon if ring_index == 0 and side == room_side else None
-            if foundation and neighbours:
-                sole = foundation.sole_m
-                draw_facade(
+            if foundation and (neighbours or basement):
+                draw_retained_wall(
                     meshes,
                     a,
                     b,
-                    sole,
+                    foundation.sole_m,
                     bottom,
                     view,
-                    grounded=False,
-                    bays=False,
-                    wall=foundation_material,
-                    exposed=exposed_wall(a, b, sole, bottom, neighbours),
+                    neighbours,
+                    foundation_material,
+                    wall_ground if basement else None,
                 )
             entry = (
                 front

@@ -20,7 +20,6 @@ from outshine.architecture.buildings.building_envelope import (
 )
 from outshine.architecture.buildings.building_form import (
     draw_building,
-    fit_hillside_storeys,
 )
 from outshine.architecture.buildings.building_foundations import (
     SINK_M,
@@ -36,6 +35,7 @@ from outshine.architecture.buildings.entrances import (
     pave_entrances,
 )
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.hillside import fit_hillside_storeys
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     EntranceLightSeat,
     install_entrance_luminaires,
