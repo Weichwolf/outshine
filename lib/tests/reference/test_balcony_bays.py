@@ -3,7 +3,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.balcony_bays import BalconySite, balcony_site
+from outshine.architecture.buildings.balconies import BalconyPlan
+from outshine.architecture.buildings.balcony_bays import (
+    BalconySite,
+    balcony_shade,
+    balcony_site,
+    door_opening,
+    privacy_screen,
+)
 from outshine.architecture.buildings.facade import (
     LANDSCAPE,
     STANDARD,
@@ -113,6 +120,7 @@ class BalconyBays(unittest.TestCase):
         for windows in STANDARD, LANDSCAPE:
             mesh = self.facade(windows=windows)
             points = np.asarray(mesh["timber louvre"][0])
+            points = points[points[:, 2] < 6.6]  # Lower privacy fins only.
             for centre, side in ((5.1, 1), (15.3, -1)):
                 fins = points[abs(points[:, 0] - centre) < 1.52]
                 offset = side * (fins[:, 0] - centre)
@@ -122,10 +130,52 @@ class BalconyBays(unittest.TestCase):
                 self.assertGreater(fins[:, 1].min(), -1.10)
                 np.testing.assert_allclose(np.unique(fins[:, 2]), [3.4, 6.6 - 0.16])
 
-    def test_narrow_deck_preserves_full_door_width(self):
-        from outshine.architecture.buildings.balconies import BalconyPlan
-        from outshine.architecture.buildings.balcony_bays import privacy_screen
+    def test_top_shade_bears_on_both_arms_and_clears_door_and_roof(self):
+        for eye in ((6, -8), (6, -71)):
+            mesh = self.facade(eye=eye)
+            timber = np.asarray(mesh["timber louvre"][0])
+            iron = np.asarray(mesh["painted iron"][0])
+            boards = timber[(timber[:, 0] < 8) & (timber[:, 2] > 6.6)]
+            arms = iron[(iron[:, 0] < 8) & (iron[:, 2] > 6.6 + 1.11)]
+            self.assertGreater(arms[:, 2].min(), 6.6 + 2.35)
+            self.assertLess(boards[:, 2].max(), 9.8 - 0.15)
+            self.assertAlmostEqual(arms[:, 2].max(), boards[:, 2].min())
+            self.assertEqual(len(np.unique(arms[:, 0])), 4)
+            # Each board spans both supports and leaves an open slot for light.
+            edges = np.unique(boards[:, 1])
+            self.assertGreater(len(edges), 2)
+            for depth in edges:
+                span = boards[boards[:, 1] == depth, 0]
+                self.assertGreater(arms[:, 0].min(), span.min())
+                self.assertLess(arms[:, 0].max(), span.max())
+            self.assertLess(arms[:, 0].min(), 5.1)
+            self.assertGreater(arms[:, 0].max(), 5.1)
+            self.assertAlmostEqual(arms[:, 1].max(), 0)
+            self.assertGreater(boards[:, 1].min(), arms[:, 1].min())
+            self.assertLess(boards[:, 1].max(), arms[:, 1].max())
 
+    def test_shade_intercepts_high_sun_but_admits_low_sun(self):
+        opening = shapely.box(*door_opening(0, 3.2))
+        shade = balcony_shade(BalconyPlan(3.04), 3.2)
+
+        def shadow_fraction(elevation):
+            projected = []
+            for _, points, faces in shade:
+                xy = points[:, :2].copy()
+                xy[:, 1] -= points[:, 2] * np.tan(np.deg2rad(elevation))
+                triangles = shapely.polygons(xy[faces])
+                projected.extend(triangles[shapely.area(triangles) > 1e-10])
+            return (
+                shapely.union_all(projected).intersection(opening).area / opening.area
+            )
+
+        self.assertLess(shadow_fraction(15), 0.1)
+        self.assertGreater(shadow_fraction(60), 0.5)
+
+    def test_low_headroom_omits_shade(self):
+        self.assertFalse(balcony_shade(BalconyPlan(3), 2.65))
+
+    def test_narrow_deck_preserves_full_door_width(self):
         self.assertIsNone(privacy_screen(BalconyPlan(2.4), 3.2, 1))
 
     def test_horizontal_bays_keep_a_solid_guard_instead_of_pickets(self):
