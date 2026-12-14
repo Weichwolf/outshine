@@ -1,5 +1,6 @@
 """Build daylit rooms behind neighboring fitted window openings."""
 
+from dataclasses import dataclass
 from itertools import pairwise
 
 import numpy as np
@@ -11,17 +12,56 @@ from .entrance_lighting import EntranceLightSeat
 
 WINDOW_RECESS_M = 0.135
 MAX_ROOM_WINDOWS = 3
+ROOM_DEPTHS_M = (3.0, 2.3, 1.65)
 
 
-def _room_outline(openings, a, axis, normal, footprint, recess, other_walls):
+@dataclass(frozen=True, slots=True)
+class RoomClearance:
+    width: float
+    following: shapely.Geometry
+    preceding: shapely.Geometry | None = None
+    remaining: shapely.Geometry | None = None
+
+    def fits(self, room, depth, recess):
+        return (
+            not self.following.dwithin(room, max(ROOM_DEPTHS_M))
+            and (self.preceding is None or not self.preceding.dwithin(room, recess))
+            and (self.remaining is None or not self.remaining.dwithin(room, depth))
+        )
+
+
+def room_clearance(footprint, a, b):
+    """Each complete exterior edge owns its start corner and yields the end."""
+    ring = np.asarray(footprint.exterior.coords)
+    edges = np.flatnonzero((ring[:-1] == a).all(axis=1) & (ring[1:] == b).all(axis=1))
+    width = np.linalg.norm(b - a)
+    if len(edges) != 1:
+        return RoomClearance(
+            width, footprint.boundary.difference(shapely.LineString((a, b)))
+        )
+    # Walk from b to the start of the preceding edge. The next facade
+    # may use its full depth even when this room accepts a shorter plan.
+    remaining = np.roll(ring[:-1], -int(edges[0]) - 1, axis=0)[:-1]
+    return RoomClearance(
+        width,
+        following=shapely.LineString(remaining[:2]),
+        preceding=shapely.LineString((remaining[-1], a)),
+        remaining=shapely.MultiLineString([remaining, *footprint.interiors]),
+    )
+
+
+def _room_outline(openings, a, axis, normal, footprint, recess, clearance):
     left, right = openings[0][0] - 0.25, openings[-1][2] + 0.25
     near = -recess
-    for back in (-3.0, -2.3, -1.65):
+    if clearance is not None and (left < 0 or right > clearance.width):
+        return None
+    for depth in ROOM_DEPTHS_M:
+        back = -depth
         xy = np.array([[left, near], [right, near], [right, back], [left, back]])
         room = shapely.Polygon(a + xy[:, :1] * axis + xy[:, 1:] * normal)
-        if footprint.contains_properly(room) and (
-            other_walls is None or not other_walls.dwithin(room, -back)
-        ):
+        if clearance is not None and not clearance.fits(room, depth, recess):
+            continue
+        if footprint.contains_properly(room):
             return xy
     return None
 
@@ -90,7 +130,7 @@ def draw_window_rooms(
     footprint,
     *,
     recess=WINDOW_RECESS_M,
-    other_walls=None,
+    clearance=None,
     doorway=None,
     storey=0,
     entrance_light_seats=None,
@@ -112,7 +152,7 @@ def draw_window_rooms(
             if not _neighboring(group):
                 continue
             outline = _room_outline(
-                group, a, axis, normal, footprint, recess, other_walls
+                group, a, axis, normal, footprint, recess, clearance
             )
             if outline is not None and outline[0, 0] >= occupied_right:
                 _draw_room(
