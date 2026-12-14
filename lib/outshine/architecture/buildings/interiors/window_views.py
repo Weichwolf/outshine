@@ -21,6 +21,7 @@ from .entrance_lighting import EntranceLightSeat
 WINDOW_RECESS_M = 0.135
 MAX_ROOM_WINDOWS = 3
 ROOM_JAMB_M = 0.25
+MIN_JAMB_M = 0.06
 ROOM_DEPTHS_M = (3.0, 2.3, 1.65)
 MAX_ROOM_DEPTH_M = max(ROOM_DEPTHS_M)
 
@@ -30,24 +31,38 @@ class RoomClearance:
     width: float
     reserved: shapely.Geometry
     preceding: shapely.Geometry | None = None
+    following: shapely.Geometry | None = None
+    opposite: shapely.Geometry | None = None
 
-    def fits(self, room, recess):
-        return not self.reserved.intersects(room) and (
-            self.preceding is None or not self.preceding.dwithin(room, recess)
+    def fits(self, room, recess, depth):
+        if self.preceding is not None and self.preceding.dwithin(room, recess):
+            return False
+        if not self.reserved.intersects(room):
+            return True
+        # Keep the next corner reserved. Elsewhere both rooms can share a
+        # narrow wing if each stays closer to its own wall than to the other.
+        return (
+            depth < MAX_ROOM_DEPTH_M
+            and self.opposite is not None
+            and (self.following is None or not self.following.intersects(room))
+            and not self.opposite.dwithin(room, depth + 2 * MIN_JAMB_M)
         )
 
 
 def room_strips(segments):
     """Reserve potential rooms inward from walls wide enough for a window."""
+    strips, _ = _window_wall_strips(segments)
+    return shapely.GeometryCollection(strips)
+
+
+def _window_wall_strips(segments):
     runs = segments[:, 1] - segments[:, 0]
     lengths = np.linalg.norm(runs, axis=1)
     usable = lengths > MIN_WINDOW_WALL_M
     spans = segments[usable]
     inward = runs[usable, ::-1] * [-1, 1] / lengths[usable, None]
     back = spans[:, ::-1] + MAX_ROOM_DEPTH_M * inward[:, None]
-    return shapely.GeometryCollection(
-        shapely.polygons(np.concatenate((spans, back), axis=1))
-    )
+    return shapely.polygons(np.concatenate((spans, back), axis=1)), usable
 
 
 def room_clearance(footprint, a, b):
@@ -64,13 +79,18 @@ def room_clearance(footprint, a, b):
         )
     remaining = np.roll(ring[:-1], -int(edges[0]) - 1, axis=0)[:-1]
     segments = np.stack((remaining[:-1], remaining[1:]), axis=1)
+    strips, usable = _window_wall_strips(segments)
     return RoomClearance(
-        width, room_strips(segments), shapely.LineString((remaining[-1], a))
+        width,
+        shapely.GeometryCollection(strips),
+        preceding=shapely.LineString((remaining[-1], a)),
+        following=strips[0] if usable[0] else None,
+        opposite=shapely.LineString(remaining[1:]) if len(segments) > 1 else None,
     )
 
 
 def _room_outline(openings, a, axis, normal, footprint, recess, clearance):
-    for jamb in (ROOM_JAMB_M, 0.06) if clearance is not None else (ROOM_JAMB_M,):
+    for jamb in (ROOM_JAMB_M, MIN_JAMB_M) if clearance is not None else (ROOM_JAMB_M,):
         left, right = openings[0][0] - jamb, openings[-1][2] + jamb
         outline = _fit_room(left, right, a, axis, normal, footprint, recess, clearance)
         if outline is not None:
@@ -86,7 +106,7 @@ def _fit_room(left, right, a, axis, normal, footprint, recess, clearance):
         back = -depth
         xy = np.array([[left, near], [right, near], [right, back], [left, back]])
         room = shapely.Polygon(a + xy[:, :1] * axis + xy[:, 1:] * normal)
-        if clearance is not None and not clearance.fits(room, recess):
+        if clearance is not None and not clearance.fits(room, recess, depth):
             continue
         if footprint.contains_properly(room):
             return xy
