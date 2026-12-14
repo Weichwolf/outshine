@@ -15,6 +15,7 @@ from outshine.architecture.buildings.entrances import (
 from outshine.architecture.buildings.facade import (
     BAY_PITCH_M,
     RELIEF_PIXELS,
+    STANDARD,
     bay_detail,
     clipped_wall,
     draw_facade,
@@ -186,6 +187,7 @@ def draw_low_front(
     grounded=True,
     bays=True,
     room_floor_min=-np.inf,
+    windows=STANDARD,
     entrance_light_seats=None,
 ):
     width, axis, normal = edge_frame(a, b)
@@ -215,6 +217,7 @@ def draw_low_front(
         buried=buried,
         room_footprint=footprint,
         room_floor_min=room_floor_min,
+        windows=windows,
         wall_opening=aperture if entry_visible else None,
     )
     if entry_visible:

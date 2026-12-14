@@ -300,6 +300,22 @@ def curved_branch_segments(length, bend, tip_radius, minimum, step, *, tip_bend=
     return max(minimum, math.ceil(length * math.sqrt(curvature / (8 * tolerance))))
 
 
+def scaffold_radius(plan, species):
+    """Horizontal space for the trunk and primary branches before instance scaling."""
+    radius = 0.0
+    samples = np.linspace(0, 1, 10)
+    for path in ((), *plan.children(())):
+        axis = plan.axis(path)
+        points, *_ = axis.sample(samples)
+        centres = lean_tree(
+            plan, points @ axis.frame.T + axis.origin, oak=species == "oak"
+        )
+        radius = max(
+            radius, np.linalg.norm(centres[:, :2], axis=1).max() + plan.radii(path)[0]
+        )
+    return radius
+
+
 def scaffold_parts(plan, step, species):
     segments, sides = (9, 10) if step <= 4 else (5, 8)
     if step >= 128 or (species in CONIFERS and step >= COARSE_LEAF_STEP):
@@ -510,6 +526,7 @@ def tree_batches(
     soil=None,
     eye_route=None,
     mature=None,
+    building_footprints=(),
     riverside=None,
     exclude=None,
     redcedar=None,
@@ -564,6 +581,14 @@ def tree_batches(
     marks = np.concatenate((marks, avenue_marks))
     if not len(positions):
         return
+    clearance = None
+    if len(building_footprints):
+        pairs, distances = shapely.STRtree(building_footprints).query_nearest(
+            shapely.points(positions), all_matches=False, return_distance=True
+        )
+        clearance = np.full(len(positions), np.inf)
+        clearance[pairs[0]] = distances
+    radii = {}
     templates = {}
     plans = {}
     scaffolds = {}
@@ -698,6 +723,11 @@ def tree_batches(
                 plans[key] = stand_plan(species, form)
         plant = plans[key]
         plan = plant.wood if conifer else plant
+        if clearance is not None:
+            if key not in radii:
+                radii[key] = scaffold_radius(plan, species)
+            if clearance[index] <= scale * radii[key]:
+                continue
         if conifer_recipe is not None:
             eye_above_root = 1.7 if eye_z is None else eye_z - z
             group = conifer_recipe.foliage_step(

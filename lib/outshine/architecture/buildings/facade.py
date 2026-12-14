@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, replace
 from itertools import pairwise
+from zlib import crc32
 
 import numpy as np
 import shapely
@@ -26,17 +27,55 @@ class FacadeView:
     elevation: float = 1.7
 
 
-def facade_bands(width, height, columns, grounded):
+@dataclass(frozen=True, slots=True)
+class WindowProportions:
+    width: float = 0.42
+    height: float = 0.55
+
+
+PORTRAIT = WindowProportions(0.36, 0.64)
+STANDARD = WindowProportions()
+LANDSCAPE = WindowProportions(0.58, 0.52)
+RIBBON = WindowProportions(0.76, 0.50)
+
+
+def window_proportions(tags, footprint=None, source=None):
+    """Keep a single opening family on all wings of a mapped building."""
+    use = tags.get("building")
+    if tags.get("historic") not in (None, "no", False) or use in (
+        "church",
+        "cathedral",
+    ):
+        return PORTRAIT
+    if use in ("office", "commercial", "school"):
+        return RIBBON
+    identity = tags.get("id")
+    # One vector feature can cover a neighbourhood of detached buildings.
+    # Use the parent centroid in geographic space, independent of the eye.
+    if footprint is not None and hasattr(source, "metres"):
+        centre = footprint.centroid
+        lon = (source.lon + centre.x / source.metres[0] + 180) % 360 - 180
+        lat = source.lat + centre.y / source.metres[1]
+        identity = f"{identity}/{round(lon * 1e6) % 360000000}/{round(lat * 1e6)}"
+    if identity is None:
+        return STANDARD
+    families = (PORTRAIT, STANDARD, LANDSCAPE, RIBBON)
+    return families[crc32(str(identity).encode()) % len(families)]
+
+
+def facade_bands(width, height, columns, grounded, windows=STANDARD):
     floors = max(1, round(height / STOREY_PITCH_M))
+    rise = 0.0
     if grounded and floors > 1:
-        lower = height / floors * 1.17
-        yield 0.0, FacadeRepeat(width, lower, columns, 1, 0.49, 0.62)
-        yield (
-            lower,
-            FacadeRepeat(width, height - lower, columns, floors - 1, 0.42, 0.55),
-        )
-    else:
-        yield 0.0, FacadeRepeat(width, height, columns, floors, 0.42, 0.55)
+        rise = height / floors * 1.17
+        yield 0.0, FacadeRepeat(width, rise, columns, 1, 0.49, 0.62)
+        floors -= 1
+    yield (
+        rise,
+        FacadeRepeat(
+            width, height - rise, columns, floors, windows.width, windows.height
+        ),
+    )
 
 
 def opening_axes(repeat):
@@ -125,8 +164,11 @@ def detailed_bays(repeat, glazing=None):
         "window sill",
         *members(u + [-SILL_MARGIN_M, SILL_MARGIN_M], ledge, -0.025, RELIEF_M),
     )
-    if (u[0, 1] - u[0, 0]) > 1.05:
-        sash = u.mean(axis=1)[:, None] + [-0.0275, 0.0275]
+    width = u[0, 1] - u[0, 0]
+    if width > 1.05:
+        panes = max(2, round(width / 0.9))
+        centres = u[:, :1] + width * np.arange(1, panes) / panes
+        sash = centres.reshape(-1, 1) + [-0.0275, 0.0275]
         yield (
             "frame",
             *members(
@@ -216,7 +258,9 @@ def isolated_bays(repeat, intact, quads, start, rise, *, detailed, glazing=None)
             yield material, vertices.reshape(-1, 3), indices.reshape(-1, 3)
 
 
-def bay_detail(view, offset, axis, normal, pitch, columns, bottom, top):
+def bay_detail(
+    view, offset, axis, normal, pitch, columns, bottom, top, windows=STANDARD
+):
     steps = np.arange(columns) * pitch
     along = offset @ axis
     cross = abs(offset @ normal)
@@ -226,7 +270,10 @@ def bay_detail(view, offset, axis, normal, pitch, columns, bottom, top):
     scale = view.focal / distance
     facing = np.minimum(1.0, cross / distance)
     storey = (top - bottom) / max(1, round((top - bottom) / STOREY_PITCH_M))
-    visible = scale * np.minimum(pitch * 0.42 * facing, storey * 0.55) >= OPENING_PIXELS
+    visible = (
+        scale * np.minimum(pitch * windows.width * facing, storey * windows.height)
+        >= OPENING_PIXELS
+    )
     detailed = scale * RELIEF_M >= RELIEF_PIXELS
     return np.where(visible, np.where(detailed, 2, 1), 0)
 
@@ -307,6 +354,7 @@ def draw_facade(
     room_footprint=None,
     room_floor_min=-np.inf,
     wall_opening=None,
+    windows=STANDARD,
 ):
     span = b - a
     width = np.linalg.norm(span)
@@ -341,7 +389,9 @@ def draw_facade(
     offset = np.asarray(view.eye) - a
     columns = max(1, round(width / BAY_PITCH_M))
     pitch = width / columns
-    detail = bay_detail(view, offset, axis, normal, pitch, columns, bottom, top)
+    detail = bay_detail(
+        view, offset, axis, normal, pitch, columns, bottom, top, windows
+    )
     boundaries = np.r_[0, np.flatnonzero(detail[1:] != detail[:-1]) + 1, columns]
     bands = []
     detailed_columns = detail == 2
@@ -353,7 +403,7 @@ def draw_facade(
         if with_rooms
         else None
     )
-    for rise, band in facade_bands(width, height, columns, grounded):
+    for rise, band in facade_bands(width, height, columns, grounded, windows):
         glazing = None
         if with_rooms:
             available = (

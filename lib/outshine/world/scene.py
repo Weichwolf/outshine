@@ -4889,6 +4889,7 @@ class SceneView:
             soil=self.local,
             eye_route=eye_route,
             mature=self.stands.woodland,
+            building_footprints=self.local.architecture.building_footprints,
             riverside=self.stands.riverside,
             exclude=self.tree_exclusion,
             redcedar=self.redcedar,

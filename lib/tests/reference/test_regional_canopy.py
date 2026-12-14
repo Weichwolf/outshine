@@ -74,6 +74,37 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    @patch("outshine.vegetation.woodland_sites.tile_sites", return_value=())
+    def test_primary_branches_fit_between_trees_and_facades(self, _sites):
+        extent = shapely.box(0, -40, 400, 40)
+        source = SimpleNamespace(
+            lat=48.6,
+            lon=8.2,
+            datum=100,
+            metres=np.array([73_000, 111_000]),
+            features=(),
+            metric_features=lambda *_: (),
+            height=lambda xy: np.zeros(len(xy)),
+        )
+        xy = np.array([[211, -15], [213.6, -5], [213.6, 5], [219, 15]])
+        marks = np.array([[0.8, 0.25, scale] for scale in (1, 1, 1.5, 1.5)])
+        batches = tree_batches(
+            source,
+            250,
+            12,
+            760,
+            extent,
+            riverside=(xy, marks),
+            building_footprints=(shapely.box(200, -20, 210, 20),),
+        )
+        roots = [
+            root[:2]
+            for species, _, _, rows in batches
+            if species == "beech"
+            for root in rows
+        ]
+        np.testing.assert_allclose(sorted(roots, key=lambda row: row[1]), xy[[1, 3]])
+
     def test_broadleaf_handoff_keeps_the_same_projected_leaf_geometry(self):
         extent = shapely.box(0, -40, 400, 40)
         features = (("landcover", extent, {"class": "wood"}),)

@@ -8,21 +8,30 @@ from outshine.architecture.buildings.building_colours import (
     facade_colours,
     wall_material,
 )
+from outshine.architecture.buildings.building_envelope import building_groups
 from outshine.architecture.buildings.building_foundations import SINK_M
 from outshine.architecture.buildings.building_roofs import plan_roofs
+from outshine.architecture.buildings.facade import (
+    BAY_PITCH_M,
+    STOREY_PITCH_M,
+    window_proportions,
+)
 from outshine.architecture.buildings.structures import suppressed
-from outshine.geometry.geodesy import axes, ecef
+from outshine.geometry.geodesy import axes, ecef, local_metric
 from outshine.geometry.polygons import individual_polygons
+from outshine.sources.tiles import tile_geography
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.wall_ground import perimeter_minima
 
 SKYLINE_MIN_PIXEL_HEIGHT = 2.0
 
 
-def metric_polygons(group, nw, se, key):
+def metric_polygons(group, nw, se, key, *, preserve_ids=False, project=None):
     shapes, values = [], []
     for f in group.get("features", []):
         prop = f["properties"]
+        if preserve_ids and "id" not in prop and f.get("id"):
+            prop = prop | {"id": f["id"]}
         value = key(prop)
         if value is not None and f["geometry"]["type"] in ("Polygon", "MultiPolygon"):
             shapes.append(shape(f["geometry"]))
@@ -31,12 +40,14 @@ def metric_polygons(group, nw, se, key):
         return np.empty(0, dtype=object), np.empty(0)
     geoms = shapely.transform(
         np.asarray(shapes, dtype=object),
-        lambda xy: nw + xy / group["extent"] * (se - nw),
+        project or (lambda xy: nw + xy / group["extent"] * (se - nw)),
     )
     return geoms, np.asarray(values)
 
 
-def building_shells(data, nw, se, source, dem, radius, focal, *, distant=False, ground=()):
+def building_shells(
+    data, nw, se, source, dem, radius, focal, *, distant=False, ground=(), tile_id=None
+):
     group = data.get("building", {})
     tile = box(nw[0], se[1], se[0], nw[1])
     minimum_height = (
@@ -54,11 +65,17 @@ def building_shells(data, nw, se, source, dem, radius, focal, *, distant=False, 
             else None
         )
 
+    def project(xy):
+        lat, lon = tile_geography(xy, group["extent"], tile_id)
+        return local_metric(lon, lat, (source.lon, source.lat), source.metres)
+
     geoms, properties = metric_polygons(
         group,
         nw,
         se,
-        lambda p: p if interval(p) or (not distant and p.get("colour")) else None,
+        lambda p: p if interval(p) or (not distant and suppressed(p)) else None,
+        preserve_ids=not distant,
+        project=project if tile_id is not None else None,
     )
     geoms, owners = individual_polygons(geoms)
     if not len(geoms):
@@ -70,6 +87,7 @@ def building_shells(data, nw, se, source, dem, radius, focal, *, distant=False, 
     if distant:
         distance = shapely.distance(geoms, shapely.Point(0, 0))
         renderable &= heights[:, 1] * focal >= SKYLINE_MIN_PIXEL_HEIGHT * distance
+    outlines, attributes = geoms, properties
     geoms, heights, colours, properties = (
         geoms[renderable],
         heights[renderable],
@@ -156,6 +174,18 @@ def building_shells(data, nw, se, source, dem, radius, focal, *, distant=False, 
             xyz = ecef(geo[:, 1], geo[:, 0], vertices[:, 2] + source.datum)
             products[i] = name, (xyz - anchor) @ enu, faces
         return products
+
+    def proportions(use):
+        groups = building_groups(outlines, attributes)
+        lots = np.flatnonzero(renderable)[index[parent[use]]]
+        unique, remap = np.unique(lots, return_inverse=True)
+        families = []
+        for lot in unique:
+            key = groups.get(lot, lot)
+            windows = window_proportions(attributes[key], outlines[key], source)
+            families.append((windows.width, windows.height))
+        return np.asarray(families)[remap].T
+
     windows = visible_windows(
         a,
         b,
@@ -164,6 +194,7 @@ def building_shells(data, nw, se, source, dem, radius, focal, *, distant=False, 
         shapely.area(polys)[parent],
         (high - low)[parent],
         focal,
+        proportions,
     )
     if windows is not None:
         products.append(windows)
@@ -228,7 +259,7 @@ def regional_pitched_roofs(
     return result, eaves < tops, eaves
 
 
-def visible_windows(a, b, bottom, top, area, footprint_height, focal):
+def visible_windows(a, b, bottom, top, area, footprint_height, focal, proportions):
     delta = b - a
     length = np.linalg.norm(delta, axis=1)
     outward = np.column_stack((delta[:, 1], -delta[:, 0])) / np.maximum(
@@ -248,16 +279,17 @@ def visible_windows(a, b, bottom, top, area, footprint_height, focal):
     if not use.any():
         return None
     a, delta, outward, h, bottom = a[use], delta[use], outward[use], h[use], bottom[use]
-    cols = np.maximum(1, np.rint(length[use] / 3.4).astype(int))
-    floors = np.maximum(1, np.rint(h / 3.2).astype(int))
+    width, height = proportions(use)
+    cols = np.maximum(1, np.rint(length[use] / BAY_PITCH_M).astype(int))
+    floors = np.maximum(1, np.rint(h / STOREY_PITCH_M).astype(int))
     counts = cols * floors
     owner = np.repeat(np.arange(len(counts)), counts)
     i = np.arange(len(owner)) - np.repeat(np.cumsum(counts) - counts, counts)
     u = (i % cols[owner] + 0.5) / cols[owner]
     start = a[owner] + delta[owner] * u[:, None] + outward[owner] * 0.035
-    half = delta[owner] * (0.235 / cols[owner, None])
+    half = delta[owner] * (width[owner] / (2 * cols[owner]))[:, None]
     mid = bottom[owner] + (i // cols[owner] + 0.5) * h[owner] / floors[owner]
-    dz = 0.285 * h[owner] / floors[owner]
+    dz = height[owner] * h[owner] / (2 * floors[owner])
     verts = np.stack(
         (
             np.c_[start - half, mid - dz],

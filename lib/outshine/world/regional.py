@@ -1000,9 +1000,19 @@ def tile_surface(
     if detail and data.get("building"):
         ground_materials = REGIONAL_GROUND | set(ROUTE_MATERIALS) | {SALT_ROAD_SURFACE}
         fitted = [(v, f) for name, v, f in products if name in ground_materials]
-        products.extend(building_shells(
-            data, nw, se, source, dem, radius, focal, ground=fitted,
-        ))
+        products.extend(
+            building_shells(
+                data,
+                nw,
+                se,
+                source,
+                dem,
+                radius,
+                focal,
+                ground=fitted,
+                tile_id=tile_id,
+            )
+        )
     return products, tile
 
 

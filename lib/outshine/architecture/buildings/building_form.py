@@ -23,7 +23,7 @@ from .building_envelope import BuildingVolume, exposed_cap, exposed_wall
 from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
 from .entrances import STREET_STOREY_M, door_opening, has_street_storey
-from .facade import draw_facade
+from .facade import STANDARD, WindowProportions, draw_facade
 from .interiors.entrance_lighting import passage_light_seats
 from .rail_station import StationHall
 from .street_facade import draw_low_front, draw_street_storey
@@ -43,6 +43,7 @@ class BuildingForm:
     soffit: float
     group: int | None
     station: StationHall | None = None
+    windows: WindowProportions = STANDARD
 
     def volumes(self, top):
         foot = self.foundation.sole_m if self.foundation else self.bottom
@@ -70,7 +71,9 @@ class BuildingForm:
         return [BuildingVolume(self.polygon, foot, top)]
 
 
-def building_form(polygon, floor, roof, source, foundation, passages, wall, group):
+def building_form(
+    polygon, floor, roof, source, foundation, passages, wall, group, *, windows=STANDARD
+):
     base = (
         foundation.seat_m
         if foundation
@@ -91,6 +94,7 @@ def building_form(polygon, floor, roof, source, foundation, passages, wall, grou
         piers,
         soffit,
         group,
+        windows=windows,
     )
 
 
@@ -152,6 +156,7 @@ def draw_building(
             facade_view,
             neighbours,
             wall_ground=wall_ground,
+            windows=form.windows,
             wall=form.wall,
         )
     else:
@@ -173,6 +178,7 @@ def draw_building(
             form.foundation,
             grounded=form.minimum_height == 0,
             bays=rail_enclosure is None,
+            windows=form.windows,
             wall=wall,
             foundation_material=wall if portal else "foundation",
             front=front,
@@ -199,6 +205,7 @@ def station_envelope(meshes, form, view, neighbours, front, wall_ground):
             grounded=form.minimum_height == 0,
             wall=form.wall,
             front=front,
+            windows=form.windows,
             street=has_street_storey(form)
             and hall.floor - form.bottom > STREET_STOREY_M,
             wall_ground=wall_ground,
@@ -331,6 +338,7 @@ def building_walls(
     bays=True,
     wall,
     foundation_material="foundation",
+    windows=STANDARD,
     front=None,
     street=False,
     wall_ground=None,
@@ -401,6 +409,7 @@ def building_walls(
                     grounded=grounded,
                     bays=bays,
                     room_floor_min=bottom + STREET_STOREY_M,
+                    windows=windows,
                     entrance_light_seats=entrance_light_seats,
                 )
                 continue
@@ -430,6 +439,7 @@ def building_walls(
                 top,
                 view,
                 grounded=grounded and not street,
+                windows=windows,
                 bays=bays,
                 wall=wall,
                 exposed=exposed_wall(a, b, floor_top, top, neighbours),

@@ -332,9 +332,10 @@
     },
     {
       "id": "KarlMarxHof-Street",
+      "exposure_ev": 4.5,
       "origin": "KarlMarxHof",
-      "offset_east_north_m": [143.32, 182.81],
-      "heading_deg": 112,
+      "offset_east_north_m": [140.1, 176.8],
+      "heading_deg": 119.4,
       "pitch_deg": 3,
       "utc": "2026-06-21T16:30:00Z"
     },
