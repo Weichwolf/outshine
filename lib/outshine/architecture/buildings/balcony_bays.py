@@ -8,6 +8,7 @@ import shapely
 
 from .balconies import BalconyPlan, balcony_plates, balcony_surface
 from .building_colours import building_seed
+from .interiors import FINISHED_FLOOR_M
 
 UPSTAND_M = 0.38
 RAIL_M = 0.05
@@ -74,7 +75,7 @@ def balcony_columns(site, a, axis, normal, pitch, scale, min_pixels):
 
 
 def door_opening(centre, height):
-    return centre - 1.05, 0.015, centre + 1.05, min(2.35, height - 0.25)
+    return centre - 1.05, FINISHED_FLOOR_M, centre + 1.05, min(2.35, height - 0.25)
 
 
 @lru_cache(maxsize=64)

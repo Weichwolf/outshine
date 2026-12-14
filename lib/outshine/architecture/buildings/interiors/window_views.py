@@ -14,6 +14,7 @@ from ..facade import (
     members,
     placed,
 )
+from . import FINISHED_FLOOR_M
 from .curtains import draw_curtains
 from .entrance_lighting import EntranceLightSeat
 
@@ -98,7 +99,7 @@ def _neighboring(openings):
 
 
 def _draw_room(meshes, xy, openings, a, axis, normal, bottom, ceiling, doorway, storey):
-    floor_level = 0.015 if doorway is None else doorway[1]
+    floor_level = FINISHED_FLOOR_M if doorway is None else doorway[1]
     floor = np.column_stack((xy[:, 0], np.full(4, floor_level), xy[:, 1]))
     upper = floor.copy()
     upper[:, 1] = ceiling
