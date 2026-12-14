@@ -33,6 +33,8 @@ def _contact_profiles(ground, edge):
 def fit_entrance_walk(area, landing, doorway, level, width, ground, walk):
     tol = CONTACT_TOLERANCE_M
     nearby = walk.index.geometries[walk.index.query(area, "intersects")]
+    if not len(nearby):
+        return None
     pavement = shapely.union_all(nearby, grid_size=1e-6)
     footprint = area.difference(pavement, grid_size=1e-6)
     if footprint.geom_type != "Polygon" or not footprint.buffer(tol).covers(landing):

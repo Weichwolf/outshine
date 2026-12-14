@@ -45,7 +45,7 @@ ENTRY_LANDING_M = 1.70
 EXTERIOR_LANDING_M = 1.50
 ENTRY_RAMP_M = 1.25
 ENTRY_SLAB_DEPTH_M = 0.16
-STOOP_MAX_RISE_M = 0.61
+RISER_M = 0.165
 SHARED_ENTRY_SPACING_M = 21.0
 STREET_STOREY_M = 3.35
 LOW_FRONT_MAX_HEIGHT_M = 5.4
@@ -111,6 +111,7 @@ class EntryCandidate:
     normal: np.ndarray
     approach: shapely.Polygon
     tie: np.ndarray
+    depth: float = APPROACH_DEPTH_M
     direct: bool = False
     pave_landing: bool = False
 
@@ -174,6 +175,24 @@ def _direct_entry(polygon, point, axis, normal, paths, nearby, reserved, obstacl
     return None
 
 
+def _flight_depth(count):
+    return max(APPROACH_DEPTH_M, LANDING_DEPTH_M + (count - 1) * TREAD_DEPTH_M)
+
+
+def _landing_depth(point, axis, normal, bottom, ground):
+    """Match each potential flight to the grade at its own lower nosing."""
+    if ground is None:
+        return APPROACH_DEPTH_M
+    counts = np.arange(4, int(np.ceil(STREET_STOREY_M / (2 * RISER_M))) + 1)
+    runs = LANDING_DEPTH_M + (counts - 1) * TREAD_DEPTH_M
+    ends = point + np.outer(runs, normal)
+    edges = ends[:, None, :] + np.outer([-0.5, 0, 0.5], axis * APPROACH_WIDTH_M)
+    z = ground.heights(edges.reshape(-1, 2)).reshape(-1, 3)
+    rise = bottom - z.max(axis=1)
+    fits = np.isfinite(z).all(axis=1) & (rise <= counts * RISER_M)
+    return float(runs[fits][0]) if fits.any() else APPROACH_DEPTH_M
+
+
 def _walk_link(point, normal, end, route):
     for origin in (point, end):
         connector = shapely.shortest_line(shapely.Point(origin), route)
@@ -198,7 +217,16 @@ def _walk_link(point, normal, end, route):
 
 
 def _entry_candidates(
-    form, paths, obstacles, reserved, neighbours, tall, regular, *, street=False
+    form,
+    paths,
+    obstacles,
+    reserved,
+    neighbours,
+    tall,
+    regular,
+    *,
+    street=False,
+    ground=None,
 ):
     polygon = shapely.orient_polygons(form.polygon)
     candidates = []
@@ -268,13 +296,14 @@ def _entry_candidates(
                 )
             ):
                 continue
-            end = point + APPROACH_DEPTH_M * normal
+            depth = _landing_depth(point, axis, normal, form.bottom, ground)
+            end = point + depth * normal
             apron = _entry_strip(
                 point,
                 axis,
                 normal,
                 APPROACH_WALL_GAP_M,
-                APPROACH_DEPTH_M,
+                depth,
                 APPROACH_WIDTH_M,
             )
             if (
@@ -290,6 +319,11 @@ def _entry_candidates(
                 if link is None:
                     continue
                 tie, distance = link
+                if (
+                    depth > APPROACH_DEPTH_M
+                    and (tie - end) @ normal < LANDING_DEPTH_M + PATH_OVERLAP_M
+                ):
+                    continue
                 access = shapely.LineString([end - 0.35 * normal, tie])
                 approach = apron.union(route_area(access, WALK_WIDTH_M))
                 if street:
@@ -309,7 +343,9 @@ def _entry_candidates(
                     continue
                 score = distance + abs(u - length / 2) * 0.20
                 candidates.append(
-                    EntryCandidate(score, side, u, point, axis, normal, approach, tie)
+                    EntryCandidate(
+                        score, side, u, point, axis, normal, approach, tie, depth=depth
+                    )
                 )
     return candidates
 
@@ -323,7 +359,7 @@ def _surface_areas(mesh):
 
 
 def _entry_ground(candidate, support):
-    end = candidate.point + candidate.normal * APPROACH_DEPTH_M
+    end = candidate.point + candidate.normal * candidate.depth
     landing = end + np.outer([-0.5, 0, 0.5], candidate.axis * APPROACH_WIDTH_M)
     delta = candidate.tie - end
     length = np.linalg.norm(delta)
@@ -398,8 +434,10 @@ def _paving_sill(candidate, samples, bottom, support):
 
 
 def entrance_treads(rise):
-    count = int(np.ceil(rise / 0.165))
-    edges = np.r_[0.0, APPROACH_DEPTH_M - np.arange(count - 1, -1, -1) * TREAD_DEPTH_M]
+    count = int(np.ceil(rise / RISER_M))
+    edges = np.r_[
+        0.0, _flight_depth(count) - np.arange(count - 1, -1, -1) * TREAD_DEPTH_M
+    ]
     return (
         (begin, end, i * rise / count) for i, (begin, end) in enumerate(pairwise(edges))
     )
@@ -656,6 +694,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
                 tall,
                 regular,
                 street=network is streets,
+                ground=wall_ground,
             )
             if rows:
                 matches.extend((index, tall, row) for row in rows)
@@ -740,7 +779,11 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
                     continue
                 sill, floor, ramp = None, (), ()
         min_rise = 0.015 if tall else 0.12
-        if sill is None and not min_rise < bottom - ground_z <= STOOP_MAX_RISE_M:
+        if sill is None and (
+            bottom - ground_z <= min_rise
+            or _flight_depth(int(np.ceil((bottom - ground_z) / RISER_M)))
+            != candidate.depth
+        ):
             continue
         if (
             sill is None

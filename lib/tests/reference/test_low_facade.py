@@ -133,6 +133,22 @@ class LowFacadeTest(unittest.TestCase):
         self.assertEqual(solve(brunnel="bridge"), {})
         self.assertEqual(solve(**{"class": "primary"}), {})
 
+        model.bottom = 1.0
+        model.top = 5.0
+        tall = solve()[0]
+        stairs = list(entrance_steps(tall, model.bottom))
+        self.assertEqual(len(stairs), 7)
+        self.assertAlmostEqual(stairs[0][1][2, 2], 0.72)
+        self.assertAlmostEqual(stairs[-1][1][2, 2], 2.52)
+        self.assertGreater(4 - stairs[-1][1][2, 2], 1)
+        model.bottom = 1.6
+        model.top = 5.6
+        self.assertEqual(solve(), {})
+
+        model.bottom = 0.13
+        model.top = 4.13
+        self.assertIsNone(solve()[0].walk)
+
     def test_small_building_gets_grounded_stoop_where_the_full_apron_fits(self):
         model = SimpleNamespace(
             polygon=shapely.box(-4, 0, 4, 7),
