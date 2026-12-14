@@ -19,14 +19,19 @@ from outshine.architecture.buildings.facade import (
 )
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
+from outshine.vegetation.trough_plants import trough_plants
 
 
 class BalconyBays(unittest.TestCase):
     footprint = shapely.box(0, 0, 17, 15)
 
-    def facade(self, *obstacles, entrance=None, windows=STANDARD, eye=(6, -8)):
+    def facade(
+        self, *obstacles, entrance=None, windows=STANDARD, eye=(6, -8), planting=None
+    ):
         mesh = MeshBuffers()
-        site = BalconySite(shapely.STRtree([self.footprint, *obstacles]), 16, entrance)
+        site = BalconySite(
+            shapely.STRtree([self.footprint, *obstacles]), 16, entrance, planting
+        )
         draw_facade(
             mesh,
             np.zeros(2),
@@ -174,6 +179,54 @@ class BalconyBays(unittest.TestCase):
 
     def test_low_headroom_omits_shade(self):
         self.assertFalse(balcony_shade(BalconyPlan(3), 2.65))
+
+    def test_planting_stays_with_the_apartment_and_inside_the_guard(self):
+        mesh = self.facade(planting=trough_plants)
+        moved = self.facade(eye=(10, -12), planting=trough_plants)
+        for material in ("potting soil", "grass blades"):
+            np.testing.assert_allclose(mesh[material][0], moved[material][0])
+        soil = np.asarray(mesh["potting soil"][0])
+        self.assertGreater(soil[:, 1].min(), -1.15)
+        self.assertLess(soil[:, 1].max(), -0.80)
+        self.assertNotIn(
+            "potting soil", self.facade(planting=trough_plants, windows=LANDSCAPE)
+        )
+        self.assertNotIn(
+            "potting soil", self.facade(planting=trough_plants, eye=(6, -140))
+        )
+
+    def test_blades_emerge_inside_the_rim_in_every_planting_pattern(self):
+        for seed in range(16):
+            _, points, faces = next(trough_plants(seed))
+            corners = points[faces]
+            start = corners.reshape(-1, 3)
+            end = corners[:, [1, 2, 0]].reshape(-1, 3)
+            crosses = (start[:, 2] < 0.02) & (end[:, 2] > 0.02)
+            self.assertTrue(crosses.any())
+            a = start[crosses]
+            run = end[crosses] - a
+            rim = a + run * ((0.02 - a[:, 2]) / run[:, 2])[:, None]
+            self.assertTrue(np.all(abs(rim[:, :2]) < [0.50, 0.10]))
+            self.assertLess(points[:, 2].min(), 0)
+
+    def test_trailing_stems_cross_above_rail_then_hang_outside(self):
+        seen = False
+        for seed in range(16):
+            for material, points, faces in trough_plants(seed):
+                if material != "foliage":
+                    continue
+                seen = True
+                tris = points[faces]
+                # Local Y points outwards from soil centre. Rail starts at
+                # 120 mm and the slab ends at 195 mm. Rim is 20 mm above soil.
+                below = tris[:, :, 2].min(axis=1) < 0.02
+                inside = tris[:, :, 1].max(axis=1) < 0.10
+                outside = tris[:, :, 1].min(axis=1) > 0.195
+                self.assertTrue(np.all(inside | outside | ~below))
+                self.assertLess(tris[inside, :, 2].min(), 0)
+                self.assertLess(tris[outside, :, 2].min(), -0.2)
+                self.assertGreater(points[:, 2].min(), -1.08)
+        self.assertTrue(seen)
 
     def test_narrow_deck_preserves_full_door_width(self):
         self.assertIsNone(privacy_screen(BalconyPlan(2.4), 3.2, 1))
