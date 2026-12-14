@@ -24,7 +24,11 @@ from outshine.architecture.buildings.interiors.entrance_lighting import (
     install_entrance_luminaires,
 )
 from outshine.architecture.buildings.interiors.window_views import draw_window_rooms
-from outshine.architecture.buildings.street_facade import draw_low_front, entrance_steps
+from outshine.architecture.buildings.street_facade import (
+    draw_low_front,
+    entrance_steps,
+    opening_parts,
+)
 from outshine.architecture.transport.bus_platforms import PEDESTRIAN_HEADROOM_M
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.geometry.clearance_cut import ClearanceCut
@@ -43,6 +47,31 @@ from outshine.terrain.wall_ground import WallGround
 
 
 class LowFacadeTest(unittest.TestCase):
+    def test_door_facing_leaves_room_to_grip_the_handle(self):
+        door = door_opening(3.7, 0.4)
+        for glazed in (False, True):
+            mesh = MeshBuffers()
+            for part in opening_parts(door, "entrance door", True, glazed_entry=glazed):
+                mesh.add(*part)
+            self.assertEqual(WINDOW_GLAZING in mesh, glazed)
+            self.assertEqual("timber louvre" in mesh, not glazed)
+            metal = np.asarray(mesh["stainless steel"][0]).reshape(-1, 8, 3)
+            kick, plate, spindle, lever = metal
+            backing = np.asarray(mesh["entrance door"][0])[:, 2].max()
+            self.assertAlmostEqual(kick[:, 2].min(), backing)
+            self.assertAlmostEqual(plate[:, 2].min(), backing)
+            self.assertAlmostEqual(spindle[:, 2].max(), lever[:, 2].min())
+            self.assertLess(lever[:, 2].max(), 0)
+            face = np.asarray(mesh[WINDOW_GLAZING if glazed else "timber louvre"][0])
+            self.assertLess(kick[:, 1].max(), face[:, 1].min())
+            self.assertLess(face[:, 0].max(), plate[:, 0].min())
+            self.assertGreater(lever[:, 2].min() - face[:, 2].max(), 0.05)
+
+    def test_distant_entry_is_one_panel(self):
+        parts = list(opening_parts(door_opening(1, 0), "entrance door", False))
+        self.assertEqual(len(parts), 1)
+        self.assertEqual(len(parts[0][2]), 2)
+
     def test_entry_preserves_non_overlapping_bays_and_other_walls(self):
         polygon = shapely.orient_polygons(shapely.box(-8, 0, 8, 9))
         corners = shapely.get_coordinates(polygon.exterior)
