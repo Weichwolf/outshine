@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from shapely.affinity import translate
 
+from outshine.architecture.buildings import balcony_bays
 from outshine.architecture.buildings.building_colours import building_seed
 from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.recessed_facades import RecessPlan, recess_surface
@@ -287,6 +288,7 @@ def storey_glazing(
     detailed,
     floor_min,
     lower_footprint,
+    balconies,
 ):
     from .interiors.window_views import MAX_ROOM_WINDOWS, draw_window_rooms
 
@@ -319,7 +321,12 @@ def storey_glazing(
             start = group * MAX_ROOM_WINDOWS
             stop = start + MAX_ROOM_WINDOWS
             columns = start + np.flatnonzero(available[start:stop, row])
-            windows = [(u[col, 0], low, u[col, 1], high) for col in columns]
+            windows = [
+                balcony_bays.door_opening(u[col].mean(), height)
+                if col in balconies
+                else (u[col, 0], low, u[col, 1], high)
+                for col in columns
+            ]
             accepted = draw_window_rooms(
                 meshes,
                 windows,
@@ -354,6 +361,7 @@ def draw_facade(
     room_floor_min=-np.inf,
     lower_footprint=None,
     wall_opening=None,
+    balcony_site=None,
     windows=STANDARD,
 ):
     span = b - a
@@ -392,7 +400,20 @@ def draw_facade(
     detail = bay_detail(
         view, offset, axis, normal, pitch, columns, bottom, top, windows
     )
+    balconies = {}
+    if (
+        balcony_site is not None
+        and visible is None
+        and not grounded
+        and height / max(1, round(height / STOREY_PITCH_M)) >= 2.5
+    ):
+        balconies = balcony_bays.balcony_columns(
+            balcony_site, a, axis, normal, pitch, columns, detail == 2
+        )
     boundaries = np.r_[0, np.flatnonzero(detail[1:] != detail[:-1]) + 1, columns]
+    if balconies:
+        selected = np.array(list(balconies))
+        boundaries = np.unique(np.r_[boundaries, selected, selected + 1])
     bands = []
     detailed_columns = detail == 2
     with_rooms = (
@@ -424,6 +445,7 @@ def draw_facade(
                 detailed_columns,
                 room_floor_min,
                 lower_footprint,
+                balconies,
             )
         bands.append((rise, band, glazing))
     for start, stop in pairwise(boundaries):
@@ -449,6 +471,19 @@ def draw_facade(
                 if detailed and room_glazing is not None
                 else None
             )
+            if start in balconies:
+                balcony_bays.draw_stack(
+                    meshes,
+                    balconies[start],
+                    repeat,
+                    glazing,
+                    origin,
+                    axis,
+                    normal,
+                    bottom + rise,
+                    wall,
+                )
+                continue
             if visible is None:
                 emit = detailed_bays(repeat, glazing) if detailed else flat_bays(repeat)
                 for name, points, faces in emit:

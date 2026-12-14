@@ -1,7 +1,7 @@
 """Fit and emit building envelopes with their solved openings and foundations."""
 
 import itertools
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 import numpy as np
@@ -116,6 +116,7 @@ def draw_building(
     front=None,
     wall_ground=None,
     *,
+    balcony_site=None,
     rail_enclosure: Literal["portal", "crossing"] | None = None,
     blocked_openings=None,
     entrance_light_seats=None,
@@ -198,6 +199,7 @@ def draw_building(
             foundation_material=wall if portal else "foundation",
             front=front,
             entrance_light_seats=entrance_light_seats,
+            balcony_site=balcony_site if rail_enclosure is None else None,
             street=not portal
             and has_street_storey(form)
             and wall_top - form.bottom > STREET_STOREY_M,
@@ -376,6 +378,7 @@ def building_walls(
     windows=STANDARD,
     front=None,
     street=False,
+    balcony_site=None,
     wall_ground=None,
     blocked_openings=None,
     entrance_light_seats=None,
@@ -487,6 +490,9 @@ def building_walls(
                 )
             if floor_top >= top:
                 continue
+            site = balcony_site if street and not ring_index else None
+            if site is not None and entry is not None:
+                site = replace(site, entrance=entry.station)
             draw_facade(
                 meshes,
                 a,
@@ -494,6 +500,7 @@ def building_walls(
                 floor_top,
                 top,
                 view,
+                balcony_site=site,
                 grounded=grounded and not street,
                 windows=windows,
                 bays=bays,

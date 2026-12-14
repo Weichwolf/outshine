@@ -39,10 +39,16 @@ STOOP_HANDRAIL_INSET_M = 0.12
 
 
 def opening_parts(
-    opening, material, detail, *, continuous_floor=False, glazed_entry=False
+    opening,
+    material,
+    detail,
+    *,
+    continuous_floor=False,
+    glazed_entry=False,
+    recess=WINDOW_RECESS_M,
 ):
     x0, z0, x1, z1 = opening
-    depth = WINDOW_RECESS_M if detail else 0.0
+    depth = recess if detail else 0.0
     profile = rectangles([[x0, x1]], [[z0, z1]])[0]
     panel = np.column_stack((profile, np.full(4, -depth)))
     if glazed_entry:
