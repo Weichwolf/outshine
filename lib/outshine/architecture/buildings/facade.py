@@ -287,7 +287,7 @@ def storey_glazing(
     bottom,
     view,
     footprint,
-    other_walls,
+    clearance,
     intact,
     detailed,
     floor_min,
@@ -331,8 +331,9 @@ def storey_glazing(
                 bottom + row * height,
                 height,
                 footprint,
+                storey=row,
                 recess=recess,
-                other_walls=other_walls,
+                clearance=clearance,
             )
             glazing[columns, row] = [window in accepted for window in windows]
     return glazing if glazing.any() else None
@@ -398,11 +399,10 @@ def draw_facade(
     with_rooms = (
         room_footprint is not None and offset @ normal > 0 and detailed_columns.any()
     )
-    other_walls = (
-        room_footprint.boundary.difference(shapely.LineString((a, b)))
-        if with_rooms
-        else None
-    )
+    if with_rooms:
+        from .interiors.window_views import room_clearance
+
+        clearance = room_clearance(room_footprint, a, b)
     for rise, band in facade_bands(width, height, columns, grounded, windows):
         glazing = None
         if with_rooms:
@@ -420,7 +420,7 @@ def draw_facade(
                 bottom + rise,
                 view,
                 room_footprint,
-                other_walls,
+                clearance,
                 available,
                 detailed_columns,
                 room_floor_min,

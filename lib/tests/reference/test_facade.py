@@ -1,4 +1,5 @@
 import unittest
+from itertools import pairwise, product
 from types import SimpleNamespace
 
 import numpy as np
@@ -10,6 +11,8 @@ from outshine.architecture.buildings.building_envelope import (
 from outshine.architecture.buildings.building_form import building_walls
 from outshine.architecture.buildings.entrances import STREET_STOREY_M, frontages
 from outshine.architecture.buildings.facade import (
+    RIBBON,
+    STANDARD,
     FacadeView,
     draw_facade,
     flat_bays,
@@ -26,6 +29,34 @@ from outshine.world.regional_detail import building_shells
 
 
 class FacadeTest(unittest.TestCase):
+    def test_small_house_shares_the_four_corners_without_overlapping_rooms(self):
+        for width, family in product((6, 7, 8), (STANDARD, RIBBON)):
+            footprint = shapely.box(0, 0, width, width)
+            floors = []
+            ring = np.asarray(footprint.exterior.coords)
+            for a, b in pairwise(ring):
+                axis = (b - a) / width
+                eye = (a + b) / 2 + 5 * axis[::-1] * [1, -1]
+                mesh = MeshBuffers()
+                draw_facade(
+                    mesh,
+                    a,
+                    b,
+                    0,
+                    3.2,
+                    FacadeView(eye),
+                    grounded=False,
+                    bays=True,
+                    room_footprint=footprint,
+                    windows=family,
+                )
+                floor = np.asarray(mesh["interior floor"][0])
+                self.assertEqual(len(floor), 4)
+                floors.append(shapely.Polygon(floor[:, :2]))
+            for i, room in enumerate(floors):
+                self.assertTrue(footprint.contains_properly(room))
+                self.assertTrue(shapely.disjoint(room, floors[:i]).all())
+
     def test_upper_rooms_are_stable_and_disjoint_on_both_sides_of_a_corner(self):
         footprint = shapely.box(0, 0, 18, 16)
 

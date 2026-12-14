@@ -402,6 +402,49 @@ class LowFacadeTest(unittest.TestCase):
             surface_elevations(surfaces["ground"], [[1.7, 0.05]])[0], 0.11
         )
 
+    def test_curtain_clearance_and_draw_are_stable_in_the_room_frame(self):
+        window = (1.1, 0.9, 2.4, 2.3)
+
+        def room(offset, storey, doorway=None):
+            mesh = MeshBuffers()
+            draw_window_rooms(
+                mesh,
+                [window] if doorway is None else [window, doorway],
+                offset,
+                np.array([1.0, 0.0]),
+                np.array([0.0, -1.0]),
+                0.0,
+                3.35,
+                shapely.box(*offset, *(offset + [7, 6])),
+                storey=storey,
+                doorway=doorway,
+            )
+            return mesh
+
+        mesh = room(np.zeros(2), 0)
+        points, triangles = map(np.asarray, mesh["linen curtain"])
+        track = np.asarray(mesh["frame"][0])
+        self.assertAlmostEqual(points[:, 2].max(), track[:, 2].min())
+        self.assertGreater(
+            points[:, 2].min(), np.asarray(mesh["interior floor"][0])[:, 2].max()
+        )
+        self.assertGreater(points[:, 1].min(), 0.135)
+        self.assertLess(
+            points[:, 1].max(), np.asarray(mesh["interior joinery"][0])[:, 1].min()
+        )
+        opening = points[triangles, 0]
+        centre = (window[0] + window[2]) / 2
+        self.assertTrue(
+            ((opening.max(axis=1) < centre) | (opening.min(axis=1) > centre)).all()
+        )
+        offset = np.array([312.5, -204.2])
+        moved = np.asarray(room(offset, 0)["linen curtain"][0])
+        np.testing.assert_allclose(moved, points + [*offset, 0])
+        self.assertFalse(np.allclose(room(np.zeros(2), 1)["linen curtain"][0], points))
+        lobby = room(np.zeros(2), 0, (4.4, 0.0, 5.7, 2.25))
+        self.assertIn("interior floor", lobby)
+        self.assertNotIn("linen curtain", lobby)
+
     def test_neighboring_panes_share_an_enclosed_room(self):
         first = (1.1, 0.9, 2.4, 2.3)
         second = (4.5, 0.9, 5.8, 2.3)
