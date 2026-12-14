@@ -1,6 +1,6 @@
 """Stack glazed balcony doors and guarded decks on clear residential bays."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import numpy as np
@@ -80,6 +80,54 @@ def deck_parts(plan):
     return points, tuple(surface["faces"][surface["roles"] == role] for role in (0, 1))
 
 
+@lru_cache(maxsize=64)
+def picket_guard(plan):
+    """One reusable three-sided railing above a low solid upstand."""
+    from .facade import members
+
+    half = (plan.width_m - plan.guard_m) / 2
+    front = plan.depth_m - plan.guard_m / 2
+    top = plan.guard_height_m
+    rail = 0.05
+    post = 0.025
+    lower = 0.38
+    vertices, triangles = [], []
+
+    def run(start, end, depth, side=False):
+        count = int(np.ceil((end - start) / 0.12))
+        centres = np.linspace(start, end, count + 1)
+        if side:
+            centres = centres[1:-1]
+        bars = centres[:, None] + np.array([-post, post]) / 2
+        for spans, rise, thickness in (
+            (bars, [lower, top - rail], post),
+            (
+                [[start, end - rail / 2]]
+                if side
+                else [[start - rail / 2, end + rail / 2]],
+                [top - rail, top],
+                rail,
+            ),
+        ):
+            points, faces = members(
+                spans, [rise], depth - thickness / 2, depth + thickness / 2
+            )
+            if side:
+                points = points[:, [2, 1, 0]]
+                faces = faces[:, ::-1]
+            triangles.append(faces + sum(map(len, vertices)))
+            vertices.append(points)
+
+    run(-half, half, front)
+    for edge in (-half, half):
+        run(0, front, edge, side=True)
+    return (
+        replace(plan, guard_height_m=lower),
+        np.vstack(vertices),
+        np.vstack(triangles),
+    )
+
+
 def draw_stack(meshes, plan, repeat, glazing, a, axis, normal, bottom, wall):
     from outshine.materials.palette import WINDOW_GLAZING
 
@@ -89,6 +137,9 @@ def draw_stack(meshes, plan, repeat, glazing, a, axis, normal, bottom, wall):
     pitch, height = repeat.cell_size_m
     opening = door_opening(pitch / 2, height)
     panel = clipped_wall(shapely.box(0, 0, pitch, height), [shapely.box(*opening)])
+    open_guard = repeat.opening_width < repeat.opening_height
+    if open_guard:
+        plan, bars, indices = picket_guard(plan)
     deck, (slab, guard) = deck_parts(plan)
     centre = a + axis * (pitch / 2)
     for row in range(repeat.rows):
@@ -101,3 +152,5 @@ def draw_stack(meshes, plan, repeat, glazing, a, axis, normal, bottom, wall):
             placed(meshes, material, vertices, faces, a, axis, normal, floor)
         placed(meshes, "street trim", deck, slab, centre, axis, normal, floor)
         placed(meshes, wall, deck, guard, centre, axis, normal, floor)
+        if open_guard:
+            placed(meshes, "painted iron", bars, indices, centre, axis, normal, floor)
