@@ -16,6 +16,7 @@ OPENING_PIXELS = 1.5
 RELIEF_M = 0.12
 RELIEF_PIXELS = 1.2
 BAY_PITCH_M = 3.4
+MIN_WINDOW_WALL_M = 2.0
 STOREY_PITCH_M = 3.2
 SILL_MARGIN_M = 0.075
 
@@ -285,6 +286,7 @@ def storey_glazing(
     intact,
     detailed,
     floor_min,
+    lower_footprint,
 ):
     from .interiors.window_views import MAX_ROOM_WINDOWS, draw_window_rooms
 
@@ -299,7 +301,9 @@ def storey_glazing(
     vertical = view.elevation - bottom - v.mean(axis=1)
     radius = view.focal * RELIEF_M / RELIEF_PIXELS
     near = along[:, None] ** 2 + vertical[None, :] ** 2 + cross**2 <= radius**2
-    near &= (floors >= floor_min) & detailed[:, None]
+    near &= detailed[:, None]
+    if lower_footprint is None:
+        near &= floors >= floor_min
     available = (
         np.ones_like(near)
         if intact is None
@@ -324,7 +328,7 @@ def storey_glazing(
                 normal,
                 bottom + row * height,
                 height,
-                footprint,
+                lower_footprint if floors[row] < floor_min else footprint,
                 storey=row,
                 recess=recess,
                 clearance=clearance,
@@ -348,6 +352,7 @@ def draw_facade(
     buried=None,
     room_footprint=None,
     room_floor_min=-np.inf,
+    lower_footprint=None,
     wall_opening=None,
     windows=STANDARD,
 ):
@@ -366,7 +371,7 @@ def draw_facade(
         if visible is None:
             visible = shapely.box(0, 0, width, height)
         holes.append(wall_opening)
-    if not bays or width <= 2 or height <= 2:
+    if not bays or width <= MIN_WINDOW_WALL_M or height <= 2:
         if visible is None:
             wall_panel(meshes, a, b, bottom, top, wall)
         else:
@@ -418,6 +423,7 @@ def draw_facade(
                 available,
                 detailed_columns,
                 room_floor_min,
+                lower_footprint,
             )
         bands.append((rise, band, glazing))
     for start, stop in pairwise(boundaries):

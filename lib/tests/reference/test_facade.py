@@ -12,6 +12,7 @@ from outshine.architecture.buildings.building_envelope import (
 from outshine.architecture.buildings.building_form import building_walls
 from outshine.architecture.buildings.entrances import (
     STREET_STOREY_M,
+    Frontage,
     _entry_candidates,
     frontages,
 )
@@ -35,6 +36,35 @@ from shapely.affinity import rotate
 
 
 class FacadeTest(unittest.TestCase):
+    def test_recessed_bays_have_rooms_beside_a_low_entrance(self):
+        footprint = shapely.Polygon(
+            [(0, 0), (5, 0), (5, 1), (10, 1), (10, 0), (15, 0), (15, 14), (0, 14)]
+        )
+        mesh = MeshBuffers()
+        building_walls(
+            mesh,
+            footprint,
+            0,
+            5,
+            FacadeView((7, -8)),
+            [],
+            grounded=True,
+            wall="wall",
+            front=Frontage(0, 2.5, -0.3, shapely.Polygon(), low=True),
+        )
+        panes = np.asarray(mesh[WINDOW_GLAZING][0]).reshape(-1, 4, 3).mean(axis=1)
+        recessed = panes[(panes[:, 1] > 1) & (panes[:, 1] < 1.5)]
+        self.assertEqual(len(recessed), 2)
+        self.assertLess(recessed[:, 2].min(), 2.5)
+        self.assertGreater(recessed[:, 2].max(), 2.5)
+        lobby = shapely.box(2, 0, 3, 3)
+        floors = np.asarray(mesh["interior floor"][0]).reshape(-1, 4, 3)
+        for floor in floors:
+            plan = shapely.Polygon(floor[:, :2])
+            self.assertTrue(footprint.contains_properly(plan))
+            if floor[0, 2] < 2.5:
+                self.assertTrue(lobby.disjoint(plan))
+
     def test_small_house_shares_the_four_corners_without_overlapping_rooms(self):
         for width, family in product((6, 7, 8), (STANDARD, RIBBON)):
             footprint = shapely.box(0, 0, width, width)
