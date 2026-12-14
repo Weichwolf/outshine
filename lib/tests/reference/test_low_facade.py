@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.building_form import building_walls
 from outshine.architecture.buildings.entrance_canopies import fit_entrance_canopy
+from outshine.architecture.buildings.entrance_walks import fit_entrance_walk
 from outshine.architecture.buildings.entrances import (
     APPROACH_DEPTH_M,
     DOOR_HEIGHT_M,
@@ -148,6 +149,31 @@ class LowFacadeTest(unittest.TestCase):
         model.bottom = 0.13
         model.top = 4.13
         self.assertIsNone(solve()[0].walk)
+
+    def test_oblique_walk_closes_both_sides_but_leaves_its_landings_open(self):
+        def flat(south):
+            vertices = [(-10, south, 0), (10, south, 0), (10, 12, 0), (-10, 12, 0)]
+            return WallGround({"ground": (vertices, [[0, 1, 2], [0, 2, 3]])})
+
+        area = shapely.Polygon([(-1, 0), (1, 0), (2.37, 10), (0.37, 10)])
+        doorway = shapely.LineString([(-1, 0), (1, 0)])
+        walk = fit_entrance_walk(
+            area,
+            area.intersection(shapely.box(-2, -1, 3, 1)),
+            doorway,
+            0.3,
+            WALK_WIDTH_M,
+            flat(0),
+            flat(9),
+        )
+        edges, levels = walk.retaining
+        sides = shapely.union_all(shapely.linestrings(edges[:, :, :2]))
+        self.assertTrue(sides.disjoint(doorway))
+        self.assertTrue(sides.disjoint(walk.contact))
+        for x in (-1, 1):
+            side = shapely.LineString([(x, 0), (x + 1.233, 9)])
+            self.assertLess(side.difference(sides.buffer(1e-5)).length, 1e-4)
+        np.testing.assert_allclose(levels, 0, atol=2e-6)
 
     def test_sloping_street_keeps_the_last_riser_level_across_the_walk(self):
         model = SimpleNamespace(

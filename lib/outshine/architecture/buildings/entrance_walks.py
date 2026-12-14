@@ -112,7 +112,8 @@ def fit_entrance_walk(
     ):
         return None
     open_edges = shapely.union_all([doorway, contact]).buffer(4 * tol)
-    rim = footprint.boundary.difference(open_edges)
+    # Subdivided mesh edges may be a rounding step off the snapped footprint.
+    rim = footprint.buffer(tol).difference(open_edges)
     retaining = retaining_surface_contacts(mesh, rim, ground.index, ground.heights)
     if retaining is None or np.any(abs(retaining[0][:, :, 2] - retaining[1]) >= DROP_M):
         return None
