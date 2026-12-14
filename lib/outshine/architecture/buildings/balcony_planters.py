@@ -1,0 +1,47 @@
+"""Rail-mounted troughs inside open balcony guards."""
+
+from functools import lru_cache
+from zlib import crc32
+
+import numpy as np
+
+WIDTH = 1.04
+DEPTH = 0.24
+RIM = 0.02
+
+
+@lru_cache(maxsize=1)
+def trough():
+    from .facade import members
+
+    half = WIDTH / 2
+    end = DEPTH / 2
+    parts = [
+        members([[-half, half]], [[-0.22, -0.20]], -end, end),
+        members([[-half, -half + RIM], [half - RIM, half]], [[-0.20, 0]], -end, end),
+    ]
+    for z in (-end, end - RIM):
+        parts.append(members([[-half + RIM, half - RIM]], [[-0.20, 0]], z, z + RIM))
+    points, faces = zip(*parts, strict=True)
+    offsets = np.cumsum([0, *map(len, points[:-1])])
+    indices = np.vstack([f + i for f, i in zip(faces, offsets, strict=True)])
+    soil = members([[-half + RIM, half - RIM]], [[-0.20, -0.02]], -end + RIM, end - RIM)
+    return ("painted iron", np.vstack(points), indices), ("potting soil", *soil)
+
+
+def planter_parts(plan, site, column, row, normal, rail):
+    """Return local façade geometry, leaving the sliding door and screen clear."""
+    inset = plan.depth_m - (plan.guard_m + rail) / 2 - DEPTH
+    if site.planting is None or inset < 0.8:
+        return
+    identity = crc32(f"{site.seed}/{column}/{row}/{np.arctan2(*normal):.3f}".encode())
+    if identity % 5 >= 3:
+        return
+    side = 1 if identity & 8 else -1
+    x = side * (plan.width_m / 2 - WIDTH / 2 - 0.33)
+    origin = np.array([x, plan.guard_height_m, inset + DEPTH / 2])
+    for material, points, faces in trough():
+        yield material, points + origin, faces
+    material, leaves, triangles = site.planting(identity >> 8)
+    origin[1] -= RIM
+    yield material, leaves[:, [0, 2, 1]] + origin, triangles[:, ::-1]

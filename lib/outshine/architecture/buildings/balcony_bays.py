@@ -1,5 +1,6 @@
 """Stack glazed balcony doors and guarded decks on clear residential bays."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
@@ -7,6 +8,7 @@ import numpy as np
 import shapely
 
 from .balconies import BalconyPlan, balcony_plates, balcony_surface
+from .balcony_planters import planter_parts
 from .building_colours import building_seed
 from .interiors import FINISHED_FLOOR_M
 
@@ -22,9 +24,10 @@ class BalconySite:
     buildings: shapely.STRtree
     seed: int
     entrance: float | None = None
+    planting: Callable[[int], tuple[str, np.ndarray, np.ndarray]] | None = None
 
 
-def balcony_site(form, tags, buildings):
+def balcony_site(form, tags, buildings, *, planting=None):
     use = tags.get("building")
     if (
         tags.get("balcony") == "no"
@@ -45,7 +48,7 @@ def balcony_site(form, tags, buildings):
     )
     if not inferred and use not in RESIDENTIAL and tags.get("balcony") != "yes":
         return None
-    return BalconySite(buildings, seed or 0)
+    return BalconySite(buildings, seed or 0, planting=planting)
 
 
 def balcony_columns(site, a, axis, normal, pitch, scale, min_pixels):
@@ -263,6 +266,8 @@ def draw_stack(
     *,
     detailed,
     screen_side,
+    site,
+    column,
 ):
     from outshine.materials.palette import WINDOW_GLAZING
 
@@ -291,9 +296,10 @@ def draw_stack(
         return
     opening = door_opening(pitch / 2, height)
     panel = clipped_wall(shapely.box(0, 0, pitch, height), [shapely.box(*opening)])
+    base = plan
     if open_guard:
-        plan, bars, indices = picket_guard(plan)
-    deck, (slab, guard) = deck_parts(plan)
+        base, bars, indices = picket_guard(plan)
+    deck, (slab, guard) = deck_parts(base)
     screen = privacy_screen(plan, height, screen_side) if repeat.rows > 1 else None
     for row in range(repeat.rows):
         floor = bottom + row * height
@@ -309,3 +315,7 @@ def draw_stack(
             placed(meshes, "timber louvre", *screen, centre, axis, normal, floor)
         if open_guard:
             placed(meshes, "painted iron", bars, indices, centre, axis, normal, floor)
+            for material, points, faces in planter_parts(
+                plan, site, column, row, normal, RAIL_M
+            ):
+                placed(meshes, material, points, faces, centre, axis, normal, floor)

@@ -501,6 +501,8 @@ def draw_facade(
                         bottom + rise,
                         wall,
                         detailed=detailed,
+                        site=balcony_site,
+                        column=start,
                         screen_side=1 if start < columns // 2 else -1,
                     )
                     continue

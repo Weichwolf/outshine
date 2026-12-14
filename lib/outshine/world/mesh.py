@@ -177,6 +177,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.terrain.support_products import SuspendedRouteDeck
 from outshine.terrain.wall_ground import WallGround
+from outshine.vegetation.trough_grasses import trough_grasses
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import (
     clipped_water,
@@ -1812,7 +1813,9 @@ def _assemble(
             adjacent,
             architecture.building_entrances.get(form.polygon),
             wall_ground,
-            balcony_site=balcony_site(form, form_tags[index], balcony_obstacles),
+            balcony_site=balcony_site(
+                form, form_tags[index], balcony_obstacles, planting=trough_grasses
+            ),
             rail_enclosure=rail_enclosures.get(form.polygon),
             blocked_openings=partial(service_opening_bands, service)
             if service
