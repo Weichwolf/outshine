@@ -552,6 +552,38 @@ class LowFacadeTest(unittest.TestCase):
         self.assertIn("interior floor", lobby)
         self.assertNotIn("linen curtain", lobby)
 
+    def test_wide_shades_leave_a_view_below_the_hem(self):
+        window = (1.0, 0.9, 3.5, 2.3)
+        left, sill, right, head = window
+        hems = set()
+        for storey in range(6):
+            mesh = MeshBuffers()
+            draw_window_rooms(
+                mesh,
+                [window],
+                np.zeros(2),
+                np.array([1.0, 0.0]),
+                np.array([0.0, -1.0]),
+                0.0,
+                3.35,
+                shapely.box(0, 0, 8, 6),
+                storey=storey,
+            )
+            if "linen curtain" not in mesh:
+                continue
+            panel = np.asarray(mesh["linen curtain"][0])
+            fittings = np.asarray(mesh["frame"][0])
+            hem = panel[:, 2].min()
+            hems.add(hem)
+            self.assertGreater(hem, sill)
+            self.assertLess(hem, head)
+            self.assertGreater(panel[:, 2].max(), head)
+            self.assertGreater(panel[:, 1].min(), 0.135)
+            np.testing.assert_allclose(np.unique(panel[:, 0]), [left, right])
+            for edge in (hem, panel[:, 2].max()):
+                self.assertTrue(np.isclose(fittings[:, 2], edge).any())
+        self.assertGreater(len(hems), 1)
+
     def test_neighboring_panes_share_an_enclosed_room(self):
         first = (1.1, 0.9, 2.4, 2.3)
         second = (4.5, 0.9, 5.8, 2.3)

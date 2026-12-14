@@ -1,10 +1,10 @@
-"""Paired linen panels on a ceiling track inside a fitted window recess."""
+"""Linen panels and roller shades fitted behind window recesses."""
 
 from zlib import crc32
 
 import numpy as np
 
-from ..facade import members, placed
+from ..facade import face_grid, members, placed, rectangles
 
 
 def draw_curtains(
@@ -12,7 +12,7 @@ def draw_curtains(
 ):
     left, sill, right, head = opening
     width = right - left
-    if sill <= floor or width > head - sill:
+    if sill <= floor:
         return
     # Local bay measures and orientation survive a change of camera origin.
     key = (left, right, *normal, storey)
@@ -20,6 +20,19 @@ def draw_curtains(
     if seed % 5 == 0:
         return
     depth = near - 0.10
+    if width > head - sill:
+        drop = 0.12 + 0.56 * ((seed >> 8) & 255) / 255
+        hem = head - drop * (head - sill)
+        span = [[left, right]]
+        roller = members(span, [[ceiling - 0.06, ceiling]], depth - 0.03, depth + 0.03)
+        bar = members(span, [[hem - 0.02, hem]], depth - 0.01, depth + 0.01)
+        for fitting in (roller, bar):
+            placed(meshes, "frame", *fitting, a, axis, normal, bottom)
+        cloth = rectangles(span, [[hem, ceiling - 0.06]])[0]
+        panel = np.column_stack((cloth, np.full(4, depth)))
+        placed(meshes, "linen curtain", panel, face_grid(1), a, axis, normal, bottom)
+        return
+
     track = members(
         [[left, right]], [[ceiling - 0.025, ceiling]], depth - 0.02, depth + 0.02
     )
