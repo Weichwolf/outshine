@@ -1,6 +1,6 @@
 """Stack glazed balcony doors and guarded decks on clear residential bays."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
@@ -11,6 +11,8 @@ from .balconies import BalconyPlan, balcony_plates, balcony_surface
 from .balcony_planters import planter_parts
 from .building_colours import building_seed
 from .interiors import FINISHED_FLOOR_M
+
+Planting = Callable[[int], Iterable[tuple[str, np.ndarray, np.ndarray]]]
 
 UPSTAND_M = 0.38
 RAIL_M = 0.05
@@ -24,7 +26,7 @@ class BalconySite:
     buildings: shapely.STRtree
     seed: int
     entrance: float | None = None
-    planting: Callable[[int], tuple[str, np.ndarray, np.ndarray]] | None = None
+    planting: Planting | None = None
 
 
 def balcony_site(form, tags, buildings, *, planting=None):

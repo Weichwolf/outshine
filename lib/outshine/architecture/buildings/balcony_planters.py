@@ -42,6 +42,6 @@ def planter_parts(plan, site, column, row, normal, rail):
     origin = np.array([x, plan.guard_height_m, inset + DEPTH / 2])
     for material, points, faces in trough():
         yield material, points + origin, faces
-    material, leaves, triangles = site.planting(identity >> 8)
     origin[1] -= RIM
-    yield material, leaves[:, [0, 2, 1]] + origin, triangles[:, ::-1]
+    for material, leaves, triangles in site.planting(identity >> 8):
+        yield material, leaves[:, [0, 2, 1]] + origin, triangles[:, ::-1]
