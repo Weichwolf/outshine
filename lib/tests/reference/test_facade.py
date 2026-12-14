@@ -17,6 +17,7 @@ from outshine.architecture.buildings.facade import (
 )
 from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.street_facade import draw_street_storey
+from outshine.geometry.geodesy import LocalMetricFrame, metres_at
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
 from outshine.terrain.wall_ground import WallGround
@@ -271,6 +272,29 @@ class FacadeTest(unittest.TestCase):
         self.assertIn("street base #c68d94", mesh)
         self.assertIn("entrance door", mesh)
         self.assertGreater(np.min(np.asarray(mesh["glass"][0])[:, 2]), 1.4)
+
+    def test_detached_members_of_a_tile_feature_keep_their_own_windows_after_a_move(
+        self,
+    ):
+        def street(lat, lon):
+            frame = LocalMetricFrame(lat, lon, 0.0, tuple(metres_at(lat)))
+            return [
+                window_proportions(
+                    {"id": 42},
+                    shapely.Polygon(
+                        frame.metric(
+                            x + np.array([0, 0.0001, 0.0001, 0]),
+                            np.array([45, 45, 45.0001, 45.0001]),
+                        )
+                    ),
+                    frame,
+                )
+                for x in 12 + np.arange(16) * 0.0002
+            ]
+
+        before = street(45, 12)
+        self.assertGreater(len(set(before)), 1)
+        self.assertEqual(before, street(45.0003, 12.0008))
 
     def test_building_identity_and_use_keep_the_opening_across_detail_levels(self):
         families = {window_proportions({"id": i}) for i in range(32)}

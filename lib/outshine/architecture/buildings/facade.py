@@ -39,7 +39,7 @@ LANDSCAPE = WindowProportions(0.58, 0.52)
 RIBBON = WindowProportions(0.76, 0.50)
 
 
-def window_proportions(tags):
+def window_proportions(tags, footprint=None, source=None):
     """Keep a single opening family on all wings of a mapped building."""
     use = tags.get("building")
     if tags.get("historic") not in (None, "no", False) or use in (
@@ -50,6 +50,13 @@ def window_proportions(tags):
     if use in ("office", "commercial", "school"):
         return RIBBON
     identity = tags.get("id")
+    # One vector feature can cover a neighbourhood of detached buildings.
+    # Use the parent centroid in geographic space, independent of the eye.
+    if footprint is not None and hasattr(source, "metres"):
+        centre = footprint.centroid
+        lon = (source.lon + centre.x / source.metres[0] + 180) % 360 - 180
+        lat = source.lat + centre.y / source.metres[1]
+        identity = f"{identity}/{round(lon * 1e6) % 360000000}/{round(lat * 1e6)}"
     if identity is None:
         return STANDARD
     families = (PORTRAIT, STANDARD, LANDSCAPE, RIBBON)

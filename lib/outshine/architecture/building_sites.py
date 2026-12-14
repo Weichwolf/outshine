@@ -227,6 +227,9 @@ def fit_building_sites(
             roof = roofs[polygon] - by_footprint[polygon].seat_m
         if roof > floor:
             group = groups.get(polygon)
+            outline, attributes = (
+                footprints[group] if group is not None else (polygon, properties)
+            )
             forms.append(
                 building_form(
                     polygon,
@@ -237,9 +240,7 @@ def fit_building_sites(
                     passages.get(polygon, ()),
                     wall,
                     group,
-                    windows=window_proportions(
-                        tags[group] if group is not None else properties
-                    ),
+                    windows=window_proportions(attributes, outline, source),
                 )
             )
             form_tags.append(properties)
