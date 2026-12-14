@@ -211,8 +211,37 @@ def _draw_plates(meshes, plan, repeat, a, axis, normal, bottom, wall, open_guard
         stack(wall if material == "wall" else material, vertices, faces, centre)
 
 
+@lru_cache(maxsize=64)
+def privacy_screen(plan, height, side):
+    """Vertical fins inside the guard, spanning between stacked slabs."""
+    from .facade import members
+
+    outer = plan.width_m / 2 - plan.guard_m - 0.025
+    inner = outer - 0.085
+    if inner <= door_opening(0, height)[2]:
+        return None
+    reach = plan.depth_m - plan.guard_m - 0.08
+    centres = np.linspace(0.10, reach, 8)
+    fins = centres[:, None] + [-0.035, 0.035]
+    points, faces = members(
+        fins, [[0, height - plan.slab_m]], *sorted((side * inner, side * outer))
+    )
+    return points[:, [2, 1, 0]], faces[:, ::-1]
+
+
 def draw_stack(
-    meshes, plan, repeat, glazing, a, axis, normal, bottom, wall, *, detailed
+    meshes,
+    plan,
+    repeat,
+    glazing,
+    a,
+    axis,
+    normal,
+    bottom,
+    wall,
+    *,
+    detailed,
+    screen_side,
 ):
     from outshine.materials.palette import WINDOW_GLAZING
 
@@ -240,6 +269,7 @@ def draw_stack(
         plan, bars, indices = picket_guard(plan)
     deck, (slab, guard) = deck_parts(plan)
     centre = a + axis * (pitch / 2)
+    screen = privacy_screen(plan, height, screen_side) if repeat.rows > 1 else None
     for row in range(repeat.rows):
         floor = bottom + row * height
         placed(meshes, wall, *panel, a, axis, normal, floor)
@@ -250,5 +280,7 @@ def draw_stack(
             placed(meshes, material, vertices, faces, a, axis, normal, floor)
         placed(meshes, "street trim", deck, slab, centre, axis, normal, floor)
         placed(meshes, wall, deck, guard, centre, axis, normal, floor)
+        if screen is not None and row + 1 < repeat.rows:
+            placed(meshes, "timber louvre", *screen, centre, axis, normal, floor)
         if open_guard:
             placed(meshes, "painted iron", bars, indices, centre, axis, normal, floor)

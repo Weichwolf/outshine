@@ -81,6 +81,25 @@ class BalconyBays(unittest.TestCase):
                 np.testing.assert_allclose(plates.max(axis=0), deck.max(axis=0))
             self.assertNotIn("street trim", self.facade(eye=(6, -800), windows=windows))
 
+    def test_screens_span_only_covered_decks_and_clear_the_door_and_guard(self):
+        for windows in STANDARD, LANDSCAPE:
+            mesh = self.facade(windows=windows)
+            points = np.asarray(mesh["timber louvre"][0])
+            for centre, side in ((5.1, 1), (15.3, -1)):
+                fins = points[abs(points[:, 0] - centre) < 1.52]
+                offset = side * (fins[:, 0] - centre)
+                self.assertGreater(offset.min(), 1.05)
+                self.assertLess(offset.max(), 1.52 - 0.10)
+                self.assertLess(fins[:, 1].max(), 0)
+                self.assertGreater(fins[:, 1].min(), -1.10)
+                np.testing.assert_allclose(np.unique(fins[:, 2]), [3.4, 6.6 - 0.16])
+
+    def test_narrow_deck_preserves_full_door_width(self):
+        from outshine.architecture.buildings.balconies import BalconyPlan
+        from outshine.architecture.buildings.balcony_bays import privacy_screen
+
+        self.assertIsNone(privacy_screen(BalconyPlan(2.4), 3.2, 1))
+
     def test_horizontal_bays_keep_a_solid_guard_instead_of_pickets(self):
         mesh = self.facade(windows=LANDSCAPE)
         self.assertNotIn("painted iron", mesh)

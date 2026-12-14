@@ -59,6 +59,7 @@ class BuildingFoundationTest(unittest.TestCase):
                     ground,
                 )
                 self.assertEqual(len(mesh.get("glass", ([], []))[1]), 2 * panes)
+                self.assertNotIn("timber louvre", mesh)
                 if panes:
                     sill = np.asarray(mesh["window sill"][0])
                     self.assertTrue(np.all(sill[:, 2] > ground.heights(sill[:, :2])))
