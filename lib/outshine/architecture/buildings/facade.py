@@ -65,7 +65,7 @@ def facade_bands(width, height, columns, grounded, windows=STANDARD):
     rise = 0.0
     if grounded and floors > 1:
         rise = height / floors * 1.17
-        yield 0.0, FacadeRepeat(width, rise, columns, 1, 0.49, 0.62)
+        yield 0.0, FacadeRepeat(width, rise, columns, 1, windows.width, 0.62)
         floors -= 1
     yield (
         rise,

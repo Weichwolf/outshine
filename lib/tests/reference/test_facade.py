@@ -65,6 +65,25 @@ class FacadeTest(unittest.TestCase):
                 edges[1::2] - edges[::2], 3.4 * windows.width + 2 * SILL_MARGIN_M
             )
 
+    def test_low_ribbon_front_keeps_its_width_below_the_upper_floor(self):
+        mesh = MeshBuffers()
+        draw_facade(
+            mesh,
+            np.zeros(2),
+            np.array([10.2, 0]),
+            0,
+            5.5,
+            FacadeView((5, -10)),
+            grounded=True,
+            bays=True,
+            windows=RIBBON,
+        )
+        ledges = np.asarray(mesh["window sill"][0])
+        lower = ledges[:, 2] < 3
+        np.testing.assert_allclose(
+            np.unique(ledges[lower, 0]), np.unique(ledges[~lower, 0])
+        )
+
     def test_off_axis_entry_shrinks_neighbouring_ribbon_without_moving_it(self):
         entry = SimpleNamespace(station=3.0, sill=0.0)
         for level in (1, 2):
