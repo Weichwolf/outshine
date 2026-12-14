@@ -97,6 +97,113 @@ class LowFacadeTest(unittest.TestCase):
                         self.assertGreater(before.area, after.area)
                     self.assertLess(expected.symmetric_difference(after).area, 1e-6)
 
+    def test_local_street_contact_ends_at_the_public_road_edge(self):
+        model = SimpleNamespace(
+            polygon=shapely.box(-4, 0, 4, 7),
+            foundation=SimpleNamespace(apron_m=0),
+            bottom=0.5,
+            top=4.5,
+            passages=(),
+            group=None,
+        )
+
+        def slab(south, north):
+            return (
+                [(-8, south, 0), (8, south, 0), (8, north, 0), (-8, north, 0)],
+                [[0, 1, 2], [0, 2, 3]],
+            )
+
+        terrain = {"ground": slab(-4, 0)}
+        pavement = {"road": slab(-8, -4)}
+        ground = WallGround(terrain | pavement)
+        street = shapely.LineString([(-8, -6), (8, -6)])
+
+        def solve(**tags):
+            features = [
+                ("transportation", street, {"class": "minor", "width": 4} | tags)
+            ]
+            return frontages(
+                [model], [()], features, shapely.Polygon(), terrain, pavement, ground
+            )
+
+        entry = solve()[0]
+        self.assertAlmostEqual(entry.approach.bounds[1], -4)
+        self.assertEqual(solve(access="private"), {})
+        self.assertEqual(solve(foot="no"), {})
+        self.assertEqual(solve(brunnel="bridge"), {})
+        self.assertEqual(solve(**{"class": "primary"}), {})
+
+        model.bottom = 1.0
+        model.top = 5.0
+        tall = solve()[0]
+        stairs = list(entrance_steps(tall, model.bottom))
+        self.assertEqual(len(stairs), 7)
+        self.assertAlmostEqual(stairs[0][1][2, 2], 0.72)
+        self.assertAlmostEqual(stairs[-1][1][2, 2], 2.52)
+        self.assertGreater(4 - stairs[-1][1][2, 2], 1)
+        model.bottom = 1.6
+        model.top = 5.6
+        self.assertEqual(solve(), {})
+
+        model.bottom = 0.13
+        model.top = 4.13
+        self.assertIsNone(solve()[0].walk)
+
+    def test_sloping_street_keeps_the_last_riser_level_across_the_walk(self):
+        model = SimpleNamespace(
+            polygon=shapely.box(-4, 0, 4, 7),
+            foundation=SimpleNamespace(apron_m=0),
+            bottom=1.0,
+            top=5,
+            passages=(),
+            group=None,
+        )
+
+        def slope(south, north):
+            return (
+                [
+                    (x, y, 0.05 * x)
+                    for x, y in [(-8, south), (8, south), (8, north), (-8, north)]
+                ],
+                [[0, 1, 2], [0, 2, 3]],
+            )
+
+        terrain = {"ground": slope(-7, 0)}
+        pavement = {"sidewalk": slope(-9, -7)}
+        ground = WallGround(terrain | pavement)
+        front = frontages(
+            [model], [()], [], shapely.Polygon(), terrain, pavement, ground
+        )[0]
+        stairs = list(entrance_steps(front, model.bottom))
+        foot = stairs[-1][1][2, 2]
+        meshes = MeshBuffers()
+        meshes.add("ground", *terrain["ground"])
+        pave_entrances(meshes, {0: front})
+        corners = np.asarray(shapely.orient_polygons(model.polygon).exterior.coords)
+        a, b = corners[front.side : front.side + 2]
+        _, axis, normal = edge_frame(a, b)
+        under_steps = (
+            a
+            + front.station * axis
+            + np.outer(np.linspace(0.1, foot - 0.1, 10), normal)
+        )
+        self.assertTrue(
+            np.isfinite(surface_elevations(meshes["paving"], under_steps)).all()
+        )
+        self.assertFalse(
+            np.isfinite(surface_elevations(meshes["ground"], under_steps)).any()
+        )
+        mesh = front.walk.mesh
+        contact = mesh.vertices[np.isclose(mesh.vertices[:, 1], -foot)]
+        self.assertGreaterEqual(np.ptp(contact[:, 0]), WALK_WIDTH_M - 1e-6)
+        rise = (model.bottom - front.ground) / len(stairs)
+        np.testing.assert_allclose(
+            model.bottom + stairs[-1][1][2, 1] - contact[:, 2], rise, atol=1e-6
+        )
+        street = mesh.vertices[np.isclose(mesh.vertices[:, 1], -7)]
+        self.assertGreaterEqual(len(street), 2)
+        np.testing.assert_allclose(street[:, 2], street[:, 0] * 0.05, atol=1e-6)
+
     def test_small_building_gets_grounded_stoop_where_the_full_apron_fits(self):
         model = SimpleNamespace(
             polygon=shapely.box(-4, 0, 4, 7),
