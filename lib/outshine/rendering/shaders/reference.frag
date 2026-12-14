@@ -333,7 +333,7 @@ float localDepthVisibility(ivec3 tile, vec3 uv,
                            vec2 span, mat4 projection, vec3 normal, float facing, float slope) {
   float texel = span.x / float(tile.z);
   float bias = texel * (.5 + .8 * slope) / span.y;
-  if (abs(facing) < .1)
+  if (abs(facing) < 1.e-6)
     return compareShadowDepth(tile, vec3(uv.xy, uv.z - bias));
 
   // Compare neighboring samples against the receiver plane at each offset.
@@ -341,6 +341,9 @@ float localDepthVisibility(ivec3 tile, vec3 uv,
   vec3 up = normalize(vec3(projection[0][1], projection[1][1], projection[2][1]));
   vec2 receiverPlane = vec2(dot(normal, right), dot(normal, up)) *
                        (span.x / (facing * span.y));
+  if (abs(facing) < .1)
+    return compareShadowDepth(tile, vec3(uv.xy, uv.z - .5 * texel / span.y),
+                              receiverPlane / float(tile.z));
   float angularRadius = tan(shadowMoon ? moonHalfAngleRad : sunHalfAngleRad);
   float searchRadius = angularRadius * kLocalBlockerReachM / span.x;
   float totalGap = 0.;
