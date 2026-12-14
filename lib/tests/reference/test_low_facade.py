@@ -176,6 +176,23 @@ class LowFacadeTest(unittest.TestCase):
         )[0]
         stairs = list(entrance_steps(front, model.bottom))
         foot = stairs[-1][1][2, 2]
+        meshes = MeshBuffers()
+        meshes.add("ground", *terrain["ground"])
+        pave_entrances(meshes, {0: front})
+        corners = np.asarray(shapely.orient_polygons(model.polygon).exterior.coords)
+        a, b = corners[front.side : front.side + 2]
+        _, axis, normal = edge_frame(a, b)
+        under_steps = (
+            a
+            + front.station * axis
+            + np.outer(np.linspace(0.1, foot - 0.1, 10), normal)
+        )
+        self.assertTrue(
+            np.isfinite(surface_elevations(meshes["paving"], under_steps)).all()
+        )
+        self.assertFalse(
+            np.isfinite(surface_elevations(meshes["ground"], under_steps)).any()
+        )
         mesh = front.walk.mesh
         contact = mesh.vertices[np.isclose(mesh.vertices[:, 1], -foot)]
         self.assertGreaterEqual(np.ptp(contact[:, 0]), WALK_WIDTH_M - 1e-6)

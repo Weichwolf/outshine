@@ -97,8 +97,8 @@ class Frontage:
 
     @property
     def needs_paving(self):
-        return self.walk is None and (
-            self.sill is None or bool(self.ramp) or self.pave_landing
+        return self.sill is None or (
+            self.walk is None and (bool(self.ramp) or self.pave_landing)
         )
 
 
