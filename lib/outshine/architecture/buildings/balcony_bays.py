@@ -230,6 +230,26 @@ def privacy_screen(plan, height, side):
     return points[:, [2, 1, 0]], faces[:, ::-1]
 
 
+@lru_cache(maxsize=64)
+def balcony_shade(plan, height):
+    """Cantilever a timber sunbreak above the last uncovered glazed door."""
+    from .facade import members
+
+    bearing = min(height - 0.30, 2.80)
+    if bearing - 0.12 < door_opening(0, height)[3] + 0.10:
+        return ()
+    half = plan.width_m / 2
+    supports = np.array([-1, 1])[:, None] * (half - 0.22) + [-0.04, 0.04]
+    arms = members(supports, [[bearing - 0.12, bearing]], 0, plan.depth_m)
+    centres = np.linspace(0.10, plan.depth_m - 0.08, 8)
+    spans = centres[:, None] + [-0.045, 0.045]
+    boards, faces = members(spans, [[bearing, bearing + 0.085]], -half, half)
+    return (
+        ("painted iron", *arms),
+        ("timber louvre", boards[:, [2, 1, 0]], faces[:, ::-1]),
+    )
+
+
 def draw_stack(
     meshes,
     plan,
@@ -251,6 +271,11 @@ def draw_stack(
 
     pitch, height = repeat.cell_size_m
     open_guard = repeat.opening_width < repeat.opening_height
+    centre = a + axis * (pitch / 2)
+    if open_guard:
+        upper_floor = bottom + (repeat.rows - 1) * height
+        for material, points, faces in balcony_shade(plan, height):
+            placed(meshes, material, points, faces, centre, axis, normal, upper_floor)
     if not detailed:
         _draw_plates(
             meshes,
@@ -269,7 +294,6 @@ def draw_stack(
     if open_guard:
         plan, bars, indices = picket_guard(plan)
     deck, (slab, guard) = deck_parts(plan)
-    centre = a + axis * (pitch / 2)
     screen = privacy_screen(plan, height, screen_side) if repeat.rows > 1 else None
     for row in range(repeat.rows):
         floor = bottom + row * height
