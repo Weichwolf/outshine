@@ -12,6 +12,7 @@ from shapely.geometry import box
 
 from outshine.architecture.building_clearances import select_dry_building_lots
 from outshine.architecture.building_sites import fit_building_sites, survey_buildings
+from outshine.architecture.buildings.balcony_bays import balcony_site
 from outshine.architecture.buildings.bridge_towers import (
     draw_bridge_tower,
 )
@@ -1798,6 +1799,7 @@ def _assemble(
             )
             guard_ground = wall_ground or WallGround.cropped(meshes, margin.bounds)
             draw_walk_wall_guards(meshes, guard_site, occupied, guard_ground.heights)
+    balcony_obstacles = shapely.STRtree(footprints)
     entrance_light_seats = []
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         service = building_service.get(form.polygon)
@@ -1810,6 +1812,7 @@ def _assemble(
             adjacent,
             architecture.building_entrances.get(form.polygon),
             wall_ground,
+            balcony_site=balcony_site(form, form_tags[index], balcony_obstacles),
             rail_enclosure=rail_enclosures.get(form.polygon),
             blocked_openings=partial(service_opening_bands, service)
             if service

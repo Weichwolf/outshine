@@ -1,0 +1,87 @@
+import unittest
+from types import SimpleNamespace
+
+import numpy as np
+import shapely
+from outshine.architecture.buildings.balcony_bays import BalconySite, balcony_site
+from outshine.architecture.buildings.facade import (
+    LANDSCAPE,
+    STANDARD,
+    FacadeView,
+    draw_facade,
+)
+from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.palette import WINDOW_GLAZING
+
+
+class BalconyBays(unittest.TestCase):
+    footprint = shapely.box(0, 0, 17, 15)
+
+    def facade(self, *obstacles, entrance=None, windows=STANDARD):
+        mesh = MeshBuffers()
+        site = BalconySite(shapely.STRtree([self.footprint, *obstacles]), 16, entrance)
+        draw_facade(
+            mesh,
+            np.zeros(2),
+            np.array([17, 0]),
+            3.4,
+            9.8,
+            FacadeView((6, -8)),
+            grounded=False,
+            bays=True,
+            room_footprint=self.footprint,
+            balcony_site=site,
+            windows=windows,
+        )
+        return mesh
+
+    def test_guarded_decks_meet_glazed_doors_and_room_floors(self):
+        mesh = self.facade()
+        glazing = np.asarray(mesh[WINDOW_GLAZING][0]).reshape(-1, 4, 3)
+        doors = glazing[np.isclose(glazing[:, :, 0].mean(axis=1), 5.1)]
+        self.assertEqual(len(doors), 2)
+        floors = np.asarray(mesh["interior floor"][0])
+        trim = np.asarray(mesh["street trim"][0])
+        guards = np.asarray(mesh["painted iron"][0])
+        for door in doors:
+            sill = door[:, 2].min()
+            self.assertGreater(np.ptp(door[:, 2]), 2)
+            self.assertGreater(np.ptp(door[:, 0]), 2)
+            self.assertTrue(np.isclose(floors[:, 2], sill).any())
+            deck = trim[np.isclose(trim[:, 2], sill - 0.015) & (trim[:, 0] < 8)]
+            self.assertAlmostEqual(deck[:, 1].max(), door[0, 1])
+            self.assertAlmostEqual(deck[:, 1].min(), -1.2)
+            rail = guards[(guards[:, 0] < 8) & (guards[:, 1] < -1.1)]
+            self.assertTrue(np.isclose(rail[:, 2], sill - 0.015 + 1.1).any())
+
+    def test_horizontal_bays_keep_a_solid_guard_instead_of_pickets(self):
+        mesh = self.facade(windows=LANDSCAPE)
+        self.assertNotIn("painted iron", mesh)
+        wall = np.asarray(mesh["wall"][0])
+        front = wall[np.isclose(wall[:, 1], -1.2)]
+        self.assertAlmostEqual(front[:, 2].max(), 6.6 + 1.1)
+
+    def test_opposite_building_and_entrance_can_rule_out_separate_stacks(self):
+        opposite = shapely.box(3, -8, 7, -1.8)
+        mesh = self.facade(opposite, entrance=15.3)
+        self.assertNotIn("street trim", mesh)
+        self.assertIn("window sill", mesh)
+
+    def test_use_and_explicit_exclusions(self):
+        form = SimpleNamespace(
+            top=12,
+            bottom=0,
+            minimum_height=0,
+            passages=(),
+            station=None,
+            polygon=self.footprint,
+        )
+        buildings = shapely.STRtree([self.footprint])
+        tags = {"id": 17, "building": "apartments"}
+        self.assertIsNotNone(balcony_site(form, tags, buildings))
+        for change in (
+            {"balcony": "no"},
+            {"building": "warehouse"},
+            {"historic": "yes"},
+        ):
+            self.assertIsNone(balcony_site(form, tags | change, buildings))
