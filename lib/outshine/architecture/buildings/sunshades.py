@@ -1,4 +1,4 @@
-"""Fixed external solar control over fitted workplace windows."""
+"""Fixed external solar control for windows and outdoor rooms."""
 
 import numpy as np
 import shapely
@@ -54,3 +54,20 @@ def draw_sunshades(meshes, site, openings, a, axis, normal, bottom, clear, *, up
             )
             points[:, 1] -= 0.45 * (points[:, 2] - rear)
             placed(meshes, "timber louvre", points, faces, a, axis, normal, bottom)
+
+
+BLADE_PITCH_M = 0.15
+
+
+def timber_pergola(half, depth, bearing, supports):
+    """Run spaced timber blades across cantilevered steel arms."""
+    from .facade import members
+
+    arms = members(supports, [[bearing - 0.12, bearing]], 0, depth)
+    centres = np.linspace(0.10, depth - 0.08, round(depth / BLADE_PITCH_M))
+    spans = centres[:, None] + [-0.045, 0.045]
+    boards, faces = members(spans, [[bearing, bearing + 0.085]], -half, half)
+    return (
+        ("painted iron", *arms),
+        ("timber louvre", boards[:, [2, 1, 0]], faces[:, ::-1]),
+    )

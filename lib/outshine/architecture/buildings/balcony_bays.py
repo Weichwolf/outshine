@@ -233,21 +233,14 @@ def balcony_blind(plan, height, drop, stripe):
 @lru_cache(maxsize=64)
 def balcony_shade(plan, height):
     """Cantilever a timber sunbreak above the last uncovered glazed door."""
-    from .facade import members
+    from .sunshades import timber_pergola
 
     bearing = min(height - 0.30, 2.80)
     if bearing - 0.12 < door_opening(0, height)[3] + 0.10:
         return ()
     half = plan.width_m / 2
     supports = np.array([-1, 1])[:, None] * (half - 0.22) + [-0.04, 0.04]
-    arms = members(supports, [[bearing - 0.12, bearing]], 0, plan.depth_m)
-    centres = np.linspace(0.10, plan.depth_m - 0.08, 8)
-    spans = centres[:, None] + [-0.045, 0.045]
-    boards, faces = members(spans, [[bearing, bearing + 0.085]], -half, half)
-    return (
-        ("painted iron", *arms),
-        ("timber louvre", boards[:, [2, 1, 0]], faces[:, ::-1]),
-    )
+    return timber_pergola(half, plan.depth_m, bearing, supports)
 
 
 def draw_doors(meshes, repeat, glazing, a, axis, normal, bottom, wall, *, recess):
