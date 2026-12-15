@@ -4,7 +4,7 @@ import shapely
 
 from .balcony_bays import RESIDENTIAL
 from .building_colours import building_seed
-from .entrances import STREET_STOREY_M
+from .entrances import DOOR_WIDTH_M, STREET_STOREY_M
 from .facade import BAY_PITCH_M, STOREY_PITCH_M
 
 
@@ -35,5 +35,12 @@ def setback_storey(form, tags):
         or plan.area < 6 * BAY_PITCH_M**2
         or plan.buffer(-BAY_PITCH_M, join_style="mitre").is_empty
     ):
+        return None
+    # Reject wings joined by a neck too narrow for a door-width passage.
+    circulation = plan.buffer(-DOOR_WIDTH_M / 2)
+    if not isinstance(circulation, shapely.Polygon) or circulation.is_empty:
+        return None
+    # Narrow spurs may disappear completely under erosion.
+    if not circulation.buffer(DOOR_WIDTH_M).covers(plan):
         return None
     return plan, form.top - height / floors

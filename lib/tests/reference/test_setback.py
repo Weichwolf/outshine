@@ -64,6 +64,18 @@ class SetbackTest(unittest.TestCase):
         ):
             self.assertIsNone(setback_storey(form, self.tags | tags))
 
+    def test_reject_a_pinched_link_or_unusable_spur(self):
+        left = shapely.box(0, 0, 20, 20)
+        right = shapely.box(28, 0, 48, 20)
+        # This building recedes 2.55 m on each side. Only 0.9 m remains.
+        neck = shapely.box(15, 7, 33, 13)
+        for plan in (left.union(neck), left.union(neck).union(right)):
+            self.assertIsNone(setback_storey(self.form(plan), self.tags))
+        wider = shapely.box(15, 6, 33, 14)
+        self.assertIsNotNone(
+            setback_storey(self.form(left.union(wider).union(right)), self.tags)
+        )
+
     def test_reject_narrow_or_split_floor(self):
         thin = shapely.box(0, 0, 100, 6)
         wings = shapely.union_all(
