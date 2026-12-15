@@ -40,6 +40,7 @@ PAVEMENT_EDGE_MARGIN_M = 0.10
 
 class WalkGrade(Enum):
     CROSSING = auto()
+    CONNECTED = auto()
     APPROACH = auto()
 
 
@@ -191,6 +192,24 @@ def _road_bands(axis, width, footprint):
     return bands, directions
 
 
+def _approach_bounds(actual, limit, lateral, width, panels, boundary, crossing):
+    # Never carry a steep crossfall from one face to another.
+    bounds = np.maximum(actual, [limit, lateral])
+    peak = bounds[:, 0].max()
+    if crossing is None:
+        bounds[:, 0] = peak
+        return bounds
+
+    # Rejoin local relief within one width of fixed terrain. At a landing
+    # between two approaches, allow up to one grade of adjustment per side
+    # while retaining the original longitudinal peak as an upper bound.
+    rim = shapely.dwithin(panels, boundary, width)
+    near = shapely.dwithin(panels, crossing, width)
+    bounds[:, 0] = np.minimum(peak, bounds[:, 0] + near * (2 * limit))
+    bounds[~rim] = (limit, CROSSING_CROSSFALL)
+    return bounds
+
+
 def _grade_rows(
     faces,
     gradients,
@@ -199,12 +218,14 @@ def _grade_rows(
     roads,
     junctions,
     *,
+    boundary,
     crossfall=None,
     shoulder_grade=SHOULDER_GRADE,
 ):
     points = faces.max() + 1
     rows, caps = [], []
     needs_fit = False
+    crossing = next((q for q, *_, mode in roads if mode is WalkGrade.CROSSING), None)
     for axis, width, limit, footprint, strict in roads:
         bands, directions = _road_bands(axis, width, footprint)
         lane, face = index.query(bands, "intersects")
@@ -222,8 +243,16 @@ def _grade_rows(
         if lateral is None:
             lateral = ROAD_CROSSFALL if limit <= 0.085 else LOCAL_ROAD_CROSSFALL
         bounds = np.tile([limit, lateral], (len(face), 1))
-        if strict is WalkGrade.APPROACH:
-            bounds = np.maximum(actual.max(axis=0), bounds)
+        if strict in (WalkGrade.CONNECTED, WalkGrade.APPROACH):
+            bounds = _approach_bounds(
+                actual,
+                limit,
+                lateral,
+                width,
+                index.geometries[face],
+                boundary,
+                crossing if strict is WalkGrade.CONNECTED else None,
+            )
         elif not strict:
             key = shapely.normalize(axis)
             transitions = [
@@ -429,6 +458,7 @@ def fit_ground_profile(
         index,
         road_rows,
         junctions,
+        boundary=area.boundary,
         crossfall=crossfall,
         shoulder_grade=shoulder_grade,
     )
