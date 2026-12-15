@@ -153,20 +153,10 @@ def _retain(path, data):
             temporary.unlink(missing_ok=True)
 
 
-def lzma2_file_range(url, *, packed_offset, packed_size, offset, size, dict_size):
-    """Read a bounded member from a known LZMA2 block in a published archive."""
-    import lzma
-
-    bounds = packed_offset, packed_size, offset, size, dict_size
-    if (
-        any(type(value) is not int for value in bounds)
-        or min(packed_offset, offset) < 0
-        or not 0 < packed_size <= 16 * 1024**2
-        or not 0 < size <= 16 * 1024**2
-        or offset + size > 64 * 1024**2
-        or not 4096 <= dict_size <= 16 * 1024**2
-    ):
-        raise ValueError("expected bounded archive member offsets and sizes")
+def archive_range(url, packed_offset, packed_size):
+    """Fetch a bounded byte range, rejecting full or shifted responses."""
+    if packed_offset < 0 or not 0 < packed_size <= 16 * 1024**2:
+        raise ValueError("invalid archive range")
     interval = f"{packed_offset}-{packed_offset + packed_size - 1}"
     request = Request(
         url,
@@ -183,6 +173,24 @@ def lzma2_file_range(url, *, packed_offset, packed_size, offset, size, dict_size
         block = stream.read(packed_size + 1)
     if len(block) != packed_size:
         raise ValueError("pinned archive block length changed")
+    return block
+
+
+def lzma2_file_range(url, *, packed_offset, packed_size, offset, size, dict_size):
+    """Read a bounded member from a known LZMA2 block in a published archive."""
+    import lzma
+
+    bounds = packed_offset, packed_size, offset, size, dict_size
+    if (
+        any(type(value) is not int for value in bounds)
+        or min(packed_offset, offset) < 0
+        or not 0 < packed_size <= 16 * 1024**2
+        or not 0 < size <= 16 * 1024**2
+        or offset + size > 64 * 1024**2
+        or not 4096 <= dict_size <= 16 * 1024**2
+    ):
+        raise ValueError("expected bounded archive member offsets and sizes")
+    block = archive_range(url, packed_offset, packed_size)
     decoder = lzma.LZMADecompressor(
         format=lzma.FORMAT_RAW,
         filters=[{"id": lzma.FILTER_LZMA2, "dict_size": dict_size}],
@@ -218,6 +226,15 @@ def pinned_snapshot(
     return data
 
 
+def tile_cache_path(kind, url, root):
+    suffix = ".pbf" if kind == "vector" else ".webp"
+    return (
+        Path(root)
+        / ("openfreemap" if kind == "vector" else "mapterhorn")
+        / (hashlib.sha256(url.encode()).hexdigest() + suffix)
+    )
+
+
 def acquire(
     source,
     root,
@@ -246,12 +263,7 @@ def acquire(
             "missing": True,
             "reason": "Pinned source is unavailable",
         }
-    suffix = ".pbf" if kind == "vector" else ".webp"
-    path = (
-        Path(root)
-        / ("openfreemap" if kind == "vector" else "mapterhorn")
-        / (hashlib.sha256(url.encode()).hexdigest() + suffix)
-    )
+    path = tile_cache_path(kind, url, root)
     if path.is_file():
         if not (0 if kind == "vector" else 1) <= path.stat().st_size <= max_bytes:
             raise ValueError("retained source exceeds the payload budget or is empty")
