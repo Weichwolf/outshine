@@ -140,9 +140,27 @@ the extra reach on its side. The remaining tie length is (reach + D)/2.
 Reject violations of the bound before meshing. Keep the longitudinal
 limit hard through both ties and check the extended walk. Test pairs
 by increasing total reach. For constant width and fixed original length,
-edited area increases with the sum of the reaches. The first accepted
-pair therefore has least area among the successful candidates in this
-search, subject to numerical and work limits. Other seams remain possible.
+edited area increases with the sum of the reaches. This orders the base
+candidates by footprint for the original ports. A continuation serves
+additional pavement and changes the footprint comparison.
+
+For any orthonormal walking frame, a triangle gradient satisfies
+‖∇h‖² = p² + q². If its norm exceeds the hypotenuse of the permitted
+grade and crossfall, every heading fails on that triangle. If every
+positive-area face covering a rectangle fails, no walking strip of
+positive width can traverse that rectangle on this surface. This test
+also excludes lateral shifts inside the rectangle. It says nothing about
+routes outside the rectangle or surfaces at other levels.
+
+After finding a base fit, inspect the existing pavement beyond each seam.
+Use the routing slope tolerances and require coverage within contact
+tolerance. Stop at any potentially usable face, obstruction or break
+in coverage. Leave one pavement width beyond the last whole increment.
+Try continuing both ends, then each end in decreasing order of added
+length, then the base fit. Each extension moves the seam and through
+port by the same multiple of D. Recheck the whole strip, side contacts
+and site constraints. This bounded search can miss shorter extensions
+and routes around a bend.
 
 A transverse edge pinned to an old seam fixes the slope along that edge
 on its incident triangle. Where that slope exceeds the verge limit, allow

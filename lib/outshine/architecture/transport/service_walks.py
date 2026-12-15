@@ -22,6 +22,7 @@ from .crossing_approaches import (
     _local_surfaces,
 )
 from .ground_crosswalks import _walk_can_cross
+from .heights import _face_gradients
 from .passage_guards import DROP_M
 from .paved_walk_routes import find_paved_walk
 from .pavement_junction_fit import JUNCTION_BUDGET
@@ -125,6 +126,7 @@ def service_walk_fits(course, width, surfaces, reserved):
     for factors in sorted(product((1, 2, 3, 4), repeat=2), key=sum):
         retained = _retained_service_walk(course, width, surfaces, reserved, factors)
         if retained is not None:
+            yield from _continue_steep_walk(course, width, surfaces, reserved, factors)
             yield retained
     # Preserve the original short, minimum-excess option as a last resort.
     retained = _retained_service_walk(course, width, surfaces, reserved, None)
@@ -132,14 +134,70 @@ def service_walk_fits(course, width, surfaces, reserved):
         yield retained
 
 
-def _retained_service_walk(course, width, surfaces, reserved, factors):
+def _blocked_reach(start, outward, width, surfaces, reserved):
+    """Count whole tie lengths of pavement that no walking bearing can use."""
+    step = 1.5 * width
+    limit = np.hypot(
+        _WALK_OPTIONS["maximum_grade"] + 1e-7, _WALK_OPTIONS["maximum_crossfall"] + 1e-7
+    )
+    # Keep one width clear at a bend and stop at the first possible exit.
+    count = int(JUNCTION_BUDGET.max_vertices * _APPROACH_SPACING_M**2 / (width * step))
+    for i in range(count):
+        ends = start + np.array([[i * step], [(i + 1) * step + width]]) * outward
+        axis = shapely.LineString(ends)
+        area = axis.buffer(width / 2, cap_style="flat")
+        if area.intersects(reserved):
+            return i
+        local = _local_surfaces(surfaces, area.buffer(width), tuple(surfaces))
+        if any(
+            shapely.intersects(local[name][2], area).any()
+            for name in surfaces
+            if name not in (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
+        ):
+            return i
+        cover = []
+        for name in PAVED_WALK_MATERIALS:
+            v, f, panels = local[name]
+            hits = (
+                shapely.area(shapely.intersection(panels, area))
+                > CONTACT_TOLERANCE_M**2
+            )
+            if not hits.any():
+                continue
+            slopes = _face_gradients(v[:, :2], f[hits], v[:, 2])
+            if np.any(np.linalg.norm(slopes, axis=1) <= limit):
+                return i
+            cover.extend(panels[hits])
+        if not shapely.union_all(cover).buffer(CONTACT_TOLERANCE_M).covers(area):
+            return i
+    return count
+
+
+def _continue_steep_walk(course, width, surfaces, reserved, factors):
+    ends = shapely.get_coordinates(course)
+    outward = np.array([[-1], [1]]) * (ends[1] - ends[0]) / course.length
+    seams = ends + outward * np.asarray(factors)[:, None] * (1.5 * width)
+    a, b = (
+        _blocked_reach(p, d, width, surfaces, reserved)
+        for p, d in zip(seams, outward, strict=True)
+    )
+    for extra in sorted(
+        {(a, b), (a, 0), (0, b)} - {(0, 0)}, key=lambda x: (sum(x), x), reverse=True
+    ):
+        fit = _retained_service_walk(course, width, surfaces, reserved, factors, extra)
+        if fit is not None:
+            yield fit
+
+
+def _retained_service_walk(course, width, surfaces, reserved, factors, extra=(0, 0)):
     """Seat a through walk on low side walls between two unchanged seams."""
     ends = shapely.get_coordinates(course)
     direction = (ends[1] - ends[0]) / course.length
     offset = np.array([[-1.5], [1.5]]) * width * direction
     reach = offset * np.asarray(factors or (1, 1))[:, None]
-    tie = shapely.LineString(ends + reach)
-    through = shapely.LineString(ends + (reach - offset) / 2)
+    extension = offset * np.asarray(extra)[:, None]
+    tie = shapely.LineString(ends + reach + extension)
+    through = shapely.LineString(ends + (reach - offset) / 2 + extension)
     area = tie.buffer(width / 2, cap_style="flat")
     if area.intersects(reserved):
         return None

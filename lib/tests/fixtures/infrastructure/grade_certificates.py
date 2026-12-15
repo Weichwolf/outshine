@@ -51,12 +51,13 @@ def audit_ties():
     solve = pavement_junction_fit._solve
     excess_rise = pavement_links._excess_rise
 
-    def observe(course, width, surfaces, reserved, factors):
+    def observe(course, width, surfaces, reserved, factors, extra=(0, 0)):
         if factors is None:
             return retained(course, width, surfaces, reserved, factors)
         entry = {
             "walk_m": round(course.length, 3),
             "factors": factors,
+            "extension": extra,
             "status": "unresolved",
         }
 
@@ -79,7 +80,7 @@ def audit_ties():
             patch.object(pavement_links, "_excess_rise", measure),
             patch.object(pavement_junction_fit, "_solve", check),
         ):
-            fit = retained(course, width, surfaces, reserved, factors)
+            fit = retained(course, width, surfaces, reserved, factors, extra)
         if fit is not None:
             entry["status"] = "candidate before site checks"
         attempts.append(entry)
