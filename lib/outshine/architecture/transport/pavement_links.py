@@ -135,6 +135,11 @@ def fit_pavement_link(
         return None
     xy = lattice.vertices[:, :2]
     if through is not None:
+        # The lattice rounds local coordinates. Restore the exact far seam
+        # before cutting the old walk so narrow gaps cannot span the path.
+        xy = xy.copy()
+        end = xy[:, 0] == xy[:, 0].max()
+        xy[end, 0] = course.length
         xy = xy @ axes + points[0]
     locations = shapely.points(xy)
     height = WallGround(local).heights(xy, tolerance=2 * CONTACT_TOLERANCE_M)

@@ -56,6 +56,7 @@ from outshine.architecture.transport.road_grade_contacts import (
     surface_index,
 )
 from outshine.architecture.transport.service_walks import (
+    _blocked_reach,
     _direct_walk,
     service_walk_courses,
     service_walk_fits,
@@ -396,23 +397,44 @@ class PavementAssemblyTest(unittest.TestCase):
             self.assertTrue(seams.any())
             np.testing.assert_allclose(v[seams, 2], 0.30 * xy[seams, 1], atol=2e-6)
 
-    def test_retained_ties_keep_reservations_and_minimize_excess_when_boxed_in(self):
-        xy = shapely.get_coordinates(shapely.box(-14, -0.9, 14, 0.9))[:-1]
+    def _hillside_walk(self, end, slope):
+        xy = shapely.get_coordinates(shapely.box(-14, -0.9, end, 0.9))[:-1]
         surfaces = {
             name: (np.empty((0, 3)), np.empty((0, 3), dtype=int))
             for name in ("road", "paving", *SOIL_MATERIALS)
         }
         surfaces["sidewalk"] = (
-            np.c_[xy, 0.30 * xy[:, 1]],
+            np.c_[xy, slope * xy[:, 1]],
             np.array([[0, 1, 2], [0, 2, 3]]),
         )
         course = shapely.LineString([(-8, 0), (8, 0)])
         sides = np.vstack([xy + [0, -1.8], xy + [0, 1.8]])
         faces = surfaces["sidewalk"][1]
         surfaces["road"] = (
-            np.c_[sides, 0.30 * sides[:, 1]],
+            np.c_[sides, slope * sides[:, 1]],
             np.vstack([faces, faces + 4]),
         )
+        return course, surfaces
+
+    def test_retained_walk_extends_over_blocked_surface_before_short_fallback(self):
+        _, surfaces = self._hillside_walk(24, 0.25)
+        # A fractional millimetre at the far end must survive lattice rounding.
+        course = shapely.LineString([(-8, 0), (8.0000002, 0)])
+        choices = service_walk_fits(course, 1.8, surfaces, shapely.Polygon())
+        extended, area, _ = next(choices)
+        short, base, _ = next(choices)
+        np.testing.assert_allclose(area.bounds, [-10.7, -0.9, 21.5, 0.9])
+        np.testing.assert_allclose(base.bounds, [-10.7, -0.9, 10.7, 0.9])
+        height = indexed_surface_elevations(extended["sidewalk"])
+        samples = np.array([[21.5000001, y] for y in (-0.7, 0, 0.7)])
+        self.assertTrue(np.isfinite(height(samples)).all())
+        through = shapely.LineString([(-8, 0), (18.8, 0)])
+        self.assertTrue(_direct_walk(through, surfaces | extended))
+        self.assertFalse(_direct_walk(through, surfaces | short))
+        self.assertTrue(_direct_walk(course, surfaces | short))
+
+    def test_retained_ties_keep_reservations_and_minimize_excess_when_boxed_in(self):
+        course, surfaces = self._hillside_walk(14, 0.30)
         reserved = shapely.box(-15, -2, 15, 2).difference(shapely.box(-11, -2, 11, 2))
         staged, area, walls = next(service_walk_fits(course, 1.8, surfaces, reserved))
         self.assertFalse(area.intersects(reserved))
@@ -422,6 +444,33 @@ class PavementAssemblyTest(unittest.TestCase):
         peak = abs(slopes[:, 0]).max()
         self.assertGreaterEqual(peak, (0.54 - 0.036) / (2 * 2.7) - 1e-6)
         self.assertLess(peak, 0.10)
+
+    def test_blocked_continuation_checks_every_bearing_and_stops_before_exits(self):
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        start = np.zeros(2)
+        empty = shapely.Polygon()
+        for angle in (0.0, 0.73):
+            u = np.array([np.cos(angle), np.sin(angle)])
+            frame = np.stack([u, u[::-1] * [-1, 1]])
+
+            def panel(box, gradient, frame=frame):
+                xy = shapely.get_coordinates(shapely.box(*box))[:-1]
+                return np.c_[xy @ frame, xy @ gradient], faces
+
+            surfaces = {
+                "sidewalk": panel((-1, -0.9, 11, 0.9), [0.08, 0.03]),
+                "paving": (np.empty((0, 3)), np.empty((0, 3), dtype=int)),
+            }
+            self.assertEqual(_blocked_reach(start, u, 1.8, surfaces, empty), 3)
+            stop = shapely.Point(6 * u).buffer(0.1)
+            self.assertEqual(_blocked_reach(start, u, 1.8, surfaces, stop), 1)
+            surfaces["road"] = panel((5, -2, 6, 2), [0, 0])
+            self.assertEqual(_blocked_reach(start, u, 1.8, surfaces, empty), 1)
+            del surfaces["road"]
+            # An off-axis patch with a possible walking bearing interrupts
+            # the inference even if the centreline stays too steep.
+            surfaces["paving"] = panel((5, 0.5, 6, 0.8), [0.0, 0.081])
+            self.assertEqual(_blocked_reach(start, u, 1.8, surfaces, empty), 1)
 
     def test_retaining_walk_does_not_sever_a_side_path(self):
         def panel(a, b, c, d):
