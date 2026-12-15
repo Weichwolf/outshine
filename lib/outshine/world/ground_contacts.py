@@ -3154,21 +3154,20 @@ def fit_ground_contacts(
                 *(formation.footprint for formation, _ in surface_rails),
                 *(floor.footprint for floor, _ in ramps),
                 *(walk.footprint for walk in architecture.relative_walk_approaches),
-                *(
-                    (crossing.connected_course or crossing.course).buffer(crossing.width / 2)
-                    for crossing in architecture.ground_crosswalks
-                ),
             ]
         )
-        architecture.covered_footways = install_covered_footways(
-            paved,
-            rail_decks,
-            meshes,
-            ground_pavement,
-            extent,
-            occupied,
-            plinths,
-            architecture.ground_crosswalks,
+        (architecture.covered_footways, architecture.ground_crosswalks) = (
+            install_covered_footways(
+                paved,
+                rail_decks,
+                meshes,
+                ground_pavement,
+                extent,
+                occupied,
+                plinths,
+                architecture.ground_crosswalks,
+                roads["road"],
+            )
         )
     if architecture.ground_crosswalks or architecture.covered_footways:
         road_mesh = ground_mesh("road")

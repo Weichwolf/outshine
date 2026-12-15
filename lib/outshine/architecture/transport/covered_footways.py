@@ -24,8 +24,10 @@ from .crossing_approaches import (
     _coverage,
     _interior_contact_gaps,
     _local_surfaces,
+    _walk_surface,
 )
 from .heights import _gradient_matrix, _gradient_weights, fit_height_adjustment
+from .junction_grade_constraints import junction_road_sections
 from .passage_pavement import (
     MAXIMUM_GRADE,
     MINIMUM_END_CROSSFALL_REACH_M,
@@ -135,9 +137,7 @@ def _courses(axis, span, width):
     yield span, start, stop
 
 
-def _crossing_leads(axis, start, stop, width, crossings):
-    """Leave one transition width beyond the nearest reserved crossing end."""
-    left, right = None, None
+def _axis_crossings(axis, crossings):
     for crossing in crossings:
         ends = shapely.get_point(crossing.course, [0, -1])
         if not shapely.dwithin(axis, ends, CONTACT_TOLERANCE_M).all():
@@ -145,6 +145,13 @@ def _crossing_leads(axis, start, stop, width, crossings):
         lo, hi = sorted(shapely.line_locate_point(axis, ends))
         if abs(hi - lo - crossing.course.length) > CONTACT_TOLERANCE_M:
             continue
+        yield crossing, lo, hi
+
+
+def _crossing_leads(axis, start, stop, width, crossings):
+    """Leave one transition width beyond the nearest reserved crossing end."""
+    left, right = None, None
+    for crossing, lo, hi in _axis_crossings(axis, crossings):
         collar = crossing.width / 2 + width
         if 0 < start - hi <= PROFILE_REACH_M:
             left = max(left or 0, hi + collar)
@@ -160,6 +167,40 @@ def _crossing_leads(axis, start, stop, width, crossings):
         line = substring(axis, lo, hi)
         if line.is_simple:
             yield line, lo, hi
+
+
+def crossing_courses(axis, span, width, crossings):
+    """Include the opposite landing of a crossing on the same public walk."""
+    course = next(_courses(axis, span, width), None)
+    if course is None:
+        return
+    _, start, stop = course
+    reach = MINIMUM_END_CROSSFALL_REACH_M
+    for crossing, lo, hi in _axis_crossings(axis, crossings):
+        if crossing.connected_course is not None or crossing.requires_grade_fit:
+            continue
+        if 0 < start - hi <= PROFILE_REACH_M:
+            first, last = lo - reach, stop
+        elif 0 < lo - stop <= PROFILE_REACH_M:
+            first, last = start, hi + reach
+        else:
+            continue
+        if (
+            first < width / 2
+            or last + width / 2 > axis.length
+            or last - first > 2 * PROFILE_REACH_M
+        ):
+            continue
+        path = substring(axis, first, last)
+        if path.is_simple:
+            approach = substring(
+                axis, max(0, first - width), min(axis.length, last + width)
+            )
+            # Anchor the lattice at the deck end in both source directions.
+            if hi < start:
+                approach = approach.reverse()
+                path = path.reverse()
+            yield crossing, path, approach
 
 
 def fit_covered_footway(
@@ -226,23 +267,58 @@ def _smooth_approach(mesh, grid, system, rhs, scale, pinned, limit, *, pavement,
     return change
 
 
+def _covered_clearance(overlaps, surfaces):
+    """Bound headroom by the highest incident face at each deck separately."""
+    triangles = np.concatenate(
+        [
+            mesh.vertices[mesh.triangles]
+            for name, mesh in surfaces.items()
+            if name in (*PAVED_WALK_MATERIALS, "road")
+        ]
+    )
+    panels = shapely.polygons(triangles[:, :, :2])
+    clearance = np.inf
+    for deck, overlap in overlaps:
+        incident = triangles[shapely.intersects(panels, overlap)]
+        if not len(incident):
+            return -np.inf
+        clearance = min(
+            clearance, _minimum_soffit(deck, overlap) - incident[:, :, 2].max()
+        )
+    return float(clearance)
+
+
 def _fit_course(
-    span, approach, width, decks, surfaces, extent, reserved, accepts, drains
+    span,
+    approach,
+    width,
+    decks,
+    surfaces,
+    extent,
+    reserved,
+    accepts,
+    drains,
+    *,
+    crossing=None,
+    routes=(),
 ):
     swept = span.buffer(_clearance_radius(PASSAGE_WIDTH_M) + 0.006, quad_segs=16)
-    soffits = [
-        _minimum_soffit(deck, deck.footprint.intersection(swept))
+    overlaps = [
+        (deck, deck.footprint.intersection(swept))
         for deck in decks
         if deck.footprint.intersects(swept)
     ]
-    if not soffits or reserved.intersects(swept):
+    if not overlaps or reserved.intersects(swept):
         return None
     bands = _bands(span, _clearance_radius(PASSAGE_WIDTH_M) + 0.006, segments=16)
-    long_approach = approach.length > PROFILE_REACH_M
+    long_approach = crossing is not None or approach.length > PROFILE_REACH_M
     if long_approach:
         # Longer leads need room to blend the rise into the adjacent soil.
         breadths = (2.5 * width, 3 * width)
-        spacings = (PASSAGE_WIDTH_M, 2 * width / 3)
+        spacings = (
+            width / 2 if crossing is not None else PASSAGE_WIDTH_M,
+            2 * width / 3,
+        )
     else:
         breadths = (1.5 * width, 2 * width)
         spacings = (
@@ -251,6 +327,9 @@ def _fit_course(
         )
     for breadth in breadths:
         region = approach.buffer(breadth / 2, cap_style="flat")
+        if crossing is not None:
+            junction = crossing.course.buffer(4 * PASSAGE_WIDTH_M)
+            region = region.union(junction)
         if not extent.covers(region):
             return None
         local = _local_surfaces(
@@ -258,13 +337,20 @@ def _fit_course(
         )
         cover = _coverage(local)
         pavement = _close_pavement_contacts(cover)
+        if crossing is not None:
+            pavement = pavement.union(crossing.footprint)
         if not pavement.buffer(CONTACT_TOLERANCE_M).covers(swept):
             return None
-        if _verified_walk(span, pavement, surfaces) is not None:
+        if crossing is None and _verified_walk(span, pavement, surfaces) is not None:
             return None
         support = shapely.union_all(
             [pavement, *(cover[name] for name in SOIL_MATERIALS)]
         )
+        fixed = reserved
+        if crossing is None:
+            fixed = reserved.union(cover["road"])
+        else:
+            support = support.union(cover["road"])
         # Let soil and paving move together across sub-tolerance contact seams.
         support = shapely.union_all(
             [support, *(gap for _, gap in _interior_contact_gaps(support))]
@@ -273,7 +359,7 @@ def _fit_course(
             region.intersection(support, grid_size=CONTACT_TOLERANCE_M / 4)
             .buffer(0)
             .difference(
-                reserved.union(cover["road"]).buffer(0),
+                fixed.buffer(0),
                 grid_size=CONTACT_TOLERANCE_M / 4,
             )
             .buffer(0)
@@ -285,6 +371,18 @@ def _fit_course(
             *(band.boundary for band, _ in bands),
             pavement.intersection(area).boundary,
         )
+        sections = ()
+        if crossing is not None:
+            sections = tuple(
+                junction_road_sections(routes, lambda xy: xy, area, cover["road"])
+            )
+            # Do not reshape an adjacent road or an unmodelled carriageway.
+            constrained = shapely.union_all([part for _, _, part, _ in sections])
+            if not sections or not constrained.intersection(junction).buffer(
+                CONTACT_TOLERANCE_M
+            ).covers(area.intersection(cover["road"])):
+                continue
+            breaks += (cover["road"].intersection(area).boundary,)
         # Keep the exact sweep and rim when a long strip exceeds the vertex budget.
         for spacing in spacings:
             mesh = _crossing_lattice(
@@ -310,7 +408,7 @@ def _fit_course(
                 mesh,
                 area,
                 local,
-                (),
+                sections,
                 shapely.Polygon(),
                 bands,
                 (MAXIMUM_GRADE - 1e-5, CROSSING_CROSSFALL - 2e-5),
@@ -320,13 +418,9 @@ def _fit_course(
                 retessellate=True,
                 solve=solve,
             )
-            if fit is None or "road" in fit.surface:
+            if fit is None or ("road" in fit.surface) != (crossing is not None):
                 break
-            clearance = min(soffits) - max(
-                fit.surface[name].vertices[:, 2].max()
-                for name in PAVED_WALK_MATERIALS
-                if name in fit.surface
-            )
+            clearance = _covered_clearance(overlaps, fit.surface)
             if clearance < LOWER_CLEARANCE["path"]:
                 break
             patched = {
@@ -339,7 +433,18 @@ def _fit_course(
                 for name, mesh in fit.surface.items()
             }
             revised = surfaces | patched
-            route = _verified_walk(span, pavement, revised)
+            if crossing is None:
+                route = _verified_walk(span, pavement, revised)
+            else:
+                surface, domain = _walk_surface(crossing, (span,), revised)
+                route = find_paved_walk(
+                    surface,
+                    domain,
+                    span.coords[0],
+                    span.coords[-1],
+                    guides=(span,),
+                    **(_WALK_OPTIONS | {"maximum_traces": len(span.coords)}),
+                )
             if route is None:
                 break
             if accepts(surfaces, revised, fit.affected):

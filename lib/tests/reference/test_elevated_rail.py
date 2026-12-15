@@ -18,6 +18,7 @@ from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.covered_footways import (
     _crossing_leads,
     covered_spans,
+    crossing_courses,
 )
 from outshine.architecture.transport.deck_grades import section_deck_edge
 from outshine.architecture.transport.elevated_rail import (
@@ -310,6 +311,52 @@ class ElevatedRailTest(unittest.TestCase):
         )
         self.assertIsNotNone(route)
         self.assertAlmostEqual(route.length, 59)
+
+    def test_deck_walk_continues_over_unmarked_busway_in_both_directions(self):
+        for ends in ([(0, -60), (0, 60)], [(0, 60), (0, -60)]):
+            with self.subTest(ends=ends):
+                source = self._three_deck_source(shapely.LineString(ends))
+                source.height = lambda xy: 0.04 * xy[:, 0] + 0.02 * xy[:, 1]
+                source.features.append(
+                    (
+                        "transportation",
+                        shapely.LineString([(-28, -45), (28, -45)]),
+                        {"class": "busway", "id": 6},
+                    )
+                )
+                world = assemble(source, 65)
+                (passage,) = world.architecture.covered_footways
+                (crossing,) = world.architecture.ground_crosswalks
+                self.assertFalse(crossing.marked)
+                self.assertIsNotNone(crossing.connected_course)
+                self.assertGreaterEqual(passage.minimum_clearance_m, 2.7)
+                self.assertTrue(passage.footprint.covers(crossing.footprint))
+                self.assertLessEqual(crossing.centreline_grade, 0.08)
+                route = world.paved_walk_route(
+                    (0, -53),
+                    (0, 22),
+                    shapely.box(-2, -55, 2, 24),
+                    width=0.8,
+                    maximum_grade=0.08,
+                    maximum_crossfall=0.02,
+                    maximum_traces=8,
+                )
+                self.assertIsNotNone(route)
+                self.assertAlmostEqual(route.length, 75)
+
+    def test_crossing_course_keeps_existing_links_and_requires_a_far_landing(self):
+        axis = shapely.LineString([(0, 0), (0, 100)])
+        span = shapely.LineString([(0, 30), (0, 60)])
+
+        def crossing(y, linked=None):
+            return SimpleNamespace(
+                course=shapely.LineString([(0, y), (0, y + 5)]),
+                connected_course=linked,
+                requires_grade_fit=False,
+            )
+
+        rejected = [crossing(5), crossing(14, axis), crossing(90)]
+        self.assertEqual(list(crossing_courses(axis, span, 2, rejected)), [])
 
     def test_crossing_leads_ignore_other_axes_and_respect_joint_reach(self):
         axis = shapely.LineString([(0, 0), (0, 160)])

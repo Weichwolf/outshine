@@ -163,6 +163,10 @@
       [-28.10283458, -36.92085180]
     ],
     "minimum_approach_to_exit_m": 92,
+    "road": 98590542,
+    "minimum_connected_walk_m": 107,
+    "far_landing_enu_m": [-18.48113707, -72.81438164],
+    "minimum_landing_to_exit_m": 106.3,
     "minimum_overhead_m": 2.7
   },
   {
