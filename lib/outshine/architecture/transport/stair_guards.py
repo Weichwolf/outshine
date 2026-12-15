@@ -8,11 +8,15 @@ import shapely
 
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_members import rectangular_member
+from outshine.terrain.wall_ground import WallGround
 
+EDGE_DROP_M = 0.55
+EDGE_PROBE_M = 0.20
 END_INSET_M = 0.13
 MIN_RUN_M = 0.42
 COMPACT_POST_WIDTH_M = 0.08
 COMPACT_GUARD_HEIGHT_M = 1.02
+HANDRAIL_HEIGHT_M = 0.96
 MAX_GUARD_POST_SPACING_M = 1.7
 MAX_GUARD_INFILL_SPACING_M = 0.17
 
@@ -38,7 +42,15 @@ def exposed_runs(side, exterior, stations):
 
 
 def draw_guard_run(
-    meshes, knots, position, transverse, stations, *, compact=False, post_seats=None
+    meshes,
+    knots,
+    position,
+    transverse,
+    stations,
+    *,
+    compact=False,
+    post_seats=None,
+    drops=None,
 ):
     start, end = knots[0], knots[-1]
     length = end - start
@@ -52,7 +64,25 @@ def draw_guard_run(
     )
     post_material = "painted iron" if compact else "stair limestone"
     post_size = COMPACT_POST_WIDTH_M if compact else 0.20
+    # Seat the lighter uprights under the continuous grip on ground stairs.
+    post_top = COMPACT_GUARD_HEIGHT_M
+    if drops is not None:
+        post_size = 0.045
+        post_top = HANDRAIL_HEIGHT_M
+    posts = np.linspace(
+        start + END_INSET_M,
+        end - END_INSET_M,
+        max(2, int(np.ceil(length / MAX_GUARD_POST_SPACING_M)) + 1),
+    )
+    protected = np.ones(len(posts) - 1, dtype=bool)
+    if drops is not None:
+        # End each change of infill at a supporting post. Keep the handrail
+        # continuous over the transition to a terrain-backed edge.
+        borders = np.r_[start, posts[1:-1], end]
+        protected = np.histogram(drops, bins=borders)[0] > 0
+        knots = np.union1d(knots, posts[1:-1][np.diff(protected)])
     for a, b in pairwise(knots):
+        bay = np.searchsorted(posts[1:-1], (a + b) / 2)
         transverse_at = normal((a + b) / 2)
         for z, width, depth, material in (
             (
@@ -62,8 +92,10 @@ def draw_guard_run(
                 post_material,
             ),
             (0.37, 0.031, 0.028, "painted iron"),
-            (0.96, 0.064, 0.039, "painted iron"),
+            (HANDRAIL_HEIGHT_M, 0.064, 0.039, "painted iron"),
         ):
+            if z < HANDRAIL_HEIGHT_M and not protected[bay]:
+                continue
             rise = np.array([0.0, 0.0, z])
             rectangular_member(
                 meshes,
@@ -74,20 +106,15 @@ def draw_guard_run(
                 depth,
                 material,
             )
-    posts = np.linspace(
-        start + END_INSET_M,
-        end - END_INSET_M,
-        max(2, int(np.ceil(length / MAX_GUARD_POST_SPACING_M)) + 1),
-    )
     for station in posts:
         p, transverse_at = at(station), normal(station)
         rectangular_member(
             meshes,
             p - [0, 0, 0.09],
-            p + [0, 0, COMPACT_GUARD_HEIGHT_M],
+            p + [0, 0, post_top],
             transverse_at,
             post_size,
-            COMPACT_POST_WIDTH_M if compact else 0.22,
+            post_size if compact else 0.22,
             post_material,
         )
         if post_seats is not None:
@@ -102,7 +129,9 @@ def draw_guard_run(
                 0.25,
                 post_material,
             )
-    for lo, hi in pairwise(posts):
+    for bay, (lo, hi) in enumerate(pairwise(posts)):
+        if not protected[bay]:
+            continue
         balusters = np.linspace(
             lo, hi, int(np.ceil((hi - lo) / MAX_GUARD_INFILL_SPACING_M)) + 1
         )[1:-1]
@@ -111,7 +140,7 @@ def draw_guard_run(
             rectangular_member(
                 meshes,
                 p + [0, 0, 0.37],
-                p + [0, 0, 0.96],
+                p + [0, 0, HANDRAIL_HEIGHT_M],
                 normal(station),
                 0.019,
                 0.019,
@@ -119,14 +148,32 @@ def draw_guard_run(
             )
 
 
+def _drop_stations(stair, side, inward, stations, ground):
+    # Evaluate the actual tread level, including the high side of each riser.
+    lengths = np.diff(stations)
+    counts = np.maximum(1, np.ceil(lengths / EDGE_PROBE_M).astype(int))
+    owner = np.repeat(np.arange(len(counts)), counts)
+    fraction = (
+        np.arange(len(owner)) - np.repeat(counts.cumsum() - counts, counts) + 0.5
+    ) / counts[owner]
+    edge = side[owner] + fraction[:, None] * np.diff(side, axis=0)[owner]
+    direction = inward[owner] + fraction[:, None] * np.diff(inward, axis=0)[owner]
+    direction /= np.linalg.norm(direction, axis=1, keepdims=True)
+    levels = ground.heights(edge - EDGE_PROBE_M * direction)
+    exposed = ~np.isfinite(levels) | (stair.heights[owner] - levels >= EDGE_DROP_M)
+    return (stations[owner] + fraction * lengths[owner])[exposed]
+
+
 def _draw_stair_sides(
-    meshes, stair, exterior, *, compact=False, inset=None, post_seats=None
+    meshes, stair, exterior, *, compact=False, inset=None, post_seats=None, ground=None
 ):
     z = np.r_[
         stair.heights[0],
         (stair.heights[:-1] + stair.heights[1:]) / 2,
         stair.heights[-1],
     ]
+    if ground is not None:
+        compact = True
     if inset is None:
         inset = 0.22 if compact else 0.14
     for side_index in range(2):
@@ -136,6 +183,11 @@ def _draw_stair_sides(
         inward /= np.linalg.norm(inward, axis=1, keepdims=True)
         stations = np.r_[0, np.cumsum(np.linalg.norm(np.diff(side, axis=0), axis=1))]
         position = np.c_[side + inset * inward, z]
+        drops = (
+            None
+            if ground is None
+            else _drop_stations(stair, side, inward, stations, ground)
+        )
         for knots in exposed_runs(side, exterior, stations):
             lo, hi = knots[0], knots[-1]
             if hi - lo < MIN_RUN_M:
@@ -145,8 +197,16 @@ def _draw_stair_sides(
             hi = min(hi, stations[-1] - END_INSET_M)
             if hi - lo >= MIN_RUN_M:
                 knots = [lo, *(k for k in knots[1:-1] if lo < k < hi), hi]
+            elif ground is not None:
+                continue
             elif compact:
                 return False
+            if (
+                drops is not None
+                and not np.any((drops >= lo) & (drops <= hi))
+                and np.count_nonzero(np.diff(stair.heights)) < 3
+            ):
+                continue
             draw_guard_run(
                 meshes,
                 knots,
@@ -154,6 +214,7 @@ def _draw_stair_sides(
                 inward,
                 stations,
                 compact=compact,
+                drops=drops,
                 post_seats=None if post_seats is None else post_seats[side_index],
             )
     return True
@@ -187,6 +248,8 @@ def draw_stair_guards(
     compact=False,
     inset=None,
     post_seats=None,
+    ground_stairs=(),
+    wall_ground=None,
 ):
     if not stairs:
         return
@@ -195,14 +258,27 @@ def draw_stair_guards(
     if attached:
         exterior = exterior.difference(shapely.union_all(attached).buffer(2e-6))
     clearances = shapely.STRtree([floor.footprint for floor in keep_clear])
+    grounded = {id(stair) for stair in ground_stairs}
     for stair in stairs:
-        if abs(stair.heights[-1] - stair.heights[0]) < 0.50:
+        on_ground = id(stair) in grounded
+        if not on_ground and abs(stair.heights[-1] - stair.heights[0]) < 0.50:
             continue
         nearby = clearances.query(stair.footprint.buffer(0.1), "intersects")
         if not len(nearby):
+            ground = None
+            if on_ground:
+                ground = wall_ground or WallGround.cropped(
+                    meshes, stair.footprint.buffer(2 * EDGE_PROBE_M).bounds
+                )
             sides = ([], []) if post_seats is not None else None
             _draw_stair_sides(
-                meshes, stair, exterior, compact=compact, inset=inset, post_seats=sides
+                meshes,
+                stair,
+                exterior,
+                compact=compact,
+                inset=inset,
+                post_seats=sides,
+                ground=ground,
             )
             if sides is not None:
                 post_seats.extend(sides[0] or sides[1])

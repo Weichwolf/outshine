@@ -3481,6 +3481,8 @@ def fit_ground_contacts(
         [*passage_ports, *deck_stair_edges],
         keep_clear=tuple(walk.floor for walk in bridge_walks),
         headroom=CLEARANCE_M,
+        ground_stairs=ground_stairs,
+        wall_ground=wall_ground,
     )
     draw_stair_guards(
         meshes,

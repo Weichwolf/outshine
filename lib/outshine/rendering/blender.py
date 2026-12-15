@@ -1,4 +1,4 @@
-"""Render selected Vienna reference views in a single Blender GPU process."""
+"""Render selected reference views in a single Blender GPU process."""
 
 import json
 import sys
