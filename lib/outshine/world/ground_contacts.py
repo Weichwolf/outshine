@@ -35,6 +35,7 @@ from outshine.architecture.buildings.surface_platforms import (
     station_footprint,
     station_walk_reservations,
 )
+from outshine.architecture.transport.bank_stair_links import join_bank_stairs
 from outshine.architecture.transport.bank_walk import CrossingExit
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
 from outshine.architecture.transport.bridge_banks import (
@@ -2346,6 +2347,19 @@ def fit_ground_contacts(
         len(f.treads) for f in stairs[len(elevated_stairs) :]
     )
     if returns and architecture.road_benches:
+        bank_blockers = [
+            bodies,
+            openings,
+            cuts,
+            crossing_cuts,
+            junction_area,
+            reserved_decks,
+            track_paving,
+            *structures,
+            *(work.footprint for work, _ in earthworks),
+            *(stair.footprint for stair in stairs),
+            *(patch.footprint for patch in paved_rail_approaches.values()),
+        ]
         accesses = tuple(
             bank_stairs(
                 [exits[-1] for _, exits, _ in returns],
@@ -2353,22 +2367,23 @@ def fit_ground_contacts(
                 paved,
                 roads["road"],
                 extent,
-                [
-                    bodies,
-                    openings,
-                    cuts,
-                    crossing_cuts,
-                    junction_area,
-                    reserved_decks,
-                    track_paving,
-                    *structures,
-                    *(work.footprint for work, _ in earthworks),
-                    *(stair.footprint for stair in stairs),
-                    *(patch.footprint for patch in paved_rail_approaches.values()),
-                ],
+                bank_blockers,
                 height,
             )
         )
+        accesses, consumed = join_bank_stairs(
+            accesses,
+            aprons,
+            paved,
+            roads["road"],
+            extent,
+            bank_blockers,
+            height,
+            ground_stairs,
+        )
+        if consumed:
+            aprons = [p for p in aprons if id(p) not in consumed]
+            earthworks = [(p, m) for p, m in earthworks if id(p) not in consumed]
         architecture.stair_bank_access = tuple(axis for _, _, axis in accesses)
         for flight, panels, _ in accesses:
             stairs.append(flight)
