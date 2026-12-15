@@ -1,4 +1,4 @@
-"""Stepped cappings on exposed flat roof edges."""
+"""Stepped cappings and protected setback terraces on flat roofs."""
 
 import numpy as np
 import shapely
@@ -11,6 +11,14 @@ from outshine.geometry.mesh_buffers import (
 from outshine.geometry.polygons import polygons
 
 from .facade import RELIEF_PIXELS
+
+
+def _edge_runs(plan, top):
+    for part in polygons(plan):
+        for ring in (part.exterior, *part.interiors):
+            xy = np.asarray(ring.coords)
+            points = np.column_stack((xy, np.full(len(xy), top)))
+            yield np.stack((points[:-1], points[1:]), axis=1)
 
 
 def draw_roof_edge(meshes, form, view, neighbours):
@@ -51,16 +59,33 @@ def draw_roof_edge(meshes, form, view, neighbours):
         ("street trim", cap, top, ledge),
         ("frame", neck, ledge, base),
     ):
-        for part in polygons(plan):
-            for ring in (part.exterior, *part.interiors):
-                xy = np.asarray(ring.coords)
-                points = np.column_stack((xy, np.full(len(xy), upper)))
-                edges = np.stack((points[:-1], points[1:]), axis=1)
-                vertical_faces(
-                    meshes, material, edges[~boundary_edge_mask(edges, boundary)], lower
-                )
+        for edges in _edge_runs(plan, upper):
+            vertical_faces(
+                meshes, material, edges[~boundary_edge_mask(edges, boundary)], lower
+            )
     add_polygon_cap(meshes, "street trim", cap, lambda xy: top)
     add_polygon_cap(
         meshes, "street trim", cap.difference(neck), lambda xy: ledge, underside=True
     )
     add_polygon_cap(meshes, "frame", neck, lambda xy: base, underside=True)
+
+
+def draw_roof_terrace(meshes, footprint, storey, wall):
+    """Close the terrace around both the street edge and open courts."""
+    base = storey.base
+    top = base + 1.1
+    inside = footprint.buffer(-0.20, join_style="mitre", mitre_limit=1.5)
+    if not inside.contains_properly(storey.plan):
+        add_polygon_cap(
+            meshes, "roof", footprint.difference(storey.plan), lambda xy: base
+        )
+        return
+    add_polygon_cap(
+        meshes, "roof terrace", inside.difference(storey.plan), lambda xy: base
+    )
+    parapet = footprint.difference(inside)
+    add_polygon_cap(meshes, "roof coping", parapet, lambda xy: top)
+    for edges in _edge_runs(parapet, top):
+        vertical_faces(meshes, "frame", edges, top - 0.09)
+        edges[:, :, 2] = top - 0.09
+        vertical_faces(meshes, wall, edges, base)

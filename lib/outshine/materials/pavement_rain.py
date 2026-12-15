@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.surface_overlay import triangle_weights
+from outshine.materials.roofs import ROOF_SURFACES
 from outshine.terrain.forest_roadside import OCHRE_PAVEMENT_MARGIN, PAVEMENT_MARGIN
 from outshine.terrain.ground_surface import project_triangles, terrain_triangles
 
@@ -27,7 +28,7 @@ _PAVEMENT_RAIN = {
     "pavement paint": (0.22, 0.24),
 }
 _SHELTER_MATERIALS = frozenset({
-    "road", "bridge deck", "bridge structural concrete", "roof", "roof tile",
+    "road", "bridge deck", "bridge structural concrete", *ROOF_SURFACES,
 })
 
 

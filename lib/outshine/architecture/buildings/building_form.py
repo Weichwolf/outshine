@@ -38,7 +38,7 @@ from .interiors.window_views import (
 )
 from .loading_gate import GATE_DEPTH_M
 from .rail_station import CONTACT_TOLERANCE, StationHall
-from .roof_edges import draw_roof_edge
+from .roof_edges import draw_roof_edge, draw_roof_terrace
 from .roof_plant import draw_plant_room
 from .setback import setback_storey
 from .street_facade import draw_low_front, draw_street_storey
@@ -156,9 +156,7 @@ def draw_building(
         draw_roof_edge(
             meshes, replace(form, polygon=upper, windows=RIBBON), facade_view, ()
         )
-        add_polygon_cap(
-            meshes, "roof", form.polygon.difference(upper), lambda xy: wall_top
-        )
+        draw_roof_terrace(meshes, form.polygon, setback, form.wall)
         draw_roof_edge(meshes, replace(form, top=wall_top), facade_view, ())
     if wall_top == form.top:
         for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
