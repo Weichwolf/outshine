@@ -29,6 +29,7 @@ from outshine.architecture.transport.bridges import (
     WaterCrossing,
     draw_water_crossings,
     guard_segments,
+    pier_footprints,
     plan_water_crossings,
 )
 from outshine.architecture.transport.heights import _gradient_matrix, _gradient_weights
@@ -698,6 +699,68 @@ class BridgeJunctionTest(unittest.TestCase):
             heights = pavement(xy)
             self.assertTrue(np.isfinite(heights).all())
             np.testing.assert_allclose(heights, source.height(xy), atol=0.001)
+
+    def test_wet_piers_clear_the_flow_axis_without_overextending_a_bay(self):
+        river = box(-23, -40, 23, 40)
+        channel = LineString([(0, -40), (0, 40)])
+        bridge = {"brunnel": "bridge", "layer": 1}
+        extent = box(-80, -80, 80, 80)
+
+        def height(xy):
+            return 5 + xy[:, 0] * 0.01
+
+        def plan(length, river, **tags):
+            end = length / 2
+            features = [
+                ("water", river, {"class": "river"}),
+                ("waterway", channel, {"class": "river"} | tags),
+                ("transportation", box(-end, -4, end, 4), bridge | {"class": "bridge"}),
+                (
+                    "transportation",
+                    LineString([(-end, 0), (end, 0)]),
+                    bridge | {"class": "minor"},
+                ),
+            ]
+            (crossing,) = plan_water_crossings(features, extent, river, height)
+            return crossing
+
+        for length, count in ((54, 1), (66, 1), (70, 2)):
+            with self.subTest(length=length):
+                crossing = plan(length, river)
+                piers = list(pier_footprints(crossing))
+                self.assertEqual(len(piers), count)
+                self.assertLessEqual(
+                    np.diff([0, *crossing.pier_stations, length]).max(), 35
+                )
+                for _, pier in piers:
+                    self.assertTrue(river.covers(pier))
+                    self.assertTrue(crossing.footprint.covers(pier))
+                    self.assertTrue(channel.disjoint(pier))
+
+                meshes = MeshBuffers()
+                draw_water_crossings(
+                    meshes,
+                    [crossing],
+                    river,
+                    height,
+                    footing_height=lambda xy: np.full(len(xy), -2.0),
+                )
+                v, t = map(np.asarray, meshes["bridge deck"])
+                faces = v[t]
+                floor = faces[faces[:, :, 2].max(axis=1) < -4]
+                footprint = shapely.union_all(shapely.polygons(floor[:, :, :2]))
+                self.assertTrue(
+                    footprint.equals(shapely.union_all([pier for _, pier in piers]))
+                )
+                self.assertLessEqual(floor[:, :, 2].max(), -5 + 1e-7)
+
+        # No wet alternative or a buried channel must not erase a bearing.
+        for crossing in (
+            plan(54, box(-3, -40, 3, 40)),
+            plan(54, river, brunnel="tunnel"),
+        ):
+            ((xy, _),) = pier_footprints(crossing)
+            np.testing.assert_allclose(xy, [0, 0])
 
     def test_elevated_span_keeps_its_mapped_navigation_opening(self):
         river = box(-83, -75, 83, 75)
