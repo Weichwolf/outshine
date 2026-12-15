@@ -95,6 +95,7 @@ class Frontage:
     walk: EntranceWalk | None = None
     risers: int | None = None
     public_use: str | None = None
+    stairs: shapely.Polygon | None = None
 
     @property
     def public_entry(self):
@@ -330,9 +331,13 @@ def _entry_candidates(
                     and (tie - end) @ normal < LANDING_DEPTH_M + PATH_OVERLAP_M
                 ):
                     continue
-                access = shapely.LineString([end - 0.35 * normal, tie])
+                # Turn on the lower landing, clear of the stair and its guards.
+                skew = abs((tie - end) @ axis) > WALK_WIDTH_M / 2
+                landing = WALK_WIDTH_M if skew else LANDING_DEPTH_M
+                turn = end + (landing / 2 if skew else -0.35) * normal
+                access = shapely.LineString([turn, tie])
                 foot = _entry_strip(
-                    end, axis, normal, -TREAD_DEPTH_M, LANDING_DEPTH_M, WALK_WIDTH_M
+                    end, axis, normal, -TREAD_DEPTH_M, landing, WALK_WIDTH_M
                 )
                 approach = apron.union(route_area(access, WALK_WIDTH_M)).union(foot)
                 if street:
@@ -915,6 +920,18 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         reserved.union(restrictions),
     )
     _level_stair_contacts(result, stoops, forms, wall_ground, pavement)
+    for index, candidate in stoops.items():
+        front = result[index]
+        if front.sill is None:
+            stairs = _entry_strip(
+                candidate.point,
+                candidate.axis,
+                candidate.normal,
+                0,
+                candidate.depth,
+                APPROACH_WIDTH_M,
+            )
+            result[index] = replace(front, stairs=stairs)
     return result
 
 

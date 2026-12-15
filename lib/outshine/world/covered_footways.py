@@ -14,8 +14,8 @@ from outshine.architecture.transport.covered_footways import (
     fit_covered_footway,
 )
 from outshine.architecture.transport.crossing_corridor import (
+    crossing_chains,
     crossing_link_courses,
-    divided_crossing_courses,
     observed_crossing_approaches,
     plan_divided_crossing,
 )
@@ -46,7 +46,17 @@ from .pavement_grade_surfaces import grade_surfaces, publish_grade_surfaces
 
 
 def install_covered_footways(
-    routes, decks, meshes, ground_faces, extent, reserved, plinths, crossings, pavement
+    routes,
+    decks,
+    meshes,
+    ground_faces,
+    extent,
+    reserved,
+    plinths,
+    crossings,
+    pavement,
+    *,
+    joint_crossings=(),
 ):
     planar = [deck for deck in decks if deck.arch is None and not deck.headers]
     if not planar or not any(ground_faces.get(name) for name in PAVED_WALK_MATERIALS):
@@ -216,7 +226,10 @@ def install_covered_footways(
             fixed = fixed.union(area)
             link = updates[min(updates)]
             start = shapely.get_point(linked.connections[-1], -1)
-            for i, j, path in divided_crossing_courses(start, crossings, routes, walks):
+            for legs, path, candidate in crossing_chains(
+                start, crossings, joint_crossings, routes, walks, plinths.index
+            ):
+                indices = [index for i, j, _ in legs for index in (i, j)]
                 protected = shapely.union_all(
                     [
                         fixed,
@@ -224,13 +237,13 @@ def install_covered_footways(
                         *(
                             area
                             for k, area in enumerate(reservations)
-                            if k not in (i, j)
+                            if k not in indices
                         ),
                     ]
                 )
                 corridor = plan_divided_crossing(
-                    crossings[i],
-                    crossings[j],
+                    crossings[indices[0]],
+                    crossings[indices[-1]],
                     path,
                     routes,
                     surfaces,
@@ -239,12 +252,15 @@ def install_covered_footways(
                 )
                 if corridor is None:
                     continue
+                records = [
+                    crossings[k] if k < len(crossings) else candidate for k in indices
+                ]
                 trial = _extend_over_refuge(
                     linked,
                     owner,
                     link,
-                    crossings[i],
-                    crossings[j],
+                    records,
+                    [line for _, _, line in legs],
                     corridor,
                     surfaces,
                     pavement,
@@ -252,11 +268,17 @@ def install_covered_footways(
                 )
                 if trial is None:
                     continue
-                accepted[walk_index], crossings[i], crossings[j], patch = trial
+                accepted[walk_index], products, patch = trial
                 surfaces.update(patch)
                 edited.update(patch)
-                for index in (i, j):
-                    reservations[index] = path.buffer(crossings[index].width / 2)
+                if candidate is not None:
+                    crossings.append(candidate)
+                    reservations.append(candidate.footprint)
+                for index, product in zip(indices, products, strict=True):
+                    crossings[index] = product
+                    reservations[index] = product.connected_course.buffer(
+                        product.width / 2
+                    )
                 fixed = fixed.union(corridor.area)
                 break
     publish_grade_surfaces(meshes, ground_faces, surfaces, raised, edited)
@@ -367,43 +389,50 @@ def _link_fork(
 
 
 def _extend_over_refuge(
-    walk, owner, link, first, second, corridor, surfaces, pavement, accepts
+    walk, owner, link, records, legs, corridor, surfaces, pavement, accepts
 ):
-    """Commit both carriageways only with continuous turns from both approaches."""
+    """Commit complete crossing pairs only with continuous turns from both approaches."""
     fit = corridor.fit()
     if fit is None:
         return None
-    patch, near = _stage_crossing(first, pavement, surfaces, fit)
+    patch, first = _stage_crossing(records[0], pavement, surfaces, fit)
     revised = surfaces | patch
-    far = _measure_crossing(second, pavement, revised)
-    if (
-        near is None
-        or far is None
-        or max(near.centreline_grade, far.centreline_grade) > MAXIMUM_GRADE
-        or not accepts(surfaces, revised, fit.affected)
-    ):
+    measured = [
+        first,
+        *(_measure_crossing(item, pavement, revised) for item in records[1:]),
+    ]
+    if any(
+        item is None or item.centreline_grade > MAXIMUM_GRADE for item in measured
+    ) or not accepts(surfaces, revised, fit.affected):
         return None
-    tail = corridor.path
-    joined = tuple(
-        shapely.LineString([*line.coords, *list(tail.coords)[1:]])
-        for line in walk.connections[-2:]
-    )
-    if (
-        not all(line.is_simple for line in joined)
-        or _verified_crossing(
-            owner, (*joined, tail), revised, additional=(link, near, far)
+    products = [
+        replace(
+            item, connected_course=legs[i // 2], profile_change_m=fit.maximum_change_m
         )
-        is None
-    ):
-        return None
+        for i, item in enumerate(measured)
+    ]
+    connections = list(walk.connections)
+    for leg in legs:
+        joined = tuple(
+            shapely.LineString([*line.coords, *list(leg.coords)[1:]])
+            for line in connections[-2:]
+        )
+        if (
+            not all(line.is_simple for line in joined)
+            or _verified_crossing(
+                owner, (*joined, leg), revised, additional=(link, *products)
+            )
+            is None
+        ):
+            return None
+        connections.extend(joined)
     return (
         replace(
             walk,
-            connections=(*walk.connections, *joined),
+            connections=tuple(connections),
             footprint=walk.footprint.union(fit.affected),
             maximum_change_m=max(walk.maximum_change_m, fit.maximum_change_m),
         ),
-        replace(near, connected_course=tail),
-        replace(far, connected_course=tail, profile_change_m=fit.maximum_change_m),
+        products,
         patch,
     )

@@ -10,6 +10,7 @@ from outshine.architecture.buildings.entrance_canopies import fit_entrance_canop
 from outshine.architecture.buildings.entrance_walks import fit_entrance_walk
 from outshine.architecture.buildings.entrances import (
     APPROACH_DEPTH_M,
+    APPROACH_WIDTH_M,
     DOOR_HEIGHT_M,
     WALK_WIDTH_M,
     Frontage,
@@ -330,6 +331,7 @@ class LowFacadeTest(unittest.TestCase):
         self.assertTrue(front.needs_paving)
         stairs = list(entrance_steps(front, model.bottom))
         self.assertEqual(len(stairs), 4)
+        self.assertAlmostEqual(front.stairs.area, APPROACH_DEPTH_M * APPROACH_WIDTH_M)
         levels = [core[0, 0, 1] for core, _ in stairs]
         np.testing.assert_allclose(levels, [0, -0.125, -0.25, -0.375])
         for i, (core, stone) in enumerate(stairs):

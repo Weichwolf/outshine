@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 from outshine.geometry.geodesy import metres_at
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.crossing_contacts import _crossing_serves_approach
 
 from .route_review import HERE, _assemble
@@ -24,6 +25,8 @@ def _offset_window(case, offset):
         "junction_enu_m",
         "link_port_enu_m",
         "plaza_enu_m",
+        "entrance_enu_m",
+        "door_enu_m",
     ):
         if key in case:
             xy = (np.asarray(case[key]) - offset) * metres_at(centre[1]) / metres
@@ -65,6 +68,20 @@ def _junction_sweeps(world, case, exit_port):
                 (plaza, port, node, *case["approach_enu_m"], exit_port),
                 (plaza, port, node, right),
             )
+    if "entrance_enu_m" in case:
+        entrance = case["entrance_enu_m"]
+        paths += (
+            (plaza, *entrance[:-1]),
+            (
+                *reversed(entrance),
+                plaza,
+                port,
+                node,
+                *case["approach_enu_m"],
+                exit_port,
+            ),
+            (*reversed(entrance), plaza, port, node, right),
+        )
     lengths = []
     for coords in paths:
         line = shapely.LineString(coords)
@@ -78,6 +95,71 @@ def _junction_sweeps(world, case, exit_port):
         )
         lengths.append(None if trace is None else round(trace.length, 3))
     return lengths
+
+
+def _entrance_steps(world, case):
+    """Trace the central walking strip up the emitted flight to its door."""
+    target = shapely.Point(case["door_enu_m"])
+    landing = np.array(case["entrance_enu_m"][-1])
+    (front,) = (
+        item
+        for item in world.architecture.building_entrances.values()
+        if item.stairs is not None and item.stairs.dwithin(target, 0.02)
+    )
+    assert front.approach.covers(shapely.Point(landing))
+    vertices, faces = map(np.asarray, world["entrance door"])
+    points = vertices[np.unique(faces)]
+    door = points[shapely.contains_xy(target.buffer(1), points[:, 0], points[:, 1])]
+    sill = door[np.isclose(door[:, 2], door[:, 2].min())]
+    start, stop = sill[:, :2]
+    centre = (start + stop) / 2
+    assert target.distance(shapely.Point(centre)) < 0.02
+    width = case["width_m"]
+    assert np.linalg.norm(stop - start) >= width and np.ptp(door[:, 2]) >= 2
+    normal = (landing - centre) / np.linalg.norm(landing - centre)
+    across = normal[::-1] * [1, -1]
+    v, t = map(np.asarray, world["foundation"])
+    xyz = v[t]
+    tops = xyz[np.ptp(xyz[:, :, 2], axis=1) < 1e-6]
+    tops = tops[
+        shapely.contains_xy(
+            front.stairs, tops[:, :, 0].mean(axis=1), tops[:, :, 1].mean(axis=1)
+        )
+    ]
+    levels = np.unique(tops[:, 0, 2])
+    assert len(levels) == 4 and np.isclose(levels[-1], sill[0, 2])
+    run = 0.0
+    for height in levels[::-1]:
+        panels = tops[tops[:, 0, 2] == height, :, :2]
+        tread = shapely.union_all(shapely.polygons(panels))
+        edge = ((panels - centre) @ normal).max()
+        strip = shapely.LineString(
+            [centre + run * normal, centre + edge * normal]
+        ).buffer(width / 2, cap_style="flat")
+        assert edge - run >= 0.29 and tread.buffer(1e-4).covers(strip)
+        run = edge
+    toe = centre + run * normal
+    samples = np.linspace(toe, landing, 17)[:, None, :] + np.outer(
+        np.linspace(-width / 2, width / 2, 9), across
+    )
+    heights = np.max(
+        [
+            indexed_surface_elevations(world.ground_pavement(name))(
+                samples.reshape(-1, 2)
+            )
+            for name in ("sidewalk", "paving")
+        ],
+        axis=0,
+    ).reshape(samples.shape[:2])
+    assert np.isfinite(heights).all()
+    assert abs(np.diff(heights, axis=1)).max() <= case["maximum_crossfall"] * width / 8
+    assert (
+        abs(np.diff(heights, axis=0)).max()
+        <= case["maximum_grade"] * np.linalg.norm(landing - toe) / 16
+    )
+    rises = np.r_[levels[0] - heights[0], np.diff(levels)]
+    assert rises.min() > 0 and rises.max() <= 0.18
+    return {"risers": len(levels), "max_rise_m": round(float(rises.max()), 4)}
 
 
 def _approach_traces(world, crossing, guides, ports, case):
@@ -198,6 +280,18 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         assert pair[0].connected_course.equals(pair[1].connected_course), report
         report["refuge_grades"] = [round(x.centreline_grade, 5) for x in pair]
         assert max(x.centreline_grade for x in pair) <= case["maximum_grade"], report
+    if "joint_roads" in case:
+        (joint,) = (
+            x
+            for x in architecture.ground_crosswalks
+            if [x.road, *x.additional_roads] == case["joint_roads"]
+        )
+        assert (
+            joint.connected_course is not None
+            and joint.centreline_grade <= case["maximum_grade"]
+        ), report
+        report["joint_span_m"] = round(joint.span.length, 3)
+        report["entrance"] = _entrance_steps(world, case)
     if approaches:
         for port in shapely.points(ports):
             nearest = min(approaches, key=lambda item: item.course.distance(port))

@@ -309,7 +309,7 @@ def _plan_corridor(
     return CrossingCorridor(path, area, mesh, local, carriageways, bands)
 
 
-def divided_crossing_courses(start, crossings, routes, receivers):
+def divided_crossing_courses(start, crossings, routes, receivers, *, leading=None):
     """Follow a public footway across two carriageways to its next junction."""
     reach = MINIMUM_END_CROSSFALL_REACH_M
     available = [
@@ -317,7 +317,8 @@ def divided_crossing_courses(start, crossings, routes, receivers):
         for i, item in enumerate(crossings)
         if item.marked and not item.requires_grade_fit and item.connected_course is None
     ]
-    for i, first in available:
+    approaches = available if leading is None else enumerate(leading)
+    for i, first in approaches:
         if not start.dwithin(first.course, reach):
             continue
         ends = shapely.get_point(first.course, [0, -1])
@@ -355,6 +356,55 @@ def divided_crossing_courses(start, crossings, routes, receivers):
                 first.course.union(second.course)
             ):
                 yield i, j, path
+
+
+def _frontage_turns(path, receivers, buildings):
+    """Choose the next observed vertex on a public arm approaching a building."""
+    reach = MINIMUM_END_CROSSFALL_REACH_M
+    node = shapely.get_point(path, -1)
+    options = {}
+    for index in receivers.query(node, "dwithin", distance=CONTACT_TOLERANCE_M):
+        line = receivers.geometries[index]
+        station = line.project(node)
+        for stop in (0, line.length):
+            if abs(stop - station) <= CONTACT_TOLERANCE_M:
+                continue
+            arm = substring(line, station, stop)
+            point = shapely.get_point(arm, 1)
+            if not CONTACT_TOLERANCE_M < point.distance(node) <= 2 * reach:
+                continue
+            for k in buildings.query(point, "dwithin", distance=reach):
+                wall = buildings.geometries[k]
+                if wall.distance(point) >= wall.distance(node):
+                    continue
+                extended = shapely.LineString([*path.coords, point])
+                if extended.is_simple:
+                    options[extended] = min(
+                        options.get(extended, reach), wall.distance(point)
+                    )
+    yield from sorted(
+        options, key=lambda line: (options[line], line.length, line.coords[-1])
+    )
+
+
+def crossing_chains(start, crossings, joint_crossings, routes, receivers, buildings):
+    """Try the full route to a frontage before retaining the first refuge alone."""
+    for i, j, path in divided_crossing_courses(start, crossings, routes, receivers):
+        node = shapely.get_point(path, -1)
+        for k, h, extension in divided_crossing_courses(
+            node, crossings, routes, receivers, leading=joint_crossings
+        ):
+            if h in (i, j) or crossings[h].road in joint_crossings[k].additional_roads:
+                continue
+            for turn in _frontage_turns(extension, receivers, buildings):
+                combined = shapely.LineString([*path.coords, *list(turn.coords)[1:]])
+                if combined.is_simple:
+                    yield (
+                        ((i, j, path), (len(crossings), h, turn)),
+                        combined,
+                        joint_crossings[k],
+                    )
+        yield ((i, j, path),), path, None
 
 
 def plan_divided_crossing(first, second, path, routes, surfaces, extent, reserved):
