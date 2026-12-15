@@ -7,6 +7,7 @@ from outshine.architecture.buildings.entrance_canopies import (
     CANOPY_LIGHT_CD,
     CANOPY_LIGHT_REACH_M,
 )
+from outshine.architecture.buildings.interiors.dining import PENDANT_INTENSITY_CD
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     ENTRANCE_LIGHT_BEAM_DEG,
     ENTRANCE_LIGHT_CD,
@@ -25,7 +26,7 @@ from outshine.architecture.transport.tunnel_lighting import (
     LUMINAIRE_REACH_M,
     PEDESTRIAN_LUMINAIRE_CD,
 )
-from outshine.materials.palette import ENTRANCE_LIGHT_RGB, TUNNEL_LIGHT_RGB
+from outshine.materials.palette import ENTRANCE_LIGHT_RGB, PENDANT_RGB, TUNNEL_LIGHT_RGB
 from outshine.rendering.spotlights import Spotlight
 
 EXTERIOR_LIGHT_FULL_SUN_UP = sin(radians(-6.0))
@@ -140,6 +141,19 @@ def architecture_spotlights(frame, architecture, *, exterior_level=1.0):
                 radius=radius,
             )
             for position, intensity, beam, reach, radius in entries
+        ),
+        *(
+            _spotlight(
+                frame,
+                pendant.position,
+                PENDANT_INTENSITY_CD,
+                beam=92,
+                reach=2.5,
+                radius=0.09,
+                linear_rgb=PENDANT_RGB,
+                blend=0.5,
+            )
+            for pendant in architecture.dining_pendants
         ),
         *(
             _stoop_spotlight(frame, fixture, exterior_level)

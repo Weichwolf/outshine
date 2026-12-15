@@ -232,8 +232,11 @@ TUNNEL_LIGHT_RGB = (1.0, 0.89, 0.74)
 TUNNEL_LIGHT_LENS = "transit tunnel luminaire lens"
 ENTRANCE_LIGHT_RGB = (1.0, 0.87, 0.72)
 ENTRANCE_LIGHT_LENS = "entrance luminaire diffuser"
+PENDANT_DIFFUSER = "pendant diffuser"
+PENDANT_RGB = (1.0, 0.69, 0.42)
 EXTERIOR_ENTRANCE_LIGHT_LENS = "exterior entrance luminaire diffuser"
 SURFACE_EMISSION = {
+    PENDANT_DIFFUSER: tuple(0.06 * value for value in PENDANT_RGB),
     TUNNEL_LIGHT_LENS: tuple(0.7 * value for value in TUNNEL_LIGHT_RGB),
     ENTRANCE_LIGHT_LENS: ENTRANCE_LIGHT_RGB,
     EXTERIOR_ENTRANCE_LIGHT_LENS: ENTRANCE_LIGHT_RGB,
@@ -260,6 +263,7 @@ SURFACES = {
     "tunnel concrete": ((0.265, 0.243, 0.211), 0.9),
     "tunnel cast iron": ((0.083, 0.072, 0.061), 0.78),
     TUNNEL_LIGHT_LENS: ((0.72, 0.69, 0.63), 0.46),
+    PENDANT_DIFFUSER: ((0.72, 0.64, 0.54), 0.5),
     ENTRANCE_LIGHT_LENS: ((0.80, 0.77, 0.70), 0.43),
     EXTERIOR_ENTRANCE_LIGHT_LENS: ((0.80, 0.77, 0.70), 0.43),
     "conductor rail": ((0.33, 0.31, 0.28), 0.36),

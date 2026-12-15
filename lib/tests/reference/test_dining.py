@@ -2,25 +2,33 @@
 
 import unittest
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_form import building_walls
 from outshine.architecture.buildings.entrances import STREET_STOREY_M, Frontage
 from outshine.architecture.buildings.facade import MIN_UPPER_STOREY_M, FacadeView
+from outshine.architecture.buildings.interiors.dining import DiningPendant
 from outshine.architecture.buildings.street_facade import (
     draw_street_storey,
     street_openings,
 )
+from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.palette import (
+    PENDANT_DIFFUSER,
+    WINDOW_GLAZING,
+    surface_emission,
+)
+from outshine.world.architecture_lights import architecture_spotlights
 
 
 def frontage(use):
     return Frontage(0, 8.5, 0, shapely.box(7, -2, 10, 0), False, public_use=use)
 
 
-def storey(depth, use):
+def storey(depth, use, lights=None):
     mesh = MeshBuffers()
     draw_street_storey(
         mesh,
@@ -33,12 +41,43 @@ def storey(depth, use):
         None,
         frontage(use),
         footprint=shapely.box(0, 0, 17, depth),
+        entrance_light_seats=lights,
     )
     mesh.pack()
     return mesh
 
 
 class DiningTests(unittest.TestCase):
+    def test_each_table_has_a_downlight_below_its_diffuser(self):
+        fixtures = []
+        mesh = storey(9, "cafe", fixtures)
+        pendants = tuple(item for item in fixtures if isinstance(item, DiningPendant))
+        plan = ArchitecturePlan(dining_pendants=pendants)
+        frame = SimpleNamespace(lat=47, lon=10, metres=(75000, 111000), datum=400)
+        lights = architecture_spotlights(frame, plan, exterior_level=0)
+        self.assertEqual(len(lights), 4)
+        self.assertGreater(min(surface_emission(PENDANT_DIFFUSER)), 0)
+        diffusers = mesh[PENDANT_DIFFUSER][0].reshape(-1, 8, 3)
+        tables = mesh["interior joinery"][0].reshape(-1, 8, 3)
+        tables = tables[tables[:, :, 1].max(axis=1) < 1.5]
+        for light, diffuser, table in zip(lights, diffusers, tables, strict=True):
+            np.testing.assert_allclose(light.direction, (0, 0, -1), atol=1e-10)
+            np.testing.assert_allclose(
+                diffuser[:, :2].mean(axis=0), table[:, :2].mean(axis=0)
+            )
+            xy = [
+                (light.longitude - frame.lon) * frame.metres[0],
+                (light.latitude - frame.lat) * frame.metres[1],
+            ]
+            np.testing.assert_allclose(xy, table[:, :2].mean(axis=0), atol=1e-6)
+            z = light.elevation_m - frame.datum
+            self.assertLess(z, diffuser[:, 2].min())
+            self.assertLess(z - table[:, 2].max(), light.reach_m)
+        for depth, use in [(1.9, "cafe"), (9, "shop")]:
+            fixtures.clear()
+            self.assertNotIn(PENDANT_DIFFUSER, storey(depth, use, fixtures))
+            self.assertFalse(any(isinstance(item, DiningPendant) for item in fixtures))
+
     def test_high_windows_share_the_room_but_never_cross_an_upper_floor(self):
         def glazing(height, obstacle=None):
             mesh = MeshBuffers()

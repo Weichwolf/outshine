@@ -134,6 +134,7 @@ def _draw_room(
     storey,
     curtains,
     dining_windows,
+    entrance_light_seats,
 ):
     floor_level = FINISHED_FLOOR_M if doorway is None else doorway[1]
     floor = np.column_stack((xy[:, 0], np.full(4, floor_level), xy[:, 1]))
@@ -156,7 +157,17 @@ def _draw_room(
     dining = [item for item in openings if item in dining_windows]
     if dining:
         draw_dining(
-            meshes, xy, dining, doorway, a, axis, normal, bottom, floor_level, ceiling
+            meshes,
+            xy,
+            dining,
+            doorway,
+            a,
+            axis,
+            normal,
+            bottom,
+            floor_level,
+            ceiling,
+            entrance_light_seats,
         )
     if curtains and doorway is None:
         for opening in openings:
@@ -242,6 +253,7 @@ def draw_window_rooms(
                     storey,
                     curtains,
                     dining_windows,
+                    entrance_light_seats,
                 )
                 if entrance_light_seats is not None and doorway in group:
                     station = (doorway[0] + doorway[2]) / 2

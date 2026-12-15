@@ -1,6 +1,10 @@
 """Window-side two-tops with opposing chairs and a clear aisle behind."""
 
+from dataclasses import dataclass
+
 import numpy as np
+
+from outshine.materials.palette import PENDANT_DIFFUSER
 
 from ..facade import members, placed
 from .sideboard import COUNTER_DEPTH_M, draw_sideboard
@@ -9,6 +13,15 @@ DINING_USES = frozenset({"cafe", "restaurant", "beer", "fast_food"})
 TABLE_HALF_SPAN = 1.04
 AISLE_M = 0.95
 SEATING_DEPTH_M = 1.05
+
+
+PENDANT_BASE_M = 1.84
+PENDANT_INTENSITY_CD = 300.0
+
+
+@dataclass(frozen=True, slots=True)
+class DiningPendant:
+    position: tuple[float, float, float]
 
 
 def table_centres(xy, windows, doorway):
@@ -27,7 +40,9 @@ def table_centres(xy, windows, doorway):
         yield centre
 
 
-def draw_dining(meshes, xy, windows, doorway, a, axis, normal, bottom, floor, ceiling):
+def draw_dining(
+    meshes, xy, windows, doorway, a, axis, normal, bottom, floor, ceiling, lights
+):
     centres = np.asarray(list(table_centres(xy, windows, doorway)))
     if not len(centres):
         return
@@ -62,4 +77,16 @@ def draw_dining(meshes, xy, windows, doorway, a, axis, normal, bottom, floor, ce
     fit("timber louvre", seats, [[0.42, 0.46]], -0.22, 0.22)
     fit("timber louvre", uprights, [[0.72, 0.88]], -0.22, 0.22)
     fit("painted iron", [[-0.012, 0.012]], [[2.04, ceiling - floor]], -0.012, 0.012)
-    fit("linen curtain", [[-0.20, 0.20]], [[1.84, 2.04]], -0.20, 0.20)
+    fit("painted iron", [[-0.20, 0.20]], [[PENDANT_BASE_M + 0.045, 2.04]], -0.20, 0.20)
+    fit(
+        PENDANT_DIFFUSER,
+        [[-0.18, 0.18]],
+        [[PENDANT_BASE_M, PENDANT_BASE_M + 0.045]],
+        -0.18,
+        0.18,
+    )
+    if lights is not None:
+        height = bottom + floor + PENDANT_BASE_M - 0.025
+        for centre in centres:
+            seat = a + centre * axis + depth * normal
+            lights.append(DiningPendant((*seat, height)))
