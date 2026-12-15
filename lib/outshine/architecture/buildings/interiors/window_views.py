@@ -222,7 +222,7 @@ def _draw_room(
     if dining:
         return
     if (
-        family == RIBBON
+        (family == RIBBON or storey < 0)
         and doorway is None
         and draw_rear_bookcase(
             meshes,
@@ -267,6 +267,7 @@ def draw_window_rooms(
     storey=0,
     family=STANDARD,
     dining_windows=frozenset(),
+    excavations=None,
     lights=None,
 ):
     if footprint is None:
@@ -310,6 +311,12 @@ def draw_window_rooms(
                     seat = a + station * axis + depth * normal
                     lights.append(
                         EntranceLightSeat((*seat, bottom + ceiling), tuple(axis))
+                    )
+                if excavations is not None:
+                    excavations.append(
+                        shapely.Polygon(
+                            a + outline[:, :1] * axis + outline[:, 1:] * normal
+                        )
                     )
                 glazed.update(group)
                 occupied_right = outline[1, 0]

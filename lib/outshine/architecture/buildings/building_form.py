@@ -515,6 +515,7 @@ def building_walls(
         principal = principal.difference(reservation)
         if lower is not None:
             lower = lower.difference(reservation)
+    excavations = []
     for ring_index, ring in enumerate([polygon.exterior, *polygon.interiors]):
         corners = np.asarray(ring.coords)
         shared = (
@@ -557,6 +558,8 @@ def building_walls(
                     foundation_material,
                     wall_ground if basement else None,
                     entry=entry,
+                    footprint=polygon if interior is None else None,
+                    excavations=excavations,
                 )
             street_wing = (
                 frontage is not None
@@ -705,3 +708,5 @@ def building_walls(
         if interior.rooflights is not None:
             interior.shell(meshes, bottom, top)
         return interior.floor_plan
+    if excavations:
+        return shapely.union_all(excavations)

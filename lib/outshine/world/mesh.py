@@ -1821,7 +1821,7 @@ def _assemble(
             draw_walk_wall_guards(meshes, guard_site, occupied, guard_ground.heights)
     facade_obstacles = shapely.STRtree(footprints)
     building_lights = []
-    hall_floors = []
+    retained_floors = []
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         service = building_service.get(form.polygon)
         floor_plan = draw_building(
@@ -1850,10 +1850,14 @@ def _assemble(
             else None,
             lights=building_lights,
         )
-        if floor_plan is not None and form.foundation is not None and not form.foundation.apron_m:
-            hall_floors.append(floor_plan)
-    if hall_floors:
-        excavate_soil(meshes, shapely.union_all(hall_floors))
+        if (
+            floor_plan is not None
+            and form.foundation is not None
+            and not form.foundation.apron_m
+        ):
+            retained_floors.append(floor_plan)
+    if retained_floors:
+        excavate_soil(meshes, shapely.union_all(retained_floors))
     architecture.entrance_luminaires = install_entrance_luminaires(
         meshes,
         (seat for seat in building_lights if isinstance(seat, EntranceLightSeat)),

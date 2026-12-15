@@ -24,6 +24,7 @@ from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeCon
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.materials.palette import WINDOW_GLAZING
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.mesh import assemble
 from outshine.world.road_terrain import RoadTerrain, TerrainTile, _geography
@@ -31,6 +32,28 @@ from outshine.world.view import support_height
 
 
 class BuildingFoundationTest(unittest.TestCase):
+    def test_downhill_rooms_cut_only_the_ground_inside_their_walls(self):
+        plan = shapely.box(-6, -5, 6, 5)
+        source = SimpleNamespace(
+            features=[("building", plan, {"render_height": 5, "building": "house"})],
+            height=lambda xy: 0.4 * xy[:, 1],
+        )
+        mesh = assemble(source, 40, facade_view=FacadeView((0, -11)))
+        glass = mesh[WINDOW_GLAZING][0]
+        panes = glass[glass[:, 2] < 0]
+        self.assertGreater(len(panes), 0)
+        floor = mesh["interior floor"][0]
+        room = floor[floor[:, 2] < 0]
+        self.assertTrue(plan.contains_properly(shapely.MultiPoint(room[:, :2])))
+        self.assertLess(room[:, 2].max(), panes[:, 2].min())
+        self.assertEqual(
+            support_height(mesh["ground"], room[:, :2].mean(axis=0)).size, 0
+        )
+        for y in (-5.1, 0):
+            levels = support_height(mesh["ground"], (0, y))
+            self.assertGreater(levels.size, 0)
+            np.testing.assert_allclose(levels, 0.4 * y, atol=1e-6)
+
     def test_retained_wall_opens_only_complete_downhill_windows(self):
         for left, right, heights in [
             (0, 2.6, [0.90, 0.45]),
