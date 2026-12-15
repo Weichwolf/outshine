@@ -46,6 +46,7 @@ class WindowProportions:
     height: float = 0.55
     clerestory: bool = False
     workplace: str | None = None
+    pier_spacing: int = 0
 
     @property
     def curtains(self):
@@ -60,6 +61,13 @@ SCHOOL = WindowProportions(0.72, 0.60, workplace="school")
 OFFICE = WindowProportions(0.56, 0.58, workplace="office")
 HALL = WindowProportions(0.80, 0.36, clerestory=True)
 HALL_PITCH_M = 2 * BAY_PITCH_M
+
+TOWER_BAYS = (
+    WindowProportions(0.52, 0.73, pier_spacing=2),
+    WindowProportions(0.77, 0.57, pier_spacing=3),
+    WindowProportions(0.68, 0.69, pier_spacing=3),
+)
+TOWER_OFFICE = WindowProportions(0.78, 0.71, workplace="office", pier_spacing=2)
 
 
 def clerestory_bounds(height):
@@ -137,14 +145,18 @@ def window_proportions(tags, footprint=None, source=None):
         return PORTRAIT
     if use == "school" or tags.get("amenity") == "school":
         return SCHOOL
+    height = tags.get("render_height", 0) - tags.get("render_min_height", 0)
+    tower = height >= 12 * STOREY_PITCH_M
     if use == "office":
-        return OFFICE
+        return TOWER_OFFICE if tower else OFFICE
     if use == "commercial":
-        return RIBBON
+        return TOWER_BAYS[1] if tower else RIBBON
     if _hall_frontage(tags, footprint):
         return HALL
     centre = footprint.centroid.coords[0] if footprint is not None else None
     seed = building_seed(tags, centre, source)
+    if tower and use in (None, "yes", "apartments", "residential", "hotel"):
+        return TOWER_BAYS[(seed or 0) % len(TOWER_BAYS)]
     if seed is None:
         return STANDARD
     families = (PORTRAIT, STANDARD, LANDSCAPE, RIBBON)
@@ -533,13 +545,15 @@ def ribbon_links(repeat, detail, doors, clear, rise):
                 )
 
 
-def bay_layout(repeat, individual):
+def bay_layout(repeat, windows):
     from .interiors.window_views import MAX_ROOM_WINDOWS
 
     pitch, _ = repeat.cell_size_m
     gap = pitch * (1 - repeat.opening_width)
     half = min(0.18, (gap / 2 - SILL_MARGIN_M) / 2)
-    group = 1 if individual else MAX_ROOM_WINDOWS
+    group = windows.pier_spacing or (
+        1 if windows.workplace == "office" else MAX_ROOM_WINDOWS
+    )
     if half < 0.08 or repeat.columns < group:
         return
     axes = np.r_[np.arange(0, repeat.columns, group), repeat.columns]
@@ -564,12 +578,14 @@ def bay_piers(layout, height, detail, face, plinth):
             yield "foundation", members(piers, [[-plinth, 0]], -0.01, 0.21)
 
 
-def bay_frames(repeat, detail, face, clear, *, individual=False, plinth=0):
+def bay_frames(repeat, detail, face, clear, *, windows=STANDARD, plinth=0):
     """Group the windows of each room behind a shared projecting head."""
-    layout = bay_layout(repeat, individual)
+    layout = bay_layout(repeat, windows)
     if layout is None:
         return
     yield from bay_piers(layout, repeat.height_m, detail, face, plinth)
+    if windows.pier_spacing and not windows.workplace:
+        return
     axes, centres, half = layout
     _, openings = opening_axes(repeat)
     for i, (start, end) in enumerate(pairwise(axes)):
@@ -675,7 +691,7 @@ def draw_facade(
             balconies,
             view,
         )
-    if room_frontage is not None or windows.workplace:
+    if room_frontage is not None or windows.workplace or windows.pier_spacing:
         # Carry piers down to the footing through grade, but never across a door.
         face = visible.difference(wall_opening) if wall_opening is not None else visible
         for rise, repeat in repeats:
@@ -703,7 +719,7 @@ def draw_facade(
                 detail,
                 support,
                 mask,
-                individual=windows.workplace == "office",
+                windows=windows,
                 plinth=plinth if rise == 0 else 0,
             ):
                 placed(meshes, material, *part, a, axis, normal, bottom + rise)
