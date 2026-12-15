@@ -100,9 +100,8 @@ class SkyEnvironmentTest(unittest.TestCase):
             )
             projection = np.eye(4, dtype="f4")[[0, 2, 1, 3]]
             program["viewProjection"].write(projection.T.tobytes())
-            # A vertical window reflects a camera ray below the horizon here.
+            # Pixel (4, 4) hits the vertical pane at (0.125, 0, 0.125).
             for name, value in (
-                ("eye", (0, -3, 1.5)),
                 ("eyeKm", 6360.01),
                 ("sun", (0, 0, 1)),
                 ("glassIor", 1.5),
@@ -126,16 +125,36 @@ class SkyEnvironmentTest(unittest.TestCase):
                 texture.repeat_x = texture.repeat_y = False
                 texture.use(unit)
                 textures.append(texture)
+            water_sky = ctx.texture_array((1, 1, 2), 3, bytes(24), dtype="f4")
+            water_sky.use(10)
+            textures.append(water_sky)
             target = ctx.simple_framebuffer((8, 8), components=4, dtype="f4")
             target.use()
             for rgb in ((0, 0, 0), (0.1, 0.4, 0.2)):
                 textures[2].write(np.array(rgb, dtype="f4").tobytes())
-                draw.vao.render(instances=1)
-                image = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
-                expected = np.array(rgb) * ((1.5 - 1) / (1.5 + 1)) ** 2
-                np.testing.assert_allclose(
-                    image.reshape(8, 8, 3)[4, 4], expected, rtol=1e-6
-                )
+                for angle in (0, 45, 75, 85):
+                    theta = np.deg2rad(angle)
+                    program["eye"].value = (
+                        0.125 + np.sin(theta),
+                        -np.cos(theta),
+                        0.125,
+                    )
+                    # Sum successive internal returns from an uncoated plate.
+                    incident = np.cos(theta)
+                    refracted = np.cos(np.arcsin(np.sin(theta) / 1.5))
+                    s = (incident - 1.5 * refracted) / (incident + 1.5 * refracted)
+                    p = (1.5 * incident - refracted) / (1.5 * incident + refracted)
+                    r = (s**2 + p**2) / 2
+                    expected = np.array(rgb) * (r + (1 - r) ** 2 * r / (1 - r**2))
+                    for stage in (0, 2):
+                        program["glazingPass"].value = stage
+                        draw.vao.render(instances=1)
+                        image = np.frombuffer(
+                            target.read(components=3, dtype="f4"), dtype="f4"
+                        )
+                        np.testing.assert_allclose(
+                            image.reshape(8, 8, 3)[4, 4], expected, rtol=2e-5
+                        )
             self.assertEqual(ctx.error, "GL_NO_ERROR")
             for resource in (target, *textures):
                 resource.release()

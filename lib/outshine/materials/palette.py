@@ -227,6 +227,7 @@ GLASS_IOR = 1.52
 WATER_IOR = 1.333
 WATER_MATERIALS = ("water", "regional water")
 WINDOW_GLAZING = "window glazing"
+PANE_ROUGHNESS = 0.055
 TUNNEL_LIGHT_RGB = (1.0, 0.89, 0.74)
 TUNNEL_LIGHT_LENS = "transit tunnel luminaire lens"
 ENTRANCE_LIGHT_RGB = (1.0, 0.87, 0.72)
@@ -465,8 +466,8 @@ SURFACES = {
     "street base": ((0.35, 0.30, 0.24), 0.87),
     "street trim": ((0.34, 0.30, 0.25), 0.78),
     "frame": ((0.21, 0.18, 0.14), 0.65),
-    "glass": ((0.018, 0.024, 0.028), 0.13),
-    WINDOW_GLAZING: ((0.036, 0.042, 0.043), 0.055),
+    "glass": ((0.018, 0.024, 0.028), PANE_ROUGHNESS),
+    WINDOW_GLAZING: ((0.036, 0.042, 0.043), PANE_ROUGHNESS),
     "linen curtain": ((0.74, 0.68, 0.56), 0.91),
     "interior plaster": ((0.62, 0.59, 0.51), 0.81),
     "interior floor": ((0.30, 0.28, 0.23), 0.58),

@@ -885,9 +885,7 @@ def surface_material(name):
         tree.links.new(path.outputs["Is Camera Ray"], bsdf.inputs["Emission Strength"])
     if name in SPECULAR_WEIGHT:
         bsdf.inputs["Specular IOR Level"].default_value = 0.5 * SPECULAR_WEIGHT[name]
-    if base == "glass":
-        bsdf.inputs["IOR"].default_value = GLASS_IOR
-    elif name == WINDOW_GLAZING:
+    if base in ("glass", WINDOW_GLAZING):
         tree = material.node_tree
         fresnel = tree.nodes.new("ShaderNodeFresnel")
         back = tree.nodes.new("ShaderNodeNewGeometry").outputs["Backfacing"]
@@ -903,12 +901,17 @@ def surface_material(name):
             scalar(tree, "ADD", interface, 1),
         )
         reflection = tree.nodes.new("ShaderNodeBsdfAnisotropic")
+        reflection.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
         reflection.inputs["Roughness"].default_value = roughness
-        transmission = tree.nodes.new("ShaderNodeBsdfTransparent")
-        transmission.inputs["Color"].default_value = (0.97, 0.985, 0.98, 1.0)
+        if name == WINDOW_GLAZING:
+            backing = tree.nodes.new("ShaderNodeBsdfTransparent")
+            backing.inputs["Color"].default_value = (0.97, 0.985, 0.98, 1.0)
+        else:
+            backing = tree.nodes.new("ShaderNodeBsdfDiffuse")
+            backing.inputs["Color"].default_value = (*colour, 1.0)
         mix = tree.nodes.new("ShaderNodeMixShader")
         tree.links.new(reflectance, mix.inputs[0])
-        tree.links.new(transmission.outputs[0], mix.inputs[1])
+        tree.links.new(backing.outputs[0], mix.inputs[1])
         tree.links.new(reflection.outputs[0], mix.inputs[2])
         tree.links.new(mix.outputs[0], tree.nodes["Material Output"].inputs["Surface"])
     if name in WATER_MATERIALS:

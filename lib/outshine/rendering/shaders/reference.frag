@@ -156,6 +156,7 @@ uniform float broadWaveStretch, canopyWaveStretch;
 uniform vec3 detailFineOffset, detailBroadOffset, overlayFineOffset, overlayBroadOffset;
 uniform bool reflectionCapture;
 uniform vec4 reflectionClip;
+uniform vec4 panePlane;
 uniform vec4 reflectionPlane0;
 uniform vec4 reflectionPlane1;
 uniform sampler2D reflectionMap;
@@ -424,6 +425,22 @@ float celestialVisibility(vec3 position, vec3 normal) {
   return mix(regionalVisibility, localVisibility * outsideVisibility, localWeight);
 }
 
+float reflectionLayers() {
+  return float(reflectionCount) + float(dot(panePlane.xyz, panePlane.xyz) > .5);
+}
+
+vec3 paneEnvironment(vec3 normal, vec3 fallback) {
+  if (reflectionCapture || dot(normal, panePlane.xyz) < .99999 ||
+      abs(dot(panePlane, vec4(point, 1.))) > .025) return fallback;
+  vec4 clip = viewProjection * vec4(point, 1.);
+  vec2 uv = .5 + .5 * clip.xy / clip.w;
+  uv.y = (uv.y + float(reflectionCount)) / reflectionLayers();
+  float edge = .5 / float(textureSize(reflectionMap, 0).y);
+  uv.y = max(uv.y, float(reflectionCount) / reflectionLayers() + edge);
+  vec4 scene = textureLod(reflectionMap, uv, 0.);
+  return scene.rgb + fallback * (1. - scene.a);
+}
+
 vec3 reflectedSurface(vec3 ray, vec3 flatRay, vec3 fallback) {
   float distance = length(point.xy - eye.xy);
   if (reflectionCount == 0)
@@ -451,7 +468,7 @@ vec3 reflectedSurface(vec3 ray, vec3 flatRay, vec3 fallback) {
   if (any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.))))
     return fallback;
   vec2 extent = vec2(textureSize(reflectionMap,0));
-  float height = extent.y / float(reflectionCount);
+  float height = extent.y / reflectionLayers();
   float first = float(layer) * height;
   vec2 centre = vec2(uv.x*extent.x, uv.y*height+first);
   vec2 lo = vec2(.5, first+.5);
@@ -495,6 +512,11 @@ float dielectricFresnel(float cosine, float iorRatio) {
   float s = (nv - iorRatio * nt) / (nv + iorRatio * nt);
   float p = (iorRatio * nv - nt) / (iorRatio * nv + nt);
   return .5 * (s * s + p * p);
+}
+
+// Incoherent internal reflections between two air/glass interfaces.
+float paneReflectance(float interfaceFresnel) {
+  return 2. * interfaceFresnel / (1. + interfaceFresnel);
 }
 
 vec3 waveNormal(vec3 base, vec3 view, float amplitude, vec2 swell, out float unresolved, out float foam) {
@@ -635,12 +657,13 @@ void main(){
   vec3 geometricNormal=n;
   if (glazingPass == 2) {
     float faceReflectance = dielectricFresnel(dot(n, view), glassIor);
-    float reflectance = 2. * faceReflectance / (1. + faceReflectance);
+    float reflectance = paneReflectance(faceReflectance);
     vec3 ray = reflect(-view, n);
     vec3 light = filteredSky(ray, surface.a);
 #ifdef OUTSHINE_LOCAL_SKYLIGHT
     light *= skylightVisibility(n, ray, surface.a).specular;
 #endif
+    light = paneEnvironment(n, light);
     if (!reflectionCapture)
       light = viewAerial(light, -view, length(point - eye) * .001);
     gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
@@ -984,7 +1007,7 @@ void main(){
   vec3 h=normalize(view+sun);
   float nl=max(0.,dot(n,sun)),nv=max(.001,dot(n,view));
   float glassF0=(glassIor-1.)/(glassIor+1.);
-  vec3 dielectricF0=vec3(glassIor>1. ? glassF0*glassF0 : .04);
+  vec3 dielectricF0=vec3(glassIor>1. ? paneReflectance(glassF0*glassF0) : .04);
   vec3 f0 = specularWeight * mix(dielectricF0, material.rgb, metalness);
   Brdf b = metalRoughBrdf(material.rgb * (1. - metalness), f0, specularWeight,
       pow(material.a, 4.), nl, nv, max(0., dot(n, h)), max(0., dot(view, h)));
@@ -996,8 +1019,13 @@ void main(){
   vec3 front = diffuseColour * (waterSurface ? diffuseSky(n) : unoccludedDiffuseSky(n));
   if (!waterSurface) {
     float roughness = clamp(material.a, 0., 1.);
-    vec2 brdf = textureLod(skyBrdf, vec2(roughness, nv), 0.).rg;
-    vec3 reflectance = clamp(f0 * brdf.x + vec3(specularWeight * brdf.y), 0., 1.);
+    vec3 reflectance;
+    if (glassIor > 1.) {
+      reflectance = vec3(paneReflectance(dielectricFresnel(nv, glassIor)));
+    } else {
+      vec2 brdf = textureLod(skyBrdf, vec2(roughness, nv), 0.).rg;
+      reflectance = clamp(f0 * brdf.x + vec3(specularWeight * brdf.y), 0., 1.);
+    }
     vec3 reflection = reflect(-view, n);
     vec3 specular = filteredSky(reflection, roughness);
 #ifdef OUTSHINE_LOCAL_SKYLIGHT
@@ -1005,6 +1033,7 @@ void main(){
     front *= sky.diffuse;
     specular *= sky.specular;
 #endif
+    if (glassIor > 1.) specular = paneEnvironment(n, specular);
     skyDiffuse = (1. - reflectance) * front;
     front = skyDiffuse + reflectance * specular;
   }
