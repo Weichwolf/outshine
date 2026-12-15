@@ -177,6 +177,7 @@ uniform vec2 regionalShadowSpan;
 uniform vec2 localShadowSpan;
 uniform float nearShadowWidth;
 in vec3 point;
+in vec3 eyeOffset;
 in vec3 smoothNormal;
 in float blendWeight;
 in float secondaryBlendWeight;
@@ -652,8 +653,8 @@ void main(){
     gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
     return;
   }
-  vec3 view=normalize(eye-point);
-  vec3 dx=dFdx(point),dy=dFdy(point);
+  vec3 view=normalize(-eyeOffset);
+  vec3 dx=dFdx(eyeOffset),dy=dFdy(eyeOffset);
   vec3 n=normalize(cross(dx,dy));
   if(dot(n,view)<0.) n=-n;
   vec3 geometricNormal=n;

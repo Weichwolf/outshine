@@ -21,11 +21,11 @@ class GlslShadowTest(unittest.TestCase):
         with context as ctx:
             vertex = glsl.SCREEN.replace(
                 "out vec2 ndc;",
-                "out vec2 ndc; out vec3 point,smoothNormal; out float blendWeight; "
+                "out vec2 ndc; out vec3 point,smoothNormal,eyeOffset; uniform vec3 eye; out float blendWeight; "
                 "uniform vec3 suppliedNormal;",
             ).replace(
                 "gl_Position=vec4(ndc,0.,1.);",
-                "gl_Position=vec4(ndc,0.,1.); point=vec3(ndc,0.); "
+                "gl_Position=vec4(ndc,0.,1.); point=vec3(ndc,0.); eyeOffset=point-eye; "
                 "smoothNormal=suppliedNormal; blendWeight=0.;",
             )
             fragment = glsl.shader(glsl.HERE / "reference.frag").replace(
