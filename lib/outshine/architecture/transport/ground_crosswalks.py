@@ -1,4 +1,5 @@
 from dataclasses import dataclass, replace
+from functools import cache
 from typing import Literal
 
 import numpy as np
@@ -102,12 +103,31 @@ def _marking_evidence(tags, road):
     return "inferred"
 
 
-def _crossing_course(path, span, width):
+def _crossing_course(path, span, width, landing_supported):
     start, stop = sorted(path.project(shapely.Point(span.coords[i])) for i in (0, -1))
     approach = width / 2
-    if start < approach or stop + approach > path.length:
+    if start >= approach and stop + approach <= path.length:
+        return substring(path, start - approach, stop + approach)
+
+    # A crossing can stop inside an adjoining sidewalk. Only complete its
+    # landing after the path has actually left the road on both sides.
+    if min(start, path.length - stop) <= CONTACT_TOLERANCE_M:
         return None
-    return substring(path, start - approach, stop + approach)
+    course = substring(path, max(0, start - approach), stop + approach)
+    xy = shapely.get_coordinates(shapely.remove_repeated_points(course))
+    for end, neighbour, missing in (
+        (0, 1, approach - start),
+        (-1, -2, stop + approach - path.length),
+    ):
+        if missing <= 0:
+            continue
+        direction = xy[end] - xy[neighbour]
+        tip = xy[end] + direction * (missing / np.linalg.norm(direction))
+        strip = route_area(shapely.LineString([xy[end], tip]), width)
+        if not landing_supported(strip):
+            return None
+        xy[end] = tip
+    return shapely.LineString(xy)
 
 
 def _warning_pavers(course, width, approaches, pavement):
@@ -334,21 +354,32 @@ def ground_crosswalks(
     if pavement.is_empty or walks.is_empty:
         return ()
     window = shapely.box(*pavement.bounds)
-    axes, road_tags, paths = [], [], []
+    axes, road_tags, paths, sidewalks = [], [], [], []
     for geometry, tags in routes:
-        if (width := at_grade_width(tags)) is None or not geometry.intersects(window):
+        if (width := at_grade_width(tags)) is None:
             continue
         kind = route_class(tags)
+        # A parallel sidewalk can lie entirely outside the road bounds.
+        eligible = kind == "path" and _walk_can_cross(tags)
+        if eligible:
+            sidewalks.append((geometry, width))
+        if not geometry.intersects(window):
+            continue
         for part in shapely.get_parts(geometry.intersection(window.buffer(width))):
             if part.geom_type != "LineString" or part.is_empty:
                 continue
             if kind in ROADS:
                 axes.append(part)
                 road_tags.append(tags)
-            elif kind == "path" and _walk_can_cross(tags):
+            elif eligible:
                 paths.append(
                     (part, tags, width, ground_route_source(part, tags), False)
                 )
+
+    @cache
+    def receivers():
+        return shapely.STRtree([route_area(q, w) for q, w in sidewalks])
+
     paths.extend(
         (course, tags, width, source, True)
         for course, tags, width, source in connections
@@ -361,6 +392,10 @@ def ground_crosswalks(
     walk_panels = _mesh_panels(walk_meshes)
     walk_cover = walks.buffer(CONTACT_TOLERANCE_M)
     shapely.prepare(walk_cover)
+
+    def landing_supported(strip):
+        return walk_cover.covers(strip) and _supported(strip, receivers())
+
     if connections:
         soil_panels = _mesh_panels(soil_meshes)
         widths = [at_grade_width(tags) for tags in road_tags]
@@ -468,7 +503,11 @@ def ground_crosswalks(
             centre = span.intersection(axes[contact])
             if centre.geom_type != "Point":
                 continue
-            course = path if linked else _crossing_course(path, span, width)
+            course = (
+                path
+                if linked
+                else _crossing_course(path, span, width, landing_supported)
+            )
             if (
                 course is None
                 or (
