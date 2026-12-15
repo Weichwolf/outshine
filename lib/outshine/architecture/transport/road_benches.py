@@ -232,7 +232,15 @@ def _fit_bench(ground, axis, width, limit, station, frame, pavement, occupied, w
 
 
 def fit_road_benches(
-    ground, routes, pavement, protected, *, retained=(), window=None, street_landings=()
+    ground,
+    routes,
+    pavement,
+    protected,
+    *,
+    retained=(),
+    window=None,
+    street_landings=(),
+    walk_surfaces=(),
 ):
     if pavement.is_empty:
         return ()
@@ -240,12 +248,20 @@ def fit_road_benches(
     shapely.prepare(pavement)
     axes, footprints, owners, seen = [], [], [], set()
     walks = []
+    paths = []
     for geometry, tags in routes:
         width = at_grade_width(tags)
         if width is None or geometry.is_empty:
             continue
         limit = GRADE_LIMITS.get(tags.get("class"))
         for part in shapely.get_parts(geometry):
+            if (
+                street_landings
+                and tags.get("class") == "path"
+                and tags.get("subclass") in {"footway", "pedestrian"}
+                and part.geom_type == "LineString"
+            ):
+                paths.append((part, width))
             axis = shapely.normalize(part)
             if axis.geom_type != "LineString" or axis.length < LANDING_MESH_SPACING_M:
                 continue
@@ -260,7 +276,8 @@ def fit_road_benches(
                 walks.append(footprints[-1])
             if limit is not None and carriageway_material(tags) == "road":
                 axes.append((axis, width, limit, owner))
-    fixed = shapely.STRtree(shapely.get_parts(tuple(protected)))
+    hard = shapely.get_parts(tuple(protected))
+    fixed = shapely.STRtree([*hard, *shapely.get_parts(walk_surfaces)])
     roads = shapely.STRtree(footprints)
     candidates = sorted(
         _bench_candidates(ground, axes, pavement),
@@ -268,11 +285,21 @@ def fit_road_benches(
     )
     patches = list(retained)
     if street_landings:
+        context = (
+            (shapely.STRtree(hard), paths, walk_surfaces) if walk_surfaces else None
+        )
         landing_fixed = shapely.STRtree([*fixed.geometries, *walks])
     for landing in street_landings:
         try:
             bench = landing_bench(
-                ground, landing, axes, pavement, landing_fixed, patches, window
+                ground,
+                landing,
+                axes,
+                pavement,
+                landing_fixed,
+                patches,
+                window,
+                context=context,
             )
         except (ValueError, shapely.GEOSException):
             continue

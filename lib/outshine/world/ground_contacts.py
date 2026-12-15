@@ -2327,9 +2327,14 @@ def fit_ground_contacts(
         )
     if terrain_lattice is not None:
         grading_cuts = (bodies, cuts, crossing_cuts, junction_area)
+        walk_surfaces = tuple(roads[name] for name in PAVED_WALK_MATERIALS)
         grading_obstacles = (
             track_paving,
-            *(roads[name] for name in roads if name != "road"),
+            *(
+                roads[name]
+                for name in roads
+                if name != "road" and name not in PAVED_WALK_MATERIALS
+            ),
             *structures,
             *(work.footprint for work, _ in earthworks),
             *(stair.footprint for stair in stairs),
@@ -2346,11 +2351,12 @@ def fit_ground_contacts(
             roads["road"],
             (*grading_cuts, reserved_decks, *grading_obstacles),
             window=extent,
+            walk_surfaces=walk_surfaces,
             street_landings=tuple(exits[-1] for _, exits, _ in returns),
             retained=available_road_benches(
                 retained_road_benches,
                 roads["road"],
-                (*grading_cuts, *grading_obstacles),
+                (*grading_cuts, *grading_obstacles, *walk_surfaces),
             ),
         )
         for bench in architecture.road_benches:
