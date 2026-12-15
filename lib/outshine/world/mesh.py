@@ -68,6 +68,7 @@ from outshine.architecture.buildings.station_rail_links import (
     draw_station_rail_link,
     plan_station_rail_links,
 )
+from outshine.architecture.buildings.station_tunnel import support_station_tunnels
 from outshine.architecture.buildings.stoop_lighting import StoopLuminaire
 from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.mounted_indoor_routes import (
@@ -1696,7 +1697,7 @@ def _assemble(
     architecture.parking_stair_access = tuple(plan for plan, _, _ in parking_levels)
     indoor_clearances = (
         *mounted_clearances,
-        *(passage.cut for passage in architecture.platform_passages),
+        *(cut for passage in architecture.platform_passages for cut in passage.cuts),
         *(plan.clearance() for plan in architecture.parking_stair_access),
         *(drive.clearance() for drive in planned_parking_drives),
     )
@@ -1875,6 +1876,7 @@ def _assemble(
             and not form.foundation.apron_m
         ):
             retained_floors.append(floor_plan)
+    support_station_tunnels(meshes, architecture.platform_passages)
     if retained_floors:
         excavate_soil(meshes, shapely.union_all(retained_floors))
     architecture.entrance_luminaires = install_entrance_luminaires(
