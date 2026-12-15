@@ -423,8 +423,7 @@ def storey_glazing(
     return glazing if glazing.any() else None
 
 
-def bay_frames(repeat, detail, face, clear, *, individual=False):
-    """Group the windows of each room behind a shared projecting head."""
+def bay_layout(repeat, individual):
     from .interiors.window_views import MAX_ROOM_WINDOWS
 
     pitch, _ = repeat.cell_size_m
@@ -437,18 +436,34 @@ def bay_frames(repeat, detail, face, clear, *, individual=False):
     centres = axes * pitch
     centres[0] += half
     centres[-1] -= half
+    return axes, centres, half
+
+
+def bay_piers(layout, height, detail, face, plinth):
+    axes, centres, half = layout
     piers = []
-    _, openings = opening_axes(repeat)
     for i, centre in zip(axes, centres, strict=True):
         if not (detail[max(0, i - 1) : i + 1] == 2).any():
             continue
         span = (centre - half, centre + half)
         if face is None or face.covers(
-            shapely.box(span[0], 0, span[1], repeat.height_m)
+            shapely.box(span[0], 0, span[1], height)
         ):
             piers.append(span)
     if piers:
-        yield "street trim", members(piers, [[0, repeat.height_m]], -0.01, 0.18)
+        yield "street trim", members(piers, [[0, height]], -0.01, 0.18)
+        if plinth > 0:
+            yield "foundation", members(piers, [[-plinth, 0]], -0.01, 0.21)
+
+
+def bay_frames(repeat, detail, face, clear, *, individual=False, plinth=0):
+    """Group the windows of each room behind a shared projecting head."""
+    layout = bay_layout(repeat, individual)
+    if layout is None:
+        return
+    yield from bay_piers(layout, repeat.height_m, detail, face, plinth)
+    axes, centres, half = layout
+    _, openings = opening_axes(repeat)
     for i, (start, end) in enumerate(pairwise(axes)):
         if not (detail[start:end] == 2).any():
             continue
@@ -482,6 +497,7 @@ def draw_facade(
     room_frontage=None,
     lower_footprint=None,
     wall_opening=None,
+    plinth=0,
     balcony_site=None,
     windows=STANDARD,
     corners=None,
@@ -556,7 +572,8 @@ def draw_facade(
             support = translate(face, yoff=-rise) if face is not None else None
             mask = translate(clear, yoff=-rise) if clear is not None else None
             for material, part in bay_frames(
-                repeat, detail, support, mask, individual=windows.workplace == "office"
+                repeat, detail, support, mask, individual=windows.workplace == "office",
+                plinth=plinth if rise == 0 else 0,
             ):
                 placed(meshes, material, *part, a, axis, normal, bottom + rise)
 

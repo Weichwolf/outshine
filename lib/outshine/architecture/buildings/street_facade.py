@@ -22,7 +22,10 @@ from outshine.architecture.buildings.facade import (
     RELIEF_PIXELS,
     SILL_MARGIN_M,
     STANDARD,
+    FacadeRepeat,
     bay_detail,
+    bay_layout,
+    bay_piers,
     clerestory_bounds,
     clipped_wall,
     draw_facade,
@@ -239,6 +242,7 @@ def draw_low_front(
     front,
     buried=None,
     *,
+    plinth=0,
     footprint=None,
     exposed=None,
     grounded=True,
@@ -278,6 +282,7 @@ def draw_low_front(
         lower_footprint=lower_footprint,
         windows=windows,
         lights=lights,
+        plinth=plinth,
         wall_opening=aperture if entry_visible else None,
     )
     if entry_visible:
@@ -363,6 +368,7 @@ def draw_street_storey(
     windows=STANDARD,
     reserved=None,
     hall=None,
+    plinth=0,
     footprint=None,
     clearance=None,
     lights=None,
@@ -481,6 +487,17 @@ def draw_street_storey(
     base = wall.replace("wall", "street base", 1)
     holes = [shapely.box(*opening) for opening, _, _ in openings]
     placed(meshes, base, *clipped_wall(face, holes), a, axis, normal, bottom)
+    if windows.workplace and (detail == 2).any():
+        repeat = FacadeRepeat(width, height, columns, 1, windows.width, windows.height)
+        layout = bay_layout(repeat, windows.workplace == "office")
+        if layout is not None:
+            bearing = opening_area(face, reserved, bottom)
+            if entry is not None:
+                half = CANOPY_WIDTH_M / 2
+                holes.append(shapely.box(entry.station - half, 0, entry.station + half, height))
+            bearing = bearing.difference(shapely.union_all(holes))
+            for material, part in bay_piers(layout, height, detail, bearing, plinth):
+                placed(meshes, material, *part, a, axis, normal, bottom)
     if windows.clerestory and (detail == 2).any():
         # Pilasters may embed in terrain but must leave service portals clear.
         bearing = opening_area(face, reserved, bottom)

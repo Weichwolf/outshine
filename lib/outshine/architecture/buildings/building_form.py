@@ -24,7 +24,7 @@ from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
 from .entrances import STREET_STOREY_M, door_opening, has_street_storey
 from .facade import MIN_UPPER_STOREY_M, RIBBON, STANDARD, WindowProportions, draw_facade
-from .hillside import BASEMENT_BAND_M, draw_retained_wall
+from .hillside import BASEMENT_BAND_M, BASEMENT_WINDOWS, draw_retained_wall
 from .interiors.corner_rooms import CornerRooms
 from .interiors.dining import DINING_USES
 from .interiors.entrance_lighting import passage_light_seats
@@ -523,6 +523,16 @@ def building_walls(
                 reserved = blocked_openings(a, b)
                 if reserved is not None:
                     buried = reserved if buried is None else buried.union(reserved)
+            plinth = 0
+            if (
+                windows.workplace
+                and grounded
+                and foundation
+                and (not basement or BASEMENT_WINDOWS.width <= windows.width)
+                and blocked_openings is None
+                and exposed_wall(a, b, foundation.sole_m, bottom, neighbours) is None
+            ):
+                plinth = bottom - foundation.sole_m
             street_floor = hall or street or room_footprint is not None
             if entry is not None and entry.low and not street_floor:
                 draw_low_front(
@@ -535,6 +545,7 @@ def building_walls(
                     view,
                     entry,
                     buried,
+                    plinth=plinth,
                     footprint=polygon if grounded and bays else None,
                     exposed=exposed_wall(a, b, bottom, top, neighbours),
                     grounded=grounded,
@@ -574,6 +585,7 @@ def building_walls(
                     buried,
                     windows=windows,
                     reserved=reserved,
+                    plinth=plinth,
                     hall=interior,
                     footprint=lower if extra else room_footprint,
                     clearance=room_clearance(polygon, a, b) if extra else None,
@@ -595,6 +607,7 @@ def building_walls(
                 corners=shared,
                 side=side,
                 grounded=grounded and not street,
+                plinth=plinth if floor_top == bottom else 0,
                 windows=windows,
                 bays=bays or street_wing,
                 wall=wall,
