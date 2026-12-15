@@ -263,7 +263,7 @@ def capture_images(scene, geometry, planes, *, compositor=None, swash_receivers=
         for obj in water:
             obj.hide_render = True
         with (
-            TemporaryDirectory(prefix="outshine-vienna-reflection-") as tmp,
+            TemporaryDirectory(prefix="outshine-reflection-") as tmp,
             capture_clip(materials, swash_receivers) as clips,
         ):
             for i, plane in enumerate(planes):

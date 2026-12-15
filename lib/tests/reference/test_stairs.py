@@ -107,6 +107,45 @@ class StairwayTest(unittest.TestCase):
         self.assertAlmostEqual(stair.ports[0].elevation, 0.4)
         self.assertAlmostEqual(stair.ports[-1].elevation, 8.7)
 
+    def test_ground_stairs_separate_the_handrail_from_exposed_bays(self):
+        def rail(count, ground):
+            stair = fit_counted_stairway(
+                LineString([(0, 0), (8, 0)]), 1.8, (0, 0.16 * count), count
+            )
+            mesh = MeshBuffers()
+            draw_stair_guards(
+                mesh,
+                [stair],
+                [],
+                ground_stairs=[stair],
+                wall_ground=SimpleNamespace(heights=ground),
+            )
+            self.assertNotIn("stair limestone", mesh)
+            return np.array(mesh.get("painted iron", ([], []))[0])
+
+        def bank(points):
+            return np.where(points[:, 0] < 4, 0.0, 0.32)
+
+        self.assertFalse(rail(2, bank).size)
+        # A short stair can still have a drop on one side.
+        short = rail(2, lambda xy: np.where(xy[:, 1] > 0, -1.0, bank(xy)))
+        self.assertGreater(short[:, 1].min(), 0)
+        level = rail(5, lambda xy: 0.10 * xy[:, 0])
+        self.assertGreater(np.ptp(level[:, 0]), 7.5)
+        self.assertLess(level[:, 1].min(), 0)
+        self.assertGreater(level[:, 1].max(), 0)
+        # The cliff only affects the second half of one edge. The handrail
+        # stays continuous on both sides, with infill in the exposed bays.
+        mixed = rail(
+            5,
+            lambda xy: np.where((xy[:, 0] > 5) & (xy[:, 1] > 0), -2.0, 0.10 * xy[:, 0]),
+        )
+        self.assertEqual((mixed[:, 1] < 0).sum(), (level[:, 1] < 0).sum())
+        self.assertGreater((mixed[:, 1] > 0).sum(), (level[:, 1] > 0).sum())
+        self.assertEqual((mixed[:, 0] < 2).sum(), (level[:, 0] < 2).sum())
+        missing = rail(5, lambda xy: np.full(len(xy), -np.inf))
+        self.assertGreater(len(missing), len(mixed))
+
     def test_stone_guards_leave_oblique_portal_thresholds_open(self):
         for length, width, rise, steps, going in (
             (8, 1.8, 1.8, 10, 0.27),

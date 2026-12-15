@@ -19,6 +19,12 @@ omissions. Natural substrate and vegetation use elevation, weather and the
 finished surfaces. The same generated state supplies all levels of visual
 detail.
 
+Use one design vocabulary worldwide. Only climate zone and elevation may
+select geographic variations in design. Generators and runtime code must
+never select a recipe by place name, jurisdiction, coordinate range or
+individual source identifier. Keep named sites and fixed review cameras in
+test fixtures. Solve physical constraints from the generated geometry.
+
 ## Dependencies and ownership
 
 Target data flow. The current entry points are listed in the
@@ -109,6 +115,10 @@ longitudinal and transverse grades, drainage and overhead clearance.
 Recheck affected neighbours before publishing. Report any unmet obligation.
 
 A building entrance and its approach share a threshold, landing and support.
+For ground stairs, distinguish a continuous handrail from infill protecting
+an open edge. Check the adjoining surface independently on both sides of
+each tread. A long climb can follow a bank and a short flight can border
+a drop. Preserve edge protection wherever support is unknown.
 The room, glazing, shelter and lights consume the same fitted openings.
 A bridge and the route below it have distinct support and clearance records.
 Terrain applies accepted edits before rock, soil, ground cover and plants.

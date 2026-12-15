@@ -11,10 +11,10 @@ from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
 )
 
-from .stair_guards import draw_guard_run
+from .stair_guards import EDGE_DROP_M, EDGE_PROBE_M, draw_guard_run
 
-DROP_M = 0.55
-PROBE_M = 0.20
+DROP_M = EDGE_DROP_M
+PROBE_M = EDGE_PROBE_M
 INTERVAL_M = 0.35
 OPENING_CLEARANCE_M = 0.05
 FASCIA_INSET_M = 0.012
