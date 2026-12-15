@@ -152,9 +152,7 @@ def draw_building(
             draw_plant_room(meshes, upper, wall_top, form.top, facade_view, form.wall)
             add_polygon_cap(meshes, "roof", upper, lambda xy: form.top)
         else:
-            deck = draw_flat_roof(
-                meshes, upper, form.top, tags, terrace_view=facade_view
-            )
+            deck = draw_flat_roof(meshes, upper, form.top, tags, view=facade_view)
             draw_terrace_fronts(meshes, setback, walk, form, facade_view, deck=deck)
         draw_roof_edge(
             meshes, replace(form, polygon=upper, windows=RIBBON), facade_view, ()
@@ -199,7 +197,16 @@ def draw_building(
         for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
             if detailed_roof:
                 deck = min(
-                    deck, draw_flat_roof(meshes, roof, form.top, tags, hall=hall_room)
+                    deck,
+                    draw_flat_roof(
+                        meshes,
+                        roof,
+                        form.top,
+                        tags,
+                        view=facade_view,
+                        hall=hall_room,
+                        workplace=form.windows.workplace,
+                    ),
                 )
             else:
                 add_polygon_cap(meshes, "roof", roof, lambda xy: form.top)

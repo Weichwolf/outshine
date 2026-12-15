@@ -419,7 +419,7 @@ class BuildingFoundationTest(unittest.TestCase):
         world = assemble(source, 24)
         floor, _ = WallGround(world).height_range(footprint.boundary)
         walls, _ = world["foundation"]
-        roof, _ = world["roof"]
+        roof, _ = world["roof coping"]
         self.assertAlmostEqual(floor, -7.72)
         self.assertAlmostEqual(np.min(np.asarray(walls)[:, 2]), floor - SINK_M)
         self.assertAlmostEqual(np.max(np.asarray(roof)[:, 2]), 6)

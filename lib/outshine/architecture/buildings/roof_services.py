@@ -1,9 +1,10 @@
-"""Low-profile paired photovoltaic tables within a ballasted roof field."""
+"""Share a service grid between photovoltaic tables and air-conditioning units."""
 
 import numpy as np
 import shapely
 
 from ._rectangle import minimum_rectangle
+from .building_colours import building_seed
 from .facade import members
 
 MODULE_M = 1.78
@@ -38,11 +39,55 @@ def table_sites(bed):
     return centres[shapely.covers(bed, tables)], axes
 
 
-def draw_solar_tables(meshes, bed, deck):
+def draw_roof_services(meshes, bed, deck, tags, workplace):
+    if bed.is_empty:
+        return
+    seed = building_seed(tags, None, None)
+    cooling = tags.get("air_conditioning")
+    solar = tags.get("solar")
+    panels = solar != "no" and (solar is not None or seed is None or seed % 4 != 0)
+    mechanical = cooling == "yes" or (
+        cooling is None and (workplace or (seed is not None and seed % 3 == 0))
+    )
+    if not panels and not mechanical:
+        return
     centres, axes = table_sites(bed)
     if not len(centres):
         return
 
+    if mechanical and (len(centres) > 1 or solar != "yes"):
+        core = np.linalg.norm(centres - centres.mean(axis=0), axis=1).argmin()
+        draw_condenser(meshes, centres[core], axes, deck)
+        centres = np.delete(centres, core, axis=0)
+    if panels and len(centres):
+        draw_solar_tables(meshes, centres, axes, deck)
+
+
+def draw_condenser(meshes, centre, axes, deck):
+    """Seat a twin-fan package on two rails within one maintenance bay."""
+
+    def emit(material, points, faces):
+        points[:, :2] = points[:, :2] @ axes + centre
+        points[:, 2] += deck
+        meshes.add(material, points, faces)
+
+    emit("frame", *members([[-0.82, -0.68], [0.68, 0.82]], [[-0.55, 0.55]], 0, 0.15))
+    emit("street trim", *members([[-1.05, 1.05]], [[-0.52, 0.52]], 0.15, 1.05))
+    emit("frame", *members([[-0.98, 0.98]], [[-0.54, -0.52], [0.52, 0.54]], 0.25, 0.94))
+    angles = np.arange(16) * (2 * np.pi / 16)
+    ring = np.column_stack((np.cos(angles), np.sin(angles))) * 0.41
+    indices = np.arange(len(ring))
+    faces = np.column_stack(
+        (indices, np.roll(indices, -1), np.full(len(ring), len(ring)))
+    )
+    for x in (-0.52, 0.52):
+        disk = np.vstack((ring, [0, 0])) + [x, 0]
+        emit("frame", np.column_stack((disk, np.full(len(disk), 1.053))), faces)
+        spans = (np.arange(-3, 4) * 0.10 + x)[:, None] + [-0.012, 0.012]
+        emit("street trim", *members(spans, [[-0.43, 0.43]], 1.054, 1.08))
+
+
+def draw_solar_tables(meshes, centres, axes, deck):
     def repeat(material, points, faces):
         points[:, :2] = points[:, :2] @ axes
         origins = np.column_stack((centres, np.full(len(centres), deck)))
