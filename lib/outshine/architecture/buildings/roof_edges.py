@@ -11,6 +11,7 @@ from outshine.geometry.mesh_buffers import (
 from outshine.geometry.polygons import polygons
 
 from .facade import RELIEF_PIXELS
+from .terrace import PARAPET_WIDTH, draw_terrace_troughs
 
 
 def _edge_runs(plan, top):
@@ -70,25 +71,28 @@ def draw_roof_edge(meshes, form, view, neighbours):
     add_polygon_cap(meshes, "frame", neck, lambda xy: base, underside=True)
 
 
-def draw_roof_terrace(meshes, footprint, storey, wall):
+def draw_roof_terrace(meshes, footprint, storey, wall, site, view):
     """Close the terrace around both the street edge and open courts."""
     base = storey.base
     top = base + 1.1
-    inside = footprint.buffer(-0.20, join_style="mitre", mitre_limit=1.5)
+    thickness = 0.20 if storey.mechanical else PARAPET_WIDTH
+    inside = footprint.buffer(-thickness, join_style="mitre", mitre_limit=1.5)
     if not inside.contains_properly(storey.plan):
         add_polygon_cap(
             meshes, "roof", footprint.difference(storey.plan), lambda xy: base
         )
-        return
-    add_polygon_cap(
-        meshes, "roof terrace", inside.difference(storey.plan), lambda xy: base
-    )
+        return shapely.Polygon()
+    walk = inside.difference(storey.plan)
+    add_polygon_cap(meshes, "roof terrace", walk, lambda xy: base)
     parapet = footprint.difference(inside)
     add_polygon_cap(meshes, "roof coping", parapet, lambda xy: top)
     for edges in _edge_runs(parapet, top):
         vertical_faces(meshes, "frame", edges, top - 0.09)
         edges[:, :, 2] = top - 0.09
         vertical_faces(meshes, wall, edges, base)
+    if not storey.mechanical:
+        draw_terrace_troughs(meshes, footprint, parapet, top, site, view)
+    return walk
 
 
 def draw_flat_roof(meshes, roof, top, tags):

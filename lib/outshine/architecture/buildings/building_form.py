@@ -42,6 +42,7 @@ from .roof_edges import draw_flat_roof, draw_roof_edge, draw_roof_terrace
 from .roof_plant import draw_plant_room
 from .setback import setback_storey
 from .street_facade import draw_low_front, draw_street_storey
+from .terrace import draw_terrace_fronts
 
 
 @dataclass(frozen=True)
@@ -139,24 +140,17 @@ def draw_building(
         and (setback := setback_storey(form, tags)) is not None
     ):
         upper, wall_top = setback.plan, setback.base
+        walk = draw_roof_terrace(
+            meshes, form.polygon, setback, form.wall, facade_site, facade_view
+        )
         if setback.mechanical:
             draw_plant_room(meshes, upper, wall_top, form.top, facade_view, form.wall)
         else:
-            building_walls(
-                meshes,
-                upper,
-                wall_top,
-                form.top,
-                facade_view,
-                (),
-                wall=form.wall,
-                windows=RIBBON,
-            )
+            draw_terrace_fronts(meshes, setback, walk, form, facade_view)
         add_polygon_cap(meshes, "roof", upper, lambda xy: form.top)
         draw_roof_edge(
             meshes, replace(form, polygon=upper, windows=RIBBON), facade_view, ()
         )
-        draw_roof_terrace(meshes, form.polygon, setback, form.wall)
         draw_roof_edge(meshes, replace(form, top=wall_top), facade_view, ())
     if wall_top == form.top:
         for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):

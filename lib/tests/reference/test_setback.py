@@ -50,7 +50,7 @@ class SetbackTest(unittest.TestCase):
         terrace = roofs[min(roofs)]
         coping = roofs[min(roofs) + 1.1]
         self.assertTrue(coping.covers(plan.boundary))
-        self.assertAlmostEqual(terrace.distance(plan.boundary), 0.2)
+        self.assertAlmostEqual(terrace.distance(plan.boundary), 0.3)
         self.assertAlmostEqual(terrace.intersection(coping).area, 0)
         lower = terrace.union(coping)
         self.assertGreater(upper.distance(plan.boundary), 1)
