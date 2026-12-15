@@ -1548,6 +1548,49 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         self.assertEqual(assemble(source, 25).architecture.ground_crosswalks, ())
 
+    def test_short_crossing_ends_need_existing_public_sidewalks(self):
+        road = shapely.LineString([(-30, 0), (30, 0)])
+        walk = shapely.LineString([(0, -3.6), (0, 3.75)])
+        tags = {"class": "path", "subclass": "footway"}
+        source = SimpleNamespace(
+            height=lambda xy: 0.01 * xy[:, 0] - 0.025 * xy[:, 1],
+            features=[
+                ("transportation", road, {"class": "secondary", "id": 11}),
+                ("transportation", walk, tags | {"id": 21}),
+            ],
+        )
+        self.assertFalse(assemble(source, 25).architecture.ground_crosswalks)
+        for y in (-4.15, 4.15):
+            sidewalk = shapely.LineString([(-12, y), (12, y)])
+            source.features.append(("transportation", sidewalk, tags))
+        for axis in (walk, walk.reverse()):
+            source.features[1] = ("transportation", axis, tags | {"id": 21})
+            world = assemble(source, 25)
+            (crossing,) = world.architecture.ground_crosswalks
+            self.assertEqual((crossing.source, crossing.road), (21, 11))
+            self.assertAlmostEqual(crossing.course.length, 8.3)
+            self.assertEqual(len(crossing.warning_pavers), 2)
+            centres = shapely.get_coordinates(
+                [bar.centroid for bar in crossing.stripes()]
+            )
+            self.assertEqual(len(centres), 7)
+            np.testing.assert_allclose(
+                road_finish(world, "pavement paint")(centres),
+                source.height(centres),
+                atol=2e-6,
+            )
+        source.features[1] = ("transportation", walk, tags | {"crossing": "unmarked"})
+        (unmarked,) = assemble(source, 25).architecture.ground_crosswalks
+        self.assertFalse(unmarked.marked)
+        self.assertFalse(unmarked.warning_pavers)
+        for y in (3.25, 3.0):
+            unfinished = shapely.LineString([(0, -3.6), (0, y)])
+            source.features[1] = ("transportation", unfinished, tags)
+            self.assertFalse(assemble(source, 25).architecture.ground_crosswalks)
+        source.features[1] = ("transportation", walk, tags)
+        source.features[-1] = ("transportation", sidewalk, tags | {"foot": "no"})
+        self.assertFalse(assemble(source, 25).architecture.ground_crosswalks)
+
     def test_joint_crossing_requires_distinct_public_axes_and_orders_them_along_walk(
         self,
     ):
