@@ -7,7 +7,12 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_form import building_walls
-from outshine.architecture.buildings.entrances import STREET_STOREY_M, Frontage
+from outshine.architecture.buildings.dining_portal import draw_dining_portal
+from outshine.architecture.buildings.entrances import (
+    APPROACH_WIDTH_M,
+    STREET_STOREY_M,
+    Frontage,
+)
 from outshine.architecture.buildings.facade import MIN_UPPER_STOREY_M, FacadeView
 from outshine.architecture.buildings.interiors.dining import DiningPendant
 from outshine.architecture.buildings.street_facade import (
@@ -125,10 +130,45 @@ class DiningTests(unittest.TestCase):
         tables = tables[tables[:, 1] < counter[:, 1].min()]
         self.assertGreaterEqual(counter[:, 1].min() - tables[:, 1].max(), 0.95)
         shallow = storey(2.5, "cafe")
-        self.assertIn("timber louvre", shallow)
+        self.assertTrue((shallow["timber louvre"][0][:, 1] > 0).any())
         self.assertNotIn("balustrade limestone", shallow)
-        self.assertNotIn("timber louvre", storey(1.9, "cafe"))
+        self.assertFalse((storey(1.9, "cafe")["timber louvre"][0][:, 1] > 0).any())
         self.assertNotIn("timber louvre", storey(9, "shop"))
+
+    def test_dining_sign_keeps_the_landing_clear(self):
+        for use in ("beer", "restaurant", "cafe", "fast_food"):
+            mesh = storey(9, use)
+            enamel = mesh["ivory enamel"][0]
+            symbol = enamel[enamel[:, 1] < -0.1]
+            self.assertGreater(len(symbol), 0, use)
+            self.assertGreater(np.min(abs(symbol[:, 0] - 8.5)), APPROACH_WIDTH_M / 2)
+
+    def test_portal_respects_windows_and_obstructed_wall(self):
+        openings = [
+            ((7.825, 0, 9.175, 2.24), "entrance door", True),
+            ((9.65, 0.4, 12, 2.6), "glass", True),
+        ]
+
+        def portal(start):
+            mesh = MeshBuffers()
+            draw_dining_portal(
+                mesh,
+                frontage("cafe"),
+                openings,
+                shapely.box(start, 0, 17, 3),
+                np.zeros(2),
+                np.array([1, 0]),
+                np.array([0, -1]),
+                0,
+            )
+            mesh.pack()
+            return mesh
+
+        self.assertLess(portal(0)["ivory enamel"][0][:, 0].max(), 8.5)
+        tight = portal(7.3)
+        self.assertIn("green enamel", tight)
+        self.assertNotIn("timber louvre", tight)
+        self.assertNotIn("ivory enamel", tight)
 
     def test_only_the_entrance_room_gets_coffee_equipment(self):
         mesh = storey(9, "cafe")

@@ -40,6 +40,7 @@ from outshine.geometry.mesh_buffers import add_polygon_cap
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.palette import WINDOW_GLAZING
 
+from .dining_portal import draw_dining_portal
 from .entrance_canopies import CANOPY_WIDTH_M
 from .interiors.dining import DINING_USES
 from .interiors.window_views import WINDOW_RECESS_M, draw_window_rooms
@@ -488,6 +489,7 @@ def draw_street_storey(
             if clear.covers(shapely.box(*ledge)):
                 sill = members([[ledge[0], ledge[2]]], [[ledge[1], z0]], 0, RELIEF_M)
                 placed(meshes, "window sill", *sill, a, axis, normal, bottom)
+    draw_dining_portal(meshes, entry, openings, clear, a, axis, normal, bottom)
     base = wall.replace("wall", "street base", 1)
     holes = [shapely.box(*opening) for opening, _, _ in openings]
     placed(meshes, base, *clipped_wall(face, holes), a, axis, normal, bottom)
