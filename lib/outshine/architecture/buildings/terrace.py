@@ -10,6 +10,7 @@ from .balcony_bays import door_opening
 from .balcony_planters import DEPTH, HEIGHT, WIDTH, planted_trough
 from .facade import BAY_PITCH_M, RIBBON, draw_facade, placed
 from .interiors.corner_rooms import CornerRooms
+from .sunshades import BLADE_PITCH_M, timber_pergola
 
 PARAPET_WIDTH = DEPTH + 0.06
 
@@ -33,8 +34,40 @@ def terrace_column(plan, walk, a, axis, normal, width, height):
     return None
 
 
+def terrace_pergola(walk, a, axis, normal, width, height, door, occupied, view):
+    """Span the door and adjacent bays where the walk permits it."""
+    count = round(width / BAY_PITCH_M)
+    pitch = width / count
+    bearing = height - 0.30
+    head = max(door_opening(0, height)[3], height * (1 + RIBBON.height) / 2)
+    if bearing - 0.12 < head + 0.1:
+        return None
+    centre = a + axis * ((door + 0.5) * pitch)
+    for radius in range(min(door, count - door - 1, 1), -1, -1):
+        half = (radius + 0.5) * pitch - 0.12
+        ends = centre + np.outer([-half, half], axis)
+        for depth in (2.1, 1.65, 1.2, 0.9):
+            shade = shapely.Polygon(
+                np.vstack((ends + normal * 0.001, ends[::-1] + normal * depth))
+            )
+            if not walk.covers(shade) or any(
+                shade.intersects(other) for other in occupied
+            ):
+                continue
+            occupied.append(shade)
+            if np.linalg.norm(centre - view.eye) >= view.focal * BLADE_PITCH_M:
+                return None
+            supports = np.linspace(-half, half, 2 * radius + 2)
+            supports[0] += 0.12
+            supports[-1] -= 0.12
+            arms = supports[:, None] + [-0.05, 0.05]
+            return centre, timber_pergola(half, depth, bearing, arms)
+    return None
+
+
 def draw_terrace_fronts(meshes, storey, walk, form, view):
     plan = shapely.orient_polygons(storey.plan)
+    occupied = []
     for ring_index, ring in enumerate((plan.exterior, *plan.interiors)):
         corners = CornerRooms(plan) if ring_index == 0 else None
         for side, (a, b) in enumerate(pairwise(shapely.get_coordinates(ring))):
@@ -46,6 +79,31 @@ def draw_terrace_fronts(meshes, storey, walk, form, view):
             door = terrace_column(
                 plan, walk, a, axis, normal, width, form.top - storey.base
             )
+            if door is not None and (
+                shade := terrace_pergola(
+                    walk,
+                    a,
+                    axis,
+                    normal,
+                    width,
+                    form.top - storey.base,
+                    door,
+                    occupied,
+                    view,
+                )
+            ):
+                centre, parts = shade
+                for material, points, faces in parts:
+                    placed(
+                        meshes,
+                        material,
+                        points,
+                        faces,
+                        centre,
+                        axis,
+                        normal,
+                        storey.base,
+                    )
             draw_facade(
                 meshes,
                 a,

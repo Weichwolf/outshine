@@ -8,7 +8,11 @@ from outshine.architecture.buildings.facade_site import FacadeSite
 from outshine.architecture.buildings.interiors import FINISHED_FLOOR_M
 from outshine.architecture.buildings.roof_edges import draw_roof_terrace
 from outshine.architecture.buildings.setback import Setback
-from outshine.architecture.buildings.terrace import draw_terrace_fronts, terrace_column
+from outshine.architecture.buildings.terrace import (
+    draw_terrace_fronts,
+    terrace_column,
+    terrace_pergola,
+)
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
 from outshine.vegetation.trough_plants import trough_plants
@@ -25,6 +29,38 @@ class TerraceTest(unittest.TestCase):
         self.assertEqual(side, 0)
         self.assertIsNone(terrace_column(plan, shapely.box(0, -0.75, 10.2, 0), *args))
         self.assertIsNone(terrace_column(shapely.box(0, 0, 10.2, 0.75), walk, *args))
+
+    def test_pergola_fits_outer_walk_and_keeps_adjacent_returns_clear(self):
+        def fit(walk, height=3.2, occupied=None):
+            return terrace_pergola(
+                walk,
+                np.zeros(2),
+                np.array([1, 0]),
+                np.array([0, -1]),
+                10.2,
+                height,
+                1,
+                [] if occupied is None else occupied,
+                FacadeView(),
+            )
+
+        walk = shapely.box(0, -1.8, 10.2, 0)
+        occupied = []
+        centre, parts = fit(walk, occupied=occupied)
+        np.testing.assert_allclose(centre, [5.1, 0])
+        (_, arms, _), (_, blades, _) = parts
+        self.assertAlmostEqual(arms[:, 2].max(), 1.65)
+        self.assertEqual(arms[:, 2].min(), 0)
+        self.assertGreater(arms[:, 1].min(), 2.4)
+        self.assertAlmostEqual(arms[:, 1].max(), blades[:, 1].min())
+        self.assertLess(blades[:, 1].max(), 3.2 - 0.15)
+        self.assertGreater(np.ptp(blades[:, 0]), 9)
+        self.assertIsNone(fit(walk, occupied=occupied))
+        self.assertIsNone(fit(walk, height=2.7))
+        notch = walk.difference(shapely.box(0, -1.8, 3, -0.5))
+        _, (_, (_, timber, _)) = fit(notch)
+        self.assertLess(np.ptp(timber[:, 0]), 3.4)
+        self.assertGreater(np.ptp(timber[:, 0]), 2.1)
 
     def test_glazed_door_replaces_a_window_and_has_a_clear_threshold(self):
         mesh = MeshBuffers()
