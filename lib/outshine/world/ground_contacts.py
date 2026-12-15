@@ -661,10 +661,15 @@ def fit_ground_contacts(
     openings, junction_area = water_site.openings, water_site.junction_area
     if replaced_paths:
         roads = ground_routes(paved, extent, replaced_paths=replaced_paths)
+    formation = getattr(source, "street_tram_formation", None)
+    street_axes = (
+        formation.axes if formation else getattr(source, "street_tram_lines", ())
+    )
     bridge_tracks = list(
         water_tram_links(
             crossing_features(source.features, crossings),
             [c for c in crossings if any(c.span is span for span in joined_spans)],
+            street_axes=street_axes,
         )
     )
     routes = [(c, line) for c, line, _ in bridge_tracks]
@@ -2702,13 +2707,12 @@ def fit_ground_contacts(
         *(stair.footprint for stair in stairs),
         *(work.footprint for work, _ in earthworks),
     )
-    formation = getattr(source, "street_tram_formation", None)
     if formation is not None and bridge_tracks:
         tram_links = tuple(link for _, _, link in bridge_tracks)
         formation = replace(formation, ordinary=formation.ordinary + tram_links)
     tram_route = getattr(source, "street_tram_route", None)
     tram = street_tram_surfaces(
-        formation or getattr(source, "street_tram_lines", ()),
+        formation or street_axes,
         extent,
         roads["road"],
         embedded_rail_blockers,

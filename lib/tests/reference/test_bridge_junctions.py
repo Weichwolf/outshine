@@ -3049,6 +3049,77 @@ class BridgeJunctionTest(unittest.TestCase):
             self.assertEqual(len(links), 2)
             self.assertAlmostEqual(links[0].distance(links[1]), 2.1)
 
+    def test_bridge_spline_retains_exact_street_ports_after_rounding(self):
+        source, _, crossing, _ = self.mixed_tram_bridge()
+        rounded = LineString(
+            [(np.nextafter(-20.0, 0), 6), (0, 6.1), (20, np.nextafter(6.0, 0))]
+        )
+        with patch(
+            "outshine.architecture.transport.road_connection.spline_road_connection",
+            return_value=rounded,
+        ):
+            ((_, course, link),) = water_tram_links(source.features, [crossing])
+        self.assertEqual(link.coords[:], [(-20, 6), (0, 6.1), (20, 6)])
+        self.assertEqual(course.coords[1:-1], link.coords[:])
+
+    def test_bridge_course_follows_fitted_rails_in_both_bank_directions(self):
+        source, radius, crossing, water = self.mixed_tram_bridge()
+        east = LineString([(20, 6), (26, 6), (28, 6.15), (32, 6), (radius, 6)])
+        west = LineString([(-x, y) for x, y in east.coords])
+        axes = (east.reverse(), west)
+        source.street_tram_formation = TrackLayout(axes, ())
+        with patch(
+            "outshine.world.mesh.draw_water_crossings", wraps=draw_water_crossings
+        ) as draw:
+            world = assemble(
+                source, radius, crossings=[crossing], water_plan=[WaterBody(water, -1)]
+            )
+        (deck,) = draw.call_args.args[1]
+        (course,) = deck.tram_courses
+        self.assertEqual(course.coords[: len(west.coords)], west.reverse().coords[:])
+        self.assertEqual(course.coords[-len(east.coords) :], east.coords[:])
+        rails = indexed_surface_elevations(world["rail head"])
+        for side in (-1, 1):
+            line = course.offset_curve(side * RAIL_HEAD_SPACING_M / 2)
+            xy = shapely.get_coordinates(
+                shapely.line_interpolate_point(
+                    line, np.arange(radius - 34, radius + 34, 0.05)
+                )
+            )
+            self.assertTrue(np.isfinite(rails(xy)).all())
+
+    def test_bridge_lead_follows_only_a_complete_chain_through_turnouts(self):
+        source, radius, crossing, _ = self.mixed_tram_bridge()
+        stem = LineString([(20, 6), (26, 6), (32, 6.2)])
+        through = LineString([(32, 6.2), (38, 6), (radius, 6)])
+        branch = LineString([(32, 6.2), (40, 8), (radius, 20)])
+        other = LineString([(32, 6.2), (40, 6.3), (radius, 6)])
+        for axes, expected in (
+            ((stem, through.reverse(), branch), stem.coords[:] + through.coords[1:]),
+            (
+                (branch.reverse(), through, stem.reverse()),
+                stem.coords[:] + through.coords[1:],
+            ),
+            ((stem, branch), [(20, 6), (radius, 6)]),
+            ((stem, through, other), [(20, 6), (radius, 6)]),
+        ):
+            ((_, course, _),) = water_tram_links(
+                source.features, [crossing], street_axes=axes
+            )
+            self.assertEqual(course.coords[-len(expected) :], expected)
+
+    def test_bridge_lead_rejects_ambiguous_or_unrelated_street_axes(self):
+        source, radius, crossing, _ = self.mixed_tram_bridge()
+
+        def bend(shift, end=radius):
+            return LineString([(20, 6), (28, 6 + shift), (end, 6)])
+
+        for axes in ((bend(0.1), bend(-0.1)), (bend(2),), (bend(0.1, 42),)):
+            ((_, course, _),) = water_tram_links(
+                source.features, [crossing], street_axes=axes
+            )
+            self.assertEqual(course.coords[-2:], [(20, 6), (radius, 6)])
+
     def test_fitted_street_bend_replaces_the_raw_bridge_approach(self):
         source, radius, crossing, water = self.mixed_tram_bridge()
         east = LineString(

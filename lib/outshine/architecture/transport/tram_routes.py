@@ -4,6 +4,7 @@ from collections import defaultdict
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 TRAM_BODY_WIDTH_M = 2.4
 TRAM_SIDE_CLEARANCE_M = 0.2
@@ -123,6 +124,8 @@ def _bank_alignment(chain, link, footprint):
     )
     if curve is None or curve.hausdorff_distance(link) > MAXIMUM_SHIFT_M:
         return link
+    # Track joins use exact port keys. A spline can miss a port by one ULP.
+    curve = shapely.LineString([link.coords[0], *curve.coords[1:-1], link.coords[-1]])
     contacts = link.intersection(footprint.boundary).union(link.boundary)
     sides = footprint.boundary.difference(contacts.buffer(TRAM_BED_WIDTH_M))
     if curve.dwithin(sides, TRAM_BED_WIDTH_M / 2):
@@ -130,10 +133,42 @@ def _bank_alignment(chain, link, footprint):
     return curve
 
 
-def water_tram_links(features, crossings):
+def _fitted_lead(lead, axes):
+    """Use a street bend only when it connects the same two ports unambiguously."""
+    from .tram_curves import MAXIMUM_SHIFT_M
+
+    port, end = lead.coords[0], lead.coords[-1]
+    station = 0
+    chain = []
+    while port != end:
+        matches = []
+        for axis in axes[port]:
+            if axis.coords[0] != port:
+                axis = axis.reverse()
+            tip = shapely.Point(axis.coords[-1])
+            stop = lead.project(tip)
+            if stop <= station or not tip.dwithin(lead, MAXIMUM_SHIFT_M):
+                continue
+            section = substring(lead, station, stop)
+            if axis.hausdorff_distance(section) <= MAXIMUM_SHIFT_M:
+                matches.append((axis, stop))
+        if len(matches) != 1:
+            return lead
+        axis, station = matches[0]
+        chain.append(axis)
+        port = axis.coords[-1]
+    return _course(chain) if chain else lead
+
+
+def water_tram_links(features, crossings, *, street_axes=()):
     """Keep both bank leads for paving, only the span and raised links for routing."""
     if not crossings:
         return
+    axes = defaultdict(list)
+    for axis in street_axes:
+        start, end = axis.coords[0], axis.coords[-1]
+        axes[start].append(axis)
+        axes[end].append(axis)
     network = tram_network(features)
     for crossing in crossings:
         chains = [
@@ -142,6 +177,9 @@ def water_tram_links(features, crossings):
                 network, crossing.layer, crossing.footprint, crossing.span.length / 2
             )
         ]
+        for chain in chains:
+            chain[0] = _fitted_lead(chain[0].reverse(), axes).reverse()
+            chain[-1] = _fitted_lead(chain[-1], axes)
         links = [_course(chain[1:-1]) for chain in chains]
         curves = [
             _bank_alignment(chain, link, crossing.footprint)
