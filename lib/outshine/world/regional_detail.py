@@ -202,11 +202,18 @@ def building_shells(
         families = []
         for lot in unique:
             if not has_window_bays(outlines[lot], attributes[lot]):
-                families.append((0.0, 0.0, False))
+                families.append((0.0, 0.0, False, 0))
                 continue
             key = groups.get(lot, lot)
             windows = window_proportions(attributes[key], outlines[key], source)
-            families.append((windows.width, windows.height, windows.clerestory))
+            families.append(
+                (
+                    windows.width,
+                    windows.height,
+                    windows.clerestory,
+                    windows.pier_spacing,
+                )
+            )
         return np.asarray(families)[remap].T
 
     # Clipping adds closure walls along the tile and local scene boundaries.
@@ -296,12 +303,17 @@ def visible_windows(a, b, bottom, top, exterior, focal, proportions):
     distance = np.maximum(np.linalg.norm(middle, axis=1), 1.0)
     facing = -np.sum(outward * middle, axis=1) / distance
     h = top - bottom
+    projected = length * facing * focal / distance
     use = (
-        (length > 2.5) & (h > 2.8) & (1.6 * focal * facing / distance > 1.15) & exterior
+        (length > 2.5)
+        & (h > 2.8)
+        & (1.6 * focal / distance > 1.15)
+        & (projected > 1.15)
+        & exterior
     )
     if not use.any():
         return None
-    width, height, clerestory = proportions(use)
+    width, height, clerestory, spacing = proportions(use)
     occupied = width > 0
     if not occupied.any():
         return None
@@ -311,12 +323,30 @@ def visible_windows(a, b, bottom, top, exterior, focal, proportions):
     halls = clerestory.astype(bool)
     pitch = np.where(halls, HALL_PITCH_M, BAY_PITCH_M)
     cols = np.maximum(1, np.rint(length[use] / pitch).astype(int))
+    # Merge unresolved bays within a storey without changing its total glass area.
+    resolved = np.maximum(1, (projected[use] * width / 1.15).astype(int))
+    spacing = np.where(resolved >= cols, spacing[occupied], 0).astype(int)
+    cols = np.minimum(cols, resolved)
     floors = np.maximum(1, np.rint(h / STOREY_PITCH_M).astype(int))
     floors[halls] = 1
     counts = cols * floors
     owner = np.repeat(np.arange(len(counts)), counts)
     i = np.arange(len(owner)) - np.repeat(np.cumsum(counts) - counts, counts)
-    u = (i % cols[owner] + 0.5) / cols[owner]
+    column = i % cols[owner]
+    u = (column + 0.5) / cols[owner]
+    grouped = spacing[owner] > 1
+    if grouped.any():
+        selected = owner[grouped]
+        pitch = spacing[selected]
+        position = column[grouped] % pitch
+        size = np.minimum(pitch, cols[selected] - column[grouped] + position)
+        # Pull panes towards their group centre to reserve wider structural piers.
+        u[grouped] += (
+            (0.5 * (size - 1) - position)
+            * (1 - width[selected])
+            * 0.65
+            / cols[selected]
+        )
     start = a[owner] + delta[owner] * u[:, None] + outward[owner] * 0.035
     half = delta[owner] * (width[owner] / (2 * cols[owner]))[:, None]
     mid = bottom[owner] + (i // cols[owner] + 0.5) * h[owner] / floors[owner]

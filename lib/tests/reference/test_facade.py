@@ -39,7 +39,7 @@ from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
 from outshine.sources.tiles import tile_geography
 from outshine.terrain.wall_ground import WallGround
-from outshine.world.regional_detail import building_shells
+from outshine.world.regional_detail import building_shells, visible_windows
 from shapely.affinity import rotate
 
 
@@ -521,6 +521,35 @@ class FacadeTest(unittest.TestCase):
         self.assertIn("street base #c68d94", mesh)
         self.assertIn("entrance door", mesh)
         self.assertGreater(np.min(np.asarray(mesh["glass"][0])[:, 2]), 1.4)
+
+    def test_tower_bays_respect_use_and_occupied_height(self):
+        tags = {"building": "office", "render_height": 100}
+        self.assertEqual(window_proportions(tags).pier_spacing, 2)
+        for override in ({"historic": "yes"}, {"render_min_height": 80}):
+            self.assertFalse(window_proportions(tags | override).pier_spacing)
+
+    def test_oblique_tower_keeps_storeys_and_glass_area(self):
+        def facade(x):
+            return visible_windows(
+                np.array([[x - 17, 100]]),
+                np.array([[x + 17, 100]]),
+                np.array([0]),
+                np.array([64]),
+                np.array([True]),
+                400,
+                lambda use: np.array([[0.52], [0.73], [0], [2]]),
+            )
+
+        front = facade(0)[1].reshape(-1, 4, 3)
+        oblique = facade(300)[1].reshape(-1, 4, 3)
+        self.assertLess(len(oblique), len(front))
+        centres = front[:3, :, 0].mean(axis=1)
+        self.assertLess(centres[1] - centres[0], centres[2] - centres[1])
+        for panes in (front, oblique):
+            self.assertEqual(len(np.unique(panes[:, 0, 2])), 20)
+            sizes = np.ptp(panes, axis=1)
+            self.assertAlmostEqual(sizes[:, 0] @ sizes[:, 2], 34 * 64 * 0.52 * 0.73)
+        self.assertIsNone(facade(1000))
 
     def test_nested_tower_parts_start_at_their_supporting_deck(self):
         source = SimpleNamespace(lon=0, lat=0, datum=0, metres=np.ones(2))

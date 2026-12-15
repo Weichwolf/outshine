@@ -76,7 +76,7 @@ class HallFrontage(unittest.TestCase):
             np.array([12.0]),
             np.array([True]),
             700,
-            lambda use: np.array([[HALL.width], [HALL.height], [1.0]]),
+            lambda use: np.array([[HALL.width], [HALL.height], [1.0], [0.0]]),
         )
         expected = [
             box for box, _, _ in street_openings(68, 5, [2] * 10, None, 7, HALL)

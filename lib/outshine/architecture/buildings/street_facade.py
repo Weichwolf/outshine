@@ -512,17 +512,30 @@ def draw_street_storey(
     placed(meshes, base, *clipped_wall(face, holes), a, axis, normal, bottom)
     if windows.workplace and (detail == 2).any():
         draw_sunshades(
-            meshes, facade_site,
-            (opening for opening, material, relief in openings if material == "glass" and relief),
-            a, axis, normal, bottom, clear, upper=False,
+            meshes,
+            facade_site,
+            (
+                opening
+                for opening, material, relief in openings
+                if material == "glass" and relief
+            ),
+            a,
+            axis,
+            normal,
+            bottom,
+            clear,
+            upper=False,
         )
+    if (windows.workplace or windows.pier_spacing) and (detail == 2).any():
         repeat = FacadeRepeat(width, height, columns, 1, windows.width, windows.height)
-        layout = bay_layout(repeat, windows.workplace == "office")
+        layout = bay_layout(repeat, windows)
         if layout is not None:
             bearing = opening_area(face, reserved, bottom)
             if entry is not None:
                 half = CANOPY_WIDTH_M / 2
-                holes.append(shapely.box(entry.station - half, 0, entry.station + half, height))
+                holes.append(
+                    shapely.box(entry.station - half, 0, entry.station + half, height)
+                )
             bearing = bearing.difference(shapely.union_all(holes))
             for material, part in bay_piers(layout, height, detail, bearing, plinth):
                 placed(meshes, material, *part, a, axis, normal, bottom)
