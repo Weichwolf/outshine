@@ -39,6 +39,7 @@ from .interiors.window_views import (
 from .loading_gate import GATE_DEPTH_M
 from .rail_station import CONTACT_TOLERANCE, StationHall
 from .roof_edges import draw_roof_edge
+from .roof_plant import draw_plant_room
 from .setback import setback_storey
 from .street_facade import draw_low_front, draw_street_storey
 
@@ -137,17 +138,20 @@ def draw_building(
         and not neighbours
         and (setback := setback_storey(form, tags)) is not None
     ):
-        upper, wall_top = setback
-        building_walls(
-            meshes,
-            upper,
-            wall_top,
-            form.top,
-            facade_view,
-            (),
-            wall=form.wall,
-            windows=RIBBON,
-        )
+        upper, wall_top = setback.plan, setback.base
+        if setback.mechanical:
+            draw_plant_room(meshes, upper, wall_top, form.top, facade_view, form.wall)
+        else:
+            building_walls(
+                meshes,
+                upper,
+                wall_top,
+                form.top,
+                facade_view,
+                (),
+                wall=form.wall,
+                windows=RIBBON,
+            )
         add_polygon_cap(meshes, "roof", upper, lambda xy: form.top)
         draw_roof_edge(
             meshes, replace(form, polygon=upper, windows=RIBBON), facade_view, ()
@@ -533,7 +537,11 @@ def building_walls(
                 and exposed_wall(a, b, foundation.sole_m, bottom, neighbours) is None
             ):
                 plinth = bottom - foundation.sole_m
-            site = facade_site if (street or windows.workplace) and not ring_index else None
+            site = (
+                facade_site
+                if (street or windows.workplace) and not ring_index
+                else None
+            )
             if site is not None and entry is not None:
                 site = replace(site, entrance=entry.station)
             street_floor = hall or street or room_footprint is not None

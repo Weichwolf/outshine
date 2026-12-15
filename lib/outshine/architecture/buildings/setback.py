@@ -1,4 +1,6 @@
-"""Fit a recessed ribbon-window storey inside a freestanding block."""
+"""Fit a recessed living or mechanical storey inside a freestanding block."""
+
+from dataclasses import dataclass
 
 import shapely
 
@@ -6,6 +8,14 @@ from .building_colours import building_seed
 from .entrances import DOOR_WIDTH_M, STREET_STOREY_M
 from .facade import BAY_PITCH_M, STOREY_PITCH_M
 from .facade_site import RESIDENTIAL
+from .roof_plant import plant_footprint
+
+
+@dataclass(frozen=True)
+class Setback:
+    plan: shapely.Polygon
+    base: float
+    mechanical: bool
 
 
 def setback_storey(form, tags):
@@ -24,12 +34,21 @@ def setback_storey(form, tags):
         or tags.get("building:part") not in (None, "no")
     ):
         return None
-    seed = building_seed(tags, None, None)
+    plan = ribbon_floor(form.polygon, building_seed(tags, None, None))
+    mechanical = plan is None
+    if mechanical:
+        plan = plant_footprint(form.polygon)
+    if plan is None:
+        return None
+    return Setback(plan, form.top - height / floors, mechanical)
+
+
+def ribbon_floor(footprint, seed):
     if seed is None or seed % 3 == 0:
         return None
     # A single usable floor plate with room for a central stair and two bays.
     depth = BAY_PITCH_M * (0.45 + 0.1 * ((seed >> 4) % 4))
-    plan = form.polygon.buffer(-depth, join_style="mitre")
+    plan = footprint.buffer(-depth, join_style="mitre")
     if (
         not isinstance(plan, shapely.Polygon)
         or plan.area < 6 * BAY_PITCH_M**2
@@ -43,4 +62,4 @@ def setback_storey(form, tags):
     # Narrow spurs may disappear completely under erosion.
     if not circulation.buffer(DOOR_WIDTH_M).covers(plan):
         return None
-    return plan, form.top - height / floors
+    return plan

@@ -3,11 +3,13 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.building_colours import building_seed
 from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.building_form import building_form, draw_building
 from outshine.architecture.buildings.facade import FacadeView
-from outshine.architecture.buildings.setback import setback_storey
+from outshine.architecture.buildings.setback import ribbon_floor, setback_storey
 from outshine.geometry.mesh_buffers import MeshBuffers
+from shapely.affinity import rotate
 
 
 class SetbackTest(unittest.TestCase):
@@ -52,6 +54,24 @@ class SetbackTest(unittest.TestCase):
         self.assertEqual(form.top, 149)
         self.assertAlmostEqual(form.top - min(roofs), (29 - 3.35) / 8)
 
+    def test_mechanical_room_in_a_rotated_courtyard_wing(self):
+        self.tags = {"building": "office"}
+        plan = rotate(
+            shapely.box(0, 0, 50, 40).difference(shapely.box(9, 9, 41, 31)), 37
+        )
+        form = self.form(plan)
+        storey = setback_storey(form, self.tags)
+        self.assertTrue(storey.mechanical)
+        self.assertTrue(plan.contains(storey.plan))
+        self.assertGreater(storey.plan.distance(plan.boundary), 1.5)
+        roofs = self.roof(form)
+        self.assertEqual(len(roofs), 2)
+        self.assertAlmostEqual(roofs[form.top].area, storey.plan.area)
+        self.assertAlmostEqual(sum(r.area for r in roofs.values()), plan.area)
+        self.assertIsNone(
+            setback_storey(self.form(shapely.box(0, 0, 100, 6)), self.tags)
+        )
+
     def test_preserve_shared_wall_and_protected_shapes(self):
         form = self.form(shapely.box(0, 0, 20, 20))
         wing = BuildingVolume(shapely.box(20, 0, 40, 20), 120, 149)
@@ -70,10 +90,12 @@ class SetbackTest(unittest.TestCase):
         # This building recedes 2.55 m on each side. Only 0.9 m remains.
         neck = shapely.box(15, 7, 33, 13)
         for plan in (left.union(neck), left.union(neck).union(right)):
-            self.assertIsNone(setback_storey(self.form(plan), self.tags))
+            self.assertIsNone(ribbon_floor(plan, building_seed(self.tags, None, None)))
         wider = shapely.box(15, 6, 33, 14)
         self.assertIsNotNone(
-            setback_storey(self.form(left.union(wider).union(right)), self.tags)
+            ribbon_floor(
+                left.union(wider).union(right), building_seed(self.tags, None, None)
+            )
         )
 
     def test_reject_narrow_or_split_floor(self):
@@ -86,4 +108,4 @@ class SetbackTest(unittest.TestCase):
             ]
         )
         for plan in (thin, wings):
-            self.assertIsNone(setback_storey(self.form(plan), self.tags))
+            self.assertIsNone(ribbon_floor(plan, building_seed(self.tags, None, None)))
