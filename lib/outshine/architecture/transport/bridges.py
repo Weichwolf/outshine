@@ -521,6 +521,7 @@ class WaterCrossing:
     arch_centres: int = 1
     pier_layout_width_m: float | None = None
     tram_courses: tuple[shapely.LineString, ...] = ()
+    pier_stations: tuple[float, ...] = ()
 
     @property
     def requires_bank_fit(self):
@@ -949,6 +950,42 @@ def plan_water_crossings(
     tram_context=None,
     bank_context=None,
 ):
+    axes = shapely.STRtree(
+        [
+            line
+            for layer, geometry, tags in features
+            if layer == "waterway"
+            and tags.get("class") in {"river", "canal", "stream"}
+            and tags.get("brunnel") not in {"tunnel", "bridge"}
+            for line in shapely.get_parts(geometry)
+            if line.geom_type == "LineString" and not line.is_empty
+        ]
+    )
+    for crossing in _water_spans(
+        features,
+        extent,
+        water,
+        height,
+        exclude,
+        owned,
+        profiles,
+        tram_context,
+        bank_context,
+    ):
+        yield _keep_channel_open(crossing, water, axes)
+
+
+def _water_spans(
+    features,
+    extent,
+    water,
+    height,
+    exclude,
+    owned,
+    profiles,
+    tram_context,
+    bank_context,
+):
     # A covered river still explains a mapped span. Keep this evidence local
     # to bridge planning so it cannot flood the surface or cut the terrain.
     covered = [
@@ -1282,15 +1319,22 @@ def plan_water_crossings(
     )
 
 
-def pier_positions(crossing):
+def _pier_layout(crossing):
     span = crossing.span
     axis = crossing.axis
     length = span.length if axis is None else axis.length
     width = crossing.pier_layout_width_m
     if width is None:
         width = crossing.footprint.area / length
-    intervals = int(np.ceil(length / max(35.0, 3 * width)))
-    for distance in np.linspace(0, length, intervals + 1)[1:-1]:
+    limit = max(35.0, 3 * width)
+    return length, width, int(np.ceil(length / limit)), limit
+
+
+def pier_positions(crossing):
+    span, axis = crossing.span, crossing.axis
+    length, width, intervals, _ = _pier_layout(crossing)
+    stations = crossing.pier_stations or np.linspace(0, length, intervals + 1)[1:-1]
+    for distance in stations:
         if axis is None:
             xy = span.origin + distance * span.direction
             direction = span.direction
@@ -1312,6 +1356,52 @@ def pier_footprints(crossing):
         if crossing.navigation is not None and pier.intersects(crossing.navigation[0]):
             continue
         yield xy, pier
+
+
+def _keep_channel_open(crossing, water, axes):
+    """Keep the mapped flow line open without claiming a navigation envelope."""
+    if (
+        not len(axes)
+        or crossing.navigation is not None
+        or crossing.cantilever is not None
+        or crossing.steps is not None
+    ):
+        return crossing
+    length, _, intervals, limit = _pier_layout(crossing)
+    if intervals < 2 or not len(axes.query(crossing.footprint)):
+        return crossing
+
+    def opening(station):
+        candidate = replace(crossing, pier_stations=(station,))
+        ((centre, column),) = pier_footprints(candidate)
+        if not (water.covers(column) and crossing.footprint.covers(column)):
+            return None
+        gap = column.distance(axes.geometries[axes.nearest(column)])
+        return (gap, *centre, station) if gap > 0 else None
+
+    pitch = length / intervals
+    stations = np.linspace(0, length, intervals + 1)
+    placed = [0.0]
+    for i, (xy, pier) in enumerate(pier_footprints(crossing), 1):
+        station = stations[i]
+        if water.contains(shapely.Point(xy)) and len(axes.query(pier, "intersects")):
+            # Move at most a quarter bay while respecting both adjacent spans.
+            left, right = station - pitch / 4, station + pitch / 4
+            trials = (
+                max(left, stations[i + 1] - limit),
+                min(right, placed[-1] + limit),
+            )
+            choices = [site for trial in trials if (site := opening(trial))]
+            if choices:
+                station = max(choices)[-1]
+            elif opening(left) and opening(right):
+                # At the span limit, straddle the channel instead of dropping a support.
+                placed.append(left)
+                station = right
+        placed.append(station)
+    if np.array_equal(placed, stations[:-1]):
+        return crossing
+    return replace(crossing, pier_stations=tuple(placed[1:]))
 
 
 def _stair_side(meshes, frame, origin, xy, low, high, material="bridge deck"):
