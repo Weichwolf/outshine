@@ -191,6 +191,9 @@ def architecture_spotlights(frame, architecture, *, exterior_level=1.0):
                 reach=light.reach_m,
                 radius=light.radius_m,
             )
-            for light in architecture.bus_station_luminaires
+            for light in chain(
+                architecture.bus_station_luminaires,
+                architecture.rail_station_luminaires,
+            )
         ),
     )

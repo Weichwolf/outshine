@@ -634,6 +634,24 @@ class BuildingClearances:
         reason = "; ".join(
             dict.fromkeys(f"{r.purpose} {r.owner_id}" for r in conflicts)
         )
-        return _footprint_adjustment(
+        change = _footprint_adjustment(
             self.source, outline, tags, heights, exclusions, reason
+        )
+        # Reprojecting a clipped deck onto a newly snapped lot can leave
+        # a narrow sliver. Trim just that residual before refitting the
+        # foundation. The final bridge test still checks the seated part.
+        residuals = [
+            r.geometry.buffer(2 * OVERLAY_GRID_M, join_style="mitre")
+            for part in change.adjusted
+            for r in self.bridge_conflicts(part.geometry, heights)
+        ]
+        if not residuals:
+            return change
+        return _footprint_adjustment(
+            self.source,
+            outline,
+            tags,
+            heights,
+            shapely.union_all([exclusions, *residuals], grid_size=OVERLAY_GRID_M),
+            reason,
         )

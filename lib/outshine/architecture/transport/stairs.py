@@ -37,6 +37,12 @@ class Stairway:
     sections: np.ndarray
 
 
+def _level_cost(levels, target):
+    # Count squared micrometres so mirrored flights stay tied despite
+    # rounding in the interpolated heights. Keep the original levels.
+    return np.rint((levels - target) ** 2 * 1e12)
+
+
 def fit_riser_counts(heights, capacities, count, ceilings=None):
     if capacities.sum() < count:
         return None
@@ -49,7 +55,7 @@ def fit_riser_counts(heights, capacities, count, ceilings=None):
         if ceilings is not None:
             allowed = levels <= ceilings[i]
             previous[~allowed] = np.inf
-        cost = (levels - target) ** 2
+        cost = _level_cost(levels, target)
         window = deque()
         for j in range(count + 1):
             while window and window[0] < j - capacity:
@@ -82,7 +88,7 @@ def _bounded_counts(heights, capacities, levels, ceilings, rest, limit):
     for i, capacity in enumerate(capacities):
         parent = {}
         following = {}
-        errors = (levels - heights[i + 1]) ** 2
+        errors = _level_cost(levels, heights[i + 1])
         ceiling = np.inf if ceilings is None else ceilings[i]
         for (total, used), value in cost.items():
             if levels[total] > ceiling:
