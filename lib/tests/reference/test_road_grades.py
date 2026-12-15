@@ -18,6 +18,10 @@ from outshine.architecture.transport.road_grades import (
     carriageway_width,
     fit_road_grades,
 )
+from outshine.architecture.transport.road_landing_grades import (
+    PAVEMENT_EDGE_MARGIN_M,
+    _road_bands,
+)
 from outshine.architecture.transport.roadside_clearances import fit_roadside_alignment
 from outshine.architecture.transport.street_landing_benches import landing_bench
 from outshine.architecture.transport.tram_grades import TRAM_CROSSLEVEL_M
@@ -168,6 +172,48 @@ class RoadGradeTest(unittest.TestCase):
             )
             if fixed:
                 self.assertTrue(bench.footprint.disjoint(crossing))
+
+    def test_outer_corner_constrains_both_road_directions(self):
+        axis = shapely.LineString([(-12, 0), (0, 0), (0, 12)])
+        area = route_area(axis, 5.5)
+        corner = shapely.Point(1, -1)
+        for line in (axis, axis.reverse()):
+            bands, directions = _road_bands(line, 5.5, area)
+            frames = directions[shapely.contains(bands, corner)]
+            self.assertEqual({tuple(abs(row)) for row in frames}, {(1, 0), (0, 1)})
+
+    def test_landing_holds_the_entrance_and_grades_beyond_a_gentle_bend(self):
+        x = np.arange(-42, 87, 1.5)
+        ground = BridgeGround(
+            SimpleNamespace(), *lattice(x, x, lambda xy: xy[:, 1] * 0.23)
+        )
+        landing = SimpleNamespace(
+            rim=np.array([0.0, -2.75]), direction=np.array([0.0, 1.0])
+        )
+        for turn in (-4, 4):
+            axis = shapely.LineString([(-24, 0), (34, 0), (65, turn)])
+            pavement = route_area(axis, 5.5).buffer(PAVEMENT_EDGE_MARGIN_M)
+            direction = np.array([31.0, turn])
+            direction /= np.linalg.norm(direction)
+            across = direction[::-1] * [1, -1]
+            centre = np.array([34, 0]) + 4 * direction
+            section = centre + np.linspace(-2.74, 2.74, 51)[:, None] * across
+            for line in (axis, axis.reverse()):
+                bench = landing_bench(
+                    ground,
+                    landing,
+                    [(line, 5.5, 0.16, None)],
+                    pavement,
+                    shapely.STRtree([]),
+                    (),
+                    ground.extent,
+                )
+                mesh = bench.mesh
+                sample = indexed_surface_elevations((mesh.vertices, mesh.triangles))
+                entrance = landing.rim + np.array([[-1, 0], [0, 0], [1, 0]])
+                np.testing.assert_allclose(sample(entrance), ground.height(entrance))
+                crossfall = np.max(abs(np.diff(sample(section)))) * 50 / 5.48
+                self.assertLessEqual(crossfall, ROAD_CROSSFALL_LIMIT + 1e-6)
 
     def test_street_landing_keeps_a_fixed_crossing_and_tram_clear(self):
         axis = shapely.LineString([(-40, 0), (40, 0)])

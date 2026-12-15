@@ -174,9 +174,13 @@ def _road_bands(axis, width, footprint):
     corners = shapely.get_parts(footprint.difference(shapely.union_all(bands)))
     corners = corners[shapely.area(corners) > CONTACT_AREA_M2]
     if len(corners):
-        nearest = shapely.STRtree(segments).nearest(shapely.point_on_surface(corners))
+        # Both legs share the outer wedge at a bend. Apply both frames
+        # there so a tie in the spatial index cannot choose the grade.
+        part, nearest = shapely.STRtree(segments).query_nearest(
+            shapely.point_on_surface(corners)
+        )
         directions = np.r_[directions, directions[nearest]]
-        bands = np.r_[bands, corners]
+        bands = np.r_[bands, corners[part]]
     return bands, directions
 
 

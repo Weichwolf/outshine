@@ -13,6 +13,11 @@ from .road_landing_grades import fit_ground_profile, smooth_landing_shoulders
 
 # Component limit for a constrained cut after ordinary shoulders fail.
 CUT_BANK_GRADE = 1.2
+THROUGH_COSINE = 0.98
+
+
+def _continues(a, b):
+    return a @ b > THROUGH_COSINE * np.linalg.norm(a) * np.linalg.norm(b)
 
 
 def _through_course(axis, width, axes):
@@ -33,12 +38,45 @@ def _through_course(axis, width, axes):
             else:
                 continue
             along = np.subtract(points[1], tip)
-            if along @ forward > 0.98 * np.linalg.norm(along) * np.linalg.norm(forward):
+            if _continues(forward, along):
                 choices.add(tuple(points[1:]))
         if len(choices) == 1:
             extra = list(choices.pop())
             coords = extra[::-1] + coords if end == 0 else coords + extra
     return shapely.LineString(coords)
+
+
+def _bend_span(course, station, width, marks, start, end):
+    # Carry the core through a shallow bend if both shoulders can share
+    # the change in level away from the fixed entrance.
+    points = shapely.get_coordinates(course)
+    shoulders = []
+    for sign in (-1, 1):
+        distance = sign * (marks - station)
+        candidates = np.flatnonzero(distance > 0)[::sign]
+        if len(candidates) < 2:
+            continue
+        i, j = candidates[:2]
+        if not 4 * width <= distance[i] <= 10 * width:
+            continue
+        incoming = points[i] - points[i - sign]
+        outgoing = points[j] - points[i]
+        if not _continues(incoming, outgoing):
+            continue
+        reach = min(distance[i] + width, distance[j] - 1.5 * width)
+        if reach <= distance[i]:
+            continue
+        if sign < 0:
+            start = station - reach
+        else:
+            end = station + reach
+        at = station + sign * (reach - 2 * width)
+        stop = max(0, station + sign * (reach + 3.5 * width))
+        run = substring(course, at, stop)
+        shoulders.append(run.buffer(width, cap_style="flat"))
+    if shoulders:
+        spine = substring(course, max(0, start - 3.5 * width), end + 3.5 * width)
+        yield substring(course, start, end), spine, shapely.union_all(shoulders)
 
 
 def _spans(course, station, width):
@@ -60,9 +98,12 @@ def _spans(course, station, width):
             continue
         previous = left, right
         start, end = station - left, station + right
+        if cap == 10:
+            yield from _bend_span(course, station, width, marks, start, end)
         yield (
             substring(course, start, end),
             substring(course, max(0, start - 3.5 * width), end + 3.5 * width),
+            None,
         )
 
 
@@ -87,21 +128,23 @@ def _courses(ground, landing, axes):
         station = course.project(centre)
         if station < 2 * width or course.length - station < 2 * width:
             continue
-        for core, spine in _spans(course, station, width):
-            yield course, width, limit, core, spine
+        for core, spine, extra in _spans(course, station, width):
+            yield course, width, limit, core, spine, extra
 
 
 def landing_bench(ground, landing, axes, pavement, fixed, installed, window):
     point = shapely.Point(landing.rim)
-    for course, width, limit, core, spine in _courses(ground, landing, axes):
+    for course, width, limit, core, spine, extra in _courses(ground, landing, axes):
         target = route_area(core, width)
         if not course.is_simple or not pavement.covers(target):
             continue
-        # Leave the whole entrance side at its existing elevation, including
-        # side streets. Release the opposite bank up to the first fixed use.
+        # Hold the entrance edge fixed. Beyond the landing, a shallow
+        # bend can use both banks up to the first protected feature.
         side = spine.buffer(1.5 * width, single_sided=True)
         if side.covers(point):
             side = spine.buffer(-1.5 * width, single_sided=True)
+        if extra is not None:
+            side = side.union(extra)
         strip = route_area(spine, width)
         envelope = strip.union(side)
         if not ground.extent.covers(envelope) or (
@@ -120,7 +163,13 @@ def landing_bench(ground, landing, axes, pavement, fixed, installed, window):
                 *(b.footprint for b in installed if envelope.intersects(b.footprint)),
             ]
         )
-        rows = [(core, width, limit, target, True), (spine, width, limit, strip, False)]
+        # Leave longitudinal grade in reserve while steering across the
+        # crossfall. Keep the original bounds on the straight fallback.
+        approach_limit = limit if extra is None else THROUGH_COSINE * limit
+        rows = [
+            (core, width, limit, target, True),
+            (spine, width, approach_limit, strip, False),
+        ]
         # Keep other streets fixed beyond the junction. At the junction
         # each intersecting arm constrains the shared faces in its own frame.
         for other, span, grade, _ in axes:
