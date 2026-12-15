@@ -2,11 +2,13 @@
 
 from dataclasses import replace
 from functools import lru_cache
+from zlib import crc32
 
 import numpy as np
 
 from .balconies import BalconyPlan, balcony_plates, balcony_surface
 from .balcony_planters import planter_parts
+from .facade_site import solar_exposure
 from .guards import MAX_SPACING_M, POST_M
 from .interiors import FINISHED_FLOOR_M
 
@@ -192,6 +194,42 @@ def privacy_screen(plan, height, side):
     return points[:, [2, 1, 0]], faces[:, ::-1]
 
 
+@lru_cache(maxsize=128)
+def balcony_blind(plan, height, drop, stripe):
+    """Hang a weighted exterior roller blind from the slab above the rail."""
+    from .facade import members
+
+    soffit = height - plan.slab_m
+    roll = soffit - 0.11
+    half = plan.width_m / 2 - 0.24
+    if roll < 2.1 or half <= 0:
+        return ()
+    front = plan.depth_m - 0.065
+    case = members([[-half, half]], [[roll, soffit]], front - 0.055, front + 0.055)
+    parts = [("painted iron", *case)]
+    edge = roll - (roll - max(1.95, plan.guard_height_m + 0.75)) * drop
+    if roll - edge > 0.06:
+        from .facade import face_grid, rectangles
+
+        width = half - 0.03
+        count = max(1, round(2 * width / 0.32))
+        breaks = np.linspace(-width, width, count + 1)
+        bands = breaks[:-1, None] + (2 * width / count) * np.array([0.35, 0.65])
+        gaps = np.r_[-width, bands.ravel(), width].reshape(-1, 2)
+        for fabric, spans in (("awning canvas", gaps), (stripe, bands)):
+            cloth = rectangles(spans, [[edge, roll]]).reshape(-1, 2)
+            points = np.column_stack((cloth, np.full(len(cloth), front)))
+            parts.append((fabric, points, face_grid(len(spans))))
+        bar = members(
+            [[-half + 0.02, half - 0.02]],
+            [[edge - 0.04, edge]],
+            front - 0.018,
+            front + 0.018,
+        )
+        parts.append(("painted iron", *bar))
+    return tuple(parts)
+
+
 @lru_cache(maxsize=64)
 def balcony_shade(plan, height):
     """Cantilever a timber sunbreak above the last uncovered glazed door."""
@@ -281,8 +319,21 @@ def draw_stack(
         base, bars, indices = picket_guard(plan)
     deck, (slab, guard) = deck_parts(base)
     screen = privacy_screen(plan, height, screen_side) if repeat.rows > 1 else None
+    blinds = (
+        repeat.rows > 1
+        and site.latitude is not None
+        and solar_exposure(site.latitude, normal) >= 0.5
+    )
     for row in range(repeat.rows):
         floor = bottom + row * height
+        if blinds and row + 1 < repeat.rows:
+            identity = crc32(
+                f"blind/{site.seed}/{column}/{row}/{np.arctan2(*normal):.3f}".encode()
+            )
+            drop = (0, 0, 0.35, 0.65, 1.0)[identity % 5]
+            stripe = "pine canvas" if site.seed & 1 else "ochre canvas"
+            for material, points, faces in balcony_blind(plan, height, drop, stripe):
+                placed(meshes, material, points, faces, centre, axis, normal, floor)
         placed(meshes, "street trim", deck, slab, centre, axis, normal, floor)
         placed(meshes, wall, deck, guard, centre, axis, normal, floor)
         if screen is not None and row + 1 < repeat.rows:
