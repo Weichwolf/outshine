@@ -604,12 +604,12 @@ class FacadeTest(unittest.TestCase):
             sample_with_zoom=lambda lat, lon, **kw: (np.zeros_like(lat), None)
         )
 
-        def panes(plan, radius=1, **tags):
+        def shells(plan, radius=1, **tags):
             feature = {
                 "geometry": shapely.geometry.mapping(plan),
                 "properties": {"render_height": 144, **tags},
             }
-            products = building_shells(
+            return building_shells(
                 {"building": {"extent": 500, "features": [feature]}},
                 np.array([0, 500]),
                 np.array([500, 0]),
@@ -618,14 +618,18 @@ class FacadeTest(unittest.TestCase):
                 radius,
                 900,
             )
-            return [v[f] for name, v, f in products if name == "glass"]
+
+        def panes(plan, **tags):
+            return [v[f] for name, v, f in shells(plan, **tags) if name == "glass"]
 
         tower = shapely.box(40, 376, 64, 400)
         (whole,) = panes(tower)
         self.assertEqual(len(np.unique(whole[:, :, 2].mean(axis=1))), 45)
-        (cut,) = panes(tower, radius=112)
-        self.assertTrue((cut[:, :, 0] < 40).all())
-        self.assertTrue((cut[:, :, 1] > 112).all())
+        self.assertFalse(shells(tower, radius=112))
+        self.assertFalse(shells(tower, radius=100))
+        (cut,) = panes(shapely.box(-8, 376, 16, 400))
+        self.assertTrue((cut[:, :, 0] > 0).all())
+        self.assertTrue((cut[:, :, 1] < 100).all())
         self.assertFalse(panes(tower, subclass="chimney"))
         self.assertFalse(panes(shapely.Point(52, 388).buffer(8, quad_segs=4)))
         self.assertFalse(panes(shapely.box(40, 376, 46, 400)))

@@ -3,7 +3,6 @@
 from dataclasses import dataclass, replace
 
 import shapely
-from shapely.geometry import Point
 
 from outshine.contracts import HeightInterval
 from outshine.geometry.polygons import polygons
@@ -79,10 +78,7 @@ class BuildingSites:
     footprint_aliases: tuple[BuildingFootprintAlias, ...]
 
 
-def survey_buildings(
-    features, radius, rail_lines, *, transport, extent, observations=None
-):
-    centre = Point(0, 0)
+def survey_buildings(features, rail_lines, *, transport, extent, observations=None):
     if observations is None:
         observations = tuple(
             (polygon, properties)
@@ -93,7 +89,7 @@ def survey_buildings(
             )
         )
     footprints, aliases = canonical_building_footprints(observations)
-    footprints = tuple(row for row in footprints if row[0].distance(centre) <= radius)
+    footprints = tuple(row for row in footprints if extent.intersects(row[0]))
     canopies = platform_canopies(features, footprints, rail_lines)
     canopy_plans = tuple(dict.fromkeys(canopies.values()))
     footprints = fit_yard_corners(features, footprints, rail_lines, aliases)
