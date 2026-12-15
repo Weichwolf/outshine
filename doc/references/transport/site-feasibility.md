@@ -40,6 +40,30 @@ Report the plan, the input obligations, the losses and the scope of the
 exclusions. A time limit, an unsuccessful heuristic, floating point ambiguity
 or an unmodelled layout leaves the corresponding question **unresolved**.
 A usable incumbent can be retained with its unproven minimum clearly marked.
+
+For example, the triangles of a ramp landing constrain where its slope can
+change. A failed grade fit on one triangulation leaves other triangulations
+open. The receiving walk fitter retries the same turn at half the mesh
+spacing before trying another layout. Both attempts keep the pinned contacts,
+grade limits and vertex budget. A successful fit witnesses feasibility for
+that turn. Two failures still leave the need to shorten the walk unresolved.
+
+An independent upper bound can exclude some layouts. On a continuous
+piecewise planar surface, split any polyline at triangle boundaries. The
+height change on each piece is bounded by its length times the slope limit
+in that direction. Summing gives a necessary condition between pinned
+heights, independent of the triangulation.
+
+In the right-angle receiving walk test, follow the two 3 m axes from the
+level seam, then walk sideways to the pinned outer corner. The first 0.40 m
+is within the passage and the last 0.50 m crosses the shoulder. The absolute
+rise is at most
+
+    6 × 0.08 + 0.40 × 0.02 + 0.50 × 0.55 = 0.763 m.
+
+This excludes a rise of 0.80 m for these contacts and bands on every mesh.
+For 0.39 m the test checks the emitted triangle gradients on both legs.
+Changing the contacts or lengthening the route requires a new bound.
 Never turn an unresolved search into evidence that a feature must be removed.
 
 ## Constructive guarantee to establish

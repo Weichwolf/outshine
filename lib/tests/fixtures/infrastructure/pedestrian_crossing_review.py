@@ -24,6 +24,7 @@ def _offset_window(case, offset):
     shifted = case | {"at": centre[::-1].tolist()}
     for key in (
         "ports_enu_m",
+        "retained_port_enu_m",
         "sidewalk_enu_m",
         "control_enu_m",
         "approach_enu_m",
@@ -40,7 +41,7 @@ def _offset_window(case, offset):
     return shifted
 
 
-def _route_traces(world, ports, window, case):
+def _route_traces(world, ports, window, case, *, retained=None):
     traces = {}
     for name, crossfall in (
         ("longitudinal_trace_m", None),
@@ -53,6 +54,10 @@ def _route_traces(world, ports, window, case):
             maximum_grade=case["maximum_grade"],
             maximum_crossfall=crossfall,
         )
+        if retained is not None and crossfall is not None:
+            assert route is not None and route.is_simple, traces
+            assert route.dwithin(shapely.Point(retained), 0.02), traces
+            _check_paved_strip(world, route, case, (*PAVED_WALK_MATERIALS, "road"))
         traces[name] = None if route is None else round(route.length, 3)
     return traces
 
@@ -190,18 +195,20 @@ def _approach_traces(world, crossing, guides, ports, case):
     return reports
 
 
-def _check_plaza_strip(world, trace, case):
+def _check_paved_strip(world, trace, case, materials=PAVED_WALK_MATERIALS):
     """Reconstruct the complete strip on the emitted pavement after routing."""
     strip = trace.buffer(case["width_m"] / 2, quad_segs=32)
-    surface = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
+    surface = world.ground_pavement_mesh(materials)
     triangles = surface.vertices[surface.triangles]
     panels = shapely.polygons(triangles[:, :, :2])
     candidates = np.flatnonzero(shapely.intersects(panels, strip))
     parts, owner = shapely.get_parts(
         shapely.intersection(panels[candidates], strip), return_index=True
     )
-    keep = shapely.area(parts) > 1e-10
-    assert shapely.union_all(parts[keep]).buffer(2e-6).covers(strip)
+    # Keep slivers at crossing seams down to the squared contact tolerance.
+    tolerance = 2e-6
+    keep = shapely.area(parts) > tolerance**2
+    assert shapely.union_all(parts[keep]).buffer(tolerance).covers(strip)
     vertices, faces = project_triangles(parts[keep], triangles[candidates[owner[keep]]])
     vertices[:, 2] += 0.01
     body = ClearanceCut(vertices[faces], case["headroom_m"] - 0.01)
@@ -252,7 +259,7 @@ def _platform_plaza(source, world, case):
             headroom=case["headroom_m"],
         )
         assert trace is not None, (start, end)
-        _check_plaza_strip(world, trace, case)
+        _check_paved_strip(world, trace, case)
         lengths.append(round(trace.length, 3))
     return {
         "case": case["id"],
@@ -429,7 +436,22 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         connected = (report["crossing"] or {}).get("connected_trace_m")
         assert connected is not None and connected >= minimum, report
     window = shapely.union_all(guides).buffer(5 * case["width_m"])
-    report.update(_route_traces(world, ports, window, case))
+    retained = case.get("retained_port_enu_m")
+    report.update(_route_traces(world, ports, window, case, retained=retained))
+    if retained is not None:
+        for key, pair in (
+            ("retained_trace_m", (ports[0], retained)),
+            ("extension_trace_m", (retained, ports[1])),
+        ):
+            route = world.paved_walk_route(
+                *pair,
+                window,
+                width=case["width_m"],
+                maximum_grade=case["maximum_grade"],
+                maximum_crossfall=case["maximum_crossfall"],
+            )
+            report[key] = None if route is None else round(route.length, 3)
+            assert route is not None and route.is_simple, report
     if (minimum := case.get("minimum_swept_trace_m")) is not None:
         trace_length = report["swept_trace_m"]
         assert trace_length is not None and trace_length >= minimum, report

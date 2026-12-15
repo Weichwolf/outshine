@@ -178,8 +178,13 @@ entrance check does not assess the mapped public stair flight. The
 Queensboro crop verifies a separate 30 m minimum connection. Zurich HB
 checks the crossing, rebuilt landing and turn along the steep waterfront
 pavement. Brisbane Roma Street checks the ground crossing, both graded
-ramps and their tie-ins farther along the mapped receiving footways. The
-report measures the traces on the final surface. The separate
+ramps and their tie-ins farther along the mapped receiving footways.
+The western endpoint now lies 9.017 m beyond the original port. The
+179 m minimum applies to the complete walk to the new fixed endpoint.
+The sweep must pass within 2 cm of the original port without looping.
+The replay also checks the original pair and the extension separately,
+then reports all three lengths. It reconstructs the full 0.80 m strip on
+the emitted pavement and checks 2.10 m of headroom. The separate
 `brisbane-roma-street-rail-decks` case follows the eastern sidewalk under
 three rail decks and across the two open gaps. It checks a single sweep
 between fixed ports and the conservative clearance of the fitted passage.
