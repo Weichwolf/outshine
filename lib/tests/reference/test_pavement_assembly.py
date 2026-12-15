@@ -39,7 +39,10 @@ from outshine.architecture.transport.pavement_link_layouts import (
     pavement_link_layouts,
     restricted_walk_pavement,
 )
-from outshine.architecture.transport.pavement_links import fit_pavement_link
+from outshine.architecture.transport.pavement_links import (
+    fit_pavement_link,
+    minimum_tie_length,
+)
 from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.architecture.transport.profile_junction_surface import (
     ProfileJunctionWindow,
@@ -496,6 +499,36 @@ class PavementAssemblyTest(unittest.TestCase):
             self.assertIsNone(service_walks._retained_service_walk(*args))
         self.assertEqual(attempts[0]["status"], "unresolved")
         self.assertIsNotNone(service_walks._retained_service_walk(*args))
+
+    def test_tie_bound_detects_interior_rise_in_both_directions(self):
+        # The outer heights agree. The two inner knots are 0.5 m apart.
+        profile = shapely.LineString(
+            [(0, 0, 0), (0.3, 0.4, -0.1), (0.6, 0.8, 0.2), (1.2, 1.6, 0)]
+        )
+        expected = (0.3 - 0.02 * 0.5 - 4e-6) / (2 * 0.08)
+        for seam in (profile, profile.reverse()):
+            self.assertAlmostEqual(minimum_tie_length(seam), expected)
+        gentle = shapely.LineString([(0, 0, 0), (0, 1, 0.01)])
+        self.assertEqual(minimum_tie_length(gentle), 0)
+
+    def test_shorter_ties_preserve_footprint_and_original_fallback(self):
+        course, surfaces = self._hillside_walk(24, 0.15)
+        with audit_ties() as attempts:
+            choices = service_walk_fits(course, 1.8, surfaces, shapely.Polygon())
+            extended, area, _ = next(choices)
+            np.testing.assert_allclose(attempts[-1]["ties_m"], [2.7, 1.6])
+            # A site check may reject the longer walk. Keep the original
+            # candidate at the same seams available before retreating.
+            for fallback, footprint, _ in choices:
+                self.assertTrue(area.equals(footprint))
+                if attempts[-1]["ties_m"] is None:
+                    break
+            else:
+                self.fail("Missing original tie lengths")
+        longer = shapely.LineString([(-8, 0), (19.9, 0)])
+        self.assertTrue(_direct_walk(longer, surfaces | extended))
+        self.assertFalse(_direct_walk(longer, surfaces | fallback))
+        self.assertTrue(_direct_walk(course, surfaces | fallback))
 
     def test_retained_walk_extends_over_blocked_surface_before_short_fallback(self):
         _, surfaces = self._hillside_walk(24, 0.25)

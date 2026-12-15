@@ -193,7 +193,7 @@ walking surfaces alone and clearance against all emitted geometry. Run the
 same check with `--offset-m 4 3`.
 
 `sydney-central-service-walks` uses the `oc-sydney-central-2` development
-window. Follow the 110.106 m hillside walk through both closed driveways
+window. Follow the 113.796 m hillside walk through both closed driveways
 and check the separate 7.000 m walk. The direct strip across the long
 section uses the same support, grade, crossfall and headroom checks as
 Brisbane. Include both ties for a separate grade check over 119.556 m
@@ -204,8 +204,10 @@ the retaining faces and their ends against the existing sidewalk.
 Add `--certify-ties` to inspect the strict retained-walk attempts in order.
 Factors multiply a reach of 1.5 pavement widths at each end. The
 extension pair counts additional lengths of the same size carried over
-unusable pavement beyond the base fit. The rise
-test reports a geometric excess in metres. An infeasible mesh reports
+unusable pavement beyond the base fit. A pair in `ties_m` gives the
+trial lengths at the same seams. A null value uses the original
+transitions. The rise test reports excess in metres over all pairs of
+seam knots. An infeasible mesh reports
 the exact positive contradiction margin for its scaled linear system.
 A candidate still needs the site checks. Treat other failures as unresolved.
 

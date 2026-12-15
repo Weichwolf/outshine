@@ -137,16 +137,41 @@ can miss an interior knot during clipping. A chord across that knot
 can introduce a step even when all surviving vertices match. Recheck
 the fitted surface at the union of old and new seam breakpoints.
 
-For an end seam with absolute rise H across width W and a port at distance
-L with crossfall at most c over that width, the peak longitudinal grade g
-on the tie must satisfy
+### Minimum length of an isolated straight transition
 
-    g ≥ max(0, H − c W) / (2 L).
+Let h(y) be the fixed transverse seam profile on [0, W]. Let the opposite
+port have a free profile with crossfall at most c. With a positive
+longitudinal grade limit g and no other constraints, the minimum length is
 
-Each edge can absorb at most g L of rise between seam and port. The
-triangle inequality gives the bound. It holds on any continuous piecewise
-linear surface with the same two straight edges. A different seam, longer
-tie or narrower requirement changes the bound.
+    L = max over y,t of (|h(y) − h(t)| − c |y − t|) / (2 g).
+
+The maximum is nonnegative since y = t is allowed. Each longitudinal
+line can absorb at most g L of rise. Comparing two such lines at the
+seam and port proves necessity by the triangle inequality. A hump
+between level outer edges can therefore force a positive length.
+
+For sufficiency, choose the following port profile
+
+    f(y) = max over t of (h(t) − g L − c |y − t|).
+
+Every function inside the maximum is c-Lipschitz in y, so f is too.
+Taking t = y gives f(y) ≥ h(y) − g L. The pairwise bound gives
+f(y) ≤ h(y) + g L. Interpolate longitudinally from h to f. Every
+longitudinal slope has magnitude at most g. At L = 0 use h itself.
+
+For a continuous piecewise linear seam, pairs of knots suffice. Split
+the square of station pairs at every knot in each coordinate and along
+the diagonal. For either sign of the height difference the objective is
+affine on each resulting cell and attains its maximum at a vertex. For
+ordered knots i ≤ j compare ±h(j) − c yⱼ to the running minimum of
+±h(i) − c yᵢ for each sign. This takes linear time in the knot count.
+
+The [link fitter](../../../lib/outshine/architecture/transport/pavement_links.py)
+subtracts twice the contact tolerance from the maximum rise, floored
+at zero, for a conservative rejection test. Each measured height may
+move by that tolerance. The construction above concerns exact isolated
+profiles. It omits the rounded strip, slope norm, grid, other port,
+walls, runoff and site constraints. It cannot certify those conditions.
 
 Search the two ends independently. Let D be 1.5 pavement widths. For
 each pair of reaches in {D, 2D, 3D, 4D} move each port outward by half
@@ -171,9 +196,14 @@ Use the routing slope tolerances and require coverage within contact
 tolerance. Stop at any potentially usable face, obstruction or break
 in coverage. Leave one pavement width beyond the last whole increment.
 Try continuing both ends, then each end in decreasing order of added
-length, then the base fit. Each extension moves the seam and through
-port by the same multiple of D. Recheck the whole strip, side contacts
-and site constraints. This bounded search can miss shorter extensions
+length, then the base fit. Start by moving the seam and port together.
+At each extended end round the larger of the lower bound and half
+the passage width up to a multiple of grid spacing. Also try one and
+two more intervals, capping each choice at the original tie length.
+Try the pairs by increasing total tie length within this footprint.
+This gives at most nine shorter trials before the original transition.
+Recheck the whole strip, side contacts and site constraints. This
+bounded search can miss intermediate port positions, shorter extensions
 and routes around a bend.
 
 A transverse edge pinned to an old seam fixes the slope along that edge
