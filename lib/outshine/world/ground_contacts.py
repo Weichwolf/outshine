@@ -2140,6 +2140,11 @@ def fit_ground_contacts(
         elevated_stairs += station_stairs
         stairs = [*elevated_stairs, *ground_stairs]
         architecture.pedestrian_overpasses += station_decks
+    if descents:
+        fitted_ids = {id(stair) for stair in descents.values()}
+        architecture.platform_descents = tuple(
+            stair for stair in ground_stairs if id(stair) in fitted_ids
+        )
     earthworks.extend(
         (platform, "paving") for platform in architecture.surface_platforms
     )
