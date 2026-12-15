@@ -26,8 +26,9 @@ from .heights import _face_gradients
 from .passage_guards import DROP_M
 from .paved_walk_routes import find_paved_walk
 from .pavement_junction_fit import JUNCTION_BUDGET
-from .pavement_links import fit_pavement_link
+from .pavement_links import LINK_SPACING_M, fit_pavement_link, minimum_tie_length
 from .retaining_contacts import pavement_retaining_contacts
+from .road_grade_contacts import pavement_edge_profile, surface_index
 from .route_class import closed_service_road, route_class
 from .walk_approach_grades import PASSAGE_WIDTH_M
 
@@ -78,11 +79,15 @@ def service_walk_courses(routes, extent):
                 yield substring(leg, a, b), width
 
 
-def _direct_walk(course, surfaces):
-    window = course.buffer(PASSAGE_WIDTH_M)
+def _pavement_mesh(surfaces, window):
     local = _local_surfaces(surfaces, window, PAVED_WALK_MATERIALS)
     xyz = np.concatenate([v[f] for v, f, _ in local.values()]).reshape(-1, 3)
-    mesh = Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3))
+    return Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3))
+
+
+def _direct_walk(course, surfaces):
+    window = course.buffer(PASSAGE_WIDTH_M)
+    mesh = _pavement_mesh(surfaces, window)
     return (
         find_paved_walk(
             mesh,
@@ -173,6 +178,31 @@ def _blocked_reach(start, outward, width, surfaces, reserved):
     return count
 
 
+def _shorter_ties(seams, outward, width, surfaces, factors, extra):
+    """Keep the footprint fixed and recover walking length at extended ends."""
+    original = (np.asarray(factors) + 1) * (0.75 * width)
+    lengths = original.copy()
+    for i in np.flatnonzero(extra):
+        point = seams[i] + outward[i] * (extra[i] * 1.5 * width)
+        across = outward[i, ::-1] * [-1, 1]
+        seam = shapely.LineString(point + np.array([[-0.5], [0.5]]) * width * across)
+        mesh = _pavement_mesh(surfaces, seam.buffer(width))
+        profile = pavement_edge_profile(mesh, surface_index(mesh), seam)
+        if profile is None:
+            return
+        length = max(minimum_tie_length(profile), PASSAGE_WIDTH_M / 2)
+        lengths[i] = LINK_SPACING_M * np.ceil(length / LINK_SPACING_M)
+    # The continuous bound ignores triangles and rounded passage ends.
+    # Allow up to two additional rows before restoring the original ties.
+    choices = [
+        {min(limit, length + rows * LINK_SPACING_M) for rows in range(3)}
+        for limit, length in zip(original, lengths, strict=True)
+    ]
+    yield from sorted(
+        set(product(*choices)) - {tuple(original)}, key=lambda pair: (sum(pair), pair)
+    )
+
+
 def _continue_steep_walk(course, width, surfaces, reserved, factors):
     ends = shapely.get_coordinates(course)
     outward = np.array([[-1], [1]]) * (ends[1] - ends[0]) / course.length
@@ -184,12 +214,19 @@ def _continue_steep_walk(course, width, surfaces, reserved, factors):
     for extra in sorted(
         {(a, b), (a, 0), (0, b)} - {(0, 0)}, key=lambda x: (sum(x), x), reverse=True
     ):
-        fit = _retained_service_walk(course, width, surfaces, reserved, factors, extra)
+        args = course, width, surfaces, reserved, factors, extra
+        for ties in _shorter_ties(seams, outward, width, surfaces, factors, extra):
+            fit = _retained_service_walk(*args, ties=ties)
+            if fit is not None:
+                yield fit
+        fit = _retained_service_walk(*args)
         if fit is not None:
             yield fit
 
 
-def _retained_service_walk(course, width, surfaces, reserved, factors, extra=(0, 0)):
+def _retained_service_walk(
+    course, width, surfaces, reserved, factors, extra=(0, 0), *, ties=None
+):
     """Seat a through walk on low side walls between two unchanged seams."""
     ends = shapely.get_coordinates(course)
     direction = (ends[1] - ends[0]) / course.length
@@ -197,7 +234,12 @@ def _retained_service_walk(course, width, surfaces, reserved, factors, extra=(0,
     reach = offset * np.asarray(factors or (1, 1))[:, None]
     extension = offset * np.asarray(extra)[:, None]
     tie = shapely.LineString(ends + reach + extension)
-    through = shapely.LineString(ends + (reach - offset) / 2 + extension)
+    ports = ends + (reach - offset) / 2 + extension
+    if ties is not None:
+        ports = (
+            shapely.get_coordinates(tie) + np.array([[ties[0]], [-ties[1]]]) * direction
+        )
+    through = shapely.LineString(ports)
     area = tie.buffer(width / 2, cap_style="flat")
     if area.intersects(reserved):
         return None

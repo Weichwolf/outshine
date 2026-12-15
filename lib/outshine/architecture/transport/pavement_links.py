@@ -22,14 +22,22 @@ from .road_grade_contacts import (
 )
 from .walk_approach_grades import PASSAGE_WIDTH_M
 
+LINK_SPACING_M = 0.4 * PASSAGE_WIDTH_M
 
-def _excess_rise(rise, width, length):
-    # Each outer edge can absorb at most grade times the tie length.
-    return rise - (
-        width * CROSSING_CROSSFALL
-        + 2 * length * MAXIMUM_GRADE
-        + 2 * CONTACT_TOLERANCE_M
-    )
+
+def minimum_tie_length(profile):
+    """Lower bound from all pairs of transverse seam knots."""
+    xyz = shapely.get_coordinates(profile, include_z=True)
+    station = np.linalg.norm(xyz[:, :2] - xyz[0, :2], axis=1)
+    # For each direction of rise, subtract the allowed crossfall and
+    # compare with the lowest adjusted height seen earlier on the seam.
+    adjusted = xyz[:, 2, None] * [1, -1] - CROSSING_CROSSFALL * station[:, None]
+    rise = (adjusted - np.minimum.accumulate(adjusted, axis=0)).max()
+    return max(0.0, rise - 2 * CONTACT_TOLERANCE_M) / (2 * MAXIMUM_GRADE)
+
+
+def _excess_rise(profile, length):
+    return 2 * MAXIMUM_GRADE * (minimum_tie_length(profile) - length)
 
 
 def fit_pavement_link(
@@ -44,7 +52,7 @@ def fit_pavement_link(
     strict_ties=False,
     surface_grade=None,
 ):
-    spacing = 0.4 * PASSAGE_WIDTH_M
+    spacing = LINK_SPACING_M
     if (
         footprint.geom_type != "Polygon"
         or footprint.is_empty
@@ -108,8 +116,7 @@ def fit_pavement_link(
         ports = shapely.get_coordinates(through)
         lengths = np.linalg.norm(points - ports, axis=1)
         for profile, length in zip(profiles, lengths, strict=True):
-            rise = abs(profile.coords[-1][2] - profile.coords[0][2])
-            if _excess_rise(rise, width, length) > 0:
+            if _excess_rise(profile, length) > 0:
                 return None
     contact_heights = shapely.get_z(
         shapely.line_interpolate_point(profiles, 0.5, normalized=True)

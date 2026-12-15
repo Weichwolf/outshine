@@ -51,18 +51,19 @@ def audit_ties():
     solve = pavement_junction_fit._solve
     excess_rise = pavement_links._excess_rise
 
-    def observe(course, width, surfaces, reserved, factors, extra=(0, 0)):
+    def observe(course, width, surfaces, reserved, factors, extra=(0, 0), *, ties=None):
         if factors is None:
             return retained(course, width, surfaces, reserved, factors)
         entry = {
             "walk_m": round(course.length, 3),
             "factors": factors,
             "extension": extra,
+            "ties_m": ties,
             "status": "unresolved",
         }
 
-        def measure(rise, width, length):
-            excess = excess_rise(rise, width, length)
+        def measure(profile, length):
+            excess = excess_rise(profile, length)
             if excess > 0:
                 entry.update(status="rise bound exceeded", excess_m=float(excess))
             return excess
@@ -82,7 +83,7 @@ def audit_ties():
             patch.object(pavement_links, "_excess_rise", measure),
             patch.object(pavement_junction_fit, "_solve", check),
         ):
-            fit = retained(course, width, surfaces, reserved, factors, extra)
+            fit = retained(course, width, surfaces, reserved, factors, extra, ties=ties)
         if fit is not None:
             entry["status"] = "candidate before site checks"
         attempts.append(entry)
