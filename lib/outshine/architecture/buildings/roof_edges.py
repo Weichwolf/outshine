@@ -11,6 +11,7 @@ from outshine.geometry.mesh_buffers import (
 from outshine.geometry.polygons import polygons
 
 from .facade import RELIEF_PIXELS
+from .hall_roof import draw_rooflights
 from .roof_solar import draw_solar_tables
 from .terrace import PARAPET_WIDTH, draw_terrace_troughs
 
@@ -96,7 +97,7 @@ def draw_roof_terrace(meshes, footprint, storey, wall, site, view):
     return walk
 
 
-def draw_flat_roof(meshes, roof, top, tags, *, terrace_view=None):
+def draw_flat_roof(meshes, roof, top, tags, *, terrace_view=None, hall=None):
     """Fit a parapet and drainage strip and return the structural deck elevation."""
     material = tags.get("roof:material", tags.get("roof_material"))
     if material in {"roof_tiles", "tiles", "clay_tiles"}:
@@ -131,6 +132,16 @@ def draw_flat_roof(meshes, roof, top, tags, *, terrace_view=None):
     for edges in _edge_runs(inside, top):
         vertical_faces(meshes, "frame", edges[:, ::-1], deck)
     add_polygon_cap(meshes, "roof", inside.difference(bed), lambda xy: deck)
+    if hall is not None:
+        available = (
+            bed if hall.roof_obstacles is None else bed.difference(hall.roof_obstacles)
+        )
+        lights = draw_rooflights(meshes, hall.plan, available, deck)
+        if lights is not None:
+            bed = bed.difference(lights)
+            hall.rooflights = (
+                lights if hall.rooflights is None else hall.rooflights.union(lights)
+            )
     add_polygon_cap(meshes, field, bed, lambda xy: deck)
     if (
         terrace_view is not None

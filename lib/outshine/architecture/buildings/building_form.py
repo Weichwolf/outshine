@@ -147,34 +147,75 @@ def draw_building(
             draw_plant_room(meshes, upper, wall_top, form.top, facade_view, form.wall)
             add_polygon_cap(meshes, "roof", upper, lambda xy: form.top)
         else:
-            deck = draw_flat_roof(meshes, upper, form.top, tags, terrace_view=facade_view)
+            deck = draw_flat_roof(
+                meshes, upper, form.top, tags, terrace_view=facade_view
+            )
             draw_terrace_fronts(meshes, setback, walk, form, facade_view, deck=deck)
         draw_roof_edge(
             meshes, replace(form, polygon=upper, windows=RIBBON), facade_view, ()
         )
         draw_roof_edge(meshes, replace(form, top=wall_top), facade_view, ())
+    hall_room = None
     if wall_top == form.top:
-        for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
-            if (
-                tags is not None
-                and form.station is None
-                and rail_enclosure is None
-                and form.top - form.bottom >= 5.5
-                and not form.minimum_height
-                and not any(
-                    abs(v.top - form.top) <= FACE_EPSILON_M for v, _ in neighbours
+        deck = form.top
+        hall = form.windows.clerestory and form.top - form.bottom >= 4
+        detailed_roof = (
+            tags is not None
+            and form.station is None
+            and rail_enclosure is None
+            and not form.minimum_height
+            and (
+                hall
+                or (
+                    form.top - form.bottom >= 5.5
+                    and not any(
+                        abs(v.top - form.top) <= FACE_EPSILON_M for v, _ in neighbours
+                    )
                 )
-            ):
-                draw_flat_roof(meshes, roof, form.top, tags)
+            )
+        )
+        if (
+            detailed_roof
+            and hall
+            and not form.passages
+            and (blocked_openings is None or service_bays is not None)
+            and form.polygon.dwithin(
+                shapely.Point(facade_view.eye), facade_view.focal * 0.35
+            )
+        ):
+            hall_room = HallInterior(
+                shapely.orient_polygons(form.polygon),
+                front,
+                service_bays,
+                roof_obstacles=shapely.union_all([v.footprint for v, _ in neighbours])
+                if neighbours
+                else None,
+            )
+        for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
+            if detailed_roof:
+                deck = min(
+                    deck, draw_flat_roof(meshes, roof, form.top, tags, hall=hall_room)
+                )
             else:
                 add_polygon_cap(meshes, "roof", roof, lambda xy: form.top)
-    if (
-        wall_top == form.top
-        and form.station is None
-        and rail_enclosure is None
-        and wall_top - form.bottom >= 2.75
-    ):
-        draw_roof_edge(meshes, form, facade_view, neighbours)
+        if (
+            form.station is None
+            and rail_enclosure is None
+            and wall_top - form.bottom >= 2.75
+        ):
+            draw_roof_edge(meshes, form, facade_view, neighbours)
+        if deck < form.top and not form.passages:
+            building_walls(
+                meshes,
+                form.polygon,
+                deck,
+                form.top,
+                facade_view,
+                neighbours,
+                bays=False,
+                wall=form.wall,
+            )
+            wall_top = deck
     if form.minimum_height > 0:
         for underside in polygons(
             exposed_cap(form.polygon, form.bottom, neighbours, underside=True)
@@ -250,7 +291,10 @@ def draw_building(
             wall_ground=wall_ground,
             blocked_openings=blocked_openings,
             service_bays=service_bays,
+            interior=hall_room,
         )
+        if hall_room is not None and hall_room.rooflights is not None:
+            hall_room.shell(meshes, form.bottom, wall_top)
 
 
 def station_envelope(meshes, form, view, neighbours, front, wall_ground):
@@ -438,6 +482,7 @@ def building_walls(
     blocked_openings=None,
     service_bays=None,
     lights=None,
+    interior=None,
 ):
     polygon = shapely.orient_polygons(polygon)
     room_side = None
@@ -458,8 +503,11 @@ def building_walls(
     ):
         street = True
     hall = grounded and bays and windows.clerestory and top - bottom >= STREET_STOREY_M
-    interior = None
-    if hall and (blocked_openings is None or service_bays is not None):
+    if (
+        hall
+        and interior is None
+        and (blocked_openings is None or service_bays is not None)
+    ):
         interior = HallInterior(polygon, front, service_bays)
     principal, lower = (
         _street_room_plans(polygon, room_side, front)
