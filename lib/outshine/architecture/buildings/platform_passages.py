@@ -1,6 +1,6 @@
 """Connect a platform stair through a transverse tunnel to a lower walk."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -13,10 +13,11 @@ from outshine.architecture.transport.tunnel_lighting import (
     draw_tunnel_luminaires,
 )
 from outshine.geometry.clearance_cut import ClearanceCut
-from outshine.geometry.mesh_buffers import vertical_faces
+from outshine.geometry.mesh_buffers import MeshBuffers, vertical_faces
 from outshine.terrain.ground_surface import indexed_surface_elevations
 
 from .platform_underpass import HEADROOM_M, SEARCH_REACH_M, WALK_WIDTH_M
+from .station_tunnel import StreetTunnel, draw_street_tunnel, fit_street_tunnel
 
 AXIS_TOLERANCE_M = 0.25
 ROOF_DEPTH_M = 0.18
@@ -32,9 +33,21 @@ class PlatformPassage:
     ceiling: float
     walls: np.ndarray
     cut: ClearanceCut
+    tunnel: StreetTunnel | None = None
+
+    @property
+    def cuts(self):
+        if self.tunnel:
+            return self.cut, self.tunnel.cut, self.tunnel.portal
+        return (self.cut,)
 
     @property
     def luminaires(self):
+        if self.tunnel:
+            return (
+                ceiling_luminaires(self.axis, self.tunnel.stair_ceiling, spacing=4.0)
+                + self.tunnel.luminaires
+            )
         return ceiling_luminaires(
             self.axis, lambda xy: np.full(len(xy), self.ceiling), spacing=4.0
         )
@@ -133,7 +146,7 @@ def _layout(foot, axis, platform, ground):
 
 def _clear(plan, platform, meshes):
     # Only retaining faces on this platform and soil may be cut.
-    bottom = plan.floor[:, 2].min() - 0.15
+    bottom = plan.cut.z_min.min()
     base, cells = cap_mesh(
         plan.footprint.buffer(-1e-5), lambda xy: np.full(len(xy), bottom)
     )
@@ -202,11 +215,34 @@ def draw_platform_passages(meshes, descents, platforms, transport, extent):
             or not _clear(plan, platform, meshes)
         ):
             continue
+        tunnel = fit_street_tunnel(plan, foot, transport, meshes, extent)
+        if tunnel is not None:
+            base = plan.floor[plan.faces].copy()
+            bottom = tunnel.flight.ports[-1].elevation - 0.15
+            base[:, :, 2] = bottom
+            deep = replace(
+                plan, cut=ClearanceCut(base, plan.ceiling - bottom), tunnel=tunnel
+            )
+            if _clear(deep, platform, meshes):
+                plan = deep
         for name in ("bridge deck", "ground"):
             if name in meshes:
                 meshes[name] = plan.cut.subtract(*meshes[name])
-        meshes.add("station terrazzo", plan.floor, plan.faces)
-        vertical_faces(meshes, "station wall panel", plan.walls[:, ::-1], plan.ceiling)
+        if plan.tunnel:
+            meshes["ground"] = plan.tunnel.cut.subtract(*meshes["ground"])
+            meshes["ground"] = plan.tunnel.portal.subtract(*meshes["ground"])
+            passage = MeshBuffers()
+            draw_street_tunnel(passage, plan, plan.tunnel)
+            passage.pack()
+            for material, (vertices, faces) in passage.items():
+                meshes.add(material, vertices, faces)
+            floor, faces = passage["station terrazzo"]
+            plan = replace(plan, floor=floor, faces=faces)
+        else:
+            meshes.add("station terrazzo", plan.floor, plan.faces)
+            vertical_faces(
+                meshes, "station wall panel", plan.walls[:, ::-1], plan.ceiling
+            )
         slab(
             meshes,
             "bridge structural concrete",

@@ -3,12 +3,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.station_tunnel import support_station_tunnels
 from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 
 
-def scene(reverse=False, gap=0.12, obstacle=False, rise=0.0):
+def scene(reverse=False, gap=0.12, obstacle=False, rise=0.0, outlet=None):
     def path(xy, kind="footway", **tags):
         return (
             "transportation",
@@ -33,12 +35,27 @@ def scene(reverse=False, gap=0.12, obstacle=False, rise=0.0):
         path([(19, 2), (19, 17)], level=-1, brunnel="tunnel", indoor=1),
         path([(14, 12), (24, 12)], level=-1),
     ]
+    if outlet is not None:
+        features.extend(
+            [
+                path([(19, 17), (19, 40)], layer=-1, brunnel="tunnel", access=outlet),
+                path([(19, 40), (19, 46)]),
+                (
+                    "transportation",
+                    shapely.LineString([(2, 17), (35, 17)]),
+                    {"class": "busway", "layer": 1},
+                ),
+            ]
+        )
     if obstacle:
         features.append(path([(11, 11), (23, 11)]))
 
     def height(xy):
         x, y = xy.T
-        return 0.012 * x + 1.7 * np.clip(5 - y, 0, 2) + rise * np.clip(y - 10, 0, 2)
+        z = 0.012 * x + 1.7 * np.clip(5 - y, 0, 2) + rise * np.clip(y - 10, 0, 2)
+        if outlet is not None:
+            z -= 0.2 * np.maximum(0, y - 20)
+        return z
 
     return assemble(SimpleNamespace(datum=0.0, height=height, features=features), 48)
 
@@ -96,3 +113,76 @@ class PlatformPassageTest(unittest.TestCase):
                 self.assertEqual(len(world.architecture.platform_descents), 1)
                 self.assertFalse(world.architecture.platform_passages)
                 self.assertNotIn("station terrazzo", world)
+
+    def test_lower_extension_connects_across_a_change_in_level_tags(self):
+        for reverse in (False, True):
+            with self.subTest(reverse=reverse):
+                world = scene(reverse, outlet="yes")
+                (plan,) = world.architecture.platform_passages
+                tunnel = plan.tunnel
+                self.assertIsNotNone(tunnel)
+                self.assertAlmostEqual(tunnel.axis.length, 28)
+                self.assertGreater(len(tunnel.luminaires), 1)
+                upper, lower = tunnel.flight.ports
+                self.assertAlmostEqual(
+                    upper.elevation,
+                    world.architecture.platform_descents[0].ports[0].elevation,
+                )
+                self.assertLess(lower.elevation, upper.elevation - 2)
+                floor = indexed_surface_elevations(world["station terrazzo"])
+                walk = indexed_surface_elevations(world["sidewalk"])
+                x, y = np.meshgrid(
+                    np.linspace(18.4, 19.6, 13), np.linspace(6.01, 40.5, 701)
+                )
+                xy = np.c_[x.ravel(), y.ravel()]
+                z = np.maximum(floor(xy), walk(xy)).reshape(x.shape)
+                self.assertTrue(np.isfinite(z).all())
+                self.assertLess(np.max(abs(np.diff(z, axis=0))), 0.015)
+                self.assertAlmostEqual(z[0, 6], lower.elevation, places=5)
+                self.assertAlmostEqual(
+                    z[-1, 6], walk(np.array([[19.0, 40.5]]))[0], places=5
+                )
+                road = indexed_surface_elevations(world["road"])(
+                    np.array([[19.0, 17.0]])
+                )[0]
+                self.assertGreater(road - floor(np.array([[19.0, 17.0]]))[0], 2.58)
+                # Check the traversed strip, keeping the lining out of the probe.
+                strip = tunnel.floor.copy()
+                strip[:, :, 0] = [19.6, 18.4]
+                strip[:, :, 2] = floor(strip[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
+                self.assertTrue(np.isfinite(strip).all())
+                clearance = ClearanceCut(
+                    strip.reshape(-1, 3)[tunnel.faces] + [0, 0, 0.04], 2.06
+                )
+                for material in (
+                    "road",
+                    "ground",
+                    "bridge deck",
+                    "painted iron",
+                    "bridge structural concrete",
+                    "station passage ceiling",
+                ):
+                    if material in world:
+                        self.assertFalse(
+                            clearance.intersects_surface(*world[material]), material
+                        )
+
+    def test_private_tunnel_does_not_extend_the_platform_stair(self):
+        world = scene(outlet="private")
+        (plan,) = world.architecture.platform_passages
+        self.assertIsNone(plan.tunnel)
+
+    def test_tunnel_side_walls_bear_on_lower_room_floor(self):
+        (plan,) = scene(outlet="yes").architecture.platform_passages
+        room = MeshBuffers()
+        add_polygon_cap(
+            room, "interior floor", shapely.box(10, 20, 28, 42), lambda xy: -6.0
+        )
+        support_station_tunnels(room, [plan])
+        points, faces = room["bridge structural concrete"]
+        walls = np.asarray(points)[np.asarray(faces)]
+        self.assertAlmostEqual(walls[:, :, 2].min(), -6.0)
+        self.assertGreaterEqual(walls[:, :, 1].min(), 20.0)
+        self.assertTrue(np.all(np.min(walls[:, :, 2], axis=1) == -6.0))
+        self.assertTrue(np.all(np.max(walls[:, :, 2], axis=1) > -6.0))
+        self.assertGreater(np.min(abs(walls[:, :, 0] - 19)), 0.75)
