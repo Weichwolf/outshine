@@ -1817,6 +1817,9 @@ def _assemble(
                 form, form_tags[index], balcony_obstacles, planting=trough_plants
             ),
             rail_enclosure=rail_enclosures.get(form.polygon),
+            service_bays=shapely.union_all([plan.bay for plan in service])
+            if service
+            else None,
             blocked_openings=partial(service_opening_bands, service)
             if service
             else None,

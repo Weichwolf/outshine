@@ -34,6 +34,7 @@ from .interiors.window_views import (
     room_clearance,
     room_strips,
 )
+from .loading_gate import GATE_DEPTH_M
 from .rail_station import StationHall
 from .roof_edges import draw_roof_edge
 from .street_facade import draw_low_front, draw_street_storey
@@ -121,6 +122,7 @@ def draw_building(
     balcony_site=None,
     rail_enclosure: Literal["portal", "crossing"] | None = None,
     blocked_openings=None,
+    service_bays=None,
     entrance_light_seats=None,
 ):
     if wall_top == form.top:
@@ -207,6 +209,7 @@ def draw_building(
             and wall_top - form.bottom > STREET_STOREY_M,
             wall_ground=wall_ground,
             blocked_openings=blocked_openings,
+            service_bays=service_bays,
         )
 
 
@@ -383,6 +386,7 @@ def building_walls(
     balcony_site=None,
     wall_ground=None,
     blocked_openings=None,
+    service_bays=None,
     entrance_light_seats=None,
 ):
     polygon = shapely.orient_polygons(polygon)
@@ -400,14 +404,19 @@ def building_walls(
     ):
         street = True
     hall = grounded and bays and windows.clerestory and top - bottom >= STREET_STOREY_M
-    interior = (
-        HallInterior(polygon, front) if hall and blocked_openings is None else None
-    )
+    interior = None
+    if hall and (blocked_openings is None or service_bays is not None):
+        interior = HallInterior(polygon, front, service_bays)
     principal, lower = (
         _street_room_plans(polygon, room_side, front)
         if grounded and interior is None
         else (polygon, None)
     )
+    if service_bays is not None and interior is None:
+        reservation = service_bays.buffer(GATE_DEPTH_M, join_style="mitre")
+        principal = principal.difference(reservation)
+        if lower is not None:
+            lower = lower.difference(reservation)
     for ring_index, ring in enumerate([polygon.exterior, *polygon.interiors]):
         corners = np.asarray(ring.coords)
         shared = (
