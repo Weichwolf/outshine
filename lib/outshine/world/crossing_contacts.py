@@ -57,6 +57,7 @@ from outshine.architecture.transport.relative_walk_approaches import _clearance_
 from outshine.architecture.transport.retaining_contacts import (
     pavement_retaining_contacts,
 )
+from outshine.architecture.transport.service_walks import fit_service_walk
 from outshine.architecture.transport.walk_approach_grades import (
     APRON_REACH_M,
     PASSAGE_WIDTH_M,
@@ -1212,3 +1213,21 @@ def install_crossing_fits(
         edited.update(revised)
     publish_grade_surfaces(meshes, ground_faces, surfaces, raised, edited)
     return tuple(built), ramps, tuple(approaches)
+
+
+def install_service_walks(courses, meshes, ground_faces, reserved, plinths):
+    names = (*CARRIAGEWAY_MATERIALS, *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
+    surfaces, raised = grade_surfaces(meshes, ground_faces, names)
+    occupied = shapely.union_all([reserved, plinths.reserved, plinths.water])
+    edited = set()
+    for course, width in courses:
+        fit = fit_service_walk(course, width, surfaces, occupied)
+        if fit is None:
+            continue
+        staged, area = fit
+        revised = surfaces | staged
+        if plinths.accepts(surfaces, revised, area, meshes, ground_faces):
+            surfaces = revised
+            occupied = occupied.union(area)
+            edited.update(staged)
+    publish_grade_surfaces(meshes, ground_faces, surfaces, raised, edited)

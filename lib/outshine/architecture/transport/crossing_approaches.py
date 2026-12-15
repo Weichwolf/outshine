@@ -113,7 +113,16 @@ def _close_pavement_contacts(cover):
 
 
 def _approach_mesh(
-    line, width, surfaces, reserved, soil, *, allow_lowering=True, continuations=()
+    line,
+    width,
+    surfaces,
+    reserved,
+    soil,
+    *,
+    allow_lowering=True,
+    continuations=(),
+    terminal_inset=_TERMINAL_INSET_M,
+    surface_grade=None,
 ):
     strip = line.buffer(width / 2, quad_segs=12)
     cover = {}
@@ -140,7 +149,7 @@ def _approach_mesh(
     if area.is_empty:
         return None
     local = _local_surfaces(surfaces, area, materials)
-    course = substring(line, 0, line.length - _TERMINAL_INSET_M)
+    course = substring(line, 0, line.length - terminal_inset)
     bands = _bands(course, _clearance_radius(PASSAGE_WIDTH_M) + 0.009)
     for tail in continuations:
         bands += tuple(
@@ -194,6 +203,7 @@ def _approach_mesh(
             bands,
             MAXIMUM_GRADE - 0.0002,
             CROSSING_CROSSFALL - 0.0002,
+            surface_grade=surface_grade,
         )
     except ValueError:
         return None

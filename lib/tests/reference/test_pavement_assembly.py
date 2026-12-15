@@ -55,6 +55,11 @@ from outshine.architecture.transport.road_grade_contacts import (
     profile_grade,
     surface_index,
 )
+from outshine.architecture.transport.service_walks import (
+    _direct_walk,
+    fit_service_walk,
+    service_walk_courses,
+)
 from outshine.architecture.transport.walk_approach_grades import approach_regrade
 from outshine.architecture.transport.walk_end_alignment import realigned_walk_layouts
 from outshine.architecture.transport.walk_runoff import fit_apron_runoff
@@ -76,6 +81,7 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 from outshine.terrain.lattice import lattice
+from outshine.world.crossing_contacts import install_service_walks
 from outshine.world.geometry_products import LocalGeometry
 from outshine.world.mesh import assemble
 from scipy.sparse import eye
@@ -239,6 +245,87 @@ class PavementAssemblyTest(unittest.TestCase):
             self.assertEqual(
                 len(_receiving_ports(origin, receiving, routes, 1.8, 4)), count
             )
+
+    def test_public_walk_groups_closed_services_only_on_the_same_leg(self):
+        path = shapely.MultiLineString([[(0, -25), (0, 25)], [(2, 30), (2, 40)]])
+        footway = {"class": "path", "subclass": "footway"}
+        roads = [
+            (shapely.LineString([(-8, y), (8, y)]), {"class": "service", **tags})
+            for y, tags in (
+                (-12, {"access": "no"}),
+                (0, {"access": "no"}),
+                (7, {"access": "no", "bus": "yes"}),
+                (14, {"access": "no", "brunnel": "bridge"}),
+                (20, {}),
+            )
+        ]
+        extent = shapely.box(-30, -30, 30, 30)
+        for tags in ({"foot": "no"}, {"access": "private"}, {"layer": 1}):
+            routes = [(path, footway | tags), *roads]
+            self.assertFalse(list(service_walk_courses(routes, extent)))
+        routes = [(path, footway), *roads]
+        (joined, width), (first, _), (last, _) = service_walk_courses(routes, extent)
+        self.assertEqual(width, 1.8)
+        self.assertTrue(joined.covers(first) and joined.covers(last))
+        self.assertTrue(joined.crosses(roads[0][0]) and joined.crosses(roads[1][0]))
+        self.assertFalse(any(joined.intersects(axis) for axis, _ in roads[2:]))
+
+    def test_service_walk_keeps_grade_contacts_and_rejects_failed_drainage(self):
+        course = shapely.LineString([(0, -4), (0, 4)])
+        mesh = pavement(-0.9, -10, 0.9, 10).mesh
+        meshes = {"sidewalk": (mesh.vertices, mesh.triangles)}
+        ground = {"sidewalk": [slice(None)]}
+        empty = shapely.Polygon()
+        plinths = SimpleNamespace(
+            reserved=empty, water=empty, accepts=lambda *args: False
+        )
+        courses = [(course, 1.8)]
+        install_service_walks(courses, meshes, ground, empty, plinths)
+        self.assertIs(meshes["sidewalk"][0], mesh.vertices)
+        plinths.accepts = lambda *args: True
+        install_service_walks(
+            courses, meshes, ground, shapely.box(-1, -1, 1, 1), plinths
+        )
+        self.assertIs(meshes["sidewalk"][0], mesh.vertices)
+        install_service_walks(courses, meshes, ground, empty, plinths)
+        meshes["paving"] = (np.empty((0, 3)), np.empty((0, 3), dtype=int))
+        self.assertTrue(_direct_walk(course, meshes))
+        self.assertIsNone(fit_service_walk(course, 1.8, meshes, empty))
+        x, _, z = meshes["sidewalk"][0].T
+        side = np.isclose(abs(x), 0.9)
+        np.testing.assert_allclose(z[side], 0.03 * x[side], atol=1e-6)
+
+    def test_service_walk_blends_into_soil_without_widening_the_pavement(self):
+        def panels(*intervals):
+            vertices, faces = [], []
+            for a, b in intervals:
+                mesh = pavement(a, -10, b, 10).mesh
+                faces.append(mesh.triangles + 4 * len(vertices))
+                vertices.append(mesh.vertices)
+            xyz = np.concatenate(vertices)
+            xyz[:, 2] = 0.16 * xyz[:, 0]
+            return xyz, np.concatenate(faces)
+
+        surfaces = {
+            name: (np.empty((0, 3)), np.empty((0, 3), dtype=int))
+            for name in ("road", "paving", *SOIL_MATERIALS)
+        }
+        course = shapely.LineString([(0, -4), (0, 4)])
+        surfaces["sidewalk"] = panels((-0.9, 0.9))
+        self.assertIsNone(fit_service_walk(course, 1.8, surfaces, shapely.Polygon()))
+        surfaces["ground"] = panels((-4, -0.9), (0.9, 4))
+        staged, _ = fit_service_walk(course, 1.8, surfaces, shapely.Polygon())
+        self.assertEqual(set(staged), {"sidewalk", "ground"})
+        self.assertTrue(_direct_walk(course, surfaces | staged))
+        for name, (v, faces) in staged.items():
+            slopes = np.einsum(
+                "ijk,ik->ij", _gradient_weights(v[:, :2], faces), v[faces, 2]
+            )
+            self.assertLessEqual(np.linalg.norm(slopes, axis=1).max(), 1 / 3 + 1e-6)
+            area = shapely.union_all(shapely.polygons(v[faces, :2]))
+            expected = surfaces[name]
+            original = shapely.union_all(shapely.polygons(expected[0][expected[1], :2]))
+            self.assertLess(area.symmetric_difference(original).area, 1e-5)
 
     def test_pavement_link_rejects_unreachable_contact_heights_before_meshing(self):
         entry = pavement(-1, -1, 1, 1).mesh

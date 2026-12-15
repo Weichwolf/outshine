@@ -184,7 +184,13 @@ The western endpoint now lies 9.017 m beyond the original port. The
 The sweep must pass within 2 cm of the original port without looping.
 The replay also checks the original pair and the extension separately,
 then reports all three lengths. It reconstructs the full 0.80 m strip on
-the emitted pavement and checks 2.10 m of headroom. The separate
+the emitted pavement and checks 2.10 m of headroom.
+
+The same scene tests a straight public footway over three closed service
+roads. The fixed 61.848 m sweep includes both approaches and the gaps
+between the roads. Only the direct trace is eligible. Check its support on
+walking surfaces alone and clearance against all emitted geometry. Run the
+same check with `--offset-m 4 3`. The separate
 `brisbane-roma-street-rail-decks` case follows the eastern sidewalk under
 three rail decks and across the two open gaps. It checks a single sweep
 between fixed ports and the conservative clearance of the fitted passage.
