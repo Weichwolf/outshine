@@ -699,6 +699,58 @@ class StairwayTest(unittest.TestCase):
         self.assertFalse(candidates(joined=apron.edge))
         self.assertFalse(candidates(replaced={shapely.normalize(line)}))
 
+    def test_return_leg_tangent_to_apron_does_not_change_the_landing(self):
+        stair = fit_stairway(LineString([(0, 0), (5, 0)]), 1.8, lambda _: [0, 1])
+
+        def landing(points):
+            walk = (
+                "transportation",
+                LineString(points),
+                {"class": "path", "subclass": "footway"},
+            )
+            (apron,) = receiving_aprons(
+                [walk],
+                [stair],
+                box(-4, -6, 8, 6),
+                [stair.footprint],
+                LineString(),
+                (),
+                height=lambda xy: np.zeros(len(xy)),
+            )
+            return apron.footprint
+
+        across = [(-0.45, -4), (-0.45, 4)]
+        expected = landing(across)
+        # The return leg touches the buffer along a line opposite the paved area.
+        loop = across + [(1.8, 4), (1.8, -4)]
+        for points in (loop, loop[::-1]):
+            self.assertTrue(landing(points).equals(expected))
+
+    def test_oblique_apron_keeps_the_full_seam_after_snapping(self):
+        # Fractional offsets leave a short line at the snapped cap corner.
+        origin = np.array([1 / 3, 2 / 3])
+        direction = np.array([1, 4])
+        stair = fit_stairway(
+            LineString([origin - direction, origin]), 1.8, lambda _: [0, 1]
+        )
+        walk = (
+            "transportation",
+            LineString([origin, origin + direction]),
+            {"class": "path", "subclass": "footway"},
+        )
+        (apron,) = receiving_aprons(
+            [walk],
+            [stair],
+            box(-8, -8, 8, 8),
+            [stair.footprint],
+            LineString(),
+            (),
+            height=lambda xy: np.zeros(len(xy)),
+        )
+        self.assertAlmostEqual(apron.footprint.area, 1.62, places=5)
+        self.assertTrue(apron.footprint.covers(apron.edge))
+        self.assertAlmostEqual(apron.footprint.intersection(stair.footprint).area, 0)
+
     def test_crossing_walk_must_already_support_the_full_apron(self):
         stair = fit_stairway(LineString([(0, 0), (5, 0)]), 1.8, lambda _: [0, 1])
 
