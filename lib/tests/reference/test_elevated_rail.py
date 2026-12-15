@@ -20,6 +20,7 @@ from outshine.architecture.transport.covered_footways import (
     covered_spans,
     crossing_courses,
 )
+from outshine.architecture.transport.crossing_corridor import crossing_link_courses
 from outshine.architecture.transport.deck_grades import section_deck_edge
 from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
@@ -115,6 +116,7 @@ from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
 from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.water.water_surface import WaterBody
+from outshine.world.covered_footways import _same_crossing
 from outshine.world.mesh import assemble
 from outshine.world.rail_approach_context import (
     _plaza_connections,
@@ -387,6 +389,45 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertFalse(
             any(item.connections for item in private.architecture.covered_footways)
         )
+
+    def test_crossing_link_follows_public_arm_to_nearest_receiver(self):
+        line = shapely.LineString
+        crossing = SimpleNamespace(source=4, course=line([(10, 0), (15, 0)]))
+        axis = line([(-20, 0), (30, 0)])
+        tags = {"class": "path", "subclass": "footway", "id": 4}
+        arm = line([(-6, 0), (0, 0), (6, 0)])
+        turns = tuple(line([(0, 20), (0, 0), end]) for end in [(-6, 0), (6, 0)])
+        near, far, distant = (line([(x, -10), (x, 10)]) for x in (22, 26, 29))
+
+        def links(route, props, transverse, destinations):
+            return crossing_link_courses(
+                turns, transverse, crossing, [(route, props)], destinations
+            )
+
+        for route, transverse in ((axis, arm), (axis.reverse(), arm.reverse())):
+            paths = links(route, tags, transverse, [far, near])
+            self.assertEqual([path.length for path in paths], [42, 28])
+            self.assertTrue(all(path.coords[-1] == (22, 0) for path in paths))
+        self.assertFalse(links(axis, tags, arm, [distant]))
+        self.assertFalse(links(axis, tags | {"access": "private"}, arm, [near]))
+        self.assertFalse(links(line([(8, 0), (30, 0)]), tags, arm, [near]))
+
+    def test_crossing_alias_requires_same_road_course_and_footprint(self):
+        course = shapely.LineString([(10, 0), (15, 0)])
+
+        def record(road, line, width):
+            return SimpleNamespace(
+                road=road, course=line, footprint=line.buffer(width / 2)
+            )
+
+        item = record(7, course, 2)
+        records = [
+            item,
+            record(7, course.reverse(), 2),
+            record(9, course, 2),
+            record(7, course, 3),
+        ]
+        self.assertEqual(_same_crossing(records, item), [0, 1])
 
     def test_crossing_turns_reject_ambiguous_arms_and_merge_seam_copies(self):
         axis = shapely.LineString([(0, 0), (0, 100)])

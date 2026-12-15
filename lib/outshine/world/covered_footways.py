@@ -8,9 +8,20 @@ import shapely
 from outshine.architecture.transport.covered_footways import (
     CoveredFootway,
     _fit_course,
+    _verified_crossing,
     covered_spans,
     crossing_courses,
     fit_covered_footway,
+)
+from outshine.architecture.transport.crossing_corridor import (
+    crossing_link_courses,
+    observed_crossing_approaches,
+)
+from outshine.architecture.transport.passage_pavement import (
+    MINIMUM_END_CROSSFALL_REACH_M,
+)
+from outshine.architecture.transport.pavement_link_layouts import (
+    restricted_walk_pavement,
 )
 from outshine.architecture.transport.route_graph import NON_PUBLIC
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
@@ -22,7 +33,7 @@ from outshine.terrain.ground_surface import (
     path_material,
 )
 
-from .crossing_contacts import _approach_passage, _measure_crossing
+from .crossing_contacts import _approach_passage, _fit_joint_crossing, _measure_crossing
 from .pavement_grade_surfaces import grade_surfaces, publish_grade_surfaces
 
 
@@ -50,6 +61,8 @@ def install_covered_footways(
             *(pier for deck in decks for pier in deck.supports),
         ]
     )
+    structural = blocked
+    forks = {}
     names = ("road", *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
     surfaces, raised = grade_surfaces(meshes, ground_faces, names)
     edited, accepted = set(), []
@@ -124,7 +137,9 @@ def install_covered_footways(
                     connected_course=path,
                     profile_change_m=result[2].maximum_change_m,
                 )
-                connections = fork.connections if fork else ()
+                if fork:
+                    forks[len(accepted)] = index
+                    connections = fork.connections
                 trial = result
                 break
             if trial is None:
@@ -156,5 +171,142 @@ def install_covered_footways(
                     connections,
                 )
             )
+    if forks and len(accepted) > 1:
+        fixed = shapely.union_all(
+            [
+                structural,
+                restricted_walk_pavement(routes),
+                *(deck.footprint for deck in decks),
+            ]
+        )
+        for walk_index, source_index in forks.items():
+            walk = accepted[walk_index]
+            owner = crossings[source_index]
+            result = _link_fork(
+                walk,
+                owner,
+                [item for item in accepted if item is not walk],
+                crossings,
+                reservations,
+                fixed,
+                routes,
+                surfaces,
+                extent,
+                pavement,
+                plinths,
+                preserves_contacts,
+            )
+            if result is None:
+                continue
+            accepted[walk_index], updates, patch, area = result
+            surfaces.update(patch)
+            edited.update(patch)
+            for index, record in updates.items():
+                crossings[index] = record
+                reservations[index] = record.connected_course.buffer(record.width / 2)
+            fixed = fixed.union(area)
     publish_grade_surfaces(meshes, ground_faces, surfaces, raised, edited)
     return tuple(accepted), tuple(crossings)
+
+
+def _same_crossing(crossings, item):
+    """A joined tile seam can describe the same road contact as an original axis."""
+    return [
+        j
+        for j, other in enumerate(crossings)
+        if other.road == item.road
+        and other.course.hausdorff_distance(item.course) <= CONTACT_TOLERANCE_M
+        and other.footprint.hausdorff_distance(item.footprint) <= CONTACT_TOLERANCE_M
+    ]
+
+
+def _link_fork(
+    walk,
+    owner,
+    others,
+    crossings,
+    reservations,
+    fixed,
+    routes,
+    surfaces,
+    extent,
+    pavement,
+    plinths,
+    preserves_contacts,
+):
+    """Allow a shared landing to move only if all existing turns remain usable."""
+    alternate, transverse = walk.connections
+    for item in crossings:
+        if (
+            item.connected_course is not None
+            or item.requires_grade_fit
+            or not item.course.dwithin(transverse, MINIMUM_END_CROSSFALL_REACH_M)
+        ):
+            continue
+        links = crossing_link_courses(
+            (owner.connected_course, alternate),
+            transverse,
+            item,
+            routes,
+            [other.course for other in others],
+        )
+        if not links:
+            continue
+        group = _same_crossing(crossings, item)
+        if any(
+            crossings[j].connected_course is not None or crossings[j].requires_grade_fit
+            for j in group
+        ):
+            continue
+        protected = shapely.union_all(
+            [
+                fixed,
+                *(other.footprint for other in others),
+                *(area for j, area in enumerate(reservations) if j not in group),
+            ]
+        )
+        pair = observed_crossing_approaches(item, routes)
+        if not pair:
+            continue
+        trial = _fit_joint_crossing(
+            item,
+            pair,
+            routes,
+            surfaces,
+            extent,
+            protected,
+            pavement,
+            plinths,
+            preserves_contacts,
+            keep_landing_ports=True,
+        )
+        if trial is None:
+            continue
+        product, patch, area, _ = trial
+        revised = surfaces | patch
+        updates = {}
+        for j in group:
+            record = _measure_crossing(crossings[j], pavement, revised)
+            if record is None:
+                break
+            updates[j] = replace(
+                record,
+                connected_course=product.connected_course,
+                profile_change_m=product.profile_change_m,
+            )
+        if len(updates) != len(group):
+            continue
+        original = (owner.connected_course, *walk.connections)
+        if (
+            _verified_crossing(owner, original, revised) is None
+            or _verified_crossing(owner, links, revised, additional=(product,)) is None
+        ):
+            continue
+        linked = replace(
+            walk,
+            connections=(*walk.connections, *links),
+            footprint=walk.footprint.union(area),
+            maximum_change_m=max(walk.maximum_change_m, product.profile_change_m),
+        )
+        return linked, updates, patch, area
+    return None

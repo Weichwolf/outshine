@@ -380,7 +380,7 @@ def _crossing_transition(crossing, path, routes, surfaces, extent, reserved, soi
     )
 
 
-def _walk_surface(crossing, courses, surfaces):
+def _walk_surface(crossing, courses, surfaces, *, additional=()):
     window = shapely.union_all(courses).buffer(5 * PASSAGE_WIDTH_M)
     strips = []
     for name in _PAVEMENT:
@@ -388,7 +388,11 @@ def _walk_surface(crossing, courses, surfaces):
         strips.append(vertices[faces])
     panels = shapely.polygons(np.concatenate(strips[:-1])[..., :2])
     domain = shapely.union_all(
-        [*panels[shapely.area(panels) > AREA_TOLERANCE_M2], crossing.footprint]
+        [
+            *panels[shapely.area(panels) > AREA_TOLERANCE_M2],
+            crossing.footprint,
+            *(item.footprint for item in additional),
+        ]
     ).intersection(window)
     xyz = np.concatenate(strips).reshape(-1, 3)
     return Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3)), domain

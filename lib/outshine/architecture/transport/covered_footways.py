@@ -75,8 +75,8 @@ def _verified_walk(course, pavement, surfaces):
     )
 
 
-def _verified_crossing(crossing, courses, surfaces):
-    surface, domain = _walk_surface(crossing, courses, surfaces)
+def _verified_crossing(crossing, courses, surfaces, *, additional=()):
+    surface, domain = _walk_surface(crossing, courses, surfaces, additional=additional)
     primary = None
     for line in courses:
         route = find_paved_walk(
