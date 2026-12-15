@@ -747,7 +747,6 @@ def _assemble(
     transport.extend(planned_ground_roads)
     building_survey = survey_buildings(
         source.features,
-        radius,
         getattr(source, "surface_rail_lines", None),
         transport=transport,
         extent=extent,

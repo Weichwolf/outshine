@@ -181,6 +181,21 @@ class BuildingFoundationTest(unittest.TestCase):
             )
             self.assertIs(fit_hillside_storeys(home, support), home)
 
+    def test_local_survey_owns_whole_corner_buildings(self):
+        corner = shapely.box(17, 17, 25, 26)
+        interior = shapely.box(-19, -19, -14, -14)
+        outside = shapely.box(21, 21, 31, 31)
+        plan = survey_buildings(
+            [
+                ("building", lot, {"render_height": 12, "id": i})
+                for i, lot in enumerate((corner, interior, outside), 1)
+            ],
+            (),
+            transport=[],
+            extent=shapely.box(-20, -20, 20, 20),
+        )
+        self.assertEqual({lot for lot, _ in plan.footprints}, {corner, interior})
+
     def test_unusable_lot_at_ground_walk_and_through_rail_crossing(self):
         def survey(building=None, path=None, *, end=15, offset=0):
             tags = {"id": 1, "render_height": 8} | (building or {})
@@ -190,7 +205,6 @@ class BuildingFoundationTest(unittest.TestCase):
             route = {"class": "path", "subclass": "footway"} | (path or {})
             return survey_buildings(
                 [("building", outline, tags), ("transportation", walk, route)],
-                20,
                 (track,),
                 transport=[(walk, route)],
                 extent=shapely.box(-20, -20, 20, 20),

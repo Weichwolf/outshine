@@ -97,9 +97,13 @@ def building_shells(
     )
     heights = np.asarray([interval(p) or (0.0, 0.0) for p in properties])
     renderable = heights[:, 1] > heights[:, 0]
+    local = box(-radius, -radius, radius, radius)
     if distant:
         distance = shapely.distance(geoms, shapely.Point(0, 0))
         renderable &= heights[:, 1] * focal >= SKYLINE_MIN_PIXEL_HEIGHT * distance
+    else:
+        # The local survey builds whole footprints, including overhanging parts.
+        renderable &= ~shapely.intersects(local, geoms)
     outlines, attributes = geoms, properties
     geoms, heights, colours, properties = (
         geoms[renderable],
@@ -110,7 +114,7 @@ def building_shells(
     if not len(geoms):
         return []
     # Tile buffers contain duplicate source footprints. Each tile owns its interior.
-    domain = tile.difference(box(-radius, -radius, radius, radius))
+    domain = tile.difference(local) if distant else tile
     partial = ~shapely.covered_by(geoms, domain)
     clipped = geoms.copy()
     clipped[partial] = shapely.intersection(geoms[partial], domain)
