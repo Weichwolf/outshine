@@ -9,7 +9,15 @@ from outshine.terrain.ground_surface import at_grade_width, route_area
 
 from .bank_crossing import _fits_ground
 from .bank_junction import _grades
-from .bank_walk import MAX_RETAINED_M, CrossingExit, KerbApproach, _panel, _strip
+from .bank_side_crossing import complete_side_crossing
+from .bank_walk import (
+    MAX_RETAINED_M,
+    CrossingExit,
+    KerbApproach,
+    _panel,
+    _strip,
+    replacement_area,
+)
 from .grade_constraints import ROAD_CROSSFALL_LIMIT
 from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS
@@ -274,7 +282,6 @@ def continue_bank_forks(accesses, routes, pavement, domain, blockers, height):
         for g in shapely.get_parts(l)
         if g.geom_type == "LineString" and g.intersects(domain)
     ]
-    occupied = [*blockers, *(f.footprint for f, _, _ in accesses)]
     for tie in ties:
         for walk in panels:
             if not isinstance(walk, CrossingExit):
@@ -288,31 +295,16 @@ def continue_bank_forks(accesses, routes, pavement, domain, blockers, height):
             ):
                 continue
             pieces = [flight[0].footprint, *(p.footprint for p in flight[1])]
-            area = shapely.union_all(pieces, grid_size=1e-6)
             if (
-                area.geom_type != "Polygon"
-                or area.interiors
-                or area.area < sum(p.area for p in pieces) - 1e-5
-                or area.difference(domain).area > 1e-5
-                or walk.footprint.difference(area).area > 1e-5
-                or any(
-                    area.intersects(b) and area.intersection(b).area > 1e-5
-                    for b in [
-                        *occupied,
-                        *(p.footprint for p in panels if p is not walk),
-                    ]
-                )
-                or any(
-                    g not in used
-                    and g.dwithin(area, w / 2)
-                    and area.intersection(route_area(g, w)).area > 1e-5
-                    for g, _, w in paths
-                )
+                replacement_area(pieces, walk, accesses, domain, blockers, paths, used)
+                is None
             ):
                 continue
             updated = [
                 (f, tuple(approach if p is tie else p for p in ps if p is not walk), l)
                 for f, ps, l in accesses
             ]
-            return (*updated, flight)
+            return complete_side_crossing(
+                (*updated, flight), flight, paths, pavement, domain, blockers, height
+            )
     return accesses
