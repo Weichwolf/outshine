@@ -348,6 +348,7 @@ def draw_street_storey(
     *,
     windows=STANDARD,
     reserved=None,
+    hall=None,
     footprint=None,
     clearance=None,
     entrance_light_seats=None,
@@ -398,24 +399,38 @@ def draw_street_storey(
         ),
         None,
     )
-    glazed = draw_window_rooms(
-        meshes,
-        (
-            opening
-            for opening, material, relief in openings
-            if relief and (material == "glass" or opening == doorway)
-        ),
-        a,
-        axis,
-        normal,
-        bottom,
-        height,
-        footprint,
-        doorway=doorway,
-        clearance=clearance,
-        curtains=not windows.clerestory,
-        entrance_light_seats=entrance_light_seats,
+    daylit = (
+        opening
+        for opening, material, relief in openings
+        if relief and (material == "glass" or opening == doorway)
     )
+    if hall is not None:
+        glazed = hall.glaze(
+            meshes,
+            daylit,
+            a,
+            axis,
+            normal,
+            bottom,
+            height,
+            doorway,
+            entrance_light_seats,
+        )
+    else:
+        glazed = draw_window_rooms(
+            meshes,
+            daylit,
+            a,
+            axis,
+            normal,
+            bottom,
+            height,
+            footprint,
+            doorway=doorway,
+            clearance=clearance,
+            curtains=not windows.clerestory,
+            entrance_light_seats=entrance_light_seats,
+        )
     for opening, material, relief in openings:
         if material == "glass" and opening in glazed:
             material = WINDOW_GLAZING

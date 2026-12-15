@@ -27,6 +27,7 @@ from .facade import MIN_UPPER_STOREY_M, STANDARD, WindowProportions, draw_facade
 from .hillside import BASEMENT_BAND_M, draw_retained_wall
 from .interiors.corner_rooms import CornerRooms
 from .interiors.entrance_lighting import passage_light_seats
+from .interiors.hall import HallInterior
 from .interiors.window_views import (
     MAX_ROOM_DEPTH_M,
     ROOM_JAMB_M,
@@ -399,8 +400,13 @@ def building_walls(
     ):
         street = True
     hall = grounded and bays and windows.clerestory and top - bottom >= STREET_STOREY_M
+    interior = (
+        HallInterior(polygon, front) if hall and blocked_openings is None else None
+    )
     principal, lower = (
-        _street_room_plans(polygon, room_side, front) if grounded else (polygon, None)
+        _street_room_plans(polygon, room_side, front)
+        if grounded and interior is None
+        else (polygon, None)
     )
     for ring_index, ring in enumerate([polygon.exterior, *polygon.interiors]):
         corners = np.asarray(ring.coords)
@@ -502,6 +508,7 @@ def building_walls(
                     buried,
                     windows=windows,
                     reserved=reserved,
+                    hall=interior,
                     footprint=lower if extra else room_footprint,
                     clearance=room_clearance(polygon, a, b) if extra else None,
                     entrance_light_seats=entrance_light_seats,
