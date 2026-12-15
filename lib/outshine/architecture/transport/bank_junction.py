@@ -1,6 +1,6 @@
 """Fit a through street between pedestrian crossings flanking a side street."""
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 import numpy as np
@@ -14,6 +14,7 @@ from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS
 from .route_class import NON_PUBLIC
 from .stair_continuations import _eligible
+from .stair_walk_profile import WalkPanel
 from .stairs import (
     GROUND_FLIGHT_LIMIT,
     GROUND_LANDING_M,
@@ -300,6 +301,77 @@ def _grades(panel, limit):
     return np.all(abs(panel.terrain(end) - z) <= limit * run + 1e-6)
 
 
+@dataclass(frozen=True)
+class JunctionPanel(WalkPanel):
+    axis: np.ndarray
+    stations: np.ndarray
+    lift: float
+
+    def heights(self, ground):
+        offsets = np.interp(ground[:, :2] @ self.axis, self.stations, [0, self.lift, 0])
+        return super().heights(ground) + offsets
+
+    @property
+    def breaks(self):
+        normal = self.axis[::-1] * [1, -1]
+        cross = shapely.get_coordinates(self.footprint) @ normal
+        ends = np.array([cross.min() - 1, cross.max() + 1])[:, None] * normal
+        for station in self.stations:
+            cut = shapely.LineString(ends + station * self.axis)
+            yield from shapely.get_parts(self.footprint.intersection(cut))
+
+
+def _turn_grade(side):
+    # A turning wheel can follow the steepest descent. Bound both components
+    # together at the four corners of the linearly interpolated strips.
+    run = (side.lip - side.start) @ side.direction
+    first = side.lip - run[:, None] * side.direction
+    width = np.linalg.norm(first[1] - first[0])
+    end = side.terrain(side.lip)
+    along = (end - side.heights(first)) / run
+    across = (end[1] - end[0] - along * (run[1] - run[0])) / width
+    return np.hypot(along, np.maximum(abs(across), np.linalg.norm(side.gradient))).max()
+
+
+def _turn(table, side, pieces, axis, near, far, ends, width):
+    limit = GRADE_LIMITS["service"]
+    if _turn_grade(side) <= limit:
+        return table, side, pieces
+
+    # Raise the mouth towards its downhill corner, tapering to zero before
+    # either crossing. Carry the same profile through the verge and walk.
+    left = max(
+        (shapely.get_coordinates(near.footprint) @ axis).max(),
+        ends[0] @ axis + width / 2,
+    )
+    right = min(
+        (shapely.get_coordinates(far.footprint) @ axis).min(),
+        ends[1] @ axis - width / 2,
+    )
+    lip = side.lip @ axis
+    if not left < lip.min() or not lip.max() < right:
+        return
+    peak = lip.max() if table.gradient @ axis < 0 else lip.min()
+    stations = np.array([left, peak, right])
+    slopes = np.array([p.gradient @ axis for p in [table, *pieces]])
+    budget = 0.95 * MAXIMUM_GRADE
+    capacity = min(
+        (budget - slopes.max()) * (peak - left),
+        (budget + slopes.min()) * (right - peak),
+    )
+    if capacity <= 0:
+        return
+
+    def profile(panel, rise):
+        return JunctionPanel(**vars(panel), axis=axis, stations=stations, lift=rise)
+
+    for rise in capacity * np.arange(1, 11) / 10:
+        raised = profile(table, rise)
+        approach = replace(side, terrain=raised.heights)
+        if _turn_grade(approach) <= limit:
+            return raised, approach, [profile(p, rise) for p in pieces]
+
+
 def fit_junction(branch, flights, added, road, spur, paths, routes, pavement, height):
     near = branch[1][0]
     far = next((p for p in flights[-2][1] if isinstance(p, KerbApproach)), None)
@@ -362,6 +434,10 @@ def fit_junction(branch, flights, added, road, spur, paths, routes, pavement, he
             shapely.union_all([p.footprint for p in pieces]).buffer(5e-6)
         ),
     )
+    turn = _turn(table, side, pieces, axis, near, far, ends, w)
+    if turn is None:
+        return
+    table, side, pieces = turn
     edge = shapely.get_coordinates(near.edge)
     lip = edge + near.direction * near.reach
     entry = KerbApproach(

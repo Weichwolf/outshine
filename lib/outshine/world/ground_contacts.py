@@ -36,6 +36,7 @@ from outshine.architecture.buildings.surface_platforms import (
     station_walk_reservations,
 )
 from outshine.architecture.transport.bank_fork import continue_bank_forks
+from outshine.architecture.transport.bank_junction import JunctionPanel
 from outshine.architecture.transport.bank_stair_links import (
     TerminalLanding,
     join_bank_stairs,
@@ -2800,7 +2801,11 @@ def fit_ground_contacts(
                 *passages,
                 *fitted_passages,
                 *lower_walk_networks,
-                *(work for work, _ in earthworks if isinstance(work, CrossingExit)),
+                *(
+                    work
+                    for work, _ in earthworks
+                    if isinstance(work, (CrossingExit, JunctionPanel))
+                ),
                 *(landing.path for landing in cycleways),
                 *lower_cycleways,
                 *bank_grades,
