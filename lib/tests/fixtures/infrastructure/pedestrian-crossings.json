@@ -48,6 +48,19 @@
     "minimum_overhead_m": 2.7
   },
   {
+    "id": "sydney-central-service-walks",
+    "at": [-33.88310485, 151.20621529],
+    "radius_m": 148,
+    "walk": 27615490,
+    "ports_enu_m": [[-81.721594458, 2.095677705], [-77.946305921, 7.990364813]],
+    "through_walk_enu_m": [[-59.538418523, 114.735048273], [-107.646000335, 66.314096118]],
+    "width_m": 0.80,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02,
+    "headroom_m": 2.1,
+    "minimum_swept_trace_m": 7.0
+  },
+  {
     "id": "sydney-central-driveway",
     "at": [-33.87779443, 151.20651609],
     "radius_m": 148,

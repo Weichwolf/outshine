@@ -221,6 +221,7 @@ def fit_walk_grades(
     *,
     drainage=(),
     surface_grade=None,
+    surface_axes=None,
 ):
     grid = shapely.polygons(mesh.vertices[mesh.triangles, :2])
     system, rhs, scale, _ = junction_grade_constraints(
@@ -232,11 +233,31 @@ def fit_walk_grades(
         grade,
         crossfall,
         surface_grade=surface_grade,
+        surface_axes=surface_axes,
     )
     if drainage:
         system, rhs, scale = constrain_drainage(
             mesh, grid, system, rhs, scale, drainage
         )
+    if surface_axes is not None:
+        # First minimize excess grade at the two end ties with the walking
+        # surface held to its hard limits. Then freeze that optimum before
+        # minimizing changes to the pavement.
+        free = np.flatnonzero(~pinned)
+        peak = linprog(
+            np.r_[np.zeros(len(free)), 1.0],
+            A_ub=system[:, np.r_[free, -1]],
+            b_ub=rhs,
+            bounds=[(-vertical_limit, vertical_limit)] * len(free) + [(0, None)],
+            method="highs-ds",
+            options={
+                "time_limit": JUNCTION_BUDGET.time_limit_s,
+                "primal_feasibility_tolerance": 1e-10,
+            },
+        )
+        if not peak.success:
+            return None
+        rhs = rhs - system[:, -1].toarray().ravel() * (peak.x[-1] + 1e-7)
     return _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit)
 
 

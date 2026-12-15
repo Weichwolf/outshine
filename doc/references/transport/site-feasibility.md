@@ -95,7 +95,53 @@ The [service walk fit](../../../lib/outshine/architecture/transport/service_walk
 keeps the axis and tests the emitted strip. Its area-weighted correction
 objective differs from minimizing peak displacement. A gap above the bound
 alone cannot show whether a smaller edit is feasible with all contacts fixed.
-Never turn an unresolved search into evidence that a feature must be removed.
+
+## Fixed sides on a hillside
+
+At one station let W be the existing pavement width and w the width of
+the required walking strip. Fix the two outer heights. A continuous surface
+with crossfall at most c over the strip and slope at most b on the remaining
+pavement requires
+
+    |hᵣ − hₗ| ≤ c w + b (W − w).
+
+Integrate the lateral slope over the three intervals. The bound holds
+regardless of the strip's lateral position. With only the two endpoint
+heights prescribed it is sharp for this section. Use slopes c and b with
+the sign of the rise, scaled together to reach the required difference.
+This construction says nothing about the next section or drainage.
+
+Exceeding the bound rules out a continuous tie to both fixed sides at this
+station. The [retained walk](../../../lib/outshine/architecture/transport/service_walks.py)
+can instead keep the two end seams and carry the side differences on low
+retaining faces. It excludes side branches and rejects drops reaching the
+guard threshold. The complete site still needs support and runoff checks.
+
+In a straight walk's own frame let p and q be the along and across slopes.
+Bounding both diagonal derivatives by b/√2 gives |p + q| ≤ b and
+|p − q| ≤ b. Their maximum is |p| + |q|, which bounds the gradient norm.
+This conservative test rotates with the walk. A failed test leaves other
+surfaces within the Euclidean slope limit possible.
+
+For an end seam with absolute rise H across width W and a port at distance
+L with crossfall at most c over that width, the peak longitudinal grade g
+on the tie must satisfy
+
+    g ≥ max(0, H − c W) / (2 L).
+
+Each edge can absorb at most g L of rise between seam and port. The
+triangle inequality gives the bound. It holds on any continuous piecewise
+linear surface with the same two straight edges. A different seam, longer
+tie or narrower requirement changes the bound.
+
+For the chosen mesh the [grade fit](../../../lib/outshine/architecture/transport/pavement_junction_fit.py)
+first minimizes a shared nonnegative excess e subject to |p| ≤ grade + e
+on every triangle. The through walk keeps its hard limits. The next solve
+allows the computed excess plus 1e−7 and minimizes area-weighted absolute
+height change before smoothing. This orders the objectives on one mesh.
+A numerical optimum depends on solver tolerances. A timeout or failed
+site check leaves the case unresolved. Neither proves that removing a
+feature is necessary.
 
 ## Constructive guarantee to establish
 

@@ -15,12 +15,24 @@ from .passage_pavement import MAXIMUM_GRADE
 from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .pavement_junction_fit import JUNCTION_BUDGET, fit_walk_grades
 from .relative_walk_approaches import _clearance_radius
-from .road_grade_contacts import pavement_edge_profile, surface_index
+from .road_grade_contacts import (
+    pavement_edge_profile,
+    pavement_seam_step,
+    surface_index,
+)
 from .walk_approach_grades import PASSAGE_WIDTH_M
 
 
 def fit_pavement_link(
-    course, footprint, width, surfaces, *, maximum_change_m, drainage=()
+    course,
+    footprint,
+    width,
+    surfaces,
+    *,
+    maximum_change_m,
+    drainage=(),
+    through=None,
+    surface_grade=None,
 ):
     spacing = 0.4 * PASSAGE_WIDTH_M
     if (
@@ -32,7 +44,31 @@ def fit_pavement_link(
         or shapely.get_num_coordinates(course) ** 2 > JUNCTION_BUDGET.max_vertices
     ):
         return None
-    low, high = np.asarray(footprint.bounds).reshape(2, 2)
+    points = shapely.get_coordinates(course)
+    surface_axes = None
+    if through is not None:
+        # Keep the lattice aligned with the straight walk. The bounding
+        # box of a diagonal in world coordinates includes unrelated land.
+        if len(points) != 2:
+            return None
+        along = (points[1] - points[0]) / course.length
+        axes = np.stack((along, along[::-1] * [-1, 1]))
+        # Bound the sum of absolute along and across slopes by testing
+        # the two unit diagonals of the walk, independent of compass bearing.
+        surface_axes = np.array([[1, 1], [1, -1]]) @ axes / np.sqrt(2)
+        origin = np.zeros(2)
+
+        def project(shape):
+            return shapely.transform(shape, lambda xy: (xy - points[0]) @ axes.T)
+
+    else:
+        origin = points[0]
+
+        def project(shape):
+            return shape
+
+    patch = project(footprint)
+    low, high = np.asarray(patch.bounds).reshape(2, 2)
     if np.prod(np.ceil((high - low) / spacing) + 2) > JUNCTION_BUDGET.max_vertices:
         return None
     bounds = footprint.buffer(width).bounds
@@ -44,7 +80,6 @@ def fit_pavement_link(
     ).reshape(-1, 3)
     pavement = Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3))
     index = surface_index(pavement)
-    points = shapely.get_coordinates(course)
     along = np.stack((points[1] - points[0], points[-1] - points[-2]))
     lateral = along[:, ::-1] * [-1, 1] / np.linalg.norm(along, axis=1)[:, None]
     seams = shapely.linestrings(
@@ -59,21 +94,31 @@ def fit_pavement_link(
     reachable_rise = course.length * MAXIMUM_GRADE + 2 * CONTACT_TOLERANCE_M
     if np.ptp(contact_heights) > reachable_rise:
         return None
-    bands = _bands(course, _clearance_radius(PASSAGE_WIDTH_M) + 0.006)
+    if through is None:
+        bands = _bands(course, _clearance_radius(PASSAGE_WIDTH_M) + 0.006)
+    else:
+        # Keep the full width up to each port and round only the swept
+        # passage beyond it. Leave the corners free to meet the end seams.
+        deck = through.buffer(_clearance_radius(width) + 0.009, cap_style="flat")
+        passage = through.buffer(_clearance_radius(PASSAGE_WIDTH_M) + 0.009)
+        bands = ((deck.union(passage), axes),)
+    breaks = (
+        *seams,
+        *shapely.force_2d(profiles),
+        *(region.boundary for region, _ in bands),
+    )
     lattice = patch_mesh(
-        footprint,
+        patch,
         lambda xy: np.zeros(len(xy)),
-        points[0],
+        origin,
         spacing,
-        breaks=(
-            *seams,
-            *shapely.force_2d(profiles),
-            *(region.boundary for region, _ in bands),
-        ),
+        breaks=tuple(map(project, breaks)),
     )
     if not 0 < len(lattice.vertices) <= JUNCTION_BUDGET.max_vertices:
         return None
     xy = lattice.vertices[:, :2]
+    if through is not None:
+        xy = xy @ axes + points[0]
     locations = shapely.points(xy)
     height = WallGround(local).heights(xy, tolerance=2 * CONTACT_TOLERANCE_M)
     pinned = np.zeros(len(xy), dtype=bool)
@@ -96,10 +141,17 @@ def fit_pavement_link(
         bands,
         pinned,
         maximum_change_m,
-        MAXIMUM_GRADE,
-        CROSSING_CROSSFALL,
+        MAXIMUM_GRADE if through is None else MAXIMUM_GRADE - 0.0002,
+        CROSSING_CROSSFALL if through is None else CROSSING_CROSSFALL - 0.0002,
+        surface_grade=surface_grade,
+        surface_axes=surface_axes,
         drainage=drainage,
     )
     if correction is None:
         return None
-    return Mesh(np.c_[xy, height + correction], mesh.triangles)
+    fitted = Mesh(np.c_[xy, height + correction], mesh.triangles)
+    if through is not None:
+        step = pavement_seam_step(pavement, fitted, shapely.multilinestrings(seams))
+        if step is None or step > CONTACT_TOLERANCE_M:
+            return None
+    return fitted

@@ -57,7 +57,7 @@ from outshine.architecture.transport.relative_walk_approaches import _clearance_
 from outshine.architecture.transport.retaining_contacts import (
     pavement_retaining_contacts,
 )
-from outshine.architecture.transport.service_walks import fit_service_walk
+from outshine.architecture.transport.service_walks import service_walk_fits
 from outshine.architecture.transport.walk_approach_grades import (
     APRON_REACH_M,
     PASSAGE_WIDTH_M,
@@ -1221,13 +1221,14 @@ def install_service_walks(courses, meshes, ground_faces, reserved, plinths):
     occupied = shapely.union_all([reserved, plinths.reserved, plinths.water])
     edited = set()
     for course, width in courses:
-        fit = fit_service_walk(course, width, surfaces, occupied)
-        if fit is None:
-            continue
-        staged, area = fit
-        revised = surfaces | staged
-        if plinths.accepts(surfaces, revised, area, meshes, ground_faces):
+        for staged, area, walls in service_walk_fits(course, width, surfaces, occupied):
+            revised = surfaces | staged
+            if not plinths.accepts(surfaces, revised, area, meshes, ground_faces):
+                continue
+            if walls is not None:
+                vertical_faces(meshes, "retaining wall", *walls)
             surfaces = revised
             occupied = occupied.union(area)
             edited.update(staged)
+            break
     publish_grade_surfaces(meshes, ground_faces, surfaces, raised, edited)
