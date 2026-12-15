@@ -695,8 +695,14 @@ class SkylightVolume:
 
 
 def skylight_volume(world, street_sky):
+    fade = (36.0, 48.0)
+    if not street_sky and world.submerged is None and world.local is not None:
+        glazing = world.local.get(WINDOW_GLAZING)
+        if glazing is not None and len(glazing[0]):
+            offset = np.asarray(glazing[0]) - world.eye
+            street_sky = np.any(np.einsum("ij,ij->i", offset, offset) < fade[1] ** 2)
     if street_sky:
-        return SkylightVolume(world.eye, SKYLIGHT_SHADOW_SPAN, (36.0, 48.0), 10.0)
+        return SkylightVolume(world.eye, SKYLIGHT_SHADOW_SPAN, fade, 10.0)
     floor = world.woodland_floor
     if world.submerged is not None or floor is None or floor.is_empty:
         return None
