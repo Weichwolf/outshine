@@ -87,7 +87,13 @@ def plant_windows(lo, hi, footprint, anchor, metres):
         yield lo, hi
         return
     lower, upper = (np.array([lo, hi]) - anchor) * metres
-    covered = shapely.clip_by_rect(footprint, *lower, *upper)
+    try:
+        covered = shapely.clip_by_rect(footprint, *lower, *upper)
+    except shapely.errors.GEOSException:
+        # Rectangle clipping can collapse a thin ring at the window boundary.
+        covered = shapely.intersection(
+            shapely.make_valid(footprint), shapely.box(*lower, *upper)
+        )
     if covered.is_empty:
         return
     west, south, east, north = covered.bounds
