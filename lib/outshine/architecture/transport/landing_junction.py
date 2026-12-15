@@ -1,5 +1,7 @@
 """Share a hillside landing grade with a wider street and its first crossing."""
 
+from dataclasses import dataclass
+
 import numpy as np
 import shapely
 from shapely.ops import substring
@@ -132,6 +134,82 @@ def crossing_turns(rows, area):
     if turns and all(area.covers(bed) for bed in turns):
         return fitted
     return None
+
+
+@dataclass(frozen=True)
+class TurningPads:
+    centres: tuple
+    radius: float
+    breaks: tuple
+
+
+def turning_pads(rows, area):
+    """Cover both ends of each short link, including its sidewalk projection."""
+    cross, span = next((q, w) for q, w, *_, mode in rows if mode is WalkGrade.CROSSING)
+    ends = shapely.points(cross.coords)
+    centres = list(ends)
+    walks = []
+    diameter = min(GROUND_LANDING_M, span)
+    for end in ends:
+        point = end
+        for line, width, *_, mode in rows:
+            if (
+                mode is WalkGrade.TURN
+                and line.length <= width / 2
+                and end.coords[0] in line.coords
+            ):
+                if point is not end:
+                    # A fork needs a separate pad layout for each turn.
+                    return None
+                point = max(shapely.points(line.coords), key=end.distance)
+                centres.append(point)
+                diameter = min(diameter, width)
+        contacts = [
+            (q, w)
+            for q, w, *_, mode in rows
+            if mode is WalkGrade.CONNECTED
+            and q.length > w / 2
+            and q.dwithin(point, w / 2)
+        ]
+        if not contacts:
+            return None
+        walk, width = min(
+            contacts,
+            key=lambda item: (
+                point.distance(item[0]),
+                -item[1],
+                shapely.normalize(item[0]).wkb,
+            ),
+        )
+        walks.append(walk)
+        diameter = min(diameter, width)
+        centre = walk.interpolate(walk.project(point))
+        if point.distance(centre) > 1e-5:
+            centres.append(centre)
+
+    radius = diameter / 2
+    # Circumscribe the swept discs so polygon chords never cut through them.
+    outline = shapely.union_all(
+        [p.buffer(radius / np.cos(np.pi / 32), quad_segs=8) for p in centres]
+    )
+    if not area.covers(outline):
+        return None
+    # Subdivide the transition along each sidewalk. Long triangles spanning
+    # the turn and the fixed rim would force both to share a single slope.
+    reach = outline.buffer(diameter).intersection(area)
+    breaks = [outline.boundary]
+    for walk in walks:
+        axis = np.subtract(walk.coords[-1], walk.coords[0]) / walk.length
+        origin = walk.interpolate(walk.project(cross.centroid))
+        across = np.outer([-2 * diameter, 2 * diameter], axis[::-1] * [1, -1])
+        for offset in radius * np.arange(-6, 7) / 2:
+            cut = shapely.LineString(origin.coords[0] + axis * offset + across)
+            breaks.extend(
+                part
+                for part in shapely.get_parts(reach.intersection(cut))
+                if part.length > 1e-5
+            )
+    return TurningPads(tuple(centres), radius, tuple(breaks))
 
 
 def junction_fit(course, core, width, limit, axes, envelope, context, pavement):
