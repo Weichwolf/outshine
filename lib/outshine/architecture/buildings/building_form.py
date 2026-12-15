@@ -30,12 +30,13 @@ from .interiors.entrance_lighting import passage_light_seats
 from .interiors.hall import HallInterior
 from .interiors.window_views import (
     MAX_ROOM_DEPTH_M,
+    ROOM_DEPTHS_M,
     ROOM_JAMB_M,
     room_clearance,
     room_strips,
 )
 from .loading_gate import GATE_DEPTH_M
-from .rail_station import StationHall
+from .rail_station import CONTACT_TOLERANCE, StationHall
 from .roof_edges import draw_roof_edge
 from .street_facade import draw_low_front, draw_street_storey
 
@@ -232,6 +233,10 @@ def station_envelope(meshes, form, view, neighbours, front, wall_ground):
             and hall.floor - form.bottom > STREET_STOREY_M,
             wall_ground=wall_ground,
         )
+    frontage = form.polygon.exterior.buffer(CONTACT_TOLERANCE).difference(
+        hall.openings.buffer(min(ROOM_DEPTHS_M))
+    )
+    shapely.prepare(frontage)
     for pier in polygons(hall.solid_below(form.polygon)):
         building_walls(
             meshes,
@@ -242,6 +247,9 @@ def station_envelope(meshes, form, view, neighbours, front, wall_ground):
             neighbours,
             form.foundation if hall.at_grade else None,
             bays=False,
+            frontage=frontage,
+            windows=form.windows,
+            wall_ground=wall_ground,
             wall=form.wall,
         )
     building_walls(
@@ -251,7 +259,9 @@ def station_envelope(meshes, form, view, neighbours, front, wall_ground):
         form.top,
         view,
         neighbours,
-        bays=False,
+        bays=hall.concourse is None and form.top - hall.ceiling >= STREET_STOREY_M,
+        windows=form.windows,
+        wall_ground=wall_ground,
         wall=form.wall,
     )
     lower_openings = form.polygon.intersection(hall.openings, grid_size=1e-6)
@@ -378,6 +388,7 @@ def building_walls(
     *,
     grounded=False,
     bays=True,
+    frontage=None,
     wall,
     foundation_material="foundation",
     windows=STANDARD,
@@ -459,9 +470,14 @@ def building_walls(
                 if front is not None and ring_index == 0 and side == front.side
                 else None
             )
+            street_wing = (
+                frontage is not None
+                and not ring_index
+                and frontage.covers(shapely.LineString((a, b)))
+            )
             buried = (
                 wall_ground.buried(a, b, bottom, top)
-                if bays and wall_ground is not None
+                if (bays or street_wing) and wall_ground is not None
                 else None
             )
             if buried is not None and entry is not None and entry.sill is not None:
@@ -539,14 +555,15 @@ def building_walls(
                 side=side,
                 grounded=grounded and not street,
                 windows=windows,
-                bays=bays,
+                bays=bays or street_wing,
                 wall=wall,
                 exposed=exposed_wall(a, b, floor_top, top, neighbours),
                 buried=buried,
                 room_footprint=polygon
-                if ring_index == 0 and grounded and bays
+                if street_wing or (ring_index == 0 and grounded and bays)
                 else None,
-                room_floor_min=bottom + STREET_STOREY_M,
+                room_frontage=frontage,
+                room_floor_min=bottom if street_wing else bottom + STREET_STOREY_M,
                 lower_footprint=lower,
             )
         if shared is not None:

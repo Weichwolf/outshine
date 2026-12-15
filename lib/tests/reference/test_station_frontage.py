@@ -1,0 +1,44 @@
+import unittest
+from dataclasses import replace
+from types import SimpleNamespace
+
+import numpy as np
+import shapely
+from outshine.architecture.buildings.building_form import (
+    building_form,
+    station_envelope,
+)
+from outshine.architecture.buildings.facade import RIBBON, FacadeView
+from outshine.architecture.buildings.rail_station import StationHall
+from outshine.geometry.mesh_buffers import MeshBuffers
+
+
+def station_wing(depth, upper):
+    shell = shapely.box(0, 0, 36, 18)
+    opening = shapely.box(0, depth, 36, 18)
+    source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)))
+    form = building_form(
+        shell, 0, 8 + upper, source, None, (), "wall", None, windows=RIBBON
+    )
+    form = replace(form, station=StationHall(opening, opening, 0, 8, roof=shell))
+    meshes = MeshBuffers()
+    station_envelope(meshes, form, FacadeView((18, -9)), [], None, None)
+    meshes.pack()
+    return meshes
+
+
+class StationFrontageTest(unittest.TestCase):
+    def test_street_rooms_stop_before_the_platform(self):
+        meshes = station_wing(3, 0.5)
+        for finish in ("window glazing", "interior floor", "frame"):
+            points, _ = meshes[finish]
+            self.assertLess(points[:, 1].max(), 3)
+        windows, _ = meshes["window glazing"]
+        self.assertLess(windows[:, 1].max(), 0.5)
+
+    def test_narrow_support_stays_solid_below_an_occupied_upper_floor(self):
+        meshes = station_wing(0.6, 4)
+        for finish in ("frame", "glass"):
+            points, _ = meshes[finish]
+            self.assertGreater(points[:, 2].min(), 8)
+        self.assertNotIn("frame", station_wing(0.6, 0.5))

@@ -1981,12 +1981,15 @@ class ElevatedRailTest(unittest.TestCase):
                         support_height(world["bridge deck"], (x, y)).max() - head, 5.4
                     )
         sections = []
-        for vertices, faces in world.values():
+        for material, (vertices, faces) in world.items():
             triangles = np.asarray(vertices)[faces]
-            front = triangles[(abs(triangles[:, :, 0] - 22) < 1e-5).all(axis=1)]
+            # Include the recessed pane in the elevation above the track portal.
+            depth = 0.25 if material in ("glass", "window glazing") else 1e-5
+            front = triangles[(abs(triangles[:, :, 0] - 22) < depth).all(axis=1)]
             sections.extend(shapely.polygons(front[:, :, 1:]))
         facade = shapely.union_all([panel for panel in sections if panel.area > 1e-8])
         self.assertFalse(facade.covers(shapely.Point(3, 1)))
+        self.assertTrue(facade.covers(shapely.Point(3, 6.5)))
         self.assertTrue(facade.covers(shapely.Point(3, 8)))
         self.assertTrue(facade.covers(shapely.Point(8, 1)))
 
