@@ -82,6 +82,8 @@ from outshine.materials.palette import (
     LANDSCAPE_BLEND,
     LANDSCAPE_SUBSTRATES,
     METALLIC,
+    PANE_ROUGHNESS,
+    PANE_TRANSMISSION,
     SECONDARY_GROUND_BLENDS,
     SPECULAR_WEIGHT,
     STONE_MOSS_RGB,
@@ -1309,10 +1311,19 @@ def draw_glazing(ctx, target, prog, draws):
         target.depth_mask = False
         target.use()
         ctx.depth_func = "=="
-        ctx.blend_func = (moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA)
         ctx.enable(moderngl.BLEND)
-        _, colour, roughness = surface_properties(WINDOW_GLAZING)
-        prog["surface"].value = (*colour, roughness)
+        # Tint only the transmitted image before adding the pane reflection.
+        ctx.blend_func = (
+            moderngl.ZERO,
+            moderngl.SRC_COLOR,
+            moderngl.ZERO,
+            moderngl.ONE,
+        )
+        prog["surface"].value = (*PANE_TRANSMISSION, PANE_ROUGHNESS)
+        prog["glazingPass"].value = 3
+        for batch in glazing:
+            batch.vao.render(instances=len(batch.placements))
+        ctx.blend_func = (moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA)
         prog["glassIor"].value = GLASS_IOR
         prog["glazingPass"].value = 2
         for batch in glazing:
@@ -1355,6 +1366,19 @@ def bind_surface_defaults(ctx, program):
     depth = ctx.depth_texture((1, 1))
     depth.use(SPOTLIGHT_DEPTH_UNIT)
     return fallback, depth
+
+
+def filter_pane_reflection(atlas, height, focal):
+    # The median GGX slope is roughness squared. Reflection doubles its angle.
+    slope = PANE_ROUGHNESS**2
+    diameter = 4 * slope * focal / (1 - slope**2)
+    # Stop before a mip would average two neighbouring reflection slices.
+    limit = (height & -height).bit_length() - 1
+    level = min(limit, np.log2(max(1.0, diameter)))
+    if level > 0:
+        atlas.build_mipmaps(max_level=ceil(level))
+        atlas.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
+    return float(level)
 
 
 def capture_reflections(
@@ -1425,6 +1449,10 @@ def capture_reflections(
         set_visibility_layers(prog, world, altitude)
     capture.release()
     depth.release()
+    if pane is not None:
+        prog["paneReflectionLod"].value = filter_pane_reflection(
+            atlas, height, world.focal * height / 720
+        )
     return atlas, query.elapsed * 1e-6
 
 

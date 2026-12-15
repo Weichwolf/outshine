@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
-from outshine.materials.palette import GLASS_IOR, WINDOW_GLAZING
+from outshine.materials.palette import GLASS_IOR, PANE_TRANSMISSION, WINDOW_GLAZING
 from outshine.rendering.image import gl_context
 
 
@@ -96,9 +96,10 @@ void main() {
                 )
                 f0 = ((GLASS_IOR - 1) / (GLASS_IOR + 1)) ** 2
                 weight = 2 * f0 / (1 + f0)
+                transmitted = background * PANE_TRANSMISSION * (1 - weight)
                 np.testing.assert_allclose(
                     normal[4, 6],
-                    background + weight * (reflected - background),
+                    transmitted + weight * reflected,
                     atol=1e-5,
                 )
                 np.testing.assert_allclose(normal[4, 1], [0.18, 0.30, 0.55], atol=1e-6)
@@ -106,9 +107,13 @@ void main() {
                 # belong to water and must never leak into the window.
                 atlas = np.zeros((24, 8, 4), dtype="f4")
                 atlas[:16] = (1, 0, 0, 1)
-                atlas[16:] = (0, 0.5, 0, 0.5)
+                # A fine opaque/transparent pattern should resolve to half coverage.
+                atlas[16::2] = (0, 1, 0, 1)
                 texture = ctx.texture((8, 24), 4, atlas.tobytes(), dtype="f4")
                 resources.append(texture)
+                lod = glsl.filter_pane_reflection(texture, 8, 900)
+                self.assertEqual(lod, 3)
+                program["paneReflectionLod"].value = lod
                 texture.use(3)
                 program["reflectionMap"].value = 3
                 program["reflectionCount"].value = 2
@@ -118,7 +123,7 @@ void main() {
                 combined = 0.5 * reflected + (0.0, 0.5, 0.0)
                 np.testing.assert_allclose(
                     mirrored[4, 6],
-                    background + weight * (combined - background),
+                    transmitted + weight * combined,
                     atol=1e-5,
                 )
                 program["panePlane"].value = (0, 0, -1, 3)

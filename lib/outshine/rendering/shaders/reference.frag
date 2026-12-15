@@ -157,6 +157,7 @@ uniform vec3 detailFineOffset, detailBroadOffset, overlayFineOffset, overlayBroa
 uniform bool reflectionCapture;
 uniform vec4 reflectionClip;
 uniform vec4 panePlane;
+uniform float paneReflectionLod;
 uniform vec4 reflectionPlane0;
 uniform vec4 reflectionPlane1;
 uniform sampler2D reflectionMap;
@@ -435,9 +436,9 @@ vec3 paneEnvironment(vec3 normal, vec3 fallback) {
   vec4 clip = viewProjection * vec4(point, 1.);
   vec2 uv = .5 + .5 * clip.xy / clip.w;
   uv.y = (uv.y + float(reflectionCount)) / reflectionLayers();
-  float edge = .5 / float(textureSize(reflectionMap, 0).y);
+  float edge = .5 * exp2(ceil(paneReflectionLod)) / float(textureSize(reflectionMap, 0).y);
   uv.y = max(uv.y, float(reflectionCount) / reflectionLayers() + edge);
-  vec4 scene = textureLod(reflectionMap, uv, 0.);
+  vec4 scene = textureLod(reflectionMap, uv, paneReflectionLod);
   return scene.rgb + fallback * (1. - scene.a);
 }
 
@@ -474,11 +475,11 @@ vec3 reflectedSurface(vec3 ray, vec3 flatRay, vec3 fallback) {
   vec2 lo = vec2(.5, first+.5);
   vec2 hi = vec2(extent.x-.5, first+height-.5);
   float blur = waterSurface ? max(1., 14.*surface.a) : 1.;
-  vec4 scene = .4 * texture(reflectionMap,clamp(centre,lo,hi)/extent);
-  scene += .15 * texture(reflectionMap,clamp(centre+vec2(blur,0.),lo,hi)/extent);
-  scene += .15 * texture(reflectionMap,clamp(centre-vec2(blur,0.),lo,hi)/extent);
-  scene += .15 * texture(reflectionMap,clamp(centre+vec2(0.,blur),lo,hi)/extent);
-  scene += .15 * texture(reflectionMap,clamp(centre-vec2(0.,blur),lo,hi)/extent);
+  vec4 scene = .4 * textureLod(reflectionMap,clamp(centre,lo,hi)/extent,0.);
+  scene += .15 * textureLod(reflectionMap,clamp(centre+vec2(blur,0.),lo,hi)/extent,0.);
+  scene += .15 * textureLod(reflectionMap,clamp(centre-vec2(blur,0.),lo,hi)/extent,0.);
+  scene += .15 * textureLod(reflectionMap,clamp(centre+vec2(0.,blur),lo,hi)/extent,0.);
+  scene += .15 * textureLod(reflectionMap,clamp(centre-vec2(0.,blur),lo,hi)/extent,0.);
   float weight = (1.-smoothstep(.8*reach,reach,distance)) *
                  (1.-smoothstep(.75*tolerance,tolerance,error[layer]));
   return weight*scene.rgb + fallback * (1.-weight*scene.a);
@@ -646,7 +647,8 @@ void main(){
     return;
   }
   if (reflectionCapture && dot(reflectionClip,vec4(point,1.))<0.) discard;
-  if (glazingPass == 1) {
+  if (glazingPass == 1 || glazingPass == 3) {
+    if (glazingPass == 3) colour = vec4(surface.rgb, 1.);
     gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
     return;
   }

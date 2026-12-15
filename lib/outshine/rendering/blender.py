@@ -78,6 +78,7 @@ from outshine.materials.palette import (
     LANDSCAPE_BLEND,
     LANDSCAPE_SUBSTRATES,
     METALLIC,
+    PANE_TRANSMISSION,
     SECONDARY_GROUND_BLENDS,
     SHOULDER_TARGET_BLEND,
     SPECULAR_WEIGHT,
@@ -905,7 +906,7 @@ def surface_material(name):
         reflection.inputs["Roughness"].default_value = roughness
         if name == WINDOW_GLAZING:
             backing = tree.nodes.new("ShaderNodeBsdfTransparent")
-            backing.inputs["Color"].default_value = (0.97, 0.985, 0.98, 1.0)
+            backing.inputs["Color"].default_value = (*PANE_TRANSMISSION, 1.0)
         else:
             backing = tree.nodes.new("ShaderNodeBsdfDiffuse")
             backing.inputs["Color"].default_value = (*colour, 1.0)
