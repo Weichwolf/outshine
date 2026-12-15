@@ -5,6 +5,60 @@ from outshine.rendering.image import gl_context
 
 
 class DiffuseTransferTest(unittest.TestCase):
+    def test_rear_projection_keeps_the_eye_and_reverses_the_view(self):
+        from types import SimpleNamespace
+
+        from outshine.rendering import glsl
+
+        eye = np.array([72.0, -99.0, 1.7])
+        view = SimpleNamespace(eye=eye, look=np.array([0.0, 0.8, 0.6]), focal=720)
+        matrix, right, up = glsl.projection(view)
+        rear = glsl.reverse_projection(matrix, eye)
+        for x, y in ((0, 0), (0.4, -0.8), (-0.7, 0.5)):
+            point = eye + 8 * (-view.look - x * right + y * up)
+            clip = rear @ np.r_[point, 1]
+            np.testing.assert_allclose(clip[[0, 1, 3]], [8 * x, 8 * y, 8], atol=1e-10)
+
+    def test_rear_wall_returns_its_projected_solid_angle(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        size = (128, 128)
+        with context as ctx:
+
+            def wall(depth, normal, radiance):
+                light = np.full((*size, 4), [*radiance, depth], dtype="f4")
+                normals = np.full((*size, 3), [128, normal, 128], dtype="u1")
+                albedo = np.full((*size, 4), [255, 255, 255, 0], dtype="u1")
+                return (
+                    ctx.texture(size, 4, light.tobytes(), dtype="f4"),
+                    ctx.texture(size, 3, normals.tobytes()),
+                    ctx.texture(size, 4, albedo.tobytes()),
+                )
+
+            receiver = wall(2, 0, (0, 0, 0))
+            target = ctx.simple_framebuffer(size, components=4, dtype="f4")
+            colour = np.array([1.0, 0.5, 0.25])
+            for depth, normal in ((2, 255), (6, 255), (2, 0)):
+                rear = wall(depth, normal, colour)
+                target.clear()
+                glsl.diffuse_transfer(
+                    ctx, target, receiver, (0, 1, 0), (1, 0, 0), (0, 0, 1), rear=rear
+                )
+                data = target.read(components=3, dtype="f4", viewport=(60, 60, 8, 8))
+                result = np.frombuffer(data, dtype="f4").reshape(-1, 3).mean(0)
+                # Differential area facing a square of half-width depth.
+                ratio = depth / (2 + depth)
+                t = ratio / np.sqrt(1 + ratio**2)
+                factor = 4 * t * np.arctan(t) / np.pi if normal else 0
+                np.testing.assert_allclose(result, factor * colour, atol=0.005)
+                for texture in rear:
+                    texture.release()
+
     def test_wall_lights_floor_and_receives_only_the_return_bounce(self):
         try:
             from outshine.rendering import glsl

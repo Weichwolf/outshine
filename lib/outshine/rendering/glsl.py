@@ -1607,7 +1607,18 @@ BOUNCE_UNITS = (
     SHORE_TEXTURE_UNIT,
     WOODLAND_RELIEF_TEXTURE_UNIT,
     SURFACE_DEPOSIT_TEXTURE_UNIT,
+    5,
+    6,
 )
+
+
+def reverse_projection(matrix, eye):
+    """Turn around the camera up axis while retaining the depth range."""
+    rear = matrix.copy()
+    rear[0] *= -1
+    rear[2:, :3] *= -1
+    rear[2:, 3] += 2 * (matrix[2:, :3] @ eye)
+    return rear
 
 
 def capture_surroundings(ctx, extent, matrix, draw, *, eye=None):
@@ -1628,8 +1639,7 @@ def capture_surroundings(ctx, extent, matrix, draw, *, eye=None):
     return light, normals, albedo
 
 
-def capture_portal(ctx, world, right, up, surroundings, draw):
-    weight = portal_irradiance.portal_weight(world)
+def capture_portal(ctx, world, right, up, surroundings, draw, weight):
     if not weight:
         return None
     wide = surroundings[0]
@@ -1656,14 +1666,19 @@ def capture_portal(ctx, world, right, up, surroundings, draw):
 
 
 def diffuse_transfer(
-    ctx, target, fields, forward, right, up, scale=1.0, *, floor_probe=None
+    ctx, target, fields, forward, right, up, scale=1.0, *,
+    floor_probe=None, rear=(), rear_weight=1.0,
 ):
     """Gather two visible diffuse bounces before snow and transparent glazing."""
     program = ctx.program(
         vertex_shader=SCREEN, fragment_shader=shader(HERE / "diffuse_transfer.frag")
     )
     quad = ctx.vertex_array(program, [])
-    names = ("outgoing", "normals", "albedo", "surroundLight", "surroundNormals")
+    names = (
+        "outgoing", "normals", "albedo", "surroundLight", "surroundNormals",
+        "rearLight", "rearNormals",
+    )
+    program["rearWeight"].value = rear_weight if rear else 0.0
     for unit, name in zip(BOUNCE_UNITS, names, strict=True):
         program[name].value = unit
     program["directLight"].value = TRANSMISSION_TEXTURE_UNIT
@@ -1685,7 +1700,8 @@ def diffuse_transfer(
             program["right"].value = tuple(np.asarray(right) * magnification)
             program["up"].value = tuple(np.asarray(up) * magnification)
             program["surroundScale"].value = scale / magnification
-            for unit, texture in zip(BOUNCE_UNITS, (*inputs, *wide[:2]), strict=True):
+            samples = (*inputs, *wide[:2], *(rear or wide)[:2])
+            for unit, texture in zip(BOUNCE_UNITS, samples, strict=True):
                 texture.use(unit)
             quad.render(vertices=3)
         finally:
@@ -2216,15 +2232,17 @@ def render(
     scale = max(1.0, 2.0 / np.linalg.norm(up))
     wide = m.copy()
     wide[:2] /= scale
+    capture_wide = world.submerged is None and scale > 1.0
+    portal_weight = portal_irradiance.portal_weight(world) if capture_wide else 0.0
+    rear_weight = 1.0 - portal_weight if capture_wide and sky_volume is not None else 0.0
+    rear_view = reverse_projection(wide, world.eye) if rear_weight else None
     if world.spotlights:
         mirrors = (*planes, pane) if pane is not None else planes
         views = (wide, *(m @ plane.mirror() for plane in mirrors))
+        if rear_view is not None:
+            views += (rear_view,)
         # An upward portal probe depends on a later depth readback.
-        if (
-            world.submerged is None
-            and scale > 1
-            and portal_irradiance.portal_weight(world)
-        ):
+        if portal_weight:
             views = ()
         shadow_maps += render_spotlight_shadows(ctx, prog, draws, world, views)
     reflection, reflection_ms = capture_reflections(
@@ -2267,13 +2285,15 @@ def render(
             exterior_entrance_light_level=world.exterior_entrance_light_level,
         )
 
-    surroundings = ()
+    surroundings = rear = ()
     floor_probe = None
-    if world.submerged is None and scale > 1.0:
+    if capture_wide:
         extent = tuple(side // 4 for side in target.size)
         surroundings = capture_surroundings(ctx, extent, wide, draw_opaque)
+        if rear_view is not None:
+            rear = capture_surroundings(ctx, extent, rear_view, draw_opaque)
         floor_probe = capture_portal(
-            ctx, world, right * scale, up * scale, surroundings, draw_opaque
+            ctx, world, right * scale, up * scale, surroundings, draw_opaque, portal_weight
         )
     fields = ()
     if world.submerged is None:
@@ -2294,12 +2314,13 @@ def render(
         geometry.release()
         fields += surroundings
         diffuse_transfer(
-            ctx, target, fields, world.look, right, up, scale, floor_probe=floor_probe
+            ctx, target, fields, world.look, right, up, scale,
+            floor_probe=floor_probe, rear=rear, rear_weight=rear_weight,
         )
         (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
         for unit in BOUNCE_UNITS:
             defaults[0].use(unit)
-        for field in fields:
+        for field in (*fields, *rear):
             field.release()
     snowflakes = draw_snow(ctx, world, m, radiance, config["seed"])
     draw_glazing(ctx, target, prog, draws)

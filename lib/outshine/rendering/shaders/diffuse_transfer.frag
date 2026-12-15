@@ -4,6 +4,8 @@ uniform sampler2D outgoing, directLight;
 uniform bool accumulate;
 uniform sampler2D surroundLight, surroundNormals;
 uniform float surroundScale;
+uniform sampler2D rearLight, rearNormals;
+uniform float rearWeight;
 uniform sampler2D normals;
 uniform sampler2D albedo;
 uniform vec3 forward, right, up;
@@ -76,6 +78,35 @@ void main() {
         if (accumulate && direction.z > 0.)
           blocked += weight * (1. - smoothstep(.25, .75, distanceM));
       }
+      horizon = high;
+    }
+    if (rearWeight <= 0. || accumulate || horizon >= 1.) continue;
+    // Continue this angular slice behind the camera, from the rear image
+    // boundary towards the antipode of the receiver. Skip gaps in coverage.
+    vec2 pole = (.5 - uv) / surroundScale + .5;
+    vec2 radial = stepUv / surroundScale;
+    vec2 reach = abs(step(vec2(0.), radial) - pole) / max(abs(radial), vec2(1e-8));
+    float extent = min(reach.x, reach.y);
+    const int rearSteps = 12;
+    for (int j = 0; j < rearSteps; ++j) {
+      float t = 1. - float(j) / float(rearSteps);
+      vec2 at = pole + radial * (extent * (t - .5 / float(rearSteps)));
+      vec2 lookup = vec2(1. - at.x, at.y);
+      ivec2 q = ivec2(lookup * vec2(textureSize(rearLight, 0)));
+      vec4 source = texelFetch(rearLight, q, 0);
+      if (source.a <= 0.) continue;
+      vec3 emitter = texelFetch(rearNormals, q, 0).xyz * 2. - 1.;
+      vec3 base = view * (length(point) + source.a);
+      vec3 shift = (tangent - ray(uv) * dot(tangent, forward)) * extent * source.a;
+      // Project both ends at the sample depth to avoid bridging empty sky.
+      vec3 outer = base + shift * t;
+      vec3 inner = base + shift * (t - 1. / float(rearSteps));
+      float low = max(horizon, dot(normalize(outer), view));
+      float high = dot(normalize(inner), view);
+      if (high <= low) continue;
+      vec3 direction = normalize(outer + inner);
+      if (dot(emitter, direction) < -2. / 255.)
+        reflected += rearWeight * source.rgb * ((high - low) * max(0., dot(n, direction)));
       horizon = high;
     }
   }
