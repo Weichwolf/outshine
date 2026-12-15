@@ -24,7 +24,10 @@ from outshine.architecture.buildings.station_grade import (
     fit_deck_clearance,
     station_grade,
 )
-from outshine.architecture.buildings.station_rail_links import plan_station_rail_links
+from outshine.architecture.buildings.station_rail_links import (
+    draw_station_rail_link,
+    plan_station_rail_links,
+)
 from outshine.architecture.buildings.station_stops import boarding_stop
 from outshine.architecture.buildings.station_walks import fit_platform_access
 from outshine.architecture.buildings.surface_platforms import (
@@ -70,6 +73,8 @@ from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
 from outshine.world.mesh import assemble
+
+from lib.tests.fixtures.infrastructure.rail_vehicle import body_clearance
 
 
 class StationRailLinkTest(unittest.TestCase):
@@ -1398,7 +1403,7 @@ class StationRailLinkTest(unittest.TestCase):
             self.extent,
             (self.approach,),
             (self.bridge,),
-            [self.building],
+            [] if self.building is None else [self.building],
             vertices,
             quads,
             self.water,
@@ -1425,6 +1430,42 @@ class StationRailLinkTest(unittest.TestCase):
         self.assertFalse(self.plan((self.road,)))
         self.assertFalse(self.plan((self.platform, self.road), ground_m=5))
         self.assertFalse(self.plan((self.platform,), engaged=(self.bridge.tracks[0],)))
+
+    def test_open_station_supports_the_platform_and_both_running_tracks(self):
+        self.building = None
+        [link] = self.plan((self.platform, self.road))
+        self.assertIsNone(link.building)
+        [platform] = link.hall.fitted_platforms
+        self.assertTrue(link.footprint.buffer(2e-6).covers(platform.footprint))
+        self.assertTrue(link.supports)
+        for support in link.supports:
+            self.assertTrue(link.footprint.covers(support))
+            self.assertFalse(support.intersects(self.road[1]))
+        meshes = MeshBuffers()
+        draw_station_rail_link(meshes, link, lambda xy: np.zeros(len(xy)))
+        meshes.pack()
+        self.assertIn("station terrazzo", meshes)
+        self.assertIn("bridge metal", meshes)
+        self.assertNotIn("road", meshes)
+        levels = dict(link.layer_footprints)
+        for y in self.rows:
+            for x, level in ((30, 1), (90, 2)):
+                point = shapely.Point(x, y)
+                self.assertTrue(levels[level].covers(point))
+                self.assertFalse(levels[3 - level].covers(point))
+            axis = shapely.LineString([(-20, y), (140, y)])
+            poses, collisions = body_clearance(
+                meshes, axis, False, indexed_surface_elevations(meshes["rail head"])
+            )
+            self.assertGreater(poses, 1000)
+            self.assertEqual(collisions, [])
+
+    def test_open_station_requires_boarding_and_underdeck_clearance(self):
+        self.building = None
+        self.assertFalse(self.plan((self.road,)))
+        self.assertFalse(self.plan((self.platform, self.road), ground_m=5))
+        distant = self.platform[0], shapely.box(10, 15, 70, 20), self.platform[2]
+        self.assertFalse(self.plan((distant,)))
 
     def test_mapped_platform_tracks_the_sloped_rail_and_keeps_its_finishes(self):
         [link] = self.plan((self.platform, self.road))
