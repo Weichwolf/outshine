@@ -27,7 +27,7 @@ class GableWindow:
     room_plan: shapely.Polygon | None
 
 
-def fit_gable_window(footprint, a, b, crossing, plan):
+def fit_gable_window(footprint, a, b, crossing, plan, neighbours):
     width, tangent, normal = edge_frame(a, b)
     station = np.linalg.norm(crossing - a)
     knots = np.asarray(plan.section.knots)
@@ -45,6 +45,10 @@ def fit_gable_window(footprint, a, b, crossing, plan):
         opening = (left, 0.80, right, head)
         if not face.covers(shapely.box(*opening).buffer(0.22, join_style="mitre")):
             continue
+        if neighbours:
+            jambs = shapely.LineString([a + left * tangent, a + right * tangent])
+            if any(jambs.dwithin(other, 0.25) for other in neighbours):
+                continue
         # Check the deepest possible rear corners as well as the window jambs.
         local = np.array(
             [
