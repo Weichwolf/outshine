@@ -86,6 +86,34 @@ class TerraceTest(unittest.TestCase):
                 self.assertTrue((panes[:, :, 2].min(axis=1) < 18.1).any())
                 self.assertFalse(shapely.covers(floors, shapely.Point(0.2, 0.2)).any())
 
+    def test_narrow_return_keeps_the_corner_room_without_a_curtain_track(self):
+        side = 5.5 * np.array([np.cos(np.radians(76)), np.sin(np.radians(76))])
+        plan = shapely.Polygon([(0, 0), (13.6, 0), side + (13.6, 0), side])
+        mesh = MeshBuffers()
+        draw_terrace_fronts(
+            mesh,
+            Setback(plan, 18, False),
+            plan.buffer(2).difference(plan),
+            SimpleNamespace(top=21.2, wall="wall"),
+            FacadeView((-5, -5), 700, 20),
+        )
+        floors = shapely.polygons(
+            np.asarray(mesh["interior floor"][0]).reshape(-1, 4, 3)[:, :, :2]
+        )
+        (corner,) = (floor for floor in floors if floor.covers(shapely.Point(0.5, 0.5)))
+        panes = np.asarray(mesh[WINDOW_GLAZING][0]).reshape(-1, 4, 3)
+        self.assertEqual(
+            shapely.dwithin(
+                corner.boundary, shapely.points(panes.mean(axis=1)[:, :2]), 1e-6
+            ).sum(),
+            2,
+        )
+        if "linen curtain" in mesh:
+            linen = np.asarray(mesh["linen curtain"][0])
+            self.assertFalse(
+                shapely.intersects(corner, shapely.points(linen[:, :2])).any()
+            )
+
     def test_court_and_street_rooms_fit_without_overlapping(self):
         plan = shapely.box(0, 0, 32, 28).difference(shapely.box(7, 6, 25, 22))
         for eye in ((16, 14), (-5, -5)):
