@@ -2,11 +2,13 @@
 
 from dataclasses import replace
 from functools import lru_cache
+from zlib import crc32
 
 import numpy as np
 
 from .balconies import BalconyPlan, balcony_plates, balcony_surface
 from .balcony_planters import planter_parts
+from .facade_site import solar_exposure
 from .guards import MAX_SPACING_M, POST_M
 from .interiors import FINISHED_FLOOR_M
 
@@ -192,6 +194,34 @@ def privacy_screen(plan, height, side):
     return points[:, [2, 1, 0]], faces[:, ::-1]
 
 
+@lru_cache(maxsize=128)
+def balcony_blind(plan, height, drop):
+    """Hang a weighted exterior roller blind from the slab above the rail."""
+    from .facade import members
+
+    soffit = height - plan.slab_m
+    roll = soffit - 0.11
+    half = plan.width_m / 2 - 0.24
+    if roll < 2.1 or half <= 0:
+        return ()
+    front = plan.depth_m - 0.065
+    case = members([[-half, half]], [[roll, soffit]], front - 0.055, front + 0.055)
+    parts = [("painted iron", *case)]
+    edge = roll - (roll - max(1.95, plan.guard_height_m + 0.75)) * drop
+    if roll - edge > 0.06:
+        cloth = members(
+            [[-half + 0.03, half - 0.03]], [[edge, roll]], front - 0.004, front + 0.004
+        )
+        bar = members(
+            [[-half + 0.02, half - 0.02]],
+            [[edge - 0.04, edge]],
+            front - 0.018,
+            front + 0.018,
+        )
+        parts.extend((("awning canvas", *cloth), ("painted iron", *bar)))
+    return tuple(parts)
+
+
 @lru_cache(maxsize=64)
 def balcony_shade(plan, height):
     """Cantilever a timber sunbreak above the last uncovered glazed door."""
@@ -281,8 +311,20 @@ def draw_stack(
         base, bars, indices = picket_guard(plan)
     deck, (slab, guard) = deck_parts(base)
     screen = privacy_screen(plan, height, screen_side) if repeat.rows > 1 else None
+    blinds = (
+        repeat.rows > 1
+        and site.latitude is not None
+        and solar_exposure(site.latitude, normal) >= 0.5
+    )
     for row in range(repeat.rows):
         floor = bottom + row * height
+        if blinds and row + 1 < repeat.rows:
+            identity = crc32(
+                f"blind/{site.seed}/{column}/{row}/{np.arctan2(*normal):.3f}".encode()
+            )
+            drop = (0, 0, 0.35, 0.65, 1.0)[identity % 5]
+            for material, points, faces in balcony_blind(plan, height, drop):
+                placed(meshes, material, points, faces, centre, axis, normal, floor)
         placed(meshes, "street trim", deck, slab, centre, axis, normal, floor)
         placed(meshes, wall, deck, guard, centre, axis, normal, floor)
         if screen is not None and row + 1 < repeat.rows:

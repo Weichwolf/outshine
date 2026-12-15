@@ -5,6 +5,7 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.balconies import BalconyPlan
 from outshine.architecture.buildings.balcony_bays import (
+    balcony_blind,
     balcony_shade,
     door_opening,
     privacy_screen,
@@ -25,11 +26,21 @@ class BalconyBays(unittest.TestCase):
     footprint = shapely.box(0, 0, 17, 15)
 
     def facade(
-        self, *obstacles, entrance=None, windows=STANDARD, eye=(6, -8), planting=None
+        self,
+        *obstacles,
+        entrance=None,
+        windows=STANDARD,
+        eye=(6, -8),
+        planting=None,
+        latitude=None,
     ):
         mesh = MeshBuffers()
         site = FacadeSite(
-            shapely.STRtree([self.footprint, *obstacles]), 16, entrance, planting
+            shapely.STRtree([self.footprint, *obstacles]),
+            16,
+            entrance,
+            planting,
+            latitude,
         )
         draw_facade(
             mesh,
@@ -177,6 +188,27 @@ class BalconyBays(unittest.TestCase):
 
         self.assertLess(shadow_fraction(15), 0.1)
         self.assertGreater(shadow_fraction(60), 0.5)
+
+    def test_blind_hangs_from_soffit_outside_the_walking_area(self):
+        plan = BalconyPlan(3.04)
+        case, cloth, bar = (points for _, points, _ in balcony_blind(plan, 3.2, 1))
+        self.assertAlmostEqual(case[:, 1].max(), 3.2 - plan.slab_m)
+        self.assertAlmostEqual(cloth[:, 1].max(), case[:, 1].min())
+        self.assertAlmostEqual(cloth[:, 1].min(), bar[:, 1].max())
+        self.assertGreater(bar[:, 1].min(), plan.guard_height_m)
+        self.assertGreater(bar[:, 2].min(), plan.depth_m - plan.guard_m)
+        self.assertLess(case[:, 2].max(), plan.depth_m)
+        for side in (-1, 1):
+            fins, _ = privacy_screen(plan, 3.2, side)
+            self.assertLess(abs(case[:, 0]).max(), abs(fins[:, 0]).min())
+        self.assertEqual(len(balcony_blind(plan, 3.2, 0)), 1)
+        self.assertFalse(balcony_blind(plan, 2.3, 1))
+
+    def test_south_facing_stack_only_shades_exposed_covered_decks(self):
+        mesh = self.facade(latitude=50)
+        canvas = np.asarray(mesh["awning canvas"][0])
+        self.assertLess(canvas[:, 2].max(), 6.6)
+        self.assertNotIn("awning canvas", self.facade(latitude=-50))
 
     def test_low_headroom_omits_shade(self):
         self.assertFalse(balcony_shade(BalconyPlan(3), 2.65))
