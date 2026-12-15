@@ -1,7 +1,6 @@
 """Stack glazed balcony doors and guarded decks on clear residential bays."""
 
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from functools import lru_cache
 
 import numpy as np
@@ -9,55 +8,11 @@ import shapely
 
 from .balconies import BalconyPlan, balcony_plates, balcony_surface
 from .balcony_planters import planter_parts
-from .building_colours import building_seed
 from .guards import MAX_SPACING_M, POST_M
 from .interiors import FINISHED_FLOOR_M
 
-Planting = Callable[[int], Iterable[tuple[str, np.ndarray, np.ndarray]]]
-
 UPSTAND_M = 0.38
 RAIL_M = 0.05
-RESIDENTIAL = {"apartments", "residential", "hotel", "dormitory", "flats"}
-
-
-@dataclass(frozen=True, slots=True)
-class BalconySite:
-    buildings: shapely.STRtree
-    seed: int
-    entrance: float | None = None
-    planting: Planting | None = None
-    latitude: float | None = None
-
-    def clear_projection(self, ends, normal, depth):
-        """Keep opposing projections apart and check returns on the same footprint."""
-        envelope = shapely.Polygon(
-            np.vstack((ends + 0.001 * normal, ends[::-1] + 2 * depth * normal))
-        )
-        return not self.buildings.query(envelope, "intersects").size
-
-
-def balcony_site(form, tags, buildings, *, planting=None, latitude=None):
-    use = tags.get("building")
-    if (
-        tags.get("balcony") == "no"
-        or tags.get("historic") not in (None, "no", False)
-        or form.minimum_height
-        or form.passages
-        or form.station
-        or form.top - form.bottom < 6.4
-    ):
-        return None
-    seed = building_seed(tags, None, None)
-    # Unclassified compact mid-rise blocks may be residential.
-    inferred = (
-        use in (None, "yes")
-        and seed is not None
-        and form.top - form.bottom >= 9
-        and form.polygon.area <= 1200
-    )
-    if not inferred and use not in RESIDENTIAL and tags.get("balcony") != "yes":
-        return None
-    return BalconySite(buildings, seed or 0, planting=planting, latitude=latitude)
 
 
 def balcony_columns(site, a, axis, normal, pitch, scale, min_pixels):

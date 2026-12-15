@@ -44,6 +44,7 @@ from .entrance_canopies import CANOPY_WIDTH_M
 from .interiors.dining import DINING_USES
 from .interiors.window_views import WINDOW_RECESS_M, draw_window_rooms
 from .stoop_guard import draw_stoop_guard
+from .sunshades import draw_sunshades
 
 
 def opening_parts(
@@ -243,6 +244,7 @@ def draw_low_front(
     buried=None,
     *,
     plinth=0,
+    facade_site=None,
     footprint=None,
     exposed=None,
     grounded=True,
@@ -283,6 +285,7 @@ def draw_low_front(
         windows=windows,
         lights=lights,
         plinth=plinth,
+        facade_site=facade_site,
         wall_opening=aperture if entry_visible else None,
     )
     if entry_visible:
@@ -369,6 +372,7 @@ def draw_street_storey(
     reserved=None,
     hall=None,
     plinth=0,
+    facade_site=None,
     footprint=None,
     clearance=None,
     lights=None,
@@ -488,6 +492,11 @@ def draw_street_storey(
     holes = [shapely.box(*opening) for opening, _, _ in openings]
     placed(meshes, base, *clipped_wall(face, holes), a, axis, normal, bottom)
     if windows.workplace and (detail == 2).any():
+        draw_sunshades(
+            meshes, facade_site,
+            (opening for opening, material, relief in openings if material == "glass" and relief),
+            a, axis, normal, bottom, clear, upper=False,
+        )
         repeat = FacadeRepeat(width, height, columns, 1, windows.width, windows.height)
         layout = bay_layout(repeat, windows.workplace == "office")
         if layout is not None:

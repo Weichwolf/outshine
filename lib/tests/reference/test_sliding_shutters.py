@@ -2,14 +2,13 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.balcony_bays import BalconySite
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade_site import FacadeSite, solar_exposure
 from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.sliding_shutters import (
     draw_shutters,
     shutter_parts,
     shutter_plates,
-    solar_exposure,
 )
 from outshine.geometry.mesh_buffers import MeshBuffers
 
@@ -36,7 +35,7 @@ class SlidingShuttersTest(unittest.TestCase):
         self.assertGreater(solar_exposure(48, [0, -1]), solar_exposure(48, [0, 1]))
 
     def test_clearance_keeps_tracks_off_balconies_and_return_walls(self):
-        site = BalconySite(
+        site = FacadeSite(
             shapely.STRtree([shapely.box(0, -2, 3, -0.1)]), 1, latitude=45
         )
 
@@ -89,7 +88,7 @@ class SlidingShuttersTest(unittest.TestCase):
                     )
 
     def test_detail_tracks_projected_width_on_each_storey(self):
-        site = BalconySite(shapely.STRtree([]), 1, latitude=45)
+        site = FacadeSite(shapely.STRtree([]), 1, latitude=45)
 
         def screens(distance, rows):
             mesh = MeshBuffers()

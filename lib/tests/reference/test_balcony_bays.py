@@ -5,9 +5,7 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.balconies import BalconyPlan
 from outshine.architecture.buildings.balcony_bays import (
-    BalconySite,
     balcony_shade,
-    balcony_site,
     door_opening,
     privacy_screen,
 )
@@ -17,6 +15,7 @@ from outshine.architecture.buildings.facade import (
     FacadeView,
     draw_facade,
 )
+from outshine.architecture.buildings.facade_site import FacadeSite, facade_site
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
 from outshine.vegetation.trough_plants import trough_plants
@@ -29,7 +28,7 @@ class BalconyBays(unittest.TestCase):
         self, *obstacles, entrance=None, windows=STANDARD, eye=(6, -8), planting=None
     ):
         mesh = MeshBuffers()
-        site = BalconySite(
+        site = FacadeSite(
             shapely.STRtree([self.footprint, *obstacles]), 16, entrance, planting
         )
         draw_facade(
@@ -42,7 +41,7 @@ class BalconyBays(unittest.TestCase):
             grounded=False,
             bays=True,
             room_footprint=self.footprint,
-            balcony_site=site,
+            facade_site=site,
             windows=windows,
         )
         return mesh
@@ -254,13 +253,14 @@ class BalconyBays(unittest.TestCase):
             passages=(),
             station=None,
             polygon=self.footprint,
+            windows=STANDARD,
         )
         buildings = shapely.STRtree([self.footprint])
         tags = {"id": 17, "building": "apartments"}
-        self.assertIsNotNone(balcony_site(form, tags, buildings))
+        self.assertIsNotNone(facade_site(form, tags, buildings))
         for change in (
             {"balcony": "no"},
             {"building": "warehouse"},
             {"historic": "yes"},
         ):
-            self.assertIsNone(balcony_site(form, tags | change, buildings))
+            self.assertIsNone(facade_site(form, tags | change, buildings))
