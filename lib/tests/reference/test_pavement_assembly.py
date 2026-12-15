@@ -1611,7 +1611,9 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertIsNotNone(trace())
         world.architecture.building_entrances = {
             shapely.box(-1, 1, 1, 4): SimpleNamespace(
-                approach=shapely.box(-1, -1, 1, 1), stairs=shapely.box(-1, -0.6, 1, 1)
+                walk=None,
+                approach=shapely.box(-1, -1, 1, 1),
+                stairs=shapely.box(-1, -0.6, 1, 1),
             )
         }
         self.assertIsNone(trace())

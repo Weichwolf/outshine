@@ -23,6 +23,7 @@ class EntranceWalk:
     mesh: Mesh
     contact: shapely.LineString
     retaining: tuple
+    courses: tuple = ()
 
 
 def _contact_profiles(ground, edge):

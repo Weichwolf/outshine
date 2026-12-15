@@ -93,6 +93,12 @@ same outcome between pinned ports at an already usable local crossing.
 A second Adelaide replay crosses both roads and the connecting walk
 between pinned ports. Quito San Roque checks a link into a long, diagonal
 receiver and a route starting farther inside the original landing. The
+`vienna-schwedenplatz-stair-turn` case uses the development window of
+`eu-vienna-schwedenplatz-2`. It checks an oblique entrance walk from the
+public sidewalk, the lower landing, seven risers and the recessed threshold.
+Independent sweeps follow the sidewalk through the turn and a nearby
+entrance walk. Repeat with `--offset-m 4 3` to change the crop origin. The
+entrance check does not assess the mapped public stair flight. The
 Queensboro crop verifies a separate 30 m minimum connection. Zurich HB
 checks the crossing, rebuilt landing and turn along the steep waterfront
 pavement. Brisbane Roma Street checks the ground crossing, both graded

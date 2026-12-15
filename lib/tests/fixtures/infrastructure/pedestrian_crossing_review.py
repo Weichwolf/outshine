@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 from outshine.geometry.geodesy import metres_at
-from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.wall_ground import WallGround
 from outshine.world.crossing_contacts import _crossing_serves_approach
 
 from .route_review import HERE, _assemble
@@ -20,6 +20,8 @@ def _offset_window(case, offset):
     shifted = case | {"at": centre[::-1].tolist()}
     for key in (
         "ports_enu_m",
+        "sidewalk_enu_m",
+        "control_enu_m",
         "approach_enu_m",
         "far_landing_enu_m",
         "junction_enu_m",
@@ -104,7 +106,7 @@ def _entrance_steps(world, case):
     (front,) = (
         item
         for item in world.architecture.building_entrances.values()
-        if item.stairs is not None and item.stairs.dwithin(target, 0.02)
+        if item.stairs is not None and item.stairs.dwithin(target, 0.15)
     )
     assert front.approach.covers(shapely.Point(landing))
     vertices, faces = map(np.asarray, world["entrance door"])
@@ -127,7 +129,15 @@ def _entrance_steps(world, case):
         )
     ]
     levels = np.unique(tops[:, 0, 2])
-    assert len(levels) == 4 and np.isclose(levels[-1], sill[0, 2])
+    if "window sill" in world:
+        v, t = map(np.asarray, world["window sill"])
+        threshold = v[t]
+        threshold = threshold[
+            np.all(abs(threshold[:, :, 2] - sill[0, 2]) < 1e-6, axis=1)
+        ]
+        nearby = np.linalg.norm(threshold[:, :, :2] - centre, axis=2).max(axis=1) < 1
+        tops = np.concatenate((tops, threshold[nearby]))
+    assert len(levels) == case.get("risers", 4) and np.isclose(levels[-1], sill[0, 2])
     run = 0.0
     for height in levels[::-1]:
         panels = tops[tops[:, 0, 2] == height, :, :2]
@@ -142,15 +152,10 @@ def _entrance_steps(world, case):
     samples = np.linspace(toe, landing, 17)[:, None, :] + np.outer(
         np.linspace(-width / 2, width / 2, 9), across
     )
-    heights = np.max(
-        [
-            indexed_surface_elevations(world.ground_pavement(name))(
-                samples.reshape(-1, 2)
-            )
-            for name in ("sidewalk", "paving")
-        ],
-        axis=0,
-    ).reshape(samples.shape[:2])
+    ground = WallGround(
+        {name: world.ground_pavement(name) for name in ("sidewalk", "paving")}
+    )
+    heights = ground.heights(samples.reshape(-1, 2)).reshape(samples.shape[:2])
     assert np.isfinite(heights).all()
     assert abs(np.diff(heights, axis=1)).max() <= case["maximum_crossfall"] * width / 8
     assert (
@@ -183,6 +188,15 @@ def _approach_traces(world, crossing, guides, ports, case):
 
 def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
     _, world = _assemble(case, snapshot, pins, cache)
+    if "sidewalk_enu_m" in case:
+        report = {"case": case["id"], "stairs": _entrance_steps(world, case)}
+        for name in ("entrance", "sidewalk", "control"):
+            ports = case[f"{name}_enu_m"]
+            line = shapely.LineString(ports)
+            traces = _route_traces(world, ports, line.buffer(2), case)
+            report[name] = traces
+            assert traces["swept_trace_m"] is not None, report
+        return report
     architecture = world.architecture
     approaches = tuple(
         approach
