@@ -74,8 +74,7 @@ class HallFrontage(unittest.TestCase):
             np.array([[34.0, 150.0]]),
             np.array([7.0]),
             np.array([12.0]),
-            np.array([68 * 34]),
-            np.array([5.0]),
+            np.array([True]),
             700,
             lambda use: np.array([[HALL.width], [HALL.height], [1.0]]),
         )

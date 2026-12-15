@@ -17,6 +17,7 @@ from outshine.architecture.buildings.facade import (
     HALL_PITCH_M,
     STOREY_PITCH_M,
     clerestory_bounds,
+    has_window_bays,
     window_proportions,
 )
 from outshine.architecture.buildings.structures import suppressed
@@ -189,20 +190,27 @@ def building_shells(
         unique, remap = np.unique(lots, return_inverse=True)
         families = []
         for lot in unique:
+            if not has_window_bays(outlines[lot], attributes[lot]):
+                families.append((0.0, 0.0, False))
+                continue
             key = groups.get(lot, lot)
             windows = window_proportions(attributes[key], outlines[key], source)
             families.append((windows.width, windows.height, windows.clerestory))
         return np.asarray(families)[remap].T
 
+    # Clipping adds closure walls along the tile and local scene boundaries.
+    # Only a source facade may carry openings.
+    lots = index[parent]
+    cut = partial[lots]
+    exterior = np.ones(len(a), dtype=bool)
+    if cut.any():
+        exterior[cut] = shapely.dwithin(
+            shapely.points((a[cut] + b[cut]) / 2),
+            shapely.boundary(geoms[lots[cut]]),
+            1e-6,
+        )
     windows = visible_windows(
-        a,
-        b,
-        low[parent],
-        eaves[parent],
-        shapely.area(polys)[parent],
-        (high - low)[parent],
-        focal,
-        proportions,
+        a, b, low[parent], eaves[parent], exterior, focal, proportions
     )
     if windows is not None:
         products.append(windows)
@@ -267,7 +275,7 @@ def regional_pitched_roofs(
     return result, eaves < tops, eaves
 
 
-def visible_windows(a, b, bottom, top, area, footprint_height, focal, proportions):
+def visible_windows(a, b, bottom, top, exterior, focal, proportions):
     delta = b - a
     length = np.linalg.norm(delta, axis=1)
     outward = np.column_stack((delta[:, 1], -delta[:, 0])) / np.maximum(
@@ -278,16 +286,17 @@ def visible_windows(a, b, bottom, top, area, footprint_height, focal, proportion
     facing = -np.sum(outward * middle, axis=1) / distance
     h = top - bottom
     use = (
-        (length > 2.5)
-        & (h > 2.8)
-        & (1.6 * focal * facing / distance > 1.15)
-        & (area > 45)
-        & (footprint_height < 4.5 * np.sqrt(area))
+        (length > 2.5) & (h > 2.8) & (1.6 * focal * facing / distance > 1.15) & exterior
     )
     if not use.any():
         return None
-    a, delta, outward, h, bottom = a[use], delta[use], outward[use], h[use], bottom[use]
     width, height, clerestory = proportions(use)
+    occupied = width > 0
+    if not occupied.any():
+        return None
+    use[use] = occupied
+    width, height, clerestory = width[occupied], height[occupied], clerestory[occupied]
+    a, delta, outward, h, bottom = a[use], delta[use], outward[use], h[use], bottom[use]
     halls = clerestory.astype(bool)
     pitch = np.where(halls, HALL_PITCH_M, BAY_PITCH_M)
     cols = np.maximum(1, np.rint(length[use] / pitch).astype(int))

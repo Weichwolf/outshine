@@ -522,6 +522,38 @@ class FacadeTest(unittest.TestCase):
         self.assertIn("entrance door", mesh)
         self.assertGreater(np.min(np.asarray(mesh["glass"][0])[:, 2]), 1.4)
 
+    def test_regional_tower_keeps_floor_bays_only_on_source_walls(self):
+        source = SimpleNamespace(lon=0, lat=0, datum=0, metres=np.ones(2))
+        dem = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, **kw: (np.zeros_like(lat), None)
+        )
+
+        def panes(plan, radius=1, **tags):
+            feature = {
+                "geometry": shapely.geometry.mapping(plan),
+                "properties": {"render_height": 144, **tags},
+            }
+            products = building_shells(
+                {"building": {"extent": 500, "features": [feature]}},
+                np.array([0, 500]),
+                np.array([500, 0]),
+                source,
+                dem,
+                radius,
+                900,
+            )
+            return [v[f] for name, v, f in products if name == "glass"]
+
+        tower = shapely.box(40, 376, 64, 400)
+        (whole,) = panes(tower)
+        self.assertEqual(len(np.unique(whole[:, :, 2].mean(axis=1))), 45)
+        (cut,) = panes(tower, radius=112)
+        self.assertTrue((cut[:, :, 0] < 40).all())
+        self.assertTrue((cut[:, :, 1] > 112).all())
+        self.assertFalse(panes(tower, subclass="chimney"))
+        self.assertFalse(panes(shapely.Point(52, 388).buffer(8, quad_segs=4)))
+        self.assertFalse(panes(shapely.box(40, 376, 46, 400)))
+
     def test_regional_windows_keep_the_mapped_parent_proportions(self):
         tile_id = (14, 8936, 5684)
         lat, lon = tile_geography([[2048, 2048]], 4096, tile_id)

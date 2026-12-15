@@ -12,6 +12,10 @@ from outshine.architecture.buildings.building_colours import building_seed
 from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.recessed_facades import RecessPlan, recess_surface
 from outshine.architecture.buildings.sliding_shutters import draw_shutters
+from outshine.architecture.buildings.structures import (
+    classify_structure,
+    classify_structure_marker,
+)
 from outshine.architecture.buildings.sunshades import draw_sunshades
 from outshine.materials.palette import WINDOW_GLAZING
 
@@ -86,6 +90,41 @@ def _hall_frontage(tags, footprint):
         and footprint.area >= 24 * HALL_PITCH_M**2
         and footprint.area > HALL_PITCH_M * footprint.length
     )
+
+
+def has_window_bays(footprint, tags):
+    """Decide occupancy on the mapped plan before clipping walls to a tile."""
+    marker = classify_structure_marker(tags)
+    if marker and marker.kind in {
+        "chimney",
+        "mast",
+        "antenna",
+        "communications_tower",
+        "water_tower",
+        "cooling_tower",
+        "silo",
+        "storage_tank",
+        "power_mast",
+        "wind_turbine",
+        "tower",
+        "canopy",
+        "shelter",
+    }:
+        return False
+    area = footprint.area
+    if area <= 45:
+        return False
+    height = tags.get("render_height", 0) - tags.get("render_min_height", 0)
+    if height < 4.5 * np.sqrt(area):
+        return True
+    # Slender plans need space for a central service bay and rooms on both sides.
+    if footprint.buffer(-1.5 * BAY_PITCH_M).is_empty:
+        return False
+    return classify_structure(footprint, tags).kind not in {
+        "mast",
+        "tower",
+        "tower_section",
+    }
 
 
 def window_proportions(tags, footprint=None, source=None):
