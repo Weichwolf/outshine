@@ -13,8 +13,8 @@ from outshine.architecture.transport.elevated_rail import (
 from outshine.architecture.transport.platform_sources import platform_outlines
 from outshine.architecture.transport.rail_approaches import rail_neighbors
 from outshine.architecture.transport.route_class import NON_PUBLIC
-from outshine.geometry.polygons import polygons
-from outshine.terrain.ground_surface import at_grade_width, route_area
+from outshine.geometry.polygons import polygonal_area, polygons
+from outshine.terrain.ground_surface import at_grade_width, path_width, route_area
 
 MINIMUM_PLATFORM_OVERLAP = 0.6
 MINIMUM_ROOF_ASPECT = 3.0
@@ -30,6 +30,7 @@ class PlatformCanopy:
     rail_space: shapely.Geometry
     platform_layer: int
     side_walks: shapely.Geometry | None = None
+    stair_bays: shapely.Geometry | None = None
 
 
 def _alias(footprint, roof):
@@ -73,38 +74,75 @@ def _covered_platform(footprint, boarding, candidates):
     return None
 
 
-def _side_platform_walks(features, footprint, span):
-    """Require a sustained public route under a one-sided shelter."""
-    walks = []
+def _side_platform_access(features, footprint, platform, span, width):
+    """Identify a public walk and any stair openings beneath its shelter."""
+    walks, stairs = [], []
+    longest = through = 0.0
     for name, geometry, tags in features:
+        kind = tags.get("subclass")
         if (
             name != "transportation"
-            or tags.get("subclass") not in ("footway", "pedestrian", "steps")
+            or kind not in ("footway", "pedestrian", "steps")
             or not geometry.geom_type.endswith("LineString")
             or not geometry.intersects(footprint)
         ):
             continue
-        width = at_grade_width(tags)
-        if width:
-            walks.append(
-                (
-                    geometry,
-                    width,
-                    tags.get("subclass") != "steps"
-                    and not tags.get("indoor")
-                    and tags.get("access") not in NON_PUBLIC
-                    and tags.get("foot") not in NON_PUBLIC,
-                )
-            )
-    if not any(
-        public and part.length >= span / 2
-        for line, _, public in walks
-        for part in shapely.get_parts(line.intersection(footprint))
-    ):
+        if kind == "steps" and tags.get("level", 0) in (0, -1):
+            stairs.append((geometry, path_width(tags)))
+        walk_width = at_grade_width(tags)
+        if not walk_width:
+            continue
+        walks.append(route_area(geometry, walk_width))
+        if (
+            kind == "steps"
+            or tags.get("indoor")
+            or tags.get("access") in NON_PUBLIC
+            or tags.get("foot") in NON_PUBLIC
+        ):
+            continue
+        # Intersect each source line separately. Noding the entire collection
+        # splits the through route at every stair landing.
+        for line in shapely.get_parts(geometry):
+            for part in shapely.get_parts(line.intersection(footprint)):
+                longest = max(longest, part.length)
+                if part.length >= 0.9 * span:
+                    through = max(through, part.intersection(platform).length)
+    if longest < span / 2:
         return None
-    return shapely.union_all(
-        [route_area(line, width) for line, width, _ in walks]
-    ).intersection(footprint)
+    missing = footprint.difference(platform)
+    bays = shapely.Polygon()
+    if missing.area > 0.1 * footprint.area:
+        if through < 0.9 * span or not stairs:
+            return None
+        flights = shapely.union_all([line for line, _ in stairs])
+        reach = platform.buffer(width / 2)
+        bays = shapely.union_all(
+            [
+                gap
+                for gap in polygons(missing)
+                if gap.intersection(flights).length >= width / 2
+                and gap.intersection(reach).area >= 0.9 * gap.area
+            ]
+        )
+        if missing.area - bays.area > 0.1 * footprint.area:
+            return None
+        # Ground fitting also cuts the landing out of the deck. Span its
+        # entire width with the roof and keep the column seats outside.
+        landings = shapely.union_all(
+            [
+                line.buffer(size / 2, cap_style="square").intersection(footprint)
+                for line, size in stairs
+                if line.intersects(bays)
+            ]
+        )
+        walks.append(landings)
+        bays = polygonal_area(
+            bays.union(
+                landings.buffer(CLIPPED_EDGE_TOLERANCE_M).intersection(footprint),
+                grid_size=1e-6,
+            )
+        )
+    return shapely.union_all(walks).intersection(footprint), bays
 
 
 def platform_canopies(features, footprints, routes=None):
@@ -181,7 +219,7 @@ def platform_canopies(features, footprints, routes=None):
         edge = max(width / 2 - TRACK_HALF_WIDTH, width / 4)
         if not parallel:
             continue
-        side_walks = None
+        side_walks = bays = None
         if min(parallel) >= -edge or max(parallel) <= edge:
             if (
                 layer
@@ -190,12 +228,12 @@ def platform_canopies(features, footprints, routes=None):
                 or tags.get("building") not in (None, "yes", "roof", "train_station")
                 or min(map(abs, parallel)) < edge
                 or min(map(abs, parallel)) > width / 2 + TRACK_HALF_WIDTH
-                or footprint.intersection(match).area < 0.9 * footprint.area
             ):
                 continue
-            side_walks = _side_platform_walks(features, footprint, span)
-            if side_walks is None:
+            access = _side_platform_access(features, footprint, match, span, width)
+            if access is None:
                 continue
+            side_walks, bays = access
         nearby = tracks.geometries[tracks.query(footprint, "dwithin", TRACK_HALF_WIDTH)]
         # Reserve the end clearance too, or a walkway corner clips the terminal.
         rail_space = shapely.union_all(
@@ -205,7 +243,7 @@ def platform_canopies(features, footprints, routes=None):
         if support_zone.buffer(-SUPPORT_RADIUS).is_empty:
             continue
         plan = PlatformCanopy(
-            footprint, match, float(roof_height), rail_space, layer, side_walks
+            footprint, match, float(roof_height), rail_space, layer, side_walks, bays
         )
         full_roofs.append(plan)
         canopies[footprint] = plan
@@ -280,7 +318,44 @@ def _shelter_frames(outline, roof, walks, centre, along, across, span, width):
     return frames if len(frames) >= 2 else ()
 
 
-def _draw_shelter(meshes, outline, roof, platform, walks, height):
+def _stair_frames(roof, deck, walks, centre, along, across, span, width):
+    """Shift supports along the roof to bridge stair openings."""
+    seats = deck.buffer(-SUPPORT_RADIUS - 0.04).intersection(roof.buffer(-1.2))
+    seats = seats.difference(walks.buffer(SUPPORT_RADIUS + 0.1))
+    if seats.is_empty:
+        return ()
+    count = max(2, int(np.ceil(span / 8)))
+    frames = []
+    stations = []
+    for station in ((np.arange(count) + 0.5) / count - 0.5) * span:
+        axis = centre + station * along
+        point = shapely.get_point(shapely.shortest_line(shapely.Point(axis), seats), -1)
+        xy = np.array(point.coords[0])
+        fitted = (xy - centre) @ along
+        if stations and fitted - stations[-1] < 2:
+            continue
+        axis = centre + fitted * along
+        beam = shapely.LineString(axis + np.outer([-0.4, 0.4], width * across)).buffer(
+            0.14, cap_style="flat"
+        )
+        member = next(
+            (p for p in polygons(beam.intersection(roof)) if p.covers(point)), None
+        )
+        if member is not None:
+            stations.append(fitted)
+            frames.append((point.buffer(SUPPORT_RADIUS, quad_segs=4), member))
+    limits = (shapely.get_coordinates(roof) - centre) @ along
+    if (
+        len(frames) < 2
+        or np.max(np.diff(stations)) > 16
+        or stations[0] - limits.min() > 8
+        or limits.max() - stations[-1] > 8
+    ):
+        return ()
+    return frames
+
+
+def _draw_shelter(meshes, outline, roof, platform, walks, height, over_stairs):
     # Anchor the frame spacing to the complete survey before the view clips it.
     box = shapely.get_coordinates(outline.minimum_rotated_rectangle)[:4]
     edges = np.diff(box[:3], axis=0)
@@ -293,7 +368,14 @@ def _draw_shelter(meshes, outline, roof, platform, walks, height):
         along = -along
     across = along[::-1] * [-1, 1]
     centre = box.mean(axis=0)
-    frames = _shelter_frames(outline, roof, walks, centre, along, across, span, width)
+    if over_stairs:
+        frames = _stair_frames(
+            roof, platform.footprint, walks, centre, along, across, span, width
+        )
+    else:
+        frames = _shelter_frames(
+            outline, roof, walks, centre, along, across, span, width
+        )
     if not frames:
         return
     stations = (shapely.get_coordinates(roof) - centre) @ along
@@ -311,7 +393,7 @@ def _draw_shelter(meshes, outline, roof, platform, walks, height):
     def top(xy):
         return datum + height + (xy - centre) @ slope
 
-    depth = 0.24
+    depth = 0.40 if over_stairs else 0.24
     slab(meshes, "roof", roof, top, depth)
 
     def soffit(xy):
@@ -334,13 +416,25 @@ def draw_side_platform_shelters(meshes, canopies, platforms):
     roofs = shapely.union_all(
         [plan.footprint for plan in sides], grid_size=1e-6
     ).difference(rails, grid_size=1e-6)
+    bays = polygonal_area(shapely.union_all([plan.stair_bays for plan in sides]))
     for outline in polygons(roofs):
         height = min(
             plan.roof_height for plan in sides if plan.footprint.intersects(outline)
         )
         for platform in platforms:
-            for roof in polygons(
-                outline.intersection(platform.footprint, grid_size=1e-6)
-            ):
+            if not outline.intersects(platform.footprint):
+                continue
+            covered = platform.footprint
+            if bays.intersects(outline):
+                covered = polygonal_area(covered.union(bays, grid_size=1e-6))
+            for roof in polygons(outline.intersection(covered, grid_size=1e-6)):
                 if roof.intersects(walks):
-                    _draw_shelter(meshes, outline, roof, platform, walks, height)
+                    _draw_shelter(
+                        meshes,
+                        outline,
+                        roof,
+                        platform,
+                        walks,
+                        height,
+                        roof.intersection(bays).area > 0,
+                    )

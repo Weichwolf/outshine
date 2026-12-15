@@ -2746,6 +2746,67 @@ class ElevatedRailTest(unittest.TestCase):
                     )
         self.assertTrue(support_height(world["rail ballast"], (0, 0)).size)
 
+    def test_side_shelter_spans_stair_bays_without_posts_in_the_opening(self):
+        roof = shapely.box(-24, 2, 24, 10)
+        gap = shapely.box(-7, 5, 7, 11)
+        platform = shapely.box(-36, 1.72, 36, 10).difference(gap)
+        features = [
+            ("transportation", platform, {"class": "path", "subclass": "platform"}),
+            (
+                "transportation",
+                shapely.LineString([(-48, 0), (48, 0)]),
+                {"class": "rail", "subclass": "rail"},
+            ),
+        ]
+        walk = shapely.MultiLineString([[(-32, 4), (32, 4)], [(0, 4), (0, 6)]])
+        path = ("transportation", walk, {"class": "path", "subclass": "footway"})
+        flight = shapely.LineString([(-6, 7), (6, 7)])
+        steps = (
+            "transportation",
+            flight,
+            {"class": "path", "subclass": "steps", "level": -1},
+        )
+        buildings = [(roof, {"render_height": 5})]
+        self.assertFalse(platform_canopies([*features, path], buildings))
+        self.assertFalse(platform_canopies([*features, steps], buildings))
+        short = ("transportation", shapely.LineString([(-20, 4), (10, 4)]), path[2])
+        self.assertFalse(platform_canopies([*features, short, steps], buildings))
+        private = ("transportation", walk, dict(path[2], access="private"))
+        self.assertFalse(platform_canopies([*features, private, steps], buildings))
+        elsewhere = ("transportation", shapely.LineString([(9, 7), (20, 7)]), steps[2])
+        self.assertFalse(platform_canopies([*features, path, elsewhere], buildings))
+        source = SimpleNamespace(
+            height=lambda xy: 0.015 * xy[:, 0],
+            features=[*features, path, steps, ("building", roof, buildings[0][1])],
+        )
+        world = assemble(source, 48)
+        [fitted] = world.architecture.surface_platforms
+        xy = np.array([(x, y) for x in np.arange(-32, 32, 0.25) for y in (3.2, 4, 4.8)])
+        np.testing.assert_allclose(
+            indexed_surface_elevations(world["paving"])(xy),
+            fitted.heights(xy),
+            atol=1e-5,
+        )
+        self.assertFalse(fitted.footprint.contains(shapely.Point(0, 7)))
+        for x in (-18, 0, 18):
+            self.assertTrue(support_height(world["roof"], (x, 7)).size)
+        steel = np.asarray(world["painted iron"][0])
+        feet = steel[steel[:, 2] < fitted.heights(steel[:, :2]) + 0.1]
+        self.assertGreater(len(feet), 0)
+        self.assertTrue(shapely.contains_xy(fitted.footprint, feet[:, :2]).all())
+        self.assertTrue(
+            shapely.disjoint(
+                shapely.points(feet[:, :2]), walk.buffer(0.9).union(flight.buffer(0.9))
+            ).all()
+        )
+
+        # No floating roof if the available deck cannot carry the frames.
+        plan = platform_canopies([*features, path, steps], buildings)[roof]
+        blocked = replace(plan, side_walks=roof)
+        meshes = MeshBuffers()
+        draw_side_platform_shelters(meshes, (blocked,), (fitted,))
+        self.assertFalse(meshes)
+
     def test_side_platform_shelter_preserves_the_walk_and_seats_its_frames(self):
         covers = [shapely.box(-24, 2, 8, 10), shapely.box(-8, 2, 24, 10)]
         path = shapely.LineString([(-35, 4), (35, 4)])
