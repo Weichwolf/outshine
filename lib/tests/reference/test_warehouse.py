@@ -13,7 +13,7 @@ from outshine.world.view import support_height
 from shapely.affinity import rotate
 
 
-def hall(tags, height=5):
+def hall(tags, height=5, eye=(0, 0)):
     plan = shapely.box(-26, -18, 26, 18)
     form = building_form(
         plan,
@@ -32,7 +32,7 @@ def hall(tags, height=5):
         form,
         height,
         None,
-        FacadeView((0, 0), 700, 1.7),
+        FacadeView(eye, 700, 1.7),
         (),
         tags={"id": 17} | tags,
     )
@@ -52,6 +52,33 @@ class WarehouseTest(unittest.TestCase):
         self.assertNotIn(UPRIGHT, hall({"building": "warehouse"}, 4))
         self.assertIn(UPRIGHT, hall({"building": "warehouse"}))
         self.assertIn(UPRIGHT, hall({}))
+
+    def test_distant_shelves_keep_each_occupied_slot_and_load_height(self):
+        def loads(mesh):
+            result = []
+            for name, (points, _) in mesh.items():
+                if not name.startswith("kraft carton"):
+                    continue
+                boxes = points.reshape(-1, 8, 3)
+                centres = boxes.mean(axis=1)
+                if (
+                    name == "kraft carton"
+                    and np.ptp(boxes[0, :, :2], axis=0).min() < 0.8
+                ):
+                    centres = centres.reshape(-1, 2, 3).mean(axis=1)
+                top = boxes[:, :, 2].max(axis=1)
+                stride = len(top) // len(centres)
+                result.extend(
+                    (name, round(x, 4), round(y, 4), round(z, 4))
+                    for (x, y, _), z in zip(centres, top[::stride], strict=True)
+                )
+            return sorted(result)
+
+        near = hall({"building": "warehouse"})
+        far = hall({"building": "warehouse"}, eye=(100, 0))
+        self.assertTrue(loads(near))
+        self.assertEqual(loads(near), loads(far))
+        self.assertLess(len(far[RAIL][1]), len(near[RAIL][1]))
 
     def test_access_and_posts_clear_rotated_banks(self):
         plan = rotate(

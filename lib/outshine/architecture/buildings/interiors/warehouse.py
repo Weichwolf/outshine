@@ -6,7 +6,7 @@ import numpy as np
 import shapely
 
 from ..entrances import WALK_WIDTH_M
-from ..facade import members
+from ..facade import RELIEF_PIXELS, members
 
 UPRIGHT = "green enamel #2c5759"
 RAIL = "green enamel #d28338"
@@ -58,7 +58,7 @@ def _banks(plan, runs, access, post_width):
                 yield centre + (i - (count - 1) / 2) * RACK_M * along, axes
 
 
-def draw_storage(meshes, plan, runs, access, floor, ceiling, seed, post_width):
+def draw_storage(meshes, plan, runs, access, floor, ceiling, seed, post_width, view):
     tiers = min(4, int((ceiling - floor - 0.45) / TIER_M))
     if tiers < 2:
         return
@@ -79,8 +79,14 @@ def draw_storage(meshes, plan, runs, access, floor, ceiling, seed, post_width):
         indices = faces + np.arange(len(selected))[:, None, None] * len(points)
         meshes.add(name, vertices.reshape(-1, 3), indices.reshape(-1, 3))
 
+    # Once the upright width is subpixel, keep outer posts, shelves and loads.
+    delta = np.linalg.norm(centres - view.eye, axis=1)
+    height = np.clip(view.elevation, floor, ceiling) - view.elevation
+    near = np.hypot(delta, height) * RELIEF_PIXELS <= 0.08 * view.focal
     rails = np.array([-1.08, -0.08, 0.08, 1.08])[:, None] + [-0.04, 0.04]
-    emit(UPRIGHT, [[-1.39, -1.31], [1.31, 1.39]], rails, 0, tiers * TIER_M - 0.04)
+    uprights = [[-1.39, -1.31], [1.31, 1.39]]
+    emit(UPRIGHT, uprights, rails[[0, 3]], 0, tiers * TIER_M - 0.04)
+    emit(UPRIGHT, uprights, rails[1:3], 0, tiers * TIER_M - 0.04, near)
     rng = np.random.default_rng(seed)
     for level in range(tiers):
         z = 0.18 + level * TIER_M
@@ -90,13 +96,15 @@ def draw_storage(meshes, plan, runs, access, floor, ceiling, seed, post_width):
             [[-1.04, -0.12], [0.12, 1.04]],
             z - 0.08,
             z,
+            near,
         )
-        emit(RAIL, [[-1.31, 1.31]], rails, z - 0.13, z)
+        emit(RAIL, [[-1.31, 1.31]], rails, z - 0.13, z, near)
+        emit(RAIL, [[-1.31, 1.31]], [[-1.12, 1.12]], z - 0.13, z, ~near)
         for x in (-0.65, 0.65):
             for y in (-0.58, 0.58):
                 offset = (x, y)
                 load = rng.integers(0, 5, len(centres))
-                filled = load > 0
+                filled = (load > 0) & near
                 emit(
                     "timber louvre",
                     [[-0.58, 0.58]],
@@ -124,6 +132,16 @@ def draw_storage(meshes, plan, runs, access, floor, ceiling, seed, post_width):
                     1,
                 ):
                     keep = load == kind if kind < 3 else load >= 3
+                    emit(
+                        material,
+                        [[-0.56, 0.56]],
+                        [[-0.51, 0.51]],
+                        z,
+                        z + 0.14 + height,
+                        keep & ~near,
+                        offset,
+                    )
+                    keep &= near
                     spans = (
                         [[-0.56, -0.01], [0.01, 0.56]] if kind == 1 else [[-0.56, 0.56]]
                     )

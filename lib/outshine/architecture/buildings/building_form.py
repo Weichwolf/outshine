@@ -194,8 +194,9 @@ def draw_building(
                 shapely.orient_polygons(form.polygon),
                 front,
                 service_bays,
-                storage_seed=(
-                    building_seed(tags, form.polygon.centroid.coords[0], source) or 0
+                storage=(
+                    building_seed(tags, form.polygon.centroid.coords[0], source) or 0,
+                    facade_view,
                 )
                 if stores_goods(tags)
                 else None,

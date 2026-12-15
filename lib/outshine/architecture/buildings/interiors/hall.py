@@ -10,7 +10,7 @@ from outshine.geometry.mesh_members import rectangular_member
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 from ..entrances import WALK_WIDTH_M, Frontage, _entry_strip, edge_frame
-from ..facade import HALL_PITCH_M
+from ..facade import HALL_PITCH_M, FacadeView
 from . import FINISHED_FLOOR_M
 from .entrance_lighting import FIXTURE_LENGTH_M, FIXTURE_WIDTH_M, EntranceLightSeat
 from .warehouse import draw_storage
@@ -152,7 +152,7 @@ class HallInterior:
     floor_plan: shapely.Geometry | None = None
     rooflights: shapely.Geometry | None = None
     roof_obstacles: shapely.Geometry | None = None
-    storage_seed: int | None = None
+    storage: tuple[int, FacadeView] | None = None
 
     def shell(self, meshes, bottom, deck):
         ceiling = deck - DECK_THICKNESS_M
@@ -189,7 +189,8 @@ class HallInterior:
             underside=True,
         )
         runs = _frame(meshes, self.plan, floor, ceiling, access)
-        if self.storage_seed is not None:
+        if self.storage is not None:
+            seed, view = self.storage
             draw_storage(
                 meshes,
                 self.plan,
@@ -197,8 +198,9 @@ class HallInterior:
                 access,
                 floor,
                 ceiling - 2 * BEAM_DEPTH,
-                self.storage_seed,
+                seed,
                 POST,
+                view,
             )
         self.floor_plan = floor_plan
         return ceiling
