@@ -7,6 +7,8 @@ import numpy as np
 from outshine.materials.palette import ENTRANCE_LIGHT_LENS
 
 from ..facade import members, placed
+from . import bookcases
+from .placement import Furnishing
 
 DESK_DEPTH_M = 0.72
 CHAIR_ZONE_M = 0.86
@@ -19,7 +21,9 @@ class TaskLight:
     intensity_cd: float
 
 
-def draw_workspace(meshes, xy, a, axis, normal, floor, headroom, use, lights=None):
+def draw_workspace(
+    meshes, xy, a, axis, normal, floor, headroom, use, lights=None, *, variant=0
+):
     left, right, near, back = xy[0, 0], xy[1, 0], xy[0, 1], xy[2, 1]
     school = use == "school"
     width = right - left
@@ -51,6 +55,16 @@ def draw_workspace(meshes, xy, a, axis, normal, floor, headroom, use, lights=Non
         np.arange(count) - (count - 1) / 2
     )
     depth = near - CHAIR_ZONE_M
+    if not school and depth - DESK_DEPTH_M - back >= AISLE_M + bookcases.DEPTH_M:
+        modules = min(2 + variant % 3, int((width - AISLE_M) / bookcases.MODULE_M))
+        span = modules * bookcases.MODULE_M
+        height = min(headroom - 0.1, 2.1)
+        case = Furnishing("bookcase", span, bookcases.DEPTH_M, height, AISLE_M)
+        centre = left + span / 2 if variant & 4 else right - AISLE_M - span / 2
+        origin = a + centre * axis + back * normal
+        for name, part in bookcases.case_mesh(case, variant % 5).items():
+            placed(meshes, name, *part, origin, axis, normal, floor)
+
     if lights is not None:
         # Divide the desk run into fields with overlapping pools of light.
         height = headroom - 0.08
@@ -89,9 +103,20 @@ def draw_workspace(meshes, xy, a, axis, normal, floor, headroom, use, lights=Non
     for z in (0.12, 0.51):
         row(steel, [[-0.21, -0.17], [0.17, 0.21]], [[0, 0.42]], z, z + 0.04)
     row("timber louvre", [[-0.22, 0.22]], [[0.42, 0.46]], 0.11, 0.56)
-    row("timber louvre", [[-0.22, 0.22]], [[0.46, 0.91]], 0.52, 0.56)
+    row(steel, [[-0.19, -0.16], [0.16, 0.19]], [[0.46, 0.71]], 0.52, 0.55)
+    row("timber louvre", [[-0.22, 0.22]], [[0.71, 0.91]], 0.52, 0.56)
     if not school:
-        row(steel, [[-0.14, 0.14]], [[0.75, 0.77]], -0.67, -0.43)
-        row(steel, [[-0.04, 0.04]], [[0.77, 0.94]], -0.60, -0.55)
-        row(steel, [[-0.32, 0.32]], [[0.94, 1.33]], -0.61, -0.56)
-        row("green enamel", [[-0.30, 0.30]], [[0.96, 1.31]], -0.56, -0.55)
+        row("frame", [[-0.21, 0.21]], [[0.75, 0.77]], -0.26, -0.11)
+        displays = []
+        for i, centre in enumerate(centres):
+            dual = (variant >> (i % 32)) & 1
+            displays.extend((centre - 0.33, centre + 0.33) if dual else (centre,))
+
+        def screens(material, half_width, heights, start, end):
+            spans = np.asarray(displays)[:, None] + [-half_width, half_width]
+            fit(material, spans, heights, depth + start, depth + end)
+
+        screens(steel, 0.14, [[0.75, 0.77]], -0.67, -0.43)
+        screens(steel, 0.04, [[0.77, 0.94]], -0.60, -0.55)
+        screens(steel, 0.32, [[0.94, 1.33]], -0.61, -0.56)
+        screens("green enamel", 0.30, [[0.96, 1.31]], -0.56, -0.55)

@@ -41,7 +41,7 @@ def fit_bookcase(xy, ceiling):
 
 
 @lru_cache(maxsize=96)
-def _case(spec, variant):
+def case_mesh(spec, variant):
     half = spec.width_m / 2
     count = round(spec.width_m / MODULE_M)
     top = spec.height_m
@@ -98,7 +98,7 @@ def _case(spec, variant):
 def draw_bookcase(meshes, item, bottom, row):
     tangent = item["tangent"]
     inward = np.array([-tangent[1], tangent[0]])
-    for name, (points, faces) in _case(item["spec"], row % 5).items():
+    for name, (points, faces) in case_mesh(item["spec"], row % 5).items():
         placed(
             meshes,
             name,

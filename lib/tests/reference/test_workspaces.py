@@ -13,6 +13,7 @@ from outshine.architecture.buildings.facade import (
     draw_facade,
     facade_bands,
 )
+from outshine.architecture.buildings.interiors.bookcases import DEPTH_M
 from outshine.architecture.buildings.interiors.window_views import draw_window_rooms
 from outshine.architecture.buildings.interiors.workspaces import AISLE_M
 from outshine.architecture.site_plan import ArchitecturePlan
@@ -21,7 +22,7 @@ from outshine.materials.palette import ENTRANCE_LIGHT_LENS
 from outshine.world.architecture_lights import architecture_spotlights
 
 
-def room(use, depth=5, entry=False, lights=None):
+def room(use, depth=5, entry=False, lights=None, storey=0):
     meshes = MeshBuffers()
     opening = (0.5, 0 if entry else 0.7, 2.7, 2.2)
     glazed = draw_window_rooms(
@@ -34,6 +35,7 @@ def room(use, depth=5, entry=False, lights=None):
         3.1,
         shapely.box(0, 0, 7, depth),
         family=use,
+        storey=storey,
         lights=lights,
         doorway=opening if entry else None,
     )
@@ -47,20 +49,57 @@ class Workspaces(unittest.TestCase):
         for use in (SCHOOL, OFFICE):
             mesh = room(use)
             floor = mesh["interior floor"][0]
+            rear = floor[:, 1].max() - (0.13 if use == SCHOOL else DEPTH_M)
             for material in ("interior joinery", "painted iron", "timber louvre"):
                 parts = mesh[material][0].reshape(-1, 8, 3)
                 for part in parts:
                     self.assertTrue(
                         (part.min(axis=0) >= floor.min(axis=0) - 1e-8).all()
                     )
-                    if part[:, 1].min() > 2.8:
+                    self.assertTrue(
+                        (part.max(axis=0)[:2] <= floor.max(axis=0)[:2] + 1e-8).all()
+                    )
+                    if part[:, 1].min() >= rear - 1e-8:
                         continue
                     self.assertLessEqual(part[:, 0].max(), floor[:, 0].max() - AISLE_M)
                     self.assertLessEqual(
-                        part[:, 1].max(), floor[:, 1].max() - AISLE_M - 0.13
+                        part[:, 1].max(), rear - AISLE_M
                     )
             self.assertEqual("ivory enamel" in mesh, use == SCHOOL)
             self.assertEqual("green enamel" in mesh, use == OFFICE)
+
+    def test_office_displays_fit_desks_and_storage_leaves_the_board_free(self):
+        office = room(OFFICE)
+        self.assertIn("book cloth", office)
+        self.assertNotIn("book cloth", room(SCHOOL))
+        self.assertNotIn("book cloth", room(OFFICE, depth=2))
+        joinery = office["interior joinery"][0].reshape(-1, 8, 3)
+        desks = [part for part in joinery if part[:, 1].max() < 2]
+        screens = office["green enamel"][0].reshape(-1, 8, 3)
+        counts = []
+        for desk in desks:
+            inside = (screens[:, :, 0].min(1) > desk[:, 0].min()) & (
+                screens[:, :, 0].max(1) < desk[:, 0].max()
+            )
+            counts.append(int(inside.sum()))
+        self.assertEqual(sorted(counts), [1, 2])
+        self.assertEqual(sum(counts), len(screens))
+
+    def test_workplace_shades_stay_in_the_window_reveal_clear_of_seats(self):
+        for use in (OFFICE, SCHOOL):
+            drops = set()
+            for storey in range(8):
+                mesh = room(use, storey=storey)
+                if "linen curtain" not in mesh:
+                    continue
+                cloth = mesh["linen curtain"][0].reshape(-1, 4, 3)
+                self.assertGreater(cloth[:, :, 1].min(), mesh["interior floor"][0][:, 1].min())
+                self.assertLess(cloth[:, :, 1].max(), mesh["timber louvre"][0][:, 1].min())
+                for panel in cloth:
+                    self.assertGreater(panel[:, 2].min(), 2.7)
+                    self.assertLess(panel[:, 2].min(), 4.2)
+                    drops.add(panel[:, 2].min())
+            self.assertGreater(len(drops), 1)
 
     def test_shallow_and_entry_rooms_omit_seating(self):
         for use in (SCHOOL, OFFICE):
