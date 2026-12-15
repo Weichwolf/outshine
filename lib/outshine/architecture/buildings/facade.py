@@ -387,6 +387,46 @@ def storey_glazing(
     return glazing if glazing.any() else None
 
 
+def station_frames(repeat, detail, visible, clear):
+    """Group the windows of each room behind a shared projecting head."""
+    from .interiors.window_views import MAX_ROOM_WINDOWS
+
+    pitch, _ = repeat.cell_size_m
+    gap = pitch * (1 - repeat.opening_width)
+    half = min(0.18, (gap / 2 - SILL_MARGIN_M) / 2)
+    if half < 0.08 or repeat.columns < MAX_ROOM_WINDOWS:
+        return
+    axes = np.r_[np.arange(0, repeat.columns, MAX_ROOM_WINDOWS), repeat.columns]
+    centres = axes * pitch
+    centres[0] += half
+    centres[-1] -= half
+    piers = []
+    _, openings = opening_axes(repeat)
+    for i, centre in zip(axes, centres, strict=True):
+        if not (detail[max(0, i - 1) : i + 1] == 2).any():
+            continue
+        span = (centre - half, centre + half)
+        if visible is None or visible.covers(
+            shapely.box(span[0], 0, span[1], repeat.height_m)
+        ):
+            piers.append(span)
+    if piers:
+        yield "street trim", members(piers, [[0, repeat.height_m]], -0.01, 0.18)
+    for i, (start, end) in enumerate(pairwise(axes)):
+        if not (detail[start:end] == 2).any():
+            continue
+        left, right = centres[i] + half, centres[i + 1] - half
+        heads = []
+        for sill, head in openings:
+            if clear is not None and not clear.covers(
+                shapely.box(left, sill, right, head + 0.16)
+            ):
+                continue
+            heads.append([head + 0.04, head + 0.16])
+        if heads:
+            yield "painted iron", members([[left, right]], heads, -0.01, 0.25)
+
+
 def draw_facade(
     meshes,
     a,
@@ -457,6 +497,10 @@ def draw_facade(
             balcony_site, a, axis, normal, pitch, scale, RELIEF_PIXELS
         )
     repeats = tuple(facade_bands(width, height, columns, grounded, windows))
+
+    if room_frontage is not None:
+        for material, part in station_frames(repeats[0][1], detail, visible, clear):
+            placed(meshes, material, *part, a, axis, normal, bottom)
 
     def emit_bays(shared):
         boundaries = np.r_[0, np.flatnonzero(detail[1:] != detail[:-1]) + 1, columns]
