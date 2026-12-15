@@ -724,6 +724,65 @@ class StationRailLinkTest(unittest.TestCase):
         np.testing.assert_allclose(base[:, 2], -5)
         np.testing.assert_allclose(lip[:, 2], -4)
 
+    def test_platform_descent_requires_a_lower_route_at_the_opposite_end(self):
+        path = shapely.LineString([(0, 6), (12, 6)])
+        for reverse, level, start in [
+            (False, -1, 12),
+            (True, -1, 12),
+            (False, 0, 12),
+            (False, -1, 11),
+        ]:
+            with self.subTest(reverse=reverse, level=level, start=start):
+                source = SimpleNamespace(
+                    datum=0.0,
+                    height=lambda xy: 0.015 * xy[:, 0],
+                    features=[
+                        (
+                            "transportation",
+                            shapely.LineString([(-48, 0), (48, 0)]),
+                            {"class": "rail", "subclass": "rail"},
+                        ),
+                        (
+                            "transportation",
+                            shapely.box(-36, 1.72, 36, 10),
+                            {"class": "path", "subclass": "platform"},
+                        ),
+                        (
+                            "transportation",
+                            shapely.LineString([(-2, 8), (-2, 6), (0, 6)]),
+                            {"class": "path", "subclass": "footway"},
+                        ),
+                        (
+                            "transportation",
+                            path.reverse() if reverse else path,
+                            {"class": "path", "subclass": "steps"},
+                        ),
+                        (
+                            "transportation",
+                            shapely.LineString([(start, 6), (18, 6)]),
+                            {"class": "path", "subclass": "footway", "level": level},
+                        ),
+                    ],
+                )
+                world = assemble(source, 48)
+                (platform,) = world.architecture.surface_platforms
+                joined = level == -1 and start == 12
+                self.assertEqual(len(platform.landings), int(joined))
+                x = np.linspace(0.001, 11.999, 400)
+                xy = np.column_stack((x, np.full_like(x, 6.0)))
+                steps = indexed_surface_elevations(world["sidewalk"])(xy)
+                self.assertAlmostEqual(steps[-1], 0.18, places=5)
+                if joined:
+                    top = indexed_surface_elevations(world["paving"])(
+                        np.array([[-0.001, 6.0]])
+                    )[0]
+                    self.assertGreater(top, 1.0)
+                    self.assertAlmostEqual(steps[0], top, places=4)
+                    drops = -np.diff(steps)
+                    self.assertTrue(np.all((drops >= -1e-6) & (drops < 0.18)))
+                else:
+                    self.assertAlmostEqual(steps[0], 0.0, places=5)
+
     def test_platform_walk_recovers_width_opposite_an_open_stair(self):
         rail = shapely.LineString([(-48, 0), (48, 0)])
         walk = shapely.LineString([(-34, 7), (34, 7)])

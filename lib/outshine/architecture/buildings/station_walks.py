@@ -16,7 +16,12 @@ from outshine.architecture.transport.pedestrian_overpasses import (
     walking_deck_supports,
 )
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
-from outshine.architecture.transport.stairs import fit_stairway_with_rest
+from outshine.architecture.transport.stair_branches import StairApron
+from outshine.architecture.transport.stairs import (
+    GROUND_FLIGHT_LIMIT,
+    GROUND_LANDING_M,
+    fit_stairway_with_rest,
+)
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygons
 
@@ -101,6 +106,97 @@ def _approach(toe, direction, platform, connected, stair):
         if swept.difference(connected, grid_size=1e-6).area <= PLAN_TOLERANCE_M2:
             return path
     return None
+
+
+def _platform_descent(platform, stair, apron, head, foot):
+    """Refit a straight ground flight without moving its lower contact."""
+    point = np.asarray(head.point)
+    top = float(platform.heights(point[None])[0])
+    edge = shapely.LineString(head.edge)
+    if (
+        platform.end_ramp is not None
+        or top <= max(head.elevation, foot.elevation) + 0.10
+        or np.max(abs(platform.heights(head.edge) - top)) > MAXIMUM_TOE_CORRECTION_M
+        or any(
+            edge.dwithin(shapely.LineString(limit.edge), limit.run + JOIN_RUN_M)
+            for limit in platform.landings
+        )
+    ):
+        return None
+    area = platform.footprint.union(apron.footprint, grid_size=1e-6)
+    if area.geom_type != "Polygon" or not area.buffer(2e-6).covers(edge):
+        return None
+    direction = np.asarray(foot.point) - point
+    direction /= np.linalg.norm(direction)
+    approach = _approach(point, direction, platform.footprint, area, stair)
+    if approach is None:
+        return None
+    path = shapely.LineString([foot.point, head.point])
+    fitted = fit_stairway_with_rest(
+        path,
+        edge.length,
+        foot.elevation,
+        top,
+        stair.material,
+        rest_depth=GROUND_LANDING_M,
+        max_risers=GROUND_FLIGHT_LIMIT,
+    )
+    if fitted is None or fitted.footprint.hausdorff_distance(stair.footprint) > 2e-6:
+        return None
+    landing = PlatformLanding(head.edge, top, JOIN_RUN_M, approach)
+    return replace(
+        platform, footprint=area, landings=(*platform.landings, landing)
+    ), fitted
+
+
+def fit_platform_descents(platforms, stairs, aprons, transport):
+    """Join a stair apron to a boarding surface opposite a lower walking route."""
+    if not platforms or not stairs or not aprons:
+        return platforms, {}, set()
+    lower = shapely.STRtree(
+        [
+            shapely.get_point(line, end)
+            for geometry, tags in transport
+            if tags.get("subclass") in ("footway", "pedestrian", "corridor")
+            and (
+                str(tags.get("level")) in ("-1", "-1.0")
+                or tags.get("brunnel") == "tunnel"
+            )
+            for line in shapely.get_parts(geometry)
+            if line.geom_type == "LineString" and not line.is_empty
+            for end in (0, -1)
+        ]
+    )
+    result = list(platforms)
+    replacements, consumed = {}, set()
+    for stair in stairs:
+        ends = [
+            lower.query(shapely.Point(port.point), "dwithin", 2e-6).size > 0
+            for port in stair.ports
+        ]
+        if sum(ends) != 1:
+            continue
+        foot, head = stair.ports if ends[0] else reversed(stair.ports)
+        edge = shapely.LineString(head.edge)
+        caps = [
+            a
+            for a in aprons
+            if type(a) is StairApron and a.edge.equals(edge) and id(a) not in consumed
+        ]
+        if len(caps) != 1:
+            continue
+        cap = caps[0]
+        sites = [
+            i for i, p in enumerate(result) if p.footprint.dwithin(cap.footprint, 2e-6)
+        ]
+        if len(sites) != 1:
+            continue
+        i = sites[0]
+        fit = _platform_descent(result[i], stair, cap, head, foot)
+        if fit is not None:
+            result[i], replacements[id(stair)] = fit
+            consumed.add(id(cap))
+    return tuple(result), replacements, consumed
 
 
 def _open_platform_bay(platform, stair, allowed):

@@ -26,6 +26,7 @@ from outshine.architecture.buildings.station_grade import (
 )
 from outshine.architecture.buildings.station_walks import (
     fit_platform_access,
+    fit_platform_descents,
     plan_station_walks,
 )
 from outshine.architecture.buildings.surface_platforms import (
@@ -2107,6 +2108,19 @@ def fit_ground_contacts(
         height,
         surface_stations,
     )
+    architecture.surface_platforms, descents, absorbed = fit_platform_descents(
+        architecture.surface_platforms, ground_stairs, aprons, transport
+    )
+    if descents:
+        stairs = [descents.get(id(item), item) for item in stairs]
+        ground_stairs = [descents.get(id(item), item) for item in ground_stairs]
+        joined_edges = shapely.union_all(
+            [joined_edges, *(item.edge for item in aprons if id(item) in absorbed)]
+        )
+        aprons = [item for item in aprons if id(item) not in absorbed]
+        earthworks = [
+            (work, name) for work, name in earthworks if id(work) not in absorbed
+        ]
     architecture.surface_platforms = fit_boarding_stops(
         architecture.surface_platforms, station_formations
     )
