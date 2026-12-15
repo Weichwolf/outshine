@@ -1814,7 +1814,11 @@ def _assemble(
             architecture.building_entrances.get(form.polygon),
             wall_ground,
             balcony_site=balcony_site(
-                form, form_tags[index], balcony_obstacles, planting=trough_plants
+                form,
+                form_tags[index],
+                balcony_obstacles,
+                planting=trough_plants,
+                latitude=getattr(source, "lat", None),
             ),
             rail_enclosure=rail_enclosures.get(form.polygon),
             service_bays=shapely.union_all([plan.bay for plan in service])

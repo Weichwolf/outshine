@@ -11,6 +11,7 @@ from outshine.architecture.buildings import balcony_bays
 from outshine.architecture.buildings.building_colours import building_seed
 from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.recessed_facades import RecessPlan, recess_surface
+from outshine.architecture.buildings.sliding_shutters import draw_shutters
 from outshine.materials.palette import WINDOW_GLAZING
 
 OPENING_PIXELS = 1.5
@@ -498,6 +499,18 @@ def draw_facade(
         )
     repeats = tuple(facade_bands(width, height, columns, grounded, windows))
 
+    if balcony_site is not None and visible is None and not grounded:
+        draw_shutters(
+            meshes,
+            balcony_site,
+            repeats[0][1],
+            a,
+            axis,
+            normal,
+            bottom,
+            np.flatnonzero(detail == 2),
+            balconies,
+        )
     if room_frontage is not None:
         for material, part in station_frames(repeats[0][1], detail, visible, clear):
             placed(meshes, material, *part, a, axis, normal, bottom)
