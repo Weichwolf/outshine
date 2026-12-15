@@ -13,7 +13,7 @@ from outshine.architecture.buildings.modelling import (
 from outshine.architecture.buildings.section_roofs import RoofSection, section_surface
 
 from .gable_windows import GableWindow, fit_gable_window
-from .roof_edges import GABLE_OVERHANG_M, GableOverhang
+from .roof_edges import FASCIA_DEPTH_M, GABLE_OVERHANG_M, GableOverhang, extended_gable
 
 DEFAULT_PITCH = np.tan(np.deg2rad(28))
 MIN_GABLE_AREA = 55.0
@@ -166,20 +166,22 @@ def hip_roof(footprint, bottom, top, tags):
     return PitchedRoof(eave, surface, np.empty((0, 3)))
 
 
-def pitched_roof(footprint, bottom, top, tags, *, infer_hip=True, sites=None, group=()):
+def pitched_roof(footprint, bottom, top, tags, *, infer_hip, sites, group, tops):
     shape = tags.get("roof:shape", tags.get("roof_shape"))
     gable = gable_plan(footprint, bottom, top, tags)
     if gable is not None:
-        rim = None
+        near = sites.query(footprint, "dwithin", distance=4 * GABLE_OVERHANG_M)
+        adjacent = [i for i in near if i not in group]
+
+        def obstacles(level):
+            return tuple(sites.geometries[i] for i in adjacent if tops[i] >= level)
+
+        # A wing can reach the soffit while leaving the attic wall exposed.
+        extended = extended_gable(gable.section)
+        underside = min(z for _, z in extended.knots) - FASCIA_DEPTH_M
+        rim = GableOverhang(footprint, extended, obstacles(underside))
         windows = []
-        neighbours = ()
-        if sites is not None:
-            near = sites.query(footprint, "dwithin", distance=4 * GABLE_OVERHANG_M)
-            neighbours = tuple(sites.geometries[i] for i in near if i not in group)
-            rim = GableOverhang(footprint, gable.section, neighbours)
-        mesh = compile_gable(
-            footprint, gable, windows if sites is not None else None, neighbours
-        )
+        mesh = compile_gable(footprint, gable, windows, obstacles(gable.eave))
         if mesh is not None:
             return PitchedRoof(gable.eave, *mesh, tuple(windows), rim)
     if shape == "hipped" or (
@@ -261,6 +263,7 @@ def plan_roofs(
             tags[i],
             infer_hip=infer_hip,
             sites=tree,
+            tops=tops,
             group=group,
         )
         if roof is None or top - roof.eave < minimum_rise[group].max():

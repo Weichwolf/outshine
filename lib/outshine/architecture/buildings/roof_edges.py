@@ -36,25 +36,28 @@ def _roof_outline(footprint):
     return footprint.buffer(GABLE_OVERHANG_M, join_style="mitre", mitre_limit=1.5)
 
 
+def extended_gable(section):
+    left, ridge, right = np.asarray(section.knots)
+    # The top and underside share the ridge split, including at mitred corners.
+    extension = 2 * GABLE_OVERHANG_M
+    left += extension * (left - ridge) / (ridge[0] - left[0])
+    right += extension * (right - ridge) / (right[0] - ridge[0])
+    return RoofSection(tuple(map(tuple, (left, ridge, right))), section.axis_xy)
+
+
 def draw_gable_overhang(meshes, overhang, view):
     """Continue both roof planes past the wall and return the soffit under them."""
     footprint, section = overhang.footprint, overhang.section
     reach = GABLE_OVERHANG_M * view.focal / RELIEF_PIXELS
     if not footprint.dwithin(shapely.Point(view.eye), reach):
         return
-    left, ridge, right = np.asarray(section.knots)
-    # The top and underside share the ridge split, including at mitred corners.
-    extension = 2 * GABLE_OVERHANG_M
-    left += extension * (left - ridge) / (ridge[0] - left[0])
-    right += extension * (right - ridge) / (right[0] - ridge[0])
-    extended = RoofSection(tuple(map(tuple, (left, ridge, right))), section.axis_xy)
     outline = _roof_outline(footprint)
     if overhang.neighbours:
         reserved = shapely.union_all([_roof_outline(p) for p in overhang.neighbours])
         outline = outline.difference(reserved)
     for strip in polygons(outline.difference(footprint)):
         try:
-            skirt = section_surface(strip, extended)
+            skirt = section_surface(strip, section)
         except (ValueError, shapely.GEOSException):
             continue
         _draw_fascia(meshes, skirt, outline.boundary, footprint.boundary)
