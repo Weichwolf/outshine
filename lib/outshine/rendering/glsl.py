@@ -1515,6 +1515,11 @@ out vec4 fragColor;
         + CAPTURE_FRAGMENT,
     )
     caustics = bind_caustics(ctx, program, field)
+    fallback = ctx.texture((1, 1), 4, bytes(4))
+    for unit in (2, 12):
+        fallback.use(unit)
+    if caustics is None:
+        fallback.use(TRANSMISSION_TEXTURE_UNIT)
     parameters = ctx.buffer(reserve=BED_BUFFER_BYTES)
     parameters.bind_to_uniform_block(program["BedParameters"].binding)
     image = ctx.texture(CAPTURE_SIZE, 4, dtype="f2")
@@ -1527,6 +1532,9 @@ out vec4 fragColor;
     program["bedCoverMap"].value = 12
     for batch in chain((first,), geometry):
         mode = 0
+        receivers, anchor, transform = batch.local_receivers(field)
+        if transform is not None:
+            program["causticTransform"].value = transform
         program["causticDecay"].value = batch.caustic_decay
         if bed := batch.bed:
             mode = 1
@@ -1534,11 +1542,11 @@ out vec4 fragColor;
             if bed.cover is not None:
                 mode = 2
                 detail_texture(ctx, textures, bed.cover.recipe).use(12)
-            data = bed_parameters(world.detail_frame, bed, world.sun)
+            data = bed_parameters(world.detail_frame, bed, world.sun, anchor)
             parameters.write(data.tobytes())
         program["bedMode"].value = mode
         attributes = (
-            batch.clip, batch.light, batch.beam, batch.scatter_and_cover, batch.receiver
+            batch.clip, batch.light, batch.beam, batch.scatter_and_cover, receivers
         )
         vertices = ctx.buffer(np.column_stack(attributes).tobytes())
         indices = ctx.buffer(batch.faces.astype("i4").tobytes())
@@ -1550,7 +1558,7 @@ out vec4 fragColor;
         array.render(moderngl.TRIANGLES)
         for buffer in (array, vertices, indices):
             buffer.release()
-    for resource in (capture, depth, program, parameters):
+    for resource in (capture, depth, program, parameters, fallback):
         resource.release()
     if caustics is not None:
         caustics.release()

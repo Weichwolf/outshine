@@ -65,6 +65,16 @@ class ApertureBatch:
     bed: BedAppearance | None
     caustic_decay: tuple[float, float, float]
 
+    def local_receivers(self, field):
+        """Interpolate near zero while keeping bed detail and caustics world anchored."""
+        anchor = self.receiver[0].copy()
+        anchor[2] = 0  # The third component already measures depth below water.
+        transform = None
+        if field is not None:
+            x, y, sx, sy = field.transform
+            transform = (x - float(anchor[0]), y - float(anchor[1]), sx, sy)
+        return self.receiver - anchor, anchor, transform
+
 
 # Blender GPU and desktop GLSL arrange their own attribute declarations.
 CAPTURE_VERTEX = """

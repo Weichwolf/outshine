@@ -100,8 +100,8 @@ uniform int bedMode;
 BED_BUFFER_BYTES = 14 * 16
 
 
-def bed_parameters(frame, appearance, sun):
-    origin = frame.origin + [0, 0, appearance.level]
+def bed_parameters(frame, appearance, sun, anchor):
+    origin = frame.origin + anchor * frame.scale + [0, 0, appearance.level]
     data = np.zeros((BED_BUFFER_BYTES // 16, 4), dtype="f4")
     data[0, :3] = frame.scale
     data[1, :3] = np.remainder(WAVES @ (origin / WAVE_STRETCH[0]), 2 * np.pi)

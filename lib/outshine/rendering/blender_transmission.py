@@ -104,11 +104,13 @@ def capture_transmission(world, direct_sun, light_scale, detail_image):
             shader.uniform_block("bed", bed_buffer)
             shader.uniform_int("hasCaustics", int(field is not None))
             if field is not None:
-                shader.uniform_float("causticTransform", field.transform)
                 shader.uniform_float("causticSlope", field.flat_slope)
             textures = {}
             for batch in chain((first,), geometry):
                 mode = 0
+                receivers, anchor, transform = batch.local_receivers(field)
+                if transform is not None:
+                    shader.uniform_float("causticTransform", transform)
                 shader.uniform_float("causticDecay", batch.caustic_decay)
                 if bed := batch.bed:
                     mode = 1 if bed.cover is None else 2
@@ -120,7 +122,7 @@ def capture_transmission(world, direct_sun, light_scale, detail_image):
                                 texture.extend_mode("REPEAT")
                                 textures[layer.recipe] = texture
                             shader.uniform_sampler(name, texture)
-                    parameters = bed_parameters(world.detail_frame, bed, world.sun)
+                    parameters = bed_parameters(world.detail_frame, bed, world.sun, anchor)
                     bed_buffer.update(gpu.types.Buffer("FLOAT", parameters.size, parameters.ravel()))
                 shader.uniform_int("bedMode", mode)
                 batch.light[:, :3] *= light_scale
@@ -134,7 +136,7 @@ def capture_transmission(world, direct_sun, light_scale, detail_image):
                         "light": batch.light,
                         "beam": batch.beam,
                         "veil": batch.scatter_and_cover,
-                        "bedPoint": batch.receiver,
+                        "bedPoint": receivers,
                     },
                     indices=batch.faces.astype("i4", copy=False),
                 ).draw(shader)
