@@ -63,6 +63,7 @@ from outshine.architecture.transport.bridge_seats import (
     seat_ground_mesh,
     seat_joins_ground,
 )
+from outshine.architecture.transport.bridges import retaining_edge_guards
 from outshine.architecture.transport.construction_closures import (
     draw_construction_closures,
 )
@@ -239,6 +240,7 @@ from outshine.architecture.transport.tunnel_guards import (
     RECESSED_GUARD_REACH_M,
     RETAINING_GUARD_DROP_M,
     draw_recessed_walk_guards,
+    exposed_wall_crests,
 )
 from outshine.architecture.transport.viaduct_excavation import (
     excavation_wall_edges,
@@ -3065,7 +3067,7 @@ def fit_ground_contacts(
             else:
                 slopes = [slope for slope in bank_grades if slope.borders(earthwork)]
                 rim = partial(bank_rim, slopes=slopes) if slopes else None
-                wall_sections = [] if recessed else None
+                wall_sections = [] if recessed or id(earthwork) in bank_panels else None
                 surfaces = earthwork_meshes(
                     points,
                     faces,
@@ -3095,7 +3097,13 @@ def fit_ground_contacts(
                     meshes.add(material, graded_vertices, indices)
                 if shore.contacts:
                     dry_banks.append(dry_shore_edges(shore, graded_vertices, indices))
-            if wall_sections:
+            if wall_sections and id(earthwork) in bank_panels:
+                for tread, ground in wall_sections:
+                    runs = exposed_wall_crests(ground, tread, earthwork.footprint)
+                    retaining_edge_guards(
+                        meshes, earthwork.footprint, runs, infill=True
+                    )
+            elif wall_sections:
                 recessed_wall_sections.append((earthwork, wall_sections))
             continue
         if name == "water":
