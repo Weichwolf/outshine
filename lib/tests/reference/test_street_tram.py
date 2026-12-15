@@ -512,6 +512,55 @@ class StreetTramTests(unittest.TestCase):
                         strip = axis.buffer(width / 2 - 1e-6, cap_style="flat")
                         self.assertTrue(surfaces[material].buffer(1e-6).covers(strip))
 
+    def test_stop_inside_skew_crossing_sets_both_heads_in_either_direction(self):
+        skew = shapely.LineString([(-10, -3), (10, 3)])
+        layout = TrackLayout((self.line, skew), ())
+        for stops in (((-9, 0), (0.2, 0)), ((0.2, 0), (-9, 0))):
+            path, positions = route_street_tram(layout, *stops)
+            np.testing.assert_allclose(path.coords, stops)
+            surfaces = street_tram_surfaces(
+                layout,
+                self.extent,
+                self.road,
+                (),
+                (),
+                self.vertices,
+                self.faces,
+                journey=(path, positions),
+            )
+            for side in (-1, 1):
+                head = self.line.offset_curve(side * RAIL_HEAD_SPACING_M / 2)
+                slot = head.offset_curve(
+                    -side * (RAIL_HEAD_WIDTH_M + FLANGEWAY_WIDTH_M) / 2
+                )
+                self.assertTrue(surfaces["tram rail"].covers(head))
+                self.assertTrue(surfaces["tram flangeway"].covers(slot))
+
+    def test_terminal_crossing_does_not_set_the_adjacent_tracks_grooves(self):
+        layout = TrackLayout(
+            (self.line, *(shapely.LineString([(x, -6), (x, 6)]) for x in (0, 2.5))),
+            (),
+        )
+        surfaces = street_tram_surfaces(
+            layout,
+            self.extent,
+            self.road,
+            (),
+            (),
+            self.vertices,
+            self.faces,
+            journey=route_street_tram(layout, (-9, 0), (0, 0)),
+        )
+        for side in (-1, 1):
+            y = side * RAIL_HEAD_SPACING_M / 2
+            self.assertTrue(
+                surfaces["tram rail"].covers(shapely.LineString([(-1, y), (1, y)]))
+            )
+        offset = (RAIL_HEAD_SPACING_M - RAIL_HEAD_WIDTH_M - FLANGEWAY_WIDTH_M) / 2
+        for x in (2.5 - offset, 2.5 + offset):
+            groove = shapely.LineString([(x, -1), (x, 1)])
+            self.assertTrue(surfaces["tram flangeway"].covers(groove))
+
     def test_short_journey_leaves_next_crossing_unset(self):
         layout = TrackLayout(
             (self.line, *(shapely.LineString([(x, -6), (x, 6)]) for x in (-5, 5))),
@@ -531,7 +580,7 @@ class StreetTramTests(unittest.TestCase):
             )
 
         original = surfaces(None)
-        active = surfaces(route_street_tram(layout, (-9, 0), (0, 0)))
+        active = surfaces(route_street_tram(layout, (-9, 0), (3.5, 0)))
         for material in ("tram rail", "tram flangeway"):
             changes = original[material].symmetric_difference(
                 active[material], grid_size=1e-6

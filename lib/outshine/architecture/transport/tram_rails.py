@@ -8,6 +8,7 @@ import shapely
 
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.rail_hardware import RailRecipe
+from outshine.architecture.transport.rail_parameters import RAIL_CONTACT_TOLERANCE_M
 from outshine.architecture.transport.rail_turnouts import (
     TURN_CHORD_ERROR_M,
     TrackLayout,
@@ -179,6 +180,39 @@ def _switch_grooves(layout, positions, usable, joined):
     return strips
 
 
+def _terminal_heads(routes, path, running):
+    """Set the whole crossing under a stop without extending the journey."""
+    index = shapely.STRtree(routes)
+    for end, inside in ((0, 1), (-1, -2)):
+        stop = shapely.Point(path.coords[end])
+        approach = shapely.LineString([path.coords[inside], path.coords[end]])
+        nearby = index.query(stop, "dwithin", TRAM_BED_WIDTH_M)
+        for i in index.query(stop, "dwithin", RAIL_CONTACT_TOLERANCE_M):
+            route = routes[i]
+            if not route.buffer(RAIL_CONTACT_TOLERANCE_M).covers(approach):
+                continue
+            for j in nearby:
+                other = routes[j]
+                if not route.crosses(other):
+                    continue
+                # Two half beds overlap here. A skew crossing can extend well
+                # beyond the stop along the selected rail.
+                overlap = route.intersection(other.buffer(TRAM_BED_WIDTH_M))
+                for part in shapely.get_parts(overlap):
+                    if not part.dwithin(
+                        stop, RAIL_CONTACT_TOLERANCE_M
+                    ) or not part.crosses(other):
+                        continue
+                    heads = track_strips(
+                        [part], RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_WIDTH_M
+                    )
+                    crossing = shapely.union_all(heads).intersection(
+                        other.buffer(TRAM_BED_WIDTH_M / 2)
+                    )
+                    if shapely.intersects(running, crossing).any():
+                        yield crossing
+
+
 def tram_rail_regions(routes, bed, *, switch_grooves=None, running_path=None):
     heads = track_strips(routes, RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_WIDTH_M)
     if switch_grooves is None:
@@ -194,7 +228,10 @@ def tram_rail_regions(routes, bed, *, switch_grooves=None, running_path=None):
         running = track_strips(
             [running_path], RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_WIDTH_M
         )
-        flangeway = flangeway.difference(shapely.union_all(running), grid_size=1e-6)
+        protected = shapely.union_all(
+            [*running, *_terminal_heads(routes, running_path, running)]
+        )
+        flangeway = flangeway.difference(protected, grid_size=1e-6)
     rail = clip_route_areas(heads, bed).difference(flangeway, grid_size=1e-6)
     return rail, flangeway
 
