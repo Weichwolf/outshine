@@ -78,8 +78,9 @@ def opening_parts(
             centres = x0 + pane_dividers(x1 - x0)
             vertical.extend(centres[:, None] + [-0.023, 0.023])
         vertical.append([x1 - 0.055, x1])
-        yield "frame", *members(vertical, [[z0, z1]], -depth, -0.045)
-        yield "frame", *members([[x0, x1]], [[z1 - 0.055, z1]], -depth, -0.045)
+        frame = "ivory enamel" if glazed_entry else "frame"
+        yield frame, *members(vertical, [[z0, z1 - 0.055]], -depth, -0.045)
+        yield frame, *members([[x0, x1]], [[z1 - 0.055, z1]], -depth, -0.045)
         if transom is not None and z1 - transom >= 0.30:
             spans = [[left[1], right[0]] for left, right in pairwise(vertical)]
             yield (
@@ -87,10 +88,10 @@ def opening_parts(
                 *members(spans, [[transom - 0.035, transom + 0.035]], -depth, -0.045),
             )
         if material == "entrance door":
-            yield from _entry_leaf(opening, depth, glazed_entry)
+            yield from _entry_leaf(opening, depth, glass if glazed_entry else None)
 
 
-def _entry_leaf(opening, depth, glazed):
+def _entry_leaf(opening, depth, glass):
     """Mount the infill and hardware on the recessed door backing."""
     x0, z0, x1, z1 = opening
     left, right = x0 + 0.075, x1 - 0.075
@@ -99,15 +100,16 @@ def _entry_leaf(opening, depth, glazed):
         *members([[left, right]], [[z0 + 0.035, z0 + 0.205]], -depth, -depth + 0.006),
     )
     latch = x1 - 0.19
+    if glass is not None:
+        yield from _public_pull(latch, z0, depth, glass)
+        return
     height = z0 + 1.03
-    if not glazed:
-        # Leave a full-height lock stile beside the timber facing.
-        edges = np.linspace(left, latch - 0.06, 9)
-        slats = np.column_stack((edges[:-1], edges[1:] - 0.008))
-        yield (
-            "timber louvre",
-            *members(slats, [[z0 + 0.23, z1 - 0.08]], -depth, -depth + 0.022),
-        )
+    edges = np.linspace(left, latch - 0.06, 9)
+    slats = np.column_stack((edges[:-1], edges[1:] - 0.008))
+    yield (
+        "timber louvre",
+        *members(slats, [[z0 + 0.23, z1 - 0.08]], -depth, -depth + 0.022),
+    )
     yield (
         "stainless steel",
         *members(
@@ -135,6 +137,36 @@ def _entry_leaf(opening, depth, glazed):
             -depth + 0.104,
         ),
     )
+
+
+def _public_pull(latch, sill, depth, glass):
+    """Anchor the pull to the lock stile and mark the clear pane at two heights."""
+    mounts = sill + np.array([[0.78, 0.82], [1.48, 1.52]])
+    yield (
+        "stainless steel",
+        *members([[latch - 0.018, latch + 0.018]], mounts, -depth, -depth + 0.075),
+    )
+    yield (
+        "ivory enamel",
+        *members(
+            [[latch - 0.02, latch + 0.02]],
+            [[sill + 0.70, sill + 1.60]],
+            -depth + 0.075,
+            -depth + 0.115,
+        ),
+    )
+    left, _, right, _ = glass
+    edges = np.linspace(left + 0.035, right - 0.035, 9)
+    spans = np.column_stack((edges[:-1] + 0.008, edges[1:] - 0.008))
+    bands = sill + np.array([[0.90, 0.96], [1.39, 1.45]])
+    for i, finish in enumerate(("ivory enamel", "green enamel")):
+        marks = rectangles(spans[i::2], bands)
+        points = marks.reshape(-1, 2)
+        yield (
+            finish,
+            np.column_stack((points, np.full(len(points), -depth + 0.002))),
+            face_grid(len(marks)),
+        )
 
 
 def entrance_steps(front, bottom):

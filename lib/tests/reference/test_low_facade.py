@@ -53,21 +53,66 @@ class LowFacadeTest(unittest.TestCase):
         door = door_opening(3.7, 0.4)
         for glazed in (False, True):
             mesh = MeshBuffers()
-            for part in opening_parts(door, "entrance door", True, glazed_entry=glazed):
+            parts = list(
+                opening_parts(door, "entrance door", True, glazed_entry=glazed)
+            )
+            for part in parts:
                 mesh.add(*part)
             self.assertEqual(WINDOW_GLAZING in mesh, glazed)
             self.assertEqual("timber louvre" in mesh, not glazed)
             metal = np.asarray(mesh["stainless steel"][0]).reshape(-1, 8, 3)
-            kick, plate, spindle, lever = metal
+            kick = metal[0]
             backing = np.asarray(mesh["entrance door"][0])[:, 2].max()
             self.assertAlmostEqual(kick[:, 2].min(), backing)
-            self.assertAlmostEqual(plate[:, 2].min(), backing)
-            self.assertAlmostEqual(spindle[:, 2].max(), lever[:, 2].min())
-            self.assertLess(lever[:, 2].max(), 0)
             face = np.asarray(mesh[WINDOW_GLAZING if glazed else "timber louvre"][0])
             self.assertLess(kick[:, 1].max(), face[:, 1].min())
-            self.assertLess(face[:, 0].max(), plate[:, 0].min())
-            self.assertGreater(lever[:, 2].min() - face[:, 2].max(), 0.05)
+            if glazed:
+                mounts = metal[1:]
+                self.assertEqual(len(mounts), 2)
+                (grip,) = [
+                    v
+                    for name, v, _ in parts
+                    if name == "ivory enamel" and v[:, 2].min() >= metal[:, :, 2].max()
+                ]
+                self.assertAlmostEqual(np.ptp(grip[:, 1]), 0.90)
+                for mount in mounts:
+                    self.assertAlmostEqual(mount[:, 2].min(), backing)
+                    self.assertAlmostEqual(mount[:, 2].max(), grip[:, 2].min())
+                    self.assertLess(face[:, 0].max(), mount[:, 0].min())
+                    for direction in (0, 1):
+                        self.assertGreaterEqual(
+                            mount[:, direction].min(), grip[:, direction].min()
+                        )
+                        self.assertLessEqual(
+                            mount[:, direction].max(), grip[:, direction].max()
+                        )
+            else:
+                _, plate, spindle, grip = metal
+                self.assertAlmostEqual(plate[:, 2].min(), backing)
+                self.assertAlmostEqual(spindle[:, 2].max(), grip[:, 2].min())
+                self.assertLess(face[:, 0].max(), plate[:, 0].min())
+            self.assertLess(grip[:, 2].max(), 0)
+            self.assertGreater(grip[:, 2].min() - face[:, 2].max(), 0.05)
+
+    def test_glass_markings_follow_the_threshold_and_stay_on_the_pane(self):
+        for sill in (0, 0.4):
+            parts = list(
+                opening_parts(
+                    door_opening(3.7, sill), "entrance door", True, glazed_entry=True
+                )
+            )
+            (pane,) = [v for name, v, _ in parts if name == WINDOW_GLAZING]
+            for finish in ("ivory enamel", "green enamel"):
+                (marks,) = [
+                    v for name, v, _ in parts if name == finish and np.ptp(v[:, 2]) == 0
+                ]
+                self.assertGreater(marks[:, 2].min(), pane[:, 2].max())
+                for axis in (0, 1):
+                    self.assertGreater(marks[:, axis].min(), pane[:, axis].min())
+                    self.assertLess(marks[:, axis].max(), pane[:, axis].max())
+                heights = marks.reshape(-1, 4, 3)[:, :, 1].mean(axis=1) - sill
+                self.assertTrue(np.any(heights < 1))
+                self.assertTrue(np.any(heights > 1.3))
 
     def test_distant_entry_is_one_panel(self):
         parts = list(opening_parts(door_opening(1, 0), "entrance door", False))
