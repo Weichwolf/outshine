@@ -1542,8 +1542,8 @@ def upload(
         fall = wall_runoff_drop(vertices, faces)
         attribute = mesh.attributes.new("wall runoff drop", "FLOAT", "POINT")
         attribute.data.foreach_set("value", fall[used] if array_mesh else fall)
-    if smooth or shading_normals is not None:
-        mesh.polygons.foreach_set("use_smooth", np.ones(len(mesh.polygons), dtype=bool))
+    smooth_faces = smooth or shading_normals is not None
+    mesh.polygons.foreach_set("use_smooth", np.full(len(mesh.polygons), smooth_faces, dtype=bool))
     mesh.update(calc_edges=name in BEACH_SAND_SURFACES)
     if shading_normals is not None:
         normals = shading_normals[used] if array_mesh else shading_normals

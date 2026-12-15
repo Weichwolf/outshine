@@ -56,6 +56,31 @@ class BlenderMeshes(unittest.TestCase):
         obj.data.corner_normals.foreach_get("vector", actual)
         np.testing.assert_allclose(actual.reshape(-1, 3), normals, rtol=0, atol=1e-4)
 
+    def test_facade_members_keep_flat_faces_unless_smoothing_is_requested(self):
+        import bpy
+        from outshine.architecture.buildings.facade import members
+        from outshine.rendering.blender import upload
+
+        vertices, faces = members([[0, 0.06]], [[0.8, 2.3]], -0.01, 0.65)
+        for smooth in (False, True):
+            mesh = upload(
+                "painted iron",
+                vertices,
+                faces,
+                collection=bpy.context.scene.collection,
+                smooth=smooth,
+                material=self.surface,
+            ).data
+            alignment = [
+                face.normal.dot(mesh.corner_normals[index].vector)
+                for face in mesh.polygons
+                for index in face.loop_indices
+            ]
+            if smooth:
+                self.assertLess(min(alignment), 0.9)
+            else:
+                np.testing.assert_allclose(alignment, 1.0, atol=1e-6)
+
     def test_bedded_terrain_uses_face_area_to_weight_shared_normals(self):
         import bpy
         from outshine.rendering.blender import upload
