@@ -465,9 +465,12 @@ def _entry_ground(candidate, support):
     if not np.isfinite(z).all() or np.ptp(z[:3]) >= 0.18:
         return None
     heights = z[3:].reshape(-1, 3)
-    grade = np.abs(np.diff(heights, axis=0)) * (len(sections) - 1) / length
-    if np.any(grade > MAXIMUM_GRADE + CONTACT_TOLERANCE_M):
-        return None
+    # Bound the excess rise across every interval, including the full approach.
+    limit = sections[:, None] * (length * MAXIMUM_GRADE)
+    for profile in (heights, -heights):
+        residual = profile - limit
+        if np.any(residual - np.minimum.accumulate(residual, axis=0) > SILL_MAX_STEP_M):
+            return None
     return float(z[:3].max())
 
 
