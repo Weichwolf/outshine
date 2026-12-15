@@ -11,6 +11,7 @@ from outshine.architecture.transport.crossing_corridor import (
     has_short_observed_approach,
     observed_crossing_approaches,
 )
+from outshine.architecture.transport.crossing_drainage import constrain_drainage
 from outshine.architecture.transport.crossing_grades import walking_grade_bands
 from outshine.architecture.transport.graded_footways import _fit_profile, _fit_walk_lead
 from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
@@ -42,7 +43,10 @@ from outshine.architecture.transport.profile_junction_surface import (
     ProfileJunctionWindow,
 )
 from outshine.architecture.transport.ramp_grade_contacts import refit_ramp
-from outshine.architecture.transport.receiving_walks import _receiving_ports
+from outshine.architecture.transport.receiving_walks import (
+    _receiving_ports,
+    _receiving_turn,
+)
 from outshine.architecture.transport.road_grade_contacts import (
     pavement_edge_profile,
     pavement_route_profile,
@@ -55,6 +59,7 @@ from outshine.architecture.transport.walk_runoff import fit_apron_runoff
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.drainage import (
+    DrainagePath,
     added_ponding_depth,
     retained_drainage_outlet,
     retained_drainage_paths,
@@ -162,6 +167,21 @@ class PavementAssemblyTest(unittest.TestCase):
         blocked = shapely.GeometryCollection([shapely.box(-2, -1, 2, 1), edge])
         self.assertIsNotNone(fit_junction_crossing(*args, clear))
         self.assertIsNone(fit_junction_crossing(*args, blocked))
+
+    def test_receiver_turn_uses_the_forward_intersection_of_both_walks(self):
+        toe = np.array([1.25, 0.0])
+        direction = np.array([1.0, 0.0])
+        forward = np.array([0.0, 1.0])
+        goal = np.array([0.0, 3.0])
+        turn = _receiving_turn(toe, direction, goal, forward, 1.8)
+        np.testing.assert_allclose(turn, [0, 0])
+        for axis, heading in (
+            (direction, direction),
+            (direction, -forward),
+            (-direction, forward),
+        ):
+            self.assertIsNone(_receiving_turn(toe, axis, goal, heading, 1.8))
+        self.assertIsNone(_receiving_turn(toe, direction, goal, forward, 1.0))
 
     def test_ramp_receiver_ports_respect_walk_access(self):
         receiving = shapely.box(-8, -2, 8, 2)
@@ -334,6 +354,26 @@ class PavementAssemblyTest(unittest.TestCase):
             max_samples=550,
         )
         self.assertEqual(depth, 0.25)
+
+    def test_drainage_on_a_correction_grid_keeps_the_original_spill_heights(self):
+        mesh = Mesh([[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 1, 2]])
+        grid = shapely.polygons(mesh.vertices[mesh.triangles, :2])
+        # The outlet at x=1 is already 6 cm higher. Only 1 cm remains
+        # before the new spill depth exceeds the allowed 7 cm.
+        path = DrainagePath(
+            np.array([[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]]),
+            np.array([3.0, 3.06, 3.02]),
+            0.07,
+        )
+        system, rhs, _ = constrain_drainage(
+            mesh, grid, eye(4), np.zeros(4), np.ones(4), [path], correction_only=True
+        )
+        np.testing.assert_allclose(rhs[-3:], [0.07, 0.01, 0.05])
+        # A common lift preserves relative elevations inside the grid.
+        # The final sample outside the grid stays at the original height.
+        lift = system @ np.array([0.1, 0.1, 0.1, 0.0])
+        np.testing.assert_allclose(lift[-3:], [0, 0, -0.1])
+        np.testing.assert_array_equal(path.heights, [3.0, 3.06, 3.02])
 
     def test_raised_crossing_keeps_an_existing_drainage_outlet(self):
         area = shapely.box(0, -1, 4, 1)
@@ -1786,6 +1826,47 @@ class PavementAssemblyTest(unittest.TestCase):
             )
         }
         self.assertIsNone(trace())
+
+    def test_crosswalk_keeps_small_road_faces_at_the_landing_seam(self):
+        road = pavement(-10, -3, 10, 3)
+        walks = (pavement(-1, -9, 1, -3), pavement(-1, 3, 1, 9))
+        routes = (
+            (shapely.LineString([(-10, 0), (10, 0)]), {"class": "secondary"}),
+            (
+                shapely.LineString([(0, -9), (0, 9)]),
+                {"class": "path", "subclass": "footway"},
+            ),
+        )
+        # An 8 micrometre notch touches the seam away from the centreline.
+        x, d = 0.5, 8e-6
+        xy = np.array(
+            [
+                [-10, -3],
+                [10, -3],
+                [10, 3],
+                [x + d, 3],
+                [x, 3 - d],
+                [x - d, 3],
+                [-10, 3],
+            ]
+        )
+        vertices = np.c_[xy, 0.03 * xy[:, 0]]
+        faces = np.array(
+            [[0, 1, 4], [1, 2, 4], [2, 3, 4], [4, 5, 6], [4, 6, 0], [3, 5, 4]]
+        )
+
+        def crossings(triangles):
+            return ground_crosswalks(
+                routes,
+                road.footprint,
+                shapely.union_all([walk.footprint for walk in walks]),
+                shapely.Polygon(),
+                (vertices, triangles),
+                tuple((walk.mesh.vertices, walk.mesh.triangles) for walk in walks),
+            )
+
+        self.assertFalse(crossings(faces[:-1]))
+        self.assertEqual(len(crossings(faces)), 1)
 
     def test_crosswalk_rejects_steps_at_the_road_edge_or_within_a_walk(self):
         road = pavement(-10, -3.25, 10, 3.25)

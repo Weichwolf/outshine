@@ -159,7 +159,8 @@ def _mesh_panels(meshes, *, bounds=None):
         batches.append(vertices[faces])
     triangles = np.concatenate(batches) if batches else np.empty((0, 3, 3))
     panels = shapely.polygons(triangles[:, :, :2])
-    valid = shapely.area(panels) > 1e-10
+    # A narrow seam triangle can span several contact tolerances.
+    valid = shapely.area(panels) > CONTACT_TOLERANCE_M**2
     return shapely.STRtree(panels[valid]), triangles[valid]
 
 

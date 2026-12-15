@@ -622,7 +622,22 @@ def fit_junction_crossing(
         )
     except ValueError:
         return None
-    correction = _solve(mesh, grid, system, rhs, scale, fixed, width * MAXIMUM_GRADE)
+    if drainage:
+        paths = tuple(
+            replace(path, points=_transform(path.points - origin, axes.T))
+            for path in drainage
+        )
+        system, rhs, scale = constrain_drainage(
+            mesh, grid, system, rhs, scale, paths, correction_only=True
+        )
+    # A joint fit includes the wider plinth window and both ramp systems.
+    # Give this bounded solve room to finish before discarding a feasible fit.
+    budget = JUNCTION_BUDGET
+    if local_ramps and plinths:
+        budget = replace(budget, time_limit_s=4 * budget.time_limit_s)
+    correction = _solve(
+        mesh, grid, system, rhs, scale, fixed, width * MAXIMUM_GRADE, budget=budget
+    )
     if correction is None:
         return None
     delta = np.c_[mesh.vertices[:, :2], correction][mesh.triangles]
