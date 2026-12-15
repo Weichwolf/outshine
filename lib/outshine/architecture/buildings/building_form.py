@@ -269,7 +269,7 @@ def draw_building(
                 wall = wall_material(
                     "tunnel concrete", f"#{colour}" if colour else None
                 )
-        building_walls(
+        return building_walls(
             meshes,
             form.polygon,
             form.bottom,
@@ -293,8 +293,6 @@ def draw_building(
             service_bays=service_bays,
             interior=hall_room,
         )
-        if hall_room is not None and hall_room.rooflights is not None:
-            hall_room.shell(meshes, form.bottom, wall_top)
 
 
 def station_envelope(meshes, form, view, neighbours, front, wall_ground):
@@ -686,3 +684,7 @@ def building_walls(
             )
         if shared is not None:
             shared.draw(meshes)
+    if interior is not None:
+        if interior.rooflights is not None:
+            interior.shell(meshes, bottom, top)
+        return interior.floor_plan

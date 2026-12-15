@@ -172,9 +172,8 @@ from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     ROAD_WIDTH,
-    SOIL_MATERIALS,
     at_grade_width,
-    cut_terrain,
+    excavate_soil,
     terrain_triangles,
 )
 from outshine.terrain.lattice import terrain_grid, terrain_height
@@ -1564,12 +1563,7 @@ def _assemble(
         earthworks = shapely.union_all(
             [bridge.earthworks for bridge in architecture.station_footbridges]
         )
-        for material in SOIL_MATERIALS:
-            if material in meshes:
-                vertices, faces = meshes[material]
-                meshes[material] = cut_terrain(
-                    np.asarray(vertices), np.asarray(faces), earthworks
-                )
+        excavate_soil(meshes, earthworks)
         support.transport_openings = shapely.union_all(
             [support.transport_openings, earthworks]
         )
@@ -1815,9 +1809,10 @@ def _assemble(
             draw_walk_wall_guards(meshes, guard_site, occupied, guard_ground.heights)
     facade_obstacles = shapely.STRtree(footprints)
     building_lights = []
+    hall_floors = []
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         service = building_service.get(form.polygon)
-        draw_building(
+        floor_plan = draw_building(
             building_meshes,
             form,
             eaves[index],
@@ -1843,6 +1838,10 @@ def _assemble(
             else None,
             lights=building_lights,
         )
+        if floor_plan is not None and form.foundation is not None and not form.foundation.apron_m:
+            hall_floors.append(floor_plan)
+    if hall_floors:
+        excavate_soil(meshes, shapely.union_all(hall_floors))
     architecture.entrance_luminaires = install_entrance_luminaires(
         meshes,
         (seat for seat in building_lights if isinstance(seat, EntranceLightSeat)),
