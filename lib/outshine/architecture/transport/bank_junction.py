@@ -216,24 +216,29 @@ def _transition(first, last, direction, plane, height):
     )
 
 
-def _arm(first, delta, normal, width, plane, pavement, height):
+def _arm(first, delta, width, plane, pavement, height):
     direction = delta / np.linalg.norm(delta)
+    # Measure each strip from the actual table edge, which may be skew
+    # to this arm. Meet the receiving road on its own transverse section.
+    across = first[1] - first[0]
+    normal = across[::-1] * [1, -1] / np.linalg.norm(across)
+    lateral = direction[::-1] * [1, -1]
+    if lateral @ across < 0:
+        lateral = -lateral
     centre = first.mean(axis=0)
     for reach in np.arange(
         width,
         np.linalg.norm(delta) - np.linalg.norm(centre - plane.start) - width / 2,
         width / 4,
     ):
-        last = _cut(centre + reach * direction, normal, width, pavement)
+        last = _cut(centre + reach * direction, lateral, width, pavement)
         if last is None:
             return
         panel = _transition(first, last, direction, plane, height)
+        panel = replace(panel, normal=normal)
         if not pavement.boundary.buffer(3e-6).covers(panel.rim):
             return
-        a = np.linspace(*first, 33)
-        z = height(a + reach * direction)
-        grade = abs(z - plane.heights(a)) / reach
-        if np.isfinite(grade).all() and grade.max() < 0.9 * GRADE_LIMITS["minor"]:
+        if _grades(panel, 0.9 * GRADE_LIMITS["minor"]):
             return panel
 
 
@@ -284,8 +289,8 @@ def _table(
     side = _transition(first, mouth, direction, approach, table.heights)
     if not _grades(side, GRADE_LIMITS["service"]):
         return
-    before = _arm(a, arms[0][0], normal, width, table, pavement, height)
-    after = _arm(b, arms[1][0], normal, width, table, pavement, height)
+    before = _arm(a, arms[0][0], width, table, pavement, height)
+    after = _arm(b, arms[1][0], width, table, pavement, height)
     if before and after:
         return table, side, before, after
 
