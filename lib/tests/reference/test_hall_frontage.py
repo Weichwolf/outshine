@@ -88,7 +88,7 @@ class HallFrontage(unittest.TestCase):
         )
 
     def test_entrance_keeps_its_threshold_and_clear_flanks(self):
-        entry = SimpleNamespace(station=6.8, sill=4.2)
+        entry = SimpleNamespace(station=6.8, sill=4.2, public_use=None)
         door, *lights = street_openings(20.4, 5, [2, 2, 2], entry, 4, HALL)
         self.assertAlmostEqual(door[0][1], 0.2)
         self.assertEqual(len(lights), 3)

@@ -86,7 +86,7 @@ class FacadeTest(unittest.TestCase):
         )
 
     def test_off_axis_entry_shrinks_neighbouring_ribbon_without_moving_it(self):
-        entry = SimpleNamespace(station=3.0, sill=0.0)
+        entry = SimpleNamespace(station=3.0, sill=0.0, public_use=None)
         for level in (1, 2):
             door, right = street_openings(
                 6.8, STREET_STOREY_M, [level] * 2, entry, 0, RIBBON

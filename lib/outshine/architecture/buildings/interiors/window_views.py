@@ -16,6 +16,7 @@ from ..facade import (
 )
 from . import FINISHED_FLOOR_M
 from .curtains import draw_curtains
+from .dining import draw_dining
 from .entrance_lighting import EntranceLightSeat
 
 WINDOW_RECESS_M = 0.135
@@ -121,7 +122,18 @@ def _neighboring(openings):
 
 
 def _draw_room(
-    meshes, xy, openings, a, axis, normal, bottom, ceiling, doorway, storey, curtains
+    meshes,
+    xy,
+    openings,
+    a,
+    axis,
+    normal,
+    bottom,
+    ceiling,
+    doorway,
+    storey,
+    curtains,
+    dining_windows,
 ):
     floor_level = FINISHED_FLOOR_M if doorway is None else doorway[1]
     floor = np.column_stack((xy[:, 0], np.full(4, floor_level), xy[:, 1]))
@@ -141,8 +153,15 @@ def _draw_room(
     lining[:, 2] = near
     placed(meshes, "interior plaster", lining, faces[:, ::-1], a, axis, normal, bottom)
 
+    dining = [item for item in openings if item in dining_windows]
+    if dining:
+        draw_dining(
+            meshes, xy, dining, doorway, a, axis, normal, bottom, floor_level, ceiling
+        )
     if curtains and doorway is None:
         for opening in openings:
+            if opening in dining_windows:
+                continue
             draw_curtains(
                 meshes,
                 opening,
@@ -156,6 +175,8 @@ def _draw_room(
                 storey,
             )
 
+    if dining:
+        return
     joinery_top = (
         floor_level + 0.46
         if doorway is not None
@@ -185,6 +206,7 @@ def draw_window_rooms(
     doorway=None,
     storey=0,
     curtains=True,
+    dining_windows=frozenset(),
     entrance_light_seats=None,
 ):
     if footprint is None:
@@ -219,6 +241,7 @@ def draw_window_rooms(
                     doorway if doorway in group else None,
                     storey,
                     curtains,
+                    dining_windows,
                 )
                 if entrance_light_seats is not None and doorway in group:
                     station = (doorway[0] + doorway[2]) / 2

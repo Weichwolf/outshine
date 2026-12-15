@@ -1,0 +1,51 @@
+"""Window-side two-tops with opposing chairs and a clear aisle behind."""
+
+import numpy as np
+
+from ..facade import members, placed
+
+DINING_USES = frozenset({"cafe", "restaurant", "beer", "fast_food"})
+TABLE_HALF_SPAN = 1.04
+AISLE_M = 0.95
+
+
+def table_centres(xy, windows, doorway):
+    left, right, near, back = xy[0, 0], xy[1, 0], xy[0, 1], xy[2, 1]
+    if near - back < 1.05 + AISLE_M:
+        return
+    for x0, _, x1, _ in windows:
+        centre = (x0 + x1) / 2
+        if centre - left < TABLE_HALF_SPAN or right - centre < TABLE_HALF_SPAN:
+            continue
+        if (
+            doorway is not None
+            and doorway[0] - TABLE_HALF_SPAN < centre < doorway[2] + TABLE_HALF_SPAN
+        ):
+            continue
+        yield centre
+
+
+def draw_dining(meshes, xy, windows, doorway, a, axis, normal, bottom, floor, ceiling):
+    centres = np.asarray(list(table_centres(xy, windows, doorway)))
+    if not len(centres):
+        return
+    depth = xy[0, 1] - 0.60
+
+    def fit(material, spans, heights, z0, z1):
+        u = (centres[:, None, None] + np.asarray(spans)).reshape(-1, 2)
+        part = members(u, np.asarray(heights) + floor, depth + z0, depth + z1)
+        placed(meshes, material, *part, a, axis, normal, bottom)
+
+    fit("painted iron", [[-0.24, 0.24]], [[0, 0.035]], -0.24, 0.24)
+    fit("painted iron", [[-0.04, 0.04]], [[0.035, 0.705]], -0.04, 0.04)
+    fit("interior joinery", [[-0.37, 0.37]], [[0.705, 0.75]], -0.37, 0.37)
+    seats = np.array([[-0.82, -0.38], [0.38, 0.82]])
+    uprights = np.array([[-0.82, -0.78], [0.78, 0.82]])
+    legs = np.vstack((uprights, [[-0.42, -0.38], [0.38, 0.42]]))
+    for z in (-0.21, 0.17):
+        fit("painted iron", legs, [[0, 0.42]], z, z + 0.04)
+        fit("painted iron", uprights, [[0.46, 0.72]], z, z + 0.04)
+    fit("timber louvre", seats, [[0.42, 0.46]], -0.22, 0.22)
+    fit("timber louvre", uprights, [[0.72, 0.88]], -0.22, 0.22)
+    fit("painted iron", [[-0.012, 0.012]], [[2.04, ceiling - floor]], -0.012, 0.012)
+    fit("linen curtain", [[-0.20, 0.20]], [[1.84, 2.04]], -0.20, 0.20)

@@ -92,8 +92,12 @@ class Frontage:
     ramp: tuple[EntranceFloor, ...] = ()
     pave_landing: bool = False
     walk: EntranceWalk | None = None
-    public_entry: bool = False
     risers: int | None = None
+    public_use: str | None = None
+
+    @property
+    def public_entry(self):
+        return self.public_use is not None
 
     @property
     def needs_paving(self):
@@ -637,8 +641,8 @@ def _level_stair_contacts(fronts, candidates, forms, ground, pavement):
 
 
 def _public_frontages(footprints, features):
-    points = [
-        shape
+    observations = [
+        (shape, tags["class"])
         for layer, shape, tags in features
         if layer == "poi"
         and shape.geom_type == "Point"
@@ -646,9 +650,20 @@ def _public_frontages(footprints, features):
         and tags.get("access") not in NON_PUBLIC
         and all(tags.get(key) in (None, "", 0, "0") for key in ("level", "layer"))
     ]
+    points = [point for point, _ in observations]
     sites, hosts = footprints.query(np.asarray(points, dtype=object), "within")
     _, first, count = np.unique(sites, return_index=True, return_counts=True)
-    return set(hosts[first[count == 1]])
+    by_host = {}
+    for j in first[count == 1]:
+        by_host.setdefault(hosts[j], []).append(observations[sites[j]])
+    return by_host
+
+
+def _entry_use(observations, point):
+    if not observations:
+        return None
+    door = shapely.Point(point)
+    return min((door.distance(shape), use) for shape, use in observations)[1]
 
 
 def _street_contacts(transport, carriageways, excluded):
@@ -892,7 +907,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             floor=floor,
             ramp=ramp,
             pave_landing=candidate.pave_landing,
-            public_entry=i in public_frontages,
+            public_use=_entry_use(public_frontages.get(i), candidate.point),
         )
         if sill is None:
             stoops[i] = candidate

@@ -55,7 +55,9 @@ class HallInteriorTests(unittest.TestCase):
 
     def test_posts_bear_on_floor_and_leave_entry_free(self):
         plan = shapely.Polygon([(0, 0), (68, 0), (68, 34), (0, 34)])
-        front = Frontage(0, 6.8, 0, shapely.box(5, -2, 8, 0), False, public_entry=True)
+        front = Frontage(
+            0, 6.8, 0, shapely.box(5, -2, 8, 0), False, public_use="library"
+        )
         seats = []
         mesh = build(plan, (7, -6), front=front, entrance_light_seats=seats)
         self.assertEqual(len(seats), 1)

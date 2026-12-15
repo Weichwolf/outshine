@@ -13,6 +13,8 @@ from outshine.architecture.buildings.entrances import (
     DOOR_HEIGHT_M,
     WALK_WIDTH_M,
     Frontage,
+    _entry_use,
+    _public_frontages,
     door_opening,
     edge_frame,
     frontages,
@@ -326,7 +328,7 @@ class LowFacadeTest(unittest.TestCase):
             model.top,
             "wall",
             FacadeView((0, -9)),
-            replace(front, public_entry=True),
+            replace(front, public_use="library"),
             entrance_light_seats=fixtures,
         )
         rail = np.asarray(meshes["painted iron"][0])
@@ -687,6 +689,22 @@ class LowFacadeTest(unittest.TestCase):
         for opening in (first, second):
             self.assertTrue(projected.disjoint(shapely.box(*opening).buffer(-0.01)))
 
+    def test_entry_use_follows_the_nearest_unambiguous_ground_floor_poi(self):
+        footprints = shapely.STRtree(
+            [shapely.box(0, 0, 20, 10), shapely.box(8, 0, 12, 6)]
+        )
+        observations = [
+            ("poi", shapely.Point(10, 1), {"class": "shop"}),
+            ("poi", shapely.Point(2, 1), {"class": "library", "level": 1}),
+            ("poi", shapely.Point(18, 2), {"class": "cafe"}),
+            ("poi", shapely.Point(3, 2), {"class": "grocery"}),
+        ]
+        for features in (observations, reversed(observations)):
+            matches = _public_frontages(footprints, features)
+            self.assertEqual(set(matches), {0})
+            self.assertEqual(_entry_use(matches[0], (10, 0)), "grocery")
+            self.assertEqual(_entry_use(matches[0], (18, 0)), "cafe")
+
     def test_ground_floor_public_use_gets_a_glazed_entry_and_a_room(self):
         polygon = shapely.box(-5, 0, 5, 7)
         model = SimpleNamespace(
@@ -712,6 +730,7 @@ class LowFacadeTest(unittest.TestCase):
                 [model], [()], facilities, shapely.Polygon(), {}, walk, ground
             )[0]
             self.assertEqual(front.public_entry, backed)
+            self.assertEqual(front.public_use, "restaurant" if backed else None)
             a, b = np.asarray(shapely.orient_polygons(polygon).exterior.coords)[
                 front.side : front.side + 2
             ]
