@@ -218,7 +218,7 @@ class ElevatedRailTest(unittest.TestCase):
         world = assemble(source, 36)
         (passage,) = world.architecture.covered_footways
         self.assertEqual(passage.source, 2)
-        self.assertGreater(passage.minimum_clearance_m, 2.6)
+        self.assertGreaterEqual(passage.minimum_clearance_m, 2.7)
         route = world.paved_walk_route(
             *shapely.get_coordinates(passage.course)[[0, -1]],
             passage.footprint,
@@ -227,10 +227,48 @@ class ElevatedRailTest(unittest.TestCase):
             maximum_crossfall=0.02,
         )
         self.assertIsNotNone(route)
-        self.assertGreater(route.length, 4.0)
+        self.assertGreater(route.length, 16.0)
+        self.assertTrue(
+            passage.course.buffer(1e-6).covers(shapely.LineString([(0, -8), (0, 8)]))
+        )
         heights = indexed_surface_elevations(world.ground_pavement("sidewalk"))
-        offsite = np.array([[0.4, -8.0], [-0.4, 8.0]])
+        offsite = np.array([[0.4, -13.0], [-0.4, 13.0]])
+        self.assertFalse(passage.footprint.intersects(shapely.MultiPoint(offsite)))
         np.testing.assert_allclose(heights(offsite), source.height(offsite), atol=1e-6)
+
+    def test_walk_joins_three_decks_and_open_gaps_on_one_swept_profile(self):
+        source = SimpleNamespace(
+            height=lambda xy: 0.14 * xy[:, 0] + 0.03 * xy[:, 1],
+            features=[
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-32, y), (32, y)]),
+                        {"class": "rail", "brunnel": "bridge", "id": i},
+                    )
+                    for i, y in enumerate((-15, 0, 15), 1)
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(0, -32), (0, 32)]),
+                    {"class": "path", "subclass": "footway", "id": 4},
+                ),
+            ],
+        )
+        world = assemble(source, 38)
+        (passage,) = world.architecture.covered_footways
+        self.assertEqual(passage.source, 4)
+        self.assertGreaterEqual(passage.minimum_clearance_m, 2.7)
+        route = world.paved_walk_route(
+            (0, -23),
+            (0, 23),
+            shapely.box(-1, -24, 1, 24),
+            width=0.8,
+            maximum_grade=0.08,
+            maximum_crossfall=0.02,
+        )
+        self.assertIsNotNone(route)
+        self.assertAlmostEqual(route.length, 46)
 
     def test_fitted_rail_deck_owns_its_outline_above_a_ground_footway(self):
         track = shapely.LineString([(-32, 0), (32, 0)])
@@ -1984,7 +2022,8 @@ class ElevatedRailTest(unittest.TestCase):
         for material, (vertices, faces) in world.items():
             triangles = np.asarray(vertices)[faces]
             # Include the recessed pane in the elevation above the track portal.
-            depth = 0.25 if material in ("glass", "window glazing") else 1e-5
+            base = material.partition(" #")[0]
+            depth = 0.25 if base in ("glass", "window glazing") else 1e-5
             front = triangles[(abs(triangles[:, :, 0] - 22) < depth).all(axis=1)]
             sections.extend(shapely.polygons(front[:, :, 1:]))
         facade = shapely.union_all([panel for panel in sections if panel.area > 1e-8])

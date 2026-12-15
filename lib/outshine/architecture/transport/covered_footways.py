@@ -22,7 +22,11 @@ from .crossing_approaches import (
     _coverage,
     _local_surfaces,
 )
-from .passage_pavement import MAXIMUM_GRADE, PROFILE_REACH_M
+from .passage_pavement import (
+    MAXIMUM_GRADE,
+    MINIMUM_END_CROSSFALL_REACH_M,
+    PROFILE_REACH_M,
+)
 from .paved_walk_routes import find_paved_walk
 from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .pavement_junction_fit import _crossing_lattice, _rebuild_crossing
@@ -72,21 +76,88 @@ def _minimum_soffit(deck, area):
     )
 
 
-def fit_covered_footway(
-    axis, span, width, deck, surfaces, extent, reserved, accepts, drains
-):
+def covered_spans(axis, decks, width):
+    """Try a shared profile across short open gaps before individual spans."""
+    spans = [
+        part
+        for deck in decks
+        for part in shapely.get_parts(axis.intersection(deck.footprint))
+        if part.geom_type == "LineString"
+    ]
+    intervals = sorted(
+        sorted(shapely.line_locate_point(axis, shapely.get_point(span, [0, -1])))
+        for span in spans
+    )
+    i = 0
+    while i < len(intervals):
+        start, stop = intervals[i]
+        i += 1
+        first = stop
+        while i < len(intervals):
+            lo, hi = intervals[i]
+            if (
+                lo - stop > 2 * MINIMUM_END_CROSSFALL_REACH_M + width
+                or hi - start + 2 * width > PROFILE_REACH_M
+            ):
+                break
+            stop = max(stop, hi)
+            i += 1
+        if stop > first:
+            joined = substring(axis, start, stop)
+            if joined.is_simple:
+                yield joined
+    yield from spans
+
+
+def _courses(axis, span, width):
     stations = shapely.line_locate_point(axis, shapely.get_point(span, [0, -1]))
     start, stop = sorted(stations)
     if stop - start < width or stop - start + 2 * width > PROFILE_REACH_M:
-        return None
-    approach = substring(axis, max(0.0, start - width), min(stop + width, axis.length))
-    if approach.length < stop - start + 2 * PASSAGE_WIDTH_M:
-        return None
+        return
+    # Leave a transition to the fixed pavement outside both swept ends.
+    budget = (PROFILE_REACH_M - (stop - start) - 2 * width) / 2
+    reach = min(MINIMUM_END_CROSSFALL_REACH_M, budget)
+    left = min(reach, max(0.0, start - width))
+    right = min(reach, max(0.0, axis.length - stop - width))
+    if max(left, right) >= PASSAGE_WIDTH_M:
+        course = substring(axis, start - left, stop + right)
+        if course.is_simple:
+            yield course, start - left, stop + right
+    yield span, start, stop
+
+
+def fit_covered_footway(
+    axis, span, width, decks, surfaces, extent, reserved, accepts, drains
+):
+    for course, start, stop in _courses(axis, span, width):
+        approach = substring(
+            axis, max(0.0, start - width), min(stop + width, axis.length)
+        )
+        if approach.length < stop - start + 2 * PASSAGE_WIDTH_M:
+            continue
+        trial = _fit_course(
+            course, approach, width, decks, surfaces, extent, reserved, accepts, drains
+        )
+        if trial is not None:
+            return trial
+    return None
+
+
+def _fit_course(
+    span, approach, width, decks, surfaces, extent, reserved, accepts, drains
+):
     swept = span.buffer(_clearance_radius(PASSAGE_WIDTH_M) + 0.006, quad_segs=16)
+    soffits = [
+        _minimum_soffit(deck, deck.footprint.intersection(swept))
+        for deck in decks
+        if deck.footprint.intersects(swept)
+    ]
+    if not soffits or reserved.intersects(swept):
+        return None
     bands = _bands(span, _clearance_radius(PASSAGE_WIDTH_M) + 0.006, segments=16)
     for breadth in (1.5 * width, 2 * width):
         region = approach.buffer(breadth / 2, cap_style="flat")
-        if not extent.covers(region) or reserved.intersects(swept):
+        if not extent.covers(region):
             return None
         local = _local_surfaces(
             surfaces, region, (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS, "road")
@@ -116,14 +187,21 @@ def fit_covered_footway(
             *(band.boundary for band, _ in bands),
             pavement.intersection(area).boundary,
         )
-        mesh = _crossing_lattice(
-            area,
-            local,
-            breaks,
+        # Keep the exact sweep and rim when a long strip exceeds the vertex budget.
+        for spacing in (
             min(width / 5, PASSAGE_WIDTH_M / 2),
-            boundary_noding_m=width / 60,
-            origin=np.asarray(approach.coords[0]),
-        )
+            min(width / 3, PASSAGE_WIDTH_M),
+        ):
+            mesh = _crossing_lattice(
+                area,
+                local,
+                breaks,
+                spacing,
+                boundary_noding_m=width / 60,
+                origin=np.asarray(approach.coords[0]),
+            )
+            if mesh is not None:
+                break
         if mesh is None:
             continue
         drainage = ()
@@ -143,8 +221,7 @@ def fit_covered_footway(
             )
             if fit is None or "road" in fit.surface:
                 break
-            covered = deck.footprint.intersection(swept)
-            clearance = _minimum_soffit(deck, covered) - max(
+            clearance = min(soffits) - max(
                 fit.surface[name].vertices[:, 2].max()
                 for name in PAVED_WALK_MATERIALS
                 if name in fit.surface

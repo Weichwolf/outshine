@@ -4,6 +4,7 @@ import shapely
 
 from outshine.architecture.transport.covered_footways import (
     CoveredFootway,
+    covered_spans,
     fit_covered_footway,
 )
 from outshine.architecture.transport.route_graph import NON_PUBLIC
@@ -52,36 +53,36 @@ def install_covered_footways(
         for axis in shapely.get_parts(geom):
             if axis.geom_type != "LineString":
                 continue
-            for index in sorted(footprints.query(axis, "intersects")):
-                deck = planar[index]
-                for span in shapely.get_parts(axis.intersection(deck.footprint)):
-                    if span.geom_type != "LineString":
-                        continue
-                    trial = fit_covered_footway(
-                        axis,
-                        span,
-                        width,
-                        deck,
-                        surfaces,
-                        extent,
-                        blocked,
-                        preserves_contacts,
-                        plinths.drainage_paths,
+            nearby = tuple(
+                planar[index]
+                for index in sorted(footprints.query(axis, "dwithin", distance=width))
+            )
+            for span in covered_spans(axis, nearby, width):
+                trial = fit_covered_footway(
+                    axis,
+                    span,
+                    width,
+                    nearby,
+                    surfaces,
+                    extent,
+                    blocked,
+                    preserves_contacts,
+                    plinths.drainage_paths,
+                )
+                if trial is None:
+                    continue
+                patch, course, fit, clearance = trial
+                surfaces.update(patch)
+                edited.update(patch)
+                blocked = blocked.union(fit.affected)
+                accepted.append(
+                    CoveredFootway(
+                        ground_route_source(axis, tags),
+                        course,
+                        fit.affected,
+                        clearance,
+                        fit.maximum_change_m,
                     )
-                    if trial is None:
-                        continue
-                    patch, course, fit, clearance = trial
-                    surfaces.update(patch)
-                    edited.update(patch)
-                    blocked = blocked.union(fit.affected)
-                    accepted.append(
-                        CoveredFootway(
-                            ground_route_source(axis, tags),
-                            course,
-                            fit.affected,
-                            clearance,
-                            fit.maximum_change_m,
-                        )
-                    )
+                )
     publish_grade_surfaces(meshes, ground_faces, surfaces, raised, edited)
     return tuple(accepted)
