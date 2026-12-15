@@ -4,18 +4,57 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_envelope import BuildingVolume
+from outshine.architecture.buildings.building_form import building_form, draw_building
 from outshine.architecture.buildings.building_roofs import (
     compile_gable,
     gable_plan,
     plan_roofs,
 )
-from outshine.architecture.buildings.facade import STANDARD, FacadeView
+from outshine.architecture.buildings.facade import HALL, OFFICE, STANDARD, FacadeView
 from outshine.architecture.buildings.roof_edges import draw_flat_roof, draw_roof_edge
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.world.mesh import assemble
 
 
 class BuildingRoofTest(unittest.TestCase):
+    def test_rooms_and_halls_fit_below_the_deck_with_a_closed_outer_rim(self):
+        for use, windows, field in (
+            ("apartments", STANDARD, "roof ballast"),
+            ("office", OFFICE, "roof ballast"),
+            ("warehouse", HALL, "roof membrane"),
+        ):
+            with self.subTest(use=use):
+                form = building_form(
+                    shapely.box(0, 0, 36, 18),
+                    0,
+                    9,
+                    SimpleNamespace(height=lambda xy: [0.0]),
+                    None,
+                    (),
+                    "wall",
+                    None,
+                    windows=windows,
+                )
+                mesh = MeshBuffers()
+                draw_building(
+                    mesh,
+                    form,
+                    form.top,
+                    None,
+                    FacadeView((-4, -6), 700, 13),
+                    (),
+                    tags={"building": use},
+                )
+                deck = np.asarray(mesh[field][0])[:, 2].min()
+                ceiling = np.asarray(mesh["interior plaster"][0])[:, 2].max()
+                self.assertGreater(ceiling, deck - 0.5)
+                self.assertLess(ceiling, deck)
+                vertices, faces = map(np.asarray, mesh["wall"])
+                triangles = vertices[faces]
+                front = triangles[(triangles[:, :, 1] == 0).all(axis=1)]
+                area = shapely.union_all(shapely.polygons(front[:, :, [0, 2]]))
+                self.assertTrue(area.covers(shapely.box(0, deck, 36, form.top)))
+
     def test_flat_roof_wraps_the_court_without_sealing_it(self):
         roof = shapely.box(0, 0, 48, 32).difference(shapely.box(12, 8, 36, 24))
         mesh = MeshBuffers()

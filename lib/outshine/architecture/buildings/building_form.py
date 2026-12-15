@@ -154,6 +154,7 @@ def draw_building(
         )
         draw_roof_edge(meshes, replace(form, top=wall_top), facade_view, ())
     if wall_top == form.top:
+        deck = form.top
         for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
             if (
                 tags is not None
@@ -165,16 +166,27 @@ def draw_building(
                     abs(v.top - form.top) <= FACE_EPSILON_M for v, _ in neighbours
                 )
             ):
-                draw_flat_roof(meshes, roof, form.top, tags)
+                deck = min(deck, draw_flat_roof(meshes, roof, form.top, tags))
             else:
                 add_polygon_cap(meshes, "roof", roof, lambda xy: form.top)
-    if (
-        wall_top == form.top
-        and form.station is None
-        and rail_enclosure is None
-        and wall_top - form.bottom >= 2.75
-    ):
-        draw_roof_edge(meshes, form, facade_view, neighbours)
+        if (
+            form.station is None
+            and rail_enclosure is None
+            and wall_top - form.bottom >= 2.75
+        ):
+            draw_roof_edge(meshes, form, facade_view, neighbours)
+        if deck < form.top and not form.passages:
+            building_walls(
+                meshes,
+                form.polygon,
+                deck,
+                form.top,
+                facade_view,
+                neighbours,
+                bays=False,
+                wall=form.wall,
+            )
+            wall_top = deck
     if form.minimum_height > 0:
         for underside in polygons(
             exposed_cap(form.polygon, form.bottom, neighbours, underside=True)
