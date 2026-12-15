@@ -156,6 +156,7 @@ uniform float broadWaveStretch, canopyWaveStretch;
 uniform vec3 detailFineOffset, detailBroadOffset, overlayFineOffset, overlayBroadOffset;
 uniform bool reflectionCapture;
 uniform vec4 reflectionClip;
+uniform vec4 panePlane;
 uniform vec4 reflectionPlane0;
 uniform vec4 reflectionPlane1;
 uniform sampler2D reflectionMap;
@@ -424,6 +425,22 @@ float celestialVisibility(vec3 position, vec3 normal) {
   return mix(regionalVisibility, localVisibility * outsideVisibility, localWeight);
 }
 
+float reflectionLayers() {
+  return float(reflectionCount) + float(dot(panePlane.xyz, panePlane.xyz) > .5);
+}
+
+vec3 paneEnvironment(vec3 normal, vec3 fallback) {
+  if (reflectionCapture || dot(normal, panePlane.xyz) < .99999 ||
+      abs(dot(panePlane, vec4(point, 1.))) > .025) return fallback;
+  vec4 clip = viewProjection * vec4(point, 1.);
+  vec2 uv = .5 + .5 * clip.xy / clip.w;
+  uv.y = (uv.y + float(reflectionCount)) / reflectionLayers();
+  float edge = .5 / float(textureSize(reflectionMap, 0).y);
+  uv.y = max(uv.y, float(reflectionCount) / reflectionLayers() + edge);
+  vec4 scene = textureLod(reflectionMap, uv, 0.);
+  return scene.rgb + fallback * (1. - scene.a);
+}
+
 vec3 reflectedSurface(vec3 ray, vec3 flatRay, vec3 fallback) {
   float distance = length(point.xy - eye.xy);
   if (reflectionCount == 0)
@@ -451,7 +468,7 @@ vec3 reflectedSurface(vec3 ray, vec3 flatRay, vec3 fallback) {
   if (any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.))))
     return fallback;
   vec2 extent = vec2(textureSize(reflectionMap,0));
-  float height = extent.y / float(reflectionCount);
+  float height = extent.y / reflectionLayers();
   float first = float(layer) * height;
   vec2 centre = vec2(uv.x*extent.x, uv.y*height+first);
   vec2 lo = vec2(.5, first+.5);
@@ -646,6 +663,7 @@ void main(){
 #ifdef OUTSHINE_LOCAL_SKYLIGHT
     light *= skylightVisibility(n, ray, surface.a).specular;
 #endif
+    light = paneEnvironment(n, light);
     if (!reflectionCapture)
       light = viewAerial(light, -view, length(point - eye) * .001);
     gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
@@ -1015,6 +1033,7 @@ void main(){
     front *= sky.diffuse;
     specular *= sky.specular;
 #endif
+    if (glassIor > 1.) specular = paneEnvironment(n, specular);
     skyDiffuse = (1. - reflectance) * front;
     front = skyDiffuse + reflectance * specular;
   }

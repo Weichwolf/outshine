@@ -108,6 +108,7 @@ from outshine.rendering.lunar import (
     reflected_moon_parameters,
     visible_lunar_image,
 )
+from outshine.rendering.pane_reflection import MIN_SCREEN_FRACTION, pane_candidate
 from outshine.rendering.refracted_bed import (
     BED_BUFFER_BYTES,
     BED_DECLARATIONS,
@@ -1326,7 +1327,7 @@ def bind_surface_defaults(ctx, program):
 
 
 def capture_reflections(
-    ctx, prog, draws, textures, terrain, world, projection_matrix, planes
+    ctx, prog, draws, textures, terrain, world, projection_matrix, planes, pane=None
 ):
     prog["reflectionTolerance"].value = LEVEL_TOLERANCE_M
     reaches = np.zeros(2)
@@ -1338,6 +1339,9 @@ def capture_reflections(
             reaches[i] = plane.reach_m
     prog["reflectionRanges"].value = tuple(reaches)
     prog["reflectionCount"].value = len(planes)
+    prog["panePlane"].value = pane.coefficients() if pane else (0.,) * 4
+    if pane is not None:
+        planes = (*planes, pane)
     if not planes:
         return None, 0.0
     width, height = REFLECTION_SIZE
@@ -1366,7 +1370,7 @@ def capture_reflections(
                 set_visibility_layers(prog, world, altitude)
             prog["reflectionClip"].value = (
                 *plane.normal,
-                plane.offset + LEVEL_TOLERANCE_M / 2,
+                plane.offset + (-0.01 if plane is pane else LEVEL_TOLERANCE_M / 2),
             )
             draw_surfaces(
                 ctx,
@@ -2072,22 +2076,29 @@ def render(
     prog["veil"].value = 1
     prog["eyeKm"].value = atmospheric_eye_km(world)
     ctx.enable(moderngl.DEPTH_TEST)
-    draws = [
-        upload(
-            ctx,
-            prog,
-            n,
-            v,
-            f,
-            [(0, 0, 0, 0, 1)],
-            ground_blend=blend,
-            pavement_response=rain,
-            shading_normals=normals,
+    pane = None
+    best = MIN_SCREEN_FRACTION
+    draws = []
+    for n, v, f, blend, rain, normals in chain(
+        world.take_surface_draws(), world.understory_draws()
+    ):
+        if world.submerged is None and n in (WINDOW_GLAZING, "glass"):
+            score, candidate = pane_candidate(v, f, world.eye, m)
+            if score > best:
+                best, pane = score, candidate
+        draws.append(
+            upload(
+                ctx,
+                prog,
+                n,
+                v,
+                f,
+                [(0, 0, 0, 0, 1)],
+                ground_blend=blend,
+                pavement_response=rain,
+                shading_normals=normals,
+            )
         )
-        for n, v, f, blend, rain, normals in chain(
-            world.take_surface_draws(), world.understory_draws()
-        )
-    ]
     skylight_foliage = {}
     for _, _, meshes, plants in world.woody_plants(config["seed"], skylight=sky_volume is not None):
         grouped = getattr(meshes, "skylight_foliage", None) if sky_volume is not None else None
@@ -2138,7 +2149,7 @@ def render(
         shadow_maps += render_spotlight_shadows(ctx, prog, draws, world)
     planes = reflection_planes(world)
     reflection, reflection_ms = capture_reflections(
-        ctx, prog, draws, textures, terrain_maps, world, m, planes
+        ctx, prog, draws, textures, terrain_maps, world, m, planes, pane
     )
     if reflection is not None:
         reflection.use(REFLECTION_TEXTURE_UNIT)
@@ -2286,6 +2297,7 @@ def render(
                     else {}
                 ),
                 "reflection_levels_m": [round(plane.height, 3) for plane in planes],
+                "pane_reflection_fraction": round(float(best), 4) if pane else 0.,
                 "reflection_gpu_ms": round(reflection_ms, 2),
                 "transmission_prepare_s": round(refraction_s, 3),
                 "submerged_caustic_s": round(caustic_s, 3),

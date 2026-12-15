@@ -102,6 +102,30 @@ void main() {
                     atol=1e-5,
                 )
                 np.testing.assert_allclose(normal[4, 1], [0.18, 0.30, 0.55], atol=1e-6)
+                # The last atlas slice mirrors the pane. The lower slices
+                # belong to water and must never leak into the window.
+                atlas = np.zeros((24, 8, 4), dtype="f4")
+                atlas[:16] = (1, 0, 0, 1)
+                atlas[16:] = (0, 0.5, 0, 0.5)
+                texture = ctx.texture((8, 24), 4, atlas.tobytes(), dtype="f4")
+                resources.append(texture)
+                texture.use(3)
+                program["reflectionMap"].value = 3
+                program["reflectionCount"].value = 2
+                program["panePlane"].value = (0, 0, -1, 2)
+                program["viewProjection"].write(np.eye(4, dtype="f4").tobytes())
+                mirrored = scene((near, far), (0.0, 0.0, 0.0))
+                combined = 0.5 * reflected + (0.0, 0.5, 0.0)
+                np.testing.assert_allclose(
+                    mirrored[4, 6],
+                    background + weight * (combined - background),
+                    atol=1e-5,
+                )
+                program["panePlane"].value = (0, 0, -1, 3)
+                np.testing.assert_array_equal(
+                    scene((near, far), (0.0, 0.0, 0.0)), normal
+                )
+                program["panePlane"].value = (0, 0, -1, 2)
                 grazing = scene((near, far), (30.0, 0.0, 0.0))
                 self.assertGreater(grazing[4, 6, 0], normal[4, 6, 0])
                 program["reflectionCapture"].value = True
