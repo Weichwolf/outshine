@@ -8,8 +8,18 @@ import shapely
 
 from .building_envelope import exposed_wall
 from .building_foundations import SINK_M
-from .entrances import APPROACH_WIDTH_M, STREET_STOREY_M
-from .facade import BAY_PITCH_M, WindowProportions, draw_facade
+from .entrances import APPROACH_WIDTH_M, STREET_STOREY_M, edge_frame
+from .facade import (
+    BAY_PITCH_M,
+    MIN_WINDOW_WALL_M,
+    SILL_MARGIN_M,
+    WindowProportions,
+    bay_detail,
+    clipped_wall,
+    placed,
+    wall_panel,
+)
+from .street_facade import draw_window_sill, opening_parts
 
 
 def fit_hillside_storeys(form, ground):
@@ -45,49 +55,84 @@ def fit_hillside_storeys(form, ground):
 
 
 BASEMENT_BAND_M = 2.6
-BASEMENT_WINDOWS = WindowProportions(0.42, 0.24)
+BASEMENT_HEIGHTS_M = (1.35, 0.90, 0.45)
+BASEMENT_WINDOWS = WindowProportions(0.42, BASEMENT_HEIGHTS_M[-1] / BASEMENT_BAND_M)
+HEAD_DEPTH_M = 0.32
+SPLASH_GAP_M = 0.15
+
+
+def _daylight_openings(width, top, detail, clear):
+    pitch = width / len(detail)
+    half = pitch * BASEMENT_WINDOWS.width / 2
+    head = top - HEAD_DEPTH_M
+    for column in np.flatnonzero(detail):
+        centre = (column + 0.5) * pitch
+        left, right = centre - half, centre + half
+        for height in BASEMENT_HEIGHTS_M:
+            sill = head - height
+            seat = shapely.box(
+                left - SILL_MARGIN_M,
+                sill - SILL_MARGIN_M - SPLASH_GAP_M,
+                right + SILL_MARGIN_M,
+                head,
+            )
+            if clear.covers(seat):
+                yield (left, sill, right, head), detail[column] == 2
+                break
+
+
+def _daylight_area(a, b, width, sole, top, ground, face, entry):
+    if ground is None or width <= MIN_WINDOW_WALL_M:
+        return None
+    edge = shapely.LineString([a, b])
+    minimum_drop = HEAD_DEPTH_M + BASEMENT_HEIGHTS_M[-1] + SILL_MARGIN_M + SPLASH_GAP_M
+    if ground.minimum(edge) >= top - minimum_drop or ground.height_range(edge) is None:
+        return None
+    clear = shapely.box(0, sole, width, top) if face is None else face
+    buried = ground.buried(a, b, top - BASEMENT_BAND_M, top)
+    if buried is not None:
+        clear = clear.difference(buried)
+    if entry is not None and entry.stairs is not None:
+        half = APPROACH_WIDTH_M / 2
+        clear = clear.difference(
+            shapely.box(entry.station - half, sole, entry.station + half, top)
+        )
+    return clear
 
 
 def draw_retained_wall(
     meshes, a, b, sole, top, view, neighbours, wall, ground, *, entry=None
 ):
-    band = top - BASEMENT_BAND_M
-    sill = top - BASEMENT_BAND_M * (1 + BASEMENT_WINDOWS.height) / 2
-    if ground is not None and np.linalg.norm(b - a) > 2:
-        edge = shapely.LineString([a, b])
-        if ground.minimum(edge) < sill and ground.height_range(edge) is not None:
-            buried = ground.buried(a, b, band, top)
-            if entry is not None and entry.stairs is not None:
-                half = APPROACH_WIDTH_M / 2
-                stair = shapely.box(
-                    entry.station - half, band, entry.station + half, top
-                )
-                buried = stair if buried is None else buried.union(stair)
-            draw_facade(
-                meshes,
-                a,
-                b,
-                band,
-                top,
-                view,
-                grounded=False,
-                bays=True,
-                wall=wall,
-                exposed=exposed_wall(a, b, band, top, neighbours),
-                buried=buried,
-                windows=BASEMENT_WINDOWS,
-            )
-            top = band
-    if top > sole:
-        draw_facade(
-            meshes,
-            a,
-            b,
-            sole,
-            top,
+    if top <= sole or np.linalg.norm(b - a) < 0.01:
+        return
+    face = exposed_wall(a, b, sole, top, neighbours)
+    if face is not None and face.is_empty:
+        return
+    width, axis, normal = edge_frame(a, b)
+    clear = _daylight_area(a, b, width, sole, top, ground, face, entry)
+    holes = []
+    if clear is not None and not clear.is_empty:
+        columns = max(1, round(width / BAY_PITCH_M))
+        detail, _ = bay_detail(
             view,
-            grounded=False,
-            bays=False,
-            wall=wall,
-            exposed=exposed_wall(a, b, sole, top, neighbours),
+            np.asarray(view.eye) - a,
+            axis,
+            normal,
+            width / columns,
+            columns,
+            top - BASEMENT_BAND_M,
+            top,
+            BASEMENT_WINDOWS,
         )
+        for opening, relief in _daylight_openings(width, top, detail, clear):
+            holes.append(shapely.box(*opening))
+            for material, vertices, faces in opening_parts(opening, "glass", relief):
+                placed(meshes, material, vertices, faces, a, axis, normal, 0)
+            if relief:
+                draw_window_sill(meshes, opening, clear, a, axis, normal, 0)
+    if face is None:
+        if not holes:
+            wall_panel(meshes, a, b, sole, top, wall)
+            return
+        face = shapely.box(0, sole, width, top)
+    placed(meshes, wall, *clipped_wall(face, holes), a, axis, normal, 0)
