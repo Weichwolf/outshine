@@ -16,7 +16,7 @@ from outshine.geometry.mesh_buffers import MeshBuffers
 
 class StoopGuardTests(unittest.TestCase):
     def test_guard_follows_each_tread_without_blocking_the_walk(self):
-        for count in (3, 4, 8, 11):
+        for count in (3, 4, 8, 11, 12, 20, 27):
             with self.subTest(risers=count):
                 mesh = MeshBuffers()
                 rise = 0.16 * count

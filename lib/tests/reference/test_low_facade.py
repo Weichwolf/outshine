@@ -14,6 +14,7 @@ from outshine.architecture.buildings.entrances import (
     DOOR_HEIGHT_M,
     WALK_WIDTH_M,
     Frontage,
+    _entry_ground,
     _entry_use,
     _public_frontages,
     door_opening,
@@ -51,6 +52,26 @@ from outshine.terrain.wall_ground import WallGround
 
 
 class LowFacadeTest(unittest.TestCase):
+    def test_landing_accepts_local_grade_noise_but_not_a_sustained_steep_section(self):
+        approach = SimpleNamespace(
+            point=np.array([-2.0, 0]),
+            normal=np.array([1.0, 0]),
+            axis=np.array([0.0, 1]),
+            depth=2.0,
+            tie=np.array([6.0, 0]),
+        )
+
+        def landing(sign, run):
+            def profile(points):
+                x = points[:, 0]
+                return sign * (MAXIMUM_GRADE + 0.01) * np.clip(x - 1.5, 0, run)
+
+            return _entry_ground(approach, [profile])
+
+        for sign in (-1, 1):
+            self.assertEqual(landing(sign, 0.25), 0)
+            self.assertIsNone(landing(sign, 3.0))
+
     def test_door_facing_leaves_room_to_grip_the_handle(self):
         door = door_opening(3.7, 0.4)
         for glazed in (False, True):
