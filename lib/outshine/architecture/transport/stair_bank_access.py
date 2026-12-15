@@ -12,6 +12,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.wall_ground import WallGround
 
 from .passage_pavement import MAXIMUM_GRADE
+from .stair_bank_junction import bank_junction
 from .stair_continuations import ExitApron, _eligible
 from .stair_walk_profile import WalkPanel
 from .stairs import GROUND_FLIGHT_LIMIT, GROUND_LANDING_M, fit_stairway_with_rest
@@ -174,6 +175,21 @@ def _fit(curb, normal, street, pavement, points, width, material, height):
     yield flight, panels, axis
 
 
+def _available(areas, domain, pavement, protected, occupied):
+    area = shapely.union_all(areas, grid_size=1e-6)
+    if (
+        area.geom_type != "Polygon"
+        or area.interiors
+        or not domain.covers(area)
+        or area.area < sum(a.area for a in areas) - 1e-5
+        or area.intersection(pavement).area > 1e-5
+        or protected.query(area, predicate="intersects").size
+        or any(area.intersects(other) for other in occupied)
+    ):
+        return None
+    return area
+
+
 def bank_stairs(landings, benches, routes, pavement, domain, blockers, height):
     paths = [
         (part, tags, width)
@@ -208,19 +224,14 @@ def bank_stairs(landings, benches, routes, pavement, domain, blockers, height):
                     height,
                 ):
                     areas = [flight.footprint, *(panel.footprint for panel in panels)]
-                    area = shapely.union_all(areas, grid_size=1e-6)
+                    area = _available(areas, domain, pavement, protected, occupied)
                     if (
-                        area.geom_type != "Polygon"
-                        or not domain.covers(area)
-                        or area.area < sum(a.area for a in areas) - 1e-5
-                        or area.intersection(pavement).area > 1e-5
-                        or protected.query(area, predicate="intersects").size
+                        area is None
                         or (
                             len(coords) > 2
                             and shapely.LineString(coords[1:]).distance(area)
                             < width / 2 - 1e-5
                         )
-                        or any(area.intersects(other) for other in occupied)
                         or any(
                             other is not line
                             and other.dwithin(area, w / 2)
@@ -229,5 +240,31 @@ def bank_stairs(landings, benches, routes, pavement, domain, blockers, height):
                         )
                     ):
                         continue
+
+                    def fitted_height(xy, surface=street):
+                        levels = surface(xy)
+                        outside = ~np.isfinite(levels)
+                        if outside.any():
+                            levels[outside] = height(xy[outside])
+                        return levels
+
+                    for branch, link, additions, entry in bank_junction(
+                        line, coords, paths, panels[-1], width, pavement, fitted_height
+                    ):
+                        pieces = [
+                            flight.footprint,
+                            branch.footprint,
+                            entry.footprint,
+                            *(p.footprint for p in (*panels[:-1], *additions)),
+                        ]
+                        combined = _available(
+                            pieces, domain, pavement, protected, occupied
+                        )
+                        if combined is None:
+                            continue
+                        area = combined
+                        panels = (*panels[:-1], *additions)
+                        yield branch, (entry,), link
+                        break
                     occupied.append(area)
                     yield flight, panels, axis

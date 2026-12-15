@@ -1,3 +1,4 @@
+import itertools
 import unittest
 from types import SimpleNamespace
 
@@ -19,6 +20,7 @@ def hillside_scene(
     crossfall=0,
     junction=False,
     bank=None,
+    fork=None,
     cut=0,
     **tags,
 ):
@@ -27,6 +29,8 @@ def hillside_scene(
         street = (
             3.64 + sign * 0.30 * (x - 13) + crossfall * np.maximum(x - 14, 0) * (y - 19)
         )
+        if fork is not None:
+            street -= 0.075 * np.maximum(x - 22.15, 0)
         street += cut * np.clip(x - 24, 0, 1) * np.clip(45 - y, 0, 1)
         return np.where(y < 4, np.minimum(x, 13) * 0.28, street)
 
@@ -49,6 +53,16 @@ def hillside_scene(
         ]
         if bank is not None:
             features.append(route([(25, 45.5), (25, 58.4)], subclass="footway", **bank))
+        if fork is not None:
+            features.extend(
+                [
+                    route([(25, 45.5), (25, 68.4), (26.43, 72.78)], subclass="footway"),
+                    route(
+                        [(26.43, 72.78), (27.7, 73.94), (35, 75)], subclass="footway"
+                    ),
+                    route([(25.12, 70.82), (15, 70.42)], subclass="footway", **fork),
+                ]
+            )
         if reverse:
             features.reverse()
     if crossing:
@@ -87,6 +101,64 @@ class StreetReturnTests(unittest.TestCase):
                 self.assertAlmostEqual(z[0], z[1], places=3)
                 self.assertGreater(z[-1], z[0])
                 self.assertTrue((np.diff(z) >= -1e-5).all())
+
+    def test_grade_through_a_bend_with_a_short_side_arm(self):
+        for reverse in (False, True):
+            scene = hillside_scene(junction=True, fork={}, reverse=reverse)
+            branch, main = scene.architecture.stair_bank_access
+            for flight in (branch, main):
+                report = stair_profile(scene, flight, ("sidewalk", "paving"))
+                self.assertEqual(report["status"], "treads and risers verified")
+                self.assertEqual(report["port_offsets_m"], [0, 0])
+                self.assertFalse(report["obstructions"])
+
+            # The side arm's centreline stops before the main centreline.
+            # Measure across the actual through path past the new stair.
+            path = np.array([[25, 48.8], [25, 68.4], [26.43, 72.78]])
+            pavement = scene["sidewalk"]
+            for a, b in itertools.pairwise(path):
+                length = np.linalg.norm(b - a)
+                offset = (b - a)[::-1] * [1, -1] * 0.4 / length
+                heights = np.array(
+                    [
+                        [
+                            support_height(pavement, p + shift).max()
+                            for shift in (-offset, offset)
+                        ]
+                        for p in np.linspace(a, b, 61)
+                    ]
+                )
+                self.assertLess(np.max(np.ptp(heights, axis=1)), 1e-5)
+                self.assertLessEqual(
+                    np.max(abs(np.diff(heights, axis=0))) * 60 / length, 0.08001
+                )
+            # Do not concentrate the existing uphill grade on one side
+            # of the exit when the turn becomes level.
+            exit_run = np.array([27.7, 73.94]) - path[-1]
+            length = np.linalg.norm(exit_run)
+            across = exit_run[::-1] * [1, -1] / length
+            native_grade = 0.225 * exit_run[0] / length
+            for offset in (-0.4, 0, 0.4):
+                exit_z = [
+                    support_height(
+                        pavement, path[-1] + offset * across + t * exit_run
+                    ).max()
+                    for t in np.linspace(0, 1, 81)
+                ]
+                self.assertLessEqual(
+                    np.max(abs(np.diff(exit_z))) * 80 / length, native_grade
+                )
+            for y in np.linspace(70.3, 71.1, 17):
+                self.assertAlmostEqual(
+                    support_height(pavement, (22.1501, y)).max(),
+                    support_height(scene["road"], (22.1499, y)).max(),
+                    places=3,
+                )
+
+    def test_keep_restricted_side_arm_and_original_bank_stair(self):
+        scene = hillside_scene(junction=True, fork={"access": "private"})
+        (main,) = scene.architecture.stair_bank_access
+        self.assertAlmostEqual(main.coords[0][0], 25)
 
     def test_leave_a_deep_bank_intact(self):
         scene = hillside_scene(junction=True, bank={}, cut=5)
