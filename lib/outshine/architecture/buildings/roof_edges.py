@@ -15,7 +15,7 @@ from outshine.geometry.polygons import polygons
 
 from .facade import RELIEF_PIXELS
 from .hall_roof import draw_rooflights
-from .roof_solar import draw_solar_tables
+from .roof_services import draw_roof_services
 from .section_roofs import RoofSection, section_surface
 from .terrace import PARAPET_WIDTH, draw_terrace_troughs
 
@@ -165,7 +165,7 @@ def draw_roof_terrace(meshes, footprint, storey, wall, site, view):
     return walk
 
 
-def draw_flat_roof(meshes, roof, top, tags, *, terrace_view=None, hall=None):
+def draw_flat_roof(meshes, roof, top, tags, *, view=None, hall=None, workplace=False):
     """Fit a parapet and drainage strip and return the structural deck elevation."""
     material = tags.get("roof:material", tags.get("roof_material"))
     if material in {"roof_tiles", "tiles", "clay_tiles"}:
@@ -183,7 +183,7 @@ def draw_flat_roof(meshes, roof, top, tags, *, terrace_view=None, hall=None):
     elif material == "gravel":
         field = "roof ballast"
     if (
-        (terrace_view is None and roof.area < 400)
+        (view is None and roof.area < 400)
         or tags.get("roof:shape", tags.get("roof_shape")) not in (None, "flat")
         or tags.get("historic") not in (None, False, "no")
     ):
@@ -212,11 +212,12 @@ def draw_flat_roof(meshes, roof, top, tags, *, terrace_view=None, hall=None):
             )
     add_polygon_cap(meshes, field, bed, lambda xy: deck)
     if (
-        terrace_view is not None
-        and terrace_view.elevation > top
+        view is not None
+        and view.elevation > top
         and material in (None, "gravel", "concrete", "bitumen", "tar_paper", "asphalt")
-        and tags.get("solar") != "no"
-        and roof.dwithin(shapely.Point(terrace_view.eye), terrace_view.focal * 0.5)
+        and roof.dwithin(shapely.Point(view.eye), view.focal * 0.5)
     ):
-        draw_solar_tables(meshes, bed, deck)
+        if hall is not None and hall.rooflights is not None:
+            bed = bed.difference(hall.rooflights.buffer(0.75))
+        draw_roof_services(meshes, bed, deck, tags, workplace)
     return deck

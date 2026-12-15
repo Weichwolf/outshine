@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.roof_edges import FLAT_ROOF_DEPTH_M
 from outshine.architecture.transport.bridge_approaches import (
     BridgeApproach,
     GroundRoadArm,
@@ -2426,7 +2427,10 @@ class ViaductTest(unittest.TestCase):
                 ],
                 40.5,
             )
-        self.assertAlmostEqual(support_height(world["roof"], (15, 10)).max(), 13.5)
+        self.assertAlmostEqual(
+            support_height(world["roof ballast"], (15, 10)).max(),
+            13.5 - FLAT_ROOF_DEPTH_M,
+        )
 
     def test_truss_connects_mapped_towers_outside_the_render_crop(self):
         span = shapely.box(-45, -15, 45, 15)

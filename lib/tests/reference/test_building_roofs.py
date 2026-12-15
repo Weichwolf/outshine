@@ -63,6 +63,53 @@ class BuildingRoofTest(unittest.TestCase):
                 area = shapely.union_all(shapely.polygons(front[:, :, [0, 2]]))
                 self.assertTrue(area.covers(shapely.box(0, deck, 36, form.top)))
 
+    def test_office_roof_shares_the_deck_between_cooling_and_solar(self):
+        footprint = shapely.affinity.rotate(shapely.box(0, 0, 25, 14), 32)
+        form = building_form(
+            footprint,
+            0,
+            9,
+            SimpleNamespace(height=lambda xy: [0.0]),
+            None,
+            (),
+            "wall",
+            None,
+            windows=OFFICE,
+        )
+        mesh = MeshBuffers()
+        draw_building(
+            mesh,
+            form,
+            form.top,
+            None,
+            FacadeView(elevation=21),
+            (),
+            tags={"building": "office", "solar": "yes"},
+        )
+        equipment = np.asarray(mesh["street trim"][0])
+        casing = shapely.MultiPoint(
+            equipment[equipment[:, 2] > form.top, :2]
+        ).convex_hull
+        self.assertGreater(casing.area, 2)
+        self.assertGreater(casing.distance(footprint.boundary), 1)
+        panels, faces = map(np.asarray, mesh["solar glass"])
+        array = shapely.union_all(shapely.polygons(panels[faces, :2]))
+        self.assertGreater(casing.distance(array), 1)
+
+    def test_equipment_tags_override_inferred_use(self):
+        for solar, cooling in (("no", "yes"), ("yes", "no"), ("no", "no")):
+            mesh = MeshBuffers()
+            draw_flat_roof(
+                mesh,
+                shapely.box(0, 0, 24, 14),
+                12,
+                {"solar": solar, "air_conditioning": cooling},
+                view=FacadeView(elevation=19),
+                workplace=True,
+            )
+            self.assertEqual("solar glass" in mesh, solar == "yes")
+            self.assertEqual("street trim" in mesh, cooling == "yes")
+
     def test_flat_roof_wraps_the_court_without_sealing_it(self):
         roof = shapely.box(0, 0, 48, 32).difference(shapely.box(12, 8, 36, 24))
         mesh = MeshBuffers()

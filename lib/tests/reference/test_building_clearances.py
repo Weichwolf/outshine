@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.roof_edges import FLAT_ROOF_DEPTH_M
 from outshine.architecture.transport.rail_vehicle import car_footprints
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.terrain.ground_surface import at_grade_width, route_area
@@ -59,7 +60,9 @@ class BuildingClearanceTests(unittest.TestCase):
                 self.assertEqual(change.reason, "stair frontage route:91")
                 (kept,) = change.adjusted
                 self.assertFalse(kept.geometry.covers(Point(0, 0.3)))
-                self.assertGreater(len(support_height(world["roof"], (0, 4))), 0)
+                self.assertGreater(
+                    len(support_height(world["roof ballast"], (0, 4))), 0
+                )
                 report = stair_profile(
                     world, axis, ("sidewalk", "paving", "station terrazzo")
                 )
@@ -262,9 +265,11 @@ class BuildingClearanceTests(unittest.TestCase):
         # The 9 m roof first clears the 1 m slab where the wearing course reaches 10 m.
         expected = outline.difference(box(-20, -3, -20 + (10 - 8.7) / 0.06, 3))
         self.assertLess(kept.geometry.symmetric_difference(expected).area, 1e-5)
-        self.assertLess(support_height(scene["roof"], (-8, 5)).max(), 9.01)
-        self.assertEqual(len(support_height(scene["roof"], (-8, 0))), 0)
-        self.assertAlmostEqual(support_height(scene["roof"], (8, 0)).max(), 9)
+        for point in ((-8, 5), (8, 0)):
+            deck = support_height(scene["roof ballast"], point)
+            self.assertAlmostEqual(deck.max(), 9 - FLAT_ROOF_DEPTH_M)
+        for material in ("roof", "roof ballast", "roof coping"):
+            self.assertEqual(len(support_height(scene[material], (-8, 0))), 0)
 
     def test_through_road_splits_at_grade_mass_and_keeps_high_roof(self):
         road = LineString([(-35, 0), (35, 0)])
@@ -381,7 +386,7 @@ class BuildingClearanceTests(unittest.TestCase):
             [building(25, roof), ("transportation", drive, {"class": "service"})]
         )
         self.assertEqual(scene.architecture.building_adjustments, ())
-        self.assertGreater(len(support_height(scene["roof"], (0, 0))), 0)
+        self.assertGreater(len(support_height(scene["roof ballast"], (0, 0))), 0)
 
     def test_swimming_pool_is_not_hydrographic_evidence_for_a_building_cut(self):
         pool = WaterBody(box(-2, -1, 4, 1), 3, water_class="swimming_pool")

@@ -93,7 +93,7 @@ class SetbackTest(unittest.TestCase):
             shapely.box(0, 0, 32, 24).difference(shapely.box(8, 8, 24, 16)), 37
         )
         mesh = MeshBuffers()
-        draw_flat_roof(mesh, roof, 17, {}, terrace_view=FacadeView(elevation=25))
+        draw_flat_roof(mesh, roof, 17, {}, view=FacadeView(elevation=25))
         bed, faces = map(np.asarray, mesh["roof ballast"])
         area = shapely.union_all(shapely.polygons(bed[faces, :2]))
         panels, faces = map(np.asarray, mesh["solar glass"])
@@ -125,7 +125,7 @@ class SetbackTest(unittest.TestCase):
                 shapely.box(0, 0, width, 6),
                 17,
                 tags,
-                terrace_view=FacadeView(elevation=eye),
+                view=FacadeView(elevation=eye),
             )
             self.assertNotIn("solar glass", mesh)
 
