@@ -17,7 +17,7 @@ def _offset_window(case, offset):
     metres = metres_at(latitude)
     centre = np.array([longitude, latitude]) + offset / metres
     shifted = case | {"at": centre[::-1].tolist()}
-    for key in ("ports_enu_m", "approach_enu_m"):
+    for key in ("ports_enu_m", "approach_enu_m", "far_landing_enu_m"):
         if key in case:
             xy = (np.asarray(case[key]) - offset) * metres_at(centre[1]) / metres
             shifted[key] = xy.tolist()
@@ -112,6 +112,22 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
             assert (
                 through is not None and through >= case["minimum_approach_to_exit_m"]
             ), report
+            if "far_landing_enu_m" in case:
+                assert crossing is not None and crossing.connected_course is not None, (
+                    report
+                )
+                landing = case["far_landing_enu_m"]
+                path = shapely.LineString([landing, *journey.coords])
+                assert crossing.connected_course.buffer(case["width_m"] / 2).covers(
+                    path
+                ), report
+                sweep = _route_traces(
+                    world, (landing, ports[-1]), path.buffer(5 * case["width_m"]), case
+                )["swept_trace_m"]
+                report["landing_to_exit_m"] = sweep
+                assert (
+                    sweep is not None and sweep >= case["minimum_landing_to_exit_m"]
+                ), report
     if approaches:
         for port in shapely.points(ports):
             nearest = min(approaches, key=lambda item: item.course.distance(port))
