@@ -64,6 +64,37 @@ rise is at most
 This excludes a rise of 0.80 m for these contacts and bands on every mesh.
 For 0.39 m the test checks the emitted triangle gradients on both legs.
 Changing the contacts or lengthening the route requires a new bound.
+
+## Minimum height change along a straight walk
+
+Fix a rectangular strip with longitudinal coordinate s, lateral coordinate t
+and slope limits g and c respectively. At two points i and j the absolute
+height difference cannot exceed
+
+    d(i,j) = g |sᵢ − sⱼ| + c |tᵢ − tⱼ|.
+
+Follow the axes inside the strip and sum the two bounds. If each measured
+height hᵢ can move by at most ε, every pair therefore requires
+
+    2 ε ≥ |hᵢ − hⱼ| − d(i,j).
+
+For a finite nonempty sample with freely adjustable heights this bound is
+sharp. Let ε be half the maximum excess over all pairs, including self
+pairs. A surface on the strip is
+
+    H(x) = maxᵢ (hᵢ − ε − d(i,x)).
+
+Each term obeys both slope limits and their maximum preserves them. At
+sample j its own term gives H(j) ≥ hⱼ − ε. The pair inequalities bound
+every term by hⱼ + ε. This proves the minimum possible peak displacement
+for this sample and these two limits.
+
+The result gives a lower bound for the full pavement problem. The envelope
+can violate pinned seams, drainage, prescribed triangles or clearance.
+The [service walk fit](../../../lib/outshine/architecture/transport/service_walks.py)
+keeps the axis and tests the emitted strip. Its area-weighted correction
+objective differs from minimizing peak displacement. A gap above the bound
+alone cannot show whether a smaller edit is feasible with all contacts fixed.
 Never turn an unresolved search into evidence that a feature must be removed.
 
 ## Constructive guarantee to establish

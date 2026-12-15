@@ -206,6 +206,7 @@ from outshine.architecture.transport.road_tunnels import (
     plan_road_tunnels,
 )
 from outshine.architecture.transport.route_portals import is_rail_cut
+from outshine.architecture.transport.service_walks import service_walk_courses
 from outshine.architecture.transport.shared_rail import rail_tunnel_leads
 from outshine.architecture.transport.stacked_bridge_feeders import (
     fit_feeders_over_rails,
@@ -333,7 +334,10 @@ from outshine.water.water_surface import (
     unclaimed_channel_approaches,
 )
 from outshine.world.covered_footways import install_covered_footways
-from outshine.world.crossing_contacts import install_crossing_fits
+from outshine.world.crossing_contacts import (
+    install_crossing_fits,
+    install_service_walks,
+)
 from outshine.world.geometry_products import GroundContactFit
 from outshine.world.rail_approach_context import (
     contextual_rail_deck_height,
@@ -3285,9 +3289,22 @@ def fit_ground_contacts(
                 offset_m=0,
             )
             meshes[name] = cut_terrain(points, faces, landing_footprint)
-    if architecture.ground_crosswalks or rail_decks:
+    service_walks = tuple(service_walk_courses(paved, extent))
+    if architecture.ground_crosswalks or rail_decks or service_walks:
         plinths = PlinthGradeContacts(
             building_forms, structures, source.features, bodies
+        )
+        crossing_reservations = shapely.union_all(
+            [
+                reserved_paint,
+                bridge_cuts,
+                road_cut,
+                fitted_path_cut,
+                cuts,
+                *(footprint for footprint, _, _ in pieces),
+                *(work.footprint for work, _ in earthworks),
+                *(formation.footprint for formation, _ in surface_rails),
+            ]
         )
     if architecture.ground_crosswalks:
         (
@@ -3301,22 +3318,23 @@ def fit_ground_contacts(
             meshes,
             ground_pavement,
             extent,
-            shapely.union_all(
-                [
-                    reserved_paint,
-                    bridge_cuts,
-                    road_cut,
-                    fitted_path_cut,
-                    cuts,
-                    *(footprint for footprint, _, _ in pieces),
-                    *(work.footprint for work, _ in earthworks),
-                    *(formation.footprint for formation, _ in surface_rails),
-                ]
-            ),
+            crossing_reservations,
             approaches=architecture.relative_walk_approaches,
             ramps=ramps,
             ramp_approaches=ramp_approaches,
             plinths=plinths,
+        )
+    if service_walks:
+        protected = shapely.union_all(
+            [
+                crossing_reservations,
+                *(floor.footprint for floor, _ in ramps),
+                *(walk.footprint for walk in architecture.relative_walk_approaches),
+                *(item.footprint for item in architecture.ground_crosswalks),
+            ]
+        )
+        install_service_walks(
+            service_walks, meshes, ground_pavement, protected, plinths
         )
     if rail_decks:
         occupied = shapely.union_all(

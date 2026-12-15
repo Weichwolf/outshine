@@ -25,6 +25,7 @@ def _offset_window(case, offset):
     for key in (
         "ports_enu_m",
         "retained_port_enu_m",
+        "through_walk_enu_m",
         "sidewalk_enu_m",
         "control_enu_m",
         "approach_enu_m",
@@ -305,6 +306,20 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         "approaches": [round(approach.course.length, 3) for approach in approaches],
         "crossing": None,
     }
+    if (through := case.get("through_walk_enu_m")) is not None:
+        axis = shapely.LineString(through)
+        direct = world.paved_walk_route(
+            *through,
+            axis.buffer(2),
+            width=case["width_m"],
+            maximum_grade=case["maximum_grade"],
+            maximum_crossfall=case["maximum_crossfall"],
+            headroom=case["headroom_m"],
+            maximum_traces=1,
+        )
+        assert direct is not None and abs(direct.length - axis.length) < 1e-5, report
+        _check_paved_strip(world, direct, case)
+        report["through_walk_m"] = round(direct.length, 3)
     guides = [trace]
     if "minimum_overhead_m" in case:
         matches = [
