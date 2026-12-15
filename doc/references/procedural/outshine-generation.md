@@ -111,21 +111,16 @@ build. A type describes the fit selected by the generator. A finish describes
 an element, and the carried route or building use stays in the original plan.
 The generic rendered façade defines a finish even when the wall structure is unknown.
 
-Select each element's finish in this order:
-
-1. Use an observed finish when evidence applies to that element. A mapped
-   façade colour still controls the tint of the emitted finish.
-2. Match both region and construction or replacement year, then region alone,
-   then year alone. Country variants also apply to their subdivisions, with
-   more specific regions preferred among equally qualified matches. A dated
-   variant requires a known year. Apply variants within their evidenced scope.
-3. Use the type's global default. Modern slab and truss systems use concrete
-   and steel respectively. A masonry arch retains masonry defaults.
+Use the mapped finish and colour when supplied for an element. Otherwise
+start from its global construction type. Modern slab and truss systems use
+concrete and steel respectively. A masonry arch retains masonry defaults.
+Climate and elevation may influence the design. Keep historical region and
+year comparisons in development fixtures.
 
 The [Glade Arch fixture](../../../lib/tests/fixtures/infrastructure/central-park-glade-arch.json)
 records sandstone portals and a brick vault from site evidence. The documented
-1981 cast-stone baluster replacements apply to identified components. A vintage
-or regional rule needs broader evidence before it can apply to other works.
+1981 cast-stone baluster replacements apply to identified components. Use these
+details only to evaluate the fixture.
 Use numerical geometry checks and opened views to accept additional recipes.
 [Restoration record](https://www.echonyc.com/~parks/books/bridges21.html)
 
@@ -799,7 +794,7 @@ in the uncovered share. A registered vegetation fraction can refine local
 placement and material coverage, including openings within coarse built-up
 cells. Reserve fitted travel surfaces and buildings. Rain, grazing and
 disturbance can shift actual timing and coverage.
-[Seasonal open grass references](../README.md#starting-points)
+[Seasonal open grass references](../field-observations.md#vegetation)
 
 Seat the outer vertices of a moss mat below the sampled support. Vary both
 the shape of the colony and the width of its living fringe. Use the same
@@ -1466,7 +1461,7 @@ For summer closure `c` and seasonal projected crown area ratio `a`, use
 evergreen area in mixed stands.
 Treat the dates as a climatic prior. Local weather histories, autumn
 pigment and other regions' deciduous species require separate evidence.
-[Spring and autumn phenology sources](../README.md)
+[Spring and autumn phenology sources](../field-observations.md#vegetation)
 
 On the default open-ground path, the local, regional and horizon materials
 sample the same procedural plant field. Estimate slope and local hollows
@@ -1895,4 +1890,4 @@ EEVEE as a comparison backend under matched conditions where appropriate.
 
 [Worldwide environment #2225](https://github.com/Weichwolf/outshine/issues/2225)
 · [Shared coordination #2090](https://github.com/Weichwolf/outshine/issues/2090)
-· [Surface generation references](../README.md#surface-sampling-and-growth)
+· [Surface generation references](../papers.md#surface-sampling-and-growth)

@@ -8,7 +8,7 @@ and omit branches. Judge it by access, clearances, grades and visual coherence.
 
 Outshine's OSM/MVT topology reconstruction, endpoint-port/junction recipes and coupled
 grade/profile fitting are our own development, not an implementation supplied wholesale
-by Galin or Chen. [Current Python/native artifacts and generation research gaps](../procedural/outshine-generation.md)
+by Galin or Chen. [Python reference and generation research gaps](../procedural/outshine-generation.md)
 identify the procedures and limits. Every new or revised algorithm first demonstrates
 correctness and adequate cost in Python; shared GLSL may be tested on the GPU there.
 The older investigations below retain historical context, not current acceptance claims.
@@ -26,17 +26,13 @@ No requirement to add their runtimes, formats or source code to Outshine.
 
 ## Design references
 
-Model evidenced fabric and earlier alterations in their observed geometry,
-materials and construction phases. Use period and regional recipes for missing
-historic details. Preserve historic openings and determine which movements fit
-their actual clearance.
+Use shared construction rules worldwide. Climate and elevation can influence
+design. Infer dimensions from use, mapped geometry and physical contacts.
+Never select a style or a clearance profile by place, country or jurisdiction.
+Use documented structures and regional standards as development comparisons.
+Distinguish measured features from inferred details in each fixture.
 
-Use applicable DIN, EN and ISO design guidance as a common global default for
-unmeasured modern construction, additions, retrofits and replacements. Apply it
-to the new component and verify its interface with the existing fabric. Prefer
-evidenced dimensions and regional or network profiles for local differences.
-
-Use the applicable clause as a geometric acceptance bound. Record the edition,
+When adopting a clause as a shared geometric bound, cite it. Record the edition,
 use class, limit, measured extremum, location and coverage in
 [#2208](https://github.com/Weichwolf/outshine/issues/2208). Measure the emitted
 geometry along the full required route, including transitions. An opening
@@ -72,11 +68,13 @@ mesh contact allowances. Keep piers whose footprints cross the scene boundary.
 | Building access | Clear openings, thresholds, ramps and paths serving buildings | [DIN 18040-1:2010-10](https://www.dinmedia.de/en/standard/din-18040-1/133692028), [ISO 21542:2021](https://www.iso.org/standard/71860.html) |
 | Building stairs | Treads, risers and clear space by stair and occupancy category | [DIN 18065:2020-08](https://www.dinmedia.de/en/standard/din-18065/322316050) |
 | Public walking surfaces | Public routes and open spaces. The shared, walkable cover deck uses a 2% gradient cap in every direction, rounded conservatively from the US pedestrian cross-slope reference of 1:48 (2.083%). Approach ramps have separate criteria. | [DIN 18040-3](https://www.dinmedia.de/de/norm/din-18040-3/223713891), [US Access Board R302 and R407](https://www.access-board.gov/prowag/technical.html) |
-| Rail clearance | Choose a structure gauge by network and vehicle profile. The current scalar rail height and width are recipe defaults. | [DIN EN 15273-3](https://www.dinmedia.de/en/standard/din-en-15273-3/395762224), [DIN EN 15273-4](https://www.dinmedia.de/de/norm/din-en-15273-4/395762099) |
-| Road clearance | Apply the local design vehicle and road class. | [FHWA highway design](https://highways.fhwa.dot.gov/sites/fhwa.dot.gov/files/Chapter_09.pdf) |
+| Rail clearance | Choose a structure gauge by vehicle profile. The current scalar rail height and width are recipe defaults. | [DIN EN 15273-3](https://www.dinmedia.de/en/standard/din-en-15273-3/395762224), [DIN EN 15273-4](https://www.dinmedia.de/de/norm/din-en-15273-4/395762099) |
+| Road clearance | Check the swept design vehicle for the road class. | [FHWA highway design](https://highways.fhwa.dot.gov/sites/fhwa.dot.gov/files/Chapter_09.pdf) |
 | Bridge structure | Select plausible bearing and deck families. Current pier reach and slab depth are procedural geometry parameters. | [JRC Eurocode 1 bridge loads](https://eurocodes.jrc.ec.europa.eu/EN-Eurocodes/eurocode-1-actions-structures) |
 | Canal passage | Fit the underside and an inferred channel bed across a mapped strip at the modeled water level. Des Seigneurs uses the charted 2.44 m headroom, 2 m draft and an 11 m test corridor based on the lock chamber width. Keep survey depths where available. Operating beam and water-level range need separate evidence. | [Parks Canada navigation diagram](https://parks.canada.ca/lhn-nhs/qc/canallachine/visit/cartes-maps/schema-navigation-diagram.aspx), [technical data](https://parks.canada.ca/lhn-nhs/qc/canallachine/visit/cartes-maps/technique-technical) |
 | Historic balanced cantilever | Two towers, anchored outer arms, cantilevered inner arms and a suspended center truss. Fit the deck profile and check road and water clearance separately. | [Howrah Bridge authority, archived construction details](https://web.archive.org/web/20160304002803id_/http://www.howrahbridgekolkata.gov.in/Bridge_details_middle.htm) |
+
+## Development comparisons
 
 The Howrah development case has a mapped footprint with a verified source
 outline and a published balanced-cantilever layout. Its original OSM outline
@@ -112,7 +110,7 @@ and their applicable width, grade and landing profiles where available.
 
 ## Local source review
 
-Research checkouts live outside Outshine in `/Users/cosmo/Git/outshine-references/`:
+External revisions reviewed for comparison include
 `OSM2World` (`8ec26a9e`), `sumo` (`fcc45c07`), `carla` (`28244ba2`), reviewed 2026-10-09.
 Shallow sparse clones retain relevant geometry, network,
 elevation and test modules. Record the actual commit when deriving an implementation.
@@ -189,14 +187,14 @@ remain explicit at the caller; a projected spatial index has no implicit ground 
 ## Constrained terrain repair (#434)
 
 Deering, SIGGRAPH 1995, [author paper](https://www.michaelfrankdeering.com/Projects/HardWare/CompressedGeometry/SigGeometryCompression.pdf),
-[local PDF](siggraph/1995-geometry-compression.pdf), page 3 §4, inspected visually:
+[local PDF](../geometry/siggraph/1995-geometry-compression.pdf), page 3 §4, inspected visually:
 local position ranges and bounded precision. This author version omits result photos.
 The transport facet-gradient/corner bound is independently derived; the compression
 paper supplies background, not its correctness proof or any imported implementation.
 
 For the real stair/bridge terrain repair (#434), Desbrun et al., SIGGRAPH 1999,
 [original paper](https://people.eecs.berkeley.edu/~jrs/meshpapers/DesbrunMeyerSchroderBarr.pdf),
-[local PDF](siggraph/1999-implicit-fairing.pdf), page 2 §2.1 equation 2 and page 3 §2.7,
+[local PDF](../geometry/siggraph/1999-implicit-fairing.pdf), page 2 §2.1 equation 2 and page 3 §2.7,
 provides the membrane-energy and hard/soft-contact background. Both pages were
 inspected visually. The experiment uses its own constrained scalar displacement
 energy on fixed XY, with whole-facet class/bridge bounds; it does not implement
@@ -206,10 +204,10 @@ the paper's complete curvature-flow or volume-preservation algorithm.
 
 Research starts with Lindstrom et al., SIGGRAPH 1996,
 [primary paper](https://www.cs.princeton.edu/courses/archive/spr01/cs598b/papers/lindstrom96.pdf),
-[local PDF](siggraph/1996-continuous-height-field-lod.pdf): edge delta segments and
+[local PDF](../terrain/siggraph/1996-continuous-height-field-lod.pdf): edge delta segments and
 compatible neighbouring levels (page 4, Figure 3). Duchaineau et al., Visualization
 1997, [primary paper](https://www.classes.cs.uchicago.edu/archive/2003/fall/23700-1/docs/roam.pdf),
-[local PDF](visualization/1997-roaming-terrain.pdf), page 4 Figures 3–5, describes
+[local PDF](../terrain/visualization/1997-roaming-terrain.pdf), page 4 Figures 3–5, describes
 paired splits preserving conformity. Both diagram pages were inspected visually.
 
 `ground_refinement.py` compares paired edge midpoints and face centroids on the
@@ -237,7 +235,7 @@ connectivity instead of accumulating more fixed-edge fans.
 ## Soil connectivity after fixed-point refinement (#20)
 
 Hoppe et al., SIGGRAPH 1993, [primary paper](https://hhoppe.com/meshopt.pdf),
-[local PDF](siggraph/1993-mesh-optimization.pdf), separates mesh connectivity from
+[local PDF](../geometry/siggraph/1993-mesh-optimization.pdf), separates mesh connectivity from
 positions and uses local edge swaps (page 5, Figures 4–6, visually inspected).
 The experiment implements a smaller fixed-XYZ soil exchange, not the paper's
 joint vertex/topology optimization. Roads, interfaces and outer edges remain fixed.
