@@ -12,6 +12,8 @@ from outshine.contracts import immutable
 from .modelling.scope import scalar
 from .modelling.triangle_null import exact_null_candidates
 
+FRAME_MATERIAL = 10
+GLASS_MATERIAL = 3
 MAX_FIELDS = 64
 FRAME_M = 0.08
 DEPTH_M = 0.12
@@ -89,8 +91,8 @@ def _surface(surfaces, slope, glass_triangles):
     vertices = surfaces.reshape(-1, 3)
     indices = np.arange(len(vertices), dtype=np.uint32).reshape(-1, 4)
     faces = indices[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
-    value = triangle_surface({"vertices": vertices, "faces": faces}, 10)
-    value["materials"][-glass_triangles:] = 3
+    value = triangle_surface({"vertices": vertices, "faces": faces}, FRAME_MATERIAL)
+    value["materials"][-glass_triangles:] = GLASS_MATERIAL
     for array in value.values():
         array.flags.writeable = False
     return MappingProxyType(value)

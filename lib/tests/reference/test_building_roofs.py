@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.attic_rooflights import draw_pitched_surface
 from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.building_form import building_form, draw_building
 from outshine.architecture.buildings.building_roofs import (
@@ -224,6 +225,40 @@ class BuildingRoofTest(unittest.TestCase):
         draw_roof_edge(mesh, form, FacadeView((900, 0)), [])
         self.assertNotIn("street trim", mesh)
         self.assertNotIn("frame", mesh)
+
+    def test_attic_glazing_replaces_tiles_and_seats_frames_on_both_slopes(self):
+        lot = shapely.box(-10, -5, 10, 5)
+        _, roofs = plan_roofs([lot], [0], [12], [{"roof:height": 3}], [True])
+        roof = roofs[0][1]
+        mesh = MeshBuffers()
+        draw_pitched_surface(mesh, roof, {}, FacadeView(elevation=20))
+
+        def projected(material):
+            vertices, faces = map(np.asarray, mesh[material])
+            triangles = shapely.polygons(vertices[faces][:, :, :2])
+            return shapely.union_all(triangles[shapely.area(triangles) > 1e-9])
+
+        panes = projected(WINDOW_GLAZING)
+        frames = projected("frame")
+        tiles = projected("roof tile")
+        self.assertGreater(panes.area, 0)
+        self.assertAlmostEqual((panes & tiles).area, 0)
+        self.assertLess((panes | frames | tiles).symmetric_difference(lot).area, 1e-7)
+        points = np.asarray(mesh["frame"][0])
+        rise = points[:, 2] - (12 - 0.6 * abs(points[:, 1]))
+        self.assertAlmostEqual(rise.min(), 0)
+        self.assertAlmostEqual(rise.max(), 0.12)
+        self.assertGreater(abs(points[:, 1]).min(), 0.45)
+        self.assertAlmostEqual(points[:, 1].min(), -points[:, 1].max())
+
+        street = MeshBuffers()
+        draw_pitched_surface(street, roof, {}, FacadeView((0, -30)))
+        self.assertTrue((np.asarray(street[WINDOW_GLAZING][0])[:, 1] < 0).all())
+        for tags in ({"historic": "yes"}, {"roof:levels": "0"}, {"roof:windows": "no"}):
+            plain = MeshBuffers()
+            draw_pitched_surface(plain, roof, tags, FacadeView(elevation=20))
+            self.assertNotIn(WINDOW_GLAZING, plain)
+            np.testing.assert_array_equal(plain["roof tile"][0], roof.surface)
 
     def test_overhang_continues_both_slopes_and_closes_every_outer_edge(self):
         lot = shapely.affinity.rotate(shapely.box(0, 0, 20, 10), 31)
