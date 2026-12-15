@@ -181,6 +181,7 @@ def _draw_room(
             bottom + floor_level,
             ceiling - floor_level,
             family.workplace,
+            entrance_light_seats,
         )
         return
     if family.curtains and doorway is None:

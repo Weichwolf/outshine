@@ -363,6 +363,7 @@ def storey_glazing(
     balconies,
     shared,
     family=STANDARD,
+    lights=None,
 ):
     from .interiors.window_views import MAX_ROOM_WINDOWS, draw_window_rooms
 
@@ -414,6 +415,7 @@ def storey_glazing(
                 lower_footprint if floors[row] < floor_min else footprint,
                 storey=row,
                 family=family,
+                entrance_light_seats=lights,
                 recess=recess,
                 clearance=clearance,
             )
@@ -484,6 +486,7 @@ def draw_facade(
     windows=STANDARD,
     corners=None,
     side=None,
+    lights=None,
 ):
     span = b - a
     width = np.linalg.norm(span)
@@ -598,6 +601,7 @@ def draw_facade(
                     balconies,
                     shared,
                     family=windows,
+                    lights=lights,
                 )
             if shared:
                 if glazing is None:

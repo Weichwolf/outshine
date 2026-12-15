@@ -604,6 +604,7 @@ def building_walls(
                 if street_wing or (ring_index == 0 and grounded and bays)
                 else None,
                 room_frontage=frontage,
+                lights=entrance_light_seats,
                 room_floor_min=bottom if street_wing else bottom + STREET_STOREY_M,
                 lower_footprint=lower,
             )

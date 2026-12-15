@@ -42,6 +42,7 @@ from outshine.architecture.buildings.interiors.entrance_lighting import (
     EntranceLightSeat,
     install_entrance_luminaires,
 )
+from outshine.architecture.buildings.interiors.workspaces import TaskLight
 from outshine.architecture.buildings.parking_stair_access import (
     draw_parking_stair_access,
     plan_parking_stair_access,
@@ -1838,6 +1839,9 @@ def _assemble(
     )
     architecture.dining_pendants = tuple(
         seat for seat in entrance_light_seats if isinstance(seat, DiningPendant)
+    )
+    architecture.task_lights = tuple(
+        seat for seat in entrance_light_seats if isinstance(seat, TaskLight)
     )
     architecture.stoop_luminaires = tuple(
         seat for seat in entrance_light_seats if isinstance(seat, StoopLuminaire)

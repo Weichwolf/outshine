@@ -277,6 +277,7 @@ def draw_low_front(
         room_floor_min=room_floor_min,
         lower_footprint=lower_footprint,
         windows=windows,
+        lights=entrance_light_seats,
         wall_opening=aperture if entry_visible else None,
     )
     if entry_visible:
