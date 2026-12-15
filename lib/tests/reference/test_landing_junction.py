@@ -3,10 +3,12 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.landing_junction import _walk_rows, crossing_turns
 from outshine.architecture.transport.pavement_crossing_fit import CROSSING_CROSSFALL
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_landing_grades import (
     PAVEMENT_EDGE_MARGIN_M,
+    WalkGrade,
     _approach_bounds,
 )
 from outshine.architecture.transport.street_landing_benches import landing_bench
@@ -81,6 +83,45 @@ class LandingJunctionTest(unittest.TestCase):
                         CROSSING_CROSSFALL + 1e-6,
                     )
             self.roads = [(line.reverse(), *row) for line, *row in self.roads]
+
+    def test_offset_end_reaches_the_sidewalk_axis_with_crossing_crossfall(self):
+        self.walks[0] = shapely.LineString([(61, -3), (61, 4.35)])
+        for _ in range(2):
+            mesh = self.fit().mesh
+            sample = indexed_surface_elevations((mesh.vertices, mesh.triangles))
+            # Traverse the gap left by a crossing ending inside the sidewalk.
+            x = np.linspace(60.26, 61.74, 75)
+            y = np.linspace(4.35, 5, 66)
+            grid = np.stack(np.meshgrid(x, y), axis=-1)
+            z = sample(grid.reshape(-1, 2)).reshape(len(y), len(x))
+            self.assertLessEqual(
+                np.max(abs(np.diff(z, axis=1))) / 0.02, CROSSING_CROSSFALL + 1e-6
+            )
+            self.assertLessEqual(np.max(abs(np.diff(z, axis=0))) / 0.01, 0.080001)
+            self.walks = [line.reverse() for line in self.walks]
+
+    def test_turn_leaves_room_for_a_fixed_edge_beside_the_landing(self):
+        self.walks[0] = shapely.LineString([(61, -3), (61, 4.35)])
+        street, width, *_ = self.roads[1]
+        rows = _walk_rows(
+            [(q, 1.8) for q in self.walks], street, width, self.ground.extent
+        )
+        fixed = shapely.box(57, 4.1, 59.4, 5.9)
+        area = self.ground.extent.difference(fixed)
+        fitted = crossing_turns(rows, area)
+        turn = shapely.union_all(
+            [bed for _, _, _, bed, mode in fitted if mode is WalkGrade.TURN]
+        )
+        self.assertTrue(turn.covers(shapely.box(60.31, 4.36, 61.69, 5.74)))
+        self.assertTrue(turn.disjoint(fixed))
+        self.assertTrue(
+            any(
+                mode is WalkGrade.LANDING and bed.covers(shapely.Point(59.8, 5))
+                for _, _, _, bed, mode in fitted
+            )
+        )
+        blocked = area.difference(shapely.box(60.9, 4.55, 61.1, 4.75))
+        self.assertIsNone(crossing_turns(rows, blocked))
 
     def test_steep_relief_cannot_migrate_to_the_far_end_of_a_sidewalk(self):
         panels = shapely.box([0, 4, 9], 0, [1, 5, 10], 1)
