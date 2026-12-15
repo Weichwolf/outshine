@@ -22,6 +22,7 @@ from outshine.architecture.buildings.indoor_stairs import (
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.architecture.transport.bridges import WaterCrossing, slab
 from outshine.architecture.transport.cycleway_approaches import covered_stairway
+from outshine.architecture.transport.stair_branches import receiving_aprons
 from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.stairs import (
     draw_suspended_stair,
@@ -87,6 +88,58 @@ class StairwayTest(unittest.TestCase):
                 stations = shapely.line_locate_point(line, shapely.points(positions))
                 rests = np.flatnonzero(np.diff(stations) >= 1.5) + 1
                 self.assertEqual(np.diff(np.r_[0, rests, len(cuts)]).tolist(), expected)
+
+    def test_switchback_reserves_a_level_turn_and_clear_pedestrian_strip(self):
+        def fit(points, **tags):
+            axis = LineString(points)
+            feature = (
+                "transportation",
+                axis,
+                {"class": "path", "subclass": "steps", **tags},
+            )
+            stairs, displaced = local_stairways(
+                [feature],
+                box(-10, -10, 12, 12),
+                shapely.Polygon(),
+                lambda xy: xy[:, 1],
+                carried=set(),
+                rail_space=shapely.Polygon(),
+            )
+            return axis, stairs, displaced
+
+        points = [(0, 0), (6, 0), (2, 3)]
+        for direction in (points, points[::-1]):
+            axis, (stair,), displaced = fit(direction)
+            self.assertIn(shapely.normalize(axis), displaced)
+            self.assertAlmostEqual(shapely.LineString(stair.ports[0].edge).length, 1.20)
+            self.assertAlmostEqual(stair.footprint.area, 1.20 * axis.length, places=5)
+            self.assertAlmostEqual(
+                stair.footprint.area, shapely.area(stair.treads).sum()
+            )
+            turn = shapely.Point(6, 0)
+            at_turn = shapely.covers(stair.treads, turn)
+            self.assertEqual(at_turn.sum(), 2)
+            self.assertEqual(np.ptp(stair.heights[at_turn]), 0.0)
+            mesh = MeshBuffers()
+            draw_stair_guards(
+                mesh,
+                [stair],
+                [],
+                ground_stairs=[stair],
+                wall_ground=SimpleNamespace(heights=lambda xy: np.full(len(xy), -1.0)),
+            )
+            vertices, faces = mesh["painted iron"]
+            triangles = shapely.polygons(np.asarray(vertices)[faces, :2])
+            self.assertFalse(shapely.intersects(triangles, axis.buffer(0.40)).any())
+
+        # An explicit width is retained even on a tight bend.
+        _, (mapped,), displaced = fit(points, width="1.6 m")
+        self.assertAlmostEqual(shapely.LineString(mapped.ports[0].edge).length, 1.60)
+        self.assertFalse(displaced)
+        # Never replace a path when its turn would fold across the incoming leg.
+        _, rejected, displaced = fit([(0, 0), (6, 0), (0, 0.5)])
+        self.assertFalse(rejected)
+        self.assertFalse(displaced)
 
     def test_high_stair_has_two_landings_and_bounded_flights(self):
         axis = LineString([(0, 0), (19, 0)])
@@ -588,6 +641,68 @@ class StairwayTest(unittest.TestCase):
             tread = support_height(meshes["sidewalk"], (-0.902, y)).max()
             landing = support_height(meshes["sidewalk"], (-0.898, y)).max()
             self.assertLess(abs(tread - landing), 0.001)
+
+    def test_receiving_apron_respects_existing_contacts_and_reserved_areas(self):
+        stair = fit_stairway(LineString([(0, 0), (5, 0)]), 1.8, lambda _: [0, 1])
+        line = LineString([(-2, 1), (0, 0)])
+        feature = ("transportation", line, {"class": "path", "subclass": "footway"})
+        domain = box(-3, -2, 8, 2)
+        # Reservations can contain both area and line geometry.
+        reservation = shapely.GeometryCollection([box(2, 2, 3, 3), line])
+
+        unjoined = LineString()
+
+        def candidates(*extra, joined=unjoined, replaced=()):
+            return list(
+                receiving_aprons(
+                    [feature, feature],
+                    [stair],
+                    domain,
+                    [stair.footprint, reservation, *extra],
+                    joined,
+                    replaced,
+                )
+            )
+
+        (apron,) = candidates()
+        self.assertEqual(apron.elevation, 0)
+        self.assertAlmostEqual(apron.edge.length, 1.8)
+        self.assertFalse(candidates(box(-0.5, -0.1, -0.2, 0.1)))
+        self.assertFalse(candidates(joined=apron.edge))
+        self.assertFalse(candidates(replaced={shapely.normalize(line)}))
+
+    def test_bent_receiving_walk_matches_both_edges_of_a_ground_flight(self):
+        source = SimpleNamespace(
+            height=lambda xy: 0.18 * xy[:, 0] + 0.09 * xy[:, 1],
+            features=[
+                (
+                    "transportation",
+                    LineString(points),
+                    {"class": "path", "subclass": role},
+                )
+                for points, role in (
+                    ([(-2, 0), (2, 0)], "steps"),
+                    ([(-2, 0), (-4, 1), (-5, 1)], "footway"),
+                    ([(5, 1), (4, 1), (2, 0)], "footway"),
+                )
+            ],
+        )
+        meshes = MeshBuffers()
+        vertices, quads = terrain_grid(source, 6)
+        fit_ground_contacts(
+            meshes,
+            source,
+            box(-6, -6, 6, 6),
+            shapely.Polygon(),
+            vertices,
+            quads,
+            architecture=ArchitecturePlan(),
+        )
+        for side in (-1, 1):
+            for y in np.linspace(-0.4, 0.4, 21):
+                z = support_height(meshes["sidewalk"], (side * 2.0001, y))
+                self.assertTrue(len(z))
+                np.testing.assert_allclose(z, 0.36 * side, atol=0.0001)
 
     def test_oblique_footway_meets_the_full_stair_port(self):
         source = SimpleNamespace(

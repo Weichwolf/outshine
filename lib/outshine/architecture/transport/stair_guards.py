@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 
+from outshine.architecture.transport.walk_approach_grades import PASSAGE_WIDTH_M
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_members import rectangular_member
 from outshine.terrain.wall_ground import WallGround
@@ -176,6 +177,11 @@ def _draw_stair_sides(
         compact = True
     if inset is None:
         inset = 0.22 if compact else 0.14
+        if ground is not None:
+            width = np.linalg.norm(np.diff(stair.sections[0], axis=0))
+            inset = min(
+                inset, max(0.06, (width - PASSAGE_WIDTH_M) / 2 - COMPACT_POST_WIDTH_M)
+            )
     for side_index in range(2):
         side = stair.sections[:, side_index]
         opposite = stair.sections[:, 1 - side_index]

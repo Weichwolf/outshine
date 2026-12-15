@@ -201,7 +201,10 @@ from outshine.architecture.transport.shared_rail import rail_tunnel_leads
 from outshine.architecture.transport.stacked_bridge_feeders import (
     fit_feeders_over_rails,
 )
-from outshine.architecture.transport.stair_branches import local_stair_branches
+from outshine.architecture.transport.stair_branches import (
+    local_stair_branches,
+    receiving_aprons,
+)
 from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.stair_landings import LandingPiece, local_landings
 from outshine.architecture.transport.stairs import draw_stair_risers, local_stairways
@@ -690,6 +693,25 @@ def fit_ground_contacts(
             ]
         ),
     )
+    if ground_stairs:
+        apron_blockers = [
+            bodies,
+            openings,
+            track_paving,
+            station_rails,
+            carriageway_footprint(roads),
+            *(item.footprint for item in [*stairs, *landings, *aprons, *links, *approaches]),
+        ]
+        aprons.extend(
+            receiving_aprons(
+                source.features,
+                ground_stairs,
+                extent,
+                apron_blockers,
+                joined_edges,
+                replaced_paths,
+            )
+        )
     stepped_walks = tuple(
         walk for deck in architecture.bridge_networks for walk in deck.stepped_walks
     )

@@ -174,6 +174,21 @@ class InfrastructureCorpusTest(unittest.TestCase):
         self.assertEqual(check(4, omit=2), "missing level tread coverage")
         self.assertEqual(check(4, omit=-1), "open riser")
 
+    def test_stair_sweep_detects_a_beam_only_above_the_higher_tread(self):
+        axis = shapely.LineString([(0, 0), (4, 0)])
+        stair = fit_counted_stairway(axis, 1.6, [0, 0.16], 1)
+        mesh = MeshBuffers()
+        draw_suspended_stair(mesh, stair, 0.2)
+        for name, x, y, z in (
+            ("beam", 2.5, 0.35, 2.2),
+            ("above lower tread", 0.5, 0.35, 2.2),
+            ("outside strip", 2.5, 0.41, 0.8),
+            ("above head", 2.5, 0.35, 2.27),
+        ):
+            mesh.add(name, [[x, y, z], [x + 0.2, y, z], [x, y + 0.2, z]], [[0, 1, 2]])
+        result = stair_profile(mesh, axis, ("sidewalk",))
+        self.assertEqual(result["obstructions"], ["beam"])
+
     def test_flight_can_pass_while_the_receiving_pavement_misses_the_edge(self):
         axis = shapely.LineString([(0, 0), (10, 0)])
         stair = fit_counted_stairway(axis, 1.6, [0, 0.8], 5)

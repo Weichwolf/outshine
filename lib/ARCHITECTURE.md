@@ -119,6 +119,14 @@ For ground stairs, distinguish a continuous handrail from infill protecting
 an open edge. Check the adjoining surface independently on both sides of
 each tread. A long climb can follow a bank and a short flight can border
 a drop. Preserve edge protection wherever support is unknown.
+For a tight turn, preserve explicit widths. If the inferred path is too
+wide, try a 1.20 m stair with a 0.50 m setback beyond each inside corner
+on both legs. Keep the turn level and check both sides for usable rest
+depth. Remove the original sloping strip only after accepting a narrower
+flight. These dimensions are shared design choices.
+Where an adjoining footway has no fitted landing, join the stair edge
+across its width and blend back into the supporting ground. Check the
+continuing path grade separately from contact at the edge.
 The room, glazing, shelter and lights consume the same fitted openings.
 A bridge and the route below it have distinct support and clearance records.
 Terrain applies accepted edits before rock, soil, ground cover and plants.
