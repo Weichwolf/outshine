@@ -58,6 +58,19 @@ class DiningTests(unittest.TestCase):
         self.assertNotIn("timber louvre", storey(1.9, "cafe"))
         self.assertNotIn("timber louvre", storey(9, "shop"))
 
+    def test_only_the_entrance_room_gets_coffee_equipment(self):
+        mesh = storey(9, "cafe")
+        counters = mesh["balustrade limestone"][0]
+        steel = mesh["stainless steel"][0]
+        equipment = steel[steel[:, 1] > 1]
+        door = mesh["entrance door"][0][:, 0].mean()
+        self.assertLess(counters[:, 0].min(), door)
+        self.assertGreater(counters[:, 0].max(), door)
+        self.assertTrue(len(equipment))
+        self.assertTrue(
+            np.all(equipment[:, 0] < door) or np.all(equipment[:, 0] > door)
+        )
+
     def test_restaurant_only_opens_the_bays_near_its_door(self):
         def glass(use):
             return [

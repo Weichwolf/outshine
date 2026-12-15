@@ -41,6 +41,13 @@ def draw_sideboard(meshes, xy, centres, doorway, a, axis, normal, bottom, headro
     fit("timber louvre", fronts, [[0.10, 0.84]], 0.55, 0.58)
     fit("balustrade limestone", run, [[0.87, 0.91]], 0.01, COUNTER_DEPTH_M)
 
+    if doorway is None:
+        # A stepped display leaves the outer end clear for serving.
+        fit(timber, [[-half + 0.10, 0.32]], [[0.91, 1.03]], 0.06, 0.35)
+        fit(timber, [[-half + 0.10, 0.32]], [[1.03, 1.15]], 0.06, 0.20)
+        fit(timber, run, [[1.72, 1.76]], 0, 0.25)
+        return
+
     # Twin group heads under a raised boiler housing, above a drip tray.
     fit(steel, [[-0.36, 0.36]], [[0.91, 0.95], [1.22, 1.37]], 0.06, 0.53)
     fit(iron, [[-0.34, 0.34]], [[0.95, 1.22]], 0.06, 0.22)
