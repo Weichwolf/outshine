@@ -75,6 +75,7 @@ def _frame(meshes, plan, floor, ceiling, access):
 class HallInterior:
     plan: shapely.Polygon
     front: Frontage | None
+    service_bays: shapely.Geometry | None = None
     built: bool = False
 
     def glaze(self, meshes, openings, a, axis, normal, bottom, height, doorway, lights):
@@ -107,7 +108,12 @@ class HallInterior:
                     or abs(entry.sill - bottom) <= CONTACT_TOLERANCE_M
                 ):
                     floor = bottom
-            add_polygon_cap(meshes, "interior floor", self.plan, lambda xy: floor)
+            floor_plan = self.plan
+            if self.service_bays is not None:
+                floor_plan = self.plan.difference(self.service_bays)
+                landing = self.service_bays.buffer(3, join_style="mitre")
+                access = landing if access is None else access.union(landing)
+            add_polygon_cap(meshes, "interior floor", floor_plan, lambda xy: floor)
             add_polygon_cap(
                 meshes,
                 "interior plaster",
@@ -127,6 +133,8 @@ class HallInterior:
                 FIXTURE_WIDTH_M / 2,
                 FIXTURE_LENGTH_M,
             )
-            if self.plan.covers(seat):
+            if self.plan.covers(seat) and (
+                self.service_bays is None or self.service_bays.disjoint(seat)
+            ):
                 lights.append(EntranceLightSeat((*xy, ceiling), tuple(axis)))
         return accepted

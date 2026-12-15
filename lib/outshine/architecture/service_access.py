@@ -22,6 +22,7 @@ from outshine.terrain.ground_surface import (
     partition_triangles,
 )
 
+from .buildings.loading_gate import draw_loading_gate
 from .transport.bridges import slab
 from .transport.heights import _face_gradients
 from .transport.road_grades import GRADE_LIMITS
@@ -495,6 +496,10 @@ def draw_service_access(meshes, plans):
         )
         walls = np.asarray(plan.bay.exterior.coords)
         edges = np.stack((walls[1:-1], walls[2:]), axis=1)
+        if draw_loading_gate(
+            meshes, plan.building, plan.bay, plan.floor_m, BAY_HEADROOM_M, CONCRETE
+        ):
+            edges = edges[[0, 2]]
         vertical_faces(
             meshes,
             CONCRETE,
