@@ -65,8 +65,7 @@ def _walk_rows(walks, street, span, zone):
             return
     rows = [_band(cross, width, MAXIMUM_GRADE, WalkGrade.CROSSING)]
     landing = cross.buffer(GROUND_LANDING_M, quad_segs=4)
-    # Fit the landings strictly. Beyond them, allow the existing relief
-    # to redistribute along each individual path segment.
+    # Keep the landing fixed to walk limits even at the edge of the fit.
     for line, size in walks:
         if line is cross:
             continue
@@ -77,14 +76,13 @@ def _walk_rows(walks, street, span, zone):
             if part.geom_type != "LineString":
                 continue
             for a, b in zip(part.coords[:-1], part.coords[1:], strict=True):
-                rows.append(
-                    _band(
-                        shapely.LineString([a, b]),
-                        size,
-                        MAXIMUM_GRADE,
-                        WalkGrade.APPROACH,
-                    )
+                segment = shapely.LineString([a, b])
+                mode = (
+                    WalkGrade.CONNECTED
+                    if segment.dwithin(cross, size / 2)
+                    else WalkGrade.APPROACH
                 )
+                rows.append(_band(segment, size, MAXIMUM_GRADE, mode))
     return rows
 
 

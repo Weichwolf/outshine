@@ -5,7 +5,10 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.pavement_crossing_fit import CROSSING_CROSSFALL
 from outshine.architecture.transport.road_bridges import BridgeGround
-from outshine.architecture.transport.road_landing_grades import PAVEMENT_EDGE_MARGIN_M
+from outshine.architecture.transport.road_landing_grades import (
+    PAVEMENT_EDGE_MARGIN_M,
+    _approach_bounds,
+)
 from outshine.architecture.transport.street_landing_benches import landing_bench
 from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
 from outshine.terrain.lattice import lattice
@@ -58,7 +61,36 @@ class LandingJunctionTest(unittest.TestCase):
             self.assertLessEqual(
                 np.max(abs(np.diff(z, axis=1))) / 0.089, CROSSING_CROSSFALL + 1e-6
             )
+            # Follow each sidewalk well beyond the landing on both sides.
+            for sidewalk in self.walks[1:]:
+                y = sidewalk.coords[0][1]
+                for start in (51, 66):
+                    xy = np.stack(
+                        np.meshgrid(
+                            np.linspace(start, start + 5, 51),
+                            y + np.linspace(-0.89, 0.89, 21),
+                        ),
+                        axis=-1,
+                    )
+                    z = sample(xy.reshape(-1, 2)).reshape(21, 51)
+                    self.assertLessEqual(
+                        np.max(abs(np.diff(z, axis=1))) / 0.1, 0.080001
+                    )
+                    self.assertLessEqual(
+                        np.max(abs(np.diff(z, axis=0))) / 0.089,
+                        CROSSING_CROSSFALL + 1e-6,
+                    )
             self.roads = [(line.reverse(), *row) for line, *row in self.roads]
+
+    def test_steep_relief_cannot_migrate_to_the_far_end_of_a_sidewalk(self):
+        panels = shapely.box([0, 4, 9], 0, [1, 5, 10], 1)
+        boundary = shapely.box(0, -4, 10, 4).boundary
+        crossing = shapely.LineString([(1, 0), (1, 6)])
+        prior = np.array([[0.04, 0.10], [0.31, 0.28], [0.03, 0.04]])
+        bounds = _approach_bounds(prior, 0.08, 0.08, 1.8, panels, boundary, crossing)
+        np.testing.assert_allclose(bounds, [[0.24, 0.10], [0.08, 0.02], [0.08, 0.08]])
+        adjacent = _approach_bounds(prior, 0.08, 0.08, 1.8, panels, boundary, None)
+        np.testing.assert_allclose(adjacent[:, 1], [0.10, 0.28, 0.08])
 
     def test_preserve_the_earlier_fit_when_the_crossing_is_blocked_or_disconnected(
         self,
