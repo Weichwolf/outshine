@@ -4,7 +4,6 @@ from dataclasses import replace
 from functools import lru_cache
 
 import numpy as np
-import shapely
 
 from .balconies import BalconyPlan, balcony_plates, balcony_surface
 from .balcony_planters import planter_parts
@@ -213,6 +212,29 @@ def balcony_shade(plan, height):
     )
 
 
+def draw_doors(meshes, repeat, glazing, a, axis, normal, bottom, wall, *, recess):
+    """Share the glazed threshold and frame across balcony and terrace bays."""
+    from outshine.materials.palette import WINDOW_GLAZING
+
+    from .facade import placed
+    from .street_facade import opening_parts
+
+    pitch, height = repeat.cell_size_m
+    panel, pane = _flat_door(pitch, height)
+    opening = door_opening(pitch / 2, height)
+    for row in range(repeat.rows):
+        floor = bottom + row * height
+        placed(meshes, wall, *panel, a, axis, normal, floor)
+        if not recess:
+            placed(meshes, "glass", *pane, a, axis, normal, floor)
+            continue
+        glass = WINDOW_GLAZING if glazing is not None and glazing[0, row] else "glass"
+        for material, vertices, faces in opening_parts(
+            opening, glass, True, recess=recess
+        ):
+            placed(meshes, material, vertices, faces, a, axis, normal, floor)
+
+
 def draw_stack(
     meshes,
     plan,
@@ -229,10 +251,7 @@ def draw_stack(
     site,
     column,
 ):
-    from outshine.materials.palette import WINDOW_GLAZING
-
-    from .facade import clipped_wall, placed
-    from .street_facade import opening_parts
+    from .facade import placed
 
     pitch, height = repeat.cell_size_m
     open_guard = repeat.opening_width < repeat.opening_height
@@ -254,8 +273,9 @@ def draw_stack(
             open_guard,
         )
         return
-    opening = door_opening(pitch / 2, height)
-    panel = clipped_wall(shapely.box(0, 0, pitch, height), [shapely.box(*opening)])
+    draw_doors(
+        meshes, repeat, glazing, a, axis, normal, bottom, wall, recess=plan.back_m
+    )
     base = plan
     if open_guard:
         base, bars, indices = picket_guard(plan)
@@ -263,12 +283,6 @@ def draw_stack(
     screen = privacy_screen(plan, height, screen_side) if repeat.rows > 1 else None
     for row in range(repeat.rows):
         floor = bottom + row * height
-        placed(meshes, wall, *panel, a, axis, normal, floor)
-        glass = WINDOW_GLAZING if glazing is not None and glazing[0, row] else "glass"
-        for material, vertices, faces in opening_parts(
-            opening, glass, True, recess=plan.back_m
-        ):
-            placed(meshes, material, vertices, faces, a, axis, normal, floor)
         placed(meshes, "street trim", deck, slab, centre, axis, normal, floor)
         placed(meshes, wall, deck, guard, centre, axis, normal, floor)
         if screen is not None and row + 1 < repeat.rows:

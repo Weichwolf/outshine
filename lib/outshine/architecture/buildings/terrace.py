@@ -9,12 +9,11 @@ import shapely
 from .balcony_bays import door_opening
 from .balcony_planters import DEPTH, HEIGHT, WIDTH, planted_trough
 from .facade import BAY_PITCH_M, RIBBON, draw_facade, placed
-from .street_facade import opening_parts
 
 PARAPET_WIDTH = DEPTH + 0.06
 
 
-def terrace_opening(plan, walk, a, axis, normal, width, height):
+def terrace_column(plan, walk, a, axis, normal, width, height):
     bays = round(width / BAY_PITCH_M)
     if bays < 2:
         return None
@@ -29,7 +28,7 @@ def terrace_opening(plan, walk, a, axis, normal, width, height):
             if not area.covers(landing):
                 break
         else:
-            return opening
+            return col
     return None
 
 
@@ -42,7 +41,7 @@ def draw_terrace_fronts(meshes, storey, walk, form, view):
                 continue
             axis = (b - a) / width
             normal = np.array([axis[1], -axis[0]])
-            opening = terrace_opening(
+            door = terrace_column(
                 plan, walk, a, axis, normal, width, form.top - storey.base
             )
             draw_facade(
@@ -56,13 +55,9 @@ def draw_terrace_fronts(meshes, storey, walk, form, view):
                 bays=True,
                 wall=form.wall,
                 windows=RIBBON,
-                wall_opening=shapely.box(*opening) if opening else None,
+                terrace_door=door,
+                room_footprint=plan,
             )
-            if opening:
-                for material, points, faces in opening_parts(opening, "glass", True):
-                    placed(
-                        meshes, material, points, faces, a, axis, normal, storey.base
-                    )
 
 
 def draw_terrace_troughs(meshes, footprint, parapet, top, site, view):
