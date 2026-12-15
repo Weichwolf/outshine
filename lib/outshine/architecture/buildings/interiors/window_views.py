@@ -16,9 +16,10 @@ from ..facade import (
     placed,
 )
 from . import FINISHED_FLOOR_M
-from .curtains import draw_curtains
+from .curtains import TRACK_OFFSET_M, draw_curtains, draw_roller
 from .dining import draw_dining
 from .entrance_lighting import EntranceLightSeat
+from .window_cover import curtain_seed
 from .workspaces import draw_workspace
 
 WINDOW_RECESS_M = 0.135
@@ -172,6 +173,13 @@ def _draw_room(
             lights,
         )
     elif family.workplace and doorway is None:
+        for opening in openings:
+            shade = curtain_seed(opening[0], opening[2], normal, storey)
+            if shade % 3 == 0:
+                draw_roller(
+                    meshes, opening, a, axis, normal, bottom, ceiling,
+                    near - TRACK_OFFSET_M, shade,
+                )
         draw_workspace(
             meshes,
             xy,
@@ -182,6 +190,7 @@ def _draw_room(
             ceiling - floor_level,
             family.workplace,
             lights,
+            variant=curtain_seed(left, right, normal, storey),
         )
         return
     if family.curtains and doorway is None:

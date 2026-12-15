@@ -23,16 +23,7 @@ def draw_curtains(
         return
     depth = near - TRACK_OFFSET_M
     if not balcony and width > head - sill:
-        drop = roller_drop(seed)
-        hem = head - drop * (head - sill)
-        span = [[left, right]]
-        roller = members(span, [[ceiling - 0.06, ceiling]], depth - 0.03, depth + 0.03)
-        bar = members(span, [[hem - 0.02, hem]], depth - 0.01, depth + 0.01)
-        for fitting in (roller, bar):
-            placed(meshes, "frame", *fitting, a, axis, normal, bottom)
-        cloth = rectangles(span, [[hem, ceiling - 0.06]])[0]
-        panel = np.column_stack((cloth, np.full(4, depth)))
-        placed(meshes, "linen curtain", panel, face_grid(1), a, axis, normal, bottom)
+        draw_roller(meshes, opening, a, axis, normal, bottom, ceiling, depth, seed)
         return
 
     track = members(
@@ -70,3 +61,17 @@ def draw_curtains(
             normal,
             bottom,
         )
+
+
+def draw_roller(meshes, opening, a, axis, normal, bottom, ceiling, depth, seed):
+    left, sill, right, head = opening
+    drop = roller_drop(seed)
+    hem = head - drop * (head - sill)
+    span = [[left, right]]
+    roller = members(span, [[ceiling - 0.06, ceiling]], depth - 0.03, depth + 0.03)
+    bar = members(span, [[hem - 0.02, hem]], depth - 0.01, depth + 0.01)
+    for fitting in (roller, bar):
+        placed(meshes, "frame", *fitting, a, axis, normal, bottom)
+    cloth = rectangles(span, [[hem, ceiling - 0.06]])[0]
+    panel = np.column_stack((cloth, np.full(4, depth)))
+    placed(meshes, "linen curtain", panel, face_grid(1), a, axis, normal, bottom)
