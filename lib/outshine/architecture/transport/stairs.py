@@ -1,13 +1,18 @@
 """Fit mapped flights and flat landings before cutting them into terrain."""
 
-from collections import deque
+from collections import defaultdict, deque
 from dataclasses import dataclass
 
 import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import vertical_faces
-from outshine.terrain.ground_surface import at_grade_width, path_material
+from outshine.terrain.ground_surface import (
+    PASSAGE_WIDTH_M,
+    at_grade_width,
+    path_material,
+    route_area,
+)
 
 GROUND_LANDING_M = 1.5
 GROUND_FLIGHT_LIMIT = 16
@@ -321,6 +326,90 @@ def station_rail_space(canopies, halls):
     return shapely.union_all([item.rail_space for item in (*canopies, *halls)])
 
 
+def receiving_walks(features, ports, replaced=(), *, include_crossings=True):
+    """Match direct walk ends first, then candidate pavements spanning a port."""
+    points = list(ports)
+    index = shapely.STRtree(shapely.points(points))
+    crossings = []
+    for name, geom, tags in features:
+        if name != "transportation" or tags.get("subclass") not in {
+            "footway",
+            "pedestrian",
+        }:
+            continue
+        width = at_grade_width(tags)
+        if width is None:
+            continue
+        lines = shapely.get_parts(geom)
+        for i, j in index.query(lines, predicate="dwithin", distance=width / 2).T:
+            line = lines[i]
+            point = points[j]
+            if (
+                point not in ports
+                or line.geom_type != "LineString"
+                or shapely.normalize(line) in replaced
+            ):
+                continue
+            coords = line.coords
+            if coords[-1] == point:
+                coords = coords[::-1]
+            if coords[0] == point:
+                segment = shapely.LineString(coords[:2])
+                yield (
+                    point,
+                    route_area(segment, width),
+                    path_material(tags),
+                    np.subtract(coords[1], point),
+                )
+            elif include_crossings:
+                crossings.append((point, line, width, tags))
+    # Prefer an explicit topological connection over a crossing pavement.
+    for point, line, width, tags in crossings:
+        if point in ports:
+            yield point, route_area(line, width), path_material(tags), None
+
+
+def _turn_height(line, width, height, contacts):
+    # At a right-angle exit the shared node is inside the turn. Match the
+    # ground where the pedestrian actually leaves the landing instead.
+    levels = {}
+    for i, j in ((0, 1), (-1, -2)):
+        point = line.coords[i]
+        if len(contacts.get(point, ())) != 1:
+            continue
+        [(walk, direction)] = contacts[point]
+        outward = np.subtract(point, line.coords[j])
+        if (
+            direction @ outward > 0
+            or np.linalg.norm(direction) < width
+            or not outward.any()
+        ):
+            continue
+        outward /= np.linalg.norm(outward)
+        side = outward[::-1] * [-1, 1]
+        side *= np.sign(direction @ side)
+        exit_xy = point + width * side + width / 4 * outward
+        corner = point + width / 2 * side
+        opening = shapely.LineString([corner, corner + width / 2 * outward])
+        if walk.intersection(opening).length < PASSAGE_WIDTH_M or not walk.covers(
+            shapely.Point(exit_xy)
+        ):
+            continue
+        node, exit_z = height(np.array([point, exit_xy]))
+        if abs(node - exit_z) > 0.12 * width / 2:
+            levels[i] = exit_z
+    if not levels:
+        return height
+
+    def adjusted(points):
+        z = np.array(height(points), dtype=float)
+        for i, value in levels.items():
+            z[i] = value
+        return z
+
+    return adjusted
+
+
 def ground_flights(features, domain, height, carried):
     """Fit each mapped flight once for building and terrain planning."""
     flights = [
@@ -328,8 +417,16 @@ def ground_flights(features, domain, height, carried):
         for name, geom, tags in features
         if name == "transportation" and tags.get("subclass") == "steps"
         for line in shapely.get_parts(geom)
-        if line.geom_type == "LineString" and domain.covers(line)
+        if line.geom_type == "LineString" and not line.is_empty and domain.covers(line)
     ]
+    if not flights:
+        return
+    ports = {pt for line, _ in flights for pt in (line.coords[0], line.coords[-1])}
+    contacts = defaultdict(list)
+    for point, walk, _, direction in receiving_walks(
+        features, ports, include_crossings=False
+    ):
+        contacts[point].append((walk, direction))
     for line, tags in sorted(flights, key=lambda row: -row[0].length):
         axis = shapely.normalize(shapely.set_precision(line, 1e-6))
         if axis in carried:
@@ -338,7 +435,10 @@ def ground_flights(features, domain, height, carried):
         if width is None:
             continue
         material = path_material(tags)
-        stair = _ground_stairway(line, width, height, material)
+        grade = _turn_height(line, width, height, contacts)
+        stair = _ground_stairway(line, width, grade, material)
+        if stair is None and grade is not height:
+            stair = _ground_stairway(line, width, height, material)
         fitted_width = width
         if stair is None and len(line.coords) > 2 and width >= COMPACT_STAIR_WIDTH_M:
             if "width" not in tags:

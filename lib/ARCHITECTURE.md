@@ -124,9 +124,11 @@ wide, try a 1.20 m stair with a 0.50 m setback beyond each inside corner
 on both legs. Keep the turn level and check both sides for usable rest
 depth. Remove the original sloping strip only after accepting a narrower
 flight. These dimensions are shared design choices.
-Where an adjoining footway has no fitted landing, join the stair edge
-across its width and blend back into the supporting ground. Check the
-continuing path grade separately from contact at the edge.
+Where an adjoining walk has no fitted landing, join the full stair edge.
+Prefer a shared endpoint. Require pavement under the entire apron before
+using a crossing without a shared node. Keep a side turn level and blend
+along the exit. On steep terrain, fit the end tread to the ground at that
+exit. Check continuing grades separately from contact at the edge.
 Use the same fitted ground stairs for building frontages and paving.
 Reserve headroom at each tread so a higher floor can span the downhill
 end. Limit cuts to shallow conflicts along public, uncovered stairs.

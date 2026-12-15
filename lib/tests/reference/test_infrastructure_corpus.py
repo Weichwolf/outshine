@@ -202,6 +202,16 @@ class InfrastructureCorpusTest(unittest.TestCase):
         result = stair_profile(mesh, axis, ("sidewalk", "paving"))
         self.assertEqual(result["status"], "treads and risers verified")
         self.assertEqual(result["port_offsets_m"], [0.04, None])
+        self.assertEqual(result["port_grades"], [{"along": 0.0, "across": 0.1}, None])
+        # A flush seam can still lead directly onto a steep slope.
+        mesh.add(
+            "paving",
+            np.array([[10, -1, 0.8], [11, -1, 1.1], [11, 1, 1.1], [10, 1, 0.8]]),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        result = stair_profile(mesh, axis, ("sidewalk", "paving"))
+        self.assertEqual(result["port_offsets_m"][1], 0.0)
+        self.assertEqual(result["port_grades"][1], {"along": 0.3, "across": 0.0})
 
     def test_light_rail_changes_from_ballast_to_embedded_tracks(self):
         line = shapely.LineString([(0, 0), (3, 0)])

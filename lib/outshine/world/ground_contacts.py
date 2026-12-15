@@ -711,6 +711,7 @@ def fit_ground_contacts(
                 apron_blockers,
                 joined_edges,
                 replaced_paths,
+                height=height,
             )
         )
     stepped_walks = tuple(

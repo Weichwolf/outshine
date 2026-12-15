@@ -1,14 +1,19 @@
 """Fit short, steep links at the exposed side of a mapped stair landing."""
 
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
 
 import numpy as np
 import shapely
 
-from outshine.architecture.transport.stairs import stairway_from_treads
-from outshine.terrain.ground_surface import at_grade_width, path_material
+from outshine.architecture.transport.stairs import receiving_walks, stairway_from_treads
+from outshine.terrain.ground_surface import (
+    PASSAGE_WIDTH_M,
+    at_grade_width,
+    path_material,
+)
 
 
 @dataclass(frozen=True)
@@ -28,6 +33,30 @@ class StairApron:
         falloff = np.clip(1 - distance / self.reach, 0, 1)
         weight = falloff * falloff * (3 - 2 * falloff)
         return ground[:, 2] + weight * (self.elevation - ground[:, 2])
+
+
+@dataclass(frozen=True)
+class TurningApron(StairApron):
+    terrain: Callable
+
+    def heights(self, ground):
+        # Interpolate to the far rim. Blending against the terrain under
+        # the turn would reintroduce the hollow that the landing spans.
+        # Measure along the exit even behind the inside corner. Radial
+        # distances there would break contact with the side of the tread.
+        xy = ground[:, :2]
+        a, b = np.asarray(self.edge.coords)
+        across = (b - a) / self.edge.length
+        station = (xy - (a + b) / 2) @ across
+        run = np.abs(station) - self.reach
+        z = np.full(len(xy), self.elevation, dtype=float)
+        active = run > 1e-6
+        if active.any():
+            remaining = np.maximum(self.reach - run[active], 0)
+            rim = xy[active] + np.outer(remaining * np.sign(station[active]), across)
+            fraction = 1 - remaining / self.reach
+            z[active] += fraction * (self.terrain(rim) - self.elevation)
+        return z
 
 
 def exposed_sections(stair, end, width):
@@ -137,50 +166,61 @@ def local_stair_branches(features, stairs, domain, blocked, height):
     return flights, aprons, consumed
 
 
-def receiving_aprons(features, stairs, domain, blocked, joined, replaced):
-    """Meet a remaining footway across the full end edge of a ground stair."""
-    ports = {port.point: port for stair in stairs for port in stair.ports}
+def receiving_aprons(features, stairs, domain, blocked, joined, replaced, *, height):
+    """Meet a remaining walk across the full end edge of a ground stair."""
+    ports = {port.point: (port, stair) for stair in stairs for port in stair.ports}
     if not ports:
         return
     obstacles = shapely.STRtree(shapely.get_parts(blocked))
     occupied = shapely.Polygon()
-    for name, geom, tags in features:
+    for point, walk, material, direction in receiving_walks(features, ports, replaced):
+        port, stair = ports[point]
+        edge = shapely.LineString(port.edge)
+        if joined.intersection(edge, grid_size=1e-6).length > 1e-6:
+            continue
+        # Both ports are wound with the flight to the right.
+        delta = port.edge[1] - port.edge[0]
+        offset = delta[::-1] * [-0.5, 0.5]
+        cap = shapely.Polygon(np.vstack((port.edge, port.edge[::-1] + offset)))
+        if direction is None and not walk.covers(cap):
+            # Without a shared node require continuous pavement under the cap.
+            continue
+        reach = edge.length / 2
+        turning = direction is not None and direction @ offset <= 0
+        if turning:
+            sides = zip(port.edge, port.edge + offset, strict=True)
+            if not any(
+                walk.intersection(shapely.LineString(pair)).length >= PASSAGE_WIDTH_M
+                for pair in sides
+            ):
+                continue
+            # Keep the turning space level. A separate polygon forces a
+            # mesh edge before the fall back to the transverse path.
+            wing = cap.buffer(reach, join_style="mitre").intersection(
+                walk, grid_size=1e-6
+            )
+        else:
+            wing = edge.buffer(reach).intersection(walk, grid_size=1e-6)
+        outline = cap.union(wing, grid_size=1e-6).difference(
+            stair.footprint, grid_size=1e-6
+        )
         if (
-            name != "transportation"
-            or tags.get("subclass") != "footway"
-            or at_grade_width(tags) is None
+            outline.geom_type != "Polygon"
+            or not domain.covers(outline)
+            or occupied.intersection(outline).area > 1e-6
         ):
             continue
-        for line in shapely.get_parts(geom):
-            if line.geom_type != "LineString" or shapely.normalize(line) in replaced:
+        nearby = obstacles.geometries[obstacles.query(outline)]
+        if np.any(shapely.area(shapely.intersection(nearby, outline)) > 1e-6):
+            continue
+        if turning:
+            cap = shapely.set_precision(cap, 1e-6)
+            ramp = outline.difference(cap, grid_size=1e-6)
+            if ramp.geom_type != "Polygon" or ramp.is_empty:
                 continue
-            for coords in (line.coords, line.coords[::-1]):
-                port = ports.get(coords[0])
-                if port is None:
-                    continue
-                edge = shapely.LineString(port.edge)
-                if joined.intersection(edge, grid_size=1e-6).length > 1e-6:
-                    continue
-                # Both ports are wound with the flight to the right. Project
-                # outward to bridge the wedge left by an oblique flat path cap.
-                delta = port.edge[1] - port.edge[0]
-                offset = delta[::-1] * [-0.5, 0.5]
-                if (np.asarray(coords[1]) - port.point) @ offset <= 0:
-                    continue
-                outline = shapely.set_precision(
-                    shapely.Polygon(np.vstack((port.edge, port.edge[::-1] + offset))),
-                    1e-6,
-                )
-                if (
-                    not domain.covers(outline)
-                    or occupied.intersection(outline).area > 1e-6
-                ):
-                    continue
-                nearby = obstacles.geometries[obstacles.query(outline)]
-                if np.any(shapely.area(shapely.intersection(nearby, outline)) > 1e-6):
-                    continue
-                yield StairApron(
-                    outline, edge, port.elevation, edge.length / 2, path_material(tags)
-                )
-                del ports[port.point]
-                occupied = occupied.union(outline)
+            yield TurningApron(cap, edge, port.elevation, reach, material, height)
+            yield TurningApron(ramp, edge, port.elevation, reach, material, height)
+        else:
+            yield StairApron(outline, edge, port.elevation, reach, material)
+        del ports[point]
+        occupied = occupied.union(outline)
