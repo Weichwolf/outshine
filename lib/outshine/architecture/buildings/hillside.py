@@ -6,6 +6,8 @@ from dataclasses import replace
 import numpy as np
 import shapely
 
+from outshine.materials.palette import WINDOW_GLAZING
+
 from .building_envelope import exposed_wall
 from .building_foundations import SINK_M
 from .entrances import APPROACH_WIDTH_M, STREET_STOREY_M, edge_frame
@@ -19,6 +21,7 @@ from .facade import (
     placed,
     wall_panel,
 )
+from .interiors.window_views import draw_window_rooms, room_clearance
 from .street_facade import draw_window_sill, opening_parts
 
 
@@ -101,7 +104,19 @@ def _daylight_area(a, b, width, sole, top, ground, face, entry):
 
 
 def draw_retained_wall(
-    meshes, a, b, sole, top, view, neighbours, wall, ground, *, entry=None
+    meshes,
+    a,
+    b,
+    sole,
+    top,
+    view,
+    neighbours,
+    wall,
+    ground,
+    *,
+    entry=None,
+    footprint=None,
+    excavations=None,
 ):
     if top <= sole or np.linalg.norm(b - a) < 0.01:
         return
@@ -124,9 +139,38 @@ def draw_retained_wall(
             top,
             BASEMENT_WINDOWS,
         )
-        for opening, relief in _daylight_openings(width, top, detail, clear):
+        openings = list(_daylight_openings(width, top, detail, clear))
+        floor = top - BASEMENT_BAND_M
+        local = {
+            opening: (opening[0], opening[1] - floor, opening[2], opening[3] - floor)
+            for opening, relief in openings
+            if relief
+        }
+        glazed = ()
+        if (
+            local
+            and footprint is not None
+            and excavations is not None
+            and (np.asarray(view.eye) - a) @ normal > 0
+        ):
+            glazed = draw_window_rooms(
+                meshes,
+                local.values(),
+                a,
+                axis,
+                normal,
+                floor,
+                BASEMENT_BAND_M,
+                footprint,
+                clearance=room_clearance(footprint, a, b),
+                storey=-1,
+                family=BASEMENT_WINDOWS,
+                excavations=excavations,
+            )
+        for opening, relief in openings:
             holes.append(shapely.box(*opening))
-            for material, vertices, faces in opening_parts(opening, "glass", relief):
+            glass = WINDOW_GLAZING if local.get(opening) in glazed else "glass"
+            for material, vertices, faces in opening_parts(opening, glass, relief):
                 placed(meshes, material, vertices, faces, a, axis, normal, 0)
             if relief:
                 draw_window_sill(meshes, opening, clear, a, axis, normal, 0)
