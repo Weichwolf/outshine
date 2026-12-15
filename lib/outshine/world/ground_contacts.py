@@ -35,7 +35,7 @@ from outshine.architecture.buildings.surface_platforms import (
     station_footprint,
     station_walk_reservations,
 )
-from outshine.architecture.transport.bank_crossing import CrossingExit
+from outshine.architecture.transport.bank_walk import CrossingExit
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
 from outshine.architecture.transport.bridge_banks import (
     BANK_REACH_M,

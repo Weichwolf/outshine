@@ -9,10 +9,11 @@ import shapely
 from outshine.terrain.ground_surface import at_grade_width, path_material, route_area
 from outshine.terrain.wall_ground import WallGround
 
+from .bank_walk import _exit, _panel, _section, _strip, receiving_walk
 from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS
 from .route_class import NON_PUBLIC
-from .stair_continuations import ExitApron, _eligible
+from .stair_continuations import _eligible
 from .stair_walk_profile import WalkPanel
 from .stairs import (
     GROUND_FLIGHT_LIMIT,
@@ -20,52 +21,6 @@ from .stairs import (
     fit_counted_stairway,
     fit_stairway_with_rest,
 )
-
-
-def _section(point, along, width):
-    side = along[::-1] * [1, -1] * (width / 2)
-    return np.array([point + side, point - side])
-
-
-def _strip(a, b):
-    if (a[0] - a[1]) @ (b[0] - b[1]) < 0:
-        b = b[::-1]
-    return shapely.Polygon([*a, *b[::-1]])
-
-
-def _panel(area, cuts, level, material, origin, gradient, port=None):
-    rim = area.boundary.difference(shapely.MultiLineString(cuts).buffer(3e-6))
-    return WalkPanel(
-        area,
-        port if isinstance(port, shapely.Geometry) else shapely.LineString(port),
-        level,
-        0,
-        material,
-        origin,
-        gradient,
-        rim,
-    )
-
-
-class CrossingExit(ExitApron):
-    @property
-    def breaks(self):
-        # Keep the centreline grade separate from the steep outside
-        # corners of the native transverse section.
-        return (shapely.LineString([self.edge.centroid.coords[0], self.rim]),)
-
-
-def _exit(a, b, level, material, direction, height):
-    return CrossingExit(
-        _strip(a, b),
-        shapely.LineString(a),
-        level,
-        np.linalg.norm(b.mean(axis=0) - a.mean(axis=0)),
-        material,
-        b.mean(axis=0),
-        direction,
-        height,
-    )
 
 
 @dataclass(frozen=True)
@@ -694,6 +649,26 @@ def connected_crossings(accesses, benches, routes, pavement, domain, blockers, h
                 )
                 if area is None:
                     continue
+                for outlet, spurs in receiving_walk(
+                    flights[-1], paths_used, paths, width, pavement, fitted, occupied
+                ):
+                    extended = [*flights[:-1], *outlet]
+                    if not _fits_ground(outlet, [], fitted):
+                        continue
+                    combined = _available(
+                        extended,
+                        added,
+                        pavement,
+                        domain,
+                        occupied,
+                        blend,
+                        paths,
+                        (*paths_used, *spurs),
+                        width,
+                    )
+                    if combined is not None:
+                        flights, area = extended, combined
+                        break
                 occupied.append(area)
                 panels = (*approach[:-1], *added)
                 yield branch
