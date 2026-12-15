@@ -596,6 +596,31 @@ class FacadeTest(unittest.TestCase):
             hems(15, shapely.box(34, 0, 102, 9.6)), {hem for hem in far if hem[0] > 34}
         )
 
+    def test_ribbon_mullions_follow_visible_apertures_until_subpixel(self):
+        def wall(distance):
+            mesh = MeshBuffers()
+            draw_facade(
+                mesh,
+                np.zeros(2),
+                np.array([10.2, 0]),
+                0,
+                6.4,
+                FacadeView((5, -distance)),
+                grounded=False,
+                bays=True,
+                windows=RIBBON,
+                exposed=shapely.box(3.4, 0, 10.2, 6.4),
+            )
+            return mesh
+
+        vertices, faces = wall(90)["frame"]
+        bars = np.asarray(vertices).reshape(-1, 4, 3)
+        self.assertEqual(len(faces), 16)
+        self.assertEqual(len(bars), 8)
+        self.assertGreater(bars[:, :, 0].min(), 3.4)
+        np.testing.assert_allclose(np.ptp(bars[:, :, 0], axis=1), 0.055)
+        self.assertNotIn("frame", wall(180))
+
     def test_flat_facade_fills_the_wall_once(self):
         repeat = FacadeRepeat(29, 12, 8, 4, 0.42, 0.55)
         areas = {}

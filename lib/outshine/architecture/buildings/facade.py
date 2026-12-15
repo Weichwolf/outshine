@@ -22,6 +22,8 @@ MIN_WINDOW_WALL_M = 2.0
 STOREY_PITCH_M = 3.2
 MIN_UPPER_STOREY_M = 2.5
 SILL_MARGIN_M = 0.075
+SASH_WIDTH_M = 0.055
+DIVIDED_WIDTH_M = 1.05
 
 
 @dataclass(frozen=True)
@@ -178,6 +180,22 @@ def pane_dividers(width):
     return width * np.arange(1, panes) / panes
 
 
+def flat_sashes(points, projected, repeat):
+    """Retain one front face per mullion while its width affects pixel coverage."""
+    width = repeat.cell_size_m[0] * repeat.opening_width
+    if width <= DIVIDED_WIDTH_M:
+        return None
+    panes = points.reshape(-1, 4, 3)[projected * SASH_WIDTH_M >= 1 / 3]
+    if not len(panes):
+        return None
+    divisions = pane_dividers(width)
+    bars = np.repeat(panes, len(divisions), axis=0)
+    mid = bars[:, :1, 0] + np.tile(divisions, len(panes))[:, None]
+    bars[:, :, 0] = mid + np.array([-0.5, 0.5, 0.5, -0.5]) * SASH_WIDTH_M
+    bars[:, :, 2] = RecessPlan(repeat).front_step_m
+    return bars.reshape(-1, 3), face_grid(len(bars))
+
+
 def detailed_bays(repeat, glazing=None):
     plan = RecessPlan(repeat)
     surface = recess_surface(plan)
@@ -203,9 +221,9 @@ def detailed_bays(repeat, glazing=None):
         *members(u + [-SILL_MARGIN_M, SILL_MARGIN_M], ledge, -0.025, RELIEF_M),
     )
     width = u[0, 1] - u[0, 0]
-    if width > 1.05:
+    if width > DIVIDED_WIDTH_M:
         centres = u[:, :1] + pane_dividers(width)
-        sash = centres.reshape(-1, 1) + [-0.0275, 0.0275]
+        sash = centres.reshape(-1, 1) + np.array([-0.5, 0.5]) * SASH_WIDTH_M
         yield (
             "frame",
             *members(
@@ -632,6 +650,15 @@ def draw_facade(
                     ):
                         from .interiors.window_cover import LINEN_GLASS, covered_panes
 
+                        if not detailed:
+                            projected = np.repeat(scale[start:stop], band.rows)
+                            if intact is not None:
+                                projected = projected[intact]
+                            sash = flat_sashes(points, projected, band)
+                            if sash is not None:
+                                placed(
+                                    meshes, "frame", *sash, anchor, axis, normal, base
+                                )
                         points, cloth = covered_panes(points, band, normal, pane_offset)
                         if cloth is not None:
                             placed(
