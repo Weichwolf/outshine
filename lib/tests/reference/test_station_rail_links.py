@@ -724,6 +724,65 @@ class StationRailLinkTest(unittest.TestCase):
         np.testing.assert_allclose(base[:, 2], -5)
         np.testing.assert_allclose(lip[:, 2], -4)
 
+    def test_platform_supports_the_full_width_of_isolated_footway_tips(self):
+        source = SimpleNamespace(
+            datum=0.0,
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                (
+                    "transportation",
+                    shapely.box(-36, -2, 36, 2),
+                    {"class": "path", "subclass": "platform"},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(-36.25, 0), (36.25, 0)]),
+                    {"class": "path", "subclass": "footway"},
+                ),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-48, y), (48, y)]),
+                        {"class": "rail", "subclass": "rail"},
+                    )
+                    for y in (-4, 4)
+                ),
+            ],
+        )
+        world = assemble(source, 48)
+        [platform] = world.architecture.surface_platforms
+        self.assertEqual(len(platform.stops), 2)
+        xy = np.array(
+            [(x, y) for x in (-36.24, -35.9, 35.9, 36.24) for y in (-0.85, 0, 0.85)]
+        )
+        paving = indexed_surface_elevations(world["paving"])(xy)
+        np.testing.assert_allclose(paving, platform.heights(xy), atol=1e-5)
+
+    def test_platform_does_not_absorb_ground_connections_or_reserved_space(self):
+        axis = shapely.LineString([(-55, 0), (55, 0)])
+        bed = SimpleNamespace(
+            footprint=axis.buffer(BALLAST_WIDTH / 2, cap_style="flat"),
+            running_axes=(axis,),
+            surface=SimpleNamespace(partition_heights=lambda xy: np.zeros(len(xy))),
+        )
+        outline = shapely.box(-40, 1.72, 10, 6)
+        extent = shapely.box(-50, -8, 50, 8)
+        tags = {"class": "path", "subclass": "footway"}
+        tip = (10.25, 4)
+        walk = shapely.LineString([(-20, 4), tip])
+        steps = (shapely.LineString([tip, (16, 4)]), dict(tags, subclass="steps"))
+        for transport, excluded in (
+            ([(walk, tags), steps], ()),
+            ([(walk, dict(tags, layer=1))], ()),
+            ([(walk, tags)], (shapely.box(10.1, 3, 12, 5),)),
+            ([(shapely.LineString([(-20, 4), (16, 4)]), tags)], ()),
+        ):
+            with self.subTest(transport=transport, excluded=excluded):
+                [platform] = fit_platform_layout(
+                    transport, outline, (), (), (bed,), extent, excluded=excluded
+                )
+                self.assertFalse(platform.footprint.covers(shapely.Point(tip)))
+
     def test_open_platform_path_serves_both_tracks_at_grade(self):
         path = shapely.LineString([(-36, 0), (36, 0)])
         tracks = [

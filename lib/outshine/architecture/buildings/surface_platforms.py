@@ -20,7 +20,7 @@ from outshine.architecture.transport.rail_vehicle import (
 )
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygonal_area, polygons
-from outshine.terrain.ground_surface import at_grade_width
+from outshine.terrain.ground_surface import at_grade_width, route_area
 
 from .rail_station import (
     BOARDING_EDGE_TOLERANCE_M,
@@ -575,9 +575,60 @@ def _continues_at_boundary(platform, crossing, continuations):
     )
 
 
+def _platform_walk_ends(transport, mapped, extent, excluded):
+    """Seat short, unconnected footway tips on the platform they run along."""
+    if mapped.is_empty:
+        return mapped
+    walks = [
+        (line, tags)
+        for geometry, tags in transport
+        if tags.get("class") == "path" and tags.get("subclass") != "platform"
+        for line in shapely.get_parts(geometry)
+        if line.geom_type == "LineString" and not line.is_empty
+    ]
+    index = shapely.STRtree([line for line, _ in walks])
+    islands = shapely.STRtree(list(polygons(mapped)))
+    ends = []
+    for i, (line, tags) in enumerate(walks):
+        if tags.get("subclass") != "footway" or line.length < MINIMUM_BOARDING_RUN_M:
+            continue
+        width = at_grade_width(tags)
+        if (
+            not width
+            or width >= MINIMUM_BOARDING_RUN_M
+            or tags.get("indoor")
+            or line.is_closed
+        ):
+            continue
+        for start, stop in (
+            (0, MINIMUM_BOARDING_RUN_M),
+            (line.length, line.length - MINIMUM_BOARDING_RUN_M),
+        ):
+            tip = line.interpolate(start)
+            if not extent.dwithin(tip, width) or mapped.covers(tip):
+                continue
+            nearby = islands.query(tip, "dwithin", width / 2)
+            if len(nearby) != 1:
+                continue
+            island = islands.geometries[nearby[0]]
+            strip = route_area(substring(line, start, stop), width)
+            overhang = strip.difference(island, grid_size=1e-6)
+            if (
+                overhang.geom_type == "Polygon"
+                and tip.buffer(width).covers(overhang)
+                and island.exterior.intersects(strip)
+                and len(islands.query(strip, "intersects")) == 1
+                and not any(j != i for j in index.query(overhang, "dwithin", 1e-6))
+                and not any(area.intersects(overhang) for area in excluded)
+            ):
+                ends.append(strip)
+    return shapely.union_all([mapped, *ends], grid_size=1e-6) if ends else mapped
+
+
 def fit_platform_layout(transport, mapped, halls, occupied, rails, extent, *, excluded):
     if not rails:
         return ()
+    mapped = _platform_walk_ends(transport, mapped, extent, excluded)
     paths = tuple(_platform_paths(transport, mapped, extent))
     if paths:
         # A centreline can continue a mapped platform beyond its surveyed end.
