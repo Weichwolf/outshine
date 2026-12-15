@@ -127,6 +127,31 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_roundoff_seam_requires_two_matching_sides_below_ceiling(self):
+        def panel(lo, hi, z):
+            xy = shapely.get_coordinates(shapely.box(lo, -1, hi, 1))[:-1]
+            return np.c_[xy, z + 0.05 * (xy[:, 0] - 100)]
+
+        def sample(*panels):
+            vertices = np.vstack(panels)
+            faces = np.vstack([
+                np.array([[0, 1, 2], [0, 2, 3]]) + 4 * i for i in range(len(panels))
+            ])
+            return indexed_surface_elevations((vertices, faces))
+
+        delta = 4 * np.spacing(100.0)
+        left = panel(99, 100 - delta, 2)
+        right = panel(100 + delta, 101, 2)
+        points = [[100, -0.5], [100, 0], [100, 0.5]]
+        stacked = sample(left, right, panel(99, 101, 6))
+        np.testing.assert_allclose(stacked(points, ceiling=[7, 3, 1]), [6, 2, -np.inf])
+        np.testing.assert_allclose(sample(left, right)(points), 2)
+        self.assertTrue(np.isneginf(stacked(points, ceiling=1)).all())
+        np.testing.assert_allclose(stacked(points), 6)
+        self.assertTrue(np.isneginf(sample(left)(points)).all())
+        for other in (panel(100 + delta, 101, 3), panel(100 + 1e-8, 101, 2), left):
+            self.assertTrue(np.isneginf(sample(left, other)(points)).all())
+
     def test_surface_upload_releases_consumed_arrays_and_preserves_the_crowns(self):
         scene = object.__new__(SceneView)
         builds = []
