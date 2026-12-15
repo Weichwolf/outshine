@@ -9,8 +9,14 @@ from outshine.architecture.buildings.building_form import (
     building_walls,
     draw_building,
 )
-from outshine.architecture.buildings.entrances import Frontage
-from outshine.architecture.buildings.facade import HALL, FacadeView
+from outshine.architecture.buildings.entrances import WALK_WIDTH_M, Frontage
+from outshine.architecture.buildings.facade import HALL, HALL_PITCH_M, FacadeView
+from outshine.architecture.buildings.interiors.hall import (
+    BEAM_DEPTH,
+    POST,
+    _frame,
+    _runs,
+)
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
 from outshine.world.mesh import assemble
@@ -37,6 +43,39 @@ def build(plan, eye, **kwargs):
 
 
 class HallInteriorTests(unittest.TestCase):
+    def test_tapered_hall_keeps_shared_aisles_around_loading_access(self):
+        plan = shapely.Polygon([(0, 0), (85, 0), (81, 32), (0, 46)])
+        dock = shapely.box(18, 0, 40, 14)
+        runs = list(_runs(plan, dock))
+        self.assertGreater(len(runs), 8)
+        for _, a, b, posts in runs:
+            distances = np.linalg.norm(np.diff(posts, axis=0), axis=1)
+            self.assertLessEqual(max(distances), 2 * HALL_PITCH_M)
+            self.assertGreaterEqual(min(distances), POST + WALK_WIDTH_M)
+            self.assertAlmostEqual(np.linalg.norm(posts[0] - a), POST / 2)
+            self.assertAlmostEqual(np.linalg.norm(posts[-1] - b), POST / 2)
+            self.assertTrue(dock.disjoint(shapely.LineString(posts)))
+            self.assertTrue(np.any(np.isclose(posts[:, 1], 23)))
+
+    def test_steel_girders_have_a_closed_web_and_full_bearing_flanges(self):
+        mesh = MeshBuffers()
+        _frame(mesh, shapely.box(0, 0, 18, 10), 0, 6, None)
+        mesh.pack()
+        points, faces = mesh["painted iron"]
+        levels = np.unique(points[:, 2])
+        self.assertEqual(len(levels), 4)
+        self.assertAlmostEqual(levels[-1] - levels[0], BEAM_DEPTH)
+        edges = np.vstack([faces[:, [i, (i + 1) % 3]] for i in range(3)])
+        oriented = set(map(tuple, edges))
+        self.assertEqual(len(oriented), len(edges))
+        self.assertTrue(all((b, a) in oriented for a, b in oriented))
+        a, b, c = points[faces].transpose(1, 0, 2)
+        volume = np.sum(a * np.cross(b, c)) / 6
+        span = np.ptp(points[:, 1])
+        count = len(np.unique(points[points[:, 2] == levels[0], 0])) // 2
+        self.assertGreater(volume, 0)
+        self.assertLess(volume, count * span * BEAM_DEPTH * POST / 4)
+
     def test_retained_hall_excavates_the_floor_and_keeps_the_courtyard_grade(self):
         court = shapely.box(-6, -6, 6, 6)
         plan = shapely.box(-32, -21, 32, 21).difference(court)
