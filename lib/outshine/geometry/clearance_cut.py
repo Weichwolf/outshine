@@ -130,7 +130,13 @@ class ClearanceCut:
         original, kept = np.unique(faces[keep], return_inverse=True)
         if not fragments:
             return vertices[original], kept.reshape(-1, 3)
-        points = np.vstack(fragments)
+        # Adjacent prism cuts can leave a sliver on their common edge after
+        # rounding in face coordinates. Test new fragments in metres.
+        pieces = np.vstack(fragments).reshape(-1, 3, 3)
+        sides = pieces - np.roll(pieces, 1, axis=1)
+        base = np.linalg.norm(sides, axis=2).max(axis=1)
+        twice_area = np.linalg.norm(np.cross(sides[:, 0], sides[:, 1]), axis=1)
+        points = pieces[twice_area > 1e-7 * base].reshape(-1, 3)
         new_faces = np.arange(len(original), len(original) + len(points)).reshape(-1, 3)
         return np.vstack((vertices[original], points)), np.vstack(
             (kept.reshape(-1, 3), new_faces)

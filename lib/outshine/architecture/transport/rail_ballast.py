@@ -1,5 +1,6 @@
 """Coupled ballasted track grades above covered infrastructure."""
 
+import time
 from collections import defaultdict
 from dataclasses import dataclass
 from itertools import combinations
@@ -511,16 +512,27 @@ def fit_shared_ballast(
         )
 
     def solve(matrix, limits):
-        return linprog(
-            cost,
-            A_ub=matrix,
-            b_ub=limits,
-            A_eq=seam,
-            b_eq=expected,
-            bounds=bounds,
-            method=method,
-            options=options,
-        )
+        problem = {
+            "A_ub": matrix,
+            "b_ub": limits,
+            "A_eq": seam,
+            "b_eq": expected,
+            "bounds": bounds,
+        }
+        start = time.monotonic()
+        result = linprog(cost, **problem, method=method, options=options)
+        if result.status == 4 and method == "highs-ipm":
+            # A numerical failure does not establish infeasibility. Retry the
+            # same turnout constraints with dual simplex in the remaining time.
+            remaining = options["time_limit"] - (time.monotonic() - start)
+            if remaining > 0:
+                result = linprog(
+                    cost,
+                    **problem,
+                    method="highs-ds",
+                    options={"time_limit": remaining},
+                )
+        return result
 
     fit = solve(matrix, limits)
     if fit.status == 2 and refit:
