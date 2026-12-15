@@ -75,7 +75,7 @@ def _fit(polygon, edges, side, prior, outgoing, incoming):
     start = pitch * (1 - outgoing.opening_width) / 2 - offset
     end = pitch * (1 + outgoing.opening_width) / 2 - offset
     lengths = end + np.minimum(ROOM_JAMB_M, start)
-    if np.any(start < (TRACK_OFFSET_M + HEM_RIPPLE_M) / sine):
+    if np.any(start < MIN_JAMB_M):
         return None
     du, dv = rays * lengths[:, None]
     back = np.linalg.solve(rays, lengths)
@@ -92,10 +92,12 @@ def _fit(polygon, edges, side, prior, outgoing, incoming):
         or room.intersects(room_strips(np.delete(edges, [side, prior], axis=0)))
     ):
         return None
-    return xy, ((start[0], end[0]), (lengths[1] - end[1], lengths[1] - start[1]))
+    spans = ((start[0], end[0]), (lengths[1] - end[1], lengths[1] - start[1]))
+    track_clearance = np.all(start * sine >= TRACK_OFFSET_M + HEM_RIPPLE_M)
+    return xy, spans, track_clearance
 
 
-def _draw(meshes, wall, xy, spans):
+def _draw(meshes, wall, xy, spans, track_clearance):
     band = wall.band
     _, height = band.cell_size_m
     sill, head = opening_axes(band)[1][0]
@@ -137,7 +139,7 @@ def _draw(meshes, wall, xy, spans):
                 normal,
                 bottom,
             )
-            if not wall.curtains:
+            if not (wall.curtains and track_clearance):
                 continue
             draw_curtains(
                 meshes,

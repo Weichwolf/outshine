@@ -1,4 +1,4 @@
-"""Fit modular storage against the solid returns of a daylit corner room."""
+"""Fit modular storage along solid room walls."""
 
 from functools import lru_cache
 from itertools import pairwise
@@ -109,3 +109,30 @@ def draw_bookcase(meshes, item, bottom, row):
             inward,
             bottom + FINISHED_FLOOR_M,
         )
+
+
+def draw_rear_bookcase(meshes, xy, openings, a, axis, normal, floor, headroom, seed):
+    """Face a window while leaving floor-height openings clear."""
+    left, right = xy[0, 0], xy[1, 0]
+    back = xy[2, 1] + 0.02
+    if seed % 3 == 0 or xy[0, 1] - back < DEPTH_M + 1.1:
+        return False
+    candidates = [
+        (x0 + x1) / 2 for x0, sill, x1, _ in openings if sill > FINISHED_FLOOR_M
+    ]
+    if not candidates:
+        return False
+    centre = candidates[(seed >> 4) % len(candidates)]
+    half = min(centre - left, right - centre) - 0.08
+    for x0, sill, x1, _ in openings:
+        if sill <= FINISHED_FLOOR_M:
+            half = min(half, max(x0 - centre, centre - x1) - 0.12)
+    count = min(int(2 * half / MODULE_M), 2 + ((seed >> 8) & 1))
+    height = (1.50, 1.87, 2.24)[(seed >> 12) % 3]
+    if count < 1 or height + 0.05 > headroom:
+        return False
+    spec = Furnishing("bookcase", count * MODULE_M, DEPTH_M, height, 0.8)
+    anchor = a + centre * axis + back * normal
+    for name, (points, faces) in case_mesh(spec, (seed >> 16) % 5).items():
+        placed(meshes, name, points, faces, anchor, axis, normal, floor)
+    return True

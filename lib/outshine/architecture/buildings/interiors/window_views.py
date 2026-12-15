@@ -9,6 +9,7 @@ import shapely
 from ..facade import (
     BAY_PITCH_M,
     MIN_WINDOW_WALL_M,
+    RIBBON,
     STANDARD,
     clipped_wall,
     face_grid,
@@ -16,6 +17,7 @@ from ..facade import (
     placed,
 )
 from . import FINISHED_FLOOR_M
+from .bookcases import draw_rear_bookcase
 from .curtains import TRACK_OFFSET_M, draw_curtains, draw_roller
 from .dining import draw_dining
 from .entrance_lighting import EntranceLightSeat
@@ -177,8 +179,15 @@ def _draw_room(
             shade = curtain_seed(opening[0], opening[2], normal, storey)
             if shade % 3 == 0:
                 draw_roller(
-                    meshes, opening, a, axis, normal, bottom, ceiling,
-                    near - TRACK_OFFSET_M, shade,
+                    meshes,
+                    opening,
+                    a,
+                    axis,
+                    normal,
+                    bottom,
+                    ceiling,
+                    near - TRACK_OFFSET_M,
+                    shade,
                 )
         draw_workspace(
             meshes,
@@ -211,6 +220,22 @@ def _draw_room(
             )
 
     if dining:
+        return
+    if (
+        family == RIBBON
+        and doorway is None
+        and draw_rear_bookcase(
+            meshes,
+            xy,
+            openings,
+            a,
+            axis,
+            normal,
+            bottom + floor_level,
+            ceiling - floor_level,
+            curtain_seed(left, right, normal, storey),
+        )
+    ):
         return
     joinery_top = (
         floor_level + 0.46

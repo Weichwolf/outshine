@@ -773,8 +773,8 @@ def draw_facade(
 
     if corners is not None and not grounded and columns >= 2:
         eligible = detail == 2
-        if balconies:
-            eligible[list(balconies)] = False
+        if door_columns:
+            eligible[list(door_columns)] = False
         band = repeats[0][1]
         if visible is not None and (eligible[0] or eligible[-1]):
             intact = intact_windows(clear, band, 0, 0, True)[0]
