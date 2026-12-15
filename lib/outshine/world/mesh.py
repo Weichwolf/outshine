@@ -37,6 +37,7 @@ from outshine.architecture.buildings.entrances import (
 )
 from outshine.architecture.buildings.facade import FacadeView
 from outshine.architecture.buildings.hillside import fit_hillside_storeys
+from outshine.architecture.buildings.interiors.dining import DiningPendant
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     EntranceLightSeat,
     install_entrance_luminaires,
@@ -1834,6 +1835,9 @@ def _assemble(
         meshes,
         (seat for seat in entrance_light_seats if isinstance(seat, EntranceLightSeat)),
         clearances,
+    )
+    architecture.dining_pendants = tuple(
+        seat for seat in entrance_light_seats if isinstance(seat, DiningPendant)
     )
     architecture.stoop_luminaires = tuple(
         seat for seat in entrance_light_seats if isinstance(seat, StoopLuminaire)
