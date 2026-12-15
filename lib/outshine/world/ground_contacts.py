@@ -35,7 +35,10 @@ from outshine.architecture.buildings.surface_platforms import (
     station_footprint,
     station_walk_reservations,
 )
-from outshine.architecture.transport.bank_stair_links import join_bank_stairs
+from outshine.architecture.transport.bank_stair_links import (
+    TerminalLanding,
+    join_bank_stairs,
+)
 from outshine.architecture.transport.bank_walk import CrossingExit
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
 from outshine.architecture.transport.bridge_banks import (
@@ -2343,6 +2346,7 @@ def fit_ground_contacts(
                 surface, indices, bench.mesh.vertices, bench.mesh.triangles
             )
     bank_panels = set()
+    terminal_landings = {}
     first_bank = first_stair + sum(
         len(f.treads) for f in stairs[len(elevated_stairs) :]
     )
@@ -2391,6 +2395,10 @@ def fit_ground_contacts(
             aprons.extend(panels)
             earthworks.extend((panel, panel.material) for panel in panels)
             bank_panels.update(map(id, panels))
+            for panel in panels:
+                if isinstance(panel, TerminalLanding):
+                    terminal_landings[id(panel)] = (panel, [])
+        architecture.stair_bank_landings = tuple(terminal_landings.values())
     pieces = [
         (foot, z, stair.material)
         for stair in stairs[len(elevated_stairs) :]
@@ -3115,9 +3123,12 @@ def fit_ground_contacts(
             if wall_sections and id(earthwork) in bank_panels:
                 for tread, ground in wall_sections:
                     runs = exposed_wall_crests(ground, tread, earthwork.footprint)
-                    retaining_edge_guards(
-                        meshes, earthwork.footprint, runs, infill=True
-                    )
+                    if id(earthwork) in terminal_landings:
+                        terminal_landings[id(earthwork)][1].extend(runs)
+                    else:
+                        retaining_edge_guards(
+                            meshes, earthwork.footprint, runs, infill=True
+                        )
             elif wall_sections:
                 recessed_wall_sections.append((earthwork, wall_sections))
             continue

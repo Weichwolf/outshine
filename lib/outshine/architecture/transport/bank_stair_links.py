@@ -10,6 +10,7 @@ from .bank_walk import CrossingExit, _panel, _strip
 from .passage_pavement import MAXIMUM_GRADE
 from .stair_branches import StairApron
 from .stair_continuations import _eligible
+from .stair_walk_profile import WalkPanel
 from .stairs import GROUND_FLIGHT_LIMIT, GROUND_LANDING_M, fit_stairway_with_rest
 
 
@@ -101,6 +102,10 @@ def _targets(exit_panel, paths, aprons):
                 yield line, a
 
 
+class TerminalLanding(WalkPanel):
+    """A free stair end available for a level building connection."""
+
+
 def _free_landing(apron, stairs, paths, domain, occupied, height):
     """Give the far end of the connected stair a level place to turn around."""
     matches = [
@@ -138,7 +143,14 @@ def _free_landing(apron, stairs, paths, domain, occupied, height):
     if np.min(port.elevation - height(rim)) <= GROUND_LANDING_M * MAXIMUM_GRADE:
         return
     panel = _panel(
-        area, [edge], port.elevation, stair.material, port.point, np.zeros(2), edge
+        area,
+        [edge],
+        port.elevation,
+        stair.material,
+        port.point,
+        np.zeros(2),
+        edge,
+        panel_type=TerminalLanding,
     )
     if _fits_ground([], [panel], height):
         return panel

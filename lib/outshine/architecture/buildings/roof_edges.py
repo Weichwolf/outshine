@@ -15,6 +15,8 @@ from .hall_roof import draw_rooflights
 from .roof_solar import draw_solar_tables
 from .terrace import PARAPET_WIDTH, draw_terrace_troughs
 
+FLAT_ROOF_DEPTH_M = 0.27
+
 
 def _edge_runs(plan, top):
     for part in polygons(plan):
@@ -127,7 +129,7 @@ def draw_flat_roof(meshes, roof, top, tags, *, terrace_view=None, hall=None):
     if bed.area < 0.5 * roof.area:
         add_polygon_cap(meshes, "roof", roof, lambda xy: top)
         return top
-    deck = top - 0.27
+    deck = top - FLAT_ROOF_DEPTH_M
     add_polygon_cap(meshes, "roof coping", roof.difference(inside), lambda xy: top)
     for edges in _edge_runs(inside, top):
         vertical_faces(meshes, "frame", edges[:, ::-1], deck)

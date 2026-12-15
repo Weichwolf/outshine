@@ -57,6 +57,7 @@ from outshine.architecture.buildings.rail_station import (
     MINIMUM_LINTEL,
     plan_station_halls,
 )
+from outshine.architecture.buildings.stair_entries import connect_stair_entries
 from outshine.architecture.buildings.station_rail_links import (
     draw_station_rail_link,
     plan_station_rail_links,
@@ -1746,6 +1747,17 @@ def _assemble(
             )
         ):
             fronts.pop(index, None)
+    connect_stair_entries(
+        meshes,
+        architecture.stair_bank_landings,
+        forms,
+        eaves,
+        neighbours,
+        form_tags,
+        fronts,
+        set(rail_enclosures) | set(building_service),
+        wall_ground,
+    )
     grade_stair_turns(
         meshes, support.ground_pavement_faces, fronts, wall_ground, architecture
     )

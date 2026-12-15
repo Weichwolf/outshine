@@ -96,6 +96,7 @@ class Frontage:
     risers: int | None = None
     public_use: str | None = None
     stairs: shapely.Polygon | None = None
+    upper: bool = False
 
     @property
     def public_entry(self):
