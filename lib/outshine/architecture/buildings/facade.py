@@ -418,7 +418,7 @@ def storey_glazing(
     return glazing if glazing.any() else None
 
 
-def bay_frames(repeat, detail, clear, *, individual=False):
+def bay_frames(repeat, detail, face, clear, *, individual=False):
     """Group the windows of each room behind a shared projecting head."""
     from .interiors.window_views import MAX_ROOM_WINDOWS
 
@@ -438,7 +438,7 @@ def bay_frames(repeat, detail, clear, *, individual=False):
         if not (detail[max(0, i - 1) : i + 1] == 2).any():
             continue
         span = (centre - half, centre + half)
-        if clear is None or clear.covers(
+        if face is None or face.covers(
             shapely.box(span[0], 0, span[1], repeat.height_m)
         ):
             piers.append(span)
@@ -544,10 +544,13 @@ def draw_facade(
             view,
         )
     if room_frontage is not None or windows in (SCHOOL, OFFICE):
+        # Carry piers down to the footing through grade, but never across a door.
+        face = visible.difference(wall_opening) if wall_opening is not None else visible
         for rise, repeat in repeats:
+            support = translate(face, yoff=-rise) if face is not None else None
             mask = translate(clear, yoff=-rise) if clear is not None else None
             for material, part in bay_frames(
-                repeat, detail, mask, individual=windows == OFFICE
+                repeat, detail, support, mask, individual=windows == OFFICE
             ):
                 placed(meshes, material, *part, a, axis, normal, bottom + rise)
 

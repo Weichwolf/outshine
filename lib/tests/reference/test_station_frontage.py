@@ -61,9 +61,9 @@ class StationFrontageTest(unittest.TestCase):
         exposed = shapely.box(0, 0, 17, 6)
         clear = exposed.difference(shapely.box(0, 0, 8, 2))
         detail = np.full(6, 2)
-        frame = dict(bay_frames(repeat, detail, clear))
+        frame = dict(bay_frames(repeat, detail, exposed, clear))
         piers, _ = frame["street trim"]
         self.assertLess(piers[:, 0].max(), 17)
         headers, _ = frame["painted iron"]
         self.assertGreater(headers[:, 1].min(), 3)
-        self.assertFalse(list(bay_frames(repeat, detail - 1, clear)))
+        self.assertFalse(list(bay_frames(repeat, detail - 1, exposed, clear)))

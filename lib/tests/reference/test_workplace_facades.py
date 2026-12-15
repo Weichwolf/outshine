@@ -72,3 +72,25 @@ class WorkplaceFacades(unittest.TestCase):
 
         self.assertGreater(SCHOOL.width, OFFICE.width)
         self.assertGreater(piers("office"), piers("school"))
+
+    def test_office_piers_reach_sloping_grade_and_leave_the_door_clear(self):
+        meshes = MeshBuffers()
+        draw_facade(
+            meshes,
+            np.zeros(2),
+            np.array([10.2, 0]),
+            0,
+            5,
+            FacadeView((5, -10)),
+            grounded=True,
+            bays=True,
+            windows=OFFICE,
+            buried=shapely.Polygon([(0, 0), (10.2, 0), (0, 0.25)]),
+            wall_opening=shapely.box(2.8, 0, 4, 2.1),
+        )
+        meshes.pack()
+        piers = meshes["street trim"][0]
+        self.assertEqual(piers[piers[:, 0] < 0.5, 2].min(), 0)
+        self.assertFalse(
+            ((piers[:, 0] > 2.8) & (piers[:, 0] < 4) & (piers[:, 2] < 2.1)).any()
+        )
