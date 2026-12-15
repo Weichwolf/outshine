@@ -10,7 +10,7 @@ from outshine.terrain.ground_surface import route_area
 
 from .bridge_junctions import BridgeJunction
 from .grade_constraints import ROAD_CROSSFALL_LIMIT
-from .landing_junction import crossing_turns, junction_fit
+from .landing_junction import crossing_turns, junction_fit, turning_pads
 from .road_grades import SHOULDER_GRADE
 from .road_landing_grades import WalkGrade, fit_ground_profile, smooth_landing_shoulders
 
@@ -209,14 +209,26 @@ def landing_bench(
             if len(parts) != 1:
                 continue
             turns = crossing_turns(rows, parts[0]) if used else None
-            for candidate in (turns, rows) if turns else (rows,):
-                patch = _fit(ground, parts[0], candidate, landing.rim)
+            if turns:
+                try:
+                    pads = turning_pads(turns, parts[0])
+                    if pads is not None:
+                        patch = _fit(ground, parts[0], turns, landing.rim, pads=pads)
+                        if patch is not None:
+                            return patch
+                except (ValueError, shapely.GEOSException):
+                    # A failed subdivision need not discard the sidewalk fit.
+                    pass
+                patch = _fit(ground, parts[0], turns, landing.rim)
                 if patch is not None:
                     return patch
+            patch = _fit(ground, parts[0], rows, landing.rim)
+            if patch is not None:
+                return patch
     return None
 
 
-def _fit(ground, area, rows, origin):
+def _fit(ground, area, rows, origin, *, pads=None):
     for shoulder in (SHOULDER_GRADE, CUT_BANK_GRADE):
         result = fit_ground_profile(
             ground,
@@ -225,6 +237,7 @@ def _fit(ground, area, rows, origin):
             origin,
             crossfall=ROAD_CROSSFALL_LIMIT,
             shoulder_grade=shoulder,
+            pads=pads,
         )
         if result is not None:
             patch, grade = result

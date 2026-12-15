@@ -98,6 +98,16 @@ class LandingJunctionTest(unittest.TestCase):
                 np.max(abs(np.diff(z, axis=1))) / 0.02, CROSSING_CROSSFALL + 1e-6
             )
             self.assertLessEqual(np.max(abs(np.diff(z, axis=0))) / 0.01, 0.080001)
+            triangles = mesh.vertices[mesh.triangles]
+            faces = shapely.polygons(triangles[:, :, :2])
+            normals = np.cross(
+                triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]
+            )
+            for pivot in ((61, -3), (61, 4.35), (61, 5)):
+                hit = shapely.dwithin(faces, shapely.Point(pivot), 0.75 - 1e-6)
+                self.assertTrue(hit.any())
+                slopes = np.linalg.norm(normals[hit, :2], axis=1) / abs(normals[hit, 2])
+                self.assertLessEqual(slopes.max(), CROSSING_CROSSFALL + 1e-6)
             self.walks = [line.reverse() for line in self.walks]
 
     def test_turn_leaves_room_for_a_fixed_edge_beside_the_landing(self):

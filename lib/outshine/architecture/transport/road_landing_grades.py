@@ -153,7 +153,7 @@ def _line_parts(shape):
     )
 
 
-def _landing_mesh(patch, footprints, axes, ground, origin):
+def _landing_mesh(patch, footprints, axes, ground, origin, pads):
     seam = ground.index.query(patch.boundary, "intersects")
     edges = shapely.union_all(shapely.boundary(ground.index.geometries[seam]))
     breaks = [
@@ -164,6 +164,8 @@ def _landing_mesh(patch, footprints, axes, ground, origin):
             for line in _line_parts(footprint.boundary.union(axis).intersection(patch))
         ),
     ]
+    if pads is not None:
+        breaks.extend(pads.breaks)
     return patch_mesh(
         patch,
         ground.height,
@@ -421,6 +423,7 @@ def fit_ground_profile(
     origin,
     *,
     junctions=(),
+    pads=None,
     crossfall=None,
     shoulder_grade=SHOULDER_GRADE,
 ):
@@ -441,6 +444,7 @@ def fit_ground_profile(
         [row[0] for row in road_rows],
         ground,
         origin,
+        pads,
     )
     if (
         len(mesh.triangles) > GRADE_BUDGET.max_faces
@@ -470,6 +474,18 @@ def fit_ground_profile(
     )
     if system is None:
         return None
+    if pads is not None:
+        # During a turn any direction can become transverse. Bound the
+        # gradient norm by an inscribed regular polygon of feasible slopes.
+        _, hit = index.query(pads.centres, "dwithin", distance=pads.radius)
+        hit = np.unique(hit)
+        angles = np.arange(8) * np.pi / 8
+        directions = np.column_stack((np.cos(angles), np.sin(angles)))
+        matrix = _gradient_matrix(faces[hit], directions @ weights[hit], len(vertices))[
+            :, : len(vertices)
+        ]
+        limits = np.full(matrix.shape[0], CROSSING_CROSSFALL * np.cos(np.pi / 16))
+        system = vstack((system[0], matrix), format="csc"), np.r_[system[1], limits]
     pins = np.flatnonzero(
         shapely.dwithin(
             shapely.points(vertices[:, :2]), area.boundary, CONTACT_TOLERANCE_M
