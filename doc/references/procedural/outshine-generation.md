@@ -13,8 +13,8 @@ scenes and independent holdouts. Accepted views guide later realtime work.
 | Area | Reference | Next research |
 |---|---|---|
 | [OSM architecture #2210](https://github.com/Weichwolf/outshine/issues/2210) | [Transport networks](../../../lib/outshine/architecture/transport/), [building envelopes](../../../lib/outshine/architecture/buildings/), [construction types](../../../lib/outshine/architecture/data/construction-1.json), [fixtures](../../../lib/tests/fixtures/infrastructure/) | Grade-separated continuity, building access, difficult footprints, specialist facilities, coordinated ground and water contacts |
-| [Vegetation #1961](https://github.com/Weichwolf/outshine/issues/1961) | [Habitats and plant reference](../../../lib/outshine/vegetation/), [species recipes](../../../data/world/species/) | Site and season-dependent populations, ground contact, forest edges, understory and near/mid/far appearance |
-| [Ground #1980](https://github.com/Weichwolf/outshine/issues/1980) | [Material composition](../../../lib/outshine/materials/), [ground recipes](../../../data/world/ground-materials.json) | Terrain-relative material distribution, drainage, erosion and coherent surface variation |
+| [Vegetation #1961](https://github.com/Weichwolf/outshine/issues/1961) | [Habitats and plant reference](../../../lib/outshine/vegetation/), [species recipes](../../../lib/outshine/vegetation/plants/) | Site and season-dependent populations, ground contact, forest edges, understory and near/mid/far appearance |
+| [Ground #1980](https://github.com/Weichwolf/outshine/issues/1980) | [Material composition](../../../lib/outshine/materials/), [ground recipes](../../../lib/outshine/materials/ground_detail.py) | Terrain-relative material distribution, drainage, erosion and coherent surface variation |
 | [Water #1966](https://github.com/Weichwolf/outshine/issues/1966) | [Water profiles](../../../lib/outshine/water/) | Shorelines, crossings, plausible connected levels and constraints shared with transport and terrain |
 
 Primary methods include [procedural roads and interactive street modelling](../transport/README.md),

@@ -23,6 +23,7 @@ terrain, vegetation, light and materials along the way. Compare overlapping
 views and repeat the journey in a different region.
 
 Current development focuses on the [Python/GLSL reference library](lib/).
+The C++ implementation will follow once the Python reference is complete.
 The [architecture](lib/ARCHITECTURE.md) separates target responsibilities
 from the current execution path.
 The library renders scenes through GLSL and uses Blender Cycles as

@@ -383,7 +383,7 @@ void main() { colour = vec4(cloudVeilDepth(veil, eyeRadius, vertical, start, rea
         with context as ctx:
             fragment = (
                 "#version 410 core\n"
-                + glsl.shader(glsl.ROOT / "src/render/shaders/medium.glsl")
+                + glsl.shader(glsl.HERE / "medium.glsl")
                 + glsl.shader(glsl.HERE / "clear_air.glsl")
                 + """
 out vec4 colour;
@@ -764,7 +764,7 @@ void main() {
         with context as ctx:
             fragment = (
                 "#version 410 core\n"
-                + glsl.shader(glsl.ROOT / "src/render/shaders/medium.glsl")
+                + glsl.shader(glsl.HERE / "medium.glsl")
                 + glsl.shader(glsl.HERE / "clear_air.glsl")
                 + glsl.shader(glsl.HERE / "reference_cloud.glsl")
                 + """

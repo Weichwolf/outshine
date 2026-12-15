@@ -227,7 +227,6 @@ from outshine.weather.solar import solar_disk_transport
 from outshine.world.view import CAMERA_CLIP_FAR_M, DEFAULT_CLIP_NEAR_M
 
 HERE = Path(__file__).with_name("shaders")
-ROOT = Path(__file__).resolve().parents[3]
 
 REFLECTION_SIZE = (640, 360)
 REGIONAL_SHADOW_SPAN = (4800.0, 18000.0)
@@ -305,22 +304,9 @@ def shader(path):
         src = src.replace(
             version, version + waves + surface_maps + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE, 1
         )
-    # GLSL 4.10 requires constant initializers for local const declarations.
-    if path.name == "AtmosphereCore.h":
-        src = re.sub(r"(?m)^(\s+)const (float|bool) ", r"\1\2 ", src)
 
     def include(m):
-        name = m[1]
-        target = next(
-            p
-            for p in (
-                HERE / name,
-                ROOT / "src/render/shaders" / name,
-                ROOT / "src" / name,
-            )
-            if p.is_file()
-        )
-        return shader(target)
+        return shader(HERE / m[1])
 
     return re.sub(r'^#include "([^"]+)"', include, src, flags=re.MULTILINE)
 
@@ -622,8 +608,8 @@ def sky_radiance_texture(ctx, radiance):
 
 
 def sky_specular_atlas(ctx, source):
-    native_layout = ROOT / "src/render/stages/EnvironmentSpecularValues.inc"
-    values = dict(re.findall(r"ENV_INT\((\w+), (\d+)\)", native_layout.read_text()))
+    layout = HERE / "EnvironmentSpecularValues.inc"
+    values = dict(re.findall(r"ENV_INT\((\w+), (\d+)\)", layout.read_text()))
     span = int(values["kEnvironmentSide"]) + 2 * int(values["kEnvironmentBorder"])
     source.use(0)
     prog = ctx.program(

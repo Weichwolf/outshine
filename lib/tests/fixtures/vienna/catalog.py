@@ -18,7 +18,7 @@ def load_catalog():
     config["source_cache"] = str(ROOT / "build/vienna-sources")
     for place in config["places"]:
         if "scenario" in place:
-            scenario = parse(ROOT / place["scenario"])
+            scenario = parse(HERE / place["scenario"])
             view = scenario.find("views/view")
             at = view.find("at")
             if at.get("samplesHeight") != "no":
