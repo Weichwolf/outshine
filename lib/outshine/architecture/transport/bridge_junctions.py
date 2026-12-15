@@ -887,7 +887,11 @@ def _patch_on_grid(footprint, terrain, east, north, breaks):
         {1: footprint},
         breaks=breaks,
     )
-    xy = np.concatenate([v[f, :2] for name, v, f in parts if name == "head"])
+    # A positive-area remnant can lose every cell during clipping.
+    heads = [v[f, :2] for name, v, f in parts if name == "head"]
+    if not heads:
+        return Mesh(np.empty((0, 3)), np.empty((0, 3), dtype=int))
+    xy = np.concatenate(heads)
     keys = np.rint(xy.reshape(-1, 2) * PATCH_VERTEX_SCALE).astype(np.int64)
     points, indices = np.unique(keys, axis=0, return_inverse=True)
     faces = indices.reshape(-1, 3)
