@@ -522,6 +522,53 @@ class FacadeTest(unittest.TestCase):
         self.assertIn("entrance door", mesh)
         self.assertGreater(np.min(np.asarray(mesh["glass"][0])[:, 2]), 1.4)
 
+    def test_nested_tower_parts_start_at_their_supporting_deck(self):
+        source = SimpleNamespace(lon=0, lat=0, datum=0, metres=np.ones(2))
+        dem = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, **kw: (np.zeros_like(lat), None)
+        )
+        parts = [
+            (shapely.box(35, 350, 92, 410), {"hide_3d": True, "render_height": 150}),
+            (shapely.box(40, 360, 80, 400), {"render_height": 90}),
+            (shapely.box(40, 364, 74, 400), {"render_height": 120}),
+            (shapely.box(40, 370, 70, 400), {"render_height": 150}),
+            (
+                shapely.box(80, 360, 90, 400),
+                {"render_height": 18, "roof:shape": "flat"},
+            ),
+        ]
+        for order in (parts, reversed(parts)):
+            features = [
+                {"geometry": shapely.geometry.mapping(p), "properties": tags}
+                for p, tags in order
+            ]
+            products = building_shells(
+                {"building": {"extent": 500, "features": features}},
+                np.array([0, 500]),
+                np.array([500, 0]),
+                source,
+                dem,
+                1,
+                900,
+            )
+            walls = np.concatenate(
+                [
+                    v[f]
+                    for name, v, f in products
+                    if name.startswith("regional walls") and f.shape[1] == 4
+                ]
+            )
+            heights = {
+                round(float(w[:, 2].max())): round(float(w[:, 2].min())) for w in walls
+            }
+            self.assertEqual(heights, {18: 0, 90: 0, 120: 90, 150: 120})
+            panes = next(v[f] for name, v, f in products if name == "glass")
+            front = panes[np.all(panes[:, :, 1] < 100, axis=1)]
+            tower = front[front[:, :, 0].max(axis=1) <= 80]
+            intervals = sorted({(p[:, 2].min(), p[:, 2].max()) for p in tower})
+            self.assertEqual(len(intervals), 28 + 9 + 9)
+            self.assertTrue(all(a[1] <= b[0] for a, b in pairwise(intervals)))
+
     def test_regional_tower_keeps_floor_bays_only_on_source_walls(self):
         source = SimpleNamespace(lon=0, lat=0, datum=0, metres=np.ones(2))
         dem = SimpleNamespace(

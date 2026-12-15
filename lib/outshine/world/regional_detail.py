@@ -9,7 +9,10 @@ from outshine.architecture.buildings.building_colours import (
     facade_finishes,
     wall_material,
 )
-from outshine.architecture.buildings.building_envelope import building_groups
+from outshine.architecture.buildings.building_envelope import (
+    building_groups,
+    stacked_facade_bases,
+)
 from outshine.architecture.buildings.building_foundations import SINK_M
 from outshine.architecture.buildings.building_roofs import plan_roofs
 from outshine.architecture.buildings.facade import (
@@ -161,7 +164,15 @@ def building_shells(
     edge = np.flatnonzero(owner[:-1] == owner[1:])
     a, b = pts[edge], pts[edge + 1]
     parent = parent[owner[edge]]
-    sole = wall_footings(a, b, parent, low, heights[index, 0] == 0, ground)
+    grounded = heights[index, 0] == 0
+    if groups:
+        lots = np.flatnonzero(renderable)[index]
+        bases = stacked_facade_bases(
+            outlines, groups, lots, grounded & ~pitched, low, high
+        )
+        grounded &= bases == low
+        low = bases
+    sole = wall_footings(a, b, parent, low, grounded, ground)
     walls = np.stack(
         (
             np.c_[a, sole[parent]],

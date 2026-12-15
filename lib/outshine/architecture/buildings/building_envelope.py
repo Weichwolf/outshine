@@ -75,6 +75,26 @@ def building_groups(geometries, properties):
     return groups
 
 
+def stacked_facade_bases(outlines, groups, lots, eligible, low, tops):
+    """Start nested parts of one mapped complex on the highest supporting deck."""
+    members = {}
+    for i, lot in enumerate(lots):
+        if eligible[i] and lot in groups:
+            members.setdefault(groups[lot], []).append(i)
+
+    bases = low.copy()
+    for parts in members.values():
+        if len(parts) < 2:
+            continue
+        plans = [outlines[lots[i]] for i in parts]
+        ids = list(range(len(parts)))
+        for child, parent, _ in outline_matches(plans, ids, ids):
+            i, j = parts[child], parts[parent]
+            if bases[i] < tops[j] < tops[i] and tops[j] - low[j] < tops[i] - low[i]:
+                bases[i] = tops[j]
+    return bases
+
+
 def obstructed_spans(line, footprint, origin, axis, outward, length, owns_face):
     if not footprint.intersects(line):
         return []
