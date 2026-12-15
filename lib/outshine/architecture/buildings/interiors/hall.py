@@ -13,6 +13,7 @@ from ..entrances import WALK_WIDTH_M, Frontage, _entry_strip, edge_frame
 from ..facade import HALL_PITCH_M
 from . import FINISHED_FLOOR_M
 from .entrance_lighting import FIXTURE_LENGTH_M, FIXTURE_WIDTH_M, EntranceLightSeat
+from .warehouse import draw_storage
 from .window_views import WINDOW_RECESS_M
 
 POST = 0.28
@@ -126,7 +127,8 @@ def _girder(meshes, transverse, a, b, posts, floor, ceiling):
 
 
 def _frame(meshes, plan, floor, ceiling, access):
-    for axis, a, b, posts in _runs(plan, access):
+    runs = tuple(_runs(plan, access))
+    for axis, a, b, posts in runs:
         transverse = np.r_[axis, 0.0]
         seats = _girder(meshes, transverse, a, b, posts, floor, ceiling)
         for point, bearing in zip(posts, seats, strict=True):
@@ -139,6 +141,7 @@ def _frame(meshes, plan, floor, ceiling, access):
                 POST,
                 "street trim",
             )
+    return runs
 
 
 @dataclass(slots=True)
@@ -149,6 +152,7 @@ class HallInterior:
     floor_plan: shapely.Geometry | None = None
     rooflights: shapely.Geometry | None = None
     roof_obstacles: shapely.Geometry | None = None
+    storage_seed: int | None = None
 
     def shell(self, meshes, bottom, deck):
         ceiling = deck - DECK_THICKNESS_M
@@ -184,7 +188,18 @@ class HallInterior:
             lambda xy: ceiling,
             underside=True,
         )
-        _frame(meshes, self.plan, floor, ceiling, access)
+        runs = _frame(meshes, self.plan, floor, ceiling, access)
+        if self.storage_seed is not None:
+            draw_storage(
+                meshes,
+                self.plan,
+                runs,
+                access,
+                floor,
+                ceiling - 2 * BEAM_DEPTH,
+                self.storage_seed,
+                POST,
+            )
         self.floor_plan = floor_plan
         return ceiling
 

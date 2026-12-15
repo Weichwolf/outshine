@@ -1,0 +1,86 @@
+import unittest
+from types import SimpleNamespace
+
+import numpy as np
+import shapely
+from outshine.architecture.buildings.building_form import building_form, draw_building
+from outshine.architecture.buildings.entrances import WALK_WIDTH_M
+from outshine.architecture.buildings.facade import HALL, FacadeView
+from outshine.architecture.buildings.interiors.hall import POST, _runs
+from outshine.architecture.buildings.interiors.warehouse import RAIL, UPRIGHT, _banks
+from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.world.view import support_height
+from shapely.affinity import rotate
+
+
+def hall(tags, height=5):
+    plan = shapely.box(-26, -18, 26, 18)
+    form = building_form(
+        plan,
+        0,
+        height,
+        SimpleNamespace(height=lambda xy: [0.0]),
+        None,
+        (),
+        "wall",
+        None,
+        windows=HALL,
+    )
+    mesh = MeshBuffers()
+    draw_building(
+        mesh,
+        form,
+        height,
+        None,
+        FacadeView((0, 0), 700, 1.7),
+        (),
+        tags={"id": 17} | tags,
+    )
+    mesh.pack()
+    return mesh
+
+
+class WarehouseTest(unittest.TestCase):
+    def test_storage_respects_use_and_height(self):
+        for tags in (
+            {"building": "sports_hall"},
+            {"building": "hangar"},
+            {"building:use": "sports_centre"},
+            {"railway": "station"},
+        ):
+            self.assertNotIn(UPRIGHT, hall(tags))
+        self.assertNotIn(UPRIGHT, hall({"building": "warehouse"}, 4))
+        self.assertIn(UPRIGHT, hall({"building": "warehouse"}))
+        self.assertIn(UPRIGHT, hall({}))
+
+    def test_access_and_posts_clear_rotated_banks(self):
+        plan = rotate(
+            shapely.box(-40, -27, 40, 27).difference(shapely.box(-12, -8, 12, 8)), 28
+        )
+        access = shapely.box(-25, -28, 3, -12)
+        runs = tuple(_runs(plan, access))
+        posts = shapely.MultiPoint(np.vstack([line[-1] for line in runs]))
+        shapes = []
+        for centre, axes in _banks(plan, runs, access, POST):
+            rect = shapely.Polygon(
+                centre
+                + np.array([[-1.39, -1.12], [1.39, -1.12], [1.39, 1.12], [-1.39, 1.12]])
+                @ axes
+            )
+            self.assertTrue(plan.contains(rect))
+            self.assertGreater(rect.distance(access), WALK_WIDTH_M)
+            self.assertGreater(rect.distance(posts), WALK_WIDTH_M + POST / 2)
+            shapes.append(rect)
+        self.assertGreater(len(shapes), 10)
+        self.assertTrue(shapely.MultiPolygon(shapes).is_valid)
+
+    def test_loads_bear_on_pallets_and_racks_touch_the_floor(self):
+        mesh = hall({"building": "warehouse"})
+        floor = mesh["interior floor"][0][:, 2].min()
+        self.assertAlmostEqual(mesh[UPRIGHT][0][:, 2].min(), floor)
+        self.assertGreater(mesh[RAIL][0][:, 2].min(), floor)
+        cases = mesh["kraft carton"][0].reshape(-1, 8, 3)
+        for case in cases:
+            x, y, z = case.min(axis=0)
+            hits = support_height(mesh["timber louvre"], (x, y))
+            self.assertTrue(np.isclose(hits, z).any())

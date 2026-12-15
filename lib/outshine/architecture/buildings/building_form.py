@@ -18,7 +18,7 @@ from outshine.geometry.mesh_buffers import (
 )
 from outshine.geometry.polygons import polygons
 
-from .building_colours import facade_material, wall_material
+from .building_colours import building_seed, facade_material, wall_material
 from .building_envelope import FACE_EPSILON_M, BuildingVolume, exposed_cap, exposed_wall
 from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
@@ -34,6 +34,7 @@ from .interiors.corner_rooms import CornerRooms
 from .interiors.dining import DINING_USES
 from .interiors.entrance_lighting import passage_light_seats
 from .interiors.hall import HallInterior
+from .interiors.warehouse import stores_goods
 from .interiors.window_views import (
     MAX_ROOM_DEPTH_M,
     ROOM_DEPTHS_M,
@@ -193,6 +194,11 @@ def draw_building(
                 shapely.orient_polygons(form.polygon),
                 front,
                 service_bays,
+                storage_seed=(
+                    building_seed(tags, form.polygon.centroid.coords[0], source) or 0
+                )
+                if stores_goods(tags)
+                else None,
                 roof_obstacles=shapely.union_all([v.footprint for v, _ in neighbours])
                 if neighbours
                 else None,
