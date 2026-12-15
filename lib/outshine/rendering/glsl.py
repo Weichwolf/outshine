@@ -1665,9 +1665,57 @@ def capture_portal(ctx, world, right, up, surroundings, draw, weight):
             texture.release()
 
 
+def room_daylight(ctx, fields, world, camera, right, up, sunlight, shadow_program):
+    from outshine.rendering.room_daylight import room_floors
+
+    sun_up = world.solar_disk.beam_direction[2]
+    if sun_up <= 0 or not np.any(sunlight):
+        return
+    shadow = np.array(shadow_program["nearShadowMatrix"].value).reshape(4, 4).T
+    rooms = list(room_floors(world.local, world.eye, camera, shadow))
+    if not rooms:
+        return
+    _, colour, _ = surface_properties("interior floor")
+    radiance = np.asarray(colour) * sunlight * sun_up / np.pi
+    with ExitStack() as resources:
+        program = ctx.program(
+            vertex_shader=SCREEN, fragment_shader=shader(HERE / "room_daylight.frag")
+        )
+        resources.callback(program.release)
+        quad = ctx.vertex_array(program, [])
+        resources.callback(quad.release)
+        for unit, name in zip(BOUNCE_UNITS[:3], ("sceneDepth", "normals", "albedo"), strict=True):
+            program[name].value = unit
+        program["shadowDepth"].value = SHADOW_TEXTURE_UNIT
+        program["tile"].value = shadow_program["nearShadowTile"].value
+        program["lightProjection"].write(shadow.T.astype("f4").tobytes())
+        program["camera"].write(camera.T.astype("f4").tobytes())
+        program["eye"].value = tuple(world.eye)
+        program["forward"].value = tuple(world.look)
+        program["right"].value = tuple(right)
+        program["up"].value = tuple(up)
+        program["floorRadiance"].value = tuple(radiance)
+        texel = NEAR_SHADOW_WIDTH / NEAR_SHADOW_RESOLUTION
+        program["bias"].value = texel / (sun_up * LOCAL_SHADOW_SPAN[1])
+        ctx.blend_func = (moderngl.ONE, moderngl.ONE)
+        ctx.enable(moderngl.BLEND)
+        resources.callback(ctx.disable, moderngl.BLEND)
+        resources.callback(setattr, ctx, "scissor", None)
+        extent = np.asarray(fields[0].size)
+        for corner, u, v, height, lo, hi in rooms:
+            start = np.floor((lo + 1) * .5 * extent).astype(int)
+            stop = np.ceil((hi + 1) * .5 * extent).astype(int)
+            ctx.scissor = tuple(map(int, (*start, *(stop - start))))
+            program["corner"].value = tuple(corner)
+            program["axisU"].value = tuple(u)
+            program["axisV"].value = tuple(v)
+            program["height"].value = height
+            quad.render(vertices=3)
+
+
 def diffuse_transfer(
     ctx, target, fields, forward, right, up, scale=1.0, *,
-    floor_probe=None, rear=(), rear_weight=1.0,
+    floor_probe=None, rear=(), rear_weight=1.0, room_light=None,
 ):
     """Gather two visible diffuse bounces before snow and transparent glazing."""
     program = ctx.program(
@@ -1688,7 +1736,7 @@ def diffuse_transfer(
     program["forward"].value = tuple(forward)
     program["accumulate"].value = False
 
-    def gather(inputs, wide, magnification):
+    def gather(inputs, wide, magnification, supplement=None):
         result = ctx.texture(inputs[0].size, 4, dtype="f4")
         resources.callback(result.release)
         buffer = ctx.framebuffer([result])
@@ -1702,6 +1750,8 @@ def diffuse_transfer(
             for unit, texture in zip(BOUNCE_UNITS, samples, strict=True):
                 texture.use(unit)
             quad.render(vertices=3)
+            if supplement is not None:
+                supplement()
         finally:
             buffer.release()
         return result
@@ -1714,7 +1764,7 @@ def diffuse_transfer(
         centre = fields[:3]
         wide = fields[3:] or centre
         outer = gather(wide, wide, scale) if scale > 1.0 else None
-        first = gather(centre, wide, 1.0)
+        first = gather(centre, wide, 1.0, room_light)
         program["accumulate"].value = True
         transfer = gather((first, *centre[1:]), (outer or first, wide[1]), 1.0)
 
@@ -2342,6 +2392,7 @@ def render(
         diffuse_transfer(
             ctx, target, fields, world.look, right, up, scale,
             floor_probe=floor_probe, rear=rear, rear_weight=rear_weight,
+            room_light=lambda: room_daylight(ctx, fields, world, m, right, up, observer_sun, prog),
         )
         (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
         for unit in BOUNCE_UNITS:
