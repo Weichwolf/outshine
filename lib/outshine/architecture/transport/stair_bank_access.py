@@ -11,6 +11,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.wall_ground import WallGround
 
+from .bank_crossing import connected_crossings
 from .passage_pavement import MAXIMUM_GRADE
 from .stair_bank_junction import bank_junction
 from .stair_continuations import ExitApron, _eligible
@@ -190,7 +191,7 @@ def _available(areas, domain, pavement, protected, occupied):
     return area
 
 
-def bank_stairs(landings, benches, routes, pavement, domain, blockers, height):
+def _bank_stairs(landings, benches, routes, pavement, domain, blockers, height):
     paths = [
         (part, tags, width)
         for line, tags in routes
@@ -268,3 +269,13 @@ def bank_stairs(landings, benches, routes, pavement, domain, blockers, height):
                         break
                     occupied.append(area)
                     yield flight, panels, axis
+
+
+def bank_stairs(landings, benches, routes, pavement, domain, blockers, height):
+    accesses = tuple(
+        _bank_stairs(landings, benches, routes, pavement, domain, blockers, height)
+    )
+    if accesses:
+        yield from connected_crossings(
+            accesses, benches, routes, pavement, domain, blockers, height
+        )
