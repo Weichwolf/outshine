@@ -82,13 +82,13 @@ class HallInterior:
     plan: shapely.Polygon
     front: Frontage | None
     service_bays: shapely.Geometry | None = None
-    built: bool = False
+    floor_plan: shapely.Geometry | None = None
     rooflights: shapely.Geometry | None = None
     roof_obstacles: shapely.Geometry | None = None
 
     def shell(self, meshes, bottom, deck):
         ceiling = deck - DECK_THICKNESS_M
-        if self.built:
+        if self.floor_plan is not None:
             return ceiling
         access = None
         floor = bottom + FINISHED_FLOOR_M
@@ -121,7 +121,7 @@ class HallInterior:
             underside=True,
         )
         _frame(meshes, self.plan, floor, ceiling, access)
-        self.built = True
+        self.floor_plan = floor_plan
         return ceiling
 
     def glaze(self, meshes, openings, a, axis, normal, bottom, height, doorway, lights):

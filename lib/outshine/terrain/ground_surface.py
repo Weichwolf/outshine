@@ -825,6 +825,14 @@ def project_triangles(cells, ground, *, corner_tolerance=0.0):
     return vertices, np.arange(len(vertices)).reshape(-1, 3)
 
 
+def excavate_soil(meshes, area):
+    """Clip only soil triangles, retaining the surrounding grade and courtyard islands."""
+    for material in SOIL_MATERIALS:
+        if material in meshes:
+            vertices, faces = meshes[material]
+            meshes[material] = cut_terrain(np.asarray(vertices), np.asarray(faces), area)
+
+
 def cut_terrain(vertices, faces, area):
     if area.is_empty or not len(faces):
         return vertices, faces

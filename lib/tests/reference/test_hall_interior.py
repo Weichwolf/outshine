@@ -13,6 +13,8 @@ from outshine.architecture.buildings.entrances import Frontage
 from outshine.architecture.buildings.facade import HALL, FacadeView
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
+from outshine.world.mesh import assemble
+from outshine.world.view import support_height
 from shapely.affinity import rotate
 
 
@@ -35,6 +37,43 @@ def build(plan, eye, **kwargs):
 
 
 class HallInteriorTests(unittest.TestCase):
+    def test_retained_hall_excavates_the_floor_and_keeps_the_courtyard_grade(self):
+        court = shapely.box(-6, -6, 6, 6)
+        plan = shapely.box(-32, -21, 32, 21).difference(court)
+        tags = {"building": "warehouse", "render_height": 5, "roof:shape": "flat"}
+        source = SimpleNamespace(
+            features=[("building", plan, tags)], height=lambda xy: xy[:, 0] * 0.08
+        )
+        mesh = assemble(source, 50)
+        floor = support_height(mesh["interior floor"], (23, 1.1))
+        self.assertEqual(len(floor), 1)
+        self.assertLess(floor[0], 0)
+        points, faces = mesh["ground"]
+        soil = shapely.union_all(shapely.polygons(points[faces, :2]))
+        self.assertAlmostEqual(soil.intersection(plan).area, 0)
+        self.assertTrue(soil.covers(court))
+        for x in (-35, 0, 35):
+            hits = support_height(mesh["ground"], (x, 1.1))
+            self.assertGreater(len(hits), 0)
+            np.testing.assert_allclose(hits, x * 0.08, atol=1e-7)
+
+    def test_service_bay_is_not_part_of_the_hall_floor_cut(self):
+        plan = shapely.box(0, 0, 68, 34)
+        bay = shapely.box(8, 0, 14, 7)
+        floor = building_walls(
+            MeshBuffers(),
+            plan,
+            0,
+            5,
+            FacadeView((15, -6)),
+            [],
+            grounded=True,
+            wall="wall",
+            windows=HALL,
+            service_bays=bay,
+        )
+        self.assertTrue(floor.equals(plan.difference(bay)))
+
     def test_rooflights_share_holes_through_deck_and_ceiling_between_frames(self):
         plan = rotate(
             shapely.box(0, 0, 68, 34).difference(shapely.box(15, 10, 41, 26)), 29
