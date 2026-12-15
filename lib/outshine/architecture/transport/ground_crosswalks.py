@@ -44,6 +44,7 @@ class GroundCrosswalk:
     profile_change_m: float = 0.0
     requires_grade_fit: bool = False
     connected_course: shapely.LineString | None = None
+    additional_roads: tuple = ()
 
     @property
     def marked(self):
@@ -290,6 +291,32 @@ def _shifted_crossing_courses(course, span, axis, centre, walk_width, road_width
                 yield candidate
 
 
+def _joint_contacts(span, axes, road_tags, contacts):
+    """Keep distinct public road contacts in walking order across one paved span."""
+    if len(contacts) != 2:
+        return ()
+    ordered = []
+    for index in contacts:
+        tags = road_tags[index]
+        if (
+            route_class(tags) not in MARKED_CROSSWALK_ROADS | {"primary"}
+            or tags.get("access") in NON_PUBLIC
+            or tags.get("foot") in NON_PUBLIC
+        ):
+            return ()
+        point = span.intersection(axes[index])
+        if point.geom_type != "Point":
+            return ()
+        ordered.append((span.project(point), index))
+    ordered.sort()
+    if (
+        ordered[1][0] - ordered[0][0] <= CONTACT_TOLERANCE_M
+        or len({ground_route_source(axes[i], road_tags[i]) for i in contacts}) != 2
+    ):
+        return ()
+    return tuple(index for _, index in ordered)
+
+
 def ground_crosswalks(
     routes,
     pavement,
@@ -302,6 +329,7 @@ def ground_crosswalks(
     connection_reserved=None,
     soil_meshes=(),
     plan_steep=False,
+    include_joint=False,
 ):
     if pavement.is_empty or walks.is_empty:
         return ()
@@ -339,7 +367,18 @@ def ground_crosswalks(
         road_reach = max(widths) / 2
     products = []
 
-    def fit(course, span, width, source, tags, contact, linked, *, shifted=False):
+    def fit(
+        course,
+        span,
+        width,
+        source,
+        tags,
+        contact,
+        linked,
+        *,
+        shifted=False,
+        additional=(),
+    ):
         ends = shapely.get_point(course, [0, -1])
         if not course.is_simple or shapely.intersects(pavement, ends).any():
             return None
@@ -378,6 +417,8 @@ def ground_crosswalks(
         if profile is None:
             return None
         markings = _marking_evidence(tags, road_tags[contact])
+        if any(_marking_evidence(tags, road_tags[i]) != markings for i in additional):
+            markings = None
         warning = ()
         if tags.get("tactile_paving") != "no" and (
             markings is not None or tags.get("tactile_paving") == "yes"
@@ -399,6 +440,9 @@ def ground_crosswalks(
             markings,
             warning,
             landings,
+            additional_roads=tuple(
+                ground_route_source(axes[i], road_tags[i]) for i in additional
+            ),
         )
         if linked and product.centreline_grade > MAXIMUM_GRADE:
             if not plan_steep or not product.marked:
@@ -414,16 +458,31 @@ def ground_crosswalks(
             if span.geom_type != "LineString" or span.length < width:
                 continue
             contacts = roads.query(span, "crosses")
-            if len(contacts) != 1:
+            if len(contacts) == 2 and include_joint and not linked:
+                contacts = _joint_contacts(span, axes, road_tags, contacts)
+                if not contacts:
+                    continue
+            elif len(contacts) != 1:
                 continue
-            (contact,) = contacts
+            contact, *additional = contacts
             centre = span.intersection(axes[contact])
             if centre.geom_type != "Point":
                 continue
             course = path if linked else _crossing_course(path, span, width)
             if (
                 course is None
-                or (fitted := fit(course, span, width, source, tags, contact, linked))
+                or (
+                    fitted := fit(
+                        course,
+                        span,
+                        width,
+                        source,
+                        tags,
+                        contact,
+                        linked,
+                        additional=additional,
+                    )
+                )
                 is None
             ):
                 continue

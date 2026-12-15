@@ -113,7 +113,11 @@ arm. Check that duplicate descriptions of that crossing agree on the
 fitted profile. Follow the next turn across both carriageways and the
 refuge to the junction inside the pedestrian plaza. Check that the two
 marked crossings share one profile route and that both approaches reach
-the plaza. The onward walk to the entrance remains open.
+the plaza. Continue across a single road surface with two observed
+axes and the following marked road to the building approach. Exclude
+the stair footprint from ground travel. Check the continuous walk to the
+lower landing and the emitted four risers, tread support and door sill
+separately. Step-free access remains unverified.
 The independent `sydney-central-rail-deck` case checks both open approaches
 and the intervening span on one continuous trace.
 

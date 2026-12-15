@@ -3065,7 +3065,7 @@ def fit_ground_contacts(
         for name in SOIL_MATERIALS
         if connections and name in meshes and len(meshes[name][1])
     }
-    architecture.ground_crosswalks = ground_crosswalks(
+    observed_crossings = ground_crosswalks(
         paved,
         roads["road"],
         walk_areas,
@@ -3086,6 +3086,11 @@ def fit_ground_contacts(
         else None,
         soil_meshes=tuple(soil_meshes.values()),
         plan_steep=True,
+        include_joint=bool(rail_decks),
+    )
+    # Multi-axis contacts remain provisional until the complete route passes.
+    architecture.ground_crosswalks = tuple(
+        item for item in observed_crossings if not item.additional_roads
     )
     landing_parts = [
         part
@@ -3167,6 +3172,9 @@ def fit_ground_contacts(
                 plinths,
                 architecture.ground_crosswalks,
                 roads["road"],
+                joint_crossings=tuple(
+                    item for item in observed_crossings if item.additional_roads
+                ),
             )
         )
     if architecture.ground_crosswalks or architecture.covered_footways:

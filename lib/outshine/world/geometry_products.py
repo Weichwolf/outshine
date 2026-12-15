@@ -160,6 +160,34 @@ class LocalGeometry(Mapping):
                 *(crossing.footprint for crossing in crossings),
             ]
         ).intersection(window)
+        courses = tuple(
+            crossing.connected_course
+            for crossing in crossings
+            if crossing.connected_course is not None
+        ) + tuple(
+            line
+            for footway in self.architecture.covered_footways
+            if footway.footprint.intersects(window)
+            for line in (footway.course, *footway.connections)
+        )
+        # Paving under a stoop supports its steps but cannot serve as a through route.
+        extensions = []
+        for front in self.architecture.building_entrances.values():
+            if front.stairs is None or not front.approach.intersects(window):
+                continue
+            allowed = allowed.difference(front.stairs)
+            for point in (start, finish):
+                if not front.approach.covers(shapely.Point(point)):
+                    continue
+                for course in courses:
+                    if course.dwithin(shapely.Point(point), width / 2):
+                        continue
+                    for index in (0, -1):
+                        if front.approach.dwithin(
+                            shapely.get_point(course, index), width / 2
+                        ):
+                            line = course if index == -1 else course.reverse()
+                            extensions.append(shapely.LineString([*line.coords, point]))
         vertices = np.concatenate(surfaces).reshape(-1, 3)
         surface = Mesh(vertices, np.arange(len(vertices)).reshape(-1, 3))
         return find_paved_walk(
@@ -172,17 +200,7 @@ class LocalGeometry(Mapping):
             maximum_crossfall=maximum_crossfall,
             maximum_sites=maximum_sites,
             maximum_traces=maximum_traces,
-            verified_guides=tuple(
-                crossing.connected_course
-                for crossing in crossings
-                if crossing.connected_course is not None
-            )
-            + tuple(
-                line
-                for footway in self.architecture.covered_footways
-                if footway.footprint.intersects(window)
-                for line in (footway.course, *footway.connections)
-            ),
+            verified_guides=(*courses, *extensions),
             guides=(
                 *(
                     line

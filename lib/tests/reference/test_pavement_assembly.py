@@ -69,6 +69,7 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 from outshine.terrain.lattice import lattice
+from outshine.world.geometry_products import LocalGeometry
 from outshine.world.mesh import assemble
 from scipy.sparse import eye
 
@@ -1546,6 +1547,74 @@ class PavementAssemblyTest(unittest.TestCase):
             walk_tags,
         )
         self.assertEqual(assemble(source, 25).architecture.ground_crosswalks, ())
+
+    def test_joint_crossing_requires_distinct_public_axes_and_orders_them_along_walk(
+        self,
+    ):
+        road = pavement(-10, -5, 10, 5)
+        approaches = (pavement(-0.9, -10, 0.9, -5), pavement(-0.9, 5, 0.9, 10))
+
+        def contacts(*, enable=True, reverse=False, offset=2, **props):
+            walk = shapely.LineString([(0, -10), (0, 10)])
+            routes = (
+                (
+                    shapely.LineString([(-10, offset), (10, offset)]),
+                    {"class": "minor", "id": 2} | props,
+                ),
+                (
+                    shapely.LineString([(-10, -2), (10, -2)]),
+                    {"class": "primary", "id": 1},
+                ),
+                (
+                    walk.reverse() if reverse else walk,
+                    {"class": "path", "subclass": "footway", "id": 3},
+                ),
+            )
+            return ground_crosswalks(
+                routes,
+                road.footprint,
+                shapely.union_all([a.footprint for a in approaches]),
+                shapely.Polygon(),
+                (road.mesh.vertices, road.mesh.triangles),
+                tuple((a.mesh.vertices, a.mesh.triangles) for a in approaches),
+                include_joint=enable,
+            )
+
+        for reverse, expected in ((False, (1, 2)), (True, (2, 1))):
+            (item,) = contacts(reverse=reverse)
+            self.assertEqual((item.road, *item.additional_roads), expected)
+            self.assertFalse(item.marked)
+        self.assertFalse(contacts(enable=False))
+        self.assertFalse(contacts(access="private"))
+        self.assertFalse(contacts(foot="no"))
+        self.assertFalse(contacts(id=1))
+        self.assertFalse(contacts(offset=-2))
+        self.assertFalse(contacts(**{"class": "motorway"}))
+
+    def test_stair_support_cannot_be_used_as_level_pavement(self):
+        floor = pavement(-6, -1, 6, 1)
+        world = LocalGeometry(
+            geometry={"paving": (floor.mesh.vertices, floor.mesh.triangles)}
+        )
+        world.support.ground_pavement_faces = {"paving": [slice(None)]}
+
+        def trace():
+            return world.paved_walk_route(
+                (-5, 0),
+                (5, 0),
+                floor.footprint,
+                width=0.8,
+                maximum_grade=0.08,
+                maximum_crossfall=0.02,
+            )
+
+        self.assertIsNotNone(trace())
+        world.architecture.building_entrances = {
+            shapely.box(-1, 1, 1, 4): SimpleNamespace(
+                approach=shapely.box(-1, -1, 1, 1), stairs=shapely.box(-1, -0.6, 1, 1)
+            )
+        }
+        self.assertIsNone(trace())
 
     def test_crosswalk_rejects_steps_at_the_road_edge_or_within_a_walk(self):
         road = pavement(-10, -3.25, 10, 3.25)
