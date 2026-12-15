@@ -13,7 +13,7 @@ from outshine.architecture.buildings.modelling import (
 from outshine.architecture.buildings.section_roofs import RoofSection, section_surface
 
 from .gable_windows import GableWindow, fit_gable_window
-from .roof_edges import GABLE_OVERHANG_M
+from .roof_edges import GABLE_OVERHANG_M, GableOverhang
 
 DEFAULT_PITCH = np.tan(np.deg2rad(28))
 MIN_GABLE_AREA = 55.0
@@ -33,7 +33,7 @@ class PitchedRoof:
     surface: np.ndarray
     ends: np.ndarray
     windows: tuple[GableWindow, ...] = ()
-    overhang: RoofSection | None = None
+    overhang: GableOverhang | None = None
 
 
 def gable_plan(footprint, bottom, top, tags):
@@ -166,28 +166,24 @@ def hip_roof(footprint, bottom, top, tags):
     return PitchedRoof(eave, surface, np.empty((0, 3)))
 
 
-def pitched_roof(footprint, bottom, top, tags, *, infer_hip=True, sites=None):
+def pitched_roof(footprint, bottom, top, tags, *, infer_hip=True, sites=None, group=()):
     shape = tags.get("roof:shape", tags.get("roof_shape"))
     gable = gable_plan(footprint, bottom, top, tags)
     if gable is not None:
         isolated = (
-            sites is not None
+            len(group) == 1
+            and sites is not None
             and len(sites.query(footprint, "dwithin", distance=0.25)) == 1
         )
         windows = []
         mesh = compile_gable(footprint, gable, windows if isolated else None)
         if mesh is not None:
-            # Allow two opposing overhangs, each including its mitred corners.
-            clear = (
-                isolated
-                and len(
-                    sites.query(footprint, "dwithin", distance=4 * GABLE_OVERHANG_M)
-                )
-                == 1
-            )
-            return PitchedRoof(
-                gable.eave, *mesh, tuple(windows), gable.section if clear else None
-            )
+            rim = None
+            if sites is not None:
+                near = sites.query(footprint, "dwithin", distance=4 * GABLE_OVERHANG_M)
+                neighbours = tuple(sites.geometries[i] for i in near if i not in group)
+                rim = GableOverhang(footprint, gable.section, neighbours)
+            return PitchedRoof(gable.eave, *mesh, tuple(windows), rim)
     if shape == "hipped" or (
         shape is None
         and infer_hip
@@ -266,7 +262,8 @@ def plan_roofs(
             top,
             tags[i],
             infer_hip=infer_hip,
-            sites=tree if len(group) == 1 else None,
+            sites=tree,
+            group=group,
         )
         if roof is None or top - roof.eave < minimum_rise[group].max():
             return
