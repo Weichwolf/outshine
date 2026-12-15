@@ -561,8 +561,18 @@ def fit_ground_contacts(
     }
     road_widths = bridge_widths
     pending_seats = any(deck.ground_seats for deck in architecture.bridge_networks)
+    enclosed_halls = [
+        form.polygon
+        for form in building_forms
+        if form.windows.clerestory
+        and form.foundation is not None
+        and not form.minimum_height
+        and not form.passages
+        and form.station is None
+    ]
     ground_routes = partial(
         at_grade_routes,
+        walk_exclusion=shapely.union_all(enclosed_halls) if enclosed_halls else None,
         sand_area=sand_area,
         carried_routes=ground_replacements,
         road_widths=bridge_widths,

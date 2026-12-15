@@ -586,6 +586,7 @@ def at_grade_routes(
     carried_road_axes=None,
     carried_routes=(),
     walk_cuts=None,
+    walk_exclusion=None,
     sand_area=None,
 ):
     footprints = {name: [] for name in ROUTE_MATERIALS}
@@ -726,6 +727,10 @@ def at_grade_routes(
     roads, paths, paving, unpaved, unpaved_roads = (
         clip_route_areas(footprints[name], domain) for name in ROUTE_MATERIALS
     )
+    if walk_exclusion is not None:
+        paths = paths.difference(walk_exclusion)
+        paving = paving.difference(walk_exclusion)
+        unpaved = unpaved.difference(walk_exclusion)
     hard_paths = paths.union(paving)
     reserved = hard_paths.union(unpaved)
     return {

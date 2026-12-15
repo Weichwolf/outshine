@@ -9,7 +9,7 @@ from outshine.geometry.mesh_buffers import add_polygon_cap
 from outshine.geometry.mesh_members import rectangular_member
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
-from ..entrances import Frontage, _entry_strip, edge_frame
+from ..entrances import WALK_WIDTH_M, Frontage, _entry_strip, edge_frame
 from ..facade import HALL_PITCH_M
 from . import FINISHED_FLOOR_M
 from .entrance_lighting import FIXTURE_LENGTH_M, FIXTURE_WIDTH_M, EntranceLightSeat
@@ -37,34 +37,61 @@ def hall_grid(plan):
 
 def _runs(plan, access):
     origin, axis, inward, pitch, stations, start, end = hall_grid(plan)
+    # A clipped end bearing may replace a row. Keep a walkable gap between posts.
+    spacing = POST + WALK_WIDTH_M
+    bays = int(np.ceil((end - start) / (2 * HALL_PITCH_M - spacing)))
+    rows = np.linspace(start, end, bays + 1)[1:-1]
     starts = origin + np.outer(stations * pitch, axis)
     lines = shapely.linestrings(starts[:, None] + np.outer([start, end], inward))
     inset = plan.buffer(-WINDOW_RECESS_M - POST)
     if access is not None:
         inset = inset.difference(access.buffer(POST))
     for part in shapely.get_parts(shapely.intersection(lines, inset)):
-        if part.geom_type == "LineString" and part.length > 2 * POST:
-            yield axis, np.array(part.coords)[[0, -1]]
+        if part.geom_type == "LineString" and part.length >= spacing + POST:
+            a, b = np.array(part.coords)[[0, -1]]
+            first, last = (np.array([a, b]) - origin) @ inward
+            ends = first + POST / 2, last - POST / 2
+            inside = rows[(rows > ends[0] + spacing) & (rows < ends[1] - spacing)]
+            offsets = np.r_[ends[0], inside, ends[1]] - first
+            yield axis, a, b, a + np.outer(offsets, inward)
+
+
+def _girder_section():
+    half, web = POST / 2, 0.006
+    depth, flange = BEAM_DEPTH, 0.022
+    lower = np.array(
+        [
+            [-half, 0],
+            [half, 0],
+            [half, flange],
+            [web, flange],
+            [-web, flange],
+            [-half, flange],
+        ]
+    )
+    section = np.vstack((lower, [0, depth] - lower))
+    cap = [(0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5)]
+    cap += [(a + 6, b + 6, c + 6) for a, b, c in cap]
+    # Join the flange edges with the web in perimeter order.
+    order = np.array([0, 1, 2, 3, 10, 11, 6, 7, 8, 9, 4, 5])
+    cap += [(4, 3, 10), (4, 10, 9)]
+    faces = cap + [(a + 12, c + 12, b + 12) for a, b, c in cap]
+    for a, b in zip(order, np.roll(order, -1), strict=True):
+        faces.extend(((b, a, a + 12), (b, a + 12, b + 12)))
+    return section, faces
+
+
+_GIRDER, _FACES = _girder_section()
 
 
 def _frame(meshes, plan, floor, ceiling, access):
     bearing = ceiling - BEAM_DEPTH
-    for axis, (a, b) in _runs(plan, access):
-        span = np.linalg.norm(b - a)
-        bays = int(np.ceil(span / (2 * HALL_PITCH_M)))
-        run = (b - a) / span
-        posts = np.linspace(a + run * POST / 2, b - run * POST / 2, bays + 1)
+    for axis, a, b, posts in _runs(plan, access):
         transverse = np.r_[axis, 0.0]
-        z = bearing + BEAM_DEPTH / 2
-        rectangular_member(
-            meshes,
-            np.r_[a, z],
-            np.r_[b, z],
-            transverse,
-            POST,
-            BEAM_DEPTH,
-            "painted iron",
-        )
+        ring = np.outer(_GIRDER[:, 0], transverse)
+        ring[:, 2] = bearing + _GIRDER[:, 1]
+        ends = np.vstack((ring + np.r_[a, 0], ring + np.r_[b, 0]))
+        meshes.add("painted iron", ends, _FACES)
         for point in posts:
             rectangular_member(
                 meshes,
