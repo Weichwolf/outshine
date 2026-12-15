@@ -50,7 +50,8 @@ def draw_gable_overhang(meshes, overhang, view):
     footprint, section = overhang.footprint, overhang.section
     reach = GABLE_OVERHANG_M * view.focal / RELIEF_PIXELS
     if not footprint.dwithin(shapely.Point(view.eye), reach):
-        return
+        return ()
+    surfaces = []
     outline = _roof_outline(footprint)
     if overhang.neighbours:
         reserved = shapely.union_all([_roof_outline(p) for p in overhang.neighbours])
@@ -60,7 +61,9 @@ def draw_gable_overhang(meshes, overhang, view):
             skirt = section_surface(strip, section)
         except (ValueError, shapely.GEOSException):
             continue
-        _draw_fascia(meshes, skirt, outline.boundary, footprint.boundary)
+        if _draw_fascia(meshes, skirt, outline.boundary, footprint.boundary):
+            surfaces.append(skirt["vertices"][skirt["faces"]])
+    return tuple(surfaces)
 
 
 def _draw_fascia(meshes, skirt, boundary, wall):
@@ -82,6 +85,7 @@ def _draw_fascia(meshes, skirt, boundary, wall):
         outer - [0, 0, DRIP_EDGE_M],
         outer[:, :, 2] - FASCIA_DEPTH_M,
     )
+    return True
 
 
 def _edge_runs(plan, top):

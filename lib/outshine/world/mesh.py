@@ -1845,13 +1845,18 @@ def _assemble(
 
         building_meshes = SimpleNamespace(add=add)
     for index, roof in roofs:
-        draw_pitched_surface(building_meshes, roof, form_tags[index], facade_view)
+        skirts = (
+            draw_gable_overhang(building_meshes, roof.overhang, facade_view)
+            if roof.overhang is not None
+            else ()
+        )
+        draw_pitched_surface(
+            building_meshes, roof, form_tags[index], facade_view, skirts
+        )
         if len(roof.ends):
             building_meshes.add(
                 forms[index].wall, roof.ends, np.arange(len(roof.ends)).reshape(-1, 3)
             )
-        if roof.overhang is not None:
-            draw_gable_overhang(building_meshes, roof.overhang, facade_view)
         for window in roof.windows:
             draw_gable_window(building_meshes, window, roof.eave, facade_view)
     neighbours = building_neighbours(
