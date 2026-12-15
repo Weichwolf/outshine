@@ -9,7 +9,7 @@ import shapely
 from outshine.terrain.ground_surface import at_grade_width, path_material, route_area
 from outshine.terrain.wall_ground import WallGround
 
-from .bank_junction import fit_junction
+from .bank_junction import fit_junction, terminal_descent
 from .bank_walk import MAX_RETAINED_M, _exit, _panel, _section, _strip, receiving_walk
 from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS
@@ -592,11 +592,34 @@ def _reserve_junction(
         *(p.footprint for _, ps, _ in links for p in ps),
         *(f.footprint for f, _, _ in links),
     ]
-    extra = _available(
-        stairs, works, pavement, domain, reserved, blend, paths, (*used, cross), width
-    )
-    if extra is not None:
-        return entry, [*links, *stairs], [*kept, *works], extra
+
+    def available(candidate):
+        return _available(
+            candidate,
+            works,
+            pavement,
+            domain,
+            reserved,
+            blend,
+            paths,
+            (*used, cross),
+            width,
+        )
+
+    extra = available(stairs)
+    if extra is None:
+        return
+    _, walk, _ = used
+    for i, access in enumerate(stairs):
+        descent = terminal_descent(access, walk, width, height, paths, pavement)
+        if not descent or not _fits_ground(descent[1:], [], height):
+            continue
+        updated, flight = descent
+        candidate = [*stairs[:i], updated, *stairs[i + 1 :], flight]
+        area = available(candidate)
+        if area is not None:
+            stairs, extra = candidate, area
+    return entry, [*links, *stairs], [*kept, *works], extra
 
 
 def connected_crossings(accesses, benches, routes, pavement, domain, blockers, height):

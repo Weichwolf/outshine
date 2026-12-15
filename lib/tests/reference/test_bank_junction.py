@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.transport.bank_crossing import StreetTransition
-from outshine.architecture.transport.bank_junction import fit_junction
+from outshine.architecture.transport.bank_junction import fit_junction, terminal_descent
 from outshine.architecture.transport.bank_walk import _exit, _fork, _section, _strip
 from shapely.geometry import LineString, box
 
@@ -99,3 +99,60 @@ class BankJunctionTests(unittest.TestCase):
     def test_reject_a_private_walk_or_an_infeasible_grade(self):
         self.assertIsNone(hillside(private=True))
         self.assertIsNone(hillside(slope=-0.16))
+
+    def test_level_bend_and_rest_before_the_free_end_in_either_direction(self):
+        access = hillside()[3][0]
+        level = access[1][-1].elevation
+        walk = LineString([(0, 5), (-17, 5), (-18, 6), (-18, 19)])
+
+        def height(points):
+            return level - (points[:, 1] - 6) * 0.35
+
+        for line in (walk, walk.reverse()):
+            retained, added = terminal_descent(
+                access, line, 1.8, height, [], shapely.Polygon()
+            )
+            self.assertEqual(len(retained[1]), 2)
+            flight, (corner, bottom), axis = added
+            self.assertAlmostEqual(axis.length, 10)
+            self.assertAlmostEqual(bottom.footprint.area, 1.8 * 1.5)
+            self.assertTrue(corner.footprint.covers(shapely.Point(-17, 5)))
+            self.assertAlmostEqual(corner.elevation, retained[1][-1].elevation)
+            for panel, port in zip((corner, bottom), flight.ports, strict=True):
+                np.testing.assert_allclose(panel.heights(port.edge), port.elevation)
+            changes = np.flatnonzero(np.diff(flight.heights)) + 1
+            self.assertGreater(len(changes), 16)
+            self.assertLessEqual(np.max(abs(np.diff(flight.heights))), 0.2)
+            depth = np.linalg.norm(np.diff(flight.sections[changes], axis=0), axis=2)
+            self.assertGreaterEqual(depth.min(axis=1).max(), 1.5)
+
+    def test_keep_the_apron_for_flat_or_short_terminal_legs(self):
+        access = hillside()[3][0]
+        for end, level in [(18, access[1][-1].elevation), (7, 4.0)]:
+            walk = LineString([(0, 5), (-17, 5), (-17, end)])
+            self.assertIsNone(
+                terminal_descent(
+                    access,
+                    walk,
+                    1.8,
+                    lambda p, z=level: np.full(len(p), z),
+                    [],
+                    shapely.Polygon(),
+                )
+            )
+
+    def test_do_not_seal_a_connected_end_with_a_level_landing(self):
+        access = hillside()[3][0]
+        walk = LineString([(0, 5), (-17, 5), (-18, 6), (-18, 19)])
+        extension = LineString([(-18, 19), (-18, 24)])
+
+        def height(points):
+            return access[1][-1].elevation - (points[:, 1] - 6) * 0.35
+
+        for paths, pavement in [
+            ([(extension, {}, 1.8)], shapely.Polygon()),
+            ([], box(-20, 19, -16, 24)),
+        ]:
+            self.assertIsNone(
+                terminal_descent(access, walk, 1.8, height, paths, pavement)
+            )
