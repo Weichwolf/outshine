@@ -24,6 +24,7 @@ from outshine.world.mesh import assemble
 from shapely.ops import substring
 
 from .catalog import CONTINENTS, family
+from .stair_review import stair_profile
 
 HERE = Path(__file__).parent
 ENDPOINT_TOLERANCE_M = 0.02
@@ -146,7 +147,7 @@ def _observed_traces(axes, mode, layer, start, stop):
                 continue
             part = substring(line, line.project(start), line.project(stop))
             if part.geom_type == "LineString" and part.length > ENDPOINT_TOLERANCE_M:
-                yield surface, way, part
+                yield surface, way, part, line
 
 
 def _support(trace, sampler):
@@ -255,11 +256,22 @@ def replay(case, *, snapshot, pins, cache, rail_journeys=False):
             legs.append(result | {"status": "unsupported check"})
             continue
         start, stop = shapely.points(source.metric(*np.asarray((a, b)).T[::-1]))
-        traces = [
-            {"source_way": way, "surface": surface}
-            | _support(trace, partial(_route_support, support, surface))
-            for surface, way, trace in _observed_traces(axes, mode, layer, start, stop)
-        ]
+        traces = []
+        for surface, way, trace, axis in _observed_traces(
+            axes, mode, layer, start, stop
+        ):
+            probe = _support(trace, partial(_route_support, support, surface))
+            if surface == "steps":
+                # The pinned leg may start halfway up a continuous flight.
+                probe["stair_axis"] = {"length_m": round(axis.length, 3)}
+                radius = case["radius_m"]
+                if shapely.box(-radius, -radius, radius, radius).covers(axis):
+                    probe["stair_axis"].update(
+                        stair_profile(mesh, axis, MATERIALS[surface])
+                    )
+                else:
+                    probe["stair_axis"]["status"] = "outside review window"
+            traces.append({"source_way": way, "surface": surface} | probe)
         status = "probed" if traces else "no observed trace"
         legs.append(result | {"status": status, "traces": traces})
     crossings = [

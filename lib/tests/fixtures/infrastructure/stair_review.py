@@ -1,0 +1,135 @@
+"""Screen an entire observed stair axis on emitted horizontal and vertical faces."""
+
+import numpy as np
+import shapely
+from outshine.architecture.transport.stairs import GROUND_FLIGHT_LIMIT, GROUND_LANDING_M
+from outshine.architecture.transport.walk_approach_grades import PASSAGE_WIDTH_M
+from outshine.geometry.face_windows import scan_window_faces
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.wall_ground import WallGround
+from shapely.ops import substring
+
+_TOL = CONTACT_TOLERANCE_M
+
+
+def _faces(world, materials, strip):
+    for name in materials:
+        if name not in world:
+            continue
+        v, t = map(np.asarray, world[name])
+        if not len(t):
+            continue
+        yield v[t[scan_window_faces(v, t, strip.bounds)]]
+
+
+def _closed_riser(walls, axis, station, low, high):
+    # Project coplanar vertical panels into distance across the stair and
+    # elevation. The union must close the whole width between the treads.
+    start, point, stop = shapely.get_coordinates(
+        shapely.line_interpolate_point(
+            axis, [max(0, station - 0.001), station, station + 0.001]
+        )
+    )
+    forward = stop - start
+    length = np.linalg.norm(forward)
+    if length < _TOL:
+        return False
+    forward /= length
+    xy = walls[:, :, :2] - point
+    use = np.max(abs(xy @ forward), axis=1) <= _TOL
+    transverse = forward[::-1] * [-1, 1]
+    panels = shapely.polygons(
+        np.stack((xy[use] @ transverse, walls[use, :, 2]), axis=2)
+    )
+    width = PASSAGE_WIDTH_M / 2
+    return (
+        shapely.union_all(panels)
+        .buffer(_TOL)
+        .covers(shapely.box(-width, low, width, high))
+    )
+
+
+def _port_offsets(faces, axis, levels):
+    # Measure the receiving pavement separately. Even a complete flight may
+    # meet a tilted surface that matches only the centre of its bottom edge.
+    ground = WallGround.from_triangles(faces)
+    points = shapely.get_coordinates(axis)
+    result = []
+    for end, level in zip((points, points[::-1]), levels, strict=True):
+        outward = end[0] - end[1]
+        outward /= np.linalg.norm(outward)
+        across = outward[::-1] * [-1, 1]
+        edge = end[0] + np.outer(np.linspace(-0.5, 0.5, 81) * PASSAGE_WIDTH_M, across)
+        contact = ground.heights(edge + 0.0001 * outward)
+        result.append(
+            round(float(abs(contact - level).max()), 4)
+            if np.isfinite(contact).all()
+            else None
+        )
+    return result
+
+
+def stair_profile(world, axis, materials):
+    strip = axis.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat")
+    groups = list(_faces(world, materials, strip.buffer(0.001)))
+    if not groups:
+        return {"status": "no stair surface"}
+    faces = np.concatenate(groups)
+    flat = np.ptp(faces[:, :, 2], axis=1) < _TOL
+    tops = faces[flat]
+    panels = shapely.polygons(tops[:, :, :2])
+    active = shapely.area(shapely.intersection(panels, strip)) > 1e-10
+    tops, panels = tops[active], panels[active]
+    if not shapely.union_all(panels).buffer(_TOL).covers(strip):
+        return {"status": "missing level tread coverage"}
+    heights = np.round(tops[:, 0, 2], 6)
+    levels = np.unique(heights)
+    if len(levels) < 2:
+        return {"status": "no risers"}
+    intervals = []
+    for z in levels:
+        tread = shapely.union_all(panels[heights == z])
+        section = tread.intersection(axis)
+        if section.length < _TOL:
+            return {"status": "ambiguous tread coverage"}
+        distances = shapely.line_locate_point(
+            axis, shapely.points(shapely.get_coordinates(section))
+        )
+        start, stop = distances.min(), distances.max()
+        band = substring(axis, start, stop).buffer(
+            PASSAGE_WIDTH_M / 2, cap_style="flat"
+        )
+        if not tread.buffer(_TOL).covers(band):
+            return {"status": "incomplete tread width"}
+        intervals.append((start, stop, z))
+    starts, ends, z = np.array(sorted(intervals)).T
+    if np.any(abs(ends[:-1] - starts[1:]) > _TOL) or not (
+        np.all(np.diff(z) > 0) or np.all(np.diff(z) < 0)
+    ):
+        return {"status": "overlapping or reversing treads"}
+    rises = abs(np.diff(z))
+    going = ends[1:-1] - starts[1:-1]
+    rest = np.flatnonzero(going >= GROUND_LANDING_M - _TOL) + 1
+    flights = np.diff(np.r_[0, rest, len(rises)])
+    report = {
+        "port_offsets_m": _port_offsets(faces, axis, z[[0, -1]]),
+        "risers": len(rises),
+        "flights": flights.tolist(),
+        "max_rise_m": round(float(rises.max()), 4),
+    }
+    walls = faces[~flat]
+    for i, distance in enumerate(ends[:-1]):
+        if not _closed_riser(walls, axis, distance, *sorted(z[i : i + 2])):
+            return report | {
+                "status": "open riser",
+                "station_m": round(float(distance), 3),
+            }
+    if (
+        rises.max() > 0.20 + _TOL
+        or rises.min() < 0.10 - _TOL
+        or np.any(going < 0.27 - _TOL)
+    ):
+        return report | {"status": "invalid step dimensions"}
+    if flights.max() > GROUND_FLIGHT_LIMIT:
+        return report | {"status": "missing rest landing"}
+    return report | {"status": "treads and risers verified"}

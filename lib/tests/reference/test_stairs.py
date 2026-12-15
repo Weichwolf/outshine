@@ -28,6 +28,7 @@ from outshine.architecture.transport.stairs import (
     fit_counted_stairway,
     fit_stairway,
     fit_stairway_with_rest,
+    local_stairways,
 )
 from outshine.architecture.transport.underdeck_paths import (
     join_underdeck_stairs,
@@ -56,6 +57,37 @@ def chicago_indoor_fixture():
 
 
 class StairwayTest(unittest.TestCase):
+    def test_mapped_flight_divides_long_runs_and_keeps_resting_turns(self):
+        for line, height, expected in (
+            (LineString([(0, 0), (20, 0)]), [0, 4.8], [15, 15]),
+            (LineString([(20, 0), (0, 0)]), [4.8, 0], [15, 15]),
+            (LineString([(0, 0), (10, 0), (10, 10)]), [0, 1.6, 4], [10, 15]),
+            # Even the shortest allowed treads leave no space for a rest.
+            (LineString([(0, 0), (5, 0)]), [0, 3.5], [18]),
+        ):
+            with self.subTest(height=height):
+                feature = (
+                    "transportation",
+                    line,
+                    {"class": "path", "subclass": "steps", "surface": "paved"},
+                )
+                (stair,), _ = local_stairways(
+                    [feature, feature],
+                    box(-5, -5, 25, 25),
+                    shapely.Polygon(),
+                    lambda _, levels=height: np.array(levels),
+                    carried=set(),
+                    rail_space=shapely.Polygon(),
+                )
+                self.assertEqual(
+                    [port.elevation for port in stair.ports], [height[0], height[-1]]
+                )
+                cuts = np.flatnonzero(np.diff(stair.heights)) + 1
+                positions = stair.sections[cuts].mean(axis=1)
+                stations = shapely.line_locate_point(line, shapely.points(positions))
+                rests = np.flatnonzero(np.diff(stations) >= 1.5) + 1
+                self.assertEqual(np.diff(np.r_[0, rests, len(cuts)]).tolist(), expected)
+
     def test_high_stair_has_two_landings_and_bounded_flights(self):
         axis = LineString([(0, 0), (19, 0)])
         stair = fit_stairway_with_rest(
