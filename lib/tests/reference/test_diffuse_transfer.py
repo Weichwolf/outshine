@@ -5,6 +5,46 @@ from outshine.rendering.image import gl_context
 
 
 class DiffuseTransferTest(unittest.TestCase):
+    def test_diffuse_filter_keeps_material_edges_and_rejects_other_planes(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        side = 48
+        size = (side, side)
+        y, x = np.indices(size)
+        direct = np.zeros((*size, 4), dtype="f4")
+        direct[..., 3] = np.where(x < 24, 3, 5)
+        normals = np.full((*size, 3), [128, 0, 128], dtype="u1")
+        normals[y >= 24] = (128, 128, 255)
+        albedo = np.full((*size, 4), [255, 255, 255, 0], dtype="u1")
+        albedo[:, 12, 1:] = 0
+        signal = np.zeros((*size, 4), dtype="f4")
+        signal[..., :3] = (0.25 + 0.5 * ((x + y) % 2))[..., None]
+        signal[(x >= 24) | (y >= 24), :3] = 0
+        with context as ctx:
+            centre = (
+                ctx.texture(size, 4, direct.tobytes(), dtype="f4"),
+                ctx.texture(size, 3, normals.tobytes()),
+                ctx.texture(size, 4, albedo.tobytes()),
+            )
+            transfer = ctx.texture(size, 4, signal.tobytes(), dtype="f4")
+            scratch = ctx.texture(size, 4, dtype="f4")
+            target = ctx.simple_framebuffer(size, components=4, dtype="f4")
+            target.clear(alpha=1)
+            glsl.resolve_diffuse(
+                ctx, target, centre, transfer, scratch, (0, 1, 0), (1, 0, 0), (0, 0, 1)
+            )
+            pixels = np.frombuffer(target.read(components=4, dtype="f4"), "f4")
+            image = pixels.reshape(*size, 4)
+            np.testing.assert_allclose(image[6:18, 6:18, 0], 0.5, atol=1e-5)
+            np.testing.assert_array_equal(image[:, 12, 1:3], 0)
+            np.testing.assert_array_equal(image[(x >= 24) | (y >= 24), :3], 0)
+            np.testing.assert_array_equal(image[..., 3], 1)
+
     def test_rear_projection_keeps_the_eye_and_reverses_the_view(self):
         from types import SimpleNamespace
 

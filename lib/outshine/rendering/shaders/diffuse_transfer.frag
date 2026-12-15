@@ -1,6 +1,6 @@
 #version 410 core
 
-uniform sampler2D outgoing, directLight;
+uniform sampler2D outgoing;
 uniform bool accumulate;
 uniform sampler2D surroundLight, surroundNormals;
 uniform float surroundScale;
@@ -124,7 +124,9 @@ void main() {
     // Normalize by projected sky area. Limit noise on downward-facing surfaces.
     float sky = max(.5 * (1. + n.z), 1. / float(slices));
     float loss = min(1., blocked * measure / sky);
-    bounce -= texelFetch(directLight, pixel, 0).rgb * (surface.a * loss);
+    // Remove receiver reflectance before filtering the two diffuse bounces.
+    colour = vec4((incident.rgb + bounce) / max(surface.rgb, vec3(1. / 255.)), loss);
+    return;
   }
-  colour = accumulate ? vec4(incident.rgb + bounce, 0.) : vec4(bounce, depth);
+  colour = vec4(bounce, depth);
 }
