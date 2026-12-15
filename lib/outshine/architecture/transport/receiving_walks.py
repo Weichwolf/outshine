@@ -237,55 +237,56 @@ def fit_receiving_floor(layout, ramp, ground, retained_walks):
     sweeps = shapely.buffer(
         legs, _clearance_radius(PASSAGE_WIDTH_M) + 0.015, quad_segs=ROUND_SEGMENTS
     )
-    lattice = patch_mesh(
-        area,
-        lambda xy: np.zeros(len(xy)),
-        xy[0],
-        layout.width * 0.3,
-        breaks=(seam, *supports, *shapely.boundary(sweeps)),
-    )
-    if not 0 < len(lattice.vertices) <= JUNCTION_BUDGET.max_vertices:
-        return None
-    xy = lattice.vertices[:, :2]
-    points = shapely.points(xy)
-    on_seam = shapely.dwithin(points, seam, 4 * CONTACT_TOLERANCE_M)
-    contact = shapely.dwithin(points, area.boundary, CONTACT_TOLERANCE_M)
-    world = xy @ frame + start
-    outside = retained_walks.difference(ramp.footprint, grid_size=1e-6).buffer(-0.1)
-    on_walk = shapely.intersects_xy(outside, *world.T)
-    swept = shapely.intersects_xy(shapely.union_all(sweeps), *xy.T)
-    ramp_height = ramp.surface.partition_heights(world)
-    on_ramp = np.isfinite(ramp_height)
-    retained_ramp = ramp.footprint.difference(layout.footprint, grid_size=1e-6)
-    joins_retained = shapely.dwithin(
-        shapely.points(world), retained_ramp, 4 * CONTACT_TOLERANCE_M
-    )
-    pinned = on_seam | (contact & (on_walk | joins_retained) & ~swept)
-    prior = ground.heights(world)
-    prior[on_ramp] = ramp_height[on_ramp]
-    if not on_seam.any():
-        return None
-    knots = np.asarray(profile.coords)
-    prior[on_seam] = np.interp(
-        xy[on_seam, 0], (knots[:, :2] - start) @ along, knots[:, 2]
-    )
-    if not np.isfinite(prior).all():
-        return None
-    mesh = Mesh(np.c_[xy, prior], lattice.triangles)
-    frames = np.stack((directions, directions[:, ::-1] * [-1, 1]), axis=1)
-    dz = fit_walk_grades(
-        mesh,
-        area,
-        tuple(zip(sweeps, frames, strict=True)),
-        pinned,
-        layout.width,
-        MAXIMUM_GRADE - 0.0002,
-        CROSSING_CROSSFALL - 0.0002,
-        surface_grade=SHOULDER_GRADE,
-    )
-    if dz is None:
-        return None
-    return Mesh(np.c_[world, prior + dz], mesh.triangles)
+    # A coarse triangle can couple incompatible slopes across a turn.
+    # Refine once before shortening the route, keeping all limits fixed.
+    origin = xy[0]
+    breaks = (seam, *supports, *shapely.boundary(sweeps))
+    for spacing in (0.3 * layout.width, 0.15 * layout.width):
+        lattice = patch_mesh(
+            area, lambda xy: np.zeros(len(xy)), origin, spacing, breaks=breaks
+        )
+        if not 0 < len(lattice.vertices) <= JUNCTION_BUDGET.max_vertices:
+            return None
+        xy = lattice.vertices[:, :2]
+        points = shapely.points(xy)
+        on_seam = shapely.dwithin(points, seam, 4 * CONTACT_TOLERANCE_M)
+        contact = shapely.dwithin(points, area.boundary, CONTACT_TOLERANCE_M)
+        world = xy @ frame + start
+        outside = retained_walks.difference(ramp.footprint, grid_size=1e-6).buffer(-0.1)
+        on_walk = shapely.intersects_xy(outside, *world.T)
+        swept = shapely.intersects_xy(shapely.union_all(sweeps), *xy.T)
+        ramp_height = ramp.surface.partition_heights(world)
+        on_ramp = np.isfinite(ramp_height)
+        retained_ramp = ramp.footprint.difference(layout.footprint, grid_size=1e-6)
+        joins_retained = shapely.dwithin(
+            shapely.points(world), retained_ramp, 4 * CONTACT_TOLERANCE_M
+        )
+        pinned = on_seam | (contact & (on_walk | joins_retained) & ~swept)
+        prior = ground.heights(world)
+        prior[on_ramp] = ramp_height[on_ramp]
+        if not on_seam.any():
+            return None
+        knots = np.asarray(profile.coords)
+        prior[on_seam] = np.interp(
+            xy[on_seam, 0], (knots[:, :2] - start) @ along, knots[:, 2]
+        )
+        if not np.isfinite(prior).all():
+            return None
+        mesh = Mesh(np.c_[xy, prior], lattice.triangles)
+        frames = np.stack((directions, directions[:, ::-1] * [-1, 1]), axis=1)
+        dz = fit_walk_grades(
+            mesh,
+            area,
+            tuple(zip(sweeps, frames, strict=True)),
+            pinned,
+            layout.width,
+            MAXIMUM_GRADE - 0.0002,
+            CROSSING_CROSSFALL - 0.0002,
+            surface_grade=SHOULDER_GRADE,
+        )
+        if dz is not None:
+            return Mesh(np.c_[world, prior + dz], mesh.triangles)
+    return None
 
 
 def _approach_walk(layout, surfaces, *, origin=None, destination=None):

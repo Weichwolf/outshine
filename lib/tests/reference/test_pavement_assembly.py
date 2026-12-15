@@ -44,8 +44,10 @@ from outshine.architecture.transport.profile_junction_surface import (
 )
 from outshine.architecture.transport.ramp_grade_contacts import refit_ramp
 from outshine.architecture.transport.receiving_walks import (
+    ReceivingWalkLayout,
     _receiving_ports,
     _receiving_turn,
+    fit_receiving_floor,
 )
 from outshine.architecture.transport.road_grade_contacts import (
     pavement_edge_profile,
@@ -143,6 +145,50 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_receiving_turn_preserves_both_levels_before_shortening(self):
+        axis = shapely.LineString([(0, 0), (3, 0), (3, 3)])
+        layout = ReceivingWalkLayout(
+            axis,
+            axis.buffer(0.9, cap_style="flat", join_style="mitre"),
+            shapely.LineString([(0, -0.9), (0, 0.9)]),
+            shapely.LineString(),
+            1.8,
+        )
+        mesh = Mesh(
+            np.array([[-1, -0.9, 0], [-1, 0.9, 0], [0, 0.9, 0], [0, -0.9, 0]]),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        ramp = SimpleNamespace(
+            footprint=shapely.box(-1, -0.9, 0, 0.9),
+            surface=SimpleNamespace(
+                mesh=mesh,
+                partition_heights=lambda xy: np.where(xy[:, 0] <= 0, 0, np.nan),
+            ),
+        )
+        retained = shapely.box(1, 2.6, 5, 5)
+        for rise in (0.39, 0.8):
+            ground = SimpleNamespace(heights=lambda xy, z=rise: np.full(len(xy), z))
+            floor = fit_receiving_floor(layout, ramp, ground, retained)
+            if rise == 0.8:
+                # Six metres along the axes, then across half the passage
+                # and the shoulder to the pinned outer corner.
+                self.assertGreater(rise, 6 * 0.08 + 0.4 * 0.02 + 0.5 * 0.55)
+                self.assertIsNone(floor)
+                continue
+            self.assertIsNotNone(floor)
+            x, y, z = floor.vertices.T
+            np.testing.assert_allclose(z[np.isclose(x, 0)], 0, atol=1e-8)
+            np.testing.assert_allclose(z[np.isclose(y, 3)], rise, atol=1e-8)
+            xy = floor.vertices[:, :2]
+            faces = floor.triangles
+            slopes = np.einsum("ijk,ik->ij", _gradient_weights(xy, faces), z[faces])
+            panels = shapely.polygons(xy[faces])
+            for i, leg in enumerate(shapely.get_segments(axis)):
+                overlap = shapely.intersection(panels, leg.buffer(0.4))
+                grade = abs(slopes[shapely.area(overlap) > 1e-10])
+                self.assertLessEqual(grade[:, i].max(), 0.08)
+                self.assertLessEqual(grade[:, 1 - i].max(), 0.02)
+
     def test_crossing_preserves_reserved_area_with_a_dangling_edge(self):
         def strip(rows):
             vertices, quads = lattice(
