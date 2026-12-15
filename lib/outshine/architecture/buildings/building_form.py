@@ -523,6 +523,16 @@ def building_walls(
                 reserved = blocked_openings(a, b)
                 if reserved is not None:
                     buried = reserved if buried is None else buried.union(reserved)
+            plinth = 0
+            if (
+                windows.workplace
+                and grounded
+                and foundation
+                and not basement
+                and blocked_openings is None
+                and exposed_wall(a, b, foundation.sole_m, bottom, neighbours) is None
+            ):
+                plinth = bottom - foundation.sole_m
             street_floor = hall or street or room_footprint is not None
             if entry is not None and entry.low and not street_floor:
                 draw_low_front(
@@ -535,6 +545,7 @@ def building_walls(
                     view,
                     entry,
                     buried,
+                    plinth=plinth,
                     footprint=polygon if grounded and bays else None,
                     exposed=exposed_wall(a, b, bottom, top, neighbours),
                     grounded=grounded,
@@ -574,6 +585,7 @@ def building_walls(
                     buried,
                     windows=windows,
                     reserved=reserved,
+                    plinth=plinth,
                     hall=interior,
                     footprint=lower if extra else room_footprint,
                     clearance=room_clearance(polygon, a, b) if extra else None,
@@ -595,6 +607,7 @@ def building_walls(
                 corners=shared,
                 side=side,
                 grounded=grounded and not street,
+                plinth=plinth if floor_top == bottom else 0,
                 windows=windows,
                 bays=bays or street_wing,
                 wall=wall,

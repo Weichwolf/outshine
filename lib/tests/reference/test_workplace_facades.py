@@ -94,3 +94,48 @@ class WorkplaceFacades(unittest.TestCase):
         self.assertFalse(
             ((piers[:, 0] > 2.8) & (piers[:, 0] < 4) & (piers[:, 2] < 2.1)).any()
         )
+
+    def test_workplace_piers_align_from_footing_to_roof(self):
+        from outshine.architecture.buildings.building_form import building_walls
+        from outshine.architecture.buildings.building_foundations import (
+            BuildingFoundation,
+        )
+
+        site = shapely.box(0, 0, 20.4, 12)
+        foundation = BuildingFoundation(site, 0, -0.3, 6)
+        for windows, count in ((OFFICE, 7), (SCHOOL, 3)):
+            meshes = MeshBuffers()
+            building_walls(
+                meshes, site, foundation.seat_m, 10, FacadeView((10, -7)), [], foundation,
+                grounded=True, wall="wall", windows=windows,
+            )
+            meshes.pack()
+            trim = meshes["street trim"][0]
+            foot = meshes["foundation"][0]
+            axes = np.unique(trim[(trim[:, 1] < -0.15) & (trim[:, 2] == 10), 0])
+            self.assertEqual(len(axes), 2 * count)
+            for part, level in (
+                (trim, foundation.seat_m),
+                (foot, foundation.seat_m),
+                (foot, foundation.sole_m),
+            ):
+                edge = (part[:, 1] < -0.15) & np.isclose(part[:, 2], level)
+                np.testing.assert_allclose(np.unique(part[edge, 0]), axes)
+
+    def test_office_footings_leave_entry_canopy_and_service_opening_clear(self):
+        from outshine.architecture.buildings.entrances import Frontage
+        from outshine.architecture.buildings.street_facade import draw_street_storey
+
+        meshes = MeshBuffers()
+        draw_street_storey(
+            meshes, np.zeros(2), np.array([13.6, 0]), 0, 3.35,
+            "wall", FacadeView((6, -7)), None,
+            Frontage(0, 4.2, 0, shapely.box(3, -2, 5, 0), False),
+            windows=OFFICE, reserved=shapely.box(6, 0, 7, 2), plinth=0.8,
+        )
+        meshes.pack()
+        for name in ("foundation", "street trim"):
+            vertices = meshes[name][0]
+            x = vertices[vertices[:, 1] < -0.15, 0]
+            self.assertTrue(np.any(np.abs(x - 10.2) < 0.2))
+            self.assertFalse(np.any((x > 3) & (x < 7.1)))
