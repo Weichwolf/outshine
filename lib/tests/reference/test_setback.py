@@ -69,6 +69,25 @@ class SetbackTest(unittest.TestCase):
         self.assertEqual(form.top, 149)
         self.assertAlmostEqual(form.top - min(roofs), (29 - 3.35) / 8)
 
+    def test_occupied_upper_rooms_stay_below_ballast_and_modules(self):
+        form = self.form(shapely.box(0, 0, 40, 18))
+        self.assertFalse(setback_storey(form, self.tags).mechanical)
+        mesh = MeshBuffers()
+        draw_building(
+            mesh,
+            form,
+            form.top,
+            None,
+            FacadeView((-4, -7), 700, 154),
+            (),
+            tags=self.tags,
+        )
+        deck = np.asarray(mesh["roof ballast"][0])[:, 2].min()
+        ceiling = np.asarray(mesh["interior plaster"][0])[:, 2].max()
+        self.assertGreater(ceiling, setback_storey(form, self.tags).base + 2)
+        self.assertLess(ceiling, deck)
+        self.assertGreater(np.asarray(mesh["solar glass"][0])[:, 2].min(), deck)
+
     def test_paired_modules_clear_rotated_court_drains_and_coping(self):
         roof = rotate(
             shapely.box(0, 0, 32, 24).difference(shapely.box(8, 8, 24, 16)), 37

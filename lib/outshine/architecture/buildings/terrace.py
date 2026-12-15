@@ -8,7 +8,7 @@ import shapely
 
 from .balcony_bays import door_opening
 from .balcony_planters import DEPTH, HEIGHT, WIDTH, planted_trough
-from .facade import BAY_PITCH_M, RIBBON, draw_facade, placed
+from .facade import BAY_PITCH_M, RIBBON, draw_facade, placed, wall_panel
 from .interiors.corner_rooms import CornerRooms
 from .sunshades import BLADE_PITCH_M, timber_pergola
 
@@ -65,7 +65,8 @@ def terrace_pergola(walk, a, axis, normal, width, height, door, occupied, view):
     return None
 
 
-def draw_terrace_fronts(meshes, storey, walk, form, view):
+def draw_terrace_fronts(meshes, storey, walk, form, view, *, deck=None):
+    deck = form.top if deck is None else deck
     plan = shapely.orient_polygons(storey.plan)
     occupied = []
     for ring_index, ring in enumerate((plan.exterior, *plan.interiors)):
@@ -77,7 +78,7 @@ def draw_terrace_fronts(meshes, storey, walk, form, view):
             axis = (b - a) / width
             normal = np.array([axis[1], -axis[0]])
             door = terrace_column(
-                plan, walk, a, axis, normal, width, form.top - storey.base
+                plan, walk, a, axis, normal, width, deck - storey.base
             )
             if door is not None and (
                 shade := terrace_pergola(
@@ -104,12 +105,14 @@ def draw_terrace_fronts(meshes, storey, walk, form, view):
                         normal,
                         storey.base,
                     )
+            if deck < form.top:
+                wall_panel(meshes, a, b, deck, form.top, form.wall)
             draw_facade(
                 meshes,
                 a,
                 b,
                 storey.base,
-                form.top,
+                deck,
                 view,
                 grounded=False,
                 bays=True,
