@@ -85,7 +85,9 @@ from outshine.terrain.lattice import lattice
 from outshine.world.crossing_contacts import install_service_walks
 from outshine.world.geometry_products import LocalGeometry
 from outshine.world.mesh import assemble
-from scipy.sparse import eye
+from scipy.sparse import csr_matrix, eye
+
+from lib.tests.fixtures.infrastructure.grade_certificates import contradiction
 
 
 def pavement(west, south, east, north, intercept=0.0):
@@ -152,6 +154,16 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_grade_contradiction_needs_a_strict_gap_after_box_residuals(self):
+        # The two rows together require x <= 0.25 and x >= 0.5.
+        pair = csr_matrix([[1.0], [-1.0]])
+        self.assertEqual(contradiction(pair, np.array([0.25, -0.5]), 1.0), 0.125)
+        self.assertIsNone(contradiction(pair, np.array([0.5, -0.5]), 1.0))
+        # A single upper bound requires the correction box to prove anything.
+        row = csr_matrix([[1.0]])
+        self.assertIsNone(contradiction(row, np.array([-0.5]), 0.5))
+        self.assertEqual(contradiction(row, np.array([-0.75]), 0.5), 0.25)
+
     def test_receiving_turn_preserves_both_levels_before_shortening(self):
         axis = shapely.LineString([(0, 0), (3, 0), (3, 3)])
         layout = ReceivingWalkLayout(
@@ -372,19 +384,44 @@ class PavementAssemblyTest(unittest.TestCase):
             v, f = meshes["sidewalk"]
             xy = v[:, :2] @ frame.T
             slopes = np.einsum("ijk,ik->ij", _gradient_weights(xy, f), v[f, 2])
-            inside = np.abs(xy[f, 0].mean(axis=1)) < 10.7
+            inside = np.abs(xy[f, 0].mean(axis=1)) < 13.4
             self.assertLessEqual(abs(slopes[inside]).sum(axis=1).max(), 1 / 3 + 1e-6)
-            # The seams rise 0.54 m across the walk. The port can absorb
-            # only 0.036 m, leaving at least half the rest on one edge.
-            peak = abs(slopes[inside, 0]).max()
-            self.assertGreaterEqual(peak, (0.54 - 0.036) / (2 * 2.7) - 1e-6)
-            self.assertLess(peak, 0.10)
-            core = np.abs(xy[f, 0].mean(axis=1)) < 8
+            # At the short ties the 0.54 m rise would require at least
+            # (0.54 - 0.036) / (2 * 2.7) > 8%. Both ends need more room.
+            self.assertLessEqual(abs(slopes[inside, 0]).max(), 0.08)
+            core = np.abs(xy[f, 0].mean(axis=1)) < 9.35
             self.assertLessEqual(abs(slopes[core, 0]).max(), 0.08)
             self.assertLessEqual(abs(slopes[core, 1]).max(), 0.02)
-            seams = np.isclose(abs(xy[:, 0]), 10.7)
+            seams = np.isclose(abs(xy[:, 0]), 13.4)
             self.assertTrue(seams.any())
             np.testing.assert_allclose(v[seams, 2], 0.30 * xy[seams, 1], atol=2e-6)
+
+    def test_retained_ties_keep_reservations_and_minimize_excess_when_boxed_in(self):
+        xy = shapely.get_coordinates(shapely.box(-14, -0.9, 14, 0.9))[:-1]
+        surfaces = {
+            name: (np.empty((0, 3)), np.empty((0, 3), dtype=int))
+            for name in ("road", "paving", *SOIL_MATERIALS)
+        }
+        surfaces["sidewalk"] = (
+            np.c_[xy, 0.30 * xy[:, 1]],
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        course = shapely.LineString([(-8, 0), (8, 0)])
+        sides = np.vstack([xy + [0, -1.8], xy + [0, 1.8]])
+        faces = surfaces["sidewalk"][1]
+        surfaces["road"] = (
+            np.c_[sides, 0.30 * sides[:, 1]],
+            np.vstack([faces, faces + 4]),
+        )
+        reserved = shapely.box(-15, -2, 15, 2).difference(shapely.box(-11, -2, 11, 2))
+        staged, area, walls = next(service_walk_fits(course, 1.8, surfaces, reserved))
+        self.assertFalse(area.intersects(reserved))
+        self.assertIsNotNone(walls)
+        v, f = staged["sidewalk"]
+        slopes = np.einsum("ijk,ik->ij", _gradient_weights(v[:, :2], f), v[f, 2])
+        peak = abs(slopes[:, 0]).max()
+        self.assertGreaterEqual(peak, (0.54 - 0.036) / (2 * 2.7) - 1e-6)
+        self.assertLess(peak, 0.10)
 
     def test_retaining_walk_does_not_sever_a_side_path(self):
         def panel(a, b, c, d):

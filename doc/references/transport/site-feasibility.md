@@ -134,7 +134,24 @@ triangle inequality gives the bound. It holds on any continuous piecewise
 linear surface with the same two straight edges. A different seam, longer
 tie or narrower requirement changes the bound.
 
-For the chosen mesh the [grade fit](../../../lib/outshine/architecture/transport/pavement_junction_fit.py)
+Search the two ends independently. Let D be 1.5 pavement widths. For
+each pair of reaches in {D, 2D, 3D, 4D} move each port outward by half
+the extra reach on its side. The remaining tie length is (reach + D)/2.
+Reject violations of the bound before meshing. Keep the longitudinal
+limit hard through both ties and check the extended walk. Test pairs
+by increasing total reach. For constant width and fixed original length,
+edited area increases with the sum of the reaches. The first accepted
+pair therefore has least area among the successful candidates in this
+search, subject to numerical and work limits. Other seams remain possible.
+
+A transverse edge pinned to an old seam fixes the slope along that edge
+on its incident triangle. Where that slope exceeds the verge limit, allow
+the peak inherited transverse slope plus 0.0002 in the diagonal bound
+on triangles within one grid spacing of that seam. This also includes
+the next row of incident triangles. Keep the usual limit elsewhere.
+The ties can still be too steep transversely for continued walking.
+
+If no pair passes, retry the short ties. For this mesh the [grade fit](../../../lib/outshine/architecture/transport/pavement_junction_fit.py)
 first minimizes a shared nonnegative excess e subject to |p| ≤ grade + e
 on every triangle. The through walk keeps its hard limits. The next solve
 allows the computed excess plus 1e−7 and minimizes area-weighted absolute
@@ -142,6 +159,21 @@ height change before smoothing. This orders the objectives on one mesh.
 A numerical optimum depends on solver tolerances. A timeout or failed
 site check leaves the case unresolved. Neither proves that removing a
 feature is necessary.
+
+### Checking a rejected grade system
+
+For the strict ties, take the assembled rows A x ≤ b after eliminating
+pinned vertices and fixing excess grade to zero. Each free correction
+satisfies |xᵢ| ≤ h. Any nonnegative row weights y imply
+
+    −h ∑ᵢ |(Aᵀ y)ᵢ| ≤ yᵀ A x ≤ yᵀ b.
+
+A lower bound strictly above the right side excludes all corrections in
+the box. The [diagnostic replay](../../../lib/tests/fixtures/infrastructure/grade_certificates.py)
+finds trial weights by minimizing a shared slack. It checks the inequality
+with rational arithmetic on the stored binary coefficients and weights.
+No exact cancellation or optimal dual solution is needed. A positive
+margin certifies this matrix only. A missing margin leaves it unresolved.
 
 ## Constructive guarantee to establish
 

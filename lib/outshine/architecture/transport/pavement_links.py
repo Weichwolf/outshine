@@ -23,6 +23,15 @@ from .road_grade_contacts import (
 from .walk_approach_grades import PASSAGE_WIDTH_M
 
 
+def _excess_rise(rise, width, length):
+    # Each outer edge can absorb at most grade times the tie length.
+    return rise - (
+        width * CROSSING_CROSSFALL
+        + 2 * length * MAXIMUM_GRADE
+        + 2 * CONTACT_TOLERANCE_M
+    )
+
+
 def fit_pavement_link(
     course,
     footprint,
@@ -32,6 +41,7 @@ def fit_pavement_link(
     maximum_change_m,
     drainage=(),
     through=None,
+    strict_ties=False,
     surface_grade=None,
 ):
     spacing = 0.4 * PASSAGE_WIDTH_M
@@ -88,6 +98,13 @@ def fit_pavement_link(
     profiles = tuple(pavement_edge_profile(pavement, index, seam) for seam in seams)
     if any(profile is None for profile in profiles):
         return None
+    if strict_ties:
+        ports = shapely.get_coordinates(through)
+        lengths = np.linalg.norm(points - ports, axis=1)
+        for profile, length in zip(profiles, lengths, strict=True):
+            rise = abs(profile.coords[-1][2] - profile.coords[0][2])
+            if _excess_rise(rise, width, length) > 0:
+                return None
     contact_heights = shapely.get_z(
         shapely.line_interpolate_point(profiles, 0.5, normalized=True)
     )
@@ -135,6 +152,26 @@ def fit_pavement_link(
     if not np.isfinite(height).all():
         return None
     mesh = Mesh(np.c_[xy, height], lattice.triangles)
+    if strict_ties:
+        # A pinned transverse edge fixes the derivative on the adjoining
+        # triangle. Confine any steeper inherited slope to the first two
+        # grid rows at that end. The longitudinal limit stays hard.
+        limits = np.full(len(mesh.triangles), surface_grade)
+        for seam in seams:
+            distance = shapely.distance(locations, seam)
+            edge = np.flatnonzero(distance <= 2 * CONTACT_TOLERANCE_M)
+            edge = edge[np.argsort(xy[edge] @ axes[1])]
+            run = np.diff(xy[edge] @ axes[1])
+            if not len(run) or np.any(run <= 0):
+                return None
+            slope = np.max(abs(np.diff(height[edge]) / run))
+            if slope > surface_grade:
+                near = (
+                    distance[mesh.triangles].min(axis=1)
+                    <= spacing + CONTACT_TOLERANCE_M
+                )
+                limits[near] = slope + 0.0002
+        surface_grade = limits
     correction = fit_walk_grades(
         mesh,
         footprint,
@@ -145,6 +182,7 @@ def fit_pavement_link(
         CROSSING_CROSSFALL if through is None else CROSSING_CROSSFALL - 0.0002,
         surface_grade=surface_grade,
         surface_axes=surface_axes,
+        strict_ties=strict_ties,
         drainage=drainage,
     )
     if correction is None:

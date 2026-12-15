@@ -2,10 +2,12 @@
 
 import argparse
 import json
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.heights import _face_gradients
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.geodesy import metres_at
@@ -13,6 +15,7 @@ from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS, project_triang
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.crossing_contacts import _crossing_serves_approach
 
+from .grade_certificates import audit_ties
 from .route_review import HERE, _assemble
 from .stair_review import platform_stair_profile
 
@@ -196,6 +199,31 @@ def _approach_traces(world, crossing, guides, ports, case):
     return reports
 
 
+def _check_end_ties(world, axis, case):
+    """Measure grade beyond both walking ports, including both shoulders."""
+    start, end = np.asarray(axis.coords)
+    along = (end - start) / axis.length
+    before, after = case["end_ties_m"]
+    tie = shapely.LineString([start - before * along, end + after * along])
+    # Allow 0.1 mm at fixed boundaries for translated geodetic windows.
+    area = tie.buffer(case["pavement_width_m"] / 2, cap_style="flat").buffer(-1e-4)
+    mesh = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
+    v, f = mesh.vertices, mesh.triangles
+    faces = f[scan_window_faces(v, f, area.bounds)]
+    panels = shapely.polygons(v[faces, :2])
+    keep = shapely.area(shapely.intersection(panels, area)) > (2e-6) ** 2
+    assert shapely.union_all(panels[keep]).buffer(2e-6).covers(area)
+    slopes = _face_gradients(v[:, :2], faces[keep], v[:, 2])
+    grade = float(abs(slopes @ along).max())
+    crossfall = float(abs(slopes @ (along[::-1] * [-1, 1])).max())
+    assert grade <= case["maximum_grade"], grade
+    return {
+        "length_m": round(tie.length, 3),
+        "maximum_grade": round(grade, 5),
+        "maximum_crossfall": round(crossfall, 5),
+    }
+
+
 def _check_paved_strip(world, trace, case, materials=PAVED_WALK_MATERIALS):
     """Reconstruct the complete strip on the emitted pavement after routing."""
     strip = trace.buffer(case["width_m"] / 2, quad_segs=32)
@@ -320,6 +348,8 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         assert direct is not None and abs(direct.length - axis.length) < 1e-5, report
         _check_paved_strip(world, direct, case)
         report["through_walk_m"] = round(direct.length, 3)
+        if "end_ties_m" in case:
+            report["including_end_ties"] = _check_end_ties(world, axis, case)
     guides = [trace]
     if "minimum_overhead_m" in case:
         matches = [
@@ -486,6 +516,11 @@ def main():
     parser.add_argument(
         "--diagnose-approaches", action="store_true", help="Check both sides separately"
     )
+    parser.add_argument(
+        "--certify-ties",
+        action="store_true",
+        help="Check rejected retained-walk meshes for exact contradictions",
+    )
     args = parser.parse_args()
     catalog = json.loads((HERE / "cases.json").read_text())
     pins = {
@@ -497,13 +532,16 @@ def main():
         if args.case is None or case["id"] == args.case:
             if args.offset_m is not None:
                 case = _offset_window(case, np.asarray(args.offset_m))
-            report = replay(
-                case,
-                catalog["source_snapshot"],
-                pins,
-                args.cache,
-                diagnose_approaches=args.diagnose_approaches,
-            )
+            with audit_ties() if args.certify_ties else nullcontext() as attempts:
+                report = replay(
+                    case,
+                    catalog["source_snapshot"],
+                    pins,
+                    args.cache,
+                    diagnose_approaches=args.diagnose_approaches,
+                )
+            if attempts is not None:
+                report["tie_attempts"] = attempts
             if args.offset_m is not None:
                 report["offset_m"] = args.offset_m
             print(json.dumps(report), flush=True)

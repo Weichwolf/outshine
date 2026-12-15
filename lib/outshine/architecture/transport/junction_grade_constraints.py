@@ -197,7 +197,7 @@ def junction_grade_constraints(
     slopes(
         np.arange(len(owners)),
         np.eye(2) if surface_axes is None else surface_axes,
-        [component, component],
+        np.asarray(component)[..., None],
         enforce=surface_grade is not None,
     )
     if surface_axes is not None:
@@ -206,7 +206,7 @@ def junction_grade_constraints(
         slopes(
             np.arange(len(owners)),
             walk_bands[0][1][::-1],
-            [surface_grade, grade],
+            [np.max(surface_grade), grade],
             target=True,
         )
     vehicle_count = 0
