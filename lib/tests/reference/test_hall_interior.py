@@ -11,6 +11,7 @@ from outshine.architecture.buildings.building_form import (
 )
 from outshine.architecture.buildings.entrances import WALK_WIDTH_M, Frontage
 from outshine.architecture.buildings.facade import HALL, HALL_PITCH_M, FacadeView
+from outshine.architecture.buildings.hall_roof import draw_rooflights
 from outshine.architecture.buildings.interiors.hall import (
     BEAM_DEPTH,
     POST,
@@ -210,6 +211,31 @@ class HallInteriorTests(unittest.TestCase):
             service_bays=bay,
         )
         self.assertTrue(floor.equals(plan.difference(bay)))
+
+    def test_long_lanterns_glaze_both_slopes_between_hall_frames(self):
+        plan = rotate(shapely.box(0, 0, 82, 42), 31)
+        mesh = MeshBuffers()
+        openings = draw_rooflights(mesh, plan, plan.buffer(-1), 6)
+        mesh.pack()
+        points, faces = mesh[WINDOW_GLAZING]
+        panes = points[faces]
+        normals = np.cross(panes[:, 1] - panes[:, 0], panes[:, 2] - panes[:, 0])
+        self.assertTrue((normals[:, 2] > 0).all())
+        self.assertTrue((np.linalg.norm(normals[:, :2], axis=1) > 0).all())
+        np.testing.assert_allclose(normals[:, :2].sum(axis=0), 0, atol=1e-8)
+        self.assertAlmostEqual(
+            shapely.area(shapely.polygons(panes[:, :, :2])).sum(), openings.area
+        )
+        for _, a, b, _ in _runs(plan, None):
+            self.assertGreater(openings.distance(shapely.LineString([a, b])), POST / 2)
+
+    def test_interrupted_roof_keeps_short_lights_in_available_strips(self):
+        plan = shapely.box(0, 0, 68, 34)
+        bed = shapely.box(0, 3, 68, 8)
+        mesh = MeshBuffers()
+        openings = draw_rooflights(mesh, plan, bed, 5)
+        self.assertTrue(bed.contains_properly(openings))
+        self.assertEqual(np.ptp(np.asarray(mesh[WINDOW_GLAZING][0])[:, 2]), 0)
 
     def test_rooflights_share_holes_through_deck_and_ceiling_between_frames(self):
         plan = rotate(
