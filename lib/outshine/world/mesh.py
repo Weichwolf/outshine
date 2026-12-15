@@ -12,6 +12,7 @@ from shapely.geometry import box
 
 from outshine.architecture.building_clearances import select_dry_building_lots
 from outshine.architecture.building_sites import fit_building_sites, survey_buildings
+from outshine.architecture.buildings.attic_rooflights import draw_pitched_surface
 from outshine.architecture.buildings.bridge_towers import (
     draw_bridge_tower,
 )
@@ -1844,9 +1845,7 @@ def _assemble(
 
         building_meshes = SimpleNamespace(add=add)
     for index, roof in roofs:
-        building_meshes.add(
-            "roof tile", roof.surface, np.arange(len(roof.surface)).reshape(-1, 3)
-        )
+        draw_pitched_surface(building_meshes, roof, form_tags[index], facade_view)
         if len(roof.ends):
             building_meshes.add(
                 forms[index].wall, roof.ends, np.arange(len(roof.ends)).reshape(-1, 3)
