@@ -2,20 +2,73 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
-from outshine.materials.palette import GLASS_IOR, WINDOW_GLAZING
+from outshine.materials.palette import GLASS_IOR, PANE_TRANSMISSION, WINDOW_GLAZING
 from outshine.rendering.image import gl_context
 
 
 class GlslGlazingTest(unittest.TestCase):
-    def test_room_transmission_respects_nearest_pane_and_opaque_depth(self):
+    def setUp(self):
         try:
             from outshine.rendering import glsl
 
-            context = gl_context()
+            self.context = gl_context()
+            self.glsl = glsl
         except Exception as error:  # noqa: BLE001
             self.skipTest(f"GLSL context unavailable: {error}")
 
-        with context as ctx:
+    def test_oblique_pane_keeps_one_normal_far_from_the_local_origin(self):
+        glsl = self.glsl
+        with self.context as ctx:
+            fragment = glsl.shader(glsl.HERE / "reference.frag").replace(
+                "  vec3 geometricNormal=n;",
+                "  colour=vec4(n,1.); return; vec3 geometricNormal=n;",
+            )
+            program = ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader=fragment,
+            )
+            eye = np.array([-100.0, 170.0, 0.0])
+            normal = np.array([np.cos(0.4), np.sin(0.4), 0.0])
+            tangent = np.array([-normal[1], normal[0], 0.0])
+            points = [
+                eye - normal + u * tangent + [0, 0, v]
+                for u, v in ((-3, -1), (3, -1), (3, 1), (-3, 1))
+            ]
+            view = SimpleNamespace(
+                eye=eye, look=np.array([-1.0, 0.0, 0.0]), focal=720.0
+            )
+            batch = glsl.upload(
+                ctx,
+                program,
+                WINDOW_GLAZING,
+                points,
+                [(0, 1, 2), (0, 2, 3)],
+                [(0, 0, 0, 0, 1)],
+            )
+            target = ctx.simple_framebuffer((1280, 32), components=4, dtype="f4")
+            fallback = ctx.texture((1, 1), 4, bytes(4))
+            try:
+                fallback.use(0)
+                target.use()
+                target.clear()
+                program["eye"].value = tuple(eye)
+                program["viewProjection"].write(
+                    glsl.projection(view)[0].T.astype("f4").tobytes()
+                )
+                batch.vao.render()
+                normals = np.frombuffer(
+                    target.read(components=3, dtype="f4"), "f4"
+                ).reshape(-1, 3)
+                self.assertGreaterEqual((normals @ normal).min(), 0.99999)
+            finally:
+                fallback.release()
+                target.release()
+                batch.release()
+                program.release()
+
+    def test_room_transmission_respects_nearest_pane_and_opaque_depth(self):
+        glsl = self.glsl
+        with self.context as ctx:
             fragment = glsl.shader(glsl.HERE / "reference.frag")
             fragment = (
                 fragment.replace(
@@ -38,12 +91,14 @@ class GlslGlazingTest(unittest.TestCase):
             program = ctx.program(
                 vertex_shader="""#version 410 core
 in vec3 position;
-out vec3 point, smoothNormal;
+out vec3 point, smoothNormal, eyeOffset;
+uniform vec3 eye;
 out float blendWeight, secondaryBlendWeight, canopySize, plantScale;
 out vec2 rotation;
 void main() {
     gl_Position = vec4(position.xy * position.z, 0., position.z);
     point = vec3(position.xy * .001, position.z);
+    eyeOffset = point - eye;
     smoothNormal = vec3(0.);
     blendWeight = secondaryBlendWeight = canopySize = plantScale = 0.;
     rotation = vec2(1., 0.);
@@ -96,9 +151,10 @@ void main() {
                 )
                 f0 = ((GLASS_IOR - 1) / (GLASS_IOR + 1)) ** 2
                 weight = 2 * f0 / (1 + f0)
+                transmitted = background * PANE_TRANSMISSION * (1 - weight)
                 np.testing.assert_allclose(
                     normal[4, 6],
-                    background + weight * (reflected - background),
+                    transmitted + weight * reflected,
                     atol=1e-5,
                 )
                 np.testing.assert_allclose(normal[4, 1], [0.18, 0.30, 0.55], atol=1e-6)
@@ -106,9 +162,13 @@ void main() {
                 # belong to water and must never leak into the window.
                 atlas = np.zeros((24, 8, 4), dtype="f4")
                 atlas[:16] = (1, 0, 0, 1)
-                atlas[16:] = (0, 0.5, 0, 0.5)
+                # A fine opaque/transparent pattern should resolve to half coverage.
+                atlas[16::2] = (0, 1, 0, 1)
                 texture = ctx.texture((8, 24), 4, atlas.tobytes(), dtype="f4")
                 resources.append(texture)
+                lod = glsl.filter_pane_reflection(texture, 8, 900)
+                self.assertEqual(lod, 3)
+                program["paneReflectionLod"].value = lod
                 texture.use(3)
                 program["reflectionMap"].value = 3
                 program["reflectionCount"].value = 2
@@ -118,7 +178,7 @@ void main() {
                 combined = 0.5 * reflected + (0.0, 0.5, 0.0)
                 np.testing.assert_allclose(
                     mirrored[4, 6],
-                    background + weight * (combined - background),
+                    transmitted + weight * combined,
                     atol=1e-5,
                 )
                 program["panePlane"].value = (0, 0, -1, 3)

@@ -228,6 +228,7 @@ WATER_IOR = 1.333
 WATER_MATERIALS = ("water", "regional water")
 WINDOW_GLAZING = "window glazing"
 PANE_ROUGHNESS = 0.055
+PANE_TRANSMISSION = (0.97, 0.985, 0.98)
 TUNNEL_LIGHT_RGB = (1.0, 0.89, 0.74)
 TUNNEL_LIGHT_LENS = "transit tunnel luminaire lens"
 ENTRANCE_LIGHT_RGB = (1.0, 0.87, 0.72)

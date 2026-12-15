@@ -82,6 +82,8 @@ from outshine.materials.palette import (
     LANDSCAPE_BLEND,
     LANDSCAPE_SUBSTRATES,
     METALLIC,
+    PANE_ROUGHNESS,
+    PANE_TRANSMISSION,
     SECONDARY_GROUND_BLENDS,
     SPECULAR_WEIGHT,
     STONE_MOSS_RGB,
@@ -695,8 +697,14 @@ class SkylightVolume:
 
 
 def skylight_volume(world, street_sky):
+    fade = (36.0, 48.0)
+    if not street_sky and world.submerged is None and world.local is not None:
+        glazing = world.local.get(WINDOW_GLAZING)
+        if glazing is not None and len(glazing[0]):
+            offset = np.asarray(glazing[0]) - world.eye
+            street_sky = np.any(np.einsum("ij,ij->i", offset, offset) < fade[1] ** 2)
     if street_sky:
-        return SkylightVolume(world.eye, SKYLIGHT_SHADOW_SPAN, (36.0, 48.0), 10.0)
+        return SkylightVolume(world.eye, SKYLIGHT_SHADOW_SPAN, fade, 10.0)
     floor = world.woodland_floor
     if world.submerged is not None or floor is None or floor.is_empty:
         return None
@@ -1303,10 +1311,19 @@ def draw_glazing(ctx, target, prog, draws):
         target.depth_mask = False
         target.use()
         ctx.depth_func = "=="
-        ctx.blend_func = (moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA)
         ctx.enable(moderngl.BLEND)
-        _, colour, roughness = surface_properties(WINDOW_GLAZING)
-        prog["surface"].value = (*colour, roughness)
+        # Tint only the transmitted image before adding the pane reflection.
+        ctx.blend_func = (
+            moderngl.ZERO,
+            moderngl.SRC_COLOR,
+            moderngl.ZERO,
+            moderngl.ONE,
+        )
+        prog["surface"].value = (*PANE_TRANSMISSION, PANE_ROUGHNESS)
+        prog["glazingPass"].value = 3
+        for batch in glazing:
+            batch.vao.render(instances=len(batch.placements))
+        ctx.blend_func = (moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA)
         prog["glassIor"].value = GLASS_IOR
         prog["glazingPass"].value = 2
         for batch in glazing:
@@ -1349,6 +1366,19 @@ def bind_surface_defaults(ctx, program):
     depth = ctx.depth_texture((1, 1))
     depth.use(SPOTLIGHT_DEPTH_UNIT)
     return fallback, depth
+
+
+def filter_pane_reflection(atlas, height, focal):
+    # The median GGX slope is roughness squared. Reflection doubles its angle.
+    slope = PANE_ROUGHNESS**2
+    diameter = 4 * slope * focal / (1 - slope**2)
+    # Stop before a mip would average two neighbouring reflection slices.
+    limit = (height & -height).bit_length() - 1
+    level = min(limit, np.log2(max(1.0, diameter)))
+    if level > 0:
+        atlas.build_mipmaps(max_level=ceil(level))
+        atlas.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
+    return float(level)
 
 
 def capture_reflections(
@@ -1419,6 +1449,10 @@ def capture_reflections(
         set_visibility_layers(prog, world, altitude)
     capture.release()
     depth.release()
+    if pane is not None:
+        prog["paneReflectionLod"].value = filter_pane_reflection(
+            atlas, height, world.focal * height / 720
+        )
     return atlas, query.elapsed * 1e-6
 
 
@@ -1481,6 +1515,11 @@ out vec4 fragColor;
         + CAPTURE_FRAGMENT,
     )
     caustics = bind_caustics(ctx, program, field)
+    fallback = ctx.texture((1, 1), 4, bytes(4))
+    for unit in (2, 12):
+        fallback.use(unit)
+    if caustics is None:
+        fallback.use(TRANSMISSION_TEXTURE_UNIT)
     parameters = ctx.buffer(reserve=BED_BUFFER_BYTES)
     parameters.bind_to_uniform_block(program["BedParameters"].binding)
     image = ctx.texture(CAPTURE_SIZE, 4, dtype="f2")
@@ -1493,6 +1532,9 @@ out vec4 fragColor;
     program["bedCoverMap"].value = 12
     for batch in chain((first,), geometry):
         mode = 0
+        receivers, anchor, transform = batch.local_receivers(field)
+        if transform is not None:
+            program["causticTransform"].value = transform
         program["causticDecay"].value = batch.caustic_decay
         if bed := batch.bed:
             mode = 1
@@ -1500,11 +1542,11 @@ out vec4 fragColor;
             if bed.cover is not None:
                 mode = 2
                 detail_texture(ctx, textures, bed.cover.recipe).use(12)
-            data = bed_parameters(world.detail_frame, bed, world.sun)
+            data = bed_parameters(world.detail_frame, bed, world.sun, anchor)
             parameters.write(data.tobytes())
         program["bedMode"].value = mode
         attributes = (
-            batch.clip, batch.light, batch.beam, batch.scatter_and_cover, batch.receiver
+            batch.clip, batch.light, batch.beam, batch.scatter_and_cover, receivers
         )
         vertices = ctx.buffer(np.column_stack(attributes).tobytes())
         indices = ctx.buffer(batch.faces.astype("i4").tobytes())
@@ -1516,7 +1558,7 @@ out vec4 fragColor;
         array.render(moderngl.TRIANGLES)
         for buffer in (array, vertices, indices):
             buffer.release()
-    for resource in (capture, depth, program, parameters):
+    for resource in (capture, depth, program, parameters, fallback):
         resource.release()
     if caustics is not None:
         caustics.release()

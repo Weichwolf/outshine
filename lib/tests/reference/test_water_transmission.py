@@ -499,7 +499,19 @@ void main() {
                 )
             )
             world.detail_frame = frame
-            np.testing.assert_allclose(recentered, structured, atol=0.0035)
+            np.testing.assert_array_equal(recentered, structured)
+
+            side = ATLAS_SIDE * SIDE_TEXELS
+            tiles = np.full((side, side), 1.5, dtype="f2")
+            world.caustics = WaterCaustics(tiles, (-0.5, -0.5, 1, 1), (0, 0))
+            focused = capture(batch)
+            self.assertGreater(focused[180, 320, 0], structured[180, 320, 0])
+            world.caustics = WaterCaustics(tiles, (-32.5, 15.5, 1, 1), (0, 0))
+            world.detail_frame = replace(frame, origin=frame.origin + horizontal_shift)
+            shifted = capture(replace(batch, receiver=batch.receiver - horizontal_shift))
+            np.testing.assert_array_equal(shifted, focused)
+            world.detail_frame = frame
+            world.caustics = None
             unlit = batch.light.copy()
             unlit[:, :3] = 0
             veil = capture(replace(batch, light=unlit, beam=batch.beam * 0))

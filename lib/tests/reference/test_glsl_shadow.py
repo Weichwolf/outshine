@@ -21,11 +21,11 @@ class GlslShadowTest(unittest.TestCase):
         with context as ctx:
             vertex = glsl.SCREEN.replace(
                 "out vec2 ndc;",
-                "out vec2 ndc; out vec3 point,smoothNormal; out float blendWeight; "
+                "out vec2 ndc; out vec3 point,smoothNormal,eyeOffset; uniform vec3 eye; out float blendWeight; "
                 "uniform vec3 suppliedNormal;",
             ).replace(
                 "gl_Position=vec4(ndc,0.,1.);",
-                "gl_Position=vec4(ndc,0.,1.); point=vec3(ndc,0.); "
+                "gl_Position=vec4(ndc,0.,1.); point=vec3(ndc,0.); eyeOffset=point-eye; "
                 "smoothNormal=suppliedNormal; blendWeight=0.;",
             )
             fragment = glsl.shader(glsl.HERE / "reference.frag").replace(
@@ -35,7 +35,9 @@ class GlslShadowTest(unittest.TestCase):
             program = ctx.program(vertex_shader=vertex, fragment_shader=fragment)
             quad = ctx.vertex_array(program, [])
             target = ctx.simple_framebuffer((2, 2), components=4, dtype="f4")
+            fallback = ctx.texture((1, 1), 4, bytes(4))
             try:
+                fallback.use(0)
                 target.use()
                 program["eye"].value = (-3.0, 0.0, 0.05)
                 program["suppliedNormal"].value = (0.6, 0.0, 0.8)
@@ -55,6 +57,7 @@ class GlslShadowTest(unittest.TestCase):
                     pixels = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
                     np.testing.assert_allclose(pixels.reshape(4, 3), np.tile(expected, (4, 1)), atol=1e-6)
             finally:
+                fallback.release()
                 target.release()
                 quad.release()
                 program.release()
@@ -218,6 +221,30 @@ void main() {
             atlas_values, separate_values = result.reshape(-1, 2).T
             self.assertTrue(np.any((separate_values > 0) & (separate_values < 1)))
             np.testing.assert_array_equal(atlas_values, separate_values)
+
+    def test_nearby_glazed_rooms_receive_sky_occlusion_without_woodland(self):
+        from outshine.rendering import glsl
+
+        world = SimpleNamespace(
+            local={},
+            eye=np.array([125.0, -54.0, 8.0]),
+            submerged=None,
+            woodland_floor=None,
+        )
+        vertices = world.eye + [[6, -1, 0], [6, 1, 0], [6, 1, 2], [6, -1, 2]]
+        pane = (vertices, [(0, 1, 2, 3)])
+        world.local["glass"] = pane
+        self.assertIsNone(glsl.skylight_volume(world, False))
+        world.local[glsl.WINDOW_GLAZING] = pane
+        volume = glsl.skylight_volume(world, False)
+        np.testing.assert_allclose(volume.centre, world.eye)
+        self.assertEqual(volume.span, glsl.SKYLIGHT_SHADOW_SPAN)
+        world.submerged = object()
+        self.assertIsNone(glsl.skylight_volume(world, False))
+        world.submerged = None
+        world.eye = world.eye + [0, 0, 2 * volume.fade[1]]
+        self.assertIsNone(glsl.skylight_volume(world, False))
+        self.assertIsNotNone(glsl.skylight_volume(world, True))
 
     def test_local_skylight_reduces_only_occluded_irradiance_inside_its_reach(self):
         try:
