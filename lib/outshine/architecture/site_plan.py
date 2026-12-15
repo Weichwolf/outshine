@@ -65,6 +65,7 @@ class ArchitecturePlan:
     viaduct_stairs: tuple = ()
     stair_extensions: tuple = ()
     stair_street_returns: tuple = ()
+    stair_bank_landings: tuple = ()
     stair_bank_access: tuple = ()
     viaduct_rail_landings: tuple = ()
     viaduct_rail_approaches: tuple = ()
