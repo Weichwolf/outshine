@@ -89,3 +89,41 @@ def draw_roof_terrace(meshes, footprint, storey, wall):
         vertical_faces(meshes, "frame", edges, top - 0.09)
         edges[:, :, 2] = top - 0.09
         vertical_faces(meshes, wall, edges, base)
+
+
+def draw_flat_roof(meshes, roof, top, tags):
+    """Fit a low parapet and perimeter drainage strip inside the eave datum."""
+    material = tags.get("roof:material", tags.get("roof_material"))
+    if material in {"roof_tiles", "tiles", "clay_tiles"}:
+        add_polygon_cap(meshes, "roof tile", roof, lambda xy: top)
+        return
+    industrial = tags.get("building", tags.get("class")) in {
+        "industrial",
+        "warehouse",
+        "factory",
+        "hangar",
+    }
+    field = "roof membrane" if industrial else "roof ballast"
+    if material in {"bitumen", "tar_paper", "asphalt"}:
+        field = "roof"
+    elif material == "gravel":
+        field = "roof ballast"
+    if (
+        roof.area < 400
+        or tags.get("roof:shape", tags.get("roof_shape")) not in (None, "flat")
+        or tags.get("historic") not in (None, False, "no")
+    ):
+        finish = field if material == "gravel" or industrial else "roof"
+        add_polygon_cap(meshes, finish, roof, lambda xy: top)
+        return
+    inside = roof.buffer(-0.24, join_style="mitre", mitre_limit=1.5)
+    bed = inside.buffer(-0.65, join_style="mitre", mitre_limit=1.5)
+    if bed.area < 0.5 * roof.area:
+        add_polygon_cap(meshes, "roof", roof, lambda xy: top)
+        return
+    deck = top - 0.27
+    add_polygon_cap(meshes, "roof coping", roof.difference(inside), lambda xy: top)
+    for edges in _edge_runs(inside, top):
+        vertical_faces(meshes, "frame", edges[:, ::-1], deck)
+    add_polygon_cap(meshes, "roof", inside.difference(bed), lambda xy: deck)
+    add_polygon_cap(meshes, field, bed, lambda xy: deck)
