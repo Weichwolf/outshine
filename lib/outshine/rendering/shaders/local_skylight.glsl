@@ -28,7 +28,7 @@ struct SkylightVisibility {
   vec3 specular;
 };
 
-SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughness) {
+SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughness, vec3 planeNormal) {
   float localWeight = 1. - smoothstep(skylightFade.x, skylightFade.y, length(point - skylightCentre));
   if (localWeight == 0.)
     return SkylightVisibility(vec3(1.), vec3(1.));
@@ -58,16 +58,27 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
       continue;
     ivec3 tile = skylightShadowTile;
     tile.xy += ivec2(i % skyColumns, i / skyColumns) * tile.z;
-    float slope = sqrt(max(0., 1. - cosine * cosine)) / max(.22, cosine);
-    float bias = (.10 + .12 * slope) * skylightInverseDepth;
-    vec2 tap = vec2(.75, -.75) / float(tile.z);
-    float receiver = uv.z - bias;
-    float visibility = .25 * (
-      compareShadowDepth(tile, vec3(uv.xy + tap.xx, receiver)) +
-      compareShadowDepth(tile, vec3(uv.xy + tap.xy, receiver)) +
-      compareShadowDepth(tile, vec3(uv.xy + tap.yx, receiver)) +
-      compareShadowDepth(tile, vec3(uv.xy + tap.yy, receiver))
-    );
+    // Compare the four neighbouring depths at their own points on the face.
+    mat3 projection = mat3(skylightProjection[i]);
+    float facing = dot(planeNormal, skylightDirection[i]);
+    vec2 projected = (projection * planeNormal).xy;
+    float width = 2. / length(transpose(projection)[0]);
+    float texel = width / float(tile.z);
+    vec2 gradient = .5 * width * projected * texel * skylightInverseDepth;
+    gradient /= abs(facing) > .01 ? facing : (facing < 0. ? -.01 : .01);
+    float bias = .05 * texel * skylightInverseDepth;
+    float visible = compareShadowDepth(tile, vec3(uv.xy, uv.z - bias), gradient);
+    // Retain close contacts and average more distant blockers over a wider footprint.
+    float farDepth = uv.z - 2. * texel * skylightInverseDepth;
+    float distant = compareShadowDepth(tile, vec3(uv.xy, farDepth), gradient);
+    float nearBlocked = distant - visible;
+    float farVisible = 0.;
+    for (int j = 0; j < 4; ++j) {
+      vec2 offset = vec2((j & 1) * 2 - 1, (j >> 1) * 2 - 1);
+      vec2 at = uv.xy + offset / float(tile.z);
+      farVisible += compareShadowDepth(tile, vec3(at, farDepth + dot(gradient, offset)), gradient);
+    }
+    float visibility = (1. - nearBlocked) * (.25 * farVisible);
     float blocked = (1. - visibility) * (1. - smoothstep(.4, .5, edge));
     removed += blocked * irradiance;
     specularRemoved += blocked * specularWeight;
@@ -75,6 +86,10 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
   vec3 blocked = clamp(removed / max(available, vec3(1e-8)), 0., .97);
   vec3 specularBlocked = clamp(specularRemoved / max(specularAvailable, vec3(1e-8)), 0., .97);
   return SkylightVisibility(1. - localWeight * blocked, 1. - localWeight * specularBlocked);
+}
+
+SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughness) {
+  return skylightVisibility(normal, reflection, roughness, normal);
 }
 
 vec3 occludedSkylight(vec3 unoccluded, vec3 normal) {

@@ -1032,7 +1032,7 @@ void main(){
     vec3 reflection = reflect(-view, n);
     vec3 specular = filteredSky(reflection, roughness);
 #ifdef OUTSHINE_LOCAL_SKYLIGHT
-    SkylightVisibility sky = skylightVisibility(n, reflection, roughness);
+    SkylightVisibility sky = skylightVisibility(n, reflection, roughness, geometricNormal);
     front *= sky.diffuse;
     specular *= sky.specular;
 #endif

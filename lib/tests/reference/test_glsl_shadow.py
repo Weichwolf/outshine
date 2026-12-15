@@ -474,6 +474,24 @@ void main() {
         self.assertGreater(np.ptp(frames[0][:, 1]), .05)
         np.testing.assert_allclose(frames, np.broadcast_to(frames[0], np.shape(frames)), atol=2e-5)
 
+    def test_skylight_resolves_close_overhang_without_self_shadow(self):
+        def mesh(ctx, glsl, program):
+            def panel(width, height):
+                vertices = [
+                    (x * width, y * width, height)
+                    for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+                ]
+                return glsl.upload(
+                    ctx, program, "wall", vertices, [(0, 1, 2, 3)], [(0, 0, 0, 0, 1)]
+                )
+
+            return [panel(3, 0), panel(.5, .08)], panel(1, 0)
+
+        frame, = self._skylight_frames(mesh, [np.zeros(3)], np.eye(4), (128, 128), 192)
+        visibility = frame[:, 0].reshape(128, 128)
+        self.assertLess(visibility[56:72, 56:72].mean(), .1)
+        self.assertGreater(visibility[:8, :8].mean(), .98)
+
     def test_passage_floor_receives_sky_through_both_openings(self):
         def mesh(ctx, glsl, program):
             vertices = [(x, y, z) for x in (-2, 2) for y in (-6, 6) for z in (0, 3)]
