@@ -19,6 +19,7 @@ from outshine.architecture.buildings.roof_edges import (
     draw_gable_overhang,
     draw_roof_edge,
 )
+from outshine.architecture.buildings.roof_services import draw_roof_services
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
 from outshine.world.mesh import assemble
@@ -95,6 +96,23 @@ class BuildingRoofTest(unittest.TestCase):
         panels, faces = map(np.asarray, mesh["solar glass"])
         array = shapely.union_all(shapely.polygons(panels[faces, :2]))
         self.assertGreater(casing.distance(array), 1)
+
+    def test_short_solar_rows_wrap_a_light_well(self):
+        bed = shapely.box(0, 0, 18, 12).difference(shapely.box(6, 4, 10, 8))
+        mesh = MeshBuffers()
+        draw_roof_services(
+            mesh, bed, 12, {"solar": "yes", "air_conditioning": "yes"}, True
+        )
+        panels = np.asarray(mesh["solar glass"][0]).reshape(-1, 8, 3)
+        # Eight full bays, one reserved for access, and eight shorter pairs.
+        self.assertEqual(len(panels), 2 * (7 * 3 + 8))
+        sizes = np.ptp(panels[:, :, :2], axis=1)
+        self.assertTrue((sizes[:, 1] > sizes[:, 0]).all())
+        footprints = shapely.polygons(panels[:, :4, :2])
+        self.assertTrue(shapely.covers(bed, footprints).all())
+        self.assertAlmostEqual(
+            shapely.area(footprints).sum(), shapely.union_all(footprints).area
+        )
 
     def test_small_rotated_roof_keeps_a_landing_between_hatch_and_plant(self):
         roof = shapely.affinity.rotate(shapely.box(0, 0, 8, 6), 28)

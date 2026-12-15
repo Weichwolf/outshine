@@ -26,17 +26,40 @@ def table_sites(bed):
     index = lengths.argmax()
     x, y = edges[index] / lengths[index]
     axes = np.array([[x, y], [-y, x]])
+    layouts = (
+        _layout(bed, direction) for direction in (axes, np.array([axes[1], -axes[0]]))
+    )
+    return max(
+        layouts, key=lambda plan: (3 * len(plan[0]) + len(plan[1]), len(plan[0]))
+    )
+
+
+def _layout(bed, axes):
     points = shapely.get_coordinates(bed) @ axes.T
     (west, south), (east, north) = points.min(axis=0), points.max(axis=0)
     along = _stations(west, east, 2 * HALF_RUN_M, 0.9)
     across = _stations(south, north, 2 * HALF_DEPTH_M + GAP_M, 0.75)
     centres = np.stack(np.meshgrid(along, across), axis=-1).reshape(-1, 2) @ axes
-    corners = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) * [
-        HALF_RUN_M,
-        HALF_DEPTH_M + GAP_M / 2,
-    ]
-    tables = shapely.polygons(centres[:, None, :] + corners @ axes)
-    return centres[shapely.covers(bed, tables)], axes
+
+    def fits(sites, half_run):
+        corners = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) * [
+            half_run,
+            HALF_DEPTH_M + GAP_M / 2,
+        ]
+        return shapely.covers(bed, shapely.polygons(sites[:, None, :] + corners @ axes))
+
+    full = fits(centres, HALF_RUN_M)
+    # Short rows share the aisle grid but cannot host the access bay.
+    ends = np.empty((0, 2))
+    if full.any() and not full.all():
+        candidates = _pairs(centres[~full], axes)
+        ends = candidates[fits(candidates, MODULE_M / 2)]
+    return centres[full], ends, axes
+
+
+def _pairs(centres, axes):
+    offsets = np.arange(-1, 2)[:, None] * (MODULE_M + GAP_M) * axes[0]
+    return (centres[:, None, :] + offsets).reshape(-1, 2)
 
 
 def draw_roof_services(meshes, bed, deck, tags, workplace):
@@ -51,25 +74,27 @@ def draw_roof_services(meshes, bed, deck, tags, workplace):
     )
     if not panels and not mechanical:
         return
-    centres, axes = table_sites(bed)
+    centres, ends, axes = table_sites(bed)
     if not len(centres):
         return
 
     core = np.linalg.norm(centres - centres.mean(axis=0), axis=1).argmin()
     centre = centres[core]
     remaining = np.delete(centres, core, axis=0)
-    shared = mechanical and not len(remaining) and solar == "yes"
+    shared = mechanical and not (len(remaining) or len(ends)) and solar == "yes"
     draw_access(meshes, centre, axes, deck, shared)
     if mechanical:
         fans = 2 if not shared and (workplace or len(centres) > 3) else 1
         location = centre + (-0.30 if shared else 1.18) * axes[0]
         draw_condenser(meshes, location, axes, deck, fans)
     if panels:
+        pairs = [_pairs(remaining, axes), ends]
         if not mechanical or shared:
             end = centre + (HALF_RUN_M - MODULE_M / 2) * axes[0]
-            draw_solar_tables(meshes, end[None, :], axes, deck, columns=1)
-        if len(remaining):
-            draw_solar_tables(meshes, remaining, axes, deck)
+            pairs.append(end[None, :])
+        sites = np.concatenate(pairs)
+        if len(sites):
+            draw_solar_tables(meshes, sites, axes, deck)
 
 
 def draw_access(meshes, centre, axes, deck, shared):
@@ -129,7 +154,7 @@ def draw_condenser(meshes, centre, axes, deck, fans):
         emit("street trim", *members(spans, [[-0.43, 0.43]], top, top + 0.03))
 
 
-def draw_solar_tables(meshes, centres, axes, deck, *, columns=3):
+def draw_solar_tables(meshes, centres, axes, deck):
     def repeat(material, points, faces):
         points[:, :2] = points[:, :2] @ axes
         origins = np.column_stack((centres, np.full(len(centres), deck)))
@@ -140,11 +165,8 @@ def draw_solar_tables(meshes, centres, axes, deck, *, columns=3):
             (faces + offsets).reshape(-1, 3),
         )
 
-    starts = (np.arange(columns) - (columns - 1) / 2) * (
-        MODULE_M + GAP_M
-    ) - MODULE_M / 2
-    modules = starts[:, None] + [0, MODULE_M]
-    feet = (starts[:, None] + [0.28, MODULE_M - 0.28]).ravel()[:, None] + [-0.04, 0.04]
+    modules = np.array([[-MODULE_M / 2, MODULE_M / 2]])
+    feet = (modules[0] + [0.28, -0.28])[:, None] + [-0.04, 0.04]
     for side in (-1, 1):
 
         def tilted(spans, levels, bottom, top, side=side):
