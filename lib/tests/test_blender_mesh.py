@@ -56,6 +56,47 @@ class BlenderMeshes(unittest.TestCase):
         obj.data.corner_normals.foreach_get("vector", actual)
         np.testing.assert_allclose(actual.reshape(-1, 3), normals, rtol=0, atol=1e-4)
 
+    def test_facade_members_keep_flat_faces_unless_smoothing_is_requested(self):
+        import bpy
+        from outshine.architecture.buildings.facade import members
+        from outshine.rendering.blender import upload
+
+        vertices, faces = members([[0, 0.06]], [[0.8, 2.3]], -0.01, 0.65)
+        for smooth in (False, True):
+            mesh = upload(
+                "painted iron",
+                vertices,
+                faces,
+                collection=bpy.context.scene.collection,
+                smooth=smooth,
+                material=self.surface,
+            ).data
+            alignment = [
+                face.normal.dot(mesh.corner_normals[index].vector)
+                for face in mesh.polygons
+                for index in face.loop_indices
+            ]
+            if smooth:
+                self.assertLess(min(alignment), 0.9)
+            else:
+                np.testing.assert_allclose(alignment, 1.0, atol=1e-6)
+
+    def test_small_and_instanced_plant_groups_preserve_smooth_leaf_recipes(self):
+        from unittest.mock import Mock
+
+        import bpy
+        from outshine.rendering.blender import place_woody_plants
+        from outshine.vegetation.plants.neoregelia.cruenta import LEAF
+
+        for count in (1, 2048):
+            placements = np.tile(np.array([0, 0, 0, 0, 1], dtype="f4"), (count, 1))
+            meshes = {LEAF: (self.vertices, self.faces)}
+            world = Mock()
+            world.woody_plants.return_value = [("test", count, meshes, placements)]
+            place_woody_plants(world, 0, bpy.context.scene.collection)
+            collection = bpy.data.collections[f"test group {count}"]
+            self.assertTrue(collection.objects[0].data.polygons[0].use_smooth)
+
     def test_bedded_terrain_uses_face_area_to_weight_shared_normals(self):
         import bpy
         from outshine.rendering.blender import upload
