@@ -96,6 +96,47 @@ class HallInteriorTests(unittest.TestCase):
             self.assertGreater(len(hits), 0)
             np.testing.assert_allclose(hits, x * 0.08, atol=1e-7)
 
+    def test_terminal_walk_climbs_to_a_raised_hall_without_blocking_cross_traffic(self):
+        plan = shapely.box(-32, -21, 32, 21)
+        tags = {"building": "warehouse", "render_height": 5, "roof:shape": "flat"}
+        path = {"class": "path", "subclass": "footway"}
+
+        def hall(*lines, grade=0.0):
+            return assemble(
+                SimpleNamespace(
+                    features=[
+                        ("building", plan, tags),
+                        *(
+                            ("transportation", shapely.LineString(line), path)
+                            for line in lines
+                        ),
+                    ],
+                    height=lambda xy: xy[:, 0] * grade,
+                ),
+                50,
+            )
+
+        terminal = [(32, 0), (45, 0)]
+        mesh = hall(terminal)
+        self.assertIn("entrance door", mesh)
+        (front,) = mesh.architecture.building_entrances.values()
+        self.assertTrue(front.stairs.covers(shapely.Point(33, 0)))
+        for station, height in zip(
+            (32.3, 32.9, 33.2, 33.5), (0.5, 0.375, 0.25, 0.125), strict=True
+        ):
+            self.assertAlmostEqual(
+                max(support_height(mesh["foundation"], (station, 0))), height
+            )
+        self.assertAlmostEqual(max(support_height(mesh["sidewalk"], (33.65, 0))), 0)
+        uphill = hall(terminal, grade=0.01)
+        (front,) = uphill.architecture.building_entrances.values()
+        self.assertAlmostEqual(front.ground, front.stairs.bounds[2] * 0.01)
+        shifted = hall([(32, 3.7), (45, 3.7)])
+        (front,) = shifted.architecture.building_entrances.values()
+        self.assertAlmostEqual(front.stairs.centroid.y, 3.7)
+        crossing = hall(terminal, [(33, -15), (33, 15)])
+        self.assertFalse(crossing.architecture.building_entrances)
+
     def test_grade_walk_stops_at_enclosed_hall_but_remains_in_court(self):
         plan = shapely.box(-32, -21, 32, 21).difference(shapely.box(-6, -6, 6, 6))
         tags = {"building": "warehouse", "render_height": 5, "roof:shape": "flat"}

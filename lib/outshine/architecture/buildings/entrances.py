@@ -224,6 +224,39 @@ def _walk_link(point, normal, end, route):
     return None
 
 
+def _walk_stations(a, b, normal, paths):
+    edge = shapely.LineString(np.array([a, b]) + APPROACH_WALL_GAP_M * normal)
+    nearby = paths.query(edge, "intersects")
+    if not len(nearby):
+        return []
+    contacts = shapely.get_parts(shapely.intersection(paths.geometries[nearby], edge))
+    return [
+        station
+        for contact in contacts
+        if WALK_WIDTH_M <= contact.length < APPROACH_WIDTH_M
+        and 1.4 <= (station := edge.project(contact.centroid)) <= edge.length - 1.4
+    ]
+
+
+def _terminal_walk(paths, apron, point, axis, normal, depth):
+    """Keep cross traffic clear and reserve a full landing beyond the last riser."""
+    tie = point + (depth + WALK_WIDTH_M) * normal
+    approach = _entry_strip(
+        point, axis, normal, APPROACH_WALL_GAP_M, depth + WALK_WIDTH_M, WALK_WIDTH_M
+    )
+    edges = np.array([APPROACH_WALL_GAP_M, depth])
+    sides = shapely.linestrings(
+        point
+        + np.outer([-0.5, 0.5], APPROACH_WIDTH_M * axis)[:, None]
+        + np.outer(edges, normal)
+    )
+    if paths.query(sides, "intersects").size:
+        return None
+    if not paths.query(approach, "covered_by").size:
+        return None
+    return apron.union(approach), tie
+
+
 def _entry_candidates(
     form,
     paths,
@@ -250,6 +283,10 @@ def _entry_candidates(
             )
         else:
             stations = np.clip(np.array([0.5, 0.25, 0.75]) * length, 1.4, length - 1.4)
+            if not street and regular:
+                stations = np.unique(
+                    np.r_[stations, _walk_stations(a, b, normal, paths)]
+                )
             visible = (
                 exposed_wall(
                     a, b, form.bottom, form.bottom + DOOR_HEIGHT_M + 0.15, neighbours
@@ -320,6 +357,29 @@ def _entry_candidates(
             ):
                 continue
             if paths.query(apron, "intersects").size:
+                if street:
+                    continue
+                terminal = _terminal_walk(paths, apron, point, axis, normal, depth)
+                if terminal is None:
+                    continue
+                approach, tie = terminal
+                if polygon.intersects(approach) or reserved.intersects(approach):
+                    continue
+                if obstacles.query(approach, "intersects").size:
+                    continue
+                candidates.append(
+                    EntryCandidate(
+                        depth + 0.2 * abs(u - length / 2),
+                        side,
+                        u,
+                        point,
+                        axis,
+                        normal,
+                        approach,
+                        tie,
+                        depth=depth,
+                    )
+                )
                 continue
             for index in nearby:
                 route = paths.geometries[index]
