@@ -38,6 +38,7 @@ class ArchitecturePlan:
     boarding_lifts: tuple = ()
     station_footbridges: tuple = ()
     bus_station_luminaires: tuple = ()
+    rail_station_luminaires: tuple = ()
     platform_descents: tuple = ()
     platform_passages: tuple = ()
     platform_underpass: object | None = None

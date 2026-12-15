@@ -12,6 +12,7 @@ from outshine.water.water_surface import WaterBody
 from outshine.world import mesh
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
+from shapely.affinity import rotate
 from shapely.geometry import LineString, Point, box
 
 from lib.tests.fixtures.infrastructure.stair_review import stair_profile
@@ -239,6 +240,32 @@ class BuildingClearanceTests(unittest.TestCase):
         scene = site([*buildings, road])
         self.assertEqual(scene.architecture.building_footprint_aliases, ())
         self.assertGreater(len(support_height(scene["road"], (9, 0))), 0)
+
+    def test_snapped_oblique_deck_cut_keeps_both_clear_parts(self):
+        lot = rotate(box(-12, -7, 12, 7), 31)
+        outline = rotate(box(-25, -2, 25, 2), 2)
+        angle = np.deg2rad(2)
+        along = np.array([np.cos(angle), np.sin(angle)])
+        bridge = Viaduct(
+            outline,
+            outline,
+            1,
+            frozenset(),
+            shapely.Polygon(),
+            -25 * along,
+            along,
+            50,
+            8.7,
+            0,
+            supports=(),
+        )
+        world = site([building(91, lot)], viaducts=(bridge,))
+        [change] = world.architecture.building_adjustments
+        self.assertEqual(len(change.adjusted), 2)
+        self.assertNotIn("refitted part conflicts", change.reason)
+        kept = shapely.union_all([piece.geometry for piece in change.adjusted])
+        self.assertLess(kept.symmetric_difference(lot.difference(outline)).area, 0.0003)
+        self.assertFalse(kept.intersects(outline.buffer(-2e-6)))
 
     def test_sloping_deck_clears_only_the_conflicting_part_of_a_building(self):
         deck = box(-20, -3, 20, 3)

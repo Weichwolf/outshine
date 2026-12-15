@@ -59,7 +59,8 @@ def add_spotlights(scene, world, light_scale):
         peak = max(intensity)
         lamp.energy = 4 * pi * peak * light_scale
         lamp.color = tuple(channel / peak for channel in intensity)
-        lamp.normalize = True
+        if hasattr(lamp, "normalize"):
+            lamp.normalize = True
         lamp.shadow_soft_size = spotlight.radius_m
         lamp.spot_size = radians(spotlight.beam_deg)
         lamp.spot_blend = spotlight.blend

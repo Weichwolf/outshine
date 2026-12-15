@@ -143,6 +143,24 @@ class StairwayTest(unittest.TestCase):
         self.assertFalse(rejected)
         self.assertFalse(displaced)
 
+    def test_symmetric_rest_positions_keep_the_same_flight_allocation(self):
+        for rise in (7.206536, 7.206537, 7.206538):
+            run = rise / 0.16 * 0.31 + 3
+            stair = fit_stairway_with_rest(
+                LineString([(0, 0), (run, 0)]),
+                2,
+                0,
+                rise,
+                "sidewalk",
+                rest_depth=1.5,
+                max_risers=16,
+            )
+            self.assertIsNotNone(stair)
+            rises = np.flatnonzero(np.diff(stair.heights))
+            rests = np.flatnonzero(np.diff(rises) > 1) + 1
+            flights = np.diff(np.r_[0, rests, len(rises)])
+            np.testing.assert_array_equal(flights, [16, 13, 15])
+
     def test_flight_limit_rebalances_an_otherwise_rejected_stair(self):
         state, levels, depth = riser_layout(
             np.array([0, 4.2, 4.2, 4.8]),

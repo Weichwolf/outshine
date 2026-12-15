@@ -32,6 +32,8 @@ from outshine.architecture.buildings.station_grade import (
 from outshine.architecture.buildings.station_rail_links import (
     draw_station_rail_link,
     plan_station_rail_links,
+    station_aisles,
+    through_station_hall,
 )
 from outshine.architecture.buildings.station_stops import boarding_stop
 from outshine.architecture.buildings.station_walks import fit_platform_access
@@ -45,6 +47,7 @@ from outshine.architecture.buildings.surface_platforms import (
     station_walk_reservations,
 )
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
+from outshine.architecture.transport.bus_station_lighting import station_luminaires
 from outshine.architecture.transport.elevated_rail import (
     ElevatedRailDeck,
     deck_footprint,
@@ -1544,6 +1547,35 @@ class StationRailLinkTest(unittest.TestCase):
         self.assertFalse(
             ClearanceCut(floor, 2.1).intersects_surface(*meshes["bridge metal"])
         )
+
+    def test_covered_station_keeps_stair_volume_clear_and_lights_the_platform(self):
+        [link] = self.plan((self.platform,))
+        pavement = Mesh(
+            np.array([[72, 8, 0], [94, 8, 0], [94, 13, 0], [72, 13, 0]], float),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        [access] = plan_platform_side_stairs(
+            link.hall.fitted_platforms,
+            self.extent,
+            link.footprint,
+            lambda xy: np.zeros(len(xy)),
+            pavement,
+        )
+        hall = through_station_hall(link, (access,))
+        self.assertTrue(hall.at_grade)
+        self.assertTrue(hall.openings.covers(access.flight.footprint))
+        self.assertTrue(hall.openings.covers(access.footprint))
+        self.assertFalse(hall.solid_below(link.building).is_empty)
+        xy = shapely.get_coordinates(link.building)[:4]
+        roof = np.c_[xy, np.full(4, hall.ceiling)]
+        lights = station_luminaires(
+            station_aisles(hall, (access,)), roof[[[2, 1, 0], [3, 2, 0]]]
+        )
+        self.assertTrue(lights)
+        for light in lights:
+            self.assertTrue(
+                np.allclose(np.asarray(light.fixture.roof_seat)[:, 2], hall.ceiling)
+            )
 
     def test_open_station_requires_boarding_and_underdeck_clearance(self):
         self.building = None

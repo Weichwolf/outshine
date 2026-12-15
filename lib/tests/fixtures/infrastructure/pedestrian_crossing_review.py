@@ -223,6 +223,8 @@ def _platform_plaza(source, world, case):
     assert set(case["platform_footways"]) <= incident, incident
     stairs = world.architecture.platform_side_stairs
     assert len(stairs) == 2
+    lights = world.architecture.rail_station_luminaires
+    assert lights, "Missing illuminated station enclosure"
     ports = []
     profiles = []
     for access in stairs:
@@ -255,6 +257,7 @@ def _platform_plaza(source, world, case):
     return {
         "case": case["id"],
         "stairs": profiles,
+        "rail_station_lights": len(lights),
         "between_aprons_m": lengths[0],
         "to_footway_junction_m": lengths[1:],
     }

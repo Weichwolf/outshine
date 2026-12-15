@@ -71,7 +71,10 @@ Never turn an unresolved search into evidence that a feature must be removed.
 chooses a total number N of equal rises. Fix segment capacities, zero-capacity
 rests, endpoint levels, per-segment ceiling bounds and a flight limit L.
 Treat intermediate target heights as preferences. Assume finite representable
-costs and the capacities and comparisons computed by the recipe.
+costs and the capacities and comparisons computed by the recipe. Round each squared
+height error to the nearest square micrometre before summing. This keeps
+symmetric alternatives tied across minor coordinate roundoff. The measured
+heights and clearance comparisons retain their full precision.
 
 After each segment keep the minimum sum of squared target errors for each
 pair (total rises, rises since the last rest). The empty prefix starts at

@@ -171,7 +171,9 @@ def _combine(groups):
     return result
 
 
-def plan_platform_side_stairs(platforms, extent, blocked, ground, pavement):
+def plan_platform_side_stairs(
+    platforms, extent, blocked, ground, pavement, *, halls=None
+):
     """Open the guards only for a jointly feasible set of landings."""
     if not len(pavement.triangles):
         return ()
@@ -179,7 +181,13 @@ def plan_platform_side_stairs(platforms, extent, blocked, ground, pavement):
     faces = shapely.polygons(pavement.vertices[pavement.triangles, :2])
     paved = shapely.union_all(faces)
     shapely.prepare(paved)
-    groups = [
-        tuple(_options(p, extent, blocked, ground, pave, paved)) for p in platforms
-    ]
+    if halls is None:
+        halls = (None,) * len(platforms)
+    # A stair may open its own enclosure. Other stations remain occupied.
+    buildings = tuple(dict.fromkeys(h for h in halls if h is not None))
+    groups = []
+    for platform, owner in zip(platforms, halls, strict=True):
+        others = [h for h in buildings if h != owner]
+        obstacles = shapely.union_all([blocked, *others]) if others else blocked
+        groups.append(tuple(_options(platform, extent, obstacles, ground, pave, paved)))
     return _combine(groups) or ()

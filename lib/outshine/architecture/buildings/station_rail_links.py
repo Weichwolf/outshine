@@ -1,6 +1,7 @@
 """Join two fitted rail decks through a mapped elevated station."""
 
 from dataclasses import dataclass, replace
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -240,8 +241,8 @@ def _fit_link(approach, bridge, tracks, forms, platforms, corridors, terrain, wa
                 platform=platform,
                 fitted_platforms=fitted,
             )
-    if form is None:
-        # A platform survey can span two decks even without a retained hall.
+    if form is None or hall.fitted_platforms:
+        # The slab can bridge an open undercroft or stand in the open.
         # Carry the whole boarding surface and check the wider slab and piers.
         if not hall.fitted_platforms or not all(
             p.boarding_edges for p in hall.fitted_platforms
@@ -251,7 +252,11 @@ def _fit_link(approach, bridge, tracks, forms, platforms, corridors, terrain, wa
         if (
             footprint.geom_type != "Polygon"
             or footprint.intersection(water).area > CONTACT_M
-            or any(footprint.intersection(f.polygon).area > CONTACT_M for f in forms)
+            or any(
+                footprint.intersection(f.polygon).area > CONTACT_M
+                for f in forms
+                if f is not form
+            )
         ):
             return None
         floor = patch_mesh(footprint, height, lattice, PROFILE_STEP_M)
@@ -350,11 +355,49 @@ class _PlatformEdge:
     height: object
 
 
-def draw_station_rail_link(meshes, link, ground, *, stairs=()):
-    if link.building is None:
+def through_station_hall(link, stairs):
+    """Open a common volume from the stair aprons to the platform ceiling."""
+    areas = [link.hall.openings]
+    for access in stairs:
+        bottom, top = access.flight.ports
+        outward = np.subtract(bottom.point, top.point)
+        apron = shapely.LineString(
+            [bottom.point, bottom.point + 2.0 * outward / np.linalg.norm(outward)]
+        )
+        areas.extend([access.footprint, access.flight.footprint, apron.buffer(1.0)])
+    openings = shapely.union_all(areas, grid_size=1e-6).buffer(0.5, join_style="mitre")
+    return replace(link.hall, roof=link.building, openings=openings)
+
+
+def station_aisles(hall, stairs):
+    """Follow the middle of each boarding surface below the hall soffit."""
+    for platform, access in zip(hall.fitted_platforms, stairs, strict=True):
+        xy = shapely.get_coordinates(platform.footprint)
+        centre = np.asarray(platform.footprint.centroid.coords)[0]
+        span = (xy - centre) @ platform.along
+        axis = shapely.LineString(
+            centre + np.outer([span.min(), span.max()], platform.along)
+        )
+        yield SimpleNamespace(
+            footprint=platform.footprint,
+            aisles=(axis,),
+            stairs=(access.flight,),
+            height=platform.heights,
+        )
+
+
+def draw_station_rail_link(meshes, link, ground, *, stairs=(), post_seats=None):
+    if link.building is None or stairs:
         for access in stairs:
             draw_viaduct_stair(meshes, access, ground)
-            draw_stair_guards(meshes, [access.flight], [access])
+            draw_stair_guards(
+                meshes,
+                [access.flight],
+                [access],
+                compact=post_seats is not None,
+                inset=0.12 if post_seats is not None else None,
+                post_seats=post_seats,
+            )
         for index, platform in enumerate(link.hall.fitted_platforms):
             openings = (stairs[index].mouth_edge,) if stairs else ()
             draw_elevated_platform(meshes, platform, link.height)

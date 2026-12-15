@@ -70,6 +70,8 @@ from outshine.architecture.buildings.stair_entries import connect_stair_entries
 from outshine.architecture.buildings.station_rail_links import (
     draw_station_rail_link,
     plan_station_rail_links,
+    station_aisles,
+    through_station_hall,
 )
 from outshine.architecture.buildings.station_tunnel import support_station_tunnels
 from outshine.architecture.buildings.stoop_lighting import StoopLuminaire
@@ -1214,13 +1216,13 @@ def _assemble(
             *(landing.track for landing in architecture.viaduct_rail_landings),
         },
     )
-    open_platforms = [
-        platform
-        for link in station_links
-        if link.building is None
-        for platform in link.hall.fitted_platforms
+    link_platforms = [
+        platform for link in station_links for platform in link.hall.fitted_platforms
     ]
-    if open_platforms:
+    if link_platforms:
+        halls = tuple(
+            link.building for link in station_links for _ in link.hall.fitted_platforms
+        )
         ground_mesh = LocalGeometry(geometry=meshes, support=support)
         roads = ground_mesh.ground_pavement_mesh(CARRIAGEWAY_MATERIALS)
         blocked = shapely.union_all(
@@ -1228,7 +1230,7 @@ def _assemble(
                 bodies,
                 fitted.track_paving,
                 *shapely.polygons(roads.vertices[roads.triangles, :2]),
-                *(form.polygon for form in forms),
+                *(form.polygon for form in forms if form.polygon not in halls),
                 *(
                     deck.footprint
                     for deck in (
@@ -1244,19 +1246,19 @@ def _assemble(
             ]
         )
         architecture.platform_side_stairs = plan_platform_side_stairs(
-            open_platforms,
+            link_platforms,
             extent,
             blocked,
             grade,
             ground_mesh.ground_pavement_mesh(WALK_MATERIALS),
+            halls=halls,
         )
         if not architecture.platform_side_stairs:
-            architecture.unresolved_platform_stairs = tuple(open_platforms)
+            architecture.unresolved_platform_stairs = tuple(link_platforms)
     platform_stairs = iter(architecture.platform_side_stairs)
+    lit_halls = {}
     shared_station_tracks = defaultdict(set)
     for link in station_links:
-        if link.building is not None:
-            station_halls[link.building] = link.hall
         openings = link.footprint.buffer(2e-6).union(
             link.rail_space.intersection(link.footprint.buffer(BALLAST_WIDTH))
         )
@@ -1270,9 +1272,17 @@ def _assemble(
         starts = DeckFaces.starts(meshes)
         rail_start = {name: starts[name] for name in ("rail ballast", "rail head")}
         stairs = ()
-        if link.building is None and architecture.platform_side_stairs:
+        if architecture.platform_side_stairs:
             stairs = tuple(next(platform_stairs) for _ in link.hall.fitted_platforms)
-        draw_station_rail_link(meshes, link, grade, stairs=stairs)
+        if link.building is not None:
+            station_halls[link.building] = (
+                through_station_hall(link, stairs) if stairs else link.hall
+            )
+        seats = None
+        if link.building is not None and stairs:
+            seats = []
+            lit_halls[link.building] = (tuple(station_aisles(link.hall, stairs)), seats)
+        draw_station_rail_link(meshes, link, grade, stairs=stairs, post_seats=seats)
         for layer, footprint in link.layer_footprints:
             DeckFaces.record(support.deck_faces, meshes, rail_start, layer, footprint)
     if architecture.platform_descents:
@@ -1953,6 +1963,9 @@ def _assemble(
     retained_floors = []
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         service = building_service.get(form.polygon)
+        lighting = lit_halls.get(form.polygon)
+        if lighting is not None:
+            ceiling_start = len(meshes["bridge deck"][1])
         floor_plan = draw_building(
             building_meshes,
             form,
@@ -1979,6 +1992,14 @@ def _assemble(
             else None,
             lights=building_lights,
         )
+        if lighting is not None:
+            vertices, faces = meshes["bridge deck"]
+            if len(faces) > ceiling_start:
+                structure = np.asarray(vertices)[np.asarray(faces[ceiling_start:])]
+                aisles, seats = lighting
+                lights = station_luminaires(aisles, structure, seats)
+                draw_station_luminaires(meshes, lights)
+                architecture.rail_station_luminaires += lights
         if (
             floor_plan is not None
             and form.foundation is not None
