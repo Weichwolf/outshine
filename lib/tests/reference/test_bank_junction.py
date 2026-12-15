@@ -3,7 +3,11 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.transport.bank_crossing import StreetTransition
-from outshine.architecture.transport.bank_junction import fit_junction, terminal_descent
+from outshine.architecture.transport.bank_junction import (
+    _arm,
+    fit_junction,
+    terminal_descent,
+)
 from outshine.architecture.transport.bank_walk import _exit, _fork, _section, _strip
 from shapely.geometry import LineString, box
 
@@ -95,6 +99,22 @@ class BankJunctionTests(unittest.TestCase):
             self.assertGreater(
                 sum(p.footprint.area for p in works if p.material == "ground"), 10
             )
+
+    def test_skew_arm_matches_the_table_and_a_square_receiving_section(self):
+        table = hillside()[4][0]
+        for skew in (-0.03, 0.03):
+            first = np.array([[-9.0, -2.75], [-9.0, 2.75]])
+            first[:, 0] += skew * first[:, 1]
+            pavement = box(-25, -2.75, 0, 2.75)
+
+            def surface(xy):
+                return 10.5 + 0.04 * (xy[:, 0] + 9) - 0.08 * xy[:, 1]
+
+            arm = _arm(first, np.array([-25, 0]), 5.5, table, pavement, surface)
+            self.assertAlmostEqual(np.ptp(arm.lip[:, 0]), 0)
+            for edge, height in ((first, table.heights), (arm.lip, surface)):
+                xy = np.linspace(*edge, 51)
+                np.testing.assert_allclose(arm.heights(xy), height(xy), atol=1e-9)
 
     def test_turn_includes_crossfall_and_preserves_both_crossings(self):
         for slope in (-0.05, 0.05):

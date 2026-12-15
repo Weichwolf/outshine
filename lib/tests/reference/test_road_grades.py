@@ -138,6 +138,37 @@ class RoadGradeTest(unittest.TestCase):
                     road.max(), support_height(wider["road"], (x, edge)).max(), places=7
                 )
 
+    def test_landing_grades_the_straight_run_up_to_a_protected_crossing(self):
+        axis = shapely.LineString([(-32, 0), (72, 0)])
+        landing = SimpleNamespace(
+            rim=np.array([0.0, -2.75]), direction=np.array([0.0, 1.0])
+        )
+        x = np.arange(-36, 78, 1.5)
+        ground = BridgeGround(
+            SimpleNamespace(), *lattice(x, x, lambda xy: xy[:, 1] * 0.3)
+        )
+        crossing = shapely.box(50, -4, 52, 4)
+        for fixed, distance in (([], 49), ([crossing], 25)):
+            bench = landing_bench(
+                ground,
+                landing,
+                [(axis, 5.5, 0.16, None)],
+                route_area(axis, 5.5),
+                shapely.STRtree(fixed),
+                (),
+                ground.extent,
+            )
+            mesh = bench.mesh
+            sample = indexed_surface_elevations((mesh.vertices, mesh.triangles))
+            xy = np.column_stack((np.full(51, distance), np.linspace(-2.75, 2.75, 51)))
+            z = sample(xy)
+            self.assertAlmostEqual(z[0], -2.75 * 0.3)
+            self.assertLessEqual(
+                max(abs(np.diff(z))) / 0.11, ROAD_CROSSFALL_LIMIT + 1e-7
+            )
+            if fixed:
+                self.assertTrue(bench.footprint.disjoint(crossing))
+
     def test_street_landing_keeps_a_fixed_crossing_and_tram_clear(self):
         axis = shapely.LineString([(-40, 0), (40, 0)])
         street = route_area(axis, 5.5)

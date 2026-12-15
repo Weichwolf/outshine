@@ -41,7 +41,32 @@ def _through_course(axis, width, axes):
     return shapely.LineString(coords)
 
 
-def landing_bench(ground, landing, axes, pavement, fixed, installed, window):
+def _spans(course, station, width):
+    # Keep the entrance grade along each straight run. Reserve half a
+    # width before a bend and two widths to return to the fixed terrain.
+    points = shapely.get_coordinates(course)
+    marks = np.r_[0, np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))]
+    before = station - marks[marks < station][-1]
+    after = marks[marks > station][0] - station
+    reach = np.minimum(
+        [before, after], [station - 1.5 * width, course.length - station - 1.5 * width]
+    )
+    available = np.floor(reach / width - 0.5)
+    # Shorten the run if protected uses or fixed grades block a longer fit.
+    previous = None
+    for cap in (10, 5, 2):
+        left, right = np.clip(available, 2, cap) * width
+        if previous == (left, right):
+            continue
+        previous = left, right
+        start, end = station - left, station + right
+        yield (
+            substring(course, start, end),
+            substring(course, max(0, start - 3.5 * width), end + 3.5 * width),
+        )
+
+
+def _courses(ground, landing, axes):
     point = shapely.Point(landing.rim)
     for axis, width, limit, _ in axes:
         centre = axis.interpolate(axis.project(point))
@@ -62,8 +87,13 @@ def landing_bench(ground, landing, axes, pavement, fixed, installed, window):
         station = course.project(centre)
         if station < 2 * width or course.length - station < 2 * width:
             continue
-        core = substring(course, station - 2 * width, station + 2 * width)
-        spine = substring(course, max(0, station - 5.5 * width), station + 5.5 * width)
+        for core, spine in _spans(course, station, width):
+            yield course, width, limit, core, spine
+
+
+def landing_bench(ground, landing, axes, pavement, fixed, installed, window):
+    point = shapely.Point(landing.rim)
+    for course, width, limit, core, spine in _courses(ground, landing, axes):
         target = route_area(core, width)
         if not course.is_simple or not pavement.covers(target):
             continue

@@ -263,21 +263,29 @@ def _fit_heights(mesh, grade):
     settings.max_iter = GRADE_BUDGET.max_iterations
     settings.time_limit = GRADE_BUDGET.time_limit_s
     settings.tol_feas = 1e-9
-    result = clarabel.DefaultSolver(
+    solver = clarabel.DefaultSolver(
         diags(weights, format="csc"),
         -weights * target,
         constraints.multiply(scale[:, None]).tocsc(),
         limits * scale,
         [clarabel.NonnegativeConeT(2 * matrix.shape[0]), clarabel.ZeroConeT(len(pins))],
         settings,
-    ).solve()
-    heights = np.asarray(result.x)
-    if heights.shape != target.shape or not np.isfinite(heights).all():
-        return None
-    heights[pins] = target[pins]
-    if np.max(np.abs(matrix @ heights) - bounds) > 1e-7:
-        return None
-    return Mesh(np.c_[mesh.vertices[:, :2], heights + datum], mesh.triangles)
+    )
+    for retry in (False, True):
+        if retry:
+            # Row scaling can hide a slope error on short triangle edges.
+            settings.tol_feas = settings.tol_gap_abs = settings.tol_gap_rel = 1e-11
+            solver.update(settings=settings)
+        result = solver.solve()
+        heights = np.asarray(result.x)
+        if heights.shape != target.shape or not np.isfinite(heights).all():
+            return None
+        heights[pins] = target[pins]
+        if np.max(np.abs(matrix @ heights) - bounds) <= 1e-7:
+            return Mesh(np.c_[mesh.vertices[:, :2], heights + datum], mesh.triangles)
+        if result.status != clarabel.SolverStatus.Solved:
+            break
+    return None
 
 
 def landing_grade_candidates(links, context, ground_for, protected):
