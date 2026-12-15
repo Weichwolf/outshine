@@ -17,6 +17,7 @@ from outshine.architecture.transport.route_class import (
     route_directions,
     route_storey,
 )
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.channel_bank import CHANNEL_BANK
 
 PASSAGE_WIDTH_M = 0.80
@@ -772,8 +773,7 @@ def indexed_surface_elevations(mesh):
     triangles = triangles[valid]
     index = shapely.STRtree(footprints[valid])
 
-    def sample(xy, *, ceiling=None):
-        xy = np.asarray(xy)
+    def covered(xy, ceiling):
         site, triangle = index.query(shapely.points(xy), predicate="covered_by")
         origin, east, north = triangles[triangle].transpose(1, 0, 2)
         east = east - origin
@@ -788,6 +788,36 @@ def indexed_surface_elevations(mesh):
             site, z = site[below], z[below]
         heights = np.full(len(xy), -np.inf)
         np.maximum.at(heights, site, z)
+        return heights
+
+    def sample(xy, *, ceiling=None):
+        xy = np.asarray(xy)
+        heights = covered(xy, ceiling)
+        missing = np.flatnonzero(heights == -np.inf)
+        if not len(missing):
+            return heights
+
+        # Independently clipped triangles can disagree by a few ulps on
+        # their shared edge. Require support at matching elevations on
+        # opposite sides. Never extend an isolated edge across a void.
+        points = np.asarray(xy[missing], dtype=float)
+        scale = np.maximum(1.0, np.max(np.abs(points), axis=1))
+        radius = np.minimum(64 * np.spacing(scale), 1e-9)
+        near, _ = index.query(shapely.points(points), "dwithin", distance=radius)
+        possible = np.flatnonzero(np.bincount(near) >= 2)
+        if not len(possible):
+            return heights
+        ids = missing[possible]
+        offsets = np.array([[1, 0], [-1, 0], [0, 1], [0, -1]])
+        probes = xy[ids, None] + radius[possible, None, None] * offsets
+        limits = None
+        if ceiling is not None:
+            limits = np.repeat(np.broadcast_to(ceiling, (len(xy),))[ids], 4)
+        pairs = covered(probes.reshape(-1, 2), limits).reshape(-1, 2, 2)
+        valid = np.isfinite(pairs).all(axis=2)
+        a, b = pairs[valid].T
+        match = abs(a - b) <= CONTACT_TOLERANCE_M
+        np.maximum.at(heights, ids[np.nonzero(valid)[0][match]], (a[match] + b[match]) / 2)
         return heights
 
     return sample

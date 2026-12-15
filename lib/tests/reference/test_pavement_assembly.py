@@ -396,6 +396,11 @@ class PavementAssemblyTest(unittest.TestCase):
             seams = np.isclose(abs(xy[:, 0]), 13.4)
             self.assertTrue(seams.any())
             np.testing.assert_allclose(v[seams, 2], 0.30 * xy[seams, 1], atol=2e-6)
+            sample = indexed_surface_elevations((v, f))
+            across = np.linspace(-0.899, 0.899, 301)
+            for station in (-13.4, 13.4):
+                points = station * frame[0] + across[:, None] * frame[1]
+                np.testing.assert_allclose(sample(points), 0.30 * across, atol=2e-6)
 
     def _hillside_walk(self, end, slope):
         xy = shapely.get_coordinates(shapely.box(-14, -0.9, end, 0.9))[:-1]
