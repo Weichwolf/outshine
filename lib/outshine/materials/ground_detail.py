@@ -560,6 +560,7 @@ SURFACE_DETAIL = {
     },
     "wall": "plaster",
     "street base": "plaster",
+    "roof ballast": "gravelly soil",
     "roof terrace": "stone",
     "street trim": "concrete",
     "oak bark": "oak bark",

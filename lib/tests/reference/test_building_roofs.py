@@ -10,12 +10,49 @@ from outshine.architecture.buildings.building_roofs import (
     plan_roofs,
 )
 from outshine.architecture.buildings.facade import STANDARD, FacadeView
-from outshine.architecture.buildings.roof_edges import draw_roof_edge
+from outshine.architecture.buildings.roof_edges import draw_flat_roof, draw_roof_edge
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.world.mesh import assemble
 
 
 class BuildingRoofTest(unittest.TestCase):
+    def test_flat_roof_wraps_the_court_without_sealing_it(self):
+        roof = shapely.box(0, 0, 48, 32).difference(shapely.box(12, 8, 36, 24))
+        mesh = MeshBuffers()
+        draw_flat_roof(mesh, roof, 17, {})
+        surfaces = []
+        for material in ("roof coping", "roof", "roof ballast"):
+            xyz, faces = map(np.asarray, mesh[material])
+            self.assertTrue(
+                np.allclose(xyz[:, 2], 17 if material == "roof coping" else 16.73)
+            )
+            surfaces.append(shapely.union_all(shapely.polygons(xyz[faces, :2])))
+        self.assertTrue(surfaces[0].covers(roof.boundary))
+        self.assertAlmostEqual(sum(s.area for s in surfaces), roof.area)
+        self.assertTrue(shapely.union_all(surfaces).equals(roof))
+        self.assertAlmostEqual(surfaces[2].distance(roof.boundary), 0.89)
+
+    def test_explicit_roof_finish_overrides_warehouse_default(self):
+        for material, expected in (
+            (None, "roof membrane"),
+            ("gravel", "roof ballast"),
+            ("bitumen", "roof"),
+            ("roof_tiles", "roof tile"),
+        ):
+            mesh = MeshBuffers()
+            draw_flat_roof(
+                mesh,
+                shapely.box(0, 0, 40, 30),
+                12,
+                {"building": "warehouse", "roof:material": material},
+            )
+            xyz, faces = map(np.asarray, mesh[expected])
+            self.assertTrue(
+                shapely.union_all(shapely.polygons(xyz[faces, :2])).contains(
+                    shapely.Point(20, 15)
+                )
+            )
+
     def test_flat_capping_returns_into_court_and_stops_at_adjoining_wing(self):
         court = shapely.box(5, 5, 15, 15)
         footprint = shapely.box(0, 0, 20, 20).difference(court)

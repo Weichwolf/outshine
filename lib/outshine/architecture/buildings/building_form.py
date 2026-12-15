@@ -19,7 +19,7 @@ from outshine.geometry.mesh_buffers import (
 from outshine.geometry.polygons import polygons
 
 from .building_colours import facade_material, wall_material
-from .building_envelope import BuildingVolume, exposed_cap, exposed_wall
+from .building_envelope import FACE_EPSILON_M, BuildingVolume, exposed_cap, exposed_wall
 from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
 from .entrances import STREET_STOREY_M, door_opening, has_street_storey
@@ -38,7 +38,7 @@ from .interiors.window_views import (
 )
 from .loading_gate import GATE_DEPTH_M
 from .rail_station import CONTACT_TOLERANCE, StationHall
-from .roof_edges import draw_roof_edge, draw_roof_terrace
+from .roof_edges import draw_flat_roof, draw_roof_edge, draw_roof_terrace
 from .roof_plant import draw_plant_room
 from .setback import setback_storey
 from .street_facade import draw_low_front, draw_street_storey
@@ -160,7 +160,19 @@ def draw_building(
         draw_roof_edge(meshes, replace(form, top=wall_top), facade_view, ())
     if wall_top == form.top:
         for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
-            add_polygon_cap(meshes, "roof", roof, lambda xy: form.top)
+            if (
+                tags is not None
+                and form.station is None
+                and rail_enclosure is None
+                and form.top - form.bottom >= 5.5
+                and not form.minimum_height
+                and not any(
+                    abs(v.top - form.top) <= FACE_EPSILON_M for v, _ in neighbours
+                )
+            ):
+                draw_flat_roof(meshes, roof, form.top, tags)
+            else:
+                add_polygon_cap(meshes, "roof", roof, lambda xy: form.top)
     if (
         wall_top == form.top
         and form.station is None
