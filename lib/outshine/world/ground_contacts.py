@@ -201,6 +201,7 @@ from outshine.architecture.transport.shared_rail import rail_tunnel_leads
 from outshine.architecture.transport.stacked_bridge_feeders import (
     fit_feeders_over_rails,
 )
+from outshine.architecture.transport.stair_bank_access import bank_stairs
 from outshine.architecture.transport.stair_branches import (
     local_stair_branches,
     receiving_aprons,
@@ -2106,14 +2107,6 @@ def fit_ground_contacts(
         elevated_stairs += station_stairs
         stairs = [*elevated_stairs, *ground_stairs]
         architecture.pedestrian_overpasses += station_decks
-    pieces = [
-        (foot, z, stair.material)
-        for stair in stairs[len(elevated_stairs) :]
-        for foot, z in zip(stair.treads, stair.heights, strict=True)
-    ]
-    stair_tops = {
-        i: (z, name) for i, (_, z, name) in enumerate(pieces, start=first_stair)
-    }
     earthworks.extend(
         (platform, "paving") for platform in architecture.surface_platforms
     )
@@ -2296,39 +2289,6 @@ def fit_ground_contacts(
             )
         bank_grades.extend(dry_banks)
         earthworks.extend((bank, "ground") for bank in dry_banks)
-    graded = {
-        i: item for i, item in enumerate(earthworks, start=first_stair + len(pieces))
-    }
-    bridge_floors = {id(walk.floor) for walk in bridge_walks}
-    passage_ports = [path.joined_edge for path in lower_cycleways] + [
-        contact.opening
-        for passage in passages
-        for contact in passage.route.stair_contacts
-    ]
-    deck_stair_edges = [
-        *(link.stair_edge for link in links),
-        *(
-            edge
-            for bridge in architecture.pedestrian_overpasses
-            for edge in bridge.contacts
-        ),
-        *(
-            shapely.LineString(access.flight.ports[-1].edge)
-            for access in architecture.viaduct_stairs
-        ),
-    ]
-    stair_limit = shapely.LineString()
-    if stairs:
-        perimeter = shapely.union_all([stair.footprint for stair in stairs]).boundary
-        contacts = shapely.union_all(
-            [joined_edges, *(apron.edge for apron in aprons), *deck_stair_edges]
-        )
-        stair_limit = perimeter.difference(contacts, grid_size=1e-6)
-        if passage_ports:
-            stair_limit = stair_limit.difference(
-                shapely.union_all(passage_ports), grid_size=1e-6
-            )
-    names.update({i: i for i in stair_tops.keys() | graded.keys()})
     bank_cut = bank_ground_cut(
         junction_area,
         [c.footprint for c in crossings if id(c.span) in joined_road_spans],
@@ -2378,6 +2338,82 @@ def fit_ground_contacts(
             surface, indices = replace_terrain_patch(
                 surface, indices, bench.mesh.vertices, bench.mesh.triangles
             )
+    bank_panels = set()
+    first_bank = first_stair + sum(
+        len(f.treads) for f in stairs[len(elevated_stairs) :]
+    )
+    if returns and architecture.road_benches:
+        accesses = tuple(
+            bank_stairs(
+                [exits[-1] for _, exits, _ in returns],
+                architecture.road_benches,
+                paved,
+                roads["road"],
+                extent,
+                [
+                    bodies,
+                    openings,
+                    cuts,
+                    crossing_cuts,
+                    junction_area,
+                    reserved_decks,
+                    track_paving,
+                    *structures,
+                    *(work.footprint for work, _ in earthworks),
+                    *(stair.footprint for stair in stairs),
+                    *(patch.footprint for patch in paved_rail_approaches.values()),
+                ],
+                height,
+            )
+        )
+        architecture.stair_bank_access = tuple(axis for _, _, axis in accesses)
+        for flight, panels, _ in accesses:
+            stairs.append(flight)
+            ground_stairs.append(flight)
+            aprons.extend(panels)
+            earthworks.extend((panel, panel.material) for panel in panels)
+            bank_panels.update(map(id, panels))
+    pieces = [
+        (foot, z, stair.material)
+        for stair in stairs[len(elevated_stairs) :]
+        for foot, z in zip(stair.treads, stair.heights, strict=True)
+    ]
+    stair_tops = {
+        i: (z, name) for i, (_, z, name) in enumerate(pieces, start=first_stair)
+    }
+    graded = {
+        i: item for i, item in enumerate(earthworks, start=first_stair + len(pieces))
+    }
+    bridge_floors = {id(walk.floor) for walk in bridge_walks}
+    passage_ports = [path.joined_edge for path in lower_cycleways] + [
+        contact.opening
+        for passage in passages
+        for contact in passage.route.stair_contacts
+    ]
+    deck_stair_edges = [
+        *(link.stair_edge for link in links),
+        *(
+            edge
+            for bridge in architecture.pedestrian_overpasses
+            for edge in bridge.contacts
+        ),
+        *(
+            shapely.LineString(access.flight.ports[-1].edge)
+            for access in architecture.viaduct_stairs
+        ),
+    ]
+    stair_limit = shapely.LineString()
+    if stairs:
+        perimeter = shapely.union_all([stair.footprint for stair in stairs]).boundary
+        contacts = shapely.union_all(
+            [joined_edges, *(apron.edge for apron in aprons), *deck_stair_edges]
+        )
+        stair_limit = perimeter.difference(contacts, grid_size=1e-6)
+        if passage_ports:
+            stair_limit = stair_limit.difference(
+                shapely.union_all(passage_ports), grid_size=1e-6
+            )
+    names.update({i: i for i in stair_tops.keys() | graded.keys()})
     seated = shapely.Polygon()
     if pending_seats:
         protected = shapely.union_all(
@@ -3035,7 +3071,7 @@ def fit_ground_contacts(
                     ground_material,
                     rim,
                     wall_material="retaining wall"
-                    if recessed or (
+                    if recessed or id(earthwork) in bank_panels or (
                         ground_material == "rail ballast"
                         and (earthwork.deck_hardware or id(earthwork) in landing_formations)
                     )
@@ -3063,9 +3099,10 @@ def fit_ground_contacts(
             continue
         if name in stair_tops:
             edges = points[faces][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2, 3)
+            wall = "retaining wall" if name >= first_bank else "sidewalk"
             step_height, name = stair_tops[name]
             vertical_faces(
-                meshes, "sidewalk", boundary_edges(edges, stair_limit), step_height
+                meshes, wall, boundary_edges(edges, stair_limit), step_height
             )
             points = points.copy()
             points[:, 2] = step_height
