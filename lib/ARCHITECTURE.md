@@ -152,8 +152,9 @@ They keep their world anchors and retain geometry below or beside the traffic vo
 ### Recipes and prepared products
 
 Recipes compose reusable kernels with stable identities and versioned data.
-Catalogs select applicable records by observed role and context, with
-regional and period variants resolved before family defaults. The
+Each construction element has one global finish. An explicit material
+observation applies only to that element. Climate and elevation can
+influence design without country or region selectors. The
 construction catalog is compiled to an indexed SQLite database, and the
 library decodes the records a query selects.
 

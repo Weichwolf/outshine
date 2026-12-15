@@ -62,65 +62,39 @@ class ConstructionCatalog(unittest.TestCase):
             self.assertIs(catalog.record("types", "bridge.steel_truss"), chosen)
             decode.assert_called_once()
 
-    def test_prefers_observations_then_matching_region_and_element_age(self):
-        profiles = (
-            {"through_year": 1870, "finish": "brick_lining", "reference": "historic"},
-            {"region": "XX", "finish": "concrete", "reference": "regional"},
+    def test_observed_finish_is_scoped_to_one_element(self):
+        vaults = masonry_vaults_by_way(
             {
-                "region": "XX",
-                "from_year": 1980,
-                "finish": "cast_stone_replica",
-                "reference": "regional restoration",
-            },
-            {
-                "region": "XX-N",
-                "from_year": 1990,
-                "finish": "brick_lining",
-                "reference": "local restoration",
-            },
+                1: {
+                    "span_m": 9,
+                    "length_m": 15,
+                    "crown_m": 3,
+                    "finishes": {"intrados": "concrete"},
+                },
+                2: {"span_m": 9, "length_m": 15, "crown_m": 3},
+            }
         )
-        catalog = {
-            "version": 1,
-            "finishes": json.loads(SOURCE.read_text(encoding="utf-8"))["finishes"],
-            "types": {
-                "bridge.masonry_arch": {
-                    "elements": {
-                        "baluster": {
-                            "finish": "masonry_sandstone",
-                            "variants": profiles,
-                        }
-                    }
-                }
-            },
-        }
-        cases = (
-            ({}, "sandstone", "global"),
-            ({"year": 1860}, "fired_clay_brick", "historic"),
-            ({"region": "XX"}, "reinforced_concrete", "regional"),
-            ({"region": "XX", "year": 1979}, "reinforced_concrete", "regional"),
-            ({"region": "XX", "year": 1980}, "cast_stone", "regional restoration"),
-            ({"region": "XX-N", "year": 1980}, "cast_stone", "regional restoration"),
-            ({"region": "XX-N", "year": 1990}, "fired_clay_brick", "local restoration"),
-            ({"region": "XX-S", "year": 1990}, "cast_stone", "regional restoration"),
-            ({"region": "XY", "year": 1980}, "sandstone", "global"),
-            (
-                {"region": "XX", "year": 1980, "observed": "masonry_sandstone"},
-                "sandstone",
-                "observed",
-            ),
-        )
+        self.assertEqual(vaults[1].surface("intrados"), "bridge deck")
+        self.assertEqual(vaults[1].surface("arch_ring"), "arch sandstone")
+        self.assertEqual(vaults[2].surface("intrados"), "vault brick")
+
+    def test_compiler_rejects_regional_and_dated_overrides(self):
+        source = json.loads(SOURCE.read_text())
+        element = source["types"]["bridge.masonry_arch"]["elements"]["baluster"]
         with TemporaryDirectory() as directory:
-            path = Path(directory) / "variants.sqlite3"
-            compile_recipes(catalog, path)
-            with patch(
-                "outshine.architecture.construction.construction_catalog",
-                return_value=RecipeCatalog(path),
-            ):
-                for context, material, provenance in cases:
-                    with self.subTest(context=context):
-                        recipe = element_recipe(
-                            "bridge.masonry_arch", "baluster", **context
-                        )
-                        self.assertEqual(
-                            (recipe.material, recipe.provenance), (material, provenance)
-                        )
+            path = Path(directory) / "recipes.sqlite3"
+            for selector in ({"region": "XX"}, {"from_year": 1980}):
+                with self.subTest(selector=selector):
+                    element["variants"] = [dict(selector, finish="concrete")]
+                    with self.assertRaisesRegex(ValueError, "single global finish"):
+                        compile_recipes(source, path)
+                    self.assertFalse(path.exists())
+
+    def test_compiler_rejects_unknown_global_finish(self):
+        source = json.loads(SOURCE.read_text())
+        del source["finishes"]["concrete"]
+        with (
+            TemporaryDirectory() as directory,
+            self.assertRaisesRegex(ValueError, "unknown finish concrete"),
+        ):
+            compile_recipes(source, Path(directory) / "recipes.sqlite3")

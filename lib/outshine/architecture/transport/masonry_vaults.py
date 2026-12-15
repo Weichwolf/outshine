@@ -42,8 +42,6 @@ class VaultProfile:
     span_m: float
     length_m: float
     crown_m: float
-    region: str | None = None
-    year: int | None = None
     finishes: tuple[tuple[str, str], ...] = ()
     balustrade: MasonryBalustrade | None = None
 
@@ -58,8 +56,6 @@ class VaultProfile:
         return element_recipe(
             CONSTRUCTION_TYPE,
             element,
-            region=self.region,
-            year=self.year,
             observed=dict(self.finishes).get(element),
         ).surface
 

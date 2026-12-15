@@ -16,25 +16,14 @@ def _validate(source):
     finishes = source["finishes"]
     for identity, recipe in source["types"].items():
         for element_id, element in recipe["elements"].items():
-            variants = element.get("variants", ())
-            used_finishes = {element["finish"], *(rule["finish"] for rule in variants)}
-            if unknown := used_finishes.difference(finishes):
+            if "variants" in element:
                 raise ValueError(
-                    f"{identity}/{element_id} has unknown finishes {sorted(unknown)}"
+                    f"{identity}/{element_id} requires a single global finish"
                 )
-            selectors = set()
-            for rule in variants:
-                first, last = rule.get("from_year"), rule.get("through_year")
-                if first is not None and last is not None and first > last:
-                    raise ValueError(
-                        f"{identity}/{element_id} has an inverted year interval"
-                    )
-                selector = (rule.get("region"), first, last)
-                if selector in selectors:
-                    raise ValueError(
-                        f"{identity}/{element_id} repeats a variant selector"
-                    )
-                selectors.add(selector)
+            if element["finish"] not in finishes:
+                raise ValueError(
+                    f"{identity}/{element_id} has unknown finish {element['finish']}"
+                )
 
 
 def compile_recipes(source, output):
