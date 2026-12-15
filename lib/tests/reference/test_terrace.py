@@ -55,6 +55,37 @@ class TerraceTest(unittest.TestCase):
         self.assertFalse(surface.covers(shapely.Point(5.1, 18.5)))
         self.assertTrue(surface.covers(shapely.Point(1.7, 18.5)))
 
+    def test_corner_suite_shares_two_windows_but_never_the_terrace_door(self):
+        for length, shared in ((10.2, True), (6.8, False)):
+            plan = shapely.box(0, 0, length, length)
+            mesh = MeshBuffers()
+            draw_terrace_fronts(
+                mesh,
+                Setback(plan, 18, False),
+                plan.buffer(2).difference(plan),
+                SimpleNamespace(top=21.2, wall="wall"),
+                FacadeView((-5, -5), 700, 20),
+            )
+            floors = shapely.polygons(
+                np.asarray(mesh["interior floor"][0]).reshape(-1, 4, 3)[:, :, :2]
+            )
+            panes = np.asarray(mesh[WINDOW_GLAZING][0]).reshape(-1, 4, 3)
+            panes = panes[(panes.mean(axis=1)[:, :2] < 3).all(axis=1)]
+            if shared:
+                self.assertEqual(len(panes), 2)
+                centres = shapely.points(panes.mean(axis=1)[:, :2])
+                self.assertEqual(
+                    sum(
+                        shapely.dwithin(room.boundary, centres, 1e-6).all()
+                        for room in floors
+                    ),
+                    1,
+                )
+                self.assertIn("book linen", mesh)
+            else:
+                self.assertTrue((panes[:, :, 2].min(axis=1) < 18.1).any())
+                self.assertFalse(shapely.covers(floors, shapely.Point(0.2, 0.2)).any())
+
     def test_court_and_street_rooms_fit_without_overlapping(self):
         plan = shapely.box(0, 0, 32, 28).difference(shapely.box(7, 6, 25, 22))
         for eye in ((16, 14), (-5, -5)):

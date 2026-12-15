@@ -7,6 +7,7 @@ from outshine.architecture.buildings.facade import FacadeView
 from outshine.architecture.buildings.interiors import FINISHED_FLOOR_M
 from outshine.architecture.buildings.interiors.bookcases import (
     draw_bookcase,
+    draw_rear_bookcase,
     fit_bookcase,
 )
 from outshine.architecture.buildings.interiors.curtains import (
@@ -42,6 +43,31 @@ class BookcaseTest(unittest.TestCase):
             volumes = np.asarray(mesh[cover][0]).reshape(-1, 8, 3)
             for book in volumes:
                 self.assertTrue(np.isclose(wood[:, 2], book[:, 2].min()).any())
+
+    def test_rear_storage_stays_out_of_the_door_axis(self):
+        room = np.array([[0, -0.18], [6, -0.18], [6, -2.3], [0, -2.3]])
+        openings = [(0.3, 0.8, 2.9, 2.4), (3.5, FINISHED_FLOOR_M, 5.6, 2.35)]
+        heights = set()
+        for seed in (1, 4097, 8194):
+            mesh = MeshBuffers()
+            self.assertTrue(
+                draw_rear_bookcase(
+                    mesh,
+                    room,
+                    openings,
+                    np.zeros(2),
+                    np.array([1, 0]),
+                    np.array([0, -1]),
+                    0,
+                    2.5,
+                    seed,
+                )
+            )
+            points = np.vstack([part[0] for part in mesh.values()])
+            self.assertLess(points[:, 0].max(), 3.5)
+            self.assertGreater(points[:, 1].min(), 1.1)
+            heights.add(points[:, 2].max())
+        self.assertEqual(len(heights), 3)
 
     def test_books_stay_in_the_same_corner_as_the_eye_moves(self):
         footprint = shapely.box(0, 0, 14, 12)

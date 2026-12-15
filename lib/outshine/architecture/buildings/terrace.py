@@ -9,6 +9,7 @@ import shapely
 from .balcony_bays import door_opening
 from .balcony_planters import DEPTH, HEIGHT, WIDTH, planted_trough
 from .facade import BAY_PITCH_M, RIBBON, draw_facade, placed
+from .interiors.corner_rooms import CornerRooms
 
 PARAPET_WIDTH = DEPTH + 0.06
 
@@ -34,8 +35,9 @@ def terrace_column(plan, walk, a, axis, normal, width, height):
 
 def draw_terrace_fronts(meshes, storey, walk, form, view):
     plan = shapely.orient_polygons(storey.plan)
-    for ring in (plan.exterior, *plan.interiors):
-        for a, b in pairwise(shapely.get_coordinates(ring)):
+    for ring_index, ring in enumerate((plan.exterior, *plan.interiors)):
+        corners = CornerRooms(plan) if ring_index == 0 else None
+        for side, (a, b) in enumerate(pairwise(shapely.get_coordinates(ring))):
             width = np.linalg.norm(b - a)
             if width < 0.01:
                 continue
@@ -57,7 +59,11 @@ def draw_terrace_fronts(meshes, storey, walk, form, view):
                 windows=RIBBON,
                 terrace_door=door,
                 room_footprint=plan,
+                corners=corners,
+                side=side,
             )
+        if corners is not None:
+            corners.draw(meshes)
 
 
 def draw_terrace_troughs(meshes, footprint, parapet, top, site, view):
