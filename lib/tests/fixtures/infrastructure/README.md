@@ -190,7 +190,16 @@ The same scene tests a straight public footway over three closed service
 roads. The fixed 61.848 m sweep includes both approaches and the gaps
 between the roads. Only the direct trace is eligible. Check its support on
 walking surfaces alone and clearance against all emitted geometry. Run the
-same check with `--offset-m 4 3`. The separate
+same check with `--offset-m 4 3`.
+
+`sydney-central-service-walks` uses the `oc-sydney-central-2` development
+window. Follow the 68.256 m hillside walk through both closed driveways
+and check the separate 7.000 m walk. The direct strip across the long
+section uses the same support, grade, crossfall and headroom checks as
+Brisbane. Repeat at the shifted origin. Inspect both ends of the retaining
+faces and the ties to the existing sidewalk beyond the tested strip.
+
+The separate
 `brisbane-roma-street-rail-decks` case follows the eastern sidewalk under
 three rail decks and across the two open gaps. It checks a single sweep
 between fixed ports and the conservative clearance of the fitted passage.

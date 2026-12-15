@@ -57,13 +57,14 @@ from outshine.architecture.transport.road_grade_contacts import (
 )
 from outshine.architecture.transport.service_walks import (
     _direct_walk,
-    fit_service_walk,
     service_walk_courses,
+    service_walk_fits,
 )
 from outshine.architecture.transport.walk_approach_grades import approach_regrade
 from outshine.architecture.transport.walk_end_alignment import realigned_walk_layouts
 from outshine.architecture.transport.walk_runoff import fit_apron_runoff
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.drainage import (
     DrainagePath,
@@ -290,7 +291,7 @@ class PavementAssemblyTest(unittest.TestCase):
         install_service_walks(courses, meshes, ground, empty, plinths)
         meshes["paving"] = (np.empty((0, 3)), np.empty((0, 3), dtype=int))
         self.assertTrue(_direct_walk(course, meshes))
-        self.assertIsNone(fit_service_walk(course, 1.8, meshes, empty))
+        self.assertFalse(list(service_walk_fits(course, 1.8, meshes, empty)))
         x, _, z = meshes["sidewalk"][0].T
         side = np.isclose(abs(x), 0.9)
         np.testing.assert_allclose(z[side], 0.03 * x[side], atol=1e-6)
@@ -312,9 +313,14 @@ class PavementAssemblyTest(unittest.TestCase):
         }
         course = shapely.LineString([(0, -4), (0, 4)])
         surfaces["sidewalk"] = panels((-0.9, 0.9))
-        self.assertIsNone(fit_service_walk(course, 1.8, surfaces, shapely.Polygon()))
+        self.assertFalse(
+            list(service_walk_fits(course, 1.8, surfaces, shapely.Polygon()))
+        )
         surfaces["ground"] = panels((-4, -0.9), (0.9, 4))
-        staged, _ = fit_service_walk(course, 1.8, surfaces, shapely.Polygon())
+        staged, _, walls = next(
+            service_walk_fits(course, 1.8, surfaces, shapely.Polygon())
+        )
+        self.assertIsNone(walls)
         self.assertEqual(set(staged), {"sidewalk", "ground"})
         self.assertTrue(_direct_walk(course, surfaces | staged))
         for name, (v, faces) in staged.items():
@@ -326,6 +332,83 @@ class PavementAssemblyTest(unittest.TestCase):
             expected = surfaces[name]
             original = shapely.union_all(shapely.polygons(expected[0][expected[1], :2]))
             self.assertLess(area.symmetric_difference(original).area, 1e-5)
+
+    def test_steep_walk_uses_retaining_faces_only_after_site_acceptance(self):
+        for angle in (0, np.pi / 4):
+            frame = np.array(
+                [[np.cos(angle), np.sin(angle)], [-np.sin(angle), np.cos(angle)]]
+            )
+
+            def strip(low, high, frame=frame):
+                xy = shapely.get_coordinates(shapely.box(-14, low, 14, high))[:-1]
+                return np.c_[xy @ frame, 0.30 * xy[:, 1]]
+
+            faces = np.array([[0, 1, 2], [0, 2, 3]])
+            walk = strip(-0.9, 0.9)
+            roads = np.vstack([strip(-3, -0.9), strip(0.9, 3)])
+            meshes = MeshBuffers(
+                sidewalk=(walk, faces),
+                road=(roads, np.vstack([faces, faces + 4])),
+            )
+            ground = {name: [slice(None)] for name in meshes}
+            empty = shapely.Polygon()
+            checks = SimpleNamespace(
+                reserved=empty, water=empty, accepts=lambda *args: False
+            )
+            course = shapely.LineString(np.array([[-8, 0], [8, 0]]) @ frame)
+            args = [(course, 1.8)], meshes, ground, empty, checks
+            install_service_walks(*args)
+            self.assertNotIn("retaining wall", meshes)
+            self.assertIs(meshes["sidewalk"][0], walk)
+            checks.accepts = lambda *args: True
+            install_service_walks(*args)
+            self.assertIs(meshes["road"][0], roads)
+            edges = np.asarray(meshes["retaining wall"][0]).reshape(-1, 4, 3)
+            self.assertGreater(len(edges), 0)
+            np.testing.assert_allclose(
+                edges[:, 2:, 2], 0.30 * (edges[:, 2:, :2] @ frame[1]), atol=2e-6
+            )
+            self.assertLess(abs(edges[:, :2, 2] - edges[:, 2:, 2]).max(), 0.55)
+            v, f = meshes["sidewalk"]
+            xy = v[:, :2] @ frame.T
+            slopes = np.einsum("ijk,ik->ij", _gradient_weights(xy, f), v[f, 2])
+            inside = np.abs(xy[f, 0].mean(axis=1)) < 10.7
+            self.assertLessEqual(abs(slopes[inside]).sum(axis=1).max(), 1 / 3 + 1e-6)
+            # The seams rise 0.54 m across the walk. The port can absorb
+            # only 0.036 m, leaving at least half the rest on one edge.
+            peak = abs(slopes[inside, 0]).max()
+            self.assertGreaterEqual(peak, (0.54 - 0.036) / (2 * 2.7) - 1e-6)
+            self.assertLess(peak, 0.10)
+            core = np.abs(xy[f, 0].mean(axis=1)) < 8
+            self.assertLessEqual(abs(slopes[core, 0]).max(), 0.08)
+            self.assertLessEqual(abs(slopes[core, 1]).max(), 0.02)
+            seams = np.isclose(abs(xy[:, 0]), 10.7)
+            self.assertTrue(seams.any())
+            np.testing.assert_allclose(v[seams, 2], 0.30 * xy[seams, 1], atol=2e-6)
+
+    def test_retaining_walk_does_not_sever_a_side_path(self):
+        def panel(a, b, c, d):
+            xy = shapely.get_coordinates(shapely.box(a, b, c, d))[:-1]
+            return np.c_[xy, 0.2 * xy[:, 1]]
+
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        sidewalk = np.vstack([panel(-14, -0.9, 14, 0.9), panel(-1, 0.9, 1, 3)])
+        roads = np.vstack(
+            [panel(-14, -3, 14, -0.9), panel(-14, 0.9, -1, 3), panel(1, 0.9, 14, 3)]
+        )
+        meshes = MeshBuffers(
+            sidewalk=(sidewalk, np.vstack([faces, faces + 4])),
+            road=(roads, np.vstack([faces, faces + 4, faces + 8])),
+        )
+        ground = {name: [slice(None)] for name in meshes}
+        empty = shapely.Polygon()
+        checks = SimpleNamespace(
+            reserved=empty, water=empty, accepts=lambda *args: True
+        )
+        course = shapely.LineString([(-8, 0), (8, 0)])
+        install_service_walks([(course, 1.8)], meshes, ground, empty, checks)
+        self.assertNotIn("retaining wall", meshes)
+        self.assertIs(meshes["sidewalk"][0], sidewalk)
 
     def test_pavement_link_rejects_unreachable_contact_heights_before_meshing(self):
         entry = pavement(-1, -1, 1, 1).mesh

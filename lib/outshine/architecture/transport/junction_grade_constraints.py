@@ -141,6 +141,7 @@ def junction_grade_constraints(
     grade_change_limit=VERTICAL_ACCELERATION_M_S2 / LOCAL_CROSSING_SPEED_M_S**2,
     vehicle_reference=None,
     surface_grade=None,
+    surface_axes=None,
 ):
     v, f = mesh.vertices, mesh.triangles
     lattice = shapely.STRtree(shapely.polygons(v[f, :2]))
@@ -195,10 +196,19 @@ def junction_grade_constraints(
     component = SHOULDER_GRADE if surface_grade is None else surface_grade / np.sqrt(2)
     slopes(
         np.arange(len(owners)),
-        np.eye(2),
+        np.eye(2) if surface_axes is None else surface_axes,
         [component, component],
         enforce=surface_grade is not None,
     )
+    if surface_axes is not None:
+        # Use the elastic column for excess longitudinal grade on the
+        # tie-ins. Put the longitudinal direction second for add().
+        slopes(
+            np.arange(len(owners)),
+            walk_bands[0][1][::-1],
+            [surface_grade, grade],
+            target=True,
+        )
     vehicle_count = 0
     for line, width, footprint, limit in roads:
         bands, directions = _road_bands(line, width, footprint)
@@ -240,7 +250,8 @@ def junction_grade_constraints(
             faces_in(region, minimum_walk_overlap),
             axes,
             [grade, crossfall],
-            target=True,
+            target=surface_axes is None,
+            enforce=surface_axes is not None,
         )
     walk, heading = walk_bands[0]
     adjacent = walk_areas.difference(walk)

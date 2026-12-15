@@ -5,10 +5,12 @@ import shapely
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     SOIL_MATERIALS,
     at_grade_width,
+    replace_terrain_patch,
 )
 
 from .crossing_approaches import (
@@ -18,8 +20,11 @@ from .crossing_approaches import (
     _local_surfaces,
 )
 from .ground_crosswalks import _walk_can_cross
+from .passage_guards import DROP_M
 from .paved_walk_routes import find_paved_walk
 from .pavement_junction_fit import JUNCTION_BUDGET
+from .pavement_links import fit_pavement_link
+from .retaining_contacts import pavement_retaining_contacts
 from .route_class import closed_service_road, route_class
 from .walk_approach_grades import PASSAGE_WIDTH_M
 
@@ -87,18 +92,18 @@ def _direct_walk(course, surfaces):
     )
 
 
-def fit_service_walk(course, width, surfaces, reserved):
+def service_walk_fits(course, width, surfaces, reserved):
     budget = JUNCTION_BUDGET.max_vertices * _APPROACH_SPACING_M**2
     if course.length * width > budget:
-        return None
+        return
     strip = course.buffer(PASSAGE_WIDTH_M / 2)
     if strip.intersects(reserved) or _direct_walk(course, surfaces):
-        return None
+        return
     # Preserve the ground if the pavement alone can absorb the change.
     # Otherwise fold the verge into the fit without adding any pavement.
     for breadth, soil in ((1.5 * width, ()), (2 * width, SOIL_MATERIALS)):
         if course.length * breadth > budget:
-            return None
+            return
         fit = _approach_mesh(
             course,
             breadth,
@@ -112,5 +117,62 @@ def fit_service_walk(course, width, surfaces, reserved):
             continue
         staged, area = fit
         if area.covers(strip) and _direct_walk(course, surfaces | staged):
-            return fit
-    return None
+            yield staged, area, None
+    retained = _retained_service_walk(course, width, surfaces, reserved)
+    if retained is not None:
+        yield retained
+
+
+def _retained_service_walk(course, width, surfaces, reserved):
+    """Seat a through walk on low side walls between two unchanged seams."""
+    ends = shapely.get_coordinates(course)
+    direction = (ends[1] - ends[0]) / course.length
+    tie = shapely.LineString(ends + np.array([[-1.5], [1.5]]) * width * direction)
+    area = tie.buffer(width / 2, cap_style="flat")
+    if area.intersects(reserved):
+        return None
+    # A wall across a branching footway would cut off its side access.
+    collar = tie.buffer(width, cap_style="flat")
+    local = _local_surfaces(surfaces, collar.buffer(width), tuple(surfaces))
+    tol = CONTACT_TOLERANCE_M
+    material = None
+    for name in PAVED_WALK_MATERIALS:
+        cover = shapely.union_all(local[name][2], grid_size=1e-6)
+        if not cover.intersects(collar):
+            continue
+        if (
+            material is not None
+            or not cover.buffer(tol).covers(area)
+            or not area.buffer(tol).covers(cover.intersection(collar))
+        ):
+            return None
+        material = name
+    if material is None:
+        return None
+    fitted = fit_pavement_link(
+        tie,
+        area,
+        width,
+        surfaces,
+        maximum_change_m=0.5,
+        through=course,
+        surface_grade=_MAXIMUM_VERGE_GRADE,
+    )
+    if fitted is None:
+        return None
+    xyz = np.concatenate([v[f] for v, f, _ in local.values()]).reshape(-1, 3)
+    ground = Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3))
+    walls = pavement_retaining_contacts(fitted, ground, area.boundary.buffer(tol))
+    if walls is None or np.any(abs(walls[0][:, :, 2] - walls[1]) >= DROP_M):
+        return None
+    # Remove the old side edges up to the same tolerance used to rule out
+    # branches. Nearly coincident tilted edges can leave long slivers.
+    cut = tie.buffer(width / 2 + tol, cap_style="flat")
+    staged = {
+        material: replace_terrain_patch(
+            *surfaces[material], fitted.vertices, fitted.triangles, footprint=cut
+        )
+    }
+    if not _direct_walk(course, surfaces | staged):
+        return None
+    return staged, area, walls
