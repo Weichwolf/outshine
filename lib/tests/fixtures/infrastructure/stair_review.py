@@ -110,6 +110,27 @@ def _obstructions(world, materials, strip, panels, heights):
 
 
 def stair_profile(world, axis, materials):
+    report = _profile(world, axis, materials)
+    plan = getattr(world, "architecture", None)
+    extensions = {
+        line.coords[0]: line for line in getattr(plan, "stair_extensions", ())
+    }
+    coords = list(axis.coords)
+    if start := extensions.get(coords[0]):
+        coords = start.coords[:0:-1] + coords
+    if end := extensions.get(coords[-1]):
+        coords.extend(end.coords[1:])
+    if start or end:
+        # Sweep the entire connection, including both sides of the join.
+        # Preserve the original observed axis for comparable corpus results.
+        whole = shapely.LineString(coords)
+        report["extended_axis"] = {"length_m": round(whole.length, 3)} | _profile(
+            world, whole, materials
+        )
+    return report
+
+
+def _profile(world, axis, materials):
     strip = axis.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat")
     groups = list(_faces(world, materials, strip.buffer(PASSAGE_WIDTH_M)))
     if not groups:

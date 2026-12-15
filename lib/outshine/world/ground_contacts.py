@@ -205,6 +205,7 @@ from outshine.architecture.transport.stair_branches import (
     local_stair_branches,
     receiving_aprons,
 )
+from outshine.architecture.transport.stair_continuations import stair_continuations
 from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.stair_landings import LandingPiece, local_landings
 from outshine.architecture.transport.stairs import (
@@ -703,6 +704,24 @@ def fit_ground_contacts(
             carriageway_footprint(roads),
             *(item.footprint for item in [*stairs, *landings, *aprons, *links, *approaches]),
         ]
+        extensions = tuple(
+            stair_continuations(
+                source.features,
+                ground_stairs,
+                extent,
+                [*apron_blockers, *structures],
+                joined_edges,
+                replaced_paths,
+                height,
+            )
+        )
+        architecture.stair_extensions = tuple(axis for _, _, axis in extensions)
+        for flight, exits, _ in extensions:
+            stairs.append(flight)
+            aprons.extend(exits)
+            apron_blockers.extend((flight.footprint, *(a.footprint for a in exits)))
+            edge = shapely.LineString(flight.ports[0].edge)
+            joined_edges = joined_edges.union(edge, grid_size=1e-6)
         aprons.extend(
             receiving_aprons(
                 source.features,
@@ -714,6 +733,7 @@ def fit_ground_contacts(
                 height=height,
             )
         )
+        ground_stairs.extend(flight for flight, _, _ in extensions)
     stepped_walks = tuple(
         walk for deck in architecture.bridge_networks for walk in deck.stepped_walks
     )
