@@ -208,6 +208,7 @@ from outshine.architecture.transport.stair_branches import (
 from outshine.architecture.transport.stair_continuations import stair_continuations
 from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.stair_landings import LandingPiece, local_landings
+from outshine.architecture.transport.stair_street_returns import connect_street_returns
 from outshine.architecture.transport.stairs import (
     draw_stair_risers,
     local_stairways,
@@ -715,8 +716,12 @@ def fit_ground_contacts(
                 height,
             )
         )
+        extensions, returns = connect_street_returns(
+            extensions, roads["road"], paved, extent, [*apron_blockers, *structures], height
+        )
         architecture.stair_extensions = tuple(axis for _, _, axis in extensions)
-        for flight, exits, _ in extensions:
+        architecture.stair_street_returns = tuple(axis for _, _, axis in returns)
+        for flight, exits, _ in (*returns, *extensions):
             stairs.append(flight)
             aprons.extend(exits)
             apron_blockers.extend((flight.footprint, *(a.footprint for a in exits)))
@@ -733,7 +738,7 @@ def fit_ground_contacts(
                 height=height,
             )
         )
-        ground_stairs.extend(flight for flight, _, _ in extensions)
+        ground_stairs.extend(flight for flight, _, _ in (*returns, *extensions))
     stepped_walks = tuple(
         walk for deck in architecture.bridge_networks for walk in deck.stepped_walks
     )
