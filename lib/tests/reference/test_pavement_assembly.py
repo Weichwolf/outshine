@@ -4,6 +4,8 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport import pavement_junction_fit as junction_fit
+from outshine.architecture.transport import service_walks
 from outshine.architecture.transport.bridge_junctions import BridgeJunction, patch_mesh
 from outshine.architecture.transport.bridge_passages import Passage, route_sections
 from outshine.architecture.transport.crossing_approaches import _close_pavement_contacts
@@ -88,7 +90,10 @@ from outshine.world.geometry_products import LocalGeometry
 from outshine.world.mesh import assemble
 from scipy.sparse import csr_matrix, eye
 
-from lib.tests.fixtures.infrastructure.grade_certificates import contradiction
+from lib.tests.fixtures.infrastructure.grade_certificates import (
+    audit_ties,
+    contradiction,
+)
 
 
 def pavement(west, south, east, north, intercept=0.0):
@@ -420,6 +425,44 @@ class PavementAssemblyTest(unittest.TestCase):
             np.vstack([faces, faces + 4]),
         )
         return course, surfaces
+
+    def test_retained_walk_is_independent_of_elapsed_time(self):
+        course, surfaces = self._hillside_walk(24, 0.25)
+        args = course, 1.8, surfaces, shapely.Polygon()
+        for factors, extra in (((1, 1), (0, 4)), (None, (0, 0))):
+            with patch.object(junction_fit, "monotonic", return_value=0):
+                reference = service_walks._retained_service_walk(*args, factors, extra)
+            with (
+                patch.object(junction_fit, "monotonic", side_effect=range(0, 100, 5)),
+                patch.object(junction_fit, "linprog", wraps=junction_fit.linprog) as lp,
+                patch.object(
+                    junction_fit,
+                    "fit_height_adjustment",
+                    wraps=junction_fit.fit_height_adjustment,
+                ) as smooth,
+            ):
+                delayed = service_walks._retained_service_walk(*args, factors, extra)
+            self.assertEqual(lp.call_count, 2 if factors is None else 1)
+            for call in lp.call_args_list:
+                options = call.kwargs["options"]
+                self.assertNotIn("time_limit", options)
+                self.assertGreater(options["maxiter"], 0)
+            smooth.assert_called_once()
+            self.assertTrue(np.isinf(smooth.call_args.args[-1].time_limit_s))
+            np.testing.assert_array_equal(
+                delayed[0]["sidewalk"][0], reference[0]["sidewalk"][0]
+            )
+
+    def test_retained_walk_iteration_stop_leaves_feasible_mesh_unresolved(self):
+        course, surfaces = self._hillside_walk(24, 0.25)
+        args = course, 1.8, surfaces, shapely.Polygon(), (1, 1), (0, 4)
+        with (
+            audit_ties() as attempts,
+            patch.object(junction_fit, "_linear_options", return_value={"maxiter": 1}),
+        ):
+            self.assertIsNone(service_walks._retained_service_walk(*args))
+        self.assertEqual(attempts[0]["status"], "unresolved")
+        self.assertIsNotNone(service_walks._retained_service_walk(*args))
 
     def test_retained_walk_extends_over_blocked_surface_before_short_fallback(self):
         _, surfaces = self._hillside_walk(24, 0.25)
