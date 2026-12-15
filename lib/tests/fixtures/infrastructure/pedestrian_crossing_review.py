@@ -6,11 +6,15 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.geodesy import metres_at
+from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS, project_triangles
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.crossing_contacts import _crossing_serves_approach
 
 from .route_review import HERE, _assemble
+from .stair_review import platform_stair_profile
 
 
 def _offset_window(case, offset):
@@ -186,8 +190,80 @@ def _approach_traces(world, crossing, guides, ports, case):
     return reports
 
 
+def _check_plaza_strip(world, trace, case):
+    """Reconstruct the complete strip on the emitted pavement after routing."""
+    strip = trace.buffer(case["width_m"] / 2, quad_segs=32)
+    surface = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
+    triangles = surface.vertices[surface.triangles]
+    panels = shapely.polygons(triangles[:, :, :2])
+    candidates = np.flatnonzero(shapely.intersects(panels, strip))
+    parts, owner = shapely.get_parts(
+        shapely.intersection(panels[candidates], strip), return_index=True
+    )
+    keep = shapely.area(parts) > 1e-10
+    assert shapely.union_all(parts[keep]).buffer(2e-6).covers(strip)
+    vertices, faces = project_triangles(parts[keep], triangles[candidates[owner[keep]]])
+    vertices[:, 2] += 0.01
+    body = ClearanceCut(vertices[faces], case["headroom_m"] - 0.01)
+    for name, (vertices, faces) in world.items():
+        if len(faces):
+            nearby = scan_window_faces(vertices, faces, strip.bounds)
+            assert not body.intersects_surface(vertices, faces[nearby]), name
+
+
+def _platform_plaza(source, world, case):
+    junction = shapely.Point(case["junction_enu_m"])
+    incident = {
+        tags.get("id")
+        for layer, line, tags in source.features
+        if layer == "transportation"
+        and tags.get("subclass") == "footway"
+        and line.dwithin(junction, 0.02)
+    }
+    assert set(case["platform_footways"]) <= incident, incident
+    stairs = world.architecture.platform_side_stairs
+    assert len(stairs) == 2
+    ports = []
+    profiles = []
+    for access in stairs:
+        report = platform_stair_profile(
+            world, access, ("paving", "sidewalk", "station terrazzo")
+        )
+        assert report["status"] == "treads and risers verified", report
+        assert not report["obstructions"], report
+        assert report["port_offsets_m"] == [0.0, 0.0], report
+        profiles.append(report)
+        bottom, top = access.flight.ports
+        direction = np.subtract(bottom.point, top.point)
+        ports.append(bottom.point + 0.85 * direction / np.linalg.norm(direction))
+
+    window = shapely.LineString(ports).buffer(14)
+    lengths = []
+    for start, end in ((ports[0], ports[1]), *((p, junction.coords[0]) for p in ports)):
+        trace = world.paved_walk_route(
+            start,
+            end,
+            window,
+            width=case["width_m"],
+            maximum_grade=case["maximum_grade"],
+            maximum_crossfall=case["maximum_crossfall"],
+            headroom=case["headroom_m"],
+        )
+        assert trace is not None, (start, end)
+        _check_plaza_strip(world, trace, case)
+        lengths.append(round(trace.length, 3))
+    return {
+        "case": case["id"],
+        "stairs": profiles,
+        "between_aprons_m": lengths[0],
+        "to_footway_junction_m": lengths[1:],
+    }
+
+
 def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
-    _, world = _assemble(case, snapshot, pins, cache)
+    source, world = _assemble(case, snapshot, pins, cache)
+    if "platform_footways" in case:
+        return _platform_plaza(source, world, case)
     if "sidewalk_enu_m" in case:
         report = {"case": case["id"], "stairs": _entrance_steps(world, case)}
         for name in ("entrance", "sidewalk", "control"):
