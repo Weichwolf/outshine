@@ -26,6 +26,33 @@ where the fixture selects them as essential. Their source coordinates locate
 the approaches for review. The generated plan can move an approach or replace
 its alignment if it still serves the required connection and access.
 
+## Development input recovery
+
+Run the offline check before replay. Add `--fetch` to restore missing files
+in the reference cache. Install the `corpus` extra alongside the rendering
+dependencies for PMTiles recovery.
+
+```sh
+PYTHONPATH=.:lib nice -n 10 python -m lib.tests.fixtures.infrastructure.development_sources
+PYTHONPATH=.:lib nice -n 10 python -m lib.tests.fixtures.infrastructure.development_sources --fetch
+```
+
+The 240 development cases use 375 vector and 127 elevation tiles including
+pinned terrain neighbours. The command reports blocked cases and exits with
+failure if any required input is unavailable. Readiness covers inputs only.
+Use `--cache` to select a fresh directory if existing files differ. Preserve
+the verified cache because upstream editions expire.
+
+[OpenFreeMap](https://github.com/hyperknot/openfreemap#tile-versions) can
+serve current data for expired versions. The recovery command tries the
+November 22, 2026 edition and original URLs, then reads individual vector
+tiles from the [PMTiles archive](https://btrfs.openfreemap.com/files.txt)
+using byte ranges. It reports the retrieval origin and retains data under
+the original key only when byte count and SHA-256 match the manifest.
+It never changes the pins or requests tiles solely for holdout cases.
+
+## Catalog preparation
+
 Regenerate and compare the pinned manifest from the repository root.
 
 ```sh
