@@ -11,8 +11,10 @@ from outshine.architecture.buildings.building_roofs import (
     plan_roofs,
 )
 from outshine.architecture.buildings.facade import HALL, OFFICE, STANDARD, FacadeView
+from outshine.architecture.buildings.gable_windows import draw_gable_window
 from outshine.architecture.buildings.roof_edges import draw_flat_roof, draw_roof_edge
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.palette import WINDOW_GLAZING
 from outshine.world.mesh import assemble
 
 
@@ -140,6 +142,44 @@ class BuildingRoofTest(unittest.TestCase):
         self.assertIsNone(
             gable_plan(footprint.difference(shapely.box(1, 1, 4, 4)), 0, 12, {})
         )
+
+    def test_attic_room_fits_both_slopes_and_the_window_is_cut_from_the_end(self):
+        plan = shapely.box(0, 0, 20, 12)
+        _, roofs = plan_roofs(
+            [plan], [0], [12], [{"roof:shape": "gabled", "roof:height": 4}], [True]
+        )
+        roof = roofs[0][1]
+        self.assertEqual(len(roof.windows), 2)
+        windows = [window for window in roof.windows if window.a[0] == 0]
+        (window,) = windows
+        opening = shapely.box(*window.opening)
+        triangles = roof.ends.reshape(-1, 3, 3)
+        side = triangles[(triangles[:, :, 0] == 0).all(axis=1)]
+        wall = shapely.union_all(shapely.polygons(side[:, :, 1:] - [0, roof.eave]))
+        self.assertAlmostEqual(wall.area + opening.area, 12 * 4 / 2)
+        self.assertAlmostEqual(wall.intersection(opening).area, 0)
+        mesh = MeshBuffers()
+        draw_gable_window(mesh, window, roof.eave, FacadeView((-10, 6)))
+        self.assertIn(WINDOW_GLAZING, mesh)
+        plaster = np.asarray(mesh["interior plaster"][0])
+        self.assertTrue(np.all(plaster[:, 2] < 12 - abs(plaster[:, 1] - 6) * 4 / 6))
+        self.assertGreater(np.ptp(plaster[:, 0]), 1.5)
+
+    def test_shallow_gables_and_party_walls_do_not_get_attic_rooms(self):
+        lot = shapely.box(0, 0, 20, 10)
+        tag = {"roof:shape": "gabled", "roof:height": 2.2}
+        _, roofs = plan_roofs([lot], [0], [9], [tag], [True])
+        windows = roofs[0][1].windows
+        self.assertEqual(len(windows), 2)
+        self.assertTrue(all(w.room_plan is None for w in windows))
+        _, roofs = plan_roofs(
+            [lot, shapely.box(20, 0, 30, 10)],
+            [0, 0],
+            [9, 12],
+            [tag, {"roof:shape": "flat"}],
+            [True, True],
+        )
+        self.assertFalse(roofs[0][1].windows)
 
     def test_adjacent_parts_share_a_ridge_and_eave(self):
         a, b = shapely.box(0, 0, 20, 8), shapely.box(20, 0, 38, 8)

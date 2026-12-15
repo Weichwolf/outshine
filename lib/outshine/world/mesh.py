@@ -36,6 +36,7 @@ from outshine.architecture.buildings.entrances import (
 )
 from outshine.architecture.buildings.facade import FacadeView
 from outshine.architecture.buildings.facade_site import facade_site
+from outshine.architecture.buildings.gable_windows import draw_gable_window
 from outshine.architecture.buildings.hillside import fit_hillside_storeys
 from outshine.architecture.buildings.interiors.dining import DiningPendant
 from outshine.architecture.buildings.interiors.entrance_lighting import (
@@ -1714,6 +1715,8 @@ def _assemble(
             building_meshes.add(
                 forms[index].wall, roof.ends, np.arange(len(roof.ends)).reshape(-1, 3)
             )
+        for window in roof.windows:
+            draw_gable_window(building_meshes, window, roof.eave, facade_view)
     neighbours = building_neighbours(
         footprints,
         [form.volumes(eave) for form, eave in zip(forms, eaves, strict=True)],
