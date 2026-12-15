@@ -547,7 +547,14 @@ def building_walls(
                 continue
             floor_top = bottom
             if street_floor:
-                floor_top = top if hall else min(top, bottom + STREET_STOREY_M)
+                tall_dining = (
+                    entry is not None
+                    and entry.public_use in DINING_USES
+                    and top - bottom < STREET_STOREY_M + MIN_UPPER_STOREY_M
+                )
+                floor_top = (
+                    top if hall or tall_dining else min(top, bottom + STREET_STOREY_M)
+                )
                 extra = (
                     room_footprint is None
                     and not ring_index

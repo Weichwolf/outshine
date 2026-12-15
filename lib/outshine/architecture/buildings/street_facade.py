@@ -1,5 +1,7 @@
 """Draw the street storey, recessed entries and low elevations."""
 
+from itertools import pairwise
+
 import numpy as np
 import shapely
 from shapely.affinity import translate
@@ -7,6 +9,7 @@ from shapely.affinity import translate
 from outshine.architecture.buildings.entrances import (
     APPROACH_WIDTH_M,
     ENTRY_SLAB_DEPTH_M,
+    STREET_STOREY_M,
     door_opening,
     edge_frame,
     entrance_treads,
@@ -47,6 +50,7 @@ def opening_parts(
     *,
     continuous_floor=False,
     glazed_entry=False,
+    transom=None,
     recess=WINDOW_RECESS_M,
 ):
     x0, z0, x1, z1 = opening
@@ -69,12 +73,19 @@ def opening_parts(
         if continuous_floor:
             sides = sides[1:]
         yield "window sill", reveal, sides[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
-        vertical = [[x0, x0 + 0.055], [x1 - 0.055, x1]]
+        vertical = [[x0, x0 + 0.055]]
         if material in ("glass", WINDOW_GLAZING) and x1 - x0 >= 1.25:
             centres = x0 + pane_dividers(x1 - x0)
             vertical.extend(centres[:, None] + [-0.023, 0.023])
+        vertical.append([x1 - 0.055, x1])
         yield "frame", *members(vertical, [[z0, z1]], -depth, -0.045)
         yield "frame", *members([[x0, x1]], [[z1 - 0.055, z1]], -depth, -0.045)
+        if transom is not None and z1 - transom >= 0.30:
+            spans = [[left[1], right[0]] for left, right in pairwise(vertical)]
+            yield (
+                "frame",
+                *members(spans, [[transom - 0.035, transom + 0.035]], -depth, -0.045),
+            )
         if material == "entrance door":
             yield from _entry_leaf(opening, depth, glazed_entry)
 
@@ -356,13 +367,24 @@ def draw_street_storey(
         sill = 0.0 if entry.sill is None else entry.sill - bottom
         if not clear.covers(shapely.box(*door_opening(entry.station, sill))):
             entry = None
-    openings = [
-        (opening, material, relief)
-        for opening, material, relief in street_openings(
-            width, height, detail, entry, bottom, windows
-        )
-        if clear.covers(shapely.box(*opening))
-    ]
+    openings = []
+    dining_windows = set()
+    door_head = None
+    ordinary_height = height if windows.clerestory else min(height, STREET_STOREY_M)
+    for opening, material, relief in street_openings(
+        width, ordinary_height, detail, entry, bottom, windows
+    ):
+        if not clear.covers(shapely.box(*opening)):
+            continue
+        x0, sill, x1, head = opening
+        if material == "entrance door":
+            door_head = head
+        elif material == "glass" and _dining_bay(entry, windows, (x0 + x1) / 2):
+            raised = (x0, sill, x1, head + (height - ordinary_height))
+            if height > ordinary_height and clear.covers(shapely.box(*raised)):
+                opening = raised
+            dining_windows.add(opening)
+        openings.append((opening, material, relief))
     doorway = next(
         (
             opening
@@ -401,12 +423,7 @@ def draw_street_storey(
             doorway=doorway,
             clearance=clearance,
             curtains=not windows.clerestory,
-            dining_windows={
-                opening
-                for opening, material, _ in openings
-                if material == "glass"
-                and _dining_bay(entry, windows, (opening[0] + opening[2]) / 2)
-            },
+            dining_windows=dining_windows,
             entrance_light_seats=entrance_light_seats,
         )
     for opening, material, relief in openings:
@@ -419,6 +436,7 @@ def draw_street_storey(
             relief,
             continuous_floor=is_entry and entry.sill is not None,
             glazed_entry=is_entry and opening in glazed,
+            transom=door_head if opening in dining_windows else None,
         ):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
         if is_entry:
