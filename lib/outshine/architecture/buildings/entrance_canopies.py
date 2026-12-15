@@ -13,13 +13,23 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.palette import EXTERIOR_ENTRANCE_LIGHT_LENS
 
 from .building_envelope import exposed_wall
-from .entrances import APPROACH_WALL_GAP_M, STREET_STOREY_M, _entry_strip, edge_frame
+from .entrances import (
+    APPROACH_DEPTH_M,
+    APPROACH_WALL_GAP_M,
+    APPROACH_WIDTH_M,
+    EXTERIOR_LANDING_M,
+    STREET_STOREY_M,
+    _entry_strip,
+    edge_frame,
+)
+from .facade import members, placed
 
 CANOPY_WIDTH_M = 1.90
 CANOPY_PROJECTION_M = 1.20
 CANOPY_SOCKET_M = 0.08
 CANOPY_THICKNESS_M = 0.12
 CANOPY_CROSSFALL = 0.025
+BRACKET_DEPTH_M = 0.22
 CANOPY_MATERIAL = "bridge structural concrete"
 CANOPY_LIGHT_CD = 180.0
 CANOPY_LIGHT_BEAM_DEG = 100.0
@@ -34,11 +44,69 @@ class EntranceCanopy:
     mesh: Mesh
     lens: Mesh
     light_position: tuple[float, float, float]
+    lining: tuple[tuple[str, Mesh], ...] = ()
+
+
+def _stair_lining(point, axis, normal, centre, projection):
+    """Socket tapered side beams into the wall and leave a clear central light strip."""
+    half = CANOPY_WIDTH_M / 2
+    reach = projection - CANOPY_SOCKET_M
+    meshes = MeshBuffers()
+    for name, spans, depth, start in (
+        (
+            "painted iron",
+            [[-half, -half + 0.09], [half - 0.09, half]],
+            BRACKET_DEPTH_M,
+            -CANOPY_SOCKET_M,
+        ),
+        (
+            "timber louvre",
+            [
+                (s * u - 0.04, s * u + 0.04)
+                for s in (-1, 1)
+                for u in np.linspace(LENS_HALF_WIDTH_M + 0.09, half - 0.15, 7)
+            ],
+            0.045,
+            0,
+        ),
+    ):
+        vertices, faces = members(spans, [[-depth, 0]], start, reach)
+        if name == "painted iron":
+            vertices[:, 1] *= 1 - 0.7 * np.maximum(0, vertices[:, 2]) / reach
+        vertices[:, 1] -= CANOPY_CROSSFALL * vertices[:, 0]
+        placed(
+            meshes,
+            name,
+            vertices,
+            faces,
+            point,
+            axis,
+            normal,
+            centre - CANOPY_THICKNESS_M,
+        )
+    return tuple((name, Mesh(*buffers)) for name, buffers in meshes.items())
 
 
 def fit_entrance_canopy(
-    form, front, top, neighbours, overhead, clearances, ground=None
+    form, front, top, neighbours, overhead, clearances, ground=None, *, existing=()
 ):
+    projections = [CANOPY_PROJECTION_M]
+    if front.stairs is not None:
+        run = front.stairs.area / APPROACH_WIDTH_M
+        if run > APPROACH_DEPTH_M + CONTACT_TOLERANCE_M:
+            projections.insert(0, min(run, CANOPY_PROJECTION_M + EXTERIOR_LANDING_M))
+    for projection in projections:
+        canopy = _fit_canopy(
+            form, front, top, neighbours, overhead, clearances, ground, projection
+        )
+        if canopy is not None and not any(
+            other.footprint.intersects(canopy.footprint) for other in existing
+        ):
+            return canopy
+    return None
+
+
+def _fit_canopy(form, front, top, neighbours, overhead, clearances, ground, projection):
     corners = np.asarray(shapely.orient_polygons(form.polygon).exterior.coords)
     a, b = corners[front.side : front.side + 2]
     length, axis, normal = edge_frame(a, b)
@@ -46,7 +114,7 @@ def fit_entrance_canopy(
     if not half < front.station < length - half:
         return None
     point = a + front.station * axis
-    exposed = _entry_strip(point, axis, normal, 0, CANOPY_PROJECTION_M, CANOPY_WIDTH_M)
+    exposed = _entry_strip(point, axis, normal, 0, projection, CANOPY_WIDTH_M)
     if (
         not front.approach.buffer(APPROACH_WALL_GAP_M + CONTACT_TOLERANCE_M).covers(
             exposed
@@ -69,7 +137,7 @@ def fit_entrance_canopy(
             axis,
             normal,
             APPROACH_WALL_GAP_M,
-            CANOPY_PROJECTION_M,
+            projection,
             CANOPY_WIDTH_M,
         )
         levels = ground.height_range(apron)
@@ -77,7 +145,13 @@ def fit_entrance_canopy(
             return None
         standing_level = max(standing_level, levels[1])
     underside = max(standing_level, front.ground) + PEDESTRIAN_HEADROOM_M
-    rim = underside + CANOPY_THICKNESS_M + CANOPY_CROSSFALL * CANOPY_WIDTH_M
+    framed = projection > CANOPY_PROJECTION_M
+    rim = (
+        underside
+        + (BRACKET_DEPTH_M if framed else 0)
+        + CANOPY_THICKNESS_M
+        + CANOPY_CROSSFALL * CANOPY_WIDTH_M
+    )
     if rim >= top:
         return None
     bearing = shapely.box(front.station - half, underside, front.station + half, rim)
@@ -90,14 +164,14 @@ def fit_entrance_canopy(
     if not form.polygon.covers(socket):
         return None
     footprint = _entry_strip(
-        point, axis, normal, -CANOPY_SOCKET_M, CANOPY_PROJECTION_M, CANOPY_WIDTH_M
+        point, axis, normal, -CANOPY_SOCKET_M, projection, CANOPY_WIDTH_M
     )
     centre = rim - CANOPY_CROSSFALL * half
 
     def roof(xy):
         return centre - ((xy - point) @ axis) * CANOPY_CROSSFALL
 
-    mounting = point + normal * (CANOPY_PROJECTION_M * 0.58)
+    mounting = point + normal * (projection * 0.58)
     corners = mounting + LENS_HALF_WIDTH_M * np.array(
         [-axis - normal, axis - normal, axis + normal, -axis + normal]
     )
@@ -121,16 +195,20 @@ def fit_entrance_canopy(
         recess_thickness=CANOPY_THICKNESS_M - LENS_RECESS_M,
     )
     vertices, faces = map(np.asarray, meshes[CANOPY_MATERIAL])
+    deck = Mesh(vertices, faces)
+    lining = _stair_lining(point, axis, normal, centre, projection) if framed else ()
     if any(
-        clearance.intersects_surface(vertices, faces)
-        or clearance.intersects_surface(lens.vertices, lens.triangles)
+        clearance.intersects_surface(part.vertices, part.triangles)
         for clearance in clearances
+        for part in (deck, lens, *(mesh for _, mesh in lining))
     ):
         return None
-    return EntranceCanopy(exposed, Mesh(vertices, faces), lens, source)
+    return EntranceCanopy(exposed, deck, lens, source, lining)
 
 
 def draw_entrance_canopy(meshes, canopy):
+    for name, part in canopy.lining:
+        meshes.add(name, part.vertices, part.triangles)
     meshes.add(CANOPY_MATERIAL, canopy.mesh.vertices, canopy.mesh.triangles)
     meshes.add(
         EXTERIOR_ENTRANCE_LIGHT_LENS, canopy.lens.vertices, canopy.lens.triangles
@@ -159,9 +237,8 @@ def plan_entrance_canopies(
             overhead,
             clearances,
             ground,
+            existing=canopies.values(),
         )
-        if canopy is not None and not any(
-            other.footprint.intersects(canopy.footprint) for other in canopies.values()
-        ):
+        if canopy is not None:
             canopies[form.polygon] = canopy
     return canopies

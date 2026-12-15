@@ -52,6 +52,44 @@ from outshine.terrain.wall_ground import WallGround
 
 
 class LowFacadeTest(unittest.TestCase):
+    def test_stair_canopy_shelters_the_approach_and_clears_its_lamp(self):
+        form = SimpleNamespace(
+            polygon=shapely.Polygon([(-4, 0), (4, 0), (4, 8), (-4, 8)]),
+            bottom=0,
+        )
+        stairs = shapely.box(-APPROACH_WIDTH_M / 2, -6, APPROACH_WIDTH_M / 2, 0)
+        front = Frontage(0, 4, -2.3, stairs, True, stairs=stairs)
+        empty = shapely.STRtree([])
+        canopy = fit_entrance_canopy(form, front, 3.35, (), empty, ())
+        self.assertTrue(canopy.footprint.covers(shapely.Point(0, -2.5)))
+        lining = dict(canopy.lining)
+        self.assertEqual(set(lining), {"painted iron", "timber louvre"})
+        lens = shapely.Polygon(canopy.lens.vertices[:, :2])
+        for mesh in lining.values():
+            self.assertGreaterEqual(
+                mesh.vertices[:, 2].min(), PEDESTRIAN_HEADROOM_M - 1e-9
+            )
+            self.assertFalse(
+                shapely.intersects(
+                    lens, shapely.polygons(mesh.vertices[mesh.triangles, :2])
+                ).any()
+            )
+        beam = lining["painted iron"].vertices
+        self.assertGreater(beam[:, 1].max(), 0)
+        self.assertGreater(
+            np.ptp(beam[beam[:, 1] > 0, 2]), np.ptp(beam[beam[:, 1] < -2, 2])
+        )
+
+        # The protected volume reaches only the right bracket, below the sloping deck.
+        points = np.array([[0.87, -1.6, 0], [0.94, -1.6, 0], [0.90, -1.7, 0]])
+        protected = ClearanceCut(points[None], 2.86)
+        self.assertFalse(
+            protected.intersects_surface(canopy.mesh.vertices, canopy.mesh.triangles)
+        )
+        compact = fit_entrance_canopy(form, front, 3.35, (), empty, (protected,))
+        self.assertFalse(compact.lining)
+        self.assertTrue(compact.footprint.disjoint(shapely.Polygon(points[:, :2])))
+
     def test_landing_accepts_local_grade_noise_but_not_a_sustained_steep_section(self):
         approach = SimpleNamespace(
             point=np.array([-2.0, 0]),
