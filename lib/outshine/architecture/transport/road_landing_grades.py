@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from enum import Enum, auto
 
 import clarabel
 import numpy as np
@@ -23,6 +24,7 @@ from .heights import (
     fit_height_adjustment,
     surface_bends,
 )
+from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .road_grades import GRADE_BUDGET, GRADE_LIMITS, SHOULDER_GRADE
 from .route_graph import _attributes
 
@@ -34,6 +36,11 @@ CONTACT_TOLERANCE_M = 2e-6
 CONTACT_AREA_M2 = 1e-7
 SHOULDER_BLEND_REACH_M = 8.0
 PAVEMENT_EDGE_MARGIN_M = 0.10
+
+
+class WalkGrade(Enum):
+    CROSSING = auto()
+    APPROACH = auto()
 
 
 @dataclass(frozen=True)
@@ -211,11 +218,13 @@ def _grade_rows(
         forward = directions[lane]
         frame = np.stack((forward, forward[:, ::-1] * [1, -1]), axis=1)
         actual = np.abs(np.einsum("fki,fi->fk", frame, prior[face]))
-        lateral = crossfall
+        lateral = CROSSING_CROSSFALL if strict is WalkGrade.CROSSING else crossfall
         if lateral is None:
             lateral = ROAD_CROSSFALL if limit <= 0.085 else LOCAL_ROAD_CROSSFALL
         bounds = np.tile([limit, lateral], (len(face), 1))
-        if not strict:
+        if strict is WalkGrade.APPROACH:
+            bounds = np.maximum(actual.max(axis=0), bounds)
+        elif not strict:
             key = shapely.normalize(axis)
             transitions = [
                 np.clip(

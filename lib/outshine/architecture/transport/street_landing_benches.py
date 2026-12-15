@@ -1,5 +1,7 @@
 """Fit a through street across a landing while keeping the entrance edge fixed."""
 
+from itertools import chain
+
 import numpy as np
 import shapely
 from shapely.ops import substring
@@ -8,8 +10,9 @@ from outshine.terrain.ground_surface import route_area
 
 from .bridge_junctions import BridgeJunction
 from .grade_constraints import ROAD_CROSSFALL_LIMIT
+from .landing_junction import junction_fit
 from .road_grades import SHOULDER_GRADE
-from .road_landing_grades import fit_ground_profile, smooth_landing_shoulders
+from .road_landing_grades import WalkGrade, fit_ground_profile, smooth_landing_shoulders
 
 # Component limit for a constrained cut after ordinary shoulders fail.
 CUT_BANK_GRADE = 1.2
@@ -132,14 +135,14 @@ def _courses(ground, landing, axes):
             yield course, width, limit, core, spine, extra
 
 
-def landing_bench(ground, landing, axes, pavement, fixed, installed, window):
+def landing_bench(
+    ground, landing, axes, pavement, fixed, installed, window, *, context=None
+):
     point = shapely.Point(landing.rim)
     for course, width, limit, core, spine, extra in _courses(ground, landing, axes):
         target = route_area(core, width)
         if not course.is_simple or not pavement.covers(target):
             continue
-        # Hold the entrance edge fixed. Beyond the landing, a shallow
-        # bend can use both banks up to the first protected feature.
         side = spine.buffer(1.5 * width, single_sided=True)
         if side.covers(point):
             side = spine.buffer(-1.5 * width, single_sided=True)
@@ -147,49 +150,67 @@ def landing_bench(ground, landing, axes, pavement, fixed, installed, window):
             side = side.union(extra)
         strip = route_area(spine, width)
         envelope = strip.union(side)
-        if not ground.extent.covers(envelope) or (
-            window is not None and not window.covers(envelope)
-        ):
-            continue
-        if any(
-            line.intersects(envelope)
-            for line in getattr(ground.source, "street_tram_lines", ())
-        ):
-            continue
-        nearby = fixed.geometries[fixed.query(envelope, "intersects")]
-        reserved = shapely.union_all(
-            [
-                *nearby,
-                *(b.footprint for b in installed if envelope.intersects(b.footprint)),
-            ]
-        )
         # Leave longitudinal grade in reserve while steering across the
         # crossfall. Keep the original bounds on the straight fallback.
         approach_limit = limit if extra is None else THROUGH_COSINE * limit
-        rows = [
-            (core, width, limit, target, True),
-            (spine, width, approach_limit, strip, False),
-        ]
-        # Keep other streets fixed beyond the junction. At the junction
-        # each intersecting arm constrains the shared faces in its own frame.
-        for other, span, grade, _ in axes:
-            if not other.dwithin(envelope, span / 2) or course.covers(other):
+        transition = (spine, width, approach_limit, strip, False)
+        ordinary = (
+            envelope,
+            fixed.geometries[fixed.query(envelope, "intersects")],
+            [(core, width, limit, target, True)],
+            (),
+        )
+        extended = (
+            junction_fit(course, core, width, limit, axes, envelope, context, pavement)
+            if context is not None
+            else ()
+        )
+        for area, nearby, rows, used in chain(extended, (ordinary,)):
+            if not ground.extent.covers(area) or (
+                window is not None and not window.covers(area)
+            ):
                 continue
-            bed = route_area(other, span)
-            if bed.intersection(target).area > 1e-6:
-                rows.append((other, span, grade, bed, True))
-                bed = bed.difference(strip)
-            reserved = reserved.union(bed)
-        parts = [
-            part
-            for part in shapely.get_parts(envelope.difference(reserved))
-            if target.difference(part).area < 1e-6
-        ]
-        if len(parts) != 1:
-            continue
-        patch = _fit(ground, parts[0], rows, landing.rim)
-        if patch is not None:
-            return patch
+            if any(
+                line.intersects(area)
+                for line in getattr(ground.source, "street_tram_lines", ())
+            ):
+                continue
+            required = [
+                bed
+                for _, _, _, bed, mode in rows
+                if mode is True or mode is WalkGrade.CROSSING
+            ]
+            rows.insert(1, transition)
+            reserved = shapely.union_all(
+                [
+                    *nearby,
+                    *(b.footprint for b in installed if area.intersects(b.footprint)),
+                ]
+            )
+            # Keep other streets fixed beyond the junction. At the junction
+            # each intersecting arm constrains the shared faces in its own frame.
+            for other, span, grade, _ in axes:
+                if (
+                    not other.dwithin(area, span / 2)
+                    or course.covers(other)
+                    or any(other.equals(q) for q in used)
+                ):
+                    continue
+                bed = route_area(other, span)
+                if bed.intersection(target).area > 1e-6:
+                    rows.append((other, span, grade, bed, True))
+                    bed = bed.difference(strip)
+                reserved = reserved.union(bed)
+            parts = [
+                part
+                for part in shapely.get_parts(area.difference(reserved))
+                if all(bed.difference(part).area < 1e-6 for bed in required)
+            ]
+            if len(parts) != 1:
+                continue
+            patch = _fit(ground, parts[0], rows, landing.rim)
+            if patch is not None:
+                return patch
     return None
 
 
