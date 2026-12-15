@@ -1,7 +1,8 @@
 """Choose accessible entrances and fit their connections to solved terrain."""
 
 from dataclasses import dataclass, replace
-from itertools import pairwise
+from itertools import count as integers
+from itertools import pairwise, takewhile
 
 import numpy as np
 import shapely
@@ -50,6 +51,8 @@ RISER_M = 0.165
 SHARED_ENTRY_SPACING_M = 21.0
 STREET_STOREY_M = 3.35
 LOW_FRONT_MAX_HEIGHT_M = 5.4
+ENTRY_REACH_M = 18.0
+FLIGHT_RISERS = int(np.ceil(STREET_STOREY_M / (2 * RISER_M)))
 WALK_MATERIALS = ("sidewalk", "unpaved path", "paving")
 PUBLIC_ENTRY_USES = frozenset(
     {
@@ -184,21 +187,36 @@ def _direct_entry(polygon, point, axis, normal, paths, nearby, reserved, obstacl
 
 
 def _flight_depth(count):
-    return max(APPROACH_DEPTH_M, LANDING_DEPTH_M + (count - 1) * TREAD_DEPTH_M)
+    landings = (count - 1) // FLIGHT_RISERS
+    return max(APPROACH_DEPTH_M, LANDING_DEPTH_M + (count - 1) * TREAD_DEPTH_M) + (
+        landings * (EXTERIOR_LANDING_M - TREAD_DEPTH_M)
+    )
+
+
+_RUNS = np.fromiter(
+    takewhile(
+        lambda run: run + WALK_WIDTH_M <= ENTRY_REACH_M, map(_flight_depth, integers(4))
+    ),
+    dtype=float,
+)
 
 
 def _landing_depth(point, axis, normal, bottom, ground):
     """Match each potential flight to the grade at its own lower nosing."""
     if ground is None:
         return APPROACH_DEPTH_M
-    counts = np.arange(4, int(np.ceil(STREET_STOREY_M / (2 * RISER_M))) + 1)
-    runs = LANDING_DEPTH_M + (counts - 1) * TREAD_DEPTH_M
-    ends = point + np.outer(runs, normal)
-    edges = ends[:, None, :] + np.outer([-0.5, 0, 0.5], axis * APPROACH_WIDTH_M)
-    z = ground.heights(edges.reshape(-1, 2)).reshape(-1, 3)
-    rise = bottom - z.max(axis=1)
-    fits = np.isfinite(z).all(axis=1) & (rise <= counts * RISER_M)
-    return float(runs[fits][0]) if fits.any() else APPROACH_DEPTH_M
+    across = np.outer([-0.5, 0, 0.5], axis * APPROACH_WIDTH_M)
+    split = FLIGHT_RISERS - 3
+    for first, runs in ((4, _RUNS[:split]), (FLIGHT_RISERS + 1, _RUNS[split:])):
+        ends = point + np.outer(runs, normal)
+        edges = ends[:, None, :] + across
+        z = ground.heights(edges.reshape(-1, 2)).reshape(-1, 3)
+        rise = bottom - z.max(axis=1)
+        counts = np.arange(first, first + len(runs))
+        fits = np.isfinite(z).all(axis=1) & (rise <= counts * RISER_M)
+        if fits.any():
+            return float(runs[fits][0])
+    return APPROACH_DEPTH_M
 
 
 def _walk_link(point, normal, end, route):
@@ -303,7 +321,7 @@ def _entry_candidates(
                 continue
             point = a + axis * u
             centre = shapely.Point(point)
-            nearby = paths.query(centre, "dwithin", 18.0)
+            nearby = paths.query(centre, "dwithin", ENTRY_REACH_M)
             if not len(nearby):
                 continue
             if (
@@ -511,9 +529,13 @@ def _paving_sill(candidate, samples, bottom, support):
 def entrance_treads(rise, count=None):
     if count is None:
         count = int(np.ceil(rise / RISER_M))
-    edges = np.r_[
-        0.0, _flight_depth(count) - np.arange(count - 1, -1, -1) * TREAD_DEPTH_M
-    ]
+    if count <= 0:
+        return iter(())
+    flights = 1 + (count - 1) // FLIGHT_RISERS
+    depths = np.full(count, TREAD_DEPTH_M)
+    depths[0] = max(LANDING_DEPTH_M, APPROACH_DEPTH_M - (count - 1) * TREAD_DEPTH_M)
+    depths[np.arange(1, flights) * count // flights] = EXTERIOR_LANDING_M
+    edges = np.r_[0.0, np.cumsum(depths)]
     return (
         (begin, end, i * rise / count) for i, (begin, end) in enumerate(pairwise(edges))
     )
@@ -812,7 +834,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     matches = []
     for index, form, tall, regular in eligible:
         for network in (paths, streets):
-            if not network.query(form.polygon, "dwithin", distance=18.0).size:
+            if not network.query(form.polygon, "dwithin", distance=ENTRY_REACH_M).size:
                 continue
             nearby = footprints.query(form.polygon, "dwithin", 20.0)
             barriers = shapely.STRtree(footprints.geometries[nearby[nearby != index]])

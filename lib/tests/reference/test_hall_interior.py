@@ -137,6 +137,45 @@ class HallInteriorTests(unittest.TestCase):
         crossing = hall(terminal, [(33, -15), (33, 15)])
         self.assertFalse(crossing.architecture.building_entrances)
 
+    def test_hillside_stair_reaches_grade_with_a_landing_and_clear_basement(self):
+        source = SimpleNamespace(
+            features=[
+                (
+                    "building",
+                    shapely.box(-32, -21, 32, 21),
+                    {"building": "warehouse", "render_height": 5, "roof:shape": "flat"},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(32, 3.7), (45, 3.7)]),
+                    {"class": "path", "subclass": "footway"},
+                ),
+            ],
+            height=lambda xy: -0.08 * xy[:, 0],
+        )
+        mesh = assemble(source, 50, facade_view=FacadeView((42, 4)))
+        (front,) = mesh.architecture.building_entrances.values()
+        _, left, toe, right = front.stairs.bounds
+        self.assertAlmostEqual(toe, 39.62)
+        self.assertAlmostEqual(front.ground, -0.08 * toe)
+        self.assertIn("entrance door", mesh)
+        for x in (35.44, 36.1, 36.9):
+            self.assertAlmostEqual(
+                max(support_height(mesh["foundation"], (x, 3.7))), front.ground / 2
+            )
+        points, faces = mesh["window sill"]
+        panels = points[faces]
+        ledges = panels[
+            (panels[:, :, 0].min(axis=1) > 31) & (panels[:, :, 2].max(axis=1) < 0)
+        ]
+        self.assertGreater(len(ledges), 0)
+        self.assertTrue(
+            np.all(
+                (ledges[:, :, 1].max(axis=1) < left)
+                | (ledges[:, :, 1].min(axis=1) > right)
+            )
+        )
+
     def test_grade_walk_stops_at_enclosed_hall_but_remains_in_court(self):
         plan = shapely.box(-32, -21, 32, 21).difference(shapely.box(-6, -6, 6, 6))
         tags = {"building": "warehouse", "render_height": 5, "roof:shape": "flat"}

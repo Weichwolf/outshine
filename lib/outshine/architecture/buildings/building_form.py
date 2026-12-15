@@ -542,6 +542,11 @@ def building_walls(
             room_footprint = (
                 principal if ring_index == 0 and side == room_side else None
             )
+            entry = (
+                front
+                if front is not None and ring_index == 0 and side == front.side
+                else None
+            )
             if foundation and (neighbours or basement):
                 draw_retained_wall(
                     meshes,
@@ -553,12 +558,8 @@ def building_walls(
                     neighbours,
                     foundation_material,
                     wall_ground if basement else None,
+                    entry=entry,
                 )
-            entry = (
-                front
-                if front is not None and ring_index == 0 and side == front.side
-                else None
-            )
             street_wing = (
                 frontage is not None
                 and not ring_index

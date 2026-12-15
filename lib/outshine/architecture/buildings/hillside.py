@@ -8,7 +8,7 @@ import shapely
 
 from .building_envelope import exposed_wall
 from .building_foundations import SINK_M
-from .entrances import STREET_STOREY_M
+from .entrances import APPROACH_WIDTH_M, STREET_STOREY_M
 from .facade import BAY_PITCH_M, WindowProportions, draw_facade
 
 
@@ -48,12 +48,21 @@ BASEMENT_BAND_M = 2.6
 BASEMENT_WINDOWS = WindowProportions(0.42, 0.24)
 
 
-def draw_retained_wall(meshes, a, b, sole, top, view, neighbours, wall, ground):
+def draw_retained_wall(
+    meshes, a, b, sole, top, view, neighbours, wall, ground, *, entry=None
+):
     band = top - BASEMENT_BAND_M
     sill = top - BASEMENT_BAND_M * (1 + BASEMENT_WINDOWS.height) / 2
     if ground is not None and np.linalg.norm(b - a) > 2:
         edge = shapely.LineString([a, b])
         if ground.minimum(edge) < sill and ground.height_range(edge) is not None:
+            buried = ground.buried(a, b, band, top)
+            if entry is not None and entry.stairs is not None:
+                half = APPROACH_WIDTH_M / 2
+                stair = shapely.box(
+                    entry.station - half, band, entry.station + half, top
+                )
+                buried = stair if buried is None else buried.union(stair)
             draw_facade(
                 meshes,
                 a,
@@ -65,7 +74,7 @@ def draw_retained_wall(meshes, a, b, sole, top, view, neighbours, wall, ground):
                 bays=True,
                 wall=wall,
                 exposed=exposed_wall(a, b, band, top, neighbours),
-                buried=ground.buried(a, b, band, top),
+                buried=buried,
                 windows=BASEMENT_WINDOWS,
             )
             top = band
