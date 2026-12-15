@@ -191,7 +191,17 @@ class BalconyBays(unittest.TestCase):
 
     def test_blind_hangs_from_soffit_outside_the_walking_area(self):
         plan = BalconyPlan(3.04)
-        case, cloth, bar = (points for _, points, _ in balcony_blind(plan, 3.2, 1))
+        case, cloth, stripe, bar = (
+            points for _, points, _ in balcony_blind(plan, 3.2, 1, "pine canvas")
+        )
+        spans = np.vstack(
+            [
+                np.sort(piece[:, 0].reshape(-1, 4))[:, [0, -1]]
+                for piece in (cloth, stripe)
+            ]
+        )
+        spans = spans[spans[:, 0].argsort()]
+        np.testing.assert_allclose(spans[1:, 0], spans[:-1, 1])
         self.assertAlmostEqual(case[:, 1].max(), 3.2 - plan.slab_m)
         self.assertAlmostEqual(cloth[:, 1].max(), case[:, 1].min())
         self.assertAlmostEqual(cloth[:, 1].min(), bar[:, 1].max())
@@ -201,8 +211,8 @@ class BalconyBays(unittest.TestCase):
         for side in (-1, 1):
             fins, _ = privacy_screen(plan, 3.2, side)
             self.assertLess(abs(case[:, 0]).max(), abs(fins[:, 0]).min())
-        self.assertEqual(len(balcony_blind(plan, 3.2, 0)), 1)
-        self.assertFalse(balcony_blind(plan, 2.3, 1))
+        self.assertEqual(len(balcony_blind(plan, 3.2, 0, "pine canvas")), 1)
+        self.assertFalse(balcony_blind(plan, 2.3, 1, "pine canvas"))
 
     def test_south_facing_stack_only_shades_exposed_covered_decks(self):
         mesh = self.facade(latitude=50)

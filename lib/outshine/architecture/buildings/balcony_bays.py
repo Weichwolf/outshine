@@ -195,7 +195,7 @@ def privacy_screen(plan, height, side):
 
 
 @lru_cache(maxsize=128)
-def balcony_blind(plan, height, drop):
+def balcony_blind(plan, height, drop, stripe):
     """Hang a weighted exterior roller blind from the slab above the rail."""
     from .facade import members
 
@@ -209,16 +209,24 @@ def balcony_blind(plan, height, drop):
     parts = [("painted iron", *case)]
     edge = roll - (roll - max(1.95, plan.guard_height_m + 0.75)) * drop
     if roll - edge > 0.06:
-        cloth = members(
-            [[-half + 0.03, half - 0.03]], [[edge, roll]], front - 0.004, front + 0.004
-        )
+        from .facade import face_grid, rectangles
+
+        width = half - 0.03
+        count = max(1, round(2 * width / 0.32))
+        breaks = np.linspace(-width, width, count + 1)
+        bands = breaks[:-1, None] + (2 * width / count) * np.array([0.35, 0.65])
+        gaps = np.r_[-width, bands.ravel(), width].reshape(-1, 2)
+        for fabric, spans in (("awning canvas", gaps), (stripe, bands)):
+            cloth = rectangles(spans, [[edge, roll]]).reshape(-1, 2)
+            points = np.column_stack((cloth, np.full(len(cloth), front)))
+            parts.append((fabric, points, face_grid(len(spans))))
         bar = members(
             [[-half + 0.02, half - 0.02]],
             [[edge - 0.04, edge]],
             front - 0.018,
             front + 0.018,
         )
-        parts.extend((("awning canvas", *cloth), ("painted iron", *bar)))
+        parts.append(("painted iron", *bar))
     return tuple(parts)
 
 
@@ -323,7 +331,8 @@ def draw_stack(
                 f"blind/{site.seed}/{column}/{row}/{np.arctan2(*normal):.3f}".encode()
             )
             drop = (0, 0, 0.35, 0.65, 1.0)[identity % 5]
-            for material, points, faces in balcony_blind(plan, height, drop):
+            stripe = "pine canvas" if site.seed & 1 else "ochre canvas"
+            for material, points, faces in balcony_blind(plan, height, drop, stripe):
                 placed(meshes, material, points, faces, centre, axis, normal, floor)
         placed(meshes, "street trim", deck, slab, centre, axis, normal, floor)
         placed(meshes, wall, deck, guard, centre, axis, normal, floor)

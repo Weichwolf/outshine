@@ -475,6 +475,8 @@ SURFACES = {
     "frame": ((0.21, 0.18, 0.14), 0.65),
     "glass": ((0.018, 0.024, 0.028), PANE_ROUGHNESS),
     WINDOW_GLAZING: ((0.036, 0.042, 0.043), PANE_ROUGHNESS),
+    "pine canvas": ((0.05, 0.16, 0.12), 0.92),
+    "ochre canvas": ((0.39, 0.12, 0.04), 0.92),
     "awning canvas": ((0.64, 0.52, 0.32), 0.92),
     "linen curtain": ((0.74, 0.68, 0.56), 0.91),
     "interior plaster": ((0.62, 0.59, 0.51), 0.81),
