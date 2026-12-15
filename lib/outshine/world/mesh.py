@@ -51,6 +51,7 @@ from outshine.architecture.buildings.parking_stair_access import (
 from outshine.architecture.buildings.platform_canopies import (
     draw_side_platform_shelters,
 )
+from outshine.architecture.buildings.platform_passages import draw_platform_passages
 from outshine.architecture.buildings.platform_underpass import (
     access_track_clearance,
     draw_platform_underpass,
@@ -1214,6 +1215,14 @@ def _assemble(
                 owner.footprint.boundary.intersection(link.footprint.buffer(2e-6))
             )
         draw_station_rail_link(meshes, link, grade)
+    if architecture.platform_descents:
+        architecture.platform_passages = draw_platform_passages(
+            meshes,
+            architecture.platform_descents,
+            architecture.surface_platforms,
+            transport,
+            extent,
+        )
     viaduct_surfaces = []
     boarding = plan_bus_platforms(
         tuple(deck for deck in viaducts if isinstance(deck, Viaduct)),
@@ -1687,6 +1696,7 @@ def _assemble(
     architecture.parking_stair_access = tuple(plan for plan, _, _ in parking_levels)
     indoor_clearances = (
         *mounted_clearances,
+        *(passage.cut for passage in architecture.platform_passages),
         *(plan.clearance() for plan in architecture.parking_stair_access),
         *(drive.clearance() for drive in planned_parking_drives),
     )
