@@ -24,7 +24,7 @@ from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
 from .entrances import STREET_STOREY_M, door_opening, has_street_storey
 from .facade import MIN_UPPER_STOREY_M, RIBBON, STANDARD, WindowProportions, draw_facade
-from .hillside import BASEMENT_BAND_M, draw_retained_wall
+from .hillside import BASEMENT_BAND_M, BASEMENT_WINDOWS, draw_retained_wall
 from .interiors.corner_rooms import CornerRooms
 from .interiors.dining import DINING_USES
 from .interiors.entrance_lighting import passage_light_seats
@@ -528,7 +528,7 @@ def building_walls(
                 windows.workplace
                 and grounded
                 and foundation
-                and not basement
+                and (not basement or BASEMENT_WINDOWS.width <= windows.width)
                 and blocked_openings is None
                 and exposed_wall(a, b, foundation.sole_m, bottom, neighbours) is None
             ):

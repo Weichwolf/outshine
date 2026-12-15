@@ -139,3 +139,33 @@ class WorkplaceFacades(unittest.TestCase):
             x = vertices[vertices[:, 1] < -0.15, 0]
             self.assertTrue(np.any(np.abs(x - 10.2) < 0.2))
             self.assertFalse(np.any((x > 3) & (x < 7.1)))
+
+    def test_retained_office_piers_flank_the_basement_windows(self):
+        from types import SimpleNamespace
+
+        from outshine.architecture.buildings.building_form import building_walls
+        from outshine.architecture.buildings.building_foundations import (
+            BuildingFoundation,
+        )
+        from outshine.architecture.buildings.hillside import BASEMENT_WINDOWS
+
+        site = shapely.box(0, 0, 10.2, 8)
+        foundation = BuildingFoundation(site, 0, -3.5, 0)
+        ground = SimpleNamespace(
+            minimum=lambda edge: -2.5,
+            height_range=lambda edge: (-2.5, -2.5),
+            buried=lambda *args: None,
+        )
+        meshes = MeshBuffers()
+        building_walls(
+            meshes, site, foundation.seat_m, 5.5, FacadeView((5, -7)), [], foundation,
+            grounded=True, wall="wall", windows=OFFICE, wall_ground=ground,
+        )
+        meshes.pack()
+        foot = meshes["foundation"][0]
+        edge = (foot[:, 1] < -0.15) & np.isclose(foot[:, 2], foundation.sole_m)
+        spans = np.unique(foot[edge, 0]).reshape(-1, 2)
+        self.assertEqual(len(spans), 4)
+        for centre in (1.7, 5.1, 8.5):
+            half = 1.7 * BASEMENT_WINDOWS.width
+            self.assertTrue(np.all((spans[:, 1] < centre - half) | (spans[:, 0] > centre + half)))
