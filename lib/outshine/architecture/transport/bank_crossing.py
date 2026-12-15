@@ -10,6 +10,7 @@ from outshine.terrain.ground_surface import at_grade_width, path_material, route
 from outshine.terrain.wall_ground import WallGround
 
 from .bank_junction import fit_junction, terminal_descent
+from .bank_link import link_street
 from .bank_walk import MAX_RETAINED_M, _exit, _panel, _section, _strip, receiving_walk
 from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS
@@ -581,7 +582,7 @@ def _available(
 
 
 def _reserve_junction(
-    junction, cross, width, paths, pavement, domain, occupied, blend, height
+    junction, spurs, cross, width, paths, pavement, domain, occupied, blend, height
 ):
     entry, links, kept, stairs, works, used = junction
     if not _fits_ground(stairs, works, height, cut=width, fill=MAX_RETAINED_M):
@@ -619,6 +620,45 @@ def _reserve_junction(
         area = available(candidate)
         if area is not None:
             stairs, extra = candidate, area
+    # Keep the terminal descent on the first arm. Replace only the
+    # second arm and its local stair when both routes can reach the
+    # next crossing on one grade.
+    table, side, before, after, *verge = works
+    for crossing in spurs[1:]:
+        result = link_street(
+            after,
+            stairs[1],
+            links[-1],
+            walk,
+            crossing,
+            width,
+            pavement,
+            reserved,
+            height,
+            paths,
+        )
+        if result is None:
+            continue
+        receiver, outlet, panels, branch = result
+        candidate = [stairs[0], outlet, *stairs[2:]]
+        patches = [table, side, before, *verge, *panels]
+        if not _fits_ground([outlet], panels, height, cut=width, fill=MAX_RETAINED_M):
+            continue
+        area = _available(
+            candidate,
+            patches,
+            pavement,
+            domain,
+            reserved,
+            blend,
+            paths,
+            (*used, cross, crossing, *branch),
+            width,
+        )
+        if area is not None:
+            stairs, works, extra = candidate, patches, area
+            links = [*links[:-1], receiver]
+            break
     return entry, [*links, *stairs], [*kept, *works], extra
 
 
@@ -723,6 +763,7 @@ def connected_crossings(accesses, benches, routes, pavement, domain, blockers, h
                         if junction:
                             extension = _reserve_junction(
                                 junction,
+                                spurs,
                                 cross,
                                 width,
                                 paths,
