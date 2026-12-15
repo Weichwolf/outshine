@@ -91,7 +91,7 @@ def gable_plan(footprint, bottom, top, tags):
     )
 
 
-def gable_ends(footprint, plan, windows=None):
+def gable_ends(footprint, plan, windows=None, neighbours=()):
     axis = np.asarray(plan.section.axis_xy)
     middle = plan.section.knots[1][0]
     knots = np.asarray(plan.section.knots)
@@ -103,7 +103,7 @@ def gable_ends(footprint, plan, windows=None):
         if min(u, v) < middle < max(u, v):
             crossing = a + (b - a) * ((middle - u) / (v - u))
             if windows is not None:
-                fitted = fit_gable_window(footprint, a, b, crossing, plan)
+                fitted = fit_gable_window(footprint, a, b, crossing, plan, neighbours)
                 if fitted is not None:
                     window, wall = fitted
                     windows.append(window)
@@ -123,13 +123,13 @@ def gable_ends(footprint, plan, windows=None):
     return np.asarray(triangles).reshape(-1, 3)
 
 
-def compile_gable(footprint, plan, windows=None):
+def compile_gable(footprint, plan, windows=None, neighbours=()):
     try:
         roof = section_surface(footprint, plan.section)
     except (ValueError, shapely.GEOSException):
         return None
     return roof["vertices"][roof["faces"]].reshape(-1, 3), gable_ends(
-        footprint, plan, windows
+        footprint, plan, windows, neighbours
     )
 
 
@@ -170,19 +170,17 @@ def pitched_roof(footprint, bottom, top, tags, *, infer_hip=True, sites=None, gr
     shape = tags.get("roof:shape", tags.get("roof_shape"))
     gable = gable_plan(footprint, bottom, top, tags)
     if gable is not None:
-        isolated = (
-            len(group) == 1
-            and sites is not None
-            and len(sites.query(footprint, "dwithin", distance=0.25)) == 1
-        )
+        rim = None
         windows = []
-        mesh = compile_gable(footprint, gable, windows if isolated else None)
+        neighbours = ()
+        if sites is not None:
+            near = sites.query(footprint, "dwithin", distance=4 * GABLE_OVERHANG_M)
+            neighbours = tuple(sites.geometries[i] for i in near if i not in group)
+            rim = GableOverhang(footprint, gable.section, neighbours)
+        mesh = compile_gable(
+            footprint, gable, windows if sites is not None else None, neighbours
+        )
         if mesh is not None:
-            rim = None
-            if sites is not None:
-                near = sites.query(footprint, "dwithin", distance=4 * GABLE_OVERHANG_M)
-                neighbours = tuple(sites.geometries[i] for i in near if i not in group)
-                rim = GableOverhang(footprint, gable.section, neighbours)
             return PitchedRoof(gable.eave, *mesh, tuple(windows), rim)
     if shape == "hipped" or (
         shape is None

@@ -264,7 +264,23 @@ class BuildingRoofTest(unittest.TestCase):
             [tag, {"roof:shape": "flat"}],
             [True, True],
         )
-        self.assertFalse(roofs[0][1].windows)
+        (exposed,) = roofs[0][1].windows
+        self.assertEqual(exposed.a[0], 0)
+
+    def test_partial_party_wall_leaves_room_for_narrower_attic_glazing(self):
+        lot = shapely.box(0, 0, 20, 12)
+        wing = shapely.box(20, 7.6, 30, 12)
+        _, roofs = plan_roofs(
+            [lot, wing],
+            [0, 0],
+            [12, 14],
+            [{"roof:shape": "gabled", "roof:height": 4.5}, {}],
+            [True, False],
+        )
+        by_end = {w.a[0]: w.opening for w in roofs[0][1].windows}
+        self.assertEqual(len(by_end), 2)
+        self.assertLess(by_end[20][2], 7.6 - 0.25)
+        self.assertLess(by_end[20][2], by_end[0][2])
 
     def test_adjacent_parts_share_a_ridge_and_eave(self):
         a, b = shapely.box(0, 0, 20, 8), shapely.box(20, 0, 38, 8)
@@ -294,6 +310,7 @@ class BuildingRoofTest(unittest.TestCase):
         )
         self.assertEqual(len(roofs), 1)
         self.assertEqual(eaves[0], eaves[1])
+        self.assertEqual({w.a[0] for w in roofs[0][1].windows}, {0, 38})
         self.assertFalse(np.isclose(roofs[0][1].ends[:, 0], 20).any())
 
     def test_hip_over_a_courtyard_leaves_its_eaves_and_open_sky(self):
