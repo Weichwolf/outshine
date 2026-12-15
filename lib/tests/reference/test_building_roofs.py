@@ -12,7 +12,13 @@ from outshine.architecture.buildings.building_roofs import (
 )
 from outshine.architecture.buildings.facade import HALL, OFFICE, STANDARD, FacadeView
 from outshine.architecture.buildings.gable_windows import draw_gable_window
-from outshine.architecture.buildings.roof_edges import draw_flat_roof, draw_roof_edge
+from outshine.architecture.buildings.roof_edges import (
+    FASCIA_DEPTH_M,
+    GABLE_OVERHANG_M,
+    draw_flat_roof,
+    draw_gable_overhang,
+    draw_roof_edge,
+)
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
 from outshine.world.mesh import assemble
@@ -124,6 +130,37 @@ class BuildingRoofTest(unittest.TestCase):
         draw_roof_edge(mesh, form, FacadeView((900, 0)), [])
         self.assertNotIn("street trim", mesh)
         self.assertNotIn("frame", mesh)
+
+    def test_overhang_continues_both_slopes_and_closes_every_outer_edge(self):
+        lot = shapely.affinity.rotate(shapely.box(0, 0, 20, 10), 31)
+        _, roofs = plan_roofs([lot], [0], [12], [{"roof:height": 3}], [True])
+        roof = roofs[0][1]
+        mesh = MeshBuffers()
+        draw_gable_overhang(mesh, lot, roof.overhang, FacadeView())
+        upper, faces = map(np.asarray, mesh["roof tile"])
+        plan = shapely.union_all(shapely.polygons(upper[faces][:, :, :2]))
+        outer = lot.buffer(GABLE_OVERHANG_M, join_style="mitre")
+        self.assertLess(plan.symmetric_difference(outer - lot).area, 1e-7)
+        axis = np.array(roof.overhang.axis_xy)
+        run = upper[:, :2] @ axis - roof.overhang.knots[1][0]
+        np.testing.assert_allclose(upper[:, 2], 12 - 0.6 * abs(run))
+        lower, underside = map(np.asarray, mesh["timber louvre"])
+        np.testing.assert_allclose(lower, upper - [0, 0, FASCIA_DEPTH_M])
+        np.testing.assert_array_equal(underside, faces[:, ::-1])
+        for material in ("roof coping", "painted iron"):
+            points = np.asarray(mesh[material][0]).reshape(-1, 4, 3)
+            rim = shapely.union_all(shapely.linestrings(points[:, :2, :2]))
+            self.assertAlmostEqual(rim.length, outer.length)
+            self.assertLess(rim.hausdorff_distance(outer.boundary), 1e-7)
+
+    def test_nearby_building_keeps_its_window_without_an_overlapping_verge(self):
+        lot = shapely.box(0, 0, 20, 10)
+        other = shapely.box(20.5, 0, 40.5, 10)
+        _, roofs = plan_roofs([lot, other], [0, 0], [12, 12], [{}, {}], [True, True])
+        self.assertEqual(len(roofs), 2)
+        for _, roof in roofs:
+            self.assertTrue(roof.windows)
+            self.assertIsNone(roof.overhang)
 
     def test_gable_closes_ends_within_mapped_height(self):
         footprint = shapely.box(0, 0, 20, 8)

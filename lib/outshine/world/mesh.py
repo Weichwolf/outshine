@@ -58,6 +58,7 @@ from outshine.architecture.buildings.rail_station import (
     MINIMUM_LINTEL,
     plan_station_halls,
 )
+from outshine.architecture.buildings.roof_edges import draw_gable_overhang
 from outshine.architecture.buildings.stair_entries import connect_stair_entries
 from outshine.architecture.buildings.station_rail_links import (
     draw_station_rail_link,
@@ -1714,6 +1715,10 @@ def _assemble(
         if len(roof.ends):
             building_meshes.add(
                 forms[index].wall, roof.ends, np.arange(len(roof.ends)).reshape(-1, 3)
+            )
+        if roof.overhang is not None:
+            draw_gable_overhang(
+                building_meshes, forms[index].polygon, roof.overhang, facade_view
             )
         for window in roof.windows:
             draw_gable_window(building_meshes, window, roof.eave, facade_view)

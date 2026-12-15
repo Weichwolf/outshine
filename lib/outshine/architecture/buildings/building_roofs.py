@@ -13,6 +13,7 @@ from outshine.architecture.buildings.modelling import (
 from outshine.architecture.buildings.section_roofs import RoofSection, section_surface
 
 from .gable_windows import GableWindow, fit_gable_window
+from .roof_edges import GABLE_OVERHANG_M
 
 DEFAULT_PITCH = np.tan(np.deg2rad(28))
 MIN_GABLE_AREA = 55.0
@@ -32,6 +33,7 @@ class PitchedRoof:
     surface: np.ndarray
     ends: np.ndarray
     windows: tuple[GableWindow, ...] = ()
+    overhang: RoofSection | None = None
 
 
 def gable_plan(footprint, bottom, top, tags):
@@ -175,7 +177,17 @@ def pitched_roof(footprint, bottom, top, tags, *, infer_hip=True, sites=None):
         windows = []
         mesh = compile_gable(footprint, gable, windows if isolated else None)
         if mesh is not None:
-            return PitchedRoof(gable.eave, *mesh, tuple(windows))
+            # Allow two opposing overhangs, each including its mitred corners.
+            clear = (
+                isolated
+                and len(
+                    sites.query(footprint, "dwithin", distance=4 * GABLE_OVERHANG_M)
+                )
+                == 1
+            )
+            return PitchedRoof(
+                gable.eave, *mesh, tuple(windows), gable.section if clear else None
+            )
     if shape == "hipped" or (
         shape is None
         and infer_hip

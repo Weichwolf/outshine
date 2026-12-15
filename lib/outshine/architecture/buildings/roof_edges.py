@@ -1,4 +1,4 @@
-"""Stepped cappings and protected setback terraces on flat roofs."""
+"""Pitched roof verges, stepped cappings and protected setback terraces."""
 
 import numpy as np
 import shapely
@@ -6,6 +6,7 @@ import shapely
 from outshine.geometry.mesh_buffers import (
     add_polygon_cap,
     boundary_edge_mask,
+    boundary_edges,
     vertical_faces,
 )
 from outshine.geometry.polygons import polygons
@@ -13,9 +14,43 @@ from outshine.geometry.polygons import polygons
 from .facade import RELIEF_PIXELS
 from .hall_roof import draw_rooflights
 from .roof_solar import draw_solar_tables
+from .section_roofs import RoofSection, section_surface
 from .terrace import PARAPET_WIDTH, draw_terrace_troughs
 
 FLAT_ROOF_DEPTH_M = 0.27
+GABLE_OVERHANG_M = 0.36
+FASCIA_DEPTH_M = 0.16
+DRIP_EDGE_M = 0.045
+
+
+def draw_gable_overhang(meshes, footprint, section, view):
+    """Continue both roof planes past the wall and return the soffit under them."""
+    reach = GABLE_OVERHANG_M * view.focal / RELIEF_PIXELS
+    if not footprint.dwithin(shapely.Point(view.eye), reach):
+        return
+    left, ridge, right = np.asarray(section.knots)
+    # The top and underside share the ridge split, including at mitred corners.
+    extension = 2 * GABLE_OVERHANG_M
+    left += extension * (left - ridge) / (ridge[0] - left[0])
+    right += extension * (right - ridge) / (right[0] - ridge[0])
+    extended = RoofSection(tuple(map(tuple, (left, ridge, right))), section.axis_xy)
+    outline = footprint.buffer(GABLE_OVERHANG_M, join_style="mitre", mitre_limit=1.5)
+    try:
+        skirt = section_surface(outline.difference(footprint), extended)
+    except (ValueError, shapely.GEOSException):
+        return
+    upper, faces = skirt["vertices"], skirt["faces"]
+    edges = upper[faces[:, [[0, 1], [1, 2], [2, 0]]]].reshape(-1, 2, 3)
+    outer = boundary_edges(edges, outline.boundary)
+    meshes.add("roof tile", upper, faces)
+    meshes.add("timber louvre", upper - [0, 0, FASCIA_DEPTH_M], faces[:, ::-1])
+    vertical_faces(meshes, "roof coping", outer, outer[:, :, 2] - DRIP_EDGE_M)
+    vertical_faces(
+        meshes,
+        "painted iron",
+        outer - [0, 0, DRIP_EDGE_M],
+        outer[:, :, 2] - FASCIA_DEPTH_M,
+    )
 
 
 def _edge_runs(plan, top):
