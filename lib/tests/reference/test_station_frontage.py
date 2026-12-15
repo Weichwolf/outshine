@@ -8,7 +8,7 @@ from outshine.architecture.buildings.building_form import (
     building_form,
     station_envelope,
 )
-from outshine.architecture.buildings.facade import RIBBON, FacadeView, station_frames
+from outshine.architecture.buildings.facade import RIBBON, FacadeView, bay_frames
 from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.rail_station import StationHall
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -61,9 +61,9 @@ class StationFrontageTest(unittest.TestCase):
         exposed = shapely.box(0, 0, 17, 6)
         clear = exposed.difference(shapely.box(0, 0, 8, 2))
         detail = np.full(6, 2)
-        frame = dict(station_frames(repeat, detail, exposed, clear))
+        frame = dict(bay_frames(repeat, detail, clear))
         piers, _ = frame["street trim"]
         self.assertLess(piers[:, 0].max(), 17)
         headers, _ = frame["painted iron"]
         self.assertGreater(headers[:, 1].min(), 3)
-        self.assertFalse(list(station_frames(repeat, detail - 1, exposed, clear)))
+        self.assertFalse(list(bay_frames(repeat, detail - 1, clear)))

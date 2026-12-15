@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 
 from outshine.architecture.buildings.building_envelope import exposed_wall
+from outshine.architecture.buildings.building_use import occupants_by_building
 from outshine.architecture.buildings.entrance_walks import (
     EntranceWalk,
     fit_entrance_walk,
@@ -650,13 +651,7 @@ def _public_frontages(footprints, features):
         and tags.get("access") not in NON_PUBLIC
         and all(tags.get(key) in (None, "", 0, "0") for key in ("level", "layer"))
     ]
-    points = [point for point, _ in observations]
-    sites, hosts = footprints.query(np.asarray(points, dtype=object), "within")
-    _, first, count = np.unique(sites, return_index=True, return_counts=True)
-    by_host = {}
-    for j in first[count == 1]:
-        by_host.setdefault(hosts[j], []).append(observations[sites[j]])
-    return by_host
+    return occupants_by_building(footprints, observations)
 
 
 def _entry_use(observations, point):

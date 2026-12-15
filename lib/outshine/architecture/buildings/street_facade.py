@@ -454,7 +454,7 @@ def draw_street_storey(
             footprint,
             doorway=doorway,
             clearance=clearance,
-            curtains=not windows.clerestory,
+            curtains=windows.curtains,
             dining_windows=dining_windows,
             entrance_light_seats=entrance_light_seats,
         )
