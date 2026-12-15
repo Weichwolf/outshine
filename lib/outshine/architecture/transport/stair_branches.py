@@ -7,8 +7,8 @@ from itertools import pairwise
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import at_grade_width, path_material
 from outshine.architecture.transport.stairs import stairway_from_treads
+from outshine.terrain.ground_surface import at_grade_width, path_material
 
 
 @dataclass(frozen=True)
@@ -135,3 +135,52 @@ def local_stair_branches(features, stairs, domain, blocked, height):
                     [blocked, flight.footprint, apron.footprint]
                 )
     return flights, aprons, consumed
+
+
+def receiving_aprons(features, stairs, domain, blocked, joined, replaced):
+    """Meet a remaining footway across the full end edge of a ground stair."""
+    ports = {port.point: port for stair in stairs for port in stair.ports}
+    if not ports:
+        return
+    obstacles = shapely.STRtree(shapely.get_parts(blocked))
+    occupied = shapely.Polygon()
+    for name, geom, tags in features:
+        if (
+            name != "transportation"
+            or tags.get("subclass") != "footway"
+            or at_grade_width(tags) is None
+        ):
+            continue
+        for line in shapely.get_parts(geom):
+            if line.geom_type != "LineString" or shapely.normalize(line) in replaced:
+                continue
+            for coords in (line.coords, line.coords[::-1]):
+                port = ports.get(coords[0])
+                if port is None:
+                    continue
+                edge = shapely.LineString(port.edge)
+                if joined.intersection(edge, grid_size=1e-6).length > 1e-6:
+                    continue
+                # Both ports are wound with the flight to the right. Project
+                # outward to bridge the wedge left by an oblique flat path cap.
+                delta = port.edge[1] - port.edge[0]
+                offset = delta[::-1] * [-0.5, 0.5]
+                if (np.asarray(coords[1]) - port.point) @ offset <= 0:
+                    continue
+                outline = shapely.set_precision(
+                    shapely.Polygon(np.vstack((port.edge, port.edge[::-1] + offset))),
+                    1e-6,
+                )
+                if (
+                    not domain.covers(outline)
+                    or occupied.intersection(outline).area > 1e-6
+                ):
+                    continue
+                nearby = obstacles.geometries[obstacles.query(outline)]
+                if np.any(shapely.area(shapely.intersection(nearby, outline)) > 1e-6):
+                    continue
+                yield StairApron(
+                    outline, edge, port.elevation, edge.length / 2, path_material(tags)
+                )
+                del ports[port.point]
+                occupied = occupied.union(outline)

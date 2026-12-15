@@ -11,6 +11,8 @@ from outshine.terrain.ground_surface import at_grade_width, path_material
 
 GROUND_LANDING_M = 1.5
 GROUND_FLIGHT_LIMIT = 16
+COMPACT_STAIR_WIDTH_M = 1.20
+TURN_SETBACK_M = 0.50
 
 
 @dataclass(frozen=True)
@@ -91,18 +93,35 @@ def riser_layout(heights, run, ceilings, rest=None, max_risers=None):
 
 
 def flight_sections(
-    points, lengths, width, heights, ceiling=None, *, rest=None, max_risers=None
+    points,
+    lengths,
+    width,
+    heights,
+    ceiling=None,
+    *,
+    rest=None,
+    max_risers=None,
+    turn_setback=0.0,
 ):
     along = np.diff(points, axis=0) / lengths[:, None]
     side = along[:, [1, 0]] * [1, -1] * (0.5 * width)
     corner_length = 1 + (along[:-1] * along[1:]).sum(axis=1)
-    if np.any(corner_length < 0.25):
+    # Bound the miter length even when the incident legs are very long.
+    # The compact layout can use a tighter bend with a reserved landing.
+    if np.any(corner_length < (0.125 if turn_setback else 0.25)):
         return None
     miter = np.vstack(
         (side[0], (side[:-1] + side[1:]) / corner_length[:, None], side[-1])
     )
     start = abs((miter[:-1] * along).sum(axis=1))
     end = lengths - abs((miter[1:] * along).sum(axis=1))
+    if turn_setback:
+        # Reserve flat pavement beyond the inside corner on both legs.
+        # A short leg can belong entirely to the landing.
+        if np.any(end - start < 0):
+            return None
+        start[1:] += turn_setback
+        end[:-1] -= turn_setback
     ceilings = None
     if ceiling is not None:
         left, right = points + miter, points - miter
@@ -132,14 +151,27 @@ def flight_sections(
 
 
 def fit_stairway(
-    line, width, height, material="sidewalk", *, ceiling=None, max_risers=None
+    line,
+    width,
+    height,
+    material="sidewalk",
+    *,
+    ceiling=None,
+    max_risers=None,
+    turn_setback=0.0,
 ):
     points = np.asarray(line.coords)
     lengths = np.linalg.norm(np.diff(points, axis=0), axis=1)
     if not len(lengths) or np.any(lengths <= 1e-6):
         return None
     result = flight_sections(
-        points, lengths, width, height(points), ceiling, max_risers=max_risers
+        points,
+        lengths,
+        width,
+        height(points),
+        ceiling,
+        max_risers=max_risers,
+        turn_setback=turn_setback,
     )
     if result is None:
         return None
@@ -279,7 +311,7 @@ def _ground_stairway(line, width, height, material):
 
 def local_stairways(features, domain, water, height, *, carried, rail_space):
     flights = [
-        (line, at_grade_width(tags), path_material(tags))
+        (line, at_grade_width(tags), path_material(tags), "width" not in tags)
         for name, geom, tags in features
         if name == "transportation" and tags.get("subclass") == "steps"
         for line in shapely.get_parts(geom)
@@ -292,10 +324,21 @@ def local_stairways(features, domain, water, height, *, carried, rail_space):
     ]
     accepted = []
     displaced = set()
-    for line, width, material in sorted(flights, key=lambda row: -row[0].length):
+    for line, width, material, inferred in sorted(
+        flights, key=lambda row: -row[0].length
+    ):
         if width is None:
             continue
         stair = _ground_stairway(line, width, height, material)
+        fitted_width = width
+        if stair is None and len(line.coords) > 2 and width >= COMPACT_STAIR_WIDTH_M:
+            if inferred:
+                fitted_width = COMPACT_STAIR_WIDTH_M
+            stair = fit_stairway(
+                line, fitted_width, height, material, turn_setback=TURN_SETBACK_M
+            )
+            if stair is not None and _longest_flight(stair) > GROUND_FLIGHT_LIMIT:
+                continue
         if stair is None or not domain.covers(stair.footprint):
             continue
         if rail_space.intersects(stair.footprint):
@@ -305,6 +348,10 @@ def local_stairways(features, domain, water, height, *, carried, rail_space):
             other.footprint.intersects(stair.footprint) for other in accepted
         ):
             accepted.append(stair)
+            if fitted_width < width:
+                # The wider inferred strip would leave sloping pavement
+                # outside both edges of the fitted flight.
+                displaced.add(shapely.normalize(shapely.set_precision(line, 1e-6)))
     return accepted, displaced
 
 

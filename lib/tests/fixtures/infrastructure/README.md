@@ -62,7 +62,11 @@ at least 1.50 m along the axis and flags runs above 16 risers, internal
 goings below 0.27 m or rises outside 0.10–0.20 m. At each end,
 `port_offsets_m` reports the largest absolute height difference across 81
 points 0.1 mm outside the end edge, or null for incomplete pavement support.
-These samples screen the adjoining pavement separately. The ground planner
+These samples screen the adjoining pavement separately. For verified treads
+and risers, `obstructions` lists non-pavement materials intersecting a sweep
+from 2 mm to 2.10 m above the clipped horizontal treads. Check the list
+separately from tread status. Other faces with a stair pavement material
+and the continuation beyond the ports need separate review. The ground planner
 keeps existing steps where a new landing cannot fit. Review flagged flights,
 turn clearances, headroom, guards, surrounding terrain and both connections
 on the fitted scene before accepting the site.

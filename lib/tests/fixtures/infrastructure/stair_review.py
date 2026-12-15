@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.stairs import GROUND_FLIGHT_LIMIT, GROUND_LANDING_M
 from outshine.architecture.transport.walk_approach_grades import PASSAGE_WIDTH_M
+from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.wall_ground import WallGround
@@ -69,6 +70,29 @@ def _port_offsets(faces, axis, levels):
     return result
 
 
+def _obstructions(world, materials, strip, panels, heights):
+    # Sweep each clipped tread separately so a beam spanning two steps is
+    # tested against both support heights. Leave 2 mm for floor contact.
+    clipped = shapely.intersection(panels, strip)
+    triangles, owner = shapely.get_parts(
+        shapely.constrained_delaunay_triangles(clipped), return_index=True
+    )
+    keep = shapely.area(triangles) > 1e-10
+    xy = shapely.get_coordinates(triangles[keep]).reshape(-1, 4, 2)[:, :3]
+    z = np.repeat(heights[owner[keep], None] + 0.002, 3, axis=1)
+    sweep = ClearanceCut(np.dstack((xy, z)), 2.10 - 0.002)
+    hits = []
+    for name in sorted(world.keys() - set(materials)):
+        vertices, faces = world[name]
+        if not len(faces):
+            continue
+        vertices, faces = np.asarray(vertices), np.asarray(faces)
+        nearby = scan_window_faces(vertices, faces, strip.bounds)
+        if sweep.intersects_surface(vertices, faces[nearby]):
+            hits.append(name)
+    return hits
+
+
 def stair_profile(world, axis, materials):
     strip = axis.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat")
     groups = list(_faces(world, materials, strip.buffer(0.001)))
@@ -132,4 +156,5 @@ def stair_profile(world, axis, materials):
         return report | {"status": "invalid step dimensions"}
     if flights.max() > GROUND_FLIGHT_LIMIT:
         return report | {"status": "missing rest landing"}
+    report["obstructions"] = _obstructions(world, materials, strip, panels, heights)
     return report | {"status": "treads and risers verified"}
