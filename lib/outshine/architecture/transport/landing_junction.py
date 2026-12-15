@@ -71,7 +71,7 @@ def _walk_rows(walks, street, span, zone):
             continue
         for part in shapely.get_parts(line.intersection(landing)):
             if part.length > 1e-6:
-                rows.append(_band(part, size, MAXIMUM_GRADE))
+                rows.append(_band(part, size, MAXIMUM_GRADE, WalkGrade.LANDING))
         for part in shapely.get_parts(line.intersection(zone)):
             if part.geom_type != "LineString":
                 continue
@@ -84,6 +84,54 @@ def _walk_rows(walks, street, span, zone):
                 )
                 rows.append(_band(segment, size, MAXIMUM_GRADE, mode))
     return rows
+
+
+def crossing_turns(rows, area):
+    """Connect crossing ends to offset sidewalk axes in both walking frames."""
+    cross, span = next(
+        (q, width) for q, width, *_, mode in rows if mode is WalkGrade.CROSSING
+    )
+    boundary = area.boundary
+    landings = [
+        (i, q, w)
+        for i, (q, w, *_, mode) in enumerate(rows)
+        if mode is WalkGrade.LANDING
+    ]
+    fitted = list(rows)
+    for i, line, width in landings:
+        if line.distance(boundary) >= width / 2:
+            fitted[i] = (*rows[i][:-1], WalkGrade.TURN)
+    for end in shapely.points(cross.coords):
+        contacts = [
+            (line, width) for _, line, width in landings if line.dwithin(end, width / 2)
+        ]
+        if not contacts:
+            continue
+        line, width = min(
+            contacts,
+            key=lambda item: (
+                end.distance(item[0]),
+                -item[1],
+                shapely.normalize(item[0]).wkb,
+            ),
+        )
+        centre = line.interpolate(line.project(end))
+        if end.distance(centre) < 1e-5:
+            continue
+        # Keep a shoulder between the turn and pinned terrain. The original
+        # full-width landing constraints remain active all the way to the rim.
+        turn = min(GROUND_LANDING_M, span, width)
+        link = shapely.LineString([end, centre])
+        fitted.append(_band(link, turn, MAXIMUM_GRADE, WalkGrade.TURN))
+        if line.distance(boundary) < width / 2:
+            free = line.difference(boundary.buffer(width / 2))
+            for part in shapely.get_parts(free):
+                if part.length > 1e-5 and part.dwithin(centre, 1e-6):
+                    fitted.append(_band(part, turn, MAXIMUM_GRADE, WalkGrade.TURN))
+    turns = [bed for _, _, _, bed, mode in fitted if mode is WalkGrade.TURN]
+    if turns and all(area.covers(bed) for bed in turns):
+        return fitted
+    return None
 
 
 def junction_fit(course, core, width, limit, axes, envelope, context, pavement):

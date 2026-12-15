@@ -10,7 +10,7 @@ from outshine.terrain.ground_surface import route_area
 
 from .bridge_junctions import BridgeJunction
 from .grade_constraints import ROAD_CROSSFALL_LIMIT
-from .landing_junction import junction_fit
+from .landing_junction import crossing_turns, junction_fit
 from .road_grades import SHOULDER_GRADE
 from .road_landing_grades import WalkGrade, fit_ground_profile, smooth_landing_shoulders
 
@@ -178,7 +178,7 @@ def landing_bench(
             required = [
                 bed
                 for _, _, _, bed, mode in rows
-                if mode is True or mode is WalkGrade.CROSSING
+                if mode is True or mode in (WalkGrade.CROSSING, WalkGrade.LANDING)
             ]
             rows.insert(1, transition)
             reserved = shapely.union_all(
@@ -208,9 +208,11 @@ def landing_bench(
             ]
             if len(parts) != 1:
                 continue
-            patch = _fit(ground, parts[0], rows, landing.rim)
-            if patch is not None:
-                return patch
+            turns = crossing_turns(rows, parts[0]) if used else None
+            for candidate in (turns, rows) if turns else (rows,):
+                patch = _fit(ground, parts[0], candidate, landing.rim)
+                if patch is not None:
+                    return patch
     return None
 
 

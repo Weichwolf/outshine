@@ -42,6 +42,8 @@ class WalkGrade(Enum):
     CROSSING = auto()
     CONNECTED = auto()
     APPROACH = auto()
+    LANDING = auto()
+    TURN = auto()
 
 
 @dataclass(frozen=True)
@@ -239,7 +241,11 @@ def _grade_rows(
         forward = directions[lane]
         frame = np.stack((forward, forward[:, ::-1] * [1, -1]), axis=1)
         actual = np.abs(np.einsum("fki,fi->fk", frame, prior[face]))
-        lateral = CROSSING_CROSSFALL if strict is WalkGrade.CROSSING else crossfall
+        lateral = (
+            CROSSING_CROSSFALL
+            if strict in (WalkGrade.CROSSING, WalkGrade.TURN)
+            else crossfall
+        )
         if lateral is None:
             lateral = ROAD_CROSSFALL if limit <= 0.085 else LOCAL_ROAD_CROSSFALL
         bounds = np.tile([limit, lateral], (len(face), 1))
