@@ -3,15 +3,17 @@
 import numpy as np
 
 from ..facade import members, placed
+from .sideboard import COUNTER_DEPTH_M, draw_sideboard
 
 DINING_USES = frozenset({"cafe", "restaurant", "beer", "fast_food"})
 TABLE_HALF_SPAN = 1.04
 AISLE_M = 0.95
+SEATING_DEPTH_M = 1.05
 
 
 def table_centres(xy, windows, doorway):
     left, right, near, back = xy[0, 0], xy[1, 0], xy[0, 1], xy[2, 1]
-    if near - back < 1.05 + AISLE_M:
+    if near - back < SEATING_DEPTH_M + AISLE_M:
         return
     for x0, _, x1, _ in windows:
         centre = (x0 + x1) / 2
@@ -30,6 +32,18 @@ def draw_dining(meshes, xy, windows, doorway, a, axis, normal, bottom, floor, ce
     if not len(centres):
         return
     depth = xy[0, 1] - 0.60
+    if xy[0, 1] - xy[2, 1] >= SEATING_DEPTH_M + AISLE_M + COUNTER_DEPTH_M:
+        draw_sideboard(
+            meshes,
+            xy,
+            centres,
+            doorway,
+            a,
+            axis,
+            normal,
+            bottom + floor,
+            ceiling - floor,
+        )
 
     def fit(material, spans, heights, z0, z1):
         u = (centres[:, None, None] + np.asarray(spans)).reshape(-1, 2)

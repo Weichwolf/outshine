@@ -38,14 +38,23 @@ def storey(depth, use):
 class DiningTests(unittest.TestCase):
     def test_window_seating_leaves_the_entrance_and_back_aisle_clear(self):
         mesh = storey(9, "cafe")
-        chairs = mesh["timber louvre"][0]
+        wood = mesh["timber louvre"][0]
         door = mesh["entrance door"][0]
-        self.assertGreater(
-            np.min(abs(chairs[:, 0] - 8.5)), np.max(abs(door[:, 0] - 8.5))
+        self.assertGreater(np.min(abs(wood[:, 0] - 8.5)), np.max(abs(door[:, 0] - 8.5)))
+        counter, faces = mesh["balustrade limestone"]
+        spans = counter[faces, 0]
+        self.assertTrue(
+            np.all(
+                (spans.max(axis=1) <= door[:, 0].min())
+                | (spans.min(axis=1) >= door[:, 0].max())
+            )
         )
-        self.assertGreater(
-            mesh["interior floor"][0][:, 1].max() - chairs[:, 1].max(), 0.95
-        )
+        tables = mesh["interior joinery"][0]
+        tables = tables[tables[:, 1] < counter[:, 1].min()]
+        self.assertGreaterEqual(counter[:, 1].min() - tables[:, 1].max(), 0.95)
+        shallow = storey(2.5, "cafe")
+        self.assertIn("timber louvre", shallow)
+        self.assertNotIn("balustrade limestone", shallow)
         self.assertNotIn("timber louvre", storey(1.9, "cafe"))
         self.assertNotIn("timber louvre", storey(9, "shop"))
 
