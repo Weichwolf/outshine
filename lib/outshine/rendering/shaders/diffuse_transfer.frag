@@ -1,6 +1,6 @@
 #version 410 core
 
-uniform sampler2D outgoing, directLight;
+uniform sampler2D outgoing;
 uniform bool accumulate;
 uniform sampler2D surroundLight, surroundNormals;
 uniform float surroundScale;
@@ -46,8 +46,12 @@ void main() {
     float horizon = -a / max(length(vec2(a, b)), .00001);
     vec2 slope = vec2(dot(tangent, right) / dot(right, right), dot(tangent, up) / dot(up, up));
     vec2 stepUv = .5 * (slope - (2. * uv - 1.) * dot(tangent, forward));
+    // Decorrelate radial samples as well as slice angles. Coincident rings
+    // otherwise project thin bright edges into repeated bands on nearby walls.
+    float jitter = fract(dot(gl_FragCoord.xy, vec2(.754877666, .569840296)) +
+                         float(i) * .618033989) - .5;
     for (int j = 1; j <= limit; ++j) {
-      float t = float(j) / float(steps);
+      float t = (float(j) + jitter) / float(steps);
       vec2 at = uv + stepUv * (span * t * t);
       bool outside = any(lessThan(at, vec2(0.))) || any(greaterThanEqual(at, vec2(1.)));
       if (outside && surroundScale <= 1.) break;
@@ -124,7 +128,9 @@ void main() {
     // Normalize by projected sky area. Limit noise on downward-facing surfaces.
     float sky = max(.5 * (1. + n.z), 1. / float(slices));
     float loss = min(1., blocked * measure / sky);
-    bounce -= texelFetch(directLight, pixel, 0).rgb * (surface.a * loss);
+    // Remove receiver reflectance before filtering the two diffuse bounces.
+    colour = vec4((incident.rgb + bounce) / max(surface.rgb, vec3(1. / 255.)), loss);
+    return;
   }
-  colour = accumulate ? vec4(incident.rgb + bounce, 0.) : vec4(bounce, depth);
+  colour = vec4(bounce, depth);
 }

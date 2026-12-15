@@ -1681,8 +1681,6 @@ def diffuse_transfer(
     program["rearWeight"].value = rear_weight if rear else 0.0
     for unit, name in zip(BOUNCE_UNITS, names, strict=True):
         program[name].value = unit
-    program["directLight"].value = TRANSMISSION_TEXTURE_UNIT
-    fields[0].use(TRANSMISSION_TEXTURE_UNIT)
     if floor_probe is not None:
         anchor, radius, irradiance = floor_probe
         program["floorProbe"].value = (*anchor, radius)
@@ -1717,15 +1715,43 @@ def diffuse_transfer(
         wide = fields[3:] or centre
         outer = gather(wide, wide, scale) if scale > 1.0 else None
         first = gather(centre, wide, 1.0)
-        target.use()
-        first.use(BOUNCE_UNITS[0])
-        if outer is not None:
-            outer.use(BOUNCE_UNITS[3])
         program["accumulate"].value = True
+        transfer = gather((first, *centre[1:]), (outer or first, wide[1]), 1.0)
+
+        # Reuse the first bounce buffer for the intermediate wavelet scale.
+        resolve_diffuse(ctx, target, centre, transfer, first, forward, right, up)
+
+
+def resolve_diffuse(ctx, target, centre, transfer, scratch, forward, right, up):
+    """Denoise diffuse irradiance before restoring material colour and sky loss."""
+    with ExitStack() as resources:
+        resolve = ctx.program(
+            vertex_shader=SCREEN, fragment_shader=shader(HERE / "diffuse_resolve.frag")
+        )
+        resources.callback(resolve.release)
+        filter_quad = ctx.vertex_array(resolve, [])
+        resources.callback(filter_quad.release)
+        resolve["right"].value = tuple(right)
+        resolve["up"].value = tuple(up)
+        resolve["forward"].value = tuple(forward)
+        for name, unit, texture in zip(
+            ("transfer", "directLight", "normals", "albedo"),
+            BOUNCE_UNITS[:4], (transfer, *centre), strict=True,
+        ):
+            resolve[name].value = unit
+            texture.use(unit)
+        temporary = ctx.framebuffer([scratch])
+        resources.callback(temporary.release)
+        temporary.use()
+        resolve["stride"].value = 1
+        filter_quad.render(vertices=3)
+        target.use()
+        scratch.use(BOUNCE_UNITS[0])
+        resolve["stride"].value = 2
         ctx.blend_func = (moderngl.ONE, moderngl.ONE)
         ctx.enable(moderngl.BLEND)
         resources.callback(ctx.disable, moderngl.BLEND)
-        quad.render(vertices=3)
+        filter_quad.render(vertices=3)
 
 
 def draw_snow(ctx, world, matrix, radiance, seed):
