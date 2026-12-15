@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.building_sites import survey_buildings
+from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.building_form import (
     building_form,
 )
@@ -31,7 +32,12 @@ from outshine.world.view import support_height
 
 class BuildingFoundationTest(unittest.TestCase):
     def test_retained_wall_opens_only_complete_downhill_windows(self):
-        for left, right, panes in [(0, 2.6, 1), (2, 2, 0), (0, 0, 3)]:
+        for left, right, heights in [
+            (0, 2.6, [0.90, 0.45]),
+            (2.6, 0, [0.45, 0.90]),
+            (2, 2, []),
+            (0, 0, [1.35] * 3),
+        ]:
             with self.subTest(left=left, right=right):
                 ground = WallGround(
                     {
@@ -58,11 +64,45 @@ class BuildingFoundationTest(unittest.TestCase):
                     "foundation",
                     ground,
                 )
-                self.assertEqual(len(mesh.get("glass", ([], []))[1]), 2 * panes)
+                self.assertEqual(len(mesh.get("glass", ([], []))[1]), 2 * len(heights))
                 self.assertNotIn("timber louvre", mesh)
-                if panes:
+                if heights:
+                    glass = np.asarray(mesh["glass"][0]).reshape(-1, 4, 3)
+                    np.testing.assert_allclose(np.ptp(glass[:, :, 2], axis=1), heights)
+                    np.testing.assert_allclose(glass[:, :, 2].max(axis=1), 2.28)
                     sill = np.asarray(mesh["window sill"][0])
-                    self.assertTrue(np.all(sill[:, 2] > ground.heights(sill[:, :2])))
+                    self.assertTrue(
+                        np.all(sill[:, 2] > ground.heights(sill[:, :2]) + 0.15)
+                    )
+
+    def test_raised_basement_windows_leave_stairs_and_attached_walls_solid(self):
+        ground = WallGround(
+            {
+                "ground": (
+                    [(-1, -1, 11.4), (11, -1, 11.4), (11, 1, 11.4), (-1, 1, 11.4)],
+                    [[0, 1, 2], [0, 2, 3]],
+                )
+            }
+        )
+        neighbour = BuildingVolume(shapely.box(0, -4, 3, 0), 10, 14)
+        entry = SimpleNamespace(stairs=shapely.box(4, -4, 6, 0), station=5)
+        mesh = MeshBuffers()
+        draw_retained_wall(
+            mesh,
+            np.array([0.0, 0]),
+            np.array([10.0, 0]),
+            9,
+            12.6,
+            FacadeView((5, -6), elevation=13),
+            [(neighbour, False)],
+            "foundation",
+            ground,
+            entry=entry,
+        )
+        pane = np.asarray(mesh["glass"][0])
+        self.assertEqual(len(pane), 4)
+        self.assertGreater(pane[:, 0].min(), 6)
+        np.testing.assert_allclose(np.ptp(pane[:, 2]), 0.45)
 
     def test_downhill_storey_connects_to_sidewalk_without_moving_roof_or_footings(self):
         lot = shapely.box(-6, 0, 6, 10)

@@ -49,6 +49,14 @@ from .stoop_guard import draw_stoop_guard
 from .sunshades import draw_sunshades
 
 
+def draw_window_sill(meshes, opening, clear, a, axis, normal, bottom):
+    x0, z0, x1, _ = opening
+    ledge = (x0 - SILL_MARGIN_M, z0 - SILL_MARGIN_M, x1 + SILL_MARGIN_M, z0)
+    if clear.covers(shapely.box(*ledge)):
+        sill = members([[ledge[0], ledge[2]]], [[ledge[1], z0]], 0, RELIEF_M)
+        placed(meshes, "window sill", *sill, a, axis, normal, bottom)
+
+
 def opening_parts(
     opening,
     material,
@@ -497,11 +505,7 @@ def draw_street_storey(
         if is_entry:
             _draw_entrance_floor(meshes, entry, a, axis, normal, bottom, lights)
         elif relief:
-            x0, z0, x1, _ = opening
-            ledge = (x0 - SILL_MARGIN_M, z0 - SILL_MARGIN_M, x1 + SILL_MARGIN_M, z0)
-            if clear.covers(shapely.box(*ledge)):
-                sill = members([[ledge[0], ledge[2]]], [[ledge[1], z0]], 0, RELIEF_M)
-                placed(meshes, "window sill", *sill, a, axis, normal, bottom)
+            draw_window_sill(meshes, opening, clear, a, axis, normal, bottom)
     draw_dining_portal(meshes, entry, openings, clear, a, axis, normal, bottom)
     base = wall.replace("wall", "street base", 1)
     holes = [shapely.box(*opening) for opening, _, _ in openings]
