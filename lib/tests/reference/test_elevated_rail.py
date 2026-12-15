@@ -9,6 +9,7 @@ import shapely
 from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.platform_canopies import (
     PlatformCanopy,
+    draw_side_platform_shelters,
     fit_platform_annexes,
     platform_canopies,
 )
@@ -2744,6 +2745,87 @@ class ElevatedRailTest(unittest.TestCase):
                         ).size
                     )
         self.assertTrue(support_height(world["rail ballast"], (0, 0)).size)
+
+    def test_side_platform_shelter_preserves_the_walk_and_seats_its_frames(self):
+        covers = [shapely.box(-24, 2, 8, 10), shapely.box(-8, 2, 24, 10)]
+        path = shapely.LineString([(-35, 4), (35, 4)])
+        features = [
+            (
+                "transportation",
+                shapely.box(-36, 1.72, 36, 10),
+                {"class": "path", "subclass": "platform"},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-48, 0), (48, 0)]),
+                {"class": "rail", "subclass": "rail"},
+            ),
+        ]
+        tags = {"class": "path", "subclass": "footway"}
+        buildings = [(roof, {"render_height": 5}) for roof in covers]
+        for changes in (
+            {"layer": 1},
+            {"access": "private"},
+            {"subclass": "steps"},
+            {"indoor": "yes"},
+        ):
+            self.assertFalse(
+                platform_canopies(
+                    [*features, ("transportation", path, tags | changes)], buildings
+                )
+            )
+        features.append(("transportation", path, tags))
+        self.assertFalse(
+            platform_canopies(
+                features, [(covers[0], {"render_height": 5, "building": "retail"})]
+            )
+        )
+        world = assemble(
+            SimpleNamespace(
+                height=lambda xy: 0.02 * xy[:, 0],
+                features=[
+                    *features,
+                    *(("building", roof, props) for roof, props in buildings),
+                ],
+            ),
+            48,
+        )
+        [platform] = world.architecture.surface_platforms
+        xy = np.array([(x, y) for x in np.arange(-32, 32, 0.25) for y in (3.2, 4, 4.8)])
+        np.testing.assert_allclose(
+            indexed_surface_elevations(world["paving"])(xy),
+            platform.heights(xy),
+            atol=1e-5,
+        )
+        for x in (-22, -2, 22):
+            levels = np.unique(support_height(world["roof"], (x, 4)))
+            self.assertEqual(len(levels), 2)
+            self.assertGreater(
+                levels.min() - platform.heights(np.array([[x, 4]]))[0], 4
+            )
+        vertices = np.asarray(world["painted iron"][0])
+        heights = vertices[:, 2] - platform.heights(vertices[:, :2])
+        feet = vertices[heights < 0.1]
+        self.assertGreater(len(feet), 0)
+        self.assertGreater(np.min(heights), -0.1)
+        self.assertLessEqual(heights[heights < 0.1].max(), 0.0)
+        self.assertTrue(np.all(abs(feet[:, 1] - 4) > 0.9))
+        self.assertFalse(support_height(world["roof"], (0, 1)).size)
+
+        cropped = replace(
+            platform,
+            footprint=platform.footprint.intersection(shapely.box(-16, 0, 24, 12)),
+        )
+        meshes = MeshBuffers()
+        plans = platform_canopies(features, buildings[::-1])
+        draw_side_platform_shelters(meshes, tuple(plans.values()), (cropped,))
+        points = np.asarray(meshes["painted iron"][0])
+        bottoms = points[points[:, 2] < cropped.heights(points[:, :2]) + 0.1]
+        np.testing.assert_allclose(
+            np.unique(bottoms[:, :2], axis=0),
+            np.unique(feet[feet[:, 0] > -16, :2], axis=0),
+            atol=1e-6,
+        )
 
     def test_canopy_keeps_the_terminal_clear_of_the_platform_end_walk(self):
         roof = shapely.box(-20, -4, 20, 4)
