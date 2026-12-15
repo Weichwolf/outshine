@@ -267,6 +267,32 @@ class BuildingRoofTest(unittest.TestCase):
         (exposed,) = roofs[0][1].windows
         self.assertEqual(exposed.a[0], 0)
 
+    def test_lower_wing_can_clear_the_window_but_reach_the_soffit(self):
+        main = shapely.box(0, 0, 20, 12)
+        wing = shapely.box(20, 0, 30, 12)
+        for top, glazing, trim in [
+            (5, True, True),
+            (7.45, True, False),
+            (10, False, False),
+        ]:
+            with self.subTest(top=top):
+                _, roofs = plan_roofs(
+                    [main, wing],
+                    [0, 0],
+                    [12, top],
+                    [{"roof:height": 4.5}, {"roof:shape": "flat"}],
+                    [True, False],
+                )
+                roof = roofs[0][1]
+                self.assertEqual(any(w.a[0] == 20 for w in roof.windows), glazing)
+                mesh = MeshBuffers()
+                draw_gable_overhang(mesh, roof.overhang, FacadeView())
+                soffit = np.asarray(mesh["timber louvre"][0])
+                over_wing = soffit[soffit[:, 0] > 20]
+                self.assertEqual(bool(len(over_wing)), trim)
+                if trim:
+                    self.assertGreater(over_wing[:, 2].min(), top)
+
     def test_partial_party_wall_leaves_room_for_narrower_attic_glazing(self):
         lot = shapely.box(0, 0, 20, 12)
         wing = shapely.box(20, 7.6, 30, 12)
