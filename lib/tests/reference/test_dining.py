@@ -1,16 +1,19 @@
 """Street-level dining fits the available frontage and circulation space."""
 
 import unittest
+from dataclasses import replace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.building_form import building_walls
 from outshine.architecture.buildings.entrances import STREET_STOREY_M, Frontage
-from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade import MIN_UPPER_STOREY_M, FacadeView
 from outshine.architecture.buildings.street_facade import (
     draw_street_storey,
     street_openings,
 )
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.palette import WINDOW_GLAZING
 
 
 def frontage(use):
@@ -36,6 +39,36 @@ def storey(depth, use):
 
 
 class DiningTests(unittest.TestCase):
+    def test_high_windows_share_the_room_but_never_cross_an_upper_floor(self):
+        def glazing(height, obstacle=None):
+            mesh = MeshBuffers()
+            building_walls(
+                mesh,
+                shapely.Polygon([(0, 0), (17, 0), (17, 10), (0, 10)]),
+                0,
+                height,
+                FacadeView((8, -6)),
+                (),
+                grounded=True,
+                wall="wall",
+                front=replace(frontage("cafe"), low=True, sill=0),
+                blocked_openings=lambda a, b: obstacle if a[1] == b[1] == 0 else None,
+            )
+            mesh.pack()
+            vertices, faces = mesh[WINDOW_GLAZING]
+            panes = vertices[faces]
+            return panes[
+                (panes[:, :, 1].max(axis=1) < 0.2) & (panes[:, :, 2].min(axis=1) < 1)
+            ]
+
+        single = glazing(5.1)
+        self.assertGreater(single[:, :, 2].max(), 4)
+        blocked = glazing(5.1, shapely.box(0, 3, 8, 5))
+        self.assertLess(blocked[blocked[:, :, 0].max(axis=1) < 8, :, 2].max(), 3)
+        self.assertGreater(blocked[:, :, 2].max(), 4)
+        stacked = glazing(STREET_STOREY_M + MIN_UPPER_STOREY_M)
+        self.assertLess(stacked[:, :, 2].max(), STREET_STOREY_M)
+
     def test_window_seating_leaves_the_entrance_and_back_aisle_clear(self):
         mesh = storey(9, "cafe")
         wood = mesh["timber louvre"][0]
