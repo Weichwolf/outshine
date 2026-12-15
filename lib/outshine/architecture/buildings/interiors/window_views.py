@@ -136,7 +136,7 @@ def _draw_room(
     storey,
     family,
     dining_windows,
-    entrance_light_seats,
+    lights,
 ):
     floor_level = FINISHED_FLOOR_M if doorway is None else doorway[1]
     floor = np.column_stack((xy[:, 0], np.full(4, floor_level), xy[:, 1]))
@@ -169,7 +169,7 @@ def _draw_room(
             bottom,
             floor_level,
             ceiling,
-            entrance_light_seats,
+            lights,
         )
     elif family.workplace and doorway is None:
         draw_workspace(
@@ -181,6 +181,7 @@ def _draw_room(
             bottom + floor_level,
             ceiling - floor_level,
             family.workplace,
+            lights,
         )
         return
     if family.curtains and doorway is None:
@@ -232,7 +233,7 @@ def draw_window_rooms(
     storey=0,
     family=STANDARD,
     dining_windows=frozenset(),
-    entrance_light_seats=None,
+    lights=None,
 ):
     if footprint is None:
         return frozenset()
@@ -267,13 +268,13 @@ def draw_window_rooms(
                     storey,
                     family,
                     dining_windows,
-                    entrance_light_seats,
+                    lights,
                 )
-                if entrance_light_seats is not None and doorway in group:
+                if lights is not None and doorway in group:
                     station = (doorway[0] + doorway[2]) / 2
                     depth = (outline[0, 1] + outline[2, 1]) / 2
                     seat = a + station * axis + depth * normal
-                    entrance_light_seats.append(
+                    lights.append(
                         EntranceLightSeat((*seat, bottom + ceiling), tuple(axis))
                     )
                 glazed.update(group)

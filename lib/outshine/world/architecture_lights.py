@@ -156,6 +156,19 @@ def architecture_spotlights(frame, architecture, *, exterior_level=1.0):
             for pendant in architecture.dining_pendants
         ),
         *(
+            _spotlight(
+                frame,
+                light.position,
+                light.intensity_cd,
+                beam=110,
+                reach=5,
+                radius=0.13,
+                linear_rgb=ENTRANCE_LIGHT_RGB,
+                blend=0.5,
+            )
+            for light in architecture.task_lights
+        ),
+        *(
             _stoop_spotlight(frame, fixture, exterior_level)
             for fixture in architecture.stoop_luminaires
             if exterior_level > 0

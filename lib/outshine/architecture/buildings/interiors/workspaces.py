@@ -1,6 +1,10 @@
 """Window-side desks facing a teaching wall or individual screens."""
 
+from dataclasses import dataclass
+
 import numpy as np
+
+from outshine.materials.palette import ENTRANCE_LIGHT_LENS
 
 from ..facade import members, placed
 
@@ -9,7 +13,13 @@ CHAIR_ZONE_M = 0.86
 AISLE_M = 0.92
 
 
-def draw_workspace(meshes, xy, a, axis, normal, floor, headroom, use):
+@dataclass(frozen=True, slots=True)
+class TaskLight:
+    position: tuple[float, float, float]
+    intensity_cd: float
+
+
+def draw_workspace(meshes, xy, a, axis, normal, floor, headroom, use, lights=None):
     left, right, near, back = xy[0, 0], xy[1, 0], xy[0, 1], xy[2, 1]
     school = use == "school"
     width = right - left
@@ -41,6 +51,27 @@ def draw_workspace(meshes, xy, a, axis, normal, floor, headroom, use):
         np.arange(count) - (count - 1) / 2
     )
     depth = near - CHAIR_ZONE_M
+    if lights is not None:
+        # Divide the desk run into fields with overlapping pools of light.
+        height = headroom - 0.08
+        distance = height - 0.75
+        fields = max(1, round(count * pitch / (1.5 * distance)))
+        stations = centres.mean() + (np.arange(fields) - (fields - 1) / 2) * (
+            count * pitch / fields
+        )
+        offset = depth - DESK_DEPTH_M / 2
+        housing = stations[:, None] + [-0.54, 0.54]
+        fit("frame", housing, [[height + 0.03, headroom]], offset - 0.16, offset + 0.16)
+        fit(
+            ENTRANCE_LIGHT_LENS,
+            housing + [0.03, -0.03],
+            [[height + 0.02, height + 0.03]],
+            offset - 0.13,
+            offset + 0.13,
+        )
+        for station in stations:
+            seat = a + station * axis + offset * normal
+            lights.append(TaskLight((*seat, floor + height), 500 * distance**2))
 
     def row(material, spans, heights, start, end):
         runs = (centres[:, None, None] + np.asarray(spans)).reshape(-1, 2)

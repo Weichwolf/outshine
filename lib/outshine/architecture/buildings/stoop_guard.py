@@ -41,7 +41,7 @@ def _pickets(treads, outward):
     return points, faces
 
 
-def draw_stoop_guard(meshes, front, a, axis, normal, bottom, entrance_light_seats):
+def draw_stoop_guard(meshes, front, a, axis, normal, bottom, lights):
     treads = tuple(entrance_treads(bottom - front.ground, front.risers))
     if len(treads) < 3:
         return
@@ -73,10 +73,10 @@ def draw_stoop_guard(meshes, front, a, axis, normal, bottom, entrance_light_seat
             rectangular_member(
                 meshes, seat, top, transverse, 0.035, 0.035, "painted iron"
             )
-        if side > 0 and front.public_entry and entrance_light_seats is not None:
+        if side > 0 and front.public_entry and lights is not None:
             target = a + front.station * axis + (treads[-1][1] + 0.23) * normal
             if front.approach.covers(shapely.Point(target)):
-                entrance_light_seats.append(
+                lights.append(
                     draw_stoop_luminaire(
                         meshes, seats[-1], transverse, normal, (*target, front.ground)
                     )

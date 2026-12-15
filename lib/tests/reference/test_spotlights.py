@@ -77,6 +77,23 @@ class SpotlightsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             replace(light, radius_m=light.reach_m)
 
+    def test_atlas_keeps_reach_intersections_and_reflected_views(self):
+        from outshine.rendering.glsl import spotlights_in_views
+
+        frame = SimpleNamespace(datum=0, metric=lambda lon, lat: [(lon, lat)])
+        edge = Spotlight(0, 2, 0, 0, -90, 90, 300, 1)
+        reflected = replace(edge, longitude=8)
+        outside = replace(edge, longitude=12)
+        world = SimpleNamespace(spotlights=(edge, reflected, outside), frame=frame)
+        camera = np.eye(4)
+        mirror = np.eye(4)
+        mirror[0] = [-1, 0, 0, 8]
+        self.assertEqual(spotlights_in_views(world, [camera]), (edge,))
+        self.assertEqual(
+            spotlights_in_views(world, [camera, mirror]), (edge, reflected)
+        )
+        self.assertEqual(spotlights_in_views(world, []), world.spotlights)
+
     def test_projected_spotlight_shadows_stay_in_their_atlas_tiles(self):
         try:
             from outshine.rendering import glsl

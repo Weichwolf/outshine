@@ -374,7 +374,7 @@ class LowFacadeTest(unittest.TestCase):
             "wall",
             FacadeView((0, -9)),
             replace(front, public_use="library"),
-            entrance_light_seats=fixtures,
+            lights=fixtures,
         )
         rail = np.asarray(meshes["painted iron"][0])
         across = (rail[:, :2] - a) @ axis - front.station
@@ -792,7 +792,7 @@ class LowFacadeTest(unittest.TestCase):
                 front,
                 footprint=polygon,
                 bays=False,
-                entrance_light_seats=rooms,
+                lights=rooms,
             )
             self.assertIn("entrance door", drawn)
             lamps = install_entrance_luminaires(drawn, rooms, ())

@@ -59,7 +59,7 @@ class HallInteriorTests(unittest.TestCase):
             0, 6.8, 0, shapely.box(5, -2, 8, 0), False, public_use="library"
         )
         seats = []
-        mesh = build(plan, (7, -6), front=front, entrance_light_seats=seats)
+        mesh = build(plan, (7, -6), front=front, lights=seats)
         self.assertEqual(len(seats), 1)
         beams = mesh["painted iron"][0]
         trim = mesh["street trim"][0]

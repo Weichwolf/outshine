@@ -126,7 +126,7 @@ def draw_building(
     rail_enclosure: Literal["portal", "crossing"] | None = None,
     blocked_openings=None,
     service_bays=None,
-    entrance_light_seats=None,
+    lights=None,
     tags=None,
 ):
     if (
@@ -185,7 +185,7 @@ def draw_building(
             form.soffit,
             grade,
             form.wall,
-            entrance_light_seats=entrance_light_seats,
+            lights=lights,
         )
         for pier in form.piers:
             building_walls(
@@ -233,7 +233,7 @@ def draw_building(
             wall=wall,
             foundation_material=wall if portal else "foundation",
             front=front,
-            entrance_light_seats=entrance_light_seats,
+            lights=lights,
             balcony_site=balcony_site if rail_enclosure is None else None,
             street=not portal
             and has_street_storey(form)
@@ -344,7 +344,7 @@ def passage_ceilings(
     grade,
     wall,
     *,
-    entrance_light_seats=None,
+    lights=None,
 ):
     if sum(item.corridor.area for item in passages) - corridor.area > 1e-6:
         for cut in polygons(polygon.intersection(corridor)):
@@ -355,8 +355,8 @@ def passage_ceilings(
         panels = list(vault_panels(item, cut, item.crown_m))
         if panels:
             draw_passage_trim(meshes, polygon, item, grade)
-            if entrance_light_seats is not None:
-                entrance_light_seats.extend(passage_light_seats(item, cut))
+            if lights is not None:
+                lights.extend(passage_light_seats(item, cut))
         if not panels:
             for patch in polygons(cut):
                 passage_ceiling(
@@ -428,7 +428,7 @@ def building_walls(
     wall_ground=None,
     blocked_openings=None,
     service_bays=None,
-    entrance_light_seats=None,
+    lights=None,
 ):
     polygon = shapely.orient_polygons(polygon)
     room_side = None
@@ -542,7 +542,7 @@ def building_walls(
                     room_floor_min=bottom + STREET_STOREY_M,
                     lower_footprint=lower,
                     windows=windows,
-                    entrance_light_seats=entrance_light_seats,
+                    lights=lights,
                 )
                 continue
             floor_top = bottom
@@ -577,7 +577,7 @@ def building_walls(
                     hall=interior,
                     footprint=lower if extra else room_footprint,
                     clearance=room_clearance(polygon, a, b) if extra else None,
-                    entrance_light_seats=entrance_light_seats,
+                    lights=lights,
                 )
             if floor_top >= top:
                 continue
@@ -604,6 +604,7 @@ def building_walls(
                 if street_wing or (ring_index == 0 and grounded and bays)
                 else None,
                 room_frontage=frontage,
+                lights=lights,
                 room_floor_min=bottom if street_wing else bottom + STREET_STOREY_M,
                 lower_footprint=lower,
             )

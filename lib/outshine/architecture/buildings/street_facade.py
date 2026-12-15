@@ -203,7 +203,7 @@ def entrance_steps(front, bottom):
         yield core, nosing
 
 
-def _draw_entrance_floor(meshes, front, a, axis, normal, bottom, entrance_light_seats):
+def _draw_entrance_floor(meshes, front, a, axis, normal, bottom, lights):
     if front.sill is None:
         flights = zip(*entrance_steps(front, bottom), strict=True)
         for name, group in zip(("foundation", "portal stone"), flights):
@@ -218,7 +218,7 @@ def _draw_entrance_floor(meshes, front, a, axis, normal, bottom, entrance_light_
                 normal,
                 bottom,
             )
-        draw_stoop_guard(meshes, front, a, axis, normal, bottom, entrance_light_seats)
+        draw_stoop_guard(meshes, front, a, axis, normal, bottom, lights)
     else:
         for section in front.floor:
             add_polygon_cap(meshes, "foundation", section.footprint, section.elevation)
@@ -246,7 +246,7 @@ def draw_low_front(
     room_floor_min=-np.inf,
     lower_footprint=None,
     windows=STANDARD,
-    entrance_light_seats=None,
+    lights=None,
 ):
     width, axis, normal = edge_frame(a, b)
     height = top - bottom
@@ -277,6 +277,7 @@ def draw_low_front(
         room_floor_min=room_floor_min,
         lower_footprint=lower_footprint,
         windows=windows,
+        lights=lights,
         wall_opening=aperture if entry_visible else None,
     )
     if entry_visible:
@@ -291,7 +292,7 @@ def draw_low_front(
                 height,
                 footprint,
                 doorway=door,
-                entrance_light_seats=entrance_light_seats,
+                lights=lights,
             )
             if _daylit_entry(front, threshold, detail)
             else ()
@@ -304,9 +305,7 @@ def draw_low_front(
             glazed_entry=door in rooms,
         ):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
-        _draw_entrance_floor(
-            meshes, front, a, axis, normal, bottom, entrance_light_seats
-        )
+        _draw_entrance_floor(meshes, front, a, axis, normal, bottom, lights)
 
 
 def _dining_bay(entry, windows, u):
@@ -366,7 +365,7 @@ def draw_street_storey(
     hall=None,
     footprint=None,
     clearance=None,
-    entrance_light_seats=None,
+    lights=None,
 ):
     if np.linalg.norm(b - a) < 0.01:
         return
@@ -440,7 +439,7 @@ def draw_street_storey(
             bottom,
             height,
             doorway,
-            entrance_light_seats,
+            lights,
         )
     else:
         glazed = draw_window_rooms(
@@ -456,7 +455,7 @@ def draw_street_storey(
             clearance=clearance,
             family=windows,
             dining_windows=dining_windows,
-            entrance_light_seats=entrance_light_seats,
+            lights=lights,
         )
     for opening, material, relief in openings:
         if material == "glass" and opening in glazed:
@@ -472,9 +471,7 @@ def draw_street_storey(
         ):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
         if is_entry:
-            _draw_entrance_floor(
-                meshes, entry, a, axis, normal, bottom, entrance_light_seats
-            )
+            _draw_entrance_floor(meshes, entry, a, axis, normal, bottom, lights)
         elif relief:
             x0, z0, x1, _ = opening
             ledge = (x0 - SILL_MARGIN_M, z0 - SILL_MARGIN_M, x1 + SILL_MARGIN_M, z0)

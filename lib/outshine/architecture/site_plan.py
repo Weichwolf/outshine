@@ -21,6 +21,7 @@ class ArchitecturePlan:
     entrance_canopies: dict = field(default_factory=dict)
     entrance_luminaires: tuple = ()
     dining_pendants: tuple = ()
+    task_lights: tuple = ()
     stoop_luminaires: tuple = ()
     service_access: tuple = ()
     covered_walks: tuple = ()

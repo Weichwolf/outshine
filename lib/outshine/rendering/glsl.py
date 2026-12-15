@@ -829,6 +829,10 @@ def shadow_projection(world, span, forward_offset, *, resolution=None, direction
     return light
 
 
+def clip_planes(matrix):
+    return np.concatenate((matrix[3] + matrix[:3], matrix[3] - matrix[:3]))
+
+
 def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
     casters, filtered = [], []
     for batch in draws:
@@ -840,9 +844,7 @@ def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
         if perspective:
             centres, half_axes = batch.bounds
             # Project the bounds onto the six homogeneous clip planes.
-            planes = np.concatenate(
-                (projection[3] + projection[:3], projection[3] - projection[:3])
-            )
+            planes = clip_planes(projection)
             normals = planes[:, :3].T
             radius = np.abs(half_axes @ normals).sum(axis=1)
             keep = (centres @ normals + planes[:, 3] + radius >= -1e-4).all(axis=1)
@@ -942,8 +944,31 @@ def spotlight_projection(spotlight, position):
     return clip @ view
 
 
-def render_spotlight_shadows(ctx, prog, draws, world):
-    count = len(world.spotlights)
+def spotlights_in_views(world, views):
+    """Keep the entire reach of a light for every pass that samples the atlas."""
+    if not views or not world.spotlights:
+        return world.spotlights
+    centres = np.asarray([light.position(world.frame) for light in world.spotlights])
+    radii = np.asarray([light.reach_m for light in world.spotlights])[:, None]
+    keep = np.zeros(len(centres), dtype=bool)
+    for view in views:
+        planes = clip_planes(view)
+        normals = planes[:, :3].T
+        distance = centres @ normals + planes[:, 3]
+        keep |= (distance + radii * np.linalg.norm(normals, axis=0) >= -1e-4).all(
+            axis=1
+        )
+    return tuple(
+        light for light, hit in zip(world.spotlights, keep, strict=True) if hit
+    )
+
+
+def render_spotlight_shadows(ctx, prog, draws, world, views=()):
+    lights = spotlights_in_views(world, views)
+    count = len(lights)
+    if not count:
+        prog["spotlightCount"].value = 0
+        return ()
     columns = ceil(sqrt(count))
     rows = (count + columns - 1) // columns
     size = SPOTLIGHT_SHADOW_SIZE
@@ -952,7 +977,7 @@ def render_spotlight_shadows(ctx, prog, draws, world):
         raise ValueError("spotlights exceed the GLSL shadow atlas capacity")
     table = np.zeros((count, 8, 4), dtype="f4")
     projections = []
-    for i, light in enumerate(world.spotlights):
+    for i, light in enumerate(lights):
         position = light.position(world.frame)
         projection = spotlight_projection(light, position)
         projections.append(projection)
@@ -2145,9 +2170,21 @@ def render(
     shadow_target.release()
     shadow_atlas.use(SHADOW_TEXTURE_UNIT)
     shadow_maps = (shadow_atlas,)
-    if world.spotlights:
-        shadow_maps += render_spotlight_shadows(ctx, prog, draws, world)
     planes = reflection_planes(world)
+    scale = max(1.0, 2.0 / np.linalg.norm(up))
+    wide = m.copy()
+    wide[:2] /= scale
+    if world.spotlights:
+        mirrors = (*planes, pane) if pane is not None else planes
+        views = (wide, *(m @ plane.mirror() for plane in mirrors))
+        # An upward portal probe depends on a later depth readback.
+        if (
+            world.submerged is None
+            and scale > 1
+            and portal_irradiance.portal_weight(world)
+        ):
+            views = ()
+        shadow_maps += render_spotlight_shadows(ctx, prog, draws, world, views)
     reflection, reflection_ms = capture_reflections(
         ctx, prog, draws, textures, terrain_maps, world, m, planes, pane
     )
@@ -2188,13 +2225,9 @@ def render(
             exterior_entrance_light_level=world.exterior_entrance_light_level,
         )
 
-    # A vertical half-angle of atan(2) includes the ground past the lower frame edge.
-    scale = max(1.0, 2.0 / np.linalg.norm(up))
     surroundings = ()
     floor_probe = None
     if world.submerged is None and scale > 1.0:
-        wide = m.copy()
-        wide[:2] /= scale
         extent = tuple(side // 4 for side in target.size)
         surroundings = capture_surroundings(ctx, extent, wide, draw_opaque)
         floor_probe = capture_portal(
