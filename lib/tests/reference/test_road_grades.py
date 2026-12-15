@@ -19,6 +19,7 @@ from outshine.architecture.transport.road_grades import (
     fit_road_grades,
 )
 from outshine.architecture.transport.roadside_clearances import fit_roadside_alignment
+from outshine.architecture.transport.street_landing_benches import landing_bench
 from outshine.architecture.transport.tram_grades import TRAM_CROSSLEVEL_M
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
@@ -136,6 +137,32 @@ class RoadGradeTest(unittest.TestCase):
                 self.assertAlmostEqual(
                     road.max(), support_height(wider["road"], (x, edge)).max(), places=7
                 )
+
+    def test_street_landing_keeps_a_fixed_crossing_and_tram_clear(self):
+        axis = shapely.LineString([(-40, 0), (40, 0)])
+        street = route_area(axis, 5.5)
+        landing = SimpleNamespace(
+            rim=np.array([0.0, -2.75]), direction=np.array([0.0, 1.0])
+        )
+        x = np.arange(-45, 46, 1.5)
+        data = lattice(x, x, lambda xy: xy[:, 1] * 0.3)
+        ground = BridgeGround(SimpleNamespace(), *data)
+
+        def fit(fixed=()):
+            return landing_bench(
+                ground,
+                landing,
+                [(axis, 5.5, 0.16, None)],
+                street,
+                shapely.STRtree(fixed),
+                (),
+                ground.extent,
+            )
+
+        self.assertIsNotNone(fit())
+        self.assertIsNone(fit((shapely.box(2, -4, 4, 4),)))
+        ground.source.street_tram_lines = (axis,)
+        self.assertIsNone(fit())
 
     def test_road_bench_preserves_excluded_path_and_joins_the_native_slope(self):
         axis = shapely.LineString([(-20, 0), (20, 0)])

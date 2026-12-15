@@ -29,6 +29,7 @@ from .road_landing_grades import (
     fit_ground_profile,
     smooth_landing_shoulders,
 )
+from .street_landing_benches import landing_bench
 from .tram_grades import fit_bench_tracks
 
 BENCH_CORE_REACH_WIDTHS = 5
@@ -230,12 +231,15 @@ def _fit_bench(ground, axis, width, limit, station, frame, pavement, occupied, w
     )
 
 
-def fit_road_benches(ground, routes, pavement, protected, *, retained=(), window=None):
+def fit_road_benches(
+    ground, routes, pavement, protected, *, retained=(), window=None, street_landings=()
+):
     if pavement.is_empty:
         return ()
     pavement = pavement.buffer(PAVEMENT_EDGE_MARGIN_M)
     shapely.prepare(pavement)
     axes, footprints, owners, seen = [], [], [], set()
+    walks = []
     for geometry, tags in routes:
         width = at_grade_width(tags)
         if width is None or geometry.is_empty:
@@ -252,6 +256,8 @@ def fit_road_benches(ground, routes, pavement, protected, *, retained=(), window
             seen.add(key)
             footprints.append(route_area(axis, width))
             owners.append(owner)
+            if street_landings and tags.get("class") == "path":
+                walks.append(footprints[-1])
             if limit is not None and carriageway_material(tags) == "road":
                 axes.append((axis, width, limit, owner))
     fixed = shapely.STRtree(shapely.get_parts(tuple(protected)))
@@ -261,6 +267,17 @@ def fit_road_benches(ground, routes, pavement, protected, *, retained=(), window
         key=lambda item: (-item[0], tuple(item[-1].origin), item[5]),
     )
     patches = list(retained)
+    if street_landings:
+        landing_fixed = shapely.STRtree([*fixed.geometries, *walks])
+    for landing in street_landings:
+        try:
+            bench = landing_bench(
+                ground, landing, axes, pavement, landing_fixed, patches, window
+            )
+        except (ValueError, shapely.GEOSException):
+            continue
+        if bench is not None:
+            patches.append(bench)
     for _, axis, width, limit, owner, station, support, frame in candidates:
 
         def occupied(area, owner=owner):
