@@ -1,5 +1,7 @@
 """Pitched roof verges, stepped cappings and protected setback terraces."""
 
+from dataclasses import dataclass
+
 import numpy as np
 import shapely
 
@@ -23,8 +25,20 @@ FASCIA_DEPTH_M = 0.16
 DRIP_EDGE_M = 0.045
 
 
-def draw_gable_overhang(meshes, footprint, section, view):
+@dataclass(frozen=True)
+class GableOverhang:
+    footprint: shapely.Polygon
+    section: RoofSection
+    neighbours: tuple[shapely.Polygon, ...]
+
+
+def _roof_outline(footprint):
+    return footprint.buffer(GABLE_OVERHANG_M, join_style="mitre", mitre_limit=1.5)
+
+
+def draw_gable_overhang(meshes, overhang, view):
     """Continue both roof planes past the wall and return the soffit under them."""
+    footprint, section = overhang.footprint, overhang.section
     reach = GABLE_OVERHANG_M * view.focal / RELIEF_PIXELS
     if not footprint.dwithin(shapely.Point(view.eye), reach):
         return
@@ -34,14 +48,28 @@ def draw_gable_overhang(meshes, footprint, section, view):
     left += extension * (left - ridge) / (ridge[0] - left[0])
     right += extension * (right - ridge) / (right[0] - ridge[0])
     extended = RoofSection(tuple(map(tuple, (left, ridge, right))), section.axis_xy)
-    outline = footprint.buffer(GABLE_OVERHANG_M, join_style="mitre", mitre_limit=1.5)
-    try:
-        skirt = section_surface(outline.difference(footprint), extended)
-    except (ValueError, shapely.GEOSException):
-        return
+    outline = _roof_outline(footprint)
+    if overhang.neighbours:
+        reserved = shapely.union_all([_roof_outline(p) for p in overhang.neighbours])
+        outline = outline.difference(reserved)
+    for strip in polygons(outline.difference(footprint)):
+        try:
+            skirt = section_surface(strip, extended)
+        except (ValueError, shapely.GEOSException):
+            continue
+        _draw_fascia(meshes, skirt, outline.boundary, footprint.boundary)
+
+
+def _draw_fascia(meshes, skirt, boundary, wall):
     upper, faces = skirt["vertices"], skirt["faces"]
     edges = upper[faces[:, [[0, 1], [1, 2], [2, 0]]]].reshape(-1, 2, 3)
-    outer = boundary_edges(edges, outline.boundary)
+    bearing = boundary_edges(edges, wall)
+    if (
+        np.linalg.norm(bearing[:, 1, :2] - bearing[:, 0, :2], axis=1).sum()
+        < GABLE_OVERHANG_M
+    ):
+        return
+    outer = boundary_edges(edges, boundary)
     meshes.add("roof tile", upper, faces)
     meshes.add("timber louvre", upper - [0, 0, FASCIA_DEPTH_M], faces[:, ::-1])
     vertical_faces(meshes, "roof coping", outer, outer[:, :, 2] - DRIP_EDGE_M)

@@ -1720,9 +1720,7 @@ def _assemble(
                 forms[index].wall, roof.ends, np.arange(len(roof.ends)).reshape(-1, 3)
             )
         if roof.overhang is not None:
-            draw_gable_overhang(
-                building_meshes, forms[index].polygon, roof.overhang, facade_view
-            )
+            draw_gable_overhang(building_meshes, roof.overhang, facade_view)
         for window in roof.windows:
             draw_gable_window(building_meshes, window, roof.eave, facade_view)
     neighbours = building_neighbours(

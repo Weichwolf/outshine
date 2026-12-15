@@ -136,13 +136,13 @@ class BuildingRoofTest(unittest.TestCase):
         _, roofs = plan_roofs([lot], [0], [12], [{"roof:height": 3}], [True])
         roof = roofs[0][1]
         mesh = MeshBuffers()
-        draw_gable_overhang(mesh, lot, roof.overhang, FacadeView())
+        draw_gable_overhang(mesh, roof.overhang, FacadeView())
         upper, faces = map(np.asarray, mesh["roof tile"])
         plan = shapely.union_all(shapely.polygons(upper[faces][:, :, :2]))
         outer = lot.buffer(GABLE_OVERHANG_M, join_style="mitre")
         self.assertLess(plan.symmetric_difference(outer - lot).area, 1e-7)
-        axis = np.array(roof.overhang.axis_xy)
-        run = upper[:, :2] @ axis - roof.overhang.knots[1][0]
+        axis = np.array(roof.overhang.section.axis_xy)
+        run = upper[:, :2] @ axis - roof.overhang.section.knots[1][0]
         np.testing.assert_allclose(upper[:, 2], 12 - 0.6 * abs(run))
         lower, underside = map(np.asarray, mesh["timber louvre"])
         np.testing.assert_allclose(lower, upper - [0, 0, FASCIA_DEPTH_M])
@@ -158,9 +158,57 @@ class BuildingRoofTest(unittest.TestCase):
         other = shapely.box(20.5, 0, 40.5, 10)
         _, roofs = plan_roofs([lot, other], [0, 0], [12, 12], [{}, {}], [True, True])
         self.assertEqual(len(roofs), 2)
-        for _, roof in roofs:
+        strips = []
+        for i, roof in roofs:
             self.assertTrue(roof.windows)
-            self.assertIsNone(roof.overhang)
+            mesh = MeshBuffers()
+            draw_gable_overhang(mesh, roof.overhang, FacadeView())
+            vertices, faces = map(np.asarray, mesh["roof tile"])
+            strip = shapely.union_all(shapely.polygons(vertices[faces][:, :, :2]))
+            footprint = (lot, other)[i]
+            self.assertTrue(strip.covers(shapely.Point(footprint.centroid.x, -0.2)))
+            self.assertTrue(strip.disjoint((other, lot)[i]))
+            strips.append(strip)
+        self.assertTrue(strips[0].disjoint(strips[1]))
+
+    def test_cross_wings_split_the_eaves_and_close_the_cut_ends(self):
+        building = shapely.box(0, 0, 20, 10)
+        wings = [shapely.box(8, -6, 12, 0), shapely.box(8, 10, 12, 16)]
+        _, roofs = plan_roofs(
+            [building, *wings],
+            [0] * 3,
+            [12, 14, 14],
+            [{}, {}, {}],
+            [True, False, False],
+        )
+        mesh = MeshBuffers()
+        draw_gable_overhang(mesh, roofs[0][1].overhang, FacadeView())
+        tiles, faces = map(np.asarray, mesh["roof tile"])
+        strip = shapely.union_all(shapely.polygons(tiles[faces][:, :, :2]))
+        self.assertEqual(len(strip.geoms), 2)
+        self.assertTrue(all(strip.disjoint(p) for p in wings))
+        for material in ("roof coping", "painted iron"):
+            segments = np.asarray(mesh[material][0]).reshape(-1, 4, 3)[:, :2, :2]
+            rim = shapely.union_all(shapely.linestrings(segments))
+            expected = strip.boundary.difference(building.boundary)
+            self.assertLess(rim.symmetric_difference(expected).length, 1e-7)
+
+    def test_rotated_row_keeps_supported_eaves_after_clipping(self):
+        def rotate(lot):
+            return shapely.affinity.rotate(lot, 31, origin=(0, 0))
+
+        building = rotate(shapely.box(0, 0, 20, 10))
+        neighbour = rotate(shapely.box(5, 10, 14, 20))
+        _, roofs = plan_roofs(
+            [building, neighbour], [0, 0], [12, 16], [{}, {}], [True, False]
+        )
+        mesh = MeshBuffers()
+        draw_gable_overhang(mesh, roofs[0][1].overhang, FacadeView())
+        tiles, faces = map(np.asarray, mesh["roof tile"])
+        plan = shapely.union_all(shapely.polygons(tiles[faces][:, :, :2]))
+        self.assertTrue(plan.covers(rotate(shapely.Point(2, 10.2))))
+        self.assertTrue(plan.covers(rotate(shapely.Point(17, 10.2))))
+        self.assertTrue(plan.disjoint(neighbour))
 
     def test_gable_closes_ends_within_mapped_height(self):
         footprint = shapely.box(0, 0, 20, 8)
@@ -236,7 +284,10 @@ class BuildingRoofTest(unittest.TestCase):
         self.assertAlmostEqual(float(roof[:, 2].max()), 12.5)
         projected = shapely.polygons(roof.reshape(-1, 3, 3)[:, :, :2])
         self.assertLess(
-            shapely.union_all(projected).symmetric_difference(a | b).area, 1e-8
+            shapely.union_all(projected)
+            .symmetric_difference((a | b).buffer(GABLE_OVERHANG_M, join_style="mitre"))
+            .area,
+            1e-8,
         )
         eaves, roofs = plan_roofs(
             [a, b], [0.5, 0.5], [12.5, 12.5], [{}, {}], [True, True]
