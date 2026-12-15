@@ -18,6 +18,7 @@ from outshine.architecture.buildings.entrances import (
     frontages,
 )
 from outshine.architecture.buildings.facade import (
+    FLASHING_DEPTH_M,
     PORTRAIT,
     RIBBON,
     SILL_MARGIN_M,
@@ -43,6 +44,41 @@ from shapely.affinity import rotate
 
 
 class FacadeTest(unittest.TestCase):
+    def test_ribbon_clears_a_low_wing_without_changing_openings_at_distance(self):
+        # The upper sill is at 4 m. The wing leaves room for flashing only.
+        for roof, open_above in ((3.95, True), (3.99, False)):
+            face = shapely.box(0, 0, 10.2, 6.4) - shapely.box(3.4, 0, 10.2, roof)
+            for distance in (10, 140):
+                with self.subTest(roof=roof, distance=distance):
+                    mesh = MeshBuffers()
+                    draw_facade(
+                        mesh,
+                        np.array([0.0, 0.0]),
+                        np.array([10.2, 0.0]),
+                        0,
+                        6.4,
+                        FacadeView((5, -distance)),
+                        grounded=False,
+                        bays=True,
+                        windows=RIBBON,
+                        exposed=face,
+                    )
+                    vertices, faces = map(np.asarray, mesh["wall"])
+                    panel = shapely.union_all(
+                        shapely.polygons(vertices[faces][:, :, [0, 2]])
+                    )
+                    self.assertFalse(panel.covers(shapely.Point(1.7, 4.8)))
+                    for x in (5.1, 8.5):
+                        self.assertEqual(
+                            panel.covers(shapely.Point(x, 4.8)), not open_above
+                        )
+                    if distance == 10 and open_above:
+                        ledges = np.asarray(mesh["window sill"][0])
+                        thin = ledges[ledges[:, 0] > 3.4, 2]
+                        self.assertAlmostEqual(thin.min(), 4 - FLASHING_DEPTH_M)
+                        self.assertGreater(thin.min(), roof)
+                        self.assertAlmostEqual(ledges[:, 2].min(), 0.8 - SILL_MARGIN_M)
+
     def test_street_ledges_follow_the_upper_window_family(self):
         for windows in (PORTRAIT, STANDARD, RIBBON):
             mesh = MeshBuffers()
