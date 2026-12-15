@@ -249,6 +249,7 @@ def _bank_stairs(landings, benches, routes, pavement, domain, blockers, height):
                             levels[outside] = height(xy[outside])
                         return levels
 
+                    side = None
                     for branch, link, additions, entry in bank_junction(
                         line, coords, paths, panels[-1], width, pavement, fitted_height
                     ):
@@ -265,10 +266,10 @@ def _bank_stairs(landings, benches, routes, pavement, domain, blockers, height):
                             continue
                         area = combined
                         panels = (*panels[:-1], *additions)
-                        yield branch, (entry,), link
+                        side = branch, (entry,), link
                         break
                     occupied.append(area)
-                    yield flight, panels, axis
+                    yield flight, panels, axis, side
 
 
 def bank_stairs(landings, benches, routes, pavement, domain, blockers, height):
