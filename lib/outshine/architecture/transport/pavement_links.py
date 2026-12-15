@@ -63,9 +63,15 @@ def fit_pavement_link(
             return None
         along = (points[1] - points[0]) / course.length
         axes = np.stack((along, along[::-1] * [-1, 1]))
-        # Bound the sum of absolute along and across slopes by testing
-        # the two unit diagonals of the walk, independent of compass bearing.
-        surface_axes = np.array([[1, 1], [1, -1]]) @ axes / np.sqrt(2)
+        # With |p| <= g, the chord from (0, b) to (g, sqrt(b² - g²))
+        # bounds |q| inside the slope disk. Larger inherited caps need
+        # no steeper chord. Elastic ties still need the full diamond.
+        weight = 1.0
+        if strict_ties and surface_grade > MAXIMUM_GRADE:
+            weight = MAXIMUM_GRADE / (
+                surface_grade + np.sqrt(surface_grade**2 - MAXIMUM_GRADE**2)
+            )
+        surface_axes = np.array([[weight, 1], [weight, -1]]) @ axes / np.sqrt(2)
         origin = np.zeros(2)
 
         def project(shape):
@@ -119,17 +125,28 @@ def fit_pavement_link(
         deck = through.buffer(_clearance_radius(width) + 0.009, cap_style="flat")
         passage = through.buffer(_clearance_radius(PASSAGE_WIDTH_M) + 0.009)
         bands = ((deck.union(passage), axes),)
-    breaks = (
-        *seams,
-        *shapely.force_2d(profiles),
-        *(region.boundary for region, _ in bands),
-    )
+    breaks = [project(region.boundary) for region, _ in bands]
+    if through is None:
+        breaks.extend(map(project, (*seams, *shapely.force_2d(profiles))))
+    else:
+        # Construct the straight strip and both profiles in the same
+        # frame. Independently rotating collinear edges can move a knot
+        # just outside the patch and cut across a change in crossfall.
+        strip = shapely.box(0, -width / 2, course.length, width / 2)
+        if patch.hausdorff_distance(strip) > CONTACT_TOLERANCE_M or patch.interiors:
+            return None
+        patch = strip
+        for x, profile in zip((0, course.length), profiles, strict=True):
+            knots = shapely.get_coordinates(project(shapely.force_2d(profile)))
+            knots[:, 0] = x
+            knots[[0, -1], 1] = [-width / 2, width / 2]
+            breaks.append(shapely.LineString(knots))
     lattice = patch_mesh(
         patch,
         lambda xy: np.zeros(len(xy)),
         origin,
         spacing,
-        breaks=tuple(map(project, breaks)),
+        breaks=breaks,
     )
     if not 0 < len(lattice.vertices) <= JUNCTION_BUDGET.max_vertices:
         return None

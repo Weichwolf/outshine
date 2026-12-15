@@ -118,10 +118,24 @@ retaining faces. It excludes side branches and rejects drops reaching the
 guard threshold. The complete site still needs support and runoff checks.
 
 In a straight walk's own frame let p and q be the along and across slopes.
-Bounding both diagonal derivatives by b/√2 gives |p + q| ≤ b and
-|p − q| ≤ b. Their maximum is |p| + |q|, which bounds the gradient norm.
-This conservative test rotates with the walk. A failed test leaves other
-surfaces within the Euclidean slope limit possible.
+For elastic ties bound |p ± q| by the verge limit b. Their maximum
+is |p| + |q|, which bounds the gradient norm. For strict ties the
+independent constraint |p| ≤ g < b allows more of the slope disk.
+Use both signs in
+
+    |k p ± q| ≤ b,    k = g / (b + √(b² − g²)).
+
+In the first quadrant the upper edge joins (0, b) to (g, √(b² − g²)).
+The segment lies inside the disk by convexity. Reflection covers the
+other quadrants. If a seam inherits a larger cap B, the chord for B
+has smaller k. Keeping k and increasing the right hand side to B
+remains sufficient. This bound still excludes some feasible gradients.
+
+The two transverse profiles and the rectangular strip share exact
+longitudinal coordinates in the local frame. Otherwise a rotated seam
+can miss an interior knot during clipping. A chord across that knot
+can introduce a step even when all surviving vertices match. Recheck
+the fitted surface at the union of old and new seam breakpoints.
 
 For an end seam with absolute rise H across width W and a port at distance
 L with crossfall at most c over that width, the peak longitudinal grade g
@@ -164,7 +178,7 @@ and routes around a bend.
 
 A transverse edge pinned to an old seam fixes the slope along that edge
 on its incident triangle. Where that slope exceeds the verge limit, allow
-the peak inherited transverse slope plus 0.0002 in the diagonal bound
+the peak inherited transverse slope plus 0.0002 in the slope bound
 on triangles within one grid spacing of that seam. This also includes
 the next row of incident triangles. Keep the usual limit elsewhere.
 The ties can still be too steep transversely for continued walking.
