@@ -13,6 +13,7 @@ from outshine.geometry.mesh_buffers import (
 )
 from outshine.geometry.polygons import polygons
 
+from .building_colours import building_seed
 from .facade import RELIEF_PIXELS
 from .hall_roof import draw_rooflights
 from .roof_services import draw_roof_services
@@ -169,7 +170,9 @@ def draw_roof_terrace(meshes, footprint, storey, wall, site, view):
     return walk
 
 
-def draw_flat_roof(meshes, roof, top, tags, *, view=None, hall=None, workplace=False):
+def draw_flat_roof(
+    meshes, roof, top, tags, *, view=None, hall=None, workplace=False, source=None
+):
     """Fit a parapet and drainage strip and return the structural deck elevation."""
     material = tags.get("roof:material", tags.get("roof_material"))
     if material in {"roof_tiles", "tiles", "clay_tiles"}:
@@ -223,5 +226,10 @@ def draw_flat_roof(meshes, roof, top, tags, *, view=None, hall=None, workplace=F
     ):
         if hall is not None and hall.rooflights is not None:
             bed = bed.difference(hall.rooflights.buffer(0.75))
-        draw_roof_services(meshes, bed, deck, tags, workplace)
+        seed = (
+            building_seed(tags, roof.centroid.coords[0], source)
+            if tags.get("id") is not None
+            else None
+        )
+        draw_roof_services(meshes, bed, deck, tags, workplace or industrial, seed=seed)
     return deck

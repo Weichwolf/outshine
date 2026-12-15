@@ -4,7 +4,6 @@ import numpy as np
 import shapely
 
 from ._rectangle import minimum_rectangle
-from .building_colours import building_seed
 from .facade import members
 
 MODULE_M = 1.78
@@ -62,13 +61,40 @@ def _pairs(centres, axes):
     return (centres[:, None, :] + offsets).reshape(-1, 2)
 
 
-def draw_roof_services(meshes, bed, deck, tags, workplace):
+def _solar_field(sites, axes, centre, seed, partial):
+    """Group opposing pairs in banks, leaving cross aisles on large decks."""
+    if len(sites) < 4:
+        return sites
+    along, across = ((sites - centre) @ axes.T).T
+    rows = np.round(across, 4)
+    if partial:
+        bands = rows if np.ptp(rows) else np.round(along, 4)
+        direction = 1 if seed & 16 else -1
+        order = np.unique(bands)[::direction]
+        # Reserve a strip of free deck without reducing large roofs to one row.
+        count = len(order) - (seed >> 5) % (1 + len(order) * 2 // 3)
+        keep = np.isin(bands, order[:count])
+        sites, along, rows = sites[keep], along[keep], rows[keep]
+
+    # Break long runs at a module pair and deep fields at a whole row.
+    def aisles(values, bank):
+        stations, index = np.unique(values, return_inverse=True)
+        groups = (len(stations) + bank) // (bank + 1)
+        cuts = np.arange(1, groups) * len(stations) // groups
+        return np.isin(index, cuts)
+
+    clear = aisles(np.round(along, 4), 9) | aisles(rows, 6)
+    return sites[~clear] if not clear.all() else sites
+
+
+def draw_roof_services(meshes, bed, deck, tags, workplace, *, seed=None):
     if bed.is_empty:
         return
-    seed = building_seed(tags, None, None)
     cooling = tags.get("air_conditioning")
     solar = tags.get("solar")
-    panels = solar != "no" and (solar is not None or seed is None or seed % 4 != 0)
+    panels = solar != "no" and (
+        solar is not None or seed is None or workplace or seed % 4 != 0
+    )
     mechanical = cooling == "yes" or (
         cooling is None and (workplace or (seed is not None and seed % 3 == 0))
     )
@@ -93,6 +119,13 @@ def draw_roof_services(meshes, bed, deck, tags, workplace):
             end = centre + (HALF_RUN_M - MODULE_M / 2) * axes[0]
             pairs.append(end[None, :])
         sites = np.concatenate(pairs)
+        sites = _solar_field(
+            sites,
+            axes,
+            centre,
+            seed,
+            solar is None and not workplace and seed is not None,
+        )
         if len(sites):
             draw_solar_tables(meshes, sites, axes, deck)
 
