@@ -110,7 +110,10 @@ busway, check the two turns back to the northern port and a separate
 sweep between the transverse arms. Continue west across the next road
 to the second covered walk from both the northern port and the eastern
 arm. Check that duplicate descriptions of that crossing agree on the
-fitted profile. The southward journey to the entrance remains open.
+fitted profile. Follow the next turn across both carriageways and the
+refuge to the junction inside the pedestrian plaza. Check that the two
+marked crossings share one profile route and that both approaches reach
+the plaza. The onward walk to the entrance remains open.
 The independent `sydney-central-rail-deck` case checks both open approaches
 and the intervening span on one continuous trace.
 

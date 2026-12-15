@@ -15,9 +15,12 @@ from outshine.architecture.transport.covered_footways import (
 )
 from outshine.architecture.transport.crossing_corridor import (
     crossing_link_courses,
+    divided_crossing_courses,
     observed_crossing_approaches,
+    plan_divided_crossing,
 )
 from outshine.architecture.transport.passage_pavement import (
+    MAXIMUM_GRADE,
     MINIMUM_END_CROSSFALL_REACH_M,
 )
 from outshine.architecture.transport.pavement_link_layouts import (
@@ -33,7 +36,12 @@ from outshine.terrain.ground_surface import (
     path_material,
 )
 
-from .crossing_contacts import _approach_passage, _fit_joint_crossing, _measure_crossing
+from .crossing_contacts import (
+    _approach_passage,
+    _fit_joint_crossing,
+    _measure_crossing,
+    _stage_crossing,
+)
 from .pavement_grade_surfaces import grade_surfaces, publish_grade_surfaces
 
 
@@ -198,13 +206,59 @@ def install_covered_footways(
             )
             if result is None:
                 continue
-            accepted[walk_index], updates, patch, area = result
+            linked, updates, patch, area = result
+            accepted[walk_index] = linked
             surfaces.update(patch)
             edited.update(patch)
             for index, record in updates.items():
                 crossings[index] = record
                 reservations[index] = record.connected_course.buffer(record.width / 2)
             fixed = fixed.union(area)
+            link = updates[min(updates)]
+            start = shapely.get_point(linked.connections[-1], -1)
+            for i, j, path in divided_crossing_courses(start, crossings, routes, walks):
+                protected = shapely.union_all(
+                    [
+                        fixed,
+                        *(other.footprint for other in accepted),
+                        *(
+                            area
+                            for k, area in enumerate(reservations)
+                            if k not in (i, j)
+                        ),
+                    ]
+                )
+                corridor = plan_divided_crossing(
+                    crossings[i],
+                    crossings[j],
+                    path,
+                    routes,
+                    surfaces,
+                    extent,
+                    protected,
+                )
+                if corridor is None:
+                    continue
+                trial = _extend_over_refuge(
+                    linked,
+                    owner,
+                    link,
+                    crossings[i],
+                    crossings[j],
+                    corridor,
+                    surfaces,
+                    pavement,
+                    preserves_contacts,
+                )
+                if trial is None:
+                    continue
+                accepted[walk_index], crossings[i], crossings[j], patch = trial
+                surfaces.update(patch)
+                edited.update(patch)
+                for index in (i, j):
+                    reservations[index] = path.buffer(crossings[index].width / 2)
+                fixed = fixed.union(corridor.area)
+                break
     publish_grade_surfaces(meshes, ground_faces, surfaces, raised, edited)
     return tuple(accepted), tuple(crossings)
 
@@ -310,3 +364,46 @@ def _link_fork(
         )
         return linked, updates, patch, area
     return None
+
+
+def _extend_over_refuge(
+    walk, owner, link, first, second, corridor, surfaces, pavement, accepts
+):
+    """Commit both carriageways only with continuous turns from both approaches."""
+    fit = corridor.fit()
+    if fit is None:
+        return None
+    patch, near = _stage_crossing(first, pavement, surfaces, fit)
+    revised = surfaces | patch
+    far = _measure_crossing(second, pavement, revised)
+    if (
+        near is None
+        or far is None
+        or max(near.centreline_grade, far.centreline_grade) > MAXIMUM_GRADE
+        or not accepts(surfaces, revised, fit.affected)
+    ):
+        return None
+    tail = corridor.path
+    joined = tuple(
+        shapely.LineString([*line.coords, *list(tail.coords)[1:]])
+        for line in walk.connections[-2:]
+    )
+    if (
+        not all(line.is_simple for line in joined)
+        or _verified_crossing(
+            owner, (*joined, tail), revised, additional=(link, near, far)
+        )
+        is None
+    ):
+        return None
+    return (
+        replace(
+            walk,
+            connections=(*walk.connections, *joined),
+            footprint=walk.footprint.union(fit.affected),
+            maximum_change_m=max(walk.maximum_change_m, fit.maximum_change_m),
+        ),
+        replace(near, connected_course=tail),
+        replace(far, connected_course=tail, profile_change_m=fit.maximum_change_m),
+        patch,
+    )
