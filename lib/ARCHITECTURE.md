@@ -94,6 +94,9 @@ exchange published products using shared contracts and geometry kernels.
 
 ### Civil site planning
 
+See [feasibility and minimum simplification](../doc/references/transport/site-feasibility.md)
+for the proof obligations and the scope of the stair allocation result.
+
 Transport resolves connected routes and their relative levels. Architecture
 uses base ground and hydrography to fit route profiles, crossings, building
 envelopes and foundations. It checks connections, grades, clearance, support

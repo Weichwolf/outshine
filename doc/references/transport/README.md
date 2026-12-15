@@ -4,7 +4,8 @@ Owner: [#1964](https://github.com/Weichwolf/outshine/issues/1964).
 OSM suggests destinations, connections, route envelopes and transport classes.
 Outshine chooses which uses to serve and designs the routes within the terrain and
 water constraints. A generated layout can relocate crossings, share carriageways
-and omit branches. Judge it by access, clearances, grades and visual coherence.
+and omit optional branches only when necessary. Judge it by access, clearances,
+grades and visual coherence.
 
 Outshine's OSM/MVT topology reconstruction, endpoint-port/junction recipes and coupled
 grade/profile fitting are our own development, not an implementation supplied wholesale
@@ -23,6 +24,9 @@ The older investigations below retain historical context, not current acceptance
 
 These are reusable building blocks, not proof of a complete functional 240 km world.
 No requirement to add their runtimes, formats or source code to Outshine.
+
+[Feasibility and minimum simplification](site-feasibility.md) explains how to
+distinguish a necessary change from an incomplete search.
 
 ## Design references
 

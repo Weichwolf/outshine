@@ -1,7 +1,7 @@
 import json
 import unittest
 from functools import partial
-from itertools import pairwise
+from itertools import pairwise, product
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -25,11 +25,13 @@ from outshine.architecture.transport.cycleway_approaches import covered_stairway
 from outshine.architecture.transport.stair_branches import receiving_aprons
 from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.stairs import (
+    _bounded_counts,
     draw_suspended_stair,
     fit_counted_stairway,
     fit_stairway,
     fit_stairway_with_rest,
     local_stairways,
+    riser_layout,
 )
 from outshine.architecture.transport.underdeck_paths import (
     join_underdeck_stairs,
@@ -140,6 +142,49 @@ class StairwayTest(unittest.TestCase):
         _, rejected, displaced = fit([(0, 0), (6, 0), (0, 0.5)])
         self.assertFalse(rejected)
         self.assertFalse(displaced)
+
+    def test_flight_limit_rebalances_an_otherwise_rejected_stair(self):
+        state, levels, depth = riser_layout(
+            np.array([0, 4.2, 4.2, 4.8]),
+            np.array([8, 1.5, 6]),
+            None,
+            rest=np.array([False, True, False]),
+            max_risers=18,
+        )
+        np.testing.assert_array_equal(state, [0, 18, 18, 30])
+        self.assertAlmostEqual(levels[-1], 4.8)
+        self.assertAlmostEqual(depth, 0.31)
+
+    def test_bounded_counts_match_exhaustive_segment_allocations(self):
+        rest = np.array([False, False, True, False])
+        for direction, count, limit, first, second, last, ceiling in product(
+            (1, -1), range(1, 6), (1, 2), range(3), range(3), range(3), (None, 0.4)
+        ):
+            levels = np.linspace(0, 1, count + 1)[::direction]
+            heights = np.array([0, 0.15, 0.7, 0.7, 1])[::direction]
+            ceilings = None if ceiling is None else [1, 1, ceiling, 1]
+            got = _bounded_counts(
+                heights, [first, second, 0, last], levels, ceilings, rest, limit
+            )
+            valid = []
+            for a, b in product(range(first + 1), range(second + 1)):
+                if a + b > limit or not 0 <= count - a - b <= min(last, limit):
+                    continue
+                z = levels[[0, a, a + b, a + b, count]]
+                if ceiling is None or z[2] <= ceiling:
+                    valid.append(np.sum((z - heights) ** 2))
+            if not valid:
+                self.assertIsNone(got)
+            else:
+                self.assertIsNotNone(got)
+                self.assertEqual((got[0], got[-1]), (0, count))
+                delta = np.diff(got)
+                self.assertTrue(np.all(delta >= 0))
+                self.assertTrue(np.all(delta <= [first, second, 0, last]))
+                self.assertLessEqual(max(got[2], delta[-1]), limit)
+                if ceiling is not None:
+                    self.assertLessEqual(levels[got[2]], ceiling)
+                self.assertAlmostEqual(np.sum((levels[got] - heights) ** 2), min(valid))
 
     def test_high_stair_has_two_landings_and_bounded_flights(self):
         axis = LineString([(0, 0), (19, 0)])

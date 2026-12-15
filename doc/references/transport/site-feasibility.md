@@ -1,0 +1,92 @@
+# Feasibility and minimum simplification
+
+Design target for [#3262](https://github.com/Weichwolf/outshine/issues/3262)
+and [#2219](https://github.com/Weichwolf/outshine/issues/2219). The stair result
+below applies today. The site guarantee remains open.
+
+## What a site must preserve
+
+Freeze the requested uses before fitting. Record directed through connections,
+destination access by mode, continuous water paths, terrain and boundary
+contacts. Give each a stable identity across alternative layouts. A stair
+cannot discharge an obligation for step-free access. Closing one of two
+required entrances fails even if the station remains reachable.
+
+Distinguish required uses from optional features and preferred shapes.
+Try to keep every feature. Move an axis, change a profile, redistribute steps,
+relocate a support or replan a plot while retaining its function. Measure
+deviation from the input separately. A merge that loses independent access
+counts as a loss even if the mesh still contains both original names.
+
+## How little can change?
+
+For a fixed input let F be the finite set of optional features and D a subset
+proposed for removal. Require every feature outside D. Search D empty first.
+Enumerate subsets in increasing cardinality. Within each size prefer less
+geometric change using a declared, reproducible comparison. Keep incomparable
+alternatives visible when their effects differ. Count losses over the whole
+affected component, including neighbours.
+
+A valid plan losing k features and exclusions for **every** alternative losing
+fewer than k prove minimum loss in the stated domain. Testing one restoration
+at a time can miss a better exchange. For example, a single optional alignment
+can conflict with each of two mutually compatible paths. Keeping that alignment
+and dropping both paths is irreducible by single restorations, yet loses one
+feature too many. A count optimum alone does not prove that one particular loss
+is mandatory. That claim needs an exclusion for all equally good plans that
+retain it.
+
+Report the plan, the input obligations, the losses and the scope of the
+exclusions. A time limit, an unsuccessful heuristic, floating point ambiguity
+or an unmodelled layout leaves the corresponding question **unresolved**.
+A usable incumbent can be retained with its unproven minimum clearly marked.
+Never turn an unresolved search into evidence that a feature must be removed.
+
+## Constructive guarantee to establish
+
+1. Define admissible inputs by checkable conditions on port widths, required
+   connections, available space, heights and resources. Defining admission
+   as success of the planner would make the claim circular.
+2. Construct a baseline for every admitted input. Reserve the full swept
+   volumes, supports, water and terrain changes. Bound the construction work
+   from those inputs. A baseline with losses gives an upper bound on k.
+3. Prove that refinements preserve the obligations. Check matching sections,
+   directions, heights, slopes and free volumes at each shared boundary.
+   Compose local routes by concatenating their directed paths. This argument
+   requires disjoint reservations except at verified interfaces, plus a global
+   check of connectivity and water flow. Matching endpoint positions alone
+   cannot establish it.
+4. For a finite catalogue, complete enumeration terminates after at most
+   2^|F| subset decisions if each decision terminates. Each decision must
+   consider all admitted arrangements and continuous parameters or exclude
+   them by sound bounds. A finite grid needs a coverage proof before its
+   exclusions apply to continuous space.
+5. Independently check emitted triangles against the obligations. Repeat
+   across overlapping windows and load orders. A rejected mesh invalidates
+   that witness. It does not exclude other realizations.
+
+## Fixed stair segments
+
+[Stair fitting](../../../lib/outshine/architecture/transport/stairs.py)
+chooses a total number N of equal rises. Fix segment capacities, zero-capacity
+rests, endpoint levels, per-segment ceiling bounds and a flight limit L.
+Treat intermediate target heights as preferences. Assume finite representable
+costs and the capacities and comparisons computed by the recipe.
+
+After each segment keep the minimum sum of squared target errors for each
+pair (total rises, rises since the last rest). The empty prefix starts at
+(0, 0). Extend by each integer from zero to the smallest of remaining total,
+segment capacity and remaining flight allowance. Check both ends against
+the ceiling. A rest resets the second coordinate. Any two prefixes reaching
+the same pair admit exactly the same suffixes with the same incremental
+costs. Induction therefore permits discarding the more expensive prefix.
+A terminal pair with total N reconstructs a feasible optimum. Absence of
+such a pair excludes this N. For m segments the bounded search has at most
+(m + 1)(N + 1)(L + 1) stored states and at most L + 1 choices per state.
+
+The unrestricted optimum is sufficient when it obeys the limit. Otherwise
+repeat the search with the pair state before reducing N. Descending through
+the recipe's candidate counts keeps the preferred count whenever feasible.
+This proves allocation within fixed segments. It leaves the choice of axis,
+landing locations, clearance between samples, supports and access at both
+ends to the surrounding planner.

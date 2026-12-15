@@ -69,6 +69,48 @@ def fit_riser_counts(heights, capacities, count, ceilings=None):
     return state, levels
 
 
+def _bounded_counts(heights, capacities, levels, ceilings, rest, limit):
+    """Minimize height error for one fixed riser count under flight limits.
+
+    After each segment, future choices depend only on total rises and rises
+    since the last landing. Keep the cheapest prefix for each pair. A rest
+    consumes no rises and resets only the second coordinate.
+    """
+    count = len(levels) - 1
+    cost = {(0, 0): 0.0}
+    parents = []
+    for i, capacity in enumerate(capacities):
+        parent = {}
+        following = {}
+        errors = (levels - heights[i + 1]) ** 2
+        ceiling = np.inf if ceilings is None else ceilings[i]
+        for (total, used), value in cost.items():
+            if levels[total] > ceiling:
+                continue
+            available = min(capacity, limit - used, count - total)
+            for delta in range(available + 1):
+                end = total + delta
+                if levels[end] > ceiling:
+                    continue
+                key = (end, 0 if rest[i] else used + delta)
+                candidate = value + errors[end]
+                if candidate < following.get(key, np.inf):
+                    following[key] = candidate
+                    parent[key] = (total, used)
+        if not following:
+            return None
+        parents.append(parent)
+        cost = following
+    last = min((key for key in cost if key[0] == count), key=cost.get, default=None)
+    if last is None:
+        return None
+    state = np.full(len(heights), count)
+    for i in reversed(range(len(parents))):
+        last = parents[i][last]
+        state[i] = last[0]
+    return state
+
+
 def riser_layout(heights, run, ceilings, rest=None, max_risers=None):
     rise = abs(heights[-1] - heights[0])
     if rise < 0.10:
@@ -92,7 +134,13 @@ def riser_layout(heights, run, ceilings, rest=None, max_risers=None):
             if max_risers is not None and np.any(
                 np.diff(np.r_[0, fit[0][landings], count]) > max_risers
             ):
-                continue
+                # The unrestricted minimum can hide a feasible distribution.
+                state = _bounded_counts(
+                    heights, capacities, fit[1], ceilings, rest, max_risers
+                )
+                if state is None:
+                    continue
+                return state, fit[1], depth
             return *fit, depth
     return None
 
