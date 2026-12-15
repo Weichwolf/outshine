@@ -38,18 +38,19 @@ class WindowProportions:
     width: float = 0.42
     height: float = 0.55
     clerestory: bool = False
+    workplace: str | None = None
 
     @property
     def curtains(self):
-        return not self.clerestory and self not in (SCHOOL, OFFICE)
+        return not self.clerestory and self.workplace is None
 
 
 PORTRAIT = WindowProportions(0.36, 0.64)
 STANDARD = WindowProportions()
 LANDSCAPE = WindowProportions(0.58, 0.52)
 RIBBON = WindowProportions(0.76, 0.50)
-SCHOOL = WindowProportions(0.72, 0.60)
-OFFICE = WindowProportions(0.56, 0.58)
+SCHOOL = WindowProportions(0.72, 0.60, workplace="school")
+OFFICE = WindowProportions(0.56, 0.58, workplace="office")
 HALL = WindowProportions(0.80, 0.36, clerestory=True)
 HALL_PITCH_M = 2 * BAY_PITCH_M
 
@@ -109,10 +110,12 @@ def window_proportions(tags, footprint=None, source=None):
 
 
 def facade_bands(width, height, columns, grounded, windows=STANDARD):
-    floors = max(1, round(height / STOREY_PITCH_M))
+    floors = max(
+        1, min(round(height / STOREY_PITCH_M), int(height / MIN_UPPER_STOREY_M))
+    )
     rise = 0.0
     if grounded and floors > 1:
-        rise = height / floors * 1.17
+        rise = min(height / floors * 1.17, height - (floors - 1) * MIN_UPPER_STOREY_M)
         yield 0.0, FacadeRepeat(width, rise, columns, 1, windows.width, 0.62)
         floors -= 1
     yield (
@@ -359,7 +362,7 @@ def storey_glazing(
     lower_footprint,
     balconies,
     shared,
-    curtains=True,
+    family=STANDARD,
 ):
     from .interiors.window_views import MAX_ROOM_WINDOWS, draw_window_rooms
 
@@ -410,7 +413,7 @@ def storey_glazing(
                 height,
                 lower_footprint if floors[row] < floor_min else footprint,
                 storey=row,
-                curtains=curtains,
+                family=family,
                 recess=recess,
                 clearance=clearance,
             )
@@ -543,14 +546,14 @@ def draw_facade(
             balconies,
             view,
         )
-    if room_frontage is not None or windows in (SCHOOL, OFFICE):
+    if room_frontage is not None or windows.workplace:
         # Carry piers down to the footing through grade, but never across a door.
         face = visible.difference(wall_opening) if wall_opening is not None else visible
         for rise, repeat in repeats:
             support = translate(face, yoff=-rise) if face is not None else None
             mask = translate(clear, yoff=-rise) if clear is not None else None
             for material, part in bay_frames(
-                repeat, detail, support, mask, individual=windows == OFFICE
+                repeat, detail, support, mask, individual=windows.workplace == "office"
             ):
                 placed(meshes, material, *part, a, axis, normal, bottom + rise)
 
@@ -594,7 +597,7 @@ def draw_facade(
                     lower_footprint,
                     balconies,
                     shared,
-                    curtains=windows.curtains,
+                    family=windows,
                 )
             if shared:
                 if glazing is None:
@@ -680,7 +683,11 @@ def draw_facade(
                                 placed(
                                     meshes, "frame", *sash, anchor, axis, normal, base
                                 )
-                        points, cloth = covered_panes(points, band, normal, pane_offset)
+                        cloth = None
+                        if windows.curtains:
+                            points, cloth = covered_panes(
+                                points, band, normal, pane_offset
+                            )
                         if cloth is not None:
                             placed(
                                 meshes,
@@ -715,6 +722,14 @@ def draw_facade(
             intact = intact_windows(clear, band, 0, 0, True)[0]
             eligible &= intact.reshape(columns, band.rows).all(axis=1)
         if eligible[0] or eligible[-1]:
-            corners.add(side, emit_bays, band, eligible, bottom, offset @ normal > 0)
+            corners.add(
+                side,
+                emit_bays,
+                band,
+                eligible,
+                bottom,
+                offset @ normal > 0,
+                windows.curtains,
+            )
             return
     emit_bays(())

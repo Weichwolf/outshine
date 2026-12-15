@@ -9,6 +9,7 @@ import shapely
 from ..facade import (
     BAY_PITCH_M,
     MIN_WINDOW_WALL_M,
+    STANDARD,
     clipped_wall,
     face_grid,
     members,
@@ -18,6 +19,7 @@ from . import FINISHED_FLOOR_M
 from .curtains import draw_curtains
 from .dining import draw_dining
 from .entrance_lighting import EntranceLightSeat
+from .workspaces import draw_workspace
 
 WINDOW_RECESS_M = 0.135
 MAX_ROOM_WINDOWS = 3
@@ -132,7 +134,7 @@ def _draw_room(
     ceiling,
     doorway,
     storey,
-    curtains,
+    family,
     dining_windows,
     entrance_light_seats,
 ):
@@ -169,7 +171,19 @@ def _draw_room(
             ceiling,
             entrance_light_seats,
         )
-    if curtains and doorway is None:
+    elif family.workplace and doorway is None:
+        draw_workspace(
+            meshes,
+            xy,
+            a,
+            axis,
+            normal,
+            bottom + floor_level,
+            ceiling - floor_level,
+            family.workplace,
+        )
+        return
+    if family.curtains and doorway is None:
         for opening in openings:
             if opening in dining_windows:
                 continue
@@ -216,7 +230,7 @@ def draw_window_rooms(
     clearance=None,
     doorway=None,
     storey=0,
-    curtains=True,
+    family=STANDARD,
     dining_windows=frozenset(),
     entrance_light_seats=None,
 ):
@@ -251,7 +265,7 @@ def draw_window_rooms(
                     ceiling,
                     doorway if doorway in group else None,
                     storey,
-                    curtains,
+                    family,
                     dining_windows,
                     entrance_light_seats,
                 )
