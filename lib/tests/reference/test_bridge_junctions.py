@@ -15,6 +15,7 @@ from outshine.architecture.transport.bridge_approaches import (
 )
 from outshine.architecture.transport.bridge_junctions import (
     BridgeJunction,
+    _walk_bank_contacts,
     bank_ground_cut,
     bank_walk_openings,
     bridge_junctions,
@@ -1588,6 +1589,63 @@ class BridgeJunctionTest(unittest.TestCase):
             list(plan_water_crossings(source.features, domain, water, source.height)),
             [],
         )
+
+    def test_walk_lands_before_a_distant_hillside_on_the_projected_axis(self):
+        water = box(-12, -160, 12, 160)
+        plaza = {"class": "path", "subclass": "pedestrian"}
+        footway = plaza | {"subclass": "footway"}
+        bridge = plaza | {"brunnel": "bridge"}
+        source = SimpleNamespace(
+            height=lambda xy: 0.85 * np.maximum(xy[:, 0] - 60, 0),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                ("transportation", LineString([(-70, 0), (-12, 0)]), footway),
+                ("transportation", LineString([(-12, 0), (11.8, 0)]), bridge),
+                ("transportation", box(12, -18, 55, 18), plaza),
+            ],
+        )
+        model = assemble(source, 145, water_plan=[WaterBody(water, 0.35)])
+        x, y = np.meshgrid(np.linspace(-18, 18, 721), [-0.4, 0, 0.4])
+        xy = np.c_[x.ravel(), y.ravel()]
+        z = np.maximum.reduce(
+            [
+                indexed_surface_elevations(model[name])(xy)
+                for name in ("sidewalk", "paving")
+            ]
+        )
+        self.assertTrue(np.isfinite(z).all())
+        self.assertLessEqual(abs(np.diff(z.reshape(x.shape))).max(), 0.05 * 0.08001)
+        self.assertTrue(
+            any(
+                deck.footprint.covers(shapely.Point(0, 0))
+                for deck in model.support.deck_faces
+            )
+        )
+        underside = support_height(model["bridge deck"], (0, 0)).min()
+        self.assertGreaterEqual(
+            underside - support_height(model["water"], (0, 0)).max(), 0.0499
+        )
+
+    def test_short_walk_fit_needs_a_continuous_opening_on_each_bank(self):
+        route = LineString([(-10, 0), (10, 0)])
+        span = WaterSpan(np.array([-10, 0]), np.array([1, 0]), 20, 1, 0)
+        deck = WaterCrossing(box(-10, -1, 10, 1), span, shapely.Polygon(), 1)
+        endpoints = {
+            "pedestrian": {
+                (x, 0): [LineString([(x, 0), (2 * x, 0)])] for x in (-10, 10)
+            }
+        }
+        routes = {1: [(route, "pedestrian", 2, "path")]}
+        dry = box(-20, -1, -10, 1).union(box(10, -1, 20, 1))
+        self.assertTrue(_walk_bank_contacts(deck, dry, endpoints, routes))
+        interrupted = dry.difference(box(9, -0.4, 21, 0.4))
+        self.assertFalse(_walk_bank_contacts(deck, interrupted, endpoints, routes))
+        offset = dry.difference(box(9, -1.1, 21, -0.2))
+        self.assertFalse(_walk_bank_contacts(deck, offset, endpoints, routes))
 
     def test_wide_deck_joins_the_road_without_lifting_the_flanking_bank(self):
         water = box(-12, -110, 12, 110)

@@ -31,6 +31,7 @@ from outshine.architecture.transport.tram_routes import (
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import (
+    PASSAGE_WIDTH_M,
     ROAD_WIDTH,
     at_grade_routes,
     at_grade_width,
@@ -725,7 +726,7 @@ def route_bank_edges(crossing, route, width, banks):
         yield [mouth.edge for mouth in mouths]
 
 
-def bank_constraints(crossings, endpoints, routes, roads, trams):
+def bank_constraints(crossings, endpoints, routes, roads, trams, compact=()):
     edges = []
     paving = [carriageway_footprint(roads)]
     sidewalks = []
@@ -774,7 +775,8 @@ def bank_constraints(crossings, endpoints, routes, roads, trams):
         contacts = shapely.union_all(contacts)
         edges.append((rim if contacts.is_empty else contacts, crossing.span))
         selected = None if contacts_at_both_ends or contacts.is_empty else contacts
-        cores.append((crossing, approach_core(crossing, selected)))
+        reach = BANK_SHOULDER_M if id(crossing) in compact else APPROACH_REACH
+        cores.append((crossing, approach_core(crossing, selected, reach=reach)))
     return (
         edges,
         shapely.union_all(paving),
@@ -819,15 +821,15 @@ def bank_walk_openings(features, decks, junctions, joined):
     return result
 
 
-def approach_core(crossing, contacts=None):
+def approach_core(crossing, contacts=None, *, reach=APPROACH_REACH):
     span = crossing.span
     axis = crossing.axis
     width = crossing.footprint.area / (span.length if axis is None else axis.length)
     trapezoid = np.array(
         [
             [-4, -0.8 * width],
-            [APPROACH_REACH, -width],
-            [APPROACH_REACH, width],
+            [reach, -width],
+            [reach, width],
             [-4, 0.8 * width],
         ]
     )
@@ -1024,6 +1026,25 @@ def bank_components(pieces, bank_edges):
     return labels[: len(pieces)], labels[len(pieces) :]
 
 
+def _walk_bank_contacts(crossing, dry, endpoints, routes):
+    def open_mouth(mouth):
+        point = shapely.Point(mouth.contact)
+        for part in shapely.get_parts(mouth.edge.intersection(dry)):
+            if part.geom_type != "LineString" or not part.dwithin(point, TOLERANCE_M):
+                continue
+            station = part.project(point)
+            if min(station, part.length - station) >= PASSAGE_WIDTH_M / 2:
+                return True
+        return False
+
+    for route, mode, width in crossing_routes(crossing, endpoints, routes):
+        if mode == "pedestrian":
+            banks = _bank_mouths(crossing, route, width, endpoints[mode])
+            if all(any(map(open_mouth, bank)) for bank in banks):
+                return True
+    return False
+
+
 def _road_bank_contacts(crossing, dry, endpoints, routes):
     for route, mode, width in crossing_routes(crossing, endpoints, routes):
         if mode == "road" and all(
@@ -1037,18 +1058,16 @@ def _road_bank_contacts(crossing, dry, endpoints, routes):
 def bridge_junctions(
     features, crossings, domain, water, roads, vertices, terrain, *, crop=None
 ):
-    endpoints, routes = bridge_routes(features)
+    topology = bridge_routes(features)
     served = [
         crossing
         for crossing in crossings
-        if any(crossing_routes(crossing, endpoints, routes, partial_roads=True))
+        if any(crossing_routes(crossing, *topology, partial_roads=True))
     ]
     if not served:
         return [], []
+    barriers = shapely.union_all([water, *(c.footprint for c in crossings)])
     trams = [(c, line) for c, line, _ in water_tram_links(features, served)]
-    bank_edges, carriageway, sidewalks, cores, profiles = bank_constraints(
-        served, endpoints, routes, roads, trams
-    )
     tracks = [
         geom
         for name, geom, tags in features
@@ -1072,6 +1091,55 @@ def bridge_junctions(
             for deck, route in trams
         ]
     )
+
+    def fit(compact):
+        constraints = bank_constraints(served, *topology, roads, trams, compact)
+        return _fit_banks(
+            constraints,
+            domain,
+            barriers,
+            roads,
+            vertices,
+            terrain,
+            crop,
+            (track, track_lines, carried_track),
+            served,
+            topology,
+            compact,
+        )
+
+    patches, spans = fit(set())
+    joined = {id(span) for span in spans}
+    # A long projection beyond a footbridge landing can reach an unrelated
+    # hillside. Retry its immediate banks under the same slope constraints.
+    compact = {
+        id(deck)
+        for deck in served
+        if deck.follows_path and deck.pavement.is_empty and id(deck.span) not in joined
+    }
+    if compact:
+        candidate, recovered = fit(compact)
+        if joined < {id(span) for span in recovered}:
+            return candidate, recovered
+    return patches, spans
+
+
+def _fit_banks(
+    constraints,
+    domain,
+    barriers,
+    roads,
+    vertices,
+    terrain,
+    crop,
+    tracks,
+    served,
+    topology,
+    compact,
+):
+    bank_edges, carriageway, sidewalks, cores, profiles = constraints
+    track, track_lines, carried_track = tracks
+    endpoints, routes = topology
     core = shapely.union_all([sidewalks, carried_track, *(shape for _, shape in cores)])
     pedestrian_core = shapely.union_all(
         [shape for crossing, shape in cores if crossing.pavement.is_empty]
@@ -1097,7 +1165,6 @@ def bridge_junctions(
     limit = domain if crop is not None else domain.buffer(-1)
     outline = grading.intersection(limit)
     exterior = grading.boundary if crop is not None else outline.boundary
-    barriers = shapely.union_all([water, *(c.footprint for c in crossings)])
     pieces = [
         piece
         for piece in shapely.get_parts(outline.difference(barriers, grid_size=1e-6))
@@ -1135,10 +1202,10 @@ def bridge_junctions(
             products.append((group, BridgeJunction(piece, solved)))
     accepted = {group for group, _ in products} - failed
     bank_patches = [product for group, product in products if group in accepted]
-    inferred = any(c.inferred_carriageway for c in served)
+    need_contacts = bool(compact) or any(c.inferred_carriageway for c in served)
     dry = (
         shapely.union_all([patch.footprint for patch in bank_patches]).buffer(2e-6)
-        if inferred
+        if need_contacts
         else None
     )
     return (
@@ -1147,6 +1214,7 @@ def bridge_junctions(
             c.span
             for c, group in zip(served, decks, strict=True)
             if group in accepted
+            and (id(c) not in compact or _walk_bank_contacts(c, dry, endpoints, routes))
             and (
                 not c.inferred_carriageway
                 or _road_bank_contacts(c, dry, endpoints, routes)
