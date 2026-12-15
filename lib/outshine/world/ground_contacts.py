@@ -35,6 +35,7 @@ from outshine.architecture.buildings.surface_platforms import (
     station_footprint,
     station_walk_reservations,
 )
+from outshine.architecture.transport.bank_fork import continue_bank_forks
 from outshine.architecture.transport.bank_stair_links import (
     TerminalLanding,
     join_bank_stairs,
@@ -2388,6 +2389,9 @@ def fit_ground_contacts(
         if consumed:
             aprons = [p for p in aprons if id(p) not in consumed]
             earthworks = [(p, m) for p, m in earthworks if id(p) not in consumed]
+        accesses = continue_bank_forks(
+            accesses, paved, roads["road"], extent, bank_blockers, height
+        )
         architecture.stair_bank_access = tuple(axis for _, _, axis in accesses)
         for flight, panels, _ in accesses:
             stairs.append(flight)
