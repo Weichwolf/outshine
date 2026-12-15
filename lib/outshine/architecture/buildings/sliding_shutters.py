@@ -124,8 +124,13 @@ def draw_shutters(
             continue
         station = (column + 0.5) * pitch
         along = eye @ axis - station
-        distance2 = np.maximum(1, across**2 + along**2 + vertical**2)
-        pixels = view.focal * abs(across) / distance2
+        # Measure pitch perpendicular to the projected vertical slats.
+        # Looking up shortens the slats, but preserves their horizontal spacing.
+        horizontal = np.hypot(across, along)
+        if not horizontal:
+            continue
+        distance = np.maximum(1, np.hypot(horizontal, vertical))
+        pixels = view.focal * abs(across) / (horizontal * distance)
         rows = np.flatnonzero(pixels * width / 2 >= OPENING_PIXELS)
         if not len(rows):
             continue
