@@ -13,6 +13,9 @@ from .stair_continuations import ExitApron, _eligible
 from .stair_walk_profile import WalkPanel
 from .stairs import GROUND_FLIGHT_LIMIT, fit_counted_stairway
 
+# Bound earthworks independently of the surface grade.
+MAX_RETAINED_M = 3.0
+
 
 def _section(point, along, width):
     side = along[::-1] * [1, -1] * (width / 2)

@@ -9,7 +9,8 @@ import shapely
 from outshine.terrain.ground_surface import at_grade_width, path_material, route_area
 from outshine.terrain.wall_ground import WallGround
 
-from .bank_walk import _exit, _panel, _section, _strip, receiving_walk
+from .bank_junction import fit_junction
+from .bank_walk import MAX_RETAINED_M, _exit, _panel, _section, _strip, receiving_walk
 from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS
 from .route_class import NON_PUBLIC
@@ -493,7 +494,9 @@ def _lower_turn(panels, side, shift, width, height):
         return (*panels[:-3], ramp, turn, exit_panel), branch
 
 
-def _fits_ground(flights, added, height, *, cut=GROUND_LANDING_M):
+def _fits_ground(
+    flights, added, height, *, cut=GROUND_LANDING_M, fill=GROUND_LANDING_M
+):
     # Reject excessive retaining works on either edge, including the
     # corners of rest landings. The longer street approaches are checked
     # against the existing surface, including earlier road benches.
@@ -503,7 +506,7 @@ def _fits_ground(flights, added, height, *, cut=GROUND_LANDING_M):
             if (
                 not np.isfinite(levels).all()
                 or np.max(levels - z) > cut
-                or np.max(z - levels) > GROUND_LANDING_M
+                or np.max(z - levels) > fill
             ):
                 return False
     for panel in [*added, *(p for _, ps, _ in flights for p in ps)]:
@@ -512,11 +515,7 @@ def _fits_ground(flights, added, height, *, cut=GROUND_LANDING_M):
         xy = shapely.get_coordinates(panel.footprint.segmentize(0.25))
         z = height(xy)
         delta = panel.heights(np.c_[xy, z]) - z
-        if (
-            not np.isfinite(delta).all()
-            or -delta.min() > cut
-            or delta.max() > GROUND_LANDING_M
-        ):
+        if not np.isfinite(delta).all() or -delta.min() > cut or delta.max() > fill:
             return False
     return True
 
@@ -579,6 +578,25 @@ def _available(
     ):
         return
     return area
+
+
+def _reserve_junction(
+    junction, cross, width, paths, pavement, domain, occupied, blend, height
+):
+    entry, links, kept, stairs, works, used = junction
+    if not _fits_ground(stairs, works, height, cut=width, fill=MAX_RETAINED_M):
+        return
+    reserved = [
+        *occupied,
+        *(p.footprint for p in kept),
+        *(p.footprint for _, ps, _ in links for p in ps),
+        *(f.footprint for f, _, _ in links),
+    ]
+    extra = _available(
+        stairs, works, pavement, domain, reserved, blend, paths, (*used, cross), width
+    )
+    if extra is not None:
+        return entry, [*links, *stairs], [*kept, *works], extra
 
 
 def connected_crossings(accesses, benches, routes, pavement, domain, blockers, height):
@@ -668,6 +686,32 @@ def connected_crossings(accesses, benches, routes, pavement, domain, blockers, h
                     )
                     if combined is not None:
                         flights, area = extended, combined
+                        junction = fit_junction(
+                            branch,
+                            flights,
+                            added,
+                            road,
+                            spurs[0],
+                            paths,
+                            routes,
+                            pavement,
+                            fitted,
+                        )
+                        if junction:
+                            extension = _reserve_junction(
+                                junction,
+                                cross,
+                                width,
+                                paths,
+                                pavement,
+                                domain,
+                                occupied,
+                                blend,
+                                fitted,
+                            )
+                            if extension:
+                                branch, flights, added, extra = extension
+                                area = area.union(extra)
                         break
                 occupied.append(area)
                 panels = (*approach[:-1], *added)

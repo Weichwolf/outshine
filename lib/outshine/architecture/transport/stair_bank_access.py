@@ -12,14 +12,12 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.wall_ground import WallGround
 
 from .bank_crossing import connected_crossings
+from .bank_walk import MAX_RETAINED_M
 from .passage_pavement import MAXIMUM_GRADE
 from .stair_bank_junction import bank_junction
 from .stair_continuations import ExitApron, _eligible
 from .stair_walk_profile import WalkPanel
 from .stairs import GROUND_FLIGHT_LIMIT, GROUND_LANDING_M, fit_stairway_with_rest
-
-# Limit retained cuts independently of the grade limit on walking surfaces.
-_MAX_RETAINED_M = 3.0
 
 
 def _opposite(landing, pavement, benches):
@@ -171,7 +169,7 @@ def _fit(curb, normal, street, pavement, points, width, material, height):
         if panel is not None:
             level = panel.heights(np.column_stack((xy, ground)))
         depth = ground - level
-        if not np.isfinite(depth).all() or np.max(abs(depth)) > _MAX_RETAINED_M:
+        if not np.isfinite(depth).all() or np.max(abs(depth)) > MAX_RETAINED_M:
             return
     yield flight, panels, axis
 
