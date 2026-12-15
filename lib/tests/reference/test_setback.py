@@ -7,6 +7,7 @@ from outshine.architecture.buildings.building_colours import building_seed
 from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.building_form import building_form, draw_building
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.roof_edges import draw_flat_roof
 from outshine.architecture.buildings.setback import ribbon_floor, setback_storey
 from outshine.geometry.mesh_buffers import MeshBuffers
 from shapely.affinity import rotate
@@ -32,21 +33,30 @@ class SetbackTest(unittest.TestCase):
             tags=self.tags,
         )
         roofs = {}
-        for name in ("roof", "roof terrace", "roof coping"):
+        for name in ("roof", "roof terrace", "roof coping", "roof ballast"):
             if name not in mesh:
                 continue
             xyz, faces = map(np.asarray, mesh[name])
             triangles = xyz[faces]
-            self.assertEqual(np.ptp(xyz[:, 2]), 0)
-            roofs[xyz[0, 2]] = shapely.union_all(shapely.polygons(triangles[:, :, :2]))
+            self.assertTrue((np.ptp(triangles[:, :, 2], axis=1) == 0).all())
+            for z in np.unique(triangles[:, 0, 2]):
+                at_level = triangles[triangles[:, 0, 2] == z]
+                surface = shapely.union_all(shapely.polygons(at_level[:, :, :2]))
+                previous = roofs.get(z, shapely.Polygon())
+                self.assertAlmostEqual(surface.intersection(previous).area, 0)
+                roofs[z] = surface.union(previous)
         return roofs
 
     def test_top_floor_and_exposed_roof_partition_the_block(self):
         plan = shapely.box(0, 0, 40, 32).difference(shapely.box(12, 12, 28, 20))
         form = self.form(plan)
         roofs = self.roof(form)
-        self.assertEqual(len(roofs), 3)
-        upper = roofs[form.top]
+        self.assertEqual(len(roofs), 4)
+        bed = roofs[form.top - 0.27]
+        rim = roofs[form.top]
+        self.assertTrue(rim.covers(setback_storey(form, self.tags).plan.boundary))
+        self.assertAlmostEqual(bed.intersection(rim).area, 0)
+        upper = rim.union(bed)
         terrace = roofs[min(roofs)]
         coping = roofs[min(roofs) + 1.1]
         self.assertTrue(coping.covers(plan.boundary))
@@ -58,6 +68,66 @@ class SetbackTest(unittest.TestCase):
         self.assertTrue(upper.union(lower).equals(plan))
         self.assertEqual(form.top, 149)
         self.assertAlmostEqual(form.top - min(roofs), (29 - 3.35) / 8)
+
+    def test_occupied_upper_rooms_stay_below_ballast_and_modules(self):
+        form = self.form(shapely.box(0, 0, 40, 18))
+        self.assertFalse(setback_storey(form, self.tags).mechanical)
+        mesh = MeshBuffers()
+        draw_building(
+            mesh,
+            form,
+            form.top,
+            None,
+            FacadeView((-4, -7), 700, 154),
+            (),
+            tags=self.tags,
+        )
+        deck = np.asarray(mesh["roof ballast"][0])[:, 2].min()
+        ceiling = np.asarray(mesh["interior plaster"][0])[:, 2].max()
+        self.assertGreater(ceiling, setback_storey(form, self.tags).base + 2)
+        self.assertLess(ceiling, deck)
+        self.assertGreater(np.asarray(mesh["solar glass"][0])[:, 2].min(), deck)
+
+    def test_paired_modules_clear_rotated_court_drains_and_coping(self):
+        roof = rotate(
+            shapely.box(0, 0, 32, 24).difference(shapely.box(8, 8, 24, 16)), 37
+        )
+        mesh = MeshBuffers()
+        draw_flat_roof(mesh, roof, 17, {}, terrace_view=FacadeView(elevation=25))
+        bed, faces = map(np.asarray, mesh["roof ballast"])
+        area = shapely.union_all(shapely.polygons(bed[faces, :2]))
+        panels, faces = map(np.asarray, mesh["solar glass"])
+        surfaces = panels[faces]
+        self.assertGreater(len(surfaces), 0)
+        self.assertLess(panels[:, 2].max(), 17)
+        self.assertGreater(panels[:, 2].min(), 16.73)
+        self.assertTrue(shapely.covers(area, shapely.points(panels[:, :2])).all())
+        self.assertTrue(
+            area.covers(shapely.union_all(shapely.polygons(surfaces[:, :, :2])))
+        )
+        self.assertAlmostEqual(np.asarray(mesh["frame"][0])[:, 2].min(), 16.73)
+        groups = panels.reshape(-1, 8, 3)
+        slopes = groups[:, 2, 2] - groups[:, 0, 2]
+        self.assertTrue((slopes > 0).all())
+        directions = groups[:, 2, :2] - groups[:, 1, :2]
+        np.testing.assert_allclose(directions.sum(axis=0), 0, atol=1e-10)
+
+    def test_no_array_on_tight_protected_or_hidden_roofs(self):
+        for width, tags, eye in (
+            (6, {}, 25),
+            (18, {"solar": "no"}, 25),
+            (18, {"roof:material": "tiles"}, 25),
+            (18, {}, 16),
+        ):
+            mesh = MeshBuffers()
+            draw_flat_roof(
+                mesh,
+                shapely.box(0, 0, width, 6),
+                17,
+                tags,
+                terrace_view=FacadeView(elevation=eye),
+            )
+            self.assertNotIn("solar glass", mesh)
 
     def test_mechanical_room_in_a_rotated_courtyard_wing(self):
         self.tags = {"building": "office"}

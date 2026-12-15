@@ -11,6 +11,7 @@ from outshine.geometry.mesh_buffers import (
 from outshine.geometry.polygons import polygons
 
 from .facade import RELIEF_PIXELS
+from .roof_solar import draw_solar_tables
 from .terrace import PARAPET_WIDTH, draw_terrace_troughs
 
 
@@ -95,12 +96,12 @@ def draw_roof_terrace(meshes, footprint, storey, wall, site, view):
     return walk
 
 
-def draw_flat_roof(meshes, roof, top, tags):
-    """Fit a low parapet and perimeter drainage strip inside the eave datum."""
+def draw_flat_roof(meshes, roof, top, tags, *, terrace_view=None):
+    """Fit a parapet and drainage strip and return the structural deck elevation."""
     material = tags.get("roof:material", tags.get("roof_material"))
     if material in {"roof_tiles", "tiles", "clay_tiles"}:
         add_polygon_cap(meshes, "roof tile", roof, lambda xy: top)
-        return
+        return top
     industrial = tags.get("building", tags.get("class")) in {
         "industrial",
         "warehouse",
@@ -113,21 +114,30 @@ def draw_flat_roof(meshes, roof, top, tags):
     elif material == "gravel":
         field = "roof ballast"
     if (
-        roof.area < 400
+        (terrace_view is None and roof.area < 400)
         or tags.get("roof:shape", tags.get("roof_shape")) not in (None, "flat")
         or tags.get("historic") not in (None, False, "no")
     ):
         finish = field if material == "gravel" or industrial else "roof"
         add_polygon_cap(meshes, finish, roof, lambda xy: top)
-        return
+        return top
     inside = roof.buffer(-0.24, join_style="mitre", mitre_limit=1.5)
     bed = inside.buffer(-0.65, join_style="mitre", mitre_limit=1.5)
     if bed.area < 0.5 * roof.area:
         add_polygon_cap(meshes, "roof", roof, lambda xy: top)
-        return
+        return top
     deck = top - 0.27
     add_polygon_cap(meshes, "roof coping", roof.difference(inside), lambda xy: top)
     for edges in _edge_runs(inside, top):
         vertical_faces(meshes, "frame", edges[:, ::-1], deck)
     add_polygon_cap(meshes, "roof", inside.difference(bed), lambda xy: deck)
     add_polygon_cap(meshes, field, bed, lambda xy: deck)
+    if (
+        terrace_view is not None
+        and terrace_view.elevation > top
+        and material in (None, "gravel", "concrete", "bitumen", "tar_paper", "asphalt")
+        and tags.get("solar") != "no"
+        and roof.dwithin(shapely.Point(terrace_view.eye), terrace_view.focal * 0.5)
+    ):
+        draw_solar_tables(meshes, bed, deck)
+    return deck

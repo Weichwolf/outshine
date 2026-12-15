@@ -145,9 +145,10 @@ def draw_building(
         )
         if setback.mechanical:
             draw_plant_room(meshes, upper, wall_top, form.top, facade_view, form.wall)
+            add_polygon_cap(meshes, "roof", upper, lambda xy: form.top)
         else:
-            draw_terrace_fronts(meshes, setback, walk, form, facade_view)
-        add_polygon_cap(meshes, "roof", upper, lambda xy: form.top)
+            deck = draw_flat_roof(meshes, upper, form.top, tags, terrace_view=facade_view)
+            draw_terrace_fronts(meshes, setback, walk, form, facade_view, deck=deck)
         draw_roof_edge(
             meshes, replace(form, polygon=upper, windows=RIBBON), facade_view, ()
         )
