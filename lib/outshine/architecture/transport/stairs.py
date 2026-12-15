@@ -309,30 +309,39 @@ def _ground_stairway(line, width, height, material):
     return divided
 
 
-def local_stairways(features, domain, water, height, *, carried, rail_space):
+@dataclass(frozen=True, eq=False)
+class GroundFlight:
+    axis: shapely.LineString
+    tags: dict
+    stair: Stairway
+    narrowed: bool
+
+
+def station_rail_space(canopies, halls):
+    return shapely.union_all([item.rail_space for item in (*canopies, *halls)])
+
+
+def ground_flights(features, domain, height, carried):
+    """Fit each mapped flight once for building and terrain planning."""
     flights = [
-        (line, at_grade_width(tags), path_material(tags), "width" not in tags)
+        (line, tags)
         for name, geom, tags in features
         if name == "transportation" and tags.get("subclass") == "steps"
         for line in shapely.get_parts(geom)
-        if line.geom_type == "LineString"
-        and domain.covers(line)
-        and (
-            not carried
-            or shapely.normalize(shapely.set_precision(line, 1e-6)) not in carried
-        )
+        if line.geom_type == "LineString" and domain.covers(line)
     ]
-    accepted = []
-    displaced = set()
-    for line, width, material, inferred in sorted(
-        flights, key=lambda row: -row[0].length
-    ):
+    for line, tags in sorted(flights, key=lambda row: -row[0].length):
+        axis = shapely.normalize(shapely.set_precision(line, 1e-6))
+        if axis in carried:
+            continue
+        width = at_grade_width(tags)
         if width is None:
             continue
+        material = path_material(tags)
         stair = _ground_stairway(line, width, height, material)
         fitted_width = width
         if stair is None and len(line.coords) > 2 and width >= COMPACT_STAIR_WIDTH_M:
-            if inferred:
+            if "width" not in tags:
                 fitted_width = COMPACT_STAIR_WIDTH_M
             stair = fit_stairway(
                 line, fitted_width, height, material, turn_setback=TURN_SETBACK_M
@@ -341,18 +350,35 @@ def local_stairways(features, domain, water, height, *, carried, rail_space):
                 continue
         if stair is None or not domain.covers(stair.footprint):
             continue
+        yield GroundFlight(axis, tags, stair, fitted_width < width)
+
+
+def select_ground_flights(flights, water, rail_space, carried):
+    accepted = []
+    displaced = set()
+    for flight in flights:
+        if flight.axis in carried:
+            continue
+        stair = flight.stair
         if rail_space.intersects(stair.footprint):
-            displaced.add(shapely.normalize(shapely.set_precision(line, 1e-6)))
+            displaced.add(flight.axis)
             continue
         if not water.intersects(stair.footprint) and not any(
-            other.footprint.intersects(stair.footprint) for other in accepted
+            other.stair.footprint.intersects(stair.footprint) for other in accepted
         ):
-            accepted.append(stair)
-            if fitted_width < width:
-                # The wider inferred strip would leave sloping pavement
-                # outside both edges of the fitted flight.
-                displaced.add(shapely.normalize(shapely.set_precision(line, 1e-6)))
+            accepted.append(flight)
+            if flight.narrowed:
+                displaced.add(flight.axis)
     return accepted, displaced
+
+
+def local_stairways(
+    features, domain, water, height, *, carried, rail_space, flights=None
+):
+    if flights is None:
+        flights = ground_flights(features, domain, height, carried)
+    selected, displaced = select_ground_flights(flights, water, rail_space, carried)
+    return [item.stair for item in selected], displaced
 
 
 def draw_suspended_stair(meshes, stair, depth):

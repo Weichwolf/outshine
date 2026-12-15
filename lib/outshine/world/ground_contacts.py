@@ -207,7 +207,11 @@ from outshine.architecture.transport.stair_branches import (
 )
 from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.stair_landings import LandingPiece, local_landings
-from outshine.architecture.transport.stairs import draw_stair_risers, local_stairways
+from outshine.architecture.transport.stairs import (
+    draw_stair_risers,
+    local_stairways,
+    station_rail_space,
+)
 from outshine.architecture.transport.stepped_bridge_landings import (
     stepped_bridge_landings,
 )
@@ -470,6 +474,7 @@ def fit_ground_contacts(
     deck_limits=None,
     foundations=(),
     building_forms=(),
+    flights=None,
     covered_walks=(),
     bridge_walks=(),
     track_wall_ground=False,
@@ -579,12 +584,7 @@ def fit_ground_contacts(
     if architecture.viaduct_stairs:
         roads = ground_routes(paved, extent, replaced_paths=carried_stairs)
     elevated_stairs += tuple(access.flight for access in architecture.viaduct_stairs)
-    station_rails = shapely.union_all(
-        [
-            *(canopy.rail_space for canopy in platform_canopies),
-            *(hall.rail_space for hall in surface_stations.values()),
-        ]
-    )
+    station_rails = station_rail_space(platform_canopies, surface_stations.values())
     ground_stairs, displaced_steps = local_stairways(
         source.features,
         extent,
@@ -592,6 +592,7 @@ def fit_ground_contacts(
         height,
         carried=carried_stairs,
         rail_space=station_rails,
+        flights=flights,
     )
     stairs = [*elevated_stairs, *ground_stairs]
     branches, aprons, replaced_paths = local_stair_branches(

@@ -43,7 +43,7 @@ from .transport.relative_walk_approaches import (
 )
 from .transport.road_bridge_networks import RoadBridgeNetwork, network_dry_supports
 from .transport.road_bridges import RoadBridge, road_bridge_supports
-from .transport.route_class import route_class, route_storey
+from .transport.route_class import NON_PUBLIC, route_class, route_storey
 from .transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
     LOWER_CLEARANCE,
@@ -378,6 +378,63 @@ class BuildingClearances:
             [deck.footprint for deck in attachments]
         )
         self.walk_reservations = {}
+        self.flights = ()
+        self.stair_index = shapely.STRtree([])
+
+    def plan_stair_frontages(self, flights, decks):
+        # Leave deck accesses to the viaduct stair planner.
+        self.flights = [
+            f
+            for f in flights
+            if f.tags.get("class") == "path"
+            and f.tags.get("access") not in NON_PUBLIC
+            and f.tags.get("foot") not in NON_PUBLIC
+            and f.tags.get("covered") in (None, "no", False)
+            and not any(f.axis.intersects(deck.footprint) for deck in decks)
+        ]
+        self.stair_index = shapely.STRtree([f.stair.footprint for f in self.flights])
+
+    def _stair_frontages(self, outline, heights):
+        if not self.flights:
+            return
+        for index in self.stair_index.query(outline, "intersects"):
+            flight = self.flights[index]
+            stair = flight.stair
+            # A sloping flight may pass under the same building it meets
+            # uphill. Test each tread at its fitted level before uniting cuts.
+            z = stair.heights
+            mask = (z - SINK_M < heights.upper_m) & (
+                z + LOWER_CLEARANCE["path"] > heights.lower_m
+            )
+            if not mask.any():
+                continue
+            space = (
+                stair.footprint if mask.all() else shapely.union_all(stair.treads[mask])
+            )
+            cut = polygonal_area(outline.intersection(space, grid_size=OVERLAY_GRID_M))
+            if cut.is_empty:
+                continue
+            width = np.linalg.norm(stair.ports[0].edge[1] - stair.ports[0].edge[0])
+            # Only reshape the frontage. A route through the building
+            # interior requires its own passage or entrance plan.
+            if not outline.boundary.buffer(width).covers(cut):
+                continue
+            revised = outline.difference(cut, grid_size=OVERLAY_GRID_M)
+            if (
+                revised.geom_type != "Polygon"
+                or len(revised.interiors) > len(outline.interiors)
+                or revised.buffer(-PORTAL_WIDTH_M / 2).is_empty
+            ):
+                continue
+            yield Reservation(
+                _source_key("route", flight.tags.get("id"), flight.axis, self.source),
+                cut,
+                HeightInterval(
+                    float(z[mask].min()) - SINK_M,
+                    float(z[mask].max()) + LOWER_CLEARANCE["path"],
+                ),
+                "stair frontage",
+            )
 
     def plan_walk_frontages(self, forms, tags, outlines, transport, extent):
         if not any(
@@ -468,6 +525,7 @@ class BuildingClearances:
                     yield replace(support, geometry=occupied)
 
     def _reservations(self, outline, heights):
+        yield from self._stair_frontages(outline, heights)
         for index in self.rail_index.query(outline, "intersects"):
             axis, identifier, sweep = self.rails[index]
             if not axis.relate_pattern(outline, "F********") or any(

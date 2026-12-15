@@ -46,6 +46,8 @@ from .buildings.rail_cross_track_covers import (
 from .buildings.rail_station import MINIMUM_LINTEL, plan_surface_station_halls
 from .buildings.rail_yard_clearance import fit_yard_corners, rail_walk_conflicts
 from .buildings.structures import suppressed
+from .transport.rail_path_clearance import fit_railside_paths
+from .transport.stairs import select_ground_flights, station_rail_space
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -140,6 +142,7 @@ def fit_building_sites(
     road_decks=(),
     bridgeheads=(),
     wet_footprint=None,
+    flights=(),
 ):
     if foundation_height is None:
         foundation_height = bridge_height
@@ -305,6 +308,7 @@ def fit_building_sites(
     structures = (*towers, *(form.polygon for form in forms))
     adjustments = ()
     if forms and ground_bounds is not None:
+        water_area = wet_footprint if wet_footprint is not None else shapely.Polygon()
         decks, supports, attachments = bridge_clearances(
             source,
             transport,
@@ -313,7 +317,7 @@ def fit_building_sites(
             extent,
             grade,
             bridge_height,
-            wet_footprint if wet_footprint is not None else shapely.Polygon(),
+            water_area,
         )
         clearances = BuildingClearances(
             source,
@@ -326,6 +330,18 @@ def fit_building_sites(
             road_decks,
         )
         clearances.plan_walk_frontages(forms, form_tags, structures, transport, extent)
+        if flights:
+            omitted = set()
+            if tracks := getattr(source, "surface_rail_courses", ()):
+                _, omitted = fit_railside_paths(transport, tracks)
+            rail_space = station_rail_space(survey.canopies, surface_stations.values())
+            selected, _ = select_ground_flights(
+                flights,
+                water_area,
+                rail_space,
+                omitted,
+            )
+            clearances.plan_stair_frontages(selected, planar_decks)
         forms, form_tags, foundations, structures, adjustments = _fit_clearances(
             forms,
             form_tags,
