@@ -1,7 +1,7 @@
 """Continue a raised pedestrian junction across a hillside street."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -81,7 +81,9 @@ class StreetTransition(WalkPanel):
         return start + (tail - start) * (run / self.reach)
 
 
-def _road_panels(span, point, across, width, level, gradient, pavement, height, limit):
+def _road_panels(
+    span, point, across, width, level, gradient, pavement, height, limit, reaches=(0, 0)
+):
     # The crossing follows the landing slope. Carry its full section out
     # to a transverse cut on either side, clear of the next junction.
     along = across[::-1] * [1, -1]
@@ -100,13 +102,24 @@ def _road_panels(span, point, across, width, level, gradient, pavement, height, 
     ]
     bed = pavement.buffer(2e-6)
     border = pavement.boundary.buffer(2e-6)
-    for direction in (along, -along):
+    for direction, minimum in zip((along, -along), reaches, strict=True):
         first = point + direction * width / 2
         edge = _section(first, direction, span)
         z = level + (edge - point) @ gradient
         best = None
-        deviation = np.inf
-        for reach in np.arange(span / 2, 10 * span, span / 4):
+        score = (np.inf, np.inf)
+        # Use the shorter uninterrupted kerb up to a skew junction.
+        # The regular sampling interval can otherwise leave a steep stub.
+        stops = []
+        for start in edge:
+            ray = shapely.LineString([start, start + 10 * span * direction])
+            gap = ray.difference(border)
+            if not gap.is_empty:
+                stops.append(gap.distance(shapely.Point(start)) - 4e-6)
+        stations = np.arange(span / 2, 10 * span, span / 4)
+        if stops and min(stops) >= span / 2:
+            stations = np.r_[stations[stations < min(stops)], min(stops)]
+        for reach in stations:
             last = edge + reach * direction
             if not bed.covers(_strip(edge, last)):
                 break
@@ -115,6 +128,8 @@ def _road_panels(span, point, across, width, level, gradient, pavement, height, 
             )
             if not border.covers(sides):
                 break
+            if reach < minimum:
+                continue
             levels = height(last)
             if not np.isfinite(levels).all():
                 break
@@ -122,17 +137,19 @@ def _road_panels(span, point, across, width, level, gradient, pavement, height, 
             # does not increase its existing peak grade.
             grade = np.max(abs(levels - z)) / reach
             candidate = grade, reach, last, sides
-            if grade <= limit * 0.95:
+            if grade <= limit:
                 section = height(np.linspace(*last, 17))
                 # A curved tie-in transfers the change in crossfall into
-                # longitudinal grade on the last row of triangles. Prefer
-                # the first section within a millimetre of its chord.
+                # longitudinal grade on the last row of triangles. Keep
+                # straight sections within the limit as fallbacks while
+                # searching for one with five percent grade reserve.
                 error = np.max(abs(section - np.linspace(*levels, 17)))
-                if error < deviation:
-                    deviation, best = error, candidate
-                if error <= 0.001:
+                rank = (max(error, 0.001), grade)
+                if np.isfinite(error) and rank < score:
+                    score, best = rank, candidate
+                if error <= 0.001 and grade <= limit * 0.95:
                     break
-            elif not np.isfinite(deviation):
+            elif not np.isfinite(score[0]):
                 best = candidate
         if best is None:
             return
@@ -242,7 +259,19 @@ def _junction(start, bend, centre, along, width, cross_edge, level, material, he
     return ascent, _panel(area, cuts, level, material, centre, np.zeros(2), port)
 
 
-def _cross_section(cross, road, span, near, far, blend, width, height, pavement):
+def _cross_section(
+    cross,
+    road,
+    span,
+    near,
+    far,
+    blend,
+    width,
+    height,
+    pavement,
+    shift=0,
+    reaches=(0, 0),
+):
     point = np.array(cross.intersection(road).coords[0])
     along = np.subtract(*road.coords) / road.length
     across = along[::-1] * [1, -1]
@@ -270,6 +299,7 @@ def _cross_section(cross, road, span, near, far, blend, width, height, pavement)
     gradient = grade * across
     if not np.isfinite(gradient).all():
         return
+    blend = replace(blend, elevation=blend.elevation + shift)
     level = blend.elevation + (point - a) @ gradient
     lower = blend.elevation + (b - a) @ gradient
     road_panels = _road_panels(
@@ -282,6 +312,7 @@ def _cross_section(cross, road, span, near, far, blend, width, height, pavement)
         pavement,
         height,
         GRADE_LIMITS["service"],
+        reaches,
     )
     if not road_panels:
         return
@@ -332,8 +363,15 @@ def _cross_section(cross, road, span, near, far, blend, width, height, pavement)
     target = height(rim.mean(axis=0)[None])[0]
     if not np.isfinite(target) or target >= lower:
         return
+    # Allow the receiving apron to absorb a small height difference
+    # when two minimum risers need more fall than the centreline offers.
+    if shift and lower - target < 0.20:
+        if 0.20 - (lower - target) > MAXIMUM_GRADE * np.linalg.norm(rim[0] - edge[0]):
+            return
+        target = lower - 0.20
     count = min(
-        int(np.ceil((lower - target) / 0.2)), int((link.length - 0.05) / 0.27) + 1
+        max(2 if shift else 1, int(np.ceil((lower - target) / 0.2))),
+        int((link.length - 0.05) / 0.27) + 1,
     )
     if count < 2 or count > GROUND_FLIGHT_LIMIT:
         return
@@ -442,7 +480,65 @@ def _courses(paths, blend):
                         )
 
 
-def _fits_ground(flights, added, height):
+def _rises(transitions, span):
+    for p in transitions:
+        points = np.linspace(*_section(p.start, p.direction, span), 17)
+        yield (
+            p.reach,
+            p.terrain(points + p.direction * p.reach)
+            - (p.elevation + (points - p.start) @ p.gradient),
+        )
+
+
+def _within_grade(transitions, span):
+    return all(
+        np.max(abs(rise)) <= GRADE_LIMITS["service"] * reach
+        for reach, rise in _rises(transitions, span)
+    )
+
+
+def _level_shift(transitions, span):
+    # Keep each receiving section at least as far out as before. Moving
+    # the join inwards would leave a steep piece of road uncorrected.
+    bound = 0.0
+    limit = GRADE_LIMITS["service"]
+    for reach, rise in _rises(transitions, span):
+        if not np.isfinite(rise).all():
+            return 0.0
+        if rise.min() < -limit * reach:
+            bound = min(bound, rise.min() + 0.95 * limit * reach)
+    return bound
+
+
+def _lower_turn(panels, side, shift, width, height):
+    ramp, turn, exit_panel = panels[-3:]
+    level = turn.elevation + shift
+    slope = (level - ramp.elevation) / ramp.reach
+    if abs(slope) > MAXIMUM_GRADE:
+        return
+    stair, entries, axis = side
+    bottom = stair.ports[0].elevation
+    count = int(np.ceil((level - bottom) / 0.20))
+    if count < 2:
+        return
+    # Reuse the same ports and retain the original end margins.
+    going = (axis.length - 0.06) / (count - 1)
+    if going < 0.27:
+        return
+    stair = fit_counted_stairway(
+        axis, width, (bottom, level), count, stair.material, minimum_going=going
+    )
+    if stair is None:
+        return
+    along = np.asarray(ramp.footprint.centroid.coords[0]) - ramp.start
+    ramp = replace(ramp, gradient=along * (slope / np.linalg.norm(along)))
+    turn = replace(turn, elevation=level)
+    branch = stair, entries, axis
+    if _fits_ground([branch], [turn, ramp], height):
+        return (*panels[:-3], ramp, turn, exit_panel), branch
+
+
+def _fits_ground(flights, added, height, *, cut=GROUND_LANDING_M):
     # Reject excessive retaining works on either edge, including the
     # corners of rest landings. The longer street approaches are checked
     # against the existing surface, including earlier road benches.
@@ -451,7 +547,8 @@ def _fits_ground(flights, added, height):
             levels = height(shapely.get_coordinates(tread))
             if (
                 not np.isfinite(levels).all()
-                or np.max(abs(levels - z)) > GROUND_LANDING_M
+                or np.max(levels - z) > cut
+                or np.max(z - levels) > GROUND_LANDING_M
             ):
                 return False
     for panel in [*added, *(p for _, ps, _ in flights for p in ps)]:
@@ -460,9 +557,73 @@ def _fits_ground(flights, added, height):
         xy = shapely.get_coordinates(panel.footprint.segmentize(0.25))
         z = height(xy)
         delta = panel.heights(np.c_[xy, z]) - z
-        if not np.isfinite(delta).all() or np.max(abs(delta)) > GROUND_LANDING_M:
+        if (
+            not np.isfinite(delta).all()
+            or -delta.min() > cut
+            or delta.max() > GROUND_LANDING_M
+        ):
             return False
     return True
+
+
+def _profiles(cross, road, span, near, far, panels, side, width, height, pavement):
+    args = cross, road, span, near, far, panels[-1], width, height, pavement
+    original = _cross_section(*args)
+    if not original:
+        return
+    transitions = original[1][-2:]
+    shift = _level_shift(transitions, span)
+    if shift:
+        turn = _lower_turn(panels, side, shift, width, height)
+        if turn:
+            revised = _cross_section(*args, shift, tuple(p.reach for p in transitions))
+            # Limit retained cuts on a lowered crossing to one walk width.
+            # Preserve the fill limit and check both approach grades.
+            if (
+                revised
+                and _fits_ground(*revised, height, cut=width)
+                and _within_grade(revised[1][-2:], span)
+            ):
+                yield *revised, *turn
+    if _fits_ground(*original, height):
+        yield *original, panels, side
+
+
+def _available(
+    flights, added, pavement, domain, occupied, blend, paths, paths_used, width
+):
+    pieces = [p.footprint for p in added if p.material != "road"]
+    road_pieces = [p.footprint for p in added if p.material == "road"]
+    for f, ps, _ in flights:
+        pieces.extend([f.footprint, *(p.footprint for p in ps)])
+    if any(p.intersection(pavement).area > 1e-5 for p in pieces):
+        return
+    pieces.extend(road_pieces)
+    pieces = shapely.set_precision(pieces, 1e-6)
+    area = shapely.union_all(pieces, grid_size=1e-6)
+    if (
+        area.geom_type != "Polygon"
+        or area.interiors
+        or not domain.covers(area)
+        or area.area < sum(p.area for p in pieces) - 1e-5
+        or any(
+            b is not blend.footprint and area.intersection(b).area > 1e-5
+            for b in occupied
+            if area.intersects(b)
+        )
+    ):
+        return
+    if any(
+        other not in paths_used
+        and other.dwithin(area, w / 2)
+        and area.intersection(route_area(other, w))
+        .difference(blend.edge.centroid.buffer(width))
+        .area
+        > 1e-5
+        for other, _, w in paths
+    ):
+        return
+    return area
 
 
 def connected_crossings(accesses, benches, routes, pavement, domain, blockers, height):
@@ -484,11 +645,14 @@ def connected_crossings(accesses, benches, routes, pavement, domain, blockers, h
                 and len(line.coords) == 2
             ):
                 streets.append((line, width))
-    occupied = [*blockers, *(f.footprint for f, _, _ in accesses)]
-    occupied.extend(p.footprint for _, ps, _ in accesses for p in ps)
-    for flight, panels, axis in accesses:
+    parts = [(f, ps, a) for f, ps, a, _ in accesses] + [
+        side for *_, side in accesses if side
+    ]
+    occupied = [*blockers, *(f.footprint for f, _, _ in parts)]
+    occupied.extend(p.footprint for _, ps, _ in parts for p in ps)
+    for flight, panels, axis, side in accesses:
         blend = panels[-1]
-        if not isinstance(blend, ExitApron) or len(panels) < 2:
+        if side is None:
             yield flight, panels, axis
             continue
         for paths_used, width, near, far in _courses(paths, blend):
@@ -514,46 +678,30 @@ def connected_crossings(accesses, benches, routes, pavement, domain, blockers, h
                     z[missing] = height(points[missing])
                 return z
 
-            result = _cross_section(
-                cross, road, span, near, far, blend, width, fitted, pavement
-            )
-            if not result:
-                continue
-            flights, added = result
-            if not _fits_ground(flights, added, fitted):
-                continue
-            pieces = [p.footprint for p in added if p.material != "road"]
-            road_pieces = [p.footprint for p in added if p.material == "road"]
-            for f, ps, _ in flights:
-                pieces.extend([f.footprint, *(p.footprint for p in ps)])
-            if any(p.intersection(pavement).area > 1e-5 for p in pieces):
-                continue
-            pieces.extend(road_pieces)
-            area = shapely.union_all(pieces, grid_size=1e-6)
-            if (
-                area.geom_type != "Polygon"
-                or area.interiors
-                or not domain.covers(area)
-                or area.area < sum(p.area for p in pieces) - 1e-5
-                or any(
-                    b is not blend.footprint and area.intersection(b).area > 1e-5
-                    for b in occupied
-                    if area.intersects(b)
+            for flights, added, approach, branch in _profiles(
+                cross, road, span, near, far, panels, side, width, fitted, pavement
+            ):
+                area = _available(
+                    flights,
+                    added,
+                    pavement,
+                    domain,
+                    occupied,
+                    blend,
+                    paths,
+                    paths_used,
+                    width,
                 )
-            ):
+                if area is None:
+                    continue
+                occupied.append(area)
+                panels = (*approach[:-1], *added)
+                yield branch
+                yield from flights
+                break
+            else:
                 continue
-            if any(
-                other not in paths_used
-                and other.dwithin(area, w / 2)
-                and area.intersection(route_area(other, w))
-                .difference(blend.edge.centroid.buffer(width))
-                .area
-                > 1e-5
-                for other, _, w in paths
-            ):
-                continue
-            occupied.append(area)
-            panels = (*panels[:-1], *added)
-            yield from flights
             break
+        else:
+            yield side
         yield flight, panels, axis

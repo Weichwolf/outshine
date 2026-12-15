@@ -193,7 +193,7 @@ class StreetReturnTests(unittest.TestCase):
 
         # Both kerbs already agree at every station. The crown only
         # flattens four metres beyond each edge of the crossing.
-        for length, reach in [(10, 4), (4.5, 2)]:
+        for length, reach in [(10, 4), (4.5, 3.5)]:
             _, left, right = _road_panels(
                 4,
                 np.zeros(2),
@@ -205,7 +205,28 @@ class StreetReturnTests(unittest.TestCase):
                 crowned,
                 0.17,
             )
-            self.assertEqual((left.reach, right.reach), (reach, reach))
+            for panel in (left, right):
+                self.assertAlmostEqual(panel.reach, reach, delta=5e-6)
+
+    def test_prefer_a_straight_section_within_the_grade_limit(self):
+        # The nearer cut needs some of the grade reserve. The gentler
+        # cut has a crown that would concentrate grade on the final faces.
+        def profile(points):
+            x, y = points.T
+            return 0.33 + np.clip(abs(x) - 3, 0, 1) * (2 - abs(y)) * 0.02
+
+        _, left, right = _road_panels(
+            4,
+            np.zeros(2),
+            np.array([0, 1]),
+            2,
+            0,
+            np.zeros(2),
+            box(-6, -2, 6, 2),
+            profile,
+            0.17,
+        )
+        self.assertEqual((left.reach, right.reach), (2, 2))
 
     def test_joint_crossing_between_two_raised_walks(self):
         for reverse in (False, True):
@@ -232,6 +253,16 @@ class StreetReturnTests(unittest.TestCase):
             self.assertLessEqual(np.max(abs(np.diff(z, axis=0))) / 0.02, 0.08001)
 
             road = indexed_surface_elevations(scene.ground_pavement("road"))
+            # Keep the full downhill reach to the junction. Shortening
+            # it would leave the steepest part of the native road intact.
+            for start, end in [(22.151, 28.799), (30.601, 53.549)]:
+                x, y = np.meshgrid(
+                    np.linspace(start, end, 601), np.linspace(77.241, 80.639, 35)
+                )
+                z = road(np.c_[x.ravel(), y.ravel()]).reshape(x.shape)
+                self.assertTrue(np.isfinite(z).all())
+                grade = np.max(abs(np.diff(z, axis=1))) * 600 / (end - start)
+                self.assertLessEqual(grade, 0.17)
             centres = np.linspace(28.81, 30.59, 60)
             for across in np.linspace(77.25, 80.63, 15):
                 strip = road(np.c_[centres, np.full_like(centres, across)])
