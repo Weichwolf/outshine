@@ -137,7 +137,7 @@ class SpotlightsTest(unittest.TestCase):
             sample = ctx.program(
                 vertex_shader=glsl.SCREEN,
                 fragment_shader="#version 410 core\nconst float kPi = 3.14159265359;\n"
-                + glsl.shader(glsl.ROOT / "src/render/shaders/metalRoughBrdf.glsl")
+                + glsl.shader(glsl.HERE / "metalRoughBrdf.glsl")
                 + glsl.shader(glsl.HERE / "spotlights.glsl")
                 + """
 out vec4 colour;

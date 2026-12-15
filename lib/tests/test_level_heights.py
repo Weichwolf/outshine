@@ -28,10 +28,7 @@ def strip():
 
 
 def whole_input():
-    path = (
-        Path(__file__).parents[2]
-        / "test/outshine/data/transport/flat-group-height-input.npz"
-    )
+    path = Path(__file__).parent / "data/flat-group-height-input.npz"
     meta = json.loads(path.with_suffix(".json").read_text())
     if hashlib.sha256(path.read_bytes()).hexdigest() != meta["input_sha256"]:
         raise ValueError("versioned whole real height input changed")

@@ -29,7 +29,7 @@ process waits for the previous one on the same host and account to exit. Blender
 runs at CPU niceness 10 or higher. Both backends use the Outshine atmosphere for
 the background, surface lighting and reflections. Blender receives a sky map
 exported by GLSL before launch, including in clear daylight. This step uses
-the shared native shaders and an OpenGL 4.1 context (EGL on headless Linux),
+the packaged GLSL shaders and an OpenGL 4.1 context (EGL on headless Linux),
 even when Cycles samples on the CPU. Pass an existing matching sky archive
 with `--sky-dir` to `lib/tests/render_places.py` to skip the export.
 

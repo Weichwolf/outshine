@@ -1,4 +1,7 @@
-# Native dependencies
+# Historical native dependencies
+
+These notes describe the [retired C++ implementation](https://github.com/Weichwolf/outshine/tree/b5ed8e765).
+For the current reference, see [Python setup](../lib/README.md).
 
 Use system packages behind native interfaces. Verify integration and
 performance on the consuming path.
@@ -42,7 +45,7 @@ Zstd 1.5.7 was dated 2025-02 with main-branch changes in 2026-10.
 | nlohmann/json | Native benchmark reports. Scenario inputs currently use the parser in `src/base/format/`. Replacement requires the contract checks in #1320. |
 
 The install commands below cover the numerical and asset packages. See the
-build profiles and [application notes](../src/app/README.md) for platform
+build profiles and [application notes](https://github.com/Weichwolf/outshine/blob/b5ed8e765/src/app/README.md) for platform
 SDKs, SDL, codecs and shader tools. Metal and Vulkan use their native
 backend interfaces.
 

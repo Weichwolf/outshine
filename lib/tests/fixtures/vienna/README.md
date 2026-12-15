@@ -471,7 +471,7 @@ patches use the solved soil and reserve their full width along paths and water.
 
 
 The thirteenth reference, Wien, reads the elevated camera and clock directly from
-`test/outshine/data/places/Wien.scenario`. The native comparison image is
+`Wien.scenario`. The native comparison image is
 [`doc/images/wien.png`](../../../../doc/images/wien.png) (commit `ab335a928`).
 The current reference series enables vegetation for every camera, including Wien.
 Wienerblick remains an independent, eye-level site.
@@ -534,7 +534,7 @@ twelve pedestrian cameras. Compare the historical view in
 Both consume the same camera, source products, material values, sun direction and tree
 instances. GLSL uses Outshine's metal/rough BRDF and atmospheric lookup kernels. Aerial
 perspective uses the ratio of transmittance at the eye and surface along each ray,
-as in `src/render/shaders/aerialPerspective.frag`. Blender combines the Principled
+as in [the archived shader](https://github.com/Weichwolf/outshine/blob/b5ed8e765/src/render/shaders/aerialPerspective.frag). Blender combines the Principled
 BSDF render and the same direction of the sky-only layer in scene-linear light.
 The sky-only layer is its approximation for airlight. RGB Beer–Lambert transmission
 uses the height-dependent molecular and aerosol densities independently of the GLSL

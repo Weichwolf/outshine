@@ -14,8 +14,6 @@ import numpy as np
 from building_sample_originals import read_original
 
 ROOT = Path(__file__).resolve().parents[3]
-DATA = ROOT / "test/outshine/data/render/building-depth-samples"
-CONTROLS = ROOT / "test/outshine/data/render/building-native-opponents/controls.json"
 
 
 def digest(path):
@@ -26,8 +24,8 @@ def document(path):
     return json.loads(path.read_text())
 
 
-def original_files(directory, controls):
-    original = DATA / "original-geometry"
+def original_files(directory, controls, data):
+    original = data / "original-geometry"
     if digest(original / "manifest.json") != controls["original_manifest_sha256"]:
         raise ValueError("unchanged whole original geometry required")
     _, provenance = read_original(original)
@@ -93,11 +91,11 @@ def queries(controls):
     ]
 
 
-def prepare(root, controls):
+def prepare(root, controls, data):
     original = root / "original/geometry/0"
-    provenance = original_files(original, controls)
-    source = document(DATA / "source-512/manifest.json")
-    with np.load(DATA / "source-512/samples.npz", allow_pickle=False) as arrays:
+    provenance = original_files(original, controls, data)
+    source = document(data / "source-512/manifest.json")
+    with np.load(data / "source-512/samples.npz", allow_pickle=False) as arrays:
         atlas = root / "stored-field.bin"
         atlas.write_bytes(arrays["stored_field_bytes"].tobytes())
     if digest(atlas) != source["stored_field_sha256"]:
@@ -135,7 +133,7 @@ def prepare(root, controls):
     return provenance, requests
 
 
-def execute(binary, folder, request, *, failure=None):
+def execute(native_root, binary, folder, request, *, failure=None):
     folder.mkdir(exist_ok=True)
     (folder / "input.json").write_text(json.dumps(request, indent=2) + "\n")
     command = [str(binary), str(folder), "--material-fields"]
@@ -143,7 +141,7 @@ def execute(binary, folder, request, *, failure=None):
     with (folder / "terminal.log").open("w") as log:
         result = subprocess.run(
             command,
-            cwd=ROOT,
+            cwd=native_root,
             stdout=log,
             stderr=subprocess.STDOUT,
             timeout=180,
@@ -236,15 +234,20 @@ def pack(root, arrays):
 
 
 def export(args):
+    native_root = args.native_root.resolve()
+    fixtures = native_root / "test/outshine/data/render"
+    data = fixtures / "building-depth-samples"
     root = args.output.resolve()
-    if root.is_relative_to(ROOT):
+    if root.is_relative_to(ROOT) or root.is_relative_to(native_root):
         raise ValueError("private native outputs belong in system temp")
     root.mkdir(parents=True, exist_ok=False)
-    controls = document(args.controls)
-    provenance, requests = prepare(root, controls)
+    controls = document(
+        args.controls or fixtures / "building-native-opponents/controls.json"
+    )
+    provenance, requests = prepare(root, controls, data)
     arrays, reports, failures = {}, {}, []
     for name, request in requests.items():
-        reports[name] = execute(args.binary, root / name, request)
+        reports[name] = execute(native_root, args.binary, root / name, request)
         for query in request["queries"]:
             rgba, depth = read_samples(root / name, query["name"], controls["capture"])
             arrays[name + "/" + query["name"] + "/rgba"] = rgba
@@ -275,7 +278,7 @@ def export(args):
                 raise ValueError(
                     "the effective PBR observer must match its declaration"
                 )
-    for name, record in document(DATA / "original-geometry/manifest.json")[
+    for name, record in document(data / "original-geometry/manifest.json")[
         "files"
     ].items():
         if digest(root / "original/geometry/0" / name) != record["sha256"]:
@@ -290,11 +293,18 @@ def export(args):
         root / "invalid-observer/geometry",
         copy_function=os.link,
     )
-    execute(args.binary, root / "invalid-observer", invalid, failure="invalid basis")
+    execute(
+        native_root,
+        args.binary,
+        root / "invalid-observer",
+        invalid,
+        failure="invalid basis",
+    )
     shifted = copy.deepcopy(requests["stored"])
     shifted["queries"] = shifted["queries"][:1]
     shifted["queries"][0]["capture"]["eye_m"][0] += 100
     execute(
+        native_root,
         args.binary,
         root / "invalid-capture",
         shifted,
@@ -304,11 +314,11 @@ def export(args):
     manifest = {
         "version": 1,
         "native_commit": subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+            ["git", "rev-parse", "HEAD"], cwd=native_root, text=True
         ).strip(),
         "native_binary_sha256": digest(args.binary),
         "native_sources": {
-            name: digest(ROOT / name)
+            name: digest(native_root / name)
             for name in (
                 "test/experiments/render/BuildingRadianceField.cpp",
                 "test/experiments/render/native_building_impostors.cpp",
@@ -358,7 +368,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--controls", type=Path, default=CONTROLS)
+    parser.add_argument(
+        "--native-root",
+        type=Path,
+        required=True,
+        help="Historical C++ checkout matching the binary",
+    )
+    parser.add_argument("--controls", type=Path)
     options = parser.parse_args()
     options.binary = options.binary.resolve()
     export(options)

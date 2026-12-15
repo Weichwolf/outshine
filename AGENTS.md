@@ -51,7 +51,7 @@ from climate, terrain, water and fitted supports. Use dense cover where
 suitable and preserve naturally open habitats. Use photos, imagery, surveys
 and other datasets during development to calibrate recipes, distributions
 and materials and to assess renders. Apply the same source boundary to offline preparation,
-precomputed data, the Python reference and the native application.
+precomputed data, the Python reference and the future native application.
 
 Generate every procedural object's position from globally applicable
 probabilities and deterministic local patterns. Never hand-place an object,
@@ -70,8 +70,8 @@ references render one PNG per geodetic camera and use tests and fixtures
 in `lib/tests/`. Choose the smallest scene that exposes the change.
 [Python module and interface contract](lib/ARCHITECTURE.md)
 
-Prioritize the Python/GLSL library and its accepted views. The C++ application
-in `src/` uses these views as a follow-on visual reference. Keep project and
+Prioritize the Python/GLSL library and its accepted views. Start the C++
+implementation once the Python reference is complete. Keep project and
 backlog acceptance independent of specific hardware models and budgets.
 Record the actual configuration with performance measurements. Use EEVEE as
 a realtime comparison backend where appropriate.

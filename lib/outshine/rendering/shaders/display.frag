@@ -1,5 +1,5 @@
 #version 410 core
-#include "content/shade/AgxDisplay.glsl"
+#include "AgxDisplay.glsl"
 
 uniform sampler2D sceneColour;
 uniform sampler2D displayLut;

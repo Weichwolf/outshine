@@ -18,10 +18,3 @@ __pycache__/
 .claude/scheduled_tasks.lock
 .claude/settings.local.json
 .DS_Store
-
-# CMake compilation database, linked here for clangd and clang-tidy.
-/compile_commands.json
-/build/doc/
-
-# --- clangd's own index ---
-.cache/

@@ -614,7 +614,7 @@
     },
     {
       "id": "Wien",
-      "scenario": "test/outshine/data/places/Wien.scenario"
+      "scenario": "Wien.scenario"
     }
   ]
 }
