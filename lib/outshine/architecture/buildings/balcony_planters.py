@@ -7,6 +7,7 @@ import numpy as np
 
 WIDTH = 1.04
 DEPTH = 0.24
+HEIGHT = 0.22
 RIM = 0.02
 
 
@@ -17,7 +18,7 @@ def trough():
     half = WIDTH / 2
     end = DEPTH / 2
     parts = [
-        members([[-half, half]], [[-0.22, -0.20]], -end, end),
+        members([[-half, half]], [[-HEIGHT, -0.20]], -end, end),
         members([[-half, -half + RIM], [half - RIM, half]], [[-0.20, 0]], -end, end),
     ]
     for z in (-end, end - RIM):
@@ -40,8 +41,12 @@ def planter_parts(plan, site, column, row, normal, rail):
     side = 1 if identity & 8 else -1
     x = side * (plan.width_m / 2 - WIDTH / 2 - 0.33)
     origin = np.array([x, plan.guard_height_m, inset + DEPTH / 2])
+    yield from planted_trough(site.planting, identity >> 8, origin)
+
+
+def planted_trough(planting, seed, origin):
     for material, points, faces in trough():
         yield material, points + origin, faces
-    origin[1] -= RIM
-    for material, leaves, triangles in site.planting(identity >> 8):
+    origin = origin - [0, RIM, 0]
+    for material, leaves, triangles in planting(seed):
         yield material, leaves[:, [0, 2, 1]] + origin, triangles[:, ::-1]
