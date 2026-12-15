@@ -85,12 +85,59 @@ def observed_crossing_approaches(crossing, routes, *, include_terminals=False):
     if not direction or outer.min() < 0 or outer.max() > axis.length:
         return ()
     if include_terminals:
-        terminals = np.array([0, axis.length])[::int(direction)]
+        terminals = np.array([0, axis.length])[:: int(direction)]
         outer = np.where(abs(terminals - stations) <= PROFILE_REACH_M, terminals, outer)
     return tuple(
         CrossingApproach(substring(axis, start, stop), port, crossing.width)
         for start, stop, port in zip(stations, outer, ends, strict=True)
     )
+
+
+def crossing_link_courses(turns, transverse, crossing, routes, destinations):
+    """Continue a junction arm through a crossing to another fitted footway."""
+    ends = shapely.get_point(crossing.course, [0, -1])
+    axis = _observed_footway(crossing, ends, routes)
+    if axis is None or not axis.is_simple:
+        return ()
+    ports = shapely.get_point(transverse, [0, -1])
+    if not shapely.dwithin(axis, ports, CONTACT_TOLERANCE_M).all():
+        return ()
+    left, right = shapely.line_locate_point(axis, ports)
+    near, far = sorted(shapely.line_locate_point(axis, ends))
+    reach = MINIMUM_END_CROSSFALL_REACH_M
+    if 0 < near - max(left, right) <= reach:
+        start, stop = far, min(axis.length, far + 2 * reach)
+        tip = ports[0 if left > right else 1]
+    elif 0 < min(left, right) - far <= reach:
+        start, stop = near, max(0, near - 2 * reach)
+        tip = ports[0 if left < right else 1]
+    else:
+        return ()
+    if start == stop:
+        return ()
+    extension = substring(axis, start, stop)
+    contacts = [
+        point
+        for line in destinations
+        for point in shapely.get_parts(extension.intersection(line))
+        if point.geom_type == "Point"
+    ]
+    if not contacts:
+        return ()
+    contact = min(contacts, key=extension.project)
+    turn = min(turns, key=lambda line: shapely.get_point(line, -1).distance(tip))
+    if not shapely.get_point(turn, -1).dwithin(tip, CONTACT_TOLERANCE_M):
+        return ()
+    tail = substring(axis, axis.project(tip), axis.project(contact))
+    if tip.equals(ports[0]):
+        transverse = transverse.reverse()
+    courses = tuple(
+        shapely.LineString([*list(line.coords)[:-1], *tail.coords]).simplify(
+            CONTACT_TOLERANCE_M
+        )
+        for line in (turn, transverse)
+    )
+    return courses if all(line.is_simple for line in courses) else ()
 
 
 @dataclass(frozen=True, slots=True)

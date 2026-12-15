@@ -17,7 +17,13 @@ def _offset_window(case, offset):
     metres = metres_at(latitude)
     centre = np.array([longitude, latitude]) + offset / metres
     shifted = case | {"at": centre[::-1].tolist()}
-    for key in ("ports_enu_m", "approach_enu_m", "far_landing_enu_m", "junction_enu_m"):
+    for key in (
+        "ports_enu_m",
+        "approach_enu_m",
+        "far_landing_enu_m",
+        "junction_enu_m",
+        "link_port_enu_m",
+    ):
         if key in case:
             xy = (np.asarray(case[key]) - offset) * metres_at(centre[1]) / metres
             shifted[key] = xy.tolist()
@@ -48,6 +54,9 @@ def _junction_sweeps(world, case, exit_port):
         (right, node, *case["approach_enu_m"], exit_port),
         (left, node, right),
     )
+    if "link_port_enu_m" in case:
+        port = case["link_port_enu_m"]
+        paths += ((port, node, *case["approach_enu_m"], exit_port), (port, node, right))
     lengths = []
     for coords in paths:
         line = shapely.LineString(coords)
@@ -158,6 +167,18 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
             for length, minimum in zip(
                 sweeps, case["minimum_junction_sweeps_m"], strict=True
             )
+        ), report
+    if "link_road" in case:
+        links = [
+            x for x in architecture.ground_crosswalks if x.road == case["link_road"]
+        ]
+        assert links and all(x.connected_course is not None for x in links), report
+        report["link_length_m"] = round(links[0].connected_course.length, 3)
+        assert report["link_length_m"] >= 20.8 and all(
+            x.connected_course.equals(links[0].connected_course)
+            and np.isclose(x.centreline_grade, links[0].centreline_grade)
+            and np.isclose(x.profile_change_m, links[0].profile_change_m)
+            for x in links
         ), report
     if approaches:
         for port in shapely.points(ports):
