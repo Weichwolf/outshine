@@ -1,8 +1,13 @@
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.building_form import building_walls
+from outshine.architecture.buildings.building_form import (
+    building_form,
+    building_walls,
+    draw_building,
+)
 from outshine.architecture.buildings.entrances import Frontage
 from outshine.architecture.buildings.facade import HALL, FacadeView
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -29,6 +34,59 @@ def build(plan, eye, **kwargs):
 
 
 class HallInteriorTests(unittest.TestCase):
+    def test_rooflights_share_holes_through_deck_and_ceiling_between_frames(self):
+        plan = rotate(
+            shapely.box(0, 0, 68, 34).difference(shapely.box(15, 10, 41, 26)), 29
+        )
+        form = building_form(
+            plan,
+            0,
+            4.5,
+            SimpleNamespace(height=lambda xy: [0.0]),
+            None,
+            (),
+            "wall",
+            None,
+            windows=HALL,
+        )
+        mesh = MeshBuffers()
+        draw_building(
+            mesh,
+            form,
+            form.top,
+            None,
+            FacadeView((15, -6), 700, 17),
+            (),
+            tags={"building": "warehouse"},
+        )
+        mesh.pack()
+
+        def footprint(material, above=0):
+            points, faces = mesh[material]
+            triangles = points[faces]
+            triangles = triangles[triangles[:, :, 2].min(axis=1) > above]
+            polygons = shapely.polygons(triangles[:, :, :2])
+            return shapely.union_all(polygons[shapely.area(polygons) > 1e-9])
+
+        deck = mesh["roof membrane"][0][:, 2].min()
+        panes = footprint(WINDOW_GLAZING, deck)
+        self.assertGreater(panes.area, 0)
+        self.assertTrue(plan.contains_properly(panes))
+        self.assertAlmostEqual(
+            footprint("roof membrane").intersection(panes).area, 0, places=4
+        )
+        self.assertAlmostEqual(
+            footprint("interior plaster")
+            .symmetric_difference(plan.difference(panes))
+            .area,
+            0,
+            places=4,
+        )
+        self.assertTrue(footprint("painted iron").disjoint(panes))
+        self.assertAlmostEqual(
+            footprint("interior floor", -1).area, plan.area, places=4
+        )
+
     def test_common_floor_and_roof_stop_at_the_court(self):
         plan = rotate(
             shapely.box(0, 0, 68, 34).difference(shapely.box(15, 10, 41, 26)), 29

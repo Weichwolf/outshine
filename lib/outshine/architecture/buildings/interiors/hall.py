@@ -17,10 +17,11 @@ from .window_views import WINDOW_RECESS_M
 
 POST = 0.28
 BEAM_DEPTH = 0.54
+DECK_THICKNESS_M = 0.12
 
 
-def _runs(plan, access):
-    """Clip the primary façade grid to the inset plan, including courtyard holes."""
+def hall_grid(plan):
+    """Use the longest facade to align beams and daylight openings."""
     ring = np.asarray(plan.exterior.coords)
     edges = np.diff(ring, axis=0)
     lengths = np.linalg.norm(edges, axis=1)
@@ -31,8 +32,13 @@ def _runs(plan, access):
     low, high = local.min(axis=0), local.max(axis=0)
     pitch = lengths[i] / max(1, round(lengths[i] / HALL_PITCH_M))
     stations = np.arange(np.ceil(low[0] / pitch), np.ceil(high[0] / pitch))
-    starts = ring[i] + np.outer(stations * pitch, axis)
-    lines = shapely.linestrings(starts[:, None] + np.outer([low[1], high[1]], inward))
+    return ring[i], axis, inward, pitch, stations, low[1], high[1]
+
+
+def _runs(plan, access):
+    origin, axis, inward, pitch, stations, start, end = hall_grid(plan)
+    starts = origin + np.outer(stations * pitch, axis)
+    lines = shapely.linestrings(starts[:, None] + np.outer([start, end], inward))
     inset = plan.buffer(-WINDOW_RECESS_M - POST)
     if access is not None:
         inset = inset.difference(access.buffer(POST))
@@ -77,6 +83,45 @@ class HallInterior:
     front: Frontage | None
     service_bays: shapely.Geometry | None = None
     built: bool = False
+    rooflights: shapely.Geometry | None = None
+
+    def shell(self, meshes, bottom, deck):
+        ceiling = deck - DECK_THICKNESS_M
+        if self.built:
+            return ceiling
+        access = None
+        floor = bottom + FINISHED_FLOOR_M
+        if self.front is not None:
+            entry = self.front
+            start, end = np.asarray(self.plan.exterior.coords)[
+                entry.side : entry.side + 2
+            ]
+            _, along, outward = edge_frame(start, end)
+            access = _entry_strip(
+                start + along * entry.station, along, -outward, 0, 3, 2
+            )
+            if entry.public_entry and (
+                entry.sill is None or abs(entry.sill - bottom) <= CONTACT_TOLERANCE_M
+            ):
+                floor = bottom
+        floor_plan = self.plan
+        if self.service_bays is not None:
+            floor_plan = self.plan.difference(self.service_bays)
+            landing = self.service_bays.buffer(3, join_style="mitre")
+            access = landing if access is None else access.union(landing)
+        add_polygon_cap(meshes, "interior floor", floor_plan, lambda xy: floor)
+        add_polygon_cap(
+            meshes,
+            "interior plaster",
+            self.plan
+            if self.rooflights is None
+            else self.plan.difference(self.rooflights),
+            lambda xy: ceiling,
+            underside=True,
+        )
+        _frame(meshes, self.plan, floor, ceiling, access)
+        self.built = True
+        return ceiling
 
     def glaze(self, meshes, openings, a, axis, normal, bottom, height, doorway, lights):
         accepted = set()
@@ -90,39 +135,7 @@ class HallInterior:
                 accepted.add(opening)
         if not accepted:
             return accepted
-        ceiling = bottom + height - 0.12
-        if not self.built:
-            access = None
-            floor = bottom + FINISHED_FLOOR_M
-            if self.front is not None:
-                entry = self.front
-                start, end = np.asarray(self.plan.exterior.coords)[
-                    entry.side : entry.side + 2
-                ]
-                _, along, outward = edge_frame(start, end)
-                access = _entry_strip(
-                    start + along * entry.station, along, -outward, 0, 3, 2
-                )
-                if entry.public_entry and (
-                    entry.sill is None
-                    or abs(entry.sill - bottom) <= CONTACT_TOLERANCE_M
-                ):
-                    floor = bottom
-            floor_plan = self.plan
-            if self.service_bays is not None:
-                floor_plan = self.plan.difference(self.service_bays)
-                landing = self.service_bays.buffer(3, join_style="mitre")
-                access = landing if access is None else access.union(landing)
-            add_polygon_cap(meshes, "interior floor", floor_plan, lambda xy: floor)
-            add_polygon_cap(
-                meshes,
-                "interior plaster",
-                self.plan,
-                lambda xy: ceiling,
-                underside=True,
-            )
-            _frame(meshes, self.plan, floor, ceiling, access)
-            self.built = True
+        ceiling = self.shell(meshes, bottom, bottom + height)
         if doorway in accepted and lights is not None:
             xy = a + axis * ((doorway[0] + doorway[2]) / 2) - normal * 1.5
             seat = _entry_strip(
