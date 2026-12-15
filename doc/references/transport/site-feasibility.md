@@ -116,3 +116,30 @@ This statement concerns the generated list and computed intersection areas.
 Edge spacing, flight lengths and pier selection restrict that list. An empty
 result leaves access unresolved. Keep the guards closed and record the
 outstanding platforms. A different layout or another access mode may work.
+
+## A continuous walk through a polygon
+
+[Walk routing](../../../lib/outshine/architecture/transport/paved_walk_routes.py)
+searches a region of eligible centre positions after allowing for the strip
+width. Its grid moves with the midpoint of the two ports. A connected strip
+can pass entirely between grid rows, so failure on the grid says little about
+whether the site needs to change.
+
+Suppose the centre region has a polygonal component with connected interior
+containing both ports and a finite conforming triangulation. Put a node at
+the midpoint of each shared triangle edge. Within each triangle connect all
+its nodes, including any ports it contains. In exact planar geometry this
+graph connects the ports. An interior path can be perturbed to avoid the
+finitely many vertices and cross edges transversely. Each crossing can move
+to its edge midpoint because the straight segment between consecutive
+midpoints stays inside their common convex triangle. The same argument joins
+the ports to the first and last crossings. With T triangles there are at most
+3T/2 shared edges, hence at most 2 + 3T/2 nodes.
+
+This proves planar connectivity within that component only. The generated
+pavement may have steps or excessive grades, and a midpoint can fail where a
+different crossing works. The solver checks used segments and any shortcuts
+against the original strip, heights and requested slope limits. Precision,
+polygonal clearance approximations and work limits can exclude candidates.
+Failure leaves the walk unresolved. Shortcuts provide an upper bound on
+route length with no claim of optimality.

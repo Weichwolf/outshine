@@ -481,6 +481,74 @@ class PavementAssemblyTest(unittest.TestCase):
                         atol=0.000002,
                     )
 
+    def test_walk_turns_follow_the_ports_across_translated_windows(self):
+        options = {
+            "width": 1.0,
+            "maximum_grade": 0.08,
+            "maximum_crossfall": 0.04,
+            "maximum_sites": 2048,
+            "maximum_traces": 256,
+        }
+        for radius in (1.25, 0.53):
+            # The narrower bend leaves only 6 cm for the centreline. Neither
+            # leg coincides with a row or column of the half-width lattice.
+            reference = None
+            for shift in (0.0, 0.2, 0.37):
+                points = np.array([[0, 0], [8.23, 0], [8.23, 5.32]]) + shift
+                domain = shapely.LineString(points).buffer(radius)
+                road = pavement(*domain.bounds).mesh
+                walk = find_paved_walk(road, domain, *points[::2], **options)
+                self.assertIsNotNone(walk)
+                self.assertTrue(domain.covers(walk.buffer(0.5, quad_segs=32)))
+                self.assertLess(walk.length, 13.55)
+                local = shapely.get_coordinates(walk.simplify(1e-6)) - shift
+                if reference is None:
+                    reference = local
+                np.testing.assert_allclose(local, reference, atol=1e-7)
+
+    def test_walk_portals_pass_a_hole_without_cutting_its_corners(self):
+        # Both free strips miss the lattice rows at multiples of half a metre.
+        domain = shapely.box(-5, -2.26, 5, 2.26) - shapely.box(-2, -1.2, 2, 1.2)
+        walk = find_paved_walk(
+            pavement(*domain.bounds).mesh,
+            domain,
+            (-4, 0),
+            (4, 0),
+            width=1,
+            maximum_grade=0.08,
+            maximum_crossfall=0.04,
+            maximum_sites=2048,
+            maximum_traces=256,
+        )
+        self.assertIsNotNone(walk)
+        self.assertTrue(domain.covers(walk.buffer(0.5, quad_segs=32)))
+
+    def test_walk_portals_preserve_strip_limits_and_search_budgets(self):
+        points = np.array([[0, 0], [8.23, 0], [8.23, 5.32]])
+        course = shapely.LineString(points)
+        surface = pavement(*course.buffer(1).bounds).mesh
+        options = {
+            "width": 1.0,
+            "maximum_grade": 0.08,
+            "maximum_crossfall": 0.04,
+            "maximum_sites": 2048,
+            "maximum_traces": 256,
+        }
+        for changes in (
+            {"maximum_traces": 2},
+            {"maximum_sites": 4},
+            {"maximum_crossfall": 0.02},
+        ):
+            self.assertIsNone(
+                find_paved_walk(
+                    surface, course.buffer(0.53), *points[::2], **(options | changes)
+                )
+            )
+        gap = shapely.box(4, -1, 4.05, 1)
+        self.assertIsNone(
+            find_paved_walk(surface, course.buffer(0.53) - gap, *points[::2], **options)
+        )
+
     def test_walk_search_adds_bearings_when_neighbour_steps_exceed_crossfall(self):
         start, finish = (0, 0), (36, 15)
         course = shapely.LineString([start, (18, 6), finish])

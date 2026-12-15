@@ -1,5 +1,7 @@
 """Find a width- and grade-constrained trace on emitted pavement."""
 
+from itertools import combinations, pairwise
+
 import numpy as np
 import shapely
 from scipy.sparse import csr_matrix
@@ -104,6 +106,9 @@ def _dense_walk_grid(centre, low, high, spacing):
 
 
 def _walk_grid(centre, ends, spacing, maximum_sites):
+    # Keep the lattice fixed relative to both ports across overlapping crops.
+    origin = ends.mean(axis=0)
+    centre = shapely.transform(centre, lambda xy: xy - origin)
     bounds = np.asarray(centre.bounds).reshape(2, 2)
     low = np.ceil(bounds[0] / spacing).astype(int)
     high = np.floor(bounds[1] / spacing).astype(int)
@@ -118,7 +123,7 @@ def _walk_grid(centre, ends, spacing, maximum_sites):
     if grid is None:
         return None
     vertices, links = grid
-    points = np.vstack((ends, vertices))
+    points = np.vstack((ends, vertices + origin))
     edges = [links]
     for endpoint in (0, 1):
         near = np.flatnonzero(
@@ -126,6 +131,46 @@ def _walk_grid(centre, ends, spacing, maximum_sites):
         )
         edges.append(np.column_stack((np.full(len(near), endpoint), near + 2)))
     return points, np.concatenate(edges)
+
+
+def _walk_portals(centre, ends, maximum_sites):
+    """Cross shared triangle edges where a regular lattice misses a bend."""
+    for part in shapely.get_parts(centre):
+        if shapely.covers(part, shapely.points(ends)).all():
+            break
+    else:
+        return None
+    # A connected triangulation of T triangles needs at least T-1 portals.
+    # With n distinct ring vertices and h holes, T = n + 2h - 2.
+    # The coordinate count includes one closing point per ring.
+    if shapely.get_num_coordinates(part) - 2 > maximum_sites:
+        return None
+    cells = shapely.get_parts(shapely.constrained_delaunay_triangles(part))
+    if len(cells) + 1 > maximum_sites:
+        return None
+    nodes = list(ends)
+    incident = [[] for _ in cells]
+    for endpoint, point in enumerate(ends):
+        for cell in np.flatnonzero(shapely.intersects_xy(cells, *point)):
+            incident[cell].append(endpoint)
+    owners = {}
+    for cell, triangle in enumerate(cells):
+        ring = list(triangle.exterior.coords)
+        for a, b in pairwise(ring):
+            side = (a, b) if a < b else (b, a)
+            neighbour = owners.pop(side, None)
+            if neighbour is None:
+                owners[side] = cell
+                continue
+            if len(nodes) >= maximum_sites:
+                return None
+            incident[cell].append(len(nodes))
+            incident[neighbour].append(len(nodes))
+            nodes.append(np.mean(side, axis=0))
+    # Every pair within a convex cell has a straight connection. Check
+    # support, width and grades on the original pavement for each used edge.
+    edges = [pair for ids in incident for pair in combinations(ids, 2)]
+    return np.asarray(nodes), np.asarray(edges, dtype=int).reshape(-1, 2)
 
 
 def _planned_lines(guides, maximum_sites):
@@ -257,7 +302,41 @@ def _bounded_walk_profile(profile, maximum_grade):
     return shapely.LineString(xyz)
 
 
-def _search_grid(points, edges, centre, heights, maximum_grade, trace, remaining):
+def _shorten_walk(pieces, profile, maximum_grade, trace, remaining):
+    """Bypass grid turns only when the full swept strip passes again."""
+    result = []
+    i = 0
+    while i < len(pieces):
+        start = pieces[i][0] if not i else pieces[i - 1][-1]
+        # The direct route has already failed. Bound work on long paths.
+        stop = min(len(pieces) - (i == 0), i + 64)
+        while stop > i + 1 and remaining:
+            end = pieces[stop - 1][-1]
+            remaining -= 1
+            shortcut = trace(shapely.LineString([start[:2], end[:2]]))
+            if shortcut is not None:
+                xyz = shapely.get_coordinates(shortcut, include_z=True)
+                if np.all(
+                    abs(xyz[[0, -1], 2] - [start[2], end[2]]) <= CONTACT_TOLERANCE_M
+                ):
+                    result.append(xyz if not i else xyz[1:])
+                    i = stop
+                    break
+            stop -= 1
+        else:
+            result.append(pieces[i])
+            i += 1
+    candidate = shapely.LineString(np.concatenate(result))
+    if candidate.length < profile.length:
+        revised = _bounded_walk_profile(candidate, maximum_grade)
+        if revised is not None:
+            return revised, remaining
+    return profile, remaining
+
+
+def _search_grid(
+    points, edges, centre, heights, maximum_grade, trace, remaining, *, shorten=True
+):
     if not len(edges):
         return None, remaining
     candidates, distances = [], []
@@ -313,7 +392,10 @@ def _search_grid(points, edges, centre, heights, maximum_grade, trace, remaining
                 return None, remaining
         else:
             profile = shapely.LineString(np.concatenate(pieces))
-            return _bounded_walk_profile(profile, maximum_grade), remaining
+            bounded = _bounded_walk_profile(profile, maximum_grade)
+            if shorten and bounded is not None and remaining and len(pieces) > 2:
+                return _shorten_walk(pieces, bounded, maximum_grade, trace, remaining)
+            return bounded, remaining
     return None, remaining
 
 
@@ -447,24 +529,41 @@ def find_paved_walk(
     if planned is not None:
         points, edges = planned
         profile, remaining = _search_grid(
-            points, edges, centre, sample(points), maximum_grade, trace, remaining
+            points,
+            edges,
+            centre,
+            sample(points),
+            maximum_grade,
+            trace,
+            remaining,
+            shorten=False,
         )
         if profile is not None:
             return profile
     if not remaining:
         return None
     grid = _walk_grid(centre, ends, width / 2, maximum_sites)
-    if grid is None:
-        return None
-    points, edges = grid
-    heights = sample(points)
-    profile, remaining = _search_grid(
-        points, edges, centre, heights, maximum_grade, trace, remaining
-    )
-    if profile is None and remaining and gradients is not None:
-        # Additional bearings allow the travel direction to follow a sloping strip.
-        links = cKDTree(points).query_pairs(4 * width, output_type="ndarray")
-        profile, _ = _search_grid(
-            points, links, centre, heights, maximum_grade, trace, remaining
+    if grid is not None:
+        points, edges = grid
+        heights = sample(points)
+        profile, remaining = _search_grid(
+            points, edges, centre, heights, maximum_grade, trace, remaining
         )
+        if profile is not None or not remaining:
+            return profile
+        if gradients is not None:
+            # Additional bearings allow travel along a sloping strip.
+            links = cKDTree(points).query_pairs(4 * width, output_type="ndarray")
+            profile, remaining = _search_grid(
+                points, links, centre, heights, maximum_grade, trace, remaining
+            )
+            if profile is not None or not remaining:
+                return profile
+    portals = _walk_portals(centre, ends, maximum_sites)
+    if portals is None:
+        return None
+    points, edges = portals
+    profile, _ = _search_grid(
+        points, edges, centre, sample(points), maximum_grade, trace, remaining
+    )
     return profile
