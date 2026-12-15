@@ -1144,7 +1144,7 @@ def draw_surfaces(
                 prog["terrainTransform"].value = terrain[mode][1]
         prog["landscapeBlend"].value = LANDSCAPE_BLEND.get(base, (0, 1))
         prog["landscapeSubstrate"].value = base in LANDSCAPE_SUBSTRATES
-        prog["glassIor"].value = GLASS_IOR if name == "glass" else 1.0
+        prog["glassIor"].value = GLASS_IOR if base == "glass" else 1.0
         detail = SURFACE_DETAIL.get(base)
         use_warp = detail not in UNWARPED_DETAILS
         if use_warp != warped:

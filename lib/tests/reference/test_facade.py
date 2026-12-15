@@ -28,6 +28,7 @@ from outshine.architecture.buildings.facade import (
     window_proportions,
 )
 from outshine.architecture.buildings.facades import FacadeRepeat
+from outshine.architecture.buildings.interiors.window_cover import LINEN_GLASS
 from outshine.architecture.buildings.street_facade import (
     draw_street_storey,
     street_openings,
@@ -553,13 +554,72 @@ class FacadeTest(unittest.TestCase):
                         bays=True,
                         windows=windows,
                     )
-                    pane = np.asarray(meshes["glass"][0])[:, [0, 2]]
-                    np.testing.assert_allclose(pane.mean(axis=0), [1.7, 1.6])
+                    pane = np.vstack(
+                        [meshes[k][0] for k in ("glass", LINEN_GLASS) if k in meshes]
+                    )[:, [0, 2]]
+                    centre = (pane.min(axis=0) + pane.max(axis=0)) / 2
+                    np.testing.assert_allclose(centre, [1.7, 1.6])
+                    quads = pane.reshape(-1, 4, 2)
+                    sizes = quads[:, 2] - quads[:, 0]
+                    self.assertTrue((sizes > 0).all())
+                    self.assertAlmostEqual(
+                        np.prod(sizes, axis=1).sum(), np.prod(np.ptp(pane, axis=0))
+                    )
                     frame = 0.12 if distance == 10 else 0
                     np.testing.assert_allclose(
                         np.ptp(pane, axis=0) + frame,
                         [windows.width * 3.4, windows.height * 3.2],
                     )
+
+    def test_blinds_keep_their_hem_across_view_and_clipped_wall_runs(self):
+        def hems(distance, exposed=None):
+            mesh = MeshBuffers()
+            draw_facade(
+                mesh,
+                np.zeros(2),
+                np.array([102.0, 0]),
+                0,
+                9.6,
+                FacadeView((1, -distance)),
+                grounded=False,
+                bays=True,
+                windows=RIBBON,
+                exposed=exposed,
+            )
+            cloth = np.asarray(mesh[LINEN_GLASS][0]).reshape(-1, 4, 3)
+            return {(round(p[:, 0].mean(), 5), round(p[0, 2], 5)) for p in cloth}
+
+        far = hems(120)
+        self.assertGreater(len(far), 30)
+        self.assertEqual(hems(15), far)
+        self.assertEqual(
+            hems(15, shapely.box(34, 0, 102, 9.6)), {hem for hem in far if hem[0] > 34}
+        )
+
+    def test_ribbon_mullions_follow_visible_apertures_until_subpixel(self):
+        def wall(distance):
+            mesh = MeshBuffers()
+            draw_facade(
+                mesh,
+                np.zeros(2),
+                np.array([10.2, 0]),
+                0,
+                6.4,
+                FacadeView((5, -distance)),
+                grounded=False,
+                bays=True,
+                windows=RIBBON,
+                exposed=shapely.box(3.4, 0, 10.2, 6.4),
+            )
+            return mesh
+
+        vertices, faces = wall(90)["frame"]
+        bars = np.asarray(vertices).reshape(-1, 4, 3)
+        self.assertEqual(len(faces), 16)
+        self.assertEqual(len(bars), 8)
+        self.assertGreater(bars[:, :, 0].min(), 3.4)
+        np.testing.assert_allclose(np.ptp(bars[:, :, 0], axis=1), 0.055)
+        self.assertNotIn("frame", wall(180))
 
     def test_flat_facade_fills_the_wall_once(self):
         repeat = FacadeRepeat(29, 12, 8, 4, 0.42, 0.55)

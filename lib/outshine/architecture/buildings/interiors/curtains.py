@@ -1,10 +1,9 @@
 """Linen panels and roller shades fitted behind window recesses."""
 
-from zlib import crc32
-
 import numpy as np
 
 from ..facade import face_grid, members, placed, rectangles
+from .window_cover import curtain_seed, gathers, roller_drop
 
 TRACK_OFFSET_M = 0.10
 HEM_RIPPLE_M = 0.035
@@ -19,13 +18,12 @@ def draw_curtains(
     if sill < floor:
         return
     # Local bay measures and orientation survive a change of camera origin.
-    key = (left, right, *normal, storey)
-    seed = crc32(np.rint(np.asarray(key) * 100).astype("<i4").tobytes())
+    seed = curtain_seed(left, right, normal, storey)
     if seed % 5 == 0:
         return
     depth = near - TRACK_OFFSET_M
     if not balcony and width > head - sill:
-        drop = 0.12 + 0.56 * ((seed >> 8) & 255) / 255
+        drop = roller_drop(seed)
         hem = head - drop * (head - sill)
         span = [[left, right]]
         roller = members(span, [[ceiling - 0.06, ceiling]], depth - 0.03, depth + 0.03)
@@ -42,8 +40,7 @@ def draw_curtains(
     )
     placed(meshes, "frame", *track, a, axis, normal, bottom)
 
-    draw = 0.16 + 0.28 * ((seed >> 8) & 255) / 255
-    balance = 0.05 * (((seed >> 16) & 255) / 127.5 - 1)
+    draw, balance = gathers(seed)
     if balcony:
         # Gather behind one leaf and leave the entire other leaf accessible.
         panels = ((left, draw),) if seed & 1 else ((right, -draw),)

@@ -108,7 +108,9 @@ class BalconyBays(unittest.TestCase):
         near = self.facade(eye=(6, -69))
         middle = self.facade(eye=(6, -71))
         self.assertNotIn("interior floor", middle)
-        self.assertNotIn("frame", middle)
+        bars = np.asarray(middle["frame"][0])
+        for centre in (5.1, 15.3):
+            self.assertGreater(np.min(abs(bars[:, 0] - centre)), 1.52)
         self.assertLess(len(middle["painted iron"][1]), len(near["painted iron"][1]))
         self.assertAlmostEqual(front_area(middle) / front_area(near), 1, delta=0.05)
         for windows in STANDARD, LANDSCAPE:
