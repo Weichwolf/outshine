@@ -228,6 +228,7 @@ from outshine.world.road_terminal_repairs import (
     road_ground_fork_repairs,
     road_terminal_repairs,
 )
+from outshine.world.stair_turns import grade_stair_turns
 from outshine.world.viaduct_headroom import viaduct_headroom_repairs
 
 
@@ -1738,6 +1739,9 @@ def _assemble(
             )
         ):
             fronts.pop(index, None)
+    grade_stair_turns(
+        meshes, support.ground_pavement_faces, fronts, wall_ground, architecture
+    )
     architecture.building_entrances = {
         footprints[index]: front for index, front in fronts.items()
     }

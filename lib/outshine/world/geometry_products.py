@@ -176,6 +176,8 @@ class LocalGeometry(Mapping):
             if front.stairs is None or not front.approach.intersects(window):
                 continue
             allowed = allowed.difference(front.stairs)
+            if front.walk is not None:
+                courses += front.walk.courses
             for point in (start, finish):
                 if not front.approach.covers(shapely.Point(point)):
                     continue

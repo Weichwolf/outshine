@@ -27,6 +27,7 @@ from outshine.architecture.buildings.interiors.entrance_lighting import (
     install_entrance_luminaires,
 )
 from outshine.architecture.buildings.interiors.window_views import draw_window_rooms
+from outshine.architecture.buildings.stair_approaches import fit_stair_turn
 from outshine.architecture.buildings.street_facade import (
     draw_low_front,
     entrance_steps,
@@ -251,6 +252,51 @@ class LowFacadeTest(unittest.TestCase):
             side = shapely.LineString([(x, 0), (x + 1.233, 9)])
             self.assertLess(side.difference(sides.buffer(1e-5)).length, 1e-4)
         np.testing.assert_allclose(levels, 0, atol=2e-6)
+
+    def test_stair_turn_preserves_the_riser_and_respects_reserved_pavement(self):
+        def plane(south):
+            xy = np.array([[-8.0, south], [8.0, south], [8.0, 9.0], [-8.0, 9.0]])
+            return np.c_[xy, xy[:, 0] * 0.04], np.array([[0, 1, 2], [0, 2, 3]])
+
+        ground = WallGround({"ground": plane(-1.0)})
+        side = plane(5.0)
+        area = shapely.Polygon([(-0.85, 0), (0.85, 0), (1.95, 5.5), (0.25, 5.5)])
+        walk = fit_entrance_walk(
+            area,
+            area.intersection(shapely.box(-1, 0, 1, 0.2)),
+            shapely.LineString([(-1, 0), (1, 0)]),
+            0.08,
+            1.55,
+            ground,
+            WallGround({"sidewalk": side}),
+        )
+        front = SimpleNamespace(
+            walk=walk, stairs=shapely.Polygon([(-1, -2), (1, -2), (1, 0), (-1, 0)])
+        )
+        result = fit_stair_turn(front, side, ground, shapely.STRtree([]))
+
+        self.assertIsNotNone(result)
+        fitted, pavement, patch = result
+        self.assertEqual(len(fitted.courses), 2)
+        levels = WallGround({"sidewalk": pavement})
+        landing = WallGround.from_triangles(fitted.mesh.vertices[fitted.mesh.triangles])
+        edge = np.array(
+            [
+                walk.contact.interpolate(fraction, normalized=True).coords[0]
+                for fraction in np.linspace(0, 1, 41)
+            ]
+        )
+        np.testing.assert_allclose(
+            landing.heights(edge), levels.heights(edge), atol=2e-6
+        )
+        toe = np.column_stack((np.linspace(-0.8, 0.8, 17), np.zeros(17)))
+        np.testing.assert_allclose(landing.heights(toe), 0.08, atol=2e-6)
+        self.assertIsNone(
+            fit_stair_turn(front, side, ground, shapely.STRtree([patch.centroid]))
+        )
+        self.assertIsNone(
+            fit_stair_turn(front, plane(5.5), ground, shapely.STRtree([]))
+        )
 
     def test_sloping_street_keeps_the_last_riser_level_across_the_walk(self):
         model = SimpleNamespace(
