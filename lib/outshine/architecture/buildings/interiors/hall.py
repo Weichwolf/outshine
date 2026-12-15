@@ -1,0 +1,132 @@
+"""One shared interior and transverse roof frames behind hall clerestories."""
+
+from dataclasses import dataclass
+
+import numpy as np
+import shapely
+
+from outshine.geometry.mesh_buffers import add_polygon_cap
+from outshine.geometry.mesh_members import rectangular_member
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+
+from ..entrances import Frontage, _entry_strip, edge_frame
+from ..facade import HALL_PITCH_M
+from . import FINISHED_FLOOR_M
+from .entrance_lighting import FIXTURE_LENGTH_M, FIXTURE_WIDTH_M, EntranceLightSeat
+from .window_views import WINDOW_RECESS_M
+
+POST = 0.28
+BEAM_DEPTH = 0.54
+
+
+def _runs(plan, access):
+    """Clip the primary façade grid to the inset plan, including courtyard holes."""
+    ring = np.asarray(plan.exterior.coords)
+    edges = np.diff(ring, axis=0)
+    lengths = np.linalg.norm(edges, axis=1)
+    i = lengths.argmax()
+    axis = edges[i] / lengths[i]
+    inward = axis[::-1] * [-1, 1]
+    local = (ring - ring[i]) @ np.stack((axis, inward)).T
+    low, high = local.min(axis=0), local.max(axis=0)
+    pitch = lengths[i] / max(1, round(lengths[i] / HALL_PITCH_M))
+    stations = np.arange(np.ceil(low[0] / pitch), np.ceil(high[0] / pitch))
+    starts = ring[i] + np.outer(stations * pitch, axis)
+    lines = shapely.linestrings(starts[:, None] + np.outer([low[1], high[1]], inward))
+    inset = plan.buffer(-WINDOW_RECESS_M - POST)
+    if access is not None:
+        inset = inset.difference(access.buffer(POST))
+    for part in shapely.get_parts(shapely.intersection(lines, inset)):
+        if part.geom_type == "LineString" and part.length > 2 * POST:
+            yield axis, np.array(part.coords)[[0, -1]]
+
+
+def _frame(meshes, plan, floor, ceiling, access):
+    bearing = ceiling - BEAM_DEPTH
+    for axis, (a, b) in _runs(plan, access):
+        span = np.linalg.norm(b - a)
+        bays = int(np.ceil(span / (2 * HALL_PITCH_M)))
+        run = (b - a) / span
+        posts = np.linspace(a + run * POST / 2, b - run * POST / 2, bays + 1)
+        transverse = np.r_[axis, 0.0]
+        z = bearing + BEAM_DEPTH / 2
+        rectangular_member(
+            meshes,
+            np.r_[a, z],
+            np.r_[b, z],
+            transverse,
+            POST,
+            BEAM_DEPTH,
+            "painted iron",
+        )
+        for point in posts:
+            rectangular_member(
+                meshes,
+                np.r_[point, floor],
+                np.r_[point, bearing],
+                transverse,
+                POST,
+                POST,
+                "street trim",
+            )
+
+
+@dataclass(slots=True)
+class HallInterior:
+    plan: shapely.Polygon
+    front: Frontage | None
+    built: bool = False
+
+    def glaze(self, meshes, openings, a, axis, normal, bottom, height, doorway, lights):
+        accepted = set()
+        for opening in openings:
+            left, _, right, _ = opening
+            centre = a + axis * ((left + right) / 2)
+            reveal = _entry_strip(
+                centre, axis, -normal, 0.001, WINDOW_RECESS_M, right - left
+            )
+            if self.plan.covers(reveal):
+                accepted.add(opening)
+        if not accepted:
+            return accepted
+        ceiling = bottom + height - 0.12
+        if not self.built:
+            access = None
+            floor = bottom + FINISHED_FLOOR_M
+            if self.front is not None:
+                entry = self.front
+                start, end = np.asarray(self.plan.exterior.coords)[
+                    entry.side : entry.side + 2
+                ]
+                _, along, outward = edge_frame(start, end)
+                access = _entry_strip(
+                    start + along * entry.station, along, -outward, 0, 3, 2
+                )
+                if entry.public_entry and (
+                    entry.sill is None
+                    or abs(entry.sill - bottom) <= CONTACT_TOLERANCE_M
+                ):
+                    floor = bottom
+            add_polygon_cap(meshes, "interior floor", self.plan, lambda xy: floor)
+            add_polygon_cap(
+                meshes,
+                "interior plaster",
+                self.plan,
+                lambda xy: ceiling,
+                underside=True,
+            )
+            _frame(meshes, self.plan, floor, ceiling, access)
+            self.built = True
+        if doorway in accepted and lights is not None:
+            xy = a + axis * ((doorway[0] + doorway[2]) / 2) - normal * 1.5
+            seat = _entry_strip(
+                xy,
+                axis,
+                normal,
+                -FIXTURE_WIDTH_M / 2,
+                FIXTURE_WIDTH_M / 2,
+                FIXTURE_LENGTH_M,
+            )
+            if self.plan.covers(seat):
+                lights.append(EntranceLightSeat((*xy, ceiling), tuple(axis)))
+        return accepted
