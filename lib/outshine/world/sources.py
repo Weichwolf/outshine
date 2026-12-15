@@ -82,6 +82,7 @@ from outshine.water.connected_water import (
     is_water_control,
 )
 
+from .building_seams import recover_seams
 from .rail_tunnel_elevation import load_elevation_samples
 from .road_terrain import (
     ROAD_LAYERS,
@@ -426,14 +427,15 @@ class LocalScene:
             feature_id for feature_id, count in occurrences.items() if count > 1
         }
         if not repeated:
-            return tuple(seeds)
+            return recover_seams(self, tuple(seeds), select)
         copies = [
             row
             for tile, data in sorted(vectors.items())
             for row in self._tile_building_rows(tile, data, select=select, ids=repeated)
         ]
         recovered = {tags["id"] for _, tags in copies}
-        return (*copies, *(row for row in seeds if row[1].get("id") not in recovered))
+        rows = (*copies, *(row for row in seeds if row[1].get("id") not in recovered))
+        return recover_seams(self, rows, select)
 
     def buildings_in(self, extent, *, select=None):
         outlines, _ = canonical_building_footprints(
