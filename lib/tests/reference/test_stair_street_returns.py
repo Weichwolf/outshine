@@ -12,13 +12,22 @@ from lib.tests.fixtures.infrastructure.stair_review import stair_profile
 
 
 def hillside_scene(
-    sign=1, reverse=False, *, crossing=False, crossfall=0, junction=False, **tags
+    sign=1,
+    reverse=False,
+    *,
+    crossing=False,
+    crossfall=0,
+    junction=False,
+    bank=None,
+    cut=0,
+    **tags,
 ):
     def hill(xy):
         x, y = xy.T
         street = (
             3.64 + sign * 0.30 * (x - 13) + crossfall * np.maximum(x - 14, 0) * (y - 19)
         )
+        street += cut * np.clip(x - 24, 0, 1) * np.clip(45 - y, 0, 1)
         return np.where(y < 4, np.minimum(x, 13) * 0.28, street)
 
     def route(points, kind="path", **props):
@@ -38,6 +47,8 @@ def hillside_scene(
             route([(19.4, 47), (19.4, 79)], "minor"),
             route([(19.4, 47), (-10, 47)], "minor"),
         ]
+        if bank is not None:
+            features.append(route([(25, 45.5), (25, 58.4)], subclass="footway", **bank))
         if reverse:
             features.reverse()
     if crossing:
@@ -59,6 +70,35 @@ def hillside_scene(
 
 
 class StreetReturnTests(unittest.TestCase):
+    def test_raise_walk_across_a_graded_street(self):
+        for reverse in (True, False):
+            scene = hillside_scene(reverse=reverse, junction=True, bank={})
+            (axis,) = scene.architecture.stair_bank_access
+            report = stair_profile(scene, axis, ("sidewalk", "paving"))
+            self.assertEqual(report["status"], "treads and risers verified")
+            self.assertFalse(report["obstructions"])
+            self.assertEqual(report["port_offsets_m"], [0, 0])
+            for y in np.linspace(42.5, 43.3, 9):
+                z = [support_height(scene["road"], (22.1499, y)).max()]
+                z.extend(
+                    support_height(scene["sidewalk"], (x, y)).max()
+                    for x in np.linspace(22.1501, 25, 32)
+                )
+                self.assertAlmostEqual(z[0], z[1], places=3)
+                self.assertGreater(z[-1], z[0])
+                self.assertTrue((np.diff(z) >= -1e-5).all())
+
+    def test_leave_a_deep_bank_intact(self):
+        scene = hillside_scene(junction=True, bank={}, cut=5)
+        self.assertTrue(scene.architecture.stair_street_returns)
+        self.assertFalse(scene.architecture.stair_bank_access)
+
+    def test_preserve_restricted_walks_across_street(self):
+        for bank in ({"access": "private"}, {"wheelchair": "yes"}):
+            scene = hillside_scene(junction=True, bank=bank)
+            self.assertTrue(scene.architecture.stair_street_returns)
+            self.assertFalse(scene.architecture.stair_bank_access)
+
     def test_turn_back_to_street_in_either_direction(self):
         for sign, reverse in [(1, False), (-1, True)]:
             with self.subTest(sign=sign):
