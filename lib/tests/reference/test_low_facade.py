@@ -422,6 +422,23 @@ class LowFacadeTest(unittest.TestCase):
             fit_stair_turn(front, plane(5.5), ground, shapely.STRtree([]))
         )
 
+        # A short transition on either side must leave the entire checked
+        # through route and the opposite transition in place.
+        def shortened(direction, reach):
+            xy = side[0][:, :2].copy()
+            centre = walk.contact.centroid.x
+            xy[direction * (xy[:, 0] - centre) > 0, 0] = centre + direction * reach
+            slab = np.c_[xy, xy[:, 0] * 0.04], side[1]
+            return fit_stair_turn(front, slab, ground, shapely.STRtree([]))
+
+        for direction, reach in ((1, 2.8), (-1, 2.45)):
+            turn, _, region = shortened(direction, reach)
+            self.assertEqual(turn.courses, fitted.courses)
+            self.assertLess(region.area, patch.area)
+            kept = 0 if direction > 0 else 2
+            self.assertAlmostEqual(region.bounds[kept], patch.bounds[kept])
+            self.assertIsNone(shortened(direction, 2.2))
+
     def test_sloping_street_keeps_the_last_riser_level_across_the_walk(self):
         model = SimpleNamespace(
             polygon=shapely.box(-4, 0, 4, 7),
