@@ -185,7 +185,7 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 from outshine.terrain.lattice import terrain_grid, terrain_height
-from outshine.terrain.support_products import SuspendedRouteDeck
+from outshine.terrain.support_products import DeckFaces, SuspendedRouteDeck
 from outshine.terrain.wall_ground import WallGround
 from outshine.vegetation.trough_plants import trough_plants
 from outshine.water.water_bed import bed_contact_height
@@ -1144,6 +1144,7 @@ def _assemble(
         crossing_water,
         bridge_height,
         fitted.approaches,
+        deck_faces=support.deck_faces,
         walk_edges=fitted.walk_edges,
         deck_limits=deck_limits,
         deck_contacts=deck_contacts,
@@ -1155,7 +1156,11 @@ def _assemble(
     for head in architecture.water_bridgeheads:
         draw_bridgehead(meshes, head, extent)
     for feeder in architecture.water_bridge_feeders:
+        deck_start = DeckFaces.starts(meshes)
         draw_water_bridge_feeder(meshes, feeder, grade, extent)
+        DeckFaces.record(
+            support.deck_faces, meshes, deck_start, feeder.source_layer, feeder.footprint
+        )
         previous = bridges.get(feeder.source_layer, shapely.Polygon())
         bridges[feeder.source_layer] = previous.union(feeder.footprint)
     lower_decks = {
@@ -1327,6 +1332,7 @@ def _assemble(
             name: len(meshes.get(name, ((), ()))[1])
             for name in ("bridge deck", *raised_road_start)
         }
+        deck_start = DeckFaces.starts(meshes)
         draw_viaduct(
             station,
             viaduct,
@@ -1426,6 +1432,17 @@ def _assemble(
             lights = station_luminaires(lit_floors, structure, stair_post_seats)
             draw_station_luminaires(meshes, lights)
             bus_lights.extend(lights)
+        if viaduct.carriageway_layer != viaduct.outline_layer:
+            DeckFaces.record(
+                support.deck_faces,
+                meshes,
+                {name: deck_start.pop(name) for name in raised_road_start},
+                viaduct.carriageway_layer,
+                viaduct.footprint,
+            )
+        DeckFaces.record(
+            support.deck_faces, meshes, deck_start, viaduct.outline_layer, viaduct.footprint
+        )
         viaduct_surfaces.append(
             ViaductSurface(
                 viaduct,
@@ -1443,7 +1460,11 @@ def _assemble(
     architecture.bus_station_luminaires = tuple(bus_lights)
     architecture.boarding_lifts = tuple(boarding_lifts)
     for deck in architecture.road_bridges:
+        deck_start = DeckFaces.starts(meshes)
         draw_road_bridge(meshes, deck, grade, extent)
+        DeckFaces.record(
+            support.deck_faces, meshes, deck_start, deck.outline_layer, deck.footprint
+        )
     road_bridge_surfaces = []
     if architecture.bridge_networks:
         network_space = shapely.union_all(
@@ -1461,6 +1482,7 @@ def _assemble(
                 name: len(meshes.get(name, ((), ()))[1])
                 for name in ("bridge deck", *raised_road_start)
             }
+            deck_start = DeckFaces.starts(meshes)
             piers = draw_road_bridge_network(
                 meshes,
                 deck,
@@ -1469,6 +1491,9 @@ def _assemble(
                 extent,
                 water=network_water,
                 footing_height=network_bed,
+            )
+            DeckFaces.record(
+                support.deck_faces, meshes, deck_start, deck.outline_layer, deck.footprint
             )
             road_bridge_surfaces.append(
                 RoadBridgeSurface(
@@ -1493,6 +1518,12 @@ def _assemble(
         )
         for deck in architecture.pedestrian_overpasses
     )
+    for deck, surface in zip(
+        architecture.pedestrian_overpasses, support.suspended_route_decks, strict=True
+    ):
+        support.deck_faces.append(
+            DeckFaces(deck.layer, surface.footprint, {surface.material: surface.faces})
+        )
     support.raised_pavement_faces = {
         material: slice(start, stop)
         for material, start in raised_road_start.items()
@@ -1526,6 +1557,7 @@ def _assemble(
     rail_corridors = shapely.STRtree(fitted.surface_rail_corridors)
     rail_tracks_by_layer = defaultdict(list)
     for deck in fitted.rail_decks:
+        deck_start = DeckFaces.starts(meshes)
         draw_elevated_rail(
             meshes,
             deck,
@@ -1547,6 +1579,9 @@ def _assemble(
             ),
         )
         for layer, footprint in deck.layer_footprints:
+            DeckFaces.record(
+                support.deck_faces, meshes, deck_start, layer, footprint
+            )
             bridges[layer] = footprint.union(bridges.get(layer, shapely.Polygon()))
             rail_tracks_by_layer[layer].extend(shapely.intersection(deck.tracks, footprint))
     built_rail_tracks = {
@@ -1584,7 +1619,11 @@ def _assemble(
             [support.transport_openings, earthworks]
         )
         for bridge in architecture.station_footbridges:
+            deck_start = DeckFaces.starts(meshes)
             draw_station_footbridge(meshes, bridge)
+            DeckFaces.record(
+                support.deck_faces, meshes, deck_start, bridge.source_layer, bridge.footprint
+            )
     rail_enclosures = dict.fromkeys(
         (
             footprint
@@ -1772,9 +1811,7 @@ def _assemble(
         set(rail_enclosures) | set(building_service),
         wall_ground,
     )
-    grade_stair_turns(
-        meshes, support.ground_pavement_faces, fronts, wall_ground, architecture
-    )
+    grade_stair_turns(meshes, support, fronts, wall_ground, architecture)
     architecture.building_entrances = {
         footprints[index]: front for index, front in fronts.items()
     }

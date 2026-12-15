@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -13,6 +13,41 @@ if TYPE_CHECKING:
     from outshine.contracts import Mesh
     from outshine.terrain.bank_cover import GrassBank
     from outshine.water.shore_grade import ShoreGrade
+
+
+@dataclass(frozen=True, slots=True)
+class DeckFaces:
+    """Ranges of emitted travel surfaces belonging to one fitted deck."""
+
+    layer: int
+    footprint: BaseGeometry
+    faces: dict[str, slice]
+
+    @staticmethod
+    def starts(meshes):
+        from .ground_surface import ROUTE_MATERIALS
+
+        return {
+            name: len(meshes.get(name, ((), ()))[1])
+            for name in (
+                *ROUTE_MATERIALS,
+                "station terrazzo",
+                "rail head",
+                "rail ballast",
+                "tram slab",
+                "tram flangeway",
+            )
+        }
+
+    @classmethod
+    def record(cls, records, meshes, starts, layer, footprint):
+        faces = {
+            name: slice(start, stop)
+            for name, start in starts.items()
+            if (stop := len(meshes.get(name, ((), ()))[1])) > start
+        }
+        if faces:
+            records.append(cls(layer, footprint, faces))
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,3 +89,24 @@ class SupportProducts:
     native_footpaths: object | None = None
     meadow_woodland_edges: BaseGeometry | None = None
     grass_bank: GrassBank | None = None
+    deck_faces: list[DeckFaces] = field(default_factory=list)
+
+    def move_raised_faces_first(self, material):
+        """Match the stable partition used when publishing edited ground grades."""
+        ground = self.ground_pavement_faces[material]
+
+        def moved(section):
+            count = sum(
+                part.stop - part.start for part in ground if part.stop <= section.start
+            )
+            return slice(section.start - count, section.stop - count)
+
+        for deck in self.deck_faces:
+            if material in deck.faces:
+                deck.faces[material] = moved(deck.faces[material])
+        self.suspended_route_decks = tuple(
+            replace(deck, faces=moved(deck.faces))
+            if deck.material == material
+            else deck
+            for deck in self.suspended_route_decks
+        )

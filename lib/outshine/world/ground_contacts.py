@@ -318,7 +318,7 @@ from outshine.terrain.native_tracks import (
 )
 from outshine.terrain.open_trails import paired_trails, trail_shoulders
 from outshine.terrain.salt_tracks import salt_road_wear
-from outshine.terrain.support_products import SupportProducts
+from outshine.terrain.support_products import DeckFaces, SupportProducts
 from outshine.terrain.wall_ground import WallGround
 from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
 from outshine.water.shore_mesh import (
@@ -3644,7 +3644,11 @@ def fit_ground_contacts(
         vertical_faces(meshes, "bridge deck", edges, ground_z)
     for walk in bridge_walks:
         pavement = walk.floor.surface.mesh
+        starts = DeckFaces.starts(meshes)
         meshes.add(walk.floor.route.material, pavement.vertices, pavement.triangles)
+        DeckFaces.record(
+            support.deck_faces, meshes, starts, walk.layer, walk.floor.footprint
+        )
     draw_stair_risers(meshes, stairs)
     station_stair_ids = {id(stair) for stair in station_stairs}
     draw_stair_guards(

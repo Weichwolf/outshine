@@ -72,7 +72,7 @@ The corpus and checked output are tracked under [#2215](https://github.com/Weich
 and [#2208](https://github.com/Weichwolf/outshine/issues/2208).
 
 Replay the development assemblies from the pinned cache and screen route
-support at intervals of at most 0.5 m. Use a case or continent filter for a
+support at intervals of at most 0.5 m. Use a case, family or continent filter for a
 focused pass.
 
 ```sh
@@ -80,6 +80,22 @@ PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
   -m lib.tests.fixtures.infrastructure.route_review \
   --case af-nairobi-central-2
 ```
+
+Use `--family bridge` for the development bridges. Profiles sample mapped
+legs at most 0.05 m apart on emitted travel faces clipped to the selected
+deck layer and footprint. Omitted bridge layers default to 1. A missing
+sample leaves the maximum grade unknown. Road limits come from the road
+profile solver. Rail samples require a bed and both rail heads.
+
+For roads and paths, `strip` measures uncovered plan area and lists materials
+intersecting the space from 0.05 m above the supported surface to 4.80 m
+on a 2.75 m lane or 2.10 m on a 0.80 m walk. Null means no usable floor
+for that sweep. These are screening dimensions. Check low obstacles,
+joints, approach continuity, route shifts, same-layer overlaps, structural
+contacts and drainage separately. A mapped trace can miss a usable relocated
+route. Unfitted pavement and ground over a tunnel do not certify an elevated
+deck. For outlines without a leg, projected areas by material describe the
+overlap only and can overlap each other.
 
 For a steps leg, `stair_axis` screens the entire matching source line when
 it fits inside the review window. A pinned leg can begin halfway up a flight.

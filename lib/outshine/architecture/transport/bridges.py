@@ -83,6 +83,7 @@ from outshine.terrain.ground_surface import (
     path_width,
     route_area,
 )
+from outshine.terrain.support_products import DeckFaces
 from outshine.water.navigation import navigation_axes
 
 STAIR_SOFFIT_THICKNESS = 0.40
@@ -1604,6 +1605,7 @@ def draw_water_crossings(
     deck_contacts=None,
     cantilever_banks=None,
     footing_height=None,
+    deck_faces=None,
 ):
     bearing = height if footing_height is None else footing_height
     covered = defaultdict(list)
@@ -1617,6 +1619,8 @@ def draw_water_crossings(
             footprint = footprint.intersection(limits)
             pavement = pavement.intersection(limits)
         thickness = crossing.thickness
+        if deck_faces is not None:
+            starts = DeckFaces.starts(meshes)
         if crossing.steps is None:
             slab(
                 meshes,
@@ -1634,6 +1638,8 @@ def draw_water_crossings(
             )
         else:
             draw_stepped_bridge(meshes, crossing, water, height)
+        if deck_faces is not None:
+            DeckFaces.record(deck_faces, meshes, starts, crossing.layer, footprint)
         access = () if walk_edges is None else walk_edges.get(id(span), ())
         if deck_contacts is not None:
             access = (*access, *deck_contacts.get(crossing.outline_id, ()))

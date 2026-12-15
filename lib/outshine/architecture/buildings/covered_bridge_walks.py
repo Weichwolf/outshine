@@ -9,7 +9,6 @@ import shapely
 from shapely.ops import substring
 
 from outshine.architecture.buildings.building_passages import BuildingPassage, WalkCover
-from outshine.terrain.ground_surface import at_grade_width, path_material
 from outshine.architecture.transport.bridge_passages import (
     CLEARANCE_M,
     PROFILE_REACH_M,
@@ -20,6 +19,7 @@ from outshine.architecture.transport.bridge_passages import (
     solve_profiles,
 )
 from outshine.architecture.transport.passage_pavement import sample_profile
+from outshine.terrain.ground_surface import at_grade_width, path_material
 
 ROOF_DEPTH_M = 0.45
 
@@ -29,6 +29,7 @@ class CoveredBridgeWalk:
     floor: Passage
     openings: tuple[tuple[shapely.Polygon, BuildingPassage], ...]
     replaced: tuple[int, ...]
+    layer: int
 
 
 def walking_routes(transport):
@@ -206,6 +207,7 @@ def covered_bridge_walks(transport, roofs, extent, terrain):
                     floor,
                     openings,
                     tuple(sorted({key, id(upper[0]), *other_keys[0], *other_keys[1]})),
+                    tags.get("layer", 1),
                 )
                 reserved = reserved.union(footprint)
                 break
