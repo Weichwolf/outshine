@@ -976,7 +976,7 @@ def _fit_tracks(
         )
         occupied = shapely.union_all([beds, *(f.footprint for f, _ in found)])
     if courses and graph is not None and (len(candidates) > 1 or deck_junctions):
-        rail_blockers = blocked.union(platforms)
+        rail_blockers = polygonal_area(blocked.union(platforms))
         if decks and project is not None and graph.deck_rail_geometry is not None:
             alternate = replace(graph, rail_geometry=graph.deck_rail_geometry)
 

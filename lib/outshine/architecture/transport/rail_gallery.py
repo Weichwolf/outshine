@@ -19,6 +19,7 @@ from .rail_tunnels import (
     RailTunnel,
     _track_hardware,
     portal_curve,
+    tunnel_meshes,
 )
 from .rail_turnouts import MINIMUM_TURN_RADIUS_M
 from .road_tunnels import LINING_DEPTH, TerrainTunnel, wall_panels
@@ -118,7 +119,7 @@ def fit_rail_gallery(axis, first, last, foundations, occupied, extent):
     section = floor.footprint
     shell = section.buffer(LINING_DEPTH, join_style="mitre")
     if (
-        not extent.covers(shell)
+        not extent.covers(course)
         or shell.intersection(occupied).area > AREA_TOLERANCE_M2
     ):
         return None
@@ -170,6 +171,7 @@ def fit_rail_gallery(axis, first, last, foundations, occupied, extent):
         floor,
         hardware,
         frozenset(),
+        clip_bounds=None if extent.covers(shell) else extent.bounds,
         enclosures=(base,),
         gallery_base_m=top,
         gallery_portals=portals,
@@ -179,6 +181,7 @@ def fit_rail_gallery(axis, first, last, foundations, occupied, extent):
 
 
 def draw_gallery(meshes, gallery):
+    meshes = tunnel_meshes(meshes, gallery)
     bore = gallery.bore
     points = bore.points.reshape(-1, 3)
     floor = close_surface(Mesh(points, bore.faces[:, ::-1]), LINING_DEPTH)

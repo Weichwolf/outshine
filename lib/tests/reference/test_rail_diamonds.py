@@ -1428,6 +1428,10 @@ class RailDiamondTest(unittest.TestCase):
             shapely.box(-76, -76, 76, 76),
             lambda xy: np.zeros(len(xy)),
             blocked=(pier,),
+            # A clipped platform contributes both an area and a line contact.
+            platforms=shapely.GeometryCollection(
+                [shapely.box(4, 30, 8, 34), shapely.LineString([(5, -76), (9, -76)])]
+            ),
             decks=decks,
             courses=courses,
             graph=graph,

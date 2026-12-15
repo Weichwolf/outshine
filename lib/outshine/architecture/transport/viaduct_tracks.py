@@ -191,6 +191,12 @@ def _track_parts(track, deck, clip, occupied):
     if np.linalg.norm(deck.gradient) > track.maximum_grade:
         return
     shape = deck.footprint
+    if track.source_parts:
+        # These joined courses were seated on the whole deck. A cropped axis
+        # changes the end trim and can lose the portal on a short visible tip.
+        if not track.axis.dwithin(clip, BALLAST_WIDTH / 2):
+            return
+        clip = shape.envelope
     for axis in shapely.get_parts(track.axis.intersection(clip.buffer(BALLAST_WIDTH))):
         if axis.geom_type != "LineString" or axis.length < 2 * BALLAST_WIDTH:
             continue

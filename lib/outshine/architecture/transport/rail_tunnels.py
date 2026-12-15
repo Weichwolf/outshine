@@ -1301,21 +1301,25 @@ def plan_rail_tunnels(
     return tuple(result), refitted
 
 
+def tunnel_meshes(meshes, tunnel):
+    if tunnel.clip_bounds is None:
+        return meshes
+
+    def add(material, points, faces):
+        crop, local_faces = crop_triangles(points, faces, tunnel.clip_bounds)
+        if len(local_faces):
+            meshes.add(material, crop, local_faces)
+
+    return SimpleNamespace(add=add)
+
+
 def draw_rail_tunnel(meshes, tunnel, height, crossing_openings=None):
     if isinstance(tunnel.bore, RailJunctionBore):
         draw_rail_junction(meshes, tunnel.bore, height)
         for material, points, triangles in tunnel.hardware:
             meshes.add(material, points, triangles)
         return
-    draw = meshes
-    if tunnel.clip_bounds is not None:
-
-        def add(material, points, faces):
-            crop, local_faces = crop_triangles(points, faces, tunnel.clip_bounds)
-            if len(local_faces):
-                meshes.add(material, crop, local_faces)
-
-        draw = SimpleNamespace(add=add)
+    draw = tunnel_meshes(meshes, tunnel)
     draw_terrain_tunnel(
         draw,
         tunnel.bore,

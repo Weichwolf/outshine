@@ -248,6 +248,28 @@ class RailTunnelTest(unittest.TestCase):
             roof[roof > middle[2]].min() - middle[2], RAIL_BORE_CLEARANCE_M
         )
         self.assertIn("rail head", meshes)
+        # The seat is visible even though the outer side of its skew portal
+        # extends beyond the window. Keep the fitted alignment and crop the mesh.
+        window = shapely.box(-0.2, -12, 106, 12)
+        partial = fit_rail_gallery(source, start, end, {foundation: 1.0}, clear, window)
+        self.assertEqual(partial.clip_bounds, window.bounds)
+        np.testing.assert_array_equal(partial.bore.points, points)
+        clipped = MeshBuffers()
+        draw_gallery(clipped, partial)
+        self.assertEqual(set(clipped), set(meshes))
+        for vertices, _ in clipped.values():
+            self.assertGreaterEqual(np.min(np.asarray(vertices)[:, 0]), -0.2)
+        self.assertAlmostEqual(np.min(np.asarray(clipped["rail head"][0])[:, 0]), -0.2)
+        self.assertIsNone(
+            fit_rail_gallery(
+                source,
+                start,
+                end,
+                {foundation: 1.0},
+                clear,
+                shapely.box(1, -12, 106, 12),
+            )
+        )
         obstruction = shapely.box(40, -3, 43, 3)
         self.assertIsNone(
             fit_rail_gallery(source, start, end, {foundation: 1.0}, obstruction, scene)
@@ -300,6 +322,10 @@ class RailTunnelTest(unittest.TestCase):
         )
         [port] = _outlined_ports(join, point, inward, (deck,), extent)
         self.assertAlmostEqual(port.elevation, deck.height(point) + BALLAST_DEPTH)
+        tip = shapely.box(-0.3, -25, 15, 25)
+        [edge_port] = _outlined_ports(join, point, inward, (deck,), tip)
+        self.assertAlmostEqual(edge_port.seat_offset_m, port.seat_offset_m)
+        self.assertAlmostEqual(edge_port.elevation, port.elevation)
         self.assertEqual(track.terminal_layer(point, deck.outline_layer), 2)
         self.assertFalse(
             tuple(

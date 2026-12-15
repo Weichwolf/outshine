@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from outshine.contracts import Mesh
 from outshine.geometry import vertical_clearance
+from outshine.geometry.clearance_cut import ClearanceCut
 
 
 def triangle(xy, plane):
@@ -21,6 +22,20 @@ def surface(domain, plane):
 
 
 class ClearanceTests(unittest.TestCase):
+    def test_portal_cut_removes_submicrometre_slivers_only_on_cut_faces(self):
+        floor = np.array([[-2, -1, 0], [2, -1, 0], [2, 0, 0], [-2, 0, 0]], dtype=float)
+        cut = ClearanceCut(floor[[[0, 1, 2], [0, 2, 3]]], 2)
+        for width, remaining in ((2e-8, False), (2e-5, True)):
+            trim = np.array([[-1, width, 1], [1, width, 1], [0, -1, 1]])
+            intact = np.array([[3, 0, 1], [4, 0, 1], [3, 2e-8, 1]])
+            vertices, faces = cut.subtract(
+                np.vstack((trim, intact)), [[0, 1, 2], [3, 4, 5]]
+            )
+            pieces = vertices[faces]
+            np.testing.assert_array_equal(pieces[0], intact)
+            self.assertEqual(len(pieces) > 1, remaining)
+            self.assertTrue(np.all(pieces[:, :, 1] >= -1e-9))
+
     def test_minimum_at_new_intersection_vertex_not_input_samples(self):
         lower = triangle([[0, 0], [4, 0], [0, 4]], [0, 0, 0])
         upper = triangle([[2, -1], [5, 2], [2, 5]], [1, -1, 5])
