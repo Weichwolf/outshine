@@ -9,6 +9,7 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.stairs import receiving_walks, stairway_from_treads
+from outshine.geometry.polygons import polygonal_area
 from outshine.terrain.ground_surface import (
     PASSAGE_WIDTH_M,
     at_grade_width,
@@ -201,9 +202,10 @@ def receiving_aprons(features, stairs, domain, blocked, joined, replaced, *, hei
             )
         else:
             wing = edge.buffer(reach).intersection(walk, grid_size=1e-6)
-        outline = cap.union(wing, grid_size=1e-6).difference(
-            stair.footprint, grid_size=1e-6
-        )
+        # Both clipping the walk and snapping its union with the cap can
+        # leave linework. Only the paved area belongs in the stair cut.
+        paved = cap.union(polygonal_area(wing), grid_size=1e-6)
+        outline = polygonal_area(paved).difference(stair.footprint, grid_size=1e-6)
         if (
             outline.geom_type != "Polygon"
             or not domain.covers(outline)
