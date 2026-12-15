@@ -391,7 +391,9 @@ class PavementAssemblyTest(unittest.TestCase):
             xy = v[:, :2] @ frame.T
             slopes = np.einsum("ijk,ik->ij", _gradient_weights(xy, f), v[f, 2])
             inside = np.abs(xy[f, 0].mean(axis=1)) < 13.4
-            self.assertLessEqual(abs(slopes[inside]).sum(axis=1).max(), 1 / 3 + 1e-6)
+            self.assertLessEqual(
+                np.linalg.norm(slopes[inside], axis=1).max(), 1 / 3 + 1e-6
+            )
             # At the short ties the 0.54 m rise would require at least
             # (0.54 - 0.036) / (2 * 2.7) > 8%. Both ends need more room.
             self.assertLessEqual(abs(slopes[inside, 0]).max(), 0.08)
@@ -425,6 +427,37 @@ class PavementAssemblyTest(unittest.TestCase):
             np.vstack([faces, faces + 4]),
         )
         return course, surfaces
+
+    def test_rotated_walk_keeps_crossfall_breaks_at_both_end_seams(self):
+        course, surfaces = self._hillside_walk(14, 0.15)
+        xy = np.array(
+            [[x, y] for y in (-0.9, -0.12, 0.11, 0.34, 0.9) for x in (-14, 14)]
+        )
+        faces = np.array([[0, 1, 3], [0, 3, 2]])
+
+        def level(y):
+            return 0.15 * y + 0.04 * abs(y + 0.12)
+
+        surfaces["sidewalk"] = (
+            np.c_[xy, level(xy[:, 1])],
+            np.vstack([faces + i for i in range(0, 8, 2)]),
+        )
+        c, s = np.cos(0.5), np.sin(0.5)
+
+        def rotate(points):
+            return points @ np.array([[c, s], [-s, c]]) + [66, -110]
+
+        for vertices, _ in surfaces.values():
+            vertices[:, :2] = rotate(vertices[:, :2])
+        result = service_walks._retained_service_walk(
+            shapely.transform(course, rotate), 1.8, surfaces, shapely.Polygon(), (1, 1)
+        )
+        self.assertIsNotNone(result)
+        sample = indexed_surface_elevations(result[0]["sidewalk"])
+        y = np.array([-0.8, -0.12, 0.0, 0.8])
+        for end in (-10.7, 10.7):
+            points = rotate(np.c_[np.full_like(y, end), y])
+            np.testing.assert_allclose(sample(points), level(y), atol=2e-6)
 
     def test_retained_walk_is_independent_of_elapsed_time(self):
         course, surfaces = self._hillside_walk(24, 0.25)

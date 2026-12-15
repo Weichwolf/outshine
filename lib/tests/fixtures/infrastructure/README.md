@@ -193,10 +193,10 @@ walking surfaces alone and clearance against all emitted geometry. Run the
 same check with `--offset-m 4 3`.
 
 `sydney-central-service-walks` uses the `oc-sydney-central-2` development
-window. Follow the 99.306 m hillside walk through both closed driveways
+window. Follow the 110.106 m hillside walk through both closed driveways
 and check the separate 7.000 m walk. The direct strip across the long
 section uses the same support, grade, crossfall and headroom checks as
-Brisbane. Include both ties for a separate grade check over 108.756 m
+Brisbane. Include both ties for a separate grade check over 119.556 m
 across the full pavement, inset by 0.1 mm for window translation.
 Report crossfall there separately. Repeat at the shifted origin. Inspect
 the retaining faces and their ends against the existing sidewalk.
