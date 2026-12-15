@@ -156,6 +156,13 @@
     "maximum_grade": 0.08,
     "maximum_crossfall": 0.02,
     "minimum_swept_trace_m": 49.6,
+    "approach_enu_m": [
+      [-17.40924819, -58.59799343],
+      [-16.96786664, -52.74398048],
+      [-25.98188831, -41.66779256],
+      [-28.10283458, -36.92085180]
+    ],
+    "minimum_approach_to_exit_m": 92,
     "minimum_overhead_m": 2.7
   },
   {

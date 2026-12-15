@@ -15,7 +15,10 @@ from outshine.architecture.buildings.platform_canopies import (
 from outshine.architecture.buildings.rail_station import StationHall
 from outshine.architecture.transport.bridge_junctions import BridgeJunction, patch_mesh
 from outshine.architecture.transport.bridges import WaterCrossing
-from outshine.architecture.transport.covered_footways import covered_spans
+from outshine.architecture.transport.covered_footways import (
+    _crossing_leads,
+    covered_spans,
+)
 from outshine.architecture.transport.deck_grades import section_deck_edge
 from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
@@ -244,8 +247,8 @@ class ElevatedRailTest(unittest.TestCase):
         spans = tuple(covered_spans(axis, (beside, across), 1.8))
         self.assertEqual(spans, (shapely.LineString([(0, 6), (0, 10)]),))
 
-    def test_walk_joins_three_decks_and_open_gaps_on_one_swept_profile(self):
-        source = SimpleNamespace(
+    def _three_deck_source(self, walk):
+        return SimpleNamespace(
             height=lambda xy: 0.14 * xy[:, 0] + 0.03 * xy[:, 1],
             features=[
                 *(
@@ -258,11 +261,14 @@ class ElevatedRailTest(unittest.TestCase):
                 ),
                 (
                     "transportation",
-                    shapely.LineString([(0, -32), (0, 32)]),
+                    walk,
                     {"class": "path", "subclass": "footway", "id": 4},
                 ),
             ],
         )
+
+    def test_walk_joins_three_decks_and_open_gaps_on_one_swept_profile(self):
+        source = self._three_deck_source(shapely.LineString([(0, -32), (0, 32)]))
         world = assemble(source, 38)
         (passage,) = world.architecture.covered_footways
         self.assertEqual(passage.source, 4)
@@ -277,6 +283,42 @@ class ElevatedRailTest(unittest.TestCase):
         )
         self.assertIsNotNone(route)
         self.assertAlmostEqual(route.length, 46)
+
+    def test_long_approach_grades_up_to_the_reserved_road_landing(self):
+        source = self._three_deck_source(shapely.LineString([(0, 60), (0, -60)]))
+        source.features.append(
+            (
+                "transportation",
+                shapely.LineString([(-28, -45), (28, -45)]),
+                {"class": "minor", "id": 6},
+            )
+        )
+        world = assemble(source, 65)
+        (passage,) = world.architecture.covered_footways
+        (crossing,) = world.architecture.ground_crosswalks
+        self.assertEqual(crossing.source, passage.source)
+        self.assertTrue(passage.footprint.disjoint(crossing.footprint))
+        self.assertGreaterEqual(passage.minimum_clearance_m, 2.7)
+        route = world.paved_walk_route(
+            (0, -37),
+            (0, 22),
+            shapely.box(-2, -40, 2, 24),
+            width=0.8,
+            maximum_grade=0.08,
+            maximum_crossfall=0.02,
+            maximum_traces=32,
+        )
+        self.assertIsNotNone(route)
+        self.assertAlmostEqual(route.length, 59)
+
+    def test_crossing_leads_ignore_other_axes_and_respect_joint_reach(self):
+        axis = shapely.LineString([(0, 0), (0, 160)])
+        crossings = [
+            SimpleNamespace(course=shapely.LineString([(x, y), (x, y + 6)]), width=2.0)
+            for x, y in [(0, 10), (0, 140), (1, 40)]
+        ]
+        leads = list(_crossing_leads(axis, 60, 100, 2, crossings))
+        self.assertEqual([(lo, hi) for _, lo, hi in leads], [(19, 100), (60, 137)])
 
     def test_fitted_rail_deck_owns_its_outline_above_a_ground_footway(self):
         track = shapely.LineString([(-32, 0), (32, 0)])

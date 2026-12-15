@@ -1,9 +1,11 @@
 """Grade retained footways beneath fitted rail decks."""
 
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 import shapely
+from scipy.sparse import diags, eye, vstack
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
@@ -23,6 +25,7 @@ from .crossing_approaches import (
     _interior_contact_gaps,
     _local_surfaces,
 )
+from .heights import _gradient_matrix, _gradient_weights, fit_height_adjustment
 from .passage_pavement import (
     MAXIMUM_GRADE,
     MINIMUM_END_CROSSFALL_REACH_M,
@@ -30,7 +33,12 @@ from .passage_pavement import (
 )
 from .paved_walk_routes import find_paved_walk
 from .pavement_crossing_fit import CROSSING_CROSSFALL
-from .pavement_junction_fit import _crossing_lattice, _rebuild_crossing
+from .pavement_junction_fit import (
+    JUNCTION_BUDGET,
+    _crossing_lattice,
+    _rebuild_crossing,
+    _solve,
+)
 from .relative_walk_approaches import _clearance_radius
 from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 from .walk_approach_grades import PASSAGE_WIDTH_M
@@ -127,10 +135,52 @@ def _courses(axis, span, width):
     yield span, start, stop
 
 
+def _crossing_leads(axis, start, stop, width, crossings):
+    """Leave one transition width beyond the nearest reserved crossing end."""
+    left, right = None, None
+    for crossing in crossings:
+        ends = shapely.get_point(crossing.course, [0, -1])
+        if not shapely.dwithin(axis, ends, CONTACT_TOLERANCE_M).all():
+            continue
+        lo, hi = sorted(shapely.line_locate_point(axis, ends))
+        if abs(hi - lo - crossing.course.length) > CONTACT_TOLERANCE_M:
+            continue
+        collar = crossing.width / 2 + width
+        if 0 < start - hi <= PROFILE_REACH_M:
+            left = max(left or 0, hi + collar)
+        if 0 < lo - stop <= PROFILE_REACH_M:
+            right = min(right or axis.length, lo - collar)
+    left = min(start, left if left is not None else start)
+    right = max(stop, right if right is not None else stop)
+    # Bound the joint edit to one profile each for the decks and approaches.
+    # Keep a single usable side if both leads cannot fit together.
+    for lo, hi in dict.fromkeys(((left, right), (left, stop), (start, right))):
+        if (lo, hi) == (start, stop) or hi - lo + 2 * width > 2 * PROFILE_REACH_M:
+            continue
+        line = substring(axis, lo, hi)
+        if line.is_simple:
+            yield line, lo, hi
+
+
 def fit_covered_footway(
-    axis, span, width, decks, surfaces, extent, reserved, accepts, drains
+    axis,
+    span,
+    width,
+    decks,
+    surfaces,
+    extent,
+    reserved,
+    accepts,
+    drains,
+    *,
+    crossings=(),
 ):
-    for course, start, stop in _courses(axis, span, width):
+    courses = tuple(_courses(axis, span, width))
+    if not courses:
+        return None
+    _, first, last = courses[0]
+    leads = _crossing_leads(axis, first, last, width, crossings)
+    for course, start, stop in (*leads, *courses):
         approach = substring(
             axis, max(0.0, start - width), min(stop + width, axis.length)
         )
@@ -142,6 +192,38 @@ def fit_covered_footway(
         if trial is not None:
             return trial
     return None
+
+
+def _smooth_approach(mesh, grid, system, rhs, scale, pinned, limit, *, pavement, width):
+    """Minimize squared cut and fill plus the integrated grade of the final strip."""
+    free = np.flatnonzero(~pinned)
+    if not len(free):
+        return None
+    xy, prior = mesh.vertices[:, :2], mesh.vertices[:, 2]
+    faces = mesh.triangles
+    n = len(prior)
+    area = shapely.area(grid)
+    mass = np.bincount(faces.ravel(), np.repeat(area / 3, 3), minlength=n)
+    gradients = _gradient_matrix(faces, _gradient_weights(xy, faces), n)[:, :n]
+    # Smooth across the pavement width. Let soil return to native ground sooner.
+    paved = shapely.contains_xy(pavement, *xy[faces].mean(axis=1).T)
+    reach = np.where(paved, width, width / 3)
+    weights = diags(np.repeat(area * reach**2, 2))
+    grade = gradients.T @ weights @ gradients
+    directions = system[:, :-1]
+    identity = eye(n, format="csc")
+    change = fit_height_adjustment(
+        np.zeros(n),
+        vstack((directions, identity, -identity), format="csc"),
+        np.r_[rhs, np.full(2 * n, limit)],
+        grade + diags(mass),
+        free,
+        (grade @ prior)[free],
+        JUNCTION_BUDGET,
+    )
+    if change is None or ((directions @ change - rhs) / scale).max() > 1e-7:
+        return None
+    return change
 
 
 def _fit_course(
@@ -156,7 +238,18 @@ def _fit_course(
     if not soffits or reserved.intersects(swept):
         return None
     bands = _bands(span, _clearance_radius(PASSAGE_WIDTH_M) + 0.006, segments=16)
-    for breadth in (1.5 * width, 2 * width):
+    long_approach = approach.length > PROFILE_REACH_M
+    if long_approach:
+        # Longer leads need room to blend the rise into the adjacent soil.
+        breadths = (2.5 * width, 3 * width)
+        spacings = (PASSAGE_WIDTH_M, 2 * width / 3)
+    else:
+        breadths = (1.5 * width, 2 * width)
+        spacings = (
+            min(width / 5, PASSAGE_WIDTH_M / 2),
+            min(width / 3, PASSAGE_WIDTH_M),
+        )
+    for breadth in breadths:
         region = approach.buffer(breadth / 2, cap_style="flat")
         if not extent.covers(region):
             return None
@@ -193,10 +286,7 @@ def _fit_course(
             pavement.intersection(area).boundary,
         )
         # Keep the exact sweep and rim when a long strip exceeds the vertex budget.
-        for spacing in (
-            min(width / 5, PASSAGE_WIDTH_M / 2),
-            min(width / 3, PASSAGE_WIDTH_M),
-        ):
+        for spacing in spacings:
             mesh = _crossing_lattice(
                 area,
                 local,
@@ -209,6 +299,11 @@ def _fit_course(
                 break
         if mesh is None:
             continue
+        solve = (
+            partial(_smooth_approach, pavement=pavement, width=width)
+            if long_approach
+            else _solve
+        )
         drainage = ()
         for attempt in range(2):
             fit = _rebuild_crossing(
@@ -223,6 +318,7 @@ def _fit_course(
                 None,
                 drainage=drainage,
                 retessellate=True,
+                solve=solve,
             )
             if fit is None or "road" in fit.surface:
                 break

@@ -1,5 +1,7 @@
 """Install verified pavement grades under fitted rail structures."""
 
+from collections import defaultdict
+
 import shapely
 
 from outshine.architecture.transport.covered_footways import (
@@ -20,11 +22,14 @@ from .pavement_grade_surfaces import grade_surfaces, publish_grade_surfaces
 
 
 def install_covered_footways(
-    routes, decks, meshes, ground_faces, extent, reserved, plinths
+    routes, decks, meshes, ground_faces, extent, reserved, plinths, crossings
 ):
     planar = [deck for deck in decks if deck.arch is None and not deck.headers]
     if not planar or not any(ground_faces.get(name) for name in PAVED_WALK_MATERIALS):
         return ()
+    by_source = defaultdict(list)
+    for crossing in crossings:
+        by_source[crossing.source].append(crossing)
     footprints = shapely.STRtree([deck.footprint for deck in planar])
     blocked = shapely.union_all(
         [
@@ -57,6 +62,9 @@ def install_covered_footways(
                 planar[index]
                 for index in sorted(footprints.query(axis, "dwithin", distance=width))
             )
+            if not nearby:
+                continue
+            source = ground_route_source(axis, tags)
             for span in covered_spans(axis, nearby, width):
                 trial = fit_covered_footway(
                     axis,
@@ -68,6 +76,7 @@ def install_covered_footways(
                     blocked,
                     preserves_contacts,
                     plinths.drainage_paths,
+                    crossings=by_source.get(source, ()),
                 )
                 if trial is None:
                     continue
@@ -77,7 +86,7 @@ def install_covered_footways(
                 blocked = blocked.union(fit.affected)
                 accepted.append(
                     CoveredFootway(
-                        ground_route_source(axis, tags),
+                        source,
                         course,
                         fit.affected,
                         clearance,

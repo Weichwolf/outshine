@@ -101,6 +101,9 @@ report measures the traces on the final surface. The separate
 `brisbane-roma-street-rail-decks` case follows the eastern sidewalk under
 three rail decks and across the two open gaps. It checks a single sweep
 between fixed ports and the conservative clearance of the fitted passage.
+A second sweep starts on the open approach, follows three bends and ends
+at the same northern port. The southern test port is 2.73 m short of the
+road crossing. That crossing and the journey to the entrance remain open.
 The independent `sydney-central-rail-deck` case checks both open approaches
 and the intervening span on one continuous trace.
 
