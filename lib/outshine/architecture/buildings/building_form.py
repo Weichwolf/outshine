@@ -26,6 +26,7 @@ from .entrances import STREET_STOREY_M, door_opening, has_street_storey
 from .facade import MIN_UPPER_STOREY_M, RIBBON, STANDARD, WindowProportions, draw_facade
 from .hillside import BASEMENT_BAND_M, draw_retained_wall
 from .interiors.corner_rooms import CornerRooms
+from .interiors.dining import DINING_USES
 from .interiors.entrance_lighting import passage_light_seats
 from .interiors.hall import HallInterior
 from .interiors.window_views import (
@@ -431,7 +432,11 @@ def building_walls(
 ):
     polygon = shapely.orient_polygons(polygon)
     room_side = None
-    if bays and front is not None and not front.low:
+    if (
+        bays
+        and front is not None
+        and (not front.low or front.public_use in DINING_USES)
+    ):
         room_side = front.side
     elif grounded and bays and top - bottom >= 2.75:
         exterior = np.asarray(polygon.exterior.coords)

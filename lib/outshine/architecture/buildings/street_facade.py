@@ -37,6 +37,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.palette import WINDOW_GLAZING
 
 from .entrance_canopies import CANOPY_WIDTH_M
+from .interiors.dining import DINING_USES
 from .interiors.window_views import WINDOW_RECESS_M, draw_window_rooms
 from .stoop_lighting import draw_stoop_luminaire
 
@@ -308,6 +309,15 @@ def draw_low_front(
         )
 
 
+def _dining_bay(entry, windows, u):
+    return (
+        entry is not None
+        and entry.public_use in DINING_USES
+        and not windows.clerestory
+        and abs(u - entry.station) <= 2 * BAY_PITCH_M
+    )
+
+
 def street_openings(width, height, detail, entry, bottom, windows=STANDARD):
     pitch = width / len(detail)
     stations = (np.arange(len(detail)) + 0.5) * pitch
@@ -324,14 +334,19 @@ def street_openings(width, height, detail, entry, bottom, windows=STANDARD):
     for u, lod in zip(stations, detail, strict=True):
         if not lod:
             continue
-        half = half_window
+        display = _dining_bay(entry, windows, u)
+        half = pitch / 2 - 0.31 if display else half_window
         if entry is not None:
             # Preserve the bay axis alongside an off-centre entrance.
             half = min(
                 half, abs(u - entry.station) - CANOPY_WIDTH_M / 2 - SILL_MARGIN_M
             )
         if half >= 0.35:
-            yield (u - half, sill, u + half, head), "glass", lod == 2
+            yield (
+                (u - half, 0.32 if display else sill, u + half, head),
+                "glass",
+                lod == 2,
+            )
 
 
 def draw_street_storey(
@@ -429,6 +444,12 @@ def draw_street_storey(
             doorway=doorway,
             clearance=clearance,
             curtains=not windows.clerestory,
+            dining_windows={
+                opening
+                for opening, material, _ in openings
+                if material == "glass"
+                and _dining_bay(entry, windows, (opening[0] + opening[2]) / 2)
+            },
             entrance_light_seats=entrance_light_seats,
         )
     for opening, material, relief in openings:
