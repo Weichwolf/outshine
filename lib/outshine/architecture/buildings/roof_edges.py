@@ -11,6 +11,7 @@ from outshine.geometry.mesh_buffers import (
 from outshine.geometry.polygons import polygons
 
 from .facade import RELIEF_PIXELS
+from .roof_solar import draw_solar_tables
 from .terrace import PARAPET_WIDTH, draw_terrace_troughs
 
 
@@ -95,7 +96,7 @@ def draw_roof_terrace(meshes, footprint, storey, wall, site, view):
     return walk
 
 
-def draw_flat_roof(meshes, roof, top, tags):
+def draw_flat_roof(meshes, roof, top, tags, *, terrace_view=None):
     """Fit a low parapet and perimeter drainage strip inside the eave datum."""
     material = tags.get("roof:material", tags.get("roof_material"))
     if material in {"roof_tiles", "tiles", "clay_tiles"}:
@@ -113,7 +114,7 @@ def draw_flat_roof(meshes, roof, top, tags):
     elif material == "gravel":
         field = "roof ballast"
     if (
-        roof.area < 400
+        (terrace_view is None and roof.area < 400)
         or tags.get("roof:shape", tags.get("roof_shape")) not in (None, "flat")
         or tags.get("historic") not in (None, False, "no")
     ):
@@ -131,3 +132,11 @@ def draw_flat_roof(meshes, roof, top, tags):
         vertical_faces(meshes, "frame", edges[:, ::-1], deck)
     add_polygon_cap(meshes, "roof", inside.difference(bed), lambda xy: deck)
     add_polygon_cap(meshes, field, bed, lambda xy: deck)
+    if (
+        terrace_view is not None
+        and terrace_view.elevation > top
+        and material in (None, "gravel", "concrete", "bitumen", "tar_paper", "asphalt")
+        and tags.get("solar") != "no"
+        and roof.dwithin(shapely.Point(terrace_view.eye), terrace_view.focal * 0.5)
+    ):
+        draw_solar_tables(meshes, bed, deck)
