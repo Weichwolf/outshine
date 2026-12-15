@@ -436,6 +436,17 @@ def _entry_candidates(
                     ) or not route.covers(overlap.buffer(-CONTACT_TOLERANCE_M)):
                         continue
                     approach = approach.difference(reserved)
+                    if approach.geom_type == "MultiPolygon":
+                        # Retriangulated street edges can leave isolated slivers
+                        # inside the carriageway at the mesh contact tolerance.
+                        parts = [
+                            part
+                            for part in approach.geoms
+                            if not part.buffer(-CONTACT_TOLERANCE_M).is_empty
+                        ]
+                        if len(parts) != 1 or not parts[0].covers(apron.centroid):
+                            continue
+                        approach = parts[0]
                     if approach.geom_type != "Polygon" or approach.interiors:
                         continue
                 if polygon.intersects(approach) or (
@@ -844,27 +855,33 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     shapely.prepare(reserved)
     streets = _street_contacts(transport, carriageways, protected.union(restrictions))
     footprints = shapely.STRtree([form.polygon for form in forms])
+
+    def candidates(index, form, tall, regular, network):
+        if not network.query(form.polygon, "dwithin", distance=ENTRY_REACH_M).size:
+            return ()
+        nearby = footprints.query(form.polygon, "dwithin", 20.0)
+        barriers = shapely.STRtree(footprints.geometries[nearby[nearby != index]])
+        return _entry_candidates(
+            form,
+            network,
+            barriers,
+            reserved,
+            neighbours[index],
+            tall,
+            regular,
+            street=network is streets,
+            ground=wall_ground,
+        )
+
     matches = []
+    deferred = []
     for index, form, tall, regular in eligible:
-        for network in (paths, streets):
-            if not network.query(form.polygon, "dwithin", distance=ENTRY_REACH_M).size:
-                continue
-            nearby = footprints.query(form.polygon, "dwithin", 20.0)
-            barriers = shapely.STRtree(footprints.geometries[nearby[nearby != index]])
-            rows = _entry_candidates(
-                form,
-                network,
-                barriers,
-                reserved,
-                neighbours[index],
-                tall,
-                regular,
-                street=network is streets,
-                ground=wall_ground,
-            )
-            if rows:
-                matches.extend((index, tall, row) for row in rows)
-                break
+        rows = candidates(index, form, tall, regular, paths)
+        if rows:
+            deferred.append((index, form, tall, regular))
+        else:
+            rows = candidates(index, form, tall, regular, streets)
+        matches.extend((index, tall, row) for row in rows)
     if not matches:
         return {}
     public_frontages = _public_frontages(footprints, features)
@@ -895,17 +912,33 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     stoops = {}
     decided = set()
     occupied_entrance_ground = None
-    for i, tall, candidate in sorted(
-        matches,
-        key=lambda row: (
-            not row[2].direct,
-            row[2].pave_landing,
-            row[2].score,
-            row[0],
-            row[2].side,
-            row[2].station,
-        ),
-    ):
+
+    def ranked(rows):
+        return sorted(
+            rows,
+            key=lambda row: (
+                not row[2].direct,
+                row[2].pave_landing,
+                row[2].score,
+                row[0],
+                row[2].side,
+                row[2].station,
+            ),
+        )
+
+    def options():
+        yield from ranked(matches)
+        # A nearby walk may offer a plan view contact but no usable sill or
+        # stair. Keep street access available after checking the actual heights.
+        yield from ranked(
+            (index, tall, row)
+            for index, form, tall, regular in deferred
+            if index not in decided
+            for row in candidates(index, form, tall, regular, streets)
+            if not row.approach.intersects(destinations)
+        )
+
+    for i, tall, candidate in options():
         if i in decided:
             continue
         side, station = candidate.side, candidate.station

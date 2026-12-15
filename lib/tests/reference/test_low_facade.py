@@ -295,10 +295,10 @@ class LowFacadeTest(unittest.TestCase):
 
         terrain = {"ground": slab(-4, 0)}
         pavement = {"road": slab(-8, -4)}
-        ground = WallGround(terrain | pavement)
         street = shapely.LineString([(-8, -6), (8, -6)])
 
         def solve(**tags):
+            ground = WallGround(terrain | pavement)
             features = [
                 ("transportation", street, {"class": "minor", "width": 4} | tags)
             ]
@@ -312,6 +312,29 @@ class LowFacadeTest(unittest.TestCase):
         self.assertEqual(solve(foot="no"), {})
         self.assertEqual(solve(brunnel="bridge"), {})
         self.assertEqual(solve(**{"class": "primary"}), {})
+
+        # A walk at the opposite wall competes only if its level works.
+        vertices, faces = slab(7, 9)
+        pavement["sidewalk"] = np.asarray(vertices) + [0, 0, 1], faces
+        self.assertTrue(solve()[0].approach.equals(entry.approach))
+        self.assertEqual(solve(access="private"), {})
+        pavement["sidewalk"] = np.asarray(vertices) + [0, 0, model.bottom], faces
+        self.assertEqual(solve()[0].sill, model.bottom)
+        del pavement["sidewalk"]
+
+        def split_road(gap):
+            road = shapely.box(-8, -8, 8, -4)
+            for x in (-2, 0, 2):
+                road = road.difference(shapely.box(x - 0.1, -4.2, x + 0.1, -4.2 + gap))
+            cells = shapely.get_parts(shapely.constrained_delaunay_triangles(road))
+            xy = shapely.get_coordinates(cells).reshape(-1, 4, 2)[:, :3].reshape(-1, 2)
+            return np.c_[xy, np.zeros(len(xy))], np.arange(len(xy)).reshape(-1, 3)
+
+        pavement["road"] = split_road(1e-6)
+        self.assertTrue(solve()[0].approach.equals(entry.approach))
+        pavement["road"] = split_road(0.05)
+        self.assertEqual(solve(), {})
+        pavement["road"] = slab(-8, -4)
 
         model.bottom = 1.0
         model.top = 5.0
