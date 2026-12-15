@@ -231,7 +231,7 @@ REGIONAL_SHADOW_SPAN = (4800.0, 18000.0)
 REGIONAL_SHADOW_RESOLUTION = 4096
 LOCAL_SHADOW_SPAN = (96.0, 1024.0)
 LOCAL_SHADOW_RESOLUTION = 2048
-NEAR_SHADOW_WIDTH = 16.0
+NEAR_SHADOW_WIDTH = 18.0
 NEAR_SHADOW_RESOLUTION = 2048
 SKYLIGHT_SHADOW_SPAN = (96.0, 256.0)
 SKYLIGHT_TILE = 512
@@ -880,7 +880,7 @@ def render_shadows(ctx, prog, draws, world, direction=None):
     near = shadow_projection(
         world,
         (NEAR_SHADOW_WIDTH, LOCAL_SHADOW_SPAN[1]),
-        3,
+        NEAR_SHADOW_WIDTH * 0.375,
         resolution=NEAR_SHADOW_RESOLUTION,
         direction=direction,
     )
