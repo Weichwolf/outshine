@@ -75,7 +75,7 @@ def _planes(triangles):
         yield valid[selected], np.array([gx, gy]), z
 
 
-def _draw_plane(meshes, faces, gradient, intercept, eave, windows, tiles):
+def _draw_plane(meshes, faces, gradient, intercept, eave, windows, tiles, skirts):
     plan = shapely.union_all(shapely.polygons(faces))
     parts = list(polygons(plan))
     cuts = (
@@ -84,8 +84,15 @@ def _draw_plane(meshes, faces, gradient, intercept, eave, windows, tiles):
         else parts
     )
     if tiles:
-        for cut in cuts:
-            draw_courses(meshes, cut, gradient, intercept, eave)
+        covering = cuts
+        if skirts:
+            edges = np.concatenate(skirts)
+            heights = edges[:, :, :2] @ gradient + intercept
+            aligned = np.all(abs(heights - edges[:, :, 2]) < 1e-6, axis=1)
+            strips = shapely.polygons(edges[aligned, :, :2])
+            covering = polygons(shapely.union_all([*cuts, *strips], grid_size=1e-7))
+        for field in covering:
+            draw_courses(meshes, field, gradient, intercept, eave)
     if all(cut is part for cut, part in zip(cuts, parts, strict=True)):
         return False
     for cut in cuts:
@@ -93,7 +100,7 @@ def _draw_plane(meshes, faces, gradient, intercept, eave, windows, tiles):
     return True
 
 
-def draw_pitched_surface(meshes, roof, tags, view):
+def draw_pitched_surface(meshes, roof, tags, view, skirts=()):
     triangles = roof.surface.reshape(-1, 3, 3)
     plain = np.ones(len(triangles), dtype=bool)
     windows = (
@@ -124,14 +131,16 @@ def draw_pitched_surface(meshes, roof, tags, view):
                 continue
             tiles = clay and distance * 5 < view.focal * GAUGE_M
             if (windows or tiles) and _draw_plane(
-                meshes, faces, gradient, z, roof.eave, windows, tiles
+                meshes, faces, gradient, z, roof.eave, windows, tiles, skirts
             ):
                 plain[indices] = False
         if (
             clay
             and np.linalg.norm(triangles.mean(axis=(0, 1)) - eye) < view.focal * 0.14
         ):
-            draw_ridges(meshes, triangles)
+            draw_ridges(
+                meshes, np.concatenate((triangles, *skirts)) if skirts else triangles
+            )
     if plain.any():
         vertices = triangles[plain].reshape(-1, 3)
         meshes.add("roof tile", vertices, np.arange(len(vertices)).reshape(-1, 3))

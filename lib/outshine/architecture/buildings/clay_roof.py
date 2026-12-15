@@ -48,7 +48,7 @@ def draw_courses(meshes, plan, gradient, intercept, eave):
     if not len(owner):
         return
     xy = corners @ axes
-    lap = 0.025 - 0.021 * (corners[:, :, 0] - start[owner, None]) / pitch
+    lap = 0.019 - 0.015 * (corners[:, :, 0] - start[owner, None]) / pitch
     tops = np.dstack((xy, xy @ gradient + intercept + lap))
     # Derive firing variation from the roof grid, independent of the camera.
     shade = (row.astype(int) * 73856093 ^ col.astype(int) * 19349663) % 13
@@ -106,3 +106,18 @@ def draw_ridges(meshes, triangles):
             -1, 4, 3
         )
         meshes.add("dark clay", cover[:, ::-1].reshape(-1, 3), face_grid(len(cover)))
+
+        # Seal both ends of each arched cover with a fan from the ridge line.
+        for end in (0, 1):
+            arc = runs[:, :, end]
+            centre = (arc[:, 0] + arc[:, -1]) * 0.5
+            fan = np.stack(
+                (
+                    np.broadcast_to(centre[:, None], arc[:, :-1].shape),
+                    arc[:, :-1],
+                    arc[:, 1:],
+                ),
+                axis=2,
+            )
+            points = (fan if end else fan[:, :, ::-1]).reshape(-1, 3)
+            meshes.add("dark clay", points, np.arange(len(points)).reshape(-1, 3))

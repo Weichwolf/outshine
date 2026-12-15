@@ -10,6 +10,10 @@ from outshine.architecture.buildings.clay_roof import (
     draw_ridges,
 )
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.roof_edges import (
+    GABLE_OVERHANG_M,
+    draw_gable_overhang,
+)
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
 
@@ -28,7 +32,11 @@ class ClayRoofTest(unittest.TestCase):
         vertices, faces = map(np.asarray, mesh["dark clay"])
         points = vertices[faces]
         normals = np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0])
-        self.assertTrue((normals[:, 2] > 0).all())
+        self.assertTrue((normals[:, 2] >= 0).all())
+        for x, sign in ((0, -1), (8, 1)):
+            ends = normals[np.all(points[:, :, 0] == x, axis=1)]
+            self.assertGreater(len(ends), 0)
+            self.assertTrue((sign * ends[:, 0] > 0).all())
         self.assertGreater(vertices[:, 2].max(), 2)
         self.assertLess(vertices[:, 2].min(), 2)
         for level in (2, 3):
@@ -36,6 +44,21 @@ class ClayRoofTest(unittest.TestCase):
             empty = MeshBuffers()
             draw_ridges(empty, triangles)
             self.assertFalse(empty)
+
+    def test_courses_and_ridge_continue_onto_the_gable_overhang(self):
+        lot = shapely.box(-10, -5, 10, 5)
+        _, roofs = plan_roofs([lot], [0], [12], [{"roof:height": 3}], [True])
+        roof = roofs[0][1]
+        view = FacadeView(elevation=22)
+        mesh = MeshBuffers()
+        skirts = draw_gable_overhang(mesh, roof.overhang, view)
+        draw_pitched_surface(mesh, roof, {}, view, skirts)
+        points = np.concatenate([mesh[name][0] for name in FINISHES])
+        lower = points[points[:, 2] < 10]
+        self.assertAlmostEqual(abs(lower[:, 1]).max(), 5 + GABLE_OVERHANG_M)
+        crest = points[points[:, 2] > 12.1]
+        self.assertAlmostEqual(crest[:, 0].min(), -10 - GABLE_OVERHANG_M)
+        self.assertAlmostEqual(crest[:, 0].max(), 10 + GABLE_OVERHANG_M)
 
     def test_roof_grid_moves_with_the_building(self):
         def courses(offset):
