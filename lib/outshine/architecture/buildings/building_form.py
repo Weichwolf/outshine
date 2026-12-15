@@ -23,7 +23,7 @@ from .building_envelope import BuildingVolume, exposed_cap, exposed_wall
 from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
 from .entrances import STREET_STOREY_M, door_opening, has_street_storey
-from .facade import MIN_UPPER_STOREY_M, STANDARD, WindowProportions, draw_facade
+from .facade import MIN_UPPER_STOREY_M, RIBBON, STANDARD, WindowProportions, draw_facade
 from .hillside import BASEMENT_BAND_M, draw_retained_wall
 from .interiors.corner_rooms import CornerRooms
 from .interiors.entrance_lighting import passage_light_seats
@@ -38,6 +38,7 @@ from .interiors.window_views import (
 from .loading_gate import GATE_DEPTH_M
 from .rail_station import CONTACT_TOLERANCE, StationHall
 from .roof_edges import draw_roof_edge
+from .setback import setback_storey
 from .street_facade import draw_low_front, draw_street_storey
 
 
@@ -125,7 +126,35 @@ def draw_building(
     blocked_openings=None,
     service_bays=None,
     entrance_light_seats=None,
+    tags=None,
 ):
+    if (
+        wall_top == form.top
+        and tags is not None
+        and form.station is None
+        and rail_enclosure is None
+        and not neighbours
+        and (setback := setback_storey(form, tags)) is not None
+    ):
+        upper, wall_top = setback
+        building_walls(
+            meshes,
+            upper,
+            wall_top,
+            form.top,
+            facade_view,
+            (),
+            wall=form.wall,
+            windows=RIBBON,
+        )
+        add_polygon_cap(meshes, "roof", upper, lambda xy: form.top)
+        draw_roof_edge(
+            meshes, replace(form, polygon=upper, windows=RIBBON), facade_view, ()
+        )
+        add_polygon_cap(
+            meshes, "roof", form.polygon.difference(upper), lambda xy: wall_top
+        )
+        draw_roof_edge(meshes, replace(form, top=wall_top), facade_view, ())
     if wall_top == form.top:
         for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
             add_polygon_cap(meshes, "roof", roof, lambda xy: form.top)
