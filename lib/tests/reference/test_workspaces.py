@@ -5,10 +5,12 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.buildings.facade import (
+    MIN_UPPER_STOREY_M,
     OFFICE,
     SCHOOL,
     FacadeView,
     draw_facade,
+    facade_bands,
 )
 from outshine.architecture.buildings.interiors.window_views import draw_window_rooms
 from outshine.architecture.buildings.interiors.workspaces import AISLE_M
@@ -60,6 +62,13 @@ class Workspaces(unittest.TestCase):
             self.assertNotIn("timber louvre", room(use, depth=2))
             self.assertNotIn("timber louvre", room(use, entry=True))
 
+    def test_lobby_height_uses_only_spare_headroom(self):
+        for height in np.arange(4.6, 10, 0.05):
+            bands = list(facade_bands(10, height, 3, True, OFFICE))
+            for _, band in bands:
+                self.assertGreaterEqual(band.cell_size_m[1], MIN_UPPER_STOREY_M - 1e-8)
+            self.assertAlmostEqual(sum(band.height_m for _, band in bands), height)
+
     def test_ground_and_upper_bays_share_the_programme(self):
         for use, finish in ((OFFICE, "green enamel"), (SCHOOL, "ivory enamel")):
             mesh = MeshBuffers()
@@ -68,7 +77,7 @@ class Workspaces(unittest.TestCase):
                 np.zeros(2),
                 np.array([10.2, 0]),
                 0,
-                6.4,
+                5.0,
                 FacadeView((5, -8)),
                 grounded=True,
                 bays=True,
@@ -77,4 +86,4 @@ class Workspaces(unittest.TestCase):
             )
             z = np.asarray(mesh[finish][0])[:, 2]
             self.assertLess(z.min(), 2)
-            self.assertGreater(z.max(), 4)
+            self.assertGreater(z.max(), 3.7)

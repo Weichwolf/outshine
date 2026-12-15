@@ -110,10 +110,12 @@ def window_proportions(tags, footprint=None, source=None):
 
 
 def facade_bands(width, height, columns, grounded, windows=STANDARD):
-    floors = max(1, round(height / STOREY_PITCH_M))
+    floors = max(
+        1, min(round(height / STOREY_PITCH_M), int(height / MIN_UPPER_STOREY_M))
+    )
     rise = 0.0
     if grounded and floors > 1:
-        rise = height / floors * 1.17
+        rise = min(height / floors * 1.17, height - (floors - 1) * MIN_UPPER_STOREY_M)
         yield 0.0, FacadeRepeat(width, rise, columns, 1, windows.width, 0.62)
         floors -= 1
     yield (
