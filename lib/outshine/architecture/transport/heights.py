@@ -347,15 +347,30 @@ def _conic_fit(
         blocks.append(rows.multiply(scale[:, None]))
         rhs.append((bounds - datum * np.asarray(rows.sum(axis=1)).ravel()) * scale)
         cones.append(clarabel.NonnegativeConeT(len(bounds)))
+    matrix = sparse.vstack(blocks).tocsc()
+    right = np.concatenate(rhs)
+    constant = 0.0
     if pins:
-        nodes, heights = zip(*pins.items())
-        fixed = sparse.csc_matrix(
-            (np.ones(len(nodes)), (np.arange(len(nodes)), nodes)),
-            shape=(len(nodes), count),
-        )
-        blocks.append(fixed)
-        rhs.append(np.asarray(heights) - datum)
-        cones.append(clarabel.ZeroConeT(len(nodes)))
+        # Even nanometre errors at a fixed edge can spoil a thin face's grade.
+        # Substitute known heights into all constraints and the bending energy.
+        nodes = list(pins)
+        contacts = np.asarray(list(pins.values()), dtype=float)
+        if len(nodes) == len(target):
+            return contacts[np.argsort(nodes)], {
+                "method": "fixed",
+                "solver_status": "fixed_contacts",
+                "iterations": 0,
+            }
+        fixed = np.zeros(count)
+        fixed[nodes] = contacts - datum
+        free = np.ones(count, dtype=bool)
+        free[nodes] = False
+        right -= matrix @ fixed
+        matrix = matrix[:, free]
+        linear = quadratic @ fixed
+        constant = float(fixed @ (objective + 0.5 * linear))
+        objective = (objective + linear)[free]
+        quadratic = quadratic[free][:, free]
     settings = clarabel.DefaultSettings()
     settings.verbose = False
     settings.time_limit = seconds
@@ -366,18 +381,21 @@ def _conic_fit(
     solver = clarabel.DefaultSolver(
         quadratic,
         objective,
-        sparse.vstack(blocks).tocsc(),
-        np.concatenate(rhs),
+        matrix,
+        right,
         cones,
         settings,
     )
     solution = solver.solve()
-    heights = (
-        np.asarray(solution.x[: len(target)]) + datum
-        if str(solution.status)
-        in ("Solved", "AlmostSolved", "MaxTime", "MaxIterations")
-        else None
-    )
+    heights = None
+    if str(solution.status) in ("Solved", "AlmostSolved", "MaxTime", "MaxIterations"):
+        values = np.asarray(solution.x)
+        if pins:
+            heights = np.empty(len(target))
+            heights[nodes] = contacts
+            heights[free[: len(target)]] = values[: len(target) - len(nodes)] + datum
+        else:
+            heights = values[: len(target)] + datum
     return heights, {
         "method": "cone",
         "solver_status": str(solution.status),
@@ -385,8 +403,8 @@ def _conic_fit(
         "solver_ms": solution.solve_time * 1000,
         "total_ms": (time.perf_counter() - began) * 1000,
         "iterations": solution.iterations,
-        "reported_primal_objective": solution.obj_val,
-        "reported_dual_objective": solution.obj_val_dual,
+        "reported_primal_objective": solution.obj_val + constant,
+        "reported_dual_objective": solution.obj_val_dual + constant,
     }
 
 

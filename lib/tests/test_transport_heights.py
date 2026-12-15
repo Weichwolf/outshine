@@ -62,6 +62,55 @@ class TransportHeights(unittest.TestCase):
         self.assertFalse(failed.report["valid"])
         self.assertEqual(failed.report["solver_status"], "PrimalInfeasible")
 
+    def test_thin_bank_face_preserves_fixed_edge_under_load(self):
+        xy = np.indices((5, 5)).reshape(2, -1).T.astype(float)
+        xy[0] = [0.997, 0.02]
+        origins = np.arange(25).reshape(5, 5)[:-1, :-1].ravel()
+        faces = origins[:, None, None] + np.array([[0, 5, 6], [0, 6, 1]])
+        source = Mesh(np.c_[xy, np.full(25, 25.0)], faces.reshape(-1, 3))
+        frames = np.repeat(self.frames, len(source.triangles), axis=0)
+        pins = dict.fromkeys(range(0, 25, 5), 0.1)
+        fit = fit_surface_heights(source, frames, fixed=pins, area_weighted=True)
+        self.check(fit.mesh, frames)
+        np.testing.assert_array_equal(fit.mesh.vertices[::5, 2], 0.1)
+
+    def test_fixed_edge_with_bending_and_an_off_vertex_ceiling(self):
+        from scipy.sparse import csc_matrix
+
+        vertices = np.array([[0, 0, 5.0], [1, 0, 5.0], [0, 1, 5.0], [1, 1, 5.0]])
+        source = Mesh(vertices, np.array([[0, 1, 2], [1, 3, 2]]))
+        frames = np.repeat(self.frames, 2, axis=0)
+        fit = fit_surface_heights(
+            source,
+            frames,
+            fixed={2: 4.95, 0: 4.95},
+            ranges={1: (4.94, 5.02)},
+            ceiling=(csc_matrix([[0.5, 0.5, 0, 0]]), np.array([4.965])),
+            area_weighted=True,
+            bend_length_m=2.0,
+        )
+        self.check(fit.mesh, frames)
+        z = fit.mesh.vertices[:, 2]
+        np.testing.assert_array_equal(z[[0, 2]], 4.95)
+        self.assertAlmostEqual(z[1], 4.98, places=6)
+        self.assertLess(abs(z[3] - z[1]), 0.001)
+
+    def test_fully_fixed_surface_still_checks_grade_and_contact_ranges(self):
+        source = Mesh(self.vertices, self.faces)
+        pins = {2: 0.04, 0: 0.0, 1: 0.03}
+        for weighted in (True, False):
+            fit = fit_surface_heights(
+                source, self.frames, fixed=pins, area_weighted=weighted
+            )
+            np.testing.assert_array_equal(fit.mesh.vertices[:, 2], [0.0, 0.03, 0.04])
+            self.assertEqual(fit.report["iterations"], 0)
+        steep = fit_surface_heights(source, self.frames, fixed={**pins, 1: 1.0})
+        self.assertIsNone(steep.mesh)
+        conflict = fit_surface_heights(
+            source, self.frames, fixed=pins, ranges={2: (1.0, 2.0)}
+        )
+        self.assertIsNone(conflict.mesh)
+
     def test_untimed_fit_still_obeys_iteration_limit(self):
         source = Mesh(self.vertices, self.faces)
         budget = HeightBudget(time_limit_s=float("inf"), max_iterations=1)
