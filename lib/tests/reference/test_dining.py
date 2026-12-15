@@ -41,7 +41,7 @@ def storey(depth, use, lights=None):
         None,
         frontage(use),
         footprint=shapely.box(0, 0, 17, depth),
-        entrance_light_seats=lights,
+        lights=lights,
     )
     mesh.pack()
     return mesh

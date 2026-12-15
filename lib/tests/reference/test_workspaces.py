@@ -34,7 +34,7 @@ def room(use, depth=5, entry=False, lights=None):
         3.1,
         shapely.box(0, 0, 7, depth),
         family=use,
-        entrance_light_seats=lights,
+        lights=lights,
         doorway=opening if entry else None,
     )
     assert len(glazed) == 2

@@ -1803,7 +1803,7 @@ def _assemble(
             guard_ground = wall_ground or WallGround.cropped(meshes, margin.bounds)
             draw_walk_wall_guards(meshes, guard_site, occupied, guard_ground.heights)
     balcony_obstacles = shapely.STRtree(footprints)
-    entrance_light_seats = []
+    building_lights = []
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         service = building_service.get(form.polygon)
         draw_building(
@@ -1830,21 +1830,21 @@ def _assemble(
             blocked_openings=partial(service_opening_bands, service)
             if service
             else None,
-            entrance_light_seats=entrance_light_seats,
+            lights=building_lights,
         )
     architecture.entrance_luminaires = install_entrance_luminaires(
         meshes,
-        (seat for seat in entrance_light_seats if isinstance(seat, EntranceLightSeat)),
+        (seat for seat in building_lights if isinstance(seat, EntranceLightSeat)),
         clearances,
     )
     architecture.dining_pendants = tuple(
-        seat for seat in entrance_light_seats if isinstance(seat, DiningPendant)
+        seat for seat in building_lights if isinstance(seat, DiningPendant)
     )
     architecture.task_lights = tuple(
-        seat for seat in entrance_light_seats if isinstance(seat, TaskLight)
+        seat for seat in building_lights if isinstance(seat, TaskLight)
     )
     architecture.stoop_luminaires = tuple(
-        seat for seat in entrance_light_seats if isinstance(seat, StoopLuminaire)
+        seat for seat in building_lights if isinstance(seat, StoopLuminaire)
     )
     for tower in towers.values():
         if extent.intersects(tower.outline):

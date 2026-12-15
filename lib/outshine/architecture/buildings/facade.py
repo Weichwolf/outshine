@@ -415,7 +415,7 @@ def storey_glazing(
                 lower_footprint if floors[row] < floor_min else footprint,
                 storey=row,
                 family=family,
-                entrance_light_seats=lights,
+                lights=lights,
                 recess=recess,
                 clearance=clearance,
             )
