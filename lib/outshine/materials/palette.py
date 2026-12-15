@@ -241,6 +241,7 @@ SURFACE_EMISSION = {
     ENTRANCE_LIGHT_LENS: ENTRANCE_LIGHT_RGB,
     EXTERIOR_ENTRANCE_LIGHT_LENS: ENTRANCE_LIGHT_RGB,
 }
+GREEN_ENAMEL = ((0.055, 0.11, 0.081), 0.45)
 PATAGONIAN_GRAVEL = ((0.139, 0.117, 0.083), 0.93)
 
 # Linear reflectance, perceptual roughness.
@@ -455,7 +456,8 @@ SURFACES = {
     "sidewalk": ((0.215, 0.206, 0.188), 0.83),
     "paving": ((0.245, 0.237, 0.226), 0.74),
     "stair limestone": ((0.33, 0.30, 0.25), 0.78),
-    "painted iron": ((0.055, 0.11, 0.081), 0.45),
+    "painted iron": GREEN_ENAMEL,
+    "green enamel": GREEN_ENAMEL,
     "rail ballast": ((0.142, 0.13, 0.113), 0.94),
     "rail sleeper": ((0.245, 0.232, 0.208), 0.85),
     "rail head": ((0.51, 0.49, 0.45), 0.25),
@@ -480,6 +482,7 @@ SURFACES = {
     "book linen": ((0.57, 0.43, 0.26), 0.87),
     "book cloth": ((0.055, 0.135, 0.14), 0.85),
     "interior joinery": ((0.30, 0.17, 0.09), 0.59),
+    "ivory enamel": ((0.76, 0.72, 0.60), 0.34),
     "entrance door": ((0.072, 0.048, 0.030), 0.54),
     **PARCEL_SURFACES,
     **{
