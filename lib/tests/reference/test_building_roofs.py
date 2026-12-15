@@ -98,6 +98,43 @@ class BuildingRoofTest(unittest.TestCase):
         array = shapely.union_all(shapely.polygons(panels[faces, :2]))
         self.assertGreater(casing.distance(array), 1)
 
+    def test_detached_roofs_with_one_feature_id_retain_distinct_arrays(self):
+        def street(offset):
+            source = SimpleNamespace(
+                lon=12 + offset / 80000, lat=47, metres=(80000, 110000)
+            )
+            counts = []
+            for x in range(-120, 121, 30):
+                mesh = MeshBuffers()
+                draw_flat_roof(
+                    mesh,
+                    shapely.box(x - offset, 0, x - offset + 22, 18),
+                    12,
+                    {"id": 42},
+                    source=source,
+                    view=FacadeView(elevation=20),
+                )
+                counts.append(
+                    len(mesh["solar glass"][0]) if "solar glass" in mesh else 0
+                )
+            return counts
+
+        counts = street(0)
+        self.assertEqual(counts, street(40))
+        self.assertGreater(len(set(counts) - {0}), 1)
+
+    def test_large_solar_fields_leave_cross_aisles(self):
+        mesh = MeshBuffers()
+        draw_roof_services(mesh, shapely.box(0, 0, 60, 40), 12, {"solar": "yes"}, True)
+        panels = np.asarray(mesh["solar glass"][0]).reshape(-1, 8, 3)
+        for axis in (0, 1):
+            start = panels[:, :, axis].min(axis=1)
+            end = panels[:, :, axis].max(axis=1)
+            order = start.argsort()
+            gaps = start[order[1:]] - np.maximum.accumulate(end[order])[:-1]
+            self.assertGreater(gaps.max(), 1.5)
+            self.assertGreater(np.ptp(start), 30)
+
     def test_short_solar_rows_wrap_a_light_well(self):
         bed = shapely.box(0, 0, 18, 12).difference(shapely.box(6, 4, 10, 8))
         mesh = MeshBuffers()

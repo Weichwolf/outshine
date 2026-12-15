@@ -1985,6 +1985,7 @@ def _assemble(
             architecture.building_entrances.get(form.polygon),
             wall_ground,
             tags=form_tags[index],
+            source=source,
             facade_site=facade_site(
                 form,
                 form_tags[index],
