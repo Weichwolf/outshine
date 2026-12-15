@@ -12,7 +12,6 @@ from shapely.geometry import box
 
 from outshine.architecture.building_clearances import select_dry_building_lots
 from outshine.architecture.building_sites import fit_building_sites, survey_buildings
-from outshine.architecture.buildings.balcony_bays import balcony_site
 from outshine.architecture.buildings.bridge_towers import (
     draw_bridge_tower,
 )
@@ -36,6 +35,7 @@ from outshine.architecture.buildings.entrances import (
     pave_entrances,
 )
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade_site import facade_site
 from outshine.architecture.buildings.hillside import fit_hillside_storeys
 from outshine.architecture.buildings.interiors.dining import DiningPendant
 from outshine.architecture.buildings.interiors.entrance_lighting import (
@@ -1802,7 +1802,7 @@ def _assemble(
             )
             guard_ground = wall_ground or WallGround.cropped(meshes, margin.bounds)
             draw_walk_wall_guards(meshes, guard_site, occupied, guard_ground.heights)
-    balcony_obstacles = shapely.STRtree(footprints)
+    facade_obstacles = shapely.STRtree(footprints)
     building_lights = []
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         service = building_service.get(form.polygon)
@@ -1816,10 +1816,10 @@ def _assemble(
             architecture.building_entrances.get(form.polygon),
             wall_ground,
             tags=form_tags[index],
-            balcony_site=balcony_site(
+            facade_site=facade_site(
                 form,
                 form_tags[index],
-                balcony_obstacles,
+                facade_obstacles,
                 planting=trough_plants,
                 latitude=getattr(source, "lat", None),
             ),

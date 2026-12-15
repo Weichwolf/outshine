@@ -5,6 +5,8 @@ from zlib import crc32
 
 import numpy as np
 
+from .facade_site import solar_exposure
+
 GUIDE_HEIGHT = 0.045
 RAIL_HEIGHT = 0.055
 SLAT_FILL = 0.8
@@ -16,24 +18,6 @@ RAIL_FRONT = 0.085
 
 def _slat_count(half):
     return max(3, round(half / 0.10))
-
-
-@lru_cache(maxsize=16)
-def _sun_samples(latitude):
-    """Sample direct incidence at equinox and both solstices in local solar time."""
-    lat = np.radians(latitude)
-    declination = np.radians([-23.44, 0, 23.44])
-    # Symmetric morning and afternoon samples at 08:00 and 16:00 plus noon.
-    east = np.cos(declination) * np.sin(np.pi / 3)
-    radial = np.cos(declination) * np.array([[0.5], [1.0]])
-    north = np.cos(lat) * np.sin(declination) - np.sin(lat) * radial
-    up = np.sin(lat) * np.sin(declination) + np.cos(lat) * radial
-    horizontal = np.stack((east * np.array([[1], [0]]), north), axis=-1)
-    return horizontal[up > 0]
-
-
-def solar_exposure(latitude, normal):
-    return (_sun_samples(latitude) @ [abs(normal[0]), normal[1]]).max(initial=0)
 
 
 @lru_cache(maxsize=128)

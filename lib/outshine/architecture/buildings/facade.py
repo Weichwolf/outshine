@@ -12,6 +12,7 @@ from outshine.architecture.buildings.building_colours import building_seed
 from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.recessed_facades import RecessPlan, recess_surface
 from outshine.architecture.buildings.sliding_shutters import draw_shutters
+from outshine.architecture.buildings.sunshades import draw_sunshades
 from outshine.materials.palette import WINDOW_GLAZING
 
 OPENING_PIXELS = 1.5
@@ -498,7 +499,7 @@ def draw_facade(
     lower_footprint=None,
     wall_opening=None,
     plinth=0,
-    balcony_site=None,
+    facade_site=None,
     windows=STANDARD,
     corners=None,
     side=None,
@@ -541,21 +542,22 @@ def draw_facade(
         view, offset, axis, normal, pitch, columns, bottom, top, windows
     )
     balconies = {}
+    residential = facade_site is not None and not windows.workplace
     if (
-        balcony_site is not None
+        residential
         and visible is None
         and not grounded
         and height / max(1, round(height / STOREY_PITCH_M)) >= MIN_UPPER_STOREY_M
     ):
         balconies = balcony_bays.balcony_columns(
-            balcony_site, a, axis, normal, pitch, scale, RELIEF_PIXELS
+            facade_site, a, axis, normal, pitch, scale, RELIEF_PIXELS
         )
     repeats = tuple(facade_bands(width, height, columns, grounded, windows))
 
-    if balcony_site is not None and visible is None and not grounded:
+    if residential and visible is None and not grounded:
         draw_shutters(
             meshes,
-            balcony_site,
+            facade_site,
             repeats[0][1],
             a,
             axis,
@@ -571,6 +573,13 @@ def draw_facade(
         for rise, repeat in repeats:
             support = translate(face, yoff=-rise) if face is not None else None
             mask = translate(clear, yoff=-rise) if clear is not None else None
+            if windows.workplace and facade_site is not None:
+                spans, levels = opening_axes(repeat)
+                draw_sunshades(
+                    meshes, facade_site,
+                    ((left, sill, right, head) for left, right in spans[detail == 2] for sill, head in levels),
+                    a, axis, normal, bottom + rise, mask, upper=not grounded or rise > 0,
+                )
             for material, part in bay_frames(
                 repeat, detail, support, mask, individual=windows.workplace == "office",
                 plinth=plinth if rise == 0 else 0,
@@ -662,7 +671,7 @@ def draw_facade(
                         bottom + rise,
                         wall,
                         detailed=detailed,
-                        site=balcony_site,
+                        site=facade_site,
                         column=start,
                         screen_side=1 if start < columns // 2 else -1,
                     )

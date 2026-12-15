@@ -122,7 +122,7 @@ def draw_building(
     front=None,
     wall_ground=None,
     *,
-    balcony_site=None,
+    facade_site=None,
     rail_enclosure: Literal["portal", "crossing"] | None = None,
     blocked_openings=None,
     service_bays=None,
@@ -234,7 +234,7 @@ def draw_building(
             foundation_material=wall if portal else "foundation",
             front=front,
             lights=lights,
-            balcony_site=balcony_site if rail_enclosure is None else None,
+            facade_site=facade_site if rail_enclosure is None else None,
             street=not portal
             and has_street_storey(form)
             and wall_top - form.bottom > STREET_STOREY_M,
@@ -424,7 +424,7 @@ def building_walls(
     windows=STANDARD,
     front=None,
     street=False,
-    balcony_site=None,
+    facade_site=None,
     wall_ground=None,
     blocked_openings=None,
     service_bays=None,
@@ -533,6 +533,9 @@ def building_walls(
                 and exposed_wall(a, b, foundation.sole_m, bottom, neighbours) is None
             ):
                 plinth = bottom - foundation.sole_m
+            site = facade_site if (street or windows.workplace) and not ring_index else None
+            if site is not None and entry is not None:
+                site = replace(site, entrance=entry.station)
             street_floor = hall or street or room_footprint is not None
             if entry is not None and entry.low and not street_floor:
                 draw_low_front(
@@ -546,6 +549,7 @@ def building_walls(
                     entry,
                     buried,
                     plinth=plinth,
+                    facade_site=site,
                     footprint=polygon if grounded and bays else None,
                     exposed=exposed_wall(a, b, bottom, top, neighbours),
                     grounded=grounded,
@@ -586,6 +590,7 @@ def building_walls(
                     windows=windows,
                     reserved=reserved,
                     plinth=plinth,
+                    facade_site=site,
                     hall=interior,
                     footprint=lower if extra else room_footprint,
                     clearance=room_clearance(polygon, a, b) if extra else None,
@@ -593,9 +598,6 @@ def building_walls(
                 )
             if floor_top >= top:
                 continue
-            site = balcony_site if street and not ring_index else None
-            if site is not None and entry is not None:
-                site = replace(site, entrance=entry.station)
             draw_facade(
                 meshes,
                 a,
@@ -603,7 +605,7 @@ def building_walls(
                 floor_top,
                 top,
                 view,
-                balcony_site=site,
+                facade_site=site,
                 corners=shared,
                 side=side,
                 grounded=grounded and not street,

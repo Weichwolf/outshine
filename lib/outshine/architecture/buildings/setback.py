@@ -2,10 +2,10 @@
 
 import shapely
 
-from .balcony_bays import RESIDENTIAL
 from .building_colours import building_seed
 from .entrances import DOOR_WIDTH_M, STREET_STOREY_M
 from .facade import BAY_PITCH_M, STOREY_PITCH_M
+from .facade_site import RESIDENTIAL
 
 
 def setback_storey(form, tags):
