@@ -55,39 +55,81 @@ def draw_roof_services(meshes, bed, deck, tags, workplace):
     if not len(centres):
         return
 
-    if mechanical and (len(centres) > 1 or solar != "yes"):
-        core = np.linalg.norm(centres - centres.mean(axis=0), axis=1).argmin()
-        draw_condenser(meshes, centres[core], axes, deck)
-        centres = np.delete(centres, core, axis=0)
-    if panels and len(centres):
-        draw_solar_tables(meshes, centres, axes, deck)
+    core = np.linalg.norm(centres - centres.mean(axis=0), axis=1).argmin()
+    centre = centres[core]
+    remaining = np.delete(centres, core, axis=0)
+    shared = mechanical and not len(remaining) and solar == "yes"
+    draw_access(meshes, centre, axes, deck, shared)
+    if mechanical:
+        fans = 2 if not shared and (workplace or len(centres) > 3) else 1
+        location = centre + (-0.30 if shared else 1.18) * axes[0]
+        draw_condenser(meshes, location, axes, deck, fans)
+    if panels:
+        if not mechanical or shared:
+            end = centre + (HALF_RUN_M - MODULE_M / 2) * axes[0]
+            draw_solar_tables(meshes, end[None, :], axes, deck, columns=1)
+        if len(remaining):
+            draw_solar_tables(meshes, remaining, axes, deck)
 
 
-def draw_condenser(meshes, centre, axes, deck):
-    """Seat a twin-fan package on two rails within one maintenance bay."""
+def draw_access(meshes, centre, axes, deck, shared):
+    """A closed, hinged roof hatch with a clear landing on its latch side."""
+    origin = centre - (2.19 if shared else 1.75) * axes[0]
+
+    def box(material, x, y, bottom, top):
+        points, faces = members([x], [y], bottom, top)
+        points[:, :2] = points[:, :2] @ axes + origin
+        points[:, 2] += deck
+        meshes.add(material, points, faces)
+
+    box("roof", [-0.45, 0.45], [-0.61, 0.61], 0, 0.28)
+    box("painted iron", [-0.50, 0.50], [-0.66, 0.66], 0.28, 0.36)
+    for y in (-0.44, 0.44):
+        box("frame", [-0.51, -0.36], [y - 0.05, y + 0.05], 0.36, 0.40)
+    for y in (-0.15, 0.15):
+        box("frame", [0.37, 0.41], [y - 0.02, y + 0.02], 0.36, 0.44)
+    box("frame", [0.37, 0.41], [-0.17, 0.17], 0.44, 0.47)
+    for y in (-0.72, 0, 0.72):
+        box(
+            "roof terrace",
+            [0.52, 1.32 if shared else 1.60],
+            [y - 0.35, y + 0.35],
+            0,
+            0.05,
+        )
+
+
+def draw_condenser(meshes, centre, axes, deck, fans):
+    """Seat a compact or twin-fan package on two rails."""
 
     def emit(material, points, faces):
         points[:, :2] = points[:, :2] @ axes + centre
         points[:, 2] += deck
         meshes.add(material, points, faces)
 
-    emit("frame", *members([[-0.82, -0.68], [0.68, 0.82]], [[-0.55, 0.55]], 0, 0.15))
-    emit("street trim", *members([[-1.05, 1.05]], [[-0.52, 0.52]], 0.15, 1.05))
-    emit("frame", *members([[-0.98, 0.98]], [[-0.54, -0.52], [0.52, 0.54]], 0.25, 0.94))
+    half = 0.52 * fans + 0.01
+    top = 0.83 if fans == 1 else 1.05
+    rails = np.array([-1, 1])[:, None] * (half - 0.20) + [-0.07, 0.07]
+    emit("frame", *members(rails, [[-0.55, 0.55]], 0, 0.15))
+    emit("street trim", *members([[-half, half]], [[-0.52, 0.52]], 0.15, top))
+    grille = [[-half + 0.07, half - 0.07]]
+    emit("roof", *members(grille, [[-0.54, -0.52], [0.52, 0.54]], 0.25, top - 0.11))
+    for z in np.arange(0.30, top - 0.13, 0.09):
+        emit("frame", *members(grille, [[-0.56, -0.54], [0.54, 0.56]], z, z + 0.025))
     angles = np.arange(16) * (2 * np.pi / 16)
     ring = np.column_stack((np.cos(angles), np.sin(angles))) * 0.41
     indices = np.arange(len(ring))
     faces = np.column_stack(
         (indices, np.roll(indices, -1), np.full(len(ring), len(ring)))
     )
-    for x in (-0.52, 0.52):
+    for x in (np.arange(fans) - (fans - 1) / 2) * 1.04:
         disk = np.vstack((ring, [0, 0])) + [x, 0]
-        emit("frame", np.column_stack((disk, np.full(len(disk), 1.053))), faces)
+        emit("roof", np.column_stack((disk, np.full(len(disk), top + 0.003))), faces)
         spans = (np.arange(-3, 4) * 0.10 + x)[:, None] + [-0.012, 0.012]
-        emit("street trim", *members(spans, [[-0.43, 0.43]], 1.054, 1.08))
+        emit("street trim", *members(spans, [[-0.43, 0.43]], top, top + 0.03))
 
 
-def draw_solar_tables(meshes, centres, axes, deck):
+def draw_solar_tables(meshes, centres, axes, deck, *, columns=3):
     def repeat(material, points, faces):
         points[:, :2] = points[:, :2] @ axes
         origins = np.column_stack((centres, np.full(len(centres), deck)))
@@ -98,7 +140,9 @@ def draw_solar_tables(meshes, centres, axes, deck):
             (faces + offsets).reshape(-1, 3),
         )
 
-    starts = np.arange(3) * (MODULE_M + GAP_M) - HALF_RUN_M
+    starts = (np.arange(columns) - (columns - 1) / 2) * (
+        MODULE_M + GAP_M
+    ) - MODULE_M / 2
     modules = starts[:, None] + [0, MODULE_M]
     feet = (starts[:, None] + [0.28, MODULE_M - 0.28]).ravel()[:, None] + [-0.04, 0.04]
     for side in (-1, 1):

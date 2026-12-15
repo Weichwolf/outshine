@@ -96,6 +96,35 @@ class BuildingRoofTest(unittest.TestCase):
         array = shapely.union_all(shapely.polygons(panels[faces, :2]))
         self.assertGreater(casing.distance(array), 1)
 
+    def test_small_rotated_roof_keeps_a_landing_between_hatch_and_plant(self):
+        roof = shapely.affinity.rotate(shapely.box(0, 0, 8, 6), 28)
+        mesh = MeshBuffers()
+        deck = draw_flat_roof(
+            mesh,
+            roof,
+            12,
+            {"solar": "yes", "air_conditioning": "yes"},
+            view=FacadeView(elevation=19),
+        )
+
+        def outline(name):
+            points = np.asarray(mesh[name][0])
+            self.assertTrue((points[:, 2] >= deck).all())
+            shape = shapely.MultiPoint(points[:, :2]).convex_hull
+            self.assertTrue(roof.buffer(-0.88).covers(shape))
+            return shape
+
+        hatch = outline("painted iron")
+        landing = outline("roof terrace")
+        unit = outline("street trim")
+        panels = outline("solar glass")
+        self.assertGreater(landing.area, 1.6)
+        self.assertLess(hatch.distance(landing), 0.05)
+        self.assertGreater(unit.distance(landing), 0)
+        self.assertGreater(unit.distance(hatch), 0.8)
+        self.assertGreater(unit.distance(panels), 0.6)
+        self.assertLess(unit.area, 1.2)
+
     def test_equipment_tags_override_inferred_use(self):
         for solar, cooling in (("no", "yes"), ("yes", "no"), ("no", "no")):
             mesh = MeshBuffers()
