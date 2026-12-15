@@ -8,7 +8,7 @@ from outshine.architecture.transport.bank_walk import _exit, _fork, _section, _s
 from shapely.geometry import LineString, box
 
 
-def hillside(reverse=False, *, private=False, slope=-0.04):
+def hillside(reverse=False, *, private=False, slope=-0.04, rise=0.75):
     def line(*points):
         return LineString(points[::-1] if reverse else points)
 
@@ -54,7 +54,7 @@ def hillside(reverse=False, *, private=False, slope=-0.04):
     arm = StreetTransition(
         _strip(first, last),
         LineString(),
-        10.75,
+        10 + rise,
         5,
         "road",
         first.mean(axis=0),
@@ -95,6 +95,33 @@ class BankJunctionTests(unittest.TestCase):
             self.assertGreater(
                 sum(p.footprint.area for p in works if p.material == "ground"), 10
             )
+
+    def test_turn_includes_crossfall_and_preserves_both_crossings(self):
+        for slope in (-0.05, 0.05):
+            branch, flights, _, _, works, _ = hillside(slope=slope, rise=0.83)
+            table, side, _, _, *walk = works
+            self.assertGreater(np.hypot(0.83 / 5, slope), 0.17)
+            self.assertEqual(len(list(table.breaks)), 3)
+            for apron in (branch[1][0], flights[0][1][0]):
+                xy = np.linspace(*apron.lip, 33)
+                np.testing.assert_allclose(table.heights(xy), 10 + slope * xy[:, 0])
+            np.testing.assert_allclose(side.heights(side.lip), table.heights(side.lip))
+            for corner in side.lip:
+                xy = np.array(
+                    [
+                        corner,
+                        corner - [0, 0.001],
+                        corner - np.sign(corner[0]) * np.array([0.001, 0]),
+                    ]
+                )
+                z = side.heights(xy)
+                self.assertLessEqual(np.linalg.norm(z[1:] - z[0]) / 0.001, 0.17)
+            for panel in walk:
+                seam = panel.footprint.intersection(table.footprint)
+                xy = shapely.get_coordinates(seam.segmentize(0.1))
+                np.testing.assert_allclose(panel.heights(xy), table.heights(xy))
+                change = np.diff([0, panel.lift, 0]) / np.diff(panel.stations)
+                self.assertLessEqual(max(abs(slope + change)), 0.08)
 
     def test_reject_a_private_walk_or_an_infeasible_grade(self):
         self.assertIsNone(hillside(private=True))
