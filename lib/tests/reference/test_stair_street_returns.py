@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 from outshine.architecture.transport.bank_crossing import _road_panels
+from outshine.architecture.transport.bank_walk import _corridor
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
 from outshine.world.mesh import assemble
@@ -24,6 +25,7 @@ def hillside_scene(
     fork=None,
     summit=None,
     occupied=False,
+    loop=None,
     cut=0,
     **tags,
 ):
@@ -38,6 +40,9 @@ def hillside_scene(
             street -= 0.1 * np.clip(y - 73.94, 0, 10)
             street += 0.1 * np.clip(26 - x, 0, 4) * np.clip(y - 74, 0, 1)
             street -= 0.10 * np.maximum(0, x - 37.7) + 0.125 * np.maximum(0, x - 50.7)
+        if loop is not None:
+            street += 0.26 * np.clip((y - 83) / 2, 0, 1) * np.clip((26.9 - x) / 2, 0, 1)
+            street -= 0.11 * np.maximum(0, x - 25) * np.clip((y - 90) / 6, 0, 1)
         street += cut * np.clip(x - 24, 0, 1) * np.clip(45 - y, 0, 1)
         return np.where(y < 4, np.minimum(x, 13) * 0.28, street)
 
@@ -86,6 +91,17 @@ def hillside_scene(
                     route([(26.9, 83.04), (26.9, 100)], subclass="footway"),
                 ]
             )
+        if loop is not None:
+            features[-2:] = [
+                route(
+                    [(26.9, 83.04), (28.1, 82.54), (70, 82.54), (70, 101), (29, 101)],
+                    subclass="footway",
+                ),
+                route([(26.9, 83.04), (26.9, 99), (29, 101)], subclass="footway"),
+                route([(23, 83), (23, 102)], "service"),
+                route([(26.9, 85.7), (20, 85.7)], subclass="footway"),
+                route([(26.9, 97.7), (20, 97.7)], subclass="footway", **loop),
+            ]
         if occupied:
             features.append(
                 route([(34, 70), (34, 76)], subclass="footway", access="private")
@@ -267,6 +283,57 @@ class StreetReturnTests(unittest.TestCase):
             for across in np.linspace(77.25, 80.63, 15):
                 strip = road(np.c_[centres, np.full_like(centres, across)])
                 self.assertLess(np.ptp(strip), 1e-5)
+
+    def test_keep_the_passage_open_at_a_clipped_corner(self):
+        a = np.array([[0.0, -0.9], [0.0, 0.9]])
+        b = a + [14, 0]
+        along, across = np.eye(2)
+        corner = box(6, -3, 8, -0.52)
+        walk = _corridor(a, b, along, across, 1.8, [corner])
+        self.assertEqual(walk.intersection(corner).area, 0)
+        self.assertTrue(walk.covers(box(0, -0.4, 14, 0.4)))
+        for x in np.linspace(0, 14, 57):
+            section = walk.intersection(LineString([(x, -2), (x, 2)]))
+            self.assertGreaterEqual(section.length, 1.8 - 1e-6)
+        self.assertIsNone(_corridor(a, b, along, across, 1.8, [box(6, -3, 8, -0.32)]))
+
+    def test_grade_walk_between_two_side_crossings(self):
+        for reverse in (False, True):
+            scene = hillside_scene(
+                junction=True, fork={}, summit={}, loop={}, reverse=reverse
+            )
+            flights = scene.architecture.stair_bank_access
+            self.assertEqual(len(flights), 6)
+            for line in flights:
+                report = stair_profile(scene, line, ("sidewalk", "paving"))
+                self.assertEqual(report["status"], "treads and risers verified")
+                self.assertEqual(report["port_offsets_m"], [0, 0])
+                self.assertFalse(report["obstructions"])
+            walk = indexed_surface_elevations(scene.ground_pavement("sidewalk"))
+            road = indexed_surface_elevations(scene.ground_pavement("road"))
+            x, y = np.meshgrid(np.linspace(26.1, 27.7, 17), np.linspace(84, 99, 751))
+            z = walk(np.c_[x.ravel(), y.ravel()]).reshape(x.shape)
+            self.assertTrue(np.isfinite(z).all())
+            self.assertLess(np.max(np.ptp(z, axis=1)), 1e-5)
+            self.assertLessEqual(np.max(abs(np.diff(z, axis=0))) / 0.02, 0.08001)
+            for centre in (85.7, 97.7):
+                x, y = np.meshgrid(
+                    np.linspace(24.701, 25.999, 131),
+                    np.linspace(centre - 0.8, centre + 0.8, 17),
+                )
+                z = walk(np.c_[x.ravel(), y.ravel()]).reshape(x.shape)
+                self.assertTrue(np.isfinite(z).all())
+                self.assertLessEqual(
+                    np.max(abs(np.diff(z, axis=1))) * 130 / 1.298, 0.08001
+                )
+                lip = road(np.c_[np.full(17, 24.699), y[:, 0]])
+                self.assertLess(np.max(abs(lip - z[:, 0])), 0.001)
+
+    def test_leave_private_side_branch_untouched(self):
+        scene = hillside_scene(
+            junction=True, fork={}, summit={}, loop={"access": "private"}
+        )
+        self.assertEqual(len(scene.architecture.stair_bank_access), 5)
 
     def test_protect_a_competing_footway_on_the_climb(self):
         scene = hillside_scene(junction=True, fork={}, summit={}, occupied=True)
