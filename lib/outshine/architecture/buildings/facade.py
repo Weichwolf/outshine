@@ -34,12 +34,45 @@ class FacadeView:
 class WindowProportions:
     width: float = 0.42
     height: float = 0.55
+    clerestory: bool = False
 
 
 PORTRAIT = WindowProportions(0.36, 0.64)
 STANDARD = WindowProportions()
 LANDSCAPE = WindowProportions(0.58, 0.52)
 RIBBON = WindowProportions(0.76, 0.50)
+HALL = WindowProportions(0.80, 0.36, clerestory=True)
+HALL_PITCH_M = 2 * BAY_PITCH_M
+
+
+def clerestory_bounds(height):
+    head = height - 0.72
+    return head - np.minimum(2.4, height * HALL.height), head
+
+
+def _hall_frontage(tags, footprint):
+    use = tags.get("building")
+    if tags.get("render_min_height") or str(tags.get("building:levels", 1)) not in (
+        "1",
+        "1.0",
+    ):
+        return False
+    if use in ("warehouse", "industrial", "hangar", "sports_hall"):
+        return True
+    if (
+        use not in (None, "yes")
+        or footprint is None
+        or any(tags.get(key) for key in ("amenity", "shop", "tourism", "office"))
+    ):
+        return False
+    # Infer a single deep floor only where several structural bays fit both ways.
+    height = tags.get("render_height")
+    return (
+        isinstance(height, (float, int))
+        and 4 <= height < 2 * STOREY_PITCH_M
+        and footprint.area >= 24 * HALL_PITCH_M**2
+        and footprint.area > HALL_PITCH_M * footprint.length
+    )
 
 
 def window_proportions(tags, footprint=None, source=None):
@@ -52,6 +85,8 @@ def window_proportions(tags, footprint=None, source=None):
         return PORTRAIT
     if use in ("office", "commercial", "school"):
         return RIBBON
+    if _hall_frontage(tags, footprint):
+        return HALL
     centre = footprint.centroid.coords[0] if footprint is not None else None
     seed = building_seed(tags, centre, source)
     if seed is None:

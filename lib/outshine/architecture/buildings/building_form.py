@@ -398,6 +398,7 @@ def building_walls(
         and top - bottom >= STREET_STOREY_M + MIN_UPPER_STOREY_M
     ):
         street = True
+    hall = grounded and bays and windows.clerestory and top - bottom >= STREET_STOREY_M
     principal, lower = (
         _street_room_plans(polygon, room_side, front) if grounded else (polygon, None)
     )
@@ -452,11 +453,12 @@ def building_walls(
                 buried = buried.difference(
                     shapely.box(*door_opening(entry.station, entry.sill))
                 )
+            reserved = None
             if blocked_openings is not None and ring_index == 0:
                 reserved = blocked_openings(a, b)
                 if reserved is not None:
                     buried = reserved if buried is None else buried.union(reserved)
-            street_floor = street or room_footprint is not None
+            street_floor = hall or street or room_footprint is not None
             if entry is not None and entry.low and not street_floor:
                 draw_low_front(
                     meshes,
@@ -478,8 +480,9 @@ def building_walls(
                     entrance_light_seats=entrance_light_seats,
                 )
                 continue
-            floor_top = min(top, bottom + STREET_STOREY_M) if street_floor else bottom
+            floor_top = bottom
             if street_floor:
+                floor_top = top if hall else min(top, bottom + STREET_STOREY_M)
                 extra = (
                     room_footprint is None
                     and not ring_index
@@ -498,6 +501,7 @@ def building_walls(
                     entry,
                     buried,
                     windows=windows,
+                    reserved=reserved,
                     footprint=lower if extra else room_footprint,
                     clearance=room_clearance(polygon, a, b) if extra else None,
                     entrance_light_seats=entrance_light_seats,
