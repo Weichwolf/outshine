@@ -5,6 +5,7 @@ from itertools import pairwise
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 from outshine.terrain.ground_surface import at_grade_width, path_material, route_area
 
@@ -13,7 +14,12 @@ from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS
 from .route_class import NON_PUBLIC
 from .stair_continuations import _eligible
-from .stairs import GROUND_FLIGHT_LIMIT, GROUND_LANDING_M, fit_counted_stairway
+from .stairs import (
+    GROUND_FLIGHT_LIMIT,
+    GROUND_LANDING_M,
+    fit_counted_stairway,
+    fit_stairway_with_rest,
+)
 
 
 def _connections(paths, near, spur, width):
@@ -394,3 +400,81 @@ def fit_junction(branch, flights, added, road, spur, paths, routes, pavement, he
         [table, side, before, after, *pieces],
         (crossing, walk, spur),
     )
+
+
+def terminal_descent(access, walk, width, height, paths, pavement):
+    """Continue past a level bend when a steep last leg leads to a free end."""
+    stair, panels, axis = access
+    apron = panels[-1]
+    origin = apron.edge.centroid
+    if not walk.dwithin(origin, 1e-6):
+        return
+    station = walk.project(origin)
+    for end in (0, walk.length):
+        tail = substring(walk, station, end)
+        points = np.asarray(tail.coords)
+        if len(points) < 3 or (points[1] - points[0]) @ apron.direction <= 0:
+            continue
+        delta = points[-1] - points[-2]
+        run = np.linalg.norm(delta)
+        if run <= 2 * GROUND_LANDING_M:
+            continue
+        along = delta / run
+        start = points[-2] + GROUND_LANDING_M * along
+        stop = points[-1] - GROUND_LANDING_M * along
+        last = _section(points[-1], along, width)
+        # A flat-ended path can touch this edge without overlapping the
+        # landing. Such a connection needs a shared height at the seam.
+        edge = shapely.LineString(last)
+        if edge.dwithin(pavement, 1e-6) or any(
+            line is not walk and line.dwithin(edge, w / 2 + 1e-6)
+            for line, _, w in paths
+        ):
+            continue
+        bottom = _section(stop, along, width)
+        z = height(np.vstack([bottom, last]))
+        if not np.isfinite(z).all():
+            continue
+        level = (z.min() + z.max()) / 2
+        if apron.elevation - level <= MAXIMUM_GRADE * run:
+            continue
+        link = shapely.LineString([start, stop])
+        flight = fit_stairway_with_rest(
+            link,
+            width,
+            apron.elevation,
+            level,
+            apron.material,
+            rest_depth=GROUND_LANDING_M,
+            max_risers=GROUND_FLIGHT_LIMIT,
+        )
+        if flight is None:
+            continue
+        first = _section(start, along, width)
+        turn = route_area(shapely.LineString([*points[:-1], start]), width)
+        entry = shapely.get_coordinates(apron.edge)
+        if turn.geom_type != "Polygon" or turn.interiors:
+            continue
+        if not turn.boundary.buffer(1e-6).covers(
+            shapely.MultiLineString([entry, first])
+        ):
+            continue
+        corner = _panel(
+            turn,
+            [entry, first],
+            apron.elevation,
+            apron.material,
+            points[0],
+            np.zeros(2),
+            first,
+        )
+        landing = _panel(
+            _strip(bottom, last),
+            [bottom],
+            level,
+            apron.material,
+            stop,
+            np.zeros(2),
+            bottom,
+        )
+        return (stair, panels[:-1], axis), (flight, (corner, landing), link)
