@@ -20,6 +20,7 @@ from .crossing_approaches import (
     _bands,
     _close_pavement_contacts,
     _coverage,
+    _interior_contact_gaps,
     _local_surfaces,
 )
 from .passage_pavement import (
@@ -82,7 +83,7 @@ def covered_spans(axis, decks, width):
         part
         for deck in decks
         for part in shapely.get_parts(axis.intersection(deck.footprint))
-        if part.geom_type == "LineString"
+        if part.geom_type == "LineString" and not part.is_empty
     ]
     intervals = sorted(
         sorted(shapely.line_locate_point(axis, shapely.get_point(span, [0, -1])))
@@ -170,6 +171,10 @@ def _fit_course(
             return None
         support = shapely.union_all(
             [pavement, *(cover[name] for name in SOIL_MATERIALS)]
+        )
+        # Let soil and paving move together across sub-tolerance contact seams.
+        support = shapely.union_all(
+            [support, *(gap for _, gap in _interior_contact_gaps(support))]
         )
         area = (
             region.intersection(support, grid_size=CONTACT_TOLERANCE_M / 4)

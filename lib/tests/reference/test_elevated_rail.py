@@ -15,6 +15,7 @@ from outshine.architecture.buildings.platform_canopies import (
 from outshine.architecture.buildings.rail_station import StationHall
 from outshine.architecture.transport.bridge_junctions import BridgeJunction, patch_mesh
 from outshine.architecture.transport.bridges import WaterCrossing
+from outshine.architecture.transport.covered_footways import covered_spans
 from outshine.architecture.transport.deck_grades import section_deck_edge
 from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
@@ -235,6 +236,13 @@ class ElevatedRailTest(unittest.TestCase):
         offsite = np.array([[0.4, -13.0], [-0.4, 13.0]])
         self.assertFalse(passage.footprint.intersects(shapely.MultiPoint(offsite)))
         np.testing.assert_allclose(heights(offsite), source.height(offsite), atol=1e-6)
+
+    def test_deck_beside_a_walk_does_not_contribute_an_empty_span(self):
+        axis = shapely.LineString([(0, -16), (0, 16)])
+        beside = SimpleNamespace(footprint=shapely.box(0.2, -4, 5, 4))
+        across = SimpleNamespace(footprint=shapely.box(-5, 6, 5, 10))
+        spans = tuple(covered_spans(axis, (beside, across), 1.8))
+        self.assertEqual(spans, (shapely.LineString([(0, 6), (0, 10)]),))
 
     def test_walk_joins_three_decks_and_open_gaps_on_one_swept_profile(self):
         source = SimpleNamespace(

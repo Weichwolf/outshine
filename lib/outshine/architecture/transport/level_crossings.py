@@ -953,6 +953,8 @@ def _light_rail_beds(
                 .difference(obstacles.buffer(half - RESERVATION_GAP_M))
                 .intersection(extent.buffer(-half))
             )
+        # Preserve line contacts for distance, but overlay only the area reservations.
+        occupied = polygonal_area(obstacles)
         for axis in shapely.get_parts(course.intersection(corridor)):
             if axis.geom_type != "LineString":
                 continue
@@ -965,7 +967,7 @@ def _light_rail_beds(
             outline = axis.buffer(width, cap_style="flat", join_style="mitre")
             if (
                 outline.geom_type == "Polygon"
-                and outline.intersection(obstacles).area <= GRID_M
+                and outline.intersection(occupied).area <= GRID_M
             ):
                 yield CrossingTrack(
                     axis,

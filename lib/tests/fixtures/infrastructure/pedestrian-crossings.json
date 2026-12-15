@@ -12,6 +12,18 @@
     "minimum_swept_trace_m": 74
   },
   {
+    "id": "sydney-central-rail-deck",
+    "at": [-33.88349617, 151.20676517],
+    "radius_m": 148,
+    "walk": 27615490,
+    "ports_enu_m": [[55.5660629971, 107.2501378647], [69.2967347711, 98.2406389912]],
+    "width_m": 0.80,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02,
+    "minimum_swept_trace_m": 16.4,
+    "minimum_overhead_m": 2.7
+  },
+  {
     "id": "sydney-central-driveway",
     "at": [-33.87779443, 151.20651609],
     "radius_m": 148,

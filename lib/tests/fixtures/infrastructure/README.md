@@ -101,6 +101,8 @@ report measures the traces on the final surface. The separate
 `brisbane-roma-street-rail-decks` case follows the eastern sidewalk under
 three rail decks and across the two open gaps. It checks a single sweep
 between fixed ports and the conservative clearance of the fitted passage.
+The independent `sydney-central-rail-deck` case checks both open approaches
+and the intervening span on one continuous trace.
 
 Run `python -m lib.tests.fixtures.infrastructure.pedestrian_link_review` to
 replay the lower Cordillera link proposal against the assembled native scene.
