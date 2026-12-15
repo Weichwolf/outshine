@@ -8,7 +8,8 @@ from outshine.architecture.buildings.building_form import (
     building_form,
     station_envelope,
 )
-from outshine.architecture.buildings.facade import RIBBON, FacadeView
+from outshine.architecture.buildings.facade import RIBBON, FacadeView, station_frames
+from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.rail_station import StationHall
 from outshine.geometry.mesh_buffers import MeshBuffers
 
@@ -42,3 +43,27 @@ class StationFrontageTest(unittest.TestCase):
             points, _ = meshes[finish]
             self.assertGreater(points[:, 2].min(), 8)
         self.assertNotIn("frame", station_wing(0.6, 0.5))
+
+    def test_station_bays_frame_the_glass_without_blocking_the_openings(self):
+        meshes = station_wing(3, 0.5)
+        windows, faces = meshes["window glazing"]
+        panes = shapely.union_all(shapely.polygons(windows[faces][:, :, [0, 2]]))
+        for name in ("street trim", "painted iron"):
+            vertices, faces = meshes[name]
+            self.assertLessEqual(vertices[:, 1].max(), 0.02)
+            panels = shapely.polygons(vertices[faces][:, :, [0, 2]])
+            elevation = shapely.union_all(panels[shapely.area(panels) > 0])
+            self.assertTrue(elevation.disjoint(panes))
+            self.assertGreater(len(shapely.get_parts(elevation)), 1)
+
+    def test_slope_masks_the_lower_head_and_attached_wing_masks_the_pier(self):
+        repeat = FacadeRepeat(18, 6, 6, 2, 0.6, 0.5)
+        exposed = shapely.box(0, 0, 17, 6)
+        clear = exposed.difference(shapely.box(0, 0, 8, 2))
+        detail = np.full(6, 2)
+        frame = dict(station_frames(repeat, detail, exposed, clear))
+        piers, _ = frame["street trim"]
+        self.assertLess(piers[:, 0].max(), 17)
+        headers, _ = frame["painted iron"]
+        self.assertGreater(headers[:, 1].min(), 3)
+        self.assertFalse(list(station_frames(repeat, detail - 1, exposed, clear)))
