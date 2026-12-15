@@ -81,6 +81,22 @@ class BlenderMeshes(unittest.TestCase):
             else:
                 np.testing.assert_allclose(alignment, 1.0, atol=1e-6)
 
+    def test_small_and_instanced_plant_groups_preserve_smooth_leaf_recipes(self):
+        from unittest.mock import Mock
+
+        import bpy
+        from outshine.rendering.blender import place_woody_plants
+        from outshine.vegetation.plants.neoregelia.cruenta import LEAF
+
+        for count in (1, 2048):
+            placements = np.tile(np.array([0, 0, 0, 0, 1], dtype="f4"), (count, 1))
+            meshes = {LEAF: (self.vertices, self.faces)}
+            world = Mock()
+            world.woody_plants.return_value = [("test", count, meshes, placements)]
+            place_woody_plants(world, 0, bpy.context.scene.collection)
+            collection = bpy.data.collections[f"test group {count}"]
+            self.assertTrue(collection.objects[0].data.polygons[0].use_smooth)
+
     def test_bedded_terrain_uses_face_area_to_weight_shared_normals(self):
         import bpy
         from outshine.rendering.blender import upload

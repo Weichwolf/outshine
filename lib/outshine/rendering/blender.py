@@ -1584,6 +1584,10 @@ def add_falling_snow(world, radiance, seed, geometry):
     return len(faces)
 
 
+def smooth_plant_surface(name):
+    return name in SMOOTH_PLANT_SURFACES or name.endswith((" bark", " crown")) or name == BARK_MOSS
+
+
 def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=None):
     count = 0
     for species, group, meshes, placements in world.woody_plants(
@@ -1603,7 +1607,7 @@ def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=
                 continue
         if len(placements) >= 2048:
             count += place_plant_instances(
-                ((f"{species} group {group}", meshes, placements),), geometry, woody=True
+                ((f"{species} group {group}", meshes, placements),), geometry
             )
             continue
         collection = bpy.data.collections.new(f"{species} group {group}")
@@ -1613,7 +1617,7 @@ def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=
                 vertices,
                 faces,
                 collection=collection,
-                smooth=name.endswith(" bark") or name == BARK_MOSS,
+                smooth=smooth_plant_surface(name),
                 ground_blend=blends.get(name),
             )
         for x, y, z, angle, scale in placements:
@@ -1628,7 +1632,7 @@ def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=
     return count
 
 
-def place_plant_instances(batches, geometry, *, may_contribute=None, woody=False):
+def place_plant_instances(batches, geometry, *, may_contribute=None):
     count = 0
     for species, meshes, placements in batches:
         if may_contribute is not None:
@@ -1644,10 +1648,7 @@ def place_plant_instances(batches, geometry, *, may_contribute=None, woody=False
                 vertices,
                 faces,
                 collection=template,
-                smooth=name in SMOOTH_PLANT_SURFACES or (
-                    name.endswith(" bark") or name == BARK_MOSS
-                    if woody else name.endswith(" crown")
-                ),
+                smooth=smooth_plant_surface(name),
                 ground_blend=blends.get(name),
             )
 
@@ -1766,7 +1767,7 @@ def upload_scene_surfaces(surface_draws, geometry, *, exterior_entrance_light_le
             or name in SAND_RUT_BASES
             or name in BEACH_SAND_SURFACES
             or name in SANDSTONE_BLENDS
-            or name in SMOOTH_PLANT_SURFACES
+            or smooth_plant_surface(name)
             or name.endswith(" rock")
             or name.startswith("giant kelp "),
             ground_blend=blend,
