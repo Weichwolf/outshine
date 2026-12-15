@@ -48,6 +48,9 @@ from outshine.architecture.buildings.parking_stair_access import (
     draw_parking_stair_access,
     plan_parking_stair_access,
 )
+from outshine.architecture.buildings.platform_canopies import (
+    draw_side_platform_shelters,
+)
 from outshine.architecture.buildings.platform_underpass import (
     access_track_clearance,
     draw_platform_underpass,
@@ -1897,6 +1900,9 @@ def _assemble(
     )
     station_platforms = shapely.union_all(
         [hall.platform for hall in station_halls.values() if hall.platform is not None]
+    )
+    draw_side_platform_shelters(
+        meshes, building_survey.canopies, architecture.surface_platforms
     )
     canopy_platforms = defaultdict(list)
     for canopy in building_survey.canopies:
