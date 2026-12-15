@@ -36,6 +36,7 @@ from outshine.architecture.buildings.facade import (
     placed,
     rectangles,
 )
+from outshine.architecture.transport.bridges import slab
 from outshine.geometry.mesh_buffers import add_polygon_cap
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.palette import WINDOW_GLAZING
@@ -226,7 +227,19 @@ def _draw_entrance_floor(meshes, front, a, axis, normal, bottom, lights):
         draw_stoop_guard(meshes, front, a, axis, normal, bottom, lights)
     else:
         for section in front.floor:
-            add_polygon_cap(meshes, "foundation", section.footprint, section.elevation)
+            if front.upper:
+                slab(
+                    meshes,
+                    "foundation",
+                    section.footprint,
+                    section.elevation,
+                    ENTRY_SLAB_DEPTH_M,
+                    pedestrian=section.footprint,
+                )
+            else:
+                add_polygon_cap(
+                    meshes, "foundation", section.footprint, section.elevation
+                )
 
 
 def _daylit_entry(front, threshold, detail):

@@ -28,9 +28,11 @@ def _strip(a, b):
     return shapely.Polygon([*a, *b[::-1]])
 
 
-def _panel(area, cuts, level, material, origin, gradient, port=None):
+def _panel(
+    area, cuts, level, material, origin, gradient, port=None, *, panel_type=WalkPanel
+):
     rim = area.boundary.difference(shapely.MultiLineString(cuts).buffer(3e-6))
-    return WalkPanel(
+    return panel_type(
         area,
         port if isinstance(port, shapely.Geometry) else shapely.LineString(port),
         level,

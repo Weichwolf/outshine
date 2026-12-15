@@ -646,7 +646,7 @@ def building_walls(
                     wall,
                     view,
                     exposed_wall(a, b, bottom, floor_top, neighbours),
-                    entry,
+                    None if entry and entry.upper else entry,
                     buried,
                     windows=windows,
                     reserved=reserved,
@@ -658,6 +658,24 @@ def building_walls(
                     lights=lights,
                 )
             if floor_top >= top:
+                continue
+            if entry is not None and entry.upper:
+                draw_low_front(
+                    meshes,
+                    a,
+                    b,
+                    floor_top,
+                    top,
+                    wall,
+                    view,
+                    entry,
+                    buried,
+                    exposed=exposed_wall(a, b, floor_top, top, neighbours),
+                    grounded=False,
+                    windows=windows,
+                    lights=lights,
+                    facade_site=site,
+                )
                 continue
             draw_facade(
                 meshes,
