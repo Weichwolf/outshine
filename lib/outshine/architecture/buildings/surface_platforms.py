@@ -1,6 +1,7 @@
 """Fit station platform surfaces to the assembled rail formations."""
 
 from dataclasses import dataclass, replace
+from itertools import pairwise
 
 import numpy as np
 import shapely
@@ -18,9 +19,10 @@ from outshine.architecture.transport.rail_vehicle import (
     CAR_LENGTH_M,
     passenger_clearance,
 )
+from outshine.architecture.transport.route_class import NON_PUBLIC
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygonal_area, polygons
-from outshine.terrain.ground_surface import at_grade_width, route_area
+from outshine.terrain.ground_surface import at_grade_width, path_width, route_area
 
 from .rail_station import (
     BOARDING_EDGE_TOLERANCE_M,
@@ -575,8 +577,57 @@ def _continues_at_boundary(platform, crossing, continuations):
     )
 
 
-def _platform_walk_ends(transport, mapped, extent, excluded):
-    """Seat short, unconnected footway tips on the platform they run along."""
+def _platform_walk_strips(line, width, islands, extent, stairs, excluded):
+    """Recover a pinched walkway between two full-width runs on one platform."""
+    if not line.is_simple or not line.intersects(extent):
+        return
+    for index in islands.query(line, "intersects"):
+        island = islands.geometries[index]
+        inner = island.buffer(-width / 2)
+        runs = sorted(
+            (
+                line.project(shapely.Point(part.coords[0])),
+                line.project(shapely.Point(part.coords[-1])),
+            )
+            for part in shapely.get_parts(line.intersection(inner))
+            if part.length >= MINIMUM_BOARDING_RUN_M
+        )
+        for (_, start), (end, _) in pairwise(runs):
+            axis = substring(line, start, end)
+            if (
+                not extent.intersects(axis)
+                or axis.difference(island).length > MINIMUM_BOARDING_RUN_M
+                or not island.buffer(width / 2).covers(axis)
+            ):
+                continue
+            strip = route_area(axis, width)
+            # Leave stair mouths open. Recover the lost width on the opposite
+            # side only where a flight runs alongside the path.
+            adjacent = stairs.geometries[stairs.query(strip, "intersects")]
+            if len(adjacent):
+                opening = shapely.union_all(adjacent)
+                if axis.intersects(opening):
+                    continue
+                for side in (-width, width):
+                    flank = axis.buffer(side, single_sided=True)
+                    if flank.disjoint(opening):
+                        strip = strip.union(flank.intersection(opening.buffer(width)))
+                strip = strip.difference(opening)
+            if (
+                not strip.intersects(island.exterior)
+                or len(islands.query(strip, "intersects")) != 1
+            ):
+                continue
+            extra = strip.difference(island, grid_size=1e-6)
+            if any(extra.intersects(ring) for ring in island.interiors) or any(
+                area.intersects(extra) for area in excluded
+            ):
+                continue
+            yield strip
+
+
+def _platform_walk_outlines(transport, mapped, extent, excluded):
+    """Seat longitudinal footways and isolated tips before fitting track clearances."""
     if mapped.is_empty:
         return mapped
     walks = [
@@ -588,7 +639,14 @@ def _platform_walk_ends(transport, mapped, extent, excluded):
     ]
     index = shapely.STRtree([line for line, _ in walks])
     islands = shapely.STRtree(list(polygons(mapped)))
-    ends = []
+    stairs = shapely.STRtree(
+        [
+            route_area(line, path_width(tags))
+            for line, tags in walks
+            if tags.get("subclass") == "steps"
+        ]
+    )
+    strips = []
     for i, (line, tags) in enumerate(walks):
         if tags.get("subclass") != "footway" or line.length < MINIMUM_BOARDING_RUN_M:
             continue
@@ -600,6 +658,10 @@ def _platform_walk_ends(transport, mapped, extent, excluded):
             or line.is_closed
         ):
             continue
+        if tags.get("access") not in NON_PUBLIC and tags.get("foot") not in NON_PUBLIC:
+            strips.extend(
+                _platform_walk_strips(line, width, islands, extent, stairs, excluded)
+            )
         for start, stop in (
             (0, MINIMUM_BOARDING_RUN_M),
             (line.length, line.length - MINIMUM_BOARDING_RUN_M),
@@ -621,14 +683,14 @@ def _platform_walk_ends(transport, mapped, extent, excluded):
                 and not any(j != i for j in index.query(overhang, "dwithin", 1e-6))
                 and not any(area.intersects(overhang) for area in excluded)
             ):
-                ends.append(strip)
-    return shapely.union_all([mapped, *ends], grid_size=1e-6) if ends else mapped
+                strips.append(strip)
+    return shapely.union_all([mapped, *strips], grid_size=1e-6) if strips else mapped
 
 
 def fit_platform_layout(transport, mapped, halls, occupied, rails, extent, *, excluded):
     if not rails:
         return ()
-    mapped = _platform_walk_ends(transport, mapped, extent, excluded)
+    mapped = _platform_walk_outlines(transport, mapped, extent, excluded)
     paths = tuple(_platform_paths(transport, mapped, extent))
     if paths:
         # A centreline can continue a mapped platform beyond its surveyed end.

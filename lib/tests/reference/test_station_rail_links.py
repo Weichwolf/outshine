@@ -724,6 +724,88 @@ class StationRailLinkTest(unittest.TestCase):
         np.testing.assert_allclose(base[:, 2], -5)
         np.testing.assert_allclose(lip[:, 2], -4)
 
+    def test_platform_walk_recovers_width_opposite_an_open_stair(self):
+        rail = shapely.LineString([(-48, 0), (48, 0)])
+        walk = shapely.LineString([(-34, 7), (34, 7)])
+        stair = shapely.LineString([(-10, 5.6), (10, 5.6)])
+        opening = shapely.box(-10, 2, 10, 6.5)
+        outline = shapely.box(-36, 1.72, 36, 10).difference(
+            shapely.union_all(
+                [shapely.box(-10, 0, 10, 6.5), shapely.box(-13, 7.35, 13, 11)]
+            )
+        )
+        for line in (walk, walk.reverse()):
+            world = assemble(
+                SimpleNamespace(
+                    datum=0.0,
+                    height=lambda xy: np.zeros(len(xy)),
+                    features=[
+                        ("transportation", rail, {"class": "rail", "subclass": "rail"}),
+                        (
+                            "transportation",
+                            outline,
+                            {"class": "path", "subclass": "platform"},
+                        ),
+                        (
+                            "transportation",
+                            line,
+                            {"class": "path", "subclass": "footway"},
+                        ),
+                        (
+                            "transportation",
+                            stair,
+                            {"class": "path", "subclass": "steps", "level": -1},
+                        ),
+                    ],
+                ),
+                48,
+            )
+            [platform] = world.architecture.surface_platforms
+            self.assertLess(platform.footprint.intersection(opening).area, 1e-6)
+            xy = np.array(
+                [(x, y) for x in np.arange(-9, 9, 0.25) for y in (6.51, 7.4, 8.29)]
+            )
+            np.testing.assert_allclose(
+                indexed_surface_elevations(world["paving"])(xy),
+                platform.heights(xy),
+                atol=1e-5,
+            )
+
+    def test_platform_walk_keeps_reserved_and_unconnected_gaps(self):
+        rail = shapely.LineString([(-48, 0), (48, 0)])
+        bed = SimpleNamespace(
+            footprint=rail.buffer(BALLAST_WIDTH / 2, cap_style="flat"),
+            running_axes=(rail,),
+            surface=SimpleNamespace(partition_heights=lambda xy: np.zeros(len(xy))),
+        )
+        extent = shapely.box(-48, -15, 48, 15)
+        outline = shapely.box(-35, 1.72, 35, 8)
+        path = shapely.LineString([(-30, 7), (30, 7)])
+        tags = {"class": "path", "subclass": "footway"}
+        gap = shapely.box(-1, 6.9, 1, 9)
+        narrow = outline.difference(gap)
+        for area, line, props, blocked in (
+            (narrow, path, tags, [gap]),
+            (narrow, path, dict(tags, access="private"), []),
+            (narrow, path, dict(tags, layer=1), []),
+            (outline.difference(shapely.box(-1, 0, 1, 9)), path, tags, []),
+            (outline.difference(shapely.box(-1, 6.9, 1, 7.5)), path, tags, []),
+            (outline.difference(shapely.box(-8, 6.9, 8, 9)), path, tags, []),
+            (narrow, shapely.LineString([(-30, 7), (0, 7), (0, 14)]), tags, []),
+        ):
+            with self.subTest(area=area, props=props, line=line):
+                platforms = fit_platform_layout(
+                    [(line, props)], area, (), (), [bed], extent, excluded=blocked
+                )
+                self.assertTrue(platforms)
+                self.assertFalse(
+                    any(p.footprint.covers(shapely.Point(0, 7)) for p in platforms)
+                )
+        [restored] = fit_platform_layout(
+            [(path, tags)], narrow, (), (), [bed], extent, excluded=()
+        )
+        self.assertTrue(restored.footprint.covers(shapely.Point(0, 7)))
+
     def test_platform_supports_the_full_width_of_isolated_footway_tips(self):
         source = SimpleNamespace(
             datum=0.0,
