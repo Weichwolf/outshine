@@ -10,8 +10,18 @@ from scipy.sparse.csgraph import connected_components
 from shapely import LineString
 
 from .rail_hardware import RailRecipe
-from .rail_parameters import RAIL_CONTACT_TOLERANCE_M
+from .rail_parameters import BALLAST_WIDTH, RAIL_CONTACT_TOLERANCE_M
 from .route_tiles import geography, opposing_spokes
+
+
+def rail_layer_footprints(parts):
+    """Keep the mapped track layers even on a shared deck outline."""
+    layers = defaultdict(list)
+    for line, layer in parts:
+        layers[layer].append(line.buffer(BALLAST_WIDTH / 2))
+    return tuple(
+        (layer, shapely.union_all(beds)) for layer, beds in sorted(layers.items())
+    )
 
 
 def connected_deck_courses(parts, mode):

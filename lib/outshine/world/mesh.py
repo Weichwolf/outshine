@@ -130,6 +130,8 @@ from outshine.architecture.transport.pedestrian_overpasses import (
     draw_pedestrian_overpass,
     plan_pedestrian_overpasses,
 )
+from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
+from outshine.architecture.transport.rail_routes import rail_layer_footprints
 from outshine.architecture.transport.rail_tunnels import (
     rail_tunnel_clearance,
 )
@@ -1212,15 +1214,23 @@ def _assemble(
     )
     shared_station_tracks = defaultdict(set)
     for link in station_links:
-        station_halls[link.building] = link.hall
+        if link.building is not None:
+            station_halls[link.building] = link.hall
+        openings = link.footprint.buffer(2e-6).union(
+            link.rail_space.intersection(link.footprint.buffer(BALLAST_WIDTH))
+        )
         for owner, lines in zip(
             (link.approach, link.bridge), zip(*link.tracks), strict=True
         ):
             shared_station_tracks[id(owner)].update(lines)
             rail_portals[id(owner)].append(
-                owner.footprint.boundary.intersection(link.footprint.buffer(2e-6))
+                owner.footprint.boundary.intersection(openings)
             )
+        starts = DeckFaces.starts(meshes)
+        rail_start = {name: starts[name] for name in ("rail ballast", "rail head")}
         draw_station_rail_link(meshes, link, grade)
+        for layer, footprint in link.layer_footprints:
+            DeckFaces.record(support.deck_faces, meshes, rail_start, layer, footprint)
     if architecture.platform_descents:
         architecture.platform_passages = draw_platform_passages(
             meshes,
@@ -1432,6 +1442,23 @@ def _assemble(
             lights = station_luminaires(lit_floors, structure, stair_post_seats)
             draw_station_luminaires(meshes, lights)
             bus_lights.extend(lights)
+        if viaduct.tracks and any(track.source_parts for track in viaduct.tracks):
+            rail_start = {
+                name: deck_start.pop(name) for name in ("rail ballast", "rail head")
+            }
+            parts = (
+                part
+                for track in viaduct.tracks
+                for part in track.source_parts or ((track.axis, viaduct.outline_layer),)
+            )
+            for layer, bed in rail_layer_footprints(parts):
+                DeckFaces.record(
+                    support.deck_faces,
+                    meshes,
+                    rail_start,
+                    layer,
+                    viaduct.footprint.intersection(bed),
+                )
         if viaduct.carriageway_layer != viaduct.outline_layer:
             DeckFaces.record(
                 support.deck_faces,
@@ -1574,6 +1601,7 @@ def _assemble(
             ),
             extent=extent,
             head_replacements=fitted.rail_head_replacements,
+            shared_station_tracks=shared_station_tracks.get(id(deck), ()),
             forks=tuple(
                 fork for fork in architecture.elevated_rail_forks if fork.deck is deck
             ),
@@ -1947,6 +1975,7 @@ def _assemble(
     )
     station_platforms = shapely.union_all(
         [hall.platform for hall in station_halls.values() if hall.platform is not None]
+        + [link.hall.platform for link in station_links if link.building is None]
     )
     draw_side_platform_shelters(
         meshes, building_survey.canopies, architecture.surface_platforms

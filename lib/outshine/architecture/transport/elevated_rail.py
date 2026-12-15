@@ -845,6 +845,7 @@ def draw_elevated_rail(
     deck_switch=None,
     extent=None,
     head_replacements=None,
+    shared_station_tracks=(),
 ):
     fork_tracks = {line for fork in forks for line in (fork.track, *fork.aliases)}
     coupled = defaultdict(list)
@@ -925,7 +926,7 @@ def draw_elevated_rail(
             meshes.add(material, vertices, faces)
         aliases.update(formation.replaced_tracks)
     for line in deck.tracks:
-        if line in aliases:
+        if line in aliases or line in shared_station_tracks:
             continue
         owned = tuple(fork for fork in forks if fork.track == line)
         joined = coupled.get(line, ())

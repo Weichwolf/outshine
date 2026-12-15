@@ -7,7 +7,7 @@ import shapely
 from shapely.ops import substring
 
 from outshine.architecture.transport.bridge_junctions import patch_mesh
-from outshine.architecture.transport.bridges import slab
+from outshine.architecture.transport.bridges import edge_guards, slab
 from outshine.architecture.transport.elevated_rail import (
     STATION_CLEARANCE,
     ElevatedRailDeck,
@@ -15,6 +15,7 @@ from outshine.architecture.transport.elevated_rail import (
     deck_groups,
     lower_corridors,
 )
+from outshine.architecture.transport.platform_surfaces import draw_elevated_platform
 from outshine.architecture.transport.rail_approaches import RailFormation
 from outshine.architecture.transport.rail_deck_supports import support_footprints
 from outshine.architecture.transport.rail_hardware import (
@@ -27,10 +28,13 @@ from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
+    RAIL_BORE_WIDTH_M,
 )
+from outshine.architecture.transport.rail_routes import rail_layer_footprints
 from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct
 from outshine.contracts import Mesh
+from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import terrain_triangles
@@ -52,7 +56,7 @@ class StationRailLink:
     approach: Viaduct
     bridge: ElevatedRailDeck
     tracks: tuple
-    building: object
+    building: shapely.Polygon | None
     hall: StationHall
     deck: Mesh
     footprint: shapely.Polygon
@@ -60,6 +64,8 @@ class StationRailLink:
     supports: tuple
     height: object
     hardware: tuple
+    layer_footprints: tuple
+    rail_space: shapely.Geometry
 
 
 def _courses_between(approach, bridge, courses):
@@ -88,13 +94,33 @@ def _courses_between(approach, bridge, courses):
                             > 0
                         ):
                             continue
-                        yield track.axis, on_bridge, before, gap, after, track.recipe
+                        yield (
+                            track.axis,
+                            on_bridge,
+                            before,
+                            gap,
+                            after,
+                            track.recipe,
+                            courses[course],
+                        )
 
 
 def _fit_link(approach, bridge, tracks, forms, platforms, corridors, terrain, water):
     gaps = tuple(track[3] for track in tracks)
     spine = max(gaps, key=lambda axis: axis.length)
-    footprint = deck_footprint(gaps).difference(
+    # Extend each centreline past the oblique seams before cutting the slab.
+    # A flat end cap at the centreline contact leaves a wedge under one rail.
+    leads = tuple(
+        shapely.LineString(
+            [
+                substring(before, -BALLAST_WIDTH, before.length).coords[0],
+                *gap.coords,
+                substring(after, 0, BALLAST_WIDTH).coords[-1],
+            ]
+        )
+        for _, _, before, gap, after, _, _ in tracks
+    )
+    footprint = deck_footprint(leads).difference(
         approach.footprint.union(bridge.footprint)
     )
     if (
@@ -105,16 +131,18 @@ def _fit_link(approach, bridge, tracks, forms, platforms, corridors, terrain, wa
     touched = [
         form for form in forms if footprint.intersection(form.polygon).area > CONTACT_M
     ]
-    if len(touched) != 1:
+    if len(touched) > 1:
         return None
-    (form,) = touched
+    form = touched[0] if touched else None
+    if form is not None and (form.station is not None or form.passages):
+        return None
     platforms = [
         platform
         for platform in platforms
-        if platform.intersects(form.polygon)
+        if (form is None or platform.intersects(form.polygon))
         and platform.dwithin(footprint, PLATFORM_REACH_M)
     ]
-    if form.station is not None or form.passages or not platforms:
+    if not platforms:
         return None
 
     def height(xy):
@@ -139,6 +167,92 @@ def _fit_link(approach, bridge, tracks, forms, platforms, corridors, terrain, wa
             return None
     lattice = np.asarray(spine.coords[0])
     floor = patch_mesh(footprint, height, lattice, PROFILE_STEP_M)
+    low, high = np.min(floor.vertices[:, 2]), np.max(floor.vertices[:, 2])
+    soffit = float(low - SLAB_DEPTH)
+    ceiling = float(high + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED + STATION_CLEARANCE)
+    if form is not None and (
+        soffit <= form.bottom or ceiling + MINIMUM_LINTEL >= form.top
+    ):
+        return None
+    hall = StationHall(footprint.buffer(CONTACT_M), shapely.Polygon(), soffit, ceiling)
+    products = []
+    running_axes = []
+    source_parts = []
+    for _, _, before, gap, after, recipe, parts in tracks:
+        source_parts.extend(parts)
+        run = shapely.remove_repeated_points(
+            shapely.LineString([*before.coords, *gap.coords[1:-1], *after.coords]),
+            tolerance=CONTACT_M,
+        )
+        running_axes.append(run)
+        xy = shapely.get_coordinates(shapely.segmentize(run, PROFILE_STEP_M))
+        hardware, _ = build_rail_hardware(xy, 0.0, recipe)
+        if hardware is None:
+            return None
+        for material, mesh in (
+            ("rail head", hardware.rails),
+            ("rail sleeper", bake_rail_sleepers(hardware.sleeper_transforms)),
+        ):
+            vertices = mesh.vertices.copy()
+            vertices[:, 2] += height(vertices[:, :2]) + BALLAST_DEPTH
+            products.append((material, vertices, mesh.triangles))
+    rail_space = shapely.union_all(
+        shapely.buffer(
+            running_axes, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
+        )
+    )
+    ballast = rail_space.intersection(
+        shapely.union_all([approach.footprint, footprint, bridge.footprint])
+    )
+    bed = patch_mesh(
+        ballast, lambda xy: height(xy) + BALLAST_DEPTH, lattice, PROFILE_STEP_M
+    )
+    domain = (
+        form.polygon if form is not None else footprint.buffer(PLATFORM_REACH_M * 2)
+    )
+    candidate = seat_platform_fronts(platforms, gaps).intersection(domain)
+    if not candidate.is_empty:
+        fenced = (approach.footprint, bridge.footprint, rail_space)
+        rail = RailFormation(
+            ballast,
+            np.asarray(spine.coords),
+            SurfaceSampler(bed, xy_tolerance_m=CONTACT_M),
+            running_axes=gaps,
+        )
+        enclosing = replace(hall, openings=hall.openings.union(candidate))
+        fitted = plan_surface_platforms(
+            candidate,
+            (enclosing,),
+            fenced,
+            (rail,),
+            domain,
+            edge_tolerance=MAXIMUM_BOARDING_EDGE_OFFSET_M,
+        )
+        if fitted:
+            platform = shapely.union_all(
+                [part.footprint for part in fitted], grid_size=1e-6
+            )
+            hall = replace(
+                hall,
+                openings=hall.openings.union(platform, grid_size=1e-6),
+                platform=platform,
+                fitted_platforms=fitted,
+            )
+    if form is None:
+        # A platform survey can span two decks even without a retained hall.
+        # Carry the whole boarding surface and check the wider slab and piers.
+        if not hall.fitted_platforms or not all(
+            p.boarding_edges for p in hall.fitted_platforms
+        ):
+            return None
+        footprint = polygonal_area(footprint.union(hall.platform, grid_size=1e-6))
+        if (
+            footprint.geom_type != "Polygon"
+            or footprint.intersection(water).area > CONTACT_M
+            or any(footprint.intersection(f.polygon).area > CONTACT_M for f in forms)
+        ):
+            return None
+        floor = patch_mesh(footprint, height, lattice, PROFILE_STEP_M)
     occupied = []
     for corridor in corridors:
         area = footprint.intersection(corridor.area)
@@ -157,78 +271,11 @@ def _fit_link(approach, bridge, tracks, forms, platforms, corridors, terrain, wa
     )
     if supports is None:
         return None
-    low, high = np.min(floor.vertices[:, 2]), np.max(floor.vertices[:, 2])
-    soffit = float(low - SLAB_DEPTH)
-    ceiling = float(high + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED + STATION_CLEARANCE)
-    if soffit <= form.bottom or ceiling + MINIMUM_LINTEL >= form.top:
-        return None
-    hall = StationHall(footprint.buffer(CONTACT_M), shapely.Polygon(), soffit, ceiling)
-    products = []
-    running_axes = []
-    for _, _, before, gap, after, recipe in tracks:
-        run = shapely.remove_repeated_points(
-            shapely.LineString([*before.coords, *gap.coords[1:-1], *after.coords]),
-            tolerance=CONTACT_M,
-        )
-        running_axes.append(run)
-        xy = shapely.get_coordinates(shapely.segmentize(run, PROFILE_STEP_M))
-        hardware, _ = build_rail_hardware(xy, 0.0, recipe)
-        if hardware is None:
-            return None
-        for material, mesh in (
-            ("rail head", hardware.rails),
-            ("rail sleeper", bake_rail_sleepers(hardware.sleeper_transforms)),
-        ):
-            vertices = mesh.vertices.copy()
-            vertices[:, 2] += height(vertices[:, :2]) + BALLAST_DEPTH
-            products.append((material, vertices, mesh.triangles))
-    ballast = shapely.union_all(
-        [
-            axis.buffer(BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre")
-            for axis in gaps
-        ]
-    ).intersection(footprint)
-    bed = patch_mesh(
-        ballast, lambda xy: height(xy) + BALLAST_DEPTH, lattice, PROFILE_STEP_M
-    )
-    candidate = seat_platform_fronts(platforms, gaps).intersection(form.polygon)
-    if not candidate.is_empty:
-        rail_space = shapely.union_all(
-            shapely.buffer(
-                running_axes, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
-            )
-        )
-        fenced = (approach.footprint, bridge.footprint, rail_space)
-        rail = RailFormation(
-            ballast,
-            np.asarray(spine.coords),
-            SurfaceSampler(bed, xy_tolerance_m=CONTACT_M),
-            running_axes=gaps,
-        )
-        enclosing = replace(hall, openings=hall.openings.union(candidate))
-        fitted = plan_surface_platforms(
-            candidate,
-            (enclosing,),
-            fenced,
-            (rail,),
-            form.polygon,
-            edge_tolerance=MAXIMUM_BOARDING_EDGE_OFFSET_M,
-        )
-        if fitted:
-            platform = shapely.union_all(
-                [part.footprint for part in fitted], grid_size=1e-6
-            )
-            hall = replace(
-                hall,
-                openings=hall.openings.union(platform, grid_size=1e-6),
-                platform=platform,
-                fitted_platforms=fitted,
-            )
     return StationRailLink(
         approach,
         bridge,
         tuple(row[:2] for row in tracks),
-        form.polygon,
+        form.polygon if form is not None else None,
         hall,
         close_surface(floor, SLAB_DEPTH),
         footprint,
@@ -236,6 +283,8 @@ def _fit_link(approach, bridge, tracks, forms, platforms, corridors, terrain, wa
         supports[0],
         height,
         tuple(products),
+        rail_layer_footprints(source_parts),
+        rail_space.buffer((RAIL_BORE_WIDTH_M - BALLAST_WIDTH) / 2),
     )
 
 
@@ -260,7 +309,7 @@ def plan_station_rail_links(
         and not tags.get("brunnel")
         and tags.get("layer", 1) > 0
     ]
-    if not approaches or not bridges or not platforms or not forms:
+    if not approaches or not bridges or not platforms:
         return ()
     domain = shapely.union_all([extent, *(deck.footprint for deck in bridges)]).envelope
     inventory = deck_groups(source.viaduct_context, domain, water, allow_wet=True)
@@ -269,12 +318,12 @@ def plan_station_rail_links(
     links = []
     engaged_tracks = set(engaged_tracks)
     for bridge in bridges:
-        courses = tuple(
-            axis
-            for _, mode, tracks, _, _ in inventory
+        courses = {
+            axis: parts[axis]
+            for _, mode, tracks, parts, _ in inventory
             if mode == bridge.mode
             for axis in tracks
-        )
+        }
         for approach in approaches:
             tracks = tuple(_courses_between(approach, bridge, courses))
             if not tracks or len(tracks) != len(bridge.tracks):
@@ -294,7 +343,38 @@ def plan_station_rail_links(
     return tuple(links)
 
 
+@dataclass(frozen=True)
+class _PlatformEdge:
+    height: object
+
+
 def draw_station_rail_link(meshes, link, ground):
+    if link.building is None:
+        for platform in link.hall.fitted_platforms:
+            draw_elevated_platform(meshes, platform, link.height)
+            edge_guards(
+                meshes,
+                platform.footprint,
+                _PlatformEdge(platform.heights),
+                (*platform.boarding_edges, link.rail_space),
+                all_edges=True,
+                join_corners=True,
+                section_length=PROFILE_STEP_M,
+            )
+        edge_guards(
+            meshes,
+            link.footprint,
+            _PlatformEdge(link.height),
+            (
+                link.rail_space,
+                link.hall.platform.buffer(CONTACT_M),
+                link.approach.footprint.buffer(CONTACT_M),
+                link.bridge.footprint.buffer(CONTACT_M),
+            ),
+            all_edges=True,
+            join_corners=True,
+            section_length=PROFILE_STEP_M,
+        )
     meshes.add("bridge deck", link.deck.vertices, link.deck.triangles)
     meshes.add("rail ballast", link.ballast.vertices, link.ballast.triangles)
     for support in link.supports:

@@ -239,7 +239,16 @@ def draw_viaduct_tracks(meshes, deck, occupied, extent, landings=(), shared_trac
             *(entry.deck_bed for entry in landings),
         ]
     )
-    for polygon in shapely.get_parts(beds.intersection(clip)):
+    # Through-station tracks have a single continuous bed across the joints.
+    local_beds = beds
+    if shared_tracks:
+        local_beds = shapely.union_all(
+            [
+                *(area for axis, area, _, _ in products if axis not in shared_tracks),
+                *(entry.deck_bed for entry in landings),
+            ]
+        )
+    for polygon in shapely.get_parts(local_beds.intersection(clip)):
         if polygon.geom_type == "Polygon" and not polygon.is_empty:
             slab(
                 meshes,
