@@ -696,6 +696,7 @@ def fit_ground_contacts(
             ]
         ),
     )
+    returns = ()
     if ground_stairs:
         apron_blockers = [
             bodies,
@@ -2366,6 +2367,7 @@ def fit_ground_contacts(
             roads["road"],
             (*grading_cuts, reserved_decks, *grading_obstacles),
             window=extent,
+            street_landings=tuple(exits[-1] for _, exits, _ in returns),
             retained=available_road_benches(
                 retained_road_benches,
                 roads["road"],

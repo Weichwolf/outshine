@@ -2,6 +2,8 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
+from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.lattice import lattice
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 from shapely.geometry import LineString
@@ -9,7 +11,9 @@ from shapely.geometry import LineString
 from lib.tests.fixtures.infrastructure.stair_review import stair_profile
 
 
-def hillside_scene(sign=1, reverse=False, *, crossing=False, crossfall=0, **tags):
+def hillside_scene(
+    sign=1, reverse=False, *, crossing=False, crossfall=0, junction=False, **tags
+):
     def hill(xy):
         x, y = xy.T
         street = (
@@ -27,6 +31,15 @@ def hillside_scene(sign=1, reverse=False, *, crossing=False, crossfall=0, **tags
         route([(13, 0), (13, 16), (11, 17.4)], subclass="footway"),
         route([(19.4, 10), (19.4, 25)], "minor", **tags),
     ]
+    if junction:
+        features[2:] = [
+            route([(13, 0), (13, 40), (11, 41.4)], subclass="footway"),
+            route([(19.4, 10), (19.4, 47)], "minor"),
+            route([(19.4, 47), (19.4, 79)], "minor"),
+            route([(19.4, 47), (-10, 47)], "minor"),
+        ]
+        if reverse:
+            features.reverse()
     if crossing:
         features.append(route([(14.8, 17), (14.8, 24)], subclass="footway"))
     source = SimpleNamespace(
@@ -37,6 +50,11 @@ def hillside_scene(sign=1, reverse=False, *, crossing=False, crossfall=0, **tags
         height=hill,
         features=features,
     )
+    if junction:
+        axis = np.arange(-96, 97, 1.5)
+        grid = lattice(axis, axis, hill)
+        source.road_terrain = SimpleNamespace(grid=lambda _: grid)
+        return assemble(source, 85, water_plan=(), viaducts=())
     return assemble(source, 30, water_plan=(), viaducts=())
 
 
@@ -76,3 +94,40 @@ class StreetReturnTests(unittest.TestCase):
                 self.assertFalse(scene.architecture.stair_street_returns)
                 self.assertEqual(len(scene.architecture.stair_extensions), 1)
                 self.assertTrue(len(support_height(scene["sidewalk"], (11.1, 17.3))))
+
+    def test_fit_both_street_directions_without_moving_the_landing(self):
+        baseline = None
+        for reverse, sign in ((False, 1), (True, 1), (False, -1)):
+            with self.subTest(reverse=reverse, sign=sign):
+                scene = hillside_scene(sign, reverse, junction=True)
+                (flight,) = scene.architecture.stair_street_returns
+                report = stair_profile(scene, flight, ("sidewalk", "paving"))
+                self.assertEqual(report["status"], "treads and risers verified")
+                self.assertFalse(report["obstructions"])
+                self.assertEqual(report["port_offsets_m"], [0, 0])
+                street = indexed_surface_elevations(scene.ground_pavement("road"))
+                # A through street split at a T junction must work on both
+                # sides of the source split and across the full approach.
+                x, y = np.meshgrid(
+                    np.linspace(16.66, 22.14, 56), np.linspace(32, 53.8, 219)
+                )
+                z = street(np.c_[x.ravel(), y.ravel()]).reshape(x.shape)
+                self.assertTrue(np.isfinite(z).all())
+                self.assertLessEqual(
+                    np.max(abs(np.diff(z, axis=1) / np.diff(x, axis=1))), 0.08001
+                )
+                self.assertLessEqual(np.max(abs(np.diff(z, axis=0))) / 0.1, 0.16001)
+                shared = z[(y[:, 0] > 44.25) & (y[:, 0] < 49.75), :28]
+                self.assertLessEqual(
+                    np.max(abs(np.diff(shared, axis=0))) / 0.1, 0.08001
+                )
+                contact = np.array(flight.coords[-1]) + [1.5, 0]
+                self.assertAlmostEqual(
+                    street(contact[None])[0],
+                    3.64 + sign * 0.30 * (16.65 - 13),
+                    places=5,
+                )
+                if baseline is None:
+                    baseline = z
+                elif reverse:
+                    np.testing.assert_allclose(z, baseline, atol=2e-6, rtol=0)

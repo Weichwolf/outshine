@@ -180,7 +180,17 @@ def _road_bands(axis, width, footprint):
     return bands, directions
 
 
-def _grade_rows(faces, gradients, prior, index, roads, junctions, *, crossfall=None):
+def _grade_rows(
+    faces,
+    gradients,
+    prior,
+    index,
+    roads,
+    junctions,
+    *,
+    crossfall=None,
+    shoulder_grade=SHOULDER_GRADE,
+):
     points = faces.max() + 1
     rows, caps = [], []
     needs_fit = False
@@ -226,7 +236,7 @@ def _grade_rows(faces, gradients, prior, index, roads, junctions, *, crossfall=N
         caps.append(bounds.ravel())
     if not needs_fit:
         return None
-    shoulder = np.repeat(np.maximum(np.linalg.norm(prior, axis=1), SHOULDER_GRADE), 2)
+    shoulder = np.repeat(np.maximum(np.linalg.norm(prior, axis=1), shoulder_grade), 2)
     rows.append(_gradient_matrix(faces, gradients, points)[:, :points])
     return vstack(rows, format="csc"), np.concatenate([*caps, shoulder])
 
@@ -349,7 +359,14 @@ def _fit_region(
 
 
 def fit_ground_profile(
-    ground, area, road_rows, origin, *, junctions=(), crossfall=None
+    ground,
+    area,
+    road_rows,
+    origin,
+    *,
+    junctions=(),
+    crossfall=None,
+    shoulder_grade=SHOULDER_GRADE,
 ):
     if area.is_empty or area.difference(ground.extent).area > 1e-6:
         return None
@@ -385,7 +402,14 @@ def fit_ground_profile(
     weights = _gradient_weights(vertices[:, :2], faces)
     prior = np.einsum("fij,fj->fi", weights, vertices[faces, 2])
     system = _grade_rows(
-        faces, weights, prior, index, road_rows, junctions, crossfall=crossfall
+        faces,
+        weights,
+        prior,
+        index,
+        road_rows,
+        junctions,
+        crossfall=crossfall,
+        shoulder_grade=shoulder_grade,
     )
     if system is None:
         return None
