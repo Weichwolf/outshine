@@ -1,0 +1,66 @@
+"""Window-side desks facing a teaching wall or individual screens."""
+
+import numpy as np
+
+from ..facade import members, placed
+
+DESK_DEPTH_M = 0.72
+CHAIR_ZONE_M = 0.86
+AISLE_M = 0.92
+
+
+def draw_workspace(meshes, xy, a, axis, normal, floor, headroom, use):
+    left, right, near, back = xy[0, 0], xy[1, 0], xy[0, 1], xy[2, 1]
+    school = use == "school"
+    width = right - left
+    if headroom < 2.15 or width < 1.6:
+        return
+
+    def fit(material, spans, heights, start, end):
+        part = members(spans, heights, start, end)
+        placed(meshes, material, *part, a, axis, normal, floor)
+
+    steel = "painted iron"
+    wood = "interior joinery"
+    if school:
+        centre = (left + right) / 2
+        half = min(1.8, width / 2 - 0.14)
+        board = [[centre - half, centre + half]]
+        fit(steel, board, [[0.83, 2.04]], back, back + 0.04)
+        fit("ivory enamel", board, [[0.86, 2.01]], back + 0.04, back + 0.055)
+        fit(wood, board, [[0.82, 0.86]], back + 0.04, back + 0.13)
+
+    if near - back < CHAIR_ZONE_M + DESK_DEPTH_M + AISLE_M + 0.13:
+        return
+    half = 0.42 if school else 0.72
+    pitch = 2 * half + (0.12 if school else 0.24)
+    count = int((width - AISLE_M) / pitch)
+    if not count:
+        return
+    centres = (left + right - AISLE_M) / 2 + pitch * (
+        np.arange(count) - (count - 1) / 2
+    )
+    depth = near - CHAIR_ZONE_M
+
+    def row(material, spans, heights, start, end):
+        runs = (centres[:, None, None] + np.asarray(spans)).reshape(-1, 2)
+        fit(material, runs, heights, depth + start, depth + end)
+
+    row(wood, [[-half, half]], [[0.71, 0.75]], -DESK_DEPTH_M, 0)
+    for z in (-0.68, -0.08):
+        row(
+            steel,
+            [[-half + 0.04, -half + 0.08], [half - 0.08, half - 0.04]],
+            [[0, 0.71]],
+            z,
+            z + 0.04,
+        )
+    for z in (0.12, 0.51):
+        row(steel, [[-0.21, -0.17], [0.17, 0.21]], [[0, 0.42]], z, z + 0.04)
+    row("timber louvre", [[-0.22, 0.22]], [[0.42, 0.46]], 0.11, 0.56)
+    row("timber louvre", [[-0.22, 0.22]], [[0.46, 0.91]], 0.52, 0.56)
+    if not school:
+        row(steel, [[-0.14, 0.14]], [[0.75, 0.77]], -0.67, -0.43)
+        row(steel, [[-0.04, 0.04]], [[0.77, 0.94]], -0.60, -0.55)
+        row(steel, [[-0.32, 0.32]], [[0.94, 1.33]], -0.61, -0.56)
+        row("green enamel", [[-0.30, 0.30]], [[0.96, 1.31]], -0.56, -0.55)

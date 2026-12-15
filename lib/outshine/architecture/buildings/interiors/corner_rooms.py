@@ -22,6 +22,7 @@ class _Wall:
     eligible: np.ndarray
     bottom: float
     facing: bool
+    curtains: bool = True
     shared: set = field(default_factory=set)
 
 
@@ -136,6 +137,8 @@ def _draw(meshes, wall, xy, spans):
                 normal,
                 bottom,
             )
+            if not wall.curtains:
+                continue
             draw_curtains(
                 meshes,
                 opening,
