@@ -3521,7 +3521,12 @@ def fit_ground_contacts(
     draw_stair_guards(
         meshes,
         [stair for stair in stairs if id(stair) not in station_stair_ids],
-        [*landings, *aprons, *access_aprons, *architecture.surface_platforms],
+        [
+            *landings,
+            *(apron for apron in aprons if apron.material != "ground"),
+            *access_aprons,
+            *architecture.surface_platforms,
+        ],
         [*passage_ports, *deck_stair_edges],
         keep_clear=tuple(walk.floor for walk in bridge_walks),
         headroom=CLEARANCE_M,
