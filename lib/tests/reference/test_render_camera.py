@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from outshine import Camera, render_png
-from outshine.rendering.image import _needs_sky_archive, blender_run
+from outshine.rendering.image import _needs_sky_archive, blender_run, render_scene
 from outshine.world import LOCAL_RADIUS_M
 
 
@@ -70,10 +70,31 @@ class RenderCameraTest(unittest.TestCase):
             patch("outshine.rendering.image.blender_run", new=launch),
         ):
             output = Path(directory) / "view.png"
-            render_png(
-                Camera(48.2, 16.4, 45), output, weather="overcast", engine="cycles"
-            )
-            self.assertTrue(output.is_file())
+            for weather in ("clear", "overcast"):
+                with self.subTest(weather=weather):
+                    render_png(
+                        Camera(48.2, 16.4, 45), output, weather=weather, engine="cycles"
+                    )
+                    self.assertTrue(output.is_file())
+                    output.unlink()
+
+    def test_blender_reuses_an_explicit_sky_without_preparing_the_world_twice(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sky = root / "sky"
+            sky.mkdir()
+
+            def launch(_expression, request, _binary):
+                options = request[2]
+                self.assertEqual(Path(options["sky_dir"]), sky.resolve())
+                Path(options["output"]).touch()
+
+            with (
+                patch("outshine.world.scene.prepare_view") as prepare,
+                patch("outshine.rendering.image.blender_run", new=launch),
+            ):
+                render_scene({}, {}, root / "view.png", sky_dir=sky, engine="cycles")
+                prepare.assert_not_called()
 
     def test_clear_glsl_night_gets_the_shared_sky_archive(self):
         place = {"latitude": 0, "longitude": 0, "weather": "clear"}
@@ -136,6 +157,9 @@ class RenderCameraTest(unittest.TestCase):
         clock = datetime(2026, 6, 10, 12, tzinfo=UTC)
         with (
             tempfile.TemporaryDirectory() as directory,
+            patch("outshine.world.scene.prepare_view"),
+            patch("outshine.rendering.image.gl_context", new=nullcontext),
+            patch("outshine.rendering.glsl.export_sky"),
             patch("outshine.rendering.image.blender_run", side_effect=receive),
         ):
             output = Path(directory) / "view.png"
