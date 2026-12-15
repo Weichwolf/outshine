@@ -12,6 +12,7 @@ from outshine.terrain.ground_surface import at_grade_width, path_material
 
 from .route_class import NON_PUBLIC
 from .stair_branches import StairApron
+from .stair_walk_profile import grade_side_walk, landing_sections
 from .stairs import (
     GROUND_FLIGHT_LIMIT,
     GROUND_LANDING_M,
@@ -38,6 +39,7 @@ def _eligible(tags):
 def _walks(features, ports, replaced, domain):
     ends = defaultdict(list)
     lines = []
+    widths = []
     for name, geom, tags in features:
         if (
             name != "transportation"
@@ -54,6 +56,7 @@ def _walks(features, ports, replaced, domain):
                 continue
             index = len(lines)
             lines.append(line)
+            widths.append(width)
             if not _eligible(tags) or shapely.normalize(line) in replaced:
                 continue
             for end in (0, -1):
@@ -68,7 +71,7 @@ def _walks(features, ports, replaced, domain):
         line = lines[index]
         if line.coords[-1] == point:
             line = line.reverse()
-        yield port, line, width, material, ends, tree, index
+        yield port, line, width, material, ends, tree, widths, index
 
 
 def _exits(line, port, width, height, domain):
@@ -127,18 +130,6 @@ class ExitApron(StairApron):
         far = np.maximum(0, (self.rim - xy) @ self.direction)
         z = self.terrain(xy + far[:, None] * self.direction)
         return self.elevation + near / (near + far) * (z - self.elevation)
-
-
-def _landing_sections(line, width):
-    xy = np.asarray(line.coords)
-    along = np.diff(xy, axis=0)
-    along /= np.linalg.norm(along, axis=1)[:, None]
-    side = along[:, ::-1] * [1, -1] * (width / 2)
-    divisor = 1 + (along[:-1] * along[1:]).sum(axis=1)
-    if np.any(divisor < 0.25):
-        return None
-    shift = np.vstack((side[0], (side[:-1] + side[1:]) / divisor[:, None], side[-1]))
-    return np.stack((xy + shift, xy - shift), axis=1)
 
 
 def _side_exit(stair, node, arm, height, domain):
@@ -223,7 +214,7 @@ def _continuation(port, line, width, material, ends, height, domain):
             )
         if finish <= start:
             continue
-        landing = _landing_sections(substring(line, finish, stop), width)
+        landing = landing_sections(substring(line, finish, stop), width)
         if landing is None:
             continue
         middle = substring(line, start, finish)
@@ -271,7 +262,7 @@ def _continuation(port, line, width, material, ends, height, domain):
                 stair,
                 (apron, *sides),
                 substring(line, 0, stop),
-                {arm[0] for _, arm in forks},
+                forks,
             )
 
 
@@ -279,15 +270,16 @@ def stair_continuations(features, stairs, domain, blockers, joined, replaced, he
     ports = {p.point: p for stair in stairs for p in stair.ports}
     obstacles = shapely.STRtree(shapely.get_parts(blockers))
     occupied = shapely.Polygon()
-    for port, line, width, material, ends, tree, index in _walks(
+    for port, line, width, material, ends, tree, widths, index in _walks(
         features, ports, replaced, domain
     ):
         edge = shapely.LineString(port.edge)
         if joined.intersection(edge, grid_size=1e-6).length > 1e-6:
             continue
-        for stair, aprons, axis, branches in _continuation(
+        for stair, aprons, axis, forks in _continuation(
             port, line, width, material, ends, height, domain
         ):
+            branches = {arm[0] for _, arm in forks}
             parts = [stair.footprint, *(a.footprint for a in aprons)]
             area = shapely.union_all(parts, grid_size=1e-6)
             if area.area < sum(part.area for part in parts) - 1e-5:
@@ -300,6 +292,39 @@ def stair_continuations(features, stairs, domain, blockers, joined, replaced, he
             nearby = obstacles.geometries[obstacles.query(area)]
             if np.any(shapely.area(shapely.intersection(nearby, area)) > 1e-6):
                 break
-            yield stair, aprons, axis
+            exits = [aprons[0]]
+            for (point, (branch, _, span, _)), side in zip(
+                forks, aprons[1:], strict=True
+            ):
+                walk = tree.geometries[branch]
+                if walk.coords[0] != point:
+                    walk = walk.reverse()
+                panels = ()
+                if domain.covers(walk):
+                    panels = grade_side_walk(walk, span, stair, side, height, domain)
+                if panels:
+                    strip = shapely.union_all(
+                        [p.footprint for p in panels], grid_size=1e-6
+                    )
+                    extra = strip.difference(side.footprint, grid_size=1e-6)
+                    neighbours = tree.query(strip, "dwithin", max(widths) / 2)
+                    if (
+                        not occupied.intersects(strip)
+                        and extra.intersection(area, grid_size=1e-6).area < 1e-6
+                        and not len(obstacles.query(strip, "intersects"))
+                        and all(
+                            (extra if j == index else strip).distance(
+                                tree.geometries[j]
+                            )
+                            > widths[j] / 2
+                            for j in neighbours
+                            if j != branch
+                        )
+                    ):
+                        exits.extend(panels)
+                        area = area.union(strip, grid_size=1e-6)
+                        continue
+                exits.append(side)
+            yield stair, tuple(exits), axis
             occupied = occupied.union(area)
             break
