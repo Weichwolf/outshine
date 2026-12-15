@@ -6,6 +6,11 @@ from pathlib import Path
 import numpy as np
 import shapely
 from outshine.architecture.transport.rail_hardware import RAIL_SECTION_HEIGHT
+from outshine.architecture.transport.stairs import (
+    draw_suspended_stair,
+    fit_counted_stairway,
+)
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
 
 from lib.tests.fixtures.infrastructure.catalog import (
@@ -21,6 +26,7 @@ from lib.tests.fixtures.infrastructure.route_review import (
     _source_axes,
     _support,
 )
+from lib.tests.fixtures.infrastructure.stair_review import stair_profile
 
 HERE = Path(__file__).resolve().parent.parent / "fixtures" / "infrastructure"
 
@@ -137,10 +143,11 @@ class InfrastructureCorpusTest(unittest.TestCase):
                 ("transportation", chord, tags | {"layer": 1}),
             ],
         )
-        [(kind, way, trace)] = _observed_traces(
+        [(kind, way, trace, axis)] = _observed_traces(
             axes, "road", 0, shapely.Point(0, 0), shapely.Point(9, 12)
         )
         self.assertEqual((kind, way, trace.length), ("road", 44, 21))
+        self.assertTrue(axis.equals(bend))
         pavement = bend.buffer(1)
 
         def elevations(xy):
@@ -150,6 +157,36 @@ class InfrastructureCorpusTest(unittest.TestCase):
         self.assertEqual(report["supported_samples"], report["samples"])
         self.assertEqual(report["longest_support_gap_m"], 0)
         self.assertGreater(_support(chord, elevations)["longest_support_gap_m"], 10)
+
+    def test_stair_screen_needs_full_treads_closed_risers_and_rest_landings(self):
+        def check(count, width=1.6, omit=None):
+            axis = shapely.LineString([(0, 0), (10, 0)])
+            stair = fit_counted_stairway(axis, width, [0, 0.16 * count], count)
+            mesh = MeshBuffers()
+            draw_suspended_stair(mesh, stair, 0.2)
+            if omit is not None:
+                del mesh["sidewalk"][1][omit]
+            return stair_profile(mesh, axis, ("sidewalk",))["status"]
+
+        self.assertEqual(check(16), "treads and risers verified")
+        self.assertEqual(check(17), "missing rest landing")
+        self.assertEqual(check(4, width=0.7), "missing level tread coverage")
+        self.assertEqual(check(4, omit=2), "missing level tread coverage")
+        self.assertEqual(check(4, omit=-1), "open riser")
+
+    def test_flight_can_pass_while_the_receiving_pavement_misses_the_edge(self):
+        axis = shapely.LineString([(0, 0), (10, 0)])
+        stair = fit_counted_stairway(axis, 1.6, [0, 0.8], 5)
+        mesh = MeshBuffers()
+        draw_suspended_stair(mesh, stair, 0.2)
+        mesh.add(
+            "paving",
+            np.array([[-1, -1, -0.1], [0, -1, -0.1], [0, 1, 0.1], [-1, 1, 0.1]]),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        result = stair_profile(mesh, axis, ("sidewalk", "paving"))
+        self.assertEqual(result["status"], "treads and risers verified")
+        self.assertEqual(result["port_offsets_m"], [0.04, None])
 
     def test_light_rail_changes_from_ballast_to_embedded_tracks(self):
         line = shapely.LineString([(0, 0), (3, 0)])

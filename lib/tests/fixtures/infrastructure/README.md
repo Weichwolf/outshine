@@ -54,6 +54,19 @@ PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
   --case af-nairobi-central-2
 ```
 
+For a steps leg, `stair_axis` screens the entire matching source line when
+it fits inside the review window. A pinned leg can begin halfway up a flight.
+The screen checks horizontal coverage for each level over a 0.80 m walking
+strip and vertical closure across each rise. It reports runs separated by
+at least 1.50 m along the axis and flags runs above 16 risers, internal
+goings below 0.27 m or rises outside 0.10–0.20 m. At each end,
+`port_offsets_m` reports the largest absolute height difference across 81
+points 0.1 mm outside the end edge, or null for incomplete pavement support.
+These samples screen the adjoining pavement separately. The ground planner
+keeps existing steps where a new landing cannot fit. Review flagged flights,
+turn clearances, headroom, guards, surrounding terrain and both connections
+on the fitted scene before accepting the site.
+
 Add `--rail-journeys` without a case filter to drive every development
 turnout and crossing. Each route checks both running heads, return routing
 and sampled vehicle bodies against emitted triangles in both directions.

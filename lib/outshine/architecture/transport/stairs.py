@@ -9,6 +9,9 @@ import shapely
 from outshine.geometry.mesh_buffers import vertical_faces
 from outshine.terrain.ground_surface import at_grade_width, path_material
 
+GROUND_LANDING_M = 1.5
+GROUND_FLIGHT_LIMIT = 16
+
 
 @dataclass(frozen=True)
 class StairPort:
@@ -243,6 +246,37 @@ def stairway_from_treads(points, corners, heights, material, port_heights=None):
     return Stairway(treads, heights, outline, material, ports, np.round(sections, 6))
 
 
+def _longest_flight(stair):
+    # A change of heading alone gives no rest. Require usable depth on
+    # both sides of the level surface between two consecutive risers.
+    cuts = np.flatnonzero(np.diff(stair.heights)) + 1
+    lengths = np.linalg.norm(np.diff(stair.sections, axis=0), axis=2)
+    stations = np.vstack((np.zeros(2), lengths.cumsum(axis=0)))
+    depths = np.diff(stations[cuts], axis=0)
+    rests = np.flatnonzero(np.all(depths >= GROUND_LANDING_M - 2e-6, axis=1)) + 1
+    return np.diff(np.r_[0, rests, len(cuts)]).max()
+
+
+def _ground_stairway(line, width, height, material):
+    stair = fit_stairway(line, width, height, material)
+    if stair is None or _longest_flight(stair) <= GROUND_FLIGHT_LIMIT:
+        return stair
+    # Keep the fitted end contacts and the existing stepped connection
+    # if the available run cannot accommodate a replacement.
+    divided = fit_stairway_with_rest(
+        line,
+        width,
+        stair.ports[0].elevation,
+        stair.ports[1].elevation,
+        material,
+        rest_depth=GROUND_LANDING_M,
+        max_risers=GROUND_FLIGHT_LIMIT,
+    )
+    if divided is None or _longest_flight(divided) > GROUND_FLIGHT_LIMIT:
+        return stair
+    return divided
+
+
 def local_stairways(features, domain, water, height, *, carried, rail_space):
     flights = [
         (line, at_grade_width(tags), path_material(tags))
@@ -261,7 +295,7 @@ def local_stairways(features, domain, water, height, *, carried, rail_space):
     for line, width, material in sorted(flights, key=lambda row: -row[0].length):
         if width is None:
             continue
-        stair = fit_stairway(line, width, height, material)
+        stair = _ground_stairway(line, width, height, material)
         if stair is None or not domain.covers(stair.footprint):
             continue
         if rail_space.intersects(stair.footprint):
