@@ -13,6 +13,8 @@ from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 from shapely.geometry import LineString, Point, box
 
+from lib.tests.fixtures.infrastructure.stair_review import stair_profile
+
 
 def building(ident, footprint, minimum=0):
     return (
@@ -27,19 +29,62 @@ def building(ident, footprint, minimum=0):
     )
 
 
-def site(features, water=(), viaducts=()):
+def site(features, water=(), viaducts=(), *, height=None):
     source = SimpleNamespace(
         lon=0.0,
         lat=0.0,
         metres=np.full(2, 111000.0),
         datum=0.0,
-        height=lambda xy: np.zeros(len(xy)),
+        height=height if height is not None else lambda xy: np.zeros(len(xy)),
         features=features,
     )
     return assemble(source, 40, water_plan=water, viaducts=viaducts)
 
 
 class BuildingClearanceTests(unittest.TestCase):
+    def stair_site(self, lot, reverse=False, slope=0.15, **tags):
+        axis = LineString([(-12, 0), (12, 0)])
+        route = (
+            "transportation",
+            axis.reverse() if reverse else axis,
+            {"id": 91, "class": "path", "subclass": "steps", **tags},
+        )
+        return site([lot, route], height=lambda xy: slope * xy[:, 0]), axis
+
+    def test_public_stairs_clear_the_emitted_frontage_in_both_directions(self):
+        for reverse in (False, True):
+            with self.subTest(reverse=reverse):
+                world, axis = self.stair_site(building(90, box(-7, 0.1, 7, 8)), reverse)
+                (change,) = world.architecture.building_adjustments
+                self.assertEqual(change.reason, "stair frontage route:91")
+                (kept,) = change.adjusted
+                self.assertFalse(kept.geometry.covers(Point(0, 0.3)))
+                self.assertGreater(len(support_height(world["roof"], (0, 4))), 0)
+                report = stair_profile(
+                    world, axis, ("sidewalk", "paving", "station terrazzo")
+                )
+                self.assertEqual(report["obstructions"], [])
+
+    def test_elevated_floor_keeps_the_downhill_overhang(self):
+        world, _ = self.stair_site(building(90, box(-7, 0.1, 7, 8), 3))
+        (change,) = world.architecture.building_adjustments
+        (kept,) = change.adjusted
+        self.assertTrue(kept.geometry.covers(Point(-6, 0.3)))
+        self.assertFalse(kept.geometry.covers(Point(6, 0.3)))
+
+    def test_stair_frontage_leaves_other_passages_alone(self):
+        lot = building(90, box(-7, 0.1, 7, 8))
+        for feature, settings in (
+            (lot, {"access": "private"}),
+            (lot, {"covered": "yes"}),
+            (lot, {"slope": 0}),
+            (building(90, lot[1], 7), {}),
+            (building(90, box(-7, -5, 7, 8)), {}),
+        ):
+            with self.subTest(lot=feature, settings=settings):
+                world, _ = self.stair_site(feature, **settings)
+                self.assertEqual(world.architecture.building_adjustments, ())
+
     def test_footprint_without_solid_height_leaves_surface_rail_clear(self):
         _, outline, tags = building(90, box(-8, -6, 8, 6))
         rail = LineString([(-35, 0), (35, 0)])

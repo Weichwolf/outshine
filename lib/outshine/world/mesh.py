@@ -147,6 +147,7 @@ from outshine.architecture.transport.stacked_bridge_feeders import (
     draw_water_bridge_feeder,
     fit_stacked_bridges,
 )
+from outshine.architecture.transport.stairs import ground_flights
 from outshine.architecture.transport.station_footbridges import plan_station_footbridges
 from outshine.architecture.transport.subway_corridors import (
     plan_subway_corridors,
@@ -986,6 +987,10 @@ def _assemble(
     def station_ground():
         return BridgeGround(source, vertices, quads)
 
+    carried_stairs = {
+        axis for deck in architecture.pedestrian_overpasses for axis in deck.flights
+    }
+    flights = tuple(ground_flights(source.features, extent, grade, carried_stairs))
     sites = fit_building_sites(
         building_survey,
         source,
@@ -1006,6 +1011,7 @@ def _assemble(
         ),
         bridgeheads=architecture.water_bridgeheads,
         wet_footprint=bodies,
+        flights=flights,
     )
     architecture.building_adjustments = (*shore_adjustments, *sites.adjustments)
     architecture.building_footprints = sites.structures
@@ -1039,6 +1045,7 @@ def _assemble(
         deck_limits=deck_limits,
         foundations=foundations,
         building_forms=forms,
+        flights=flights,
         covered_walks=architecture.covered_walks,
         bridge_walks=bridge_walks,
         track_wall_ground=sites.has_buildings,

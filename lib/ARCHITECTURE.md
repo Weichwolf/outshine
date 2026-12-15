@@ -127,6 +127,10 @@ flight. These dimensions are shared design choices.
 Where an adjoining footway has no fitted landing, join the stair edge
 across its width and blend back into the supporting ground. Check the
 continuing path grade separately from contact at the edge.
+Use the same fitted ground stairs for building frontages and paving.
+Reserve headroom at each tread so a higher floor can span the downhill
+end. Limit cuts to shallow conflicts along public, uncovered stairs.
+Leave interior crossings and deck access to their own planners.
 The room, glazing, shelter and lights consume the same fitted openings.
 A bridge and the route below it have distinct support and clearance records.
 Terrain applies accepted edits before rock, soil, ground cover and plants.
