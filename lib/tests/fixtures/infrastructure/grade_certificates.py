@@ -67,8 +67,10 @@ def audit_ties():
                 entry.update(status="rise bound exceeded", excess_m=float(excess))
             return excess
 
-        def check(mesh, grid, system, rhs, scale, pinned, vertical_limit):
-            result = solve(mesh, grid, system, rhs, scale, pinned, vertical_limit)
+        def check(mesh, grid, system, rhs, scale, pinned, vertical_limit, *, budget):
+            result = solve(
+                mesh, grid, system, rhs, scale, pinned, vertical_limit, budget=budget
+            )
             if result is None:
                 matrix = system[:, :-1][:, ~pinned]
                 margin = contradiction(matrix, rhs, vertical_limit)

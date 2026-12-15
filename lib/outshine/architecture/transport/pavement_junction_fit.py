@@ -55,6 +55,18 @@ from .road_grades import GRADE_LIMITS
 
 JUNCTION_BUDGET = HeightBudget(time_limit_s=1, max_vertices=4096, max_faces=32768)
 JUNCTION_SPACING_M = 0.70
+_RETAINED_BUDGET = replace(JUNCTION_BUDGET, time_limit_s=float("inf"))
+
+
+def _linear_options(budget):
+    options = {"primal_feasibility_tolerance": 1e-10}
+    if np.isfinite(budget.time_limit_s):
+        options["time_limit"] = budget.time_limit_s
+    else:
+        # Pivot counts and smoothing iterations bound retained walks even
+        # when the host is busy. Both simplex stages use the same cap.
+        options["maxiter"] = 8 * budget.max_vertices
+    return options
 
 
 def _pavement_areas(local, area):
@@ -159,10 +171,7 @@ def _solve(
         b_ub=np.r_[rhs, np.zeros(2 * len(free))],
         bounds=[(minimum, vertical_limit)] * len(free) + [(0, None)] * len(free),
         method="highs-ds",
-        options={
-            "time_limit": budget.time_limit_s,
-            "primal_feasibility_tolerance": 1e-10,
-        },
+        options=_linear_options(budget),
     )
     if not fit.success:
         return None
@@ -240,6 +249,7 @@ def fit_walk_grades(
         system, rhs, scale = constrain_drainage(
             mesh, grid, system, rhs, scale, drainage
         )
+    budget = JUNCTION_BUDGET if surface_axes is None else _RETAINED_BUDGET
     if surface_axes is not None and not strict_ties:
         # First minimize excess grade at the two end ties with the walking
         # surface held to its hard limits. Then freeze that optimum before
@@ -251,15 +261,12 @@ def fit_walk_grades(
             b_ub=rhs,
             bounds=[(-vertical_limit, vertical_limit)] * len(free) + [(0, None)],
             method="highs-ds",
-            options={
-                "time_limit": JUNCTION_BUDGET.time_limit_s,
-                "primal_feasibility_tolerance": 1e-10,
-            },
+            options=_linear_options(budget),
         )
         if not peak.success:
             return None
         rhs = rhs - system[:, -1].toarray().ravel() * (peak.x[-1] + 1e-7)
-    return _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit)
+    return _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit, budget=budget)
 
 
 def project_grade_correction(mesh, grid, fragments, change):

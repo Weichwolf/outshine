@@ -174,9 +174,13 @@ first minimizes a shared nonnegative excess e subject to |p| ≤ grade + e
 on every triangle. The through walk keeps its hard limits. The next solve
 allows the computed excess plus 1e−7 and minimizes area-weighted absolute
 height change before smoothing. This orders the objectives on one mesh.
-A numerical optimum depends on solver tolerances. A timeout or failed
-site check leaves the case unresolved. Neither proves that removing a
-feature is necessary.
+
+For retained walks, each simplex stage has a pivot limit of eight times
+the vertex budget. The smoothing step uses the height iteration limit.
+Elapsed time cannot select a shorter candidate or skip smoothing in
+these stages. A numerical optimum depends on solver tolerances. An
+iteration stop or failed site check leaves the case unresolved. Neither
+proves that removing a feature is necessary.
 
 ### Checking a rejected grade system
 
