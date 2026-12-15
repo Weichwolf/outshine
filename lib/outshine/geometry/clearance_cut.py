@@ -93,6 +93,18 @@ class ClearanceCut:
             if openings:
                 yield face, origin, edges, openings
 
+    def occupied_projections(self, triangles):
+        """Project each convex face fragment inside the swept floor volume.
+
+        Even a vertical face can close a passage. Preserve line projections
+        and let the caller apply the contact tolerance before subtraction.
+        """
+        for _, origin, edges, openings in self._contacts(triangles):
+            for fragment in openings:
+                if fragment.area > 1e-10:
+                    xy = origin[:2] + shapely.get_coordinates(fragment) @ edges[:, :2]
+                    yield shapely.MultiPoint(xy).convex_hull
+
     def intersects_surface(self, vertices, faces):
         if not len(faces):
             return False

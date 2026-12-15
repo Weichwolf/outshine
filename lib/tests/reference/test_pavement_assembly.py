@@ -1634,6 +1634,64 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertFalse(contacts(offset=-2))
         self.assertFalse(contacts(**{"class": "motorway"}))
 
+    def test_walk_uses_clear_headroom_and_detours_around_thin_walls(self):
+        floor = pavement(-6, -3, 6, 3)
+        vertices, faces = floor.mesh.vertices, floor.mesh.triangles
+        world = LocalGeometry(geometry={"paving": (vertices, faces)})
+        world.support.ground_pavement_faces = {"paving": [slice(None)]}
+
+        def trace(height=2.1):
+            return world.paved_walk_route(
+                (-5, 0),
+                (5, 0),
+                floor.footprint,
+                width=1.2,
+                maximum_grade=0.08,
+                maximum_crossfall=0.04,
+                headroom=height,
+            )
+
+        world.geometry["pavement paint"] = (vertices + [0, 0, 0.008], faces)
+        world.geometry["bridge deck"] = (vertices + [0, 0, 2.2], faces)
+        self.assertAlmostEqual(trace().length, 10)
+        self.assertIsNone(trace(2.3))
+        with self.assertRaises(ValueError):
+            trace(np.nan)
+
+        # A vertical panel has zero area in plan. The body still needs
+        # the full width at both ends of that panel.
+        wall = np.array([[0, -1, 0], [0, 1, 0], [0, 1, 1], [0, -1, 1]], float)
+        world.geometry["railing"] = (wall, faces)
+        path = trace()
+        self.assertIsNotNone(path)
+        self.assertGreaterEqual(path.distance(shapely.LineString(wall[:2, :2])), 0.60)
+        wall[:, 1] *= 3
+        self.assertIsNone(trace())
+
+    def test_walk_clips_overhead_faces_to_the_sloped_floor(self):
+        floor = pavement(-6, -3, 6, 3)
+        vertices, faces = floor.mesh.vertices, floor.mesh.triangles
+        world = LocalGeometry(geometry={"paving": (vertices, faces)})
+        world.support.ground_pavement_faces = {"paving": [slice(None)]}
+        # The same continuous sloping slab is high enough on one side.
+        upper = vertices.copy()
+        upper[:, 2] += 2.1 + upper[:, 1] * 0.2
+        world.geometry["deck"] = upper, faces
+
+        def trace(y):
+            return world.paved_walk_route(
+                (-5, y),
+                (5, y),
+                floor.footprint,
+                width=1.2,
+                maximum_grade=0.08,
+                maximum_crossfall=0.04,
+                headroom=2.1,
+            )
+
+        self.assertIsNone(trace(0.55))
+        self.assertAlmostEqual(trace(0.7).length, 10)
+
     def test_stair_support_cannot_be_used_as_level_pavement(self):
         floor = pavement(-6, -1, 6, 1)
         world = LocalGeometry(

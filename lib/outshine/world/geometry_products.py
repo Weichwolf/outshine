@@ -13,10 +13,16 @@ from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.architecture.transport.paved_walk_routes import find_paved_walk
 from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.contracts import Mesh
+from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS
 from outshine.terrain.support_products import SupportProducts
+
+# Projected paint and tactile finishes sit up to 8 mm above their substrate.
+WALK_FINISH_ALLOWANCE_M = 0.010
 
 if TYPE_CHECKING:
     from shapely.geometry.base import BaseGeometry
@@ -124,6 +130,29 @@ class LocalGeometry(Mapping):
         )
         return Mesh(points, np.arange(len(points)).reshape(-1, 3))
 
+    def _walk_obstructions(self, surfaces, allowed, headroom):
+        # Start above the pavement finish. Clip each obstacle against the
+        # local sloping floor before reserving any of its footprint.
+        floor = np.concatenate(surfaces)
+        panels = shapely.polygons(floor[:, :, :2])
+        floor = floor[
+            (shapely.area(panels) > 1e-10) & shapely.intersects(panels, allowed)
+        ]
+        if not len(floor):
+            return shapely.Polygon()
+        contact = WALK_FINISH_ALLOWANCE_M
+        floor[:, :, 2] += contact
+        sweep = ClearanceCut(floor, headroom - contact)
+        blocked = []
+        for vertices, faces in self.geometry.values():
+            if not len(faces):
+                continue
+            vertices, faces = np.asarray(vertices), np.asarray(faces)
+            nearby = scan_window_faces(vertices, faces, allowed.bounds)
+            blocked.extend(sweep.occupied_projections(vertices[faces[nearby]]))
+        # Centreline erosion later expands the domain by the contact tolerance.
+        return shapely.union_all(blocked).buffer(2 * CONTACT_TOLERANCE_M)
+
     def paved_walk_route(
         self,
         start,
@@ -133,10 +162,13 @@ class LocalGeometry(Mapping):
         width,
         maximum_grade,
         maximum_crossfall=None,
+        headroom=2.1,
         maximum_sites=65_536,
         maximum_traces=4_096,
     ):
         """Trace a walk in the caller's eligible window over built pavement."""
+        if not np.isfinite(headroom) or headroom <= WALK_FINISH_ALLOWANCE_M:
+            raise ValueError("headroom must exceed the floor contact allowance")
         bounds = window.bounds
         surfaces = []
         for contact in self.support.rail_walk_contacts:
@@ -190,6 +222,8 @@ class LocalGeometry(Mapping):
                         ):
                             line = course if index == -1 else course.reverse()
                             extensions.append(shapely.LineString([*line.coords, point]))
+        if not allowed.is_empty:
+            allowed = allowed.difference(self._walk_obstructions(surfaces, allowed, headroom))
         vertices = np.concatenate(surfaces).reshape(-1, 3)
         surface = Mesh(vertices, np.arange(len(vertices)).reshape(-1, 3))
         return find_paved_walk(

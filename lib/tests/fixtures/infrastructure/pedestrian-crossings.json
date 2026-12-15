@@ -1,5 +1,16 @@
 [
   {
+    "id": "paris-austerlitz-platform-plaza",
+    "at": [48.8421422, 2.36506462],
+    "radius_m": 148,
+    "platform_footways": [42171550, 2303027010],
+    "junction_enu_m": [84.65915628, 51.82585669],
+    "width_m": 1.20,
+    "headroom_m": 2.20,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.03
+  },
+  {
     "id": "vienna-schwedenplatz-stair-turn",
     "at": [48.21304832, 16.36988372],
     "radius_m": 148,

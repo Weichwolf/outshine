@@ -144,6 +144,15 @@ Use the Blender reference uploader for cropped Cycles comparisons. It
 filters triangles that collapse at Blender's float32 vertex precision.
 Keep the camera, lighting and upload path fixed when comparing fits.
 
+Use `python -m lib.tests.fixtures.infrastructure.pedestrian_crossing_review
+--case paris-austerlitz-platform-plaza` to follow both station stairs onto
+the plaza. The fixture checks each approach to the shared footway junction
+and the connection between aprons. Rebuild each 1.20 m strip on the emitted
+walking faces and sweep it to 2.20 m above the pavement. A direct centreline
+between the aprons can cross the bottom steps even on continuous paving.
+The ground route search allows 10 mm for surface finishes. Report a failed
+search as unresolved within the window and work limits.
+
 Replay the local pedestrian crossings in Seattle, Sydney, Bangkok and Valparaiso with
 `python -m lib.tests.fixtures.infrastructure.pedestrian_crossing_review`
 and the same Python environment and cache. The fixture fixes both receiving
