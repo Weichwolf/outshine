@@ -22,7 +22,12 @@ from .building_colours import facade_material, wall_material
 from .building_envelope import FACE_EPSILON_M, BuildingVolume, exposed_cap, exposed_wall
 from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
-from .entrances import STREET_STOREY_M, door_opening, has_street_storey
+from .entrances import (
+    STREET_STOREY_M,
+    door_opening,
+    has_street_storey,
+    street_room_side,
+)
 from .facade import MIN_UPPER_STOREY_M, RIBBON, STANDARD, WindowProportions, draw_facade
 from .hillside import BASEMENT_BAND_M, BASEMENT_WINDOWS, draw_retained_wall
 from .interiors.corner_rooms import CornerRooms
@@ -483,16 +488,9 @@ def building_walls(
     interior=None,
 ):
     polygon = shapely.orient_polygons(polygon)
-    room_side = None
-    if (
-        bays
-        and front is not None
-        and (not front.low or front.public_use in DINING_USES)
-    ):
-        room_side = front.side
-    elif grounded and bays and top - bottom >= 2.75:
-        exterior = np.asarray(polygon.exterior.coords)
-        room_side = int(np.argmax(np.linalg.norm(np.diff(exterior, axis=0), axis=1)))
+    room_side = (
+        street_room_side(polygon, front, top - bottom, grounded) if bays else None
+    )
     # Align the upper floor across all walls when it fits above the primary entry.
     if (
         grounded

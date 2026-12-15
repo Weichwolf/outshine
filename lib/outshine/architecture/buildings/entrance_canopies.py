@@ -21,8 +21,10 @@ from .entrances import (
     STREET_STOREY_M,
     _entry_strip,
     edge_frame,
+    street_room_side,
 )
-from .facade import members, placed
+from .facade import SILL_MARGIN_M, facade_bands, members, opening_axes, placed
+from .roof_edges import FLAT_ROOF_DEPTH_M
 
 CANOPY_WIDTH_M = 1.90
 CANOPY_PROJECTION_M = 1.20
@@ -30,6 +32,7 @@ CANOPY_SOCKET_M = 0.08
 CANOPY_THICKNESS_M = 0.12
 CANOPY_CROSSFALL = 0.025
 BRACKET_DEPTH_M = 0.22
+SILL_CLEARANCE_M = 0.025
 CANOPY_MATERIAL = "bridge structural concrete"
 CANOPY_LIGHT_CD = 180.0
 CANOPY_LIGHT_BEAM_DEG = 100.0
@@ -47,7 +50,7 @@ class EntranceCanopy:
     lining: tuple[tuple[str, Mesh], ...] = ()
 
 
-def _stair_lining(point, axis, normal, centre, projection):
+def _stair_lining(point, axis, normal, centre, projection, bracket):
     """Socket tapered side beams into the wall and leave a clear central light strip."""
     half = CANOPY_WIDTH_M / 2
     reach = projection - CANOPY_SOCKET_M
@@ -56,7 +59,7 @@ def _stair_lining(point, axis, normal, centre, projection):
         (
             "painted iron",
             [[-half, -half + 0.09], [half - 0.09, half]],
-            BRACKET_DEPTH_M,
+            bracket,
             -CANOPY_SOCKET_M,
         ),
         (
@@ -146,12 +149,13 @@ def _fit_canopy(form, front, top, neighbours, overhead, clearances, ground, proj
         standing_level = max(standing_level, levels[1])
     underside = max(standing_level, front.ground) + PEDESTRIAN_HEADROOM_M
     framed = projection > CANOPY_PROJECTION_M
-    rim = (
-        underside
-        + (BRACKET_DEPTH_M if framed else 0)
-        + CANOPY_THICKNESS_M
-        + CANOPY_CROSSFALL * CANOPY_WIDTH_M
-    )
+    rim = underside + CANOPY_THICKNESS_M + CANOPY_CROSSFALL * CANOPY_WIDTH_M
+    bracket = 0.0
+    if framed:
+        bracket = min(BRACKET_DEPTH_M, top - rim - SILL_CLEARANCE_M)
+        if bracket < CANOPY_THICKNESS_M:
+            return None
+        rim += bracket
     if rim >= top:
         return None
     bearing = shapely.box(front.station - half, underside, front.station + half, rim)
@@ -196,7 +200,11 @@ def _fit_canopy(form, front, top, neighbours, overhead, clearances, ground, proj
     )
     vertices, faces = map(np.asarray, meshes[CANOPY_MATERIAL])
     deck = Mesh(vertices, faces)
-    lining = _stair_lining(point, axis, normal, centre, projection) if framed else ()
+    lining = (
+        _stair_lining(point, axis, normal, centre, projection, bracket)
+        if framed
+        else ()
+    )
     if any(
         clearance.intersects_surface(part.vertices, part.triangles)
         for clearance in clearances
@@ -213,6 +221,25 @@ def draw_entrance_canopy(meshes, canopy):
     meshes.add(
         EXTERIOR_ENTRANCE_LIGHT_LENS, canopy.lens.vertices, canopy.lens.triangles
     )
+
+
+def canopy_limit(form, front, eave):
+    limit = min(eave, form.bottom + STREET_STOREY_M)
+    if not front.low or form.windows.clerestory:
+        return limit
+    polygon = shapely.orient_polygons(form.polygon)
+    if front.side == street_room_side(polygon, front, eave - form.bottom, True):
+        return limit
+    # The roof may recess its deck. Keep both possible facade layouts clear.
+    heights = [eave - form.bottom]
+    if eave == form.top:
+        heights.append(heights[0] - FLAT_ROOF_DEPTH_M)
+    for height in heights:
+        for rise, band in facade_bands(1, height, 1, True, form.windows):
+            if rise > 0:
+                sill = form.bottom + rise + opening_axes(band)[1][0, 0]
+                limit = min(limit, sill - SILL_MARGIN_M)
+    return limit
 
 
 def plan_entrance_canopies(
@@ -232,7 +259,7 @@ def plan_entrance_canopies(
         canopy = fit_entrance_canopy(
             form,
             front,
-            min(eaves[index], form.bottom + STREET_STOREY_M),
+            canopy_limit(form, front, eaves[index]),
             neighbours[index],
             overhead,
             clearances,

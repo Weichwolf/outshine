@@ -6,7 +6,11 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_form import building_walls
-from outshine.architecture.buildings.entrance_canopies import fit_entrance_canopy
+from outshine.architecture.buildings.entrance_canopies import (
+    SILL_CLEARANCE_M,
+    fit_entrance_canopy,
+    plan_entrance_canopies,
+)
 from outshine.architecture.buildings.entrance_walks import fit_entrance_walk
 from outshine.architecture.buildings.entrances import (
     APPROACH_DEPTH_M,
@@ -22,7 +26,7 @@ from outshine.architecture.buildings.entrances import (
     frontages,
     pave_entrances,
 )
-from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade import PORTRAIT, RIBBON, FacadeView
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     FIXTURE_DEPTH_M,
     install_entrance_luminaires,
@@ -52,6 +56,44 @@ from outshine.terrain.wall_ground import WallGround
 
 
 class LowFacadeTest(unittest.TestCase):
+    def test_low_canopy_fits_below_the_built_upper_sill(self):
+        polygon = shapely.Polygon([(-5, 0), (5, 0), (5, 12), (-5, 12)])
+        stairs = shapely.box(-APPROACH_WIDTH_M / 2, -6, APPROACH_WIDTH_M / 2, 0)
+        front = Frontage(0, 5, -2.3, stairs, True, stairs=stairs)
+        for family in (RIBBON, PORTRAIT):
+            form = SimpleNamespace(polygon=polygon, bottom=0, top=5, windows=family)
+            canopy = plan_entrance_canopies(
+                [form], {0: front}, [5], [()], [{}], [], (), None
+            )[polygon]
+            mesh = MeshBuffers()
+            draw_low_front(
+                mesh,
+                np.array([-5.0, 0]),
+                np.array([5.0, 0]),
+                0,
+                5,
+                "wall",
+                FacadeView((0, -8)),
+                front,
+                windows=family,
+            )
+            sills = np.asarray(mesh["window sill"][0])
+            underside = sills[sills[:, 2] > 2.5, 2].min()
+            gap = underside - canopy.mesh.vertices[:, 2].max()
+            self.assertGreater(gap, 0)
+            self.assertEqual(bool(canopy.lining), family == RIBBON)
+            if canopy.lining:
+                self.assertAlmostEqual(gap, SILL_CLEARANCE_M)
+                beam = dict(canopy.lining)["painted iron"]
+                self.assertAlmostEqual(beam.vertices[:, 2].min(), PEDESTRIAN_HEADROOM_M)
+
+        # A full-height street room has no upper sill above the entrance.
+        form.polygon = shapely.Polygon([(-5, 0), (5, 0), (5, 8), (-5, 8)])
+        canopy = plan_entrance_canopies(
+            [form], {0: front}, [5], [()], [{}], [], (), None
+        )[form.polygon]
+        self.assertTrue(canopy.lining)
+
     def test_stair_canopy_shelters_the_approach_and_clears_its_lamp(self):
         form = SimpleNamespace(
             polygon=shapely.Polygon([(-4, 0), (4, 0), (4, 8), (-4, 8)]),
