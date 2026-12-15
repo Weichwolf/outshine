@@ -84,6 +84,7 @@ class HallInterior:
     service_bays: shapely.Geometry | None = None
     built: bool = False
     rooflights: shapely.Geometry | None = None
+    roof_obstacles: shapely.Geometry | None = None
 
     def shell(self, meshes, bottom, deck):
         ceiling = deck - DECK_THICKNESS_M

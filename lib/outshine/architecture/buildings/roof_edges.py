@@ -133,9 +133,15 @@ def draw_flat_roof(meshes, roof, top, tags, *, terrace_view=None, hall=None):
         vertical_faces(meshes, "frame", edges[:, ::-1], deck)
     add_polygon_cap(meshes, "roof", inside.difference(bed), lambda xy: deck)
     if hall is not None:
-        hall.rooflights = draw_rooflights(meshes, hall.plan, bed, deck)
-        if hall.rooflights is not None:
-            bed = bed.difference(hall.rooflights)
+        available = (
+            bed if hall.roof_obstacles is None else bed.difference(hall.roof_obstacles)
+        )
+        lights = draw_rooflights(meshes, hall.plan, available, deck)
+        if lights is not None:
+            bed = bed.difference(lights)
+            hall.rooflights = (
+                lights if hall.rooflights is None else hall.rooflights.union(lights)
+            )
     add_polygon_cap(meshes, field, bed, lambda xy: deck)
     if (
         terrace_view is not None

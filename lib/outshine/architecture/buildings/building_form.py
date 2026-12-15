@@ -158,32 +158,41 @@ def draw_building(
     hall_room = None
     if wall_top == form.top:
         deck = form.top
-        for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
-            if (
-                tags is not None
-                and form.station is None
-                and rail_enclosure is None
-                and (
+        hall = form.windows.clerestory and form.top - form.bottom >= 4
+        detailed_roof = (
+            tags is not None
+            and form.station is None
+            and rail_enclosure is None
+            and not form.minimum_height
+            and (
+                hall
+                or (
                     form.top - form.bottom >= 5.5
-                    or (form.windows.clerestory and form.top - form.bottom >= 4)
-                )
-                and not form.minimum_height
-                and not any(
-                    abs(v.top - form.top) <= FACE_EPSILON_M for v, _ in neighbours
-                )
-            ):
-                if (
-                    form.windows.clerestory
-                    and not form.passages
-                    and not neighbours
-                    and (blocked_openings is None or service_bays is not None)
-                    and form.polygon.dwithin(
-                        shapely.Point(facade_view.eye), facade_view.focal * 0.35
+                    and not any(
+                        abs(v.top - form.top) <= FACE_EPSILON_M for v, _ in neighbours
                     )
-                ):
-                    hall_room = HallInterior(
-                        shapely.orient_polygons(form.polygon), front, service_bays
-                    )
+                )
+            )
+        )
+        if (
+            detailed_roof
+            and hall
+            and not form.passages
+            and (blocked_openings is None or service_bays is not None)
+            and form.polygon.dwithin(
+                shapely.Point(facade_view.eye), facade_view.focal * 0.35
+            )
+        ):
+            hall_room = HallInterior(
+                shapely.orient_polygons(form.polygon),
+                front,
+                service_bays,
+                roof_obstacles=shapely.union_all([v.footprint for v, _ in neighbours])
+                if neighbours
+                else None,
+            )
+        for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
+            if detailed_roof:
                 deck = min(
                     deck, draw_flat_roof(meshes, roof, form.top, tags, hall=hall_room)
                 )

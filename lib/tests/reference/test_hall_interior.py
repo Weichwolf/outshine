@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.building_form import (
     building_form,
     building_walls,
@@ -86,6 +87,44 @@ class HallInteriorTests(unittest.TestCase):
         self.assertAlmostEqual(
             footprint("interior floor", -1).area, plan.area, places=4
         )
+
+    def test_attached_wing_only_blocks_its_own_rooflight_bays(self):
+        plan = shapely.box(0, 0, 68, 34)
+        wing = shapely.box(26, -1, 42, 36)
+        form = building_form(
+            plan,
+            0,
+            5,
+            SimpleNamespace(height=lambda xy: [0.0]),
+            None,
+            (),
+            "wall",
+            None,
+            windows=HALL,
+        )
+        for top, owned in ((5, False), (9, True)):
+            mesh = MeshBuffers()
+            draw_building(
+                mesh,
+                form,
+                form.top,
+                None,
+                FacadeView((20, -10), 700, 18),
+                [(BuildingVolume(wing, 0, top), owned)],
+                tags={"building": "warehouse"},
+            )
+            mesh.pack()
+            points, faces = mesh[WINDOW_GLAZING]
+            panes = points[faces]
+            glass = shapely.union_all(
+                shapely.polygons(panes[panes[:, :, 2].min(axis=1) > 4.8, :, :2])
+            )
+            self.assertTrue(wing.disjoint(glass))
+            self.assertLess(glass.bounds[0], 26)
+            self.assertGreater(glass.bounds[2], 42)
+            points, faces = mesh["interior plaster"]
+            ceiling = shapely.union_all(shapely.polygons(points[faces][:, :, :2]))
+            self.assertAlmostEqual(ceiling.area + glass.area, plan.area, places=4)
 
     def test_common_floor_and_roof_stop_at_the_court(self):
         plan = rotate(
