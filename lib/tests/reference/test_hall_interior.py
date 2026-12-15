@@ -96,6 +96,24 @@ class HallInteriorTests(unittest.TestCase):
             self.assertGreater(len(hits), 0)
             np.testing.assert_allclose(hits, x * 0.08, atol=1e-7)
 
+    def test_grade_walk_stops_at_enclosed_hall_but_remains_in_court(self):
+        plan = shapely.box(-32, -21, 32, 21).difference(shapely.box(-6, -6, 6, 6))
+        tags = {"building": "warehouse", "render_height": 5, "roof:shape": "flat"}
+        walk = shapely.LineString([(-45, 0), (45, 0)])
+        source = SimpleNamespace(
+            features=[
+                ("building", plan, tags),
+                ("transportation", walk, {"class": "path", "subclass": "footway"}),
+            ],
+            height=lambda xy: xy[:, 0] * 0.08,
+        )
+        mesh = assemble(source, 50)
+        self.assertIn("interior floor", mesh)
+        for x in (-40, 0, 40):
+            self.assertTrue(len(support_height(mesh["sidewalk"], (x, 0))))
+        for x in (-20, 20):
+            self.assertFalse(len(support_height(mesh["sidewalk"], (x, 0))))
+
     def test_service_bay_is_not_part_of_the_hall_floor_cut(self):
         plan = shapely.box(0, 0, 68, 34)
         bay = shapely.box(8, 0, 14, 7)
