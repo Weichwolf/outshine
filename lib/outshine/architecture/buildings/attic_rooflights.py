@@ -9,6 +9,7 @@ from outshine.materials.palette import WINDOW_GLAZING
 
 from .clay_roof import GAUGE_M, draw_courses, draw_ridges
 from .facade import BAY_PITCH_M, STOREY_PITCH_M
+from .roof_finish import pitched_finish
 from .rooflight_panels import DEPTH_M, FRAME_MATERIAL, GLASS_MATERIAL, template
 
 WIDTH_M = 1.14
@@ -75,7 +76,9 @@ def _planes(triangles):
         yield valid[selected], np.array([gx, gy]), z
 
 
-def _draw_plane(meshes, faces, gradient, intercept, eave, windows, tiles, skirts):
+def _draw_plane(
+    meshes, faces, gradient, intercept, eave, windows, tiles, skirts, finish
+):
     plan = shapely.union_all(shapely.polygons(faces))
     parts = list(polygons(plan))
     cuts = (
@@ -92,15 +95,15 @@ def _draw_plane(meshes, faces, gradient, intercept, eave, windows, tiles, skirts
             strips = shapely.polygons(edges[aligned, :, :2])
             covering = polygons(shapely.union_all([*cuts, *strips], grid_size=1e-7))
         for field in covering:
-            draw_courses(meshes, field, gradient, intercept, eave)
+            draw_courses(meshes, field, gradient, intercept, eave, finish.courses)
     if all(cut is part for cut, part in zip(cuts, parts, strict=True)):
         return False
     for cut in cuts:
-        add_polygon_cap(meshes, "roof tile", cut, lambda xy: xy @ gradient + intercept)
+        add_polygon_cap(meshes, finish.field, cut, lambda xy: xy @ gradient + intercept)
     return True
 
 
-def draw_pitched_surface(meshes, roof, tags, view, skirts=()):
+def draw_pitched_surface(meshes, roof, tags, view, skirts=(), *, finish=None):
     triangles = roof.surface.reshape(-1, 3, 3)
     plain = np.ones(len(triangles), dtype=bool)
     windows = (
@@ -111,12 +114,8 @@ def draw_pitched_surface(meshes, roof, tags, view, skirts=()):
         and tags.get("building")
         not in {"church", "cathedral", "garage", "shed", "warehouse", "industrial"}
     )
-    clay = tags.get("roof:material", tags.get("roof_material")) in (
-        None,
-        "tiles",
-        "roof_tiles",
-        "clay_tiles",
-    )
+    finish = finish or pitched_finish(tags)
+    clay = bool(finish.courses)
     eye = np.r_[view.eye, view.elevation]
     if clay or windows:
         for indices, gradient, z in _planes(triangles):
@@ -131,7 +130,7 @@ def draw_pitched_surface(meshes, roof, tags, view, skirts=()):
                 continue
             tiles = clay and distance * 5 < view.focal * GAUGE_M
             if (windows or tiles) and _draw_plane(
-                meshes, faces, gradient, z, roof.eave, windows, tiles, skirts
+                meshes, faces, gradient, z, roof.eave, windows, tiles, skirts, finish
             ):
                 plain[indices] = False
         if (
@@ -139,8 +138,10 @@ def draw_pitched_surface(meshes, roof, tags, view, skirts=()):
             and np.linalg.norm(triangles.mean(axis=(0, 1)) - eye) < view.focal * 0.14
         ):
             draw_ridges(
-                meshes, np.concatenate((triangles, *skirts)) if skirts else triangles
+                meshes,
+                np.concatenate((triangles, *skirts)) if skirts else triangles,
+                finish.courses[2],
             )
     if plain.any():
         vertices = triangles[plain].reshape(-1, 3)
-        meshes.add("roof tile", vertices, np.arange(len(vertices)).reshape(-1, 3))
+        meshes.add(finish.field, vertices, np.arange(len(vertices)).reshape(-1, 3))

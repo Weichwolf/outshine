@@ -23,6 +23,7 @@ from outshine.architecture.buildings.facade import (
     has_window_bays,
     window_proportions,
 )
+from outshine.architecture.buildings.roof_finish import pitched_finish
 from outshine.architecture.buildings.structures import suppressed
 from outshine.geometry.geodesy import axes, ecef, local_metric
 from outshine.geometry.polygons import individual_polygons
@@ -147,7 +148,7 @@ def building_shells(
     names = np.asarray([wall_material("regional walls", c) for c in colours])
     products, pitched, eaves = (
         regional_pitched_roofs(
-            polys, index, low, high, heights, partial, properties, names, focal
+            polys, index, low, high, heights, partial, properties, names, focal, source
         )
         if not distant
         else ([], np.zeros(len(polys), dtype=bool), high)
@@ -271,7 +272,7 @@ def wall_footings(a, b, parent, low, grounded, ground):
 
 
 def regional_pitched_roofs(
-    polys, owners, low, tops, heights, partial, props, names, focal
+    polys, owners, low, tops, heights, partial, props, names, focal, source
 ):
     distance = shapely.distance(polys, shapely.Point(0, 0))
     eligible = (heights[owners, 0] == 0) & ~partial[owners]
@@ -287,7 +288,8 @@ def regional_pitched_roofs(
     )
     batches = {}
     for i, roof in roofs:
-        batches.setdefault("roof tile", []).append(roof.surface)
+        finish = pitched_finish(props[owners[i]], polys[i], source)
+        batches.setdefault(finish.field, []).append(roof.surface)
         if len(roof.ends):
             batches.setdefault(names[owners[i]], []).append(roof.ends)
     result = []

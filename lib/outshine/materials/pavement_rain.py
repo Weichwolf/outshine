@@ -8,7 +8,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.surface_overlay import triangle_weights
-from outshine.materials.roofs import ROOF_SURFACES
+from outshine.materials.roofs import ROOF_COVER
 from outshine.terrain.forest_roadside import OCHRE_PAVEMENT_MARGIN, PAVEMENT_MARGIN
 from outshine.terrain.ground_surface import project_triangles, terrain_triangles
 
@@ -28,7 +28,7 @@ _PAVEMENT_RAIN = {
     "pavement paint": (0.22, 0.24),
 }
 _SHELTER_MATERIALS = frozenset({
-    "road", "bridge deck", "bridge structural concrete", *ROOF_SURFACES,
+    "road", "bridge deck", "bridge structural concrete", *ROOF_COVER,
 })
 
 
@@ -51,10 +51,14 @@ def _height(triangles, points):
 
 
 def _roofs(local):
-    xyz = np.concatenate(
-        [_faces(*value) for name, value in local.items() if name in _SHELTER_MATERIALS],
-        axis=0,
-    )
+    roofs = [
+        _faces(*value)
+        for name, value in local.items()
+        if name.partition(" #")[0] in _SHELTER_MATERIALS
+    ]
+    if not roofs:
+        return None, None
+    xyz = np.concatenate(roofs, axis=0)
     triangles = shapely.polygons(xyz[:, :, :2])
     supported = shapely.area(triangles) > 1e-9
     return shapely.STRtree(triangles[supported]), xyz[supported]
@@ -177,11 +181,7 @@ def rain_surfaces(surfaces, local, weather):
         darkening, _ = _PAVEMENT_RAIN[draw.material]
         response = (1 - darkening * wetness, wetness)
         if shelter is None:
-            shelter = (
-                _roofs(local)
-                if _SHELTER_MATERIALS.intersection(local)
-                else (None, None)
-            )
+            shelter = _roofs(local)
         index, overhead = shelter
         if index is None:
             yield draw._replace(pavement=response)

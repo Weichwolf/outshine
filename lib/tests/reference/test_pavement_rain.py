@@ -48,7 +48,8 @@ class PavementRainTest(unittest.TestCase):
         local = {
             "roof coping": plane(0, 0.2, 13.1, 13.1),
             "roof terrace": plane(0.2, 3, 12, 12),
-            "roof": plane(3, 9, 15, 15),
+            "roof": plane(3, 6, 15, 15),
+            "roof tile #8b513d": plane(6, 9, 15, 15),
         }
         rain = SimpleNamespace(rain_mm_h=8.0)
         batches = rain_surfaces([SurfaceDraw("sidewalk", *walk)], local, rain)

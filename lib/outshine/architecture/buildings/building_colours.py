@@ -70,6 +70,10 @@ def facade_material(colour):
 
 def mapped_colour(properties):
     value = properties.get("building:colour") or properties.get("colour")
+    return parse_colour(value)
+
+
+def parse_colour(value):
     if not isinstance(value, str):
         return None
     value = value.strip()
