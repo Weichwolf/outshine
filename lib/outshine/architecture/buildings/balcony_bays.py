@@ -10,14 +10,13 @@ import shapely
 from .balconies import BalconyPlan, balcony_plates, balcony_surface
 from .balcony_planters import planter_parts
 from .building_colours import building_seed
+from .guards import MAX_SPACING_M, POST_M
 from .interiors import FINISHED_FLOOR_M
 
 Planting = Callable[[int], Iterable[tuple[str, np.ndarray, np.ndarray]]]
 
 UPSTAND_M = 0.38
 RAIL_M = 0.05
-POST_M = 0.025
-MAX_SPACING_M = 0.12
 RESIDENTIAL = {"apartments", "residential", "hotel", "dormitory", "flats"}
 
 
