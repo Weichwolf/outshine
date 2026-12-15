@@ -508,8 +508,9 @@ def draw_facade(
             axis,
             normal,
             bottom,
-            np.flatnonzero(detail == 2),
+            np.flatnonzero(detail),
             balconies,
+            view,
         )
     if room_frontage is not None:
         for material, part in station_frames(repeats[0][1], detail, visible, clear):
