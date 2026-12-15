@@ -1,5 +1,7 @@
 """Keep public footways continuous across closed service pavement."""
 
+from itertools import product
+
 import numpy as np
 import shapely
 from shapely.ops import substring
@@ -118,16 +120,26 @@ def service_walk_fits(course, width, surfaces, reserved):
         staged, area = fit
         if area.covers(strip) and _direct_walk(course, surfaces | staged):
             yield staged, area, None
-    retained = _retained_service_walk(course, width, surfaces, reserved)
+    # Try shorter edits first. Each end can stop independently. Reserve
+    # half of any extra reach for continuing the full-width walk.
+    for factors in sorted(product((1, 2, 3, 4), repeat=2), key=sum):
+        retained = _retained_service_walk(course, width, surfaces, reserved, factors)
+        if retained is not None:
+            yield retained
+    # Preserve the original short, minimum-excess option as a last resort.
+    retained = _retained_service_walk(course, width, surfaces, reserved, None)
     if retained is not None:
         yield retained
 
 
-def _retained_service_walk(course, width, surfaces, reserved):
+def _retained_service_walk(course, width, surfaces, reserved, factors):
     """Seat a through walk on low side walls between two unchanged seams."""
     ends = shapely.get_coordinates(course)
     direction = (ends[1] - ends[0]) / course.length
-    tie = shapely.LineString(ends + np.array([[-1.5], [1.5]]) * width * direction)
+    offset = np.array([[-1.5], [1.5]]) * width * direction
+    reach = offset * np.asarray(factors or (1, 1))[:, None]
+    tie = shapely.LineString(ends + reach)
+    through = shapely.LineString(ends + (reach - offset) / 2)
     area = tie.buffer(width / 2, cap_style="flat")
     if area.intersects(reserved):
         return None
@@ -155,7 +167,8 @@ def _retained_service_walk(course, width, surfaces, reserved):
         width,
         surfaces,
         maximum_change_m=0.5,
-        through=course,
+        through=through,
+        strict_ties=factors is not None,
         surface_grade=_MAXIMUM_VERGE_GRADE,
     )
     if fitted is None:
@@ -173,6 +186,6 @@ def _retained_service_walk(course, width, surfaces, reserved):
             *surfaces[material], fitted.vertices, fitted.triangles, footprint=cut
         )
     }
-    if not _direct_walk(course, surfaces | staged):
+    if not _direct_walk(through, surfaces | staged):
         return None
     return staged, area, walls
