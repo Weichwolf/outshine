@@ -52,6 +52,34 @@ class CrossingExit(ExitApron):
         return (shapely.LineString([self.edge.centroid.coords[0], self.rim]),)
 
 
+def replacement_area(pieces, walk, accesses, domain, blockers, paths, used):
+    """Require a single free footprint covering the existing exit."""
+    area = shapely.union_all(pieces, grid_size=1e-6)
+    occupied = [
+        *blockers,
+        *(f.footprint for f, _, _ in accesses),
+        *(p.footprint for _, panels, _ in accesses for p in panels if p is not walk),
+    ]
+    if (
+        area.geom_type != "Polygon"
+        or area.interiors
+        or area.area < sum(p.area for p in pieces) - 1e-5
+        or area.difference(domain).area > 1e-5
+        or walk.footprint.difference(area).area > 1e-5
+        or any(
+            area.intersects(b) and area.intersection(b).area > 1e-5 for b in occupied
+        )
+        or any(
+            g not in used
+            and g.dwithin(area, w / 2)
+            and area.intersection(route_area(g, w)).area > 1e-5
+            for g, _, w in paths
+        )
+    ):
+        return
+    return area
+
+
 def _exit(a, b, level, material, direction, height):
     return CrossingExit(
         _strip(a, b),
