@@ -1,0 +1,53 @@
+"""Resolve institutional frontage from unambiguous building occupants."""
+
+from collections import defaultdict
+
+import numpy as np
+import shapely
+
+
+def occupants_by_building(index, observations):
+    """Exclude points on walls or inside more than one candidate outline."""
+    points = np.asarray([point for point, _ in observations], dtype=object)
+    sites, hosts = index.query(points, "within")
+    matches = np.bincount(sites)
+    tenants = defaultdict(list)
+    for site, host in zip(sites, hosts, strict=True):
+        if matches[site] == 1:
+            tenants[host].append(observations[site])
+    return dict(tenants)
+
+
+def workplace_uses(footprints, parents, features):
+    occupants = [
+        (point, tags)
+        for layer, point, tags in features
+        if layer == "poi" and isinstance(point, shapely.Point) and tags.get("class")
+    ]
+    if not any(t["class"] in ("school", "office") for _, t in occupants):
+        return {}
+    owners = [
+        polygon
+        for i, (polygon, tags) in enumerate(footprints)
+        if i not in parents and not tags.get("render_min_height")
+    ]
+    tenants = occupants_by_building(shapely.STRtree(owners), occupants)
+    uses = {}
+    for building, entries in tenants.items():
+        classes = {tags["class"] for _, tags in entries}
+        if classes == {"school"}:
+            uses[owners[building]] = "school"
+        elif classes == {"office"} and (
+            any(tags.get("subclass") == "government" for _, tags in entries)
+            or len({point for point, _ in entries}) > 1
+        ):
+            uses[owners[building]] = "office"
+    return uses
+
+
+def frontage_tags(tags, use):
+    if not use or tags.get("building") not in (None, "yes"):
+        return tags
+    if any(tags.get(key) for key in ("amenity", "shop", "tourism", "historic")):
+        return tags
+    return tags | {"building": use}

@@ -39,11 +39,17 @@ class WindowProportions:
     height: float = 0.55
     clerestory: bool = False
 
+    @property
+    def curtains(self):
+        return not self.clerestory and self not in (SCHOOL, OFFICE)
+
 
 PORTRAIT = WindowProportions(0.36, 0.64)
 STANDARD = WindowProportions()
 LANDSCAPE = WindowProportions(0.58, 0.52)
 RIBBON = WindowProportions(0.76, 0.50)
+SCHOOL = WindowProportions(0.72, 0.60)
+OFFICE = WindowProportions(0.56, 0.58)
 HALL = WindowProportions(0.80, 0.36, clerestory=True)
 HALL_PITCH_M = 2 * BAY_PITCH_M
 
@@ -86,7 +92,11 @@ def window_proportions(tags, footprint=None, source=None):
         "cathedral",
     ):
         return PORTRAIT
-    if use in ("office", "commercial", "school"):
+    if use == "school" or tags.get("amenity") == "school":
+        return SCHOOL
+    if use == "office":
+        return OFFICE
+    if use == "commercial":
         return RIBBON
     if _hall_frontage(tags, footprint):
         return HALL
@@ -349,6 +359,7 @@ def storey_glazing(
     lower_footprint,
     balconies,
     shared,
+    curtains=True,
 ):
     from .interiors.window_views import MAX_ROOM_WINDOWS, draw_window_rooms
 
@@ -399,6 +410,7 @@ def storey_glazing(
                 height,
                 lower_footprint if floors[row] < floor_min else footprint,
                 storey=row,
+                curtains=curtains,
                 recess=recess,
                 clearance=clearance,
             )
@@ -406,16 +418,17 @@ def storey_glazing(
     return glazing if glazing.any() else None
 
 
-def station_frames(repeat, detail, visible, clear):
+def bay_frames(repeat, detail, face, clear, *, individual=False):
     """Group the windows of each room behind a shared projecting head."""
     from .interiors.window_views import MAX_ROOM_WINDOWS
 
     pitch, _ = repeat.cell_size_m
     gap = pitch * (1 - repeat.opening_width)
     half = min(0.18, (gap / 2 - SILL_MARGIN_M) / 2)
-    if half < 0.08 or repeat.columns < MAX_ROOM_WINDOWS:
+    group = 1 if individual else MAX_ROOM_WINDOWS
+    if half < 0.08 or repeat.columns < group:
         return
-    axes = np.r_[np.arange(0, repeat.columns, MAX_ROOM_WINDOWS), repeat.columns]
+    axes = np.r_[np.arange(0, repeat.columns, group), repeat.columns]
     centres = axes * pitch
     centres[0] += half
     centres[-1] -= half
@@ -425,7 +438,7 @@ def station_frames(repeat, detail, visible, clear):
         if not (detail[max(0, i - 1) : i + 1] == 2).any():
             continue
         span = (centre - half, centre + half)
-        if visible is None or visible.covers(
+        if face is None or face.covers(
             shapely.box(span[0], 0, span[1], repeat.height_m)
         ):
             piers.append(span)
@@ -530,9 +543,16 @@ def draw_facade(
             balconies,
             view,
         )
-    if room_frontage is not None:
-        for material, part in station_frames(repeats[0][1], detail, visible, clear):
-            placed(meshes, material, *part, a, axis, normal, bottom)
+    if room_frontage is not None or windows in (SCHOOL, OFFICE):
+        # Carry piers down to the footing through grade, but never across a door.
+        face = visible.difference(wall_opening) if wall_opening is not None else visible
+        for rise, repeat in repeats:
+            support = translate(face, yoff=-rise) if face is not None else None
+            mask = translate(clear, yoff=-rise) if clear is not None else None
+            for material, part in bay_frames(
+                repeat, detail, support, mask, individual=windows == OFFICE
+            ):
+                placed(meshes, material, *part, a, axis, normal, bottom + rise)
 
     def emit_bays(shared):
         boundaries = np.r_[0, np.flatnonzero(detail[1:] != detail[:-1]) + 1, columns]
@@ -574,6 +594,7 @@ def draw_facade(
                     lower_footprint,
                     balconies,
                     shared,
+                    curtains=windows.curtains,
                 )
             if shared:
                 if glazing is None:
