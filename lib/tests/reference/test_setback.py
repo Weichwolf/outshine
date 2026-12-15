@@ -31,23 +31,28 @@ class SetbackTest(unittest.TestCase):
             neighbours,
             tags=self.tags,
         )
-        xyz, faces = map(np.asarray, mesh["roof"])
-        triangles = xyz[faces]
-        self.assertTrue((np.ptp(triangles[:, :, 2], axis=1) == 0).all())
-        return {
-            z: shapely.union_all(
-                shapely.polygons(triangles[triangles[:, 0, 2] == z, :, :2])
-            )
-            for z in np.unique(xyz[:, 2])
-        }
+        roofs = {}
+        for name in ("roof", "roof terrace", "roof coping"):
+            if name not in mesh:
+                continue
+            xyz, faces = map(np.asarray, mesh[name])
+            triangles = xyz[faces]
+            self.assertEqual(np.ptp(xyz[:, 2]), 0)
+            roofs[xyz[0, 2]] = shapely.union_all(shapely.polygons(triangles[:, :, :2]))
+        return roofs
 
     def test_top_floor_and_exposed_roof_partition_the_block(self):
         plan = shapely.box(0, 0, 40, 32).difference(shapely.box(12, 12, 28, 20))
         form = self.form(plan)
         roofs = self.roof(form)
-        self.assertEqual(len(roofs), 2)
+        self.assertEqual(len(roofs), 3)
         upper = roofs[form.top]
-        lower = roofs[min(roofs)]
+        terrace = roofs[min(roofs)]
+        coping = roofs[min(roofs) + 1.1]
+        self.assertTrue(coping.covers(plan.boundary))
+        self.assertAlmostEqual(terrace.distance(plan.boundary), 0.2)
+        self.assertAlmostEqual(terrace.intersection(coping).area, 0)
+        lower = terrace.union(coping)
         self.assertGreater(upper.distance(plan.boundary), 1)
         self.assertAlmostEqual(upper.area + lower.area, plan.area)
         self.assertTrue(upper.union(lower).equals(plan))
@@ -65,7 +70,7 @@ class SetbackTest(unittest.TestCase):
         self.assertTrue(plan.contains(storey.plan))
         self.assertGreater(storey.plan.distance(plan.boundary), 1.5)
         roofs = self.roof(form)
-        self.assertEqual(len(roofs), 2)
+        self.assertEqual(len(roofs), 3)
         self.assertAlmostEqual(roofs[form.top].area, storey.plan.area)
         self.assertAlmostEqual(sum(r.area for r in roofs.values()), plan.area)
         self.assertIsNone(

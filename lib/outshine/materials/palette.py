@@ -37,6 +37,7 @@ from outshine.materials.mangrove_floor import (
 )
 from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_LITTER, NEEDLE_TRAIL
 from outshine.materials.posidonia_matte import DEAD_MATTE, MATTE_BED
+from outshine.materials.roofs import ROOF_SURFACES
 from outshine.materials.salt_crust import SALT_CRUST, SALT_TREAD
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.coastal_granite import (
@@ -464,8 +465,7 @@ SURFACES = {
     "rail head": ((0.51, 0.49, 0.45), 0.25),
     "tram slab": ((0.29, 0.28, 0.255), 0.82),
     "tram flangeway": ((0.045, 0.042, 0.037), 0.88),
-    "roof": ((0.20, 0.10, 0.06), 0.77),
-    "roof tile": ((0.235, 0.089, 0.052), 0.82),
+    **ROOF_SURFACES,
     "foundation": ((0.27, 0.26, 0.23), 0.85),
     "portal stone": ((0.40, 0.36, 0.30), 0.76),
     "window sill": ((0.39, 0.35, 0.28), 0.77),

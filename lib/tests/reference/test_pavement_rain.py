@@ -43,6 +43,22 @@ class PavementRainTest(unittest.TestCase):
                 self.assertAlmostEqual(dry, 40)
                 self.assertAlmostEqual(wet, 60)
 
+    def test_setback_roof_shelters_the_entire_passage(self):
+        walk = plane(0, 10, 0, 0)
+        local = {
+            "roof coping": plane(0, 0.2, 13.1, 13.1),
+            "roof terrace": plane(0.2, 3, 12, 12),
+            "roof": plane(3, 9, 15, 15),
+        }
+        rain = SimpleNamespace(rain_mm_h=8.0)
+        batches = rain_surfaces([SurfaceDraw("sidewalk", *walk)], local, rain)
+        dry = sum(
+            area(draw.vertices, draw.faces)
+            for draw in batches
+            if draw.pavement == PAVEMENT_DRY
+        )
+        self.assertAlmostEqual(dry, 90)
+
     def test_touching_deck_is_shelter_only_above_the_separation(self):
         road = plane(0, 10, 0, 0)
         deck = plane(0, 10, 0, 0.08)

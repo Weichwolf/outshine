@@ -560,6 +560,7 @@ SURFACE_DETAIL = {
     },
     "wall": "plaster",
     "street base": "plaster",
+    "roof terrace": "stone",
     "street trim": "concrete",
     "oak bark": "oak bark",
     "beech bark": "beech bark",
