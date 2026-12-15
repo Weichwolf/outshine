@@ -160,6 +160,33 @@ class StairwayTest(unittest.TestCase):
         self.assertAlmostEqual(stair.ports[0].elevation, 0.4)
         self.assertAlmostEqual(stair.ports[-1].elevation, 8.7)
 
+    def test_guard_opening_depends_only_on_adjoining_landings(self):
+        stair = fit_counted_stairway(
+            LineString([(0, 0), (8, 0)]), 1.8, (0, 1.6), 10
+        )
+
+        def iron(areas, attached=()):
+            mesh = MeshBuffers()
+            draw_stair_guards(
+                mesh,
+                [stair],
+                [SimpleNamespace(footprint=area) for area in areas],
+                attached,
+                ground_stairs=[stair],
+                wall_ground=SimpleNamespace(heights=lambda xy: np.zeros(len(xy))),
+            )
+            return np.asarray(mesh["painted iron"][0])
+
+        opening = box(3, 0.9, 5, 2.4)
+        rail = iron([opening])
+        full = iron([])
+        self.assertFalse(np.any((rail[:, 1] > 0) & (abs(rail[:, 0] - 4) < 0.9)))
+        self.assertTrue(np.any((full[:, 1] > 0) & (abs(full[:, 0] - 4) < 0.9)))
+        remote = [box(i, 25, i + 1, 26) for i in range(24)]
+        np.testing.assert_array_equal(
+            rail, iron([*remote, opening], [LineString([(2, 20), (8, 20)])])
+        )
+
     def test_ground_stairs_separate_the_handrail_from_exposed_bays(self):
         def rail(count, ground):
             stair = fit_counted_stairway(

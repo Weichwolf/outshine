@@ -259,16 +259,23 @@ def draw_stair_guards(
 ):
     if not stairs:
         return
-    exterior = shapely.union_all([p.footprint for p in [*stairs, *landings]])
-    exterior = exterior.boundary.buffer(2e-6, quad_segs=1)
-    if attached:
-        exterior = exterior.difference(shapely.union_all(attached).buffer(2e-6))
+    boundaries = shapely.STRtree([p.footprint for p in [*stairs, *landings]])
+    contacts = shapely.STRtree(attached)
     clearances = shapely.STRtree([floor.footprint for floor in keep_clear])
     grounded = {id(stair) for stair in ground_stairs}
     for stair in stairs:
         on_ground = id(stair) in grounded
         if not on_ground and abs(stair.heights[-1] - stair.heights[0]) < 0.50:
             continue
+        # Remote polygons can change the precision of a global overlay and
+        # hence move an unrelated rail end. Only joining surfaces open a side.
+        adjacent = boundaries.query(stair.footprint, "dwithin", 4e-6)
+        outline = shapely.union_all(boundaries.geometries[np.sort(adjacent)])
+        exterior = outline.boundary.buffer(2e-6, quad_segs=1)
+        edges = contacts.query(stair.footprint, "dwithin", 4e-6)
+        if len(edges):
+            joins = shapely.union_all(contacts.geometries[np.sort(edges)])
+            exterior = exterior.difference(joins.buffer(2e-6))
         nearby = clearances.query(stair.footprint.buffer(0.1), "intersects")
         if not len(nearby):
             ground = None

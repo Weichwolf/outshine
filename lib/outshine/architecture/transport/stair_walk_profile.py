@@ -8,7 +8,12 @@ import shapely
 from .passage_pavement import MAXIMUM_GRADE
 from .stair_branches import StairApron
 
-_MAX_CUT_FILL_M = 1.2
+MAX_CUT_FILL_M = 1.2
+
+
+@dataclass(frozen=True)
+class WalkVerge(StairApron):
+    pavement: str
 
 
 @dataclass(frozen=True)
@@ -103,7 +108,7 @@ def grade_side_walk(line, width, stair, apron, height, domain):
     ground = height(edges.reshape(-1, 2)).reshape(-1, 2)
     if (
         not np.isfinite(ground).all()
-        or np.max(abs(ground - levels[:, None])) > _MAX_CUT_FILL_M
+        or np.max(abs(ground - levels[:, None])) > MAX_CUT_FILL_M
     ):
         return ()
     if np.max(np.ptp(ground, axis=1)) <= width * MAXIMUM_GRADE:
@@ -138,5 +143,7 @@ def grade_side_walk(line, width, stair, apron, height, domain):
                 area.boundary.intersection(rim, grid_size=1e-6),
             )
         )
-    panels.append(StairApron(verge, terminal, target, width / 2, "ground"))
+    panels.append(
+        WalkVerge(verge, terminal, target, width / 2, "ground", apron.material)
+    )
     return tuple(panels)
