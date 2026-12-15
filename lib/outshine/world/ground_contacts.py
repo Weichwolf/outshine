@@ -3161,7 +3161,14 @@ def fit_ground_contacts(
             ]
         )
         architecture.covered_footways = install_covered_footways(
-            paved, rail_decks, meshes, ground_pavement, extent, occupied, plinths
+            paved,
+            rail_decks,
+            meshes,
+            ground_pavement,
+            extent,
+            occupied,
+            plinths,
+            architecture.ground_crosswalks,
         )
     if architecture.ground_crosswalks or architecture.covered_footways:
         road_mesh = ground_mesh("road")

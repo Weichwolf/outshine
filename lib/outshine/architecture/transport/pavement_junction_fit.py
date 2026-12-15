@@ -342,6 +342,7 @@ def _rebuild_crossing(
     drainage=(),
     retessellate=False,
     exact_walk=False,
+    solve=_solve,
 ):
     xy, faces = mesh.vertices[:, :2], mesh.triangles
     grid = shapely.polygons(xy[faces])
@@ -371,7 +372,7 @@ def _rebuild_crossing(
         system, rhs, scale = constrain_drainage(
             mesh, grid, system, rhs, scale, drainage
         )
-    change = _solve(mesh, grid, system, rhs, scale, fixed, height_limit)
+    change = solve(mesh, grid, system, rhs, scale, fixed, height_limit)
     if change is None:
         return None
     points = np.c_[xy, mesh.vertices[:, 2] + change][faces[remeshed]]
