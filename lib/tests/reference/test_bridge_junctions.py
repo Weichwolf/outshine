@@ -340,6 +340,20 @@ class BridgeJunctionTest(unittest.TestCase):
                 fitted.vertices[vertices[:, 0] <= 6, 2], 0, atol=1e-5
             )
 
+    def test_subresolution_patch_rejects_crossing_without_sampling_terrain(self):
+        from outshine.architecture.transport.pavement_junction_fit import (
+            _crossing_lattice,
+        )
+
+        remnant = box(0.2, 0.2, 0.2000001, 0.2000001)
+        self.assertGreater(remnant.area, 0)
+        mesh = patch_mesh(remnant, self.fail, np.zeros(2), 1.0)
+        self.assertEqual(mesh.vertices.shape, (0, 3))
+        self.assertEqual(mesh.triangles.shape, (0, 3))
+        self.assertTrue(np.issubdtype(mesh.triangles.dtype, np.integer))
+        local = {"road": (np.eye(3), np.array([[0, 1, 2]]), None)}
+        self.assertIsNone(_crossing_lattice(remnant, local, (), 1.0))
+
     def test_diagonal_patch_preserves_the_dense_mesh_with_fewer_ground_samples(self):
         centre = LineString([(0, 0), (170, 159)])
         footprint = centre.buffer(5, cap_style="flat").difference(box(71, 66, 72, 67))
