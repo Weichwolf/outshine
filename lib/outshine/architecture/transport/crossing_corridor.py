@@ -239,6 +239,30 @@ def plan_crossing_corridor(
             *(item.course.buffer(item.width / 2 + _SHOULDER_M) for item in approaches),
         ]
     )
+    return _plan_corridor(
+        path,
+        raw,
+        spacing,
+        crossing.span.centroid,
+        routes,
+        surfaces,
+        extent,
+        reserved,
+        receiver_reservations,
+    )
+
+
+def _plan_corridor(
+    path,
+    raw,
+    spacing,
+    centre,
+    routes,
+    surfaces,
+    extent,
+    reserved,
+    receiver_reservations=None,
+):
     if raw.area > spacing**2 * JUNCTION_BUDGET.max_vertices or not extent.covers(raw):
         return None
     if (
@@ -275,7 +299,7 @@ def plan_crossing_corridor(
         breaks,
         spacing,
         boundary_noding_m=spacing / 20,
-        origin=shapely.get_coordinates(crossing.span.centroid)[0],
+        origin=shapely.get_coordinates(centre)[0],
     )
     if mesh is None:
         return None
@@ -283,3 +307,74 @@ def plan_crossing_corridor(
         junction_road_sections(routes, lambda xy: xy, area, cover["road"])
     )
     return CrossingCorridor(path, area, mesh, local, carriageways, bands)
+
+
+def divided_crossing_courses(start, crossings, routes, receivers):
+    """Follow a public footway across two carriageways to its next junction."""
+    reach = MINIMUM_END_CROSSFALL_REACH_M
+    available = [
+        (i, item)
+        for i, item in enumerate(crossings)
+        if item.marked and not item.requires_grade_fit and item.connected_course is None
+    ]
+    for i, first in available:
+        if not start.dwithin(first.course, reach):
+            continue
+        ends = shapely.get_point(first.course, [0, -1])
+        axis = _observed_footway(first, ends, routes)
+        if axis is None or not start.dwithin(axis, CONTACT_TOLERANCE_M):
+            continue
+        if axis.project(start) > axis.project(first.course.centroid):
+            axis = axis.reverse()
+        origin = axis.project(start)
+        near, inner = sorted(shapely.line_locate_point(axis, ends))
+        if not 0 < near - origin <= reach:
+            continue
+        for j, second in available:
+            if first.road == second.road or first.source != second.source:
+                continue
+            ports = shapely.get_point(second.course, [0, -1])
+            if not shapely.dwithin(axis, ports, CONTACT_TOLERANCE_M).all():
+                continue
+            outer, far = sorted(shapely.line_locate_point(axis, ports))
+            if not 0 < outer - inner <= reach or far >= axis.length:
+                continue
+            landing = substring(axis, far, min(far + reach, axis.length))
+            contacts = [
+                point
+                for receiver in receivers.geometries[receivers.query(landing)]
+                for point in shapely.get_parts(landing.intersection(receiver))
+                if point.geom_type == "Point"
+                and landing.project(point) > CONTACT_TOLERANCE_M
+            ]
+            if not contacts:
+                continue
+            stop = far + min(map(landing.project, contacts))
+            path = substring(axis, origin, stop).simplify(CONTACT_TOLERANCE_M)
+            if path.is_simple and path.buffer(CONTACT_TOLERANCE_M).covers(
+                first.course.union(second.course)
+            ):
+                yield i, j, path
+
+
+def plan_divided_crossing(first, second, path, routes, surfaces, extent, reserved):
+    """Fit the refuge, both roads and the landings in a single height field."""
+    half_width = max(first.width, second.width) / 2
+    middle = substring(
+        path,
+        min(path.project(point) for point in shapely.get_point(first.course, [0, -1])),
+        max(path.project(point) for point in shapely.get_point(second.course, [0, -1])),
+    )
+    raw = middle.buffer(4 * PASSAGE_WIDTH_M).union(
+        path.buffer(half_width + _SHOULDER_M)
+    )
+    return _plan_corridor(
+        path,
+        raw,
+        half_width + PASSAGE_WIDTH_M / 4,
+        first.span.centroid,
+        routes,
+        surfaces,
+        extent,
+        reserved,
+    )

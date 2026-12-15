@@ -23,6 +23,7 @@ def _offset_window(case, offset):
         "far_landing_enu_m",
         "junction_enu_m",
         "link_port_enu_m",
+        "plaza_enu_m",
     ):
         if key in case:
             xy = (np.asarray(case[key]) - offset) * metres_at(centre[1]) / metres
@@ -57,6 +58,13 @@ def _junction_sweeps(world, case, exit_port):
     if "link_port_enu_m" in case:
         port = case["link_port_enu_m"]
         paths += ((port, node, *case["approach_enu_m"], exit_port), (port, node, right))
+        if "plaza_enu_m" in case:
+            plaza = case["plaza_enu_m"]
+            paths += (
+                (plaza, port),
+                (plaza, port, node, *case["approach_enu_m"], exit_port),
+                (plaza, port, node, right),
+            )
     lengths = []
     for coords in paths:
         line = shapely.LineString(coords)
@@ -180,6 +188,16 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
             and np.isclose(x.profile_change_m, links[0].profile_change_m)
             for x in links
         ), report
+    if "refuge_roads" in case:
+        pair = [
+            x for x in architecture.ground_crosswalks if x.road in case["refuge_roads"]
+        ]
+        assert len(pair) == 2 and all(
+            x.marked and x.connected_course is not None for x in pair
+        ), report
+        assert pair[0].connected_course.equals(pair[1].connected_course), report
+        report["refuge_grades"] = [round(x.centreline_grade, 5) for x in pair]
+        assert max(x.centreline_grade for x in pair) <= case["maximum_grade"], report
     if approaches:
         for port in shapely.points(ports):
             nearest = min(approaches, key=lambda item: item.course.distance(port))

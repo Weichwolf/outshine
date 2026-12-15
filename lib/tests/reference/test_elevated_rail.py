@@ -20,7 +20,10 @@ from outshine.architecture.transport.covered_footways import (
     covered_spans,
     crossing_courses,
 )
-from outshine.architecture.transport.crossing_corridor import crossing_link_courses
+from outshine.architecture.transport.crossing_corridor import (
+    crossing_link_courses,
+    divided_crossing_courses,
+)
 from outshine.architecture.transport.deck_grades import section_deck_edge
 from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
@@ -389,6 +392,52 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertFalse(
             any(item.connections for item in private.architecture.covered_footways)
         )
+
+    def test_divided_crossing_stops_at_first_junction_in_either_direction(self):
+        line = shapely.LineString
+        axis = line([(-4, 0), (32, 0)])
+        tags = {"id": 8, "class": "path", "subclass": "footway"}
+
+        def contact(road, start, **overrides):
+            values = {
+                "road": road,
+                "source": 8,
+                "course": line([(start, 0), (start + 6, 0)]),
+                "marked": True,
+                "requires_grade_fit": False,
+                "connected_course": None,
+            }
+            return SimpleNamespace(**(values | overrides))
+
+        first = contact(1, 3)
+        second = contact(2, 13)
+        ends = shapely.STRtree([line([(x, -2), (x, 2)]) for x in [24, 21, 0]])
+
+        def paths(start=0, other=second, props=tags, receivers=ends):
+            return list(
+                divided_crossing_courses(
+                    shapely.Point(start, 0),
+                    [second if start else first, other],
+                    [(axis, props)],
+                    receivers,
+                )
+            )
+
+        for origin, target, other in [(0, 21, second), (21, 0, first)]:
+            [(i, j, path)] = paths(origin, other)
+            self.assertEqual((i, j), (0, 1))
+            self.assertEqual(list(path.coords), [(origin, 0), (target, 0)])
+        self.assertFalse(paths(props=tags | {"access": "private"}))
+        self.assertFalse(paths(receivers=shapely.STRtree([])))
+        for other in (
+            contact(1, 13),
+            contact(2, 16),
+            contact(2, 13, source=7),
+            contact(2, 13, marked=False),
+            contact(2, 13, connected_course=axis),
+            contact(2, 13, requires_grade_fit=True),
+        ):
+            self.assertFalse(paths(other=other))
 
     def test_crossing_link_follows_public_arm_to_nearest_receiver(self):
         line = shapely.LineString
