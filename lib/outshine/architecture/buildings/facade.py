@@ -23,6 +23,8 @@ MIN_WINDOW_WALL_M = 2.0
 STOREY_PITCH_M = 3.2
 MIN_UPPER_STOREY_M = 2.5
 SILL_MARGIN_M = 0.075
+FLASHING_DEPTH_M = 0.02
+FLASHING_GAP_M = 0.02
 SASH_WIDTH_M = 0.055
 DIVIDED_WIDTH_M = 1.05
 
@@ -271,16 +273,33 @@ def clipped_wall(visible, holes):
     ).reshape(-1, 3)
 
 
-def intact_windows(visible, repeat, start, rise, detailed):
+def sill_depths(clear, left, right, sill, head):
+    """Keep a folded sill above lower roofs where the full ledge would collide."""
+
+    def fits(depth):
+        return shapely.covers(
+            clear,
+            shapely.box(
+                left - SILL_MARGIN_M, sill - depth, right + SILL_MARGIN_M, head
+            ),
+        )
+
+    full = fits(SILL_MARGIN_M)
+    depths = np.where(full, SILL_MARGIN_M, 0.0)
+    if not full.all():
+        depths[~full & fits(FLASHING_DEPTH_M + FLASHING_GAP_M)] = FLASHING_DEPTH_M
+    return depths
+
+
+def intact_windows(visible, repeat, start, rise):
     u, v = opening_axes(repeat)
     quads = rectangles(u + start, v + rise)
     x0, z0 = quads[:, 0].T
     x1, z1 = quads[:, 2].T
-    margin = SILL_MARGIN_M if detailed else 0.0
-    clearance = shapely.box(x0 - margin, z0 - margin, x1 + margin, z1)
-    intact = shapely.covers(visible, clearance)
+    depths = sill_depths(visible, x0, x1, z0, z1)
+    intact = depths > 0
     holes = shapely.box(x0[intact], z0[intact], x1[intact], z1[intact])
-    return intact, quads[intact], holes
+    return intact, quads[intact], holes, depths[intact]
 
 
 def opening_area(face, buried, bottom):
@@ -289,7 +308,9 @@ def opening_area(face, buried, bottom):
     return face.difference(translate(buried, yoff=-bottom))
 
 
-def isolated_bays(repeat, intact, quads, start, rise, *, detailed, glazing=None):
+def isolated_bays(
+    repeat, intact, quads, start, rise, depths, *, detailed, glazing=None
+):
     if not len(quads):
         return
     if not detailed:
@@ -321,6 +342,10 @@ def isolated_bays(repeat, intact, quads, start, rise, *, detailed, glazing=None)
             if not len(positions):
                 continue
             vertices = points[None, :, :] + positions[:, None, :]
+            if name == "window sill":
+                vertices[:, :, 1] = np.maximum(
+                    vertices[:, :, 1], (quads[:, 0, 1] - depths)[:, None]
+                )
             indices = faces[None, :, :] + np.arange(len(positions))[
                 :, None, None
             ] * len(points)
@@ -433,15 +458,12 @@ def ribbon_links(repeat, detail, doors, clear, rise):
         return
     spans, levels = opening_axes(repeat)
     for sill, head in levels:
-        pairs = left
+        depths = np.full(len(left), SILL_MARGIN_M)
         if clear is not None:
-            bounds = shapely.box(
-                spans[left, 0] - SILL_MARGIN_M,
-                rise + sill - SILL_MARGIN_M,
-                spans[left + 1, 1] + SILL_MARGIN_M,
-                rise + head,
+            depths = sill_depths(
+                clear, spans[left, 0], spans[left + 1, 1], rise + sill, rise + head
             )
-            pairs = left[shapely.covers(clear, bounds)]
+        pairs = left[depths > 0]
         if not len(pairs):
             continue
         gaps = np.column_stack((spans[pairs, 1], spans[pairs + 1, 0]))
@@ -459,15 +481,17 @@ def ribbon_links(repeat, detail, doors, clear, rise):
         if relief.any():
             detailed = gaps[relief]
             yield "painted iron", members(detailed, [[sill, head]], -0.01, 0.025)
-            yield (
-                "window sill",
-                members(
-                    detailed + [SILL_MARGIN_M, -SILL_MARGIN_M],
-                    [[sill - SILL_MARGIN_M, sill]],
-                    -0.025,
-                    RELIEF_M,
-                ),
-            )
+            ledges = depths[depths > 0][relief]
+            for depth in np.unique(ledges):
+                yield (
+                    "window sill",
+                    members(
+                        detailed[ledges == depth] + [SILL_MARGIN_M, -SILL_MARGIN_M],
+                        [[sill - depth, sill]],
+                        -0.025,
+                        RELIEF_M,
+                    ),
+                )
 
 
 def bay_layout(repeat, individual):
@@ -674,7 +698,7 @@ def draw_facade(
                 available = (
                     None
                     if visible is None
-                    else intact_windows(clear, band, 0.0, rise, True)[0]
+                    else intact_windows(clear, band, 0.0, rise)[0]
                 )
                 glazing = storey_glazing(
                     meshes,
@@ -716,8 +740,8 @@ def draw_facade(
                 if visible is None:
                     intact = None
                 else:
-                    intact, quads, openings = intact_windows(
-                        clear, repeat, offset_m, rise, detailed
+                    intact, quads, openings, depths = intact_windows(
+                        clear, repeat, offset_m, rise
                     )
                     holes.extend(openings)
                 glazing = (
@@ -770,6 +794,7 @@ def draw_facade(
                         quads,
                         offset_m,
                         rise,
+                        depths,
                         detailed=detailed,
                         glazing=glazing,
                     )
@@ -828,7 +853,7 @@ def draw_facade(
             eligible[list(door_columns)] = False
         band = repeats[0][1]
         if visible is not None and (eligible[0] or eligible[-1]):
-            intact = intact_windows(clear, band, 0, 0, True)[0]
+            intact = intact_windows(clear, band, 0, 0)[0]
             eligible &= intact.reshape(columns, band.rows).all(axis=1)
         if eligible[0] or eligible[-1]:
             corners.add(
