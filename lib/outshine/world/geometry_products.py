@@ -136,7 +136,7 @@ class LocalGeometry(Mapping):
         floor = np.concatenate(surfaces)
         panels = shapely.polygons(floor[:, :, :2])
         floor = floor[
-            (shapely.area(panels) > 1e-10) & shapely.intersects(panels, allowed)
+            (shapely.area(panels) > CONTACT_TOLERANCE_M**2) & shapely.intersects(panels, allowed)
         ]
         if not len(floor):
             return shapely.Polygon()
@@ -151,7 +151,11 @@ class LocalGeometry(Mapping):
             nearby = scan_window_faces(vertices, faces, allowed.bounds)
             blocked.extend(sweep.occupied_projections(vertices[faces[nearby]]))
         # Centreline erosion later expands the domain by the contact tolerance.
-        return shapely.union_all(blocked).buffer(2 * CONTACT_TOLERANCE_M)
+        # Buffer before union so coincident vertical faces and slivers
+        # enter the overlay as areas, even when their projections collapse.
+        return shapely.union_all(
+            shapely.buffer(blocked, 2 * CONTACT_TOLERANCE_M), grid_size=1e-6
+        )
 
     def paved_walk_route(
         self,
@@ -188,7 +192,7 @@ class LocalGeometry(Mapping):
         )
         allowed = shapely.union_all(
             [
-                *panels[shapely.area(panels) > 1e-10],
+                *panels[shapely.area(panels) > CONTACT_TOLERANCE_M**2],
                 *(crossing.footprint for crossing in crossings),
             ]
         ).intersection(window)

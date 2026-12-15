@@ -5,10 +5,12 @@ import shapely
 from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+
 from .heights import _face_gradients
 
 STATION_SPACING_M = 0.25
-AREA_TOLERANCE_M2 = 1e-10
+AREA_TOLERANCE_M2 = CONTACT_TOLERANCE_M**2
 
 
 def walking_grade_bands(course, walk, width):

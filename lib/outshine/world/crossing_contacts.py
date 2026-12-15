@@ -822,6 +822,32 @@ def _install_crossing_links(
     return surfaces, edited
 
 
+def _drained_ramp_crossing(planner, args, windows, pavement, ramps, plinths, accepts):
+    """Refit a swept ramp crossing with the original spill paths reserved."""
+    crossing, _, surfaces, _, _ = args
+    drainage = {}
+    for repairs_left in range(2, -1, -1):
+        fit = planner(
+            *args,
+            swept_width=PASSAGE_WIDTH_M,
+            windows=windows,
+            drainage=tuple(drainage.values()),
+        )
+        trial = _stage_crossing_and_ramps(crossing, pavement, surfaces, ramps, fit)
+        if trial is None:
+            return None
+        staged, product, _ = trial
+        revised = surfaces | staged
+        if accepts(surfaces, revised, fit.affected):
+            if _approach_passage(product, (), revised) is None:
+                return None
+            return fit, trial
+        if not repairs_left or not _add_drainage_paths(
+            drainage, plinths, surfaces, revised, fit.affected
+        ):
+            return None
+
+
 def install_crossing_fits(
     crossings,
     routes,
@@ -892,12 +918,22 @@ def install_crossing_fits(
             args = crossing, routes, surfaces, extent, edge_reservations
             fit = planner(*args, windows=windows)
             trial = _stage_crossing_and_ramps(crossing, pavement, surfaces, ramps, fit)
-            if trial is None:
-                continue
+            if trial is None or (
+                bearing_check and not accepts(surfaces, surfaces | trial[0], fit.affected)
+            ):
+                if not bearing_check or not any(
+                    _crossing_serves_approach(crossing, walk)
+                    for walk in ramp_approaches
+                ):
+                    continue
+                repair = _drained_ramp_crossing(
+                    planner, args, windows, pavement, ramps, plinths, accepts
+                )
+                if repair is None:
+                    continue
+                fit, trial = repair
             staged, product, revised_ramps = trial
             revised = surfaces | staged
-            if bearing_check and not accepts(surfaces, revised, fit.affected):
-                continue
             check_ramp_crossing = ramps and (
                 bearing_check
                 or (

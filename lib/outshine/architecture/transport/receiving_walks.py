@@ -100,6 +100,17 @@ def _receiving_ports(origin, receiving, routes, width, reach):
     return sorted(candidates, key=lambda row: row[:2])
 
 
+def _receiving_turn(toe, direction, goal, forward, width):
+    """Continue the ramp axis to the receiver before turning onto it."""
+    axes = np.column_stack((direction, -forward))
+    if abs(np.linalg.det(axes)) <= 1e-8:
+        return None
+    run, reach = np.linalg.solve(axes, toe - goal)
+    if PASSAGE_WIDTH_M / 2 <= run <= width and reach >= PASSAGE_WIDTH_M / 2:
+        return toe - run * direction
+    return None
+
+
 def receiving_walk_layouts(floor, routes, walks, occupied, reverse, *, previous=None):
     route = floor.route
     line = route.line.reverse() if reverse else route.line
@@ -168,6 +179,11 @@ def receiving_walk_layouts(floor, routes, walks, occupied, reverse, *, previous=
                 toe - width / 2 * direction,
                 toe + width * (0.65 * direction + 0.12 * forward),
             )
+            # Keep the intersection of both walking axes accessible when
+            # a diagonal shortcut would bypass the adjoining footway.
+            turn = _receiving_turn(toe, direction, goal, forward, width)
+            if turn is not None:
+                throats = (turn, *throats)
             neighbour = receiving.intersection(origin.buffer(3 * width)).buffer(0)
             retained = floor.footprint.difference(former, grid_size=1e-6)
             if occupied.intersection(former).area > 1e-6:

@@ -440,7 +440,7 @@ def find_paved_walk(
     segments_per_quadrant = 16
     radius = width / (2 * np.cos(np.pi / (4 * segments_per_quadrant)))
     index = surface_index(surface)
-    usable = shapely.area(index.geometries) > 1e-10
+    usable = shapely.area(index.geometries) > CONTACT_TOLERANCE_M**2
     panels = index.geometries[usable]
     coverage = domain.intersection(shapely.union_all(panels)).buffer(
         CONTACT_TOLERANCE_M

@@ -7,7 +7,7 @@ from scipy.sparse import csr_matrix, vstack
 from outshine.geometry.surface_overlay import triangle_weights
 
 
-def constrain_drainage(mesh, grid, system, rhs, scale, outlets):
+def constrain_drainage(mesh, grid, system, rhs, scale, outlets, *, correction_only=False):
     index = shapely.STRtree(grid)
     rows, limits = [], []
     for outlet in outlets:
@@ -17,7 +17,10 @@ def constrain_drainage(mesh, grid, system, rhs, scale, outlets):
         xyz = mesh.vertices[nodes]
         weights = triangle_weights(xyz[..., :2], outlet.points[selected])
         heights = outlet.heights.copy()
-        heights[selected] = np.einsum("ij,ij->i", weights, xyz[..., 2])
+        # A correction grid has no native elevations. Its coefficients
+        # change the surveyed floor at each sample along the old spill path.
+        if not correction_only:
+            heights[selected] = np.einsum("ij,ij->i", weights, xyz[..., 2])
         matrix = csr_matrix(
             (weights.ravel(), (np.repeat(selected, 3), nodes.ravel())),
             shape=(len(heights), system.shape[1]),

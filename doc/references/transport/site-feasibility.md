@@ -143,3 +143,24 @@ against the original strip, heights and requested slope limits. Precision,
 polygonal clearance approximations and work limits can exclude candidates.
 Failure leaves the walk unresolved. Shortcuts provide an upper bound on
 route length with no claim of optimality.
+
+## Drainage when correcting a ramp crossing
+
+For a sampled basin floor 0 and an established outlet path through points i,
+let h be the original surface elevation, δ the interpolated correction and
+D the accepted spill depth. Require
+
+    δᵢ − δ₀ ≤ D + h₀ − hᵢ
+
+at every sample along the path. Outside the edited grid δ is zero. Rearranging
+bounds every corrected path elevation by the corrected basin floor plus D.
+The lowest spill over all available paths is at most the spill on this one.
+A grid of corrections therefore needs the original surveyed elevations, even
+when all its vertex heights start at zero. A grid carrying absolute terrain
+heights uses its own interpolated elevations inside the edit.
+
+[Crossing fitting](../../../lib/outshine/world/crossing_contacts.py) can add
+paths for newly affected basins and solve again. Recheck ponding on the
+emitted surface, including samples away from the constrained paths. This is
+a sufficient condition on a sampled path. Failing it leaves other outlets
+possible, and a finite sample cannot rule out sub-grid depressions.

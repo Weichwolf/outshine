@@ -48,11 +48,11 @@ def pavement_edge_profile(mesh, index, edge):
     unit = (finish - origin) / length
     faces = index.query(edge, "intersects")
     triangles = index.geometries[faces]
-    pieces = shapely.intersection(triangles[shapely.area(triangles) > 1e-10], edge)
+    pieces = shapely.intersection(triangles[shapely.area(triangles) > TOLERANCE_M**2], edge)
     contacts = shapely.get_coordinates(pieces)
     if not _covers_segment(pieces, origin, unit, length):
         triangles = index.geometries[index.query(edge, "dwithin", TOLERANCE_M)]
-        triangles = triangles[shapely.area(triangles) > 1e-10]
+        triangles = triangles[shapely.area(triangles) > TOLERANCE_M**2]
         nearby = shapely.intersection(
             shapely.buffer(triangles, TOLERANCE_M, quad_segs=1), edge
         )
@@ -68,7 +68,7 @@ def pavement_edge_profile(mesh, index, edge):
     xy = origin + knots[:, None] * unit
     xy[-1] = finish
     sample, face = index.query(shapely.points(xy), "dwithin", TOLERANCE_M)
-    valid = shapely.area(index.geometries[face]) > 1e-10
+    valid = shapely.area(index.geometries[face]) > TOLERANCE_M**2
     sample, face = sample[valid], face[valid]
     z = face_height(mesh, face, xy[sample])
     low, high = np.full(len(xy), np.inf), np.full(len(xy), -np.inf)
