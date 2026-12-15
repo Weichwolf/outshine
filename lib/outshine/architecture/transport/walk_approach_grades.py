@@ -10,6 +10,7 @@ from shapely.ops import substring
 from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
+    PASSAGE_WIDTH_M,
     height_on_triangles,
     indexed_surface_elevations,
     project_triangles,
@@ -21,7 +22,6 @@ from .graded_footways import _fit_profile
 from .passage_pavement import MINIMUM_END_CROSSFALL_REACH_M
 from .road_grade_contacts import pavement_edge_profile, surface_index
 
-PASSAGE_WIDTH_M = 0.80
 EDGE_BLEND_M = 0.20
 APRON_REACH_M = MINIMUM_END_CROSSFALL_REACH_M + 2.50
 

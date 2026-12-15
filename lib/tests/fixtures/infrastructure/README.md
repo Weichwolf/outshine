@@ -62,7 +62,10 @@ at least 1.50 m along the axis and flags runs above 16 risers, internal
 goings below 0.27 m or rises outside 0.10–0.20 m. At each end,
 `port_offsets_m` reports the largest absolute height difference across 81
 points 0.1 mm outside the end edge, or null for incomplete pavement support.
-These samples screen the adjoining pavement separately. For verified treads
+`port_grades` reports maximum absolute rise over run along and across the
+stair on a 17 × 17 grid covering the first 0.80 m of adjoining pavement.
+A null entry means support was incomplete. Check turns and route alignment
+separately. A flush edge can still lead to a steep slope. For verified treads
 and risers, `obstructions` lists non-pavement materials intersecting a sweep
 from 2 mm to 2.10 m above the clipped horizontal treads. Check the list
 separately from tread status. Other faces with a stair pavement material

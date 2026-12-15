@@ -19,6 +19,7 @@ from outshine.architecture.transport.route_class import (
 )
 from outshine.materials.channel_bank import CHANNEL_BANK
 
+PASSAGE_WIDTH_M = 0.80
 BUS_LANE_WIDTH_M = 3.4
 ROAD_WIDTH = {
     "motorway": 7.5,

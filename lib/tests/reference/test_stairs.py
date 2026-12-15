@@ -661,6 +661,7 @@ class StairwayTest(unittest.TestCase):
                     [stair.footprint, reservation, *extra],
                     joined,
                     replaced,
+                    height=lambda xy: np.zeros(len(xy)),
                 )
             )
 
@@ -670,6 +671,117 @@ class StairwayTest(unittest.TestCase):
         self.assertFalse(candidates(box(-0.5, -0.1, -0.2, 0.1)))
         self.assertFalse(candidates(joined=apron.edge))
         self.assertFalse(candidates(replaced={shapely.normalize(line)}))
+
+    def test_crossing_walk_must_already_support_the_full_apron(self):
+        stair = fit_stairway(LineString([(0, 0), (5, 0)]), 1.8, lambda _: [0, 1])
+
+        def candidates(x, **tags):
+            line = LineString([(x, -4), (x, 4)])
+            walk = (
+                "transportation",
+                line,
+                {"class": "path", "subclass": "footway", **tags},
+            )
+            return list(
+                receiving_aprons(
+                    [walk],
+                    [stair],
+                    box(-4, -5, 8, 5),
+                    [stair.footprint],
+                    LineString(),
+                    (),
+                    height=lambda xy: np.zeros(len(xy)),
+                )
+            )
+
+        (apron,) = candidates(-0.3)
+        self.assertTrue(apron.footprint.covers(box(-0.89, -0.89, 0, 0.89)))
+        self.assertFalse(candidates(0.1))
+        self.assertFalse(candidates(-0.3, brunnel="bridge"))
+
+    def test_steep_side_exit_sets_the_turn_level_in_both_directions(self):
+        for reverse in (False, True):
+            axis = LineString([(0, 0), (6, 0)])
+            features = [
+                (
+                    "transportation",
+                    axis.reverse() if reverse else axis,
+                    {"class": "path", "subclass": "steps"},
+                ),
+                (
+                    "transportation",
+                    LineString([(0, 0), (0, 4)]),
+                    {"class": "path", "subclass": "footway"},
+                ),
+            ]
+            stairs, _ = local_stairways(
+                features,
+                box(-8, -8, 8, 8),
+                shapely.Polygon(),
+                lambda xy: 0.2 * xy[:, 0] + 0.15 * xy[:, 1],
+                carried=set(),
+                rail_space=shapely.Polygon(),
+            )
+            (flight,) = stairs
+            start, end = flight.ports[::-1] if reverse else flight.ports
+            self.assertAlmostEqual(start.elevation, -0.45 * 0.2 + 1.8 * 0.15)
+            self.assertAlmostEqual(end.elevation, 1.2)
+            landing, ramp = receiving_aprons(
+                features,
+                stairs,
+                box(-8, -8, 8, 8),
+                [flight.footprint],
+                LineString(),
+                (),
+                height=lambda xy: 0.2 * xy[:, 0] + 0.15 * xy[:, 1],
+            )
+            # The receiving path reaches the same level on its far rim.
+            # Do not follow the lower terrain beneath the turn.
+            probes = np.array([[-0.45, y, 0.15 * y - 0.09] for y in (0.9, 1.35, 1.8)])
+            np.testing.assert_allclose(ramp.heights(probes), landing.elevation)
+            # Immediately behind the corner, stay flush with the tread side.
+            inside = np.array([[0.1, 0.9, 0.155], [0.1, 1.8, 0.29]])
+            np.testing.assert_allclose(ramp.heights(inside), [landing.elevation, 0.29])
+
+    def test_turning_landing_and_pedestrian_street_meet_emitted_treads(self):
+        source = SimpleNamespace(
+            height=lambda xy: 0.16 * xy[:, 0] + 0.07 * xy[:, 1],
+            features=[
+                (
+                    "transportation",
+                    LineString(points),
+                    {"class": "path", "subclass": role},
+                )
+                for points, role in (
+                    ([(0, 0), (4, 0)], "steps"),
+                    ([(0.2, 4), (0, 0)], "footway"),
+                    ([(4, 0), (7, 0)], "pedestrian"),
+                )
+            ],
+        )
+        meshes = MeshBuffers()
+        vertices, quads = terrain_grid(source, 8)
+        fit_ground_contacts(
+            meshes,
+            source,
+            box(-8, -8, 8, 8),
+            shapely.Polygon(),
+            vertices,
+            quads,
+            architecture=ArchitecturePlan(),
+        )
+        for y in np.linspace(-0.4, 0.4, 17):
+            for x in (-0.0001, -0.45, -0.85):
+                z = support_height(meshes["sidewalk"], (x, y))
+                self.assertTrue(len(z))
+                np.testing.assert_allclose(z, 0, atol=1e-4)
+            z = support_height(meshes["paving"], (4.0001, y))
+            self.assertTrue(len(z))
+            np.testing.assert_allclose(z, 0.64, atol=1e-4)
+        for y in (0.8999, 0.9001):
+            z = support_height(meshes["sidewalk"], (-0.4, y))
+            self.assertTrue(len(z))
+            np.testing.assert_allclose(z, 0, atol=1e-4)
 
     def test_bent_receiving_walk_matches_both_edges_of_a_ground_flight(self):
         source = SimpleNamespace(

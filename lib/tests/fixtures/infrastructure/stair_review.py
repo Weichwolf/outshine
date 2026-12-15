@@ -50,24 +50,40 @@ def _closed_riser(walls, axis, station, low, high):
     )
 
 
-def _port_offsets(faces, axis, levels):
+def _port_profiles(faces, axis, levels):
     # Measure the receiving pavement separately. Even a complete flight may
     # meet a tilted surface that matches only the centre of its bottom edge.
     ground = WallGround.from_triangles(faces)
     points = shapely.get_coordinates(axis)
-    result = []
+    offsets, grades = [], []
     for end, level in zip((points, points[::-1]), levels, strict=True):
         outward = end[0] - end[1]
         outward /= np.linalg.norm(outward)
         across = outward[::-1] * [-1, 1]
         edge = end[0] + np.outer(np.linspace(-0.5, 0.5, 81) * PASSAGE_WIDTH_M, across)
         contact = ground.heights(edge + 0.0001 * outward)
-        result.append(
+        offsets.append(
             round(float(abs(contact - level).max()), 4)
             if np.isfinite(contact).all()
             else None
         )
-    return result
+        # Continue one passage width beyond the seam. Sample a square in
+        # the stair frame so a sharp crossfall cannot hide in a centre trace.
+        station = np.linspace(0.0001, PASSAGE_WIDTH_M, 17)
+        grid = edge[None, ::5] + station[:, None, None] * outward
+        z = ground.heights(grid.reshape(-1, 2)).reshape(grid.shape[:2])
+        if not np.isfinite(z).all():
+            grades.append(None)
+            continue
+        along = np.abs(np.diff(z, axis=0)) / np.diff(station)[:, None]
+        across_grade = np.abs(np.diff(z, axis=1)) / (PASSAGE_WIDTH_M / 16)
+        grades.append(
+            {
+                "along": round(float(along.max()), 4),
+                "across": round(float(across_grade.max()), 4),
+            }
+        )
+    return {"port_offsets_m": offsets, "port_grades": grades}
 
 
 def _obstructions(world, materials, strip, panels, heights):
@@ -95,7 +111,7 @@ def _obstructions(world, materials, strip, panels, heights):
 
 def stair_profile(world, axis, materials):
     strip = axis.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat")
-    groups = list(_faces(world, materials, strip.buffer(0.001)))
+    groups = list(_faces(world, materials, strip.buffer(PASSAGE_WIDTH_M)))
     if not groups:
         return {"status": "no stair surface"}
     faces = np.concatenate(groups)
@@ -136,7 +152,7 @@ def stair_profile(world, axis, materials):
     rest = np.flatnonzero(going >= GROUND_LANDING_M - _TOL) + 1
     flights = np.diff(np.r_[0, rest, len(rises)])
     report = {
-        "port_offsets_m": _port_offsets(faces, axis, z[[0, -1]]),
+        **_port_profiles(faces, axis, z[[0, -1]]),
         "risers": len(rises),
         "flights": flights.tolist(),
         "max_rise_m": round(float(rises.max()), 4),
