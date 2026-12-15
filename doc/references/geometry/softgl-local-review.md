@@ -1,6 +1,6 @@
 # SoftGL optimization methods for Outshine
 
-Compared with `/Users/cosmo/Git/softgl` at `74a6b6c` on 2026-10-05.
+Compared with SoftGL at `74a6b6c` on 2026-10-05.
 SoftGL is a C11 software rasterizer using SSE or WebAssembly SIMD. These
 methods suggest experiments for Outshine's hardware rendering pipeline.
 Measure their costs in Outshine.

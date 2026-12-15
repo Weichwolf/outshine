@@ -1,26 +1,22 @@
 # Plant recipe random streams
 
-The native PlantRandom reproduces the two existing plant-recipe seed domains:
-NumPy SeedSequence(seed) and SeedSequence((seed, axis_id)), default four-word
-pool, followed by PCG64 XSL-RR128/64. No spawning, general entropy API, alternate
-bit generator or cryptographic security is claimed. State uses two portable
-64-bit words; high multiplication uses32-bit limbs. There is no new runtime
-dependency or vendored implementation. Homebrew has no pcg-cpp formula on the
-checked host. Recipe seeds, IDs and source semantics are retained.
+The former native implementation compared two NumPy seed domains,
+`SeedSequence(seed)` and `SeedSequence((seed, axis_id))`, using the default
+four-word pool and PCG64 XSL-RR128/64. The comparison covered these two
+streams only.
 
-Primary algorithm sources inspected locally at pinned NumPy2.2.0 commit
+Primary algorithm sources inspected locally at pinned NumPy 2.2.0 commit
 [e7a123b2d3eca9897843791dd698c1803d9a39c2](https://github.com/numpy/numpy/tree/e7a123b2d3eca9897843791dd698c1803d9a39c2):
 [SeedSequence](https://github.com/numpy/numpy/blob/e7a123b2d3eca9897843791dd698c1803d9a39c2/numpy/random/bit_generator.pyx),
 [PCG64](https://github.com/numpy/numpy/blob/e7a123b2d3eca9897843791dd698c1803d9a39c2/numpy/random/src/pcg64/pcg64.h),
 [state-word order](https://github.com/numpy/numpy/blob/e7a123b2d3eca9897843791dd698c1803d9a39c2/numpy/random/src/pcg64/pcg64.c).
-The finite native comparison uses installed NumPy2.5.4:602single/paired cases,
-including zero,32-bit boundaries and full64-bit seeds/axis IDs;38528raw words
-agree exactly. Four subsequent uniforms per case differ by at most4.441e-16
-on [-pi, pi]; the native interval arithmetic disables contraction like other
-plant math. This does not prove plant morphology, world integration or a LOD bound.
-Reproduction: test/experiments/render/native_plant_random_reference.py with
---binary pointing at the compiled NativePlantRandomReference consumer and an
-explicit system-temp --output. Module suite: generators/flora/PlantRandom.
+
+The [archived comparison](https://github.com/Weichwolf/outshine/blob/bff2940c41e2e8b8a606f153abf085b27c19dd31/test/experiments/render/native_plant_random_reference.py)
+used NumPy 2.5.4. Across 602 single and paired cases, including zero,
+32-bit boundaries and full 64-bit seeds and axis IDs, all 38,528 raw words
+matched. Four subsequent uniforms per case differed by at most 4.441e-16
+on [−π, π] with floating-point contraction disabled. A future port needs
+separate checks for morphology, world integration and level of detail.
 
 ## Algorithm acknowledgments and permission
 
