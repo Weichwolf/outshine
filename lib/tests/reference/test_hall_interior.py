@@ -14,6 +14,7 @@ from outshine.architecture.buildings.facade import HALL, HALL_PITCH_M, FacadeVie
 from outshine.architecture.buildings.hall_roof import draw_rooflights
 from outshine.architecture.buildings.interiors.hall import (
     BEAM_DEPTH,
+    CLEAR_AISLE_HEIGHT_M,
     POST,
     _frame,
     _runs,
@@ -59,13 +60,30 @@ class HallInteriorTests(unittest.TestCase):
             self.assertTrue(np.any(np.isclose(posts[:, 1], 23)))
 
     def test_steel_girders_have_a_closed_web_and_full_bearing_flanges(self):
+        for width, height, tapered in (
+            (6, 6, False),
+            (10, 6, True),
+            (10, 3.7, False),
+            (10, 4, True),
+        ):
+            with self.subTest(width=width, height=height):
+                self.check_girder(width, height, tapered)
+
+    def check_girder(self, width, height, tapered):
         mesh = MeshBuffers()
-        _frame(mesh, shapely.box(0, 0, 18, 10), 0, 6, None)
+        _frame(mesh, shapely.box(0, 0, 18, width), 0, height, None)
         mesh.pack()
         points, faces = mesh["painted iron"]
         levels = np.unique(points[:, 2])
-        self.assertEqual(len(levels), 4)
-        self.assertAlmostEqual(levels[-1] - levels[0], BEAM_DEPTH)
+        self.assertAlmostEqual(levels[-1], height)
+        if tapered:
+            self.assertGreater(len(levels), 4)
+            self.assertGreaterEqual(levels[0], CLEAR_AISLE_HEIGHT_M - 1e-8)
+            self.assertLess(levels[0], height - BEAM_DEPTH)
+        else:
+            self.assertEqual(len(levels), 4)
+        midspan = support_height(mesh["painted iron"], (6, width / 2))
+        self.assertAlmostEqual(midspan.min(), height - BEAM_DEPTH)
         edges = np.vstack([faces[:, [i, (i + 1) % 3]] for i in range(3)])
         oriented = set(map(tuple, edges))
         self.assertEqual(len(oriented), len(edges))
@@ -360,12 +378,14 @@ class HallInteriorTests(unittest.TestCase):
         seats = []
         mesh = build(plan, (7, -6), front=front, lights=seats)
         self.assertEqual(len(seats), 1)
-        beams = mesh["painted iron"][0]
         trim = mesh["street trim"][0]
         posts = trim[shapely.contains_xy(plan, trim[:, 0], trim[:, 1])]
         self.assertGreater(len(posts), 0)
         self.assertAlmostEqual(posts[:, 2].min(), mesh["interior floor"][0][:, 2].min())
-        self.assertAlmostEqual(posts[:, 2].max(), beams[:, 2].min())
+        for x, y, z in posts[posts[:, 2] > 3]:
+            self.assertAlmostEqual(
+                support_height(mesh["painted iron"], (x, y)).min(), z
+            )
         access = shapely.box(5.8, 0, 7.8, 3)
         self.assertFalse(shapely.intersects_xy(access, posts[:, 0], posts[:, 1]).any())
         self.assertTrue(np.any((abs(posts[:, 0] - 6.8) < 0.2) & (posts[:, 1] > 3)))

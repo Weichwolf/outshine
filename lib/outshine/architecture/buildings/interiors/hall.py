@@ -17,6 +17,8 @@ from .window_views import WINDOW_RECESS_M
 
 POST = 0.28
 BEAM_DEPTH = 0.54
+FLANGE_M = 0.022
+CLEAR_AISLE_HEIGHT_M = 3.2
 DECK_THICKNESS_M = 0.12
 
 
@@ -58,7 +60,7 @@ def _runs(plan, access):
 
 def _girder_section():
     half, web = POST / 2, 0.006
-    depth, flange = BEAM_DEPTH, 0.022
+    depth, flange = BEAM_DEPTH, FLANGE_M
     lower = np.array(
         [
             [-half, 0],
@@ -75,24 +77,59 @@ def _girder_section():
     # Join the flange edges with the web in perimeter order.
     order = np.array([0, 1, 2, 3, 10, 11, 6, 7, 8, 9, 4, 5])
     cap += [(4, 3, 10), (4, 10, 9)]
-    faces = cap + [(a + 12, c + 12, b + 12) for a, b, c in cap]
+    sides = []
     for a, b in zip(order, np.roll(order, -1), strict=True):
-        faces.extend(((b, a, a + 12), (b, a + 12, b + 12)))
-    return section, faces
+        sides.extend(((b, a, a + 12), (b, a + 12, b + 12)))
+    return section, np.array(cap), np.array(sides)
 
 
-_GIRDER, _FACES = _girder_section()
+_GIRDER, _CAP, _SIDES = _girder_section()
+
+
+def _girder(meshes, transverse, a, b, posts, floor, ceiling):
+    bearing = ceiling - BEAM_DEPTH
+    spans = np.linalg.norm(np.diff(posts, axis=0), axis=1)
+    # Keep the upper flange level. Size the haunch for the longer adjoining bay.
+    extra = np.clip(
+        spans / 12 - BEAM_DEPTH,
+        0,
+        min(BEAM_DEPTH, max(0, bearing - floor - CLEAR_AISLE_HEIGHT_M)),
+    )
+    extra[extra < FLANGE_M] = 0
+    drops = np.maximum(np.r_[0, extra], np.r_[extra, 0])
+    stations = [a]
+    depths = [drops[0]]
+    for i, span in enumerate(spans):
+        direction = (posts[i + 1] - posts[i]) / span
+        for point, sign, drop in (
+            (posts[i], 1, drops[i]),
+            (posts[i + 1], -1, drops[i + 1]),
+        ):
+            if drop <= 0:
+                continue
+            face = point + sign * direction * POST / 2
+            toe = face + sign * direction * min(3 * drop, (span - POST) / 3)
+            stations.extend((face, toe) if sign > 0 else (toe, face))
+            depths.extend((drop, 0) if sign > 0 else (0, drop))
+    stations.append(b)
+    depths.append(drops[-1])
+    ring = np.outer(_GIRDER[:, 0], transverse)
+    ring[:, 2] = bearing + _GIRDER[:, 1]
+    rings = np.broadcast_to(ring, (len(stations), *ring.shape)).copy()
+    rings[:, :, :2] += np.asarray(stations)[:, None, :]
+    rings[:, :6, 2] -= np.asarray(depths)[:, None]
+    offsets = np.arange(len(stations) - 1)[:, None, None] * len(ring)
+    sides = (_SIDES + offsets).reshape(-1, 3)
+    end = _CAP[:, ::-1] + (len(stations) - 1) * len(ring)
+    meshes.add("painted iron", rings.reshape(-1, 3), np.vstack((_CAP, end, sides)))
+    return bearing - drops
 
 
 def _frame(meshes, plan, floor, ceiling, access):
-    bearing = ceiling - BEAM_DEPTH
     for axis, a, b, posts in _runs(plan, access):
         transverse = np.r_[axis, 0.0]
-        ring = np.outer(_GIRDER[:, 0], transverse)
-        ring[:, 2] = bearing + _GIRDER[:, 1]
-        ends = np.vstack((ring + np.r_[a, 0], ring + np.r_[b, 0]))
-        meshes.add("painted iron", ends, _FACES)
-        for point in posts:
+        seats = _girder(meshes, transverse, a, b, posts, floor, ceiling)
+        for point, bearing in zip(posts, seats, strict=True):
             rectangular_member(
                 meshes,
                 np.r_[point, floor],

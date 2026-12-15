@@ -8,7 +8,7 @@ import shapely
 from outshine.terrain.cover_plan import plan_ground_cover
 from outshine.vegetation.default_cover import ground_codes
 from outshine.vegetation.open_cover import RegionalOpenCover
-from outshine.vegetation.plant_sites import tile_sites
+from outshine.vegetation.plant_sites import plant_windows, tile_sites
 from outshine.vegetation.woodland_habitat import woodland_establishment
 from outshine.vegetation.woodland_placement import habitat, woodland_stem_filter
 from outshine.vegetation.woodland_prior import (
@@ -33,6 +33,18 @@ from shapely.affinity import translate
 
 
 class WoodlandSitesTest(unittest.TestCase):
+    def test_grazing_ring_keeps_the_neighbouring_plant_window(self):
+        tip = shapely.Polygon([(np.nextafter(10.0, 0), 1), (110, 0), (110, 2)])
+        footprint = shapely.MultiPolygon([tip, shapely.box(0, 0, 7, 2)])
+        windows = list(
+            plant_windows((2, -1), (10, 3), footprint, np.zeros(2), np.ones(2))
+        )
+        self.assertEqual(len(windows), 1)
+        lo, hi = windows[0]
+        window = shapely.box(*lo, *hi)
+        self.assertTrue(window.covers(shapely.box(2, 0, 7, 2)))
+        self.assertTrue(shapely.box(2, -1, 10, 3).covers(window))
+
     def test_indexed_stems_match_fitted_clearance_including_boundaries(self):
         woods = shapely.box(-50, -50, 50, 50)
         opening = shapely.box(20, 20, 30, 30)
