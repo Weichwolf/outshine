@@ -6,6 +6,7 @@ import shapely
 from outshine.architecture.transport.crossing_turnouts import mapped_layouts
 from outshine.architecture.transport.level_crossings import (
     PREFERRED_HALF_BED_M,
+    _light_rail_beds,
     _track_approaches,
     plan_level_crossings,
 )
@@ -541,6 +542,34 @@ class LevelCrossingTest(unittest.TestCase):
                             indexed_surface_elevations(world["rail head"])(rail)
                         ).all()
                     )
+
+    def test_light_rail_keeps_line_and_area_reservations_in_a_mixed_layer(self):
+        course = shapely.LineString([(-18, 0), (18, 0)])
+        stop = SimpleNamespace(
+            course=course,
+            street=False,
+            linked_walk=False,
+            contact=shapely.Point(0, 0),
+            road_direction=np.array([0, 1]),
+        )
+        barrier = shapely.LineString([(-9, -5), (-9, 5)])
+        building = shapely.box(8, -5, 10, 5)
+        beds = tuple(
+            _light_rail_beds(
+                [stop],
+                shapely.box(-24, -24, 24, 24),
+                shapely.Polygon(),
+                shapely.GeometryCollection([barrier, building]),
+                lambda axis, length: axis,
+                {},
+                shapely.Polygon(),
+            )
+        )
+        self.assertEqual(len(beds), 3)
+        (middle,) = (bed for bed in beds if bed.crossings)
+        self.assertGreaterEqual(middle.axis.distance(barrier), middle.half_width)
+        self.assertGreaterEqual(middle.axis.distance(building), middle.half_width)
+        self.assertGreater(middle.half_width, 1.0)
 
     def test_one_shared_light_rail_node_carries_a_street_across_both_tracks(self):
         world = crossing_world(

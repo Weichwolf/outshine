@@ -70,7 +70,7 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         (
             item
             for item in architecture.ground_crosswalks
-            if item.source == case["walk"] and item.road == case["road"]
+            if item.source == case["walk"] and item.road == case.get("road")
         ),
         key=lambda item: item.course.hausdorff_distance(trace),
         default=None,
@@ -81,6 +81,17 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         "crossing": None,
     }
     guides = [trace]
+    if "minimum_overhead_m" in case:
+        matches = [
+            item
+            for item in architecture.covered_footways
+            if item.source == case["walk"]
+            and item.course.buffer(case["width_m"] / 2).covers(trace)
+        ]
+        assert matches, report
+        clearance = min(item.minimum_clearance_m for item in matches)
+        report["minimum_overhead_m"] = round(clearance, 3)
+        assert clearance >= case["minimum_overhead_m"], report
     if approaches:
         for port in shapely.points(ports):
             nearest = min(approaches, key=lambda item: item.course.distance(port))
