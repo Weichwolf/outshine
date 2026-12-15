@@ -35,7 +35,9 @@ class GlslShadowTest(unittest.TestCase):
             program = ctx.program(vertex_shader=vertex, fragment_shader=fragment)
             quad = ctx.vertex_array(program, [])
             target = ctx.simple_framebuffer((2, 2), components=4, dtype="f4")
+            fallback = ctx.texture((1, 1), 4, bytes(4))
             try:
+                fallback.use(0)
                 target.use()
                 program["eye"].value = (-3.0, 0.0, 0.05)
                 program["suppliedNormal"].value = (0.6, 0.0, 0.8)
@@ -55,6 +57,7 @@ class GlslShadowTest(unittest.TestCase):
                     pixels = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
                     np.testing.assert_allclose(pixels.reshape(4, 3), np.tile(expected, (4, 1)), atol=1e-6)
             finally:
+                fallback.release()
                 target.release()
                 quad.release()
                 program.release()
