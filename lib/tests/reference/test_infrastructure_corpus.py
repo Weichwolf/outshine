@@ -12,7 +12,10 @@ from outshine.architecture.transport.stairs import (
 )
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.support_products import DeckFaces, SuspendedRouteDeck
+from outshine.world.geometry_products import LocalGeometry
 
+from lib.tests.fixtures.infrastructure.bridge_review import outline_review
 from lib.tests.fixtures.infrastructure.catalog import (
     CONTINENTS,
     case_tiles,
@@ -21,6 +24,7 @@ from lib.tests.fixtures.infrastructure.catalog import (
 from lib.tests.fixtures.infrastructure.rail_journeys import distinct_exits
 from lib.tests.fixtures.infrastructure.rail_vehicle import body_clearance
 from lib.tests.fixtures.infrastructure.route_review import (
+    _bridge_probe,
     _observed_traces,
     _route_support,
     _source_axes,
@@ -131,6 +135,82 @@ class InfrastructureCorpusTest(unittest.TestCase):
         self.assertEqual(check(RAIL_SECTION_HEIGHT)[1], [])
         with self.assertRaisesRegex(ValueError, "stacked tracks"):
             check(6.0)
+
+    def test_bridge_probe_uses_only_selected_deck_and_checks_full_width(self):
+        world = LocalGeometry()
+        mesh = world.geometry
+        xy = np.array([[0.0, -1], [2.0, -1], [2.0, 1], [0.0, 1]])
+        faces = [[0, 1, 2], [0, 2, 3]]
+        for layer in (0, 1, 2):
+            starts = DeckFaces.starts(mesh)
+            mesh.add(
+                "sidewalk",
+                np.column_stack((xy, 5 * layer + xy[:, 0] * 0.04 * layer)),
+                faces,
+            )
+            if layer:
+                DeckFaces.record(
+                    world.support.deck_faces,
+                    mesh,
+                    starts,
+                    layer,
+                    shapely.box(0, -1, 2, 1),
+                )
+        mesh.add("post", [[1, 0.3, 5.1], [1, 0.3, 7], [1, 0.6, 7]], [[0, 1, 2]])
+        mesh.pack()
+        trace = shapely.LineString([(0, 0), (1, 0), (2, 0.1)])
+        case = {"evidence": [("", "transportation", 23, {"class": "path"})]}
+        result = _bridge_probe(world, case, trace, 23, "path", 0)
+        self.assertEqual(result["deck_layer"], 1)
+        self.assertAlmostEqual(result["max_sampled_grade"], 0.04)
+        self.assertEqual(result["strip"]["obstructions"], ["post"])
+        self.assertEqual(result["samples"], result["supported_samples"])
+        world.support.deck_faces.pop(0)
+        missing = _bridge_probe(world, case, trace, 23, "path", 0)
+        self.assertEqual(missing["supported_samples"], 0)
+        self.assertIsNone(missing["strip"]["obstructions"])
+        self.assertIsNone(missing["max_sampled_grade"])
+
+    def test_stair_regrading_preserves_deck_faces_between_ground_batches(self):
+        support = LocalGeometry().support
+        support.ground_pavement_faces["sidewalk"] = (slice(1, 4), slice(6, 10))
+        area = shapely.box(0, 0, 1, 1)
+        support.deck_faces.extend(
+            [
+                DeckFaces(1, area, {"sidewalk": slice(4, 6)}),
+                DeckFaces(2, area, {"sidewalk": slice(10, 12), "road": slice(8, 9)}),
+            ]
+        )
+        support.suspended_route_decks = (
+            SuspendedRouteDeck("sidewalk", slice(10, 12), area, 4.0, ()),
+        )
+        support.move_raised_faces_first("sidewalk")
+        first, second = support.deck_faces
+        self.assertEqual(first.faces["sidewalk"], slice(1, 3))
+        self.assertEqual(second.faces["sidewalk"], slice(3, 5))
+        self.assertEqual(second.faces["road"], slice(8, 9))
+        self.assertEqual(support.suspended_route_decks[0].faces, slice(3, 5))
+
+    def test_bridge_strip_detects_gap_between_profile_samples(self):
+        world = LocalGeometry()
+        xy = np.array([[0.0, -1], [2.0, -1], [2.0, 1], [0.0, 1]])
+        world.geometry.add(
+            "sidewalk", np.column_stack((xy, np.zeros(4))), [[0, 1, 2], [0, 2, 3]]
+        )
+        world.geometry.pack()
+        bounds = shapely.box(0, -1, 2, 1)
+        footprint = bounds.difference(shapely.box(0.01, -2, 0.02, 2))
+        world.support.deck_faces.append(
+            DeckFaces(1, footprint, {"sidewalk": slice(0, 2)})
+        )
+        case = {"radius_m": 2, "evidence": [("", "transportation", 23, {"layer": 1})]}
+        trace = shapely.LineString([(0, 0), (2, 0)])
+        result = _bridge_probe(world, case, trace, 23, "path", 1)
+        self.assertEqual(result["samples"], result["supported_samples"])
+        self.assertAlmostEqual(result["strip"]["uncovered_m2"], 0.008)
+        report = outline_review(case, [("transportation", bounds, {"id": 23})], world)
+        self.assertEqual(report["status"], "no route leg")
+        self.assertEqual(report["outlines"][0]["travel_area_m2"], {"sidewalk": 3.98})
 
     def test_route_review_samples_the_observed_bend_at_the_selected_layer(self):
         bend = shapely.LineString([(0, 0), (0, 12), (9, 12)])

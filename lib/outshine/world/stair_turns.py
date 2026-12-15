@@ -11,7 +11,8 @@ from outshine.world.pavement_grade_surfaces import (
 )
 
 
-def grade_stair_turns(meshes, ground_faces, fronts, ground, architecture):
+def grade_stair_turns(meshes, support, fronts, ground, architecture):
+    ground_faces = support.ground_pavement_faces
     candidates = [
         i for i, f in fronts.items() if f.walk is not None and f.stairs is not None
     ]
@@ -38,4 +39,5 @@ def grade_stair_turns(meshes, ground_faces, fronts, ground, architecture):
         protected.append(patch)
         edited = True
     if edited:
+        support.move_raised_faces_first("sidewalk")
         publish_grade_surfaces(meshes, ground_faces, surfaces, raised, {"sidewalk"})

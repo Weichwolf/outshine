@@ -11,6 +11,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.tram_rails import (
     FLANGEWAY_DEPTH_M,
     RAIL_HEAD_RISE_M,
@@ -23,6 +24,7 @@ from outshine.world import sources
 from outshine.world.mesh import assemble
 from shapely.ops import substring
 
+from .bridge_review import bridge_strip, deck_geometry, outline_review
 from .catalog import CONTINENTS, family
 from .stair_review import stair_profile
 
@@ -115,8 +117,8 @@ def _source_axes(case, features):
         ):
             continue
         kind = family(layer, tags)
-        surface = kind
-        if kind == "rail" and tags.get("subclass") in {"tram", "light_rail"}:
+        surface = family(layer, tags | {"brunnel": None}) if kind == "bridge" else kind
+        if surface == "rail" and tags.get("subclass") in {"tram", "light_rail"}:
             surface = tags["subclass"]
         lines[kind, surface, way, tags.get("layer", 0)].update(
             shapely.normalize(part)
@@ -150,22 +152,30 @@ def _observed_traces(axes, mode, layer, start, stop):
                 yield surface, way, part, line
 
 
-def _support(trace, sampler):
-    stations = np.linspace(
-        0.0, trace.length, 1 + int(np.ceil(trace.length / SAMPLE_SPACING_M))
-    )
+def _support(trace, sampler, *, profile=False):
+    spacing = 0.05 if profile else SAMPLE_SPACING_M
+    stations = np.linspace(0.0, trace.length, 1 + int(np.ceil(trace.length / spacing)))
     xy = shapely.get_coordinates(shapely.line_interpolate_point(trace, stations))
-    covered = np.isfinite(sampler(xy))
+    heights = sampler(xy)
+    covered = np.isfinite(heights)
     transitions = np.flatnonzero(
         np.diff(np.r_[False, ~(covered[:-1] & covered[1:]), False])
     )
     longest = max(stations[transitions[1::2]] - stations[transitions[::2]], default=0.0)
-    return {
+    result = {
         "length_m": round(trace.length, 3),
         "samples": len(xy),
         "supported_samples": int(covered.sum()),
         "longest_support_gap_m": round(longest, 3),
     }
+
+    if profile:
+        result["max_sampled_grade"] = (
+            round(float(np.max(abs(np.diff(heights) / np.diff(stations)))), 7)
+            if covered.all()
+            else None
+        )
+    return result
 
 
 def _rail_support(support, surface, xy):
@@ -226,17 +236,7 @@ def _route_support(support, surface, xy):
     return support(MATERIALS[surface], xy)
 
 
-def replay(case, *, snapshot, pins, cache, rail_journeys=False):
-    row = {"id": case["id"], "family": case["family"]}
-    try:
-        if rail_journeys:
-            from .rail_journeys import review
-
-            return row | review(case, partial(_assemble, case, snapshot, pins, cache))
-        source, mesh = _assemble(case, snapshot, pins, cache)
-    except (ValueError, FileNotFoundError) as failure:
-        return row | {"error": str(failure)}
-    axes = _source_axes(case, source.features)
+def _sampler(mesh):
     samplers = {}
 
     def support(materials, xy, *, ceiling=None):
@@ -249,10 +249,59 @@ def replay(case, *, snapshot, pins, cache, rail_journeys=False):
             np.maximum(heights, samplers[name](xy, ceiling=ceiling), out=heights)
         return heights
 
+    return support
+
+
+def _bridge_probe(mesh, case, trace, way, surface, layer):
+    tags = next(
+        tags
+        for _, name, key, tags in case["evidence"]
+        if name == "transportation" and key == way
+    )
+    # Source legs encode an omitted layer as zero. The generator defaults
+    # a carried route to the first raised layer.
+    deck_layer = layer if "layer" in tags else 1
+    if surface not in MATERIALS and surface != "light_rail":
+        return {"status": "unsupported bridge surface"}
+    deck = deck_geometry(mesh, deck_layer, trace.buffer(2))
+    sample = partial(_route_support, _sampler(deck), surface)
+    result = _support(trace, sample, profile=True)
+    result["deck_layer"] = deck_layer
+    result["unfitted_overlap_m"] = round(
+        shapely.union_all(
+            [item.footprint for item in mesh.unfitted_routes if item.source_id == way]
+        )
+        .intersection(trace)
+        .length,
+        4,
+    )
+    if surface == "road":
+        result["grade_limit"] = GRADE_LIMITS.get(tags["class"])
+    if surface in ("road", "path"):
+        result["strip"] = bridge_strip(
+            mesh, trace, deck_layer, surface, MATERIALS[surface]
+        )
+    return result
+
+
+def replay(case, *, snapshot, pins, cache, rail_journeys=False):
+    row = {"id": case["id"], "family": case["family"]}
+    try:
+        if rail_journeys:
+            from .rail_journeys import review
+
+            return row | review(case, partial(_assemble, case, snapshot, pins, cache))
+        source, mesh = _assemble(case, snapshot, pins, cache)
+    except (ValueError, FileNotFoundError) as failure:
+        return row | {"error": str(failure)}
+    axes = _source_axes(case, source.features)
+    support = _sampler(mesh)
+    if case["family"] == "bridge" and not case["links"]:
+        return row | outline_review(case, source.features, mesh)
     legs = []
     for mode, a, b, _, _, layer in case["links"]:
         result = {"mode": mode, "source_layer": layer}
-        if mode not in MATERIALS:
+        if mode != "bridge" and mode not in MATERIALS:
             legs.append(result | {"status": "unsupported check"})
             continue
         start, stop = shapely.points(source.metric(*np.asarray((a, b)).T[::-1]))
@@ -260,7 +309,10 @@ def replay(case, *, snapshot, pins, cache, rail_journeys=False):
         for surface, way, trace, axis in _observed_traces(
             axes, mode, layer, start, stop
         ):
-            probe = _support(trace, partial(_route_support, support, surface))
+            if mode == "bridge":
+                probe = _bridge_probe(mesh, case, trace, way, surface, layer)
+            else:
+                probe = _support(trace, partial(_route_support, support, surface))
             if surface == "steps":
                 # The pinned leg may start halfway up a continuous flight.
                 probe["stair_axis"] = {"length_m": round(axis.length, 3)}
@@ -295,6 +347,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, default=Path("build/reference-sources"))
     parser.add_argument("--case", action="append", default=[])
+    parser.add_argument("--family", action="append", default=[])
     parser.add_argument("--continent", choices=CONTINENTS, action="append", default=[])
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--rail-journeys", action="store_true")
@@ -305,6 +358,7 @@ def main():
         for case in catalog["cases"]
         if case["split"] == "development"
         and (not args.rail_journeys or case["family"] in {"turnout", "crossing"})
+        and (not args.family or case["family"] in args.family)
         and (not args.continent or case["continent"] in args.continent)
         and (not args.case or case["id"] in args.case)
     ]

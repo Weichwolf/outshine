@@ -883,7 +883,15 @@ class BridgeJunctionTest(unittest.TestCase):
         water = box(-16, -30, 16, 30)
         deck = WaterCrossing(outline, span, box(-21, -2.75, 21, 2.75), 1)
         meshes = MeshBuffers()
-        draw_water_crossings(meshes, (deck,), water, lambda xy: np.zeros(len(xy)))
+        records = []
+        draw_water_crossings(
+            meshes, (deck,), water, lambda xy: np.zeros(len(xy)), deck_faces=records
+        )
+        (record,) = records
+        self.assertEqual(record.layer, deck.layer)
+        self.assertTrue(record.footprint.equals(outline))
+        self.assertIn("road", record.faces)
+        self.assertNotIn("bridge deck", record.faces)
         points, faces = map(np.asarray, meshes["bridge metal"])
         steel = points[faces]
         above = steel[:, :, 2] - span.height(steel[:, :, :2]) > 1e-7
