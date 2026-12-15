@@ -13,6 +13,7 @@ from outshine.architecture.transport.covered_footways import (
     fit_covered_footway,
 )
 from outshine.architecture.transport.route_graph import NON_PUBLIC
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     SOIL_MATERIALS,
@@ -56,94 +57,104 @@ def install_covered_footways(
     def preserves_contacts(before, after, area):
         return plinths.accepts(before, after, area, meshes, ground_faces)
 
-    for geom, tags in routes:
-        if (
-            tags.get("subclass") != "footway"
-            or tags.get("foot") in NON_PUBLIC
-            or tags.get("access") in NON_PUBLIC
-            or (width := at_grade_width(tags)) is None
-            or path_material(tags) not in PAVED_WALK_MATERIALS
-        ):
+    public = [
+        (axis, tags, width)
+        for geom, tags in routes
+        if tags.get("subclass") == "footway"
+        and tags.get("foot") not in NON_PUBLIC
+        and tags.get("access") not in NON_PUBLIC
+        and (width := at_grade_width(tags)) is not None
+        and path_material(tags) in PAVED_WALK_MATERIALS
+        for axis in shapely.get_parts(geom)
+        if axis.geom_type == "LineString"
+    ]
+
+    walks = shapely.STRtree([axis for axis, _, _ in public])
+
+    def receivers(node, width):
+        for index in walks.query(node, "dwithin", distance=CONTACT_TOLERANCE_M):
+            line, _, breadth = public[index]
+            if breadth >= width:
+                yield line
+
+    for axis, tags, width in public:
+        nearby = tuple(
+            planar[index]
+            for index in sorted(footprints.query(axis, "dwithin", distance=width))
+        )
+        if not nearby:
             continue
-        for axis in shapely.get_parts(geom):
-            if axis.geom_type != "LineString":
-                continue
-            nearby = tuple(
-                planar[index]
-                for index in sorted(footprints.query(axis, "dwithin", distance=width))
-            )
-            if not nearby:
-                continue
-            source = ground_route_source(axis, tags)
-            for span in covered_spans(axis, nearby, width):
-                indices = by_source.get(source, ())
-                candidates = [crossings[i] for i in indices]
-                trial = None
-                for crossing, path, approach in crossing_courses(
-                    axis, span, width, candidates
-                ):
-                    if blocked.intersects(path):
-                        continue
-                    index = next(i for i in indices if crossings[i] is crossing)
-                    fixed = shapely.union_all(
-                        [blocked, *reservations[:index], *reservations[index + 1 :]]
-                    )
-                    result = _fit_course(
-                        path,
-                        approach,
-                        width,
-                        nearby,
-                        surfaces,
-                        extent,
-                        fixed,
-                        preserves_contacts,
-                        plinths.drainage_paths,
-                        crossing=crossing,
-                        routes=routes,
-                    )
-                    if result is None:
-                        continue
-                    revised = surfaces | result[0]
-                    product = _measure_crossing(crossing, pavement, revised)
-                    if (
-                        product is None
-                        or _approach_passage(product, (), revised) is None
-                    ):
-                        continue
-                    crossings[index] = replace(
-                        product,
-                        connected_course=path,
-                        profile_change_m=result[2].maximum_change_m,
-                    )
-                    trial = result
-                    break
-                if trial is None:
-                    trial = fit_covered_footway(
-                        axis,
-                        span,
-                        width,
-                        nearby,
-                        surfaces,
-                        extent,
-                        blocked.union(all_crossings),
-                        preserves_contacts,
-                        plinths.drainage_paths,
-                        crossings=candidates,
-                    )
-                if trial is None:
+        source = ground_route_source(axis, tags)
+        for span in covered_spans(axis, nearby, width):
+            indices = by_source.get(source, ())
+            candidates = [crossings[i] for i in indices]
+            trial = None
+            connections = ()
+            for crossing, path, approach, fork in crossing_courses(
+                axis, span, width, candidates, receivers=receivers
+            ):
+                if blocked.intersects(path):
                     continue
-                patch, course, fit, clearance = trial
-                surfaces.update(patch)
-                edited.update(patch)
-                blocked = blocked.union(fit.affected)
-                accepted.append(
-                    CoveredFootway(
-                        source,
-                        course,
-                        fit.affected,
-                        clearance,
-                        fit.maximum_change_m,
-                    )
+                index = next(i for i in indices if crossings[i] is crossing)
+                fixed = shapely.union_all(
+                    [blocked, *reservations[:index], *reservations[index + 1 :]]
                 )
+                result = _fit_course(
+                    path,
+                    approach,
+                    width,
+                    planar if fork else nearby,
+                    surfaces,
+                    extent,
+                    fixed,
+                    preserves_contacts,
+                    plinths.drainage_paths,
+                    crossing=crossing,
+                    routes=routes,
+                    fork=fork,
+                )
+                if result is None:
+                    continue
+                revised = surfaces | result[0]
+                product = _measure_crossing(crossing, pavement, revised)
+                if product is None or _approach_passage(product, (), revised) is None:
+                    continue
+                crossings[index] = replace(
+                    product,
+                    connected_course=path,
+                    profile_change_m=result[2].maximum_change_m,
+                )
+                connections = fork.connections if fork else ()
+                trial = result
+                break
+            if trial is None:
+                trial = fit_covered_footway(
+                    axis,
+                    span,
+                    width,
+                    nearby,
+                    surfaces,
+                    extent,
+                    blocked.union(all_crossings),
+                    preserves_contacts,
+                    plinths.drainage_paths,
+                    crossings=candidates,
+                )
+            if trial is None:
+                continue
+            patch, course, fit, clearance = trial
+            surfaces.update(patch)
+            edited.update(patch)
+            blocked = blocked.union(fit.affected)
+            accepted.append(
+                CoveredFootway(
+                    source,
+                    course,
+                    fit.affected,
+                    clearance,
+                    fit.maximum_change_m,
+                    connections,
+                )
+            )
     publish_grade_surfaces(meshes, ground_faces, surfaces, raised, edited)
     return tuple(accepted), tuple(crossings)

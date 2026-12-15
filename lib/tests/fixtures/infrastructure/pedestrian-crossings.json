@@ -167,6 +167,12 @@
     "minimum_connected_walk_m": 107,
     "far_landing_enu_m": [-18.48113707, -72.81438164],
     "minimum_landing_to_exit_m": 106.3,
+    "junction_enu_m": [
+      [-24.53024695, -74.42381950],
+      [-18.55857635, -73.84145349],
+      [-12.56598360, -73.54340619]
+    ],
+    "minimum_junction_sweeps_m": [113.3, 113.3, 11.9],
     "minimum_overhead_m": 2.7
   },
   {

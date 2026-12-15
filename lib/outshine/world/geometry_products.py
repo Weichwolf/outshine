@@ -178,9 +178,10 @@ class LocalGeometry(Mapping):
                 if crossing.connected_course is not None
             )
             + tuple(
-                footway.course
+                line
                 for footway in self.architecture.covered_footways
                 if footway.footprint.intersects(window)
+                for line in (footway.course, *footway.connections)
             ),
             guides=(
                 *(

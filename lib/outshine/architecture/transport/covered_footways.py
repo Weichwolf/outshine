@@ -53,6 +53,7 @@ class CoveredFootway:
     footprint: shapely.Geometry
     minimum_clearance_m: float
     maximum_change_m: float
+    connections: tuple[shapely.LineString, ...] = ()
 
 
 def _verified_walk(course, pavement, surfaces):
@@ -72,6 +73,25 @@ def _verified_walk(course, pavement, surfaces):
         guides=(course,),
         **_WALK_OPTIONS,
     )
+
+
+def _verified_crossing(crossing, courses, surfaces):
+    surface, domain = _walk_surface(crossing, courses, surfaces)
+    primary = None
+    for line in courses:
+        route = find_paved_walk(
+            surface,
+            domain,
+            line.coords[0],
+            line.coords[-1],
+            verified_guides=(line,),
+            **(_WALK_OPTIONS | {"maximum_traces": len(line.coords)}),
+        )
+        if route is None:
+            return None
+        if primary is None:
+            primary = route
+    return primary
 
 
 def _minimum_soffit(deck, area):
@@ -169,7 +189,7 @@ def _crossing_leads(axis, start, stop, width, crossings):
             yield line, lo, hi
 
 
-def crossing_courses(axis, span, width, crossings):
+def crossing_courses(axis, span, width, crossings, *, receivers=None):
     """Include the opposite landing of a crossing on the same public walk."""
     course = next(_courses(axis, span, width), None)
     if course is None:
@@ -185,22 +205,71 @@ def crossing_courses(axis, span, width, crossings):
             first, last = start, hi + reach
         else:
             continue
-        if (
-            first < width / 2
-            or last + width / 2 > axis.length
-            or last - first > 2 * PROFILE_REACH_M
-        ):
+        short = first < width / 2 or last + width / 2 > axis.length
+        first, last = max(first, 0), min(last, axis.length)
+        if last - first > 2 * PROFILE_REACH_M:
             continue
         path = substring(axis, first, last)
-        if path.is_simple:
-            approach = substring(
-                axis, max(0, first - width), min(axis.length, last + width)
-            )
-            # Anchor the lattice at the deck end in both source directions.
-            if hi < start:
-                approach = approach.reverse()
-                path = path.reverse()
-            yield crossing, path, approach
+        if not path.is_simple:
+            continue
+        approach = substring(
+            axis, max(0, first - width), min(axis.length, last + width)
+        )
+        # Anchor the lattice at the deck end in both source directions.
+        if hi < start:
+            approach = approach.reverse()
+            path = path.reverse()
+        if receivers is not None:
+            node = shapely.get_point(approach, -1)
+            if (
+                axis.boundary.dwithin(node, CONTACT_TOLERANCE_M)
+                and node.distance(crossing.course) >= width
+            ):
+                fork = _landing_fork(path, approach, width, receivers(node, width))
+                if fork is not None:
+                    yield crossing, fork.path, fork.approach, fork
+        # A short landing has no room for a free transition without the turn.
+        if not short:
+            yield crossing, path, approach, None
+
+
+@dataclass(frozen=True, slots=True)
+class LandingFork:
+    path: shapely.LineString
+    approach: shapely.LineString
+    branch: shapely.LineString
+    transition: shapely.LineString
+    connections: tuple[shapely.LineString, shapely.LineString]
+
+
+def _landing_fork(path, approach, width, receivers):
+    """Continue a crossing that reaches a T junction on the opposite landing."""
+    node = shapely.get_point(approach, -1)
+    reach = MINIMUM_END_CROSSFALL_REACH_M
+    arms = set()
+    for line in receivers:
+        at = line.project(node)
+        for distance in (-at, line.length - at):
+            if abs(distance) < reach + width:
+                continue
+            arm = substring(line, at, at + np.sign(distance) * (reach + width))
+            if approach.distance(arm.interpolate(width)) < width / 2:
+                continue
+            arms.add(shapely.LineString([node, *list(arm.coords)[1:]]))
+    if len(arms) != 2:
+        return None
+    first, second = sorted(arms, key=lambda arm: arm.coords[-1])
+    left, right = (substring(arm, 0, reach) for arm in (first, second))
+
+    def extend(line, tail):
+        return shapely.LineString([*list(line.coords)[:-1], *tail.coords])
+
+    start = approach.project(shapely.get_point(path, 0))
+    stem = substring(approach, start, approach.length)
+    turns = extend(stem, left), extend(stem, right), extend(left.reverse(), right)
+    if not all(line.is_simple for line in turns):
+        return None
+    return LandingFork(turns[0], extend(approach, first), right, second, turns[1:])
 
 
 def fit_covered_footway(
@@ -301,8 +370,14 @@ def _fit_course(
     *,
     crossing=None,
     routes=(),
+    fork=None,
 ):
-    swept = span.buffer(_clearance_radius(PASSAGE_WIDTH_M) + 0.006, quad_segs=16)
+    radius = _clearance_radius(PASSAGE_WIDTH_M) + 0.006
+    swept = span.buffer(radius, quad_segs=16)
+    bands = _bands(span, radius, segments=16)
+    if fork is not None:
+        swept = swept.union(fork.branch.buffer(radius, quad_segs=16))
+        bands += _bands(fork.branch, radius, segments=16)
     overlaps = [
         (deck, deck.footprint.intersection(swept))
         for deck in decks
@@ -310,7 +385,6 @@ def _fit_course(
     ]
     if not overlaps or reserved.intersects(swept):
         return None
-    bands = _bands(span, _clearance_radius(PASSAGE_WIDTH_M) + 0.006, segments=16)
     long_approach = crossing is not None or approach.length > PROFILE_REACH_M
     if long_approach:
         # Longer leads need room to blend the rise into the adjacent soil.
@@ -327,6 +401,8 @@ def _fit_course(
         )
     for breadth in breadths:
         region = approach.buffer(breadth / 2, cap_style="flat")
+        if fork is not None:
+            region = region.union(fork.transition.buffer(breadth / 2, cap_style="flat"))
         if crossing is not None:
             junction = crossing.course.buffer(4 * PASSAGE_WIDTH_M)
             region = region.union(junction)
@@ -436,15 +512,8 @@ def _fit_course(
             if crossing is None:
                 route = _verified_walk(span, pavement, revised)
             else:
-                surface, domain = _walk_surface(crossing, (span,), revised)
-                route = find_paved_walk(
-                    surface,
-                    domain,
-                    span.coords[0],
-                    span.coords[-1],
-                    guides=(span,),
-                    **(_WALK_OPTIONS | {"maximum_traces": len(span.coords)}),
-                )
+                courses = (span, *fork.connections) if fork else (span,)
+                route = _verified_crossing(crossing, courses, revised)
             if route is None:
                 break
             if accepts(surfaces, revised, fit.affected):

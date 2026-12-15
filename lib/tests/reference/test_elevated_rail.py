@@ -344,6 +344,68 @@ class ElevatedRailTest(unittest.TestCase):
                 self.assertIsNotNone(route)
                 self.assertAlmostEqual(route.length, 75)
 
+    def test_short_busway_landing_keeps_both_turns_and_transverse_walk(self):
+        source = self._three_deck_source(shapely.LineString([(0, -55), (0, 60)]))
+        source.height = lambda xy: 0.04 * xy[:, 0] + 0.02 * xy[:, 1]
+        source.features.extend(
+            [
+                (
+                    "transportation",
+                    shapely.LineString([(-28, -45), (28, -45)]),
+                    {"class": "busway", "id": 6},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(20, -55), (-20, -55)]),
+                    {"class": "path", "subclass": "footway", "id": 7},
+                ),
+            ]
+        )
+        world = assemble(source, 65)
+        (passage,) = world.architecture.covered_footways
+        self.assertEqual(len(passage.connections), 2)
+        self.assertGreaterEqual(passage.minimum_clearance_m, 2.7)
+        for start, end, length in [
+            ((-6, -55), (0, 22), 83),
+            ((6, -55), (0, 22), 83),
+            ((-6, -55), (6, -55), 12),
+        ]:
+            with self.subTest(start=start, end=end):
+                trace = world.paved_walk_route(
+                    start,
+                    end,
+                    shapely.box(-8, -58, 8, 24),
+                    width=0.8,
+                    maximum_grade=0.08,
+                    maximum_crossfall=0.02,
+                    maximum_traces=8,
+                )
+                self.assertIsNotNone(trace)
+                self.assertAlmostEqual(trace.length, length, places=4)
+        source.features[-1][2]["access"] = "private"
+        private = assemble(source, 65)
+        self.assertFalse(
+            any(item.connections for item in private.architecture.covered_footways)
+        )
+
+    def test_crossing_turns_reject_ambiguous_arms_and_merge_seam_copies(self):
+        axis = shapely.LineString([(0, 0), (0, 100)])
+        span = shapely.LineString([(0, 35), (0, 55)])
+        crossing = SimpleNamespace(
+            course=shapely.LineString([(0, 4), (0, 10)]),
+            connected_course=None,
+            requires_grade_fit=False,
+        )
+        line = shapely.LineString([(-20, 0), (20, 0)])
+
+        def candidates(*lines):
+            return list(
+                crossing_courses(axis, span, 2, [crossing], receivers=lambda *_: lines)
+            )
+
+        self.assertEqual(len(candidates(line, line.reverse())), 1)
+        self.assertEqual(candidates(line, shapely.LineString([(0, 0), (12, -12)])), [])
+
     def test_crossing_course_keeps_existing_links_and_requires_a_far_landing(self):
         axis = shapely.LineString([(0, 0), (0, 100)])
         span = shapely.LineString([(0, 30), (0, 60)])

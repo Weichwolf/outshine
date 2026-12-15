@@ -17,7 +17,7 @@ def _offset_window(case, offset):
     metres = metres_at(latitude)
     centre = np.array([longitude, latitude]) + offset / metres
     shifted = case | {"at": centre[::-1].tolist()}
-    for key in ("ports_enu_m", "approach_enu_m", "far_landing_enu_m"):
+    for key in ("ports_enu_m", "approach_enu_m", "far_landing_enu_m", "junction_enu_m"):
         if key in case:
             xy = (np.asarray(case[key]) - offset) * metres_at(centre[1]) / metres
             shifted[key] = xy.tolist()
@@ -39,6 +39,28 @@ def _route_traces(world, ports, window, case):
         )
         traces[name] = None if route is None else round(route.length, 3)
     return traces
+
+
+def _junction_sweeps(world, case, exit_port):
+    left, node, right = case["junction_enu_m"]
+    paths = (
+        (left, node, *case["approach_enu_m"], exit_port),
+        (right, node, *case["approach_enu_m"], exit_port),
+        (left, node, right),
+    )
+    lengths = []
+    for coords in paths:
+        line = shapely.LineString(coords)
+        trace = world.paved_walk_route(
+            coords[0],
+            coords[-1],
+            line.buffer(2 * case["width_m"]),
+            width=case["width_m"],
+            maximum_grade=case["maximum_grade"],
+            maximum_crossfall=case["maximum_crossfall"],
+        )
+        lengths.append(None if trace is None else round(trace.length, 3))
+    return lengths
 
 
 def _approach_traces(world, crossing, guides, ports, case):
@@ -128,6 +150,15 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
                 assert (
                     sweep is not None and sweep >= case["minimum_landing_to_exit_m"]
                 ), report
+    if "junction_enu_m" in case:
+        sweeps = _junction_sweeps(world, case, ports[-1])
+        report["junction_sweeps_m"] = sweeps
+        assert all(
+            length is not None and length >= minimum
+            for length, minimum in zip(
+                sweeps, case["minimum_junction_sweeps_m"], strict=True
+            )
+        ), report
     if approaches:
         for port in shapely.points(ports):
             nearest = min(approaches, key=lambda item: item.course.distance(port))
