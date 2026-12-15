@@ -52,6 +52,9 @@ from outshine.architecture.buildings.platform_canopies import (
     draw_side_platform_shelters,
 )
 from outshine.architecture.buildings.platform_passages import draw_platform_passages
+from outshine.architecture.buildings.platform_side_stairs import (
+    plan_platform_side_stairs,
+)
 from outshine.architecture.buildings.platform_underpass import (
     access_track_clearance,
     draw_platform_underpass,
@@ -1211,6 +1214,45 @@ def _assemble(
             *(landing.track for landing in architecture.viaduct_rail_landings),
         },
     )
+    open_platforms = [
+        platform
+        for link in station_links
+        if link.building is None
+        for platform in link.hall.fitted_platforms
+    ]
+    if open_platforms:
+        ground_mesh = LocalGeometry(geometry=meshes, support=support)
+        roads = ground_mesh.ground_pavement_mesh(CARRIAGEWAY_MATERIALS)
+        blocked = shapely.union_all(
+            [
+                bodies,
+                fitted.track_paving,
+                *shapely.polygons(roads.vertices[roads.triangles, :2]),
+                *(form.polygon for form in forms),
+                *(
+                    deck.footprint
+                    for deck in (
+                        *station_links,
+                        *viaducts,
+                        *fitted.rail_decks,
+                        *architecture.road_bridges,
+                        *architecture.bridge_networks,
+                        *architecture.pedestrian_overpasses,
+                    )
+                ),
+                *(access.flight.footprint for access in architecture.viaduct_stairs),
+            ]
+        )
+        architecture.platform_side_stairs = plan_platform_side_stairs(
+            open_platforms,
+            extent,
+            blocked,
+            grade,
+            ground_mesh.ground_pavement_mesh(WALK_MATERIALS),
+        )
+        if not architecture.platform_side_stairs:
+            architecture.unresolved_platform_stairs = tuple(open_platforms)
+    platform_stairs = iter(architecture.platform_side_stairs)
     shared_station_tracks = defaultdict(set)
     for link in station_links:
         if link.building is not None:
@@ -1227,7 +1269,10 @@ def _assemble(
             )
         starts = DeckFaces.starts(meshes)
         rail_start = {name: starts[name] for name in ("rail ballast", "rail head")}
-        draw_station_rail_link(meshes, link, grade)
+        stairs = ()
+        if link.building is None and architecture.platform_side_stairs:
+            stairs = tuple(next(platform_stairs) for _ in link.hall.fitted_platforms)
+        draw_station_rail_link(meshes, link, grade, stairs=stairs)
         for layer, footprint in link.layer_footprints:
             DeckFaces.record(support.deck_faces, meshes, rail_start, layer, footprint)
     if architecture.platform_descents:

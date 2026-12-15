@@ -90,3 +90,26 @@ the recipe's candidate counts keeps the preferred count whenever feasible.
 This proves allocation within fixed segments. It leaves the choice of axis,
 landing locations, clearance between samples, supports and access at both
 ends to the surrounding planner.
+
+## Joint access to open platforms
+
+[Side stair planning](../../../lib/outshine/architecture/buildings/platform_side_stairs.py)
+treats every selected platform as required. For each one, form a finite list
+of candidates along straight edges in both directions. A candidate reserves
+the stair, turning space and bottom apron. Reject overlapping reservations.
+Among the remaining complete assignments minimize the sum of flight areas
+projected over existing walks. This secondary objective preserves space for
+other users. It cannot replace a check that those users can still get through.
+
+The search extends one platform at a time. Every complete assignment has a
+prefix in each preceding layer. A conflict within a prefix persists in every
+extension. Its accumulated area is a lower bound on final area because all
+terms are nonnegative. Discarding conflicts and prefixes that cannot improve
+the best complete assignment therefore retains an optimum if one exists.
+For candidate counts n₁ through nₘ, the number of prefixes including the
+empty one is bounded by 1 + n₁ + n₁n₂ + … + n₁⋯nₘ.
+
+This statement concerns the generated list and computed intersection areas.
+Edge spacing, flight lengths and pier selection restrict that list. An empty
+result leaves access unresolved. Keep the guards closed and record the
+outstanding platforms. A different layout or another access mode may work.

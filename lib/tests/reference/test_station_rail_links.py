@@ -1,5 +1,6 @@
 import unittest
 from dataclasses import replace
+from itertools import permutations, product
 from types import SimpleNamespace
 
 import numpy as np
@@ -11,6 +12,10 @@ from outshine.architecture.buildings.covered_station_rails import (
     join_covered_rail_axes,
 )
 from outshine.architecture.buildings.platform_ramps import fit_crossing_walks
+from outshine.architecture.buildings.platform_side_stairs import (
+    _combine,
+    plan_platform_side_stairs,
+)
 from outshine.architecture.buildings.rail_cross_track_covers import (
     clear_station_overhangs,
     plan_cross_track_covers,
@@ -69,12 +74,15 @@ from outshine.architecture.transport.viaducts import (
     SLAB_DEPTH,
     Viaduct,
 )
+from outshine.contracts import Mesh
+from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
 from outshine.world.mesh import assemble
 
 from lib.tests.fixtures.infrastructure.rail_vehicle import body_clearance
+from lib.tests.fixtures.infrastructure.stair_review import platform_stair_profile
 
 
 class StationRailLinkTest(unittest.TestCase):
@@ -1459,6 +1467,83 @@ class StationRailLinkTest(unittest.TestCase):
             )
             self.assertGreater(poses, 1000)
             self.assertEqual(collisions, [])
+
+    def test_joint_stair_placement_keeps_access_before_minimizing_overlap(self):
+        a, b, c = (shapely.box(x, 0, x + 1, 1) for x in (0, 2, 4))
+        first = (("near", a, 0), ("far", b, 2))
+        second = (("short", a, 1), ("long", c, 5))
+        self.assertEqual(_combine([first, second]), ("far", "short"))
+        self.assertEqual(_combine([first, second[:1]]), ("far", "short"))
+        self.assertEqual(_combine([first[:1], second[:1]]), ())
+
+    def test_stair_selection_matches_complete_placement_search(self):
+        sites = [shapely.box(x, 0, x + 1, 1) for x in (0, 2, 4)]
+        # Each platform has two placements. Equal site IDs conflict.
+        for options in product(permutations(range(3), 2), repeat=3):
+            groups = [
+                [(site, sites[site], rank * weight) for rank, site in enumerate(pair)]
+                for weight, pair in zip((1, 2, 4), options, strict=True)
+            ]
+            feasible = [
+                (sum(option[2] for option in plan), tuple(option[0] for option in plan))
+                for plan in product(*groups)
+                if len({option[0] for option in plan}) == 3
+            ]
+            self.assertEqual(_combine(groups), min(feasible)[1] if feasible else ())
+
+    def test_open_station_side_stair_meets_pavement_and_turns_onto_platform(self):
+        self.building = None
+        [link] = self.plan((self.platform,))
+        platforms = link.hall.fitted_platforms
+        pavement = Mesh(
+            np.array([[72, 8, 0], [94, 8, 0], [94, 13, 0], [72, 13, 0]], float),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+
+        def ground(xy):
+            return np.zeros(len(xy))
+
+        def plan(blocked):
+            return plan_platform_side_stairs(
+                platforms, self.extent, blocked, ground, pavement
+            )
+
+        [access] = plan(link.footprint)
+        self.assertFalse(plan(link.footprint.union(shapely.box(72, 8, 94, 13))))
+        flight = access.flight
+        self.assertTrue(
+            shapely.box(72, 8, 94, 13).covers(shapely.LineString(flight.ports[0].edge))
+        )
+        self.assertLessEqual(np.diff(np.r_[0, flight.heights]).max(), 0.2)
+        self.assertTrue(flight.footprint.covers(access.pier))
+        self.assertLess(access.pier.bounds[2], 72)
+        meshes = MeshBuffers()
+        draw_station_rail_link(meshes, link, ground, stairs=(access,))
+        meshes.add("paving", pavement.vertices, pavement.triangles)
+        meshes.pack()
+        materials = ("paving", "station terrazzo")
+        profile = platform_stair_profile(meshes, access, materials)
+        self.assertEqual(profile["status"], "treads and risers verified")
+        self.assertEqual(profile["obstructions"], [])
+        self.assertEqual(profile["risers"], len(np.unique(flight.heights)))
+        # Removing the receiving pavement must leave the first step unsupported.
+        del meshes["paving"]
+        self.assertEqual(
+            platform_stair_profile(meshes, access, materials)["status"],
+            "missing level tread coverage",
+        )
+        top = indexed_surface_elevations(meshes["station terrazzo"])
+        midpoints = (flight.sections[1:] + flight.sections[:-1]).mean(axis=1) / 2
+        np.testing.assert_allclose(top(midpoints), flight.heights)
+        centre = np.asarray(access.mouth_edge.centroid.coords)[0]
+        xy = centre + [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]
+        z = top(xy)
+        self.assertTrue(np.isfinite(z).all())
+        self.assertLess(np.ptp(z), MAXIMUM_GRADE)
+        floor = np.c_[xy, z + 0.03][[[0, 1, 2], [0, 2, 3]]]
+        self.assertFalse(
+            ClearanceCut(floor, 2.1).intersects_surface(*meshes["bridge metal"])
+        )
 
     def test_open_station_requires_boarding_and_underdeck_clearance(self):
         self.building = None

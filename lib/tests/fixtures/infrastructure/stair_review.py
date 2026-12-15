@@ -130,7 +130,20 @@ def stair_profile(world, axis, materials):
     return report
 
 
-def _profile(world, axis, materials):
+def platform_stair_profile(world, access, materials):
+    """Include the receiving walk and the first riser of a suspended stair."""
+    bottom, top = access.flight.ports
+    direction = np.subtract(top.point, bottom.point)
+    direction /= np.linalg.norm(direction)
+    start = bottom.point - direction * GROUND_LANDING_M
+    axis = shapely.LineString([start, top.point])
+    apron = shapely.LineString([start, bottom.point]).buffer(
+        PASSAGE_WIDTH_M, cap_style="flat"
+    )
+    return _profile(world, axis, materials, lower=(bottom.elevation, apron))
+
+
+def _profile(world, axis, materials, *, lower=None):
     strip = axis.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat")
     groups = list(_faces(world, materials, strip.buffer(PASSAGE_WIDTH_M)))
     if not groups:
@@ -139,6 +152,13 @@ def _profile(world, axis, materials):
     flat = np.ptp(faces[:, :, 2], axis=1) < _TOL
     tops = faces[flat]
     panels = shapely.polygons(tops[:, :, :2])
+    if lower is not None:
+        # Ground pavement may continue underneath a suspended flight. Only
+        # its approach to the toe belongs to the climbing route. Check the
+        # actual wall at that seam, and keep every higher panel in the test.
+        level, apron = lower
+        base = np.abs(tops[:, 0, 2] - level) <= _TOL
+        panels[base] = shapely.intersection(panels[base], apron)
     active = shapely.area(shapely.intersection(panels, strip)) > 1e-10
     tops, panels = tops[active], panels[active]
     if not shapely.union_all(panels).buffer(_TOL).covers(strip):
