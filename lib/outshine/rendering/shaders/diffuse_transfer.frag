@@ -100,7 +100,8 @@ void main() {
       vec4 source = texelFetch(rearLight, q, 0);
       if (source.a <= 0.) continue;
       vec3 emitter = texelFetch(rearNormals, q, 0).xyz * 2. - 1.;
-      vec3 base = view * (length(point) + source.a);
+      // Depth stores axial distance, also for off-axis rear samples.
+      vec3 base = -ray(uv) * (depth + source.a);
       vec3 shift = (tangent - ray(uv) * dot(tangent, forward)) * extent * source.a;
       // Project both ends at the sample depth to avoid bridging empty sky.
       vec3 outer = base + shift * t;
