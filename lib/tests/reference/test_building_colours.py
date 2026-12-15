@@ -8,6 +8,8 @@ from outshine.architecture.buildings.building_colours import (
     mapped_colour,
 )
 from outshine.architecture.buildings.building_envelope import building_groups
+from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.roof_finish import pitched_finish
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
 from outshine.materials.palette import surface_properties
 from outshine.world.mesh import assemble
@@ -31,13 +33,56 @@ class BuildingColourTest(unittest.TestCase):
                 )
                 for x in np.linspace(7, 7.01, 24)
             ]
-            return facade_finishes(
-                outlines, [PART | {"id": 17}] * len(outlines), frame, {}
+            tags = PART | {"id": 17}
+            return (
+                facade_finishes(outlines, [tags] * len(outlines), frame, {}),
+                [pitched_finish(tags, p, frame) for p in outlines],
             )
 
         colours = street(7, 45)
         self.assertEqual(colours, street(7.002, 44.999))
-        self.assertGreater(len(set(colours)), 1)
+        for finishes in colours:
+            self.assertGreater(len(set(finishes)), 1)
+
+    def test_mapped_roof_colour_is_independent_of_wall_paint(self):
+        tags = {"building:colour": "red", "roof:colour": "#abc"}
+        finish = pitched_finish(tags)
+        self.assertEqual(finish.field, "roof tile #aabbcc")
+        self.assertEqual(finish.courses[0], "fired clay #aabbcc")
+        sheet = pitched_finish(tags | {"roof:material": "zinc"})
+        self.assertEqual(sheet.field, "roof sheet #aabbcc")
+        self.assertFalse(sheet.courses)
+        self.assertLess(
+            surface_properties(sheet.field)[2], surface_properties(finish.field)[2]
+        )
+        self.assertEqual(pitched_finish({"colour": "red"}).field, "roof tile")
+
+    def test_regional_gables_keep_the_local_roof_finish(self):
+        tags = PART | {"id": 101, "roof:shape": "gabled"}
+        source = SimpleNamespace(
+            metres=np.array([80000, 110000]), lon=9, lat=49, datum=0
+        )
+        dem = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, **kw: (np.zeros_like(lat), None)
+        )
+        lot = box(10, 5, 30, 15)
+        source.features = [("building", lot, tags)]
+        source.height = lambda xy: np.zeros(len(xy))
+        local = assemble(source, 40, facade_view=FacadeView(elevation=20))
+        finish = pitched_finish(tags, lot, source)
+        self.assertIn(finish.field, local)
+        self.assertIn(finish.courses[0], local)
+        geometry = mapping(box(10, 49, 30, 59))
+        data = {
+            "building": {
+                "extent": 64,
+                "features": [{"geometry": geometry, "properties": tags}],
+            }
+        }
+        regional = building_shells(
+            data, np.array([0, 64]), np.array([64, 0]), source, dem, 1, 700
+        )
+        self.assertIn(finish.field, {name for name, _, _ in regional})
 
     def test_wings_share_the_parent_finish_unless_painted(self):
         outlines = [

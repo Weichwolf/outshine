@@ -10,7 +10,7 @@ TILE_WIDTH_M = 0.28
 FINISHES = ("fired clay", "light clay", "dark clay")
 
 
-def draw_courses(meshes, plan, gradient, intercept, eave):
+def draw_courses(meshes, plan, gradient, intercept, eave, finishes=FINISHES):
     slope = np.linalg.norm(gradient)
     x, y = gradient / slope
     axes = np.array([[x, y], [-y, x]])
@@ -48,12 +48,12 @@ def draw_courses(meshes, plan, gradient, intercept, eave):
     if not len(owner):
         return
     xy = corners @ axes
-    lap = 0.019 - 0.015 * (corners[:, :, 0] - start[owner, None]) / pitch
+    lap = 0.015 - 0.011 * (corners[:, :, 0] - start[owner, None]) / pitch
     tops = np.dstack((xy, xy @ gradient + intercept + lap))
     # Derive firing variation from the roof grid, independent of the camera.
     shade = (row.astype(int) * 73856093 ^ col.astype(int) * 19349663) % 13
     finish = np.where(shade < 9, 0, np.where(shade < 11, 1, 2))
-    for index, material in enumerate(FINISHES):
+    for index, material in enumerate(finishes):
         points = tops[finish[owner] == index].reshape(-1, 3)
         if len(points):
             meshes.add(material, points, np.arange(len(points)).reshape(-1, 3))
@@ -65,13 +65,13 @@ def draw_courses(meshes, plan, gradient, intercept, eave):
         foot = lip[:, ::-1].copy()
         foot[:, :, 2] = foot[:, :, :2] @ gradient + intercept
         meshes.add(
-            "dark clay",
+            finishes[2],
             np.concatenate((lip, foot), axis=1)[:, ::-1].reshape(-1, 3),
             face_grid(len(face)),
         )
 
 
-def draw_ridges(meshes, triangles):
+def draw_ridges(meshes, triangles, material="dark clay"):
     edges = triangles[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2, 3)
     opposite = np.roll(triangles, 1, axis=1).reshape(-1, 3)
     pairs = {tuple(edge.ravel()): i for i, edge in enumerate(edges.round(7))}
@@ -105,7 +105,7 @@ def draw_ridges(meshes, triangles):
         cover = np.concatenate((runs[:, :-1], runs[:, 1:, ::-1]), axis=2).reshape(
             -1, 4, 3
         )
-        meshes.add("dark clay", cover[:, ::-1].reshape(-1, 3), face_grid(len(cover)))
+        meshes.add(material, cover[:, ::-1].reshape(-1, 3), face_grid(len(cover)))
 
         # Seal both ends of each arched cover with a fan from the ridge line.
         for end in (0, 1):
@@ -120,4 +120,4 @@ def draw_ridges(meshes, triangles):
                 axis=2,
             )
             points = (fan if end else fan[:, :, ::-1]).reshape(-1, 3)
-            meshes.add("dark clay", points, np.arange(len(points)).reshape(-1, 3))
+            meshes.add(material, points, np.arange(len(points)).reshape(-1, 3))

@@ -67,6 +67,7 @@ from outshine.architecture.buildings.rail_station import (
     plan_station_halls,
 )
 from outshine.architecture.buildings.roof_edges import draw_gable_overhang
+from outshine.architecture.buildings.roof_finish import pitched_finish
 from outshine.architecture.buildings.stair_entries import connect_stair_entries
 from outshine.architecture.buildings.station_rail_links import (
     draw_station_rail_link,
@@ -1845,13 +1846,17 @@ def _assemble(
 
         building_meshes = SimpleNamespace(add=add)
     for index, roof in roofs:
+        outline = roof.overhang.footprint if roof.overhang else forms[index].polygon
+        finish = pitched_finish(form_tags[index], outline, source)
         skirts = (
-            draw_gable_overhang(building_meshes, roof.overhang, facade_view)
+            draw_gable_overhang(
+                building_meshes, roof.overhang, facade_view, finish.field
+            )
             if roof.overhang is not None
             else ()
         )
         draw_pitched_surface(
-            building_meshes, roof, form_tags[index], facade_view, skirts
+            building_meshes, roof, form_tags[index], facade_view, skirts, finish=finish
         )
         if len(roof.ends):
             building_meshes.add(

@@ -19,7 +19,7 @@ from outshine.geometry.surface_overlay import (
     face_height,
     surface_overlay,
 )
-from outshine.materials.roofs import ROOF_SURFACES
+from outshine.materials.roofs import ROOF_COVER
 from outshine.terrain.ground_surface import (
     carriageway_material,
     indexed_surface_elevations,
@@ -38,7 +38,8 @@ def _reservations(world, footprint):
     lower = tuple(_lower_surfaces(world, footprint))
     roofs = tuple(
         (mesh, domain, 0.5)
-        for material in ROOF_SURFACES
+        for material in world
+        if material.partition(" #")[0] in ROOF_COVER
         for mesh, domain in [_surface(world, material, footprint)]
         if not domain.is_empty
     )

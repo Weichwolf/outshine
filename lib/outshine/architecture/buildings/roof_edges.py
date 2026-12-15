@@ -45,7 +45,7 @@ def extended_gable(section):
     return RoofSection(tuple(map(tuple, (left, ridge, right))), section.axis_xy)
 
 
-def draw_gable_overhang(meshes, overhang, view):
+def draw_gable_overhang(meshes, overhang, view, material="roof tile"):
     """Continue both roof planes past the wall and return the soffit under them."""
     footprint, section = overhang.footprint, overhang.section
     reach = GABLE_OVERHANG_M * view.focal / RELIEF_PIXELS
@@ -61,12 +61,12 @@ def draw_gable_overhang(meshes, overhang, view):
             skirt = section_surface(strip, section)
         except (ValueError, shapely.GEOSException):
             continue
-        if _draw_fascia(meshes, skirt, outline.boundary, footprint.boundary):
+        if _draw_fascia(meshes, skirt, outline.boundary, footprint.boundary, material):
             surfaces.append(skirt["vertices"][skirt["faces"]])
     return tuple(surfaces)
 
 
-def _draw_fascia(meshes, skirt, boundary, wall):
+def _draw_fascia(meshes, skirt, boundary, wall, material):
     upper, faces = skirt["vertices"], skirt["faces"]
     edges = upper[faces[:, [[0, 1], [1, 2], [2, 0]]]].reshape(-1, 2, 3)
     bearing = boundary_edges(edges, wall)
@@ -76,7 +76,7 @@ def _draw_fascia(meshes, skirt, boundary, wall):
     ):
         return
     outer = boundary_edges(edges, boundary)
-    meshes.add("roof tile", upper, faces)
+    meshes.add(material, upper, faces)
     meshes.add("timber louvre", upper - [0, 0, FASCIA_DEPTH_M], faces[:, ::-1])
     vertical_faces(meshes, "roof coping", outer, outer[:, :, 2] - DRIP_EDGE_M)
     vertical_faces(
