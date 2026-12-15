@@ -424,6 +424,52 @@ def storey_glazing(
     return glazing if glazing.any() else None
 
 
+def ribbon_links(repeat, detail, doors, clear, rise):
+    """Clad the wall piers between intact windows and join their sill ends."""
+    active = detail > 0
+    active[list(doors)] = False
+    left = np.flatnonzero(active[:-1] & active[1:])
+    if not len(left):
+        return
+    spans, levels = opening_axes(repeat)
+    for sill, head in levels:
+        pairs = left
+        if clear is not None:
+            bounds = shapely.box(
+                spans[left, 0] - SILL_MARGIN_M,
+                rise + sill - SILL_MARGIN_M,
+                spans[left + 1, 1] + SILL_MARGIN_M,
+                rise + head,
+            )
+            pairs = left[shapely.covers(clear, bounds)]
+        if not len(pairs):
+            continue
+        gaps = np.column_stack((spans[pairs, 1], spans[pairs + 1, 0]))
+        relief = (detail[pairs] == 2) & (detail[pairs + 1] == 2)
+        if not relief.all():
+            panels = rectangles(gaps[~relief], [[sill, head]])
+            xy = panels.reshape(-1, 2)
+            yield (
+                "painted iron",
+                (
+                    np.column_stack((xy, np.full(len(xy), 0.025))),
+                    face_grid(len(panels)),
+                ),
+            )
+        if relief.any():
+            detailed = gaps[relief]
+            yield "painted iron", members(detailed, [[sill, head]], -0.01, 0.025)
+            yield (
+                "window sill",
+                members(
+                    detailed + [SILL_MARGIN_M, -SILL_MARGIN_M],
+                    [[sill - SILL_MARGIN_M, sill]],
+                    -0.025,
+                    RELIEF_M,
+                ),
+            )
+
+
 def bay_layout(repeat, individual):
     from .interiors.window_views import MAX_ROOM_WINDOWS
 
@@ -600,6 +646,11 @@ def draw_facade(
                 placed(meshes, material, *part, a, axis, normal, bottom + rise)
 
     door_columns = balconies.keys() if terrace_door is None else (terrace_door,)
+
+    if windows == RIBBON and room_frontage is None:
+        for rise, band in repeats:
+            for material, part in ribbon_links(band, detail, door_columns, clear, rise):
+                placed(meshes, material, *part, a, axis, normal, bottom + rise)
 
     def emit_bays(shared):
         boundaries = np.r_[0, np.flatnonzero(detail[1:] != detail[:-1]) + 1, columns]

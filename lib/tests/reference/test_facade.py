@@ -85,6 +85,31 @@ class FacadeTest(unittest.TestCase):
             np.unique(ledges[lower, 0]), np.unique(ledges[~lower, 0])
         )
 
+    def test_ribbon_stops_at_the_door_and_continues_above_it(self):
+        mesh = MeshBuffers()
+        draw_facade(
+            mesh,
+            np.zeros(2),
+            np.array([13.6, 0]),
+            0,
+            6.4,
+            FacadeView((5, -10)),
+            grounded=True,
+            bays=True,
+            windows=RIBBON,
+            wall_opening=shapely.box(4.5, 0, 5.7, 2.3),
+        )
+        panels = np.asarray(mesh["painted iron"][0]).reshape(-1, 8, 3)
+        centres = panels.mean(axis=1)
+        upper = centres[:, 2] > 3.5
+        np.testing.assert_allclose(centres[~upper, 0], [10.2])
+        np.testing.assert_allclose(centres[upper, 0], [3.4, 6.8, 10.2])
+        sills = np.asarray(mesh["window sill"][0]).reshape(-1, 8, 3)
+        spans = sorted((s[:, 0].min(), s[:, 0].max()) for s in sills if s[0, 2] > 3.5)
+        self.assertEqual(len(spans), 7)
+        for a, b in pairwise(spans):
+            self.assertAlmostEqual(a[1], b[0])
+
     def test_off_axis_entry_shrinks_neighbouring_ribbon_without_moving_it(self):
         entry = SimpleNamespace(station=3.0, sill=0.0, public_use=None)
         for level in (1, 2):
@@ -613,7 +638,13 @@ class FacadeTest(unittest.TestCase):
             )
             return mesh
 
-        vertices, faces = wall(90)["frame"]
+        flat = wall(90)
+        panels, triangles = flat["painted iron"]
+        self.assertEqual(len(triangles), 4)
+        np.testing.assert_allclose(
+            np.asarray(panels).reshape(-1, 4, 3)[:, :, 0].mean(axis=1), 6.8
+        )
+        vertices, faces = flat["frame"]
         bars = np.asarray(vertices).reshape(-1, 4, 3)
         self.assertEqual(len(faces), 16)
         self.assertEqual(len(bars), 8)
