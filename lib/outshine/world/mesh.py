@@ -1813,6 +1813,7 @@ def _assemble(
             adjacent,
             architecture.building_entrances.get(form.polygon),
             wall_ground,
+            tags=form_tags[index],
             balcony_site=balcony_site(
                 form,
                 form_tags[index],

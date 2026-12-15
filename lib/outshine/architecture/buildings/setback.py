@@ -1,0 +1,46 @@
+"""Fit a recessed ribbon-window storey inside a freestanding block."""
+
+import shapely
+
+from .balcony_bays import RESIDENTIAL
+from .building_colours import building_seed
+from .entrances import DOOR_WIDTH_M, STREET_STOREY_M
+from .facade import BAY_PITCH_M, STOREY_PITCH_M
+
+
+def setback_storey(form, tags):
+    height = form.top - form.bottom - STREET_STOREY_M
+    floors = round(height / STOREY_PITCH_M)
+    if (
+        floors < 4
+        or form.minimum_height
+        or form.group is not None
+        or form.passages
+        or form.windows.clerestory
+        or tags.get("building")
+        not in RESIDENTIAL | {None, "yes", "office", "commercial"}
+        or tags.get("historic") not in (None, "no", False)
+        or tags.get("roof:shape", tags.get("roof_shape")) not in (None, "flat")
+        or tags.get("building:part") not in (None, "no")
+    ):
+        return None
+    seed = building_seed(tags, None, None)
+    if seed is None or seed % 3 == 0:
+        return None
+    # A single usable floor plate with room for a central stair and two bays.
+    depth = BAY_PITCH_M * (0.45 + 0.1 * ((seed >> 4) % 4))
+    plan = form.polygon.buffer(-depth, join_style="mitre")
+    if (
+        not isinstance(plan, shapely.Polygon)
+        or plan.area < 6 * BAY_PITCH_M**2
+        or plan.buffer(-BAY_PITCH_M, join_style="mitre").is_empty
+    ):
+        return None
+    # Reject wings joined by a neck too narrow for a door-width passage.
+    circulation = plan.buffer(-DOOR_WIDTH_M / 2)
+    if not isinstance(circulation, shapely.Polygon) or circulation.is_empty:
+        return None
+    # Narrow spurs may disappear completely under erosion.
+    if not circulation.buffer(DOOR_WIDTH_M).covers(plan):
+        return None
+    return plan, form.top - height / floors
