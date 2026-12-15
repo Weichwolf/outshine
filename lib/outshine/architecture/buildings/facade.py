@@ -361,7 +361,7 @@ def storey_glazing(
     detailed,
     floor_min,
     lower_footprint,
-    balconies,
+    door_columns,
     shared,
     family=STANDARD,
     lights=None,
@@ -401,7 +401,7 @@ def storey_glazing(
             columns = start + np.flatnonzero(available[start:stop, row])
             windows = [
                 balcony_bays.door_opening(u[col].mean(), height)
-                if col in balconies
+                if col in door_columns
                 else (u[col, 0], low, u[col, 1], high)
                 for col in columns
             ]
@@ -447,9 +447,7 @@ def bay_piers(layout, height, detail, face, plinth):
         if not (detail[max(0, i - 1) : i + 1] == 2).any():
             continue
         span = (centre - half, centre + half)
-        if face is None or face.covers(
-            shapely.box(span[0], 0, span[1], height)
-        ):
+        if face is None or face.covers(shapely.box(span[0], 0, span[1], height)):
             piers.append(span)
     if piers:
         yield "street trim", members(piers, [[0, height]], -0.01, 0.18)
@@ -498,6 +496,7 @@ def draw_facade(
     room_frontage=None,
     lower_footprint=None,
     wall_opening=None,
+    terrace_door=None,
     plinth=0,
     facade_site=None,
     windows=STANDARD,
@@ -576,20 +575,36 @@ def draw_facade(
             if windows.workplace and facade_site is not None:
                 spans, levels = opening_axes(repeat)
                 draw_sunshades(
-                    meshes, facade_site,
-                    ((left, sill, right, head) for left, right in spans[detail == 2] for sill, head in levels),
-                    a, axis, normal, bottom + rise, mask, upper=not grounded or rise > 0,
+                    meshes,
+                    facade_site,
+                    (
+                        (left, sill, right, head)
+                        for left, right in spans[detail == 2]
+                        for sill, head in levels
+                    ),
+                    a,
+                    axis,
+                    normal,
+                    bottom + rise,
+                    mask,
+                    upper=not grounded or rise > 0,
                 )
             for material, part in bay_frames(
-                repeat, detail, support, mask, individual=windows.workplace == "office",
+                repeat,
+                detail,
+                support,
+                mask,
+                individual=windows.workplace == "office",
                 plinth=plinth if rise == 0 else 0,
             ):
                 placed(meshes, material, *part, a, axis, normal, bottom + rise)
 
+    door_columns = balconies.keys() if terrace_door is None else (terrace_door,)
+
     def emit_bays(shared):
         boundaries = np.r_[0, np.flatnonzero(detail[1:] != detail[:-1]) + 1, columns]
-        if balconies:
-            selected = np.array(list(balconies))
+        if door_columns:
+            selected = np.fromiter(door_columns, dtype=int)
             boundaries = np.unique(np.r_[boundaries, selected, selected + 1])
         bands = []
         detailed_columns = detail == 2
@@ -624,7 +639,7 @@ def draw_facade(
                     detailed_columns,
                     room_floor_min,
                     lower_footprint,
-                    balconies,
+                    door_columns,
                     shared,
                     family=windows,
                     lights=lights,
@@ -638,7 +653,7 @@ def draw_facade(
             offset_m = start * pitch
             origin = a + offset_m * axis
             span_m = (stop - start) * pitch
-            if detail[start] == 0 and start not in balconies:
+            if detail[start] == 0 and start not in door_columns:
                 if visible is None:
                     wall_panel(
                         meshes, origin, a + stop * pitch * axis, bottom, top, wall
@@ -659,6 +674,19 @@ def draw_facade(
                     if detailed and room_glazing is not None
                     else None
                 )
+                if start == terrace_door:
+                    balcony_bays.draw_doors(
+                        meshes,
+                        repeat,
+                        glazing,
+                        origin,
+                        axis,
+                        normal,
+                        bottom,
+                        wall,
+                        recess=RecessPlan(repeat).depth_m if detailed else 0,
+                    )
+                    continue
                 if start in balconies:
                     balcony_bays.draw_stack(
                         meshes,

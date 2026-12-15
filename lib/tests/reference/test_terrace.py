@@ -8,8 +8,9 @@ from outshine.architecture.buildings.facade_site import FacadeSite
 from outshine.architecture.buildings.interiors import FINISHED_FLOOR_M
 from outshine.architecture.buildings.roof_edges import draw_roof_terrace
 from outshine.architecture.buildings.setback import Setback
-from outshine.architecture.buildings.terrace import draw_terrace_fronts, terrace_opening
+from outshine.architecture.buildings.terrace import draw_terrace_fronts, terrace_column
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.palette import WINDOW_GLAZING
 from outshine.vegetation.trough_plants import trough_plants
 
 
@@ -18,12 +19,12 @@ class TerraceTest(unittest.TestCase):
         plan = shapely.box(0, 0, 10.2, 6)
         walk = shapely.box(0, -2, 10.2, 0)
         args = np.zeros(2), np.array([1, 0]), np.array([0, -1]), 10.2, 3.2
-        centre = terrace_opening(plan, walk, *args)
-        self.assertAlmostEqual(centre[0], 5.1 - 1.05)
-        side = terrace_opening(plan, walk.difference(shapely.box(4, -1, 6, 0)), *args)
-        self.assertLess(side[2], 4)
-        self.assertIsNone(terrace_opening(plan, shapely.box(0, -0.75, 10.2, 0), *args))
-        self.assertIsNone(terrace_opening(shapely.box(0, 0, 10.2, 0.75), walk, *args))
+        centre = terrace_column(plan, walk, *args)
+        self.assertEqual(centre, 1)
+        side = terrace_column(plan, walk.difference(shapely.box(4, -1, 6, 0)), *args)
+        self.assertEqual(side, 0)
+        self.assertIsNone(terrace_column(plan, shapely.box(0, -0.75, 10.2, 0), *args))
+        self.assertIsNone(terrace_column(shapely.box(0, 0, 10.2, 0.75), walk, *args))
 
     def test_glazed_door_replaces_a_window_and_has_a_clear_threshold(self):
         mesh = MeshBuffers()
@@ -36,15 +37,54 @@ class TerraceTest(unittest.TestCase):
             SimpleNamespace(top=21.2, wall="wall"),
             FacadeView((5, -5), 700, 20),
         )
-        glass = np.asarray(mesh["glass"][0])
+        glass = np.asarray(mesh[WINDOW_GLAZING][0])
         front = glass[glass[:, 1] < 0.3]
         self.assertAlmostEqual(front[:, 2].min(), 18 + FINISHED_FLOOR_M)
+        floors = np.asarray(mesh["interior floor"][0]).reshape(-1, 4, 3)
+        self.assertTrue(np.allclose(floors[:, :, 2], front[:, 2].min()))
+        self.assertAlmostEqual(floors[:, :, 1].min(), front[:, 1].min())
+        inside = shapely.polygons(floors[:, :, :2])
+        self.assertTrue(
+            shapely.covers(inside, shapely.box(4.05, 0.19, 6.15, 1.1)).any()
+        )
+        self.assertTrue((np.asarray(mesh["interior joinery"][0])[:, 1] > 1.1).all())
         points, faces = map(np.asarray, mesh["wall"])
         triangles = points[faces]
         facade = triangles[(triangles[:, :, 1] == 0).all(axis=1)]
         surface = shapely.union_all(shapely.polygons(facade[:, :, [0, 2]]))
         self.assertFalse(surface.covers(shapely.Point(5.1, 18.5)))
         self.assertTrue(surface.covers(shapely.Point(1.7, 18.5)))
+
+    def test_court_and_street_rooms_fit_without_overlapping(self):
+        plan = shapely.box(0, 0, 32, 28).difference(shapely.box(7, 6, 25, 22))
+        for eye in ((16, 14), (-5, -5)):
+            mesh = MeshBuffers()
+            draw_terrace_fronts(
+                mesh,
+                Setback(plan, 18, False),
+                plan.buffer(2).difference(plan),
+                SimpleNamespace(top=21.2, wall="wall"),
+                FacadeView(eye, 700, 20),
+            )
+            xyz, faces = map(np.asarray, mesh["interior floor"])
+            triangles = shapely.polygons(xyz[faces, :2])
+            rooms = shapely.union_all(triangles)
+            self.assertTrue(plan.contains_properly(rooms))
+            self.assertAlmostEqual(rooms.area, shapely.area(triangles).sum())
+
+    def test_distant_terrace_skips_interior_geometry(self):
+        mesh = MeshBuffers()
+        plan = shapely.box(0, 0, 10.2, 6)
+        draw_terrace_fronts(
+            mesh,
+            Setback(plan, 18, False),
+            plan.buffer(2).difference(plan),
+            SimpleNamespace(top=21.2, wall="wall"),
+            FacadeView((5, -300), 700, 20),
+        )
+        self.assertNotIn("interior floor", mesh)
+        self.assertNotIn(WINDOW_GLAZING, mesh)
+        self.assertIn("glass", mesh)
 
     def test_troughs_rest_on_the_cap_outside_the_walk(self):
         mesh = MeshBuffers()
