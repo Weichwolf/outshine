@@ -12,6 +12,8 @@ from outshine.architecture.buildings.modelling import (
 )
 from outshine.architecture.buildings.section_roofs import RoofSection, section_surface
 
+from .gable_windows import GableWindow, fit_gable_window
+
 DEFAULT_PITCH = np.tan(np.deg2rad(28))
 MIN_GABLE_AREA = 55.0
 FLAT_FALLBACK_TYPES = {"garage", "industrial", "parking", "shed", "warehouse"}
@@ -29,6 +31,7 @@ class PitchedRoof:
     eave: float
     surface: np.ndarray
     ends: np.ndarray
+    windows: tuple[GableWindow, ...] = ()
 
 
 def gable_plan(footprint, bottom, top, tags):
@@ -86,7 +89,7 @@ def gable_plan(footprint, bottom, top, tags):
     )
 
 
-def gable_ends(footprint, plan):
+def gable_ends(footprint, plan, windows=None):
     axis = np.asarray(plan.section.axis_xy)
     middle = plan.section.knots[1][0]
     knots = np.asarray(plan.section.knots)
@@ -97,6 +100,13 @@ def gable_ends(footprint, plan):
     for a, b, u, v in zip(xy[:-1], xy[1:], run[:-1], run[1:], strict=True):
         if min(u, v) < middle < max(u, v):
             crossing = a + (b - a) * ((middle - u) / (v - u))
+            if windows is not None:
+                fitted = fit_gable_window(footprint, a, b, crossing, plan)
+                if fitted is not None:
+                    window, wall = fitted
+                    windows.append(window)
+                    triangles.extend(wall.reshape(-1, 3, 3))
+                    continue
             sections = [(a, crossing, u, middle), (crossing, b, middle, v)]
         else:
             sections = [(a, b, u, v)]
@@ -111,12 +121,14 @@ def gable_ends(footprint, plan):
     return np.asarray(triangles).reshape(-1, 3)
 
 
-def compile_gable(footprint, plan):
+def compile_gable(footprint, plan, windows=None):
     try:
         roof = section_surface(footprint, plan.section)
     except (ValueError, shapely.GEOSException):
         return None
-    return roof["vertices"][roof["faces"]].reshape(-1, 3), gable_ends(footprint, plan)
+    return roof["vertices"][roof["faces"]].reshape(-1, 3), gable_ends(
+        footprint, plan, windows
+    )
 
 
 def hip_roof(footprint, bottom, top, tags):
@@ -152,11 +164,18 @@ def hip_roof(footprint, bottom, top, tags):
     return PitchedRoof(eave, surface, np.empty((0, 3)))
 
 
-def pitched_roof(footprint, bottom, top, tags, *, infer_hip=True):
+def pitched_roof(footprint, bottom, top, tags, *, infer_hip=True, sites=None):
     shape = tags.get("roof:shape", tags.get("roof_shape"))
     gable = gable_plan(footprint, bottom, top, tags)
-    if gable is not None and (mesh := compile_gable(footprint, gable)) is not None:
-        return PitchedRoof(gable.eave, *mesh)
+    if gable is not None:
+        isolated = (
+            sites is not None
+            and len(sites.query(footprint, "dwithin", distance=0.25)) == 1
+        )
+        windows = []
+        mesh = compile_gable(footprint, gable, windows if isolated else None)
+        if mesh is not None:
+            return PitchedRoof(gable.eave, *mesh, tuple(windows))
     if shape == "hipped" or (
         shape is None
         and infer_hip
@@ -235,6 +254,7 @@ def plan_roofs(
             top,
             tags[i],
             infer_hip=infer_hip,
+            sites=tree if len(group) == 1 else None,
         )
         if roof is None or top - roof.eave < minimum_rise[group].max():
             return
