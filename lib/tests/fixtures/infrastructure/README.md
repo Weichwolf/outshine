@@ -105,8 +105,10 @@ A second sweep starts on the open approach, follows three bends and ends
 at the same northern port. A third sweep starts across the unmarked
 busway on the far landing. Check the crossing itself and the whole
 connected course on the final pavement. Clearance uses the highest
-incident faces beneath each deck. The turn onto the next footway and
-the journey to the entrance remain open.
+incident faces beneath each deck. At the T junction beyond the
+busway, check the two turns back to the northern port and a separate
+sweep between the transverse arms. The next road crossing and journey
+to the entrance remain open.
 The independent `sydney-central-rail-deck` case checks both open approaches
 and the intervening span on one continuous trace.
 
