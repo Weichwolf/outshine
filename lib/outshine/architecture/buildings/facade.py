@@ -610,19 +610,10 @@ def draw_facade(
                         if detailed
                         else flat_bays(repeat)
                     )
-                    for name, points, faces in emit:
-                        placed(
-                            meshes,
-                            wall if name == "wall" else name,
-                            points,
-                            faces,
-                            origin,
-                            axis,
-                            normal,
-                            bottom + rise,
-                        )
+                    anchor, base = origin, bottom + rise
+                    pane_offset = (offset_m, 0)
                 else:
-                    for name, points, faces in isolated_bays(
+                    emit = isolated_bays(
                         repeat,
                         intact,
                         quads,
@@ -630,17 +621,39 @@ def draw_facade(
                         rise,
                         detailed=detailed,
                         glazing=glazing,
+                    )
+                    anchor, base = a, bottom
+                    pane_offset = (0, -rise)
+                for name, points, faces in emit:
+                    if (
+                        name == "glass"
+                        and not windows.clerestory
+                        and room_frontage is None
                     ):
-                        placed(
-                            meshes,
-                            wall if name == "wall" else name,
-                            points,
-                            faces,
-                            a,
-                            axis,
-                            normal,
-                            bottom,
-                        )
+                        from .interiors.window_cover import LINEN_GLASS, covered_panes
+
+                        points, cloth = covered_panes(points, band, normal, pane_offset)
+                        if cloth is not None:
+                            placed(
+                                meshes,
+                                LINEN_GLASS,
+                                cloth,
+                                face_grid(len(cloth) // 4),
+                                anchor,
+                                axis,
+                                normal,
+                                base,
+                            )
+                    placed(
+                        meshes,
+                        wall if name == "wall" else name,
+                        points,
+                        faces,
+                        anchor,
+                        axis,
+                        normal,
+                        base,
+                    )
         if visible is not None:
             vertices, faces = clipped_wall(visible, holes)
             placed(meshes, wall, vertices, faces, a, axis, normal, bottom)

@@ -86,7 +86,7 @@ class LowFacadeTest(unittest.TestCase):
                 [
                     np.asarray(vertices)[np.asarray(faces)]
                     for material, (vertices, faces) in meshes.items()
-                    if material in ("glass", WINDOW_GLAZING)
+                    if material.partition(" #")[0] in ("glass", WINDOW_GLAZING)
                 ]
             )
             xy = glass[..., :2] - origin

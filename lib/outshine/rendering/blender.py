@@ -885,7 +885,7 @@ def surface_material(name):
         tree.links.new(path.outputs["Is Camera Ray"], bsdf.inputs["Emission Strength"])
     if name in SPECULAR_WEIGHT:
         bsdf.inputs["Specular IOR Level"].default_value = 0.5 * SPECULAR_WEIGHT[name]
-    if name == "glass":
+    if base == "glass":
         bsdf.inputs["IOR"].default_value = GLASS_IOR
     elif name == WINDOW_GLAZING:
         tree = material.node_tree
