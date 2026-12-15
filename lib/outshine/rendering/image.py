@@ -10,7 +10,7 @@ import sys
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
-from math import isfinite, radians, sin
+from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -254,9 +254,10 @@ def _needs_sky_archive(place, config, backend):
         "overcast",
     ):
         return True
-    if backend == "blender" and config.get("sky_brightness_mag_arcsec2") is not None:
+    # GLSL can compute clear daylight in its own pass. Blender needs the same radiance.
+    if backend == "blender":
         return True
-    if backend != "blender" and config.get("airglow_scale", 1.0) == 0:
+    if config.get("airglow_scale", 1.0) == 0:
         return False
     from outshine.world.celestial import celestial_bodies
 
@@ -268,8 +269,7 @@ def _needs_sky_archive(place, config, backend):
         place.get("absolute_eye_m", 0.0),
         datetime.fromisoformat(place.get("utc", config["utc"])),
     )
-    threshold = -sin(radians(4)) if backend == "blender" else AIRGLOW_TWILIGHT_START
-    return sky.sun.direction[2] < threshold
+    return sky.sun.direction[2] < AIRGLOW_TWILIGHT_START
 
 
 def render_scene(

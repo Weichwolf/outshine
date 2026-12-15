@@ -1702,23 +1702,15 @@ def sky_radiance_image(name, radiance):
     return image
 
 
-def configure_world_sky(scene, sunlight, radiance, *, irradiance_scale, haze=False):
+def configure_world_sky(scene, radiance):
     nodes = scene.world.node_tree.nodes
     background = nodes["Background"]
-    image = None
-    if radiance is None:
-        sky = nodes.new("ShaderNodeTexSky")
-        sky.sky_type = "HOSEK_WILKIE"
-        sky.sun_direction = sunlight
-        sky.turbidity = 4.0 if haze else 2.2
-        background.inputs["Strength"].default_value = 0.25 * irradiance_scale
-    else:
-        image = sky_radiance_image("Outshine sky radiance", radiance)
-        sky = nodes.new("ShaderNodeTexEnvironment")
-        sky.projection = "EQUIRECTANGULAR"
-        sky.image = image
-        background.inputs["Strength"].default_value = 1.0
-        scene.world.sun_threshold = 0.0
+    image = sky_radiance_image("Outshine sky radiance", radiance)
+    sky = nodes.new("ShaderNodeTexEnvironment")
+    sky.projection = "EQUIRECTANGULAR"
+    sky.image = image
+    background.inputs["Strength"].default_value = 1.0
+    scene.world.sun_threshold = 0.0
     scene.world.node_tree.links.new(sky.outputs["Color"], background.inputs["Color"])
     return image
 
@@ -1743,14 +1735,12 @@ def configure_cycles_reference(scene, samples, *, cpu=False):
     return device
 
 
-def horizontal_beam_share(beam, energy, radiance, irradiance_scale):
+def horizontal_beam_share(beam, energy, radiance):
     beam_flux = max(0., beam.z) * energy
-    sky_flux = 0.25 * irradiance_scale
-    if radiance is not None:
-        elevation = ((np.arange(len(radiance)) + 0.5) / len(radiance) - 0.5) * np.pi
-        solid_angle = np.maximum(np.sin(elevation), 0) * np.cos(elevation)
-        sky_y = radiance.mean(axis=1) @ (0.2126, 0.7152, 0.0722)
-        sky_flux = 2 * np.pi**2 * np.mean(solid_angle * sky_y)
+    elevation = ((np.arange(len(radiance)) + 0.5) / len(radiance) - 0.5) * np.pi
+    solid_angle = np.maximum(np.sin(elevation), 0) * np.cos(elevation)
+    sky_y = radiance.mean(axis=1) @ (0.2126, 0.7152, 0.0722)
+    sky_flux = 2 * np.pi**2 * np.mean(solid_angle * sky_y)
     return beam_flux / max(1e-6, beam_flux + sky_flux)
 
 
@@ -1803,7 +1793,6 @@ def render(world, place, config, args):
     light_scale = 2.0**exposure_before_shading
     scene.view_settings.exposure += world.exposure_ev - exposure_before_shading
     add_spotlights(scene, world, light_scale)
-    sunlight = Vector(world.sun)
     sun = next(o for o in scene.objects if o.type == "LIGHT" and o.data.type == "SUN")
     solar = world.solar_disk
     beam = Vector(solar.beam_direction)
@@ -1816,59 +1805,38 @@ def render(world, place, config, args):
         sun.data.color = tuple(channel / peak for channel in transmission)
     sun.data.shadow_maximum_resolution = SUN_SHADOW_MIN_TEXEL_M
     sun.data.use_shadow_jitter = True
-    sky_dir = Path(args.sky_dir) if args.sky_dir is not None else None
-    sky_path = environment_path(sky_dir, place) if sky_dir is not None else None
+    sky_path = environment_path(Path(args.sky_dir), place)
     eye_m = world.eye[2] + world.frame.datum
-    if world.clouds and sky_path is None:
-        raise ValueError(f"{place['id']}: export its cloud sky and specify --sky-dir")
-    environment = (
-        load_environment(
-            sky_path,
-            world.sun,
-            eye_m,
-            aerosol=world.aerosol_extinction,
-            clouds=world.clouds,
-            moon=world.celestial.moon.direction,
-            lunar_irradiance=lunar_irradiance(world.celestial),
-        )
-        if sky_path is not None
-        else None
+    environment = load_environment(
+        sky_path,
+        world.sun,
+        eye_m,
+        aerosol=world.aerosol_extinction,
+        clouds=world.clouds,
+        moon=world.celestial.moon.direction,
+        lunar_irradiance=lunar_irradiance(world.celestial),
     )
-    radiance = scene_sky_radiance(environment, world, config) if environment else None
-    if radiance is not None and light_scale != 1.0:
+    radiance = scene_sky_radiance(environment, world, config)
+    if light_scale != 1.0:
         radiance = radiance * light_scale
     sun_energy = sun.data.energy
     cloud_lighting = None
     cycles_cloud_map = None
     cloud_airlight = cloud_veil_radiance(radiance) if world.visibility_layers else None
-    if environment is not None:
-        if environment.cloud_sun_map is not None and beam.z > 0:
-            # At grazing angles the map uses a clamped projection, not the ray slope.
-            if args.engine == "cycles" and beam.z >= 0.01:
-                cycles_cloud_map = environment.cloud_sun_map
-            else:
-                cloud_lighting = CloudLighting(world, sun.data, environment.cloud_sun_map)
-        sun.data.energy *= environment.cloud_sun
-    sky_image = configure_world_sky(
-        scene,
-        sunlight,
-        radiance,
-        irradiance_scale=world.celestial.solar_irradiance_scale * light_scale,
-        haze=bool(world.aerosol_extinction),
-    )
-    disk_cloud_transmission = environment.cloud_sun if environment is not None else 1.0
-    show_solar_disk = peak > 0 and disk_cloud_transmission > 0
-    cloud_moon = environment.cloud_moon if environment else 1.0
+    if environment.cloud_sun_map is not None and beam.z > 0:
+        if args.engine == "cycles":
+            cycles_cloud_map = environment.cloud_sun_map
+        else:
+            cloud_lighting = CloudLighting(world, sun.data, environment.cloud_sun_map)
+    sun.data.energy *= environment.cloud_sun
+    sky_image = configure_world_sky(scene, radiance)
+    show_solar_disk = peak > 0 and environment.cloud_sun > 0
+    cloud_moon = environment.cloud_moon
     lunar = visible_lunar_image(world, config["source_cache"], cloud_moon)
     stars = visible_stars(world, environment)
     aurora = visible_aurora(world, environment)
-    airlight_world = (
-        scene.world.copy()
-        if world.submerged is None
-        and (environment is not None or show_solar_disk or lunar is not None or stars or aurora)
-        else None
-    )
-    if airlight_world is not None and environment is not None:
+    airlight_world = scene.world.copy() if world.submerged is None else None
+    if airlight_world is not None:
         # The sky used for visible rays includes the planet limb. Surface
         # inscattering uses the shared atmospheric lookup instead.
         airlight = terrain_airlight(environment, eye_m) * light_scale
@@ -1880,7 +1848,7 @@ def render(world, place, config, args):
             world.celestial.sun,
             solar,
             world.celestial.solar_irradiance_scale * light_scale,
-            disk_cloud_transmission,
+            environment.cloud_sun,
         )
     moonlight = direct_moonlight(world, cloud_moon) * light_scale
     if max(moonlight) > 0:
@@ -1915,9 +1883,7 @@ def render(world, place, config, args):
     horizon = world.terrain_cover
     vegetation = horizon.regional
     crown_lighting = None
-    sun_share = horizontal_beam_share(
-        beam, sun.data.energy, radiance, world.celestial.solar_irradiance_scale * light_scale,
-    )
+    sun_share = horizontal_beam_share(beam, sun.data.energy, radiance)
     if horizon.woodland_profile is not None or (
         vegetation is not None and vegetation.woodland_profile is not None
     ):
@@ -2114,7 +2080,7 @@ def render(world, place, config, args):
                 )
     else:
         filtered_sky = None
-        if args.engine == "eevee" and radiance is not None and world.water_plan:
+        if args.engine == "eevee" and world.water_plan:
             softened = filter_water_sky(radiance, world.water_waves)
             if softened is not radiance:
                 filtered_sky = sky_radiance_image(
@@ -2242,7 +2208,7 @@ def render(world, place, config, args):
                 "weather": world.weather,
                 "exposure_before_shading_ev": exposure_before_shading,
                 **({"snowflake_quads": snowflakes} if snowflakes else {}),
-                "cloud_sun": environment.cloud_sun if environment else 1.0,
+                "cloud_sun": environment.cloud_sun,
                 "spatial_cloud_sun": cloud_lighting is not None or cycles_cloud_map is not None,
                 "cloud_ambient_capture_s": round(cloud_ambient_s, 3),
                 "submerged_caustic_s": round(caustic_s, 3),
@@ -2280,7 +2246,7 @@ def render(world, place, config, args):
                 else None,
                 **device,
                 **postprocessing,
-                "sky_radiance": str(sky_path) if sky_path is not None else None,
+                "sky_radiance": str(sky_path),
                 "passage_irradiance_volumes": probes,
                 "passage_irradiance_bake_s": round(bake_s, 3),
                 "woodland_sky_volume": args.engine == "eevee" and woodland,
