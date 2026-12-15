@@ -129,6 +129,10 @@ Prefer a shared endpoint. Require pavement under the entire apron before
 using a crossing without a shared node. Keep a side turn level and blend
 along the exit. On steep terrain, fit the end tread to the ground at that
 exit. Check continuing grades separately from contact at the edge.
+Where a steep public pedestrian approach reaches gentler ground, fit
+additional flights with level landings. Keep side paths open onto the
+landing. Preserve routes designated for wheelchair or bicycle access
+and avoid unrelated crossings. Verify the entire stair and its exits.
 Use the same fitted ground stairs for building frontages and paving.
 Reserve headroom at each tread so a higher floor can span the downhill
 end. Limit cuts to shallow conflicts along public, uncovered stairs.

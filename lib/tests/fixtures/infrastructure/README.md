@@ -65,7 +65,11 @@ points 0.1 mm outside the end edge, or null for incomplete pavement support.
 `port_grades` reports maximum absolute rise over run along and across the
 stair on a 17 × 17 grid covering the first 0.80 m of adjoining pavement.
 A null entry means support was incomplete. Check turns and route alignment
-separately. A flush edge can still lead to a steep slope. For verified treads
+separately. A flush edge can still lead to a steep slope.
+When the ground planner continues the stairs onto a pedestrian approach,
+`extended_axis` repeats the sweep along the combined route. Inspect the
+outer exits and side paths separately. At a bend the original end grid
+can cross a tread or miss the turning pavement. For verified treads
 and risers, `obstructions` lists non-pavement materials intersecting a sweep
 from 2 mm to 2.10 m above the clipped horizontal treads. Check the list
 separately from tread status. Other faces with a stair pavement material
