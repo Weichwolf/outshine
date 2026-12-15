@@ -27,9 +27,17 @@ class BalconySite:
     seed: int
     entrance: float | None = None
     planting: Planting | None = None
+    latitude: float | None = None
+
+    def clear_projection(self, ends, normal, depth):
+        """Keep opposing projections apart and check returns on the same footprint."""
+        envelope = shapely.Polygon(
+            np.vstack((ends + 0.001 * normal, ends[::-1] + 2 * depth * normal))
+        )
+        return not self.buildings.query(envelope, "intersects").size
 
 
-def balcony_site(form, tags, buildings, *, planting=None):
+def balcony_site(form, tags, buildings, *, planting=None, latitude=None):
     use = tags.get("building")
     if (
         tags.get("balcony") == "no"
@@ -50,7 +58,7 @@ def balcony_site(form, tags, buildings, *, planting=None):
     )
     if not inferred and use not in RESIDENTIAL and tags.get("balcony") != "yes":
         return None
-    return BalconySite(buildings, seed or 0, planting=planting)
+    return BalconySite(buildings, seed or 0, planting=planting, latitude=latitude)
 
 
 def balcony_columns(site, a, axis, normal, pitch, scale, min_pixels):
@@ -70,11 +78,7 @@ def balcony_columns(site, a, axis, normal, pitch, scale, min_pixels):
         ends = a + np.outer(
             centre + np.array([-1, 1]) * (plan.width_m / 2 + plan.depth_m), axis
         )
-        # Keep opposing decks apart and check returns on this same footprint.
-        envelope = shapely.Polygon(
-            np.vstack((ends + 0.001 * normal, ends[::-1] + 2 * plan.depth_m * normal))
-        )
-        if not site.buildings.query(envelope, "intersects").size:
+        if site.clear_projection(ends, normal, plan.depth_m):
             bays[col] = plan
     return bays
 
