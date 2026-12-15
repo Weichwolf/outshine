@@ -96,6 +96,15 @@ class DiffuseTransferTest(unittest.TestCase):
                 t = ratio / np.sqrt(1 + ratio**2)
                 factor = 4 * t * np.arctan(t) / np.pi if normal else 0
                 np.testing.assert_allclose(result, factor * colour, atol=0.005)
+                # Integrate cos(theta)^2 / (pi r^2) over the rear wall for
+                # a receiver near the frame edge, away from the optical axis.
+                data = target.read(components=3, dtype="f4", viewport=(108, 60, 8, 8))
+                result = np.frombuffer(data, dtype="f4").reshape(-1, 3).mean(0)
+                axis = ((np.arange(128) + 0.5) / 64 - 1) * depth
+                gap = 2 + depth
+                r2 = gap**2 + (axis - 1.5)**2 + axis[:, None]**2
+                factor = (2 * depth)**2 * np.mean((gap / r2)**2) / np.pi if normal else 0
+                np.testing.assert_allclose(result, factor * colour, atol=0.006)
                 for texture in rear:
                     texture.release()
 
