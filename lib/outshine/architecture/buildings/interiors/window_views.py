@@ -55,17 +55,19 @@ def room_strips(segments):
     return shapely.GeometryCollection(strips)
 
 
-def _window_wall_strips(segments):
+def _window_wall_strips(segments, frontage=None):
     runs = segments[:, 1] - segments[:, 0]
     lengths = np.linalg.norm(runs, axis=1)
     usable = lengths > MIN_WINDOW_WALL_M
+    if frontage is not None:
+        usable &= shapely.covers(frontage, shapely.linestrings(segments))
     spans = segments[usable]
     inward = runs[usable, ::-1] * [-1, 1] / lengths[usable, None]
     back = spans[:, ::-1] + MAX_ROOM_DEPTH_M * inward[:, None]
     return shapely.polygons(np.concatenate((spans, back), axis=1)), usable
 
 
-def room_clearance(footprint, a, b):
+def room_clearance(footprint, a, b, frontage=None):
     """Each complete exterior edge owns its start corner and yields the end."""
     ring = np.asarray(footprint.exterior.coords)
     edges = np.flatnonzero((ring[:-1] == a).all(axis=1) & (ring[1:] == b).all(axis=1))
@@ -79,7 +81,7 @@ def room_clearance(footprint, a, b):
         )
     remaining = np.roll(ring[:-1], -int(edges[0]) - 1, axis=0)[:-1]
     segments = np.stack((remaining[:-1], remaining[1:]), axis=1)
-    strips, usable = _window_wall_strips(segments)
+    strips, usable = _window_wall_strips(segments, frontage)
     return RoomClearance(
         width,
         shapely.GeometryCollection(strips),

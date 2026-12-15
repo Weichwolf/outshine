@@ -402,6 +402,7 @@ def draw_facade(
     buried=None,
     room_footprint=None,
     room_floor_min=-np.inf,
+    room_frontage=None,
     lower_footprint=None,
     wall_opening=None,
     balcony_site=None,
@@ -472,7 +473,7 @@ def draw_facade(
         if with_rooms:
             from .interiors.window_views import room_clearance
 
-            clearance = room_clearance(room_footprint, a, b)
+            clearance = room_clearance(room_footprint, a, b, room_frontage)
         for rise, band in repeats:
             glazing = None
             if with_rooms:
