@@ -51,7 +51,9 @@ void main() {
                 fragment_shader=fragment,
             )
             target = ctx.simple_framebuffer((8, 8), components=4, dtype="f4")
-            resources = [target, program]
+            fallback = ctx.texture((1, 1), 4, bytes(4))
+            fallback.use(0)
+            resources = [target, program, fallback]
 
             def panel(depth, east, material):
                 left = (-1.0, -1.0, depth), (-1.0, 1.0, depth)
