@@ -3,11 +3,12 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
+from outshine.architecture.transport.bank_crossing import _road_panels
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
-from shapely.geometry import LineString
+from shapely.geometry import LineString, box
 
 from lib.tests.fixtures.infrastructure.stair_review import stair_profile
 
@@ -184,6 +185,27 @@ class StreetReturnTests(unittest.TestCase):
                     support_height(scene["road"], (22.1499, y)).max(),
                     places=3,
                 )
+
+    def test_road_transition_checks_the_whole_receiving_section(self):
+        def crowned(points):
+            x, y = points.T
+            return 0.12 * (1 - abs(y) / 2) * np.clip(5 - abs(x), 0, 1)
+
+        # Both kerbs already agree at every station. The crown only
+        # flattens four metres beyond each edge of the crossing.
+        for length, reach in [(10, 4), (4.5, 2)]:
+            _, left, right = _road_panels(
+                4,
+                np.zeros(2),
+                np.array([0, 1]),
+                2,
+                0,
+                np.zeros(2),
+                box(-length, -2, length, 2),
+                crowned,
+                0.17,
+            )
+            self.assertEqual((left.reach, right.reach), (reach, reach))
 
     def test_joint_crossing_between_two_raised_walks(self):
         for reverse in (False, True):

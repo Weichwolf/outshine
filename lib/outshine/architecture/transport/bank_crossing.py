@@ -104,7 +104,8 @@ def _road_panels(span, point, across, width, level, gradient, pavement, height, 
         first = point + direction * width / 2
         edge = _section(first, direction, span)
         z = level + (edge - point) @ gradient
-        choices = []
+        best = None
+        deviation = np.inf
         for reach in np.arange(span / 2, 10 * span, span / 4):
             last = edge + reach * direction
             if not bed.covers(_strip(edge, last)):
@@ -120,12 +121,22 @@ def _road_panels(span, point, across, width, level, gradient, pavement, height, 
             # Leave a steep approach in place only when the new section
             # does not increase its existing peak grade.
             grade = np.max(abs(levels - z)) / reach
-            choices.append((grade, reach, last, sides))
+            candidate = grade, reach, last, sides
             if grade <= limit * 0.95:
-                break
-        if not choices:
+                section = height(np.linspace(*last, 17))
+                # A curved tie-in transfers the change in crossfall into
+                # longitudinal grade on the last row of triangles. Prefer
+                # the first section within a millimetre of its chord.
+                error = np.max(abs(section - np.linspace(*levels, 17)))
+                if error < deviation:
+                    deviation, best = error, candidate
+                if error <= 0.001:
+                    break
+            elif not np.isfinite(deviation):
+                best = candidate
+        if best is None:
             return
-        grade, reach, last, sides = choices[-1]
+        grade, reach, last, sides = best
         if grade > limit:
             samples = height(np.linspace(edge, last, 33).reshape(-1, 2)).reshape(-1, 2)
             if (
