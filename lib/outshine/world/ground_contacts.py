@@ -35,6 +35,7 @@ from outshine.architecture.buildings.surface_platforms import (
     station_footprint,
     station_walk_reservations,
 )
+from outshine.architecture.transport.bank_crossing import CrossingExit
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
 from outshine.architecture.transport.bridge_banks import (
     BANK_REACH_M,
@@ -2770,6 +2771,7 @@ def fit_ground_contacts(
                 *passages,
                 *fitted_passages,
                 *lower_walk_networks,
+                *(work for work, _ in earthworks if isinstance(work, CrossingExit)),
                 *(landing.path for landing in cycleways),
                 *lower_cycleways,
                 *bank_grades,
@@ -3084,6 +3086,7 @@ def fit_ground_contacts(
                     continue
                 if material == ground_material and (
                     recessed or isinstance(earthwork, LandingPiece)
+                    or id(earthwork) in bank_panels
                 ):
                     if isinstance(earthwork, LandingPiece) and earthwork.panel_stations is not None:
                         support.concrete_panels.append(earthwork)

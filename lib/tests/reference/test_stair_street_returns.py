@@ -21,6 +21,8 @@ def hillside_scene(
     junction=False,
     bank=None,
     fork=None,
+    summit=None,
+    occupied=False,
     cut=0,
     **tags,
 ):
@@ -31,6 +33,10 @@ def hillside_scene(
         )
         if fork is not None:
             street -= 0.075 * np.maximum(x - 22.15, 0)
+        if summit is not None:
+            street -= 0.1 * np.clip(y - 73.94, 0, 10)
+            street += 0.1 * np.clip(26 - x, 0, 4) * np.clip(y - 74, 0, 1)
+            street -= 0.10 * np.maximum(0, x - 37.7) + 0.125 * np.maximum(0, x - 50.7)
         street += cut * np.clip(x - 24, 0, 1) * np.clip(45 - y, 0, 1)
         return np.where(y < 4, np.minimum(x, 13) * 0.28, street)
 
@@ -58,10 +64,30 @@ def hillside_scene(
                 [
                     route([(25, 45.5), (25, 68.4), (26.43, 72.78)], subclass="footway"),
                     route(
-                        [(26.43, 72.78), (27.7, 73.94), (35, 75)], subclass="footway"
+                        [
+                            (26.43, 72.78),
+                            (27.7, 73.94),
+                            (65, 73.94) if summit is not None else (35, 75),
+                        ],
+                        subclass="footway",
                     ),
                     route([(25.12, 70.82), (15, 70.42)], subclass="footway", **fork),
                 ]
+            )
+        if summit is not None:
+            features.extend(
+                [
+                    route([(19.4, 78.94), (75, 78.94)], "service", **summit),
+                    route([(29.7, 73.94), (29.7, 82.54)], subclass="footway"),
+                    route(
+                        [(26.9, 83.04), (28.1, 82.54), (70, 82.54)], subclass="footway"
+                    ),
+                    route([(26.9, 83.04), (26.9, 100)], subclass="footway"),
+                ]
+            )
+        if occupied:
+            features.append(
+                route([(34, 70), (34, 76)], subclass="footway", access="private")
             )
         if reverse:
             features.reverse()
@@ -76,10 +102,14 @@ def hillside_scene(
         features=features,
     )
     if junction:
-        axis = np.arange(-96, 97, 1.5)
+        axis = (
+            np.arange(-120, 121, 1.5) if summit is not None else np.arange(-96, 97, 1.5)
+        )
         grid = lattice(axis, axis, hill)
         source.road_terrain = SimpleNamespace(grid=lambda _: grid)
-        return assemble(source, 85, water_plan=(), viaducts=())
+        return assemble(
+            source, 108 if summit is not None else 85, water_plan=(), viaducts=()
+        )
     return assemble(source, 30, water_plan=(), viaducts=())
 
 
@@ -154,6 +184,44 @@ class StreetReturnTests(unittest.TestCase):
                     support_height(scene["road"], (22.1499, y)).max(),
                     places=3,
                 )
+
+    def test_joint_crossing_between_two_raised_walks(self):
+        for reverse in (False, True):
+            scene = hillside_scene(junction=True, fork={}, summit={}, reverse=reverse)
+            flights = scene.architecture.stair_bank_access
+            self.assertEqual(len(flights), 5)
+            for line in flights:
+                report = stair_profile(scene, line, ("sidewalk", "paving"))
+                self.assertEqual(report["status"], "treads and risers verified")
+                self.assertEqual(report["port_offsets_m"], [0, 0])
+                self.assertFalse(report["obstructions"])
+            # Include both kerbs in the same sweep on the classified mesh.
+            y = np.linspace(73.94, 82.54, 431)
+            x, y = np.meshgrid(np.linspace(29.3, 30.1, 9), y)
+            points = np.c_[x.ravel(), y.ravel()]
+            z = np.fmax(
+                *[
+                    indexed_surface_elevations(scene.ground_pavement(m))(points)
+                    for m in ("road", "sidewalk")
+                ]
+            ).reshape(x.shape)
+            self.assertTrue(np.isfinite(z).all())
+            self.assertLess(np.max(np.ptp(z, axis=1)), 1e-5)
+            self.assertLessEqual(np.max(abs(np.diff(z, axis=0))) / 0.02, 0.08001)
+
+            road = indexed_surface_elevations(scene.ground_pavement("road"))
+            centres = np.linspace(28.81, 30.59, 60)
+            for across in np.linspace(77.25, 80.63, 15):
+                strip = road(np.c_[centres, np.full_like(centres, across)])
+                self.assertLess(np.ptp(strip), 1e-5)
+
+    def test_protect_a_competing_footway_on_the_climb(self):
+        scene = hillside_scene(junction=True, fork={}, summit={}, occupied=True)
+        self.assertEqual(len(scene.architecture.stair_bank_access), 2)
+
+    def test_leave_a_private_crossing_unchanged(self):
+        scene = hillside_scene(junction=True, fork={}, summit={"access": "private"})
+        self.assertEqual(len(scene.architecture.stair_bank_access), 2)
 
     def test_keep_restricted_side_arm_and_original_bank_stair(self):
         scene = hillside_scene(junction=True, fork={"access": "private"})
