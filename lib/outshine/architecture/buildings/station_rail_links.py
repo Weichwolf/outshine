@@ -31,7 +31,9 @@ from outshine.architecture.transport.rail_parameters import (
     RAIL_BORE_WIDTH_M,
 )
 from outshine.architecture.transport.rail_routes import rail_layer_footprints
+from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.surface import close_surface
+from outshine.architecture.transport.viaduct_stairs import draw_viaduct_stair
 from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area
@@ -348,15 +350,19 @@ class _PlatformEdge:
     height: object
 
 
-def draw_station_rail_link(meshes, link, ground):
+def draw_station_rail_link(meshes, link, ground, *, stairs=()):
     if link.building is None:
-        for platform in link.hall.fitted_platforms:
+        for access in stairs:
+            draw_viaduct_stair(meshes, access, ground)
+            draw_stair_guards(meshes, [access.flight], [access])
+        for index, platform in enumerate(link.hall.fitted_platforms):
+            openings = (stairs[index].mouth_edge,) if stairs else ()
             draw_elevated_platform(meshes, platform, link.height)
             edge_guards(
                 meshes,
                 platform.footprint,
                 _PlatformEdge(platform.heights),
-                (*platform.boarding_edges, link.rail_space),
+                (*platform.boarding_edges, link.rail_space, *openings),
                 all_edges=True,
                 join_corners=True,
                 section_length=PROFILE_STEP_M,

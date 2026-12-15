@@ -26,7 +26,7 @@ from shapely.ops import substring
 
 from .bridge_review import bridge_strip, deck_geometry, outline_review
 from .catalog import CONTINENTS, family
-from .stair_review import stair_profile
+from .stair_review import platform_stair_profile, stair_profile
 
 HERE = Path(__file__).parent
 ENDPOINT_TOLERANCE_M = 0.02
@@ -294,6 +294,12 @@ def replay(case, *, snapshot, pins, cache, rail_journeys=False):
         source, mesh = _assemble(case, snapshot, pins, cache)
     except (ValueError, FileNotFoundError) as failure:
         return row | {"error": str(failure)}
+    if stairs := getattr(mesh.architecture, "platform_side_stairs", ()):
+        row["platform_stairs"] = [
+            platform_stair_profile(mesh, stair, MATERIALS["path"]) for stair in stairs
+        ]
+    if unresolved := getattr(mesh.architecture, "unresolved_platform_stairs", ()):
+        row["unresolved_platform_stairs"] = len(unresolved)
     axes = _source_axes(case, source.features)
     support = _sampler(mesh)
     if case["family"] == "bridge" and not case["links"]:

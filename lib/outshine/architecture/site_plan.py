@@ -65,6 +65,8 @@ class ArchitecturePlan:
     rejected_bridge_caps: tuple = ()
     road_deck_end_gaps: tuple = ()
     viaduct_stairs: tuple = ()
+    platform_side_stairs: tuple = ()
+    unresolved_platform_stairs: tuple = ()
     stair_extensions: tuple = ()
     stair_street_returns: tuple = ()
     stair_bank_landings: tuple = ()

@@ -1,6 +1,7 @@
 """Fit mapped side stairs to the edge of a shared viaduct walkway."""
 
 from dataclasses import dataclass
+from typing import Protocol
 
 import numpy as np
 import shapely
@@ -16,16 +17,19 @@ from .route_graph import NON_PUBLIC
 from .stair_landings import LandingPiece, fit_landing
 from .stairs import Stairway, draw_suspended_stair, fit_stairway_with_rest
 from .surface import close_surface
-from .viaducts import Viaduct
 
 LANDING_LENGTH_M = 1.2
 MAX_RISERS = 18
 STRUCTURAL_DEPTH_M = 0.45
 
 
+class LandingSurface(Protocol):
+    def height(self, points: np.ndarray) -> np.ndarray: ...
+
+
 @dataclass(frozen=True, slots=True)
 class ViaductStair:
-    deck: Viaduct
+    deck: LandingSurface
     source: shapely.LineString
     flight: Stairway
     upper: Mesh
@@ -105,7 +109,7 @@ def _upper_landing(flight, mouth, deck):
     return Mesh(np.c_[xy, z], faces), footprint
 
 
-def _stair_pier(flight, ground, roads):
+def stair_pier(flight, ground, roads):
     inner = (flight.sections[:-1] + flight.sections[1:]).mean(axis=1) / 2
     for i in sorted(range(len(inner)), key=lambda j: abs(j - len(inner) / 2)):
         pier = shapely.Point(inner[i]).buffer(0.30, quad_segs=2)
@@ -167,7 +171,7 @@ def _fit_access(
             material,
             (),
         )
-        pier = _stair_pier(flight, height, roads)
+        pier = stair_pier(flight, height, roads)
         if apron is not None and pier is not None and not apron[1].intersects(blocked):
             pieces, _, _ = apron
             return ViaductStair(
