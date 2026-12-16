@@ -379,7 +379,8 @@ its entire square. Treat the new faces as private until review.
 Check ceiling coverage in plan, then project the wall and iron triangles
 on each side into distance along the flight and elevation. Require a wall
 across every retained span and uninterrupted handrail coverage above every
-qualifying drop, including partial intervals on sloping panels. These checks
+qualifying drop, including partial intervals on sloping panels. Sweep the
+existing ground walks back against the new enclosure as well. These checks
 do not establish structural capacity or prove lateral access.
 
 The gallery and hall share `station_flights` and `station_landings`.

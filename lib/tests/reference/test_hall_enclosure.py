@@ -4,7 +4,10 @@ import unittest
 from types import SimpleNamespace
 
 import shapely
-from outshine.architecture.buildings.enclosure_contacts import verified_enclosure
+from outshine.architecture.buildings.enclosure_contacts import (
+    retained_walk_clearance,
+    verified_enclosure,
+)
 from outshine.architecture.buildings.hall_enclosure import draw_enclosure, shaft_sides
 from outshine.architecture.buildings.station_flights import station_flight
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
@@ -70,6 +73,18 @@ class HallEnclosure(unittest.TestCase):
         sides = shaft_sides(self.stair, self.platform, narrow)
         self.assertIsNotNone(sides)
         self.assertIsNone(self.draw(sides, narrow))
+
+    def test_retained_walk_cannot_be_sealed_from_the_side(self):
+        pavement = self.pavement()
+        sides = shaft_sides(self.stair, self.platform, pavement)
+        parts = self.draw(sides, pavement)
+        walk = MeshBuffers()
+        add_polygon_cap(walk, "sidewalk", shapely.box(4, 0.5, 5, 1.5), lambda xy: 2.0)
+        walk.pack()
+        spans = {"sidewalk": (slice(None),)}
+        self.assertFalse(retained_walk_clearance(parts, walk, spans))
+        walk["sidewalk"][0][:, 2] = -3.0
+        self.assertTrue(retained_walk_clearance(parts, walk, spans))
 
     def test_low_edges_do_not_require_a_guard(self):
         self.platform.footprint = shapely.box(8.5, -4, 14, 4)

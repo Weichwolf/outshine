@@ -11,7 +11,15 @@ from outshine.architecture.transport.tunnel_guards import (
     RAMP_GUARD_OFFSET_M,
     RETAINING_GUARD_DROP_M,
 )
+from outshine.architecture.transport.walk_clearance import (
+    WALK_FINISH_ALLOWANCE_M,
+    WALK_HEADROOM_M,
+)
+from outshine.geometry.face_windows import box_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import WALK_MATERIALS
+
+from .station_contacts import transfer_obstructions
 
 TOL = CONTACT_TOLERANCE_M
 
@@ -87,4 +95,27 @@ def verified_enclosure(meshes, floor, ceiling, stair, sides, platform):
                 return False
         if not _closed_side(meshes, side, edge, 2 * i - 1):
             return False
+    return True
+
+
+def retained_walk_clearance(enclosure, meshes, ground_faces):
+    """Sweep from the unchanged public walks back towards the new lining."""
+    points = np.vstack([v for v, f in enclosure.values() if len(f)])
+    low = points.min(axis=0) - [0, 0, WALK_HEADROOM_M]
+    high = points.max(axis=0)
+    for name in WALK_MATERIALS:
+        for span in ground_faces.get(name, ()):
+            if name not in meshes:
+                return False
+            v, f = meshes[name]
+            faces = box_faces(v, f[span], low, high)
+            if not len(faces):
+                continue
+            cells = v[faces]
+            area = shapely.area(shapely.polygons(cells[:, :, :2]))
+            floor = cells[area > TOL**2] + [0, 0, WALK_FINISH_ALLOWANCE_M]
+            if transfer_obstructions(
+                enclosure, floor, WALK_HEADROOM_M - WALK_FINISH_ALLOWANCE_M
+            ):
+                return False
     return True
