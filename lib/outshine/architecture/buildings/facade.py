@@ -563,7 +563,7 @@ def bay_layout(repeat, windows):
     return axes, centres, half
 
 
-def bay_piers(layout, height, detail, face, plinth):
+def pier_spans(layout, height, detail, face):
     axes, centres, half = layout
     piers = []
     for i, centre in zip(axes, centres, strict=True):
@@ -572,6 +572,10 @@ def bay_piers(layout, height, detail, face, plinth):
         span = (centre - half, centre + half)
         if face is None or face.covers(shapely.box(span[0], 0, span[1], height)):
             piers.append(span)
+    return piers
+
+
+def bay_piers(piers, height, plinth):
     if piers:
         yield "street trim", members(piers, [[0, height]], -0.01, 0.18)
         if plinth > 0:
@@ -583,7 +587,8 @@ def bay_frames(repeat, detail, face, clear, *, windows=STANDARD, plinth=0):
     layout = bay_layout(repeat, windows)
     if layout is None:
         return
-    yield from bay_piers(layout, repeat.height_m, detail, face, plinth)
+    piers = pier_spans(layout, repeat.height_m, detail, face)
+    yield from bay_piers(piers, repeat.height_m, plinth)
     if windows.pier_spacing and not windows.workplace:
         return
     axes, centres, half = layout

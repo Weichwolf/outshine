@@ -33,6 +33,7 @@ from outshine.architecture.buildings.facade import (
     members,
     opening_area,
     pane_dividers,
+    pier_spans,
     placed,
     rectangles,
 )
@@ -506,7 +507,7 @@ def draw_street_storey(
             _draw_entrance_floor(meshes, entry, a, axis, normal, bottom, lights)
         elif relief:
             draw_window_sill(meshes, opening, clear, a, axis, normal, bottom)
-    draw_dining_portal(meshes, entry, openings, clear, a, axis, normal, bottom)
+    portal_clear = clear
     base = wall.replace("wall", "street base", 1)
     holes = [shapely.box(*opening) for opening, _, _ in openings]
     placed(meshes, base, *clipped_wall(face, holes), a, axis, normal, bottom)
@@ -537,8 +538,16 @@ def draw_street_storey(
                     shapely.box(entry.station - half, 0, entry.station + half, height)
                 )
             bearing = bearing.difference(shapely.union_all(holes))
-            for material, part in bay_piers(layout, height, detail, bearing, plinth):
+            piers = pier_spans(layout, height, detail, bearing)
+            if piers and entry is not None and entry.public_use in DINING_USES:
+                portal_clear = clear.difference(
+                    shapely.union_all(
+                        [shapely.box(left, 0, right, height) for left, right in piers]
+                    )
+                )
+            for material, part in bay_piers(piers, height, plinth):
                 placed(meshes, material, *part, a, axis, normal, bottom)
+    draw_dining_portal(meshes, entry, openings, portal_clear, a, axis, normal, bottom)
     if windows.clerestory and (detail == 2).any():
         # Pilasters may embed in terrain but must leave service portals clear.
         bearing = opening_area(face, reserved, bottom)

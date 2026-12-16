@@ -13,7 +13,11 @@ from outshine.architecture.buildings.entrances import (
     STREET_STOREY_M,
     Frontage,
 )
-from outshine.architecture.buildings.facade import MIN_UPPER_STOREY_M, FacadeView
+from outshine.architecture.buildings.facade import (
+    MIN_UPPER_STOREY_M,
+    FacadeView,
+    WindowProportions,
+)
 from outshine.architecture.buildings.interiors.dining import DiningPendant
 from outshine.architecture.buildings.street_facade import (
     draw_street_storey,
@@ -134,6 +138,27 @@ class DiningTests(unittest.TestCase):
         self.assertNotIn("balustrade limestone", shallow)
         self.assertFalse((storey(1.9, "cafe")["timber louvre"][0][:, 1] > 0).any())
         self.assertNotIn("timber louvre", storey(9, "shop"))
+
+    def test_projecting_pier_moves_restaurant_sign_to_clear_side(self):
+        mesh = MeshBuffers()
+        draw_street_storey(
+            mesh,
+            np.array([0.0, 0]),
+            np.array([17.0, 0]),
+            0,
+            STREET_STOREY_M,
+            "wall",
+            FacadeView((8, -6)),
+            None,
+            frontage("restaurant"),
+            windows=WindowProportions(pier_spacing=3),
+        )
+        mesh.pack()
+        piers = mesh["street trim"][0]
+        self.assertTrue(np.any((piers[:, 0] > 10) & (piers[:, 0] < 10.4)))
+        self.assertLess(mesh["ivory enamel"][0][:, 0].max(), 8.5)
+        timber = mesh["timber louvre"][0]
+        self.assertLess(timber[timber[:, 1] < 0, 0].max(), 8.5)
 
     def test_dining_sign_keeps_the_landing_clear(self):
         for use in ("beer", "restaurant", "cafe", "fast_food"):
