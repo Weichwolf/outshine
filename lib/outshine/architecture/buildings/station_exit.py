@@ -133,7 +133,7 @@ def fit_exit_turn(tunnel, receiver, sidewalk):
     )
     disk = shapely.Point(pivot).buffer(radius)
     original = Mesh(source.reshape(-1, 3), np.arange(len(source) * 3).reshape(-1, 3))
-    if _usable(original, bands, disk):
+    if usable_turn(original, bands, disk):
         return replace(tunnel, exit_walks=guides), sidewalk, None
     grid = patch_mesh(
         area,
@@ -149,11 +149,7 @@ def fit_exit_turn(tunnel, receiver, sidewalk):
     ):
         return None
     fixed = shapely.dwithin(shapely.points(xy), area.boundary, 2 * CONTACT_TOLERANCE_M)
-    # Every rotating cross axis is within pi/24 of one of twelve
-    # unoriented axes. 0.0198 / cos(pi/24) stays below 2 percent.
-    bearings = np.arange(12) * np.pi / 12
-    directions = np.stack((np.cos(bearings), np.sin(bearings)), axis=1)
-    turning = tuple((disk, np.stack((d, d[::-1] * [-1, 1]))) for d in directions)
+    turning = turn_bands(disk)
     corrections = fit_walk_grades(
         grid,
         area,
@@ -175,7 +171,7 @@ def fit_exit_turn(tunnel, receiver, sidewalk):
     # The straight approach also has to work through the last pinned row.
     axis = shapely.LineString([[station, 0], pivot])
     check = (*_bands(axis, radius - 0.01), *_bands(arms, radius - 0.01))
-    if not _usable(fitted, check, disk.buffer(-0.01)):
+    if not usable_turn(fitted, check, disk.buffer(-0.01)):
         return None
     on_lip = shapely.contains_xy(slab, *xy[faces].mean(axis=1).T)
     points = np.c_[xy @ frame + origin, heights]
@@ -193,7 +189,7 @@ def fit_exit_turn(tunnel, receiver, sidewalk):
     )
 
 
-def _usable(mesh, bands, disk):
+def usable_turn(mesh, bands, disk):
     points, faces = mesh.vertices, mesh.triangles
     panels = shapely.polygons(points[faces, :2])
     usable = shapely.area(panels) > CONTACT_TOLERANCE_M**2
@@ -209,3 +205,11 @@ def _usable(mesh, bands, disk):
     return rotating.any() and np.all(
         np.linalg.norm(gradients[rotating], axis=1) <= CROSSING_CROSSFALL
     )
+
+
+def turn_bands(disk):
+    # Every rotating cross axis is within pi/24 of one of twelve
+    # unoriented axes. 0.0198 / cos(pi/24) stays below 2 percent.
+    bearings = np.arange(12) * np.pi / 12
+    directions = np.stack((np.cos(bearings), np.sin(bearings)), axis=1)
+    return tuple((disk, np.stack((d, d[::-1] * [-1, 1]))) for d in directions)

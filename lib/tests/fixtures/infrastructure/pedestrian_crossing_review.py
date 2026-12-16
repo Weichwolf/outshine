@@ -9,7 +9,10 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.station_stops import MAXIMUM_BOARDING_ERROR_M
 from outshine.architecture.transport.heights import _face_gradients
-from outshine.architecture.transport.paved_walk_routes import find_paved_walk
+from outshine.architecture.transport.paved_walk_routes import (
+    _continuous_panels,
+    find_paved_walk,
+)
 from outshine.architecture.transport.road_grade_contacts import (
     pavement_route_profile,
     surface_index,
@@ -451,6 +454,10 @@ def _boarding_contacts(world, case):
                     0.6, cap_style="flat"
                 )
                 floor, grades = _strip_floor(mesh, pad)
+                faces = index.query(pad, "intersects")
+                overlap = shapely.intersection(index.geometries[faces], pad)
+                inside = faces[shapely.area(overlap) > CONTACT_TOLERANCE_M**2]
+                assert _continuous_panels(mesh, index, inside, pad)
                 _check_headroom(world, floor, pad.bounds, case)
                 height = WallGround.from_triangles(floor).heights(end[None])[0]
                 assert abs(height - landing[2]) <= CONTACT_TOLERANCE_M
@@ -474,6 +481,49 @@ def _boarding_contacts(world, case):
             int(x > case["maximum_crossfall"]) for x in crossfalls
         ),
     }
+
+
+def _boarding_walk(world, case, head, material):
+    """Start on the rectangular door landing before turning onto the walk."""
+    ((platform, guide),) = (
+        (platform, guide)
+        for platform in world.architecture.surface_platforms
+        for guide in platform.boarding_walks
+        if np.linalg.norm(np.subtract(guide.coords[-1], head.point))
+        <= CONTACT_TOLERANCE_M
+    )
+    start, centre, pivot, end = np.asarray(guide.coords)
+    doors = [
+        (door, landing)
+        for stop in platform.stops
+        for door, landing in zip(stop.doors, stop.landings, strict=True)
+    ]
+    door, landing = min(doors, key=lambda pair: np.linalg.norm(pair[1][:2] - end))
+    assert np.linalg.norm(landing[:2] - start) <= CONTACT_TOLERANCE_M
+    direction = start - door[:2]
+    direction /= np.linalg.norm(direction)
+    assert np.linalg.norm(centre - start - 0.6 * direction) <= CONTACT_TOLERANCE_M
+    # The full doorway rectangle is checked in _boarding_contacts. The
+    # circular sweep starts on it, clear of the open edge towards the car.
+    walk = shapely.LineString([centre, pivot, end])
+    surfaces = (("paving", walk), (material, shapely.Point(end)))
+    mesh = Mesh(*world["paving"])
+    approach = pavement_route_profile(
+        mesh, surface_index(mesh), shapely.LineString([start, centre])
+    )
+    assert approach is not None
+    assert abs(approach.coords[0][2] - landing[2]) <= CONTACT_TOLERANCE_M
+    for course, stair, pad in ((walk, -1, 0), (walk.reverse(), 0, -1)):
+        trace = _station_leg(world, case, course, surfaces)
+        assert abs(trace.coords[stair][2] - head.elevation) <= CONTACT_TOLERANCE_M
+        assert abs(trace.coords[pad][2] - approach.coords[-1][2]) <= CONTACT_TOLERANCE_M
+    peak = 0.0
+    for point in (centre, pivot):
+        disk = shapely.Point(point).buffer(case["width_m"] / 2 + 0.001, quad_segs=32)
+        _, gradients = _strip_floor(mesh, disk)
+        peak = max(peak, float(np.linalg.norm(gradients, axis=1).max()))
+    assert peak <= case["maximum_crossfall"]
+    return guide.length, peak
 
 
 def _station_journey(world, case):
@@ -500,12 +550,13 @@ def _station_journey(world, case):
         world, case, approach, (("paving", approach), (descent.material, approach))
     )
     assert abs(entry.coords[-1][2] - head.elevation) <= CONTACT_TOLERANCE_M
+    boarding, turn = _boarding_walk(world, case, head, descent.material)
     stairs = shapely.LineString([head.point, foot.point, upper.point, lower.point])
     profile = stair_profile(world, stairs, (descent.material, tunnel.flight.material))
     assert profile["status"] == "treads and risers verified", profile
     assert not profile["obstructions"], profile
     assert profile["flights"] == case["flights"], profile
-    lengths = []
+    lengths, from_landing = [], []
     for arm in arms:
         exit_walk = shapely.LineString([start, pivot, arm])
         course = shapely.LineString(
@@ -516,8 +567,12 @@ def _station_journey(world, case):
         )
         assert abs(trace.coords[0][2] - lower.elevation) <= CONTACT_TOLERANCE_M
         lengths.append(round(entry.length + stairs.length + trace.length, 3))
+        from_landing.append(round(boarding + stairs.length + trace.length, 3))
     return {
         "platform_to_street_m": lengths,
+        "landing_to_street_m": from_landing,
+        "landing_to_stair_m": round(boarding, 3),
+        "boarding_turn_slope": round(turn, 6),
         "flights": profile["flights"],
         "max_rise_m": profile["max_rise_m"],
     }

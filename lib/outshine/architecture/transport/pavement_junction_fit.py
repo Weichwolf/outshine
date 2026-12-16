@@ -230,6 +230,8 @@ def fit_walk_grades(
     *,
     drainage=(),
     surface_grade=None,
+    surface_frames=1,
+    iteration_limited=False,
     surface_axes=None,
     strict_ties=False,
     tie_bands=(),
@@ -244,6 +246,7 @@ def fit_walk_grades(
         grade,
         crossfall,
         surface_grade=surface_grade,
+        surface_frames=surface_frames,
         surface_axes=surface_axes,
         tie_bands=tie_bands,
     )
@@ -252,7 +255,7 @@ def fit_walk_grades(
             mesh, grid, system, rhs, scale, drainage
         )
     retained = surface_axes is not None or bool(tie_bands)
-    budget = _RETAINED_BUDGET if retained else JUNCTION_BUDGET
+    budget = _RETAINED_BUDGET if retained or iteration_limited else JUNCTION_BUDGET
     if retained and not strict_ties:
         # First minimize excess grade at the two end ties with the walking
         # surface held to its hard limits. Then freeze that optimum before

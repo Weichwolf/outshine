@@ -1363,6 +1363,31 @@ class PavementAssemblyTest(unittest.TestCase):
             find_paved_walk(surface, domain, *endpoints, guides=guides, **tighter)
         )
 
+    def test_rotated_surface_bounds_keep_oblique_grades_inside_the_limit(self):
+        mesh = Mesh([[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 1, 2]])
+        area = shapely.Polygon(mesh.vertices[:, :2])
+        bands = ((shapely.box(-2, -2, -1, -1), np.eye(2)),)
+
+        def accepts(frames, grade, angle):
+            system, rhs, _, _ = junction_grade_constraints(
+                mesh,
+                area,
+                (),
+                area,
+                bands,
+                0.08,
+                0.02,
+                surface_grade=0.08,
+                surface_frames=frames,
+            )
+            change = [0, grade * np.cos(angle), grade * np.sin(angle), 0]
+            return np.all(system @ change <= rhs + 1e-10)
+
+        self.assertFalse(accepts(1, 0.07, 0))
+        self.assertTrue(accepts(4, 0.07, 0))
+        self.assertTrue(accepts(4, 0.08, np.pi / 16))
+        self.assertFalse(accepts(4, 0.08001, np.pi / 16))
+
     def test_bent_crossing_limits_crossfall_along_both_legs(self):
         mesh = Mesh([[0, 0, 0], [2, 0, 0.16], [0, 2, 0]], [[0, 1, 2]])
         area = shapely.Polygon(mesh.vertices[:, :2])

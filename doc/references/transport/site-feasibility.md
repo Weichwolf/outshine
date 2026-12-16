@@ -357,6 +357,37 @@ corners before triangulation. Check the emitted faces throughout the
 taper, since a small height change can still create a steep triangle.
 A skipped fit leaves the original surface subject to the same checks.
 
+### Turning from a door towards a stair
+
+A walking strip limits the longitudinal and transverse components of
+each face gradient. A turn through arbitrary bearings requires the norm
+of that gradient to meet the transverse limit on the whole turning disk.
+[Turn constraints](../../../lib/outshine/architecture/buildings/station_exit.py)
+use twelve unoriented transverse axes. Each gradient lies within π/24 of
+an axis up to sign. A projected limit of 0.0198 therefore bounds the
+norm by 0.0198 / cos(π/24), below 0.02.
+
+For a surrounding surface with grade limit G, use n equally spaced
+orthogonal frames over a quarter turn. The largest projection among
+their 2n axes is at least the norm times cos(π/(4n)). Bounding each
+projection by G times this cosine suffices. Four frames retain a larger
+set of safe grades than a single axis-aligned square. Rejection by
+either polygon does not prove rejection by the disk.
+
+The [platform walk](../../../lib/outshine/architecture/buildings/boarding_walks.py)
+tries the nearest landing per stair, keeping the doorway centre, stair
+contact and outside seam fixed. It keeps an already usable mesh or tries
+two lattice spacings under the junction vertex budget. Pivot counts
+and smoothing iterations bound the work independently of elapsed time.
+The fit targets
+small area-weighted changes and can smooth them. Check the maximum
+change at all vertices of the old and new triangle intersections. The
+difference is affine on each piece, so this also tests old ridges that
+the new lattice crosses. Skipping a candidate leaves the platform and
+stair intact. Neither a failed trial nor absence of a guide proves that
+the site lacks a route. Verify clearance and continuity on the assembled
+surfaces before accepting a guide.
+
 ### Crossfall at a skew stair head
 
 A deck may meet the crossfall limit in the track frame and exceed it in
