@@ -49,6 +49,7 @@ from .buildings.rail_cross_track_covers import (
 from .buildings.rail_station import MINIMUM_LINTEL, plan_surface_station_halls
 from .buildings.rail_yard_clearance import fit_yard_corners, rail_walk_conflicts
 from .buildings.structures import suppressed
+from .buildings.vehicle_passages import open_vehicle_passages
 from .buildings.walk_shelters import WalkShelter, walk_shelters
 from .transport.rail_path_clearance import fit_railside_paths
 from .transport.stairs import select_ground_flights, station_rail_space
@@ -82,6 +83,7 @@ class BuildingSites:
     structures: tuple
     adjustments: tuple
     footprint_aliases: tuple[BuildingFootprintAlias, ...]
+    vehicle_aprons: tuple = ()
 
 
 def survey_buildings(features, rail_lines, *, transport, extent, observations=None):
@@ -336,6 +338,7 @@ def fit_building_sites(
         forms = clear_station_overhangs(forms, surface_stations)
     structures = (*towers, *(form.polygon for form in forms))
     adjustments = ()
+    vehicle_aprons = ()
     if forms and ground_bounds is not None:
         water_area = wet_footprint if wet_footprint is not None else shapely.Polygon()
         decks, supports, attachments = bridge_clearances(
@@ -379,6 +382,9 @@ def fit_building_sites(
             clearances,
             foundation_height,
         )
+        vehicle_aprons = open_vehicle_passages(
+            forms, transport, extent, wet_footprint, ground_bounds
+        )
     return BuildingSites(
         tuple(forms),
         tuple(form_tags),
@@ -393,6 +399,7 @@ def fit_building_sites(
         structures,
         adjustments,
         aliases,
+        vehicle_aprons,
     )
 
 
