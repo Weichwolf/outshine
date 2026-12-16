@@ -49,7 +49,10 @@ class GroundCrosswalk:
 
     @property
     def marked(self):
-        return self.marking_evidence is not None
+        # Multi-road spans are provisional until the whole walk is fitted.
+        return self.marking_evidence is not None and (
+            not self.additional_roads or self.connected_course is not None
+        )
 
     @property
     def centreline_grade(self):
@@ -87,9 +90,9 @@ def _walk_can_cross(tags):
     )
 
 
-def _marking_evidence(tags, road):
+def _marking_evidence(tags, road, *, joint=False):
     if (
-        route_class(road) not in MARKED_CROSSWALK_ROADS
+        (not joint and route_class(road) not in MARKED_CROSSWALK_ROADS)
         or road.get("access") in NON_PUBLIC
         or tags.get("crossing") == "unmarked"
         or tags.get("crossing:markings") in {"no", "none"}
@@ -452,9 +455,8 @@ def ground_crosswalks(
         profile = _walking_profile(course, crossing, (road_panels, supporting_walks))
         if profile is None:
             return None
-        markings = _marking_evidence(tags, road_tags[contact])
-        if any(_marking_evidence(tags, road_tags[i]) != markings for i in additional):
-            markings = None
+        # Joint contacts already passed the public road and foot access checks.
+        markings = _marking_evidence(tags, road_tags[contact], joint=bool(additional))
         warning = ()
         if tags.get("tactile_paving") != "no":
             threshold = (

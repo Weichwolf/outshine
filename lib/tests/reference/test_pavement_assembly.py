@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from itertools import product
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -2997,7 +2998,7 @@ class PavementAssemblyTest(unittest.TestCase):
         road = pavement(-10, -5, 10, 5)
         approaches = (pavement(-0.9, -10, 0.9, -5), pavement(-0.9, 5, 0.9, 10))
 
-        def contacts(*, enable=True, reverse=False, offset=2, **props):
+        def contacts(*, enable=True, reverse=False, offset=2, walk_tags=None, **props):
             walk = shapely.LineString([(0, -10), (0, 10)])
             routes = (
                 (
@@ -3010,7 +3011,8 @@ class PavementAssemblyTest(unittest.TestCase):
                 ),
                 (
                     walk.reverse() if reverse else walk,
-                    {"class": "path", "subclass": "footway", "id": 3},
+                    {"class": "path", "subclass": "footway", "id": 3}
+                    | (walk_tags or {}),
                 ),
             )
             return ground_crosswalks(
@@ -3027,6 +3029,12 @@ class PavementAssemblyTest(unittest.TestCase):
             (item,) = contacts(reverse=reverse)
             self.assertEqual((item.road, *item.additional_roads), expected)
             self.assertFalse(item.marked)
+            self.assertFalse(item.stripes())
+            connected = replace(item, connected_course=item.course)
+            self.assertEqual(connected.marking_evidence, "inferred")
+            self.assertTrue(connected.stripes())
+            for stripe in connected.stripes():
+                self.assertTrue(connected.footprint.covers(stripe))
             self.assertEqual(len(item.warning_pavers), 2)
             for band, approach in zip(
                 item.warning_pavers,
@@ -3035,6 +3043,9 @@ class PavementAssemblyTest(unittest.TestCase):
             ):
                 self.assertTrue(approach.footprint.covers(band))
                 self.assertTrue(band.disjoint(road.footprint))
+        for tags in ({"crossing": "unmarked"}, {"crossing:markings": "no"}):
+            (item,) = contacts(walk_tags=tags)
+            self.assertFalse(replace(item, connected_course=item.course).stripes())
         self.assertFalse(contacts(enable=False))
         self.assertFalse(contacts(access="private"))
         self.assertFalse(contacts(foot="no"))
