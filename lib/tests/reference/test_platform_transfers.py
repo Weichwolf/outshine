@@ -6,6 +6,7 @@ import shapely
 
 from lib.experiments.transport.platform_transfers import (
     candidates,
+    paired_plan,
     review,
     shared_floor,
     trial,
@@ -72,6 +73,7 @@ class PlatformTransfers(unittest.TestCase):
             self.assertGreater(row["risers"], 0)
             self.assertEqual(row["linked_platforms"], [1 - row["platform"]])
             self.assertEqual(row["upper_infill_m2"], 0)
+            self.assertEqual(row["unseated_edge_error_m"], 0)
             self.assertGreater(row["lower_extension_m2"], 0)
 
     def test_inaccessible_or_disconnected_branches_do_not_join(self):
@@ -126,3 +128,68 @@ class PlatformTransfers(unittest.TestCase):
                 slot, self.stairs[1].geoms[0].reverse(), p, -3, self.first[1].buffer(1)
             )
         )
+
+
+class PairedTransfers(unittest.TestCase):
+    def setUp(self):
+        self.islands = []
+        self.steps = []
+        for x in (0, 16):
+            outline = shapely.box(x - 4, -25, x + 4, 25)
+            for side in (-1, 1):
+                a, b = side * 15, side * 21
+                outline = outline.difference(
+                    shapely.box(x - 1.5, min(a, b), x + 1.5, max(a, b))
+                )
+                self.steps.append(route("steps", [(x, a), (x, b)], indoor=1, level=-1))
+            self.islands.append(
+                SimpleNamespace(
+                    footprint=outline,
+                    boarding_edges=(),
+                    heights=lambda xy: np.ones(len(xy)),
+                )
+            )
+
+    def test_each_row_gets_room_for_a_rest_and_a_continuous_bypass(self):
+        rows = list(paired_plan(self.steps, self.islands))
+        self.assertEqual(len(rows), 2)
+        for _, passage, entries in rows:
+            fits = []
+            for i, slot, line in entries:
+                self.assertTrue(passage.disjoint(slot))
+                self.assertIsNone(trial(slot, line, self.islands[i], -3, passage))
+                fit = trial(slot, line, self.islands[i], -3, passage, extend=True)
+                self.assertGreater(fit[0].footprint.difference(slot).area, 0)
+                fits.append(fit)
+            self.assertEqual(shared_floor(passage, fits)[1], {0: [1], 1: [0]})
+
+    def test_no_inference_from_restricted_or_deeper_flights(self):
+        for tags in (
+            {"level": -2},
+            {"access": "private"},
+            {"foot": "no"},
+            {"indoor": 0},
+        ):
+            first = self.steps[0]
+            changed = (*first[:2], first[2] | tags)
+            self.assertFalse(
+                list(paired_plan([changed, *self.steps[1:]], self.islands))
+            )
+
+    def test_unrelated_opening_blocks_only_the_crossing_row(self):
+        self.islands[0].footprint = self.islands[0].footprint.difference(
+            shapely.box(-1, 9, 1, 11)
+        )
+        [(_, passage, entries)] = paired_plan(self.steps, self.islands)
+        self.assertLess(passage.centroid.y, 0)
+        self.assertEqual(len(entries), 2)
+
+    def test_extension_rejected_on_narrow_island(self):
+        _, passage, entries = next(paired_plan(self.steps, self.islands))
+        i, slot, line = entries[0]
+        island = self.islands[i]
+        x = slot.centroid.x
+        island.footprint = island.footprint.intersection(
+            shapely.box(x - 1.8, -25, x + 1.8, 25)
+        )
+        self.assertIsNone(trial(slot, line, island, -3, passage, extend=True))

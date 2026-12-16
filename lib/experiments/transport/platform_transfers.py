@@ -1,4 +1,4 @@
-"""Probe shared lower passages and stair fits inside existing platform openings."""
+"""Probe shared lower passages and stair fits at mapped platform openings."""
 
 import argparse
 import json
@@ -8,7 +8,9 @@ from pathlib import Path
 import numpy as np
 import shapely
 from outshine.architecture.buildings.platform_underpass import (
+    BYPASS_WIDTH_M,
     COVER_M,
+    FLIGHT_LENGTH_M,
     HEADROOM_M,
     MARGIN_M,
     WALK_WIDTH_M,
@@ -29,13 +31,25 @@ from outshine.world.scene import prepare_view
 from PIL import Image
 
 
-def corridors(features):
-    stairs, lower = set(), defaultdict(set)
+def _public_paths(features):
     for layer, shape, tags in features:
         if layer != "transportation" or tags.get("class") != "path":
             continue
         if any(tags.get(key) in NON_PUBLIC for key in ("access", "foot")):
             continue
+        for part in shapely.get_parts(shape):
+            if (
+                part.geom_type == "LineString"
+                and part.is_simple
+                and not part.is_ring
+                and part.length > 0
+            ):
+                yield part.normalize(), tags
+
+
+def corridors(features):
+    stairs, lower = set(), defaultdict(set)
+    for part, tags in _public_paths(features):
         kind = tags.get("subclass")
         storey, indoor = route_storey(tags)
         level = storey or str(tags.get("layer", 0))
@@ -61,14 +75,7 @@ def corridors(features):
             target = lower[floor]
         else:
             continue
-        target.update(
-            part.normalize()
-            for part in shapely.get_parts(shape)
-            if part.geom_type == "LineString"
-            and part.is_simple
-            and not part.is_ring
-            and part.length > 0
-        )
+        target.add(part)
     flights = shapely.STRtree(sorted(stairs, key=lambda g: g.wkb))
     for level, lines in sorted(lower.items()):
         area = shapely.union_all(
@@ -80,15 +87,19 @@ def corridors(features):
                 yield level, passage, flights.geometries[np.sort(nearby)]
 
 
-def candidates(features, platforms):
+def _openings(platforms):
     slots = [
         (i, shapely.Polygon(ring))
         for i, platform in enumerate(platforms)
         for ring in platform.footprint.interiors
     ]
+    return slots, shapely.STRtree([hole for _, hole in slots])
+
+
+def candidates(features, platforms):
+    slots, index = _openings(platforms)
     if len(slots) < 2:
         return
-    index = shapely.STRtree([hole for _, hole in slots])
     for level, passage, stairs in corridors(features):
         entries = {}
         for line in stairs:
@@ -112,6 +123,98 @@ def candidates(features, platforms):
             )
 
 
+def _paired_islands(features, platforms, slots, index):
+    matches = defaultdict(dict)
+    for line, tags in _public_paths(features):
+        level, indoor = route_storey(tags)
+        if tags.get("subclass") != "steps" or not indoor or level not in {"-1", "-1.0"}:
+            continue
+        for k in index.query(line, "intersects"):
+            i, hole = slots[k]
+            if line.intersection(hole).length > line.length / 2:
+                matches[i].setdefault(k, set()).add(line)
+    pairs = []
+    for i, holes in sorted(matches.items()):
+        if len(holes) != 2:
+            continue
+        a, b = sorted((slots[k][1] for k in holes), key=lambda g: g.wkb)
+        axis = shapely.LineString([a.centroid, b.centroid])
+        if axis.length < 2 * (FLIGHT_LENGTH_M + GROUND_LANDING_M):
+            continue
+        longitudinal = np.diff(axis.coords, axis=0)[0] / axis.length
+        if not all(
+            any(
+                abs(np.subtract(line.coords[-1], line.coords[0]) @ longitudinal)
+                > line.length / 2
+                for line in lines
+            )
+            for lines in holes.values()
+        ):
+            continue
+        island = shapely.Polygon(platforms[i].footprint.exterior)
+        if island.covers(axis.buffer(WALK_WIDTH_M / 2)):
+            pairs.append((i, axis, (a, b)))
+    return pairs
+
+
+def paired_plan(features, platforms):
+    """Infer transverse passages between matching first-basement landings."""
+    slots, index = _openings(platforms)
+    pairs = _paired_islands(features, platforms, slots, index)
+    if len(pairs) < 2:
+        return
+    first = pairs[0][1]
+    direction = np.diff(first.coords, axis=0)[0] / first.length
+    transverse = direction[::-1] * [-1, 1]
+    pairs.sort(key=lambda pair: np.asarray(pair[1].centroid.coords[0]) @ transverse)
+    centres = np.array([axis.centroid.coords[0] for _, axis, _ in pairs])
+    for n, delta in enumerate(np.diff(centres, axis=0)):
+        # Avoid joining separate stations or staggered groups end to end.
+        if (
+            np.linalg.norm(delta) > min(pairs[n][1].length, pairs[n + 1][1].length)
+            or abs(delta @ direction) > delta @ transverse
+        ):
+            return
+    rows = defaultdict(list)
+    for i, axis, holes in pairs:
+        for hole, other in (holes, holes[::-1]):
+            along = (
+                np.subtract(hole.centroid.coords[0], other.centroid.coords[0])
+                / axis.length
+            )
+            if abs(along @ transverse) >= abs(along @ direction):
+                return
+            flight = shapely.LineString(
+                [
+                    axis.centroid,
+                    np.asarray(hole.centroid.coords[0]) + along * FLIGHT_LENGTH_M,
+                ]
+            )
+            run = next(_runs(hole, flight), None)
+            if run is None:
+                return
+            start, end, _ = run
+            length = max(np.linalg.norm(end - start), FLIGHT_LENGTH_M)
+            centre = end - along * (length + GROUND_LANDING_M)
+            rows[along @ direction > 0].append((centre, (i, hole, flight)))
+    for side in sorted(rows):
+        points, entries = zip(*rows[side], strict=True)
+        spine = shapely.LineString(points)
+        passage = spine.buffer(WALK_WIDTH_M / 2 + MARGIN_M)
+        if spine.is_simple and not index.query(passage, "intersects").size:
+            yield -1, passage, entries
+
+
+def plans(features, platforms):
+    mapped = list(candidates(features, platforms))
+    if mapped:
+        for plan in mapped:
+            yield "mapped", plan
+    else:
+        for plan in paired_plan(features, platforms):
+            yield "paired", plan
+
+
 def _runs(slot, flight):
     low, high = np.array([flight.coords[0], flight.coords[-1]])
     along = high - low
@@ -132,20 +235,28 @@ def _runs(slot, flight):
             yield start, end, along
 
 
-def trial(slot, flight, platform, floor, passage, *, bed=None):
+def _shaft_runs(slot, flight, extend):
+    for start, end, along in _runs(slot, flight):
+        yield start, end, along
+        if extend and np.linalg.norm(end - start) < FLIGHT_LENGTH_M:
+            yield end - FLIGHT_LENGTH_M * along, end, along
+
+
+def trial(slot, flight, platform, floor, passage, *, bed=None, extend=False):
     """Size a replacement shaft and two flat landings before any terrain cuts."""
     edge = shapely.union_all(platform.boarding_edges)
     warning = edge.buffer(PLATFORM_NOSING_WIDTH_M + PLATFORM_WARNING_WIDTH_M)
-    for start, end, along in _runs(slot, flight):
+    usable = platform.footprint.union(slot).difference(warning)
+    for start, end, along in _shaft_runs(slot, flight, extend):
         landing = GROUND_LANDING_M * along
         upper = shapely.LineString([end, end + landing]).buffer(
             WALK_WIDTH_M / 2, cap_style="flat"
         )
-        if not platform.footprint.union(slot).covers(upper):
+        if not usable.covers(upper):
             continue
         half = along[::-1] * [-1, 1] * WALK_WIDTH_M / 2
         exit_edge = shapely.LineString([end + landing - half, end + landing + half])
-        if warning.intersects(upper) or not platform.footprint.covers(exit_edge):
+        if not platform.footprint.covers(exit_edge):
             continue
         if not passage.covers(shapely.Point(start - landing)):
             continue
@@ -173,8 +284,24 @@ def trial(slot, flight, platform, floor, passage, *, bed=None):
             rest_depth=GROUND_LANDING_M,
             max_risers=GROUND_FLIGHT_LIMIT,
         )
-        if stair and slot.buffer(CONTACT_TOLERANCE_M).covers(stair.footprint):
-            return stair, lower, upper
+        if stair is None:
+            continue
+        if extend:
+            axis = shapely.LineString([start, end])
+            if not usable.covers(axis.buffer(radius, cap_style="flat")):
+                continue
+            if not any(
+                usable.covers(
+                    axis.offset_curve(side * (radius + BYPASS_WIDTH_M / 2)).buffer(
+                        BYPASS_WIDTH_M / 2, cap_style="square"
+                    )
+                )
+                for side in (-1, 1)
+            ):
+                continue
+        elif not slot.buffer(CONTACT_TOLERANCE_M).covers(stair.footprint):
+            continue
+        return stair, lower, upper
 
 
 def shared_floor(passage, fits):
@@ -213,15 +340,23 @@ def review(view):
         return
     vertices, faces = view.local["rail ballast"]
     bed = WallGround.from_triangles(vertices[faces])
-    for group, (level, passage, entries) in enumerate(
-        candidates(view.source.features, platforms)
+    for group, (source, (level, passage, entries)) in enumerate(
+        plans(view.source.features, platforms)
     ):
         ceiling = bed.minimum(passage)
         if not np.isfinite(ceiling):
             continue
         floor = ceiling - COVER_M - HEADROOM_M
         results = [
-            trial(slot, line, platforms[i], floor, passage, bed=bed)
+            trial(
+                slot,
+                line,
+                platforms[i],
+                floor,
+                passage,
+                bed=bed,
+                extend=source == "paired",
+            )
             for i, slot, line in entries
         ]
         fitted = [i for i, result in enumerate(results) if result]
@@ -235,6 +370,28 @@ def review(view):
         ):
             yield {
                 "group": group,
+                "source": source,
+                "unseated_edge_error_m": round(
+                    float(
+                        np.max(
+                            np.abs(
+                                platforms[i].heights(result[0].ports[1].edge)
+                                - result[0].ports[1].elevation
+                            )
+                        )
+                    ),
+                    6,
+                )
+                if result
+                else None,
+                "shaft_infill_m2": round(slot.difference(result[0].footprint).area, 4)
+                if result
+                else None,
+                "shaft_extension_m2": round(
+                    result[0].footprint.difference(slot).area, 4
+                )
+                if result
+                else None,
                 "level": level,
                 "platform": int(i),
                 "linked_platforms": [j for j in destinations.get(index, ()) if j != i],
