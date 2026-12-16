@@ -29,6 +29,7 @@ def _offset_window(case, offset):
         "ports_enu_m",
         "retained_port_enu_m",
         "through_walk_enu_m",
+        "bend_enu_m",
         "sidewalk_enu_m",
         "control_enu_m",
         "approach_enu_m",
@@ -350,6 +351,21 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         report["through_walk_m"] = round(direct.length, 3)
         if "end_ties_m" in case:
             report["including_end_ties"] = _check_end_ties(world, axis, case)
+        if "bend_enu_m" in case:
+            bent = shapely.LineString([*case["bend_enu_m"], through[-1]])
+            for leg in shapely.get_segments(bent):
+                route = world.paved_walk_route(
+                    *leg.coords,
+                    leg.buffer(2),
+                    width=case["width_m"],
+                    maximum_grade=case["maximum_grade"],
+                    maximum_crossfall=case["maximum_crossfall"],
+                    headroom=case["headroom_m"],
+                    maximum_traces=1,
+                )
+                assert route is not None and abs(route.length - leg.length) < 1e-5
+            _check_paved_strip(world, bent, case)
+            report["bent_walk_m"] = round(bent.length, 3)
     guides = [trace]
     if "minimum_overhead_m" in case:
         matches = [

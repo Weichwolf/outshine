@@ -5,9 +5,11 @@ from fractions import Fraction
 from unittest.mock import patch
 
 import numpy as np
+import shapely
 from outshine.architecture.transport import (
     pavement_junction_fit,
     pavement_links,
+    retained_bends,
     service_walks,
 )
 from scipy.optimize import linprog
@@ -45,7 +47,7 @@ def contradiction(matrix, rhs, limit):
 
 @contextmanager
 def audit_ties():
-    """Observe only the strict retained-walk systems during a single replay."""
+    """Observe strict straight fits and the outer grade at a mapped bend."""
     attempts = []
     retained = service_walks._retained_service_walk
     solve = pavement_junction_fit._solve
@@ -89,5 +91,39 @@ def audit_ties():
         attempts.append(entry)
         return fit
 
-    with patch.object(service_walks, "_retained_service_walk", observe):
+    fit_bend = retained_bends.fit_walk_grades
+
+    def check_bend(mesh, area, bands, pinned, limit, grade, crossfall, **options):
+        result = fit_bend(mesh, area, bands, pinned, limit, grade, crossfall, **options)
+        if result is None:
+            attempts.append({"bend": True, "status": "unresolved"})
+            return None
+        system, rhs, _, _ = pavement_junction_fit.junction_grade_constraints(
+            mesh, area, (), shapely.Polygon(), bands, grade, crossfall, **options
+        )
+        elastic = -system[:, -1].toarray().ravel()
+        active = elastic > 0
+        residual = system[:, :-1] @ result - rhs
+        peak = max(0.0, float((residual[active] / elastic[active]).max(initial=0)))
+        entry = {
+            "bend": True,
+            "fitted_grade_cap": grade + peak,
+            "status": "fitted mesh",
+        }
+        # Exclude a slightly smaller cap on the same triangulation. The
+        # numerical solution itself is checked on the emitted pavement.
+        if peak > 1e-6:
+            trial = peak - 1e-6
+            margin = contradiction(
+                system[:, :-1][:, ~pinned], rhs + elastic * trial, limit
+            )
+            if margin is not None:
+                entry.update(excluded_grade_cap=grade + trial, margin=str(margin))
+        attempts.append(entry)
+        return result
+
+    with (
+        patch.object(service_walks, "_retained_service_walk", observe),
+        patch.object(retained_bends, "fit_walk_grades", check_bend),
+    ):
         yield attempts

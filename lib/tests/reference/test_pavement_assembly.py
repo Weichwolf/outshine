@@ -54,6 +54,7 @@ from outshine.architecture.transport.receiving_walks import (
     _receiving_turn,
     fit_receiving_floor,
 )
+from outshine.architecture.transport.retained_bends import _bend_grid, _peak_projection
 from outshine.architecture.transport.road_grade_contacts import (
     pavement_edge_profile,
     pavement_route_profile,
@@ -499,6 +500,72 @@ class PavementAssemblyTest(unittest.TestCase):
             self.assertIsNone(service_walks._retained_service_walk(*args))
         self.assertEqual(attempts[0]["status"], "unresolved")
         self.assertIsNotNone(service_walks._retained_service_walk(*args))
+
+    def test_turn_checks_intermediate_headings_and_reverse_gradients(self):
+        c, s = np.cos(0.2), np.sin(0.2)
+        first, last = np.array([c, -s]), np.array([c, s])
+        gradients = np.array([[0.081, 0], [-0.081, 0], [0, 0.06]])
+        self.assertLess(abs(gradients @ first).max(), 0.08)
+        self.assertLess(abs(gradients @ last).max(), 0.08)
+        for start, end in ((first, last), (last, first)):
+            np.testing.assert_allclose(
+                _peak_projection(gradients, start, end), [0.081, 0.081, 0.06 * s]
+            )
+
+    def test_bend_grid_diagonals_follow_the_leg_across_windows(self):
+        points = np.array([[x, y] for x in range(5) for y in range(4)]) * 0.3
+
+        def topology(angle, offset):
+            c, s = np.cos(angle), np.sin(angle)
+            axes = np.array([[c, s], [-s, c]])
+            world = points @ axes + offset
+            area = shapely.Polygon(world[[0, 16, 19, 3]])
+            xy, faces = _bend_grid(area, [world], offset, axes)
+            # The tie break may choose edges but cannot move knots.
+            ids = np.argmin(np.linalg.norm(xy[:, None] - world, axis=2), axis=1)
+            np.testing.assert_array_equal(xy, world[ids])
+            return {tuple(sorted(face)) for face in ids[faces]}
+
+        reference = topology(0, [0, 0])
+        self.assertEqual(len(reference), 24)
+        self.assertEqual(topology(0.72, [-45, 120]), reference)
+        self.assertEqual(topology(-1.51, [84, -71]), reference)
+
+    def test_retained_bend_keeps_both_legs_and_respects_side_access(self):
+        course, surfaces = self._hillside_walk(14, 0.15)
+        path = shapely.LineString([(-30, -1.5), (-18, 0), (14, 0)])
+        tags = {"class": "path", "subclass": "footway"}
+        routes = [(path, tags)]
+        area = route_area(path, 1.8)
+
+        def slope(polygon):
+            faces = shapely.constrained_delaunay_triangles(polygon)
+            xy = shapely.get_coordinates(faces).reshape(-1, 4, 2)[:, :3].reshape(-1, 2)
+            return np.c_[xy, 0.15 * xy[:, 1]], np.arange(len(xy)).reshape(-1, 3)
+
+        surfaces["sidewalk"] = slope(area)
+        surfaces["road"] = slope(shapely.box(-40, -8, 25, 8).difference(area))
+        empty = shapely.Polygon()
+        fits = service_walk_fits(course, 1.8, surfaces, empty, routes=routes)
+        with audit_ties() as attempts:
+            staged, footprint, walls = next(fits)
+        self.assertTrue(attempts[-1]["bend"])
+        self.assertEqual(attempts[-1]["status"], "fitted mesh")
+        fallback, smaller, _ = next(fits)
+        self.assertTrue(footprint.buffer(2e-6).covers(smaller))
+        self.assertLess(abs(walls[0][:, :, 2] - walls[1]).max(), 0.55)
+        turn = shapely.LineString([path.interpolate(4.5).coords[0], (-18, 0), (8, 0)])
+        first, last = shapely.get_segments(turn)
+        self.assertFalse(_direct_walk(first, surfaces | fallback))
+        for leg in (first, last, course):
+            self.assertTrue(_direct_walk(leg, surfaces | staged))
+        # A reserved crossing or an unmarked side branch must keep its access.
+        branch = shapely.box(-24, -4, -23, 0)
+        reserved = next(service_walk_fits(course, 1.8, surfaces, branch, routes=routes))
+        self.assertTrue(reserved[1].equals(smaller))
+        surfaces["sidewalk"] = slope(area.union(branch))
+        retained = next(service_walk_fits(course, 1.8, surfaces, empty, routes=routes))
+        self.assertTrue(retained[1].equals(smaller))
 
     def test_tie_bound_detects_interior_rise_in_both_directions(self):
         # The outer heights agree. The two inner knots are 0.5 m apart.

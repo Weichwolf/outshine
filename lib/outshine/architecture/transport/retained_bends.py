@@ -1,0 +1,164 @@
+"""Carry a retained walk around one mapped corner on a shared pavement mesh."""
+
+import numpy as np
+import shapely
+from scipy.spatial import Delaunay, QhullError
+
+from outshine.contracts import Mesh
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.wall_ground import WallGround
+
+from .crossing_approaches import _bands
+from .heights import _face_gradients
+from .passage_pavement import MAXIMUM_GRADE
+from .pavement_crossing_fit import CROSSING_CROSSFALL
+from .pavement_junction_fit import JUNCTION_BUDGET, fit_walk_grades
+from .pavement_links import LINK_SPACING_M
+from .relative_walk_approaches import _clearance_radius
+from .road_grade_contacts import (
+    pavement_edge_profile,
+    pavement_seam_step,
+    surface_index,
+)
+from .walk_approach_grades import PASSAGE_WIDTH_M
+
+
+def _bend_grid(area, rows, corner, axes):
+    points = np.concatenate(rows)
+    _, ids = np.unique(points.round(7), axis=0, return_index=True)
+    if len(ids) > JUNCTION_BUDGET.max_vertices:
+        return None
+    xy = points[ids]
+    # Rectangular cells have two valid Delaunay diagonals. Break ties
+    # in the straight leg's frame by one contact tolerance per interval.
+    # Only connectivity uses these coordinates. Keep all positions exact.
+    plane = (xy - corner) @ axes.T
+    plane[:, 0] += plane[:, 1] * (CONTACT_TOLERANCE_M / LINK_SPACING_M)
+    try:
+        faces = Delaunay(plane).simplices
+    except QhullError:
+        return None
+    # The convex hull bridges the inside of the bend. Only keep cells
+    # on the pavement and check both sides of the resulting boundary.
+    tol = CONTACT_TOLERANCE_M
+    panels = shapely.polygons(xy[faces])
+    keep = shapely.contains_xy(area, *xy[faces].mean(axis=1).T) & (
+        shapely.area(panels) > tol**2
+    )
+    cover = shapely.union_all(panels[keep])
+    if not cover.buffer(tol).covers(area) or not area.buffer(tol).covers(cover):
+        return None
+    return xy, faces[keep]
+
+
+def _peak_projection(gradients, first, last):
+    """Maximum absolute slope as one axis turns through the smaller angle."""
+    endpoints = np.abs(gradients @ np.stack([first, last]).T).max(axis=1)
+    # An interior maximum requires alignment with the gradient or its
+    # negative. The two signed cross products then have the same sign.
+    left = gradients @ (first[::-1] * [-1, 1])
+    right = gradients @ (last[::-1] * [1, -1])
+    return np.where(left * right >= 0, np.linalg.norm(gradients, axis=1), endpoints)
+
+
+def _can_turn(mesh, corner, radius, first, last):
+    xy = mesh.vertices[:, :2]
+    faces = mesh.triangles
+    disk = shapely.Point(corner).buffer(radius)
+    near = shapely.intersects(shapely.polygons(xy[faces]), disk)
+    if not near.any():
+        return False
+    gradients = _face_gradients(xy, faces[near], mesh.vertices[:, 2])
+    return all(
+        np.all(_peak_projection(gradients, start, end) <= limit)
+        for start, end, limit in zip(
+            first, last, (MAXIMUM_GRADE, CROSSING_CROSSFALL), strict=True
+        )
+    )
+
+
+def fit_retained_bend(course, area, width, through, straight, pavement, ground, limit):
+    """Keep the previous full-width strip and both swept legs hard."""
+    radius = _clearance_radius(PASSAGE_WIDTH_M) + 0.009
+    if (
+        width / 2 <= radius
+        or course.length * width > LINK_SPACING_M**2 * JUNCTION_BUDGET.max_vertices
+    ):
+        return None
+    index = surface_index(pavement)
+    bands = list(_bands(through, radius))
+    ties, seams, profiles = [], [], []
+    # Put rows on either side of the swept strip so the shoulders can
+    # change slope independently of the walking surface.
+    half = np.linspace(0, radius, 3)
+    side = np.linspace(
+        radius, width / 2, 1 + int(np.ceil((width / 2 - radius) / LINK_SPACING_M))
+    )
+    offsets = np.r_[half[:-1], side]
+    offsets = np.r_[-offsets[:0:-1], offsets]
+    rows = [shapely.get_coordinates(area)[1:]]
+    for i, leg in enumerate(shapely.get_segments(course)):
+        start, end = shapely.get_coordinates(leg)
+        _, axes = bands[i]
+        along, across = axes
+        seam = shapely.LineString(
+            (start, end)[i] + width * np.array([[-0.5], [0.5]]) * across
+        )
+        profile = pavement_edge_profile(pavement, index, seam)
+        if profile is None:
+            return None
+        seams.append(seam)
+        profiles.append(profile)
+        rows.append(shapely.get_coordinates(profile))
+        steps = int(np.ceil(leg.length / LINK_SPACING_M))
+        if steps * len(offsets) > JUNCTION_BUDGET.max_vertices:
+            return None
+        run = np.linspace(0, leg.length, steps + 1)[1:-1]
+        port = np.asarray(through.coords[-1 if i else 0])
+        run = np.r_[run, (port - start) @ along]
+        centres = start + run[:, None] * along
+        rows.append((centres[:, None] + offsets[:, None] * across).reshape(-1, 2))
+        # Only the new leg outside the swept strip can use excess grade.
+        ties.append((leg.buffer(width / 2 + 0.009, cap_style="flat"), axes, i == 0))
+    bands.append((straight.buffer(width / 2 + 0.009, cap_style="flat"), bands[1][1]))
+    grid = _bend_grid(area, rows, course.coords[1], bands[1][1])
+    if grid is None:
+        return None
+    xy, faces = grid
+    tol = CONTACT_TOLERANCE_M
+    heights = WallGround.from_triangles(ground.vertices[ground.triangles]).heights(
+        xy, tolerance=2 * tol
+    )
+    pinned = np.zeros(len(xy), dtype=bool)
+    locations = shapely.points(xy)
+    for seam, profile in zip(seams, profiles, strict=True):
+        at = shapely.dwithin(locations, seam, 2 * tol)
+        knots = np.asarray(profile.coords)
+        heights[at] = np.interp(
+            shapely.line_locate_point(seam, locations[at]),
+            shapely.line_locate_point(seam, shapely.points(knots[:, :2])),
+            knots[:, 2],
+        )
+        pinned |= at
+    if not np.isfinite(heights).all():
+        return None
+    correction = fit_walk_grades(
+        Mesh(np.c_[xy, heights], faces),
+        area,
+        bands,
+        pinned,
+        0.5,
+        MAXIMUM_GRADE - 0.0002,
+        CROSSING_CROSSFALL - 0.0002,
+        surface_grade=limit,
+        tie_bands=ties,
+    )
+    if correction is None:
+        return None
+    fitted = Mesh(np.c_[xy, heights + correction], faces)
+    if not _can_turn(fitted, course.coords[1], radius, bands[0][1], bands[1][1]):
+        return None
+    step = pavement_seam_step(pavement, fitted, shapely.multilinestrings(seams))
+    if step is None or step > tol:
+        return None
+    return fitted

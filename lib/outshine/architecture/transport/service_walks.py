@@ -13,6 +13,7 @@ from outshine.terrain.ground_surface import (
     SOIL_MATERIALS,
     at_grade_width,
     replace_terrain_patch,
+    route_area,
 )
 
 from .crossing_approaches import (
@@ -27,6 +28,7 @@ from .passage_guards import DROP_M
 from .paved_walk_routes import find_paved_walk
 from .pavement_junction_fit import JUNCTION_BUDGET
 from .pavement_links import LINK_SPACING_M, fit_pavement_link, minimum_tie_length
+from .retained_bends import fit_retained_bend
 from .retaining_contacts import pavement_retaining_contacts
 from .road_grade_contacts import pavement_edge_profile, surface_index
 from .route_class import closed_service_road, route_class
@@ -100,7 +102,7 @@ def _direct_walk(course, surfaces):
     )
 
 
-def service_walk_fits(course, width, surfaces, reserved):
+def service_walk_fits(course, width, surfaces, reserved, *, routes=()):
     budget = JUNCTION_BUDGET.max_vertices * _APPROACH_SPACING_M**2
     if course.length * width > budget:
         return
@@ -131,7 +133,9 @@ def service_walk_fits(course, width, surfaces, reserved):
     for factors in sorted(product((1, 2, 3, 4), repeat=2), key=sum):
         retained = _retained_service_walk(course, width, surfaces, reserved, factors)
         if retained is not None:
-            yield from _continue_steep_walk(course, width, surfaces, reserved, factors)
+            yield from _continue_steep_walk(
+                course, width, surfaces, reserved, factors, routes
+            )
             yield retained
     # Preserve the original short, minimum-excess option as a last resort.
     retained = _retained_service_walk(course, width, surfaces, reserved, None)
@@ -203,7 +207,62 @@ def _shorter_ties(seams, outward, width, surfaces, factors, extra):
     )
 
 
-def _continue_steep_walk(course, width, surfaces, reserved, factors):
+def _mapped_turns(routes, course, width):
+    for line, tags in routes:
+        if (
+            route_class(tags) != "path"
+            or not _walk_can_cross(tags)
+            or at_grade_width(tags) != width
+            or not line.dwithin(course, CONTACT_TOLERANCE_M)
+        ):
+            continue
+        for part in shapely.get_parts(line):
+            if part.geom_type != "LineString":
+                continue
+            xy = shapely.get_coordinates(part)
+            for i, leg in enumerate(shapely.get_segments(part)):
+                if not leg.buffer(CONTACT_TOLERANCE_M).covers(course):
+                    continue
+                if i:
+                    yield xy[i], xy[i - 1]
+                if i + 2 < len(xy):
+                    yield xy[i + 1], xy[i + 2]
+
+
+def _bend_fits(turns, straight, ports, width, surfaces, reserved):
+    for corner, tip in turns:
+        distance = np.linalg.norm(straight - corner, axis=1)
+        near = np.argmin(distance)
+        # A blocked extension stops one width plus less than one step
+        # before the bend. Keep another width clear at the next junction.
+        if not width <= distance[near] <= 2.5 * width:
+            continue
+        outer = shapely.LineString([tip, corner])
+        if outer.length <= 2.5 * width:
+            continue
+        start = outer.interpolate(width)
+        tie = shapely.LineString([start.coords[0], corner, straight[1 - near]])
+        through = shapely.LineString(
+            [outer.interpolate(2.5 * width).coords[0], corner, ports[1 - near]]
+        )
+        if not tie.is_simple or _direct_walk(
+            shapely.get_segments(through)[0], surfaces
+        ):
+            continue
+        fit = _retained_patch(
+            tie,
+            through,
+            width,
+            surfaces,
+            reserved,
+            True,
+            straight=shapely.LineString(ports),
+        )
+        if fit is not None:
+            yield fit
+
+
+def _continue_steep_walk(course, width, surfaces, reserved, factors, routes):
     ends = shapely.get_coordinates(course)
     outward = np.array([[-1], [1]]) * (ends[1] - ends[0]) / course.length
     seams = ends + outward * np.asarray(factors)[:, None] * (1.5 * width)
@@ -211,16 +270,21 @@ def _continue_steep_walk(course, width, surfaces, reserved, factors):
         _blocked_reach(p, d, width, surfaces, reserved)
         for p, d in zip(seams, outward, strict=True)
     )
+    turns = tuple(_mapped_turns(routes, course, width))
     for extra in sorted(
         {(a, b), (a, 0), (0, b)} - {(0, 0)}, key=lambda x: (sum(x), x), reverse=True
     ):
         args = course, width, surfaces, reserved, factors, extra
-        for ties in _shorter_ties(seams, outward, width, surfaces, factors, extra):
+        straight = seams + outward * np.asarray(extra)[:, None] * (1.5 * width)
+        choices = _shorter_ties(seams, outward, width, surfaces, factors, extra)
+        for ties in (*choices, None):
             fit = _retained_service_walk(*args, ties=ties)
-            if fit is not None:
-                yield fit
-        fit = _retained_service_walk(*args)
-        if fit is not None:
+            if fit is None:
+                continue
+            if turns:
+                lengths = ties or (np.asarray(factors) + 1) * (0.75 * width)
+                ports = straight - outward * np.asarray(lengths)[:, None]
+                yield from _bend_fits(turns, straight, ports, width, surfaces, reserved)
             yield fit
 
 
@@ -240,11 +304,15 @@ def _retained_service_walk(
             shapely.get_coordinates(tie) + np.array([[ties[0]], [-ties[1]]]) * direction
         )
     through = shapely.LineString(ports)
-    area = tie.buffer(width / 2, cap_style="flat")
+    return _retained_patch(tie, through, width, surfaces, reserved, factors is not None)
+
+
+def _retained_patch(tie, through, width, surfaces, reserved, strict, *, straight=None):
+    area = route_area(tie, width)
     if area.intersects(reserved):
         return None
     # A wall across a branching footway would cut off its side access.
-    collar = tie.buffer(width, cap_style="flat")
+    collar = route_area(tie, 2 * width)
     local = _local_surfaces(surfaces, collar.buffer(width), tuple(surfaces))
     tol = CONTACT_TOLERANCE_M
     material = None
@@ -261,31 +329,46 @@ def _retained_service_walk(
         material = name
     if material is None:
         return None
-    fitted = fit_pavement_link(
-        tie,
-        area,
-        width,
-        surfaces,
-        maximum_change_m=0.5,
-        through=through,
-        strict_ties=factors is not None,
-        surface_grade=_MAXIMUM_VERGE_GRADE,
-    )
-    if fitted is None:
-        return None
     xyz = np.concatenate([v[f] for v, f, _ in local.values()]).reshape(-1, 3)
     ground = Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3))
+    if straight is None:
+        fitted = fit_pavement_link(
+            tie,
+            area,
+            width,
+            surfaces,
+            maximum_change_m=0.5,
+            through=through,
+            strict_ties=strict,
+            surface_grade=_MAXIMUM_VERGE_GRADE,
+        )
+    else:
+        pavement = Mesh(*local[material][:2])
+        fitted = fit_retained_bend(
+            tie,
+            area,
+            width,
+            through,
+            straight,
+            pavement,
+            ground,
+            _MAXIMUM_VERGE_GRADE,
+        )
+    if fitted is None:
+        return None
     walls = pavement_retaining_contacts(fitted, ground, area.boundary.buffer(tol))
     if walls is None or np.any(abs(walls[0][:, :, 2] - walls[1]) >= DROP_M):
         return None
     # Remove the old side edges up to the same tolerance used to rule out
     # branches. Nearly coincident tilted edges can leave long slivers.
-    cut = tie.buffer(width / 2 + tol, cap_style="flat")
+    cut = route_area(tie, width + 2 * tol)
     staged = {
         material: replace_terrain_patch(
             *surfaces[material], fitted.vertices, fitted.triangles, footprint=cut
         )
     }
-    if not _direct_walk(through, surfaces | staged):
+    if not all(
+        _direct_walk(leg, surfaces | staged) for leg in shapely.get_segments(through)
+    ):
         return None
     return staged, area, walls

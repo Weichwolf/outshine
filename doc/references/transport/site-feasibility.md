@@ -203,8 +203,7 @@ two more intervals, capping each choice at the original tie length.
 Try the pairs by increasing total tie length within this footprint.
 This gives at most nine shorter trials before the original transition.
 Recheck the whole strip, side contacts and site constraints. This
-bounded search can miss intermediate port positions, shorter extensions
-and routes around a bend.
+bounded search can miss intermediate port positions and shorter extensions.
 
 A transverse edge pinned to an old seam fixes the slope along that edge
 on its incident triangle. Where that slope exceeds the verge limit, allow
@@ -315,6 +314,55 @@ This statement concerns the generated list and computed intersection areas.
 Edge spacing, flight lengths and pier selection restrict that list. An empty
 result leaves access unresolved. Keep the guards closed and record the
 outstanding platforms. A different layout or another access mode may work.
+
+## Continuing a retained strip around a bend
+
+A seam that worked as the end of a straight patch can obstruct the next
+leg. If two fixed heights differ by H along a proposed path of length S,
+a grade limit g requires |H| ≤ g S by integration along the path. Apply
+this to each offset path too. The inside and outside of a turn have
+different lengths. Passing the centre check alone cannot certify the
+walking strip.
+
+After a straight continuation fits, look for the adjacent segment of
+the same mapped public path. A corner one to two and a half pavement
+widths from the end seam is within the last search interval. Leave one
+width clear at the next node and use the usual transition of one and
+a half widths. Retain the straight solution as a fallback. An already
+usable outer leg, a branch through the collar or a site reservation
+excludes this edit.
+
+The [bend fit](../../../lib/outshine/architecture/transport/retained_bends.py)
+replaces the interior seam with a common triangulation. A rectangular
+cell has four cocircular corners, so either diagonal satisfies the
+Delaunay criterion. Different diagonals can change slope constraints.
+Choose connectivity in the straight leg's frame with a shear of one
+contact tolerance per grid interval. Keep the unmodified coordinates
+for coverage, fitting and output. This breaks ties on axis-aligned
+rectangles without guaranteeing identical meshes for different crops.
+
+The fit pins only the new outer profile and the opposite straight
+profile. It preserves the full-width walking requirement between
+the previous straight ports.
+On the extension each swept leg limits both gradient components in
+its own frame. A triangle in the overlapping caps must satisfy both
+frames. The endpoint checks alone can miss a peak during the turn.
+
+Check every face touching the swept disk at the corner. For gradient v
+and rotating unit axis u, the absolute projection |v · u| reaches its
+maximum at an endpoint or where u is parallel to v or −v. For a turn
+shorter than a half circle from a to b, alignment occurs if the signed
+planar cross products a × v and v × b have the same sign or either is
+zero. In that case use ‖v‖. Apply the test to both the longitudinal and
+transverse axes. This covers a turn in place at the mapped corner. A
+moving turn on a different centreline needs its own swept area.
+
+Keep longitudinal grade hard across the straight pavement including its
+ties. On the new leg minimize the maximum excess longitudinal grade
+outside the swept strip, then fit corrections at that bound. A successful
+sweep says nothing about the walkability of its remaining shoulders or
+outer tie. Recheck coverage, both end profiles, wall contacts, the two
+sweeps and site acceptance before replacing the straight solution.
 
 ## A continuous walk through a polygon
 

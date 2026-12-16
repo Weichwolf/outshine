@@ -3334,7 +3334,7 @@ def fit_ground_contacts(
             ]
         )
         install_service_walks(
-            service_walks, meshes, ground_pavement, protected, plinths
+            service_walks, meshes, ground_pavement, protected, plinths, routes=paved
         )
     if rail_decks:
         occupied = shapely.union_all(
