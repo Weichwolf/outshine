@@ -24,6 +24,7 @@ from outshine.architecture.buildings.facade import (
     window_proportions,
 )
 from outshine.architecture.buildings.roof_finish import pitched_finish
+from outshine.architecture.buildings.roof_plant import crown_shells
 from outshine.architecture.buildings.setback import TOWER_MIN_M, tower_crown
 from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.buildings.tower_spandrels import regional_panels
@@ -271,33 +272,6 @@ def regional_crowns(polys, low, high, excluded, tags, focal):
             continue
         crowns[i] = crown
     return crowns
-
-
-def crown_shells(crowns, tops):
-    """Batch the four screen faces, the top fascia and the roof of each plant room."""
-    ring = np.stack([shapely.get_coordinates(c.plan)[:4] for c in crowns.values()])
-    top = tops[list(crowns)]
-    base = np.array([c.base for c in crowns.values()])
-
-    def rim(level):
-        return np.dstack((ring, np.broadcast_to(level[:, None], ring.shape[:2])))
-
-    upper = rim(top)
-    yield (
-        "roof membrane",
-        upper.reshape(-1, 3),
-        np.arange(len(upper) * 4).reshape(-1, 4),
-    )
-    lip = rim(top - 0.45)
-    for material, a, b in (("roof coping", lip, upper), ("frame", rim(base), lip)):
-        points = np.stack(
-            (a, np.roll(a, -1, axis=1), np.roll(b, -1, axis=1), b), axis=2
-        )
-        yield (
-            material,
-            points.reshape(-1, 3),
-            np.arange(points.size // 3).reshape(-1, 4),
-        )
 
 
 def wall_footings(a, b, parent, low, grounded, ground):
