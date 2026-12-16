@@ -8,7 +8,7 @@ import shapely
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.surface_overlay import face_height, surface_overlay
-from outshine.terrain.ground_surface import project_triangles
+from outshine.geometry.triangle_projection import project_triangles
 
 from .balanced_cantilever import deck_band, draw_cantilever_arm
 from .road_cut import _soil_patch

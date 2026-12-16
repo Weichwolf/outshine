@@ -8,9 +8,10 @@ import numpy as np
 import shapely
 
 from outshine.geometry.surface_overlay import triangle_weights
+from outshine.geometry.triangle_projection import project_triangles
 from outshine.materials.roofs import ROOF_COVER
 from outshine.terrain.forest_roadside import OCHRE_PAVEMENT_MARGIN, PAVEMENT_MARGIN
-from outshine.terrain.ground_surface import project_triangles, terrain_triangles
+from outshine.terrain.ground_surface import terrain_triangles
 
 PAVEMENT_DRY = (1.0, 0.0)
 PAVEMENT_BASE = "outshine pavement base"
@@ -120,12 +121,6 @@ def _covers(faces, triangles, index, overhead):
     }
 
 
-def _pieces(geometries, triangles):
-    values, parents = shapely.get_parts(geometries, return_index=True)
-    areas = shapely.get_type_id(values) == shapely.GeometryType.POLYGON
-    return project_triangles(values[areas], triangles[parents[areas]])
-
-
 def _partition(draw, index, overhead):
     indices = np.asarray(draw.faces)
     if indices.shape[1] == 4:
@@ -157,7 +152,7 @@ def _partition(draw, index, overhead):
         (under, False),
         (shapely.difference(faces[affected], under), True),
     ):
-        samples, faces = _pieces(cells, source)
+        samples, faces = project_triangles(cells, source)
         if not len(faces):
             continue
         blend = normals = None

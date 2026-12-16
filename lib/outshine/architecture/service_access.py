@@ -14,11 +14,11 @@ from outshine.geometry.mesh_buffers import (
     boundary_edges,
     vertical_faces,
 )
+from outshine.geometry.triangle_projection import height_on_triangles
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     SOIL_MATERIALS,
     at_grade_width,
-    height_on_triangles,
     partition_triangles,
 )
 

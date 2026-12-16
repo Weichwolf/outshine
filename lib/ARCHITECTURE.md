@@ -73,6 +73,22 @@ exchange published products using shared contracts and geometry kernels.
 | `world/` | Orchestrates source coverage, site fitting and assembly. Composes a view of the prepared region. |
 | `rendering/` | Turns a prepared view into an image. Owns backend state, GPU resources, rendering and output. |
 
+### Projecting clipped surfaces
+
+`geometry.triangle_projection` interpolates on the supplied faces. Supply
+one planar cell per source triangle in the same order. Cells may contain
+holes, disconnected islands and non-area contacts. Only polygonal parts
+produce faces. Every output corner inherits height and additional affine
+fields from its own source triangle, even where different floors coincide
+in plan. Snap to a parent corner only when its match is unique.
+
+The caller supplies a frame with a nondegenerate XY projection, chooses
+the clipping domain and owns any minimum area policy. Station wall signs
+use distance and elevation as the two planar coordinates and restore the
+wall normal on export. Pavement markings and wet surfaces use horizontal
+coordinates. Preserve the returned counterclockwise winding or reverse it
+for a back face.
+
 ## Interface contract
 
 - **Spatial identity.** Regional products declare the frame, datum and

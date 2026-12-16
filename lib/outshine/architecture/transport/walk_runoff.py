@@ -9,10 +9,10 @@ from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.route_sections import profile_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.triangle_projection import project_triangles
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     SOIL_MATERIALS,
-    project_triangles,
     replace_terrain_patch,
 )
 from outshine.terrain.wall_ground import WallGround

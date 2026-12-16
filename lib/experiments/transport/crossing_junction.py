@@ -15,10 +15,10 @@ from outshine.architecture.transport.junction_grade_constraints import (
     junction_road_sections,
 )
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.triangle_projection import height_on_triangles
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     SOIL_MATERIALS,
-    height_on_triangles,
     indexed_surface_elevations,
 )
 from outshine.world import ground_contacts

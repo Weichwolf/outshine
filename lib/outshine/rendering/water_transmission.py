@@ -12,6 +12,7 @@ from outshine.architecture.transport.fords import submerged_ford_surfaces
 from outshine.geometry.mesh_buffers import index_triangles
 from outshine.geometry.normals import vertex_normals
 from outshine.geometry.triangle_clip import clip_triangles
+from outshine.geometry.triangle_projection import project_triangles
 from outshine.materials.aeolian_sand import SAND_BED_MATERIALS
 from outshine.materials.evaporite_mat import EVAPORITE_MAT_BED
 from outshine.materials.palette import WATER_IOR, surface_properties
@@ -21,7 +22,6 @@ from outshine.rendering.refracted_bed import (
     refracted_sun,
 )
 from outshine.rendering.water_reflection import camera_axes
-from outshine.terrain.ground_surface import project_triangles
 from outshine.vegetation.periphyton import ALGAL_FILAMENTS
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.plants.macrocystis.pyrifera import CANOPY_UNDERSIDE
@@ -254,12 +254,9 @@ def _clip_rock_footprint(points, faces, footprint):
         covered = shapely.covers(footprint, outlines)
         intact.append(faces[rows[covered]])
         crossing = ~covered & shapely.intersects(footprint, outlines)
-        pieces, owners = shapely.get_parts(
-            shapely.intersection(footprint, outlines[crossing]), return_index=True,
-        )
-        area = shapely.area(pieces) > 0
+        pieces = shapely.intersection(footprint, outlines[crossing])
         corners, panels = project_triangles(
-            pieces[area], triangles[rows[crossing][owners[area]]], corner_tolerance=1e-10,
+            pieces, triangles[rows[crossing]], corner_tolerance=1e-10,
         )
         cut.append(corners[panels[:, ::side]])
     cut.extend(_clip_vertical_receivers(triangles[orientation == 0], footprint))
@@ -392,14 +389,11 @@ def _sandy_film_mesh(ground, swash, eye, reach):
     close = (triangles[..., :2].min(axis=1) <= high).all(axis=1)
     close &= (triangles[..., :2].max(axis=1) >= low).all(axis=1)
     triangles = triangles[close]
-    cells, parents = shapely.get_parts(
-        shapely.intersection(shapely.polygons(triangles[..., :2]), film),
-        return_index=True,
-    )
-    filled = shapely.area(cells) > 0
-    if not filled.any():
+    cells = shapely.intersection(shapely.polygons(triangles[..., :2]), film)
+    points, indices = project_triangles(cells, triangles)
+    if not len(indices):
         return None
-    return index_triangles(*project_triangles(cells[filled], triangles[parents[filled]]))
+    return index_triangles(points, indices)
 
 
 def _sandy_film_aperture(world, swash, bed, basis, sun_inside, capture_range, pack):

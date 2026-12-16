@@ -57,11 +57,11 @@ from outshine.geometry.surface_overlay import (
     face_height,
     surface_overlay,
 )
+from outshine.geometry.triangle_projection import project_triangles
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     at_grade_width,
     cut_terrain,
-    project_triangles,
 )
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.crossing_contacts import _crossing_serves_approach

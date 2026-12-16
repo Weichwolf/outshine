@@ -8,7 +8,7 @@ import shapely
 
 from outshine.geometry.face_windows import box_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import project_triangles
+from outshine.geometry.triangle_projection import project_triangles
 
 from .stairs import Stairway, stairway_from_treads
 from .walk_clearance import WALK_FINISH_ALLOWANCE_M
@@ -34,13 +34,10 @@ def _crossing_panels(stair, surfaces):
         cells = v[faces]
         panels = shapely.polygons(cells[:, :, :2])
         valid = shapely.area(panels) > CONTACT_TOLERANCE_M**2
-        parts, ids = shapely.get_parts(
-            shapely.intersection(panels[valid], stair.footprint), return_index=True
-        )
-        if len(parts):
-            points, triangles = project_triangles(parts, cells[valid][ids])
-            if len(triangles):
-                yield points[triangles]
+        clipped = shapely.intersection(panels[valid], stair.footprint)
+        points, triangles = project_triangles(clipped, cells[valid])
+        if len(triangles):
+            yield points[triangles]
 
 
 def fit_crossing_rest(stair, surfaces, end_reserve):
