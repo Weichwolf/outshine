@@ -323,7 +323,6 @@ def _entry_candidates(
     reserved,
     neighbours,
     tall,
-    regular,
     *,
     street=False,
     ground=None,
@@ -342,7 +341,7 @@ def _entry_candidates(
             )
         else:
             stations = np.clip(np.array([0.5, 0.25, 0.75]) * length, 1.4, length - 1.4)
-            if not street and regular:
+            if not street:
                 stations = np.unique(
                     np.r_[stations, _walk_stations(a, b, normal, paths)]
                 )
@@ -389,7 +388,7 @@ def _entry_candidates(
                         pave_landing=depth > LANDING_DEPTH_M,
                     )
                 )
-            if not regular or not polygon.covers(
+            if not polygon.covers(
                 _entry_strip(
                     point,
                     axis,
@@ -949,14 +948,12 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         if not form.foundation or form.passages:
             continue
         tall = has_street_storey(form)
-        low = 3.15 <= form.top - form.bottom <= LOW_FRONT_MAX_HEIGHT_M
-        regular = (
-            form.polygon.area >= 90
-            if tall
-            else low and getattr(form, "station", None) is None
-        )
-        if regular or (low and getattr(form, "station", None) is None):
-            eligible.append((index, form, tall, regular))
+        if getattr(form, "station", None) is not None:
+            if not tall or form.polygon.area < 90:
+                continue
+        elif form.top - form.bottom < 3.15:
+            continue
+        eligible.append((index, form, tall))
     if not eligible:
         return {}
     transport = [
@@ -1007,7 +1004,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     streets = _street_contacts(transport, carriageways, protected.union(restrictions))
     footprints = shapely.STRtree([form.polygon for form in forms])
 
-    def candidates(index, form, tall, regular, network):
+    def candidates(index, form, tall, network):
         if not network.query(form.polygon, "dwithin", distance=ENTRY_REACH_M).size:
             return ()
         nearby = footprints.query(form.polygon, "dwithin", 20.0)
@@ -1019,19 +1016,18 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             reserved,
             neighbours[index],
             tall,
-            regular,
             street=network is streets,
             ground=wall_ground,
         )
 
     matches = []
     deferred = []
-    for index, form, tall, regular in eligible:
-        rows = candidates(index, form, tall, regular, paths)
+    for index, form, tall in eligible:
+        rows = candidates(index, form, tall, paths)
         if rows:
-            deferred.append((index, form, tall, regular))
+            deferred.append((index, form, tall))
         else:
-            rows = candidates(index, form, tall, regular, streets)
+            rows = candidates(index, form, tall, streets)
         matches.extend((index, tall, row) for row in rows)
     if not matches:
         return {}
@@ -1085,9 +1081,9 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         # stair. Keep street access available after checking the actual heights.
         yield from ranked(
             (index, tall, row)
-            for index, form, tall, regular in deferred
+            for index, form, tall in deferred
             if index not in decided
-            for row in candidates(index, form, tall, regular, streets)
+            for row in candidates(index, form, tall, streets)
             if not row.approach.intersects(destinations)
         )
 

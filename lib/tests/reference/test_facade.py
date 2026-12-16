@@ -447,7 +447,6 @@ class FacadeTest(unittest.TestCase):
                     shapely.Polygon(),
                     [],
                     tall=True,
-                    regular=True,
                 )
                 np.testing.assert_allclose(
                     sorted(c.station for c in candidates), [1.5, 4.5, 7.5, 10.5]

@@ -609,6 +609,40 @@ class LowFacadeTest(unittest.TestCase):
         self.assertGreaterEqual(len(street), 2)
         np.testing.assert_allclose(street[:, 2], street[:, 0] * 0.05, atol=1e-6)
 
+    def test_compact_homes_keep_access_across_storey_transitions(self):
+        def slab(south, north):
+            return (
+                [(-8, south, 0), (8, south, 0), (8, north, 0), (-8, north, 0)],
+                [[0, 1, 2], [0, 2, 3]],
+            )
+
+        ground = {"ground": slab(-8, 0)}
+        pavement = {"sidewalk": slab(-5, -3)}
+        support = WallGround(ground)
+        home = SimpleNamespace(
+            polygon=shapely.box(-3, 0, 3, 7),
+            foundation=SimpleNamespace(apron_m=0),
+            bottom=0.5,
+            passages=(),
+            group=None,
+        )
+
+        def solve(water):
+            return frontages([home], [()], [], water, ground, pavement, support)
+
+        for height in (5.4, 5.6, 6.0, 6.4, 9.0):
+            with self.subTest(height=height):
+                home.top = home.bottom + height
+                front = solve(shapely.Polygon())[0]
+                self.assertTrue(front.stairs.is_valid)
+                self.assertGreater(
+                    front.approach.intersection(shapely.box(-8, -5, 8, -3)).area, 0
+                )
+                self.assertFalse(solve(shapely.box(-8, -2, 8, -1)))
+
+        home.polygon = shapely.box(-3, 0, 3, 1)
+        self.assertFalse(solve(shapely.Polygon()))
+
     def test_small_building_gets_grounded_stoop_where_the_full_apron_fits(self):
         model = SimpleNamespace(
             polygon=shapely.box(-4, 0, 4, 7),
