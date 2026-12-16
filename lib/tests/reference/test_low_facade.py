@@ -19,7 +19,9 @@ from outshine.architecture.buildings.entrances import (
     WALK_WIDTH_M,
     Frontage,
     _entry_ground,
+    _entry_strip,
     _entry_use,
+    _flare_landing,
     _public_frontages,
     _walk_outlines,
     door_opening,
@@ -352,6 +354,57 @@ class LowFacadeTest(unittest.TestCase):
         model.bottom = 0.13
         model.top = 4.13
         self.assertIsNone(solve()[0].walk)
+
+    def test_oblique_stair_walk_tapers_only_into_free_space(self):
+        half = WALK_WIDTH_M / 2
+        turn = np.zeros(2)
+        axis, normal = np.eye(2)
+        landing = shapely.box(-half, -half, half, half)
+        for side in (-1, 1):
+            with self.subTest(side=side):
+                tie = np.array([side * 3.0, 4.0])
+                line = shapely.LineString([turn, tie])
+                walk = line.buffer(half, cap_style="flat")
+                original = landing.union(walk)
+                args = original, turn, tie, axis, normal
+                empty = shapely.Polygon()
+                free = shapely.STRtree([])
+                fitted = _flare_landing(*args, empty, free)
+                self.assertTrue(fitted.is_valid)
+                self.assertLess(original.difference(fitted).area, 1e-10)
+                extension = fitted.difference(original, grid_size=1e-6)
+                self.assertGreater(extension.area, 0.01)
+                self.assertGreater(extension.distance(shapely.Point(tie)), half)
+                obstacle = extension.representative_point().buffer(0.01)
+                self.assertIs(_flare_landing(*args, obstacle, free), original)
+                blocked = shapely.STRtree([obstacle])
+                self.assertIs(_flare_landing(*args, empty, blocked), original)
+
+    def test_rotated_approach_shares_a_single_vertex_at_the_landing_corner(self):
+        half = WALK_WIDTH_M / 2
+        end = np.array([-40.0, 118.0])
+        for angle in np.arange(0, 360, 15):
+            with self.subTest(angle=angle):
+                axis = np.array([np.cos(np.radians(angle)), np.sin(np.radians(angle))])
+                normal = axis[::-1] * [-1, 1]
+                turn = end + half * normal
+                tie = turn + 3 * axis + 4 * normal
+                landing = _entry_strip(
+                    end, axis, normal, -0.3, WALK_WIDTH_M, WALK_WIDTH_M
+                )
+                walk = shapely.LineString([turn, tie]).buffer(half, cap_style="flat")
+                fitted = _flare_landing(
+                    landing.union(walk),
+                    turn,
+                    tie,
+                    axis,
+                    normal,
+                    shapely.Polygon(),
+                    shapely.STRtree([]),
+                )
+                self.assertEqual(fitted.geom_type, "Polygon")
+                edges = np.diff(shapely.get_coordinates(fitted), axis=0)
+                self.assertGreater(np.linalg.norm(edges, axis=1).min(), 1e-7)
 
     def test_step_free_turn_follows_the_walk_width_within_the_reserved_apron(self):
         half = WALK_WIDTH_M / 2
