@@ -325,7 +325,9 @@ says nothing about platform numbering or step-free routes.
 On the remaining inward-facing longitudinal walls, `buildings.station_lining`
 fits both sides to one grid measured along the passage. Clip each finish
 to the existing faces so openings interrupt the pattern without resetting
-it. Measure the plinth and lower panels from the passage floor.
+it. Measure the plinth and lower panels from the passage floor. Share
+the panel grid across both courses, with a separate joint finish for each.
+The plinth and cap strip run continuously between openings.
 
 These are shallow immutable revisions. They share geometry and referenced
 arrays, which consumers must treat as read-only. Stair selection, the later

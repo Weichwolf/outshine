@@ -83,14 +83,28 @@ class StationWayfinding(unittest.TestCase):
         a, b, c = lined.transpose(1, 0, 2)
         inward = start[1] - a[:, 1]
         self.assertTrue((np.cross(b - a, c - a)[:, 1] * inward > 0).all())
-        toe = walls["station wall panel #435553"]
-        self.assertAlmostEqual(toe[:, :, 2].min(), plan.floor)
-        self.assertAlmostEqual(toe[:, :, 2].max(), plan.floor + 0.12)
-        joints = walls["station wall panel #788883"]
+        # Both continuous strips end only at the physical openings.
+        for low, high in ((0, 0.12), (0.82, 0.85)):
+            strips = [
+                t
+                for k, t in walls.items()
+                if k.startswith("station wall panel #")
+                and np.isclose(t[:, :, 2].min(), plan.floor + low)
+                and np.isclose(t[:, :, 2].max(), plan.floor + high)
+            ]
+            (strip,) = strips
+            self.assertAlmostEqual(area(strip), 2 * (end[0] - start[0]) * (high - low))
+
+        # At the centre of the passage both courses have a joint on both
+        # walls, even where the original triangle edges split the joint.
         for side in (-1, 1):
-            x = joints[(joints[:, 0, 1] - start[1]) * side > 0, :, 0]
-            self.assertAlmostEqual(x.min(), -x.max())
-            self.assertAlmostEqual(abs(x[abs(x) < 0.01]).max(), 0.005)
+            side_wall = lined[(lined[:, 0, 1] - start[1]) * side > 0]
+            for height in (0.5, 1.5):
+                z = side_wall[:, :, 2] - plan.floor
+                section = side_wall[(z.min(axis=1) < height) & (z.max(axis=1) > height)]
+                x = section[:, :, 0]
+                self.assertAlmostEqual(x.min(), -x.max())
+                self.assertAlmostEqual(abs(x[abs(x) < 0.02]).max(), 0.01)
 
     def test_short_return_gets_only_the_chevron_and_never_marks_a_gap(self):
         revision = fit(*scene())
@@ -122,7 +136,7 @@ class StationWayfinding(unittest.TestCase):
         world = LocalGeometry(revision.meshes, architecture)
         walls = read_walls(world)
         self.assertIn("green enamel", walls)
-        self.assertIn("station wall panel #435553", walls)
+        self.assertTrue(any(k.startswith("station wall panel #") for k in walls))
         self.assertAlmostEqual(
             sum(area(t) for t in walls.values()), area(vertices[faces])
         )
