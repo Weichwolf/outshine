@@ -9,6 +9,7 @@ from outshine.architecture.transport.grade_constraints import ROAD_CROSSFALL_LIM
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.road_benches import (
     RetainedRoadBench,
+    RoadFrame,
     available_road_benches,
     fit_road_benches,
 )
@@ -272,6 +273,27 @@ class RoadGradeTest(unittest.TestCase):
         np.testing.assert_allclose(
             patch_height(edge), source.height(edge), atol=2e-6, rtol=0
         )
+
+    def test_bench_clearance_keeps_openings_when_a_hole_collapses(self):
+        frame = RoadFrame(np.array([20.0, 40.0]), np.ones(2))
+        island = shapely.box(20, 40, 30, 50)
+        opening = shapely.box(25, 45, 29, 49)
+        tiny = shapely.box(21, 41, 21.0000001, 41.0000001)
+        occupied = island.difference(opening).difference(tiny)
+        self.assertTrue(occupied.is_valid)
+        self.assertFalse(shapely.transform(occupied, frame.from_view).is_valid)
+        local = frame.reservations(occupied)
+        self.assertTrue(local.is_valid)
+        expected = shapely.box(0, 0, 10, 10).difference(shapely.box(5, 5, 9, 9))
+        with np.errstate(invalid="raise"):
+            self.assertTrue(local.buffer(1.8).equals(expected.buffer(1.8)))
+
+    def test_bench_clearance_keeps_a_collapsed_obstacle(self):
+        frame = RoadFrame(np.zeros(2), np.ones(2))
+        narrow = shapely.box(1, 1, 1.0000001, 4)
+        obstacle = frame.reservations(narrow)
+        self.assertTrue(obstacle.is_valid)
+        self.assertTrue(obstacle.buffer(1).covers(shapely.box(0, 1, 2, 4)))
 
     def test_embedded_track_and_road_share_the_fitted_bench(self):
         road = shapely.LineString([(-20, 0), (20, 0)])

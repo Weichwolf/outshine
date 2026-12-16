@@ -74,6 +74,13 @@ class RoadFrame:
     def from_view(self, xy):
         return np.round((xy - self.origin) * self.scale, 6)
 
+    def reservations(self, occupied):
+        """Keep the local obstacle union valid after micrometre rounding."""
+        local = shapely.transform(occupied, self.from_view)
+        # Rounding can collapse tiny holes or turn a narrow obstacle into
+        # a line. Keep collapsed obstacles for the clearance buffer.
+        return local if local.is_valid else shapely.make_valid(local)
+
     def to_view(self, xy):
         return xy / self.scale + self.origin
 
@@ -178,7 +185,7 @@ def _fit_bench(ground, axis, width, limit, station, frame, pavement, occupied, w
     view_shoulder = shapely.transform(shoulder, frame.to_view)
     if not ground.extent.covers(view_shoulder):
         return None
-    reserved = shapely.transform(occupied(view_shoulder), frame.from_view)
+    reserved = frame.reservations(occupied(view_shoulder))
     if target.intersection(reserved).area > 1e-6:
         clearance = reserved.buffer(width / 2 + PAVEMENT_EDGE_MARGIN_M)
         apex = axis.interpolate(station)
