@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 import shapely
 
+from outshine.architecture.site_plan import AccessPlan
 from outshine.architecture.transport.bridges import cap_mesh, slab
 from outshine.architecture.transport.buried_concourse import (
     passage_surfaces,
@@ -27,7 +28,7 @@ from outshine.architecture.transport.tunnel_lighting import (
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
-from outshine.geometry.mesh_buffers import vertical_faces
+from outshine.geometry.mesh_buffers import MeshBuffers, vertical_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import replace_terrain_patch
 from outshine.terrain.wall_ground import WallGround
@@ -40,6 +41,7 @@ from .platform_underpass import (
     WALK_WIDTH_M,
     draw_platform_stairs,
 )
+from .station_contacts import verified_stair_contacts
 from .surface_platforms import PlatformLanding, SurfacePlatform
 
 HALF = WALK_WIDTH_M / 2
@@ -321,9 +323,16 @@ def draw_concourse(meshes, c):
     )
 
 
-def install_concourse(meshes, architecture, support, transport, extent):
+@dataclass(frozen=True, slots=True, eq=False)
+class ConcourseRevision:
+    meshes: MeshBuffers
+    access: AccessPlan
+    openings: shapely.Geometry
+
+
+def fit_concourse(meshes, access, ground_faces, openings, transport, extent):
     """Open the end wall only after fitting the gallery, stairs and boarding walks."""
-    passages = [p for p in architecture.platform_passages if p.tunnel]
+    passages = [p for p in access.platform_passages if p.tunnel]
     if len(passages) != 1 or "paving" not in meshes:
         return
     plan = passages[0]
@@ -348,7 +357,7 @@ def install_concourse(meshes, architecture, support, transport, extent):
     ]
     if len(candidates) != 1:
         return
-    platforms = list(architecture.surface_platforms)
+    platforms = list(access.surface_platforms)
     sites = [
         p
         for p in platforms
@@ -364,7 +373,7 @@ def install_concourse(meshes, architecture, support, transport, extent):
     area = shapely.union_all([site.footprint for site in sites]).buffer(TOL)
     v, f = meshes["paving"]
     mask = shapely.contains_xy(area, *v[f, :2].mean(axis=1).T)
-    for part in support.ground_pavement_faces.get("paving", ()):
+    for part in ground_faces.get("paving", ()):
         mask[part] = False
     ids = np.flatnonzero(mask)
     if not len(ids):
@@ -400,13 +409,19 @@ def install_concourse(meshes, architecture, support, transport, extent):
             b.stair.ports[-1].elevation + HEADROOM_M,
         ):
             return
-    meshes["paving"] = new_paving
+    # Packed buffers append by replacement. Keep the caller's geometry intact
+    # until both sides of every new stair have been checked on emitted faces.
+    candidate = MeshBuffers(meshes)
+    candidate.surface_blends = meshes.surface_blends.copy()
+    candidate["paving"] = new_paving
+    draw_concourse(candidate, c)
+    candidate.pack()
+    if not verified_stair_contacts(candidate, c):
+        return
     for branch in c.branches:
         platforms[branch.index] = branch.platform
-    architecture.surface_platforms = tuple(platforms)
-    architecture.station_concourses = (c,)
-    support.transport_openings = shapely.union_all(
-        [support.transport_openings, *(b.stair.footprint for b in c.branches)]
+    return ConcourseRevision(
+        candidate,
+        replace(access, surface_platforms=tuple(platforms), station_concourses=(c,)),
+        shapely.union_all([openings, *(b.stair.footprint for b in c.branches)]),
     )
-    draw_concourse(meshes, c)
-    meshes.pack()

@@ -101,6 +101,23 @@ class ArchitectureDependencies(unittest.TestCase):
         self.assertFalse(assembly & planners)
         self.assertTrue(planners <= self.graph["outshine.architecture.station_access"])
 
+    def test_station_checker_has_no_path_back_to_station_planning(self):
+        package = "outshine.architecture."
+        seen = set()
+        pending = [package + "buildings.station_contacts"]
+        while pending:
+            module = pending.pop()
+            seen.add(module)
+            pending.extend(self.graph[module] - seen)
+        self.assertFalse(
+            seen & {
+                package + "station_access",
+                package + "covered_access",
+                package + "buildings.station_branches",
+                package + "buildings.boarding_walks",
+            }
+        )
+
     def test_hip_checks_do_not_depend_on_solver_selection_or_correction(self):
         package = "outshine.architecture.buildings.modelling."
         self.assertEqual(self.graph[package + "hip_validation"], {package + "hip_plan"})
@@ -118,6 +135,8 @@ class ArchitectureDependencies(unittest.TestCase):
             "outshine.architecture.building_sites",
             "outshine.architecture.covered_access",
             "outshine.architecture.buildings.hall_concourses",
+            "outshine.architecture.buildings.station_branches",
+            "outshine.architecture.buildings.station_contacts",
             "outshine.contracts",
         }
         self.assertFalse(protected - self.graph.keys())

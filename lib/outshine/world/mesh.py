@@ -70,7 +70,7 @@ from outshine.architecture.buildings.rail_station import (
 from outshine.architecture.buildings.roof_edges import draw_gable_overhang
 from outshine.architecture.buildings.roof_finish import pitched_finish
 from outshine.architecture.buildings.stair_entries import connect_stair_entries
-from outshine.architecture.buildings.station_branches import install_concourse
+from outshine.architecture.buildings.station_branches import fit_concourse
 from outshine.architecture.buildings.station_rail_links import (
     draw_station_rail_link,
     plan_station_rail_links,
@@ -1289,7 +1289,7 @@ def _assemble(
         for layer, footprint in link.layer_footprints:
             DeckFaces.record(support.deck_faces, meshes, rail_start, layer, footprint)
     if architecture.platform_descents:
-        architecture.platform_passages = draw_platform_passages(
+        passages = draw_platform_passages(
             meshes,
             architecture.platform_descents,
             architecture.surface_platforms,
@@ -1304,6 +1304,9 @@ def _assemble(
                 source.features,
                 bodies,
             ),
+        )
+        architecture = architecture.with_access(
+            replace(architecture.access, platform_passages=passages)
         )
     install_station_sidewalks(
         support,
@@ -2741,7 +2744,14 @@ def _assemble(
         draw_fitted_paths(meshes, architecture.fitted_paths, extent)
     architecture.road_deck_end_gaps = tuple(deck_end_gaps)
     meshes.pack()
-    install_concourse(meshes, architecture, support, transport, extent)
+    revision = fit_concourse(
+        meshes, architecture.access, support.ground_pavement_faces,
+        support.transport_openings, transport, extent,
+    )
+    if revision is not None:
+        meshes = revision.meshes
+        architecture = architecture.with_access(revision.access)
+        support = replace(support, transport_openings=revision.openings)
     if any(ride.bore is not None for ride in architecture.bank_cycleways):
         architecture.bank_cycleways = tuple(
             drain_bank_bore(meshes, ride) for ride in architecture.bank_cycleways

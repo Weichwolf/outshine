@@ -30,6 +30,7 @@ from outshine.architecture.buildings.interiors.entrance_lighting import (
     passage_light_seats,
 )
 from outshine.architecture.covered_access import PassagePlan
+from outshine.architecture.site_plan import AccessPlan, ArchitecturePlan
 from outshine.architecture.transport.passage_guards import (
     draw_passage_guards,
     draw_platform_opening_guards,
@@ -394,10 +395,12 @@ class BuildingPassageTest(unittest.TestCase):
         xy = shapely.get_coordinates(triangles).reshape(-1, 4, 2)[:, :3].reshape(-1, 2)
         faces = np.arange(len(xy)).reshape(-1, 3)
         world = LocalGeometry(
+            architecture=ArchitecturePlan().with_access(
+                AccessPlan(covered_walks=(joined.link,), hall_concourses=(joined,))
+            ),
             geometry={"paving": (np.c_[xy, np.zeros(len(xy))], faces)}
         )
         world.support.ground_pavement_faces = {"paving": [slice(None)]}
-        world.architecture.hall_concourses = (joined,)
 
         def turn(a, b):
             return world.paved_walk_route(
