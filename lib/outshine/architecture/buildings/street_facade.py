@@ -45,6 +45,7 @@ from outshine.materials.palette import WINDOW_GLAZING
 from .building_use import STOREFRONT_USES
 from .display_awnings import draw_display_awnings
 from .entrance_canopies import CANOPY_WIDTH_M
+from .entry_stations import draw_entry_station
 from .interiors.window_views import WINDOW_RECESS_M, draw_window_rooms
 from .stoop_guard import draw_stoop_guard
 from .storefront import DISPLAY_SILL_M, draw_storefront
@@ -520,6 +521,15 @@ def draw_street_storey(
         ):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
         if is_entry:
+            if (
+                relief
+                and windows.curtains
+                and not entry.public_entry
+                and facade_site is not None
+            ):
+                draw_entry_station(
+                    meshes, opening, clear, a, axis, normal, bottom, facade_site
+                )
             _draw_entrance_floor(meshes, entry, a, axis, normal, bottom, lights)
         elif relief:
             draw_window_sill(meshes, opening, clear, a, axis, normal, bottom)
