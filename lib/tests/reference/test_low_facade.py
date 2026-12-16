@@ -497,6 +497,74 @@ class LowFacadeTest(unittest.TestCase):
                         np.linalg.norm(grade, axis=1).max(), MAXIMUM_GRADE + 1e-7
                     )
 
+    def test_walk_crossfall_follows_travel_and_preserves_a_sloping_public_edge(self):
+        for angle in (0, 31, 93):
+            t = np.deg2rad(angle)
+            axes = np.array([[np.cos(t), np.sin(t)], [-np.sin(t), np.cos(t)]])
+
+            def rotate(shape, axes=axes):
+                return shapely.transform(shape, lambda xy: xy @ axes)
+
+            def plane(y, slope, axes=axes):
+                xy = np.array([[-2, y], [2, y], [2, 9], [-2, 9]])
+                vertices = np.c_[xy @ axes, xy[:, 0] * slope]
+                return WallGround({"ground": (vertices, [[0, 1, 2], [0, 2, 3]])})
+
+            for slope in (0, 0.035):
+                with self.subTest(angle=angle, slope=slope):
+                    walk = fit_entrance_walk(
+                        rotate(shapely.box(-1, 0, 1, 6)),
+                        rotate(shapely.box(-1, 0, 1, 1)),
+                        rotate(shapely.LineString([(-1, 0), (1, 0)])),
+                        0,
+                        2,
+                        plane(-2, 0.065),
+                        plane(5, slope),
+                        course=rotate(shapely.LineString([(0, 0), (0, 5)])),
+                    )
+                    self.assertIsNotNone(walk)
+                    points = walk.mesh.vertices
+                    x, y = (points[:, :2] @ axes.T).T
+                    tie = np.isclose(y, 5)
+                    self.assertGreaterEqual(tie.sum(), 2)
+                    np.testing.assert_allclose(
+                        points[tie, 2], x[tie] * slope, atol=1e-6
+                    )
+                    edges = np.diff(points[walk.mesh.triangles], axis=1)
+                    grades = np.linalg.solve(edges[:, :, :2], edges[:, :, 2:])[:, :, 0]
+                    self.assertLessEqual(
+                        np.linalg.norm(grades, axis=1).max(), MAXIMUM_GRADE + 1e-7
+                    )
+                    if slope == 0:
+                        self.assertLessEqual(abs(grades @ axes[0]).max(), 0.02 + 1e-7)
+
+    def test_transverse_grade_turns_with_the_entrance_walk(self):
+        def plane(x, slope):
+            xy = np.array([[x, -2], [10, -2], [10, 8], [x, 8]])
+            vertices = np.c_[xy, xy[:, 1] * slope]
+            return WallGround({"ground": (vertices, [[0, 1, 2], [0, 2, 3]])})
+
+        course = shapely.LineString([(0, 0), (0, 3), (5, 3)])
+        walk = fit_entrance_walk(
+            course.buffer(1, cap_style="flat", join_style="mitre"),
+            shapely.box(-1, 0, 1, 1),
+            shapely.LineString([(-1, 0), (1, 0)]),
+            0,
+            2,
+            plane(-2, 0.048),
+            plane(4, 0),
+            course=course,
+        )
+        self.assertIsNotNone(walk)
+        panels = walk.mesh.vertices[walk.mesh.triangles]
+        edges = np.diff(panels, axis=1)
+        grades = np.linalg.solve(edges[:, :, :2], edges[:, :, 2:])[:, :, 0]
+        faces = shapely.polygons(panels[:, :, :2])
+        legs = shapely.box(-1, 0, 1, 4), shapely.box(-1, 2, 4, 4)
+        for axis, leg in enumerate(legs):
+            inside = shapely.area(shapely.intersection(faces, leg)) > 1e-7
+            self.assertLessEqual(abs(grades[inside, axis]).max(), 0.02 + 1e-7)
+
     def test_oblique_walk_closes_both_sides_but_leaves_its_landings_open(self):
         def flat(south):
             vertices = [(-10, south, 0), (10, south, 0), (10, 12, 0), (-10, 12, 0)]

@@ -781,9 +781,21 @@ def _level_entry_walk(candidate, bottom, ground, routes, landing, area):
     doorway = shapely.LineString(
         candidate.point + np.outer([-0.5, 0.5], candidate.axis * WALK_WIDTH_M)
     )
+    course = shapely.LineString(
+        [candidate.point, candidate.turn, candidate.tie]
+        if candidate.turn is not None
+        else [candidate.point, candidate.point + candidate.normal * candidate.depth]
+    )
     for outline in _walk_outlines(candidate, landing, area):
         walk = fit_entrance_walk(
-            outline, landing, doorway, bottom, WALK_WIDTH_M, ground, routes
+            outline,
+            landing,
+            doorway,
+            bottom,
+            WALK_WIDTH_M,
+            ground,
+            routes,
+            course=course,
         )
         if walk is not None:
             return walk
