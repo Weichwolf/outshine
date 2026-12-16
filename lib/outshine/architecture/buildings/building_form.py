@@ -623,7 +623,7 @@ def building_walls(
                 and foundation
                 and grounded
                 and bays
-                and entry is None
+                and (entry is None or not entry.public_entry)
                 and blocked_openings is None
                 and service_bays is None
                 and exposed_wall(a, b, foundation.sole_m, top, neighbours) is None
@@ -637,6 +637,7 @@ def building_walls(
                     view,
                     site,
                     basement_glazing,
+                    entry,
                 )
             street_floor = hall or street or room_footprint is not None
             if entry is not None and entry.low and not street_floor:
