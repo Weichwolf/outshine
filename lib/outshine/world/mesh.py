@@ -2682,8 +2682,14 @@ def _assemble(
                     and material == "road"
                     and (kind == "bridge" or kind in ROAD_WIDTH)
                 ):
+                    profile = None
+                    if kind in GRADE_LIMITS and geom.geom_type.endswith("LineString"):
+                        profile = GRADE_LIMITS[kind], shapely.get_parts(geom)
                     poly = joints.draw(
-                        meshes, poly, lambda xy: source.height(xy) + 0.035
+                        meshes,
+                        poly,
+                        lambda xy: source.height(xy) + 0.035,
+                        profile=profile,
                     )
                     if poly.is_empty:
                         continue

@@ -73,8 +73,9 @@ class RoadCapJoints:
 
         return remaining, joined
 
-    def draw(self, meshes, footprint, elevation):
-        remaining, joined = self.fit(footprint, elevation)
+    def draw(self, meshes, footprint, elevation, *, profile=None):
+        contacts = []
+        remaining, joined = self.fit(footprint, elevation, contacts=contacts)
         cap = MeshBuffers()
         add_polygon_cap(cap, "road", remaining, joined)
         if "road" not in cap:
@@ -87,12 +88,18 @@ class RoadCapJoints:
         if not valid.any():
             return shapely.Polygon()
         triangles = triangles[valid]
+        points = triangles.reshape(-1, 3)
+        indices = np.arange(len(points)).reshape(-1, 3)
+        if profile is not None and contacts:
+            centres = triangles[:, :, :2].mean(axis=1)
+            for part in shapely.get_parts(remaining):
+                inside = shapely.contains_xy(part, *centres.T)
+                if inside.any():
+                    grade_approach(
+                        (points, indices), [inside], contacts[0], [profile], span=True
+                    )
         self._include(triangles)
-        meshes.add(
-            "road",
-            triangles.reshape(-1, 3),
-            np.arange(3 * len(triangles)).reshape(-1, 3),
-        )
+        meshes.add("road", points, indices)
         return remaining
 
 
