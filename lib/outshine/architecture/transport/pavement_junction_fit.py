@@ -306,7 +306,9 @@ def fit_walk_grades(
             A_ub=hstack([matrix, column[:, None]]),
             b_ub=np.r_[rhs, np.zeros(2 * len(free))],
             bounds=[(None, None)] * len(free) + [(0, vertical_limit)],
-            method="highs-ds",
+            # Many tight rows share the peak variable on a full-width
+            # bend. Avoid degenerate simplex pivots for that scalar bound.
+            method="highs-ipm" if strict_ties and retained else "highs-ds",
             options=_linear_options(budget),
         )
         if not fit.success:

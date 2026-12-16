@@ -335,6 +335,29 @@ This proves allocation within fixed segments. It leaves the choice of axis,
 landing locations, clearance between samples, supports and access at both
 ends to the surrounding planner.
 
+### Keeping both flights at an isolated overlap
+
+First try the fitted widths. If exactly two otherwise eligible stairs
+overlap and their axes are disjoint, keep the section centres, riser
+stations, heights and explicit widths fixed. Allow each inferred width
+to decrease uniformly along its flight down to the compact minimum.
+Minimize the larger loss in whole millimetres.
+
+For a loss budget d the most compact permitted section is concentric with
+the original one. It lies inside every section attainable with that budget.
+Between consecutive sections the straight side edges interpolate their
+endpoints, so this containment extends to each ordinary, non-folded tread.
+If the two most compact footprints still overlap, no smaller loss can
+separate them. Otherwise they supply a witness. Binary search finds the
+first feasible budget under this nesting condition. Rebuild the panels
+on the geometry grid and check the footprint separation against the contact
+tolerance. Rounding or an invalid panel can invalidate a trial. A rejected
+fit alone gives no exclusion proof for other geometries.
+
+Leave larger conflict groups to the existing selection order. Check both
+flights on the emitted mesh, including tread coverage and riser closure.
+An intact flight can still run into a wall or end on a steep apron.
+
 ## Joint access to open platforms
 
 [Side stair planning](../../../lib/outshine/architecture/buildings/platform_side_stairs.py)

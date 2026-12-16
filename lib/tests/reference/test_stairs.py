@@ -91,6 +91,71 @@ class StairwayTest(unittest.TestCase):
                 rests = np.flatnonzero(np.diff(stations) >= 1.5) + 1
                 self.assertEqual(np.diff(np.r_[0, rests, len(cuts)]).tolist(), expected)
 
+    def test_adjacent_ground_flights_keep_the_widest_centred_treads(self):
+        def fit(gap, widths, reverse=False):
+            features = []
+            for x, width in zip((0, gap), widths, strict=True):
+                tags = {"class": "path", "subclass": "steps"}
+                if width:
+                    tags["width"] = width
+                features.append(("transportation", LineString([(x, 0), (x, 9)]), tags))
+            return local_stairways(
+                features[::-1] if reverse else features,
+                box(-5, -5, 15, 15),
+                shapely.Polygon(),
+                lambda xy: xy[:, 1] / 6,
+                carried=set(),
+                rail_space=shapely.Polygon(),
+            )
+
+        for reverse in (True, False):
+            stairs, displaced = fit(1.3572, (None, None), reverse)
+            self.assertEqual(len(displaced), 2)
+            first, second = stairs
+            self.assertAlmostEqual(first.footprint.distance(second.footprint), 0.0002)
+            reference = fit(2, (None, None))[0][0]
+            for stair in stairs:
+                np.testing.assert_allclose(stair.heights, reference.heights)
+                np.testing.assert_allclose(
+                    stair.sections.mean(axis=1)[:, 1],
+                    reference.sections.mean(axis=1)[:, 1],
+                )
+                for port in stair.ports:
+                    self.assertAlmostEqual(LineString(port.edge).length, 1.357)
+                    np.testing.assert_allclose(port.edge.mean(axis=0), port.point)
+        for widths in ((1.8, None), (None, 1.8)):
+            stairs, displaced = fit(1.55, widths)
+            self.assertEqual(len(displaced), 1)
+            self.assertEqual(
+                sorted(round(LineString(s.ports[0].edge).length, 3) for s in stairs),
+                [1.299, 1.8],
+            )
+        for gap, widths in ((1.1, (None, None)), (1.5, (1.8, 1.8)), (1.4, (None, 1.8))):
+            stairs, displaced = fit(gap, widths)
+            self.assertEqual(len(stairs), 1)
+            self.assertFalse(displaced)
+            self.assertAlmostEqual(LineString(stairs[0].ports[0].edge).length, 1.8)
+
+    def test_recovering_one_stair_cannot_displace_the_next_pair(self):
+        features = [
+            (
+                "transportation",
+                LineString([(x, 0), (x, length)]),
+                {"class": "path", "subclass": "steps"},
+            )
+            for x, length in ((0, 10), (1.4, 9), (2.8, 8))
+        ]
+        stairs, displaced = local_stairways(
+            features,
+            box(-5, -5, 15, 15),
+            shapely.Polygon(),
+            lambda xy: xy[:, 1] / 6,
+            carried=set(),
+            rail_space=shapely.Polygon(),
+        )
+        self.assertFalse(displaced)
+        self.assertEqual([s.ports[0].point for s in stairs], [(0, 0), (2.8, 0)])
+
     def test_switchback_reserves_a_level_turn_and_clear_pedestrian_strip(self):
         def fit(points, **tags):
             axis = LineString(points)

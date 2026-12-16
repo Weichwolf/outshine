@@ -525,6 +525,10 @@ def plan_rail_approaches(
                 else:
                     if road_space is not None:
                         occupied = occupied.union(road_space)
+                        # Mixed precision overlays can leave nested shells.
+                        # Each shell reserves space, including contained ones.
+                        if not occupied.is_valid:
+                            occupied = shapely.union_all(shapely.get_parts(occupied))
                     aligned, _ = align_deck_terminals(
                         TrackLayout((line,), ()),
                         (deck,),
