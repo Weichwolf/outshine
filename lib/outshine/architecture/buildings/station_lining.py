@@ -20,24 +20,23 @@ def inlay(meshes, name, cells, source, origin, basis, reverse):
 
 
 def _bays(start, stop):
-    # Share the joint rhythm across openings and both sides of the passage.
+    # Continuous plinth and cap tie both runs together across panel joints.
+    yield "#435553", shapely.box(start - TOL, -TOL, stop + TOL, 0.12)
+    yield "#dab571", shapely.box(start - TOL, 0.82, stop + TOL, 0.85)
+
+    # Match the joint to each finish. A broad, pale upper reveal keeps
+    # grazing views from alternating between a dark line and a white panel.
     edges = np.linspace(start, stop, max(1, round((stop - start) / 1.25)) + 1)
-    joint = "#788883"
+    upper = ("#dce2d8", "#e0e4da", "#dae1da", "#dee3da")
+    half = 0.01
     for i, (a, b) in enumerate(pairwise(edges)):
-        left = a + 0.005 if i else a - TOL
-        right = b - 0.005 if i < len(edges) - 2 else b + TOL
+        left = a + half if i else a - TOL
+        right = b - half if i < len(edges) - 2 else b + TOL
         if i:
-            yield joint, shapely.box(a - 0.005, -TOL, left, HEADROOM_M + TOL)
-        upper = ("#dce2d8", "#e0e4da", "#dae1da", "#dee3da")[i % 4]
-        bottom = -TOL
-        for top, tint in (
-            (0.12, "#435553"),
-            (0.82, "#658e84"),
-            (0.85, "#dab571"),
-            (HEADROOM_M + TOL, upper),
-        ):
-            yield tint, shapely.box(left, bottom, right, top)
-            bottom = top
+            yield "#577970", shapely.box(a - half, 0.12, left, 0.82)
+            yield "#b9c3bc", shapely.box(a - half, 0.85, left, HEADROOM_M + TOL)
+        yield "#658e84", shapely.box(left, 0.12, right, 0.82)
+        yield upper[i % len(upper)], shapely.box(left, 0.85, right, HEADROOM_M + TOL)
 
 
 def _runs(architecture):
@@ -61,6 +60,8 @@ def line_passages(meshes, available, vertices, faces, architecture):
         inside = (
             (u >= lo - TOL) & (u <= hi + TOL) & (z >= -TOL) & (z <= HEADROOM_M + TOL)
         )
+        tints, boxes = map(np.asarray, zip(*_bays(lo, hi), strict=True))
+        grid = shapely.STRtree(boxes)
         for side in (-1, 1):
             on_wall = inside & (abs(d - side * WALK_WIDTH_M / 2) <= TOL)
             ids = np.flatnonzero(available & on_wall[faces].all(axis=1))
@@ -73,8 +74,7 @@ def line_passages(meshes, available, vertices, faces, architecture):
             facing &= shapely.area(panels) > 0
             available[ids[facing]] = False
             source, panels = source[facing], panels[facing]
-            tints, boxes = map(np.asarray, zip(*_bays(lo, hi), strict=True))
-            i, j = shapely.STRtree(boxes).query(panels, "intersects")
+            i, j = grid.query(panels, "intersects")
             cells = shapely.intersection(panels[i], boxes[j])
             for tint in np.unique(tints[j]):
                 hit = tints[j] == tint
