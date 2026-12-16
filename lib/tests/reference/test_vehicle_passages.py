@@ -86,6 +86,17 @@ class VehiclePassageTest(unittest.TestCase):
             self.assertEqual(seat.ceiling_seat[2], form.soffit)
         self.assertGreater(np.linalg.matrix_rank([s.along_wall for s in seats]), 1)
 
+    def test_portal_apron_follows_mapped_width_and_preserves_overpass(self):
+        self.transport[0][1]["width"] = 4.5
+        aprons = open_vehicle_passages(
+            [self.form], self.transport, self.extent, None, lambda area: (0, 0)
+        )
+        surface = shapely.union_all([area for area, _ in aprons])
+        self.assertTrue(surface.covers(shapely.Point(-9, -4)))
+        self.assertFalse(surface.covers(shapely.Point(-9, -3)))
+        self.assertFalse(surface.covers(shapely.Point(0, -6)))
+        self.assertTrue(surface.covers(shapely.Point(2, -6)))
+
     def test_protect_existing_openings_water_low_roofs_and_unrelated_buildings(self):
         for form in (
             replace(self.form, top=3),

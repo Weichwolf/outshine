@@ -83,6 +83,7 @@ class BuildingSites:
     structures: tuple
     adjustments: tuple
     footprint_aliases: tuple[BuildingFootprintAlias, ...]
+    vehicle_aprons: tuple = ()
 
 
 def survey_buildings(features, rail_lines, *, transport, extent, observations=None):
@@ -337,6 +338,7 @@ def fit_building_sites(
         forms = clear_station_overhangs(forms, surface_stations)
     structures = (*towers, *(form.polygon for form in forms))
     adjustments = ()
+    vehicle_aprons = ()
     if forms and ground_bounds is not None:
         water_area = wet_footprint if wet_footprint is not None else shapely.Polygon()
         decks, supports, attachments = bridge_clearances(
@@ -380,7 +382,9 @@ def fit_building_sites(
             clearances,
             foundation_height,
         )
-        open_vehicle_passages(forms, transport, extent, wet_footprint, ground_bounds)
+        vehicle_aprons = open_vehicle_passages(
+            forms, transport, extent, wet_footprint, ground_bounds
+        )
     return BuildingSites(
         tuple(forms),
         tuple(form_tags),
@@ -395,6 +399,7 @@ def fit_building_sites(
         structures,
         adjustments,
         aliases,
+        vehicle_aprons,
     )
 
 

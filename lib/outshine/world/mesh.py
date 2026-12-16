@@ -1076,7 +1076,7 @@ def _assemble(
         approaches,
         crossings,
         architecture=architecture,
-        planned_ground_roads=planned_ground_roads,
+        planned_ground_roads=(*planned_ground_roads, *sites.vehicle_aprons),
         retained_road_benches=retained_road_benches,
         terrain_lattice=vertices if ground is not None else None,
         planned_road_tunnels=planned_road_tunnels,

@@ -34,7 +34,8 @@ class ParkingHelixTest(unittest.TestCase):
             (turn, tags),
             (bridge, tags | {"oneway": -1, "brunnel": "bridge"}),
         ]
-        ((route, _),) = winding_drives(reversed(roads))
+        (drive,) = winding_drives(reversed(roads))
+        route = drive.turn
         self.assertTrue(shapely.is_ccw(route))
         origin = shapely.Point(0, 0)
         building = origin.buffer(9).difference(origin.buffer(4))

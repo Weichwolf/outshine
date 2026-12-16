@@ -1,7 +1,15 @@
 """Trace directed service drives with a grade-separated return."""
 
+from dataclasses import dataclass
+
 import shapely
 from shapely.ops import substring
+
+
+@dataclass(frozen=True, slots=True)
+class WindingDrive:
+    turn: shapely.LineString
+    legs: tuple[tuple[shapely.LineString, dict], ...]
 
 
 def winding_drives(transport):
@@ -21,10 +29,10 @@ def winding_drives(transport):
                 for point in (line.coords[0], line.coords[-1]):
                     outgoing.setdefault(point, set()).add(None)
                 continue
-            roads[line] = tags.get("brunnel")
+            roads[line] = tags
             outgoing.setdefault(line.coords[0], set()).add(line)
-    for portal, role in roads.items():
-        if role != "tunnel":
+    for portal, properties in roads.items():
+        if properties.get("brunnel") != "tunnel":
             continue
         chain = [portal]
         seen = {portal}
@@ -32,7 +40,7 @@ def winding_drives(transport):
             line = next(iter(candidates))
             if line is None or line in seen:
                 break
-            if roads[line] == "bridge" and line.crosses(portal):
+            if roads[line].get("brunnel") == "bridge" and line.crosses(portal):
                 crossing = line.intersection(portal)
                 if crossing.geom_type == "Point":
                     turn = shapely.LineString(
@@ -53,7 +61,9 @@ def winding_drives(transport):
                             exit_line = next(iter(exits))
                             if exit_line is not None and exit_line not in seen:
                                 legs.append(exit_line)
-                        yield turn, tuple(legs)
+                        yield WindingDrive(
+                            turn, tuple((leg, roads[leg]) for leg in legs)
+                        )
                 break
             seen.add(line)
             chain.append(line)
