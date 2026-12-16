@@ -14,6 +14,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.wall_ground import WallGround
 
 from .platform_transfers import _public_paths, fitted_passages, shot_view
+from .street_landings import street_profile, street_trial
 
 
 def flat_floor(area, elevation):
@@ -107,13 +108,29 @@ def review_clearance(view):
             if result
         ]
         nearby = dict(_local_surfaces(view.local, [floor, *(t for _, t in flights)]))
+        contacts = list(
+            street_contacts(view.source.features, platforms, area, pavement)
+        )
+        for contact in contacts:
+            if contact["support_m"] is None:
+                continue
+            profile = street_profile(paved, shapely.from_wkt(contact["edge"]))
+            if profile is None:
+                continue
+            trial = street_trial(profile, transfer, view.source.features)
+            if trial is not None:
+                stair, apron, destinations = trial
+                sweep = np.vstack((apron, tread_floor(stair)))
+                contact["trial"] = {
+                    "risers": int(np.count_nonzero(np.diff(stair.heights))),
+                    "linked_platforms": destinations,
+                    "conflicts": obstructions(view.local, sweep),
+                }
         yield {
             "group": group,
             "floor_m": transfer.floor,
             "passage_conflicts": obstructions(nearby, floor),
-            "street_contacts": list(
-                street_contacts(view.source.features, platforms, area, pavement)
-            ),
+            "street_contacts": contacts,
             "stair_conflicts": [
                 {
                     "platform": int(i),
