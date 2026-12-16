@@ -4,19 +4,20 @@ from .axes import cga_to_enu, enu_to_cga
 from .components import Branch
 from .faces import Face
 from .heightfield import HeightfieldEnvelope, heightfield_envelope
-from .insert import Asset
 from .hip_inset import HipInset, prepare_hip_inset
+from .hip_plan import HipFacet, HipPlan, SkeletonBudgetExceeded, SkeletonLimits
+from .hip_worker import HipPlanner, HipWorkerCancelled, HipWorkerError
+from .insert import Asset
 from .metadata import Material
 from .plan_split import split_plan
-from .prism_union import PrismUnion, PrismVolume, union_prisms
 from .prism_cut import PrismCut, subtract_prisms
-from .radial_profile import RadialProfile
+from .prism_union import PrismUnion, PrismVolume, union_prisms
 from .radial_mesh import RadialMesh, radial_mesh
+from .radial_profile import RadialProfile
+from .roof_hip import hip_footprints
 from .scope import Frame, Relative, Scope
 from .shape import Geometry, Shape
-from .skeleton_plan import HipFacet, HipPlan, SkeletonBudgetExceeded, SkeletonLimits, prepare_hip
-from .hip_worker import HipPlanner, HipWorkerCancelled, HipWorkerError
-from .roof_hip import hip_footprints
+from .skeleton_plan import prepare_hip
 from .split_sizes import Floating, Part
 from .texture import Texture
 from .uv_exterior import ExteriorChart, extrapolate_chart, partition_exterior_charts

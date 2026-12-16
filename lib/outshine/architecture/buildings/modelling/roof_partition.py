@@ -8,14 +8,9 @@ import shapely
 
 from ._roof_contours import contours, shared_points
 from ._roof_facets import assemble_patches
-from .skeleton_plan import (
-    SkeletonBudgetExceeded,
-    SkeletonLimits,
-    finish,
-    input_data,
-    rectangle_data,
-    rectangular,
-)
+from .hip_fit import finish
+from .hip_plan import SkeletonBudgetExceeded, SkeletonLimits, input_data
+from .hip_rectangle import rectangle_data, rectangular
 
 
 def velocities(ids, normals):

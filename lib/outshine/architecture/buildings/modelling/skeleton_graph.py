@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from .skeleton_plan import SkeletonBudgetExceeded
+from .hip_plan import SkeletonBudgetExceeded
 
 
 def graph_data(local,rings,node_limit):

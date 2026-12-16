@@ -3,6 +3,8 @@
 import numpy as np
 import shapely
 
+from .hip_plan import SkeletonBudgetExceeded
+
 
 def partition(local, rings, node_limit):
     try:
@@ -36,7 +38,6 @@ def partition(local, rings, node_limit):
             key = tuple(original[matched[0]]) if len(matched) else tuple(point)
             if key not in lookup:
                 if len(nodes) >= node_limit:
-                    from .skeleton_plan import SkeletonBudgetExceeded
                     raise SkeletonBudgetExceeded('Native skeleton exceeds its node budget')
                 lookup[key] = len(nodes); nodes.append(key)
             face.append(lookup[key])
