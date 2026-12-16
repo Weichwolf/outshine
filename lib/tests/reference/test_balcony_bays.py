@@ -34,11 +34,12 @@ class BalconyBays(unittest.TestCase):
         eye=(6, -8),
         planting=None,
         latitude=None,
+        seed=16,
     ):
         mesh = MeshBuffers()
         site = FacadeSite(
             shapely.STRtree([self.footprint, *obstacles]),
-            16,
+            seed,
             entrance,
             planting,
             latitude,
@@ -287,6 +288,29 @@ class BalconyBays(unittest.TestCase):
 
     def test_narrow_deck_preserves_full_door_width(self):
         self.assertIsNone(privacy_screen(BalconyPlan(2.4), 3.2, 1))
+
+    def test_solid_front_keeps_one_unobstructed_finish_across_detail_levels(self):
+        for seed, finish in ((16, "timber louvre #"), (20, "green enamel #")):
+            views = []
+            for distance in (8, 80):
+                mesh = self.facade(windows=LANDSCAPE, seed=seed, eye=(6, -distance))
+                (name,) = [key for key in mesh if key.startswith(finish)]
+                points, faces = map(np.asarray, mesh[name])
+                self.assertGreaterEqual(points[:, 1].min(), -1.2)
+                projected = shapely.union_all(
+                    shapely.polygons(points[faces][:, :, [0, 2]])
+                )
+                wall, triangles = map(np.asarray, mesh["wall"])
+                spans = wall[triangles]
+                front = spans[np.isclose(spans[:, :, 1], -1.2).all(axis=1)]
+                border = shapely.union_all(shapely.polygons(front[:, :, [0, 2]]))
+                self.assertAlmostEqual(projected.intersection(border).area, 0)
+                views.append((name, projected, len(faces)))
+            near, far = views
+            self.assertEqual(near[0], far[0])
+            self.assertGreater(near[2], far[2])
+            self.assertGreater(near[1].area / far[1].area, 0.9)
+            self.assertAlmostEqual(near[1].difference(far[1]).area, 0)
 
     def test_horizontal_bays_keep_a_solid_guard_instead_of_pickets(self):
         mesh = self.facade(windows=LANDSCAPE)

@@ -7,6 +7,7 @@ from zlib import crc32
 import numpy as np
 
 from .balconies import BalconyPlan, balcony_plates, balcony_surface
+from .balcony_infill import guard_cladding, without_front
 from .balcony_planters import planter_parts
 from .facade_site import solar_exposure
 from .guards import MAX_SPACING_M, POST_M
@@ -119,6 +120,8 @@ def _plate_parts(plan, open_guard):
     parts = []
     for role, material in enumerate(("street trim", "wall")):
         faces = plates["faces"][plates["roles"] == role]
+        if role == 1 and not open_guard:
+            faces = without_front(points, faces, plan.depth_m)
         used, indices = np.unique(faces, return_inverse=True)
         parts.append((material, points[used], indices.reshape(-1, 3)))
     parts.append(("street trim", *_edge_band(plan, -plan.slab_m, 0)))
@@ -148,7 +151,9 @@ def _flat_door(pitch, height):
     return surface(np.vstack((edges, bands))), surface(pane)
 
 
-def _draw_plates(meshes, plan, repeat, a, axis, normal, bottom, wall, open_guard):
+def _draw_plates(
+    meshes, plan, repeat, a, axis, normal, bottom, wall, open_guard, cladding
+):
     from .facade import placed
 
     pitch, height = repeat.cell_size_m
@@ -172,7 +177,7 @@ def _draw_plates(meshes, plan, repeat, a, axis, normal, bottom, wall, open_guard
 
     stack(wall, *panel, a)
     stack("glass", *glass, a)
-    for material, vertices, faces in _plate_parts(plan, open_guard):
+    for material, vertices, faces in (*_plate_parts(plan, open_guard), *cladding):
         stack(wall if material == "wall" else material, vertices, faces, centre)
 
 
@@ -291,6 +296,7 @@ def draw_stack(
         upper_floor = bottom + (repeat.rows - 1) * height
         for material, points, faces in balcony_shade(plan, height):
             placed(meshes, material, points, faces, centre, axis, normal, upper_floor)
+    cladding = () if open_guard else tuple(guard_cladding(plan, site.seed, detailed))
     if not detailed:
         _draw_plates(
             meshes,
@@ -302,6 +308,7 @@ def draw_stack(
             bottom,
             wall,
             open_guard,
+            cladding,
         )
         return
     draw_doors(
@@ -311,6 +318,8 @@ def draw_stack(
     if open_guard:
         base, bars, indices = picket_guard(plan)
     deck, (slab, guard) = deck_parts(base)
+    if not open_guard:
+        guard = without_front(deck, guard, plan.depth_m)
     screen = privacy_screen(plan, height, screen_side) if repeat.rows > 1 else None
     blinds = (
         repeat.rows > 1
@@ -329,6 +338,17 @@ def draw_stack(
                 placed(meshes, material, points, faces, centre, axis, normal, floor)
         placed(meshes, "street trim", deck, slab, centre, axis, normal, floor)
         placed(meshes, wall, deck, guard, centre, axis, normal, floor)
+        for material, points, faces in cladding:
+            placed(
+                meshes,
+                wall if material == "wall" else material,
+                points,
+                faces,
+                centre,
+                axis,
+                normal,
+                floor,
+            )
         if screen is not None and row + 1 < repeat.rows:
             placed(meshes, "timber louvre", *screen, centre, axis, normal, floor)
         if open_guard:
