@@ -130,7 +130,10 @@ from outshine.architecture.transport.funicular import (
 from outshine.architecture.transport.lift_footbridge_geometry import (
     draw_station_footbridge,
 )
-from outshine.architecture.transport.passage_guards import draw_passage_guards
+from outshine.architecture.transport.passage_guards import (
+    draw_passage_guards,
+    draw_platform_opening_guards,
+)
 from outshine.architecture.transport.passage_pavement import GroundSections
 from outshine.architecture.transport.pedestrian_overpasses import (
     DECK_DEPTH_M,
@@ -2674,6 +2677,7 @@ def _assemble(
         for material, points, faces in bore.products:
             if len(faces):
                 meshes.add(material, points, faces)
+    draw_platform_opening_guards(meshes, architecture.surface_platforms, extent)
     draw_passage_guards(
         meshes,
         (*(walk.floor for walk in bridge_walks), *architecture.relative_walk_ramps),

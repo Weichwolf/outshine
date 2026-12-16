@@ -236,7 +236,10 @@ headroom. Verify all turning disks against the full gradient norm
 and compare the heights where the legs meet. Each longer route must join
 the previous one at its landing centre. Report the distance
 from each landing to each sidewalk separately from the fixed approach.
-A shifted crop can select a different reference stop.
+A shifted crop can select a different reference stop. On the departure
+platform, project the emitted iron faces at grip height and require
+one connected component per opening within 20 mm of its entire rim.
+Check the closed hole and both sides of the open slot up to its mouth.
 
 In the same windows follow all ten boarding runs around the physical
 platform rims. Verify the paving profile along each segment, including

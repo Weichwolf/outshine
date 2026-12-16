@@ -17,6 +17,7 @@ from outshine.architecture.transport.road_grade_contacts import (
     pavement_route_profile,
     surface_index,
 )
+from outshine.architecture.transport.stair_guards import HANDRAIL_HEIGHT_M
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
@@ -54,6 +55,7 @@ def _offset_window(case, offset):
         "door_enu_m",
         "exit_enu_m",
         "platform_enu_m",
+        "slot_enu_m",
     ):
         if key in case:
             xy = (np.asarray(case[key]) - offset) * metres_at(centre[1]) / metres
@@ -611,6 +613,28 @@ def _station_journey(world, case):
     }
 
 
+def _platform_opening(world, case):
+    """Require a connected grip around the opening on the departure platform."""
+    (platform,) = (p for p in world.architecture.surface_platforms if p.boarding_walks)
+    (rim,) = platform.footprint.interiors
+    slot = shapely.LineString(case["slot_enu_m"])
+    assert platform.footprint.exterior.buffer(0.001).covers(slot)
+    return [_guarded_length(world, platform, line) for line in (rim, slot)]
+
+
+def _guarded_length(world, platform, rim):
+    vertices, faces = world["painted iron"]
+    xyz = vertices[faces[scan_window_faces(vertices, faces, rim.buffer(0.25).bounds)]]
+    level = platform.heights(xyz.reshape(-1, 3)).reshape(-1, 3)
+    grip = (abs(xyz[:, :, 2] - level - HANDRAIL_HEIGHT_M) < 0.045).all(axis=1)
+    panels = shapely.polygons(xyz[grip, :, :2])
+    rail = shapely.union_all(panels[shapely.area(panels) > CONTACT_TOLERANCE_M**2])
+    assert rail.buffer(0.02).covers(rim)
+    parts = shapely.get_parts(rail.buffer(CONTACT_TOLERANCE_M))
+    assert any(part.buffer(0.02).covers(rim) for part in parts)
+    return round(rim.length, 3)
+
+
 def _station_exit(world, case):
     """Replay both turns and inspect the emitted floor at the common pivot."""
     start, centre, *arms = case["exit_enu_m"]
@@ -643,6 +667,7 @@ def _station_exit(world, case):
     return {
         "case": case["id"],
         "exit_walks_m": lengths,
+        "guarded_edges_m": _platform_opening(world, case),
         "turn_slope": peak,
         **_station_journey(world, case),
         "boarding": _boarding_contacts(world, case),
