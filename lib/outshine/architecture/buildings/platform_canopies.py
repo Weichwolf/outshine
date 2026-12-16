@@ -5,7 +5,6 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
-from outshine.architecture.transport.bridges import slab
 from outshine.architecture.transport.elevated_rail import deck_rail_mode
 from outshine.architecture.transport.platform_sources import platform_outlines
 from outshine.architecture.transport.rail_approaches import rail_neighbors
@@ -14,10 +13,16 @@ from outshine.architecture.transport.route_class import NON_PUBLIC
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import at_grade_width, path_width, route_area
 
+from .shelter_frames import (
+    SHELTER_HEIGHT_M,
+    SUPPORT_RADIUS,
+    draw_shelter_frame,
+    shelter_layout,
+)
+
 MINIMUM_PLATFORM_OVERLAP = 0.6
 MINIMUM_ROOF_ASPECT = 3.0
 CLIPPED_EDGE_TOLERANCE_M = 0.20
-SUPPORT_RADIUS = 0.16
 
 
 @dataclass(frozen=True)
@@ -173,7 +178,10 @@ def platform_canopies(features, footprints, routes=None):
     full_roofs = []
     for footprint, tags in sorted(footprints, key=lambda pair: -pair[0].area):
         roof_height = tags.get("render_height", 0)
-        if tags.get("render_min_height", 0) != 0 or not 3.5 <= roof_height <= 7.0:
+        if (
+            tags.get("render_min_height", 0) != 0
+            or not SHELTER_HEIGHT_M[0] <= roof_height <= SHELTER_HEIGHT_M[1]
+        ):
             continue
         candidates = platforms.query(footprint, "intersects")
         if not len(candidates):
@@ -290,92 +298,11 @@ def fit_platform_annexes(features, footprints, canopies, routes):
     )
 
 
-def _shelter_frames(outline, roof, walks, centre, along, across, span, width):
-    """Keep the central supports clear of paths and boarding edges."""
-    seats = outline.buffer(-1.2).difference(walks.buffer(SUPPORT_RADIUS + 0.25))
-    deck = roof.buffer(-SUPPORT_RADIUS)
-    count = max(2, int(np.ceil(span / 8)))
-    frames = []
-    for station in ((np.arange(count) + 0.5) / count - 0.5) * span:
-        axis = centre + station * along
-        if not deck.covers(shapely.Point(axis)):
-            continue
-        for offset in (0, -0.1, 0.1, -0.2, 0.2):
-            point = shapely.Point(axis + offset * width * across)
-            if seats.covers(point) and deck.covers(point):
-                break
-        else:
-            return ()
-        beam = shapely.LineString(axis + np.outer([-0.4, 0.4], width * across)).buffer(
-            0.14, cap_style="flat"
-        )
-        beam = beam.intersection(roof)
-        if beam.geom_type != "Polygon" or not beam.covers(point):
-            return ()
-        frames.append((point.buffer(SUPPORT_RADIUS, quad_segs=4), beam))
-    return frames if len(frames) >= 2 else ()
-
-
-def _stair_frames(roof, deck, walks, centre, along, across, span, width):
-    """Shift supports along the roof to bridge stair openings."""
-    seats = deck.buffer(-SUPPORT_RADIUS - 0.04).intersection(roof.buffer(-1.2))
-    seats = seats.difference(walks.buffer(SUPPORT_RADIUS + 0.1))
-    if seats.is_empty:
-        return ()
-    count = max(2, int(np.ceil(span / 8)))
-    frames = []
-    stations = []
-    for station in ((np.arange(count) + 0.5) / count - 0.5) * span:
-        axis = centre + station * along
-        point = shapely.get_point(shapely.shortest_line(shapely.Point(axis), seats), -1)
-        xy = np.array(point.coords[0])
-        fitted = (xy - centre) @ along
-        if stations and fitted - stations[-1] < 2:
-            continue
-        axis = centre + fitted * along
-        beam = shapely.LineString(axis + np.outer([-0.4, 0.4], width * across)).buffer(
-            0.14, cap_style="flat"
-        )
-        member = next(
-            (p for p in polygons(beam.intersection(roof)) if p.covers(point)), None
-        )
-        if member is not None:
-            stations.append(fitted)
-            frames.append((point.buffer(SUPPORT_RADIUS, quad_segs=4), member))
-    limits = (shapely.get_coordinates(roof) - centre) @ along
-    if (
-        len(frames) < 2
-        or np.max(np.diff(stations)) > 16
-        or stations[0] - limits.min() > 8
-        or limits.max() - stations[-1] > 8
-    ):
-        return ()
-    return frames
-
-
 def _draw_shelter(meshes, outline, roof, platform, walks, height, over_stairs):
-    # Anchor the frame spacing to the complete survey before the view clips it.
-    box = shapely.get_coordinates(outline.minimum_rotated_rectangle)[:4]
-    edges = np.diff(box[:3], axis=0)
-    lengths = np.linalg.norm(edges, axis=1)
-    span, width = max(lengths), min(lengths)
-    if span < 8 or width < 4:
+    layout = shelter_layout(outline, roof, platform.footprint, walks, over_stairs)
+    if layout is None:
         return
-    along = edges[lengths.argmax()] / span
-    if along[np.argmax(abs(along))] < 0:
-        along = -along
-    across = along[::-1] * [-1, 1]
-    centre = box.mean(axis=0)
-    if over_stairs:
-        frames = _stair_frames(
-            roof, platform.footprint, walks, centre, along, across, span, width
-        )
-    else:
-        frames = _shelter_frames(
-            outline, roof, walks, centre, along, across, span, width
-        )
-    if not frames:
-        return
+    centre, along, across, frames = layout
     stations = (shapely.get_coordinates(roof) - centre) @ along
     ends = centre + np.outer([stations.min(), stations.max()], along)
     grade = np.diff(platform.heights(ends))[0] / np.ptp(stations)
@@ -392,16 +319,12 @@ def _draw_shelter(meshes, outline, roof, platform, walks, height, over_stairs):
         return datum + height + (xy - centre) @ slope
 
     depth = 0.40 if over_stairs else 0.24
-    slab(meshes, "roof", roof, top, depth)
-
-    def soffit(xy):
-        return top(xy) - depth + 0.02
-
-    for post, beam in frames:
-        slab(meshes, "painted iron", beam, soffit, 0.34)
-        xy = shapely.get_coordinates(post)
-        length = np.max(top(xy) - platform.heights(xy)) - depth + 0.04
-        slab(meshes, "painted iron", post, soffit, length)
+    lengths = [
+        np.max(top(xy) - platform.heights(xy)) - depth + 0.04
+        for post, _ in frames
+        for xy in (shapely.get_coordinates(post),)
+    ]
+    draw_shelter_frame(meshes, roof, top, depth, frames, lengths)
 
 
 def draw_side_platform_shelters(meshes, canopies, platforms):
