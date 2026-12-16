@@ -497,32 +497,39 @@ def _boarding_walk(world, case, head, material):
     assert len(guides) == case["connected_doors"]
     platform = guides[0][0]
     doors = [
-        (door, landing)
+        (door, landing, stop)
         for stop in platform.stops
         for door, landing in zip(stop.doors, stop.landings, strict=True)
     ]
     doors.sort(key=lambda pair: np.linalg.norm(pair[1][:2] - head.point))
     reports = []
-    previous = None
+    previous = previous_stop = None
     for owner, guide in guides:
         assert owner is platform and guide.is_simple
-        if previous is not None:
+        index = next(
+            i
+            for i, (_, point, _) in enumerate(doors)
+            if np.linalg.norm(point[:2] - guide.coords[0]) <= CONTACT_TOLERANCE_M
+        )
+        door, landing, stop = doors.pop(index)
+        if previous is None:
+            assert index == 0
+        else:
+            # A new car may branch at the nearest pad via one extra turn.
+            # Both doors of each car must share the route from its first pad.
+            branch = stop is not previous_stop and len(guide.coords) <= len(
+                previous.coords
+            )
+            parent = guides[0][1] if branch else previous
             np.testing.assert_allclose(
-                np.asarray(previous.coords)[1:],
-                np.asarray(guide.coords)[2:],
+                np.asarray(parent.coords)[1:],
+                np.asarray(guide.coords)[3 if branch else 2 :],
                 atol=CONTACT_TOLERANCE_M,
                 rtol=0,
             )
-        index = next(
-            i
-            for i, (_, point) in enumerate(doors)
-            if np.linalg.norm(point[:2] - guide.coords[0]) <= CONTACT_TOLERANCE_M
-        )
-        if previous is None:
-            assert index == 0
-        door, landing = doors.pop(index)
         reports.append(_door_walk(world, case, head, material, guide, door, landing))
-        previous = guide
+        previous, previous_stop = guide, stop
+    assert not doors, "unconnected door on the departure platform"
     return reports
 
 

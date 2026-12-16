@@ -477,6 +477,20 @@ def paved_walk_contacts(walks, extent, footprints, names, graded, barriers):
     return walk, edges, obstacles
 
 
+def _boarding_partitions(parts, graded):
+    """Fit each boarding walk across both intact and clipped ground triangles."""
+    pending = {}
+    for name, vertices, faces in parts:
+        work = graded[name][0] if name in graded else None
+        if isinstance(work, SurfacePlatform) and work.stops and work.landings:
+            pending.setdefault(name, []).append(vertices[faces])
+        else:
+            yield name, vertices, faces
+    for name, batches in pending.items():
+        points = np.concatenate(batches).reshape(-1, 3)
+        yield name, points, np.arange(len(points)).reshape(-1, 3)
+
+
 def fit_ground_contacts(
     meshes,
     source,
@@ -3096,14 +3110,15 @@ def fit_ground_contacts(
             )
         meshes.add(material, points, faces)
 
-    for name, points, faces in partition_triangles(
+    partitions = partition_triangles(
         surface,
         indices,
         np.zeros(len(indices), dtype=int),
         names,
         footprints,
         breaks=breaks,
-    ):
+    )
+    for name, points, faces in _boarding_partitions(partitions, graded):
         if name in {
             "bridge approach cut",
             "fitted bridge landing",

@@ -109,6 +109,11 @@ def replay(cases, snapshot, pins, cache, offset):
         route = _walk(world, case, point, station)
         if station:
             report = _station_exit(world, case)
+            total = sum(
+                len(stop.landings)
+                for platform in world.architecture.surface_platforms
+                for stop in platform.stops
+            )
             lengths.append(report["landing_to_street_m"][0])
         else:
             report["entrance"] = _entrance_steps(world, case)
@@ -120,6 +125,7 @@ def replay(cases, snapshot, pins, cache, offset):
         "offset_m": offset.tolist(),
         "overlap_change_m": float(change),
         "legs_m": np.round(lengths, 3).tolist(),
+        "unverified_doors": total - len(report["doors_to_street_m"]),
         "doors_to_sill_m": [
             round(runs[0] + sum(lengths[1:]), 3) for runs in report["doors_to_street_m"]
         ],
