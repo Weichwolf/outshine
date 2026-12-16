@@ -77,6 +77,10 @@ def _transfer_trial(hall, trial):
         "rejections": [t.reason for t in trials if t.reason],
         "seated": trial.seated_platform is not None,
     }
+    if selected.profile_failure:
+        report["rest_rejection"] = selected.profile_failure
+    elif selected.extensions_mm:
+        report["rest_extensions_mm"] = list(selected.extensions_mm)
     if fit is None:
         assert selected.reason and not report["seated"]
         return report
@@ -179,6 +183,12 @@ def hall_approaches(world, hall, case):
         ]
         item["stair_trial"] = _transfer_trial(hall, trial)
         results.append(item)
+    for expected in case.get("hall_shared_rests", ()):
+        (item,) = (
+            row for row in results if abs(row["axis_m"] - expected["axis_m"]) <= 0.01
+        )
+        assert item["stair_trial"]["seated"]
+        assert item["stair_trial"]["rest_extensions_mm"] == expected["extensions_mm"]
     seated = sum(item["stair_trial"]["seated"] for item in results)
     assert seated >= case.get("minimum_seated_stair_trials", 0), results
     for axis in case.get("hall_obstructed_strips_m", ()):

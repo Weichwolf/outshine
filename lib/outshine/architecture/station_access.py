@@ -178,6 +178,7 @@ class StationTrials:
     rails: shapely.STRtree
     plans: tuple[HallRoutes, ...]
     earthworks: tuple[EarthworkFaces, ...] = ()
+    pavement: tuple = ()
 
     def draft(self, route):
         """Bind the two stages of a private replay to this planning revision."""
@@ -187,9 +188,12 @@ class StationTrials:
         raise ValueError("Route belongs to a different station revision")
 
 
-def prepare_station_access(access, forms, transport, extent, rails, *, earthworks=()):
+def prepare_station_access(
+    access, forms, transport, extent, rails, *, earthworks=(), pavement=()
+):
     """Freeze the fitted owners and plan alternatives before drawing frontages."""
     forms = tuple(forms) if access.hall_concourses else ()
+    pavement = tuple(pavement) if access.hall_concourses else ()
     routes = tuple(
         plan_hall_routes(
             access.hall_concourses,
@@ -198,10 +202,18 @@ def prepare_station_access(access, forms, transport, extent, rails, *, earthwork
             extent,
             forms,
             rails,
+            pavement,
         )
     )
     return StationTrials(
-        access, forms, tuple(transport), extent, rails, routes, tuple(earthworks)
+        access,
+        forms,
+        tuple(transport),
+        extent,
+        rails,
+        routes,
+        tuple(earthworks),
+        pavement,
     )
 
 
@@ -216,7 +228,12 @@ def finish_station_access(meshes, trials, ground_faces, openings):
     if revision is not None:
         meshes, access, openings = revision.meshes, revision.access, revision.openings
         trials = prepare_station_access(
-            access, trials.forms, trials.transport, trials.extent, trials.rails
+            access,
+            trials.forms,
+            trials.transport,
+            trials.extent,
+            trials.rails,
+            pavement=trials.pavement,
         )
     searches = screen_hall_approaches(
         trials.plans, meshes, ground_faces.get("paving", ())

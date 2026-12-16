@@ -319,6 +319,26 @@ tread's side supports. Keep each rejection reason. Stop at the first
 plan that passes these checks. A failed contact later leaves the stair
 unverified. The search does not exhaust other placements or bearings.
 
+Before drawing frontages, pass the retained ground walks with the fitted
+forms. For a straight ascent with one intermediate rest,
+`transport.stair_rests` clips the walk triangles to the stair. Let
+[a, b] be the original rest and [p, q] the projected walk interval along
+the ascent in metres. Keep both ports, riser counts and internal goings.
+With contact margin t, a shared rest must extend downhill by at least
+max(0, a − p + t) and uphill by at least max(0, q − b + t). The two
+ceilings in millimetres give the componentwise minimum for these fixed
+runs. Preserve 0.28 m at each outer tread. This bound concerns the input
+projections before rounding the new geometry.
+
+For walk elevations from L to H, a level finish must lie in [H, L + 0.010].
+Intersect that interval with 0.10–0.20 m per rise on each run and choose
+the level nearest the original. Repeat the site and opening checks.
+On failure keep the original proposal and report the failed constraint.
+During replay, `station_contacts` independently overlays the emitted
+horizontal faces and retained ground walks. Check the finish at every
+intersection corner, where the linear height difference takes its extrema.
+A local contact says nothing about usable width on the rest of the walk.
+
 For every intersected building, reserve its share of the floor, treads
 and landing together. Allow 2.5 m above the highest intersected panel
 and 0.4 m of roof depth. Keep existing openings and deeper foundations.

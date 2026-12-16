@@ -157,6 +157,7 @@ class ArchitectureDependencies(unittest.TestCase):
                 package + "buildings.station_branches",
                 package + "buildings.hall_transfers",
                 package + "buildings.hall_draft",
+                package + "transport.stair_rests",
                 package + "buildings.hall_routes",
                 package + "buildings.boarding_walks",
             }

@@ -12,13 +12,15 @@ from outshine.architecture.transport.stairs import (
 
 from .platform_underpass import WALK_WIDTH_M
 
+END_RESERVE_M = 0.28
+
 
 def station_flight(path, floor, top):
     ends = np.array(path.coords)
     direction = (ends[1] - ends[0]) / path.length
     # Reserve part of each horizontal end tread before distributing
     # the rise. Restore that length afterwards for the walking sweep.
-    inner = ends + np.outer([0.28, -0.28], direction)
+    inner = ends + np.outer([END_RESERVE_M, -END_RESERVE_M], direction)
     stair = fit_stairway_with_rest(
         shapely.LineString(inner),
         WALK_WIDTH_M,
@@ -31,8 +33,8 @@ def station_flight(path, floor, top):
     if stair is None:
         return
     strips = stair.sections.copy()
-    strips[0] -= 0.28 * direction
-    strips[-1] += 0.28 * direction
+    strips[0] -= END_RESERVE_M * direction
+    strips[-1] += END_RESERVE_M * direction
     return stairway_from_treads(
         ends,
         np.concatenate([strips[:-1], strips[1:, ::-1]], axis=1),

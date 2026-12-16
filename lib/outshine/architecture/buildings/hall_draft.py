@@ -15,7 +15,11 @@ from .building_passages import BuildingPassage
 from .hall_concourses import HallConcourse
 from .hall_routes import HallRoute
 from .platform_underpass import HEADROOM_M, MARGIN_M
-from .station_contacts import transfer_obstructions, verified_flight_contacts
+from .station_contacts import (
+    transfer_obstructions,
+    verified_flight_contacts,
+    verified_walk_finish,
+)
 from .station_earthworks import EarthworkFaces, excavate
 from .station_landings import replace_paving, seat_transfer
 from .surface_platforms import SurfacePlatform
@@ -125,6 +129,13 @@ class HallDraft:
         v, f = draft["station terrazzo"]
         panels = v[f]
         flat = panels[np.ptp(panels[:, :, 2], axis=1) == 0]
+        trial = self.route.transfers[-1]
+        if (
+            trial.extensions_mm
+            and not trial.profile_failure
+            and not verified_walk_finish(candidate, ground_faces, stair, flat)
+        ):
+            return None
         blocked = transfer_obstructions(
             candidate, flat, HEADROOM_M, footprint=transfer.floor.union(stair.footprint)
         )
