@@ -11,27 +11,16 @@ from outshine.architecture.transport.buried_concourse import (
     passage_surfaces,
     portal_cut,
 )
-from outshine.architecture.transport.heights import _face_gradients
-from outshine.architecture.transport.road_grade_contacts import pavement_seam_step
 from outshine.architecture.transport.route_class import NON_PUBLIC
-from outshine.architecture.transport.stairs import (
-    GROUND_FLIGHT_LIMIT,
-    GROUND_LANDING_M,
-    Stairway,
-    fit_stairway_with_rest,
-    stairway_from_treads,
-)
+from outshine.architecture.transport.stairs import Stairway
 from outshine.architecture.transport.tunnel_lighting import (
     ceiling_luminaires,
     draw_tunnel_luminaires,
 )
-from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.mesh_buffers import MeshBuffers, vertical_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import replace_terrain_patch
-from outshine.terrain.wall_ground import WallGround
 
 from .boarding_walks import fit_boarding_walks
 from .platform_underpass import (
@@ -42,7 +31,9 @@ from .platform_underpass import (
     draw_platform_stairs,
 )
 from .station_contacts import verified_stair_contacts
-from .surface_platforms import PlatformLanding, SurfacePlatform
+from .station_flights import station_flight
+from .station_landings import platform_faces, seat_stair
+from .surface_platforms import SurfacePlatform
 
 HALF = WALK_WIDTH_M / 2
 TOL = CONTACT_TOLERANCE_M
@@ -84,109 +75,6 @@ def _clear(meshes, area, low, high, omit=()):
     return True
 
 
-def _seat(platform, stair, paving):
-    # Level the entire stair edge. Blend back to the original plane beyond
-    # the approach and to either side, keeping the outer seam unchanged.
-    low, high = stair.ports
-    origin = np.asarray(high.point)
-    u = origin - low.point
-    u /= np.linalg.norm(u)
-    frame = np.stack([u, u[::-1] * [-1, 1]])
-
-    def world(xy):
-        return xy @ frame + origin
-
-    run = 1.15
-    margin = 0.75
-    width = HALF + 0.5
-    outline = shapely.box(-margin, -width, run, width).difference(
-        shapely.box(-1, -HALF, 0, HALF)
-    )
-    patch = shapely.transform(outline, world)
-    if not platform.footprint.covers(patch):
-        return
-    v, f = paving
-    xyz = v[f[scan_window_faces(v, f, patch.bounds)]]
-    floor = WallGround.from_triangles(xyz)
-    if not shapely.union_all(floor.index.geometries).buffer(TOL).covers(patch):
-        return
-    knots = np.stack(
-        np.meshgrid([-margin, 0, 0.65, run], [-width, -HALF, HALF, width]), axis=-1
-    ).reshape(-1, 2)
-    # Four rows span both shoulders and the central walking strip.
-    # Leave the first central cell open for the top tread.
-    cells = []
-    for a in (0, 1, 2, 5, 6, 8, 9, 10):
-        cells.extend([[a, a + 1, a + 5], [a, a + 5, a + 4]])
-    points = world(knots)
-    levels = floor.heights(points)
-    if not np.isfinite(levels).all():
-        return
-    levels[[5, 9]] = high.elevation
-    z = levels[[6, 10]]
-    levels[[6, 10]] = z.mean() + np.clip(z - z.mean(), -0.010 * HALF, 0.010 * HALF)
-    triangles = np.array(cells)
-    gradients = _face_gradients(knots, triangles, levels)
-    if (
-        np.max(np.linalg.norm(gradients, axis=1)) > 0.08
-        or np.max(abs(gradients[[6, 7], 1])) > 0.02
-    ):
-        return
-    patch_points = np.c_[points, levels]
-    seam = shapely.LineString(points[[4, 0, 3, 15, 12, 8]])
-    step = pavement_seam_step(
-        Mesh(xyz.reshape(-1, 3), np.arange(xyz.size // 3).reshape(-1, 3)),
-        Mesh(patch_points, triangles),
-        seam,
-    )
-    if step is None or step > TOL:
-        return
-    fitted = WallGround.from_triangles(patch_points[triangles])
-    approach = shapely.LineString([origin, origin + u * run])
-    landing = PlatformLanding(high.edge, high.elevation, run, approach, seated=True)
-    revised = replace(
-        platform,
-        footprint=platform.footprint.difference(stair.footprint),
-        landings=(landing,),
-        walk_surfaces=(*platform.walk_surfaces, fitted),
-    )
-    return revised, replace_terrain_patch(
-        v,
-        f,
-        patch_points,
-        triangles,
-        footprint=patch.union(stair.footprint, grid_size=1e-6),
-    )
-
-
-def _flight(path, floor, top):
-    ends = np.array(path.coords)
-    direction = (ends[1] - ends[0]) / path.length
-    # Reserve part of each horizontal end tread before distributing
-    # the rise. Restore that length afterwards for the walking sweep.
-    inner = ends + np.outer([0.28, -0.28], direction)
-    stair = fit_stairway_with_rest(
-        shapely.LineString(inner),
-        WALK_WIDTH_M,
-        floor,
-        top,
-        "station terrazzo",
-        rest_depth=GROUND_LANDING_M,
-        max_risers=GROUND_FLIGHT_LIMIT,
-    )
-    if stair is None:
-        return
-    strips = stair.sections.copy()
-    strips[0] -= 0.28 * direction
-    strips[-1] += 0.28 * direction
-    return stairway_from_treads(
-        ends,
-        np.concatenate([strips[:-1], strips[1:, ::-1]], axis=1),
-        stair.heights,
-        stair.material,
-    )
-
-
 def _slot(i, p, origin, axis, floor, meshes, paving):
     doors = np.vstack([s.landings[:, :2] for s in p.stops])
     nearest = min(doors, key=lambda pt: np.linalg.norm(pt - origin))
@@ -215,10 +103,10 @@ def _slot(i, p, origin, axis, floor, meshes, paving):
                     top = p.heights(high[None])[0]
                     if top <= floor:
                         continue
-                    stair = _flight(path, floor, top)
+                    stair = station_flight(path, floor, top)
                     if stair is None:
                         continue
-                    seat = _seat(p, stair, paving)
+                    seat = seat_stair(p, stair, paving)
                     if seat is None:
                         continue
                     if not _clear(
@@ -378,17 +266,7 @@ def fit_concourse(meshes, access, ground_faces, openings, transport, extent):
     ids = np.flatnonzero(mask)
     if not len(ids):
         return
-    # Projected footprints can include other storeys. A platform owns
-    # a face only when all three corners lie on its fitted surface.
-    cells = v[f[ids]]
-    panels = shapely.polygons(cells[:, :, :2])
-    owned = np.zeros(len(ids), dtype=bool)
-    for site in sites:
-        inside = shapely.covers(site.footprint.buffer(TOL), panels)
-        if inside.any():
-            levels = site.heights(cells[inside].reshape(-1, 3)).reshape(-1, 3)
-            owned[inside] |= np.all(abs(levels - cells[inside, :, 2]) <= TOL, axis=1)
-    ids = ids[owned]
+    ids = platform_faces(v, f, ids, sites)
     if not len(ids):
         return
     result = plan_concourse(plan, platforms, meshes, extent, (v, f[ids]), candidates[0])

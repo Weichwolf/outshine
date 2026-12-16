@@ -284,21 +284,60 @@ The infrastructure replays check swept paths on emitted triangles.
 
 ### Hall to platform alternatives
 
-`architecture.station_access.finish_station_access` applies the gallery fit
-before assessing the indoor exit against the remaining boarding surfaces.
-`AccessPlan.hall_searches` retains the exact floor and platform owners.
-A search changes no geometry. It reports the candidate axes in local ENU
-metres, the strip width and slope limits, and any fixed contact that rules
-out a candidate. A later change of owner requires a new search.
+`architecture.station_access.prepare_station_access` takes the fitted forms,
+access revision, transport observations, surface rail index and local ENU
+extent after the hillside fit and before frontage selection. It returns a
+short-lived `StationTrials` snapshot. Like the access plan, it shares the
+underlying arrays and tags with their owners. Treat these as read-only.
+
+`finish_station_access` fits the lower gallery after mesh packing. A gallery
+revision invalidates the proposed routes and regenerates them against the
+revised platforms. Otherwise the exact proposals survive. The final
+`AccessPlan.hall_searches` keeps each floor, target platform, axis and
+stair option alongside the evidence for the continuous strip. Geometry
+consumers use the published platforms. The isolated stair fits remain
+alternatives even when their contacts pass.
 
 `transport.walk_graph` supplies the same local graph and shortest paths to
 bridge and station planners. Each hall layer uses public walks and corridors
 clipped to the site. The limit of 256 distinct source vertices applies before
 snapping and noding. A projected intersection is a design hypothesis.
-`buildings.hall_approaches` follows one shortest path tree per linked hall,
+`buildings.hall_routes` follows one shortest path tree per linked hall,
 examines the reachable directed edges for each platform and retains at most
 one shortest simple entry axis per platform. Missing junctions, omitted
 alternatives and exhausted graph budgets cannot establish infeasibility.
+
+#### Alternative with a level passage and stairs
+
+`buildings.hall_transfers` follows the final bearing past the proposed lip.
+It tries an upper landing every 0.5 m from zero to one 9.5 m flight length
+inside the island. Each axis has at most 20 trials per planning pass.
+Reserve a 1.8 m wide level extension, a straight stair with rests and
+1.5 m at each end. Check the site extent, projected surface rail corridors,
+platform continuity, boarding edges, pads, existing landings and the top
+tread's side supports. Keep each rejection reason. Stop at the first
+plan that passes these checks. A failed contact later leaves the stair
+unverified. The search does not exhaust other placements or bearings.
+
+For every intersected building, reserve its share of the floor, treads
+and landing together. Allow 2.5 m above the highest intersected panel
+and 0.4 m of roof depth. Keep existing openings and deeper foundations.
+A foundation proposal can lower the sole to 0.3 m below the lowest panel.
+The same pier check applies to hall formation, branch openings and these
+extensions. One failed block discards the entire set of proposed edits.
+Changes to actual rooms, terrain, slabs, foundations and pier geometry
+still require a coordinated site revision.
+
+The gallery and hall share `station_flights` and `station_landings`.
+`buildings.hall_approaches` assembles a temporary floor and stair against a
+local copy of the platform's own paving. `station_contacts` checks full
+tread coverage and both sides of both ports. Only then does the approach
+retain a proposed `seated_platform`. The infrastructure fixture checks
+the pier partition, slab allowance and upper contact separately. Neither
+this local test nor a grade contradiction for a different continuous strip
+settles clearance through the unchanged scene.
+
+#### Continuous strip
 
 For a continuous strip with longitudinal grade at most g and crossfall at
 most c, the gradient norm is at most √(g² + c²). Follow the axis from the
