@@ -15,7 +15,7 @@ from outshine.architecture.transport import (
     service_walks,
 )
 from scipy.optimize import linprog
-from scipy.sparse import hstack
+from scipy.sparse import csr_matrix, eye, hstack, vstack
 
 
 def contradiction(matrix, rhs, limit):
@@ -45,6 +45,31 @@ def contradiction(matrix, rhs, limit):
             combined[matrix.indices[i]] += weight * Fraction(float(matrix.data[i]))
     lower = -Fraction(float(limit)) * sum(map(abs, combined))
     return lower - upper if lower > upper else None
+
+
+def _check_total(entry, matrix, rhs, limit, slack, residual, peak):
+    """Exclude a smaller sum of exit excesses at the observed peak."""
+    count = slack.shape[1]
+    if count < 2 or peak <= 1e-6 or peak > limit:
+        return
+    values = np.zeros(count)
+    rows, columns = slack.nonzero()
+    np.maximum.at(values, columns, residual[rows] / slack[rows, columns].A1)
+    entry["exit_excesses"] = values.tolist()
+    trial = float(values.sum()) - 1e-6
+    # Add one nonnegative variable per exit. Each is capped at the
+    # measured peak, so a common box radius also bounds these variables.
+    bounds = vstack((eye(count), -eye(count), np.ones((1, count))))
+    system = vstack(
+        (
+            hstack((matrix, -slack)),
+            hstack((csr_matrix((bounds.shape[0], matrix.shape[1])), bounds)),
+        )
+    )
+    limits = np.r_[rhs, np.full(count, peak), np.zeros(count), trial]
+    margin = contradiction(system, limits, limit)
+    if margin is not None:
+        entry.update(excluded_total_excess=trial, total_margin=str(margin))
 
 
 def _check_peak(entry, matrix, rhs, result):
@@ -156,16 +181,26 @@ def audit_ties():
         options.pop("minimize_peak", False)
         drainage = options.pop("drainage", ())
         system, rhs, scale, _ = pavement_junction_fit.junction_grade_constraints(
-            mesh, area, (), shapely.Polygon(), bands, grade, crossfall, **options
+            mesh,
+            area,
+            (),
+            shapely.Polygon(),
+            bands,
+            grade,
+            crossfall,
+            separate_ties=True,
+            **options,
         )
         if drainage:
             grid = shapely.polygons(mesh.vertices[mesh.triangles, :2])
             system, rhs, _ = pavement_junction_fit.constrain_drainage(
                 mesh, grid, system, rhs, scale, drainage
             )
-        elastic = -system[:, -1].toarray().ravel()
+        slack = -system[:, len(pinned) :]
+        elastic = np.asarray(slack.sum(axis=1)).ravel()
+        matrix = system[:, : len(pinned)]
         active = elastic > 0
-        residual = system[:, :-1] @ result - rhs
+        residual = matrix @ result - rhs
         peak = max(0.0, float((residual[active] / elastic[active]).max(initial=0)))
         entry = {
             "bend": True,
@@ -176,13 +211,12 @@ def audit_ties():
         # numerical solution itself is checked on the emitted pavement.
         if peak > 1e-6:
             trial = peak - 1e-6
-            margin = contradiction(
-                system[:, :-1][:, ~pinned], rhs + elastic * trial, limit
-            )
+            margin = contradiction(matrix[:, ~pinned], rhs + elastic * trial, limit)
             if margin is not None:
                 entry.update(excluded_grade_cap=grade + trial, margin=str(margin))
+        _check_total(entry, matrix[:, ~pinned], rhs, limit, slack, residual, peak)
         if strict:
-            _check_peak(entry, system[:, :-1][:, ~pinned], rhs, result)
+            _check_peak(entry, matrix[:, ~pinned], rhs, result)
         attempts.append(entry)
         return result
 

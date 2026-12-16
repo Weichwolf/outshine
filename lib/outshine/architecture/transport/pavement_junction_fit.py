@@ -250,11 +250,15 @@ def fit_walk_grades(
         surface_frames=surface_frames,
         surface_axes=surface_axes,
         tie_bands=tie_bands,
+        separate_ties=not strict_ties,
     )
     if drainage:
         system, rhs, scale = constrain_drainage(
             mesh, grid, system, rhs, scale, drainage
         )
+    excess = system[:, len(pinned) :]
+    if excess.shape[1] > 1:
+        system = hstack((system[:, : len(pinned)], excess.sum(axis=1)), format="csc")
     retained = surface_axes is not None or bool(tie_bands)
     budget = _RETAINED_BUDGET if retained or iteration_limited else JUNCTION_BUDGET
     if retained and not strict_ties:
@@ -272,7 +276,24 @@ def fit_walk_grades(
         )
         if not peak.success:
             return None
-        rhs = rhs - system[:, -1].toarray().ravel() * (peak.x[-1] + 1e-7)
+        cap = peak.x[-1] + 1e-7
+        limits = np.array([cap])
+        if excess.shape[1] > 1:
+            # A steep tie must not grant the same excess to every other arm.
+            count = excess.shape[1]
+            total = linprog(
+                np.r_[np.zeros(len(free)), np.ones(count)],
+                A_ub=hstack((system[:, free], excess)),
+                b_ub=rhs,
+                bounds=[(-vertical_limit, vertical_limit)] * len(free)
+                + [(0, cap)] * count,
+                method="highs-ds",
+                options=_linear_options(budget),
+            )
+            if not total.success:
+                return None
+            limits = np.minimum(cap, total.x[-count:] + 1e-8)
+        rhs = rhs - excess @ limits
     if minimize_peak:
         # Minimize the deepest cut or fill before minimizing total earthwork.
         free = np.flatnonzero(~pinned)
