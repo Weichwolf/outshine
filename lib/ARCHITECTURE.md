@@ -222,6 +222,16 @@ Equal geometry can belong to different owners.
    the resulting walk and hall tuples for lighting and routing. Later
    foundation fitting works on a separate sequence of forms.
 
+`architecture.station_access.StationAccess` owns a separate revision for
+surface platforms, rail formations, station decks and aprons. All use the
+local ground frame and the extent and reservations of the current site.
+The first pass reserves each walk before fitting concourses and footbridges.
+The second fits approaches against the intervening earthworks and returns
+stair replacements and consumed aprons to assembly. Boarding walks require
+the final clipped pavement. Only the exact platform that supplied it can
+receive the revision. Assembly publishes platforms and descents after
+processing those triangles.
+
 These are shallow immutable revisions. They share geometry and referenced
 arrays, which consumers must treat as read-only. Stair selection, the later
 platform fit and final bank foundations still run in separate stages.

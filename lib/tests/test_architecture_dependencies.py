@@ -88,9 +88,23 @@ class ArchitectureDependencies(unittest.TestCase):
             [],
         )
 
+    def test_ground_assembly_consumes_the_station_revision(self):
+        assembly = self.graph["outshine.world.ground_contacts"]
+        self.assertIn("outshine.architecture.station_access", assembly)
+        planners = {
+            f"outshine.architecture.buildings.{name}"
+            for name in (
+                "boarding_pads", "boarding_walks", "platform_ramps",
+                "station_approaches", "station_concourses",
+            )
+        }
+        self.assertFalse(assembly & planners)
+        self.assertTrue(planners <= self.graph["outshine.architecture.station_access"])
+
     def test_protected_modules_stay_outside_import_cycles(self):
         protected = {
             "outshine.architecture.site_plan",
+            "outshine.architecture.station_access",
             "outshine.architecture.building_sites",
             "outshine.architecture.covered_access",
             "outshine.architecture.buildings.hall_concourses",

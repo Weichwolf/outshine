@@ -9,8 +9,6 @@ import numpy as np
 import shapely
 from shapely.geometry import box
 
-from outshine.architecture.buildings.boarding_pads import fit_boarding_pads
-from outshine.architecture.buildings.boarding_walks import fit_boarding_walks
 from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
 )
@@ -19,32 +17,22 @@ from outshine.architecture.buildings.platform_passages import (
     passage_sites,
     trim_platform_contacts,
 )
-from outshine.architecture.buildings.platform_ramps import (
-    connect_open_platforms,
-    fit_crossing_walks,
-)
 from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeContacts
 from outshine.architecture.buildings.rail_cross_track_covers import raised_track_covers
-from outshine.architecture.buildings.station_approaches import station_platforms
-from outshine.architecture.buildings.station_concourses import plan_station_concourses
 from outshine.architecture.buildings.station_grade import (
     fit_deck_clearance,
     station_grade,
 )
-from outshine.architecture.buildings.station_walks import (
-    fit_platform_access,
-    fit_platform_descents,
-    plan_station_walks,
-)
+from outshine.architecture.buildings.station_walks import fit_platform_access
 from outshine.architecture.buildings.surface_platforms import (
     SurfacePlatform,
     ballast_partition,
-    fit_boarding_stops,
     platform_rims,
     station_footprint,
     station_walk_reservations,
 )
 from outshine.architecture.covered_access import PassagePlan
+from outshine.architecture.station_access import StationAccess
 from outshine.architecture.transport.bank_cycle_passages import (
     bank_continuations,
     draw_bank_returns,
@@ -173,9 +161,6 @@ from outshine.architecture.transport.rail_crossing_approaches import (
 from outshine.architecture.transport.rail_cut_bores import plan_rail_cut_bores
 from outshine.architecture.transport.rail_deck_splits import deck_splits
 from outshine.architecture.transport.rail_design import default_rail_design
-from outshine.architecture.transport.rail_footbridges import (
-    plan_connected_rail_footbridges,
-)
 from outshine.architecture.transport.rail_gallery import draw_gallery
 from outshine.architecture.transport.rail_itineraries import route_street_tram
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
@@ -2207,59 +2192,25 @@ def fit_ground_contacts(
         } | ramp_fits
         viaducts = tuple(ramp_fits.get(id(deck), deck) for deck in viaducts)
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
-    architecture.surface_platforms, station_formations = station_platforms(
+    carriageways = tuple(roads[name] for name in CARRIAGEWAY_MATERIALS)
+    station_reservations = (bodies, reserved_decks, crossing_cuts, *carriageways)
+    station = StationAccess.plan(
+        source.features,
+        extent,
         transport,
         mapped_platforms,
-        tuple(surface_stations.values()),
-        (
-            *rail_obstacles,
-            cuts,
-            crossing_cuts,
-            *(roads[name] for name in CARRIAGEWAY_MATERIALS),
-        ),
+        surface_stations,
         tuple(formation for formation, _ in surface_rails),
-        extent,
+        structures,
+        height,
+        occupied=(*rail_obstacles, cuts, crossing_cuts, *carriageways),
         excluded=(bodies, reserved_decks),
         tunnels=architecture.rail_tunnels,
+        reservations=station_reservations,
+        volumes=building_volumes,
+        fixed=architecture.pedestrian_overpasses,
     )
-    station_reservations = (
-        bodies,
-        reserved_decks,
-        crossing_cuts,
-        *(roads[name] for name in CARRIAGEWAY_MATERIALS),
-    )
-    station_decks, architecture.surface_platforms = plan_station_walks(
-        source.features,
-        extent,
-        architecture.surface_platforms,
-        surface_stations,
-        station_formations,
-        structures,
-        station_reservations,
-    )
-    concourses, architecture.surface_platforms, concourse_aprons = (
-        plan_station_concourses(
-            source.features,
-            extent,
-            architecture.surface_platforms,
-            surface_stations,
-            station_formations,
-            structures,
-            (*station_reservations, *(deck.footprint for deck in station_decks)),
-            height,
-        )
-    )
-    station_decks += concourses
-    station_decks += plan_connected_rail_footbridges(
-        source.features,
-        extent,
-        station_formations,
-        building_volumes,
-        height,
-        station_reservations,
-        platforms=architecture.surface_platforms,
-        fixed=(*architecture.pedestrian_overpasses, *station_decks),
-    )
+    station_decks = station.decks
     for plan in river_plans:
         deck = fit_river_walk(
             plan, junctions, maximum_water_height(source, water, plan.deck)
@@ -2297,36 +2248,23 @@ def fit_ground_contacts(
                 *(zone.footprint for zone in turn.landings()),
             ]
         )
-    aprons.extend(concourse_aprons)
-    earthworks.extend((apron, apron.material) for apron in concourse_aprons)
-    if any(p.on_tunnel_approach for p in architecture.surface_platforms):
-        architecture.surface_platforms, platform_aprons = connect_open_platforms(
-            architecture.surface_platforms,
-            station_formations,
-            height,
-            extent,
-            (
-                *station_reservations,
-                *structures,
-                cuts,
-                *(item.footprint for item, _ in earthworks),
-                *(deck.footprint for deck in station_decks),
-                *(stair.footprint for deck in station_decks for stair in deck.stairs),
-                *(stair.footprint for stair in stairs),
-            ),
-        )
-        aprons.extend(platform_aprons)
-        earthworks.extend((apron, apron.material) for apron in platform_aprons)
-    architecture.surface_platforms = fit_crossing_walks(
-        architecture.surface_platforms,
-        transport,
-        level_crossings,
-        height,
-        surface_stations,
+
+    def platform_obstacles():
+        yield from station_reservations
+        yield from structures
+        yield cuts
+        yield from (item.footprint for item, _ in earthworks)
+        yield from (apron.footprint for apron in station.aprons)
+        yield from (deck.footprint for deck in station_decks)
+        yield from (stair.footprint for deck in station_decks for stair in deck.stairs)
+        yield from (stair.footprint for stair in stairs)
+
+    station, descents, absorbed = station.fit_approaches(
+        transport, level_crossings, height, surface_stations, extent,
+        ground_stairs, aprons, platform_obstacles(),
     )
-    architecture.surface_platforms, descents, absorbed = fit_platform_descents(
-        architecture.surface_platforms, ground_stairs, aprons, transport
-    )
+    aprons.extend(station.aprons)
+    earthworks.extend((apron, apron.material) for apron in station.aprons)
     if descents:
         stairs = [descents.get(id(item), item) for item in stairs]
         ground_stairs = [descents.get(id(item), item) for item in ground_stairs]
@@ -2337,12 +2275,6 @@ def fit_ground_contacts(
         earthworks = [
             (work, name) for work, name in earthworks if id(work) not in absorbed
         ]
-    architecture.surface_platforms = fit_boarding_stops(
-        architecture.surface_platforms, station_formations
-    )
-    architecture.surface_platforms = tuple(
-        fit_boarding_pads(platform) for platform in architecture.surface_platforms
-    )
     station_stairs = tuple(stair for deck in station_decks for stair in deck.stairs)
     if station_stairs:
         replaced_ends = {
@@ -2359,13 +2291,14 @@ def fit_ground_contacts(
         elevated_stairs += station_stairs
         stairs = [*elevated_stairs, *ground_stairs]
         architecture.pedestrian_overpasses += station_decks
+    platform_descents = architecture.platform_descents
     if descents:
         fitted_ids = {id(stair) for stair in descents.values()}
-        architecture.platform_descents = tuple(
+        platform_descents = tuple(
             stair for stair in ground_stairs if id(stair) in fitted_ids
         )
     earthworks.extend(
-        (platform, "paving") for platform in architecture.surface_platforms
+        (platform, "paving") for platform in station.platforms
     )
     bridge_approaches = tuple(
         approach
@@ -3140,7 +3073,7 @@ def fit_ground_contacts(
                 *bank_grades,
                 *rail_approaches.values(),
                 *(formation for formation, _ in surface_rails),
-                *architecture.surface_platforms,
+                *station.platforms,
             ]
             for edge in shape.breaks
         ),
@@ -3369,7 +3302,7 @@ def fit_ground_contacts(
     whole_walk_networks = {id(path) for path in lower_walk_networks}
     recessed_wall_sections = []
     station_rims = platform_rims(
-        architecture.surface_platforms,
+        station.platforms,
         [work for work, material in earthworks if material == "rail ballast"],
     )
 
@@ -3429,9 +3362,9 @@ def fit_ground_contacts(
             or name == "unpaved path"
         ):
             points, faces = cut_terrain(points, faces, ramp_cut)
-        if name == "sidewalk" and architecture.platform_descents:
+        if name == "sidewalk" and platform_descents:
             contacts = passage_sites(
-                architecture.platform_descents, architecture.surface_platforms, transport
+                platform_descents, station.platforms, transport
             )
             faces = trim_platform_contacts(points, faces, contacts)
         if name in TRAM_SURFACE_OFFSETS:
@@ -3484,14 +3417,9 @@ def fit_ground_contacts(
                     isinstance(earthwork, SurfacePlatform)
                     and material == ground_material
                 ):
-                    revised, (graded_vertices, indices) = fit_boarding_walks(
+                    station, (graded_vertices, indices) = station.fit_boarding(
                         earthwork, graded_vertices, indices
                     )
-                    if revised is not earthwork:
-                        architecture.surface_platforms = tuple(
-                            revised if p is earthwork else p
-                            for p in architecture.surface_platforms
-                        )
                 if id(earthwork) in separately_drawn and material == ground_material:
                     continue
                 if material == ground_material and (
@@ -3547,6 +3475,8 @@ def fit_ground_contacts(
             if shore.contacts:
                 dry_banks.append(dry_shore_edges(shore, terrain, triangles))
 
+    architecture.surface_platforms = station.platforms
+    architecture.platform_descents = platform_descents
     for floor, _ in ramps:
         ramp = floor.surface.mesh
         material = floor.route.material
