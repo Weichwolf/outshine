@@ -3,6 +3,7 @@ import unittest
 import numpy as np
 import shapely
 
+from lib.experiments.transport.drive_inlet import seat_inlet
 from lib.experiments.transport.drive_landing import fit_landing
 from lib.experiments.transport.drive_profile import fit_drive_profile
 
@@ -47,6 +48,34 @@ class DriveLandingTest(unittest.TestCase):
         plan = shapely.area(shapely.polygons(ramp[:, :, :2])).sum()
         volume = np.linalg.det(triangles).sum() / 6
         self.assertAlmostEqual(volume, (landing.deck.area + plan) * 0.4)
+
+    def test_keep_every_approach_break_and_skip_a_partial_first_contact(self):
+        corners = np.array(
+            [[-11.8, -8, 2], [-10, -8, 2], [-10, -4, 2], [-11.8, -4, 2.05]]
+        )
+        road = corners[[[0, 1, 2], [2, 3, 0]]]
+        inlet = seat_inlet(self.profile, road, width=3.4)
+        self.assertEqual(inlet.section, 1)
+        self.assertEqual(len(inlet.seam), 3)
+        landing = fit_landing(
+            self.building,
+            self.profile,
+            self.exit,
+            thickness=0.4,
+            headroom=2.8,
+            inlet=inlet,
+        )
+        for point in inlet.seam:
+            self.assertTrue((landing.vertices == point).all(axis=1).any())
+        self.assertAlmostEqual(
+            landing.vertices[:, 2].max(), inlet.seam[:, 2].max() + 3.2
+        )
+        for broken in [
+            road[:1],
+            np.vstack((road, road + [0, 0, 3])),
+            road + np.array([[0, 0, 0], [0, 0, 0.1]])[:, None, :],
+        ]:
+            self.assertIsNone(seat_inlet(self.profile, broken, width=3.4))
 
     def test_reject_low_headroom_and_missing_or_blocked_connections(self):
         self.assertIsNone(self.landing(clearance=2.81))

@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap, index_triangles
 
+from .drive_inlet import DriveInlet
 from .drive_profile import DriveProfile, strip_polygon
 
 
@@ -18,12 +19,26 @@ class DriveLanding:
     surface_faces: int
 
 
-def _closed_slab(deck, ramp, thickness):
+def _closed_slab(deck, ramp, thickness, inlet):
+    if inlet is not None:
+        ramp = ramp[inlet.section :].copy()
+        ramp[:, :, 2] += inlet.seam[:, 2].max() - ramp[0, 0, 2]
+        ramp[0] = inlet.seam[[0, -1]]
     meshes = MeshBuffers()
     top = ramp[-1, 0, 2]
     add_polygon_cap(meshes, "road", deck, lambda xy: top)
     pairs = np.arange(len(ramp) - 1)[:, None] * 2
     faces = (pairs + [0, 2, 1, 2, 3, 1]).reshape(-1, 3)
+    if inlet is not None:
+        # Split the first triangle at every change of slope on the approach.
+        apex = len(inlet.seam)
+        fan = np.arange(apex - 1)
+        meshes.add(
+            "road",
+            np.vstack([inlet.seam, ramp[1, 0]]),
+            np.column_stack([fan, np.full_like(fan, apex), fan + 1]),
+        )
+        faces = faces[1:]
     meshes.add("road", ramp.reshape(-1, 3), faces)
     meshes.pack()
     vertices, triangles = index_triangles(*meshes["road"])
@@ -43,7 +58,15 @@ def _closed_slab(deck, ramp, thickness):
     )
 
 
-def fit_landing(building, profile: DriveProfile, exit_axis, *, thickness, headroom):
+def fit_landing(
+    building,
+    profile: DriveProfile,
+    exit_axis,
+    *,
+    thickness,
+    headroom,
+    inlet: DriveInlet | None = None,
+):
     """Preserve the courtyard and support the whole upper aisle to its indoor end."""
     if not (
         thickness > 0 and headroom > 0 and np.isfinite([thickness, headroom]).all()
@@ -84,4 +107,6 @@ def fit_landing(building, profile: DriveProfile, exit_axis, *, thickness, headro
             or not void.contains(shapely.Polygon(ring).representative_point())
         ):
             return None
-    return DriveLanding(deck, well, *_closed_slab(deck, edges[: stop + 1], thickness))
+    return DriveLanding(
+        deck, well, *_closed_slab(deck, edges[: stop + 1], thickness, inlet)
+    )
