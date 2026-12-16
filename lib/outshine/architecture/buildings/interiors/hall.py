@@ -153,6 +153,7 @@ class HallInterior:
     rooflights: shapely.Geometry | None = None
     roof_obstacles: shapely.Geometry | None = None
     storage: tuple[int, FacadeView] | None = None
+    stair_access: shapely.Geometry | None = None
 
     def shell(self, meshes, bottom, deck):
         ceiling = deck - DECK_THICKNESS_M
@@ -188,6 +189,10 @@ class HallInterior:
             lambda xy: ceiling,
             underside=True,
         )
+        if self.stair_access is not None:
+            access = (
+                self.stair_access if access is None else access.union(self.stair_access)
+            )
         runs = _frame(meshes, self.plan, floor, ceiling, access)
         if self.storage is not None:
             seed, view = self.storage

@@ -136,6 +136,7 @@ def draw_building(
     rail_enclosure: Literal["portal", "crossing"] | None = None,
     blocked_openings=None,
     service_bays=None,
+    stair_access=None,
     lights=None,
     tags=None,
     source=None,
@@ -200,6 +201,7 @@ def draw_building(
                 shapely.orient_polygons(form.polygon),
                 front,
                 service_bays,
+                stair_access=stair_access,
                 storage=(
                     building_seed(tags, form.polygon.centroid.coords[0], source) or 0,
                     facade_view,

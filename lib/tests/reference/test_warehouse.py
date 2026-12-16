@@ -13,7 +13,7 @@ from outshine.world.view import support_height
 from shapely.affinity import rotate
 
 
-def hall(tags, height=5, eye=(0, 0)):
+def hall(tags, height=5, eye=(0, 0), stair_access=None):
     plan = shapely.box(-26, -18, 26, 18)
     form = building_form(
         plan,
@@ -35,6 +35,7 @@ def hall(tags, height=5, eye=(0, 0)):
         FacadeView(eye, 700, 1.7),
         (),
         tags={"id": 17} | tags,
+        stair_access=stair_access,
     )
     mesh.pack()
     return mesh
@@ -52,6 +53,19 @@ class WarehouseTest(unittest.TestCase):
         self.assertNotIn(UPRIGHT, hall({"building": "warehouse"}, 4))
         self.assertIn(UPRIGHT, hall({"building": "warehouse"}))
         self.assertIn(UPRIGHT, hall({}))
+
+    def test_ground_stair_displaces_only_conflicting_racks_and_posts(self):
+        original = hall({"building": "warehouse"})
+        rack = original[UPRIGHT][0][0, :2]
+        posts = original["street trim"][0][:, :2]
+        post = posts[np.linalg.norm(posts, axis=1).argmin()]
+        access = shapely.LineString([rack, post]).buffer(0.9)
+        revised = hall({"building": "warehouse"}, stair_access=access)
+        for name in (UPRIGHT, RAIL, "street trim"):
+            vertices, faces = revised[name]
+            self.assertGreater(len(faces), 0)
+            panels = shapely.polygons(vertices[faces, :2])
+            self.assertFalse(shapely.intersects(panels, access).any(), name)
 
     def test_distant_shelves_keep_each_occupied_slot_and_load_height(self):
         def loads(mesh):

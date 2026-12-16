@@ -4117,6 +4117,7 @@ def fit_ground_contacts(
     for landing in cycleways:
         walk_edges.setdefault(id(landing.span), []).append(landing.path.joined_edge)
     return GroundContactFit(
+        ground_stairs=tuple(ground_stairs),
         bridge_walks=bridge_walks,
         building_forms=building_forms,
         architecture=architecture,

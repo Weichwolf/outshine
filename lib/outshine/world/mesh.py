@@ -1999,6 +1999,7 @@ def _assemble(
             )
             guard_ground = wall_ground or WallGround.cropped(meshes, margin.bounds)
             draw_walk_wall_guards(meshes, guard_site, occupied, guard_ground.heights)
+    stair_sites = shapely.STRtree([s.footprint for s in fitted.ground_stairs])
     facade_obstacles = shapely.STRtree(footprints)
     building_lights = []
     retained_floors = []
@@ -2008,6 +2009,18 @@ def _assemble(
         if lighting is not None:
             ceiling_start = len(meshes["bridge deck"][1])
         front = architecture.building_entrances.get(form.polygon)
+        stair_access = None
+        if form.windows.clerestory and not form.passages:
+            # Keep the actual fitted runs and landings clear of interior
+            # posts and storage, even when the hall has no street entry.
+            runs = [
+                s.footprint
+                for i in stair_sites.query(form.polygon, "intersects")
+                if (s := fitted.ground_stairs[i]).heights.max() + 2.1 > form.bottom
+                and s.heights.min() < form.top
+            ]
+            if runs:
+                stair_access = shapely.union_all(runs)
         floor_plan = draw_building(
             building_meshes,
             form,
@@ -2019,6 +2032,7 @@ def _assemble(
             wall_ground,
             tags=form_tags[index],
             source=source,
+            stair_access=stair_access,
             facade_site=facade_site(
                 form,
                 form_tags[index],

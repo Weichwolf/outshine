@@ -671,7 +671,7 @@ def _passage_path(world, case):
 
 
 def _paired_stairs(features, world, case):
-    """Verify the emitted runs independently of obstructions and approach grades."""
+    """Verify the emitted runs and their clearance separately from approach grades."""
     axes = [
         shapely.normalize(shapely.set_precision(part, 1e-6))
         for layer, geom, tags in features
@@ -686,6 +686,7 @@ def _paired_stairs(features, world, case):
         )
         report = stair_profile(world, axis, {"sidewalk", "paving"})
         assert report["status"] == "treads and risers verified", report
+        assert not report["obstructions"], report
         reports.append(report)
     assert [report["risers"] for report in reports] == case["paired_stair_risers"]
     return reports
