@@ -1,12 +1,32 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
 from outshine.vegetation.park_avenue import avenue_sites
+from outshine.vegetation.woodland import tree_batches
 
 
 class ParkAvenueTest(unittest.TestCase):
+    def test_fitted_entrance_can_interrupt_a_planned_tree_row(self):
+        lawn = shapely.box(-5, -5, 5, 5)
+        entry = shapely.box(-1, -4, 1, 0)
+        row = lawn, np.array([[0.2, -2.0]]), np.array([[0.1, 0.2, 0.3]])
+        with (
+            patch("outshine.vegetation.woodland.habitat", return_value=None),
+            patch("outshine.vegetation.woodland.avenue_sites", return_value=row),
+        ):
+            batches = tree_batches(
+                SimpleNamespace(),
+                5,
+                42,
+                640,
+                lawn,
+                exclude=lambda xy: shapely.intersects_xy(entry, *xy.T),
+            )
+            self.assertEqual(list(batches), [])
+
     def test_parallel_footways_define_staggered_rows_in_the_verges(self):
         road = {"class": "minor", "foot": "yes", "bicycle": "yes", "horse": "yes"}
         path = {"class": "path", "subclass": "footway"}

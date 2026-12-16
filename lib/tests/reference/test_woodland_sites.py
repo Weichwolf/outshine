@@ -62,6 +62,15 @@ class WoodlandSitesTest(unittest.TestCase):
         ):
             self.assertEqual(scene.woodland_floor.intersection(area).area, 0)
         self.assertTrue(scene.woodland_floor.covers(upper.approach))
+        scene.woodland_exclusion = lambda xy, **_: np.zeros(len(xy), dtype=bool)
+        scene.sparse_stands = ()
+        scene.shoreline_strand = scene.surveyed_woodland = None
+        sites = np.array([[0, -3], [1, -2], [0, 1.5], [2, 0.5], [5, 1], [7, 4]])
+        for regional in (False, True):
+            np.testing.assert_array_equal(
+                scene.tree_exclusion(sites, regional=regional),
+                [True, True, True, True, False, False],
+            )
 
     def test_grazing_ring_keeps_the_neighbouring_plant_window(self):
         tip = shapely.Polygon([(np.nextafter(10.0, 0), 1), (110, 0), (110, 2)])
