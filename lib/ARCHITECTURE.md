@@ -218,8 +218,8 @@ Equal geometry can belong to different owners.
    A rejected side link can still leave a usable hall. The resulting floor
    and tread edges feed the terrain partition.
 3. Once bank sections exist, `seat_bridges` revises the bridge floor,
-   affected openings, slab height and occupancy together. Assembly publishes
-   the resulting walk and hall tuples for lighting and routing. Later
+   affected openings, slab height and occupancy together. Assembly retains
+   the revision until the station pavement has been processed. Later
    foundation fitting works on a separate sequence of forms.
 
 `architecture.station_access.StationAccess` owns a separate revision for
@@ -229,8 +229,23 @@ The first pass reserves each walk before fitting concourses and footbridges.
 The second fits approaches against the intervening earthworks and returns
 stair replacements and consumed aprons to assembly. Boarding walks require
 the final clipped pavement. Only the exact platform that supplied it can
-receive the revision. Assembly publishes platforms and descents after
-processing those triangles.
+receive the revision.
+
+`architecture.site_plan.AccessPlan` publishes the walks, halls, platforms
+and descents together. Platform passages and lower galleries each produce
+a new revision. The six read-only selectors on `ArchitecturePlan` retain
+the lighting, routing and vegetation interfaces. Each side link must occur
+among the walks and each branch must reference its exact platform revision.
+
+`buildings.station_branches` fits at most one lower gallery along a unique
+public tunnel continuation. Each eligible island has at most 41 lateral
+positions, two directions and 13 trial lengths. The first fitted shaft
+reserves its space in the paving. Construct walls, openings and stairs
+in separate packed buffers. `buildings.station_contacts` checks the
+emitted tread areas at their planned heights and checks both sides of
+each port across its full width. On failure discard the candidate,
+including its paving and terrain openings. This check does not establish
+headroom or a complete route. The station replay checks those separately.
 
 These are shallow immutable revisions. They share geometry and referenced
 arrays, which consumers must treat as read-only. Stair selection, the later

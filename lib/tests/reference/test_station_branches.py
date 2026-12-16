@@ -1,14 +1,16 @@
 """Fit lower station branches without disturbing unrelated paving."""
 
 import unittest
-from dataclasses import replace
+from dataclasses import FrozenInstanceError, replace
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.station_branches import install_concourse
+from outshine.architecture.buildings.station_branches import fit_concourse
+from outshine.architecture.buildings.station_contacts import verified_stair_contacts
 from outshine.architecture.buildings.surface_platforms import SurfacePlatform
-from outshine.architecture.site_plan import ArchitecturePlan
+from outshine.architecture.site_plan import AccessPlan, ArchitecturePlan
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap, vertical_faces
 from outshine.terrain.wall_ground import WallGround
 
@@ -37,9 +39,7 @@ def scene(*, blocked=False, access="yes", reverse=False):
         walls=wall,
         tunnel=SimpleNamespace(flight=SimpleNamespace(ports=(port,))),
     )
-    architecture = ArchitecturePlan(
-        platform_passages=(passage,), surface_platforms=(platform,)
-    )
+    revision = AccessPlan(platform_passages=(passage,), surface_platforms=(platform,))
     meshes = MeshBuffers()
     add_polygon_cap(meshes, "paving", shapely.box(-7, -7, -6, -6), lambda xy: 1)
     add_polygon_cap(meshes, "paving", platform.footprint, lambda xy: 4.8)
@@ -55,10 +55,21 @@ def scene(*, blocked=False, access="yes", reverse=False):
     tags = {"subclass": "footway", "level": -1, "brunnel": "tunnel", "access": access}
     return (
         meshes,
-        architecture,
+        revision,
         support,
         [(route.reverse() if reverse else route, tags)],
         shapely.box(-50, -50, 50, 50),
+    )
+
+
+def fit(meshes, access, support, transport, extent):
+    return fit_concourse(
+        meshes,
+        access,
+        support.ground_pavement_faces,
+        support.transport_openings,
+        transport,
+        extent,
     )
 
 
@@ -68,8 +79,13 @@ class StationBranchTest(unittest.TestCase):
             args = scene(reverse=reverse)
             meshes, architecture, support = args[:3]
             vertices, faces = meshes["paving"]
-            install_concourse(*args)
-            (plan,) = architecture.station_concourses
+            revision = fit(*args)
+            self.assertIs(vertices, meshes["paving"][0])
+            self.assertIs(faces, meshes["paving"][1])
+            self.assertTrue(support.transport_openings.is_empty)
+            self.assertFalse(architecture.station_concourses)
+            meshes = revision.meshes
+            (plan,) = revision.access.station_concourses
             (branch,) = plan.branches
             self.assertEqual(len(branch.platform.boarding_walks), 2)
             (seat,) = branch.platform.landings
@@ -77,7 +93,7 @@ class StationBranchTest(unittest.TestCase):
             v, f = meshes["paving"]
             np.testing.assert_array_equal(v[f[:2]], vertices[faces[:2]])
             stair = branch.stair
-            self.assertTrue(support.transport_openings.covers(stair.footprint))
+            self.assertTrue(revision.openings.covers(stair.footprint))
             floor = WallGround.from_triangles(v[f])
             self.assertTrue(
                 np.isneginf(floor.heights(stair.sections.mean(axis=1)[1:-1])).all()
@@ -97,8 +113,9 @@ class StationBranchTest(unittest.TestCase):
         )
         v, f = meshes["paving"]
         deck = v[f[-2:]].copy()
-        install_concourse(*args)
-        self.assertEqual(len(architecture.station_concourses), 1)
+        revision = fit(*args)
+        self.assertEqual(len(revision.access.station_concourses), 1)
+        meshes = revision.meshes
         v, f = meshes["paving"]
         np.testing.assert_array_equal(v[f[4:6]], deck)
 
@@ -106,9 +123,89 @@ class StationBranchTest(unittest.TestCase):
         for args in (scene(blocked=True), scene(access="private")):
             meshes, architecture, support = args[:3]
             before = dict(meshes)
-            install_concourse(*args)
+            self.assertIsNone(fit(*args))
             self.assertFalse(architecture.station_concourses)
             self.assertTrue(support.transport_openings.is_empty)
             self.assertEqual(before.keys(), meshes.keys())
             for name, value in before.items():
                 self.assertIs(value, meshes[name])
+
+    def test_unbuilt_stair_rejects_all_cuts_and_preserves_input(self):
+        args = scene()
+        meshes, access, support = args[:3]
+        before = dict(meshes)
+        with patch(
+            "outshine.architecture.buildings.station_branches.draw_platform_stairs"
+        ) as draw:
+            self.assertIsNone(fit(*args))
+        draw.assert_called_once()
+        self.assertTrue(support.transport_openings.is_empty)
+        self.assertFalse(access.surface_platforms[0].landings)
+        self.assertEqual(before.keys(), meshes.keys())
+        for name, value in before.items():
+            self.assertIs(value, meshes[name])
+
+    def test_stale_owners_and_individual_publication_are_rejected(self):
+        revision = fit(*scene())
+        access = revision.access
+        (platform,) = access.surface_platforms
+        with self.assertRaisesRegex(ValueError, "different platform"):
+            replace(access, surface_platforms=(replace(platform),))
+        with self.assertRaises(FrozenInstanceError):
+            access.surface_platforms = ()
+        previous = ArchitecturePlan()
+        site = previous.with_access(access)
+        self.assertIs(site.access, access)
+        self.assertFalse(previous.surface_platforms)
+        with self.assertRaises(AttributeError):
+            site.access = AccessPlan()
+        for name in (
+            "surface_platforms",
+            "platform_descents",
+            "station_concourses",
+            "covered_walks",
+            "hall_concourses",
+            "platform_passages",
+        ):
+            with self.subTest(name=name), self.assertRaises(AttributeError):
+                setattr(site, name, ())
+        hall = SimpleNamespace(link=object())
+        with self.assertRaisesRegex(ValueError, "Hall link"):
+            replace(access, hall_concourses=(hall,))
+        joined = replace(access, hall_concourses=(hall,), covered_walks=(hall.link,))
+        self.assertIs(joined.hall_concourses[0].link, joined.covered_walks[0])
+
+    def test_partial_or_displaced_landing_does_not_count_as_a_contact(self):
+        revision = fit(*scene())
+        (plan,) = revision.access.station_concourses
+        (branch,) = plan.branches
+        low, high = branch.stair.ports
+        meshes = revision.meshes
+        self.assertTrue(verified_stair_contacts(meshes, plan))
+        # Keep both endpoints and leave an unsupported gap in the middle.
+        edge = shapely.LineString(high.edge)
+        middle = edge.interpolate(0.5, normalized=True)
+        pad = branch.platform.footprint.difference(middle.buffer(0.1))
+        for area, height in (
+            (pad, high.elevation),
+            (branch.platform.footprint, high.elevation + 0.01),
+        ):
+            candidate = MeshBuffers(meshes)
+            del candidate["paving"]
+            add_polygon_cap(candidate, "paving", area, lambda xy, z=height: z)
+            candidate.pack()
+            self.assertFalse(verified_stair_contacts(candidate, plan))
+        self.assertGreater(high.elevation, low.elevation)
+
+    def test_intact_landings_cannot_hide_a_missing_interior_tread(self):
+        revision = fit(*scene())
+        (plan,) = revision.access.station_concourses
+        stair = plan.branches[0].stair
+        vertices, faces = revision.meshes[stair.material]
+        middle = len(stair.treads) // 2
+        centres = vertices[faces].mean(axis=1)
+        missing = shapely.contains_xy(stair.treads[middle], *centres[:, :2].T)
+        self.assertTrue(missing.any())
+        candidate = MeshBuffers(revision.meshes)
+        candidate[stair.material] = vertices, faces[~missing]
+        self.assertFalse(verified_stair_contacts(candidate, plan))
