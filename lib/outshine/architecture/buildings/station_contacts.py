@@ -8,7 +8,8 @@ from outshine.architecture.transport.road_grade_contacts import (
     surface_index,
 )
 from outshine.contracts import Mesh
-from outshine.geometry.face_windows import scan_window_faces
+from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.face_windows import box_faces, scan_window_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 
@@ -122,3 +123,34 @@ def hall_contact_failure(floor, panels, stairs, meshes):
         ):
             return "unverified hall stair contact"
     return None
+
+
+def transfer_obstructions(meshes, triangles, headroom, *, footprint=None):
+    """Check retained faces over a walking surface, including vertical panels."""
+    if not len(triangles):
+        return ()
+    tol = CONTACT_TOLERANCE_M
+    bottom = triangles + [0, 0, tol]
+    height = headroom - 2 * tol
+    low = bottom.min(axis=(0, 1))
+    high = bottom.max(axis=(0, 1)) + [0, 0, height]
+    cut = ClearanceCut(bottom, height)
+    # A pier may sit flush against the outside of the proposed corridor.
+    interior = footprint.buffer(-tol) if footprint is not None else None
+    blocked = []
+    for name, (v, f) in meshes.items():
+        if not len(f):
+            continue
+        nearby = box_faces(v, f, low, high)
+        if not len(nearby):
+            continue
+        if interior is None:
+            hit = cut.intersects_surface(v, nearby)
+        else:
+            hit = any(
+                interior.intersects(piece)
+                for piece in cut.occupied_projections(v[nearby])
+            )
+        if hit:
+            blocked.append(name)
+    return tuple(sorted(blocked))

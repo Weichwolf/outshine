@@ -32,7 +32,7 @@ from .platform_underpass import (
 )
 from .station_contacts import verified_stair_contacts
 from .station_flights import station_flight
-from .station_landings import platform_faces, seat_stair
+from .station_landings import platform_faces, replace_paving, seat_stair
 from .surface_platforms import SurfacePlatform
 
 HALF = WALK_WIDTH_M / 2
@@ -273,11 +273,9 @@ def fit_concourse(meshes, access, ground_faces, openings, transport, extent):
     if result is None:
         return
     c, (points, faces) = result
-    if len(faces) < len(ids):
+    new_paving = replace_paving(f, ids, (points, faces))
+    if new_paving is None:
         return
-    remaining = f.copy()
-    remaining[ids] = faces[: len(ids)]
-    new_paving = (points, np.vstack([remaining, faces[len(ids) :]]))
     # An upper or lower layer of the same material must not seal the shaft.
     for b in c.branches:
         if not _clear(

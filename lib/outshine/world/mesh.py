@@ -1912,7 +1912,8 @@ def _assemble(
         for form in forms
     ]
     station_trials = prepare_station_access(
-        architecture.access, forms, transport, extent, rail_corridors
+        architecture.access, forms, transport, extent, rail_corridors,
+        earthworks=fitted.station_earthworks,
     )
     fronts = frontages(
         forms, neighbours, source.features, bodies, meshes, pavement, wall_ground
