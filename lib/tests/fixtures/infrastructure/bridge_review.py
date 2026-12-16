@@ -41,6 +41,33 @@ def deck_geometry(world, layer, window):
     return result
 
 
+def covered_walk_grades(world, route, layer, materials):
+    """Check both directions of slope on emitted faces within each straight strip."""
+    segments = shapely.get_segments(route)
+    strips = shapely.buffer(segments, PASSAGE_WIDTH_M / 2, cap_style="flat")
+    deck = deck_geometry(world, layer, shapely.union_all(strips))
+    floor = [v[t] for name, (v, t) in deck.items() if name in materials]
+    if not floor:
+        return {}
+    triangles = np.concatenate(floor)
+    shapes = shapely.polygons(triangles[:, :, :2])
+    leg, face = shapely.STRtree(shapes).query(strips, "intersects")
+    overlap = shapely.intersection(shapes[face], strips[leg])
+    valid = shapely.area(overlap) > 1e-8
+    if not valid.any():
+        return {}
+    points = triangles[face[valid]]
+    edges = points[:, 1:] - points[:, :1]
+    gradients = np.linalg.solve(edges[:, :, :2], edges[:, :, 2:])[:, :, 0]
+    vectors = np.diff(shapely.get_coordinates(route), axis=0)[leg[valid]]
+    along = vectors / np.linalg.norm(vectors, axis=1)[:, None]
+    across = along[:, ::-1] * [-1, 1]
+    return {
+        "max_grade": round(float(np.max(abs((gradients * along).sum(axis=1)))), 7),
+        "max_crossfall": round(float(np.max(abs((gradients * across).sum(axis=1)))), 7),
+    }
+
+
 def bridge_strip(world, trace, layer, surface, materials):
     """Measure support in plan and clearance above the actual clipped triangles."""
     width, height = (

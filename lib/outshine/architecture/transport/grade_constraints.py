@@ -2,6 +2,7 @@ import numpy as np
 import shapely
 
 ROAD_CROSSFALL_LIMIT = 0.08
+LANDING_CROSSFALL = 0.02
 
 
 def corridor_faces(index, lines, widths):

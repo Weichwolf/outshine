@@ -12,6 +12,7 @@ from outshine.geometry.sampling import SurfaceSampler
 
 from .bridge_junctions import BridgeJunction
 from .bridge_passages import Passage, PassageRoute, route_sections
+from .grade_constraints import LANDING_CROSSFALL
 from .heights import (
     HeightBudget,
     _face_gradients,
@@ -30,7 +31,6 @@ from .masonry_balustrade import (
     masonry_balustrade,
 )
 from .passage_pavement import MAXIMUM_GRADE, profile_triangles, profile_vertices
-from .walk_landings import LANDING_CROSSFALL
 
 CONSTRUCTION_TYPE = "bridge.masonry_arch"
 THICKNESS_M = 0.40

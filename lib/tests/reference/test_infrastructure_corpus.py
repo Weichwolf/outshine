@@ -16,7 +16,10 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.support_products import DeckFaces, SuspendedRouteDeck
 from outshine.world.geometry_products import LocalGeometry
 
-from lib.tests.fixtures.infrastructure.bridge_review import outline_review
+from lib.tests.fixtures.infrastructure.bridge_review import (
+    covered_walk_grades,
+    outline_review,
+)
 from lib.tests.fixtures.infrastructure.catalog import (
     CONTINENTS,
     case_tiles,
@@ -195,6 +198,28 @@ class InfrastructureCorpusTest(unittest.TestCase):
         self.assertEqual(second.faces["sidewalk"], slice(3, 5))
         self.assertEqual(second.faces["road"], slice(8, 9))
         self.assertEqual(support.suspended_route_decks[0].faces, slice(3, 5))
+
+    def test_covered_walk_measures_slope_in_each_leg_frame(self):
+        world = LocalGeometry()
+        xy = np.array([[-1, -1], [3, -1], [3, 3], [-1, 3]])
+        world.geometry.add(
+            "sidewalk", np.c_[xy, xy @ [0.06, -0.03]], [[0, 1, 2], [0, 2, 3]]
+        )
+        world.geometry.pack()
+        world.support.deck_faces.append(
+            DeckFaces(1, shapely.box(-1, -1, 3, 3), {"sidewalk": slice(0, 2)})
+        )
+        trace = shapely.LineString([(0, 0), (2, 0)])
+        bend = shapely.LineString([(0, 0), (2, 0), (2, 2)])
+        self.assertEqual(
+            covered_walk_grades(world, trace, 1, ("sidewalk",)),
+            {"max_grade": 0.06, "max_crossfall": 0.03},
+        )
+        self.assertEqual(
+            covered_walk_grades(world, bend.reverse(), 1, ("sidewalk",)),
+            {"max_grade": 0.06, "max_crossfall": 0.06},
+        )
+        self.assertFalse(covered_walk_grades(world, bend, 2, ("sidewalk",)))
 
     def test_bridge_strip_detects_gap_between_profile_samples(self):
         world = LocalGeometry()

@@ -11,8 +11,10 @@ from scipy.sparse.csgraph import connected_components
 from shapely.ops import substring
 
 from outshine.architecture.transport.bridge_approach import APPROACH_REACH
+from outshine.architecture.transport.grade_constraints import LANDING_CROSSFALL
 from outshine.architecture.transport.heights import (
     _face_gradients,
+    _gradient_weights,
     fit_surface_heights,
 )
 from outshine.architecture.transport.road_grade_contacts import (
@@ -94,7 +96,9 @@ def merge_bridge_context(features, context):
     return rows
 
 
-def bridge_bank_fitter(source, decks, domain, water, roads, vertices, terrain):
+def bridge_bank_fitter(
+    source, decks, domain, water, roads, vertices, terrain, *, walk_edges=()
+):
     crop = domain
     features = crossing_features(source.features, decks)
     surface = getattr(source, "road_terrain", None)
@@ -151,6 +155,7 @@ def bridge_bank_fitter(source, decks, domain, water, roads, vertices, terrain):
         features,
         domain=domain,
         crop=crop,
+        walk_edges=walk_edges,
         water=water,
         roads=roads,
         vertices=vertices,
@@ -934,6 +939,28 @@ def _bank_grade_change(mesh, footprint, profiles):
     return None
 
 
+def _landing_constraints(mesh, triangles, edges):
+    """Bound lateral slope on every face meeting a covered walk seam."""
+    edges = [edge for edge in edges if edge.length > 0]
+    if not edges:
+        return None
+    owner, face = shapely.STRtree(triangles).query(edges, "intersects")
+    if not len(face):
+        return None
+    axes = np.array([np.subtract(edge.coords[-1], edge.coords[0]) for edge in edges])
+    axes /= np.linalg.norm(axes, axis=1)[:, None]
+    faces = mesh.triangles[face]
+    weights = _gradient_weights(mesh.vertices[:, :2], faces)
+    rows = np.einsum("fi,fij->fj", axes[owner], weights)
+    slopes = coo_matrix(
+        (rows.ravel(), (np.repeat(np.arange(len(face)), 3), faces.ravel())),
+        shape=(len(face), len(mesh.vertices)),
+    )
+    return vstack((slopes, -slopes), format="csc"), np.full(
+        2 * len(face), LANDING_CROSSFALL
+    )
+
+
 def graded_patch(
     mesh,
     footprint,
@@ -947,6 +974,7 @@ def graded_patch(
     walkways,
     profiles,
     track_lines=(),
+    walk_edges=(),
 ):
     xy = mesh.vertices[:, :2]
     points = shapely.points(xy)
@@ -983,7 +1011,7 @@ def graded_patch(
     frames = np.eye(2)[None] / limits[:, None, None]
     grade_change = _bank_grade_change(mesh, footprint, profiles)
     # Keep a distant terrain outlier from shifting the entire approach.
-    fit = partial(fit_surface_heights, mesh, frames, fixed=pins, area_weighted=True)
+    solve = partial(fit_surface_heights, mesh, frames, fixed=pins, area_weighted=True)
     rails = curvature = None
     if track_lines and track_faces.any():
         from .tram_grades import track_curvature, track_gradients
@@ -1000,6 +1028,25 @@ def graded_patch(
             vstack((rails[0], grade_change[0]), format="csc"),
             np.r_[rails[1], grade_change[1]],
         )
+    landing = _landing_constraints(mesh, triangles, walk_edges)
+
+    def fit(ceiling):
+        # Preserve the existing bridge and rail constraints if a landing
+        # cannot be flattened on this mesh.
+        if landing is not None:
+            combined = (
+                landing
+                if ceiling is None
+                else (
+                    vstack((ceiling[0], landing[0]), format="csc"),
+                    np.r_[ceiling[1], landing[1]],
+                )
+            )
+            candidate = solve(ceiling=combined)
+            if candidate.mesh is not None:
+                return candidate
+        return solve(ceiling=ceiling)
+
     if curvature is not None:
         smooth = (
             vstack((ceiling[0], curvature, -curvature), format="csc"),
@@ -1056,7 +1103,16 @@ def _road_bank_contacts(crossing, dry, endpoints, routes):
 
 
 def bridge_junctions(
-    features, crossings, domain, water, roads, vertices, terrain, *, crop=None
+    features,
+    crossings,
+    domain,
+    water,
+    roads,
+    vertices,
+    terrain,
+    *,
+    crop=None,
+    walk_edges=(),
 ):
     topology = bridge_routes(features)
     served = [
@@ -1106,6 +1162,7 @@ def bridge_junctions(
             served,
             topology,
             compact,
+            walk_edges,
         )
 
     patches, spans = fit(set())
@@ -1136,6 +1193,7 @@ def _fit_banks(
     served,
     topology,
     compact,
+    walk_edges,
 ):
     bank_edges, carriageway, sidewalks, cores, profiles = constraints
     track, track_lines, carried_track = tracks
@@ -1195,6 +1253,7 @@ def _fit_banks(
             pedestrian,
             profiles,
             track_lines,
+            walk_edges,
         )
         if solved is None:
             failed.add(group)

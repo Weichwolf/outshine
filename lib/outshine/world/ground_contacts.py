@@ -687,6 +687,11 @@ def fit_ground_contacts(
         transport=transport,
         structures=structures,
         building_volumes=building_volumes,
+        walk_edges=tuple(
+            shapely.LineString(section)
+            for walk in bridge_walks
+            for section in walk.floor.route.sections[[0, -1]]
+        ),
         bridgeheads=architecture.water_bridgeheads,
         bridge_networks=architecture.bridge_networks,
     )

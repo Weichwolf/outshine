@@ -15,13 +15,13 @@ from outshine.terrain.ground_surface import (
 )
 
 from .bridge_junctions import patch_mesh
+from .grade_constraints import LANDING_CROSSFALL
 from .heights import HeightBudget, fit_surface_heights
 from .rail_parameters import BALLAST_WIDTH
 from .road_bridge_terrain import BRIDGEHEAD_SOIL_GRADE, CONTACT_TOLERANCE_M
 from .route_class import route_class
 from .tram_routes import TRAM_BED_WIDTH_M
 
-LANDING_CROSSFALL = 0.02
 MAX_LOCAL_REACH_M = 5.0
 RAIL_WIDTHS = {"rail": BALLAST_WIDTH, "transit": 2 * TRAM_BED_WIDTH_M}
 
