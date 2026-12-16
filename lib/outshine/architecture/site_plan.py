@@ -33,6 +33,7 @@ class ArchitecturePlan:
     pedestrian_tunnels: tuple = ()
     pedestrian_overpasses: tuple = ()
     surface_platforms: tuple = ()
+    surface_rail_corridors: tuple = ()
     bus_platforms: tuple = ()
     bus_concourses: tuple = ()
     bus_station_entries: tuple = ()

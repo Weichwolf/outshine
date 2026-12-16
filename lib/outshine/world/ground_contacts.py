@@ -4098,6 +4098,7 @@ def fit_ground_contacts(
             walk_edges.setdefault(link.span_id, []).append(link.deck_edge)
     for landing in cycleways:
         walk_edges.setdefault(id(landing.span), []).append(landing.path.joined_edge)
+    architecture.surface_rail_corridors = tuple(rail.footprint for rail, _ in surface_rails)
     return GroundContactFit(
         ground_stairs=tuple(ground_stairs),
         bridge_walks=bridge_walks,
@@ -4116,7 +4117,6 @@ def fit_ground_contacts(
         rail_deck_switches=rail_deck_switches,
         rail_approaches=rail_approaches,
         rail_head_replacements=rail_head_replacements,
-        surface_rail_corridors=tuple(rail.footprint for rail, _ in surface_rails),
         junctions=junctions,
         revised_viaducts=revised_viaducts,
         channel_approaches=channel_approaches,

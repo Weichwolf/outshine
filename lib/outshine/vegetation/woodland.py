@@ -526,7 +526,7 @@ def tree_batches(
     soil=None,
     eye_route=None,
     mature=None,
-    building_footprints=(),
+    crown_obstacles=(),
     riverside=None,
     exclude=None,
     redcedar=None,
@@ -585,8 +585,8 @@ def tree_batches(
     if not len(positions):
         return
     clearance = None
-    if len(building_footprints):
-        pairs, distances = shapely.STRtree(building_footprints).query_nearest(
+    if len(crown_obstacles):
+        pairs, distances = shapely.STRtree(crown_obstacles).query_nearest(
             shapely.points(positions), all_matches=False, return_distance=True
         )
         clearance = np.full(len(positions), np.inf)

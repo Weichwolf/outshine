@@ -323,7 +323,6 @@ class GroundContactFit:
     rail_deck_switches: Mapping
     rail_approaches: Mapping
     rail_head_replacements: Mapping
-    surface_rail_corridors: tuple[BaseGeometry, ...]
     junctions: Sequence
     revised_viaducts: Mapping
     channel_approaches: tuple[WaterBody, ...]
