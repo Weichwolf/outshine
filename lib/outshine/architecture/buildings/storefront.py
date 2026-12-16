@@ -1,4 +1,4 @@
-"""Recessed storefronts with a timber surround and enamel wayfinding."""
+"""Recessed storefronts with modular cladding and enamel wayfinding."""
 
 import numpy as np
 import shapely
@@ -6,6 +6,7 @@ import shapely
 from .building_use import STOREFRONT_USES
 from .entrances import APPROACH_WIDTH_M
 from .facade import SILL_MARGIN_M, members, placed
+from .storefront_panels import clad_panel, trim_finish
 
 DISPLAY_SILL_M = 0.32
 PANEL_BASE_M = 0.16
@@ -46,7 +47,7 @@ def _symbol(use):
         yield [[0.075, 0.18]], [[0.06, 0.31]]
 
 
-def draw_storefront(meshes, entry, openings, clear, a, axis, normal, bottom):
+def draw_storefront(meshes, entry, openings, clear, a, axis, normal, bottom, *, seed=0):
     if entry is None or entry.public_use not in STOREFRONT_USES:
         return
     door = next(
@@ -77,12 +78,13 @@ def draw_storefront(meshes, entry, openings, clear, a, axis, normal, bottom):
             bottom,
         )
 
+    trim = trim_finish(entry.public_use, seed)
     foot = sill + JAMB_CLEARANCE_M
     if free.covers(shapely.box(left - 0.12, foot, right + 0.12, head + 0.12)):
         jambs = [[left - 0.12, left], [right, right + 0.12]]
-        add("green enamel", jambs, [[foot, head]], 0, 0.085)
+        add(trim, jambs, [[foot, head]], 0, 0.085)
         add(
-            "green enamel",
+            trim,
             [[left - 0.12, right + 0.12]],
             [[head, head + 0.12]],
             0,
@@ -103,19 +105,14 @@ def draw_storefront(meshes, entry, openings, clear, a, axis, normal, bottom):
                 break
         else:
             continue
-        add("frame", [[x0, x1]], [[low, high]], 0, 0.025)
-        count = round(width / 0.09)
-        ribs = np.linspace(x0, x1, count, endpoint=False)[:, None] + [0.009, 0.081]
-        add("timber louvre", ribs, [[low, high]], 0.025, 0.065)
+        clad_panel(add, entry.public_use, seed, x0, x1, low, high)
         if signed:
             continue
         size = min(0.66, width - 0.08)
         x = (x0 + x1) / 2
         z = sill + 1.56
         half = size / 2
-        add(
-            "green enamel", [[x - half, x + half]], [[z - half, z + half]], 0.065, 0.105
-        )
+        add(trim, [[x - half, x + half]], [[z - half, z + half]], 0.065, 0.105)
         for spans, levels in _symbol(entry.public_use):
             add(
                 "ivory enamel",

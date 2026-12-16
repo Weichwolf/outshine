@@ -640,6 +640,7 @@ def building_walls(
                     basement_windows,
                     entry,
                 )
+            street_site = site
             if site is not None and site.frontage_only:
                 site = None
             street_floor = hall or street or room_footprint is not None
@@ -698,7 +699,7 @@ def building_walls(
                     windows=windows,
                     reserved=reserved,
                     plinth=plinth,
-                    facade_site=site,
+                    facade_site=street_site,
                     hall=interior,
                     footprint=lower if extra else room_footprint,
                     clearance=room_clearance(polygon, a, b) if extra else None,

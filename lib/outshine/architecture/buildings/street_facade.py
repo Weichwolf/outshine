@@ -561,7 +561,17 @@ def draw_street_storey(
                 )
             for material, part in bay_piers(piers, height, plinth):
                 placed(meshes, material, *part, a, axis, normal, bottom)
-    draw_storefront(meshes, entry, openings, portal_clear, a, axis, normal, bottom)
+    draw_storefront(
+        meshes,
+        entry,
+        openings,
+        portal_clear,
+        a,
+        axis,
+        normal,
+        bottom,
+        seed=facade_site.seed if facade_site is not None else 0,
+    )
     if windows.clerestory and (detail == 2).any():
         # Pilasters may embed in terrain but must leave service portals clear.
         bearing = opening_area(face, reserved, bottom)

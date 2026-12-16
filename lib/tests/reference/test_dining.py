@@ -17,6 +17,7 @@ from outshine.architecture.buildings.facade import (
     FacadeView,
     WindowProportions,
 )
+from outshine.architecture.buildings.facade_site import FacadeSite
 from outshine.architecture.buildings.interiors.dining import DiningPendant
 from outshine.architecture.buildings.storefront import DISPLAY_SILL_M, draw_storefront
 from outshine.architecture.buildings.street_facade import (
@@ -29,6 +30,7 @@ from outshine.materials.palette import (
     PENDANT_DIFFUSER,
     WINDOW_GLAZING,
     surface_emission,
+    surface_properties,
 )
 from outshine.terrain.wall_ground import GROUND_GAP_M
 from outshine.world.architecture_lights import architecture_spotlights
@@ -38,7 +40,7 @@ def frontage(use):
     return Frontage(0, 8.5, 0, shapely.box(7, -2, 10, 0), False, public_use=use)
 
 
-def storey(depth, use, lights=None):
+def storey(depth, use, lights=None, *, seed=0):
     mesh = MeshBuffers()
     draw_street_storey(
         mesh,
@@ -50,11 +52,22 @@ def storey(depth, use, lights=None):
         FacadeView((8, -6)),
         None,
         frontage(use),
+        facade_site=FacadeSite(shapely.STRtree([]), seed),
         footprint=shapely.box(0, 0, 17, depth),
         lights=lights,
     )
     mesh.pack()
     return mesh
+
+
+def finish_points(mesh, base):
+    return np.vstack(
+        [
+            vertices
+            for name, (vertices, _) in mesh.items()
+            if name.startswith(base + " #")
+        ]
+    )
 
 
 class DiningTests(unittest.TestCase):
@@ -186,8 +199,33 @@ class DiningTests(unittest.TestCase):
         piers = mesh["street trim"][0]
         self.assertTrue(np.any((piers[:, 0] > 10) & (piers[:, 0] < 10.4)))
         self.assertLess(mesh["ivory enamel"][0][:, 0].max(), 8.5)
-        timber = mesh["timber louvre"][0]
-        self.assertLess(timber[timber[:, 1] < 0, 0].max(), 8.5)
+        tiles = finish_points(mesh, "ivory enamel")
+        self.assertLess(tiles[:, 0].max(), 8.5)
+
+    def test_cladding_profiles_follow_use_and_building_identity(self):
+        restaurant = storey(9, "restaurant")
+        pharmacy = storey(9, "pharmacy")
+        tiles = finish_points(restaurant, "ivory enamel")
+        panels = finish_points(pharmacy, "ivory enamel")
+        self.assertGreater(len(np.unique(tiles[:, 2])), len(np.unique(panels[:, 2])))
+        for material in (tiles, panels):
+            self.assertGreater(np.min(abs(material[:, 0] - 8.5)), APPROACH_WIDTH_M / 2)
+            self.assertAlmostEqual(material[:, 1].min(), -0.065)
+        for use in ("restaurant", "shop", "pharmacy"):
+            finishes = set()
+            for seed in (0, 1, 2):
+                mesh = storey(9, use, seed=seed)
+                (name,) = [n for n in mesh if n.startswith("green enamel #")]
+                finishes.add(surface_properties(name)[1])
+                self.assertAlmostEqual(mesh[name][0][:, 1].min(), -0.105)
+            self.assertEqual(len(finishes), 3)
+
+        def battens(seed):
+            wood = storey(9, "shop", seed=seed)["timber louvre"][0]
+            return wood[wood[:, 1] < 0]
+
+        np.testing.assert_array_equal(battens(16), battens(16))
+        self.assertGreater(len(battens(0)), len(battens(32)))
 
     def test_dining_sign_keeps_the_landing_clear(self):
         for use in ("beer", "restaurant", "cafe", "fast_food"):
@@ -221,7 +259,7 @@ class DiningTests(unittest.TestCase):
                 self.assertGreater(
                     symbol[:, 0].min(), entry.station + APPROACH_WIDTH_M / 2
                 )
-                enamel = mesh["green enamel"][0]
+                enamel = finish_points(mesh, "green enamel")
                 surround = enamel[
                     np.abs(enamel[:, 0] - entry.station) < APPROACH_WIDTH_M / 2
                 ]
@@ -277,7 +315,7 @@ class DiningTests(unittest.TestCase):
 
         self.assertLess(portal(0)["ivory enamel"][0][:, 0].max(), 8.5)
         tight = portal(7.3)
-        self.assertIn("green enamel", tight)
+        self.assertGreater(len(finish_points(tight, "green enamel")), 0)
         self.assertNotIn("timber louvre", tight)
         self.assertNotIn("ivory enamel", tight)
 
