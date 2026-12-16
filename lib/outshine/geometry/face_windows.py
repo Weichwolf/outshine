@@ -1,4 +1,4 @@
-"""Find mesh faces meeting an XY window, in their original mesh order."""
+"""Find mesh faces meeting a window, in their original mesh order."""
 
 from weakref import ref
 
@@ -16,6 +16,20 @@ def scan_window_faces(vertices, faces, bounds):
     return np.flatnonzero(
         ((corners.max(axis=1) >= lower) & (corners.min(axis=1) <= upper)).all(axis=1)
     )
+
+
+def box_faces(vertices, faces, low, high):
+    """Keep triangles whose bounding boxes meet the closed XYZ window."""
+    # Each bit marks a separating plane. Test shared vertices once.
+    outside = np.zeros(len(vertices), dtype=np.uint8)
+    for i in range(3):
+        x = vertices[:, i]
+        outside |= (x < low[i]).astype(np.uint8) << (2 * i)
+        outside |= (x > high[i]).astype(np.uint8) << (2 * i + 1)
+    if np.bitwise_and.reduce(outside):
+        return faces[:0]
+    i, j, k = faces.T
+    return faces[(outside[i] & outside[j] & outside[k]) == 0]
 
 
 class FaceWindows:

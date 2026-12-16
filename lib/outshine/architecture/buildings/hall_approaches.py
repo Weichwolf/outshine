@@ -1,6 +1,6 @@
 """Screen mapped continuations of a covered hall against fitted boarding surfaces."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import inf
 
 import numpy as np
@@ -9,6 +9,11 @@ import shapely
 from outshine.architecture.transport.footway_joins import public_footway
 from outshine.architecture.transport.grade_bounds import ContactBound, contact_bound
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
+from outshine.architecture.transport.walk_clearance import (
+    WALK_HEADROOM_M,
+    HeadroomConflict,
+    headroom_conflicts,
+)
 from outshine.architecture.transport.walk_graph import (
     local_walk_graph,
     walk_coordinates,
@@ -28,11 +33,15 @@ class HallApproach:
     axis: shapely.LineString
     contact: tuple[float, float, float] | None
     bound: ContactBound | None
+    obstructions: tuple[HeadroomConflict, ...] = ()
+    platform_obstructions: tuple[HeadroomConflict, ...] = ()
 
     @property
     def status(self):
         if self.bound is not None and self.bound.deficit_mm > 0:
             return "fixed strip excluded"
+        if self.obstructions or self.platform_obstructions:
+            return "retained surface obstructs strip"
         return "unresolved"
 
 
@@ -44,6 +53,7 @@ class HallSearch:
     width: float = PASSAGE_WIDTH_M
     maximum_grade: float = MAXIMUM_GRADE
     maximum_crossfall: float = MAXIMUM_CROSSFALL
+    headroom: float = WALK_HEADROOM_M
 
 
 def _graph(transport, layer, extent):
@@ -133,7 +143,21 @@ def _paving_vertices(paving):
     return vertices[np.unique(faces[area > CONTACT_TOLERANCE_M**2])]
 
 
-def screen_hall_approaches(halls, platforms, transport, extent, paving):
+def _check_ends(meshes, hall, trials):
+    limits = PASSAGE_WIDTH_M, MAXIMUM_GRADE, MAXIMUM_CROSSFALL
+    conflicts = headroom_conflicts(
+        meshes, [trial.axis for trial in trials], hall.elevation, *limits
+    )
+    for trial, hits in zip(trials, conflicts, strict=True):
+        # The target is a proposed level on the fitted platform. It need
+        # not be an emitted paving corner or even have a supporting face.
+        target = np.asarray([trial.axis.coords[-1]])
+        level = trial.platform.heights(target)[0]
+        (reverse,) = headroom_conflicts(meshes, [trial.axis.reverse()], level, *limits)
+        yield replace(trial, obstructions=hits, platform_obstructions=reverse)
+
+
+def screen_hall_approaches(halls, platforms, transport, extent, meshes):
     """Retain one trial per reachable platform without claiming walkability."""
     graphs = {}
     vertices = None
@@ -157,9 +181,10 @@ def screen_hall_approaches(halls, platforms, transport, extent, paving):
             if axis is None:
                 continue
             if vertices is None:
-                vertices = _paving_vertices(paving)
+                vertices = _paving_vertices(meshes.get("paving"))
             trials.append(_screen(hall, platform, axis, vertices))
         trials.sort(key=lambda trial: (trial.axis.length, trial.axis.wkb))
+        approaches = tuple(_check_ends(meshes, hall, trials))
         yield HallSearch(
-            hall, tuple(trials), None if trials else "no mapped platform entry"
+            hall, approaches, None if approaches else "no mapped platform entry"
         )
