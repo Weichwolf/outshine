@@ -11,6 +11,7 @@ from outshine.architecture.buildings.entrances import (
 )
 from outshine.architecture.buildings.guards import MAX_SPACING_M, POST_M
 from outshine.architecture.buildings.stoop_guard import draw_stoop_guard
+from outshine.architecture.buildings.street_facade import _stair_finishes
 from outshine.geometry.mesh_buffers import MeshBuffers
 
 
@@ -47,3 +48,52 @@ class StoopGuardTests(unittest.TestCase):
                     self.assertLessEqual(
                         np.diff([0, *seats]).max(), MAX_SPACING_M - POST_M + 1e-8
                     )
+
+    def test_short_public_stair_has_one_rail_outside_the_walking_width(self):
+        for count, use, expected in [
+            (1, "shop", False),
+            (2, None, False),
+            (2, "shop", True),
+        ]:
+            with self.subTest(count=count, use=use):
+                front = Frontage(
+                    0,
+                    0,
+                    0,
+                    shapely.box(-1, -4, 1, 0),
+                    False,
+                    risers=count,
+                    public_use=use,
+                )
+                mesh = MeshBuffers()
+                lights = []
+                draw_stoop_guard(
+                    mesh,
+                    front,
+                    np.zeros(2),
+                    np.array([1, 0]),
+                    np.array([0, -1]),
+                    0.16 * count,
+                    lights,
+                )
+                mesh.pack()
+                self.assertEqual("painted iron" in mesh, expected)
+                self.assertEqual(len(lights), int(expected))
+                if expected:
+                    rail = mesh["painted iron"][0]
+                    self.assertGreaterEqual(rail[:, 0].min(), WALK_WIDTH_M / 2)
+
+    def test_public_stair_inlays_share_the_tread_and_riser_edges(self):
+        for count in (1, 2, 5, 15):
+            front = Frontage(
+                0, 0, 0, shapely.Polygon(), False, risers=count, public_use="shop"
+            )
+            surfaces = dict(_stair_finishes(front, 0.16 * count))
+            tread = surfaces["foundation"][::4]
+            edging = surfaces["balustrade limestone"]
+            lip = surfaces["portal stone"][2::3]
+            np.testing.assert_array_equal(tread[:, [1, 2]], edging[:, [0, 3]])
+            np.testing.assert_array_equal(edging[:, [1, 2]], lip[:, [0, 3]])
+            for strip in (tread, edging):
+                normals = np.cross(strip[:, 1] - strip[:, 0], strip[:, 2] - strip[:, 0])
+                self.assertTrue(np.all(normals[:, 1] > 0))
