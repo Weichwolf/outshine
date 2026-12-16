@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.entrances import Frontage
 from outshine.terrain.cover_plan import plan_ground_cover
 from outshine.vegetation.default_cover import ground_codes
 from outshine.vegetation.open_cover import RegionalOpenCover
@@ -33,6 +34,35 @@ from shapely.affinity import translate
 
 
 class WoodlandSitesTest(unittest.TestCase):
+    def test_ground_entrance_reserves_the_fitted_walk_but_not_an_upper_entry(self):
+        scene = SceneView.__new__(SceneView)
+        walk = SimpleNamespace(footprint=shapely.box(-1, -4, 1, 0))
+        front = Frontage(
+            0,
+            0,
+            0,
+            shapely.box(-1, 0, 1, 1),
+            False,
+            stairs=shapely.box(-1, 1, 1, 2),
+            walk=walk,
+            ramp=(SimpleNamespace(footprint=shapely.box(1, 0, 3, 1)),),
+        )
+        upper = Frontage(0, 0, 5, shapely.box(4, 0, 6, 2), False, upper=True)
+        scene.local = SimpleNamespace(
+            architecture=SimpleNamespace(building_entrances={1: front, 2: upper})
+        )
+        scene.woodland_canopy_domain = shapely.box(-10, -10, 10, 10)
+        scene.plant_exclusion = None
+        scene.open_cover = None
+        for area in (
+            walk.footprint,
+            front.approach,
+            front.stairs,
+            front.ramp[0].footprint,
+        ):
+            self.assertEqual(scene.woodland_floor.intersection(area).area, 0)
+        self.assertTrue(scene.woodland_floor.covers(upper.approach))
+
     def test_grazing_ring_keeps_the_neighbouring_plant_window(self):
         tip = shapely.Polygon([(np.nextafter(10.0, 0), 1), (110, 0), (110, 2)])
         footprint = shapely.MultiPolygon([tip, shapely.box(0, 0, 7, 2)])

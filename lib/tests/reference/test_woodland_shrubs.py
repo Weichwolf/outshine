@@ -6,10 +6,34 @@ import numpy as np
 import shapely
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.plants.maireana.pyramidata import FOLIAGE, black_bluebush
+from outshine.vegetation.understory import fern, woodland_cover
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
 
 
 class WoodlandShrubsTest(unittest.TestCase):
+    def test_only_the_smaller_fern_fits_beside_a_paved_walk(self):
+        ground = np.array([[-5, -5, 0], [5, -5, 0], [5, 5, 0], [-5, 5, 0]])
+        mesh = ground, [(0, 1, 2), (0, 2, 3)]
+        source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.array([1e5, 1e5]))
+        candidates = np.array([[-0.5, -1], [-0.5, 1]])
+        marks = np.array([[0.1, 0, 0], [0.1, 0.99, 0]])
+        with patch(
+            "outshine.vegetation.understory.tile_sites",
+            return_value=[(candidates, marks)],
+        ):
+            (batch,) = woodland_cover(
+                mesh,
+                source,
+                shapely.box(-5, -5, 0, 5),
+                np.array([0, 0, 1.7]),
+                4,
+                low_cover=False,
+            )
+        name, points, _ = batch
+        self.assertEqual(name, "woodland ferns")
+        self.assertEqual(len(points), len(fern()[0]))
+        self.assertTrue((points[:, :2] < 0).all())
+
     def test_bluebush_detail_switch_preserves_wood_and_leaf_area(self):
         for variant in range(4):
             with self.subTest(variant=variant):
