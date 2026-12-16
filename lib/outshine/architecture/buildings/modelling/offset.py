@@ -1,11 +1,11 @@
 """Offset logical planar faces in their actual metric planes and preserve affine UV channels."""
 
-from dataclasses import dataclass,replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 
 from .component_geometry import fit_scope
-from .faces import face_shape,plane
+from .faces import plane
 from .metadata import inherit
 from .offset_plan import offset as plan_offset
 from .scope import scalar
@@ -65,7 +65,7 @@ def offset(shape,distance,keep=None):
         append_regions(emitted['vertices'],face,number,emitted,distance,keep,points,faces,owners,kinds,known)
     vertices=np.asarray(points,dtype=float).reshape(-1,3)
     scope=fit_scope(vertices,shape.scope.axes,shape.scope.origin,shape.scope,signed=True) if len(vertices) else replace(shape.scope,size=(0.,0.,0.))
-    result=inherit(face_shape(vertices,faces,scope=scope),shape)
+    result=inherit(shape.from_faces(vertices,faces,scope=scope),shape)
     if 'uv' not in geometry.fields:result=result.delete_uv(0)
     return replace(result,comp_info=shape.comp_info,
         offset_info=OffsetInfo(tuple(owners),tuple(kinds),shape if keep is not None else None))

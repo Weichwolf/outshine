@@ -123,23 +123,8 @@ class ArchitectureDependencies(unittest.TestCase):
         self.assertEqual(self.graph[package + "hip_validation"], {package + "hip_plan"})
         self.assertEqual(self.graph[package + "hip_plan"], {package + "scope"})
 
-    def test_only_the_existing_modelling_group_can_have_import_cycles(self):
-        # Remove this exception once shape operations no longer import their owner.
-        package = "outshine.architecture.buildings.modelling."
-        remaining = {
-            package + name
-            for name in (
-                "area_split", "asset_load", "component_geometry", "components",
-                "cut_geos", "cut_source", "cut_topology", "edge_extrude", "extrude",
-                "faces", "group_components", "hip_exterior_mesh", "insert", "offset",
-                "roof_hip", "roof_mesh", "roof_ridge", "roof_shed", "scope_bbox",
-                "scope_geometry", "shape", "split", "uv_normalize", "wire", "wire_components",
-            )
-        }
-        groups = cyclic_groups(self.graph)
-        self.assertLessEqual(len(groups), 1, groups)
-        for group in groups:
-            self.assertFalse(set(group) - remaining, group)
+    def test_explicit_imports_are_acyclic(self):
+        self.assertEqual(cyclic_groups(self.graph), [])
 
 
 if __name__ == "__main__":

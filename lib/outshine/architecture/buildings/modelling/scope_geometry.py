@@ -6,17 +6,17 @@ from types import MappingProxyType
 import numpy as np
 
 from .scope import fixed, rotation
-from .shape import Shape
+from .shape_data import ShapeData
 
 
-def effective_size(shape: Shape):
+def effective_size(shape: ShapeData):
     geometry = shape.geometry
     prepared = (shape.asset is not None and geometry.unit_vertices is shape.asset.geometry.unit_vertices
                 and geometry.reference_size == shape.asset.geometry.reference_size)
     return shape.asset.render_size(shape.scope.size) if prepared else np.asarray(shape.scope.size)
 
 
-def rebake(shape: Shape, scope, local, low, axes_change, size) -> Shape:
+def rebake(shape: ShapeData, scope, local, low, axes_change, size) -> ShapeData:
     geometry = shape.geometry
     dimensions = np.asarray(scope.size)
     delta = local-low
@@ -39,7 +39,7 @@ def rebake(shape: Shape, scope, local, low, axes_change, size) -> Shape:
     return replace(shape, geometry=fitted, scope=scope)
 
 
-def rotate_scope(shape: Shape, x: float, y: float, z: float) -> Shape:
+def rotate_scope(shape: ShapeData, x: float, y: float, z: float) -> ShapeData:
     """Add pivot Euler angles and fit a new axis-aligned box to the geometry.
 
     Work in the pivot frame so fitting does not subtract large world positions.

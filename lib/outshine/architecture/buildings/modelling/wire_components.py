@@ -1,15 +1,14 @@
 """Extract unique and face-relative lines/points without confusing their normals or topology."""
 
-from dataclasses import dataclass,replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 
 from .component_geometry import fit_scope
-from .extrude import euler
-from .scope import Frame
-from .wire import Edge,Point,wire_shape
 from .metadata import inherit
-
+from .scope import Frame
+from .scope_alignment import euler
+from .wire import Edge, Point
 
 MINIMUM_UNIQUE_EDGE_M=.0008
 
@@ -112,7 +111,7 @@ def existing_records(shape,mesh,kind):
 
 class WireSet:
     def __init__(self,shape,kind):
-        from .components import Surface
+        from .component_surface import Surface
         self.source=shape;self.kind=kind
         if shape.geometry.polygons or len(shape.geometry.fields['faces']):
             surface=Surface(shape);self.mesh=surface.mesh
@@ -125,7 +124,7 @@ class WireSet:
         self.neighbours=tuple(frozenset(other for vertex in record.element.vertices for other in owners[vertex] if other!=index) for index,record in enumerate(self.records))
 
     def query(self,index):
-        from .components import ComponentQuery
+        from .component_surface import ComponentQuery
         record=self.records[index];normal=np.asarray(record.normal);scope=self.source.scope
         length=float(np.linalg.norm(np.diff(self.vertices[list(record.element.vertices)],axis=0))) if isinstance(record.element,Edge) else 0.
         return ComponentQuery(index,record.element,0.,tuple(normal),tuple(normal@scope.axes),tuple(normal@scope.object_frame.axes),
@@ -142,5 +141,5 @@ def wire_component_shape(surface,indices,alignment,info):
         x=unit(np.asarray(records[0].tangent));normal=np.asarray(records[0].normal);z=unit(normal-x*np.dot(normal,x))
         axes=np.column_stack((x,np.cross(z,x),z));pivot=Frame(tuple(old.object_frame.axes.T@(origin-old.object_frame.position)),euler(old.object_frame.axes.T@axes))
         scope=fit_scope(points,axes,origin,old,pivot)
-    result=wire_shape(points,elements,[record.normal for record in records],scope)
+    result=surface.source._from_wire(points,elements,[record.normal for record in records],scope)
     return replace(inherit(result,surface.source),comp_info=info)

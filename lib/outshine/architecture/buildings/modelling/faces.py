@@ -230,14 +230,7 @@ def compile_faces(vertices, faces, vertex_normals=None, allow_warped=False):
     return mesh, tuple(topology)
 
 
-def face_shape(vertices, faces, scope=None, vertex_normals=None, allow_warped=False):
-    from .shape import Shape
-
-    mesh, topology = compile_faces(vertices, faces, vertex_normals, allow_warped)
-    return Shape.from_mesh(mesh, scope, topology)
-
-
-def polygon_shape(polygon, elevation=0.0, material=1, tags=()):
+def polygon_faces(polygon, elevation=0.0, material=1, tags=()):
     if (
         not isinstance(polygon, shapely.Polygon)
         or not polygon.is_valid
@@ -254,6 +247,6 @@ def polygon_shape(polygon, elevation=0.0, material=1, tags=()):
             indices.append(len(vertices))
             vertices.append([x, elevation, -north])
         rings.append(tuple(indices))
-    return face_shape(
+    return (
         vertices, [Face(rings[0], tuple(rings[1:]), material, frozenset(tags))]
     )

@@ -1,16 +1,15 @@
 """Convert decoded scene geometry to a shared prepared asset with explicit source provenance."""
 
-from dataclasses import dataclass, replace
 import hashlib
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
 from .asset_decode import decode
 from .faces import Face
-from .insert import Asset
 from .metadata import Material
-from .shape import Shape
+from .shape_data import ShapeData
 
 
 @dataclass(frozen=True)
@@ -53,7 +52,7 @@ def channels(mesh):
     return result
 
 
-def load_asset(path, name="", up_axis="yUp"):
+def load_asset(path):
     path = Path(path).resolve()
     world, data, material_ids, definitions, omitted, dependencies, resources = decode(
         path
@@ -115,14 +114,14 @@ def load_asset(path, name="", up_axis="yUp"):
         )
     if not vertices:
         raise ValueError("Asset has no visible surface nodes")
-    mesh = dict(
-        vertices=np.concatenate(vertices),
-        faces=np.concatenate(triangles),
-        normals=np.concatenate(normals),
-        parts=np.arange(len(faces), dtype=np.int32),
-        materials=np.array([face.material for face in faces], dtype=np.uint16),
-        groups=np.array([face.group for face in faces], dtype=np.uint32),
-    )
+    mesh = {
+        "vertices": np.concatenate(vertices),
+        "faces": np.concatenate(triangles),
+        "normals": np.concatenate(normals),
+        "parts": np.arange(len(faces), dtype=np.int32),
+        "materials": np.array([face.material for face in faces], dtype=np.uint16),
+        "groups": np.array([face.group for face in faces], dtype=np.uint32),
+    }
     keys = set().union(*(row.keys() for row in channel_rows))
     for key in sorted(keys):
         width = next(row[key].shape[1] for row in channel_rows if key in row)
@@ -132,13 +131,8 @@ def load_asset(path, name="", up_axis="yUp"):
                 for points, row in zip(vertices, channel_rows, strict=True)
             ]
         )
-    source = Shape.from_mesh(
+    source = ShapeData.from_mesh(
         mesh, polygons=faces, group_names=groups, material_defs=material_defs
-    )
-    asset = (
-        Asset(source.geometry, source.scope.position, name or path.stem)
-        if up_axis == "yUp"
-        else Asset.from_shape(source, name or path.stem, up_axis)
     )
     info = ImportInfo(
         str(path),
@@ -148,4 +142,4 @@ def load_asset(path, name="", up_axis="yUp"):
         omitted,
         "OBJ lower-left",
     )
-    return replace(asset, import_info=info, resources=resources)
+    return source, info, resources

@@ -1,16 +1,15 @@
 """Metric closed-solid Cartesian splits with explicit cut-face appearance and source ownership."""
 
-from dataclasses import dataclass,replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 
 from .component_geometry import fit_scope
-from .cut_source import prepare_source
 from .cut_geos import cut_geos
+from .cut_source import prepare_source
 from .faces import Face
-from .metadata import inherit,group_id
+from .metadata import group_id, inherit
 from .scope import scalar
-from .shape import Shape
 from .split_sizes import allocations
 
 
@@ -47,12 +46,12 @@ def emit_parts(shape,source,axis,dimension,spans,adjust,cut_material=None,cut_gr
         delta=np.zeros(3);delta[dimension]=span.start*sign;scope=shape.scope.t(*delta)
         sizes=list(scope.size);sizes[dimension]=(span.stop-span.start)*sign;scope=replace(scope,size=tuple(sizes))
         if decoded is None:
-            result=Shape.from_mesh(dict(vertices=np.empty((0,3)),faces=np.empty((0,3),dtype=np.int32)),scope)
+            result=shape.from_mesh({'vertices': np.empty((0,3)),'faces': np.empty((0,3),dtype=np.int32)},scope)
             source_faces=()
         else:
             mesh,polygons,source_faces=decoded
             if adjust:scope=fit_scope(mesh['vertices'],scope.axes,scope.origin,scope,signed=True)
-            result=Shape.from_mesh(mesh,scope,polygons)
+            result=shape.from_mesh(mesh,scope,polygons)
         area_interval=(area_spans[span.index].start,area_spans[span.index].stop) if area_spans is not None else None
         info=SplitInfo(span.index,span.total,span.pattern_index,span.label,axis,(span.start,span.stop),source_faces,omitted,area_interval)
         results.append(replace(inherit(result,shape),comp_info=shape.comp_info,split_info=info))

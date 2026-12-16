@@ -1,20 +1,19 @@
 """Two-plane roofs along projected scope X, preserving source triangle UVs at every cut."""
 
-from dataclasses import dataclass,replace
 import math
+from dataclasses import dataclass, replace
 
 import numpy as np
 
-from .mesh_fans import connected_fans
 from .cut_geos import Slab
 from .cut_source import CutInput
-from .extrude import aligned_scope
-from .faces import ROOF_TAGS,plane
+from .faces import ROOF_TAGS, plane
+from .mesh_fans import connected_fans
 from .metadata import inherit
 from .roof_mesh import RoofMesh
 from .roof_shed import channel_faces
 from .scope import scalar
-from .shape import Shape
+from .scope_alignment import aligned_scope
 from .uv import name
 
 
@@ -119,6 +118,6 @@ def roof_ridge(shape,value,mode='byAngle'):
         owners.extend([number]*len(polygons));runs.append(run);rises.append(rise);directions.append(tuple(x));normals.append(normal)
         omitted.extend((number,*row) for row in missing);vertex_offset+=len(native['vertices']);face_offset+=len(polygons)
     native={key:np.concatenate([product[key] for product in products]) for key in products[0]}
-    scope=aligned_scope(native['vertices'],normals[0],shape.scope,False);result=inherit(Shape.from_mesh(native,scope,faces),shape)
+    scope=aligned_scope(native['vertices'],normals[0],shape.scope,False);result=inherit(shape.from_mesh(native,scope,faces),shape)
     if 'uv' not in shape.geometry.fields:result=result.delete_uv(0)
     return replace(result,comp_info=shape.comp_info,roof_info=RidgeInfo(tuple(runs),tuple(rises),tuple(directions),tuple(owners),tuple(omitted),'normals' in shape.geometry.fields))
