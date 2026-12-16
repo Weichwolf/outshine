@@ -293,7 +293,18 @@ the other centres at equal pitch with half a pitch at entry. For length
 L and setback s, the least count under this layout with pitch at most
 4 m is ceil((L − s) / 4 m + 1/2). As for other tunnel lights, skip runs
 shorter than two fixture lengths. The private hall uses the same layout
-only on the clipped segment ending at the stair. Illuminance requires a separate check. The geometry and spotlights share the same seats.
+only on the clipped segment ending at the stair. Illuminance requires a
+separate check. The geometry and spotlights share the same seats.
+
+At material export, `buildings.station_wayfinding` reads the selected
+gallery branches and paired platform stairs. Measure each turn from its
+lower port towards the junction. Orient the arrow and rising steps along
+the ascent, independently of the viewer. A short return takes a vertical
+stripe with a chevron. Add the full stair panel only if the inward-facing
+wall covers it. Split the original triangles between wall, enamel and
+backlit symbol so both renderers see the same flush surface. Keep the
+packed mesh unchanged for clearance and journey checks. A stair symbol
+says nothing about platform numbering or step-free routes.
 
 These are shallow immutable revisions. They share geometry and referenced
 arrays, which consumers must treat as read-only. Stair selection, the later

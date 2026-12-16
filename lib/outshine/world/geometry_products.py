@@ -10,6 +10,7 @@ import numpy as np
 import shapely
 
 from outshine.architecture.buildings.boarding_bridge import boarding_bridge
+from outshine.architecture.buildings.station_wayfinding import signed_station_walls
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.architecture.transport.paved_walk_routes import find_paved_walk
 from outshine.architecture.transport.pavement_paint import painted_carriageway
@@ -89,6 +90,8 @@ class LocalGeometry(Mapping):
         for name, (vertices, faces) in self.geometry.items():
             if name == "road" and sections and markings:
                 yield from painted_carriageway(vertices, faces, sections, markings)
+            elif name == "station wall panel":
+                yield from signed_station_walls(vertices, faces, self.architecture)
             else:
                 yield name, vertices, faces
 
