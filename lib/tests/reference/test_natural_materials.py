@@ -1993,6 +1993,21 @@ class NaturalMaterialsTest(unittest.TestCase):
                 atol=2e-8,
             )
 
+    def test_asphalt_repairs_remain_darker_and_smoother_after_filtering(self):
+        detail = SURFACE_DETAIL["road"]
+        packed = ground_detail(detail)
+        bias, gain, slope, offset = detail_response(detail, SURFACES["road"][1])
+        # Resolve the maintenance cuts after individual stones disappear.
+        pitch = detail_scale(detail)[1] / len(packed)
+        age = gaussian_filter(packed[..., 3], 0.1 / pitch, mode="wrap")
+        fresh, old = age < 0.25, age > 0.55
+        self.assertGreater(fresh.mean(), 0.01)
+        self.assertGreater(old.mean(), fresh.mean())
+        albedo = packed[..., 0].mean() * (bias + gain * age)
+        roughness = packed[..., 1].mean() + (age - 0.5) * slope + offset
+        self.assertLess(albedo[fresh].mean(), 0.85 * albedo[old].mean())
+        self.assertLess(roughness[fresh].mean(), roughness[old].mean())
+
     def test_concrete_role_controls_finish_with_the_same_texture(self):
         sill, wall = "window sill", "retaining wall"
         detail = SURFACE_DETAIL[sill]
