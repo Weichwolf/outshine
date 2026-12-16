@@ -2,6 +2,7 @@ import json
 import unittest
 from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -58,6 +59,33 @@ class InfrastructureCorpusTest(unittest.TestCase):
         report = _bank_link(world, axis, ("sidewalk",), None, width=1, height=2.6)
         self.assertFalse(report["matching_contacts"])
         self.assertAlmostEqual(report["uncovered_m2"], 1.0)
+        self.assertEqual(report["obstructions"], ["sidewalk"])
+
+    def test_upper_walk_cannot_supply_a_missing_bore_panel(self):
+        world = LocalGeometry()
+        for a, b, z in [(0, 1, 0), (1, 3, 2.5), (1, 2, 0)]:
+            world.geometry.add(
+                "sidewalk",
+                [[a, -1, z], [b, -1, z], [b, 1, z], [a, 1, z]],
+                [[0, 1, 2], [0, 2, 3]],
+            )
+        world.geometry.pack()
+        world.support.ground_pavement_faces = {"sidewalk": (slice(0, 4),)}
+        ride = SimpleNamespace(
+            material="sidewalk",
+            bore=SimpleNamespace(footprint=shapely.box(1, -1, 3, 1)),
+            bore_faces=slice(4, 6),
+        )
+        report = _bank_link(
+            world,
+            shapely.LineString([(0, 0), (3, 0)]),
+            ("sidewalk",),
+            None,
+            width=1,
+            height=2.6,
+            ride=ride,
+        )
+        self.assertAlmostEqual(report["uncovered_m2"], 1)
         self.assertEqual(report["obstructions"], ["sidewalk"])
 
     def test_river_stair_approach_ignores_lower_floor_and_detects_overhang(self):

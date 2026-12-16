@@ -78,6 +78,169 @@ class BankCyclewayTest(unittest.TestCase):
         self.paths[0][1]["access"] = "private"
         self.assertFalse(self.rides())
 
+    def test_dry_abutment_keeps_both_sides_of_a_blocked_path(self):
+        from outshine.architecture.transport.bank_head_passages import (
+            draw_bank_bore,
+            extend_bank_passage,
+        )
+        from outshine.geometry.clearance_cut import ClearanceCut
+        from outshine.terrain.ground_surface import project_triangles
+
+        axis = shapely.LineString([(-65, -2), (64, -2)])
+        claim = GroundRouteReplacement(7, shapely.LineString([(-65, -2), (-60, -2)]))
+        ride = replace(
+            self.rides()[0],
+            replacement=claim,
+            continuations=(("bypass", shapely.LineString([(-60, -2), (-18, -2)])),),
+        )
+        paths = [(axis, {"id": 7, "class": "path", "subclass": "path"})]
+        domain = shapely.box(-70, -30, 70, 30)
+        building = shapely.box(-10, -5, -6, 1)
+        water = shapely.box(-70, -30, 70, -10)
+        crest = shapely.box(-4, 0, 28, 10)
+        deck = SimpleNamespace(
+            footprint=shapely.box(0, -20, 28, 0),
+            thickness=1.8,
+            span=SimpleNamespace(
+                origin=np.array([14.0, 0]),
+                direction=np.array([0.0, 1.0]),
+                height=lambda xy: np.full(xy.shape[:-1], 2.5),
+            ),
+        )
+        source = SimpleNamespace(metres=np.ones(2), lon=0.0, lat=0.0)
+        body = SimpleNamespace(level_at=lambda xy: np.full(len(xy), -1.7))
+        x = np.array([-70, -18, -9, 31, 36, 70])
+        vertices = np.array(
+            [
+                (a, b, z)
+                for a, z in zip(x, [0, 0, 3.5, 3.5, 0, 0], strict=True)
+                for b in [-30, 30]
+            ]
+        )
+        faces = (np.arange(0, 10, 2)[:, None] + [0, 2, 3, 0, 3, 1]).reshape(-1, 3)
+
+        def plan(blocked):
+            return extend_bank_passage(
+                ride,
+                paths,
+                [deck],
+                source,
+                [(body, water)],
+                water,
+                domain,
+                crest,
+                blocked,
+                (vertices, faces),
+            )
+
+        self.assertIs(plan(shapely.Polygon()), ride)
+        self.assertIs(plan(domain), ride)
+        result = plan(building)
+        bore = result.bore
+        self.assertIsNotNone(bore)
+        self.assertTrue(bore.openings.disjoint(crest))
+        self.assertTrue(
+            bore.footprint.disjoint(water.union(building).union(deck.footprint))
+        )
+        self.assertGreaterEqual(bore.points[:, :, 2].min(), -1.45 - 1e-7)
+        np.testing.assert_allclose(bore.points[[0, -1], :, 2], 0, atol=1e-7)
+        np.testing.assert_allclose(
+            bore.points[[0, -1], :, :2].mean(axis=1),
+            np.array(result.bore_claim.axis.coords)[[0, -1]],
+        )
+        meshes = MeshBuffers()
+        result = draw_bank_bore(
+            meshes, result, lambda xy: np.interp(xy[:, 0], x, vertices[::2, 2]), crest
+        )
+        self.assertTrue(result.luminaires)
+        meshes.pack()
+        v, f = meshes[result.material]
+        floor = v[f[result.bore_faces]]
+        self.assertEqual(len(floor), len(bore.faces))
+        path = dict(result.continuations)["bypass"]
+        strip = path.buffer(0.5, cap_style="flat")
+        cells, owner = shapely.get_parts(
+            shapely.intersection(shapely.polygons(floor[:, :, :2]), strip),
+            return_index=True,
+        )
+        keep = shapely.area(cells) > 1e-10
+        points, faces_in_strip = project_triangles(cells[keep], floor[owner[keep]])
+        sweep = ClearanceCut(points[faces_in_strip] + [0, 0, 0.05], 2.55)
+        self.assertFalse(
+            [name for name, mesh in meshes.items() if sweep.intersects_surface(*mesh)]
+        )
+
+    def test_bore_keeps_the_other_stair_contact_unless_it_has_an_exposed_drop(self):
+        from outshine.architecture.transport.bank_head_passages import (
+            reseat_bank_stairs,
+        )
+        from outshine.architecture.transport.stair_landings import local_landings
+        from outshine.architecture.transport.stairs import fit_stairway
+
+        axis = shapely.LineString([(0, 0), (6, 0)])
+
+        def initial(xy):
+            return np.clip(xy[:, 0] / 6, 0, 1) * 0.16
+
+        stair = fit_stairway(axis, 1.8, initial)
+        paths = [
+            (
+                "transportation",
+                shapely.LineString([(a, 0), (b, 0)]),
+                {"class": "path", "subclass": "footway"},
+            )
+            for a, b in [(-5, 0), (6, 12)]
+        ]
+        landings, _ = local_landings(
+            paths, [stair], shapely.box(-20, -10, 20, 10), shapely.Polygon(), initial
+        )
+        grid = np.array([(x, y, 1.28) for x in range(-9, 17) for y in range(-5, 6)])
+        grid[:, 2] = np.interp(grid[:, 0], [1, 5], [0.0, 1.28])
+        faces = np.array(
+            [
+                [i, i + 11, i + 12, i, i + 12, i + 1]
+                for i in range(len(grid) - 11)
+                if i % 11 != 10
+            ]
+        ).reshape(-1, 3)
+        footprint = shapely.box(9, -4, 11, 4)
+        lining = np.c_[np.array(footprint.exterior.coords[:4]), np.full(4, -1.70)]
+        bore = SimpleNamespace(
+            footprint=footprint,
+            openings=shapely.Polygon(),
+            clearance=2.68,
+            lining_floor=lambda: (lining, np.array([[0, 1, 2], [0, 2, 3]])),
+        )
+        old = [(p, p.material) for p in landings]
+
+        def plan(parts):
+            return reseat_bank_stairs(
+                [bore], [stair], [stair], parts, old, (grid, faces), shapely.Polygon()
+            )
+
+        stairs, ground, updated, works, _ = plan(landings)
+        self.assertIs(stairs[0], ground[0])
+        self.assertEqual(stairs[0].ports[0].elevation, 0)
+        self.assertEqual(stairs[0].ports[1].elevation, 1.28)
+        self.assertTrue(stairs[0].footprint.equals(stair.footprint))
+        self.assertEqual(len(updated), 4)
+        for orig, after, (work, _) in zip(landings, updated, works, strict=True):
+            self.assertIs(after, work)
+            if orig.footprint.centroid.x < 0:
+                self.assertIs(orig, after)
+            else:
+                self.assertTrue(orig.footprint.equals(after.footprint))
+                np.testing.assert_allclose(after.corner_values[:, 1], 1.0)
+        blocked = [replace(p, shared_walk=p.footprint) for p in landings]
+        self.assertIsNone(plan(blocked))
+        grid[:, 2] = np.interp(grid[:, 0], [1, 5], [0.8, 1.28])
+        both, _, _, _, _ = plan(landings)
+        self.assertAlmostEqual(both[0].ports[0].elevation, 0.8)
+        self.assertAlmostEqual(both[0].ports[1].elevation, 1.28)
+        self.assertEqual(len(both[0].heights), 4)
+        lining[:, 2] += 0.001
+        self.assertIsNone(plan(landings))
+
     def test_minimum_bank_crests_include_both_pins_and_local_water_level(self):
         route = SimpleNamespace(
             station=np.arange(6.0),

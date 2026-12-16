@@ -56,6 +56,11 @@ from outshine.architecture.transport.bank_cycle_passages import (
 )
 from outshine.architecture.transport.bank_cycleways import bank_cycleways
 from outshine.architecture.transport.bank_fork import continue_bank_forks
+from outshine.architecture.transport.bank_head_passages import (
+    draw_bank_bore,
+    extend_bank_passage,
+    reseat_bank_stairs,
+)
 from outshine.architecture.transport.bank_junction import JunctionPanel
 from outshine.architecture.transport.bank_stair_links import (
     TerminalLanding,
@@ -2679,6 +2684,72 @@ def fit_ground_contacts(
                 if isinstance(panel, TerminalLanding):
                     terminal_landings[id(panel)] = (panel, [])
         architecture.stair_bank_landings = tuple(terminal_landings.values())
+    bank_bores = []
+    if architecture.bank_cycleways:
+        bank_cover = shapely.union_all(
+            [protected_bank, *(link.footprint for link in links)]
+        )
+        unavailable = shapely.union_all(
+            [cuts, *(form.polygon for form in building_forms)]
+        )
+        fitted_rides = []
+        for ride in architecture.bank_cycleways:
+            ride = extend_bank_passage(
+                ride,
+                transport,
+                crossings,
+                source,
+                water,
+                bodies,
+                extent,
+                bank_cover,
+                unavailable,
+                (surface, indices),
+            )
+            if ride.bore is not None:
+                bore = ride.bore
+                bank_bores.append(bore)
+                unavailable = unavailable.union(bore.footprint)
+            fitted_rides.append(ride)
+    if bank_bores:
+        staged = reseat_bank_stairs(
+            bank_bores,
+            stairs,
+            ground_stairs,
+            landings,
+            earthworks,
+            (surface, indices),
+            bank_cover,
+        )
+        if staged is None:
+            bank_bores = []
+    if bank_bores:
+        architecture.bank_head_stairs = tuple(
+            new
+            for old, new in zip(ground_stairs, staged[1], strict=True)
+            if new is not old
+        )
+        stairs, ground_stairs, landings, earthworks, (surface, indices) = staged
+        architecture.bank_cycleways = tuple(fitted_rides)
+        ramps_open = shapely.union_all([b.openings for b in bank_bores])
+        cuts = cuts.union(ramps_open)
+        openings = openings.union(ramps_open)
+        # Remove only the displaced source pavement. Shared paths retain
+        # their original surface even where they overlap a retired strip.
+        claims = tuple(
+            ride.bore_claim for ride in fitted_rides if ride.bore_claim is not None
+        )
+        previous = ground_routes(paved, extent, replaced_paths=replaced_paths)
+        revised = ground_routes(
+            paved,
+            extent,
+            replaced_paths=replaced_paths,
+            carried_routes=(*ground_routes.keywords["carried_routes"], *claims),
+        )
+        for material in {ride.material for ride in fitted_rides if ride.bore}:
+            removed = previous[material].difference(revised[material])
+            roads[material] = roads[material].difference(removed)
+        bore_height = WallGround.from_triangles(surface[indices]).heights
     pieces = [
         (foot, z, stair.material)
         for stair in stairs[len(elevated_stairs) :]
@@ -3292,6 +3363,11 @@ def fit_ground_contacts(
         *approach_markings,
     )
     reserved_paint = shapely.union_all([*paint_obstacles, crossing_cuts])
+    if bank_bores:
+        architecture.bank_cycleways = tuple(
+            draw_bank_bore(meshes, ride, bore_height, bank_cover)
+            for ride in architecture.bank_cycleways
+        )
     ground_pavement = {}
     fitted_path_cut = shapely.union_all(
         [passage.footprint for passage in fitted_passages]

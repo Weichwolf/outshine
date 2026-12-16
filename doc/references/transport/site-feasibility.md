@@ -817,3 +817,39 @@ This argument uses exact arithmetic. The implementation leaves nearly
 constant rows to the full fit and allows 0.1 µm in the rejection comparisons.
 The full solve still checks grade changes and the fixed deck. Missing a
 fit does not establish the need for a detour across all possible layouts.
+
+### A low crossing and the walk over its abutment
+
+At a fixed point on a bank route, let w be water level, f the dry margin,
+s the soffit height and c the required headroom. A floor z requires
+
+    w + f ≤ z ≤ s − c.
+
+A positive deficit w + f + c − s excludes every profile at that point.
+It leaves open a lateral diversion or a different structure. The
+[bank head passage](../../../lib/outshine/architecture/transport/bank_head_passages.py)
+looks inland when the continued axis also meets a reserved footprint.
+It retains the near approach and returns to the same source part. It tries
+shorter replaced intervals first, then smaller inland offsets. It tries at
+most 32 floor fits. The finite selection of contact stations, bends and
+offsets cannot establish a shortest possible diversion.
+
+For each covered pavement triangle intersect its projection with each
+overlapping terrain triangle. Over each resulting polygon the vertical
+gap between the two planes is affine. Its minimum occurs at a vertex.
+Both triangles at a terrain seam contribute their own heights. After
+grading the walk above the bore, repeat the overlay with the new terrain
+and require the lining depth everywhere on the checked overlap.
+
+Where an isolated stair meets the affected walk, keep the opposite stair
+contact fixed unless the raised bank leaves a drop at least as high as
+the retaining guard threshold there. In that case fit both approaches.
+Fit new rises inside the original footprint. Pin every
+triangle touching the new port to that level and grade the receiving walk.
+Apply the crossfall bound in
+both the approach and stair frames at the turn. Stage the cut and the
+new stair together. A failed stair tie or
+insufficient final cover retains the previous plan. A successful fit
+still needs a sweep against the emitted scene. The upper walk can obstruct
+the rider but cannot supply missing floor inside the bore. The dry margin
+alone says nothing about the escape of rainwater from the low point.

@@ -239,12 +239,16 @@ def ground_cover_constraints(pavement, terrain, height, vertices, faces):
     road, ground, points, weights = pavement_ground_overlay(pavement, terrain)
     ground = faces[ground]
     offsets = (pavement.offsets[road] * weights).sum(axis=1)
+    terrain_weights = triangle_weights(vertices[ground, :2], points)
+    # A fitted bank may contain a vertical seam. Check each incident
+    # triangle at its own level when the triangulation defines the cover.
+    top = (
+        (vertices[ground, 2] * terrain_weights).sum(axis=1)
+        if height is None
+        else height(points)
+    )
     return CoverOverlay(
-        pavement.sections[road],
-        weights,
-        height(points) - offsets,
-        ground,
-        triangle_weights(vertices[ground, :2], points),
+        pavement.sections[road], weights, top - offsets, ground, terrain_weights
     )
 
 
