@@ -437,6 +437,7 @@ def _rebuild_crossing(
     drainage=(),
     retessellate=False,
     exact_walk=False,
+    surface_grade=None,
     solve=_solve,
 ):
     xy, faces = mesh.vertices[:, :2], mesh.triangles
@@ -457,6 +458,7 @@ def _rebuild_crossing(
             *limits,
             remeshed_faces=remeshed,
             original_road_height=_road_height(road_points, road_faces),
+            surface_grade=surface_grade,
             minimum_walk_overlap=0.0 if retessellate or exact_walk else 1e-8,
         )
     except ValueError:
