@@ -229,12 +229,12 @@ Replay both street turns in both directions through the public ground
 route query and check the full slope on the turn disk. Report horizontal
 distances including the stair runs. This route requires stairs.
 
-Repeat from both doors of the car nearest the stair. The doorway
+Repeat from the four doors of the two connected stops. The doorway
 rectangle supports the initial 0.60 m to the centre. Starting there,
 sweep 0.80 m in both directions to the stair head and check 2.10 m
 headroom. Verify all turning disks against the full gradient norm
-and compare the heights where the legs meet. The far route must join
-the near one at its landing centre. Report the distance
+and compare the heights where the legs meet. Each longer route must join
+the previous one at its landing centre. Report the distance
 from each landing to each sidewalk separately from the fixed approach.
 A shifted crop can select a different reference stop.
 
@@ -254,7 +254,7 @@ includes the number of adjusted pads and their steepest transition.
 
 Run `python -m lib.tests.fixtures.infrastructure.station_journey_review`
 and repeat with `--offset-m 4 3` to link the station and entrance windows.
-From each of these two landings follow the station flight, tunnel and western
+From each of these four landings follow the station flight, tunnel and western
 exit arm. Trace the public sidewalk from that arm and from the building
 landing to the same point in both directions. Check the common
 4.00 × 0.80 m strip in absolute height and finish at the sill. The

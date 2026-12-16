@@ -1,4 +1,4 @@
-"""Fit a walking strip and both turns between a car landing and a stair."""
+"""Fit connected walks from car landings to a shared platform stair."""
 
 from dataclasses import replace
 
@@ -25,12 +25,70 @@ from outshine.terrain.wall_ground import WallGround
 
 from .boarding_pads import MAXIMUM_CROSSFALL
 from .station_exit import turn_bands, usable_turn
+from .station_sidewalks import station_grid
 from .station_stops import DOOR_WIDTH_M
 
 MAXIMUM_ADJUSTMENT_M = 0.05
 
 
-def _fit(platform, landing, door, anchor, pavement, reserved, spacing, companion=None):
+def _long_grid(area, original, contacts, disks, bands, spacing):
+    """Spend the vertex budget on the seam, stair, door lips and turning disks."""
+    xyz = original.vertices[original.triangles]
+    cells = shapely.polygons(xyz[:, :, :2])
+    seam = shapely.get_coordinates(shapely.intersection(cells, area.boundary))
+    points = [np.vstack(contacts)]
+    # Straddle the swept strip at the stair. A knot exactly on its edge
+    # can pull a triangle from the steeper shoulder into the walk.
+    across = 0.6 * PASSAGE_WIDTH_M
+    points.append(
+        np.stack(
+            np.meshgrid(np.arange(0.1, 1.1, 0.2), np.linspace(-across, across, 5)),
+            axis=-1,
+        ).reshape(-1, 2)
+    )
+    half = DOOR_WIDTH_M / 2
+    offsets = np.linspace(-half - 0.05, half + 0.05, 21)
+    for anchor, centre in contacts:
+        normal = (centre - anchor) / half
+        side = normal[::-1] * [-1, 1]
+        # Separate the pinned lip slope from the transverse pad limit.
+        for depth in (-0.01, 0.04, 0.11, 0.18):
+            points.append(anchor + depth * normal + np.outer(offsets, side))
+    for region, _ in bands:
+        points.append(shapely.get_coordinates(region.boundary.segmentize(0.5)))
+    points.append(shapely.get_coordinates(disks))
+    steps = np.arange(-5, 6) * spacing
+    for disk in disks:
+        x, y = disk.centroid.coords[0]
+        points.append(
+            np.stack(np.meshgrid(x + steps, y + steps), axis=-1).reshape(-1, 2)
+        )
+    interior = [xy[shapely.contains_xy(area, *xy.T)] for xy in points]
+    return station_grid(
+        area, xyz, [seam, shapely.get_coordinates(area.segmentize(0.2)), *interior]
+    )
+
+
+def _pad(centre, axes):
+    return shapely.Polygon(
+        centre
+        + np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]])
+        @ axes
+        * (DOOR_WIDTH_M / 2 + 0.01)
+    )
+
+
+def _fit(
+    platform,
+    landing,
+    door,
+    anchor,
+    pavement,
+    reserved,
+    spacing,
+    companion=None,
+    adjacent=None,
+):
     origin, ahead = np.asarray(landing.approach.coords)[:2]
     if np.linalg.norm(origin - landing.edge.mean(axis=0)) > CONTACT_TOLERANCE_M:
         return
@@ -52,9 +110,7 @@ def _fit(platform, landing, door, anchor, pavement, reserved, spacing, companion
     contact = local(anchor[:2])
     half = DOOR_WIDTH_M / 2
     centre = contact + half * axes[0]
-    pad = shapely.Polygon(
-        centre + np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) @ axes * (half + 0.01)
-    )
+    pad = _pad(centre, axes)
     radius = PASSAGE_WIDTH_M / 2 + 0.015
     pivot = np.array([landing.run, 0.0])
     if landing.run <= 2 * radius or np.linalg.norm(centre - pivot) <= 2 * radius:
@@ -71,17 +127,39 @@ def _fit(platform, landing, door, anchor, pavement, reserved, spacing, companion
     area = area.intersection(shapely.box(0.01, south - 1, east + 1, north + 1))
     guides = [shapely.LineString(world(np.array([contact, centre, pivot, [0, 0]])))]
     contacts = [(contact, centre)]
+    anchors = [anchor]
+    following = []
     if companion is not None:
-        other = local(companion[:2])
-        far = other + half * axes[0]
-        link = shapely.LineString([far, centre])
-        other_pad = shapely.Polygon(np.asarray(pad.exterior.coords) + other - contact)
-        bands = (*bands, *_bands(link, radius), (other_pad, axes))
+        following.append((companion, axes))
+    if adjacent is not None:
+        for opening, point in sorted(
+            zip(adjacent.doors, adjacent.landings, strict=True),
+            key=lambda pair: np.linalg.norm(pair[1][:2] - companion[:2]),
+        ):
+            inward = point[:2] - opening[:2]
+            if inward @ normal <= 0:
+                return
+            inward /= np.linalg.norm(inward)
+            following.append(
+                (point, np.stack([inward, inward[::-1] * [-1, 1]]) @ frame.T)
+            )
+    for point, directions in following:
+        other = local(point[:2])
+        far = other + half * directions[0]
+        link = shapely.LineString([far, contacts[-1][1]])
+        if link.length <= 2 * radius:
+            return
+        other_pad = _pad(far, directions)
+        bands = (*bands, *_bands(link, radius), (other_pad, directions))
         disks = (*disks, shapely.Point(far).buffer(radius))
         contacts.append((other, far))
-        guides.append(
-            shapely.LineString(world(np.array([other, far, centre, pivot, [0, 0]])))
+        anchors.append(point)
+        guide = shapely.LineString(
+            [world(other), world(far), *list(guides[-1].coords)[1:]]
         )
+        if not guide.is_simple:
+            return
+        guides.append(guide)
         area = shapely.union_all(
             [area, link.buffer(0.85), other_pad.buffer(0.12)], grid_size=1e-6
         )
@@ -111,20 +189,23 @@ def _fit(platform, landing, door, anchor, pavement, reserved, spacing, companion
     if usable_turn(original, check, turns):
         return pavement, guides, patch, None
 
-    # Cross two short cuts at the door so the grid has a pinned vertex there.
-    cuts = [
-        *(region.boundary for region, _ in bands),
-        *(disk.boundary for disk in disks),
-        *(shapely.LineString(pair) for pair in contacts),
-        *(
-            shapely.LineString([contact - 0.06 * axis, contact + 0.06 * axis])
-            for contact, _ in contacts
-            for axis in axes
-        ),
-    ]
-    grid = _crossing_lattice(
-        area, {"paving": (vertices, faces, panels)}, cuts, spacing, origin=pivot
-    )
+    if adjacent is not None:
+        grid = _long_grid(area, original, contacts, disks, bands, spacing)
+    else:
+        # Cross two short cuts at the door so the grid has a pinned vertex there.
+        cuts = [
+            *(region.boundary for region, _ in bands),
+            *(disk.boundary for disk in disks),
+            *(shapely.LineString(pair) for pair in contacts),
+            *(
+                shapely.LineString([contact - 0.06 * axis, contact + 0.06 * axis])
+                for contact, _ in contacts
+                for axis in axes
+            ),
+        ]
+        grid = _crossing_lattice(
+            area, {"paving": (vertices, faces, panels)}, cuts, spacing, origin=pivot
+        )
     if grid is None:
         return
     xy = grid.vertices[:, :2]
@@ -165,11 +246,7 @@ def _fit(platform, landing, door, anchor, pavement, reserved, spacing, companion
         return
     points = np.c_[world(xy), levels]
     surface = WallGround.from_triangles(points[grid.triangles])
-    if any(
-        abs(surface.heights(pt[None, :2])[0] - pt[2]) > tol
-        for pt in (anchor, companion)
-        if pt is not None
-    ):
+    if any(abs(surface.heights(pt[None, :2])[0] - pt[2]) > tol for pt in anchors):
         return
     revised = replace_terrain_patch(*pavement, points, grid.triangles, footprint=patch)
     return revised, guides, patch, surface
@@ -203,18 +280,50 @@ def fit_boarding_walks(platform, vertices, faces):
             *areas,
         ]
         result = None
-        for companion in [sibling, None] if sibling is not None else [None]:
+        spacings = (LINK_SPACING_M, 0.75 * LINK_SPACING_M)
+        attempts = []
+        if sibling is not None:
+            # Extend away from the stair along the same platform edge.
+            along = sibling[:2] - anchor[:2]
+            candidates = [
+                car
+                for car in platform.stops
+                if car is not stop
+                and np.all((car.landings[:, :2] - sibling[:2]) @ along > 0)
+                and np.all(
+                    (car.landings[:, :2] - car.doors[:, :2]) @ (anchor[:2] - door[:2])
+                    > 0
+                )
+            ]
+            if candidates:
+                adjacent = min(
+                    candidates,
+                    key=lambda car: np.linalg.norm(
+                        car.landings[:, :2] - sibling[:2], axis=1
+                    ).min(),
+                )
+                attempts.append((sibling, adjacent, (0.16, 0.2)))
+            attempts.append((sibling, None, (*spacings, 0.22)))
+        attempts.append((None, None, spacings))
+        for companion, adjacent, spacings in attempts:
             keep = reserved + [
                 shapely.Point(point[:2]).buffer(1.5 * DOOR_WIDTH_M)
                 for _, point, car in doors
-                if point is not anchor and (companion is None or car is not stop)
+                if point is not anchor
+                and car is not adjacent
+                and (companion is None or car is not stop)
             ]
-            spacings = (LINK_SPACING_M, 0.75 * LINK_SPACING_M)
-            if companion is not None:
-                spacings = (*spacings, 0.22)
             for spacing in spacings:
                 result = _fit(
-                    platform, landing, door, anchor, pavement, keep, spacing, companion
+                    platform,
+                    landing,
+                    door,
+                    anchor,
+                    pavement,
+                    keep,
+                    spacing,
+                    companion,
+                    adjacent,
                 )
                 if result is not None:
                     break

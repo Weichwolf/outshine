@@ -1262,6 +1262,40 @@ class StationRailLinkTest(unittest.TestCase):
             missing, _ = fit_boarding_walks(platform, vertices, faces[:1])
             self.assertIs(missing, platform)
 
+    def test_boarding_walk_extends_to_a_second_stop_on_the_same_side(self):
+        head = PlatformLanding(
+            np.array([[-4, 1], [-4, 3]]),
+            0,
+            1.5,
+            shapely.LineString([[-4, 2], [-2.5, 2]]),
+        )
+        platform = self._boarding_platform(0, separation=4)
+        (first,) = platform.stops
+        other = SimpleNamespace(
+            doors=first.doors + [9, 0, 0], landings=first.landings + [9, 0, 0]
+        )
+        xy = np.array(platform.footprint.exterior.coords)[:4]
+        vertices = np.c_[xy, platform.heights(xy)]
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        for stop, count in (
+            (other, 4),
+            (
+                SimpleNamespace(
+                    doors=other.landings + [0, 0.4, 0], landings=other.landings
+                ),
+                2,
+            ),
+        ):
+            source = replace(platform, stops=(stop, first), landings=(head,))
+            fitted, (points, _) = fit_boarding_walks(source, vertices, faces)
+            self.assertIs(points, vertices)
+            self.assertEqual(len(fitted.boarding_walks), count)
+            for walk, x in zip(
+                fitted.boarding_walks, [0, 4, 9, 13][:count], strict=True
+            ):
+                np.testing.assert_allclose(walk.coords[0], [x, 0.15], atol=2e-6)
+                np.testing.assert_allclose(walk.coords[-1], [-4, 2], atol=2e-6)
+
     def test_boarding_walk_preserves_near_route_across_a_gap_between_doors(self):
         head = PlatformLanding(
             np.array([[-4, 1], [-4, 3]]),

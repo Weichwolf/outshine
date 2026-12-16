@@ -197,6 +197,7 @@
     "radius_m": 148,
     "boarding_runs": 10,
     "boarding_stops": [1, 2, 3],
+    "connected_doors": 4,
     "platform_enu_m": [74.87307643, -23.93187669],
     "flights": [16, 16],
     "exit_enu_m": [
