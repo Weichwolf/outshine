@@ -4,7 +4,16 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.bridge_junctions import patch_mesh
-from outshine.architecture.transport.heights import HeightBudget, fit_surface_heights
+from outshine.architecture.transport.grade_constraints import (
+    LANDING_CROSSFALL,
+    corridor_faces,
+)
+from outshine.architecture.transport.heights import (
+    HeightBudget,
+    _gradient_matrix,
+    _gradient_weights,
+    fit_surface_heights,
+)
 from outshine.architecture.transport.passage_guards import DROP_M
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.retaining_contacts import (
@@ -57,8 +66,51 @@ def _trim_rounded_rim(surface):
     return Mesh(surface.vertices[used], inverse.reshape(-1, 3))
 
 
+def _reduce_crossfall(mesh, frames, course, width, pins):
+    """Limit transverse grade on every swept leg, including both sides of a bend."""
+    xy, faces = mesh.vertices[:, :2], mesh.triangles
+    panels = shapely.STRtree(shapely.polygons(xy[faces]))
+    ids, along, _ = corridor_faces(panels, [course], width)
+    if not len(ids):
+        return mesh
+    across = along[:, ::-1] * [-1, 1]
+    directions = np.stack((across, -across), axis=1)
+    gradients = np.einsum("tij,tjk->tik", directions, _gradient_weights(xy, faces[ids]))
+    rows = _gradient_matrix(faces[ids], gradients, len(xy))[:, : len(xy)]
+    previous = abs(rows @ mesh.vertices[:, 2])
+    if previous.max() <= LANDING_CROSSFALL:
+        return mesh
+    limits = np.full(len(previous), LANDING_CROSSFALL)
+    fit = fit_surface_heights(
+        mesh, frames, fixed=pins, budget=FIT_BUDGET, ceiling=(rows, limits)
+    )
+    if fit.report.get("reason") == "infeasible_contacts_or_grade_constraints":
+        # A sloping public edge can force excess crossfall. Smooth the free
+        # interior without making any transverse violation worse.
+        flat = Mesh(np.c_[xy, np.full(len(xy), np.mean(list(pins.values())))], faces)
+        fit = fit_surface_heights(
+            flat,
+            frames,
+            fixed=pins,
+            budget=FIT_BUDGET,
+            ceiling=(rows, np.maximum(limits, previous)),
+            area_weighted=True,
+            bend_length_m=width / 2,
+        )
+    return fit.mesh if fit.mesh is not None else mesh
+
+
 def fit_entrance_walk(
-    area, landing, doorway, level, width, ground, walk, *, grade=MAXIMUM_GRADE
+    area,
+    landing,
+    doorway,
+    level,
+    width,
+    ground,
+    walk,
+    *,
+    grade=MAXIMUM_GRADE,
+    course=None,
 ):
     tol = CONTACT_TOLERANCE_M
     nearby = walk.index.geometries[walk.index.query(area, "intersects")]
@@ -148,4 +200,13 @@ def fit_entrance_walk(
     retaining = retaining_surface_contacts(mesh, rim, ground.index, ground.heights)
     if retaining is None or np.any(abs(retaining[0][:, :, 2] - retaining[1]) >= DROP_M):
         return None
+    if course is not None:
+        pins = {i: mesh.vertices[i, 2] for i in contact_levels | landing_pins}
+        adjusted = _reduce_crossfall(mesh, frames, course, width, pins)
+        if adjusted is not mesh:
+            sides = retaining_surface_contacts(
+                adjusted, rim, ground.index, ground.heights
+            )
+            if sides is not None and np.all(abs(sides[0][:, :, 2] - sides[1]) < DROP_M):
+                mesh, retaining = adjusted, sides
     return EntranceWalk(footprint, mesh, contact, retaining)
