@@ -119,9 +119,12 @@ def fit_retained_bend(
     *,
     full_width=False,
     outer=None,
+    arms=(),
+    drainage=(),
 ):
     """Keep the previous full-width strip and every swept leg hard."""
-    radius = _clearance_radius(PASSAGE_WIDTH_M) + 0.009
+    clearance = _clearance_radius(PASSAGE_WIDTH_M)
+    radius = clearance + 0.009
     if (
         width / 2 <= radius
         or course.length * width > LINK_SPACING_M**2 * JUNCTION_BUDGET.max_vertices
@@ -129,7 +132,7 @@ def fit_retained_bend(
         return None
     index = surface_index(pavement)
     bands = list(_bands(through, radius))
-    ties, seams, profiles = [], [], []
+    ties, seams = [], []
     # Put rows on either side of the swept strip so the shoulders can
     # change slope independently of the walking surface.
     half = np.linspace(0, radius, 3)
@@ -139,21 +142,40 @@ def fit_retained_bend(
     offsets = np.r_[half[:-1], side]
     offsets = np.r_[-offsets[:0:-1], offsets]
     rows = [shapely.get_coordinates(area)[1:]]
-    legs = shapely.get_segments(course)
-    for i in (0, -1):
+    legs = list(shapely.get_segments(course))
+    main_count = len(legs)
+    ports = {len(legs) - 1: (-1, through.coords[-1])}
+    if arms:
+        # Each arm points outwards from the T. Only the three remote
+        # profiles remain pinned. The common turn can change elevation.
+        for line, walk in arms:
+            ports[len(legs)] = (-1, walk.coords[-1])
+            legs.append(line)
+            bands.extend(_bands(walk, radius))
+        # Across 12 headings the closest transverse axis is at most
+        # 7.5 degrees away. 0.0198 / cos(7.5 deg) is below 2%.
+        disk = shapely.Point(course.coords[0]).buffer(radius)
+        for angle in np.arange(12) * (np.pi / 12):
+            x, y = np.cos(angle), np.sin(angle)
+            bands.append((disk, np.array([[x, y], [-y, x]])))
+    else:
+        ports[0] = (0, through.coords[0])
+    profiles = {}
+    for i, (end, _) in ports.items():
         across = bands[i][1][1]
         seam = shapely.LineString(
-            course.coords[i] + width * np.array([[-0.5], [0.5]]) * across
+            legs[i].coords[end] + width * np.array([[-0.5], [0.5]]) * across
         )
         profile = pavement_edge_profile(pavement, index, seam)
         if profile is None:
             return None
         seams.append(seam)
-        profiles.append(profile)
+        profiles[i] = profile
         rows.append(shapely.get_coordinates(profile))
 
-    # Reserve the corners, seam knots and two port rows.
-    available = (JUNCTION_BUDGET.max_vertices - sum(map(len, rows))) // len(offsets) - 2
+    # Reserve the corners, seam knots and port rows.
+    remaining = JUNCTION_BUDGET.max_vertices - sum(map(len, rows))
+    available = remaining // len(offsets) - len(ports)
     if available < len(legs):
         return None
     counts = _interior_rows(shapely.length(legs), available)
@@ -163,28 +185,47 @@ def fit_retained_bend(
         along, across = axes
         run = np.linspace(0, leg.length, counts[i] + 2)[1:-1]
         transverse = limit
-        if i in (0, len(legs) - 1):
-            end = 0 if i == 0 else -1
-            port = np.asarray(through.coords[end])
+        if i in ports:
+            end, point = ports[i]
+            port = np.asarray(point)
             run = np.r_[run, (port - start) @ along]
             if outer is not None:
                 region, cap = _outer_band(
                     leg if i == 0 else leg.reverse(),
                     port,
-                    profiles[end],
+                    profiles[i],
                     leg.length / (counts[i] + 1),
                     width,
-                    outer,
+                    "ports" if i >= main_count else outer,
                 )
                 bands.append((region, axes))
                 transverse = min(limit, cap)
+        elif arms and i == 0:
+            bands.append((leg.buffer(width / 2 + 0.009, cap_style="flat"), axes))
         centres = start + run[:, None] * along
         rows.append((centres[:, None] + offsets[:, None] * across).reshape(-1, 2))
-        # Only the first leg outside the swept strip can use excess grade.
+        # A T keeps all main grades hard. Minimize the common excess
+        # only outside the two full-width side ports.
+        elastic = i >= main_count if arms else i == 0
         ties.append(
-            (leg.buffer(width / 2 + 0.009, cap_style="flat"), axes, i == 0, transverse)
+            (leg.buffer(width / 2 + 0.009, cap_style="flat"), axes, elastic, transverse)
         )
     bands.append((straight.buffer(width / 2 + 0.009, cap_style="flat"), bands[1][1]))
+    if drainage:
+        for i, centre in enumerate(course.coords[1:-1]):
+            first, last = bands[i][1], bands[i + 1][1]
+            # At most 3.75 degrees from a tested heading, so the
+            # longitudinal projection stays below 0.0798 / cos(3.75°).
+            angle = np.arctan2(last[0] @ first[1], last[0] @ first[0])
+            steps = int(np.ceil(abs(angle) / (np.pi / 24)))
+            for theta in np.linspace(0, angle, steps + 1)[1:-1]:
+                x, y = np.cos(theta), np.sin(theta)
+                bands.append(
+                    (
+                        shapely.Point(centre).buffer(radius),
+                        np.array([[x, y], [-y, x]]) @ first,
+                    )
+                )
     grid = _bend_grid(area, rows, course.coords[1], bands[1][1])
     if grid is None:
         return None
@@ -195,7 +236,7 @@ def fit_retained_bend(
     )
     pinned = np.zeros(len(xy), dtype=bool)
     locations = shapely.points(xy)
-    for seam, profile in zip(seams, profiles, strict=True):
+    for seam, profile in zip(seams, profiles.values(), strict=True):
         at = shapely.dwithin(locations, seam, 2 * tol)
         knots = np.asarray(profile.coords)
         heights[at] = np.interp(
@@ -216,8 +257,9 @@ def fit_retained_bend(
         CROSSING_CROSSFALL - 0.0002,
         surface_grade=limit,
         tie_bands=ties,
-        strict_ties=full_width,
+        strict_ties=full_width and not arms,
         minimize_peak=full_width,
+        drainage=drainage,
     )
     if correction is None:
         return None
@@ -225,6 +267,16 @@ def fit_retained_bend(
     for i, corner in enumerate(course.coords[1:-1]):
         if not _can_turn(fitted, corner, radius, bands[i][1], bands[i + 1][1]):
             return None
+    if arms:
+        for j in range(len(arms)):
+            if not _can_turn(
+                fitted,
+                course.coords[0],
+                clearance,
+                -bands[0][1],
+                bands[main_count + j][1],
+            ):
+                return None
     step = pavement_seam_step(pavement, fitted, shapely.multilinestrings(seams))
     if step is None or step > tol:
         return None

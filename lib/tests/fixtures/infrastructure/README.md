@@ -201,11 +201,19 @@ across the full pavement, inset by 0.1 mm for window translation.
 Repeat across the entire 126.037 m middle leg. Check longitudinal
 grade across both outer legs including their ties. Report their
 full-width crossfall separately. Verify continuous grip coverage
-above the upper soil along the exposed crest. Follow the 140.416 m route from
-the outer port through both mapped bends to the far port. Check each
+above the upper soil over the high cut interpolated from the emitted
+wall columns. Follow the 144.567 m route from the T junction through both mapped bends to the far port. Check each
 leg including its swept end caps and test the combined strip for
 support and headroom. Repeat at the shifted origin. Inspect
 the retaining faces and their ends against the existing sidewalk.
+Check both turns on the common disk and follow the 0.90 and 1.80 m
+side arms in both directions. Inspect the two steep approaches beyond
+these ports separately. The 11.22% cap records the worst measured
+approach grade rounded up for regression testing. The walking limit
+remains 8%. Inspect the last fitted bend's `excluded_grade_cap` and
+positive contradiction margin with `--certify-ties`. A site rejection
+can trigger a second fit with drainage constraints.
+
 The last 5.40 m leg includes the former seam. Check the remaining
 1.28 m transition separately. With `--certify-ties`, inspect
 `knots_m` for each excluded `seam_extension_m` from zero through
