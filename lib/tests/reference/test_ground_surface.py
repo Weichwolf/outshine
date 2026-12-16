@@ -999,6 +999,9 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertAlmostEqual(site.support.walk_terrain_edges.distance(approach), walk_radius)
         self.assertAlmostEqual(soil.distance(approach), walk_radius)
         self.assertTrue(soil.difference(asphalt).is_empty)
+        source.features.append(("landcover", box(-10, -10, 10, 10), {"class": "wood"}))
+        forest = assemble(source, 10).support.forest_road_contacts
+        self.assertAlmostEqual(forest.distance(approach), walk_radius)
 
     def test_unmapped_open_ground_gets_the_pavement_margin(self):
         road = LineString([(-12, 0), (12, 0)])

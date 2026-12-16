@@ -63,6 +63,14 @@ def roadside_bands(road, ground, reserved, *, clip=None):
     return pavement, shoulder
 
 
+def woodland_shoulders(shoulder, forest, grassland):
+    """Restrict the fitted road contact to woodland without reopening walk gaps."""
+    contacts = shoulder.intersection(forest.buffer(1e-4, quad_segs=2))
+    if grassland.is_empty:
+        return contacts
+    return contacts.difference(grassland.buffer(SHOULDER_WIDTH_M, quad_segs=4))
+
+
 def shoulder_breaks(edges, forest, road):
     outside = forest.difference(road)
     return (

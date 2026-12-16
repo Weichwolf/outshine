@@ -305,8 +305,8 @@ from outshine.terrain.forest_roadside import (
     junction_margins,
     pavement_margin_breaks,
     roadside_bands,
-    roadside_contacts,
     shoulder_breaks,
+    woodland_shoulders,
 )
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
@@ -3246,15 +3246,13 @@ def _fit_ground_contacts(
                 if mineral_roadside:
                     breaks.extend(shoulder_breaks(shoulder, extent.difference(reserved), road))
         if not forest.is_empty:
-            forest_reservations = reserved.union(vegetation["grass"]).union(
-                vegetation["meadow"]
-            )
-            contacts = roadside_contacts(road, forest, forest_reservations)
+            grassland = vegetation["grass"].union(vegetation["meadow"])
+            contacts = woodland_shoulders(shoulder, forest, grassland)
             if not contacts.is_empty:
                 support.forest_road_contacts = contacts
                 breaks.extend(
                     shoulder_breaks(
-                        contacts, forest.difference(forest_reservations), road
+                        contacts, forest.difference(reserved.union(grassland)), road
                     )
                 )
     if sand_area is not None:
