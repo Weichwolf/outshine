@@ -825,6 +825,39 @@ turn, retaining faces, guards and site. Include the drainage inequalities
 in the grade certificate. The sampled drainage comparison can miss
 smaller basins between samples.
 
+### Bounds between fixed pavement cross sections
+
+An unfinished arm can end at a steep seam long before the next mapped
+turn. Check the whole segment before trying more seams. Take transverse
+segments across the full pavement at both ends. On each projected
+triangle clip the segment parameter to the interval where all three
+barycentric weights are nonnegative. Height is affine there, so evaluating
+both interval ends gives its extrema. Use rational arithmetic on the
+stored binary coordinates. Include every overlapping sheet. Missing
+support on an entire section leaves the check undecided.
+
+Let R be the distance between the two resulting height intervals (zero
+when they overlap). Let D be the largest horizontal distance between
+a pair of segment ends. Convexity bounds the distance between any two
+points on the sections by D. With longitudinal grade g > 0, integrating
+along any continuous piecewise linear walk gives a horizontal run of at
+least R/g. A straight walk therefore requires a combined absolute change
+in endpoint elevations of at least max(0, R − gD).
+
+Even if the walking bearing varies by face, the gradient norm of a
+walkable face is at most sqrt(g² + c²) for crossfall limit c. If the
+entire chord remains on one continuous walkable surface, integrate along
+that chord to get the weaker bound max(0, R − D sqrt(g² + c²)) on the
+same elevation change. A switchback separated by walls or a void can
+avoid this hypothesis. The run bound still applies to a continuous ramp.
+
+The pedestrian review rounds required rise and run down and the chord
+length and possible rises up to whole millimetres. The two endpoint
+change fields are lower bounds, independent of the interior triangulation.
+They apply to endpoints on the measured sections. Moving the sections,
+adding steps or changing the required mode needs a separate comparison.
+A zero bound does not establish feasibility.
+
 ### Fitting the road before the fork
 
 A road can meet a walking arm just before its fixed seam. A steep road

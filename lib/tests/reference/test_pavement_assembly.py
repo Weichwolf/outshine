@@ -104,6 +104,7 @@ from scipy.sparse import csr_matrix, eye
 from lib.tests.fixtures.infrastructure.grade_certificates import (
     audit_ties,
     contradiction,
+    walk_run_bound,
 )
 
 
@@ -171,6 +172,52 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_walk_bound_uses_interior_gate_extrema_and_both_windings(self):
+        # Only the middle of the lower gate reaches elevation 1. Using
+        # its ends alone would double the required climb.
+        vertices = np.array(
+            [[0.0, 0, 0], [0, 1, 1], [0, 2, 0], [3, 0, 2], [3, 1, 2], [3, 2, 2]]
+        )
+        mesh = Mesh(
+            vertices, np.array([[0, 1, 3], [1, 3, 4], [1, 2, 4], [2, 4, 5], [0, 0, 0]])
+        )
+        low = np.array([[0.0, 0], [0, 2]])
+        high = low + [3, 0]
+        bound = walk_run_bound(mesh, low, high, 0.25, 0.125)
+        self.assertEqual(
+            bound,
+            {
+                "minimum_rise_mm": 1000,
+                "minimum_run_mm": 4000,
+                "maximum_chord_mm": 3606,
+                "straight_endpoint_change_mm": 98,
+                "continuous_tread_endpoint_change_mm": 0,
+            },
+        )
+        self.assertEqual(bound, walk_run_bound(mesh, high[::-1], low, 0.25, 0.125))
+        strict = walk_run_bound(mesh, low, high, 0.125, 0.125)
+        self.assertEqual(strict["continuous_tread_endpoint_change_mm"], 362)
+        with self.assertRaises(ValueError):
+            walk_run_bound(mesh, low, high, 0, 0)
+        self.assertIsNone(walk_run_bound(mesh, low, high + [1, 0], 0.25, 0.125))
+
+    def test_walk_bound_allows_contact_and_does_not_round_up_the_rise(self):
+        mesh = Mesh(
+            np.array([[0.0, 0, 0], [2, 0, 0.25], [0, 2, 0]]), np.array([[0, 1, 2]])
+        )
+        a = np.array([[0.0, -1], [0, 3]])
+        b = np.array([[1.0, -1], [1, 2]])
+        bound = walk_run_bound(mesh, a, b, 0.125, 0.0)
+        self.assertEqual(bound["minimum_run_mm"], 1000)
+        self.assertEqual(bound["straight_endpoint_change_mm"], 0)
+        vertices = mesh.vertices.copy()
+        vertices[1, 2] = np.nextafter(0.25, 0)
+        mesh = Mesh(vertices, mesh.triangles)
+        self.assertEqual(walk_run_bound(mesh, a, b, 0.125, 0.0)["minimum_run_mm"], 999)
+        self.assertEqual(
+            walk_run_bound(mesh, a, b[::-1] * [0, 1], 0.125, 0.0)["minimum_run_mm"], 0
+        )
+
     def test_grade_contradiction_needs_a_strict_gap_after_box_residuals(self):
         # The two rows together require x <= 0.25 and x >= 0.5.
         pair = csr_matrix([[1.0], [-1.0]])

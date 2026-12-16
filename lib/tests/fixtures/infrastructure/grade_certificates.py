@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from fractions import Fraction
 from itertools import combinations, pairwise
+from math import ceil, floor, isqrt
 from unittest.mock import patch
 
 import numpy as np
@@ -19,6 +20,81 @@ from outshine.architecture.transport import (
 )
 from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, eye, hstack, vstack
+
+
+def _gate_heights(mesh, gate):
+    """Exact extrema on the supported parts of a horizontal line segment."""
+    xyz = mesh.vertices[mesh.triangles]
+    xy = xyz[:, :, :2]
+    hits = np.all(
+        (xy.min(axis=1) <= gate.max(axis=0)) & (xy.max(axis=1) >= gate.min(axis=0)),
+        axis=1,
+    )
+    start, end = [tuple(map(Fraction, point)) for point in gate]
+
+    def side(a, b, p):
+        return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+
+    for triangle in xyz[hits]:
+        a, b, c = [tuple(map(Fraction, row)) for row in triangle]
+        area = side(a, b, c)
+        if not area:
+            continue
+        low, high = Fraction(0), Fraction(1)
+        z = slope = 0
+        for p, q, r in ((a, b, c), (b, c, a), (c, a, b)):
+            weight = side(p, q, start) / area
+            delta = side(p, q, end) / area - weight
+            z += weight * r[2]
+            slope += delta * r[2]
+            if delta > 0:
+                low = max(low, -weight / delta)
+            elif delta < 0:
+                high = min(high, -weight / delta)
+            elif weight < 0:
+                break
+        else:
+            if low <= high:
+                yield z + low * slope
+                yield z + high * slope
+
+
+def _upper_mm(squared):
+    # For q > 0 the largest integer strictly below sqrt(q) has square
+    # at most ceil(q) - 1. This also handles exact millimetres.
+    return 1 + isqrt(ceil(squared * 1000**2) - 1) if squared else 0
+
+
+def walk_run_bound(mesh, first, last, grade, crossfall):
+    """Bound every continuous graded path joining the two fixed gates."""
+    heights = [list(_gate_heights(mesh, gate)) for gate in (first, last)]
+    if not all(heights):
+        return None
+    a, b = heights
+    rise = max(Fraction(0), min(a) - max(b), min(b) - max(a))
+    # Every straight chord is bounded by the longest corner pair.
+    squared = max(
+        sum((Fraction(x) - Fraction(y)) ** 2 for x, y in zip(p, q, strict=True))
+        for p in first
+        for q in last
+    )
+    limit = Fraction(grade)
+    if limit <= 0 or crossfall < 0:
+        raise ValueError("Need positive grade and nonnegative crossfall")
+    # Even varying the bearing on every face cannot exceed this norm
+    # on a continuous surface that is walkable over the entire chord.
+    norm2 = limit**2 + Fraction(crossfall) ** 2
+    return {
+        "minimum_rise_mm": floor(1000 * rise),
+        "minimum_run_mm": floor(1000 * rise / limit),
+        "maximum_chord_mm": _upper_mm(squared),
+        "straight_endpoint_change_mm": max(
+            0, floor(1000 * rise) - _upper_mm(squared * limit**2)
+        ),
+        "continuous_tread_endpoint_change_mm": max(
+            0, floor(1000 * rise) - _upper_mm(squared * norm2)
+        ),
+    }
 
 
 def contradiction(matrix, rhs, limit):
