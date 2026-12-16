@@ -20,6 +20,7 @@ from outshine.architecture.transport.retaining_contacts import (
     retaining_surface_contacts,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.wall_ground import WallGround
 
@@ -130,10 +131,13 @@ def fit_entrance_walk(
     course=None,
 ):
     tol = CONTACT_TOLERANCE_M
+    area = polygonal_area(area)
     nearby = walk.index.geometries[walk.index.query(area, "intersects")]
     if not len(nearby):
         return None
-    pavement = shapely.union_all(nearby, grid_size=1e-6)
+    pavement = polygonal_area(shapely.union_all(nearby, grid_size=1e-6))
+    if pavement.is_empty:
+        return None
     footprint = area.difference(pavement, grid_size=1e-6)
     if footprint.geom_type != "Polygon" or not footprint.buffer(tol).covers(landing):
         return None
