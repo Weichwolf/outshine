@@ -101,16 +101,26 @@ class ArchitectureDependencies(unittest.TestCase):
         self.assertFalse(assembly & planners)
         self.assertTrue(planners <= self.graph["outshine.architecture.station_access"])
 
-    def test_station_owns_final_search_and_shares_only_the_graph_kernel(self):
+    def test_station_plans_before_screening_and_shares_the_walk_graph(self):
         package = "outshine.architecture."
         finish = package + "station_access"
         search = package + "buildings.hall_approaches"
         gallery = package + "buildings.station_branches"
+        routes = package + "buildings.hall_routes"
+        transfers = package + "buildings.hall_transfers"
+        checks = package + "buildings.station_contacts"
         graph = package + "transport.walk_graph"
         self.assertIn(finish, self.graph["outshine.world.mesh"])
-        self.assertFalse({search, gallery} & self.graph["outshine.world.mesh"])
-        self.assertTrue({search, gallery} <= self.graph[finish])
-        self.assertIn(graph, self.graph[search])
+        self.assertFalse({search, gallery, routes, transfers} & self.graph["outshine.world.mesh"])
+        self.assertTrue({search, gallery, routes} <= self.graph[finish])
+        self.assertTrue({graph, transfers} <= self.graph[routes])
+        self.assertFalse({graph, transfers} & self.graph[search])
+        self.assertFalse({gallery, search, checks} & (self.graph[routes] | self.graph[transfers]))
+        self.assertIn(checks, self.graph[search])
+        for name in ("station_flights", "station_landings"):
+            shared = package + "buildings." + name
+            self.assertIn(shared, self.graph[gallery])
+            self.assertIn(shared, self.graph[transfers])
         self.assertIn(graph, self.graph[package + "transport.bridge_walk_sharing"])
         self.assertFalse(self.graph[graph])
         self.assertEqual(
@@ -141,6 +151,8 @@ class ArchitectureDependencies(unittest.TestCase):
                 package + "station_access",
                 package + "covered_access",
                 package + "buildings.station_branches",
+                package + "buildings.hall_transfers",
+                package + "buildings.hall_routes",
                 package + "buildings.boarding_walks",
             }
         )

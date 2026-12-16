@@ -62,21 +62,23 @@ def _treads_covered(surface, stair):
     return True
 
 
+def verified_flight_contacts(meshes, stair):
+    low, high = stair.ports
+    along = np.subtract(high.point, low.point)
+    treads = meshes.get(stair.material)
+    return (
+        _seated(meshes.get("station terrazzo"), low, -along)
+        and _seated(treads, low, along)
+        and _treads_covered(treads, stair)
+        and _seated(treads, high, -along)
+        and _seated(meshes.get("paving"), high, along)
+    )
+
+
 def verified_stair_contacts(meshes, concourse):
-    for branch in concourse.branches:
-        stair = branch.stair
-        low, high = stair.ports
-        along = np.subtract(high.point, low.point)
-        treads = meshes.get(stair.material)
-        if not (
-            _seated(meshes.get("station terrazzo"), low, -along)
-            and _seated(treads, low, along)
-            and _treads_covered(treads, stair)
-            and _seated(treads, high, -along)
-            and _seated(meshes.get("paving"), high, along)
-        ):
-            return False
-    return bool(concourse.branches)
+    return bool(concourse.branches) and all(
+        verified_flight_contacts(meshes, branch.stair) for branch in concourse.branches
+    )
 
 
 def hall_contact_failure(floor, panels, stairs, meshes):

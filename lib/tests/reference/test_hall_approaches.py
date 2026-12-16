@@ -9,7 +9,10 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.surface_platforms import SurfacePlatform
 from outshine.architecture.site_plan import AccessPlan
-from outshine.architecture.station_access import finish_station_access
+from outshine.architecture.station_access import (
+    finish_station_access,
+    prepare_station_access,
+)
 from outshine.architecture.transport.grade_bounds import contact_bound, upper_mm
 from outshine.architecture.transport.road_grade_contacts import surface_index
 from outshine.architecture.transport.walk_clearance import headroom_conflicts
@@ -22,7 +25,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.face_windows import box_faces
 from outshine.geometry.mesh_buffers import MeshBuffers
 
-from lib.tests.fixtures.infrastructure.pedestrian_crossing_review import (
+from lib.tests.fixtures.infrastructure.hall_approach_review import (
     _check_obstruction,
     _check_platform_level,
 )
@@ -64,11 +67,15 @@ class HallApproaches(unittest.TestCase):
     def finish(self):
         revision = finish_station_access(
             self.meshes,
-            self.access,
+            prepare_station_access(
+                self.access,
+                (),
+                self.transport,
+                shapely.box(-20, -20, 20, 20),
+                shapely.STRtree([]),
+            ),
             {},
             None,
-            self.transport,
-            shapely.box(-20, -20, 20, 20),
         )
         self.assertIs(self.meshes, revision.meshes)
         self.assertFalse(self.access.hall_searches)

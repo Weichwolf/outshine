@@ -120,6 +120,14 @@ def _floor(ports, axis, width, outline):
             return shapely.set_precision(floor, 1e-6)
 
 
+def opening_piers(polygon, opening):
+    """Cut all passages at once so shared facades retain no narrow slivers."""
+    piers = tuple(polygons(polygon.difference(opening)))
+    if piers and all(not p.buffer(-JOIN_TOLERANCE_M / 2).is_empty for p in piers):
+        return piers
+    return ()
+
+
 def hall_concourse(transport, form, hall, stairs, reserved):
     ports = [min(s.ports, key=lambda p: p.elevation) for s in stairs]
     level = ports[0].elevation
@@ -172,10 +180,8 @@ def hall_concourse(transport, form, hall, stairs, reserved):
                 revised = replace(hall, corridor=corridor)
                 passages = tuple(revised if p is hall else p for p in form.passages)
                 opening = shapely.union_all([p.corridor for p in passages])
-                piers = tuple(polygons(form.polygon.difference(opening)))
-                if not piers or any(
-                    p.buffer(-JOIN_TOLERANCE_M / 2).is_empty for p in piers
-                ):
+                piers = opening_piers(form.polygon, opening)
+                if not piers:
                     continue
                 return (
                     HallConcourse(
@@ -308,10 +314,8 @@ def connect_hall(
             # Subtract the through cut once. Clipping to the block first can
             # leave a thin, full-height wall at an oblique shared facade.
             cut = shapely.union_all([p.corridor for p in passages])
-            piers = tuple(polygons(block.polygon.difference(cut)))
-            if not piers or any(
-                p.buffer(-JOIN_TOLERANCE_M / 2).is_empty for p in piers
-            ):
+            piers = opening_piers(block.polygon, cut)
+            if not piers:
                 break
             updates[block.polygon] = replace(
                 block,

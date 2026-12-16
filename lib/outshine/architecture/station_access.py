@@ -2,9 +2,12 @@
 
 from dataclasses import dataclass, field, replace
 
+import shapely
+
 from .buildings.boarding_pads import fit_boarding_pads
 from .buildings.boarding_walks import fit_boarding_walks
 from .buildings.hall_approaches import screen_hall_approaches
+from .buildings.hall_routes import HallRoutes, plan_hall_routes
 from .buildings.platform_ramps import connect_open_platforms, fit_crossing_walks
 from .buildings.station_approaches import station_platforms
 from .buildings.station_branches import ConcourseRevision, fit_concourse
@@ -164,20 +167,46 @@ class StationAccess:
         return replace(self, platforms=platforms), pavement
 
 
-def finish_station_access(meshes, access, ground_faces, openings, transport, extent):
-    """Assess hall access against the platforms remaining after gallery cuts."""
-    revision = fit_concourse(meshes, access, ground_faces, openings, transport, extent)
-    if revision is not None:
-        meshes, access, openings = revision.meshes, revision.access, revision.openings
+@dataclass(frozen=True, slots=True, eq=False)
+class StationTrials:
+    access: AccessPlan
+    forms: tuple
+    transport: tuple
+    extent: shapely.Polygon
+    rails: shapely.STRtree
+    plans: tuple[HallRoutes, ...]
+
+
+def prepare_station_access(access, forms, transport, extent, rails):
+    """Freeze the fitted owners and plan alternatives before drawing frontages."""
+    forms = tuple(forms) if access.hall_concourses else ()
+    routes = tuple(
+        plan_hall_routes(
+            access.hall_concourses,
+            access.surface_platforms,
+            transport,
+            extent,
+            forms,
+            rails,
+        )
+    )
+    return StationTrials(access, forms, tuple(transport), extent, rails, routes)
+
+
+def finish_station_access(meshes, trials, ground_faces, openings):
+    """Reuse the plans unless gallery cuts have changed the boarding surfaces."""
+    access = trials.access
+    revision = fit_concourse(
+        meshes, access, ground_faces, openings, trials.transport, trials.extent
+    )
     if not access.hall_concourses:
         return revision
-    searches = screen_hall_approaches(
-        access.hall_concourses,
-        access.surface_platforms,
-        transport,
-        extent,
-        meshes,
-    )
+    if revision is not None:
+        meshes, access, openings = revision.meshes, revision.access, revision.openings
+        trials = prepare_station_access(
+            access, trials.forms, trials.transport, trials.extent, trials.rails
+        )
+    searches = screen_hall_approaches(trials.plans, meshes)
     return ConcourseRevision(
         meshes, replace(access, hall_searches=tuple(searches)), openings
     )
