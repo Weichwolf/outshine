@@ -198,7 +198,7 @@ def _fit(
         if usable_turn(original, check, turns):
             return pavement, patch, None
 
-        if adjacent is not None:
+        if adjacent is not None or platform.walk_surfaces:
             grid = _long_grid(area, original, contacts, disks, grid_bands, spacing)
         else:
             # Cross two short cuts at the door so the grid has a pinned vertex there.
@@ -498,6 +498,8 @@ def fit_boarding_walks(platform, vertices, faces):
         surfaces.extend(surface for surface in fitted if surface is not None)
     if walks:
         platform = replace(
-            platform, boarding_walks=tuple(walks), walk_surfaces=tuple(surfaces)
+            platform,
+            boarding_walks=tuple(walks),
+            walk_surfaces=(*platform.walk_surfaces, *surfaces),
         )
     return platform, pavement

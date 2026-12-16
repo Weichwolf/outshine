@@ -99,6 +99,7 @@ def architecture_spotlights(frame, architecture, *, exterior_level=1.0):
             for tunnel in (
                 *architecture.pedestrian_tunnels,
                 *architecture.platform_passages,
+                *architecture.station_concourses,
             )
             for light in tunnel.luminaires
         ),

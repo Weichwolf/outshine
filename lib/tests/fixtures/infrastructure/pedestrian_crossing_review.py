@@ -485,7 +485,7 @@ def _boarding_contacts(world, case):
     }
 
 
-def _boarding_walk(world, case, head, material):
+def _boarding_walk(world, case, head, material, *, expected=None):
     """Start on the rectangular door landing before turning onto the walk."""
     guides = [
         (platform, guide)
@@ -494,7 +494,7 @@ def _boarding_walk(world, case, head, material):
         if np.linalg.norm(np.subtract(guide.coords[-1], head.point))
         <= CONTACT_TOLERANCE_M
     ]
-    assert len(guides) == case["connected_doors"]
+    assert len(guides) == (case["connected_doors"] if expected is None else expected)
     platform = guides[0][0]
     doors = [
         (door, landing, stop)
@@ -529,7 +529,8 @@ def _boarding_walk(world, case, head, material):
             )
         reports.append(_door_walk(world, case, head, material, guide, door, landing))
         previous, previous_stop = guide, stop
-    assert not doors, "unconnected door on the departure platform"
+    if expected is None:
+        assert not doors, "unconnected door on the departure platform"
     return reports
 
 
@@ -560,6 +561,38 @@ def _door_walk(world, case, head, material, guide, door, landing):
         peak = max(peak, float(np.linalg.norm(gradients, axis=1).max()))
     assert peak <= case["maximum_crossfall"]
     return guide.length, peak
+
+
+def _branch_walks(world, case):
+    (concourse,) = world.architecture.station_concourses
+    assert [len(b.platform.boarding_walks) for b in concourse.branches] == case[
+        "branch_doors"
+    ]
+    results = []
+    for branch, flights in zip(concourse.branches, case["branch_flights"], strict=True):
+        stair = branch.stair
+        low, high = stair.ports
+        axis = shapely.LineString([low.point, high.point])
+        # The upper platform spans the lower apron in plan. Sample each
+        # port on its own receiving surface, then sweep all tread volumes.
+        lower = stair_profile(world, axis, (stair.material,))
+        upper = stair_profile(world, axis, (stair.material, "paving"))
+        for report, index in ((lower, 0), (upper, 1)):
+            assert report["status"] == "treads and risers verified", report
+            assert report["flights"] == flights and not report["obstructions"], report
+            assert report["port_offsets_m"][index] == 0, report
+            slope = report["port_grades"][index]
+            assert slope["along"] <= case["maximum_grade"]
+            assert slope["across"] <= case["maximum_crossfall"]
+        walks = _boarding_walk(
+            world,
+            case,
+            high,
+            stair.material,
+            expected=len(branch.platform.boarding_walks),
+        )
+        results.append((walks, axis, branch))
+    return results
 
 
 def _station_journey(world, case):
@@ -594,7 +627,9 @@ def _station_journey(world, case):
     assert not profile["obstructions"], profile
     assert profile["flights"] == case["flights"], profile
     lengths = []
+    branches = _branch_walks(world, case)
     from_doors = [[] for _ in walks]
+    extra = [[] for group, _, _ in branches for _ in group]
     for arm in arms:
         exit_walk = shapely.LineString([start, pivot, arm])
         course = shapely.LineString(
@@ -607,9 +642,37 @@ def _station_journey(world, case):
         lengths.append(round(entry.length + stairs.length + trace.length, 3))
         for distances, (run, _) in zip(from_doors, walks, strict=True):
             distances.append(round(run + stairs.length + trace.length, 3))
+        # Follow each branch to the same street end, including the open
+        # turn through the former end wall and the entire sloping outlet.
+        distances = iter(extra)
+        for group, axis, branch in branches:
+            path = shapely.LineString(
+                [
+                    axis.coords[0],
+                    branch.junction,
+                    plan.axis.coords[1],
+                    *tunnel.axis.coords[1:-1],
+                    pivot,
+                    arm,
+                ]
+            )
+            for direction, toe in ((path, 0), (path.reverse(), -1)):
+                walk = _station_leg(
+                    world,
+                    case,
+                    direction,
+                    (("station terrazzo", path), ("sidewalk", exit_walk)),
+                )
+                assert (
+                    abs(walk.coords[toe][2] - branch.stair.ports[0].elevation)
+                    <= CONTACT_TOLERANCE_M
+                )
+            for run, _ in group:
+                next(distances).append(round(run + axis.length + walk.length, 3))
     return {
         "platform_to_street_m": lengths,
-        "doors_to_street_m": from_doors,
+        "doors_to_street_m": from_doors + extra,
+        "branch_flights": case["branch_flights"],
         "landing_to_street_m": from_doors[0],
         "far_door_to_street_m": from_doors[1],
         "far_door_turn_slope": round(far_turn, 6),
@@ -622,7 +685,11 @@ def _station_journey(world, case):
 
 def _platform_opening(world, case):
     """Require a connected grip around the opening on the departure platform."""
-    (platform,) = (p for p in world.architecture.surface_platforms if p.boarding_walks)
+    (platform,) = (
+        p
+        for p in world.architecture.surface_platforms
+        if len(p.boarding_walks) == case["connected_doors"]
+    )
     (rim,) = platform.footprint.interiors
     slot = shapely.LineString(case["slot_enu_m"])
     assert platform.footprint.exterior.buffer(0.001).covers(slot)

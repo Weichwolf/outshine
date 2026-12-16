@@ -422,6 +422,35 @@ stair intact. Neither a failed trial nor absence of a guide proves that
 the site lacks a route. Verify clearance and continuity on the assembled
 surfaces before accepting a guide.
 
+### Branches from the lower turn
+
+The [station branch planner](../../../lib/outshine/architecture/buildings/station_branches.py)
+starts at a lower turn with a fitted street exit. Require a unique
+continuous public tunnel axis across the other islands. Continue the
+floor at the existing lower elevation. Only open the end wall after
+checking the gallery and roof against the assembled scene.
+
+For each unserved island, project the nearest landing onto the extension.
+Try that position and twenty offsets in each direction at quarter-width
+spacing. Try both stair directions and runs from 8 to 14 m in half-metre
+increments. Reserve the door pads, fit level end treads and intermediate
+rests, and blend the entire upper stair edge into the platform. The
+outer seam must agree at the breakpoints of both triangulations. Keep
+the stair clear of other structures. Only replace paving faces whose
+corners match the fitted island at their own elevations.
+
+The first fitting slot is a candidate. Search the boarding walks with the
+seat fixed and retain the original scene if a selected stair serves no
+door. A site can still have unserved doors. Neither the slot search nor
+a failed fit proves that a missing connection is impossible.
+
+A platform lies directly above the lower apron. Sampling the highest
+paving at both ends would measure the platform height at the stair toe.
+Check the toe against the lower terrazzo and the head against the upper
+paving. Check tread coverage, individual risers and overhead clearance
+on emitted faces. Trace both directions through the former wall to both
+street arms and count unverified doors separately.
+
 ### Joining sidewalk sections across windows
 
 [Station sidewalks](../../../lib/outshine/architecture/buildings/station_sidewalks.py)
