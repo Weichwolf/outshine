@@ -3,17 +3,110 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.bridge_junctions import BridgeJunction
 from outshine.architecture.transport.pedestrian_overpasses import (
     DECK_DEPTH_M,
     MAX_SUPPORT_SPAN_M,
     walking_deck_supports,
 )
+from outshine.architecture.transport.river_walks import (
+    draw_river_landings,
+    fit_river_walk,
+    river_walks,
+)
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
+from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 
 
 class PedestrianOverpassTest(unittest.TestCase):
+    def test_bank_landing_spans_only_the_cut_with_headroom_below(self):
+        foot = SimpleNamespace(
+            point=(0, 0), edge=np.array([[0.0, -0.9], [0.0, 0.9]]), elevation=3.0
+        )
+        flight = SimpleNamespace(ports=(foot, SimpleNamespace(point=(10, 0))))
+        deck = SimpleNamespace(
+            river_outline=shapely.box(-10, -2, 10, 2),
+            stairs=(flight,),
+            material="sidewalk",
+        )
+        cut = shapely.box(-1, -2, 1, 2)
+        lower = SimpleNamespace(footprint=cut, treads=[cut], heights=np.array([0.0]))
+        meshes = MeshBuffers()
+        draw_river_landings(meshes, [deck], [lower])
+        meshes.pack()
+        v, f = meshes["sidewalk"]
+        self.assertAlmostEqual(shapely.area(shapely.polygons(v[f, :2])).sum(), 1.8)
+        np.testing.assert_allclose(v[:, 2], 3)
+        self.assertAlmostEqual(meshes["bridge deck"][0][:, 2].min(), 3 - DECK_DEPTH_M)
+        lower.heights[0] = 1
+        blocked = MeshBuffers()
+        draw_river_landings(blocked, [deck], [lower])
+        self.assertFalse(blocked)
+
+    def test_river_walk_keeps_both_approaches_and_seats_the_stairs(self):
+        foot = {"class": "path", "subclass": "footway"}
+        bridge = foot | {"brunnel": "bridge", "layer": 1}
+        steps = bridge | {"subclass": "steps"}
+        outline = shapely.box(-61, -5, 61, 6)
+        extent = shapely.box(-70, -70, 70, 70)
+        water = shapely.box(-40, 0, 40, 10)
+        lower = shapely.LineString([(-60, -3), (60, -3)])
+        walk = SimpleNamespace(
+            floor=SimpleNamespace(route=SimpleNamespace(line=lower)),
+            layer=1,
+            replaced=(id(outline),),
+        )
+        source = [
+            (outline, {"class": "bridge", "layer": 2}),
+            (shapely.LineString([(-38, 3), (0, 4), (38, 3)]), bridge),
+        ]
+        for sign in (1, -1):
+            bank = (sign * 60, 3)
+            source.extend(
+                [
+                    (shapely.LineString([bank, (sign * 38, 3)]), steps),
+                    (shapely.LineString([(sign * 60, -3), bank]), foot),
+                ]
+            )
+        fixed = lower.buffer(1)
+        (plan,) = river_walks(source, [walk], extent, water, fixed)
+        self.assertEqual(plan.mapped, plan.flights)
+        self.assertFalse(list(river_walks(source[:-1], [walk], extent, water, fixed)))
+        self.assertFalse(list(river_walks(source, [walk], extent, water, outline)))
+        self.assertIsNone(fit_river_walk(plan, (), 0))
+        banks = []
+        for sign in (-1, 1):
+            area = shapely.box(sign * 60 - 3, 0, sign * 60 + 3, 6)
+            xy = np.asarray(area.exterior.coords)[:4]
+            banks.append(
+                BridgeJunction(
+                    area,
+                    Mesh(
+                        np.c_[xy, np.full(4, sign * 0.2)],
+                        np.array([[0, 1, 2], [0, 2, 3]]),
+                    ),
+                )
+            )
+        deck = fit_river_walk(plan, banks, 0)
+        self.assertIsNotNone(deck)
+        self.assertGreaterEqual(len(deck.supports), 4)
+        for stair, level in zip(deck.stairs, (-0.2, 0.2), strict=True):
+            self.assertAlmostEqual(stair.heights[0], level)
+            self.assertAlmostEqual(stair.heights[-1], deck.elevation)
+            self.assertLessEqual(np.max(np.diff(stair.heights)), 0.20)
+            self.assertLess(
+                shapely.LineString(stair.ports[-1].edge).distance(deck.footprint), 1e-6
+            )
+        verts = banks[0].mesh.vertices.copy()
+        verts[:, 2] += verts[:, 1] * 0.05
+        banks[0] = BridgeJunction(
+            banks[0].footprint, Mesh(verts, banks[0].mesh.triangles)
+        )
+        self.assertIsNone(fit_river_walk(plan, banks, 0))
+
     def test_rail_footbridge_joins_fragmented_guides_to_public_paths(self):
         def route(points, tags):
             return "transportation", shapely.LineString(points), tags

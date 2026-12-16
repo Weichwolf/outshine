@@ -1618,7 +1618,13 @@ def _assemble(
     support.suspended_route_decks = tuple(
         SuspendedRouteDeck(
             deck.material,
-            draw_pedestrian_overpass(meshes, deck, grade),
+            draw_pedestrian_overpass(
+                meshes,
+                deck,
+                grade
+                if deck.river_outline is None
+                else bed_contact_height(source, water_plan, deck.footprint, grade),
+            ),
             deck.footprint,
             deck.elevation - DECK_DEPTH_M,
             (
@@ -2246,6 +2252,11 @@ def _assemble(
     profiled_walks = {
         shapely.normalize(deck.source) for deck in architecture.pedestrian_overpasses
     }
+    river_outlines = set()
+    for deck in architecture.pedestrian_overpasses:
+        if deck.river_outline is not None:
+            river_outlines.add(deck.river_outline)
+            profiled_walks.update(deck.flights)
     replaced_footbridges = shapely.union_all(
         [
             deck.replaced_walk.buffer(2e-6, cap_style="square")
@@ -2350,6 +2361,16 @@ def _assemble(
                 geometry = geometry.difference(shapely.union_all(claims))
             if kind == "bridge":
                 layer = prop.get("layer", 1)
+                if river_outlines:
+                    geometry = shapely.union_all(
+                        [
+                            part
+                            for part in shapely.get_parts(geometry)
+                            if part not in river_outlines
+                        ]
+                    )
+                    if geometry.is_empty:
+                        continue
                 geometry = unclaimed_bridge_outline(
                     geometry,
                     built_outlines.get((layer, prop.get("id"))),

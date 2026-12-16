@@ -31,7 +31,7 @@ from .bridge_review import (
     outline_review,
 )
 from .catalog import CONTINENTS, family
-from .stair_review import platform_stair_profile, stair_profile
+from .stair_review import platform_stair_profile, river_walk_review, stair_profile
 
 HERE = Path(__file__).parent
 ENDPOINT_TOLERANCE_M = 0.02
@@ -318,6 +318,13 @@ def replay(case, *, snapshot, pins, cache, rail_journeys=False):
         source, mesh = _assemble(case, snapshot, pins, cache)
     except (ValueError, FileNotFoundError) as failure:
         return row | {"error": str(failure)}
+    river_walks = [
+        river_walk_review(mesh, deck, MATERIALS["path"])
+        for deck in getattr(mesh.architecture, "pedestrian_overpasses", ())
+        if deck.river_outline is not None
+    ]
+    if river_walks:
+        row["river_walks"] = river_walks
     if stairs := getattr(mesh.architecture, "platform_side_stairs", ()):
         row["platform_stairs"] = [
             platform_stair_profile(mesh, stair, MATERIALS["path"]) for stair in stairs

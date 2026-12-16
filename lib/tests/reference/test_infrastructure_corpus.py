@@ -38,12 +38,31 @@ from lib.tests.fixtures.infrastructure.route_review import (
     _source_axes,
     _support,
 )
-from lib.tests.fixtures.infrastructure.stair_review import stair_profile
+from lib.tests.fixtures.infrastructure.stair_review import _bank_link, stair_profile
 
 HERE = Path(__file__).resolve().parent.parent / "fixtures" / "infrastructure"
 
 
 class InfrastructureCorpusTest(unittest.TestCase):
+    def test_river_stair_approach_ignores_lower_floor_and_detects_overhang(self):
+        axis = shapely.LineString([(0, 0), (3, 0)])
+        world = LocalGeometry()
+        for start, end, z, material in (
+            (0, 3, -3, "sidewalk"),
+            (0, 1, 0, "sidewalk"),
+            (1.1, 3, 0, "sidewalk"),
+            (2, 2.1, 2, "road"),
+        ):
+            world.geometry.add(
+                material,
+                [[start, -1, z], [end, -1, z], [end, 1, z], [start, 1, z]],
+                [[0, 1, 2], [0, 2, 3]],
+            )
+        world.geometry.pack()
+        report = _bank_link(world, axis, ("sidewalk",), 0)
+        self.assertAlmostEqual(report["uncovered_m2"], 0.08)
+        self.assertEqual(report["obstructions"], ["road"])
+
     @classmethod
     def setUpClass(cls):
         cls.catalog = json.loads((HERE / "cases.json").read_text())
