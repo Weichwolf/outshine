@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.building_form import building_form
 from outshine.architecture.buildings.building_passages import (
     GROUND_CEILING_M,
     PORTAL_WIDTH_M,
@@ -17,14 +18,21 @@ from outshine.architecture.buildings.covered_bridge_walks import (
     covered_bridge_walks,
     seat_bridge_walks,
 )
+from outshine.architecture.buildings.hall_concourses import hall_concourse
 from outshine.architecture.buildings.interiors.entrance_lighting import (
+    ENTRANCE_LIGHT_REACH_M,
+    concourse_light_seats,
     passage_light_seats,
 )
 from outshine.architecture.transport.passage_guards import (
     draw_passage_guards,
     draw_platform_opening_guards,
 )
-from outshine.architecture.transport.stairs import GroundFlight, fit_stairway
+from outshine.architecture.transport.stairs import (
+    GroundFlight,
+    fit_counted_stairway,
+    fit_stairway,
+)
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.sampling import SurfaceSampler
@@ -34,7 +42,7 @@ from outshine.rendering.passage_light import (
     near_lower_deck,
     passage_probe_regions,
 )
-from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.ground_surface import indexed_surface_elevations, path_width
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 
@@ -217,6 +225,70 @@ class BuildingPassageTest(unittest.TestCase):
                     maximum_traces=300,
                 )
                 self.assertIsNotNone(route)
+
+    def test_level_concourse_follows_stair_walk_and_protects_boarding_tracks(self):
+        paths = (line((0, -8), (0, 0.2)), line((1.4, -8), (1.4, 0)))
+        stairs = [fit_counted_stairway(path, 1.4, (1.6, 0), 10) for path in paths]
+        hall = BuildingPassage(
+            paths[0],
+            shapely.box(-1, -9, 2.4, 1),
+            FOOTWAY,
+            0,
+            3,
+            vault=False,
+            ground_branches=paths,
+        )
+        form = building_form(
+            shapely.box(-6, -10, 6, 30), 0, 5, Survey([]), None, (hall,), "wall", None
+        )
+        outline = shapely.box(-2, 3, 0, 25)
+        platform = (outline, {"subclass": "platform", "layer": 1, "id": 42})
+        walk = line((1.4, 0), (1.4, 3), (1.4, 25))
+        cross = (line((-1, 12), (2, 12)), FOOTWAY | {"level": 1})
+        track = line((-3, 3), (-3, 25))
+
+        empty = shapely.Polygon()
+
+        def plan(path=walk, extra=(cross,), reserved=empty, pair=stairs):
+            transport = [platform, (path, FOOTWAY | {"level": 1}), *extra]
+            return hall_concourse(transport, form, hall, pair, reserved)
+
+        for path, pair in ((walk, stairs), (walk.reverse(), stairs[::-1])):
+            floor, revised, building = plan(path, pair=pair)
+            self.assertTrue(floor.footprint.covers(outline))
+            # The stair stagger may trim the envelope but cannot widen it.
+            strip = line((1.4, 3), (1.4, 25)).buffer(
+                path_width(FOOTWAY) / 2, cap_style="square"
+            )
+            envelope = shapely.union_all([outline, strip, floor.edge]).convex_hull
+            self.assertTrue(floor.footprint.buffer(1e-6).covers(strip))
+            self.assertLess(
+                floor.footprint.convex_hull.hausdorff_distance(envelope), 1e-6
+            )
+            self.assertTrue(revised.corridor.buffer(2e-6).covers(floor.footprint))
+            self.assertEqual(building.top, form.top)
+            self.assertFalse(any(p.intersection(outline).area for p in building.piers))
+            for stair in stairs:
+                self.assertTrue(floor.edge.covers(line(*stair.ports[-1].edge)))
+            np.testing.assert_array_equal(floor.heights(np.ones((3, 3))), 0)
+            seats = list(concourse_light_seats(floor))
+            self.assertTrue(seats)
+            radius = np.sqrt(ENTRANCE_LIGHT_REACH_M**2 - floor.ceiling**2)
+            coverage = shapely.union_all(
+                [shapely.Point(s.ceiling_seat[:2]).buffer(radius) for s in seats]
+            )
+            self.assertTrue(coverage.covers(outline))
+        self.assertIsNone(plan(extra=()))
+        self.assertIsNone(plan(reserved=outline))
+        self.assertIsNone(plan(extra=((cross[0], cross[1] | {"access": "private"}),)))
+        self.assertIsNone(plan(extra=((cross[0], cross[1] | {"level": 2}),)))
+        self.assertIsNone(plan(path=line((1, 0), (1, 3), (1, 25))))
+        self.assertIsNone(
+            plan(extra=(cross, (track, {"subclass": "tram", "layer": 1})))
+        )
+        self.assertIsNotNone(
+            plan(extra=(cross, (track, {"subclass": "tram", "layer": -1})))
+        )
 
     def test_ground_passage_retains_usable_profile_out_to_both_approaches(self):
         axis = line((0, -11), (0, 11))

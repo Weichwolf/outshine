@@ -42,6 +42,7 @@ from outshine.architecture.buildings.hillside import fit_hillside_storeys
 from outshine.architecture.buildings.interiors.dining import DiningPendant
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     EntranceLightSeat,
+    concourse_light_seats,
     install_entrance_luminaires,
 )
 from outshine.architecture.buildings.interiors.workspaces import TaskLight
@@ -2001,7 +2002,11 @@ def _assemble(
             draw_walk_wall_guards(meshes, guard_site, occupied, guard_ground.heights)
     stair_sites = shapely.STRtree([s.footprint for s in fitted.ground_stairs])
     facade_obstacles = shapely.STRtree(footprints)
-    building_lights = []
+    building_lights = [
+        seat
+        for floor in architecture.hall_concourses
+        for seat in concourse_light_seats(floor)
+    ]
     retained_floors = []
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         service = building_service.get(form.polygon)
@@ -2119,6 +2124,8 @@ def _assemble(
         for layer, platforms in canopy_platforms.items()
     }
     platform_claims = defaultdict(list)
+    for floor in architecture.hall_concourses:
+        platform_claims[floor.source_way, floor.source_layer].append(floor.outline)
     for platform in architecture.surface_platforms:
         if platform.source_way is not None:
             platform_claims[platform.source_way, platform.source_layer].append(

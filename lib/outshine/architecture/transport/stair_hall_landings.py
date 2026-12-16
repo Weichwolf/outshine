@@ -125,7 +125,8 @@ def _pair(first, second, hall):
 def share_hall_landings(stairs, passages, features, reserved):
     halls = [p for p in passages if len(p.ground_branches) == 2]
     if not halls or len(stairs) < 2:
-        return
+        return []
+    joined = []
     lower = [min(s.ports, key=lambda p: p.elevation).point for s in stairs]
     fixed = {pt for pt, *_ in receiving_walks(features, set(lower))}
     for hall in halls:
@@ -153,3 +154,5 @@ def share_hall_landings(stairs, passages, features, reserved):
                 if k not in indices
             ):
                 stairs[i], stairs[j] = pair
+                joined.append((hall, pair))
+    return joined

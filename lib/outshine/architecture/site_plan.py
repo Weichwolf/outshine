@@ -25,6 +25,7 @@ class ArchitecturePlan:
     stoop_luminaires: tuple = ()
     service_access: tuple = ()
     covered_walks: tuple = ()
+    hall_concourses: tuple = ()
     fitted_paths: tuple = ()
     indoor_routes: tuple = ()
     parking_stair_access: tuple = ()

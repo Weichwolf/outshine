@@ -114,6 +114,7 @@ from lib.tests.fixtures.infrastructure.grade_certificates import (
     audit_ties,
     contradiction,
     endpoint_change_mm,
+    perpendicular_floor_bound,
     pinned_cut_bound,
     strip_expansion_mm2,
     transverse_run_bound,
@@ -478,6 +479,14 @@ class PavementAssemblyTest(unittest.TestCase):
         for direction in (axis, axis[::-1]):
             bound = transverse_run_bound(mesh, first, direction, 0.25, 0.125)
             self.assertEqual(bound, expected)
+            ring = [(0, 0), (1, 1), (0, 10)]
+            self.assertEqual(
+                perpendicular_floor_bound(mesh, ring, 0, direction, 0.25, 0.125),
+                {"minimum_run_mm": 4000, "maximum_normal_mm": 3000},
+            )
+            self.assertIsNone(
+                perpendicular_floor_bound(mesh, ring, 0, direction, 0.25, 0.12)
+            )
             self.assertIsNone(
                 transverse_run_bound(
                     mesh, first, direction, 0.25, np.nextafter(0.125, 0)

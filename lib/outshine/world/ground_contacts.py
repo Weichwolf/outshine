@@ -18,6 +18,10 @@ from outshine.architecture.buildings.covered_bridge_walks import (
     ROOF_DEPTH_M,
     seat_bridge_walks,
 )
+from outshine.architecture.buildings.hall_concourses import (
+    HallConcourse,
+    hall_concourse,
+)
 from outshine.architecture.buildings.platform_passages import (
     passage_sites,
     trim_platform_contacts,
@@ -490,7 +494,7 @@ def _install_bridge_seats(networks, vertices, faces, extent, protected):
 def paved_walk_contacts(walks, extent, footprints, names, graded, barriers):
     landings = {
         label for label, (work, material) in graded.items()
-        if material in PAVED_WALK_MATERIALS and isinstance(work, LandingPiece)
+        if material in PAVED_WALK_MATERIALS and isinstance(work, (LandingPiece, HallConcourse))
     }
     walk = shapely.union_all(
         [*walks, *(footprints[i] for i in sorted(landings))], grid_size=1e-6
@@ -701,7 +705,7 @@ def fit_ground_contacts(
         rail_space=station_rails,
         flights=flights,
     )
-    share_hall_landings(ground_stairs, covered_walks, source.features, bodies)
+    paired_halls = share_hall_landings(ground_stairs, covered_walks, source.features, bodies)
     stairs = [*elevated_stairs, *ground_stairs]
     branches, aprons, replaced_paths = local_stair_branches(
         source.features,
@@ -887,6 +891,39 @@ def fit_ground_contacts(
             ]
         ),
     )
+    for hall, pair in paired_halls:
+        form = next(
+            (f for f in building_forms if any(p is hall for p in f.passages)), None
+        )
+        if form is None or not all(any(s is flight for s in stairs) for flight in pair):
+            continue
+        reserved = shapely.union_all(
+            [
+                bodies,
+                station_rails,
+                track_paving,
+                carriageway_footprint(roads),
+                *(p.footprint for p in (*landings, *links, *aprons, *approaches)),
+                *(
+                    s.footprint
+                    for s in stairs
+                    if all(s is not flight for flight in pair)
+                ),
+                *(f.polygon for f in building_forms if f is not form),
+            ]
+        )
+        plan = hall_concourse(transport, form, hall, pair, reserved)
+        if plan is None:
+            continue
+        floor, opening, updated = plan
+        landings.append(floor)
+        joined_edges = joined_edges.union(floor.edge)
+        architecture.hall_concourses += (floor,)
+        covered_walks = tuple(opening if p is hall else p for p in covered_walks)
+        architecture.covered_walks = covered_walks
+        building_forms = [updated if f is form else f for f in building_forms]
+        old = set(form.volumes(form.top))
+        building_volumes = [v for v in building_volumes if v not in old] + updated.volumes(updated.top)
     if fitted_turns:
         joined_edges = shapely.union_all(
             [
@@ -3515,7 +3552,7 @@ def fit_ground_contacts(
                 if id(earthwork) in separately_drawn and material == ground_material:
                     continue
                 if material == ground_material and (
-                    recessed or isinstance(earthwork, (LandingPiece, StairApron))
+                    recessed or isinstance(earthwork, (LandingPiece, StairApron, HallConcourse))
                     or id(earthwork) in bank_panels
                 ):
                     if isinstance(earthwork, LandingPiece) and earthwork.panel_stations is not None:

@@ -171,8 +171,40 @@ def transverse_run_bound(mesh, first, axis, grade, crossfall):
     even isolated fragments too short for a full contact. Taking their hull
     can only relax the bound. A missing bound does not establish feasibility.
     """
+    contacts = _transverse_contacts(mesh, axis, crossfall)
+    if contacts is None:
+        return None
+    last, levels = contacts
+    a = [z for _, z in _gate_knots(mesh, first)]
+    return _run_bound(first, a, last, levels, grade, crossfall)
+
+
+def perpendicular_floor_bound(mesh, ring, elevation, axis, grade, crossfall):
+    """Bound straight ramps normal to a fixed axis from a level polygon."""
+    if grade <= 0 or crossfall < 0:
+        raise ValueError("Need positive grade and nonnegative crossfall")
+    contacts = _transverse_contacts(mesh, axis, crossfall)
+    if contacts is None:
+        return None
+    _, levels = contacts
+    z = Fraction(elevation)
+    rise = max(Fraction(0), z - max(levels), min(levels) - z)
+    (x, y), (u, v) = [tuple(map(Fraction, point)) for point in axis]
+    dx, dy = u - x, v - y
+    # Signed distance to the infinite line is affine. Its absolute value
+    # achieves a maximum at a polygon vertex, even for a concave floor.
+    area = max(abs(dx * (Fraction(b) - y) - dy * (Fraction(a) - x)) for a, b in ring)
+    return {
+        "maximum_normal_mm": _upper_mm(area**2 / (dx**2 + dy**2)),
+        "minimum_run_mm": floor(1000 * rise / Fraction(grade)),
+    }
+
+
+def _transverse_contacts(mesh, axis, crossfall):
     start, end = [tuple(map(Fraction, point)) for point in axis]
     delta = tuple(y - x for x, y in zip(start, end, strict=True))
+    if start == end:
+        return None
     limit2 = Fraction(crossfall) ** 2 * sum(d * d for d in delta)
     # Each triangle contributes two knots, including coincident endpoints.
     knots = iter(_gate_knots(mesh, axis))
@@ -187,8 +219,7 @@ def transverse_run_bound(mesh, first, axis, grade, crossfall):
         tuple(x + t * d for x, d in zip(start, delta, strict=True))
         for t in (min(stations), max(stations))
     ]
-    a = [z for _, z in _gate_knots(mesh, first)]
-    return _run_bound(first, a, last, levels, grade, crossfall)
+    return last, levels
 
 
 def _run_bound(first, a, last, b, grade, crossfall):
