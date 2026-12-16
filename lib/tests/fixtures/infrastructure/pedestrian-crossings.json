@@ -57,6 +57,9 @@
     "radius_m": 148,
     "walk": 27615490,
     "boarding_runs": 26,
+    "boarding_windows": [
+      {"offset_m": [4, 3], "boarding_runs": 31, "boarding_bridge_lengths_m": {"0.4": 40, "0.55": 1, "0.6": 3}}
+    ],
     "boarding_bridge_lengths_m": {"0.4": 42, "0.6": 2},
     "boarding_stops": [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3],
     "end_ties_m": [4.16, 1.60],

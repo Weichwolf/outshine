@@ -207,7 +207,17 @@ leg including its swept end caps and test the combined strip for
 support and headroom. Repeat at the shifted origin. Inspect
 the retaining faces and their ends against the existing sidewalk.
 
-Add `--certify-ties` to inspect the strict retained-walk attempts in order.
+Check all 44 doors in each crop. The default crop has 26 continuous
+boarding runs and the shifted crop has 31. The fixture pins deployment
+lengths separately because the fitted track and platform profiles change
+with the crop. Both use the same slope, headroom and seam checks.
+
+Add `--certify-ties` to inspect boarding pads and retained walks in order.
+Group pad attempts by `pad_enu_m`. Compare `area_m2` and check each
+rejected grid for a positive contradiction margin. On a fitted grid,
+`excluded_change_m` bounds the peak vertex change from below as for
+the strict bend pair. A missing margin leaves the trial unresolved.
+
 Factors multiply a reach of 1.5 pavement widths at each end. The
 extension pair counts additional lengths of the same size carried over
 unusable pavement beyond the base fit. A pair in `ties_m` gives the

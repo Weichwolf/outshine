@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings import boarding_walks
 from outshine.architecture.transport import (
     pavement_junction_fit,
     pavement_links,
@@ -45,9 +46,18 @@ def contradiction(matrix, rhs, limit):
     return lower - upper if lower > upper else None
 
 
+def _check_peak(entry, matrix, rhs, result):
+    change = float(np.max(abs(result)))
+    entry["peak_change_m"] = change
+    if change > 2e-6:
+        margin = contradiction(matrix, rhs, change - 2e-6)
+        if margin is not None:
+            entry.update(excluded_change_m=change - 2e-6, margin=str(margin))
+
+
 @contextmanager
 def audit_ties():
-    """Observe strict straight fits and the outer grade at a mapped bend."""
+    """Check strict straight, bend and boarding pad systems during replay."""
     attempts = []
     retained = service_walks._retained_service_walk
     solve = pavement_junction_fit._solve
@@ -122,16 +132,46 @@ def audit_ties():
             if margin is not None:
                 entry.update(excluded_grade_cap=grade + trial, margin=str(margin))
         if strict:
-            change = float(np.max(abs(result)))
-            entry["peak_change_m"] = change
-            if change > 2e-6:
-                margin = contradiction(system[:, :-1][:, ~pinned], rhs, change - 2e-6)
-                if margin is not None:
-                    entry.update(excluded_change_m=change - 2e-6, margin=str(margin))
+            _check_peak(entry, system[:, :-1][:, ~pinned], rhs, result)
         attempts.append(entry)
         return result
 
+    fit_pad = boarding_walks._fit_pad
+    grade_pad = boarding_walks.fit_walk_grades
+
+    def observe_pad(pavement, pad, frame):
+        entry = {
+            "pad_enu_m": pad.origin.tolist(),
+            "area_m2": pad.extent.area,
+            "status": "unresolved",
+        }
+
+        def check(mesh, area, bands, pinned, limit, grade, crossfall, **options):
+            result = grade_pad(
+                mesh, area, bands, pinned, limit, grade, crossfall, **options
+            )
+            options.pop("minimize_peak")
+            system, rhs, _, _ = pavement_junction_fit.junction_grade_constraints(
+                mesh, area, (), shapely.Polygon(), bands, grade, crossfall, **options
+            )
+            matrix = system[:, :-1][:, ~pinned]
+            if result is None:
+                margin = contradiction(matrix, rhs, limit)
+                if margin is not None:
+                    entry.update(status="infeasible mesh", margin=str(margin))
+            else:
+                _check_peak(entry, matrix, rhs, result)
+            return result
+
+        with patch.object(boarding_walks, "fit_walk_grades", check):
+            fitted = fit_pad(pavement, pad, frame)
+        if fitted is not None:
+            entry["status"] = "fitted mesh"
+        attempts.append(entry)
+        return fitted
+
     with (
+        patch.object(boarding_walks, "_fit_pad", observe_pad),
         patch.object(service_walks, "_retained_service_walk", observe),
         patch.object(retained_bends, "fit_walk_grades", check_bend),
     ):

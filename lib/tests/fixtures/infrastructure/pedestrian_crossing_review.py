@@ -62,6 +62,10 @@ def _offset_window(case, offset):
         if key in case:
             xy = (np.asarray(case[key]) - offset) * metres_at(centre[1]) / metres
             shifted[key] = xy.tolist()
+    for window in case.get("boarding_windows", []):
+        if np.array_equal(offset, window["offset_m"]):
+            shifted["boarding_runs"] = window["boarding_runs"]
+            shifted["boarding_bridge_lengths_m"] = window["boarding_bridge_lengths_m"]
     return shifted
 
 
