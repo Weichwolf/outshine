@@ -993,6 +993,33 @@ class PavementAssemblyTest(unittest.TestCase):
         surfaces["sidewalk"][0][:, 2] = 0
         self.assertFalse(_terminal_layouts(routes, corner, tip, 1.8, surfaces, empty))
 
+    def test_strict_full_width_ties_attain_minimum_peak_change(self):
+        # A 2 m run admits 16 cm of the 50 cm rise. Both ends must move
+        # 17 cm to attain the minimum peak, even with every vertex free.
+        mesh = Mesh(
+            [[0, 0, 0], [2, 0, 0.5], [2, 1, 0.5], [0, 1, 0]],
+            [[0, 1, 2], [0, 2, 3]],
+        )
+        area = shapely.box(0, 0, 2, 1)
+
+        def fit(limit):
+            return junction_fit.fit_walk_grades(
+                mesh,
+                area,
+                [(area, np.eye(2))],
+                np.zeros(4, bool),
+                limit,
+                0.08,
+                0.02,
+                surface_grade=0.25,
+                tie_bands=[(area, np.eye(2), True, 0.02)],
+                strict_ties=True,
+                minimize_peak=True,
+            )
+
+        self.assertIsNone(fit(0.169))
+        np.testing.assert_allclose(fit(0.5), [0.17, -0.17, -0.17, 0.17], atol=2e-6)
+
     def test_one_fixed_steep_exit_does_not_relax_the_other(self):
         # A pinned 12% descent forces the common peak. The second arm
         # starts at 10% but can reach 8% by moving its free corner 2 cm.

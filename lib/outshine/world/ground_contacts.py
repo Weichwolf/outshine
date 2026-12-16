@@ -243,6 +243,7 @@ from outshine.architecture.transport.stacked_bridge_feeders import (
 )
 from outshine.architecture.transport.stair_bank_access import bank_stairs
 from outshine.architecture.transport.stair_branches import (
+    StairApron,
     local_stair_branches,
     receiving_aprons,
 )
@@ -3508,7 +3509,7 @@ def fit_ground_contacts(
                 if id(earthwork) in separately_drawn and material == ground_material:
                     continue
                 if material == ground_material and (
-                    recessed or isinstance(earthwork, LandingPiece)
+                    recessed or isinstance(earthwork, (LandingPiece, StairApron))
                     or id(earthwork) in bank_panels
                 ):
                     if isinstance(earthwork, LandingPiece) and earthwork.panel_stations is not None:

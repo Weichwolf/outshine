@@ -86,6 +86,7 @@ def _offset_window(case, offset):
         "ports_enu_m",
         "retained_port_enu_m",
         "through_walk_enu_m",
+        "paired_stair_enu_m",
         "bend_enu_m",
         "crest_guard_enu_m",
         "branch_ends_enu_m",
@@ -669,7 +670,28 @@ def _passage_path(world, case):
     return passage
 
 
-def _hall_elbow_review(hall, surface, case):
+def _paired_stairs(features, world, case):
+    """Verify the emitted runs independently of obstructions and approach grades."""
+    axes = [
+        shapely.normalize(shapely.set_precision(part, 1e-6))
+        for layer, geom, tags in features
+        if layer == "transportation" and tags.get("subclass") == "steps"
+        for part in shapely.get_parts(geom)
+        if part.geom_type == "LineString"
+    ]
+    reports = []
+    for point in case["paired_stair_enu_m"]:
+        (axis,) = (
+            line for line in axes if line.boundary.dwithin(shapely.Point(point), 0.001)
+        )
+        report = stair_profile(world, axis, {"sidewalk", "paving"})
+        assert report["status"] == "treads and risers verified", report
+        reports.append(report)
+    assert [report["risers"] for report in reports] == case["paired_stair_risers"]
+    return reports
+
+
+def _hall_elbow_review(world, hall, surface, case):
     """Isolate the two-arm contact problem before fitting full stair edges."""
     first, joint = hall.route.coords[:2]
     (last,) = (
@@ -693,8 +715,20 @@ def _hall_elbow_review(hall, surface, case):
     )
     arms = [shapely.LineString([end, joint]) for end in (first, last)]
     strips = [arm.buffer(width / 2, cap_style="flat") for arm in arms]
-    assert hall.corridor.covers(shapely.union_all(strips))
-    report = {}
+    # Check the installed transitions across both apron seams, including
+    # the first 40 cm of each stair head, before testing a replacement.
+    sweep = shapely.LineString(points).buffer(width / 2, quad_segs=32)
+    assert hall.corridor.covers(sweep)
+    floor, slopes = _strip_floor(surface, sweep)
+    _check_headroom(world, floor, sweep.bounds, case)
+    index = surface_index(surface)
+    hits = index.query(sweep, "intersects")
+    overlap = shapely.intersection(index.geometries[hits], sweep)
+    faces = hits[shapely.area(overlap) > CONTACT_TOLERANCE_M**2]
+    assert _continuous_panels(surface, index, faces, sweep)
+    report = {
+        "installed_peak_slope": round(float(np.linalg.norm(slopes, axis=1).max()), 4)
+    }
     for level in (False, True):
         fit = fit_walk_elbow(
             points, list(map(float, levels)), width, grade, fall, level_ends=level
@@ -747,7 +781,7 @@ def _stair_hall_review(world, case, side):
     return {
         "length_m": round(path.length, 3),
         "branches": len(hall.ground_branches),
-        "isolated_elbow": _hall_elbow_review(hall, surface, case),
+        "isolated_elbow": _hall_elbow_review(world, hall, surface, case),
         "lights": lights,
         "checked_headroom_m": case["headroom_m"],
         "peak_surface_slope": round(float(np.linalg.norm(slopes, axis=1).max()), 4),
@@ -1633,6 +1667,8 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         "approaches": [round(approach.course.length, 3) for approach in approaches],
         "crossing": None,
     }
+    if "paired_stair_enu_m" in case:
+        report["paired_stairs"] = _paired_stairs(source.features, world, case)
     if "boarding_runs" in case:
         report["boarding"] = _boarding_contacts(world, case)
     if (through := case.get("through_walk_enu_m")) is not None:

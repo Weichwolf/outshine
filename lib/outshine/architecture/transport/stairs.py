@@ -7,10 +7,12 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import vertical_faces
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     PASSAGE_WIDTH_M,
     at_grade_width,
     path_material,
+    path_width,
     route_area,
 )
 
@@ -507,22 +509,90 @@ def ground_flights(features, domain, height, carried):
         yield GroundFlight(axis, tags, stair, fitted_width < width)
 
 
+def _centred_flight(flight, reduction_mm):
+    """Keep every section centre, tread depth, riser and landing height."""
+    if "width" in flight.tags or flight.narrowed:
+        return flight
+    stair = flight.stair
+    width = at_grade_width(flight.tags)
+    if width is None or width <= COMPACT_STAIR_WIDTH_M:
+        return flight
+    target = max(COMPACT_STAIR_WIDTH_M, width - reduction_mm / 1000)
+    centre = stair.sections.mean(axis=1, keepdims=True)
+    edges = centre + (stair.sections - centre) * (target / width)
+    corners = np.concatenate((edges[:-1], edges[1:, ::-1]), axis=1)
+    fitted = stairway_from_treads(
+        np.array([p.point for p in stair.ports]),
+        corners,
+        stair.heights,
+        stair.material,
+        [p.elevation for p in stair.ports],
+    )
+    if fitted is None or not stair.footprint.buffer(CONTACT_TOLERANCE_M).covers(
+        fitted.footprint
+    ):
+        return None
+    return GroundFlight(flight.axis, flight.tags, fitted, True)
+
+
+def _separate_flights(first, second):
+    """Minimize peak default width loss in mm for fixed, centred sections."""
+    if first.axis.intersects(second.axis):
+        return None
+    # Each section contracts into itself. For a given loss budget,
+    # shrinking both by that much gives the smallest two footprints.
+    low = 0
+    high = int(np.ceil(1000 * (path_width({}) - COMPACT_STAIR_WIDTH_M)))
+    best = None
+    while low < high:
+        trial = (low + high + 1) // 2
+        a, b = (_centred_flight(item, trial) for item in (first, second))
+        if (
+            a is None
+            or b is None
+            or a.stair.footprint.dwithin(b.stair.footprint, CONTACT_TOLERANCE_M)
+        ):
+            low = trial
+        else:
+            best = a, b
+            high = trial - 1
+    return best
+
+
 def select_ground_flights(flights, water, rail_space, carried):
-    accepted = []
+    candidates = []
     displaced = set()
     for flight in flights:
         if flight.axis in carried:
             continue
-        stair = flight.stair
-        if rail_space.intersects(stair.footprint):
+        footprint = flight.stair.footprint
+        if rail_space.intersects(footprint):
             displaced.add(flight.axis)
-            continue
-        if not water.intersects(stair.footprint) and not any(
-            other.stair.footprint.intersects(stair.footprint) for other in accepted
+        elif not water.intersects(footprint):
+            candidates.append(flight)
+
+    # Solve isolated pairs together. In larger groups keep the existing
+    # selection order so a recovered flight cannot displace a third stair.
+    index = shapely.STRtree([f.stair.footprint for f in candidates])
+    accepted = []
+    for i, flight in enumerate(candidates):
+        area = flight.stair.footprint
+        neighbours = index.query(area, "intersects")
+        if len(neighbours) == 2:
+            j = next(k for k in neighbours if k != i)
+            other = candidates[j]
+            if j > i and len(index.query(other.stair.footprint, "intersects")) == 2:
+                pair = _separate_flights(flight, other)
+                if pair is not None:
+                    flight, candidates[j] = pair
+        if any(
+            other.stair.footprint.intersects(flight.stair.footprint)
+            for other in accepted
         ):
-            accepted.append(flight)
-            if flight.narrowed:
-                displaced.add(flight.axis)
+            continue
+        accepted.append(flight)
+        if flight.narrowed:
+            displaced.add(flight.axis)
     return accepted, displaced
 
 
