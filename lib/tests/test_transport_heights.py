@@ -95,6 +95,25 @@ class TransportHeights(unittest.TestCase):
         self.assertAlmostEqual(z[1], 4.98, places=6)
         self.assertLess(abs(z[3] - z[1]), 0.001)
 
+    def test_preferred_grade_keeps_the_forced_slope_at_the_fixed_edge(self):
+        from scipy.sparse import csc_matrix
+
+        source = Mesh(self.vertices * [1, 1, 0.5] + [0, 0, 163], self.faces)
+        slopes = csc_matrix([[-1, 1, 0], [-1, 0, 1]])
+        for weighted in (False, True):
+            result = fit_surface_heights(
+                source,
+                self.frames,
+                fixed={0: 163, 1: 163.04},
+                ceiling=(slopes, [0.05, 0.05]),
+                preferred_ceiling=(0.02, [2, 2]),
+                area_weighted=weighted,
+            )
+            self.check(result.mesh, self.frames)
+            np.testing.assert_allclose(
+                result.mesh.vertices[:, 2], [163, 163.04, 163.02], atol=1e-7, rtol=0
+            )
+
     def test_fully_fixed_surface_still_checks_grade_and_contact_ranges(self):
         source = Mesh(self.vertices, self.faces)
         pins = {2: 0.04, 0: 0.0, 1: 0.03}
