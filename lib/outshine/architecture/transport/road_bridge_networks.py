@@ -29,7 +29,7 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 
-from .bridge_alley_access import close_alley_mouth
+from .bridge_alley_access import alley_closures
 from .bridge_approaches import (
     DESIGN_TIE_IN_M,
     bridge_approach_sets,
@@ -1641,7 +1641,58 @@ def _fit_walk_crossings(
     return None
 
 
-def _fit_high_side_spans(layout, lower, water, ground, source, protected, **options):
+def _fit_crossing_alternatives(
+    layout, lower, water, ground, source, protected, fixed, buildings, **options
+):
+    """Keep all side road contacts before considering a single alley closure."""
+    args = layout, lower, water, ground, source, protected
+
+    def alternatives():
+        yield options
+        closures = alley_closures(
+            options["ground_crossing"],
+            layout.footprint,
+            options["approach_routes"],
+            fixed,
+            buildings,
+        )
+        for revised, removed in sorted(closures, key=lambda pair: pair[1].axis.length):
+            yield options | {
+                "ground_crossing": revised,
+                "ground_replacements": (*options["ground_replacements"], removed),
+            }
+
+    for trial in alternatives():
+        deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
+        fitted = _fit_network(*args, deadline=deadline, **trial)
+        if fitted is not None:
+            return layout, (
+                fitted,
+                trial["ground_crossing"],
+                lower,
+                trial["ground_replacements"],
+                (),
+                (),
+            )
+        timed_out = monotonic() >= deadline
+        deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
+        walk = _fit_walk_crossings(*args, deadline=deadline, **trial)
+        if walk is not None:
+            return layout, walk
+        timed_out |= monotonic() >= deadline
+        deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
+        span = _fit_high_side_spans(*args, deadline=deadline, **trial)
+        if span is not None:
+            return span
+        # A timeout cannot justify discarding a contact or cutting a longer section.
+        if timed_out or monotonic() >= deadline:
+            return None
+    return None
+
+
+def _fit_high_side_spans(
+    layout, lower, water, ground, source, protected, *, deadline=None, **options
+):
     crossing = options["ground_crossing"]
     reservations = options["side_road_reservations"]
     if (
@@ -1651,7 +1702,8 @@ def _fit_high_side_spans(layout, lower, water, ground, source, protected, **opti
         or not crossing.road_ends
     ):
         return None
-    deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
+    if deadline is None:
+        deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
     footprint, axes, limits, anchors, _, _ = layout
     preview = _network_top(
         footprint,
@@ -2266,61 +2318,25 @@ def plan_road_bridge_networks(
                 "tram_tracks": tram_tracks,
                 "side_road_reservations": side_road_reservations,
             }
-            result = _fit_network(
-                layout, lower, water, ground, source, protected, **fit_options
-            )
-            if (
-                result is None
-                and through_approaches is not None
-                and crossing
-                and not clearance_floors
-            ):
-                walk_fit = _fit_walk_crossings(
+            if through_approaches is None or not crossing or clearance_floors:
+                result = _fit_network(
                     layout, lower, water, ground, source, protected, **fit_options
                 )
-                if walk_fit is None and crossing.road_ends:
-                    deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
-                    closure = close_alley_mouth(
-                        crossing, footprint, lower_context, fixed_terrain, buildings
-                    )
-                    if closure is not None:
-                        revised, removed = closure
-                        retained = (*replacements, removed)
-                        fit_options.update(
-                            ground_crossing=revised, ground_replacements=retained
-                        )
-                        fitted = _fit_network(
-                            layout,
-                            lower,
-                            water,
-                            ground,
-                            source,
-                            protected,
-                            deadline=deadline,
-                            **fit_options,
-                        )
-                        walk_fit = (
-                            (fitted, revised, lower, retained, (), ())
-                            if fitted is not None
-                            else _fit_walk_crossings(
-                                layout,
-                                lower,
-                                water,
-                                ground,
-                                source,
-                                protected,
-                                deadline=deadline,
-                                **fit_options,
-                            )
-                        )
-                if walk_fit is None:
-                    span_fit = _fit_high_side_spans(
-                        layout, lower, water, ground, source, protected, **fit_options
-                    )
-                    if span_fit is not None:
-                        layout, walk_fit = span_fit
-                        footprint, axes = layout.footprint, layout.axes
-                if walk_fit is not None:
+            else:
+                alternative = _fit_crossing_alternatives(
+                    layout,
+                    lower,
+                    water,
+                    ground,
+                    source,
+                    protected,
+                    fixed_terrain,
+                    buildings,
+                    **fit_options,
+                )
+                if alternative is not None:
+                    layout, walk_fit = alternative
+                    footprint, axes = layout.footprint, layout.axes
                     (
                         result,
                         crossing,

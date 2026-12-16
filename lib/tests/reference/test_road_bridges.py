@@ -10,6 +10,7 @@ from outshine.architecture.building_clearances import (
     BuildingClearances,
     bridge_clearances,
 )
+from outshine.architecture.transport.bridge_alley_access import alley_closures
 from outshine.architecture.transport.bridge_approaches import (
     BridgeApproach,
     GroundRoadArm,
@@ -40,6 +41,7 @@ from outshine.architecture.transport.road_bridge_networks import (
     _axis_grade_change,
     _bridge_edge_paint,
     _bridge_surface_problem,
+    _fit_crossing_alternatives,
     _fit_high_side_spans,
     _fit_network,
     _network_top,
@@ -1371,7 +1373,76 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertTrue(np.isfinite(z).all())
         self.assertLessEqual(abs(np.diff(z) / np.diff(y)).max(), 0.16001)
 
+    def test_shorter_cuts_first_and_failed_cuts_do_not_accumulate(self):
+        network = "outshine.architecture.transport.road_bridge_networks"
+        layout = SimpleNamespace(footprint=shapely.Polygon())
+        long = GroundRouteReplacement(1, shapely.LineString([(0, 0), (0, 8)]))
+        short = GroundRouteReplacement(2, shapely.LineString([(0, 0), (0, 5)]))
+        with (
+            patch(
+                f"{network}.alley_closures", return_value=[("a", long), ("b", short)]
+            ),
+            patch(f"{network}._fit_network", side_effect=[None, None, "fit"]) as direct,
+            patch(f"{network}._fit_walk_crossings", return_value=None),
+            patch(f"{network}._fit_high_side_spans", return_value=None) as span,
+        ):
+            _, result = _fit_crossing_alternatives(
+                layout,
+                (),
+                (),
+                None,
+                None,
+                None,
+                None,
+                None,
+                ground_crossing="both",
+                ground_replacements=(),
+                approach_routes=(),
+            )
+        self.assertEqual(
+            [c.kwargs["ground_crossing"] for c in span.call_args_list], ["both", "b"]
+        )
+        self.assertEqual(
+            [c.kwargs["ground_replacements"] for c in direct.call_args_list],
+            [(), (short,), (long,)],
+        )
+        self.assertEqual(result[3], (long,))
+
+    def test_expired_intact_fit_does_not_authorize_alley_closure(self):
+        network = "outshine.architecture.transport.road_bridge_networks"
+        with (
+            patch(f"{network}.alley_closures") as closures,
+            patch(f"{network}.monotonic", side_effect=[0, 6, 6, 6, 6, 6]),
+            patch(f"{network}.BRIDGE_SURFACE_TIME_LIMIT_S", 5),
+            patch(f"{network}._fit_network", return_value=None),
+            patch(f"{network}._fit_walk_crossings", return_value=None),
+            patch(f"{network}._fit_high_side_spans", return_value=None) as span,
+        ):
+            self.assertIsNone(
+                _fit_crossing_alternatives(
+                    None,
+                    (),
+                    (),
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    ground_crossing="both",
+                    ground_replacements=(),
+                    approach_routes=(),
+                )
+            )
+        span.assert_called_once()
+        closures.assert_not_called()
+
     def test_raised_side_road_lands_beyond_a_lower_sidewalk(self):
+        self._check_side_road(alternate_access=False)
+
+    def test_keep_alley_mouth_even_when_a_detour_allows_closure(self):
+        self._check_side_road(alternate_access=True)
+
+    def _check_side_road(self, *, alternate_access):
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)), optimize_bridge_surfaces=False
         )
@@ -1384,14 +1455,28 @@ class RoadBridgeTest(unittest.TestCase):
         lead = shapely.LineString([(0, 4), (0, 65)])
         seam = shapely.LineString([(-1.7, 4), (1.7, 4)])
         port = GroundRoadContact(inside, lead, seam, 3.4, 0.17)
+        alley = shapely.LineString([(0, 0), (0, 65)])
         crossing = GroundCrossings(
-            {inside: shapely.box(-1.7, 0, 1.7, 4)}, (seam,), (port,)
+            {alley if alternate_access else inside: shapely.box(-1.7, 0, 1.7, 4)},
+            (seam,),
+            (port,),
         )
         sidewalk = shapely.LineString([(-18, 7), (18, 7)])
-        passage = shapely.LineString([(0, -14), (0, 3.95)])
+        passage = shapely.LineString(
+            [(0, -14), (0, 2.25 if alternate_access else 3.95)]
+        )
         walking_tags = {"class": "path", "subclass": "footway"}
+        access = (
+            (
+                (alley, {"class": "service", "service": "alley", "id": 42}),
+                (shapely.LineString([(0, 40), (12, 40)]), {"class": "service"}),
+                (shapely.LineString([(12, 32), (12, 48)]), {"class": "tertiary"}),
+            )
+            if alternate_access
+            else ((alley, {"class": "service", "id": 42}),)
+        )
         routes = (
-            (shapely.LineString([(0, 0), (0, 65)]), {"class": "service", "id": 42}),
+            *access,
             (sidewalk, walking_tags),
             (passage, walking_tags),
         )
@@ -1424,8 +1509,32 @@ class RoadBridgeTest(unittest.TestCase):
                 ),
             )
         )
-        expanded, (result, revised, lower, replacements, _, _) = _fit_high_side_spans(
-            layout, lower, (), ground, source, empty, **options
+        buildings = shapely.STRtree([])
+        if alternate_access:
+            (closure,) = alley_closures(crossing, deck, routes, empty, buildings)
+            revised, removed = closure
+            self.assertFalse(revised.road_ends)
+            self.assertIsNotNone(
+                _fit_network(
+                    layout,
+                    lower,
+                    (),
+                    ground,
+                    source,
+                    empty,
+                    **(
+                        options
+                        | {
+                            "ground_crossing": revised,
+                            "ground_replacements": (removed,),
+                        }
+                    ),
+                )
+            )
+        expanded, (result, revised, lower, replacements, _, _) = (
+            _fit_crossing_alternatives(
+                layout, lower, (), ground, source, empty, empty, buildings, **options
+            )
         )
         top, solid, aprons = result
         self.assertGreater(revised.seams[0].centroid.y, area.bounds[3])

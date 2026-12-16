@@ -65,6 +65,28 @@ This excludes a rise of 0.80 m for these contacts and bands on every mesh.
 For 0.39 m the test checks the emitted triangle gradients on both legs.
 Changing the contacts or lengthening the route requires a new bound.
 
+### Keeping an alley connected to a bridge
+
+For a fixed through deck, rank side road variants by the pair
+(number of mouths closed, length of removed axis). The road bridge planner
+tries the original contacts with a direct fit, walk adjustments and an
+extended side span over the sidewalk. Only then does it consider eligible
+single closures in increasing order of cut length. Each attempt starts
+from the original contacts. An expired fit budget still permits another
+method at the same rank but stops progression to a worse rank.
+
+With m eligible cuts this visits at most 3(m + 1) top-level fitting stages.
+If the intact variant succeeds, (0, 0) attains the lower bound for these
+two quantities. The regression in `test_road_bridges.py` admits a cut and
+fits the cut deck, yet keeps the mouth by moving the landing beyond the
+walk. It checks the emitted driving and walking surfaces and the clearance
+over the walk.
+
+A positive cut is the first success in this ordered search. Its necessity
+remains open because the fitters can miss feasible shapes. This ordering
+also leaves changes to walking routes and other parts of the site outside
+the objective. A site-wide certificate must account for those separately.
+
 ## Lateral clearance beside a stair
 
 Consider a straight walk of half-width r and a fixed stair on one side.
