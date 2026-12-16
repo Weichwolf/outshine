@@ -171,6 +171,18 @@ def _bank_link(world, axis, materials, foot):
     )
 
 
+def bank_turn_review(world, turn, flight, materials):
+    """Follow the fitted run and both approaches on the emitted bank."""
+    return {
+        "run_m": round(turn.run.length, 4),
+        "stairs": _profile(world, turn.run, materials),
+        "approaches": [
+            _bank_link(world, axis, materials, port.elevation)
+            for axis, port in zip((turn.link, turn.exit), flight.ports, strict=True)
+        ],
+    }
+
+
 def river_walk_review(world, deck, materials):
     """Include the two oblique top treads where they complete the deck strip."""
     strip = deck.source.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat")

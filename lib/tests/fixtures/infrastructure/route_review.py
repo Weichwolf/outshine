@@ -31,7 +31,12 @@ from .bridge_review import (
     outline_review,
 )
 from .catalog import CONTINENTS, family
-from .stair_review import platform_stair_profile, river_walk_review, stair_profile
+from .stair_review import (
+    bank_turn_review,
+    platform_stair_profile,
+    river_walk_review,
+    stair_profile,
+)
 
 HERE = Path(__file__).parent
 ENDPOINT_TOLERANCE_M = 0.02
@@ -325,6 +330,11 @@ def replay(case, *, snapshot, pins, cache, rail_journeys=False):
     ]
     if river_walks:
         row["river_walks"] = river_walks
+    if turns := getattr(mesh.architecture, "stair_bank_turns", ()):
+        row["stair_bank_turns"] = [
+            bank_turn_review(mesh, turn, flight, MATERIALS["path"])
+            for turn, flight in turns
+        ]
     if stairs := getattr(mesh.architecture, "platform_side_stairs", ()):
         row["platform_stairs"] = [
             platform_stair_profile(mesh, stair, MATERIALS["path"]) for stair in stairs
