@@ -3,7 +3,10 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_lane_layout import PAINT_WIDTH_M
-from outshine.architecture.transport.ground_lane_markings import ground_lane_markings
+from outshine.architecture.transport.ground_lane_markings import (
+    WheelPolish,
+    ground_lane_markings,
+)
 from outshine.architecture.transport.road_curves import fit_road_curves
 from outshine.terrain.ground_surface import at_grade_routes
 
@@ -32,6 +35,30 @@ class RoadCurveTest(unittest.TestCase):
         self.assertTrue(
             line.buffer(PAINT_WIDTH_M / 2 + 1e-6).covers(shapely.union_all(paint))
         )
+
+    def test_wheel_paths_respect_lane_width_and_stop_at_the_end_of_the_road(self):
+        axis = shapely.LineString([(-12, 0), (12, 0)])
+        street = axis.buffer(3.5, cap_style="flat")
+        ground = (
+            np.array([[-12, -3.5, 0], [12, -3.5, 0], [12, 3.5, 0], [-12, 3.5, 0]]),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        points = np.array(
+            [[0, y, 0] for y in (-2.53, -0.97, 0.97, 2.53, 0, 1.75, 3.5)]
+            + [[13, 0, 0], [0, 0.97, 5]]
+        )
+        for line in (axis, axis.reverse()):
+            traffic = []
+            paint = ground_lane_markings(
+                [(line, self.tags)], street, street, {axis: 7.0}, (), traffic=traffic
+            )
+            self.assertFalse(paint)
+            wear = WheelPolish(traffic, ground, np.zeros(3)).sample(points)
+            np.testing.assert_allclose(wear[:4], 1)
+            self.assertTrue((wear[4:] < 0.02).all())
+            np.testing.assert_array_equal(
+                wear, WheelPolish(traffic * 2, ground, np.zeros(3)).sample(points)
+            )
 
     def test_short_links_favour_more_bends_then_larger_heading_changes(self):
         for turns, expected in (

@@ -68,6 +68,7 @@ from outshine.materials.meadow_material import (
     sward_shadow_tile,
 )
 from outshine.materials.mineral_finishes import (
+    ASPHALT_POLISH,
     REGIONAL_WAVE_WEIGHTS,
     WALK_JOINT,
     aggregate_tint_slope,
@@ -1211,6 +1212,7 @@ def draw_surfaces(
         )
         prog["hasShoreSubstrate"].value = shore
         prog["hasGroundBlend"].value = target is not None
+        prog["asphaltPolish"].value = ASPHALT_POLISH if detail == "asphalt" else (0, 0)
         prog["concreteJoint"].value = WALK_JOINT if name == "sidewalk" else (0, 0, 0, 0)
         prog["surfaceColonization"].value = target in COLONIZATION_MATERIALS
         prog["hasWallRunoff"].value = runoff

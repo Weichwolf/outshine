@@ -3760,6 +3760,7 @@ def fit_ground_contacts(
             reserved_paint.union(marked_crossings),
             road_widths,
             ground_replacements,
+            traffic=support.traffic_courses,
         ),
     )
     draw_projected_paint(meshes, approach_markings, *road_mesh)
