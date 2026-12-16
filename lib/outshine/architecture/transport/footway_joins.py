@@ -4,10 +4,10 @@ import numpy as np
 import shapely
 
 
-def public_footway(tags):
+def public_footway(tags, *, subclass="footway"):
     return (
         tags.get("class") == "path"
-        and tags.get("subclass") == "footway"
+        and tags.get("subclass") == subclass
         and tags.get("footway") != "crossing"
         and tags.get("access") in (None, "yes", "public", "permissive")
         and tags.get("foot") not in ("no", "private")

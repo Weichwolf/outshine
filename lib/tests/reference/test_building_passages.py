@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -18,7 +19,11 @@ from outshine.architecture.buildings.covered_bridge_walks import (
     covered_bridge_walks,
     seat_bridge_walks,
 )
-from outshine.architecture.buildings.hall_concourses import hall_concourse
+from outshine.architecture.buildings.hall_concourses import (
+    HallConcourse,
+    connect_hall,
+    hall_concourse,
+)
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     ENTRANCE_LIGHT_REACH_M,
     concourse_light_seats,
@@ -43,6 +48,7 @@ from outshine.rendering.passage_light import (
     passage_probe_regions,
 )
 from outshine.terrain.ground_surface import indexed_surface_elevations, path_width
+from outshine.world.geometry_products import LocalGeometry
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 
@@ -289,6 +295,123 @@ class BuildingPassageTest(unittest.TestCase):
         self.assertIsNotNone(
             plan(extra=(cross, (track, {"subclass": "tram", "layer": -1})))
         )
+
+    def test_concourse_link_preserves_walk_level_and_requires_every_opening(self):
+        axis = line((0, -6), (0, -4), (0, 0))
+        main = shapely.box(-2, -6, 2, 1)
+        hall = BuildingPassage(
+            axis, main, FOOTWAY, 0, 3, vault=False, ground_branches=(axis,)
+        )
+        floor = HallConcourse(
+            main, line((-1, -6), (1, -6)), 0, shapely.box(-1, -4, 0, -1), 42, 1, axis, 3
+        )
+
+        def block(a, b, passages=()):
+            return building_form(
+                shapely.box(a, -8, b, 8), 0, 5, Survey([]), None, passages, "wall", None
+            )
+
+        # Clipping the cut to the oblique facade before subtraction leaves
+        # a full-height sliver across the walk despite its negligible area.
+        facade = [(4, -8), (4.1, 8)]
+        host = replace(
+            block(-4, 4, (hall,)),
+            polygon=shapely.Polygon([(-4, -8), *facade, (-4, 8)]),
+        )
+        next_block = replace(
+            block(4, 12), polygon=shapely.Polygon([*facade, (12, 8), (12, -8)])
+        )
+        last = block(12, 20)
+        walk = FOOTWAY | {"level": 1}
+        corridor = {"class": "path", "subclass": "corridor"}
+        branch = (line((4, 0), (0, 0)), walk)
+        link = (line((16, 0), (4, 0)), corridor)
+        interior = (line((16, 3), (16, 0), (17, 0)), walk | {"indoor": 1})
+        extent = shapely.box(-10, -10, 22, 12)
+        empty = shapely.Polygon()
+
+        def fit(
+            path=link,
+            target=interior,
+            end=last,
+            reserved=empty,
+            window=extent,
+        ):
+            return connect_hall(
+                [target, path, branch],
+                floor,
+                hall,
+                host,
+                [end, next_block],
+                reserved,
+                window,
+            )
+
+        joined, opening, forms = fit()
+        self.assertEqual(joined.elevation, floor.elevation)
+        self.assertEqual(joined.link.route.length, 16)
+        self.assertEqual(len(forms), 3)
+        self.assertTrue(joined.footprint.covers(main))
+        self.assertTrue(opening.corridor.covers(main))
+        for form in forms.values():
+            self.assertTrue(form.piers)
+            self.assertEqual(form.top, host.top)
+            self.assertFalse(
+                any(
+                    p.distance(joined.link.route) < path_width(walk) / 2 - 1e-6
+                    for p in form.piers
+                )
+            )
+        self.assertFalse(list(passage_light_seats(joined.link, joined.link.corridor)))
+        seats = list(concourse_light_seats(joined))
+        self.assertTrue(any(s.ceiling_seat[0] > 12 for s in seats))
+
+        # The suggested turn still needs the full swept clearance.
+        triangles = shapely.constrained_delaunay_triangles(joined.footprint)
+        xy = shapely.get_coordinates(triangles).reshape(-1, 4, 2)[:, :3].reshape(-1, 2)
+        faces = np.arange(len(xy)).reshape(-1, 3)
+        world = LocalGeometry(
+            geometry={"paving": (np.c_[xy, np.zeros(len(xy))], faces)}
+        )
+        world.support.ground_pavement_faces = {"paving": [slice(None)]}
+        world.architecture.hall_concourses = (joined,)
+
+        def turn(a, b):
+            return world.paved_walk_route(
+                a,
+                b,
+                joined.footprint,
+                width=0.8,
+                maximum_grade=0.08,
+                maximum_crossfall=0.02,
+                maximum_traces=4,
+            )
+
+        a, b = (0, -5), (16, 0)
+        self.assertAlmostEqual(turn(a, b).length, 21)
+        self.assertAlmostEqual(turn(b, a).length, 21)
+        wall = np.array([[4, -1, 0], [4, 1, 0], [4, 1, 2], [4, -1, 2]], float)
+        world.geometry["wall"] = (wall, np.array([[0, 1, 2], [0, 2, 3]]))
+        self.assertIsNone(turn(a, b))
+
+        narrower, _, _ = fit(path=(link[0], corridor | {"width": 1.2}))
+        self.assertAlmostEqual(
+            narrower.link.corridor.intersection(line((12, -2), (12, 2))).length, 1.2
+        )
+        for original, passage, changes in [
+            fit(path=(link[0], corridor | {"access": "private"})),
+            fit(path=(link[0], corridor | {"level": 2})),
+            fit(target=(interior[0], walk)),
+            fit(target=(interior[0], walk | {"indoor": 1, "level": 0})),
+            fit(target=(line((16, -1), (16, 1)), interior[1])),
+            fit(end=block(13, 20)),
+            fit(end=replace(last, top=3)),
+            fit(reserved=shapely.box(13, -1, 14, 1)),
+            fit(window=shapely.box(-5, -8, 15, 8)),
+        ]:
+            self.assertIs(original, floor)
+            self.assertIs(passage, hall)
+            self.assertEqual(changes, {host.polygon: host})
 
     def test_ground_passage_retains_usable_profile_out_to_both_approaches(self):
         axis = line((0, -11), (0, 11))

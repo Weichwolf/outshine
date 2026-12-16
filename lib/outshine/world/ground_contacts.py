@@ -20,6 +20,7 @@ from outshine.architecture.buildings.covered_bridge_walks import (
 )
 from outshine.architecture.buildings.hall_concourses import (
     HallConcourse,
+    connect_hall,
     hall_concourse,
 )
 from outshine.architecture.buildings.platform_passages import (
@@ -909,21 +910,29 @@ def fit_ground_contacts(
                     for s in stairs
                     if all(s is not flight for flight in pair)
                 ),
-                *(f.polygon for f in building_forms if f is not form),
             ]
         )
-        plan = hall_concourse(transport, form, hall, pair, reserved)
+        neighbours = [f for f in building_forms if f is not form]
+        blocked = shapely.union_all([reserved, *(f.polygon for f in neighbours)])
+        plan = hall_concourse(transport, form, hall, pair, blocked)
         if plan is None:
             continue
-        floor, opening, updated = plan
+        floor, opening, updates = connect_hall(
+            transport, *plan, neighbours, reserved, extent
+        )
         landings.append(floor)
         joined_edges = joined_edges.union(floor.edge)
         architecture.hall_concourses += (floor,)
         covered_walks = tuple(opening if p is hall else p for p in covered_walks)
+        if floor.link:
+            covered_walks += (floor.link,)
         architecture.covered_walks = covered_walks
-        building_forms = [updated if f is form else f for f in building_forms]
-        old = set(form.volumes(form.top))
-        building_volumes = [v for v in building_volumes if v not in old] + updated.volumes(updated.top)
+        old = {
+            v for f in building_forms if f.polygon in updates for v in f.volumes(f.top)
+        }
+        building_forms = [updates.get(f.polygon, f) for f in building_forms]
+        building_volumes = [v for v in building_volumes if v not in old]
+        building_volumes.extend(v for f in updates.values() for v in f.volumes(f.top))
     if fitted_turns:
         joined_edges = shapely.union_all(
             [

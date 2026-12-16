@@ -276,6 +276,11 @@ class LocalGeometry(Mapping):
             guides=(
                 *(
                     line
+                    for hall in self.architecture.hall_concourses
+                    for line in hall.walk_guides(start, finish)
+                ),
+                *(
+                    line
                     for line in self.support.rail_walk_guides
                     if line.intersects(window)
                 ),

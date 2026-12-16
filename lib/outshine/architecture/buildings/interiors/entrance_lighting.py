@@ -24,6 +24,8 @@ class EntranceLightSeat:
 
 def passage_light_seats(passage, cut):
     """Space downward lights along continuous covered spans beyond daylight reach."""
+    if passage.floor_lighting:
+        return
     height = passage.crown_m - passage.floor_m
     spans = (
         (
@@ -55,6 +57,12 @@ def passage_light_seats(passage, cut):
 
 def concourse_light_seats(floor):
     """Cover the varying hall width with rows parallel to the public walk."""
+    yield from _rows(floor, floor.main, list(floor.axis.coords)[1:])
+    if floor.link:
+        yield from _rows(floor, floor.link.corridor, floor.link.route.coords)
+
+
+def _rows(floor, footprint, axis):
     height = floor.ceiling - floor.elevation
     if not 0 < height < ENTRANCE_LIGHT_REACH_M:
         return
@@ -64,19 +72,19 @@ def concourse_light_seats(floor):
     pitch = np.sqrt(2) * radius
     if pitch < FIXTURE_LENGTH_M:
         return
-    xy = np.asarray(floor.axis.coords)
-    along = xy[-1] - xy[1]
+    xy = np.asarray(axis)
+    along = xy[-1] - xy[0]
     along /= np.linalg.norm(along)
     across = along[::-1] * [-1, 1]
-    corners = shapely.get_coordinates(floor.footprint)
+    corners = shapely.get_coordinates(footprint)
     low, high = (corners @ along).min(), (corners @ along).max()
     limits = corners @ across
     ends = np.outer([limits.min() - 1, limits.max() + 1], across)
     rows = int(np.ceil((high - low) / pitch))
-    available = floor.footprint.buffer(-np.hypot(FIXTURE_LENGTH_M, FIXTURE_WIDTH_M) / 2)
+    available = footprint.buffer(-np.hypot(FIXTURE_LENGTH_M, FIXTURE_WIDTH_M) / 2)
     for i in range(rows):
         centre = along * (low + (i + 0.5) * (high - low) / rows)
-        cut = floor.footprint.intersection(shapely.LineString(centre + ends))
+        cut = footprint.intersection(shapely.LineString(centre + ends))
         for section in shapely.get_parts(cut):
             columns = int(np.ceil(section.length / pitch))
             for j in range(columns):

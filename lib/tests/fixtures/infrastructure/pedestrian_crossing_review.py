@@ -94,6 +94,7 @@ def _offset_window(case, offset):
         "paired_stair_enu_m",
         "lower_landing_enu_m",
         "hall_end_enu_m",
+        "hall_link_enu_m",
         "bend_enu_m",
         "crest_guard_enu_m",
         "branch_ends_enu_m",
@@ -740,6 +741,34 @@ def _hall_concourse(world, case):
         _level_walk(world, case, shapely.LineString([start, case["hall_end_enu_m"]]))
         for start in case["lower_landing_enu_m"]
     ]
+    # Check the mapped bend and both interfaces with the adjoining buildings.
+    branch = shapely.LineString([case["hall_end_enu_m"], *case["hall_link_enu_m"]])
+    assert (
+        hall.link and hall.link.route.hausdorff_distance(branch) < CONTACT_TOLERANCE_M
+    )
+    assert hall.link.corridor.covers(branch.buffer(case["width_m"] / 2))
+    for leg in shapely.get_segments(branch):
+        _level_walk(world, case, leg)
+    link_length = _level_walk(
+        world, case, shapely.LineString([branch.coords[0], branch.coords[-1]])
+    )
+    turns = []
+    for start in case["lower_landing_enu_m"]:
+        course = shapely.LineString([start, *branch.coords])
+        window = course.buffer(case["width_m"] / 2 + 0.05)
+        for path in (course, course.reverse()):
+            trace = world.paved_walk_route(
+                path.coords[0],
+                path.coords[-1],
+                window,
+                width=case["width_m"],
+                maximum_grade=case["maximum_grade"],
+                maximum_crossfall=case["maximum_crossfall"],
+                headroom=case["headroom_m"],
+                maximum_traces=8,
+            )
+            assert trace is not None
+            turns.append(round(trace.length, 3))
     lights = [
         point
         for point in world.architecture.entrance_luminaires
@@ -761,6 +790,8 @@ def _hall_concourse(world, case):
     assert bound and bound["minimum_run_mm"] > bound["maximum_normal_mm"], bound
     return {
         "perpendicular_bound": bound,
+        "link_walk_m": link_length,
+        "turns_m": turns,
         "walks_m": paths,
         "lights": len(lights),
         "area_m2": round(hall.footprint.area, 2),
