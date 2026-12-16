@@ -69,6 +69,7 @@ from outshine.architecture.transport.road_grade_contacts import (
 from outshine.architecture.transport.service_walks import (
     _blocked_reach,
     _direct_walk,
+    _next_seams,
     service_walk_courses,
     service_walk_fits,
 )
@@ -541,6 +542,43 @@ class PavementAssemblyTest(unittest.TestCase):
         faces = shapely.constrained_delaunay_triangles(polygon)
         xy = shapely.get_coordinates(faces).reshape(-1, 4, 2)[:, :3].reshape(-1, 2)
         return np.c_[xy, 0.15 * xy[:, 1]], np.arange(len(xy)).reshape(-1, 3)
+
+    def test_recover_tilted_seam_on_first_possible_row(self):
+        _, surfaces = self._hillside_walk(14, 0.15)
+        surfaces["road"] = surfaces["paving"]
+
+        empty = shapely.Polygon()
+
+        def options(tip=14, reserved=empty):
+            return [
+                p[0]
+                for p in _next_seams(
+                    np.array([-5.0, 0.0]),
+                    np.zeros(2),
+                    np.array([tip, 0.0]),
+                    1.8,
+                    surfaces,
+                    reserved,
+                )
+            ]
+
+        # A 15% seam needs (0.15 - 0.02) * 1.8 / 0.16 = 1.4625 m.
+        with audit_ties() as rows:
+            np.testing.assert_allclose(options(), [1.60, 1.92, 2.24, 2.56])
+        np.testing.assert_allclose(
+            [r["seam_extension_m"] for r in rows], np.arange(5) * 0.32
+        )
+        for row in rows:
+            self.assertEqual(row["status"], "rise bound exceeded")
+            self.assertEqual(len(row["knots_m"]), 2)
+        self.assertEqual(options(tip=3.3), [])
+        access = shapely.box(1.8, 0.6, 2, 1.5)
+        np.testing.assert_allclose(options(reserved=access), [1.60])
+        surfaces["road"] = self._sloped_patch(access)
+        np.testing.assert_allclose(options(), [1.60])
+        surfaces["road"] = surfaces["paving"]
+        surfaces["sidewalk"][0][:, 2] = 0
+        self.assertEqual(options(), [])
 
     def test_retained_grid_removes_only_surplus_rows(self):
         # Enumerate every uniform subdivision up to the nominal density.

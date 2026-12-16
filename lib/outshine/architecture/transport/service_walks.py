@@ -27,7 +27,12 @@ from .heights import _face_gradients
 from .passage_guards import DROP_M
 from .paved_walk_routes import find_paved_walk
 from .pavement_junction_fit import JUNCTION_BUDGET
-from .pavement_links import LINK_SPACING_M, fit_pavement_link, minimum_tie_length
+from .pavement_links import (
+    LINK_SPACING_M,
+    _excess_rise,
+    fit_pavement_link,
+    minimum_tie_length,
+)
 from .retained_bends import fit_retained_bend
 from .retaining_contacts import pavement_retaining_contacts
 from .road_grade_contacts import pavement_edge_profile, surface_index
@@ -143,6 +148,14 @@ def service_walk_fits(course, width, surfaces, reserved, *, routes=()):
         yield retained
 
 
+def _walk_obstruction(local, area):
+    return any(
+        shapely.intersects(local[name][2], area).any()
+        for name in local
+        if name not in (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
+    )
+
+
 def _blocked_reach(start, outward, width, surfaces, reserved):
     """Count whole tie lengths of pavement that no walking bearing can use."""
     step = 1.5 * width
@@ -158,11 +171,7 @@ def _blocked_reach(start, outward, width, surfaces, reserved):
         if area.intersects(reserved):
             return i
         local = _local_surfaces(surfaces, area.buffer(width), tuple(surfaces))
-        if any(
-            shapely.intersects(local[name][2], area).any()
-            for name in surfaces
-            if name not in (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
-        ):
+        if _walk_obstruction(local, area):
             return i
         cover = []
         for name in PAVED_WALK_MATERIALS:
@@ -248,6 +257,49 @@ def _opposite_turn(other, seam, width, surfaces, reserved):
     return corner, corner + reach * direction, corner + (reach - step) * direction
 
 
+def _next_seams(turn, end, tip, width, surfaces, reserved):
+    """Try to recover a tilted end within one more tie on the same leg."""
+    along = (end - turn) / np.linalg.norm(end - turn)
+    across = along[::-1] * [-1, 1]
+    reach = min(1.5 * width, np.linalg.norm(tip - end) - width)
+    if reach < LINK_SPACING_M:
+        return
+    window = shapely.LineString([end, end + reach * along]).buffer(width)
+    mesh = _pavement_mesh(surfaces, window)
+    index = surface_index(mesh)
+    for run in np.arange(int(reach / LINK_SPACING_M) + 1) * LINK_SPACING_M:
+        point = end + run * along
+        seam = shapely.LineString(point + np.array([[-0.5], [0.5]]) * width * across)
+        profile = pavement_edge_profile(mesh, index, seam)
+        if profile is None:
+            return
+        excluded = _excess_rise(profile, run) > 0
+        if run == 0:
+            if not excluded:
+                return
+            continue
+        if excluded or run < PASSAGE_WIDTH_M / 2:
+            continue
+        strip = route_area(shapely.LineString([end, point]), width)
+        local = _local_surfaces(surfaces, strip.buffer(width), tuple(surfaces))
+        if strip.intersects(reserved) or _walk_obstruction(local, strip):
+            return
+        yield point
+
+
+def _bend_options(tie, walk, seams):
+    # A single passable face need not cover a complete row. Try to
+    # include the old seam in the walk before keeping the shorter ports.
+    passage = shapely.LineString([*walk.coords[:-1], tie.coords[-1]])
+    for point in seams:
+        extended = shapely.LineString([*tie.coords[:-1], point])
+        if not extended.is_simple:
+            break
+        yield extended, passage, "rows"
+    for mode in ("rows", "ports", None):
+        yield tie, walk, mode
+
+
 def _bend_fits(turns, straight, ports, width, surfaces, reserved):
     for (corner, tip), other in turns:
         distance = np.linalg.norm(straight - corner, axis=1)
@@ -278,19 +330,18 @@ def _bend_fits(turns, straight, ports, width, surfaces, reserved):
                 longer = shapely.LineString([*tie.coords[:-1], turn, end])
                 if longer.is_simple:
                     walk = shapely.LineString([*through.coords[:-1], turn, port])
-                    # Try the earliest full-width rows, then the walking ports.
-                    # A rejected guard or site fit must also allow a retry.
-                    for outer in ("rows", "ports", None):
+                    seams = _next_seams(turn, end, other[1], width, surfaces, reserved)
+                    for patch, passage, mode in _bend_options(longer, walk, seams):
                         fit = _retained_patch(
-                            longer,
-                            walk,
+                            patch,
+                            passage,
                             width,
                             surfaces,
                             reserved,
                             True,
                             straight=shapely.LineString([corner, turn]),
                             full_width=True,
-                            outer=outer,
+                            outer=mode,
                         )
                         if fit is not None:
                             yield fit

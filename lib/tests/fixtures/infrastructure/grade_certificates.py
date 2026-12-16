@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from fractions import Fraction
+from itertools import combinations
 from unittest.mock import patch
 
 import numpy as np
@@ -55,6 +56,21 @@ def _check_peak(entry, matrix, rhs, result):
             entry.update(excluded_change_m=change - 2e-6, margin=str(margin))
 
 
+def _rise_witness(profile, run):
+    """Check the seam inequality on stored knots without rounding a distance."""
+    grade = Fraction(pavement_links.MAXIMUM_GRADE)
+    cross = Fraction(pavement_links.CROSSING_CROSSFALL)
+    allowance = 2 * (
+        grade * Fraction(float(run)) + Fraction(pavement_links.CONTACT_TOLERANCE_M)
+    )
+    for a, b in combinations(profile.coords, 2):
+        dx, dy, dz = (Fraction(x) - Fraction(y) for x, y in zip(a, b, strict=True))
+        rise = abs(dz) - allowance
+        if rise > 0 and rise**2 > cross**2 * (dx**2 + dy**2):
+            return [a, b]
+    return None
+
+
 @contextmanager
 def audit_ties():
     """Check strict straight, bend and boarding pad systems during replay."""
@@ -100,6 +116,19 @@ def audit_ties():
             entry["status"] = "candidate before site checks"
         attempts.append(entry)
         return fit
+
+    def measure_seam(profile, run):
+        excess = excess_rise(profile, run)
+        if excess > 0:
+            pair = _rise_witness(profile, run)
+            attempts.append(
+                {
+                    "seam_extension_m": float(run),
+                    "knots_m": pair,
+                    "status": "rise bound exceeded" if pair else "unresolved",
+                }
+            )
+        return excess
 
     fit_bend = retained_bends.fit_walk_grades
 
@@ -173,6 +202,7 @@ def audit_ties():
     with (
         patch.object(boarding_walks, "_fit_pad", observe_pad),
         patch.object(service_walks, "_retained_service_walk", observe),
+        patch.object(service_walks, "_excess_rise", measure_seam),
         patch.object(retained_bends, "fit_walk_grades", check_bend),
     ):
         yield attempts
