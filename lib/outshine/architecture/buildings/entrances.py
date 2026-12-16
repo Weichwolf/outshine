@@ -107,6 +107,15 @@ class Frontage:
     def public_entry(self):
         return self.public_use is not None
 
+    def access_areas(self):
+        yield self.approach
+        if self.stairs is not None:
+            yield self.stairs
+        if self.walk is not None:
+            yield self.walk.footprint
+        for section in (*self.floor, *self.ramp):
+            yield section.footprint
+
     @property
     def needs_paving(self):
         return self.sill is None or (

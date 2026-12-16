@@ -1974,18 +1974,16 @@ def _assemble(
         )
     if fitted.walk_guard_sites:
         access = (
-            *(front.approach for front in fronts.values()),
-            *(
-                section.footprint
-                for front in fronts.values()
-                for section in (*front.floor, *front.ramp)
-            ),
-            *(front.walk.footprint for front in fronts.values() if front.walk is not None),
+            *(area for front in fronts.values() for area in front.access_areas()),
             *(service.approach for service in architecture.service_access),
             *(
                 area
                 for plan in architecture.parking_stair_access
-                for area in (plan.lower.footprint, plan.stair.footprint, plan.gallery.footprint)
+                for area in (
+                    plan.lower.footprint,
+                    plan.stair.footprint,
+                    plan.gallery.footprint,
+                )
             ),
             *(canopy.footprint for canopy in architecture.entrance_canopies.values()),
             *(

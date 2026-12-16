@@ -130,7 +130,7 @@ def woodland_cover(
         yield from woodland_low_cover(mesh, source, domain, eye, seed, exclude=exclude)
     centre = eye[:2]
     window = shapely.Point(centre).buffer(UNDERSTORY_REACH_M)
-    planting = domain.intersection(window.buffer(1)).buffer(-0.72)
+    planting = domain.intersection(window.buffer(1))
     if planting.is_empty:
         return
     sites = list(
@@ -169,8 +169,15 @@ def woodland_cover(
             tall_grass,
         ),
     ):
-        if group.any():
+        if not group.any():
+            continue
+        template = plant()
+        radius = np.linalg.norm(template[0][:, :2], axis=1).max()
+        selected = np.flatnonzero(group)
+        clearance = shapely.distance(planting.boundary, shapely.points(xy[selected]))
+        keep = selected[clearance > radius * scales[selected]]
+        if len(keep):
             yield (
                 name,
-                *scatter_mesh(plant(), anchors[group], angles[group], scales[group]),
+                *scatter_mesh(template, anchors[keep], angles[keep], scales[keep]),
             )

@@ -3638,9 +3638,22 @@ class SceneView:
         )
 
     @cached_property
+    def entrance_clearance(self):
+        return shapely.union_all(
+            [
+                area
+                for front in self.local.architecture.building_entrances.values()
+                if not front.upper
+                for area in front.access_areas()
+            ]
+        )
+
+    @cached_property
     def woodland_floor(self):
         ground = self.woodland_canopy_domain
         if ground is not None:
+            if self.local is not None and not self.entrance_clearance.is_empty:
+                ground = ground.difference(self.entrance_clearance)
             if self.plant_exclusion is not None:
                 ground = ground.difference(self.plant_exclusion)
             if self.open_cover is not None and self.open_cover.has_japanese_open_ground:
@@ -4712,6 +4725,8 @@ class SceneView:
             return
         heights_at, domain = support
         opening = domain.intersection(openings)
+        if not self.entrance_clearance.is_empty:
+            opening = opening.difference(self.entrance_clearance)
 
         def exclude(xy):
             cover, _ = self.open_cover.land_cells(xy)
