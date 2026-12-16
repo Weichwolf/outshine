@@ -76,7 +76,7 @@ def _entry_axis(graph, previous, start, origin, platform):
     return min(choices, key=lambda axis: (axis.length, axis.wkb), default=None)
 
 
-def plan_hall_routes(halls, platforms, transport, extent, forms, rails):
+def plan_hall_routes(halls, platforms, transport, extent, forms, rails, pavement=()):
     """Retain one trial per reachable platform without claiming walkability."""
     graphs = {}
     forms = sorted(forms, key=lambda form: form.polygon.wkb)
@@ -99,7 +99,9 @@ def plan_hall_routes(halls, platforms, transport, extent, forms, rails):
             axis = _entry_axis(graph, previous, start, origin, platform)
             if axis is None:
                 continue
-            transfers = plan_transfers(hall, platform, axis, forms, extent, rails)
+            transfers = plan_transfers(
+                hall, platform, axis, forms, extent, rails, pavement
+            )
             trials.append(HallRoute(platform, axis, transfers))
         trials.sort(key=lambda trial: (trial.axis.length, trial.axis.wkb))
         yield HallRoutes(

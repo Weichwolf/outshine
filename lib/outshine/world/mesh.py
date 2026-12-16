@@ -31,7 +31,6 @@ from outshine.architecture.buildings.entrance_canopies import (
     plan_entrance_canopies,
 )
 from outshine.architecture.buildings.entrances import (
-    WALK_MATERIALS,
     frontages,
     pave_entrances,
 )
@@ -200,6 +199,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     ROAD_WIDTH,
+    WALK_MATERIALS,
     at_grade_width,
     excavate_soil,
     terrain_triangles,
@@ -1914,6 +1914,7 @@ def _assemble(
     station_trials = prepare_station_access(
         architecture.access, forms, transport, extent, rail_corridors,
         earthworks=fitted.station_earthworks,
+        pavement=tuple(pavement[name] for name in WALK_MATERIALS),
     )
     fronts = frontages(
         forms, neighbours, source.features, bodies, meshes, pavement, wall_ground

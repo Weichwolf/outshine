@@ -7,10 +7,16 @@ from outshine.architecture.transport.road_grade_contacts import (
     pavement_edge_profile,
     surface_index,
 )
+from outshine.architecture.transport.walk_clearance import WALK_FINISH_ALLOWANCE_M
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import box_faces, scan_window_faces
-from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.surface_overlay import (
+    CONTACT_TOLERANCE_M,
+    face_height,
+    surface_overlay,
+)
+from outshine.terrain.ground_surface import WALK_MATERIALS
 
 
 def _seated(surface, port, direction):
@@ -154,3 +160,30 @@ def transfer_obstructions(meshes, triangles, headroom, *, footprint=None):
         if hit:
             blocked.append(name)
     return tuple(sorted(blocked))
+
+
+def verified_walk_finish(meshes, ground_faces, stair, panels):
+    """Verify the shared finish on the common refinement of both emitted layers."""
+    tol = CONTACT_TOLERANCE_M
+    treads = Mesh(panels.reshape(-1, 3), np.arange(panels.size // 3).reshape(-1, 3))
+    low = np.r_[stair.sections.min(axis=(0, 1)), stair.heights[0]]
+    high = np.r_[stair.sections.max(axis=(0, 1)), stair.heights[-1]]
+    found = False
+    for name in WALK_MATERIALS:
+        if ground_faces.get(name) and name not in meshes:
+            return False
+        for span in ground_faces.get(name, ()):
+            v, f = meshes[name]
+            faces = box_faces(v, f[span], low, high)
+            if not len(faces):
+                continue
+            cells = v[faces]
+            walk = Mesh(cells.reshape(-1, 3), np.arange(cells.size // 3).reshape(-1, 3))
+            xy, i, j = surface_overlay(treads, walk, stair.footprint)
+            if not len(xy):
+                continue
+            finish = face_height(treads, i, xy) - face_height(walk, j, xy)
+            if not np.all((finish >= -tol) & (finish <= WALK_FINISH_ALLOWANCE_M + tol)):
+                return False
+            found = True
+    return found

@@ -59,6 +59,7 @@
     "hall_outline": 5979414350,
     "platform_obstructed_strips_m": [68.670, 88.171, 107.160],
     "minimum_seated_stair_trials": 5,
+    "hall_shared_rests": [{"axis_m": 68.670, "extensions_mm": [234, 0]}],
     "hall_obstructed_strips_m": [48.856, 68.402, 68.670, 88.171, 107.160],
     "hall_fixed_strips": [{"axis_m": 48.856, "minimum_deficit_mm": 200}, {"axis_m": 68.402, "minimum_deficit_mm": 1970}],
     "hall_link_enu_m": [[77.669042, 46.497957], [58.810825, 19.329092]],
