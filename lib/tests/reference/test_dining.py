@@ -18,7 +18,7 @@ from outshine.architecture.buildings.facade import (
     WindowProportions,
 )
 from outshine.architecture.buildings.interiors.dining import DiningPendant
-from outshine.architecture.buildings.storefront import draw_storefront
+from outshine.architecture.buildings.storefront import DISPLAY_SILL_M, draw_storefront
 from outshine.architecture.buildings.street_facade import (
     draw_street_storey,
     street_openings,
@@ -228,6 +228,31 @@ class DiningTests(unittest.TestCase):
                 self.assertEqual(bool(len(surround)), framed)
                 if framed:
                     self.assertGreaterEqual(surround[:, 2].min(), height)
+
+    def test_sign_faces_the_display_side_when_both_panels_fit(self):
+        for side in (-1, 1):
+            with self.subTest(side=side):
+                near, far = sorted((8.5 + side * 2.5, 8.5 + side * 5.5))
+                openings = [
+                    ((7.825, 0, 9.175, 2.24), "entrance door", True),
+                    ((near, DISPLAY_SILL_M, far, 2.63), "glass", True),
+                ]
+                mesh = MeshBuffers()
+                draw_storefront(
+                    mesh,
+                    frontage("shop"),
+                    openings,
+                    shapely.box(0, 0, 17, 3),
+                    np.zeros(2),
+                    np.array([1, 0]),
+                    np.array([0, -1]),
+                    0,
+                )
+                mesh.pack()
+                symbol = mesh["ivory enamel"][0]
+                self.assertGreater(
+                    np.min((symbol[:, 0] - 8.5) * side), APPROACH_WIDTH_M / 2
+                )
 
     def test_portal_respects_windows_and_obstructed_wall(self):
         openings = [

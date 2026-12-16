@@ -88,8 +88,13 @@ def draw_storefront(meshes, entry, openings, clear, a, axis, normal, bottom):
             0,
             0.085,
         )
+    display_balance = sum(
+        (x1 - x0) * (1 if x0 >= right else -1)
+        for (x0, base, x1, _), name, _ in openings
+        if name == "glass" and base == DISPLAY_SILL_M
+    )
     signed = False
-    for side in (1, -1):
+    for side in (-1, 1) if display_balance < 0 else (1, -1):
         edge = entry.station + side * (APPROACH_WIDTH_M / 2 + 0.035)
         low, high = sill + PANEL_BASE_M, head + 0.12
         for width in (1.08, 0.81, 0.54):
