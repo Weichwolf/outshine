@@ -122,6 +122,22 @@ class VehiclePassageTest(unittest.TestCase):
             self.assertEqual(seat.ceiling_seat[2], form.soffit)
         self.assertGreater(np.linalg.matrix_rank([s.along_wall for s in seats]), 1)
 
+    def test_diagonal_portal_covers_the_full_seam_just_behind_the_mouth(self):
+        portal, tags = self.transport[0]
+        approach = shapely.LineString([(-12, -6.5), *portal.coords[1:]])
+        self.transport[0] = (approach, tags)
+        aprons = open_vehicle_passages(
+            [self.form], self.transport, self.extent, None, lambda area: (0, 0)
+        )
+        footprint = shapely.union_all([area for area, _ in aprons])
+        start, end = np.asarray(approach.coords)
+        tangent = (end - start) / approach.length
+        lateral = tangent[::-1] * [-1, 1]
+        seam = shapely.LineString(
+            [start - 0.05 * tangent + d * lateral for d in (-1.7, 1.7)]
+        )
+        self.assertTrue(footprint.covers(seam))
+
     def test_portal_apron_follows_mapped_width_and_preserves_overpass(self):
         self.transport[0][1]["width"] = 4.5
         aprons = open_vehicle_passages(

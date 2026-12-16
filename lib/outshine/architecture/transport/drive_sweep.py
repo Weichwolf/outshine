@@ -2,6 +2,7 @@
 
 import numpy as np
 import shapely
+
 from outshine.architecture.transport.service_maneuver import (
     FIRST_TURN_RADIUS_M,
     SWEEP_MARGIN_M,

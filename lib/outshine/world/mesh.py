@@ -1920,8 +1920,14 @@ def _assemble(
         for material in (*WALK_MATERIALS, *CARRIAGEWAY_MATERIALS)
     }
     envelope_forms = [
-        replace(form, garage=fit_garage(form, pavement["road"]))
-        if form.drive and form.polygon not in rail_enclosures else form
+        replace(
+            form,
+            garage=fit_garage(
+                form, pavement["road"], (pavement[k] for k in WALK_MATERIALS)
+            ),
+        )
+        if form.drive and form.polygon not in rail_enclosures
+        else form
         for form in forms
     ]
     forms = [

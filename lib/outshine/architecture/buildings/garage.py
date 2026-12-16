@@ -35,7 +35,7 @@ class Garage:
     lip: shapely.LineString
 
 
-def fit_garage(form, road):
+def fit_garage(form, road, crossings=()):
     drive = form.drive
     if drive is None or road is None or drive.legs[-1][1].get("brunnel"):
         return None
@@ -67,7 +67,10 @@ def fit_garage(form, road):
         profile.sections[: profile.lower_end, :, :2].reshape(-1, 2)
     ).bounds
     hits = scan_window_faces(vertices, faces, window)
-    inlet = seat_inlet(profile, vertices[faces[hits]], width=AISLE_WIDTH_M)
+    other = (v[f[scan_window_faces(v, f, window)]] for v, f in crossings if len(f))
+    inlet = seat_inlet(
+        profile, vertices[faces[hits]], width=AISLE_WIDTH_M, crossings=other
+    )
     if inlet is None:
         return None
     slab = fit_landing(
@@ -79,6 +82,13 @@ def fit_garage(form, road):
         inlet=inlet,
     )
     if slab is None:
+        return None
+    panels = slab.vertices[slab.triangles[: slab.surface_faces]]
+    delta = panels[:, 1:] - panels[:, :1]
+    normals = np.cross(delta[:, 0], delta[:, 1])
+    if np.any(
+        np.linalg.norm(normals[:, :2], axis=1) > GRADE_LIMITS["service"] * normals[:, 2]
+    ):
         return None
     level = float(slab.vertices[:, 2].max())
     if level - VAULT_SLAB_M <= form.bottom:

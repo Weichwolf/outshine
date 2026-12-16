@@ -6,7 +6,10 @@ from math import isfinite
 import shapely
 
 from outshine.architecture.transport.parking_decks import AISLE_WIDTH_M
-from outshine.architecture.transport.service_maneuver import vehicle_sweep
+from outshine.architecture.transport.service_maneuver import (
+    SWEEP_MARGIN_M,
+    vehicle_sweep,
+)
 from outshine.architecture.transport.winding_drives import winding_drives
 from outshine.geometry.polygons import polygons
 from outshine.terrain.ground_surface import mapped_carriageway_width
@@ -38,6 +41,10 @@ def _drive_pavement(legs):
     for leg, tags in legs:
         width = mapped_carriageway_width(tags) or AISLE_WIDTH_M
         target = bores if tags.get("brunnel") == "tunnel" else returns
+        if target is bores and not bores:
+            bores.append(
+                shapely.Point(leg.coords[0]).buffer(width / 2 + SWEEP_MARGIN_M)
+            )
         target.append(leg.buffer(width / 2, cap_style="flat"))
     entrance = shapely.union_all(bores)
     departure = shapely.union_all(returns)

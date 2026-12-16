@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
+
 from outshine.architecture.transport.service_maneuver import WHEELBASE_M
 
 

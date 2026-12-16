@@ -4,16 +4,19 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
+
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.geometry.triangle_projection import height_on_triangles
 
-from .drive_profile import DriveProfile
+from .drive_profile import DriveProfile, strip_polygon
+from .service_maneuver import WHEELBASE_M
 
 
 @dataclass(frozen=True)
 class DriveInlet:
     section: int
     seam: np.ndarray
+    lift: np.ndarray
 
 
 def _contact(edge, road):
@@ -49,7 +52,30 @@ def _contact(edge, road):
     return np.column_stack((points[keep], heights[keep]))
 
 
-def seat_inlet(profile: DriveProfile, road, *, width):
+def _landing_lift(profile, i, seam, pavement):
+    # Reach the local high point before the rising strip. An existing road
+    # crossing the entrance must never project through the new approach.
+    xy = profile.sections[i : profile.lower_end + 1, :, :2]
+    footprint = strip_polygon(xy)
+    datum = seam[:, 2].max()
+    high = datum
+    for triangles in pavement:
+        if not len(triangles):
+            continue
+        faces = shapely.polygons(triangles[:, :, :2])
+        overlap = shapely.intersects(faces, footprint)
+        clipped = shapely.intersection(faces[overlap], footprint)
+        points, owners = shapely.get_coordinates(clipped, return_index=True)
+        if len(points):
+            z = height_on_triangles(points[:, None], triangles[overlap][owners])[:, 0]
+            high = max(high, z.max())
+    centres = xy.mean(axis=1)
+    run = np.cumsum(np.linalg.norm(np.diff(centres, axis=0), axis=1))
+    blend = np.minimum(run / min(run[-1], WHEELBASE_M), 1)
+    return (high - datum) * blend * blend * (3 - 2 * blend)
+
+
+def seat_inlet(profile: DriveProfile, road, *, width, crossings=()):
     if not np.isfinite(width) or width <= 0:
         raise ValueError("positive finite approach width required")
     for i, section in enumerate(profile.sections[: profile.lower_end]):
@@ -61,5 +87,7 @@ def seat_inlet(profile: DriveProfile, road, *, width):
         contact = centre + (edge - centre) * (width / np.linalg.norm(vector))
         seam = _contact(contact, road)
         if seam is not None:
-            return DriveInlet(i, seam)
+            return DriveInlet(
+                i, seam, _landing_lift(profile, i, seam, (road, *crossings))
+            )
     return None
