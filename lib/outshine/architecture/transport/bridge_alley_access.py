@@ -17,9 +17,9 @@ from outshine.terrain.ground_surface import (
 
 from .bridge_approach import APPROACH_REACH
 from .bridge_ground_crossings import ordinary_crosswalk
-from .bridge_walk_sharing import local_walk_graph, walk_detour_path
 from .driveway_bypasses import THROUGH_STREETS
 from .route_graph import _attributes
+from .walk_graph import local_walk_graph, walk_detour_path
 
 ALLEY_TAGS = frozenset({"class", "service", "surface", "id"})
 ACCESS_LIMITS = frozenset(

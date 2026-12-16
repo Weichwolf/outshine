@@ -3,6 +3,7 @@
 import argparse
 import json
 from contextlib import nullcontext
+from math import hypot
 from pathlib import Path
 
 import numpy as np
@@ -721,6 +722,59 @@ def _level_walk(world, case, across):
     return round(across.length, 3)
 
 
+def _hall_approaches(world, hall, case):
+    """Check fixed-strip witnesses using emitted vertices and metric projections."""
+    (search,) = (s for s in world.architecture.access.hall_searches if s.hall is hall)
+    assert search.width == case["width_m"]
+    assert search.maximum_grade == case["maximum_grade"]
+    assert search.maximum_crossfall == case["maximum_crossfall"]
+    slope = hypot(search.maximum_grade, search.maximum_crossfall)
+    points, faces = world["paving"]
+    paving = points[np.unique(faces)]
+    results = []
+    for trial in search.approaches:
+        assert trial.axis.coords[0] == hall.link.route.coords[-1]
+        assert trial.platform.footprint.dwithin(
+            shapely.Point(trial.axis.coords[-1]), CONTACT_TOLERANCE_M
+        )
+        item = {"axis_m": round(trial.axis.length, 3), "status": trial.status}
+        if trial.contact is not None:
+            contact = np.asarray(trial.contact)
+            assert np.any(np.all(paving == contact, axis=1))
+            assert trial.platform.footprint.dwithin(shapely.Point(contact[:2]), CONTACT_TOLERANCE_M)
+            z = trial.platform.heights(contact[None, :2])[0]
+            assert abs(z - contact[2]) <= CONTACT_TOLERANCE_M
+            point = shapely.Point(contact[:2])
+            # Find a path to the fixed vertex inside the proposed strip
+            # independently of the rational grade test.
+            run = 0.
+            for segment in shapely.get_segments(trial.axis):
+                offset = segment.distance(point)
+                length = run + segment.project(point) + offset
+                if offset <= search.width / 2 and length * 1000 <= trial.bound.run_upper_mm + 1e-8:
+                    break
+                run += segment.length
+            else:
+                raise AssertionError("No supported transverse witness")
+            rise = abs(hall.elevation - contact[2]) - 2 * CONTACT_TOLERANCE_M
+            if trial.bound.deficit_mm > 0:
+                assert 1000 * (rise - slope * length) >= trial.bound.deficit_mm - 1e-8
+            item.update(
+                contact_enu_m=trial.contact,
+                run_upper_mm=trial.bound.run_upper_mm,
+                minimum_run_mm=trial.bound.minimum_run_mm,
+                deficit_mm=trial.bound.deficit_mm,
+            )
+        results.append(item)
+    for expected in case["hall_fixed_strips"]:
+        assert any(
+            abs(item["axis_m"] - expected["axis_m"]) <= 0.01
+            and item.get("deficit_mm", 0) >= expected["minimum_deficit_mm"]
+            for item in results
+        ), results
+    return results
+
+
 def _hall_concourse(world, case):
     (hall,) = (
         f
@@ -790,6 +844,7 @@ def _hall_concourse(world, case):
     assert bound and bound["minimum_run_mm"] > bound["maximum_normal_mm"], bound
     return {
         "perpendicular_bound": bound,
+        "platform_approaches": _hall_approaches(world, hall, case),
         "link_walk_m": link_length,
         "turns_m": turns,
         "walks_m": paths,
