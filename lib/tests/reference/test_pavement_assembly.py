@@ -18,7 +18,11 @@ from outshine.architecture.transport.crossing_drainage import constrain_drainage
 from outshine.architecture.transport.crossing_grades import walking_grade_bands
 from outshine.architecture.transport.graded_footways import _fit_profile, _fit_walk_lead
 from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
-from outshine.architecture.transport.heights import _gradient_weights, surface_bends
+from outshine.architecture.transport.heights import (
+    _face_gradients,
+    _gradient_weights,
+    surface_bends,
+)
 from outshine.architecture.transport.junction_grade_constraints import (
     GradeSubdivision,
     _vehicle_rows,
@@ -627,6 +631,27 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         for leg in shapely.get_segments(walk):
             self.assertTrue(_direct_walk(leg, surfaces | staged))
+        # Inspect every emitted triangle across both shoulders. The two
+        # fixed seam profiles force a steep transverse slope at the ends.
+        v, f = staged["sidewalk"]
+        panels = shapely.polygons(v[f, :2])
+        for leg in (
+            shapely.get_segments(walk)[0],
+            shapely.get_segments(walk)[-1].reverse(),
+        ):
+            a, b = np.asarray(leg.coords)
+            along = (b - a) / leg.length
+            across = along[::-1] * [-1, 1]
+            for extra, limit in ((0.0, 0.02), (2.7, 0.15 * abs(across[1]))):
+                axis = shapely.LineString([a - extra * along, b])
+                region = axis.buffer(0.9, cap_style="flat").buffer(-1e-5)
+                hit = shapely.area(shapely.intersection(panels, region)) > 1e-10
+                self.assertTrue(
+                    shapely.union_all(panels[hit]).buffer(1e-6).covers(region)
+                )
+                slopes = _face_gradients(v[:, :2], f[hit], v[:, 2])
+                self.assertLessEqual(abs(slopes @ across).max(), limit + 1e-6)
+                self.assertLessEqual(abs(slopes @ along).max(), 0.08)
         branch = shapely.box(20, -1, 21, 2)
         self.assertTrue(footprint.intersects(branch))
         _, shorter, _ = first_fit(routes, branch)

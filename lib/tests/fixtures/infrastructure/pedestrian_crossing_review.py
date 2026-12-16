@@ -13,7 +13,12 @@ from outshine.architecture.transport.paved_walk_routes import (
     _continuous_panels,
     find_paved_walk,
 )
+from outshine.architecture.transport.pavement_links import (
+    LINK_SPACING_M,
+    minimum_tie_length,
+)
 from outshine.architecture.transport.road_grade_contacts import (
+    pavement_edge_profile,
     pavement_route_profile,
     pavement_seam_step,
     surface_index,
@@ -281,7 +286,7 @@ def _check_end_ties(world, axis, case):
     return report
 
 
-def _pavement_slopes(world, tie, case):
+def _pavement_slopes(world, tie, case, *, transition=False):
     start, end = np.asarray(tie.coords)
     along = (end - start) / tie.length
     # Allow 0.1 mm at fixed boundaries for translated geodetic windows.
@@ -290,17 +295,40 @@ def _pavement_slopes(world, tie, case):
     v, f = mesh.vertices, mesh.triangles
     faces = f[scan_window_faces(v, f, area.bounds)]
     panels = shapely.polygons(v[faces, :2])
-    keep = shapely.area(shapely.intersection(panels, area)) > (2e-6) ** 2
+    overlap = shapely.intersection(panels, area)
+    keep = shapely.area(overlap) > (2e-6) ** 2
     assert shapely.union_all(panels[keep]).buffer(2e-6).covers(area)
     slopes = _face_gradients(v[:, :2], faces[keep], v[:, 2])
     grade = float(abs(slopes @ along).max())
-    crossfall = float(abs(slopes @ (along[::-1] * [-1, 1])).max())
+    across = along[::-1] * [-1, 1]
+    transverse = abs(slopes @ across)
+    crossfall = float(transverse.max())
     assert grade <= case["maximum_grade"], grade
-    return {
+    if not transition:
+        floor, _ = _strip_floor(mesh, area)
+        _check_headroom(world, floor, area.bounds, case)
+    report = {
         "length_m": round(tie.length, 3),
         "maximum_grade": grade,
         "maximum_crossfall": crossfall,
     }
+    if transition:
+        seam = shapely.LineString(
+            start + case["pavement_width_m"] * np.array([[-0.5], [0.5]]) * across
+        )
+        profile = pavement_edge_profile(mesh, surface_index(mesh), seam)
+        assert profile is not None
+        edges = np.diff(profile.coords, axis=0)
+        fixed = float(np.max(abs(edges[:, 2]) / np.linalg.norm(edges[:, :2], axis=1)))
+        assert crossfall <= max(fixed, case["maximum_crossfall"]) + 1e-6, report
+        bad = overlap[keep][transverse > case["maximum_crossfall"]]
+        run = float(((shapely.get_coordinates(bad) - start) @ along).max(initial=0.0))
+        lower = minimum_tie_length(profile)
+        assert run <= lower + LINK_SPACING_M + 1e-4, (run, lower)
+        report.update(
+            seam_crossfall=fixed, minimum_transition_m=lower, transition_m=run
+        )
+    return report
 
 
 def _check_retained_bends(world, bent, case):
@@ -311,7 +339,11 @@ def _check_retained_bends(world, bent, case):
     for line, extra in zip((first, last.reverse()), case["outer_ties_m"], strict=True):
         start, end = np.asarray(line.coords)
         leg = shapely.LineString([start + (start - end) * extra / line.length, end])
-        outer.append(_pavement_slopes(world, leg, case))
+        walking = _pavement_slopes(world, line, case)
+        assert walking["maximum_crossfall"] <= case["maximum_crossfall"], walking
+        outer.append(
+            _pavement_slopes(world, leg, case, transition=True) | {"walk": walking}
+        )
     rim = shapely.LineString(case["crest_guard_enu_m"])
     vertices, faces = world["ground"]
     ground = WallGround.from_triangles(

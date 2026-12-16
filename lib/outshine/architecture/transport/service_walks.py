@@ -278,20 +278,22 @@ def _bend_fits(turns, straight, ports, width, surfaces, reserved):
                 longer = shapely.LineString([*tie.coords[:-1], turn, end])
                 if longer.is_simple:
                     walk = shapely.LineString([*through.coords[:-1], turn, port])
-                    # Once both old seams are internal, try the entire
-                    # middle leg before reverting to the original ports.
-                    fit = _retained_patch(
-                        longer,
-                        walk,
-                        width,
-                        surfaces,
-                        reserved,
-                        True,
-                        straight=shapely.LineString([corner, turn]),
-                        full_width=True,
-                    )
-                    if fit is not None:
-                        yield fit
+                    # Try the earliest full-width rows, then the walking ports.
+                    # A rejected guard or site fit must also allow a retry.
+                    for outer in ("rows", "ports", None):
+                        fit = _retained_patch(
+                            longer,
+                            walk,
+                            width,
+                            surfaces,
+                            reserved,
+                            True,
+                            straight=shapely.LineString([corner, turn]),
+                            full_width=True,
+                            outer=outer,
+                        )
+                        if fit is not None:
+                            yield fit
                     fit = _retained_patch(
                         longer, walk, width, surfaces, reserved, True, straight=axis
                     )
@@ -350,7 +352,16 @@ def _retained_service_walk(
 
 
 def _retained_patch(
-    tie, through, width, surfaces, reserved, strict, *, straight=None, full_width=False
+    tie,
+    through,
+    width,
+    surfaces,
+    reserved,
+    strict,
+    *,
+    straight=None,
+    full_width=False,
+    outer=None,
 ):
     area = route_area(tie, width)
     if area.intersects(reserved):
@@ -398,6 +409,7 @@ def _retained_patch(
             ground,
             _MAXIMUM_VERGE_GRADE,
             full_width=full_width,
+            outer=outer,
         )
     if fitted is None:
         return None

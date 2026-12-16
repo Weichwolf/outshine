@@ -223,11 +223,11 @@ def junction_grade_constraints(
             [np.max(surface_grade), grade],
             target=True,
         )
-    for region, axes, allow_excess in tie_bands:
+    for region, axes, allow_excess, transverse_limit in tie_bands:
         slopes(
             faces_in(region),
             axes[::-1],
-            [surface_grade, grade],
+            [transverse_limit, grade],
             target=allow_excess,
             enforce=True,
         )

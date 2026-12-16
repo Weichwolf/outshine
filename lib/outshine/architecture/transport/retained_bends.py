@@ -13,7 +13,7 @@ from .heights import _face_gradients
 from .passage_pavement import MAXIMUM_GRADE
 from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .pavement_junction_fit import JUNCTION_BUDGET, fit_walk_grades
-from .pavement_links import LINK_SPACING_M
+from .pavement_links import LINK_SPACING_M, minimum_tie_length
 from .relative_walk_approaches import _clearance_radius
 from .road_grade_contacts import (
     pavement_edge_profile,
@@ -89,8 +89,36 @@ def _can_turn(mesh, corner, radius, first, last):
     )
 
 
+def _outer_band(leg, port, profile, spacing, width, mode):
+    """Extend full width towards the fixed seam without steepening its crossfall."""
+    start, end = np.asarray(leg.coords)
+    along = (end - start) / leg.length
+    length = (port - start) @ along
+    if mode == "rows":
+        # Any earlier complete row violates the seam rise bound.
+        length = min(length, spacing * np.ceil(minimum_tie_length(profile) / spacing))
+    # On a fixed edge, each interval fixes the transverse derivative
+    # of its incident face. Its peak is a lower bound for the entire tie.
+    edges = np.diff(profile.coords, axis=0)
+    crossfall = np.max(abs(edges[:, 2]) / np.linalg.norm(edges[:, :2], axis=1))
+    walk = shapely.LineString([start + length * along, end])
+    return walk.buffer(width / 2 + 0.009, cap_style="flat"), max(
+        CROSSING_CROSSFALL, crossfall + 1e-7
+    )
+
+
 def fit_retained_bend(
-    course, area, width, through, straight, pavement, ground, limit, *, full_width=False
+    course,
+    area,
+    width,
+    through,
+    straight,
+    pavement,
+    ground,
+    limit,
+    *,
+    full_width=False,
+    outer=None,
 ):
     """Keep the previous full-width strip and every swept leg hard."""
     radius = _clearance_radius(PASSAGE_WIDTH_M) + 0.009
@@ -134,13 +162,28 @@ def fit_retained_bend(
         _, axes = bands[i]
         along, across = axes
         run = np.linspace(0, leg.length, counts[i] + 2)[1:-1]
-        if i == 0 or i == len(legs) - 1:
-            port = np.asarray(through.coords[-1 if i else 0])
+        transverse = limit
+        if i in (0, len(legs) - 1):
+            end = 0 if i == 0 else -1
+            port = np.asarray(through.coords[end])
             run = np.r_[run, (port - start) @ along]
+            if outer is not None:
+                region, cap = _outer_band(
+                    leg if i == 0 else leg.reverse(),
+                    port,
+                    profiles[end],
+                    leg.length / (counts[i] + 1),
+                    width,
+                    outer,
+                )
+                bands.append((region, axes))
+                transverse = min(limit, cap)
         centres = start + run[:, None] * along
         rows.append((centres[:, None] + offsets[:, None] * across).reshape(-1, 2))
         # Only the first leg outside the swept strip can use excess grade.
-        ties.append((leg.buffer(width / 2 + 0.009, cap_style="flat"), axes, i == 0))
+        ties.append(
+            (leg.buffer(width / 2 + 0.009, cap_style="flat"), axes, i == 0, transverse)
+        )
     bands.append((straight.buffer(width / 2 + 0.009, cap_style="flat"), bands[1][1]))
     grid = _bend_grid(area, rows, course.coords[1], bands[1][1])
     if grid is None:
