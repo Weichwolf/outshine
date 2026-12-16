@@ -12,7 +12,10 @@ from outshine.architecture.buildings.building_passages import (
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     passage_light_seats,
 )
-from outshine.architecture.transport.passage_guards import draw_passage_guards
+from outshine.architecture.transport.passage_guards import (
+    draw_passage_guards,
+    draw_platform_opening_guards,
+)
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.sampling import SurfaceSampler
@@ -94,6 +97,84 @@ class BuildingPassageTest(unittest.TestCase):
         self.assertTrue((left & (y > 5.5) & (y < 6.5)).any())
         self.assertFalse((left & ((y > 7.4) | ((y > 3.1) & (y < 4.9)))).any())
         self.assertGreater(np.ptp(y[right]), 11.7)
+
+    def test_platform_guards_follow_inner_drops_and_leave_access_open(self):
+        extent = shapely.box(-8, -8, 8, 8)
+        rim = shapely.box(-4, -3, 4, 3)
+        footprint = extent.difference(rim)
+        entry = line((-1, -3), (1, -3))
+        lip = line((-2, 3), (2, 3))
+        platform = SimpleNamespace(
+            footprint=footprint,
+            heights=lambda xy: 2 + 0.01 * xy[:, 0],
+            boarding_edges=(lip,),
+            landings=(SimpleNamespace(edge=entry.coords),),
+        )
+        xy = np.array(extent.exterior.coords)[:4]
+        for height in (1.8, 0):
+            meshes = MeshBuffers()
+            meshes.add(
+                "ground",
+                np.c_[xy, np.full(4, height)],
+                np.array([[0, 1, 2], [0, 2, 3]]),
+            )
+            draw_platform_opening_guards(meshes, (platform,), extent)
+            if height:
+                self.assertNotIn("painted iron", meshes)
+                continue
+            bars = np.asarray(meshes["painted iron"][0])
+            vertices = shapely.points(bars[:, :2])
+            self.assertLess(shapely.distance(vertices, rim.boundary).max(), 0.1)
+            self.assertTrue((bars[:, 2] > 2.9).any())
+            for point in ((-4, 0), (4, 0), (-3, -3), (3, 3)):
+                self.assertTrue(
+                    shapely.dwithin(vertices, shapely.Point(point), 0.4).any()
+                )
+            for point in ((0, -3), (0, 3)):
+                self.assertFalse(
+                    shapely.dwithin(vertices, shapely.Point(point), 0.9).any()
+                )
+
+    def test_platform_slot_guards_follow_both_sides_without_blocking_the_mouth(self):
+        extent = shapely.box(-8, -8, 8, 8)
+        slot = shapely.box(-1, -10, 1, 5)
+        xy = np.array(extent.exterior.coords)[:4]
+        meshes = MeshBuffers()
+        meshes.add("ground", np.c_[xy, np.zeros(4)], np.array([[0, 1, 2], [0, 2, 3]]))
+        platform = SimpleNamespace(
+            footprint=extent.difference(slot),
+            heights=lambda xy: np.full(len(xy), 2.0),
+            boarding_edges=(),
+            landings=(),
+        )
+        draw_platform_opening_guards(meshes, (platform,), extent)
+        vertices, faces = map(np.asarray, meshes["painted iron"])
+        panels = shapely.polygons(vertices[faces, :2])
+        self.assertFalse(
+            shapely.intersects(panels, shapely.box(-0.8, -8, 0.8, 4.8)).any()
+        )
+        for x, y in ((-1, -6), (1, -6), (0, 5), (-1, 3), (1, 3)):
+            self.assertTrue(shapely.dwithin(panels, shapely.Point(x, y), 0.06).any())
+
+    def test_platform_slot_reserves_boarding_tracks_but_not_buried_rails(self):
+        extent = shapely.box(-8, -8, 8, 8)
+        platform = SimpleNamespace(
+            footprint=extent.difference(shapely.box(-1.7, -10, 1.7, 5)),
+            heights=lambda xy: np.full(len(xy), 2.0),
+            boarding_edges=(),
+            landings=(),
+        )
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        for height in (1.2, -5):
+            meshes = MeshBuffers()
+            for name, area, z in (
+                ("ground", extent, 0),
+                ("rail head", shapely.box(0.7, -8, 0.8, 4), height),
+            ):
+                xy = np.asarray(area.exterior.coords)[:4]
+                meshes.add(name, np.c_[xy, np.full(4, z)], faces)
+            draw_platform_opening_guards(meshes, (platform,), extent)
+            self.assertEqual("painted iron" in meshes, height < 0)
 
     def test_lower_crossing_is_selected_below_a_nearby_sloping_deck(self):
         deck = SimpleNamespace(
