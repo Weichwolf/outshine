@@ -1,6 +1,6 @@
 """Keep public footways continuous across closed service pavement."""
 
-from itertools import combinations, product
+from itertools import combinations, groupby, product
 
 import numpy as np
 import shapely
@@ -158,37 +158,38 @@ def _walk_obstruction(local, area):
     )
 
 
-def _blocked_reach(start, outward, width, surfaces, reserved):
-    """Count whole tie lengths of pavement that no walking bearing can use."""
-    step = 1.5 * width
+def _blocked_pavement(area, width, surfaces, reserved):
     limit = np.hypot(
         _WALK_OPTIONS["maximum_grade"] + 1e-7, _WALK_OPTIONS["maximum_crossfall"] + 1e-7
     )
+    if area.intersects(reserved):
+        return False
+    local = _local_surfaces(surfaces, area.buffer(width), tuple(surfaces))
+    if _walk_obstruction(local, area):
+        return False
+    cover = []
+    for name in PAVED_WALK_MATERIALS:
+        v, f, panels = local[name]
+        hits = shapely.area(shapely.intersection(panels, area)) > CONTACT_TOLERANCE_M**2
+        if not hits.any():
+            continue
+        slopes = _face_gradients(v[:, :2], f[hits], v[:, 2])
+        if np.any(np.linalg.norm(slopes, axis=1) <= limit):
+            return False
+        cover.extend(panels[hits])
+    return shapely.union_all(cover).buffer(CONTACT_TOLERANCE_M).covers(area)
+
+
+def _blocked_reach(start, outward, width, surfaces, reserved):
+    """Count whole tie lengths of pavement that no walking bearing can use."""
+    step = 1.5 * width
     # Keep one width clear at a bend and stop at the first possible exit.
     count = int(JUNCTION_BUDGET.max_vertices * _APPROACH_SPACING_M**2 / (width * step))
     for i in range(count):
         ends = start + np.array([[i * step], [(i + 1) * step + width]]) * outward
         axis = shapely.LineString(ends)
         area = axis.buffer(width / 2, cap_style="flat")
-        if area.intersects(reserved):
-            return i
-        local = _local_surfaces(surfaces, area.buffer(width), tuple(surfaces))
-        if _walk_obstruction(local, area):
-            return i
-        cover = []
-        for name in PAVED_WALK_MATERIALS:
-            v, f, panels = local[name]
-            hits = (
-                shapely.area(shapely.intersection(panels, area))
-                > CONTACT_TOLERANCE_M**2
-            )
-            if not hits.any():
-                continue
-            slopes = _face_gradients(v[:, :2], f[hits], v[:, 2])
-            if np.any(np.linalg.norm(slopes, axis=1) <= limit):
-                return i
-            cover.extend(panels[hits])
-        if not shapely.union_all(cover).buffer(CONTACT_TOLERANCE_M).covers(area):
+        if not _blocked_pavement(area, width, surfaces, reserved):
             return i
     return count
 
@@ -326,7 +327,7 @@ def _nearby_paths(routes, point, width):
                 yield from shapely.get_segments(part)
 
 
-def _linked_forks(routes, axis, node, arms, width, surfaces, reserved):
+def _linked_forks(routes, axis, node, variants, width, surfaces, reserved):
     """Keep an entire short link and both exits of the next fork."""
     for i, end in enumerate(axis.coords):
         if np.linalg.norm(end - node) > 3 * width:
@@ -360,7 +361,8 @@ def _linked_forks(routes, axis, node, arms, width, surfaces, reserved):
             for target in exits
         )
         if all(branches):
-            yield ((link, link), arms[1 - i], *branches)
+            for opposite in dict.fromkeys(pair[1 - i] for pair in variants):
+                yield ((link, link), opposite, *branches)
 
 
 def _terminal_layouts(routes, corner, tip, width, surfaces, reserved):
@@ -380,8 +382,18 @@ def _terminal_layouts(routes, corner, tip, width, surfaces, reserved):
             _clear_arm(node, end, width, surfaces, reserved) for end in axis.coords
         )
         if all(arms):
-            linked = _linked_forks(routes, axis, node, arms, width, surfaces, reserved)
-            return (*linked, arms)
+            choices = []
+            for arm, end in zip(arms, axis.coords, strict=True):
+                longer = _clear_arm(node, end, width, surfaces, reserved, extend=arm)
+                choices.append((longer, arm) if longer != arm else (arm,))
+            variants = sorted(
+                product(*choices),
+                key=lambda pair: -sum(walk.length for _, walk in pair),
+            )
+            forks = _linked_forks(
+                routes, axis, node, variants, width, surfaces, reserved
+            )
+            return (*forks, *variants)
     return ()
 
 
@@ -394,18 +406,36 @@ def _seam_within_grade(profile):
     )
 
 
-def _clear_arm(node, end, width, surfaces, reserved, *, spacing=LINK_SPACING_M):
+def _clear_arm(
+    node, end, width, surfaces, reserved, *, spacing=LINK_SPACING_M, extend=None
+):
     distance = np.linalg.norm(end - node)
     if distance <= 1.5 * width:
         return None
     direction = (end - node) / distance
     reach = min(3 * width, distance - width / 2)
+    runs = np.arange(reach, width, -spacing)
+    if extend is not None:
+        original, walk = extend
+        if original.length < 3 * width - CONTACT_TOLERANCE_M:
+            return extend
+        # Keep the existing transition length and use the whole gain
+        # for walking. Look at most one more tie ahead of the old seam.
+        available = min(1.5 * width, distance - width / 2 - reach)
+        spacing = LINK_SPACING_M / 4
+        runs = reach + spacing * np.arange(int(available / spacing), 0, -1)
     across = direction[::-1] * [-1, 1]
     sides = np.array([[width / 2 + CONTACT_TOLERANCE_M], [width]]) * across
     # Never trade an existing usable arm for a new turn. Search back
     # from two tie lengths until both verges clear the next opening.
-    for run in np.arange(reach, width, -spacing):
+    for run in runs:
         edge = node + run * direction
+        if extend is not None:
+            gain = shapely.LineString([original.coords[-1], edge])
+            if not _blocked_pavement(
+                route_area(gain, width), width, surfaces, reserved
+            ):
+                continue
         leg = shapely.LineString([node, edge])
         strip = route_area(leg, width)
         if strip.intersects(reserved):
@@ -425,11 +455,15 @@ def _clear_arm(node, end, width, surfaces, reserved, *, spacing=LINK_SPACING_M):
         if profile is None or not _seam_within_grade(profile):
             continue
         if _direct_walk(leg, surfaces):
-            return None
+            return extend
         # Keep at least a half-width for the turn and a full tie where possible.
-        port = np.clip(run - 1.5 * width, width / 2, width)
+        port = (
+            np.clip(run - 1.5 * width, width / 2, width)
+            if extend is None
+            else walk.length + (run - reach)
+        )
         return leg, shapely.LineString([node, node + port * direction])
-    return None
+    return extend
 
 
 def _connected_arms(arms, surfaces):
@@ -446,16 +480,32 @@ def _connected_arms(arms, surfaces):
         yield from combinations(exits, count)
 
 
+def _connection_choices(layouts, surfaces):
+    # Exhaust all seam variants at the same connectivity before giving
+    # up an exit. For ties retain the longest walking ports first.
+    choices = (
+        (arms, connected)
+        for arms in layouts
+        for connected in _connected_arms(arms, surfaces)
+    )
+    return sorted(choices, key=lambda pair: -len(pair[1]))
+
+
 def _full_width_fits(options, straight, width, surfaces, reserved, drainage_paths):
-    for patch, passage, mode, arms in options:
+    def junction(option):
+        patch, passage, mode, arms = option
+        return patch, passage, mode, len(arms)
+
+    for (patch, passage, mode, _), group in groupby(options, junction):
+        layouts = (arms for _, _, _, arms in group)
         args = patch, passage, width, surfaces, reserved, True
         settings = {
             "straight": straight,
             "full_width": True,
             "outer": mode,
-            "arms": arms,
         }
-        for connected in _connected_arms(arms, surfaces):
+        for arms, connected in _connection_choices(layouts, surfaces):
+            settings["arms"] = arms
             settings["connected"] = connected
             fit = _retained_patch(*args, **settings)
             if fit is None:
