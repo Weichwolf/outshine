@@ -1,14 +1,17 @@
 """Fit station platforms and their approaches in the local ground frame."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from .buildings.boarding_pads import fit_boarding_pads
 from .buildings.boarding_walks import fit_boarding_walks
 from .buildings.platform_ramps import connect_open_platforms, fit_crossing_walks
 from .buildings.station_approaches import station_platforms
 from .buildings.station_concourses import plan_station_concourses
+from .buildings.station_contacts import hall_contact_failure
 from .buildings.station_walks import fit_platform_descents, plan_station_walks
 from .buildings.surface_platforms import SurfacePlatform, fit_boarding_stops
+from .covered_access import PassagePlan
+from .site_plan import AccessPlan, HallRejection
 from .transport.rail_footbridges import plan_connected_rail_footbridges
 
 
@@ -18,6 +21,31 @@ class StationAccess:
     formations: tuple
     decks: tuple
     aprons: tuple
+    passages: PassagePlan = field(default_factory=PassagePlan)
+
+    def check_halls(self, pavement, stairs, meshes):
+        """Check the ground revision after station and bank stair replacements."""
+        for floor in self.passages.halls:
+            failure = hall_contact_failure(
+                floor, pavement.get(id(floor)), stairs, meshes
+            )
+            if failure:
+                return HallRejection(
+                    floor.walk_index,
+                    floor.source_way,
+                    floor.link.corridor if floor.link is not None else None,
+                    failure,
+                )
+        return None
+
+    def access_plan(self, descents):
+        return AccessPlan(
+            covered_walks=self.passages.walks,
+            hall_concourses=self.passages.halls,
+            surface_platforms=self.platforms,
+            platform_descents=descents,
+            hall_rejections=self.passages.rejections,
+        )
 
     @classmethod
     def plan(
@@ -36,6 +64,7 @@ class StationAccess:
         tunnels,
         reservations,
         volumes,
+        passages,
         fixed,
     ):
         platforms, formations = station_platforms(
@@ -78,7 +107,7 @@ class StationAccess:
             platforms=platforms,
             fixed=(*fixed, *decks),
         )
-        return cls(tuple(platforms), formations, decks, aprons)
+        return cls(tuple(platforms), formations, decks, aprons, passages)
 
     def fit_approaches(
         self,

@@ -13,6 +13,7 @@ from .buildings.covered_bridge_walks import (
     seat_bridge_walks,
 )
 from .buildings.hall_concourses import HallConcourse, connect_hall, hall_concourse
+from .site_plan import HallRejection
 
 if TYPE_CHECKING:
     from .building_sites import BuildingSites
@@ -30,6 +31,7 @@ class PassagePlan:
     bridges: tuple[CoveredBridgeWalk, ...] = ()
     towers: tuple[BuildingVolume, ...] = ()
     halls: tuple[HallConcourse, ...] = ()
+    rejections: tuple[HallRejection, ...] = ()
     volumes: tuple[BuildingVolume, ...] = field(init=False)
 
     def __post_init__(self):
@@ -47,10 +49,33 @@ class PassagePlan:
             tuple(v for tower in sites.towers.values() for v in tower.volumes()),
         )
 
+    @property
+    def has_paired_walks(self):
+        return any(len(w.ground_branches) == 2 for w in self.walks)
+
+    def reject_hall(self, failure: HallRejection) -> PassagePlan:
+        """Remove one alternative from the original plan before replay."""
+        index = failure.walk_index
+        if not 0 <= index < len(self.walks) or len(self.walks[index].ground_branches) != 2:
+            raise ValueError("Hall rejection requires an original paired walk")
+        # Each attempted corridor is finite and a bare hall is the last choice.
+        if any(
+            r.walk_index == index and (r.corridor is None or r.corridor == failure.corridor)
+            for r in self.rejections
+        ):
+            raise RuntimeError("Repeated a rejected hall fit")
+        return replace(self, rejections=(*self.rejections, failure))
+
     def fit_halls(self, pairs, transport, stairs, obstacles, extent) -> PassagePlan:
         """Keep prior fits reserved while trying each paired stair landing."""
         plan = self
         for hall, pair in pairs:
+            index = next((i for i, walk in enumerate(plan.walks) if walk is hall), None)
+            if index is None:
+                continue
+            prior = [r for r in self.rejections if r.walk_index == index]
+            if any(trial.corridor is None for trial in prior):
+                continue
             host = next(
                 (f for f in plan.forms if any(p is hall for p in f.passages)), None
             )
@@ -75,8 +100,10 @@ class PassagePlan:
             if candidate is None:
                 continue
             floor, opening, changes = connect_hall(
-                transport, *candidate, neighbours, reserved, extent
+                transport, *candidate, neighbours, reserved, extent,
+                rejected={r.corridor for r in prior},
             )
+            floor = replace(floor, walk_index=index)
             walks = tuple(opening if p is hall else p for p in plan.walks)
             if floor.link:
                 walks += (floor.link,)

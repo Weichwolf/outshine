@@ -32,7 +32,7 @@ from outshine.architecture.buildings.surface_platforms import (
     station_walk_reservations,
 )
 from outshine.architecture.covered_access import PassagePlan
-from outshine.architecture.site_plan import AccessPlan
+from outshine.architecture.site_plan import HallRejection
 from outshine.architecture.station_access import StationAccess
 from outshine.architecture.transport.bank_cycle_passages import (
     bank_continuations,
@@ -290,6 +290,7 @@ from outshine.architecture.transport.viaducts import (
 from outshine.architecture.transport.walk_wall_guards import WalkGuardSite
 from outshine.architecture.transport.water_crossing_sites import fit_water_crossing_site
 from outshine.geometry.mesh_buffers import (
+    MeshBuffers,
     boundary_edges,
     vertical_faces,
 )
@@ -512,6 +513,76 @@ def fit_ground_contacts(
     crossings=(),
     *,
     architecture,
+    passage_plan=None,
+    terrain_lattice=None,
+    surface_stations=None,
+    **options,
+):
+    """Commit terrain, openings and station access from the same verified fit."""
+    plan = passage_plan if passage_plan is not None else PassagePlan()
+    fit = partial(
+        _fit_ground_contacts,
+        source=source,
+        extent=extent,
+        bodies=bodies,
+        quads=quads,
+        approaches=approaches,
+        crossings=crossings,
+        architecture=architecture,
+        **options,
+    )
+    if not plan.has_paired_walks:
+        return fit(
+            meshes,
+            vertices=vertices,
+            terrain_lattice=terrain_lattice,
+            surface_stations=surface_stations,
+            passage_plan=plan,
+        )
+
+    # Deck landings can edit heights and rail clearance can raise sheds.
+    # Each trial starts with the original terrain, sheds and mesh indices.
+    while True:
+        staged = MeshBuffers(
+            (name, (points.copy(), faces.copy()))
+            for name, (points, faces) in meshes.items()
+        )
+        staged.surface_blends = meshes.surface_blends.copy()
+        terrain = vertices.copy()
+        sheds = {} if surface_stations is None else surface_stations.copy()
+        result = fit(
+            staged,
+            vertices=terrain,
+            terrain_lattice=terrain if terrain_lattice is vertices else terrain_lattice,
+            surface_stations=sheds,
+            passage_plan=plan,
+        )
+        if isinstance(result, HallRejection):
+            plan = plan.reject_hall(result)
+            continue
+        if not np.array_equal(vertices, terrain, equal_nan=True):
+            vertices[:] = terrain
+        if terrain_lattice is vertices:
+            result.support.terrain_lattice = vertices
+        if surface_stations is not None:
+            surface_stations.update(sheds)
+        meshes.clear()
+        meshes.update(staged)
+        meshes.surface_blends = staged.surface_blends
+        return result
+
+
+def _fit_ground_contacts(
+    meshes,
+    source,
+    extent,
+    bodies,
+    vertices,
+    quads,
+    approaches=(),
+    crossings=(),
+    *,
+    architecture,
     planned_ground_roads=(),
     retained_road_benches=(),
     terrain_lattice=None,
@@ -521,7 +592,7 @@ def fit_ground_contacts(
     pending_approaches=(),
     deck_limits=None,
     foundations=(),
-    passage_plan=None,
+    passage_plan,
     flights=None,
     track_wall_ground=False,
     structures=(),
@@ -545,8 +616,6 @@ def fit_ground_contacts(
     woodland_openings=None,
 ):
     architecture = replace(architecture)
-    if passage_plan is None:
-        passage_plan = PassagePlan()
     building_forms = passage_plan.forms
     bridge_walks = passage_plan.bridges
     covered_walks = passage_plan.walks
@@ -2207,6 +2276,7 @@ def fit_ground_contacts(
         tunnels=architecture.rail_tunnels,
         reservations=station_reservations,
         volumes=building_volumes,
+        passages=passage_plan,
         fixed=architecture.pedestrian_overpasses,
     )
     station_decks = station.decks
@@ -3341,6 +3411,7 @@ def fit_ground_contacts(
         footprints,
         breaks=breaks,
     )
+    hall_paving = {}
     for name, points, faces in _boarding_partitions(partitions, graded):
         if name in {
             "bridge approach cut",
@@ -3421,6 +3492,8 @@ def fit_ground_contacts(
                     )
                 if id(earthwork) in separately_drawn and material == ground_material:
                     continue
+                if isinstance(earthwork, HallConcourse) and material == ground_material:
+                    hall_paving.setdefault(id(earthwork), []).append(graded_vertices[indices])
                 if material == ground_material and (
                     recessed or isinstance(earthwork, (LandingPiece, StairApron, HallConcourse))
                     or id(earthwork) in bank_panels
@@ -3474,14 +3547,7 @@ def fit_ground_contacts(
             if shore.contacts:
                 dry_banks.append(dry_shore_edges(shore, terrain, triangles))
 
-    architecture = architecture.with_access(
-        AccessPlan(
-            covered_walks=passage_plan.walks,
-            hall_concourses=passage_plan.halls,
-            surface_platforms=station.platforms,
-            platform_descents=platform_descents,
-        ),
-    )
+    architecture = architecture.with_access(station.access_plan(platform_descents))
     for floor, _ in ramps:
         ramp = floor.surface.mesh
         material = floor.route.material
@@ -4034,6 +4100,9 @@ def fit_ground_contacts(
     for landing in cycleways:
         walk_edges.setdefault(id(landing.span), []).append(landing.path.joined_edge)
     architecture.surface_rail_corridors = tuple(rail.footprint for rail, _ in surface_rails)
+    failure = station.check_halls(hall_paving, stairs[len(elevated_stairs):], meshes)
+    if failure is not None:
+        return failure
     return GroundContactFit(
         ground_stairs=tuple(ground_stairs),
         bridge_walks=bridge_walks,

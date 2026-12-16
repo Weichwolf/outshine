@@ -31,6 +31,7 @@ from outshine.architecture.buildings.interiors.entrance_lighting import (
 )
 from outshine.architecture.covered_access import PassagePlan
 from outshine.architecture.site_plan import AccessPlan, ArchitecturePlan
+from outshine.architecture.station_access import StationAccess
 from outshine.architecture.transport.passage_guards import (
     draw_passage_guards,
     draw_platform_opening_guards,
@@ -41,7 +42,7 @@ from outshine.architecture.transport.stairs import (
     fit_stairway,
 )
 from outshine.contracts import Mesh
-from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.materials.palette import ENTRANCE_LIGHT_LENS
 from outshine.rendering.passage_light import (
@@ -279,6 +280,40 @@ class BuildingPassageTest(unittest.TestCase):
         self.assertIs(before.forms[0].passages[0], hall)
         self.assertEqual(before.volumes.count(tower), 2)
 
+        station = StationAccess((), (), (), (), after)
+        floor = after.halls[0]
+        meshes = MeshBuffers()
+        for flight in stairs:
+            for tread, height in zip(flight.treads, flight.heights, strict=True):
+                add_polygon_cap(meshes, flight.material, tread, lambda xy, z=height: z)
+        meshes.pack()
+        paving = MeshBuffers()
+        add_polygon_cap(paving, "paving", floor.footprint, floor.heights)
+        paving.pack()
+        points, faces = paving["paving"]
+        panels = points[faces]
+
+        def check(cells, flights=stairs):
+            return station.check_halls({id(floor): [cells]}, flights, meshes)
+
+        self.assertIsNone(check(panels, stairs[::-1]))
+        self.assertIsNotNone(check(panels[:-1]))
+        self.assertIsNotNone(check(panels + [0, 0, 0.01]))
+        self.assertIsNotNone(check(panels, stairs[:1]))
+        missing = station.check_halls({id(floor): [panels]}, stairs, {})
+        self.assertEqual(missing.walk_index, 0)
+        self.assertEqual(missing.source_way, floor.source_way)
+        self.assertIsNone(missing.corridor)
+        rejected = before.reject_hall(missing)
+        self.assertIs(
+            rejected.fit_halls(pairs, transport, stairs, (), form.polygon), rejected
+        )
+        linked = before.reject_hall(replace(missing, corridor=outline))
+        retry = linked.fit_halls(pairs, transport, stairs, (), form.polygon)
+        self.assertEqual(len(retry.halls), 1)
+        self.assertIsNone(retry.halls[0].link)
+        self.assertIs(retry.walks[0], retry.forms[0].passages[0])
+
         def plan(path=walk, extra=(cross,), reserved=empty, pair=stairs):
             transport = [platform, (path, FOOTWAY | {"level": 1}), *extra]
             return hall_concourse(transport, form, hall, pair, reserved)
@@ -374,6 +409,19 @@ class BuildingPassageTest(unittest.TestCase):
         joined, opening, forms = fit()
         self.assertEqual(joined.elevation, floor.elevation)
         self.assertEqual(joined.link.route.length, 16)
+        second = (line((4, 0), (16, 3)), corridor)
+        alternate, _, _ = connect_hall(
+            [interior, link, branch, second], floor, hall, host, [last, next_block],
+            empty, extent, rejected={joined.link.corridor},
+        )
+        self.assertEqual(alternate.link.route.coords[-1], (16, 3))
+        retained, retained_opening, retained_forms = connect_hall(
+            [interior, link, branch, second], floor, hall, host, [last, next_block],
+            empty, extent, rejected={joined.link.corridor, alternate.link.corridor},
+        )
+        self.assertIs(retained, floor)
+        self.assertIs(retained_opening, hall)
+        self.assertEqual(tuple(retained_forms), (host.polygon,))
         self.assertEqual(len(forms), 3)
         self.assertTrue(joined.footprint.covers(main))
         self.assertTrue(opening.corridor.covers(main))

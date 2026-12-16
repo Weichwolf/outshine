@@ -2,12 +2,24 @@
 
 from dataclasses import dataclass, field, replace
 
+from shapely import Polygon
+
 from outshine.terrain.ground_surface import GroundRouteReplacement
 
 from .buildings.building_footprints import (
     BuildingFootprintAlias,
     BuildingFootprintOmission,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class HallRejection:
+    """Unverified extension of a covered walk in this site revision."""
+
+    walk_index: int
+    source_way: int
+    corridor: Polygon | None
+    reason: str
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -20,6 +32,7 @@ class AccessPlan:
     platform_descents: tuple = ()
     platform_passages: tuple = ()
     station_concourses: tuple = ()
+    hall_rejections: tuple[HallRejection, ...] = ()
 
     def __post_init__(self):
         for hall in self.hall_concourses:
