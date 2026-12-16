@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_lane_layout import PAINT_WIDTH_M
 from outshine.architecture.transport.ground_lane_markings import (
+    TrafficCourse,
     WheelPolish,
     ground_lane_markings,
 )
@@ -59,6 +60,38 @@ class RoadCurveTest(unittest.TestCase):
             np.testing.assert_array_equal(
                 wear, WheelPolish(traffic * 2, ground, np.zeros(3)).sample(points)
             )
+
+    def test_wheel_paths_spread_only_on_intersecting_courses(self):
+        def course(a, b):
+            line = shapely.LineString([a, b])
+            return TrafficCourse(line, line.buffer(3.5, cap_style="flat"), 7, 2)
+
+        ground = (
+            np.array([[-15, -15, 0], [15, -15, 0], [15, 15, 0], [-15, 15, 0]]),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        road = course((-12, 0), (12, 0))
+        cross = course((0, -12), (0, 0))
+        service = course((-12, 7), (12, 7))
+        points = np.array(
+            [
+                [x, y, 0]
+                for x, y in ((0, 0.97), (0, 1.75), (5, 0.97), (9, 0.97), (0, 4.47))
+            ]
+        )
+
+        def sample(*courses):
+            return WheelPolish(courses, ground, np.zeros(3)).sample(points)
+
+        straight = sample(road, service)
+        split = sample(course((-12, 0), (0, 0)), course((0, 0), (12, 0)), service)
+        np.testing.assert_array_equal(straight, split)
+        junction = sample(road, cross, service)
+        self.assertLess(junction[0], junction[2])
+        self.assertLess(junction[2], junction[3])
+        self.assertGreater(junction[1], straight[1])
+        np.testing.assert_array_equal(junction[3:], straight[3:])
+        np.testing.assert_array_equal(junction, sample(service, cross, road, cross))
 
     def test_short_links_favour_more_bends_then_larger_heading_changes(self):
         for turns, expected in (

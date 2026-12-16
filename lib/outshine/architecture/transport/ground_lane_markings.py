@@ -49,6 +49,34 @@ class TrafficCourse:
     lanes: int
 
 
+def _junctions(axes, widths, bounds):
+    """Return crossing centres and the distance over which traffic fans out."""
+    window = shapely.box(*bounds).buffer(widths.max(initial=0))
+    index = shapely.STRtree(axes)
+    nearby = index.query(window)
+    a, b = index.query(axes[nearby], "intersects")
+    a = nearby[a]
+    pairs = np.column_stack((a, b))[a < b]
+    intersections = shapely.intersection(axes[pairs[:, 0]], axes[pairs[:, 1]])
+    points, owners = shapely.get_parts(intersections, return_index=True)
+    keep = (
+        shapely.get_type_id(points) == shapely.GeometryType.POINT
+    ) & shapely.intersects(points, window)
+    points, pairs = points[keep], pairs[owners[keep]]
+    lines = axes[pairs]
+    along = shapely.line_locate_point(lines, points[:, None])
+    start = shapely.line_interpolate_point(lines, np.maximum(0, along - 1))
+    end = shapely.line_interpolate_point(lines, along + 1)
+    dx = shapely.get_x(end) - shapely.get_x(start)
+    dy = shapely.get_y(end) - shapely.get_y(start)
+    length = np.hypot(dx, dy)
+    cross = np.abs(dx[:, 0] * dy[:, 1] - dx[:, 1] * dy[:, 0])
+    sine = cross / np.maximum(length[:, 0] * length[:, 1], 1e-12)
+    radii = widths[pairs].max(axis=1) * sine
+    keep = radii > 0
+    return shapely.STRtree(points[keep]), radii[keep], pairs[keep]
+
+
 class WheelPolish:
     """Repeated wheel traffic on the fitted ground deck only."""
 
@@ -61,10 +89,13 @@ class WheelPolish:
         vertices, faces = ground
         window = scan_window_faces(vertices, faces, bounds)
         self.height = indexed_surface_elevations((vertices, faces[window]))
-        self.axes = np.array([course.axis for course in courses])
+        self.axes = np.array([course.axis for course in courses], dtype=object)
         self.widths = np.array([course.width for course in courses])
         self.lanes = np.array([course.lanes for course in courses])
         self.index = shapely.STRtree([course.footprint for course in courses])
+        self.junctions, self.radii, self.pairs = _junctions(
+            self.axes, self.widths, bounds
+        )
 
     def sample(self, vertices):
         xy = vertices[:, :2]
@@ -82,7 +113,16 @@ class WheelPolish:
         lane = self.widths[row] / self.lanes[row]
         lateral = np.abs((offset + half) % lane - lane / 2)
         gauge = np.minimum(0.78, 0.27 * lane)
-        pressure = np.exp(-0.5 * ((lateral - gauge) / 0.26) ** 2)
+        spread = np.zeros(len(hit))
+        if len(self.radii):
+            p, j = self.junctions.query(points[hit], "dwithin", self.radii.max())
+            related = (self.pairs[j] == row[p, None]).any(axis=1)
+            p, j = p[related], j[related]
+            d = shapely.distance(points[hit[p]], self.junctions.geometries[j])
+            t = np.maximum(0, 1 - d / self.radii[j])
+            np.maximum.at(spread, p, t * t * (3 - 2 * t))
+        sigma = 0.26 + 0.48 * spread
+        pressure = (0.26 / sigma) * np.exp(-0.5 * ((lateral - gauge) / sigma) ** 2)
         pressure *= np.clip((half - offset) / 0.45, 0, 1)
         np.maximum.at(wear, indices[hit], pressure)
         ids = np.flatnonzero(wear)
