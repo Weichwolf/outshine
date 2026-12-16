@@ -38,7 +38,7 @@ class MineralFinish:
 
 
 MINERAL_FINISHES = {
-    "asphalt": MineralFinish((2.56, 23.0, 0.024), 0.86, 0.80, 0.12, 0.30, (.20, .36, .045)),
+    "asphalt": MineralFinish((2.56, 23.0, 0.024), 0.86, 1.40, 0.20, 0.30, (.20, .36, .045)),
     "sidewalk concrete": MineralFinish((2.67, 33.2, 0.012), 0.83, 0.76, 0.08, 0.62, (.13, .39, .060)),
     "concrete": MineralFinish((2.56, 17.3, 0.024), 0.77, 0.52, 0.11, 0.73, (.12, .43, .055)),
     "plaster": MineralFinish((2.56, 12.7, 0.024), 0.83, 0.38, 0.07, 0.46, (.08, .20, .035)),
