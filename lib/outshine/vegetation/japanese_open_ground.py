@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from outshine.vegetation.atlas import CELLS_PER_DEGREE
+from outshine.sources.habitat_grid import CELLS_PER_DEGREE
 from outshine.vegetation.plant_sites import patch_density
 
 BOG = frozenset(("JP-MOE-2024:470100", "JP-MOE-2024:470200"))

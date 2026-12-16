@@ -11,6 +11,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from affine import Affine
+from outshine.sources.habitat_grid import TILE_CELLS, grid_cell, tile_bounds, tile_name
 from outshine.terrain.limestone_glade import glade_exposure_weights, open_glade_mask
 from outshine.terrain.sandstone import WADI_SANDSTONE_UNIT
 from outshine.terrain.volcanic import (
@@ -26,11 +27,7 @@ from outshine.vegetation.atlas import (
     NO_SOIL,
     OBSERVATION_DTYPE,
     RASTER_DTYPES,
-    TILE_CELLS,
     VegetationAtlas,
-    grid_cell,
-    tile_bounds,
-    tile_name,
 )
 from outshine.vegetation.plants.picea import rubens
 from outshine.vegetation.species_catalog import (

@@ -13,13 +13,19 @@ import numpy as np
 import shapely
 from shapely.geometry import Point
 
+from outshine.sources.habitat_grid import (
+    TILE_CELLS,
+    grid_cell,
+    grid_indices,
+    tile_bounds,
+    tile_name,
+    window_tile_keys,
+)
+
 from ..terrain.land_cover import COVER_PRIORITY, cover_material
 from .plants.picea.rubens import TAXON_ID as RED_SPRUCE_TAXON
 from .species_catalog import load_species_catalog
 
-TILE_CELLS = 240
-CELLS_PER_DEGREE = 12_000
-TILES_PER_DEGREE = CELLS_PER_DEGREE // TILE_CELLS
 SOIL_LAYERS = ("sand", "silt", "clay", "cfvo", "soc")
 NO_SOIL = -32768
 MANGROVE_COVER = 95
@@ -77,56 +83,6 @@ RASTER_DTYPES = {
 COMMUNITY_DTYPE = np.dtype("<u2")
 OBSERVATION_DTYPE = np.dtype("<u2")
 GEOLOGY_DTYPE = np.dtype("<u2")
-
-
-def tile_bounds(key):
-    x, y = key
-    return (
-        x / TILES_PER_DEGREE - 180,
-        90 - (y + 1) / TILES_PER_DEGREE,
-        (x + 1) / TILES_PER_DEGREE - 180,
-        90 - y / TILES_PER_DEGREE,
-    )
-
-
-def _window_tile_keys(bounds):
-    west, south, east, north = bounds
-    first, _ = grid_cell(min(90, north), (west + 180) % 360 - 180)
-    last, _ = grid_cell(max(-90, south), (east + 180) % 360 - 180)
-    columns = 360 * TILES_PER_DEGREE
-    count = columns if east - west >= 360 else (last[0] - first[0]) % columns + 1
-    for offset in range(count):
-        x = (first[0] + offset) % columns
-        for y in range(first[1], last[1] + 1):
-            yield x, y
-
-
-def grid_indices(latitude, longitude):
-    latitude, longitude = np.broadcast_arrays(
-        np.asarray(latitude, dtype=float), np.asarray(longitude, dtype=float)
-    )
-    if not (
-        np.isfinite(latitude).all()
-        and np.isfinite(longitude).all()
-        and (np.abs(latitude) <= 90).all()
-        and (np.abs(longitude) <= 180).all()
-    ):
-        raise ValueError("latitude and longitude outside the atlas grid")
-    x = np.floor((longitude + 180) * CELLS_PER_DEGREE + 1e-8).astype(np.int32)
-    y = np.minimum(
-        np.floor((90 - latitude) * CELLS_PER_DEGREE + 1e-8).astype(np.int32),
-        180 * CELLS_PER_DEGREE - 1,
-    )
-    return x % (360 * CELLS_PER_DEGREE), y
-
-
-def grid_cell(latitude, longitude):
-    x, y = map(int, grid_indices(latitude, longitude))
-    return (x // TILE_CELLS, y // TILE_CELLS), (y % TILE_CELLS, x % TILE_CELLS)
-
-
-def tile_name(key):
-    return f"{key[0]}-{key[1]}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -374,7 +330,7 @@ class VegetationAtlas:
         west, south, east, north = bounds
         if not self._recorded_trees:
             return
-        for key in _window_tile_keys(bounds):
+        for key in window_tile_keys(bounds):
             for tree in self._recorded_trees.get(tile_name(key), ()):
                 if (tree.longitude - west) % 360 <= east - west and south <= tree.latitude <= north:
                     yield tree
@@ -384,7 +340,7 @@ class VegetationAtlas:
         if not self._shingle_beaches:
             return
         west, south, east, north = bounds
-        for key in _window_tile_keys(bounds):
+        for key in window_tile_keys(bounds):
             for lon, lat in self._shingle_beaches.get(key, ()):
                 if (lon - west) % 360 <= east - west and south <= lat <= north:
                     yield lon, lat

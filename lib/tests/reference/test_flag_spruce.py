@@ -7,10 +7,18 @@ import numpy as np
 import shapely
 from outshine.geometry.geodesy import metres_at
 from outshine.vegetation.plants.picea import rubens
-from outshine.vegetation.wind_spruce import WindSpruce
+from outshine.vegetation.wind_spruce import WindSpruce, ridge_habitat
+from outshine.weather.climate_normals import ClimateSample
 
 
 class FlagSpruceTests(unittest.TestCase):
+    def test_cool_moist_ridges_only(self):
+        normals = ClimateSample(
+            annual_balance=np.array([1., 1., 1., 0.2]),
+            warmest_temperature=np.array([15., 5., 26., 15.]),
+        )
+        np.testing.assert_array_equal(ridge_habitat(normals), [1., 0., 0., 0.])
+
     def test_upper_windward_limbs_are_stunted(self):
         for variant in range(rubens.VARIANTS):
             plan = rubens.wind_exposed_plan(variant).wood
@@ -61,6 +69,17 @@ class FlagSpruceTests(unittest.TestCase):
 
         self.assertTrue(overlap(one))
         self.assertEqual(overlap(one), overlap(two))
+        # Independent climates on opposite sides of the equator. Terrain,
+        # occupied space and the deterministic sampling rule are unchanged.
+        for lon, lat, datum in [(171., -42., 1050.), (9., 47., 1150.)]:
+            other = SimpleNamespace(
+                lon=lon, lat=lat, metres=metres_at(lat), datum=datum,
+                covered_height=ridge, features=(),
+            )
+            trees = WindSpruce.place(other, surfaces, np.zeros(2), 2228, exclusion=protected)
+            self.assertIsNotNone(trees)
+            self.assertTrue(trees.crown_reservations.disjoint(protected))
+
         source.datum = 100.0
         self.assertIsNone(WindSpruce.place(source, surfaces, np.zeros(2), 2228, exclusion=protected))
         source.datum = 1120.0

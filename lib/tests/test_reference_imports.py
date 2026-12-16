@@ -48,6 +48,14 @@ loaded = {name.rsplit(".", 1)[1] for name in sys.modules
 assert not (loaded & planners), loaded & planners
 """)
 
+    def test_spruce_recipe_and_habitat_grid_load_without_stand_assembly(self):
+        self.fresh("""
+from outshine.sources.habitat_grid import grid_cell
+assert "outshine.vegetation" not in sys.modules
+from outshine.vegetation.plants.picea import rubens
+assert "outshine.vegetation.woodland" not in sys.modules
+""")
+
     def test_channel_sections_do_not_load_transport_planning(self):
         self.fresh("""
 from outshine.water import axis_channels

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
-from .skeleton_plan import immutable_array
+from .hip_plan import immutable_array
 
 
 @dataclass(frozen=True, slots=True)

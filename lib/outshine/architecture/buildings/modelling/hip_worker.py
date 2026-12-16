@@ -1,18 +1,18 @@
 """Explicit desktop roof worker; one request, bounded IO, kill/discard/reap on abort."""
 
-from dataclasses import replace
 import multiprocessing
 import os
 import socket
 import threading
 import time
+from dataclasses import replace
 
 import numpy as np
 import shapely
 
-from .hip_wire import HipWireError,receive,send
-from .skeleton_plan import HipPlan,SkeletonBudgetExceeded,SkeletonLimits,prepare_hip
-from .skeleton_plan import immutable_array
+from .hip_plan import HipPlan, SkeletonBudgetExceeded, SkeletonLimits, immutable_array
+from .hip_wire import HipWireError, receive, send
+from .skeleton_plan import prepare_hip
 
 
 class HipWorkerError(RuntimeError):pass

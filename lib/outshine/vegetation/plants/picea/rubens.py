@@ -1,7 +1,6 @@
 """Red spruce with wind-stunted whorls above the sheltering shrub layer."""
 
 from dataclasses import replace
-from functools import cache
 
 import numpy as np
 
@@ -55,17 +54,3 @@ def wind_exposed_plan(variant):
 
 
 foliage_mesh = abies.foliage_mesh
-
-
-@cache
-def template(variant, step):
-    from outshine.vegetation.woodland import geometry
-
-    meshes = geometry(wind_exposed_plan(variant), step, has_stem=True, species=SPECIES)
-    return {name: (np.asarray(vertices), np.asarray(faces)) for name, (vertices, faces) in meshes.items()}
-
-
-@cache
-def crown_radius(variant):
-    return max(np.linalg.norm(vertices[:, :2], axis=1).max()
-               for vertices, _ in template(variant, 4).values())

@@ -8,8 +8,8 @@ import shapely
 from scipy.ndimage import gaussian_filter
 
 from outshine.materials.channel_bank import CHANNEL_BANK
+from outshine.sources.habitat_grid import CELLS_PER_DEGREE
 from outshine.vegetation.atlantic_bog import STRAW_BY_MONTH, bog_tuft
-from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.landscape_cover import (
     CoverDetail,
     LandscapeCover,

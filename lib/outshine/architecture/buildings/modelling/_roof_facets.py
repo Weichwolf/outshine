@@ -6,7 +6,8 @@ import shapely
 from outshine.geometry.welding import weld_vertices
 
 from ._roof_contours import shared_points, subdivide_ring
-from .skeleton_plan import SkeletonBudgetExceeded, face_boundaries
+from .hip_plan import SkeletonBudgetExceeded
+from .hip_validation import face_boundaries
 
 
 def refine_interfaces(points, face_owners, owners, fixed, tolerance, report):

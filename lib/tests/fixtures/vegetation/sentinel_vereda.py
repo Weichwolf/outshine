@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
-from outshine.vegetation.atlas import tile_bounds
+from outshine.sources.habitat_grid import tile_bounds
 from outshine.vegetation.vereda import VEREDA_CORE, VEREDA_MARGIN
 from rasterio.features import shapes
 from rasterio.transform import Affine

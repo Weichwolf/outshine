@@ -5,7 +5,7 @@ from math import ceil, floor
 
 import numpy as np
 import rasterio
-from outshine.vegetation.atlas import TILE_CELLS
+from outshine.sources.habitat_grid import TILE_CELLS
 from rasterio.windows import Window
 
 ARCHIVE_NAME = "gmw_mng_2020_v4019_gtiff.zip"

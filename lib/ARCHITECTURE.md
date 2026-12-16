@@ -222,6 +222,16 @@ Equal geometry can belong to different owners.
    the resulting walk and hall tuples for lighting and routing. Later
    foundation fitting works on a separate sequence of forms.
 
+`architecture.station_access.StationAccess` owns a separate revision for
+surface platforms, rail formations, station decks and aprons. All use the
+local ground frame and the extent and reservations of the current site.
+The first pass reserves each walk before fitting concourses and footbridges.
+The second fits approaches against the intervening earthworks and returns
+stair replacements and consumed aprons to assembly. Boarding walks require
+the final clipped pavement. Only the exact platform that supplied it can
+receive the revision. Assembly publishes platforms and descents after
+processing those triangles.
+
 These are shallow immutable revisions. They share geometry and referenced
 arrays, which consumers must treat as read-only. Stair selection, the later
 platform fit and final bank foundations still run in separate stages.
@@ -274,6 +284,25 @@ to bridge and tram planning. `road_connection` owns the section budget
 for connecting axes. None of these inputs requires a completed bridge
 or a buried road. The import audit rejects cycles involving transport,
 geometry or water modules, including type-only dependencies.
+
+### Hip roof planning
+
+The public modelling interface exports plan records and preparation limits
+from `hip_plan`. The original footprint defines a local metric plane and
+source edges. `skeleton_plan` selects the rectangle, contour or skeleton
+solver. `hip_fit` bounds metric corrections before publishing immutable
+arrays. `hip_validation` checks edge ownership, support planes, manifold
+ridges and footprint coverage without importing a solver or changing the
+candidate. A rejected candidate establishes no general impossibility.
+
+### Habitat inputs and plant geometry
+
+Terrain, vegetation and offline preparation share the angular grid in
+`sources.habitat_grid`. Reading cell addresses requires no vegetation atlas.
+The red spruce recipe supplies its branching plan and materials. The stand
+generator `vegetation.wind_spruce` builds woodland meshes and derives crown
+reservations from those same templates. The import audit rejects cycles
+involving sources, terrain or vegetation.
 
 ### Regional terrain inputs
 

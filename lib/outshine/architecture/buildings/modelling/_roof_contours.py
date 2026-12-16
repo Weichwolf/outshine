@@ -5,7 +5,7 @@ import shapely
 
 from outshine.geometry.welding import weld_vertices
 
-from .skeleton_plan import SkeletonBudgetExceeded
+from .hip_plan import SkeletonBudgetExceeded
 
 
 def shared_points(points, tolerance, fixed=0):
