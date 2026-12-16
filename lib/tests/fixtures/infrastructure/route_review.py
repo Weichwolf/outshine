@@ -281,6 +281,24 @@ def _bridge_probe(mesh, case, trace, way, surface, layer):
         result["strip"] = bridge_strip(
             mesh, trace, deck_layer, surface, MATERIALS[surface]
         )
+    if surface == "path":
+        routes = dict.fromkeys(
+            walk.route
+            for walk in getattr(mesh.architecture, "covered_walks", ())
+            if walk.cover is not None
+            and walk.properties.get("id") == way
+            and walk.corridor.intersects(trace)
+        )
+        if routes:
+            result["covered_routes"] = [
+                {
+                    "length_m": round(route.length, 4),
+                    "strip": bridge_strip(
+                        mesh, route, deck_layer, surface, MATERIALS[surface]
+                    ),
+                }
+                for route in routes
+            ]
     return result
 
 

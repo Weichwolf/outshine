@@ -1,7 +1,7 @@
 """Resolve a mapped footway between buildings and a higher bridge outline."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 
 import numpy as np
@@ -19,7 +19,16 @@ from outshine.architecture.transport.bridge_passages import (
     solve_profiles,
 )
 from outshine.architecture.transport.passage_pavement import sample_profile
-from outshine.terrain.ground_surface import at_grade_width, path_material
+from outshine.architecture.transport.road_grade_contacts import (
+    pavement_edge_profile,
+    surface_index,
+)
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import (
+    PASSAGE_WIDTH_M,
+    at_grade_width,
+    path_material,
+)
 
 ROOF_DEPTH_M = 0.45
 
@@ -126,7 +135,60 @@ def covered_openings(floor, buildings, roofs, tags, width):
     return tuple(result)
 
 
-def covered_bridge_walks(transport, roofs, extent, terrain):
+def _clear_stairs(path, width, stairs):
+    """Keep every mapped bend. Move only legs with a blocked walking strip."""
+    if not stairs or not path.is_simple:
+        return path
+    points = [path.coords[0]]
+    half = width / 2
+    for leg in shapely.get_segments(path):
+        if not leg.length:
+            continue
+        start, end = np.asarray(leg.coords)
+        along = (end - start) / leg.length
+        across = along[::-1] * [-1, 1]
+        obstacles = [
+            stair.footprint
+            for stair in stairs
+            if leg.distance(stair.footprint) < PASSAGE_WIDTH_M / 2
+        ]
+        if obstacles:
+            offsets = shapely.get_coordinates(obstacles) - start
+            lo, hi = np.min(offsets @ along), np.max(offsets @ along)
+            left, right = np.min(offsets @ across), np.max(offsets @ across)
+            # Leave stair crossings and ports at a bend to the connection planner.
+            if (left > 0 or right < 0) and min(lo, leg.length - hi) >= 4 * width:
+                margin = half + 10 * CONTACT_TOLERANCE_M
+                shift = left - margin if left > 0 else right + margin
+                for x, y in (
+                    (lo - 4 * width, 0),
+                    (lo - half, shift),
+                    (hi + half, shift),
+                    (hi + 4 * width, 0),
+                ):
+                    if 0 < x < leg.length:
+                        points.append(start + x * along + y * across)
+        points.append(end)
+    candidate = shapely.LineString(points)
+    if not candidate.is_simple or any(
+        candidate.distance(stair.footprint)
+        < min(half, path.distance(stair.footprint)) - CONTACT_TOLERANCE_M
+        for stair in stairs
+    ):
+        return path
+    return candidate
+
+
+def _walk_candidates(axis, tails, reaches, width, stairs):
+    for reach in dict.fromkeys(reaches):
+        original = walkway_chain(axis, tails, reach)
+        shifted = _clear_stairs(original, width, stairs)
+        if shifted != original:
+            yield original, shifted
+        yield original, original
+
+
+def covered_bridge_walks(transport, roofs, extent, terrain, *, stairs=(), water=None):
     if not roofs:
         return
     bank, bridges = walking_routes(transport)
@@ -176,8 +238,8 @@ def covered_bridge_walks(transport, roofs, extent, terrain):
         local_tags = tags | {"brunnel": None, "layer": 0}
         width = at_grade_width(local_tags)
         last_reach = max(tail.length for tail in tails)
-        for reach in (12.0, 24.0, 40.0, PROFILE_REACH_M, last_reach):
-            path = walkway_chain(axis, tails, reach)
+        reaches = (12.0, 24.0, 40.0, PROFILE_REACH_M, last_reach)
+        for original, path in _walk_candidates(axis, tails, reaches, width, stairs):
             if buildings.query(shapely.get_point(path, [0, -1]), "intersects").size:
                 continue
             layout = route_sections(path, width, spread_miters=True)
@@ -185,6 +247,13 @@ def covered_bridge_walks(transport, roofs, extent, terrain):
                 continue
             station, sections, _, footprint = layout
             if not extent.covers(footprint) or reserved.intersects(footprint):
+                continue
+            if (
+                water is not None
+                and path != original
+                and footprint.intersects(water)
+                and footprint.difference(original.buffer(width / 2)).intersects(water)
+            ):
                 continue
             route = PassageRoute(
                 path,
@@ -211,3 +280,41 @@ def covered_bridge_walks(transport, roofs, extent, terrain):
                 )
                 reserved = reserved.union(footprint)
                 break
+
+
+def seat_bridge_walks(walks, ground, forms, junctions):
+    """Tie covered floors to the final bank sections and move openings with them."""
+    roofs = {form.polygon: form.top for form in forms if form.passages}
+    revised = []
+    replacements = {}
+    for walk in walks:
+        route = walk.floor.route
+        profiles = []
+        for section in route.sections[[0, -1]]:
+            edge = shapely.LineString(section)
+            patch = next((j.mesh for j in junctions if j.footprint.covers(edge)), None)
+            profiles.append(
+                None
+                if patch is None
+                else pavement_edge_profile(patch, surface_index(patch), edge)
+            )
+        if not any(profiles):
+            revised.append(walk)
+            continue
+        prior = sample_profile(route, ground(), edge_profiles=profiles)
+        fit = solve_profiles((route,), (prior,), (), ())
+        if fit is not None and all(p in roofs for p, _ in walk.openings):
+            floor = floor_mesh(route, fit[0][0], prior)
+            buildings = shapely.STRtree([p for p, _ in walk.openings])
+            item = walk.openings[0][1]
+            openings = covered_openings(
+                floor, buildings, roofs, item.properties, item.cover.width_m
+            )
+            if len(openings) == len(walk.openings) and all(
+                a.crown_m + ROOF_DEPTH_M <= roofs[p] for p, a in openings
+            ):
+                by_polygon = dict(openings)
+                replacements.update((id(a), by_polygon[p]) for p, a in walk.openings)
+                walk = replace(walk, floor=floor, openings=openings)
+        revised.append(walk)
+    return tuple(revised), replacements

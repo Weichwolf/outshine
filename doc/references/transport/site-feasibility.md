@@ -65,6 +65,27 @@ This excludes a rise of 0.80 m for these contacts and bands on every mesh.
 For 0.39 m the test checks the emitted triangle gradients on both legs.
 Changing the contacts or lengthening the route requires a new bound.
 
+## Lateral clearance beside a stair
+
+Consider a straight walk of half-width r and a fixed stair on one side.
+Measure lateral distance toward the stair from the original axis. Let d be
+the smallest such distance on its footprint, with d positive. Require the
+whole walk to pass on the original side, with a gap g. Keep the segment
+parallel through the full longitudinal projection of the stair.
+
+At a closest point the translated edge has coordinate r − x for a shift x
+away from the stair. Hence r − x ≤ d − g, so the least nonnegative shift is
+
+    x = max(0, r + g − d).
+
+This shift suffices on the parallel segment because every point of the stair
+has lateral coordinate at least d. The covered walk fitter tries this repair
+when a ground stair enters the required walking strip. It keeps the mapped
+bends and tapers outside the obstacle. The bound assumes fixed width and
+a fixed stair. It proves neither that the tapers fit nor that shifting the
+walk is preferable to moving the stair. Check the emitted route and both
+bank contacts separately.
+
 ## Minimum height change along a straight walk
 
 Fix a rectangular strip with longitudinal coordinate s, lateral coordinate t

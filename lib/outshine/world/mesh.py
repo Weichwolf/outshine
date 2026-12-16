@@ -190,6 +190,7 @@ from outshine.geometry.mesh_buffers import (
     add_polygon_cap,
 )
 from outshine.geometry.polygons import polygonal_area, polygons
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     ROAD_WIDTH,
@@ -1100,6 +1101,7 @@ def _assemble(
         woodland_prior=woodland_prior,
         woodland_openings=woodland_openings,
     )
+    bridge_walks, forms = fitted.bridge_walks, fitted.building_forms
     architecture, support = fitted.architecture, fitted.support
     water_plan += fitted.channel_approaches
     bodies = fitted.water_footprint
@@ -2278,6 +2280,11 @@ def _assemble(
     for plan in architecture.parking_stair_access:
         for owner, part in plan.claims:
             access_claims[owner].append(part)
+    # DEM caps and the snapped passage edges can differ by a fraction of a
+    # grid cell. Reserve the contact too, so no floating slivers remain.
+    walk_limits = shapely.union_all(
+        [walk.floor.footprint for walk in bridge_walks]
+    ).buffer(CONTACT_TOLERANCE_M)
     retired_outlines = replaced_bridge_outlines(
         source.features, replaced_source_sections, extent
     )
@@ -2543,6 +2550,8 @@ def _assemble(
                         clipped = clipped.difference(deck.footprint)
             if not fitted.openings.is_empty:
                 clipped = clipped.difference(fitted.openings)
+            if bridge_walks and clipped.intersects(walk_limits):
+                clipped = clipped.difference(walk_limits)
             if id(geom) in replaced_walks:
                 clipped = clipped.difference(replaced_walks[id(geom)])
             for poly in polygons(clipped):
