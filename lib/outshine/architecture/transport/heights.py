@@ -284,6 +284,8 @@ def _conic_fit(
     area_weighted,
     bend_weight,
     preferred_ceiling,
+    *,
+    balance,
 ):
     import clarabel
     from scipy import sparse
@@ -302,6 +304,8 @@ def _conic_fit(
     cone_scale = np.sqrt(np.maximum(abs(coefficients).max(axis=(1, 2)), 1.0))
     # Unscaling a residual must not amplify solver tolerance beyond the grade check.
     cone_scale = np.minimum(cone_scale, GRADE_NORMALIZED_TOLERANCE / tolerance)
+    if not balance:
+        cone_scale.fill(1.0)
     cone_coefficients /= cone_scale[:, None, None]
     matrix = _gradient_matrix(faces, cone_coefficients, len(target))[:, :count]
     right = np.c_[1.0 / cone_scale, np.zeros((len(faces), 2))].ravel()
@@ -592,20 +596,43 @@ def fit_surface_heights(
                 "total_ms": (time.perf_counter() - began) * 1000,
             },
         )
-    heights, report = _conic_fit(
-        xy,
-        faces,
-        target,
-        frames,
-        budget.time_limit_s,
-        budget.max_iterations,
-        pins,
-        ranges,
-        ceiling,
-        area_weighted,
-        bend_weight,
-        preferred_ceiling,
-    )
+
+    def solve(seconds, iterations, *, balance):
+        return _conic_fit(
+            xy,
+            faces,
+            target,
+            frames,
+            seconds,
+            iterations,
+            pins,
+            ranges,
+            ceiling,
+            area_weighted,
+            bend_weight,
+            preferred_ceiling,
+            balance=balance,
+        )
+
+    def grades(values):
+        gradients = _face_gradients(xy, faces, values)
+        normalized = np.einsum("fki,fi->fk", frames, gradients)
+        return gradients, float(np.linalg.norm(normalized, axis=1).max())
+
+    heights, report = solve(budget.time_limit_s, budget.max_iterations, balance=True)
+    if report["solver_status"] == "AlmostSolved" and heights is not None:
+        # A scaled residual can lose a tight bridge grade after unscaling.
+        seconds = budget.time_limit_s - (time.perf_counter() - began)
+        iterations = budget.max_iterations - report["iterations"]
+        if (
+            seconds > 0
+            and iterations > 0
+            and grades(heights)[1] > 1 + GRADE_NORMALIZED_TOLERANCE
+        ):
+            heights, retry = solve(seconds, iterations, balance=False)
+            for field in ("iterations", "setup_ms", "solver_ms"):
+                retry[field] += report[field]
+            report = retry
     reasons = {
         "MaxTime": "time_budget_without_valid_surface",
         "MaxIterations": "iteration_budget_without_valid_surface",
@@ -625,10 +652,7 @@ def fit_surface_heights(
         if not isinstance(value, float) or isfinite(value)
     }
     if heights is not None and np.isfinite(heights).all():
-        gradients = _face_gradients(xy, faces, heights)
-        maximum = float(
-            np.linalg.norm(np.einsum("fki,fi->fk", frames, gradients), axis=1).max()
-        )
+        gradients, maximum = grades(heights)
         pin_error = max((abs(heights[i] - h) for i, h in pins.items()), default=0.0)
         report.update(
             maximum_face_grade=float(np.linalg.norm(gradients, axis=1).max()),
