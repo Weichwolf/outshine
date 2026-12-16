@@ -410,7 +410,11 @@ def _boarding_contacts(world, case):
     mesh = Mesh(*world["paving"])
     index = surface_index(mesh)
     runs, gaps, rises, crossfalls = [], [], [], []
+    transitions = []
     for platform in platforms:
+        for fitted in platform.boarding_pads:
+            _, gradients = _strip_floor(mesh, fitted.extent)
+            transitions.append(np.linalg.norm(gradients, axis=1).max())
         rim = platform.footprint.boundary.buffer(CONTACT_TOLERANCE_M)
         for edge in platform.boarding_edges:
             assert rim.covers(edge)
@@ -448,7 +452,12 @@ def _boarding_contacts(world, case):
                 )
                 floor, grades = _strip_floor(mesh, pad)
                 _check_headroom(world, floor, pad.bounds, case)
+                height = WallGround.from_triangles(floor).heights(end[None])[0]
+                assert abs(height - landing[2]) <= CONTACT_TOLERANCE_M
+                assert abs(grades @ direction).max() <= case["maximum_grade"]
                 crossfalls.append(abs(grades @ side).max())
+    assert max(crossfalls) <= case["maximum_crossfall"], crossfalls
+    assert max(transitions, default=0) <= case["maximum_grade"], transitions
     assert len(runs) == case["boarding_runs"]
     assert max(gaps) <= 0.4 + CONTACT_TOLERANCE_M
     assert max(rises) <= MAXIMUM_BOARDING_ERROR_M
@@ -458,6 +467,8 @@ def _boarding_contacts(world, case):
         "doors": len(gaps),
         "max_gap_m": round(float(max(gaps)), 4),
         "max_lip_step_m": round(float(max(rises)), 4),
+        "adjusted_pads": len(transitions),
+        "max_pad_transition": round(float(max(transitions, default=0)), 5),
         "pad_crossfall": round(float(max(crossfalls)), 5),
         "pads_over_crossfall": sum(
             int(x > case["maximum_crossfall"]) for x in crossfalls

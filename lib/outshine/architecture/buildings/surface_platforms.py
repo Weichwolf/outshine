@@ -24,6 +24,7 @@ from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import at_grade_width, path_width, route_area
 
+from .boarding_pads import MAXIMUM_CROSSFALL, BoardingPad
 from .rail_station import (
     BOARDING_EDGE_TOLERANCE_M,
     BOARDING_HEIGHT_M,
@@ -38,7 +39,6 @@ from .station_stops import (
 
 MINIMUM_BOARDING_RUN_M = 4.0
 BOARDING_SEAT_OVERLAP_M = 0.03
-MAXIMUM_CROSSFALL = 0.02
 MAXIMUM_OUTSIDE_EDGE_ERROR_M = 0.65
 
 
@@ -94,6 +94,7 @@ class SurfacePlatform:
     on_tunnel_approach: bool = False
     stops: tuple[BoardingStop, ...] = ()
     end_ramp: PlatformEndRamp | None = None
+    boarding_pads: tuple[BoardingPad, ...] = ()
 
     @property
     def retaining_edge(self):
@@ -112,6 +113,7 @@ class SurfacePlatform:
         edges = shapely.linestrings(ends)
         return (
             *edges,
+            *(line for pad in self.boarding_pads for line in pad.breaks),
             *(
                 boundary.intersection(self.footprint)
                 for landing in self.landings
@@ -161,6 +163,8 @@ class SurfacePlatform:
             level = np.where(
                 distance < ramp.run, low + (high - low) * distance / ramp.run, level
             )
+        for pad in self.boarding_pads:
+            pad.apply(ground[:, :2], level)
         return level
 
 

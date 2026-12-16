@@ -233,14 +233,14 @@ In the same windows follow all ten boarding runs around the physical
 platform rims. Verify the paving profile along each segment, including
 mesh intersections. For the six reference car stops, check contact
 across both 1.20 m doors, the step to the emitted lip, support and
-headroom on each landing square. Report peak crossfall across the
-door separately. Passing the contact checks does not establish a
+headroom on each landing square. Check the landing height and the
+grade limits along and across the doorway. For each adjusted square,
+check the full gradient magnitude through the surrounding taper. Passing the contact checks does not establish a
 step-free transfer or a route from the car to the stair. Repeat the
 boarding checks with `--case sydney-central-service-walks` and
 `--case paris-austerlitz-platform-plaza` at their pinned centres.
-`pads_over_crossfall` counts landing squares exceeding the walking
-limit in the direction across the doorway. Track these separately
-from missing support or an unreachable door.
+A passing replay requires zero `pads_over_crossfall`. The report
+includes the number of adjusted pads and their steepest transition.
 
 The separate
 `brisbane-roma-street-rail-decks` case follows the eastern sidewalk under

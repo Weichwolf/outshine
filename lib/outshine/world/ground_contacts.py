@@ -9,6 +9,7 @@ import numpy as np
 import shapely
 from shapely.geometry import box
 
+from outshine.architecture.buildings.boarding_pads import fit_boarding_pads
 from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
 )
@@ -2136,6 +2137,9 @@ def fit_ground_contacts(
         ]
     architecture.surface_platforms = fit_boarding_stops(
         architecture.surface_platforms, station_formations
+    )
+    architecture.surface_platforms = tuple(
+        fit_boarding_pads(platform) for platform in architecture.surface_platforms
     )
     station_stairs = tuple(stair for deck in station_decks for stair in deck.stairs)
     if station_stairs:

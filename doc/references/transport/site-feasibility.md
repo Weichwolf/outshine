@@ -336,6 +336,27 @@ test can reject a fragmented representation. It proves horizontal reach
 only. Step height, landing support, grades, headroom and onward travel
 need separate checks.
 
+### Least change to a planar boarding pad
+
+Measure lateral distance across the door and forward distance into the
+platform. Let the original plane have lateral slope `c` and let the
+permitted magnitude be `C`. At any forward distance the original heights
+on opposite sides of a pad of half-width `w` differ by `2w |c|`. A
+compliant surface can span at most `2w C`. At least one side must move
+by at least `w max(0, |c| - C)`. Clamping the lateral slope while keeping
+the centreline fixed attains that bound for the maximum absolute change.
+
+[Boarding pads](../../../lib/outshine/architecture/buildings/boarding_pads.py)
+leave compliant profiles alone. For a correction, reserve 0.0002 of
+slope for mesh rounding and extend the square by 10 mm on each side.
+The bound applies to that guarded limit on a single plane. Across
+profile knots the fit uses the mean of the two transverse chords and
+the forward chord through the landing. Optimality there and in the
+taper remains open. Keep the taper inside the platform and split its
+corners before triangulation. Check the emitted faces throughout the
+taper, since a small height change can still create a steep triangle.
+A skipped fit leaves the original surface subject to the same checks.
+
 ### Crossfall at a skew stair head
 
 A deck may meet the crossfall limit in the track frame and exceed it in

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.boarding_pads import fit_boarding_pads
 from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.building_form import building_form
 from outshine.architecture.buildings.covered_station_rails import (
@@ -1202,6 +1203,59 @@ class StationRailLinkTest(unittest.TestCase):
             self.assertGreater(gaps.min(), 0.04)
             self.assertLess(gaps.max(), 0.15)
             self.assertGreater(sum(edge.length for edge in platform.boarding_edges), 80)
+
+    @staticmethod
+    def _boarding_platform(grade, *, setback=0.15, separation=8.0):
+        stations = np.array([-15.0, 15.0])
+        platform = SurfacePlatform(
+            shapely.box(-15, 0, 15, 6),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            np.array([0.0, 1.0]),
+            stations,
+            grade * stations,
+            0.01,
+        )
+        xy = np.array([[0.0, setback], [separation, setback]])
+        landings = np.c_[xy, platform.heights(xy)]
+        stop = SimpleNamespace(doors=landings - [0, 0.4, 0], landings=landings)
+        return replace(platform, stops=(stop,))
+
+    def test_boarding_pad_preserves_the_lip_and_normal_grade(self):
+        for sign in (-1, 1):
+            platform = self._boarding_platform(sign * 0.026)
+            fitted = fit_boarding_pads(platform)
+            self.assertEqual(len(fitted.boarding_pads), 2)
+            self.assertIs(fit_boarding_pads(fitted), fitted)
+            fixed = np.array([[-0.6, 0], [0.6, 0], [0, 0.15], [0, 1.35], [1, 1]])
+            np.testing.assert_allclose(fitted.heights(fixed), platform.heights(fixed))
+            for x, y, z in platform.stops[0].landings:
+                offsets = np.array([[-0.6, 0], [0.6, 0], [-0.6, 1.2], [0.6, 1.2]])
+                np.testing.assert_allclose(
+                    fitted.heights(offsets + [x, y]),
+                    z + offsets @ [sign * 0.0198, 0.01],
+                )
+
+    def test_boarding_pad_checks_internal_slopes_only_inside_the_door(self):
+        platform = self._boarding_platform(0.0, setback=0.35)
+        # Opposite grades cancel in the chord across the first landing.
+        ridge = replace(
+            platform,
+            stations=np.array([-15, -0.2, 0, 0.2, 15]),
+            elevation=np.array([0, 0, 0.006, 0, 0]),
+        )
+        fitted = fit_boarding_pads(ridge)
+        self.assertEqual(len(fitted.boarding_pads), 1)
+        outside = replace(ridge, stations=ridge.stations + 0.805)
+        self.assertIs(fit_boarding_pads(outside), outside)
+
+    def test_boarding_pad_leaves_compliant_or_constrained_decks_alone(self):
+        for platform in (
+            self._boarding_platform(0.02),
+            self._boarding_platform(0.026, setback=0.02),
+            self._boarding_platform(0.026, separation=1.0),
+        ):
+            self.assertIs(fit_boarding_pads(platform), platform)
 
     def test_boarding_follows_corners_across_the_ring_origin(self):
         xy = np.c_[np.arange(0.0, 10.5, 0.5), np.zeros(21)]
