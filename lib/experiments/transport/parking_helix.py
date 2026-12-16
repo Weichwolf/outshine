@@ -18,7 +18,6 @@ from outshine.architecture.transport.service_maneuver import (
     VEHICLE_WIDTH_OFFSETS_M,
     WHEELBASE_M,
 )
-from shapely.ops import substring
 
 
 @dataclass(frozen=True)
@@ -94,55 +93,6 @@ def fit_helix(building, courtyard, crossing, *, rise, grade, margin, clockwise):
         (section, np.broadcast_to(heights, (*section.shape[:2], 1))), axis=2
     )
     return Helix(xyz[:, :2], xyz[:, 2], increments.max() / (inner * sin(step)))
-
-
-def winding_routes(transport):
-    """Find unambiguous one-way runs from a lower portal to its overpass."""
-    roads = {}
-    outgoing = {}
-    for geom, tags in transport:
-        if tags.get("class") != "service":
-            continue
-        direction = tags.get("oneway")
-        for line in shapely.get_parts(geom):
-            if line.geom_type != "LineString" or line.is_empty:
-                continue
-            if direction in (-1, "-1", "reverse"):
-                line = line.reverse()
-            elif direction not in (1, "1", "yes", "true"):
-                for point in (line.coords[0], line.coords[-1]):
-                    outgoing.setdefault(point, set()).add(None)
-                continue
-            roads[line] = tags.get("brunnel")
-            outgoing.setdefault(line.coords[0], set()).add(line)
-    for portal, role in roads.items():
-        if role != "tunnel":
-            continue
-        chain = [portal]
-        seen = {portal}
-        while len(candidates := outgoing.get(chain[-1].coords[-1], ())) == 1:
-            line = next(iter(candidates))
-            if line is None or line in seen:
-                break
-            if roads[line] == "bridge" and line.crosses(portal):
-                crossing = line.intersection(portal)
-                if crossing.geom_type == "Point":
-                    turn = shapely.LineString(
-                        [
-                            crossing.coords[0],
-                            *substring(
-                                portal, portal.project(crossing), portal.length
-                            ).coords[1:],
-                            *(point for leg in chain[1:] for point in leg.coords[1:]),
-                            *substring(line, 0, line.project(crossing)).coords[1:-1],
-                            crossing.coords[0],
-                        ]
-                    )
-                    if turn.is_ring:
-                        yield turn
-                break
-            seen.add(line)
-            chain.append(line)
 
 
 def fit_winding_route(building, route, *, rise, grade, margin):

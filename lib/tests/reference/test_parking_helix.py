@@ -3,11 +3,11 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.transport.service_maneuver import ServiceManeuver
+from outshine.architecture.transport.winding_drives import winding_drives
 
 from lib.experiments.transport.parking_helix import (
     fit_helix,
     fit_winding_route,
-    winding_routes,
 )
 
 
@@ -34,7 +34,7 @@ class ParkingHelixTest(unittest.TestCase):
             (turn, tags),
             (bridge, tags | {"oneway": -1, "brunnel": "bridge"}),
         ]
-        (route,) = winding_routes(reversed(roads))
+        ((route, _),) = winding_drives(reversed(roads))
         self.assertTrue(shapely.is_ccw(route))
         origin = shapely.Point(0, 0)
         building = origin.buffer(9).difference(origin.buffer(4))
@@ -46,7 +46,7 @@ class ParkingHelixTest(unittest.TestCase):
             )
         )
         branch = shapely.LineString([(4, -6), (10, -6)])
-        self.assertEqual(list(winding_routes([*roads, (branch, tags)])), [])
+        self.assertEqual(list(winding_drives([*roads, (branch, tags)])), [])
 
     def test_both_turns_keep_the_body_on_the_deck_and_clear_the_walls(self):
         origin = shapely.Point(37, -28)
