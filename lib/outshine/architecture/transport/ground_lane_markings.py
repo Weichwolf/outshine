@@ -20,9 +20,10 @@ from .bridge_lane_layout import (
     allows_lane_markings,
     lane_divider_paint,
 )
-from .ramp_contacts import connect_ramp_courses
+from .ramp_contacts import RampExit, connect_ramp_courses
 from .route_class import route_class
 from .route_graph import ROADS, _attributes
+from .service_maneuver import HALF_TRACK_M
 from .turning_wear import turning_tracks
 
 
@@ -49,6 +50,7 @@ class TrafficCourse:
     width: float
     lanes: int
     directions: tuple[int, ...] = (1, -1)
+    exit_contact: RampExit | None = None
 
 
 def _junctions(axes, widths, bounds):
@@ -121,7 +123,7 @@ class WheelPolish:
         half = self.widths[row] / 2
         lane = self.widths[row] / self.lanes[row]
         lateral = np.abs((offset + half) % lane - lane / 2)
-        gauge = np.minimum(0.78, 0.27 * lane)
+        gauge = np.minimum(HALF_TRACK_M, 0.27 * lane)
         spread = np.zeros(len(hit))
         through = np.ones(len(hit))
         if len(self.radii):
