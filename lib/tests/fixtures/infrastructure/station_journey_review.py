@@ -1,4 +1,4 @@
-"""Walk from connected rail landings to an entrance across two windows."""
+"""Walk from stopped reference cars to an entrance across two windows."""
 
 import argparse
 import json
@@ -126,6 +126,12 @@ def replay(cases, snapshot, pins, cache, offset):
         "overlap_change_m": float(change),
         "legs_m": np.round(lengths, 3).tolist(),
         "unverified_doors": total - len(report["doors_to_street_m"]),
+        "car_doors_to_sill_m": [
+            round(reach + runs[0] + sum(lengths[1:]), 3)
+            for reach, runs in zip(
+                report["door_offsets_m"], report["doors_to_street_m"], strict=True
+            )
+        ],
         "doors_to_sill_m": [
             round(runs[0] + sum(lengths[1:]), 3) for runs in report["doors_to_street_m"]
         ],

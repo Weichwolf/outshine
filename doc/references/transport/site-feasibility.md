@@ -336,6 +336,46 @@ test can reject a fragmented representation. It proves horizontal reach
 only. Step height, landing support, grades, headroom and onward travel
 need separate checks.
 
+### Temporary boarding bridge
+
+Call `LocalGeometry.boarding_bridge(stop, door_index)` with a stop from
+the assembled scene to obtain a [deployed walking surface](../../../lib/outshine/architecture/buildings/boarding_bridge.py)
+and its platform endpoint. The caller supplies the stopped state. Remove
+the surface before departure. It never becomes static paving. The sill
+is level across the 0.80 m passage at the reference door elevation.
+The model covers the top surface only. Vehicle interiors, actuation,
+plate thickness and structural capacity remain outside this check.
+
+Try the nominal landing first. Increase the reach in four equal steps
+up to the near side of the pad's turning disk. Demand continuous paving
+in plan from 30 mm before the nominal landing through 30 mm beyond the
+end. The first accepted length is the shortest passing trial in this
+ordered set. A rejected fit leaves the platform and the stop unchanged.
+
+For fixed reach `L`, take height relative to the sill, forward coordinate
+`x` and transverse coordinate `y`. Read the piecewise linear end profile
+`p(y)` from the emitted paving. Use the lower of two surfaces
+`a x` and `p(y) + b (L - x)` with nonnegative slopes `a` and `b`.
+To meet both ends and clear paving of height `h`, require
+
+- `a L >= p(y)` and `b L >= -p(y)` at every end profile knot.
+- `a x >= h` and `b (L - x) >= h - p(y)` wherever paving lies below the span.
+
+Clip each paving triangle at the strip edges and every transverse knot.
+Each inequality is affine on each clipped polygon, so its vertices
+suffice. Taking the greatest required ratio for each slope gives a
+componentwise lower bound. Where the two surfaces intersect strictly
+inside the strip and meet the limits, their minimum attains this bound
+in exact arithmetic. Its transverse slope is zero or the slope of the
+end profile. This argument is local to the two surfaces and fixed ends.
+
+The implementation omits divisions within contact tolerance of an end,
+reserves up to 0.001 additional slope to separate coincident finishes,
+and checks the actual triangles, seam and swept headroom. The end can
+lie inside the existing pad. Count the overlap only once in projected
+journey lengths. The station replay reports both `car_doors_to_sill_m`
+and the historical pad-start distances in `doors_to_sill_m`.
+
 ### Least change to a planar boarding pad
 
 Measure lateral distance across the door and forward distance into the
