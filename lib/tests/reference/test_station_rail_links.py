@@ -1296,6 +1296,89 @@ class StationRailLinkTest(unittest.TestCase):
                 np.testing.assert_allclose(walk.coords[0], [x, 0.15], atol=2e-6)
                 np.testing.assert_allclose(walk.coords[-1], [-4, 2], atol=2e-6)
 
+    def _branch_platform(self):
+        platform = self._boarding_platform(0, separation=4)
+        (first,) = platform.stops
+        head = PlatformLanding(
+            np.array([[-4, 2], [-4, 4]]),
+            0,
+            1.5,
+            shapely.LineString([[-4, 3], [-2.5, 3]]),
+        )
+
+        def car(dx):
+            return SimpleNamespace(
+                doors=first.doors + [dx, 0, 0], landings=first.landings + [dx, 0, 0]
+            )
+
+        return replace(
+            platform,
+            footprint=shapely.box(-55, 0, 15, 6),
+            stops=(car(-44), first, car(9)),
+            landings=(head,),
+        )
+
+    def test_boarding_branch_retains_a_level_strip_and_refuses_a_gap(self):
+        from outshine.world.ground_contacts import _boarding_partitions
+
+        platform = self._branch_platform()
+
+        def batch(low, high):
+            xy = np.array(shapely.box(low, 0, high, 6).exterior.coords)[:4]
+            return (
+                "island",
+                np.c_[xy, platform.heights(xy)],
+                np.array([[0, 1, 2], [0, 2, 3]]),
+            )
+
+        for gap, count in ((0, 6), (2, 4)):
+            parts = [batch(-55, -22 - gap), batch(-22, 15)]
+            ((_, points, faces),) = _boarding_partitions(
+                parts, {"island": (platform, "paving")}
+            )
+            fitted, (v, f) = fit_boarding_walks(platform, points, faces)
+            self.assertIs(v, points)
+            self.assertIs(f, faces)
+            self.assertFalse(fitted.walk_surfaces)
+            self.assertEqual(len(fitted.boarding_walks), count)
+            if not gap:
+                near, _, _, _, extension, far = fitted.boarding_walks
+                np.testing.assert_allclose(extension.coords[3:], near.coords[1:])
+                np.testing.assert_allclose(far.coords[2:], extension.coords[1:])
+
+    def test_boarding_branch_checks_crossfall_across_the_fixed_seam(self):
+        from outshine.architecture.transport.heights import _face_gradients
+
+        platform = self._branch_platform()
+        x = [-55, -45, -44, -43, -42, -40, -39, -38, -37, -36, -24, -8, -6, 15]
+        y = [0, 0.15, 0.75, 1.35, 2, 6]
+        xy = np.stack(np.meshgrid(x, y), axis=-1).reshape(-1, 2)
+        n = len(x)
+        corners = np.arange(len(xy)).reshape(-1, n)[:-1, :-1].ravel()
+        faces = (corners[:, None, None] + np.array([[0, 1, n], [n, 1, n + 1]])).reshape(
+            -1, 3
+        )
+        for crossfall, count in ((0.0199, 6), (0.022, 4)):
+            z = platform.heights(xy)
+            z += np.where(
+                xy[:, 0] < -7, (xy[:, 1] - 0.15) * (crossfall - platform.crossfall), 0
+            )
+            # A local ridge forces the remote patch to be fitted.
+            z[(xy[:, 0] == -42) & (xy[:, 1] == 0.75)] += 0.012
+            original = np.c_[xy, z]
+            fitted, (v, f) = fit_boarding_walks(platform, original, faces)
+            self.assertEqual(len(fitted.boarding_walks), count)
+            if count == 4:
+                self.assertIs(v, original)
+                self.assertFalse(fitted.walk_surfaces)
+                continue
+            self.assertEqual(len(fitted.walk_surfaces), 1)
+            strip = shapely.box(-44, 0.35, -9, 1.15)
+            cells = shapely.polygons(v[f, :2])
+            selected = f[shapely.area(shapely.intersection(cells, strip)) > 1e-10]
+            gradients = _face_gradients(v[:, :2], selected, v[:, 2])
+            self.assertLessEqual(abs(gradients[:, 1]).max(), 0.02)
+
     def test_boarding_walk_preserves_near_route_across_a_gap_between_doors(self):
         head = PlatformLanding(
             np.array([[-4, 1], [-4, 3]]),

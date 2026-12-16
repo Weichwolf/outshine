@@ -379,7 +379,30 @@ starts with the nearest door and follows the car to the second landing.
 Try to extend this chain to the next stop along the same edge. The
 directions into the platform must agree and both additional landings
 must be ahead of the second. Check each pad in its own door frame.
-Each route joins the previous one at the centre of its landing.
+Both doors of a car share the path from the first landing centre.
+
+Before settling for two cars, try the nearest compatible pair beyond
+the first landing in the other direction. Combine intact and clipped
+platform triangles before testing coverage. Try the straight course
+and then offsets of one to four half widths on either side at a
+quarter of the span. Reject a gap anywhere along the swept strip.
+On the longer leg, project faces exceeding either slope limit onto the
+route. A gap in those projected intervals leaves a candidate interval
+where every intersecting face passes both limits. The separate coverage
+test matters here. A hole would also have no steep faces.
+
+Fit the two ends independently with flat seams inside that interval.
+Extend each directional constraint across its seam and keep the turning
+disk bounds. Try two shoulder widths at each end. Accept the branch
+only when both patches pass. Keep the intervening strip reserved and
+unchanged. A failed attempt discards both edits and leaves the shorter
+chains available.
+
+For the fixed set of departure platform doors, a distinct verified
+route from every door to the entrance achieves the lower bound of zero
+lost connections. This proves minimum loss for that set alone. It leaves
+the minimum geometric change, access from other platforms and completeness
+of the bounded search open.
 
 Keep all landing heights, the stair and the outer seam fixed. Retain
 passing paving. For two stops, spend the junction vertex budget along
