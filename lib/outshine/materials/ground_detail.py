@@ -1332,7 +1332,9 @@ def ground_detail(name):
         tint = 0.94 + 0.09 * exposure + 0.33 * stone - 0.24 * pores + 0.062 * grain
         roughness = (
             MINERAL_FINISHES[name].reference_roughness
-            - 0.074 * stone + 0.046 * pores + 0.038 * exposure
+            - 0.074 * stone
+            + 0.046 * pores
+            + 0.038 * exposure
         )
         height = 0.0012 * stone - 0.0016 * pores + 0.00046 * grain
         macro = 0.5 + 0.29 * np.tanh(0.64 * patches + 0.60 * noise(rng, 37))

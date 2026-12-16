@@ -2083,7 +2083,9 @@ class SceneView:
         if self.local is None or not self.local.support.traffic_courses:
             return None
         return WheelPolish(
-            self.local.support.traffic_courses, self.local.ground_pavement("road"), self.eye
+            self.local.support.traffic_courses,
+            self.local.ground_pavement("road"),
+            self.eye,
         )
 
     def surface_draws(self, *, crown_sites):

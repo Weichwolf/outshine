@@ -824,7 +824,9 @@ def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, su
         darkening, smoothing = ASPHALT_POLISH
         gain = scalar(tree, "SUBTRACT", 1, scalar(tree, "MULTIPLY", darkening, wear))
         reflectance = vector(tree, "SCALE", reflectance, scale=gain)
-        roughness = scalar(tree, "SUBTRACT", roughness, scalar(tree, "MULTIPLY", smoothing, wear))
+        roughness = scalar(
+            tree, "SUBTRACT", roughness, scalar(tree, "MULTIPLY", smoothing, wear)
+        )
     if surface == "sidewalk":
         tree = material.node_tree
         station = ground_blend_mask(material, "ground secondary blend", area_weighted=True)
