@@ -304,8 +304,7 @@ def _flare_landing(approach, turn, tie, axis, normal, reserved, obstacles):
         return approach
     outside = -np.sign(delta @ axis) * axis
     along = delta / run
-    across = outside - (outside @ along) * along
-    across /= np.linalg.norm(across)
+    across = (normal @ along) * outside - (outside @ along) * normal
     radius = WALK_WIDTH_M / 2
     corner = turn + radius * (normal + outside)
     reach = min(1.5 * WALK_WIDTH_M, run - PATH_OVERLAP_M)
@@ -313,7 +312,8 @@ def _flare_landing(approach, turn, tie, axis, normal, reserved, obstacles):
     flare = shapely.Polygon([turn, corner, edge])
     if reserved.intersects(flare) or obstacles.query(flare, "intersects").size:
         return approach
-    return approach.union(flare)
+    flare = shapely.snap(flare, approach, 1e-8)
+    return shapely.remove_repeated_points(approach.union(flare), 1e-8)
 
 
 def _entry_candidates(
