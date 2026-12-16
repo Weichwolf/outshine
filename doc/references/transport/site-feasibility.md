@@ -825,6 +825,48 @@ turn, retaining faces, guards and site. Include the drainage inequalities
 in the grade certificate. The sampled drainage comparison can miss
 smaller basins between samples.
 
+### Fitting the road before the fork
+
+A road can meet a walking arm just before its fixed seam. A steep road
+then fixes too much crossfall for any continuation. When the ordinary
+crossing fits fail, look for a straight paved approach with a side turn
+between the crossing and the next bend. Try both orders of the mapped
+line. Keep both landings, the crossing and half a width of extra approach
+inside the scene. The surrounding road patch can end at a pinned crop
+edge. Reject a missing tread, another reservation or an obstructed exit.
+
+Let w be the walk width and g the walking grade with numerical margin.
+Project the existing bend height onto the interval reachable from the
+opposite arm's fixed centre after reserving w/2 for turning. Call the
+result h. At the incoming landing vertices with distances s from the
+bend, ask for
+
+    |z(s) − h| ≤ g (s − r) + δ
+
+Reserve r = 1.5 w for the two turns, capped at the shortest s. First
+minimize δ in [0, g r] with all road and walking limits enforced. Then
+minimize weighted height change and smooth the correction at that bound.
+Only the estimate of the height needed by the next planner has slack.
+The diagnostic replay fixes δ one micrometre below the candidate, rounds
+the right hand sides outwards and tries to prove a contradiction with
+rational row weights. This tests one mesh and one choice of h and r.
+The later junction fit, runoff, headroom and continuous walking sweep
+still have to pass.
+
+For the vehicle check let d be half the wheelbase and z the height on
+one straight wheel track. The second difference
+
+    (z(s − d) − 2 z(s) + z(s + d)) / d²
+
+is affine between consecutive pavement knots and their shifts by ±d.
+Check these stations on both meshes and include the places where the
+original profile crosses the allowed curvature. At the patch boundary
+use the unchanged heights for samples outside. This bounds the absolute
+second difference by the larger of the local limit and the original
+magnitude along each tested track, up to geometric and solver tolerances.
+The check covers three tracks and a fixed wheelbase. A different line
+of travel or a different vehicle needs its own check.
+
 ## A pedestrian crossing over two tram tracks
 
 Two disjoint ballast beds can share a pavement and the terrain vertices

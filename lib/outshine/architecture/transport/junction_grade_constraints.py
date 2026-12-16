@@ -266,6 +266,14 @@ def junction_grade_constraints(
             reference_bend = (
                 np.diff(levels, n=2, axis=1).ravel() / (VEHICLE_WHEELBASE_M / 2) ** 2
             )
+            if subdivision is None and vehicle_reference is not None:
+                # Rows across a rebuilt edge only include coefficients for
+                # the moving part. The remaining wheels stay on native road.
+                outside = ~shapely.intersects_xy(area, *xy.T).reshape(-1, 3)
+                fixed = np.where(outside, levels, 0.0)
+                field_bend += (
+                    np.diff(fixed, n=2, axis=1).ravel() / (VEHICLE_WHEELBASE_M / 2) ** 2
+                )
         baseline = field_bend if subdivision is None else reference_bend
         cap = np.maximum(grade_change_limit, abs(reference_bend))
         add(vehicle, cap - baseline, cap + baseline)

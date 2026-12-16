@@ -9,6 +9,7 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings import boarding_walks
 from outshine.architecture.transport import (
+    crossing_forks,
     level_crossings,
     pavement_junction_fit,
     pavement_links,
@@ -128,6 +129,28 @@ def audit_ties():
     excess_rise = pavement_links._excess_rise
 
     check_profile = service_walks._seam_within_grade
+
+    def check_fork(cost, *, A_ub, b_ub, bounds, **options):
+        fit = linprog(cost, A_ub=A_ub, b_ub=b_ub, bounds=bounds, **options)
+        entry = {"fork_landing": True, "status": "unresolved"}
+        attempts.append(entry)
+        if fit.success:
+            entry.update(
+                status="candidate before site checks", extra_rise_m=float(fit.fun)
+            )
+        # The last column only relaxes the landing height envelope.
+        # Fix it at the trial cap and exclude the remaining box.
+        trial = float(fit.fun) - 1e-6 if fit.success else bounds[-1][1]
+        if trial >= 0:
+            slack = A_ub[:, -1].toarray().ravel()
+            assert np.all((slack == 0) | (slack == -1))
+            limit = max(max(abs(lo), abs(hi)) for lo, hi in bounds[:-1])
+            margin = contradiction(
+                A_ub[:, :-1], np.nextafter(b_ub - slack * trial, np.inf), limit
+            )
+            if margin is not None:
+                entry.update(excluded_rise_m=trial, margin=str(margin))
+        return fit
 
     def check_seam(profile):
         if check_profile(profile):
@@ -308,6 +331,7 @@ def audit_ties():
         return surface
 
     with (
+        patch.object(crossing_forks, "linprog", check_fork),
         patch.object(level_crossings, "fit_crossing_surface", check_rail),
         patch.object(boarding_walks, "_fit_pad", observe_pad),
         patch.object(service_walks, "_retained_service_walk", observe),

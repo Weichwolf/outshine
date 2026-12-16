@@ -57,8 +57,15 @@
     "radius_m": 148,
     "walk": 27615490,
     "boarding_runs": 26,
-    "boarding_windows": [
-      {"offset_m": [4, 3], "boarding_runs": 31, "boarding_bridge_lengths_m": {"0.4": 40, "0.55": 1, "0.6": 3}}
+    "window_overrides": [
+      {
+        "offset_m": [4, 3],
+        "boarding_runs": 31,
+        "boarding_bridge_lengths_m": {"0.4": 40, "0.55": 1, "0.6": 3},
+        "branch_road": 13887162432,
+        "branch_ports_m": [null, null],
+        "maximum_branch_tie_grade": 0.096
+      }
     ],
     "boarding_bridge_lengths_m": {"0.4": 42, "0.6": 2},
     "boarding_stops": [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3],
