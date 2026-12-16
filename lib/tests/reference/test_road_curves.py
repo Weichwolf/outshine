@@ -93,6 +93,30 @@ class RoadCurveTest(unittest.TestCase):
         np.testing.assert_array_equal(junction[3:], straight[3:])
         np.testing.assert_array_equal(junction, sample(service, cross, road, cross))
 
+    def test_polish_turns_only_between_connected_one_way_lanes_on_the_ground(self):
+        approach = shapely.LineString([(0, 0), (-12, 0)])
+        branch = shapely.LineString([(0, 0), (0, 12)])
+        surface = shapely.box(-15, -15, 15, 15)
+        ground = (
+            np.array([[x, y, 0] for x, y in surface.exterior.coords[:-1]]),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        points = np.array([[-3.24, 3.24, 0], [-3.24, 3.24, 5], [-6, 6, 0]])
+
+        def sample(direction):
+            routes = [
+                (approach, self.tags | {"oneway": -1}),
+                (branch, self.tags | {"oneway": direction}),
+            ]
+            courses = []
+            widths = {line.normalize(): 7 for line, _ in routes}
+            ground_lane_markings(routes, surface, surface, widths, (), traffic=courses)
+            return WheelPolish(courses, ground, np.zeros(3)).sample(points)
+
+        turn = sample(1)
+        self.assertGreater(turn[0], sample(-1)[0] + 0.3)
+        np.testing.assert_array_equal(turn[1:], 0)
+
     def test_short_links_favour_more_bends_then_larger_heading_changes(self):
         for turns, expected in (
             ([18, 22], [2]),

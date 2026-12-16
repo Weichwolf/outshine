@@ -21,7 +21,7 @@ REAR_M = -VEHICLE_LENGTH_OFFSETS_M.min()
 CORNER_REACH_M = hypot(FRONT_M, VEHICLE_WIDTH_OFFSETS_M.max()) + SWEEP_MARGIN_M
 
 
-def _arms(axis, junction):
+def junction_arms(axis, junction):
     xy = shapely.get_coordinates(axis)
     stations = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xy, axis=0), axis=1))]
     at = axis.project(junction)
@@ -82,8 +82,8 @@ def ground_turns_clear_landings(roads, tags, crossed, pavement, landings):
         for junction in shapely.get_parts(axis.intersection(street)):
             if junction.geom_type != "Point":
                 continue
-            arms = _arms(axis, junction)
-            side = _arms(street, junction)
+            arms = junction_arms(axis, junction)
+            side = junction_arms(street, junction)
             for incoming, incoming_dirs, outgoing, outgoing_dirs in (
                 (arms, crossed_traffic.directions, side, traffic.directions),
                 (side, traffic.directions, arms, crossed_traffic.directions),
