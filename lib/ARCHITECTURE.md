@@ -276,6 +276,16 @@ each port across its full width. On failure discard the candidate,
 including its paving and terrain openings. This check does not establish
 headroom or a complete route. The station replay checks those separately.
 
+Light each stair approach separately from the through gallery.
+`transport.tunnel_lighting.stair_approach_luminaires` uses the approach
+direction towards the foot of the stair. Place the final centre 0.40 m
+before the portal to keep the 0.48 m fixture on the ceiling. Distribute
+the other centres at equal pitch with half a pitch at entry. For length
+L and setback s, the least count under this layout with pitch at most
+4 m is ceil((L − s) / 4 m + 1/2). As for other tunnel lights, skip runs
+shorter than two fixture lengths. The private hall uses the same layout
+only on the clipped segment ending at the stair. Illuminance requires a separate check. The geometry and spotlights share the same seats.
+
 These are shallow immutable revisions. They share geometry and referenced
 arrays, which consumers must treat as read-only. Stair selection, the later
 platform fit and final bank foundations still run in separate stages.

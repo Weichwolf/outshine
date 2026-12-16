@@ -15,7 +15,9 @@ from outshine.architecture.buildings.station_contacts import (
 from outshine.architecture.buildings.surface_platforms import SurfacePlatform
 from outshine.architecture.site_plan import AccessPlan, ArchitecturePlan
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap, vertical_faces
+from outshine.materials.palette import TUNNEL_LIGHT_LENS
 from outshine.terrain.wall_ground import WallGround
+from outshine.world.architecture_lights import architecture_spotlights
 
 
 def scene(*, blocked=False, access="yes", reverse=False):
@@ -104,6 +106,38 @@ class StationBranchTest(unittest.TestCase):
             np.testing.assert_allclose(
                 floor.heights(stair.ports[-1].edge), 4.8, atol=1e-5
             )
+
+    def test_branch_lamp_lands_on_the_ceiling_and_reaches_the_renderer(self):
+        revision = fit(*scene())
+        (plan,) = revision.access.station_concourses
+        (branch,) = plan.branches
+        mouth = np.mean(branch.stair.ports[0].edge, axis=0)
+        vertices, faces = revision.meshes[TUNNEL_LIGHT_LENS]
+        panels = shapely.polygons(vertices[faces, :2])
+        self.assertTrue(plan.footprint.buffer(1e-6).covers(shapely.union_all(panels)))
+        self.assertAlmostEqual(
+            shapely.area(panels).sum(), shapely.union_all(panels).area
+        )
+        frame = SimpleNamespace(lon=0, lat=0, datum=0, metres=(111000, 111000))
+        architecture = ArchitecturePlan().with_access(
+            replace(revision.access, platform_passages=())
+        )
+        lights = architecture_spotlights(frame, architecture)
+        self.assertEqual(len(faces), 2 * len(lights))
+        near = [
+            light
+            for light in lights
+            if np.linalg.norm(
+                np.array([light.longitude, light.latitude]) * frame.metres - mouth
+            )
+            < 0.5
+        ]
+        (lamp,) = near
+        self.assertAlmostEqual(lamp.pitch_deg, -90)
+        self.assertGreater(lamp.intensity_cd, 0)
+        xy = np.array([lamp.longitude, lamp.latitude]) * frame.metres
+        self.assertTrue(shapely.union_all(panels).covers(shapely.Point(xy)))
+        self.assertAlmostEqual(lamp.elevation_m, vertices[:, 2].min() - 0.01)
 
     def test_paving_on_a_higher_storey_survives_the_shaft_cut(self):
         args = scene()

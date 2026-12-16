@@ -23,6 +23,7 @@ from outshine.architecture.transport.tunnel_lighting import (
     PEDESTRIAN_LIGHT_SPACING_M,
     ceiling_luminaires,
     draw_tunnel_luminaires,
+    stair_approach_luminaires,
 )
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap, vertical_faces
@@ -88,16 +89,22 @@ def _panels(meshes, line, low, high):
 
 def passage_lights(axis, floor, ceiling):
     """Recess the shared pedestrian fixtures only along the new passage."""
-    return tuple(
-        light
-        for part in shapely.get_parts(axis.intersection(floor))
-        if part.geom_type == "LineString"
-        for light in ceiling_luminaires(
-            part,
-            lambda xy: np.full(len(xy), ceiling + LENS_DEPTH_M),
-            PEDESTRIAN_LIGHT_SPACING_M,
-        )
-    )
+
+    def height(xy):
+        return np.full(len(xy), ceiling + LENS_DEPTH_M)
+
+    mouth = shapely.Point(axis.coords[-1])
+    lights = []
+    for part in shapely.get_parts(axis.intersection(floor)):
+        if part.geom_type != "LineString" or part.is_empty:
+            continue
+        if part.distance(mouth) <= CONTACT_TOLERANCE_M:
+            if shapely.Point(part.coords[0]).distance(mouth) <= CONTACT_TOLERANCE_M:
+                part = part.reverse()
+            lights.extend(stair_approach_luminaires(part, height))
+        else:
+            lights.extend(ceiling_luminaires(part, height, PEDESTRIAN_LIGHT_SPACING_M))
+    return tuple(lights)
 
 
 def draw_enclosure(transfer, floor, hall, sides, pavement, lights=()):

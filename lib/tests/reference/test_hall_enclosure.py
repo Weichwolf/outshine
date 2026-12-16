@@ -1,6 +1,7 @@
 """Station shaft contacts must survive the actual paving and guard geometry."""
 
 import unittest
+from itertools import pairwise
 from types import SimpleNamespace
 
 import shapely
@@ -40,6 +41,30 @@ class HallEnclosure(unittest.TestCase):
 
     def draw(self, sides, pavement):
         return draw_enclosure(self.transfer, self.floor, self.hall, sides, pavement)
+
+    def test_final_lamp_tracks_the_stair_after_clipping_at_the_hall(self):
+        for length in (1.25, 2.4, 2.41, 5, 7.8, 64.27):
+            floor = shapely.box(-length, -0.9, 0, 0.9)
+            axis = shapely.LineString([(-length - 5, 0), (0, 0)])
+            lights = passage_lights(axis, floor, 2.5)
+            self.assertAlmostEqual(lights[-1].position[0], -0.4)
+            self.assertLessEqual(lights[0].position[0] + length, 2.0)
+            for a, b in pairwise(lights):
+                self.assertLessEqual(b.position[0] - a.position[0], 4 + 1e-9)
+            for light in lights:
+                for x, y, _ in light.roof_seat:
+                    self.assertTrue(floor.contains(shapely.Point(x, y)))
+
+    def test_only_the_final_clipped_span_gets_a_stair_lamp(self):
+        floor = shapely.union_all(
+            [shapely.box(-8, -1, -4, 1), shapely.box(-2, -1, 0, 1)]
+        )
+        axis = shapely.LineString([(-10, 0), (0, 0)])
+        lights = passage_lights(axis, floor, 2.5)
+        centres = sorted(light.position[0] for light in lights)
+        self.assertEqual(len(centres), 2)
+        self.assertAlmostEqual(centres[0], -6)
+        self.assertAlmostEqual(centres[1], -0.4)
 
     def test_recessed_lenses_complete_the_ceiling_at_clear_height(self):
         pavement = self.pavement()

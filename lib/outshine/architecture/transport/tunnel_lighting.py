@@ -21,6 +21,7 @@ LUMINAIRE_BEAM_DEG = 124.0
 LUMINAIRE_BLEND = 0.32
 PEDESTRIAN_LUMINAIRE_CD = 180.0
 PEDESTRIAN_LIGHT_SPACING_M = 4.0
+STAIR_LIGHT_SETBACK_M = 0.40
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +62,22 @@ def ceiling_luminaires(axis, height, spacing=MAX_SPACING_M):
         return ()
     count = int(np.ceil(axis.length / spacing))
     stations = (np.arange(count) + 0.5) * axis.length / count
+    return _ceiling_fixtures(axis, height, stations)
+
+
+def stair_approach_luminaires(axis, height):
+    """Keep the last lens over the landing, close to the first riser."""
+    if axis.length < 2 * LUMINAIRE_LENGTH_M:
+        return ()
+    # Leave half a pitch at the entry. Fit the remaining whole pitches
+    # back from the stair so neither end depends on a rounding remainder.
+    run = axis.length - STAIR_LIGHT_SETBACK_M
+    count = int(np.ceil(run / PEDESTRIAN_LIGHT_SPACING_M + 0.5))
+    stations = (np.arange(count) + 0.5) * (run / (count - 0.5))
+    return _ceiling_fixtures(axis, height, stations)
+
+
+def _ceiling_fixtures(axis, height, stations):
     samples = shapely.get_coordinates(
         shapely.line_interpolate_point(
             axis,
