@@ -12,6 +12,7 @@ from outshine.architecture.transport.road_grade_contacts import (
     pavement_seam_step,
     surface_index,
 )
+from outshine.architecture.transport.walk_clearance import WALK_HEADROOM_M
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
@@ -62,7 +63,7 @@ def _fold(paving, reach, edge):
     return np.c_[ridge, y, a * ridge]
 
 
-def boarding_bridge(scene, door, landing, *, headroom=2.1):
+def boarding_bridge(scene, door, landing, *, headroom=WALK_HEADROOM_M):
     """Return only the deployed top for one door, leaving the running way clear."""
     normal = landing[:2] - door[:2]
     reach = np.linalg.norm(normal)

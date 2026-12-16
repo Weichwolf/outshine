@@ -118,6 +118,16 @@ class ArchitectureDependencies(unittest.TestCase):
             {"outshine.geometry.surface_overlay"},
         )
 
+    def test_walk_clearance_is_independent_of_station_and_world_assembly(self):
+        transport = "outshine.architecture.transport."
+        clearance = transport + "walk_clearance"
+        self.assertIn(clearance, self.graph["outshine.architecture.buildings.hall_approaches"])
+        self.assertIn(clearance, self.graph["outshine.world.geometry_products"])
+        self.assertTrue(all(
+            dependency.startswith("outshine.geometry.") or dependency == transport + "grade_bounds"
+            for dependency in self.graph[clearance]
+        ))
+
     def test_station_checker_has_no_path_back_to_station_planning(self):
         package = "outshine.architecture."
         seen = set()

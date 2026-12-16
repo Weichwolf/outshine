@@ -13,6 +13,10 @@ from outshine.architecture.buildings.boarding_bridge import boarding_bridge
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.architecture.transport.paved_walk_routes import find_paved_walk
 from outshine.architecture.transport.pavement_paint import painted_carriageway
+from outshine.architecture.transport.walk_clearance import (
+    WALK_FINISH_ALLOWANCE_M,
+    WALK_HEADROOM_M,
+)
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
@@ -21,9 +25,6 @@ from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS
 from outshine.terrain.support_products import SupportProducts
-
-# Projected paint and tactile finishes sit up to 8 mm above their substrate.
-WALK_FINISH_ALLOWANCE_M = 0.010
 
 if TYPE_CHECKING:
     from shapely.geometry.base import BaseGeometry
@@ -112,7 +113,7 @@ class LocalGeometry(Mapping):
             fields[ids, 1] = piece.weights(points[ids]) @ piece.panel_stations
         return fields
 
-    def boarding_bridge(self, stop, door_index, *, headroom=2.1):
+    def boarding_bridge(self, stop, door_index, *, headroom=WALK_HEADROOM_M):
         """Deploy one stopped-car threshold without changing static geometry."""
         if not any(
             stop is candidate
@@ -180,7 +181,7 @@ class LocalGeometry(Mapping):
         width,
         maximum_grade,
         maximum_crossfall=None,
-        headroom=2.1,
+        headroom=WALK_HEADROOM_M,
         maximum_sites=65_536,
         maximum_traces=4_096,
     ):

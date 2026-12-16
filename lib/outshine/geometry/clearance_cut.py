@@ -7,7 +7,8 @@ import numpy as np
 import shapely
 
 
-def _opening(planes, origin, edges):
+def clip_triangle_weights(planes, origin, edges):
+    """Return the clipped triangle in coordinates along its two edges."""
     polygon = np.array([[0, 0], [1, 0], [0, 1]], dtype=float)
     normal, offset = planes[:, :3], planes[:, 3]
     projected = normal @ edges.T
@@ -88,7 +89,8 @@ class ClearanceCut:
             openings = [
                 cut
                 for prism in prisms
-                if (cut := _opening(self.planes[prism], origin, edges)) is not None
+                if (cut := clip_triangle_weights(self.planes[prism], origin, edges))
+                is not None
             ]
             if openings:
                 yield face, origin, edges, openings

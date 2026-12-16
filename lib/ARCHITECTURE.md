@@ -313,9 +313,34 @@ to millimetres, allows the contact tolerance at both ends and rounds the
 required rise down. A positive `deficit_mm` excludes only that strip with
 those fixed levels and continuous contact. Other layouts, stairs, different
 grades and separated storeys remain open. The replay checks the emitted
-vertex, elevation and distance independently. A zero deficit or an absent
-witness leaves the approach unresolved. A working route still requires a
-swept check on built surfaces.
+vertex, elevation and distance independently.
+
+#### Clearance at both ends
+
+`transport.walk_clearance` checks each axis from both the fixed hall floor
+and the proposed platform lip. For a point reached over length L from
+level z, set d = L √(g² + c²) plus the contact tolerance. Every admissible
+floor there lies in [z − d, z + d]. A retained face point strictly between
+z + d + finish and z − d + headroom obstructs every such floor. The shared
+walk limits allow 10 mm for surface finishes and require 2.10 m headroom.
+The common interval vanishes by L = (headroom − finish) / (2 √(g² + c²)).
+One bounding box per distinct start therefore suffices for this test.
+
+The mesh supplies candidate triangles, including vertical faces. Clipping
+against the sloping bounds proposes barycentric weights. Exact arithmetic
+then recovers the point on the triangle, checks the transverse reach inside
+the strip and rounds the guaranteed vertical margin down to millimetres.
+A flush side wall leaves the width available. The search records at most
+one witness per material and end. Material names locate faces in the mesh
+and convey no permission to remove or alter a structure.
+
+The replay locates the face again, checks the proposed platform level on
+emitted paving and recomputes the distance and margin independently.
+These contradictions assume the endpoint levels and obstructing faces
+stay fixed. Refit the openings, foundations and supports together before
+rechecking a changed layout. Missing witnesses leave the result unresolved.
+A working route still needs support, swept clearance through the turns and
+a check against moving vehicles along its entire length.
 
 ### Dependency audit
 
