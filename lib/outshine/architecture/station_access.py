@@ -176,7 +176,7 @@ def finish_station_access(meshes, access, ground_faces, openings, transport, ext
         access.surface_platforms,
         transport,
         extent,
-        meshes.get("paving"),
+        meshes,
     )
     return ConcourseRevision(
         meshes, replace(access, hall_searches=tuple(searches)), openings

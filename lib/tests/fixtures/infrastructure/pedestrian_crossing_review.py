@@ -45,6 +45,7 @@ from outshine.architecture.transport.tunnel_guards import (
     RAMP_GUARD_OFFSET_M,
     RETAINING_GUARD_DROP_M,
 )
+from outshine.architecture.transport.walk_clearance import WALK_FINISH_ALLOWANCE_M
 from outshine.architecture.transport.walk_elbows import fit_walk_elbow
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
@@ -65,7 +66,6 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.crossing_contacts import _crossing_serves_approach
-from outshine.world.geometry_products import WALK_FINISH_ALLOWANCE_M
 from shapely.ops import substring
 
 from .grade_certificates import (
@@ -722,15 +722,74 @@ def _level_walk(world, case, across):
     return round(across.length, 3)
 
 
+def _strip_run(axis, point, width, upper_mm):
+    """Check a transverse path independently of the rational projection."""
+    run = 0.
+    for segment in shapely.get_segments(axis):
+        a, b = np.asarray(segment.coords)
+        along = (np.asarray(point.coords[0]) - a) @ (b - a)
+        offset = segment.distance(point)
+        length = run + segment.project(point) + offset
+        if (
+            -1e-10 <= along <= segment.length**2 + 1e-10
+            and offset <= width / 2 + 1e-12
+            and length * 1000 <= upper_mm + 1e-8
+        ):
+            return length
+        run += segment.length
+    raise AssertionError("No supported transverse witness")
+
+
+def _check_obstruction(world, search, axis, level, hit):
+    """Recover a face point and its clearance margin from the published mesh."""
+    points, faces = world[hit.material]
+    triangle = np.asarray(hit.triangle)
+    assert np.any(np.all(points[faces] == triangle, axis=(1, 2)))
+    u, v = hit.weights
+    assert min(u, v, 1 - u - v) > 0
+    contact = np.array([1 - u - v, u, v]) @ triangle
+    point = shapely.Point(contact[:2])
+    slope = hypot(search.maximum_grade, search.maximum_crossfall)
+    length = _strip_run(axis, point, search.width, hit.run_upper_mm)
+    delta = contact[2] - level
+    slack = min(delta - WALK_FINISH_ALLOWANCE_M, search.headroom - delta)
+    margin = slack - slope * length - CONTACT_TOLERANCE_M
+    assert 0 < hit.intrusion_mm <= 1000 * margin + 1e-8
+    return {
+        "material": hit.material,
+        "point_enu_m": contact.tolist(),
+        "run_upper_mm": hit.run_upper_mm,
+        "intrusion_mm": hit.intrusion_mm,
+    }
+
+
+def _check_platform_level(pavement, index, target, level):
+    """Require the proposed platform lip to meet actual nonvertical paving."""
+    point = shapely.Point(target)
+    near = index.query(point, "dwithin", distance=CONTACT_TOLERANCE_M)
+    for face in near:
+        panel = index.geometries[face]
+        if panel.area <= CONTACT_TOLERANCE_M**2:
+            continue
+        xy = np.asarray(shapely.shortest_line(point, panel).coords)[-1:]
+        z = face_height(pavement, [face], xy)[0]
+        if abs(z - level) <= CONTACT_TOLERANCE_M:
+            return
+    raise AssertionError("No emitted support for the platform level")
+
+
 def _hall_approaches(world, hall, case):
     """Check fixed-strip witnesses using emitted vertices and metric projections."""
     (search,) = (s for s in world.architecture.access.hall_searches if s.hall is hall)
+    assert search.headroom == case["headroom_m"]
     assert search.width == case["width_m"]
     assert search.maximum_grade == case["maximum_grade"]
     assert search.maximum_crossfall == case["maximum_crossfall"]
     slope = hypot(search.maximum_grade, search.maximum_crossfall)
     points, faces = world["paving"]
     paving = points[np.unique(faces)]
+    pavement = Mesh(points, faces)
+    index = surface_index(pavement)
     results = []
     for trial in search.approaches:
         assert trial.axis.coords[0] == hall.link.route.coords[-1]
@@ -745,17 +804,7 @@ def _hall_approaches(world, hall, case):
             z = trial.platform.heights(contact[None, :2])[0]
             assert abs(z - contact[2]) <= CONTACT_TOLERANCE_M
             point = shapely.Point(contact[:2])
-            # Find a path to the fixed vertex inside the proposed strip
-            # independently of the rational grade test.
-            run = 0.
-            for segment in shapely.get_segments(trial.axis):
-                offset = segment.distance(point)
-                length = run + segment.project(point) + offset
-                if offset <= search.width / 2 and length * 1000 <= trial.bound.run_upper_mm + 1e-8:
-                    break
-                run += segment.length
-            else:
-                raise AssertionError("No supported transverse witness")
+            length = _strip_run(trial.axis, point, search.width, trial.bound.run_upper_mm)
             rise = abs(hall.elevation - contact[2]) - 2 * CONTACT_TOLERANCE_M
             if trial.bound.deficit_mm > 0:
                 assert 1000 * (rise - slope * length) >= trial.bound.deficit_mm - 1e-8
@@ -765,7 +814,28 @@ def _hall_approaches(world, hall, case):
                 minimum_run_mm=trial.bound.minimum_run_mm,
                 deficit_mm=trial.bound.deficit_mm,
             )
+        item["obstructions"] = [
+            _check_obstruction(world, search, trial.axis, hall.elevation, hit)
+            for hit in trial.obstructions
+        ]
+        target = trial.platform.heights(np.asarray(trial.axis.coords)[-1:])[0]
+        if trial.platform_obstructions:
+            _check_platform_level(pavement, index, trial.axis.coords[-1], target)
+        item["platform_obstructions"] = [
+            _check_obstruction(world, search, trial.axis.reverse(), target, hit)
+            for hit in trial.platform_obstructions
+        ]
         results.append(item)
+    for axis in case.get("hall_obstructed_strips_m", ()):
+        (item,) = (item for item in results if abs(item["axis_m"] - axis) <= 0.01)
+        hits = item["obstructions"]
+        assert len({hit["material"] for hit in hits if hit["run_upper_mm"] <= 1000}) >= 3
+    for axis in case.get("platform_obstructed_strips_m", ()):
+        (item,) = (item for item in results if abs(item["axis_m"] - axis) <= 0.01)
+        assert any(
+            hit["run_upper_mm"] <= 210 and hit["intrusion_mm"] >= 590
+            for hit in item["platform_obstructions"]
+        )
     for expected in case["hall_fixed_strips"]:
         assert any(
             abs(item["axis_m"] - expected["axis_m"]) <= 0.01
