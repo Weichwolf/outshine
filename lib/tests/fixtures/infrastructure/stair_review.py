@@ -2,9 +2,14 @@
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.bank_cycleways import RIDER_WIDTH_M
+from outshine.architecture.transport.bridge_passages import CLEARANCE_M
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
+from outshine.architecture.transport.paved_walk_routes import _continuous_panels
+from outshine.architecture.transport.road_grade_contacts import surface_index
 from outshine.architecture.transport.stairs import GROUND_FLIGHT_LIMIT, GROUND_LANDING_M
 from outshine.architecture.transport.walk_approach_grades import PASSAGE_WIDTH_M
+from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
@@ -134,10 +139,22 @@ def stair_profile(world, axis, materials):
     return report
 
 
-def _bank_link(world, axis, materials, foot):
+def _bank_link(world, axis, materials, foot, *, width=PASSAGE_WIDTH_M, height=2.1):
     """Check the paved connection at the stair's level, including the turning area."""
-    strip = axis.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat")
-    surfaces = list(_faces(world, materials, strip))
+    strip = axis.buffer(width / 2, cap_style="flat")
+    if foot is None:
+        # A sidewalk on the crossing above must not fill a hole in the ramp.
+        pavement = {
+            name: (
+                world[name][0],
+                np.concatenate([world[name][1][section] for section in slices]),
+            )
+            for name, slices in world.support.ground_pavement_faces.items()
+            if name in materials and slices
+        }
+        surfaces = list(_faces(pavement, materials, strip))
+    else:
+        surfaces = list(_faces(world, materials, strip))
     result = {"length_m": round(axis.length, 4), "uncovered_m2": round(strip.area, 7)}
     if not surfaces:
         return result
@@ -154,19 +171,50 @@ def _bank_link(world, axis, materials, foot):
     # A lower flight can share the same projection. Bound the possible
     # elevation change from the toe over the whole approach.
     reach = (axis.length + PASSAGE_WIDTH_M) * MAXIMUM_GRADE
-    floor = pieces[np.max(abs(pieces[:, :, 2] - foot), axis=1) <= reach]
+    floor = pieces
+    if foot is not None:
+        floor = pieces[np.max(abs(pieces[:, :, 2] - foot), axis=1) <= reach]
+    else:
+        mesh = Mesh(v, f)
+        result["matching_contacts"] = _continuous_panels(
+            mesh, surface_index(mesh), np.arange(len(f)), strip
+        )
     if not len(floor):
         return result
     area = shapely.union_all(shapely.polygons(floor[:, :, :2]))
-    sweep = ClearanceCut(floor + [0, 0, 0.05], 2.05)
+    sweep = ClearanceCut(floor + [0, 0, 0.05], height - 0.05)
     return (
         result
-        | walk_grades(axis, floor)
+        | walk_grades(axis, floor, width=width)
         | {
             "uncovered_m2": round(strip.difference(area).area, 7),
             "obstructions": sorted(
                 name for name, mesh in world.items() if sweep.intersects_surface(*mesh)
             ),
+        }
+    )
+
+
+def bank_cycleway_review(world, ride, materials):
+    """Check the two connections to the stair node and the direct riding line."""
+    fork = (
+        {}
+        if ride.walk is None
+        else {"walk": _bank_link(world, ride.walk, materials, None)}
+    )
+    return (
+        {"width_m": RIDER_WIDTH_M, "height_m": CLEARANCE_M}
+        | fork
+        | {
+            name: _bank_link(
+                world,
+                getattr(ride, name),
+                materials,
+                None,
+                width=RIDER_WIDTH_M,
+                height=CLEARANCE_M,
+            )
+            for name in ("approach", "bypass", "through")
         }
     )
 

@@ -943,9 +943,10 @@ def _bank_grade_change(mesh, footprint, profiles):
 class LandingZone:
     footprint: shapely.Geometry
     approach: shapely.LineString | None
+    carry: bool = False
 
 
-def _landing_constraints(mesh, triangles, edges):
+def landing_constraints(mesh, triangles, edges):
     """Bound lateral slope on every face meeting a covered walk seam."""
     areas, axes, limits = [], [], []
     for edge in edges:
@@ -1047,12 +1048,12 @@ def graded_patch(
             vstack((rails[0], grade_change[0]), format="csc"),
             np.r_[rails[1], grade_change[1]],
         )
-    landings = [_landing_constraints(mesh, triangles, walk_edges)]
+    landings = [landing_constraints(mesh, triangles, walk_edges)]
     if any(isinstance(item, LandingZone) for item in walk_edges):
         # A failed stair landing must not cost the adjoining covered walk
         # its original crossfall constraint.
         seams = [item for item in walk_edges if not isinstance(item, LandingZone)]
-        landings.append(_landing_constraints(mesh, triangles, seams))
+        landings.append(landing_constraints(mesh, triangles, seams))
 
     def fit(ceiling):
         # Preserve the existing bridge and rail constraints if a landing
@@ -1225,6 +1226,13 @@ def _fit_banks(
     track, track_lines, carried_track = tracks
     endpoints, routes = topology
     core = shapely.union_all([sidewalks, carried_track, *(shape for _, shape in cores)])
+    corridors = [
+        zone.footprint
+        for zone in walk_edges
+        if isinstance(zone, LandingZone) and zone.carry
+    ]
+    if corridors:
+        core = shapely.union_all([core, *corridors])
     pedestrian_core = shapely.union_all(
         [shape for crossing, shape in cores if crossing.pavement.is_empty]
     )
@@ -1233,7 +1241,7 @@ def _fit_banks(
     # for returning to the fixed terrain at the edge of the bank patch.
     walk_zone = core.buffer(shoulder / 2, quad_segs=2)
     pedestrian = shapely.union_all(
-        [sidewalks]
+        [sidewalks, *corridors]
         + [
             shape.intersection(
                 walk_zone if name in {"sidewalk", "paving"} else pedestrian_core

@@ -1,0 +1,347 @@
+"""Fit returning ramps where an adjoining crossing blocks a bank cycleway."""
+
+from dataclasses import replace
+
+import numpy as np
+import shapely
+from scipy.sparse import coo_matrix, vstack
+from shapely.ops import substring
+
+from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import vertical_faces
+from outshine.terrain.ground_surface import (
+    PASSAGE_WIDTH_M,
+    GroundRouteReplacement,
+    at_grade_width,
+    ground_route_source,
+)
+
+from .bridge_junctions import LandingZone, landing_constraints
+from .bridge_passages import (
+    CLEARANCE_M,
+    PassageRoute,
+    floor_mesh,
+    route_sections,
+    solve_profiles,
+    transverse_contacts,
+    water_clearance,
+)
+from .grade_constraints import LANDING_CROSSFALL
+from .heights import _face_gradients, fit_surface_heights
+from .passage_pavement import MAXIMUM_GRADE, PROFILE_REACH_M, sample_profile
+from .retaining_contacts import retaining_surface_contacts
+from .road_grade_contacts import pavement_edge_profile, surface_index
+from .route_class import NON_PUBLIC
+
+
+def _returns(origin, along, side, start, first, last, exit_station, radius):
+    theta = np.linspace(0, np.pi, 17)
+    bend = radius * (np.outer(np.sin(theta), along) + np.outer(1 - np.cos(theta), side))
+    yield origin + start * along
+    yield from origin + first * along + bend
+    yield from origin + last * along + 4 * radius * side - bend[::-1]
+    yield origin + exit_station * along + 4 * radius * side
+
+
+def _lower(line, ride, bridge, ground, patch, source, floors, extent, blocked):
+    if not extent.covers(line) or line.distance(blocked) < ride.width / 2:
+        return None
+    sample = route_sections(line, ride.width, spread_miters=True)
+    if sample is None:
+        return None
+    station, sections, cells, area = sample
+    if not extent.covers(area) or area.intersects(blocked):
+        return None
+    under = shapely.intersects(cells, bridge.footprint)
+    nodes = np.flatnonzero(np.r_[under, False] | np.r_[False, under])
+    if not len(nodes):
+        return None
+    cap = (
+        bridge.span.height(sections[nodes]).min(axis=1)
+        - bridge.thickness
+        - CLEARANCE_M
+        - 0.02
+    )
+    profile = pavement_edge_profile(
+        patch, surface_index(patch), shapely.LineString(sections[0])
+    )
+    if profile is None:
+        return None
+    lower = water_clearance(source, floors, sections.mean(axis=1))
+    route = PassageRoute(
+        line, station, sections, area, ((0, nodes, cap),), lower, ride.material, ()
+    )
+    pavement = sample_profile(route, ground, edge_profiles=(profile, None))
+    solved = solve_profiles([route], [pavement], [bridge], [0], fixed_decks=True)
+    if solved is None:
+        return None
+    return floor_mesh(route, solved[0][0], pavement)
+
+
+def lower_bank_ride(
+    ride, crossings, ground, junctions, source, water, bodies, extent, blocked
+):
+    """Try the mapped alignment before longer folds on each dry side."""
+    axis = ride.bank.axis
+    contacts = list(transverse_contacts(axis, crossings, bodies))
+    if len(contacts) != 1 or not water:
+        return ride
+    index, entry, exit_station = contacts[0]
+    bridge = crossings[index]
+    reach = ride.approach.length
+    start = reach - shapely.get_segments(ride.through)[0].length + ride.width / 2
+    if not 0 < start < entry < exit_station < reach:
+        return ride
+    origin = np.asarray(axis.coords[0])
+    along = (axis.coords[1] - origin) / reach
+    side = along[::-1] * [1, -1]
+    edge = axis.interpolate(start)
+    patch = next((j.mesh for j in junctions if j.footprint.covers(edge)), None)
+    if patch is None:
+        return ride
+    floors = [(shape, body) for body, shape in water]
+    hazards = shapely.union_all(
+        [blocked, bodies, *(c.footprint for c in crossings if c is not bridge)]
+    )
+    ends = np.arange(
+        exit_station + ride.width,
+        min(axis.length, exit_station + PROFILE_REACH_M),
+        ride.width,
+    )
+    if not len(ends):
+        return ride
+    points = shapely.get_coordinates(shapely.line_interpolate_point(axis, ends))
+    heights = ground.heights(points)
+    ceiling = bridge.span.height(points) - bridge.thickness - CLEARANCE_M
+    valid = heights - ceiling <= MAXIMUM_GRADE * (ends - exit_station)
+    candidates = []
+    for end in ends[valid & (ends > reach + 3 * ride.width)]:
+        tail = substring(axis, end - 3 * ride.width, end)
+        if not extent.covers(tail) or not tail.length:
+            continue
+        a, b = np.array(tail.coords)[-2:]
+        across = (b - a)[::-1] * [-1, 1] / np.linalg.norm(b - a)
+        z = ground.heights(
+            b + np.linspace(-0.5, 0.5, 11)[:, None] * ride.width * across
+        )
+        if np.max(abs(np.diff(z))) > LANDING_CROSSFALL * ride.width / 10:
+            continue
+        candidates.append((False, end, substring(axis, start, end)))
+        for radius in [1.25 * ride.width, ride.width]:
+            first = entry - radius - ride.width * 0.75
+            if first <= start:
+                continue
+            for last in np.arange(start, -start, -ride.width):
+                for lateral in (side, -side):
+                    bends = _returns(
+                        origin,
+                        along,
+                        lateral,
+                        start,
+                        first,
+                        last,
+                        reach + radius,
+                        radius,
+                    )
+                    candidates.append(
+                        (True, end, shapely.LineString([*bends, *tail.coords]))
+                    )
+    # Prefer any fit on the source line. Otherwise retain the most mapped
+    # length and minimize the length of the folded portion at that contact.
+    for _, end, line in sorted(
+        candidates, key=lambda row: (row[0], row[1], row[2].length)
+    ):
+        if not line.is_simple:
+            continue
+        approach = shapely.LineString([origin, *line.coords])
+        through = shapely.LineString([*line.coords[::-1], *ride.through.coords[1:]])
+        if not approach.is_simple or not through.is_simple:
+            continue
+        floor = _lower(
+            line, ride, bridge, ground, patch, source, floors, extent, hazards
+        )
+        if floor is not None:
+            return replace(
+                ride,
+                approach=approach,
+                through=through,
+                passage=floor,
+                bank=GroundRouteReplacement(
+                    ride.bank.source, substring(axis, start, end)
+                ),
+            )
+    return ride
+
+
+def share_bank_passage(ride, transport, extent, blocked):
+    """Join an unbranched parallel footway cut twice by the same ramp."""
+    if ride.passage is None:
+        return ride
+    node = shapely.Point(ride.approach.coords[0])
+    end = np.asarray(ride.approach.coords[-1])
+    direction = end - ride.approach.coords[-2]
+    corner = end + direction * (ride.width / np.linalg.norm(direction))
+    junctions = {
+        point
+        for geom, tags in transport
+        if tags.get("class") == "path" and not tags.get("brunnel")
+        for segment in shapely.get_parts(geom)
+        if segment.geom_type == "LineString" and segment.length
+        for point in (segment.coords[0], segment.coords[-1])
+    }
+    matches = []
+    for geom, tags in transport:
+        if (
+            tags.get("subclass") != "footway"
+            or tags.get("brunnel")
+            or tags.get("access") in NON_PUBLIC
+            or tags.get("foot") in NON_PUBLIC
+            or tags.get("indoor")
+            or tags.get("level")
+            or not at_grade_width(tags)
+        ):
+            continue
+        for part in shapely.get_parts(geom):
+            if part.geom_type != "LineString" or not part.is_simple or not part.length:
+                continue
+            if node.distance(shapely.Point(part.coords[-1])) < PASSAGE_WIDTH_M:
+                part = part.reverse()
+            if node.distance(shapely.Point(part.coords[0])) >= PASSAGE_WIDTH_M:
+                continue
+            station = part.project(shapely.Point(end))
+            if not 0 < station < part.length:
+                continue
+            old = substring(part, 0, station)
+            if any(point in junctions for point in old.coords[1:-1]):
+                continue
+            if len(shapely.get_parts(old.intersection(ride.passage.footprint))) < 2:
+                continue
+            link = shapely.LineString([end, corner, old.coords[-1]])
+            if link.length > PROFILE_REACH_M or not link.is_simple:
+                continue
+            area = link.buffer(ride.width / 2, cap_style="flat")
+            if (
+                not extent.covers(area)
+                or area.intersects(blocked)
+                or area.intersection(ride.passage.footprint).area > 1e-5
+            ):
+                continue
+            matches.append(
+                (link, GroundRouteReplacement(ground_route_source(part, tags), old))
+            )
+    if len(matches) != 1:
+        return ride
+    link, claim = matches[0]
+    return replace(ride, walk=link, walk_claim=claim)
+
+
+def draw_bank_returns(meshes, junctions, crossings, native, floors, water):
+    """Close the bank below a crossing without sealing the lower portals."""
+    openings = shapely.union_all([floor.footprint for floor in floors])
+    excluded = water.union(openings)
+    for crossing in crossings:
+        if not crossing.footprint.intersects(openings):
+            continue
+        zone = crossing.footprint.buffer(2e-6).difference(excluded)
+        for junction in junctions:
+            if not zone.intersects(junction.footprint):
+                continue
+            contacts = retaining_surface_contacts(
+                junction.mesh, zone, native.edges, native.heights
+            )
+            if contacts is not None:
+                edges, heights = contacts
+                keep = np.linalg.norm(edges[:, 1, :2] - edges[:, 0, :2], axis=1) > 1e-6
+                vertical_faces(meshes, "retaining wall", edges[keep], heights[keep])
+
+
+def _match_split_edges(points, triangles, bounds):
+    """Keep each T-junction on the height profile of its unsplit neighbour."""
+    ends = triangles[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+    nodes, sides = shapely.STRtree(shapely.linestrings(points[ends])).query(
+        shapely.points(points), "dwithin", 1e-6
+    )
+    interior = (nodes[:, None] != ends[sides]).all(axis=1)
+    if not interior.any():
+        return bounds
+    nodes = nodes[interior]
+    pairs = ends[sides[interior]]
+    a, b = points[pairs].transpose(1, 0, 2)
+    delta = b - a
+    t = np.sum((points[nodes] - a) * delta, axis=1) / np.sum(delta**2, axis=1)
+    rows = coo_matrix(
+        (
+            np.c_[t - 1, -t, np.ones(len(t))].ravel(),
+            (np.arange(len(t)).repeat(3), np.c_[pairs, nodes].ravel()),
+        ),
+        shape=(len(t), len(points)),
+    )
+    matrix, limits = bounds
+    # XY is rounded to micrometres. Allow submicrometre interpolation
+    # error at fixed contacts, well inside the surface contact tolerance.
+    return vstack([matrix, rows, -rows], format="csc"), np.r_[
+        limits, np.full(2 * len(t), 1e-7)
+    ]
+
+
+def grade_bank_exit(vertices, faces, ride, protected):
+    """Fit the fork, keeping ramp seams and the surrounding ground fixed."""
+    route = ride.walk
+    window = route.buffer(ride.width * 2)
+    low, high = np.asarray(window.bounds).reshape(2, 2)
+    xy = vertices[faces, :2]
+    local = np.flatnonzero(
+        ((xy.min(axis=1) <= high) & (xy.max(axis=1) >= low)).all(axis=1)
+    )
+    shapes = shapely.polygons(xy[local])
+    active = shapely.intersects(shapes, window)
+    chosen = local[active]
+    ids, indices = np.unique(faces[chosen], return_inverse=True)
+    if not len(ids):
+        return vertices
+    polygons = shapes[active]
+    # The terrain partition duplicates vertices along triangle boundaries.
+    # Keep one elevation at each XY and pin it if any incident face is fixed.
+    points, first, owner = np.unique(
+        vertices[ids, :2], axis=0, return_index=True, return_inverse=True
+    )
+    if np.any(abs(vertices[ids, 2] - vertices[ids[first[owner]], 2]) > 1e-6):
+        return vertices
+    patch = Mesh(vertices[ids[first]], owner[indices].reshape(-1, 3))
+    fixed_area = protected.union(ride.passage.footprint)
+    fixed_faces = ~active | shapely.intersects(shapes, fixed_area)
+    rim = vertices[faces[local[fixed_faces]].ravel(), :2]
+    pinned = ~shapely.contains_xy(window, *points.T)
+    pinned[
+        shapely.STRtree(shapely.points(points)).query(
+            shapely.points(rim), "intersects"
+        )[1]
+    ] = True
+    zones = [
+        LandingZone(segment.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat"), segment)
+        for segment in shapely.get_segments(route)
+    ]
+    bounds = landing_constraints(patch, polygons, zones)
+    if bounds is None:
+        return vertices
+    bounds = _match_split_edges(points, patch.triangles, bounds)
+    frames = np.tile(np.eye(2), (len(chosen), 1, 1))
+    prior = _face_gradients(
+        patch.vertices[:, :2], patch.triangles, patch.vertices[:, 2]
+    )
+    frames /= np.maximum(1, np.linalg.norm(prior, axis=1))[:, None, None]
+    frames[shapely.intersects(polygons, route.buffer(PASSAGE_WIDTH_M / 2))] = (
+        np.eye(2) / MAXIMUM_GRADE
+    )
+    fitted = fit_surface_heights(
+        patch,
+        frames,
+        fixed=dict(zip(np.flatnonzero(pinned), patch.vertices[pinned, 2], strict=True)),
+        ceiling=bounds,
+        area_weighted=True,
+    )
+    if fitted.mesh is None:
+        return vertices
+    result = vertices.copy()
+    result[ids, 2] = fitted.mesh.vertices[owner, 2]
+    return result

@@ -47,6 +47,13 @@ from outshine.architecture.buildings.surface_platforms import (
     station_footprint,
     station_walk_reservations,
 )
+from outshine.architecture.transport.bank_cycle_passages import (
+    draw_bank_returns,
+    grade_bank_exit,
+    lower_bank_ride,
+    share_bank_passage,
+)
+from outshine.architecture.transport.bank_cycleways import bank_cycleways
 from outshine.architecture.transport.bank_fork import continue_bank_forks
 from outshine.architecture.transport.bank_junction import JunctionPanel
 from outshine.architecture.transport.bank_stair_links import (
@@ -714,21 +721,15 @@ def fit_ground_contacts(
         if bridge_walks
         else ()
     )
-    turns = (
-        tuple(
-            bank_turns(
-                river_plans,
-                ground_stairs,
-                transport,
-                extent,
-                shapely.union_all(
-                    [bodies, station_rails, *structures, carriageway_footprint(roads)]
-                ),
-            )
+    turns, rides = (), ()
+    if river_plans:
+        fixed_bank = shapely.union_all(
+            [bodies, station_rails, *structures, carriageway_footprint(roads)]
         )
-        if river_plans
-        else ()
-    )
+        turns = tuple(
+            bank_turns(river_plans, ground_stairs, transport, extent, fixed_bank)
+        )
+        rides = tuple(bank_cycleways(river_plans, turns, transport, extent, fixed_bank))
     water_site = fit_water_crossing_site(
         source,
         extent,
@@ -747,7 +748,7 @@ def fit_ground_contacts(
         structures=structures,
         building_volumes=building_volumes,
         walk_edges=tuple(
-            zone for plan in (*river_plans, *turns) for zone in plan.landings()
+            zone for plan in (*river_plans, *turns, *rides) for zone in plan.landings()
         )
         + tuple(
             shapely.LineString(section)
@@ -777,6 +778,38 @@ def fit_ground_contacts(
             replacement if s is turn.original else s for s in ground_stairs
         ]
     architecture.stair_bank_turns = tuple(fitted_turns)
+    architecture.bank_cycleways = tuple(
+        ride for ride in rides if any(turn is ride.turn for turn, _ in fitted_turns)
+    )
+    if architecture.bank_cycleways:
+        bank_surface = GroundSections(vertices, quads, height, junctions)
+        ride_obstacles = shapely.union_all(
+            [
+                fixed_bank,
+                *(item.footprint for item in (*stairs, *passages, *fitted_passages)),
+            ]
+        )
+        fitted_rides = []
+        for ride in architecture.bank_cycleways:
+            ramp = lower_bank_ride(
+                ride,
+                crossings,
+                bank_surface,
+                junctions,
+                source,
+                water,
+                bodies,
+                extent,
+                ride_obstacles,
+            )
+            fitted_rides.append(
+                share_bank_passage(ramp, transport, extent, ride_obstacles)
+            )
+        architecture.bank_cycleways = tuple(fitted_rides)
+        ground_replacements += tuple(
+            claim for ride in fitted_rides for claim in ride.claims()
+        )
+        ground_routes = partial(ground_routes, carried_routes=ground_replacements)
     architecture.water_bridge_feeders = water_site.feeders
     architecture.fords = water_site.fords
     support.bank_boundary = water_site.bank_boundary
@@ -2253,6 +2286,19 @@ def fit_ground_contacts(
                 ]
             )
             roads["sidewalk"] = roads["sidewalk"].union(apron)
+    for ride in architecture.bank_cycleways:
+        if ride.passage is not None:
+            earthworks.append((ride.passage, ride.material))
+        if ride.walk is not None:
+            roads["sidewalk"] = roads["sidewalk"].union(
+                ride.walk.buffer(ride.width / 2)
+            )
+        roads[ride.material] = shapely.union_all(
+            [
+                roads[ride.material],
+                *(line.buffer(ride.width / 2) for line in (ride.bypass, ride.through)),
+            ]
+        )
     for turn, _ in fitted_turns:
         roads["sidewalk"] = shapely.union_all(
             [
@@ -2515,6 +2561,9 @@ def fit_ground_contacts(
         [c.footprint for c in crossings if id(c.span) in joined_road_spans],
     )
     surface, indices = compound_ground(vertices, quads, junctions, bank_cut)
+    for ride in architecture.bank_cycleways:
+        if ride.walk is not None:
+            surface = grade_bank_exit(surface, indices, ride, ride_obstacles)
     for joined in paved_rail_approaches.values():
         patch = joined.terrain_patch
         clipped = crop_triangles(patch.vertices, patch.triangles, extent.bounds)
@@ -3239,7 +3288,12 @@ def fit_ground_contacts(
     fitted_path_cut = shapely.union_all(
         [passage.footprint for passage in fitted_passages]
     )
-    separately_drawn = bridge_floors | {id(passage) for passage in fitted_passages}
+    ride_floors = [
+        ride.passage for ride in architecture.bank_cycleways if ride.passage is not None
+    ]
+    separately_drawn = bridge_floors | {
+        id(passage) for passage in (*fitted_passages, *ride_floors)
+    }
     whole_walk_networks = {id(path) for path in lower_walk_networks}
     recessed_wall_sections = []
     station_rims = platform_rims(
@@ -3259,6 +3313,21 @@ def fit_ground_contacts(
                 slice(start, start + len(faces))
             )
         meshes.add(material, points, faces)
+
+    # Preserve the solved ramp triangles through the inside of each bend.
+    # The terrain partition still supplies the cut and its retaining walls.
+    if ride_floors:
+        draw_bank_returns(
+            meshes,
+            junctions,
+            crossings,
+            GroundSections(vertices, quads, height, ()),
+            ride_floors,
+            bodies,
+        )
+    for passage in ride_floors:
+        floor = passage.surface.mesh
+        add_ground_surface(passage.route.material, floor.vertices, floor.triangles)
 
     partitions = partition_triangles(
         surface,

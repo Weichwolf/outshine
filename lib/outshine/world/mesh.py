@@ -2711,7 +2711,15 @@ def _assemble(
     draw_platform_opening_guards(meshes, architecture.surface_platforms, extent)
     draw_passage_guards(
         meshes,
-        (*(walk.floor for walk in bridge_walks), *architecture.relative_walk_ramps),
+        (
+            *(walk.floor for walk in bridge_walks),
+            *architecture.relative_walk_ramps,
+            *(
+                ride.passage
+                for ride in architecture.bank_cycleways
+                if ride.passage is not None
+            ),
+        ),
         extent,
     )
     if architecture.fitted_paths:
