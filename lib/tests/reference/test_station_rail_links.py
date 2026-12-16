@@ -49,6 +49,7 @@ from outshine.architecture.buildings.surface_platforms import (
     fit_platform_layout,
     plan_surface_platforms,
     platform_rims,
+    seat_platform_fronts,
     station_walk_reservations,
 )
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
@@ -75,6 +76,7 @@ from outshine.architecture.transport.rail_parameters import (
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
     PLATFORM_REACH_M,
+    RAIL_CONTACT_TOLERANCE_M,
 )
 from outshine.architecture.transport.rail_vehicle import car_footprints
 from outshine.architecture.transport.surface_rail import plan_surface_rail
@@ -1041,6 +1043,37 @@ class StationRailLinkTest(unittest.TestCase):
                 platform.heights(edge) - heads(rail), 0.8, atol=MAXIMUM_BOARDING_ERROR_M
             )
         self.assertGreater(np.ptp(heads(rail)), 0.45)
+
+    def test_short_track_joint_keeps_the_platform_front_continuous(self):
+        island = shapely.box(0, 2.7, 40, 8)
+        pieces = tuple(
+            shapely.LineString([(start, 0), (end, 0)])
+            for start, end in ((0, 18), (21, 18), (21, 40))
+        )
+        rail = shapely.LineString([(0, 0), (40, 0)])
+        full = seat_platform_fronts((island,), (rail,))
+        split = seat_platform_fronts((island,), pieces)
+        self.assertAlmostEqual(full.symmetric_difference(split).area, 0)
+        self.assertTrue(seat_platform_fronts((island,), pieces[1:2]).equals(island))
+        gap = seat_platform_fronts((island,), (pieces[0], pieces[2]))
+        self.assertFalse(gap.covers(shapely.Point(20, 2)))
+
+    def test_short_joint_requires_unambiguous_end_contacts(self):
+        island = shapely.box(0, 2.7, 40, 8)
+        left = shapely.LineString([(0, 0), (18, 0)])
+        right = shapely.LineString([(21, 0), (40, 0)])
+        fork = shapely.LineString([(21, 0), (33, -8)])
+        probe = shapely.Point(20, 2)
+
+        def seated(offset, *extra):
+            joint = shapely.LineString([(18 + offset, 0), (21, 0)])
+            return seat_platform_fronts((island,), (left, right, joint, *extra)).covers(
+                probe
+            )
+
+        self.assertTrue(seated(RAIL_CONTACT_TOLERANCE_M / 10))
+        self.assertFalse(seated(2 * RAIL_CONTACT_TOLERANCE_M))
+        self.assertFalse(seated(0, fork))
 
     def test_island_between_diverging_grades_marks_only_usable_boarding_runs(self):
         extent = shapely.box(-10, -10, 50, 10)
