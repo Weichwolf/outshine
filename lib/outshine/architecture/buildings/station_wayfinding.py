@@ -5,10 +5,9 @@ import shapely
 
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.geometry.triangle_projection import project_triangles
 from outshine.materials.palette import STATION_SIGN_DIFFUSER
 
-WALL = "station wall panel"
+from .station_lining import WALL, inlay, line_passages
 
 
 def _approaches(architecture):
@@ -68,13 +67,6 @@ def _mark(cover, run):
     return stripe.union(board), chevron.union(icon)
 
 
-def _inlay(meshes, name, cells, source, origin, basis, reverse):
-    points, faces = project_triangles(cells, source)
-    if not len(faces):
-        return
-    meshes.add(name, origin + points @ basis, faces[:, ::-1] if reverse else faces)
-
-
 def signed_station_walls(vertices, faces, architecture):
     """Partition visible panels only. Keep the support and clearance mesh intact."""
     if not architecture.station_concourses and not architecture.platform_underpass:
@@ -116,7 +108,8 @@ def signed_station_walls(vertices, faces, architecture):
                 ),
                 (STATION_SIGN_DIFFUSER, shapely.intersection(panels, symbol)),
             ):
-                _inlay(output, name, cells, source, origin, basis, reverse)
+                inlay(output, name, cells, source, origin, basis, reverse)
+    line_passages(output, available, vertices, faces, architecture)
     if available.any():
         yield WALL, vertices, faces[available]
     output.pack()

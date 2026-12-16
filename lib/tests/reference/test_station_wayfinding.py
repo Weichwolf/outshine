@@ -22,7 +22,11 @@ def area(cells):
 def read_walls(world):
     groups = {}
     for name, vertices, faces in world.material_surfaces():
-        if name in {"station wall panel", "green enamel", STATION_SIGN_DIFFUSER}:
+        if name.partition(" #")[0] in {
+            "station wall panel",
+            "green enamel",
+            STATION_SIGN_DIFFUSER,
+        }:
             groups.setdefault(name, []).append(vertices[faces])
     return {name: np.concatenate(cells) for name, cells in groups.items()}
 
@@ -66,6 +70,28 @@ class StationWayfinding(unittest.TestCase):
             self.assertTrue(symbols.contains(shapely.Point(-2.51, 1.33)))
             self.assertTrue(symbols.contains(shapely.Point(-2.13, 1.72)))
 
+    def test_lining_covers_both_runs_up_to_the_openings(self):
+        world = assemble(station(), 50)
+        plan = world.architecture.platform_underpass
+        walls = read_walls(world)
+        lined = np.concatenate(
+            [v for k, v in walls.items() if k.startswith("station wall panel #")]
+        )
+        # Inner and outer offsets cancel across the two turns.
+        start, end = np.asarray(plan.axis.coords)[1:3]
+        self.assertAlmostEqual(area(lined), 2 * (end[0] - start[0]) * 2.5)
+        a, b, c = lined.transpose(1, 0, 2)
+        inward = start[1] - a[:, 1]
+        self.assertTrue((np.cross(b - a, c - a)[:, 1] * inward > 0).all())
+        toe = walls["station wall panel #435553"]
+        self.assertAlmostEqual(toe[:, :, 2].min(), plan.floor)
+        self.assertAlmostEqual(toe[:, :, 2].max(), plan.floor + 0.12)
+        joints = walls["station wall panel #788883"]
+        for side in (-1, 1):
+            x = joints[(joints[:, 0, 1] - start[1]) * side > 0, :, 0]
+            self.assertAlmostEqual(x.min(), -x.max())
+            self.assertAlmostEqual(abs(x[abs(x) < 0.01]).max(), 0.005)
+
     def test_short_return_gets_only_the_chevron_and_never_marks_a_gap(self):
         revision = fit(*scene())
         architecture = ArchitecturePlan().with_access(revision.access)
@@ -94,6 +120,11 @@ class StationWayfinding(unittest.TestCase):
         architecture = ArchitecturePlan().with_access(revision.access)
         vertices, faces = revision.meshes["station wall panel"]
         world = LocalGeometry(revision.meshes, architecture)
-        self.assertIn("green enamel", read_walls(world))
+        walls = read_walls(world)
+        self.assertIn("green enamel", walls)
+        self.assertIn("station wall panel #435553", walls)
+        self.assertAlmostEqual(
+            sum(area(t) for t in walls.values()), area(vertices[faces])
+        )
         (wall,) = signed_station_walls(vertices, faces, ArchitecturePlan())
         np.testing.assert_array_equal(wall[2], faces)
