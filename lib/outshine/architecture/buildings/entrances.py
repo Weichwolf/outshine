@@ -296,6 +296,26 @@ def _terminal_walk(paths, apron, point, axis, normal, depth):
     return apron.union(approach), tie
 
 
+def _flare_landing(approach, turn, tie, axis, normal, reserved, obstacles):
+    """Carry the outside corner of a square landing into the oblique walk."""
+    delta = tie - turn
+    run = np.linalg.norm(delta)
+    if run <= WALK_WIDTH_M + PATH_OVERLAP_M or delta @ normal <= 0:
+        return approach
+    outside = -np.sign(delta @ axis) * axis
+    along = delta / run
+    across = outside - (outside @ along) * along
+    across /= np.linalg.norm(across)
+    radius = WALK_WIDTH_M / 2
+    corner = turn + radius * (normal + outside)
+    reach = min(1.5 * WALK_WIDTH_M, run - PATH_OVERLAP_M)
+    edge = turn + reach * along + radius * across
+    flare = shapely.Polygon([turn, corner, edge])
+    if reserved.intersects(flare) or obstacles.query(flare, "intersects").size:
+        return approach
+    return approach.union(flare)
+
+
 def _entry_candidates(
     form,
     paths,
@@ -440,6 +460,10 @@ def _entry_candidates(
                     end, axis, normal, -TREAD_DEPTH_M, landing, WALK_WIDTH_M
                 )
                 approach = apron.union(route_area(access, WALK_WIDTH_M)).union(foot)
+                if skew:
+                    approach = _flare_landing(
+                        approach, turn, tie, axis, normal, reserved, obstacles
+                    )
                 if street:
                     overlap = approach.intersection(reserved)
                     if not shapely.Point(tie).buffer(WALK_WIDTH_M).covers(
