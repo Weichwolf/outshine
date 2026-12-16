@@ -47,6 +47,7 @@ class StreetTunnel:
     threshold: tuple[np.ndarray, np.ndarray]
     cut: ClearanceCut
     portal: ClearanceCut
+    exit_walks: tuple[shapely.LineString, ...] = ()
 
     def stair_ceiling(self, xy):
         stair = self.flight
@@ -191,7 +192,7 @@ def _walkable(tris):
     )
 
 
-def fit_street_tunnel(plan, foot, transport, meshes, extent):
+def fit_street_tunnel(plan, foot, transport, meshes, extent, *, crossfall=None):
     if "sidewalk" not in meshes:
         return
     path = _outlet(plan.axis, transport)
@@ -215,6 +216,11 @@ def fit_street_tunnel(plan, foot, transport, meshes, extent):
     exit_z = np.maximum(ground(sections[-1]), walk(sections[-1]))
     if not np.isfinite(exit_z).all():
         return
+    if crossfall is not None:
+        # Preserve the centre elevation. Limit only the transverse rise.
+        span = np.linalg.norm(sections[:, 0] - sections[:, 1], axis=1).min()
+        half = span * crossfall / 2
+        exit_z = exit_z.mean() + np.clip(exit_z - exit_z.mean(), -half, half)
     bottom = _under_roads(transport, path, stations, sections, ground, exit_z.mean())
     if (
         bottom is None

@@ -384,6 +384,34 @@ bound. A successful sweep says nothing about the walkability of its remaining sh
 outer tie. Recheck coverage, both end profiles, wall contacts, all
 sweeps and site acceptance before replacing the straight solution.
 
+## Turning at a street portal
+
+A transverse sidewalk can be continuous with the tunnel yet too steep
+for a person turning at the exit. The [portal fit](../../../lib/outshine/architecture/buildings/station_exit.py)
+uses the unique public footway segment across the projected tunnel axis.
+Reserve four sidewalk widths each way. Three widths serve the walk and
+one accommodates the return to the existing street. Keep the external
+seam profiles fixed and solve the last tunnel bay with the sidewalk.
+Keep the tunnel profile if its crossfall already meets the limit.
+Otherwise reduce the transverse rise about the same centre elevation.
+Try the unchanged paving first. If necessary, minimize the sum of
+absolute vertex height changes on the chosen triangulation, weighting
+each vertex by one third of the area of its incident triangles. Limit
+each change to 0.15 m and retain both arms. This objective compares
+solutions on one mesh. It does not rank different meshes or tunnel
+profiles. Retain the earlier tunnel if the fit or the site checks fail.
+
+For a turn in place either way, the transverse axis sweeps a half circle.
+On each incident triangle, the largest absolute projection of the floor
+gradient is its norm. Bound its projections onto twelve equally spaced
+unoriented axes by 0.0198. One axis lies within π/24 of the gradient,
+so the norm is at most 0.0198 / cos(π/24) < 0.02. Recheck the norm
+directly on the fitted faces. The finite set is sufficient and slightly
+conservative. Failure of these inequalities cannot establish global
+infeasibility. The route query checks both straight legs and their end
+caps on the finished surfaces. The underground route beyond the last
+bay remains separate from the ground network.
+
 ## A continuous walk through a polygon
 
 [Walk routing](../../../lib/outshine/architecture/transport/paved_walk_routes.py)

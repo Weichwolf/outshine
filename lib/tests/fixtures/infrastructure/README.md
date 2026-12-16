@@ -218,6 +218,14 @@ positive contradiction margin on this mesh. The proof excludes that
 tighter cap with the same constraints. A candidate still needs the
 site checks. Treat other failures as unresolved.
 
+Run `pedestrian_crossing_review` with
+`--case brisbane-roma-street-station-exit` and repeat with `--offset-m 4 3`.
+From the final tunnel bay follow each turn onto the public sidewalk in
+both directions. Check the swept width and headroom along the routes
+and the full slope on every sidewalk face touching the turn disk.
+This checks the street threshold only. The station stairs remain a
+separate part of the journey.
+
 The separate
 `brisbane-roma-street-rail-decks` case follows the eastern sidewalk under
 three rail decks and across the two open gaps. It checks a single sweep
