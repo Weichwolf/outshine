@@ -3,14 +3,30 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.surface_platforms import SurfacePlatform
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 from lib.experiments.transport.platform_transfers import (
     candidates,
+    edge_errors,
     paired_plan,
     review,
+    seated_deck,
     shared_floor,
     trial,
 )
+
+
+def sloping(platform, x):
+    return SurfacePlatform(
+        footprint=platform.footprint,
+        origin=np.array([x, 0]),
+        along=np.array([0, 1]),
+        across=np.array([1, 0]),
+        stations=np.array([-25, 25]),
+        elevation=np.array([1.25, 1.25]),
+        crossfall=0.02,
+    )
 
 
 def platform(x, width=3):
@@ -57,7 +73,11 @@ class PlatformTransfers(unittest.TestCase):
 
     def test_report_distinguishes_stair_fit_from_landing_work(self):
         class Local(dict):
-            architecture = SimpleNamespace(surface_platforms=self.islands)
+            architecture = SimpleNamespace(
+                surface_platforms=[
+                    sloping(p, 20 * i) for i, p in enumerate(self.islands)
+                ]
+            )
 
         local = Local()
         local["rail ballast"] = (
@@ -73,7 +93,8 @@ class PlatformTransfers(unittest.TestCase):
             self.assertGreater(row["risers"], 0)
             self.assertEqual(row["linked_platforms"], [1 - row["platform"]])
             self.assertEqual(row["upper_infill_m2"], 0)
-            self.assertEqual(row["unseated_edge_error_m"], 0)
+            self.assertAlmostEqual(row["unseated_edge_error_m"], 0.018)
+            self.assertLess(row["seated_edge_error_m"], CONTACT_TOLERANCE_M)
             self.assertGreater(row["lower_extension_m2"], 0)
 
     def test_inaccessible_or_disconnected_branches_do_not_join(self):
@@ -162,6 +183,19 @@ class PairedTransfers(unittest.TestCase):
                 self.assertGreater(fit[0].footprint.difference(slot).area, 0)
                 fits.append(fit)
             self.assertEqual(shared_floor(passage, fits)[1], {0: [1], 1: [0]})
+
+    def test_both_flights_share_a_sloping_deck_but_cannot_overlap(self):
+        island = sloping(self.islands[0], 0)
+        openings = []
+        for _, passage, entries in paired_plan(self.steps, self.islands):
+            i, slot, line = entries[0]
+            self.assertEqual(i, 0)
+            stair, _, _ = trial(slot, line, island, -3, passage, extend=True)
+            openings.append((slot, stair))
+        self.assertEqual(len(openings), 2)
+        mesh = seated_deck(island, openings)
+        self.assertLess(max(edge_errors(mesh, openings)), CONTACT_TOLERANCE_M)
+        self.assertIsNone(seated_deck(island, openings * 2))
 
     def test_no_inference_from_restricted_or_deeper_flights(self):
         for tags in (

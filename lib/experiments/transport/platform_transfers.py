@@ -3,6 +3,7 @@
 import argparse
 import json
 from collections import defaultdict
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -15,9 +16,15 @@ from outshine.architecture.buildings.platform_underpass import (
     MARGIN_M,
     WALK_WIDTH_M,
 )
+from outshine.architecture.buildings.surface_platforms import PlatformLanding
+from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.platform_surfaces import (
     PLATFORM_NOSING_WIDTH_M,
     PLATFORM_WARNING_WIDTH_M,
+)
+from outshine.architecture.transport.road_grade_contacts import (
+    pavement_edge_profile,
+    surface_index,
 )
 from outshine.architecture.transport.route_class import NON_PUBLIC, route_storey
 from outshine.architecture.transport.stairs import (
@@ -332,6 +339,55 @@ def shared_floor(passage, fits):
     return floor, reachable
 
 
+def seated_deck(platform, openings):
+    """Refill selected slots, cut fitted shafts and seat all lips on one deck."""
+    deck = shapely.union_all([platform.footprint, *(slot for slot, _ in openings)])
+    cuts = []
+    landings = []
+    for _, stair in openings:
+        low, high = stair.ports
+        direction = np.subtract(high.point, low.point)
+        end = high.point + direction * (GROUND_LANDING_M / np.linalg.norm(direction))
+        approach = shapely.LineString([high.point, end])
+        if not deck.contains_properly(stair.footprint) or any(
+            stair.footprint.intersects(g) for g in cuts
+        ):
+            return None
+        cuts.append(stair.footprint)
+        landings.append(
+            PlatformLanding(high.edge, high.elevation, GROUND_LANDING_M, approach)
+        )
+    outline = deck.difference(shapely.union_all(cuts))
+    supported = outline.buffer(CONTACT_TOLERANCE_M)
+    if outline.geom_type != "Polygon" or not all(
+        supported.covers(landing.approach.buffer(WALK_WIDTH_M / 2, cap_style="flat"))
+        for landing in landings
+    ):
+        return None
+    fitted = replace(
+        platform, footprint=outline, landings=(*platform.landings, *landings)
+    )
+    return patch_mesh(
+        outline, fitted.heights, np.zeros(2), WALK_WIDTH_M / 2, breaks=fitted.breaks
+    )
+
+
+def edge_errors(mesh, openings):
+    if mesh is None:
+        return [None] * len(openings)
+    index = surface_index(mesh)
+    errors = []
+    for _, stair in openings:
+        top = stair.ports[1]
+        profile = pavement_edge_profile(mesh, index, shapely.LineString(top.edge))
+        errors.append(
+            None
+            if profile is None
+            else float(np.max(np.abs(np.asarray(profile.coords)[:, 2] - top.elevation)))
+        )
+    return errors
+
+
 def review(view):
     platforms = view.local.architecture.surface_platforms
     if "rail ballast" not in view.local:
@@ -340,6 +396,8 @@ def review(view):
         return
     vertices, faces = view.local["rail ballast"]
     bed = WallGround.from_triangles(vertices[faces])
+    reports = []
+    contacts = defaultdict(list)
     for group, (source, (level, passage, entries)) in enumerate(
         plans(view.source.features, platforms)
     ):
@@ -368,9 +426,10 @@ def review(view):
         for index, ((i, slot, _), result) in enumerate(
             zip(entries, results, strict=True)
         ):
-            yield {
+            report = {
                 "group": group,
                 "source": source,
+                "seated_edge_error_m": None,
                 "unseated_edge_error_m": round(
                     float(
                         np.max(
@@ -410,6 +469,15 @@ def review(view):
                 "lower": result[1].wkt if result else None,
                 "upper": result[2].wkt if result else None,
             }
+            reports.append(report)
+            if result:
+                contacts[i].append((report, (slot, result[0])))
+    for i, platform_contacts in contacts.items():
+        records, openings = zip(*platform_contacts, strict=True)
+        mesh = seated_deck(platforms[i], openings)
+        for report, error in zip(records, edge_errors(mesh, openings), strict=True):
+            report["seated_edge_error_m"] = error
+    yield from reports
 
 
 def main():
