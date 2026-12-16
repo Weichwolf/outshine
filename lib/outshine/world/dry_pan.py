@@ -9,13 +9,12 @@ from shapely.geometry import box
 from outshine.materials.aeolian_sand import SAND_PROFILES
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.sources.tiles import decode_vector
+from outshine.sources.vector_geometry import tile_rect
 from outshine.terrain.ground_surface import (
     margin_weights,
     partition_triangles,
     terrain_triangles,
 )
-
-from .regional import tile_rect
 
 NAMIB_SAND = SAND_PROFILES["namib-dune"]
 PAN_EDGE_M = 12.0

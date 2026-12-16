@@ -2,7 +2,7 @@
 
 import numpy as np
 import shapely
-from shapely.geometry import box, shape
+from shapely.geometry import box
 
 from outshine.architecture.buildings.building_colours import (
     facade_colours,
@@ -32,29 +32,11 @@ from outshine.architecture.buildings.tower_spandrels import regional_panels
 from outshine.geometry.geodesy import axes, ecef, local_metric
 from outshine.geometry.polygons import individual_polygons
 from outshine.sources.tiles import tile_geography
+from outshine.sources.vector_geometry import metric_polygons
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.wall_ground import perimeter_minima
 
 SKYLINE_MIN_PIXEL_HEIGHT = 2.0
-
-
-def metric_polygons(group, nw, se, key, *, preserve_ids=False, project=None):
-    shapes, values = [], []
-    for f in group.get("features", []):
-        prop = f["properties"]
-        if preserve_ids and "id" not in prop and f.get("id"):
-            prop = prop | {"id": f["id"]}
-        value = key(prop)
-        if value is not None and f["geometry"]["type"] in ("Polygon", "MultiPolygon"):
-            shapes.append(shape(f["geometry"]))
-            values.append(value)
-    if not shapes:
-        return np.empty(0, dtype=object), np.empty(0)
-    geoms = shapely.transform(
-        np.asarray(shapes, dtype=object),
-        project or (lambda xy: nw + xy / group["extent"] * (se - nw)),
-    )
-    return geoms, np.asarray(values)
 
 
 def building_shells(

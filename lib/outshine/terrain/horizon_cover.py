@@ -10,6 +10,7 @@ from pyproj import Proj
 from scipy.ndimage import map_coordinates
 from shapely.geometry.base import BaseGeometry
 
+from outshine.colour import V_LUMA
 from outshine.geometry.geodesy import axes, ecef
 from outshine.materials.canopy_material import WOODLAND_LUMA_SCALE
 from outshine.materials.far_vegetation import (
@@ -26,9 +27,9 @@ from outshine.materials.far_vegetation import (
     woodland_optics,
 )
 from outshine.materials.palette import SURFACES
-from outshine.rendering.sky_environment import V_LUMA
 from outshine.sources.tiles import acquire, covering_tiles, decode_vector
-from outshine.terrain.horizon import HORIZON_RANGE_M
+from outshine.sources.vector_geometry import tile_rect
+from outshine.terrain.horizon import HORIZON_RANGE_M, view_sector
 from outshine.terrain.land_cover import (
     COVER_LAYERS,
     COVER_ORDER,
@@ -77,7 +78,6 @@ from outshine.vegetation.woodland_habitat import (
     woodland_stocking,
 )
 from outshine.vegetation.woodland_sites import WOODLAND_SCALE_SAMPLES
-from outshine.world.regional import tile_rect, view_sector
 
 COVER_TILE_ZOOM = 10
 COVER_SIZE = 2048

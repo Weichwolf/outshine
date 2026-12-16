@@ -9,6 +9,7 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter
 from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE, DetailFrame
 from outshine.sources.tiles import decode_vector
+from outshine.sources.vector_geometry import tile_rect
 from outshine.terrain.drainage import contributing_area, drainage_guide
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.land_cover import CLAY_FOOTPATH, WEATHERED_CLAY_ROCK
@@ -22,7 +23,6 @@ from outshine.terrain.surface_relief import (
 from outshine.vegetation.landscape_cover import LandscapeCover, smooth_ramp
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.stand_habitat import polygon_components
-from outshine.world.regional import tile_rect
 
 CELLS_PER_DEGREE = 60_000
 MAX_DEPTH_M = 7.5

@@ -3,10 +3,10 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.geodesy import metres_at
 from outshine.terrain.lattice import axes, terrain_height
 from outshine.terrain.surface_relief import refine_surface_relief
 from outshine.vegetation.plant_sites import patch_density
-from outshine.world.road_terrain import metres_at
 
 
 def transition(value, start, end):

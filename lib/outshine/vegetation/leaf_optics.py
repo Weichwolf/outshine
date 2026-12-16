@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from outshine.colour import V_LUMA
+
 from .material_arrays import real_array, rows
 from .plan_arrays import immutable_array
 
@@ -15,7 +17,7 @@ def gamut_map(rgb):
     if rgb.ndim == 3 and rgb.shape[1:] == (2, 3):
         rgb = rgb.reshape(-1, 6)
     rgb = rows(rgb, 6).reshape(-1, 2, 3)
-    luminance = rgb @ np.array([0.2126, 0.7152, 0.0722])
+    luminance = rgb @ V_LUMA
     if np.any(luminance < 0) or np.any(luminance.sum(axis=1) > 1):
         raise ValueError("energy-bounded optical luminance required")
     minimum, maximum = rgb.min(axis=2), rgb.max(axis=2)
