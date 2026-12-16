@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.platform_underpass import COVER_M, HEADROOM_M
+from outshine.architecture.buildings.station_contacts import verified_portal_returns
 from outshine.architecture.transport.bridges import cap_mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -79,6 +80,9 @@ class PlatformUnderpassTest(unittest.TestCase):
 
         for stair, portal in zip(passage.stairs, passage.portals, strict=True):
             self.assertEqual(stair.ports[0].elevation, passage.floor)
+            self.assertTrue(
+                verified_portal_returns(geometry["station wall panel"], stair, 0.1)
+            )
             self.assertLess(
                 shapely.LineString(stair.ports[0].edge).hausdorff_distance(
                     shapely.LineString(portal[0])

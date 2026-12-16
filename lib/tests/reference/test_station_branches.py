@@ -10,6 +10,7 @@ import shapely
 from outshine.architecture.buildings.station_branches import fit_concourse
 from outshine.architecture.buildings.station_contacts import (
     _seated,
+    panel_section,
     verified_stair_contacts,
 )
 from outshine.architecture.buildings.surface_platforms import SurfacePlatform
@@ -242,6 +243,50 @@ class StationBranchTest(unittest.TestCase):
             candidate.pack()
             self.assertFalse(verified_stair_contacts(candidate, plan))
         self.assertGreater(high.elevation, low.elevation)
+
+    def test_gallery_walls_reach_the_opening_without_sealing_it(self):
+        revision = fit(*scene())
+        (plan,) = revision.access.station_concourses
+        (branch,) = plan.branches
+        vertices, faces = revision.meshes["station wall panel"]
+        cells = vertices[faces]
+        for corner in plan.entry:
+            section = panel_section(
+                (vertices, faces), corner, np.array([1.0, 0.0]), 0, 2e-6
+            )
+            self.assertTrue(section.buffer(2e-6).covers(shapely.box(0, 0, 0.1, 2.5)))
+        low = branch.stair.ports[0]
+        mouth = shapely.LineString(low.edge)
+        # A cross wall can hide the opening even when both returns are present.
+        on = shapely.dwithin(shapely.points(cells[:, :, :2]), mouth, 2e-6)
+        across = on.all(axis=1) & (cells[:, :, 2].min(axis=1) < plan.floor + 2)
+        self.assertFalse(across.any())
+        for corner in low.edge:
+            # Recreate a 10 mm jamb gap at one side without changing the landing.
+            changed = vertices.copy()
+            end = np.linalg.norm(vertices[:, :2] - corner, axis=1) < 2e-6
+            changed[end, 1] -= 0.01
+            candidate = MeshBuffers(revision.meshes)
+            candidate["station wall panel"] = changed, faces
+            self.assertFalse(verified_stair_contacts(candidate, plan))
+
+    def test_walls_follow_the_treads_below_the_platform(self):
+        revision = fit(*scene())
+        (plan,) = revision.access.station_concourses
+        (branch,) = plan.branches
+        stair = branch.stair
+        for side in range(2):
+            edge = stair.sections[:, side]
+            along = edge[-1] - edge[0]
+            along /= np.linalg.norm(along)
+            distance = (edge - edge[0]) @ along
+            cover = panel_section(
+                revision.meshes["retaining wall"], edge[0], along, 0, 2e-6
+            ).buffer(2e-6)
+            for i, z in enumerate(stair.heights):
+                if z < stair.ports[-1].elevation:
+                    panel = shapely.box(distance[i], z, distance[i + 1], 4.8)
+                    self.assertTrue(cover.covers(panel))
 
     def test_intact_landings_cannot_hide_a_missing_interior_tread(self):
         revision = fit(*scene())
