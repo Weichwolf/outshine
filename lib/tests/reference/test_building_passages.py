@@ -303,6 +303,14 @@ class BuildingPassageTest(unittest.TestCase):
         self.assertIs(unchanged, walk)
         self.assertFalse(changes)
 
+        raised_crown = updated.openings[0][1].crown_m
+        for delta in (-0.01, 0.01):
+            form.top = raised_crown + delta
+            (_,), changes = seat_bridge_walks(
+                walks, lambda: ground, [form], [patch], adjustable_roofs={self.block}
+            )
+            self.assertEqual(id(opening) in changes, delta > 0)
+
     def test_lower_bridge_walk_opens_two_buildings_along_the_connected_route(self):
         bridge = FOOTWAY | {"brunnel": "bridge", "layer": 1}
         roof = {"class": "bridge", "brunnel": "bridge", "layer": 2}

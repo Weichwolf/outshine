@@ -282,7 +282,7 @@ def covered_bridge_walks(transport, roofs, extent, terrain, *, stairs=(), water=
                 break
 
 
-def seat_bridge_walks(walks, ground, forms, junctions):
+def seat_bridge_walks(walks, ground, forms, junctions, *, adjustable_roofs=()):
     """Tie covered floors to the final bank sections and move openings with them."""
     roofs = {form.polygon: form.top for form in forms if form.passages}
     revised = []
@@ -311,7 +311,9 @@ def seat_bridge_walks(walks, ground, forms, junctions):
                 floor, buildings, roofs, item.properties, item.cover.width_m
             )
             if len(openings) == len(walk.openings) and all(
-                a.crown_m + ROOF_DEPTH_M <= roofs[p] for p, a in openings
+                a.crown_m + ROOF_DEPTH_M <= roofs[p]
+                or (p in adjustable_roofs and a.crown_m <= roofs[p])
+                for p, a in openings
             ):
                 by_polygon = dict(openings)
                 replacements.update((id(a), by_polygon[p]) for p, a in walk.openings)

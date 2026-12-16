@@ -37,6 +37,8 @@ class PedestrianOverpass:
     lower_routes: shapely.Geometry
     supports: tuple[tuple[np.ndarray, shapely.Polygon], ...]
     replaced_walk: shapely.LineString | None = None
+    river_outline: shapely.Polygon | None = None
+    river_approaches: tuple[shapely.LineString, ...] = ()
 
     def height(self, xy):
         return np.full(len(xy), self.elevation)

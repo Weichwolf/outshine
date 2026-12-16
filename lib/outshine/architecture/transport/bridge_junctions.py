@@ -939,16 +939,37 @@ def _bank_grade_change(mesh, footprint, profiles):
     return None
 
 
+@dataclass(frozen=True)
+class LandingZone:
+    footprint: shapely.Geometry
+    approach: shapely.LineString | None
+
+
 def _landing_constraints(mesh, triangles, edges):
     """Bound lateral slope on every face meeting a covered walk seam."""
-    edges = [edge for edge in edges if edge.length > 0]
-    if not edges:
+    areas, axes, limits = [], [], []
+    for edge in edges:
+        if isinstance(edge, LandingZone):
+            if edge.approach is None:
+                areas.extend([edge.footprint] * 2)
+                axes.extend(np.eye(2))
+                limits.extend([0.0001] * 2)
+                continue
+            axis = np.subtract(*edge.approach.coords)[::-1] * [-1, 1]
+            areas.append(edge.footprint)
+        elif edge.length:
+            axis = np.subtract(edge.coords[-1], edge.coords[0])
+            areas.append(edge)
+        else:
+            continue
+        axes.append(axis / np.linalg.norm(axis))
+        limits.append(LANDING_CROSSFALL)
+    if not areas:
         return None
-    owner, face = shapely.STRtree(triangles).query(edges, "intersects")
+    owner, face = shapely.STRtree(triangles).query(areas, "intersects")
     if not len(face):
         return None
-    axes = np.array([np.subtract(edge.coords[-1], edge.coords[0]) for edge in edges])
-    axes /= np.linalg.norm(axes, axis=1)[:, None]
+    axes = np.array(axes)
     faces = mesh.triangles[face]
     weights = _gradient_weights(mesh.vertices[:, :2], faces)
     rows = np.einsum("fi,fij->fj", axes[owner], weights)
@@ -956,9 +977,7 @@ def _landing_constraints(mesh, triangles, edges):
         (rows.ravel(), (np.repeat(np.arange(len(face)), 3), faces.ravel())),
         shape=(len(face), len(mesh.vertices)),
     )
-    return vstack((slopes, -slopes), format="csc"), np.full(
-        2 * len(face), LANDING_CROSSFALL
-    )
+    return vstack((slopes, -slopes), format="csc"), np.tile(np.array(limits)[owner], 2)
 
 
 def graded_patch(
@@ -1028,12 +1047,19 @@ def graded_patch(
             vstack((rails[0], grade_change[0]), format="csc"),
             np.r_[rails[1], grade_change[1]],
         )
-    landing = _landing_constraints(mesh, triangles, walk_edges)
+    landings = [_landing_constraints(mesh, triangles, walk_edges)]
+    if any(isinstance(item, LandingZone) for item in walk_edges):
+        # A failed stair landing must not cost the adjoining covered walk
+        # its original crossfall constraint.
+        seams = [item for item in walk_edges if not isinstance(item, LandingZone)]
+        landings.append(_landing_constraints(mesh, triangles, seams))
 
     def fit(ceiling):
         # Preserve the existing bridge and rail constraints if a landing
         # cannot be flattened on this mesh.
-        if landing is not None:
+        for landing in landings:
+            if landing is None:
+                continue
             combined = (
                 landing
                 if ceiling is None

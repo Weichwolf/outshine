@@ -14,7 +14,10 @@ from outshine.architecture.buildings.boarding_walks import fit_boarding_walks
 from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
 )
-from outshine.architecture.buildings.covered_bridge_walks import seat_bridge_walks
+from outshine.architecture.buildings.covered_bridge_walks import (
+    ROOF_DEPTH_M,
+    seat_bridge_walks,
+)
 from outshine.architecture.buildings.platform_passages import (
     passage_sites,
     trim_platform_contacts,
@@ -195,6 +198,11 @@ from outshine.architecture.transport.relative_walk_approaches import (
     relative_walk_crossing_paths,
     relative_walk_layer,
 )
+from outshine.architecture.transport.river_walks import (
+    draw_river_landings,
+    fit_river_walk,
+    river_walks,
+)
 from outshine.architecture.transport.road_benches import (
     available_road_benches,
     fit_road_benches,
@@ -304,6 +312,7 @@ from outshine.terrain.ground_surface import (
     DIRT_ROAD_CENTRE_M,
     DIRT_ROAD_SHOULDER_M,
     MINERAL_TRAIL_SHOULDER_M,
+    PASSAGE_WIDTH_M,
     PAVED_WALK_MATERIALS,
     ROUTE_MATERIALS,
     SOIL_MATERIALS,
@@ -498,8 +507,23 @@ def _replace_walk_openings(forms, volumes, replacements):
     for form in forms:
         if any(id(item) in replacements for item in form.passages):
             passages = tuple(replacements.get(id(item), item) for item in form.passages)
+            # Retain the slab depth allowed for the first fit when the bank
+            # pushes the replacement opening into the reserved roof slab.
+            top = max(
+                [
+                    form.top,
+                    *(
+                        replacements[id(item)].crown_m + ROOF_DEPTH_M
+                        for item in form.passages
+                        if id(item) in replacements
+                    ),
+                ]
+            )
             updated = replace(
-                form, passages=passages, soffit=max(item.crown_m for item in passages)
+                form,
+                top=top,
+                passages=passages,
+                soffit=max(item.crown_m for item in passages),
             )
             changed.update(
                 zip(form.volumes(form.top), updated.volumes(updated.top), strict=True)
@@ -670,6 +694,25 @@ def fit_ground_contacts(
     )
     stairs.extend(branches)
     replaced_paths.update(carried_stairs, displaced_steps)
+    river_plans = (
+        tuple(
+            river_walks(
+                transport,
+                bridge_walks,
+                extent,
+                bodies,
+                shapely.union_all(
+                    [
+                        *(form.polygon for form in building_forms),
+                        *(walk.floor.footprint for walk in bridge_walks),
+                        *(deck.footprint for deck in crossings),
+                    ]
+                ),
+            )
+        )
+        if bridge_walks
+        else ()
+    )
     water_site = fit_water_crossing_site(
         source,
         extent,
@@ -687,7 +730,8 @@ def fit_ground_contacts(
         transport=transport,
         structures=structures,
         building_volumes=building_volumes,
-        walk_edges=tuple(
+        walk_edges=tuple(zone for plan in river_plans for zone in plan.landings())
+        + tuple(
             shapely.LineString(section)
             for walk in bridge_walks
             for section in walk.floor.route.sections[[0, -1]]
@@ -849,6 +893,9 @@ def fit_ground_contacts(
             cache(lambda: GroundSections(vertices, quads, height, ())),
             building_forms,
             junctions,
+            adjustable_roofs={
+                polygon for plan in river_plans for polygon, _ in plan.covered.openings
+            },
         )
         if replacements:
             architecture.covered_walks = tuple(
@@ -2149,6 +2196,22 @@ def fit_ground_contacts(
         platforms=architecture.surface_platforms,
         fixed=(*architecture.pedestrian_overpasses, *station_decks),
     )
+    for plan in river_plans:
+        deck = fit_river_walk(
+            plan, junctions, maximum_water_height(source, water, plan.deck)
+        )
+        if deck is not None:
+            station_decks += (deck,)
+            apron = shapely.union_all(
+                [
+                    *(zone.footprint for zone in plan.landings()),
+                    *(
+                        link.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat")
+                        for link in plan.links
+                    ),
+                ]
+            )
+            roads["sidewalk"] = roads["sidewalk"].union(apron)
     aprons.extend(concourse_aprons)
     earthworks.extend((apron, apron.material) for apron in concourse_aprons)
     if any(p.on_tunnel_approach for p in architecture.surface_platforms):
@@ -3747,6 +3810,7 @@ def fit_ground_contacts(
         DeckFaces.record(
             support.deck_faces, meshes, starts, walk.layer, walk.floor.footprint
         )
+    draw_river_landings(meshes, station_decks, ground_stairs)
     draw_stair_risers(meshes, stairs)
     station_stair_ids = {id(stair) for stair in station_stairs}
     draw_stair_guards(

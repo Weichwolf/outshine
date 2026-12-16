@@ -2,13 +2,17 @@
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.stairs import GROUND_FLIGHT_LIMIT, GROUND_LANDING_M
 from outshine.architecture.transport.walk_approach_grades import PASSAGE_WIDTH_M
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import project_triangles
 from outshine.terrain.wall_ground import WallGround
 from shapely.ops import substring
+
+from .bridge_review import walk_grades
 
 _TOL = CONTACT_TOLERANCE_M
 
@@ -130,6 +134,75 @@ def stair_profile(world, axis, materials):
     return report
 
 
+def _bank_link(world, axis, materials, foot):
+    """Check the paved connection at the stair's level, including the turning area."""
+    strip = axis.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat")
+    surfaces = list(_faces(world, materials, strip))
+    result = {"length_m": round(axis.length, 4), "uncovered_m2": round(strip.area, 7)}
+    if not surfaces:
+        return result
+    triangles = np.concatenate(surfaces)
+    panels = shapely.polygons(triangles[:, :, :2])
+    cells, owner = shapely.get_parts(
+        shapely.intersection(panels, strip), return_index=True
+    )
+    keep = shapely.area(cells) > 1e-10
+    if not keep.any():
+        return result
+    v, f = project_triangles(cells[keep], triangles[owner[keep]])
+    pieces = v[f]
+    # A lower flight can share the same projection. Bound the possible
+    # elevation change from the toe over the whole approach.
+    reach = (axis.length + PASSAGE_WIDTH_M) * MAXIMUM_GRADE
+    floor = pieces[np.max(abs(pieces[:, :, 2] - foot), axis=1) <= reach]
+    if not len(floor):
+        return result
+    area = shapely.union_all(shapely.polygons(floor[:, :, :2]))
+    sweep = ClearanceCut(floor + [0, 0, 0.05], 2.05)
+    return (
+        result
+        | walk_grades(axis, floor)
+        | {
+            "uncovered_m2": round(strip.difference(area).area, 7),
+            "obstructions": sorted(
+                name for name, mesh in world.items() if sweep.intersects_surface(*mesh)
+            ),
+        }
+    )
+
+
+def river_walk_review(world, deck, materials):
+    """Include the two oblique top treads where they complete the deck strip."""
+    strip = deck.source.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat")
+    groups = list(_faces(world, materials, strip))
+    level = np.concatenate(groups) if groups else np.empty((0, 3, 3))
+    level = level[np.max(abs(level[:, :, 2] - deck.elevation), axis=1) <= _TOL]
+    panels = shapely.polygons(level[:, :, :2])
+    keep = shapely.area(shapely.intersection(panels, strip)) > 1e-10
+    panels = panels[keep]
+    heights = level[keep, 0, 2]
+    return {
+        "length_m": round(deck.source.length, 4),
+        "uncovered_m2": round(strip.difference(shapely.union_all(panels)).area, 7),
+        "obstructions": _obstructions(world, (), strip, panels, heights)
+        if len(panels)
+        else None,
+        "approaches": [
+            _bank_link(world, axis, materials, stair.ports[0].elevation)
+            for axis, stair in zip(deck.river_approaches, deck.stairs, strict=True)
+        ],
+        "stairs": [
+            _profile(
+                world,
+                shapely.LineString([port.point for port in stair.ports]),
+                materials,
+                suspended_floor=stair.ports[0].elevation,
+            )
+            for stair in deck.stairs
+        ],
+    }
+
+
 def platform_stair_profile(world, access, materials):
     """Include the receiving walk and the first riser of a suspended stair."""
     bottom, top = access.flight.ports
@@ -143,7 +216,7 @@ def platform_stair_profile(world, access, materials):
     return _profile(world, axis, materials, lower=(bottom.elevation, apron))
 
 
-def _profile(world, axis, materials, *, lower=None):
+def _profile(world, axis, materials, *, lower=None, suspended_floor=None):
     strip = axis.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat")
     groups = list(_faces(world, materials, strip.buffer(PASSAGE_WIDTH_M)))
     if not groups:
@@ -151,6 +224,10 @@ def _profile(world, axis, materials, *, lower=None):
     faces = np.concatenate(groups)
     flat = np.ptp(faces[:, :, 2], axis=1) < _TOL
     tops = faces[flat]
+    if suspended_floor is not None:
+        # A separate level may run beneath a suspended flight. Keep all
+        # approach faces for the independent port and riser measurements.
+        tops = tops[tops[:, 0, 2] >= suspended_floor - _TOL]
     panels = shapely.polygons(tops[:, :, :2])
     if lower is not None:
         # Ground pavement may continue underneath a suspended flight. Only
