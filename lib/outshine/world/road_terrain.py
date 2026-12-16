@@ -29,6 +29,7 @@ from outshine.architecture.transport.road_grades import (
     carriageway_width,
     fit_road_grades,
     ground_carriageways,
+    layered_grade_contacts,
 )
 from outshine.architecture.transport.route_class import route_storey
 from outshine.architecture.transport.route_graph import route_graph
@@ -146,8 +147,8 @@ def _shifted_lattice(tiles, project):
     return lattice(axes[:, 0], axes[:, 1], np.vstack((south[:-1], north)))
 
 
-def _reservations(features, *, mercator=False, fit_tram=False, plazas=None):
-    for name, geometry, tags in features:
+def _reservations(features, *, mercator=False, fit_tram=False, plazas=None, joints=None):
+    for feature, (name, geometry, tags) in enumerate(features):
         if name == "building":
             yield from individual_polygons(geometry)[0]
         elif name == "water":
@@ -185,7 +186,11 @@ def _reservations(features, *, mercator=False, fit_tram=False, plazas=None):
                 _, lo, _, hi = geometry.bounds
                 _, latitude = geodetic([(0, lo), (0, hi)])
                 width /= np.cos(np.deg2rad(latitude)).min()
-            yield route_area(geometry, width)
+            area = route_area(geometry, width)
+            if joints and feature in joints:
+                area = area.difference(joints[feature])
+            if not area.is_empty:
+                yield area
 
 
 def _below_ground(value):
@@ -608,12 +613,22 @@ class RoadTerrain:
                 adjusted = fitted is not vertices
                 vertices = fitted
             if roads:
+                joints = {}
+                departures = []
+                diagonal = np.linalg.norm(
+                    vertices[quads[0, 2], :2] - vertices[quads[0, 0], :2]
+                )
+                for feature, contact, arm in layered_grade_contacts(local, diagonal):
+                    joints[feature] = joints.get(feature, shapely.Polygon()).union(
+                        contact
+                    )
+                    departures.append(arm)
                 vertices = fit_road_grades(
                     vertices,
                     quads,
                     roads,
-                    tuple(_reservations(local)),
-                    axes=carriageways,
+                    tuple(_reservations(local, joints=joints)),
+                    axes=(*carriageways, *departures),
                 ).vertices
             if trams:
                 protected, covered = _tram_reservations(local, plazas)
