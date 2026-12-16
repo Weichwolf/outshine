@@ -9,8 +9,10 @@ def _resurfacing(rng, noise, span, patches):
     """Periodic signed distances to rectangular saw cuts, in metres."""
     size = len(patches)
     y, x = np.indices(patches.shape) * (span / size)
-    edge = np.full_like(x, span)
-    for _ in range(18):
+    weathering = np.tanh(0.5 * patches + 0.65 * noise(35))
+    edge_wear = 0.035 * noise(1.3) + 0.065 * noise(4)
+    finish = 0.54 + 0.15 * weathering + 0.055 * noise(2.5)
+    for _ in range(8):
         cx, cy = rng.uniform(0, span, 2)
         angle = rng.uniform(0, np.pi)
         dx = (x - cx + span / 2) % span - span / 2
@@ -21,12 +23,13 @@ def _resurfacing(rng, noise, span, patches):
             np.abs(u) - rng.uniform(0.6, 2.6),
             np.abs(v) - rng.uniform(0.25, 0.95),
         )
-        np.minimum(edge, cut, out=edge)
-    edge += 0.018 * noise(1.3)
-    infill = np.clip(0.5 - edge * size / span, 0, 1)
-    seal = np.clip(1 - np.abs(edge) / 0.075, 0, 1)
-    age = np.tanh(0.48 * patches + 0.64 * noise(35))
-    return (0.57 + 0.16 * age) * (1 - infill) + 0.15 * infill - 0.27 * seal
+        age = rng.uniform()
+        edge = cut + (0.24 + age) * edge_wear
+        infill = np.clip(0.5 - edge / (span / size + age * 0.11), 0, 1)
+        seal = np.clip(1 - np.abs(edge) / 0.07, 0, 1)
+        binder = 0.15 + 0.29 * age + 0.06 * weathering
+        finish += (binder - finish) * infill - (0.24 - 0.13 * age) * seal
+    return finish
 
 
 def bake_asphalt(rng, noise, fine, grain, patches):
