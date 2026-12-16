@@ -215,6 +215,7 @@ from outshine.architecture.transport.road_bridges import (
     BridgeGround,
     RoadBridge,
 )
+from outshine.architecture.transport.road_islands import round_road_islands
 from outshine.architecture.transport.road_tunnels import (
     draw_terrain_tunnel,
     plan_road_tunnels,
@@ -2983,6 +2984,19 @@ def _fit_ground_contacts(
             roads[material] = roads[material].union(added)
             paved_areas = paved_areas.union(added)
         ramp_cut = shapely.union_all([floor.footprint for floor, _ in ramps])
+    roads["road"] = round_road_islands(
+        roads["road"],
+        [
+            *footprints.values(),
+            *structures,
+            track_paving,
+            reserved_decks,
+            junction_area,
+            ramp_cut,
+            *(pad.footprint for pad in foundations),
+            *(area for name, area in roads.items() if name != "road"),
+        ],
+    )
     footprints.update({i: roads[name] for i, name in enumerate(ROUTE_MATERIALS, 2)})
     embedded_rail_blockers = (
         bodies,
