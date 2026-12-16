@@ -275,6 +275,26 @@ def fit_walk_grades(
     return _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit, budget=budget)
 
 
+def peak_surface_change(original, fitted):
+    # Each difference is affine on the overlap of two triangles. Checking
+    # only the new vertices can miss an old ridge cut by a new edge.
+    before = original.vertices[original.triangles]
+    after = fitted.vertices[fitted.triangles]
+    new, old, pieces = clip_grade_cells(
+        shapely.polygons(before[:, :, :2]), shapely.polygons(after[:, :, :2])
+    )
+    samples, owner = shapely.get_coordinates(pieces, return_index=True)
+    if not len(samples):
+        return np.inf
+    xy = samples[:, None, :]
+    return np.max(
+        abs(
+            height_on_triangles(xy, after[new[owner]])
+            - height_on_triangles(xy, before[old[owner]])
+        )
+    )
+
+
 def project_grade_correction(mesh, grid, fragments, change):
     delta = np.c_[mesh.vertices[:, :2], change][mesh.triangles]
     active = np.any(delta[:, :, 2] != 0, axis=1)

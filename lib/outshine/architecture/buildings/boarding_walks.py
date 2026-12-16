@@ -6,13 +6,13 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.crossing_approaches import _bands
-from outshine.architecture.transport.crossing_grades import clip_grade_cells
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.pavement_junction_fit import (
     JUNCTION_BUDGET,
     _crossing_lattice,
     fit_walk_grades,
+    peak_surface_change,
 )
 from outshine.architecture.transport.pavement_links import LINK_SPACING_M
 from outshine.architecture.transport.road_grade_contacts import pavement_seam_step
@@ -20,7 +20,7 @@ from outshine.architecture.transport.walk_approach_grades import PASSAGE_WIDTH_M
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import height_on_triangles, replace_terrain_patch
+from outshine.terrain.ground_surface import replace_terrain_patch
 from outshine.terrain.wall_ground import WallGround
 
 from .boarding_pads import MAXIMUM_CROSSFALL
@@ -28,26 +28,6 @@ from .station_exit import turn_bands, usable_turn
 from .station_stops import DOOR_WIDTH_M
 
 MAXIMUM_ADJUSTMENT_M = 0.05
-
-
-def _peak_change(original, fitted):
-    # Each difference is affine on the overlap of two triangles. Checking
-    # only the new vertices can miss an old ridge cut by a new edge.
-    before = original.vertices[original.triangles]
-    after = fitted.vertices[fitted.triangles]
-    new, old, pieces = clip_grade_cells(
-        shapely.polygons(before[:, :, :2]), shapely.polygons(after[:, :, :2])
-    )
-    samples, owner = shapely.get_coordinates(pieces, return_index=True)
-    if not len(samples):
-        return np.inf
-    xy = samples[:, None, :]
-    return np.max(
-        abs(
-            height_on_triangles(xy, after[new[owner]])
-            - height_on_triangles(xy, before[old[owner]])
-        )
-    )
 
 
 def _fit(platform, landing, door, anchor, pavement, reserved, spacing):
@@ -163,7 +143,7 @@ def _fit(platform, landing, door, anchor, pavement, reserved, spacing):
     gradients = _face_gradients(xy, grid.triangles, levels)
     if np.max(np.linalg.norm(gradients, axis=1)) > MAXIMUM_GRADE:
         return
-    if _peak_change(original, fitted) > MAXIMUM_ADJUSTMENT_M + tol:
+    if peak_surface_change(original, fitted) > MAXIMUM_ADJUSTMENT_M + tol:
         return
     points = np.c_[world(xy), levels]
     surface = WallGround.from_triangles(points[grid.triangles])

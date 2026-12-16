@@ -388,6 +388,35 @@ stair intact. Neither a failed trial nor absence of a guide proves that
 the site lacks a route. Verify clearance and continuity on the assembled
 surfaces before accepting a guide.
 
+### Joining sidewalk sections across windows
+
+[Station sidewalks](../../../lib/outshine/architecture/buildings/station_sidewalks.py)
+follow a public footway containing the already graded arm in either
+orientation. On each straight leg, project faces with excessive grade
+or crossfall onto the leg. Outside the union of those intervals, no
+such face can cross the strip. Projecting the whole triangle can reject
+a usable interval. A gap in the pavement can also look level in this
+test. Independently require coverage and trace the final strip.
+
+Choose the longest qualifying interval for an unchanged overlap. Keep
+a passing walk intact. Otherwise pin every seam knot and fit rows along
+the course. For successive unit normals u and v, the vector
+`(u + v) / (1 + u·v)` projects to one on both. Scaling it by the row
+offset keeps a common vertex at that distance from both legs. Reject
+folds sharper than a right angle, an incomplete triangulation, excessive
+height change or a broken seam. Up to three row spacings use the
+junction vertex and iteration bounds. Check ponding and building
+contacts before publishing a changed sidewalk.
+
+Two mapped centrelines can disagree where tiles overlap. The
+[station journey replay](../../../lib/tests/fixtures/infrastructure/station_journey_review.py)
+projects a common strip into both scenes, recovers absolute height from
+the local datum and compares the clipped triangles at all overlap
+vertices. This bounds disagreement across the tested strip. It does
+not prove continuity across arbitrary windows or validity of another
+route. Check each side for floor, grades, headroom and the connection
+to the shared point.
+
 ### Crossfall at a skew stair head
 
 A deck may meet the crossfall limit in the track frame and exceed it in
