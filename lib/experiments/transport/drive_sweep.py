@@ -10,6 +10,8 @@ from outshine.architecture.transport.service_maneuver import (
     fit_service_turn,
 )
 
+from .drive_profile import strip_polygon
+
 
 def steer(axis, radius=FIRST_TURN_RADIUS_M):
     xy = shapely.get_coordinates(shapely.remove_repeated_points(axis))
@@ -40,18 +42,14 @@ def steer(axis, radius=FIRST_TURN_RADIUS_M):
     )
 
 
-def _strip(edges):
-    return shapely.Polygon(np.vstack((edges[:, 0], edges[::-1, 1])))
-
-
 def fits_drive(path, profile):
     """Keep the lower and upper sheets separate even where they overlap in plan."""
     edges = profile.sections[:, :, :2]
     overhang = abs(VEHICLE_LENGTH_OFFSETS_M).max() + 2 * SWEEP_MARGIN_M
     start = edges[0] - path.directions[0] * overhang
     end = edges[-1] + path.directions[-1] * overhang
-    lower = _strip(np.concatenate([start[None], edges[: profile.upper_start]]))
-    upper = _strip(np.concatenate([edges[profile.lower_end + 1 :], end[None]]))
+    lower = strip_polygon(np.concatenate([start[None], edges[: profile.upper_start]]))
+    upper = strip_polygon(np.concatenate([edges[profile.lower_end + 1 :], end[None]]))
     if not lower.is_valid or not upper.is_valid:
         return False
     hulls = path.envelope()
