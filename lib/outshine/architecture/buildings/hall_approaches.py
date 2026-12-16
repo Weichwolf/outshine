@@ -1,40 +1,48 @@
 """Screen mapped continuations of a covered hall against fitted boarding surfaces."""
 
 from dataclasses import dataclass, replace
-from math import inf
 
 import numpy as np
 import shapely
 
-from outshine.architecture.transport.footway_joins import public_footway
 from outshine.architecture.transport.grade_bounds import ContactBound, contact_bound
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
+from outshine.architecture.transport.stairs import draw_suspended_stair
 from outshine.architecture.transport.walk_clearance import (
     WALK_HEADROOM_M,
     HeadroomConflict,
     headroom_conflicts,
 )
-from outshine.architecture.transport.walk_graph import (
-    local_walk_graph,
-    walk_coordinates,
-    walk_tree,
-)
+from outshine.geometry.face_windows import scan_window_faces
+from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import PASSAGE_WIDTH_M
 
 from .boarding_pads import MAXIMUM_CROSSFALL
 from .hall_concourses import HallConcourse
+from .hall_routes import HallRoute
+from .platform_underpass import MARGIN_M
+from .station_contacts import verified_flight_contacts
+from .station_landings import landing_patch, platform_faces, seat_stair
 from .surface_platforms import SurfacePlatform
 
 
 @dataclass(frozen=True, slots=True, eq=False)
 class HallApproach:
-    platform: SurfacePlatform
-    axis: shapely.LineString
+    route: HallRoute
     contact: tuple[float, float, float] | None
     bound: ContactBound | None
     obstructions: tuple[HeadroomConflict, ...] = ()
     platform_obstructions: tuple[HeadroomConflict, ...] = ()
+    seated_platform: SurfacePlatform | None = None
+
+    @property
+    def platform(self):
+        return self.route.platform
+
+    @property
+    def axis(self):
+        return self.route.axis
 
     @property
     def status(self):
@@ -56,49 +64,8 @@ class HallSearch:
     headroom: float = WALK_HEADROOM_M
 
 
-def _graph(transport, layer, extent):
-    lines = []
-    for geometry, tags in transport:
-        if (
-            tags.get("level") not in (layer, str(layer))
-            or tags.get("layer") not in (None, layer)
-            or tags.get("brunnel")
-            or not (public_footway(tags) or public_footway(tags, subclass="corridor"))
-        ):
-            continue
-        lines.extend(
-            part
-            for part in shapely.get_parts(geometry.intersection(extent))
-            if part.geom_type == "LineString" and not part.is_empty
-        )
-    # Intersections in projection are design hypotheses, never built joins.
-    lines.sort(key=lambda line: line.wkb)
-    return local_walk_graph(lines, PASSAGE_WIDTH_M)
-
-
-def _entry_axis(graph, previous, start, origin, platform):
-    """Shortest prefix to an intersected platform along the retained graph."""
-    if platform.footprint.covers(shapely.Point(origin)):
-        return None
-    choices = []
-    for node in (start, *previous):
-        if platform.footprint.covers(shapely.Point(node)):
-            continue
-        for other in graph[node]:
-            edge = shapely.LineString([node, other])
-            hit = edge.intersection(platform.footprint)
-            if hit.is_empty:
-                continue
-            target = shapely.shortest_line(shapely.Point(node), hit).coords[-1]
-            points = walk_coordinates(previous, start, node)
-            points[0] = origin
-            axis = shapely.LineString([*points, target])
-            if axis.is_simple and axis.length > CONTACT_TOLERANCE_M:
-                choices.append(axis)
-    return min(choices, key=lambda axis: (axis.length, axis.wkb), default=None)
-
-
-def _screen(hall, platform, axis, vertices):
+def _screen(hall, route, vertices):
+    axis, platform = route.axis, route.platform
     # A corner can enter the strip long before its centreline reaches the lip.
     candidates = vertices[
         shapely.intersects_xy(
@@ -129,8 +96,8 @@ def _screen(hall, platform, axis, vertices):
             continue
         key = (-bound.deficit_mm, bound.run_upper_mm, contact)
         if best is None or key < best[0]:
-            best = key, HallApproach(platform, axis, contact, bound)
-    return best[1] if best else HallApproach(platform, axis, None, None)
+            best = key, HallApproach(route, contact, bound)
+    return best[1] if best else HallApproach(route, None, None)
 
 
 def _paving_vertices(paving):
@@ -141,6 +108,37 @@ def _paving_vertices(paving):
     a, b = xy[:, 1] - xy[:, 0], xy[:, 2] - xy[:, 0]
     area = abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) / 2
     return vertices[np.unique(faces[area > CONTACT_TOLERANCE_M**2])]
+
+
+def _seat_transfer(route, paving):
+    """Test the proposed step contacts in isolation without cutting the site."""
+    transfer = route.transfers[-1].transfer
+    if transfer is None or paving is None or not len(paving[1]):
+        return None
+    stair = transfer.stair
+    patch = landing_patch(stair).footprint
+    v, f = paving
+    ids = scan_window_faces(v, f, patch.union(stair.footprint).bounds)
+    ids = platform_faces(v, f, ids, (route.platform,))
+    if not len(ids):
+        return None
+    cells = v[f[ids]]
+    seat = seat_stair(
+        route.platform,
+        stair,
+        (cells.reshape(-1, 3), np.arange(cells.size // 3).reshape(-1, 3)),
+    )
+    if seat is None:
+        return None
+    revised, pavement = seat
+    draft = MeshBuffers()
+    add_polygon_cap(
+        draft, "station terrazzo", transfer.floor, lambda xy: stair.ports[0].elevation
+    )
+    draw_suspended_stair(draft, stair, MARGIN_M)
+    draft.pack()
+    draft["paving"] = pavement
+    return revised if verified_flight_contacts(draft, stair) else None
 
 
 def _check_ends(meshes, hall, trials):
@@ -154,37 +152,20 @@ def _check_ends(meshes, hall, trials):
         target = np.asarray([trial.axis.coords[-1]])
         level = trial.platform.heights(target)[0]
         (reverse,) = headroom_conflicts(meshes, [trial.axis.reverse()], level, *limits)
-        yield replace(trial, obstructions=hits, platform_obstructions=reverse)
-
-
-def screen_hall_approaches(halls, platforms, transport, extent, meshes):
-    """Retain one trial per reachable platform without claiming walkability."""
-    graphs = {}
-    vertices = None
-    for hall in halls:
-        if hall.link is None:
-            yield HallSearch(hall, (), "no indoor branch")
-            continue
-        layer = hall.source_layer
-        if layer not in graphs:
-            graphs[layer] = _graph(transport, layer, extent)
-        graph = graphs[layer]
-        origin = hall.link.route.coords[-1]
-        start = tuple(np.round(origin, 6))
-        if start not in graph:
-            yield HallSearch(hall, (), "no retained junction")
-            continue
-        previous = walk_tree(graph, start, inf)
-        trials = []
-        for platform in platforms:
-            axis = _entry_axis(graph, previous, start, origin, platform)
-            if axis is None:
-                continue
-            if vertices is None:
-                vertices = _paving_vertices(meshes.get("paving"))
-            trials.append(_screen(hall, platform, axis, vertices))
-        trials.sort(key=lambda trial: (trial.axis.length, trial.axis.wkb))
-        approaches = tuple(_check_ends(meshes, hall, trials))
-        yield HallSearch(
-            hall, approaches, None if approaches else "no mapped platform entry"
+        yield replace(
+            trial,
+            obstructions=hits,
+            platform_obstructions=reverse,
+            seated_platform=_seat_transfer(trial.route, meshes.get("paving")),
         )
+
+
+def screen_hall_approaches(plans, meshes):
+    """Check proposed strips on final surfaces without selecting a new route."""
+    vertices = None
+    for plan in plans:
+        if plan.routes and vertices is None:
+            vertices = _paving_vertices(meshes.get("paving"))
+        trials = [_screen(plan.hall, route, vertices) for route in plan.routes]
+        approaches = tuple(_check_ends(meshes, plan.hall, trials))
+        yield HallSearch(plan.hall, approaches, plan.reason)

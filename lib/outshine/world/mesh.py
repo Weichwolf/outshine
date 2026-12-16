@@ -90,7 +90,10 @@ from outshine.architecture.service_access import (
     service_opening_bands,
 )
 from outshine.architecture.site_plan import ArchitecturePlan
-from outshine.architecture.station_access import finish_station_access
+from outshine.architecture.station_access import (
+    finish_station_access,
+    prepare_station_access,
+)
 from outshine.architecture.station_enclosures import station_enclosure_aliases
 from outshine.architecture.transport.access_selection import select_site_access
 from outshine.architecture.transport.bank_drains import drain_bank_bore
@@ -1908,6 +1911,9 @@ def _assemble(
         else form
         for form in forms
     ]
+    station_trials = prepare_station_access(
+        architecture.access, forms, transport, extent, rail_corridors
+    )
     fronts = frontages(
         forms, neighbours, source.features, bodies, meshes, pavement, wall_ground
     )
@@ -2745,8 +2751,7 @@ def _assemble(
     architecture.road_deck_end_gaps = tuple(deck_end_gaps)
     meshes.pack()
     revision = finish_station_access(
-        meshes, architecture.access, support.ground_pavement_faces,
-        support.transport_openings, transport, extent,
+        meshes, station_trials, support.ground_pavement_faces, support.transport_openings,
     )
     if revision is not None:
         meshes = revision.meshes
