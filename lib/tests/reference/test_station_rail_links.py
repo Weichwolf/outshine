@@ -53,7 +53,6 @@ from outshine.architecture.buildings.surface_platforms import (
     station_walk_reservations,
 )
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
-from outshine.architecture.transport.bus_station_lighting import station_luminaires
 from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.elevated_rail import (
     ElevatedRailDeck,
@@ -79,6 +78,7 @@ from outshine.architecture.transport.rail_parameters import (
     RAIL_CONTACT_TOLERANCE_M,
 )
 from outshine.architecture.transport.rail_vehicle import car_footprints
+from outshine.architecture.transport.station_lighting import station_luminaires
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaduct_tracks import ViaductTrack

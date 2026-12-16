@@ -15,6 +15,7 @@ from .tunnel_lighting import (
     LUMINAIRE_DEPTH_M,
     LUMINAIRE_REACH_M,
     LUMINAIRE_WIDTH_M,
+    PEDESTRIAN_LUMINAIRE_CD,
     TunnelLuminaire,
     ceiling_luminaires,
     draw_tunnel_luminaires,
@@ -56,6 +57,36 @@ class StationLuminaire:
     beam_deg: float = LUMINAIRE_BEAM_DEG
     reach_m: float = LUMINAIRE_REACH_M
     radius_m: float = 0.045
+
+
+def _ceiling_light(fixture, elevation):
+    """Rate each emitter for the direct contribution below its lens."""
+    lift = fixture.position[2] - elevation
+    if not np.isfinite(lift) or lift <= 0:
+        # A clipped floor can leave a fitted fixture without a sample.
+        return StationLuminaire(fixture, PEDESTRIAN_LUMINAIRE_CD)
+    return StationLuminaire(
+        fixture, min(DIRECT_TARGET_LUX * lift**2, MAXIMUM_INTENSITY_CD)
+    )
+
+
+def passage_luminaires(underpass, passages, galleries):
+    """Use the selected passage floor, including treads and sloping exits."""
+    if underpass is not None:
+        for fixture in underpass.luminaires:
+            yield _ceiling_light(fixture, underpass.floor)
+    for passage in passages:
+        fixtures = passage.luminaires
+        if not fixtures:
+            continue
+        positions = np.asarray([fixture.position for fixture in fixtures])
+        sample = indexed_surface_elevations((passage.floor, passage.faces))
+        levels = sample(positions[:, :2], ceiling=positions[:, 2])
+        for fixture, level in zip(fixtures, levels, strict=True):
+            yield _ceiling_light(fixture, level)
+    for gallery in galleries:
+        for fixture in gallery.luminaires:
+            yield _ceiling_light(fixture, gallery.floor)
 
 
 def _stair_elevation(axis, stations, heights, xy):
@@ -103,10 +134,7 @@ def _fit_track(axis, floor, undersides):
         corners = np.r_[strip + across, strip - across]
         if not np.all(abs(roof(corners[:, :2]) - corners[:, 2]) <= SEATING_TOLERANCE_M):
             continue
-        height = centre[2] - floor(centre[None, :2])[0]
-        yield StationLuminaire(
-            fixture, min(DIRECT_TARGET_LUX * height**2, MAXIMUM_INTENSITY_CD)
-        )
+        yield _ceiling_light(fixture, floor(centre[None, :2])[0])
 
 
 def _open_stair_lights(post_seats, undersides):

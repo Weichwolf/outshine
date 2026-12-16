@@ -119,10 +119,6 @@ from outshine.architecture.transport.bus_station_entry import (
     draw_bus_station_entry,
     plan_bus_station_entry,
 )
-from outshine.architecture.transport.bus_station_lighting import (
-    draw_station_luminaires,
-    station_luminaires,
-)
 from outshine.architecture.transport.cable_stayed_bridges import draw_cable_stayed
 from outshine.architecture.transport.elevated_rail import (
     draw_elevated_rail,
@@ -176,6 +172,10 @@ from outshine.architecture.transport.stacked_bridge_feeders import (
 )
 from outshine.architecture.transport.stairs import ground_flights
 from outshine.architecture.transport.station_footbridges import plan_station_footbridges
+from outshine.architecture.transport.station_lighting import (
+    draw_station_luminaires,
+    station_luminaires,
+)
 from outshine.architecture.transport.subway_corridors import (
     plan_subway_corridors,
     subway_obstructions,

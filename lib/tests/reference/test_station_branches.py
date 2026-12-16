@@ -15,6 +15,7 @@ from outshine.architecture.buildings.station_contacts import (
 )
 from outshine.architecture.buildings.surface_platforms import SurfacePlatform
 from outshine.architecture.site_plan import AccessPlan, ArchitecturePlan
+from outshine.architecture.transport.station_lighting import DIRECT_TARGET_LUX
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap, vertical_faces
 from outshine.materials.palette import TUNNEL_LIGHT_LENS
 from outshine.terrain.wall_ground import WallGround
@@ -135,7 +136,9 @@ class StationBranchTest(unittest.TestCase):
         ]
         (lamp,) = near
         self.assertAlmostEqual(lamp.pitch_deg, -90)
-        self.assertGreater(lamp.intensity_cd, 0)
+        self.assertAlmostEqual(
+            lamp.intensity_cd / (lamp.elevation_m - plan.floor) ** 2, DIRECT_TARGET_LUX
+        )
         xy = np.array([lamp.longitude, lamp.latitude]) * frame.metres
         self.assertTrue(shapely.union_all(panels).covers(shapely.Point(xy)))
         self.assertAlmostEqual(lamp.elevation_m, vertices[:, 2].min() - 0.01)

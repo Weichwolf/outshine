@@ -19,6 +19,7 @@ from outshine.architecture.buildings.stoop_lighting import (
     STOOP_LIGHT_INTENSITY_CD,
     STOOP_LIGHT_REACH_M,
 )
+from outshine.architecture.transport.station_lighting import passage_luminaires
 from outshine.architecture.transport.tunnel_lighting import (
     LUMINAIRE_BEAM_DEG,
     LUMINAIRE_BLEND,
@@ -83,7 +84,6 @@ def _stoop_spotlight(frame, fixture, level):
 
 
 def architecture_spotlights(frame, architecture, *, exterior_level=1.0):
-    underpass = architecture.platform_underpass
     fixtures = chain(
         (
             (light, LUMINAIRE_CD)
@@ -91,16 +91,10 @@ def architecture_spotlights(frame, architecture, *, exterior_level=1.0):
             for light in tunnel.luminaires
         ),
         (
-            (light, LUMINAIRE_CD / 2)
-            for light in (underpass.luminaires if underpass else ())
-        ),
-        (
             (light, PEDESTRIAN_LUMINAIRE_CD)
             for tunnel in (
                 *architecture.pedestrian_tunnels,
                 *architecture.bank_cycleways,
-                *architecture.platform_passages,
-                *architecture.station_concourses,
             )
             for light in tunnel.luminaires
         ),
@@ -194,6 +188,11 @@ def architecture_spotlights(frame, architecture, *, exterior_level=1.0):
                 radius=light.radius_m,
             )
             for light in chain(
+                passage_luminaires(
+                    architecture.platform_underpass,
+                    architecture.platform_passages,
+                    architecture.station_concourses,
+                ),
                 architecture.bus_station_luminaires,
                 architecture.rail_station_luminaires,
             )
