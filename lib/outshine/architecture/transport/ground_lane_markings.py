@@ -22,9 +22,10 @@ from .bridge_lane_layout import (
 )
 from .route_class import route_class
 from .route_graph import ROADS, _attributes
+from .turning_wear import turning_tracks
 
 
-def _lane_count(tags, width):
+def _lane_count(tags, width, traffic):
     kind = route_class(tags)
     if (
         not allows_lane_markings(tags)
@@ -32,7 +33,6 @@ def _lane_count(tags, width):
         or kind in {"track", "raceway"}
     ):
         return 0
-    traffic = _attributes(tags)
     if not traffic.public_modes.intersection({"motor", "bus"}):
         return 0
     count = mapped_lane_count(tags)
@@ -47,6 +47,7 @@ class TrafficCourse:
     footprint: shapely.Geometry
     width: float
     lanes: int
+    directions: tuple[int, ...] = (1, -1)
 
 
 def _junctions(axes, widths, bounds):
@@ -97,6 +98,10 @@ class WheelPolish:
             self.axes, self.widths, bounds
         )
 
+        self.tracks = shapely.STRtree(
+            list(turning_tracks(courses, self.junctions.geometries, self.pairs))
+        )
+
     def sample(self, vertices):
         xy = vertices[:, :2]
         distance = np.linalg.norm(xy - self.eye, axis=1)
@@ -125,6 +130,20 @@ class WheelPolish:
         pressure = (0.26 / sigma) * np.exp(-0.5 * ((lateral - gauge) / sigma) ** 2)
         pressure *= np.clip((half - offset) / 0.45, 0, 1)
         np.maximum.at(wear, indices[hit], pressure)
+        if len(self.tracks):
+            # Fade tyre pressure at each tangent instead of stamping a round
+            # end cap in the intersection. Overlapping turns share the finish.
+            candidates = np.unique(hit)
+            p, row = self.tracks.query(points[candidates], "dwithin", 1.2)
+            p = candidates[p]
+            tracks = self.tracks.geometries[row]
+            across = shapely.distance(points[p], tracks)
+            along = shapely.line_locate_point(tracks, points[p])
+            fade = np.minimum(
+                1, np.minimum(along, shapely.length(tracks) - along) / 1.3
+            )
+            pressure = 0.62 * np.exp(-0.5 * (across / 0.38) ** 2)
+            np.maximum.at(wear, indices[p], pressure * fade)
         ids = np.flatnonzero(wear)
         dz = vertices[ids, 2] - self.height(xy[ids])
         wear[ids[np.abs(dz) > CONTACT_TOLERANCE_M]] = 0
@@ -145,6 +164,7 @@ def ground_lane_markings(
         width = at_grade_width(tags)
         if width is None or route_class(tags) not in ROADS:
             continue
+        access = _attributes(tags)
         for part in shapely.get_parts(geometry):
             if part.geom_type != "LineString" or part.is_empty:
                 continue
@@ -153,19 +173,24 @@ def ground_lane_markings(
             if not axis.dwithin(window, actual / 2):
                 continue
             owner = ground_route_source(axis, tags)
-            count = _lane_count(tags, actual)
+            count = _lane_count(tags, actual, access)
             for course in retained(axis, tags, carriageway=True):
                 envelope = route_area(course, actual).intersection(window)
                 if envelope.is_empty:
                     continue
-                if traffic is not None and _attributes(tags).public_modes.intersection(
+                if traffic is not None and access.public_modes.intersection(
                     {"motor", "bus"}
                 ):
                     lanes = mapped_lane_count(tags) or (
                         2 if actual >= 2 * MINIMUM_LANE_WIDTH_M else 1
                     )
                     lanes = min(lanes, max(1, int(actual / MINIMUM_LANE_WIDTH_M)))
-                    traffic.append(TrafficCourse(course, envelope, actual, lanes))
+                    directions = access.directions
+                    if axis.coords[0] != part.coords[0]:
+                        directions = tuple(-sign for sign in directions)
+                    traffic.append(
+                        TrafficCourse(course, envelope, actual, lanes, directions)
+                    )
                 footprints.append(envelope)
                 owners.append(owner)
                 if count:
