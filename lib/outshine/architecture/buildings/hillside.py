@@ -119,10 +119,10 @@ def draw_retained_wall(
     excavations=None,
 ):
     if top <= sole or np.linalg.norm(b - a) < 0.01:
-        return False
+        return ()
     face = exposed_wall(a, b, sole, top, neighbours)
     if face is not None and face.is_empty:
-        return False
+        return ()
     width, axis, normal = edge_frame(a, b)
     clear = _daylight_area(a, b, width, sole, top, ground, face, entry)
     holes = []
@@ -177,7 +177,7 @@ def draw_retained_wall(
     if face is None:
         if not holes:
             wall_panel(meshes, a, b, sole, top, wall)
-            return False
+            return ()
         face = shapely.box(0, sole, width, top)
     placed(meshes, wall, *clipped_wall(face, holes), a, axis, normal, 0)
-    return bool(holes)
+    return tuple(hole.bounds for hole in holes)

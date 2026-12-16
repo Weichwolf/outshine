@@ -5,7 +5,7 @@ import shapely
 from outshine.architecture.buildings.building_form import building_walls
 from outshine.architecture.buildings.building_foundations import BuildingFoundation
 from outshine.architecture.buildings.entrances import APPROACH_WIDTH_M, Frontage
-from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade import SILL_MARGIN_M, FacadeView
 from outshine.architecture.buildings.facade_site import FacadeSite
 from outshine.architecture.buildings.hillside import HEAD_DEPTH_M
 from outshine.architecture.buildings.plinth_stone import JOINT_M
@@ -48,8 +48,21 @@ class PlinthStone(unittest.TestCase):
 
     def test_bond_over_daylight_basement(self):
         points = self.frontage()
-        self.assertGreaterEqual(points[:, 2].min(), -HEAD_DEPTH_M)
-        courses = np.unique(points[:, 2])
+        self.assertLess(points[:, 2].min(), -2)
+        faces = points.reshape(-1, 4, 3)[:, :, [0, 2]]
+        blocks = shapely.box(*faces.min(axis=1).T, *faces.max(axis=1).T)
+        for centre in (1.5, 4.5, 7.5, 10.5):
+            left, right = centre - 0.63, centre + 0.63
+            pane = shapely.box(left, -1.67, right, -HEAD_DEPTH_M)
+            sill = shapely.box(
+                left - SILL_MARGIN_M,
+                -1.67 - SILL_MARGIN_M,
+                right + SILL_MARGIN_M,
+                -1.67,
+            )
+            self.assertFalse(shapely.intersects(blocks, pane.union(sill)).any())
+            self.assertTrue(shapely.covers(blocks, shapely.Point(centre, -2.1)).any())
+        courses = np.unique(points[points[:, 2] > -HEAD_DEPTH_M, 2])
         self.assertEqual(len(courses), 4)
         ends = [points[points[:, 2] == z, 0] for z in courses[::2]]
         self.assertEqual(len(np.intersect1d(*ends)), 2)

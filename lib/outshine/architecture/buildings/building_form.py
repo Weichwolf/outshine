@@ -565,9 +565,9 @@ def building_walls(
                 if front is not None and ring_index == 0 and side == front.side
                 else None
             )
-            basement_glazing = False
+            basement_windows = ()
             if foundation and (neighbours or basement):
-                basement_glazing = draw_retained_wall(
+                basement_windows = draw_retained_wall(
                     meshes,
                     a,
                     b,
@@ -636,7 +636,7 @@ def building_walls(
                     foundation.sole_m,
                     view,
                     site,
-                    basement_glazing,
+                    basement_windows,
                     entry,
                 )
             street_floor = hall or street or room_footprint is not None
