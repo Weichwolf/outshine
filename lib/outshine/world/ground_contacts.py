@@ -249,6 +249,7 @@ from outshine.architecture.transport.stair_branches import (
 )
 from outshine.architecture.transport.stair_continuations import stair_continuations
 from outshine.architecture.transport.stair_guards import draw_stair_guards
+from outshine.architecture.transport.stair_hall_landings import share_hall_landings
 from outshine.architecture.transport.stair_landings import LandingPiece, local_landings
 from outshine.architecture.transport.stair_street_returns import connect_street_returns
 from outshine.architecture.transport.stairs import (
@@ -700,6 +701,7 @@ def fit_ground_contacts(
         rail_space=station_rails,
         flights=flights,
     )
+    share_hall_landings(ground_stairs, covered_walks, source.features, bodies)
     stairs = [*elevated_stairs, *ground_stairs]
     branches, aprons, replaced_paths = local_stair_branches(
         source.features,
