@@ -1,8 +1,10 @@
 """Modular seating facing the balcony, with a clear approach from the slider."""
 
 from functools import lru_cache
+from itertools import product
 
 import numpy as np
+from scipy.spatial import ConvexHull
 
 from outshine.geometry.mesh_buffers import MeshBuffers
 
@@ -13,6 +15,25 @@ ARM_M = 0.12
 SOFA_M = 0.90
 TABLE_M = 1.74
 APPROACH_M = 1.05
+
+
+@lru_cache(maxsize=3)
+def _cushion(width, height, depth):
+    """Round the eight corners with a common radius, preserving the fitted bounds."""
+    radius = 0.045
+    corners = np.array(list(product((-1, 1), repeat=3)))
+    arc = np.array(list(product((0.0, 1.0), repeat=3))[1:])
+    arc /= np.linalg.norm(arc, axis=1, keepdims=True)
+    half = np.array([width, height, depth]) / 2
+    points = half + (corners[:, None, :] * (half - radius + radius * arc)).reshape(
+        -1, 3
+    )
+    hull = ConvexHull(points)
+    faces = hull.simplices.copy()
+    a, b, c = points[faces].transpose(1, 0, 2)
+    reverse = np.einsum("ij,ij->i", np.cross(b - a, c - a), a - half) < 0
+    faces[reverse] = faces[reverse, ::-1]
+    return points, faces
 
 
 @lru_cache(maxsize=16)
@@ -29,13 +50,16 @@ def suite(count, table, variant):
     for depth in (0.14, 0.75):
         mesh.add(timber, *members(feet, [[0, 0.15]], depth, depth + 0.06))
     mesh.add(timber, *members([[-outer, outer]], [[0.15, 0.25]], 0.09, 0.89))
-    mesh.add(
-        fabric, *members([[-outer, -half], [half, outer]], [[0.25, 0.62]], 0.09, 0.89)
-    )
-    mesh.add(fabric, *members(cushions, [[0.25, 0.44]], 0.30, SOFA_M))
-    back, faces = members(cushions, [[0.25, 0.94]], 0.12, 0.30)
-    back[:, 2] -= (back[:, 1] - 0.25) * 0.14
-    mesh.add(fabric, back, faces)
+    arms, faces = _cushion(ARM_M, 0.37, 0.80)
+    for x in (-outer, half):
+        mesh.add(fabric, arms + [x, 0.25, 0.09], faces)
+    seat, seat_faces = _cushion(BAY_M - 0.016, 0.19, SOFA_M - 0.30)
+    back, back_faces = _cushion(BAY_M - 0.016, 0.69, 0.18)
+    inclined = back.copy()
+    inclined[:, 2] -= back[:, 1] * 0.14
+    for lo, _ in cushions:
+        mesh.add(fabric, seat + [lo, 0.25, 0.30], seat_faces)
+        mesh.add(fabric, inclined + [lo, 0.25, 0.12], back_faces)
     if table:
         span = half * 0.75
         legs = [[-span + 0.05, -span + 0.09], [span - 0.09, span - 0.05]]

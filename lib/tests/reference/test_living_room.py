@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.balcony_bays import door_opening
 from outshine.architecture.buildings.interiors import FINISHED_FLOOR_M
+from outshine.architecture.buildings.interiors.living import _cushion
 from outshine.architecture.buildings.interiors.window_views import draw_window_rooms
 from outshine.geometry.mesh_buffers import MeshBuffers
 
@@ -27,6 +28,25 @@ def room(depth, *, entrance=False):
 
 
 class LivingRooms(unittest.TestCase):
+    def test_rounded_padding_is_closed_and_bears_on_the_frame(self):
+        for size in ((0.12, 0.37, 0.8), (0.664, 0.19, 0.60), (0.664, 0.69, 0.18)):
+            points, faces = _cushion(*size)
+            np.testing.assert_allclose(points.min(axis=0), 0, atol=1e-9)
+            np.testing.assert_allclose(points.max(axis=0), size)
+            a, b, c = points[faces].transpose(1, 0, 2)
+            normals = np.cross(b - a, c - a)
+            self.assertTrue(
+                (np.einsum("ij,ij->i", normals, a - points.mean(axis=0)) > 0).all()
+            )
+            edges = np.stack((faces, np.roll(faces, -1, axis=1)), axis=-1).reshape(
+                -1, 2
+            )
+            unique, counts = np.unique(
+                np.sort(edges, axis=1), axis=0, return_counts=True
+            )
+            self.assertTrue((counts == 2).all())
+            self.assertGreater(len(unique), 18)
+
     def test_shorten_the_suite_before_blocking_the_balcony(self):
         for depth, table in ((3.1, True), (2.4, False)):
             wood = room(depth)
