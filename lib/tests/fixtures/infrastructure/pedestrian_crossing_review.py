@@ -49,7 +49,7 @@ from outshine.terrain.wall_ground import WallGround
 from outshine.world.crossing_contacts import _crossing_serves_approach
 from outshine.world.geometry_products import WALK_FINISH_ALLOWANCE_M
 
-from .grade_certificates import audit_ties
+from .grade_certificates import audit_ties, walk_run_bound
 from .route_review import HERE, _assemble
 from .stair_review import _closed_riser, platform_stair_profile, stair_profile
 
@@ -556,6 +556,34 @@ def _tram_walk(world, case, linked):
     }
 
 
+def _fork_run_bound(features, world, case):
+    """Follow the unfinished exit to its next mapped vertex."""
+    start = np.asarray(case["branch_ends_enu_m"][0])
+    port = np.asarray(case["fork_ends_enu_m"][1])
+    guide = shapely.LineString([start, port])
+    exits = [
+        segment
+        for layer, line, tags in features
+        if layer == "transportation" and tags.get("id") == case["walk"]
+        for segment in shapely.get_segments(shapely.get_parts(line))
+        if segment.buffer(1e-4).covers(guide)
+        and segment.boundary.dwithin(shapely.Point(start), 1e-4)
+    ]
+    (axis,) = exits
+    along = np.diff(np.asarray(axis.coords), axis=0)[0] / axis.length
+    across = along[::-1] * [-1, 1]
+    offsets = case["pavement_width_m"] * np.array([[-0.5], [0.5]]) * across
+    mesh = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
+    bound = walk_run_bound(
+        mesh,
+        *(point + offsets for point in axis.coords),
+        case["maximum_grade"],
+        case["maximum_crossfall"],
+    )
+    assert bound is not None
+    return bound
+
+
 def _check_retained_bends(features, world, bent, case):
     first, middle, last = shapely.get_segments(bent)
     report = _pavement_slopes(world, middle, case)
@@ -595,6 +623,7 @@ def _check_retained_bends(features, world, bent, case):
             result["fork"] = _check_side_arms(
                 world, linked, case, case["fork_ends_enu_m"], case["fork_ports_m"]
             )
+            result["fork"]["side_exit_bound"] = _fork_run_bound(features, world, case)
             if "tram_walk_m" in case:
                 result["tram_walk"] = _tram_walk(world, case, linked)
     result["guard_m"] = _guarded_length(world, ground.heights, rim)
