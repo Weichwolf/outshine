@@ -7,6 +7,7 @@ from outshine.architecture.buildings.surface_platforms import SurfacePlatform
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 from lib.experiments.transport.platform_transfers import (
+    Transfer,
     candidates,
     edge_errors,
     paired_plan,
@@ -15,6 +16,7 @@ from lib.experiments.transport.platform_transfers import (
     shared_floor,
     trial,
 )
+from lib.experiments.transport.street_landings import street_trial
 
 
 def sloping(platform, x):
@@ -57,6 +59,31 @@ class PlatformTransfers(unittest.TestCase):
         )
         self.first = route("corridor", [(0, 3), (0, 0)], layer=-1)
         self.last = route("corridor", [(20, 3), (20, 0)], layer=-1)
+
+    def test_street_stair_around_a_corner_links_both_islands_on_its_storey(self):
+        branch = route("corridor", [(-2, -8), (-2, 0)], layer=-1)
+        features = [self.gallery, self.first, self.stairs, self.last, branch]
+        [(level, passage, entries)] = candidates(features, self.islands)
+        results = [
+            trial(slot, line, self.islands[i], -3, passage) for i, slot, line in entries
+        ]
+        floor, links = shared_floor(passage, results)
+        transfer = Transfer(
+            "mapped", level, -3, floor, passage, entries, results, links
+        )
+        profile = shapely.LineString(
+            [(-2.9, -8, -3.6), (-2, -8, -3.58), (-1.1, -8, -3.61)]
+        )
+        stair, apron, destinations = street_trial(profile, transfer, features)
+        self.assertEqual(destinations, [0, 1])
+        self.assertAlmostEqual(stair.heights[0], -3)
+        self.assertAlmostEqual(stair.heights[-1], -3.595)
+        for vertex in profile.coords:
+            self.assertTrue(np.any(np.all(apron == vertex, axis=2)))
+        other = route("corridor", [(-2, -8), (-2, 0)], layer=-2)
+        self.assertIsNone(street_trial(profile, transfer, [other]))
+        short = route("corridor", [(-2, -8), (-2, -5)], layer=-1)
+        self.assertIsNone(street_trial(profile, transfer, [short]))
 
     def test_opposed_stair_directions_share_one_lower_floor(self):
         features = [self.gallery, self.first, self.stairs, self.last]
