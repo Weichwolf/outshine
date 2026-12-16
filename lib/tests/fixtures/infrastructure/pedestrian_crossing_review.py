@@ -1990,6 +1990,38 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
     return report
 
 
+def rehearse_hall(case, snapshot, pins, cache):
+    """Replay one pinned route without publishing the revised platform."""
+    (expected,) = case["hall_shared_rests"]
+
+    def select(plans):
+        matches = [
+            route
+            for plan in plans
+            for route in plan.routes
+            if abs(route.axis.length - expected["axis_m"]) < 0.01
+            and route.transfers
+            and list(route.transfers[-1].extensions_mm) == expected["extensions_mm"]
+        ]
+        if len(matches) != 1:
+            raise ValueError(f"Expected one matching station route, found {len(matches)}")
+        return matches[0]
+
+    _, result = _assemble(case, snapshot, pins, cache, hall_selector=select)
+    assert result is not None
+    assert not result.obstructions, result.obstructions
+    transfer = result.route.transfers[-1].transfer
+    assert len(result.luminaires) == expected["luminaires"]
+    return {
+        "case": case["id"],
+        "status": "private",
+        "axis_m": round(result.route.axis.length, 3),
+        "risers": int(np.count_nonzero(np.diff(transfer.stair.heights))),
+        "luminaires": len(result.luminaires),
+        "obstructions": result.obstructions,
+    }
+
+
 def main():
     cases = json.loads((HERE / "pedestrian-crossings.json").read_text())
     parser = argparse.ArgumentParser(description=__doc__)
@@ -2004,7 +2036,13 @@ def main():
         action="store_true",
         help="Check rejected retained-walk meshes for exact contradictions",
     )
+    parser.add_argument("--rehearse-hall", action="store_true", help="Check a private station draft")
     args = parser.parse_args()
+    if args.rehearse_hall and (
+        args.certify_ties or args.diagnose_approaches
+        or not any(c["id"] == args.case and len(c.get("hall_shared_rests", ())) == 1 for c in cases)
+    ):
+        parser.error("--rehearse-hall requires one shared-rest case and no live diagnostics")
     catalog = json.loads((HERE / "cases.json").read_text())
     pins = {
         source["url"]: source["sha256"]
@@ -2015,16 +2053,14 @@ def main():
         if args.case is None or case["id"] == args.case:
             if args.offset_m is not None:
                 case = _offset_window(case, np.asarray(args.offset_m))
-            with audit_ties() if args.certify_ties else nullcontext() as attempts:
-                report = replay(
-                    case,
-                    catalog["source_snapshot"],
-                    pins,
-                    args.cache,
-                    diagnose_approaches=args.diagnose_approaches,
-                )
-            if attempts is not None:
-                report["tie_attempts"] = attempts
+            inputs = case, catalog["source_snapshot"], pins, args.cache
+            if args.rehearse_hall:
+                report = rehearse_hall(*inputs)
+            else:
+                with audit_ties() if args.certify_ties else nullcontext() as attempts:
+                    report = replay(*inputs, diagnose_approaches=args.diagnose_approaches)
+                if attempts is not None:
+                    report["tie_attempts"] = attempts
             if args.offset_m is not None:
                 report["offset_m"] = args.offset_m
             print(json.dumps(report), flush=True)

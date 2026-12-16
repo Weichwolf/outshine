@@ -7,6 +7,7 @@ import shapely
 
 from outshine.architecture.transport.bridges import cap_mesh
 from outshine.architecture.transport.stairs import draw_suspended_stair
+from outshine.architecture.transport.tunnel_lighting import TunnelLuminaire
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
 from outshine.terrain.ground_surface import project_triangles
@@ -14,7 +15,7 @@ from outshine.terrain.ground_surface import project_triangles
 from .building_passages import BuildingPassage
 from .enclosure_contacts import retained_walk_clearance, verified_enclosure
 from .hall_concourses import HallConcourse
-from .hall_enclosure import draw_enclosure, shaft_sides
+from .hall_enclosure import draw_enclosure, passage_lights, shaft_sides
 from .hall_routes import HallRoute
 from .platform_underpass import HEADROOM_M, MARGIN_M
 from .station_contacts import (
@@ -32,6 +33,9 @@ class Rehearsal:
     meshes: MeshBuffers
     platform: SurfacePlatform
     obstructions: tuple[str, ...]
+    hall: HallConcourse
+    route: HallRoute
+    luminaires: tuple[TunnelLuminaire, ...]
 
 
 def draw_transfer(transfer, floor):
@@ -141,7 +145,8 @@ class HallDraft:
         sides = shaft_sides(stair, self.route.platform, pavement)
         if sides is None:
             return None
-        enclosure = draw_enclosure(transfer, floor, hall, sides, pavement)
+        lights = passage_lights(transfer.approach, floor, hall.elevation + HEADROOM_M)
+        enclosure = draw_enclosure(transfer, floor, hall, sides, pavement, lights)
         if enclosure is None or not verified_enclosure(
             enclosure,
             floor,
@@ -149,6 +154,7 @@ class HallDraft:
             stair,
             sides,
             self.route.platform,
+            lights,
         ):
             return None
         if not retained_walk_clearance(enclosure, meshes, ground_faces):
@@ -176,4 +182,11 @@ class HallDraft:
         candidate.pack()
         if not verified_flight_contacts(candidate, stair):
             return None
-        return Rehearsal(candidate, platform, tuple(sorted(set(blocked + upper))))
+        return Rehearsal(
+            candidate,
+            platform,
+            tuple(sorted(set(blocked + upper))),
+            hall,
+            self.route,
+            lights,
+        )

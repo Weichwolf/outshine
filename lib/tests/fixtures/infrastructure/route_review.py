@@ -21,7 +21,7 @@ from outshine.architecture.transport.viaducts import local_viaducts
 from outshine.sources.tiles import acquire
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world import sources
-from outshine.world.mesh import assemble
+from outshine.world.mesh import assemble, rehearse_hall
 from shapely.ops import substring
 
 from .bridge_review import (
@@ -73,6 +73,7 @@ def _assemble(
     planned_connections=None,
     revise_decks=None,
     automatic_overpasses=False,
+    hall_selector=None,
 ):
     lat, lon = case["at"]
     radius = case["radius_m"]
@@ -107,7 +108,8 @@ def _assemble(
         roads = {}
         if planned_connections is not None or extra or not automatic_overpasses:
             roads["planned_road_connections"] = (*planned, *extra)
-        local = assemble(
+        build = assemble if hall_selector is None else partial(rehearse_hall, select=hall_selector)
+        local = build(
             source,
             radius,
             decks,

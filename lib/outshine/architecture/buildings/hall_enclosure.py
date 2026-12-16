@@ -18,9 +18,16 @@ from outshine.architecture.transport.tunnel_guards import (
     RAMP_GUARD_OFFSET_M,
     exposed_wall_crests,
 )
+from outshine.architecture.transport.tunnel_lighting import (
+    LENS_DEPTH_M,
+    PEDESTRIAN_LIGHT_SPACING_M,
+    ceiling_luminaires,
+    draw_tunnel_luminaires,
+)
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap, vertical_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.materials.palette import TUNNEL_LIGHT_LENS
 from outshine.terrain.wall_ground import WallGround
 
 from .platform_underpass import HEADROOM_M
@@ -79,11 +86,37 @@ def _panels(meshes, line, low, high):
         vertical_faces(meshes, "station wall panel", edges, high)
 
 
-def draw_enclosure(transfer, floor, hall, sides, pavement):
+def passage_lights(axis, floor, ceiling):
+    """Recess the shared pedestrian fixtures only along the new passage."""
+    return tuple(
+        light
+        for part in shapely.get_parts(axis.intersection(floor))
+        if part.geom_type == "LineString"
+        for light in ceiling_luminaires(
+            part,
+            lambda xy: np.full(len(xy), ceiling + LENS_DEPTH_M),
+            PEDESTRIAN_LIGHT_SPACING_M,
+        )
+    )
+
+
+def draw_enclosure(transfer, floor, hall, sides, pavement, lights=()):
     meshes = MeshBuffers()
     ceiling = hall.elevation + HEADROOM_M
+    lining = floor
+    if lights:
+        draw_tunnel_luminaires(meshes, lights)
+        v, f = meshes[TUNNEL_LIGHT_LENS]
+        lenses = shapely.polygons(np.asarray(v)[np.asarray(f), :2])
+        openings = shapely.union_all(lenses)
+        if (
+            not floor.covers(openings)
+            or openings.area < shapely.area(lenses).sum() - CONTACT_TOLERANCE_M**2
+        ):
+            return None
+        lining = floor.difference(openings)
     add_polygon_cap(
-        meshes, "station passage ceiling", floor, lambda xy: ceiling, underside=True
+        meshes, "station passage ceiling", lining, lambda xy: ceiling, underside=True
     )
     # Existing piers line the corridor inside the buildings. Leave the hall
     # junction and the full width of the bottom tread open.

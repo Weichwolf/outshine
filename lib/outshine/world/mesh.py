@@ -271,15 +271,7 @@ def assemble(
     def build(arguments, decks=viaducts, ends=approaches):
         if road_approach is not None:
             arguments = road_approach.mount_options(arguments)
-        scene = _assemble(source, radius, decks, ends, **arguments)
-        if scene is None and arguments.get("try_platform_access", True):
-            scene = _assemble(
-                source,
-                radius,
-                decks,
-                ends,
-                **(arguments | {"try_platform_access": False}),
-            )
+        scene = _build_scene(arguments, source, radius, decks, ends)
         if road_approach is not None and not road_approach.accepts(scene, radius):
             return None
         return scene
@@ -708,11 +700,27 @@ def assemble(
     return finish(current, decks, ends, road_options)
 
 
+def rehearse_hall(source, radius, viaducts=(), approaches=(), *, select, **options):
+    """Draw a private station alternative through packing, before live repairs."""
+    if not callable(select):
+        raise TypeError("A hall route selector is required")
+    return _build_scene(options, source, radius, viaducts, approaches, select)
+
+
+def _build_scene(options, *inputs):
+    scene = _assemble(*inputs, **options)
+    if scene is None and options.get("try_platform_access", True):
+        scene = _assemble(*inputs, **(options | {"try_platform_access": False}))
+    return scene
+
+
 def _assemble(
     source,
     radius,
     viaducts=(),
     approaches=(),
+    select_hall=None,
+    /,
     *,
     crossings=None,
     water_plan=None,
@@ -1897,10 +1905,7 @@ def _assemble(
             )
         for window in roof.windows:
             draw_gable_window(building_meshes, window, roof.eave, facade_view)
-    neighbours = building_neighbours(
-        footprints,
-        [form.volumes(eave) for form, eave in zip(forms, eaves, strict=True)],
-    )
+    envelope_forms = forms
     pavement = {
         material: ground_geometry.ground_pavement(material)
         for material in (*WALK_MATERIALS, *CARRIAGEWAY_MATERIALS)
@@ -1915,6 +1920,14 @@ def _assemble(
         architecture.access, forms, transport, extent, rail_corridors,
         earthworks=fitted.station_earthworks,
         pavement=tuple(pavement[name] for name in WALK_MATERIALS),
+    )
+    draft = None
+    if select_hall is not None:
+        draft = station_trials.draft(select_hall(station_trials.plans))
+        envelope_forms = forms = draft.forms
+    neighbours = building_neighbours(
+        footprints,
+        [form.volumes(eave) for form, eave in zip(envelope_forms, eaves, strict=True)],
     )
     fronts = frontages(
         forms, neighbours, source.features, bodies, meshes, pavement, wall_ground
@@ -2752,6 +2765,11 @@ def _assemble(
         draw_fitted_paths(meshes, architecture.fitted_paths, extent)
     architecture.road_deck_end_gaps = tuple(deck_end_gaps)
     meshes.pack()
+    if draft is not None:
+        result = draft.rehearse(meshes, support.ground_pavement_faces)
+        if result is None:
+            raise ValueError("Station draft failed its packed contact checks")
+        return result
     revision = finish_station_access(
         meshes, station_trials, support.ground_pavement_faces, support.transport_openings,
     )

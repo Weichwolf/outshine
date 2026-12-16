@@ -8,9 +8,14 @@ from outshine.architecture.buildings.enclosure_contacts import (
     retained_walk_clearance,
     verified_enclosure,
 )
-from outshine.architecture.buildings.hall_enclosure import draw_enclosure, shaft_sides
+from outshine.architecture.buildings.hall_enclosure import (
+    draw_enclosure,
+    passage_lights,
+    shaft_sides,
+)
 from outshine.architecture.buildings.station_flights import station_flight
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
+from outshine.materials.palette import TUNNEL_LIGHT_LENS
 
 
 class HallEnclosure(unittest.TestCase):
@@ -35,6 +40,31 @@ class HallEnclosure(unittest.TestCase):
 
     def draw(self, sides, pavement):
         return draw_enclosure(self.transfer, self.floor, self.hall, sides, pavement)
+
+    def test_recessed_lenses_complete_the_ceiling_at_clear_height(self):
+        pavement = self.pavement()
+        sides = shaft_sides(self.stair, self.platform, pavement)
+        axis = shapely.LineString([(-8, 0), (0, 0)])
+        lights = passage_lights(axis, self.floor, 2.5)
+        self.assertEqual(len(lights), 2)
+        parts = draw_enclosure(
+            self.transfer, self.floor, self.hall, sides, pavement, lights
+        )
+
+        def checked():
+            return verified_enclosure(
+                parts, self.floor, 2.5, self.stair, sides, self.platform, lights
+            )
+
+        self.assertTrue(checked())
+        original = lights
+        lights = (lights[0], lights[0])
+        self.assertFalse(checked())
+        lights = original
+        parts[TUNNEL_LIGHT_LENS][0][:, 2] -= 0.01
+        self.assertFalse(checked())
+        del parts[TUNNEL_LIGHT_LENS]
+        self.assertFalse(checked())
 
     def test_clip_at_platform_boundary_and_check_each_emitted_surface(self):
         pavement = self.pavement()
