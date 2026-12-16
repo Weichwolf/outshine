@@ -248,6 +248,13 @@ to know which other field families the recipe supports.
 
 ### Routes and road surfaces
 
+`geometry.route_sections` samples a centreline in local metres. It returns
+stations, paired section edges, cells and their footprint. Water channels,
+walks, rail beds and roads use the same winding and overlap checks. A
+rejected strip describes that sampling of that axis. Each planner owns
+its alternatives and the choice of width, knots and station spacing.
+Geometry can depend on shared contracts and other geometry modules.
+
 Within `architecture.transport`, `route_records` defines attributed paths,
 nodes, contacts and frontiers in tile coordinates. Portal and ramp recovery
 consume these records before `route_graph` publishes the joined network.
@@ -258,6 +265,15 @@ Bridge network assembly, stacked roads and recessed walks can use those
 equations without importing each other's planners. A candidate passing the
 matrix checks still needs independent surface and seam measurements on the
 emitted triangles. A solver timeout provides no infeasibility certificate.
+
+The `rail_formation` module publishes the fitted bed, open ends and
+running axes. Switches and approach fitting consume the same record.
+`rail_parameters` owns rail and tram dimensions and grade limits.
+`deck_clearance` supplies structural depth and lower-route clearance
+to bridge and tram planning. `road_connection` owns the section budget
+for connecting axes. None of these inputs requires a completed bridge
+or a buried road. The import audit rejects cycles involving transport,
+geometry or water modules, including type-only dependencies.
 
 ### Regional terrain inputs
 

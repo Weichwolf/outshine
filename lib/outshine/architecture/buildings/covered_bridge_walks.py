@@ -15,7 +15,6 @@ from outshine.architecture.transport.bridge_passages import (
     Passage,
     PassageRoute,
     floor_mesh,
-    route_sections,
     solve_profiles,
 )
 from outshine.architecture.transport.passage_pavement import sample_profile
@@ -23,6 +22,7 @@ from outshine.architecture.transport.road_grade_contacts import (
     pavement_edge_profile,
     surface_index,
 )
+from outshine.geometry.route_sections import route_sections
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     PASSAGE_WIDTH_M,

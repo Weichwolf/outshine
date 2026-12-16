@@ -11,8 +11,6 @@ from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygons
 from outshine.geometry.sampling import SurfaceSampler
 
-from .elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
-from .rail_approaches import RAIL_CONTACT_TOLERANCE_M, RailFormation
 from .rail_ballast import (
     MAXIMUM_RAIL_BED_COURSES,
     RailBallastAnchor,
@@ -22,7 +20,9 @@ from .rail_ballast import (
 from .rail_deck_alignment import align_deck_terminals, terminal_modes_for
 from .rail_deck_crossing import fit_deck_crossing
 from .rail_diamond_geometry import ballast_area, seat_diamonds_at_turnouts
+from .rail_formation import RailFormation
 from .rail_hardware import RailRecipe, rail_foot_reach
+from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, RAIL_CONTACT_TOLERANCE_M
 from .rail_switch_hardware import (
     DEFAULT_RECIPE,
     SwitchHardware,

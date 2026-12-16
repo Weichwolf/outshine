@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.rail_itineraries import route_street_tram
+from outshine.architecture.transport.rail_parameters import TRAM_BED_WIDTH_M
 from outshine.architecture.transport.rail_plaza_tracks import plaza_switch_surfaces
 from outshine.architecture.transport.rail_turnouts import (
     TrackLayout,
@@ -15,7 +16,6 @@ from outshine.architecture.transport.tram_rails import (
     FLANGEWAY_WIDTH_M,
     RAIL_HEAD_SPACING_M,
     RAIL_HEAD_WIDTH_M,
-    TRAM_BED_WIDTH_M,
     street_tram_surfaces,
 )
 from outshine.architecture.transport.tram_switches import tram_exit_fitter, tram_layout

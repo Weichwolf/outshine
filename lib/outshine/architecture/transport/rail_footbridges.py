@@ -9,6 +9,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from .deck_clearance import LOWER_CLEARANCE
 from .pedestrian_overpasses import (
     CORRIDOR_MARGIN_M,
     DECK_DEPTH_M,
@@ -22,7 +23,6 @@ from .rail_hardware import RAIL_TOP_ABOVE_BED
 from .route_class import route_storey
 from .route_graph import NON_PUBLIC
 from .stairs import fit_stairway_with_rest
-from .viaducts import LOWER_CLEARANCE
 
 LANDING_LENGTH_M = 1.5
 RISERS_PER_FLIGHT = 17

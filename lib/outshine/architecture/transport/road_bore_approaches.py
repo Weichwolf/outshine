@@ -6,13 +6,13 @@ from math import ceil
 import numpy as np
 import shapely
 
+from outshine.geometry.route_sections import PROFILE_SPACING_M
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.lattice import corridor_lattice
 
-from .bridge_passages import PROFILE_SPACING_M
 from .buried_rail import MINIMUM_COVER_M
-from .buried_road import MAXIMUM_SECTIONS
 from .passage_pavement import GroundSections, pavement_ground_overlay
+from .road_connection import MAXIMUM_SECTIONS
 from .road_tunnels import (
     LINING_DEPTH,
     PREFERRED_CLEARANCE,

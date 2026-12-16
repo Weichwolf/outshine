@@ -7,8 +7,12 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.route_sections import (
+    profile_triangles,
+    route_sections,
+    section_strip,
+)
 
-from .bridge_passages import route_sections
 from .buried_concourse import (
     Concourse,
     cut_wall_surfaces,
@@ -22,7 +26,6 @@ from .buried_platform import (
     platform_surfaces,
     widen_platform,
 )
-from .passage_pavement import profile_triangles, section_strip
 from .rail_hardware import (
     RAIL_TOP_ABOVE_BED,
     RailRecipe,

@@ -4,9 +4,9 @@ from functools import cached_property, partial
 
 import shapely
 
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.elevated_rail import (
     DECK_CLEARANCE_MARGIN,
-    SLAB_DEPTH,
     canonical_rail_deck_features,
     deck_footprint,
     deck_groups,

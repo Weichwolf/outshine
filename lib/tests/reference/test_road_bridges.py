@@ -25,6 +25,7 @@ from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_lane_alignment import separate_bridge_lane
 from outshine.architecture.transport.bridge_lane_layout import DASH_M, DASH_PITCH_M
 from outshine.architecture.transport.bridge_seats import fit_bridge_seat
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.ground_road_transfers import GroundRoadTransfers
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.passage_pavement import (
@@ -33,6 +34,7 @@ from outshine.architecture.transport.passage_pavement import (
 )
 from outshine.architecture.transport.profile_floor import pack_profile_floor
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
+from outshine.architecture.transport.rail_parameters import TRAM_GRADE_LIMIT
 from outshine.architecture.transport.rail_tunnels import RailTunnel
 from outshine.architecture.transport.road_bridge_coupling import fit_coupled_bridgeheads
 from outshine.architecture.transport.road_bridge_networks import (
@@ -106,13 +108,7 @@ from outshine.architecture.transport.tram_rails import (
     RAIL_HEAD_RISE_M,
     RAIL_HEAD_SPACING_M,
 )
-from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
-from outshine.architecture.transport.viaducts import (
-    LOWER_CLEARANCE,
-    SLAB_DEPTH,
-    Viaduct,
-    local_viaducts,
-)
+from outshine.architecture.transport.viaducts import Viaduct, local_viaducts
 from outshine.contracts import Mesh
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
 from outshine.geometry.mesh_buffers import MeshBuffers

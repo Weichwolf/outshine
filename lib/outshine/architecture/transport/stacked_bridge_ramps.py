@@ -9,6 +9,7 @@ from shapely.ops import substring
 
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.rail_foundations import RailFoundationIndex
 from outshine.architecture.transport.road_bridge_networks import fit_bridge_surface
@@ -26,11 +27,7 @@ from outshine.architecture.transport.stacked_bridge_approaches import (
     shore_ground,
 )
 from outshine.architecture.transport.surface import close_surface
-from outshine.architecture.transport.viaducts import (
-    PIER_RADIUS_M,
-    SLAB_DEPTH,
-    carried_clearance,
-)
+from outshine.architecture.transport.viaducts import PIER_RADIUS_M, carried_clearance
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import route_area
 

@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.pedestrian_overpasses import (
     CORRIDOR_MARGIN_M,
@@ -23,7 +24,6 @@ from outshine.architecture.transport.stairs import (
     GROUND_LANDING_M,
     fit_stairway_with_rest,
 )
-from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygons
 
 from .surface_platforms import MAXIMUM_CROSSFALL, LandingFan, PlatformLanding

@@ -10,7 +10,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 
 from .bridges import cap_mesh
-from .rail_approaches import RailFormation
+from .rail_formation import RailFormation
 from .rail_itineraries import connects_both_ways
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, RAIL_CONTACT_TOLERANCE_M
 from .rail_switch_hardware import GRID_M, plan_switch_hardware, switch_meshes

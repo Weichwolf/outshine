@@ -7,10 +7,9 @@ import shapely
 from shapely.ops import substring
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.route_sections import PROFILE_SPACING_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
 
-from .bridge_passages import PROFILE_SPACING_M
-from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
 from .rail_bridge_forks import (
     bridge_fork_mouths,
     matches_fork_legs,
@@ -18,7 +17,7 @@ from .rail_bridge_forks import (
 )
 from .rail_deck_routes import deck_turnout_courses
 from .rail_hardware import rail_foot_reach
-from .rail_parameters import BALLAST_WIDTH, MAXIMUM_RAIL_GRADE
+from .rail_parameters import BALLAST_WIDTH, MAXIMUM_RAIL_GRADE, RAIL_CONTACT_TOLERANCE_M
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TURN_CHORD_ERROR_M
 from .tram_rails import RAIL_HEAD_WIDTH_M
 

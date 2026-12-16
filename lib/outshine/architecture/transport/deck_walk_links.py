@@ -7,12 +7,15 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from outshine.contracts import Mesh
-from outshine.terrain.ground_surface import at_grade_width, path_material
 from outshine.architecture.transport.bridge_junctions import patch_mesh
-from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.heights import HeightBudget, fit_surface_heights
-from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE, GroundSections
+from outshine.architecture.transport.passage_pavement import (
+    MAXIMUM_GRADE,
+    GroundSections,
+)
+from outshine.contracts import Mesh
+from outshine.geometry.route_sections import route_sections
+from outshine.terrain.ground_surface import at_grade_width, path_material
 
 
 @dataclass(frozen=True)

@@ -6,19 +6,21 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE
 from outshine.architecture.transport.rail_approaches import rail_neighbors
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
-from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    PLATFORM_REACH_M,
+    TRACK_HALF_WIDTH,
+)
 
 from .building_envelope import outline_matches
 from .rail_station import (
-    BALLAST_DEPTH,
-    BALLAST_WIDTH,
     CONTACT_TOLERANCE,
     MAXIMUM_COVER_RISE_M,
     MINIMUM_LINTEL,
-    PLATFORM_REACH_M,
-    TRACK_HALF_WIDTH,
     StationHall,
 )
 

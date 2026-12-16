@@ -9,12 +9,13 @@ from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, vstack
 
 from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.route_sections import profile_triangles, route_sections
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import terrain_triangles
 
-from .bridge_passages import route_sections
 from .bridges import slab, slab_walls
-from .passage_pavement import PavementProfile, profile_triangles
+from .deck_clearance import SLAB_DEPTH
+from .passage_pavement import PavementProfile
 from .rail_hardware import RailRecipe, bake_rail_sleepers, build_rail_hardware
 from .rail_profiles import ballast_profile
 from .road_bridges import BridgeGround, _lower_routes
@@ -25,7 +26,6 @@ from .road_tunnels import (
     ground_cover_constraints,
     wall_panels,
 )
-from .viaducts import SLAB_DEPTH
 
 WIDTH_M = 3.0
 BORE_CLEARANCE_M = 3.6

@@ -11,15 +11,17 @@ from scipy import sparse
 from scipy.optimize import linprog
 
 from outshine.architecture.transport.bridge_junctions import patch_mesh
-from outshine.architecture.transport.elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE
 from outshine.architecture.transport.grade_constraints import corridor_faces
 from outshine.architecture.transport.heights import _gradient_weights
 from outshine.architecture.transport.passage_pavement import triangle_weights
-from outshine.architecture.transport.rail_approaches import (
+from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
 )
-from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_water_spans import bank_rail_height
 from outshine.architecture.transport.road_tunnels import (
     LINING_DEPTH,
@@ -27,7 +29,6 @@ from outshine.architecture.transport.road_tunnels import (
     floor_constraints,
     tunnel_surface,
 )
-from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 

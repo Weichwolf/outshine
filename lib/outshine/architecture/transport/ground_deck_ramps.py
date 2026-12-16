@@ -14,11 +14,12 @@ from outshine.terrain.ground_surface import route_area
 
 from .bridge_approaches import DESIGN_TIE_IN_M, road_tie_in
 from .bridge_junctions import patch_mesh
+from .deck_clearance import SLAB_DEPTH
 from .horizontal import plan_horizontal_axis
 from .road_deck_connection import FittedRoadConnection, fit_road_deck_connection
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_class import route_directions
-from .viaducts import DEFAULT_ROAD_CLEARANCE_M, SLAB_DEPTH, Viaduct, viaduct_columns
+from .viaducts import DEFAULT_ROAD_CLEARANCE_M, Viaduct, viaduct_columns
 
 GROUND_APPROACH_CANDIDATES = 4
 

@@ -8,8 +8,9 @@ import shapely
 from outshine.terrain.ground_surface import partition_triangles, route_area
 
 from .bridge_approaches import road_tie_edge
+from .rail_parameters import TRAM_BED_WIDTH_M
 from .tram_rails import draw_embedded_tram_surface, tram_rail_regions
-from .tram_routes import TRAM_BED_WIDTH_M, linked_tram_routes
+from .tram_routes import linked_tram_routes
 
 CONTACT_TOLERANCE_M = 4e-6
 PARALLEL_COSINE = 0.95

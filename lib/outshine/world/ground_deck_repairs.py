@@ -7,12 +7,12 @@ from itertools import chain
 import numpy as np
 import shapely
 
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.ground_deck_ramps import fit_ground_deck_ramp
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_deck_connection import PAVEMENT_SEAM_M
 from outshine.architecture.transport.road_deck_joints import ground_deck_joints
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
-from outshine.architecture.transport.viaducts import SLAB_DEPTH
 from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,

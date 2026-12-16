@@ -4,11 +4,11 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.rail_approaches import rail_neighbors
+from outshine.architecture.transport.rail_parameters import PLATFORM_REACH_M
 
 from .rail_station import (
     MINIMUM_COVERED_FRACTION,
     MINIMUM_TRACK_ALIGNMENT,
-    PLATFORM_REACH_M,
     surface_platform_index,
 )
 

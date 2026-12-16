@@ -5,12 +5,12 @@ import shapely
 from scipy import sparse
 
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import profile_triangles
 
 from .heights import _face_gradients, _gradient_weights
-from .passage_pavement import profile_triangles, triangle_weights
-from .rail_parameters import MAXIMUM_GRADE_CHANGE
+from .passage_pavement import triangle_weights
+from .rail_parameters import MAXIMUM_GRADE_CHANGE, TRAM_GRADE_LIMIT
 from .tram_rails import RAIL_HEAD_RISE_M
-from .tram_routes import TRAM_GRADE_LIMIT
 
 PAVEMENT_EDGE_BLEND_M = 3.0
 MAXIMUM_WALK_GRADE = 0.08

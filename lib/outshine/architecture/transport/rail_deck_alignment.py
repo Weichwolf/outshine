@@ -7,7 +7,8 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from .bridge_passages import PROFILE_SPACING_M
+from outshine.geometry.route_sections import PROFILE_SPACING_M
+
 from .rail_hardware import RailRecipe
 from .rail_parameters import (
     BALLAST_DEPTH,

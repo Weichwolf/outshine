@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.layered_path_fit import seat_layered_path
 from outshine.architecture.transport.layered_path_routes import layered_path_routes
 from outshine.architecture.transport.road_bridge_networks import ROAD_DECK_GUARD_WIDTH_M
@@ -27,10 +28,7 @@ from outshine.architecture.transport.road_forks import (
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
 from outshine.architecture.transport.road_terminals import mapped_road_terminals
-from outshine.architecture.transport.viaducts import (
-    DEFAULT_ROAD_CLEARANCE_M,
-    SLAB_DEPTH,
-)
+from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M
 from outshine.contracts import Mesh
 from outshine.geometry.geodesy import LocalMetricFrame
 from outshine.geometry.surface_overlay import (

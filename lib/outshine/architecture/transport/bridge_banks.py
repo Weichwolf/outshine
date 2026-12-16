@@ -33,7 +33,7 @@ from outshine.terrain.ground_surface import (
 )
 
 if TYPE_CHECKING:
-    from outshine.architecture.transport.rail_approaches import RailFormation
+    from outshine.architecture.transport.rail_formation import RailFormation
     from outshine.architecture.transport.road_bridge_networks import RoadBridgeNetwork
 
 BANK_REACH_M = 8.0

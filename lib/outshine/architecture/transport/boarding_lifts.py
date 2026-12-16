@@ -6,14 +6,14 @@ import shapely
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.route_sections import route_sections, section_strip
 from outshine.terrain.ground_surface import indexed_surface_elevations
 
-from .bridge_passages import route_sections
 from .bridges import cap_mesh
 from .bus_platforms import PEDESTRIAN_HEADROOM_M
 from .bus_station_access import SLAB_DEPTH_M, WALK_WIDTH_M
 from .heights import _face_gradients
-from .passage_pavement import MAXIMUM_GRADE, section_strip
+from .passage_pavement import MAXIMUM_GRADE
 from .pedestrian_apron import fit_pedestrian_apron
 from .platform_surfaces import (
     PLATFORM_NOSING_WIDTH_M,

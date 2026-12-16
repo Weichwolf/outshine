@@ -17,6 +17,10 @@ from outshine.architecture.transport.heights import (
     _gradient_weights,
     fit_surface_heights,
 )
+from outshine.architecture.transport.rail_parameters import (
+    TRAM_BED_WIDTH_M,
+    TRAM_GRADE_LIMIT,
+)
 from outshine.architecture.transport.road_grade_contacts import (
     GRADE_CHANGE_PER_M,
     TOLERANCE_M,
@@ -26,8 +30,6 @@ from outshine.architecture.transport.road_grade_contacts import (
 from outshine.architecture.transport.route_class import route_class
 from outshine.architecture.transport.tram_routes import (
     TRACK_ENVELOPE_M,
-    TRAM_BED_WIDTH_M,
-    TRAM_GRADE_LIMIT,
     water_tram_links,
 )
 from outshine.contracts import Mesh

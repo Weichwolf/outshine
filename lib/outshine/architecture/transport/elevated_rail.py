@@ -16,6 +16,7 @@ from outshine.architecture.transport.bridges import (
     edge_guards,
     slab,
 )
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.deck_grades import section_deck_edge
 from outshine.architecture.transport.rail_arch import (
     RailArch,
@@ -52,7 +53,6 @@ from outshine.architecture.transport.rail_routes import (
     project_rail_courses,
     trace_rail_chains,
 )
-from outshine.architecture.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.water_span import WATERWAY_HEADROOM_M
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import (

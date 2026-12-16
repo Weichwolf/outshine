@@ -10,12 +10,12 @@ from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import at_grade_width, route_area
 
 from .bridge_junctions import BridgeJunction, patch_mesh
+from .deck_clearance import SLAB_DEPTH
+from .rail_parameters import TRAM_BED_WIDTH_M
 from .retaining_contacts import retaining_heights, split_retaining_edges
 from .road_grades import GRADE_LIMITS
 from .stacked_road_profiles import RoadOpening, RoadSurface, fit_stacked_road_profiles
 from .surface import _sorted_boundary
-from .tram_routes import TRAM_BED_WIDTH_M
-from .viaducts import SLAB_DEPTH
 
 PAVEMENT_SPACING_M = 1.5
 CLEARANCE_RESERVE_M = 0.15

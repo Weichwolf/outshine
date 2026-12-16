@@ -10,11 +10,7 @@ import shapely
 from scipy.optimize import linprog
 from shapely.ops import substring
 
-from outshine.architecture.transport.bridge_passages import route_sections
-from outshine.architecture.transport.passage_pavement import (
-    profile_triangles,
-    triangle_weights,
-)
+from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.road_tunnels import wall_panels
 from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.waterway_confluence import fit_confluence
@@ -24,6 +20,7 @@ from outshine.architecture.transport.waterway_shore import (
     draw_open_water,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import profile_triangles, route_sections
 from outshine.terrain.ground_surface import (
     at_grade_width,
     route_area,

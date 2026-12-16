@@ -2,6 +2,7 @@ import unittest
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.rail_parameters import TRAM_GRADE_LIMIT
 from outshine.architecture.transport.road_grade_contacts import GRADE_CHANGE_PER_M
 from outshine.architecture.transport.road_landing_grades import LandingGrade
 from outshine.architecture.transport.tram_grades import (
@@ -10,7 +11,6 @@ from outshine.architecture.transport.tram_grades import (
     fit_tram_grades,
 )
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
-from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,

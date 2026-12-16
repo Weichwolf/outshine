@@ -9,15 +9,9 @@ import shapely
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from outshine.architecture.transport.bridge_passages import route_sections
-from outshine.architecture.transport.elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.architecture.transport.horizontal import corner
 from outshine.architecture.transport.paired_rail_turnouts import paired_turnouts
-from outshine.architecture.transport.rail_approaches import (
-    RAIL_CONTACT_TOLERANCE_M,
-    RailFormation,
-    rail_neighbors,
-)
+from outshine.architecture.transport.rail_approaches import rail_neighbors
 from outshine.architecture.transport.rail_deck_alignment import (
     RailTerminal,
     align_deck_terminals,
@@ -32,6 +26,7 @@ from outshine.architecture.transport.rail_design import (
     default_rail_design,
 )
 from outshine.architecture.transport.rail_diamond_seats import seat_ground_diamonds
+from outshine.architecture.transport.rail_formation import RailFormation
 from outshine.architecture.transport.rail_hardware import (
     RailRecipe,
     bake_rail_sleepers,
@@ -41,7 +36,12 @@ from outshine.architecture.transport.rail_inferred_turnouts import (
     inferred_turnouts,
     reserve_stock_tracks,
 )
-from outshine.architecture.transport.rail_parameters import PLATFORM_REACH_M
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    PLATFORM_REACH_M,
+    RAIL_CONTACT_TOLERANCE_M,
+)
 from outshine.architecture.transport.rail_profiles import fit_ballast, profile_floor
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_station_loops import station_loops
@@ -77,6 +77,7 @@ from outshine.architecture.transport.tram_rails import (
 )
 from outshine.architecture.transport.viaducts import viaduct_columns
 from outshine.geometry.polygons import polygonal_area, polygons
+from outshine.geometry.route_sections import route_sections
 from outshine.geometry.sampling import SurfaceSampler
 
 SLEEPER_MARGIN_M = 0.10

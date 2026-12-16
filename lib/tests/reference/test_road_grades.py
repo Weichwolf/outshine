@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.grade_constraints import ROAD_CROSSFALL_LIMIT
 from outshine.architecture.transport.heights import _face_gradients
+from outshine.architecture.transport.rail_parameters import TRAM_GRADE_LIMIT
 from outshine.architecture.transport.road_benches import (
     RetainedRoadBench,
     RoadFrame,
@@ -27,7 +28,6 @@ from outshine.architecture.transport.roadside_clearances import fit_roadside_ali
 from outshine.architecture.transport.street_landing_benches import landing_bench
 from outshine.architecture.transport.tram_grades import TRAM_CROSSLEVEL_M
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
-from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.geometry.geodesy import local_metric
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,

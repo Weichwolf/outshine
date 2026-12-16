@@ -6,11 +6,9 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE
 from outshine.architecture.transport.elevated_rail import (
-    BALLAST_DEPTH,
-    BALLAST_WIDTH,
     STATION_CLEARANCE,
-    TRACK_HALF_WIDTH,
     deck_rail_mode,
     track_centreline,
 )
@@ -22,9 +20,11 @@ from outshine.architecture.transport.rail_hardware import (
     build_rail_hardware,
 )
 from outshine.architecture.transport.rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
     PLATFORM_REACH_M,
+    TRACK_HALF_WIDTH,
 )
-from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygonal_area, polygons
 
 PORTAL_HALF_WIDTH = 1.95

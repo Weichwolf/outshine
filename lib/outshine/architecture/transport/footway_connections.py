@@ -9,13 +9,13 @@ from shapely.geometry import LineString
 from shapely.ops import substring
 
 from outshine.architecture.transport.bridge_approach import APPROACH_REACH
-from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.deck_walk_links import (
     DeckWalkLink,
     fit_walk_surface,
 )
 from outshine.architecture.transport.stairs import Stairway, fit_stairway
 from outshine.geometry.polygons import occupied_in
+from outshine.geometry.route_sections import route_sections
 from outshine.terrain.ground_surface import (
     at_grade_width,
     boundary_contact,

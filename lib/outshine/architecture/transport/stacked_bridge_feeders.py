@@ -19,6 +19,7 @@ from outshine.architecture.transport.bridges import (
     edge_guards,
     slab,
 )
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.footbridge_truss import (
     FootbridgeTruss,
     fit_footbridge_trusses,
@@ -48,9 +49,7 @@ from outshine.architecture.transport.stacked_bridge_ramps import (
 )
 from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.viaducts import (
-    LOWER_CLEARANCE,
     PIER_RADIUS_M,
-    SLAB_DEPTH,
     VEHICLE_CLEARANCE_M,
     Viaduct,
     _draw_shore,

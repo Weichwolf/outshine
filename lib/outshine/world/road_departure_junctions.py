@@ -6,7 +6,7 @@ from itertools import pairwise
 from shapely.ops import substring
 
 from outshine.architecture.transport.bridge_approaches import DESIGN_TIE_IN_M
-from outshine.architecture.transport.buried_road import MAXIMUM_SECTIONS
+from outshine.architecture.transport.road_connection import MAXIMUM_SECTIONS
 from outshine.architecture.transport.road_deck_connection import (
     GroundJunctionArm,
     ground_port_combinations,

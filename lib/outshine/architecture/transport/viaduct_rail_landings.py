@@ -8,19 +8,16 @@ import shapely
 from shapely.ops import split, substring
 
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.route_sections import PROFILE_SPACING_M, route_sections
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_width, route_area
 
-from .bridge_passages import PROFILE_SPACING_M, route_sections
 from .elevated_rail import DECK_SAMPLE_SPACING
-from .rail_approaches import (
-    MAXIMUM_BALLAST_CUT,
-    RAIL_CONTACT_TOLERANCE_M,
-    RailFormation,
-)
+from .rail_approaches import MAXIMUM_BALLAST_CUT
 from .rail_ballast import RailBallastAnchor
+from .rail_formation import RailFormation
 from .rail_hardware import bake_rail_sleepers, build_rail_hardware
-from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, RAIL_CONTACT_TOLERANCE_M
 from .rail_profiles import fit_ballast
 from .route_tiles import geography
 from .shared_rail import fit_anchored_ground_turnouts, seat_bridge_approaches

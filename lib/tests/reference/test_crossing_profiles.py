@@ -4,7 +4,6 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.crossing_profiles import (
     ProfileCrossing,
     ProfileJoin,
@@ -16,6 +15,7 @@ from outshine.architecture.transport.rail_profiles import ballast_profile
 from outshine.contracts import Mesh
 from outshine.geometry import surface_overlay as overlay
 from outshine.geometry.face_windows import MeshFaceWindows
+from outshine.geometry.route_sections import route_sections
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 
 

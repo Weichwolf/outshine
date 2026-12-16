@@ -11,16 +11,17 @@ from scipy.interpolate import CubicHermiteSpline
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import route_sections
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import cut_terrain
 
-from .bridge_passages import PassageRoute, floor_mesh, route_sections, solve_profiles
+from .bridge_passages import PassageRoute, floor_mesh, solve_profiles
+from .deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from .fitted_paths import PATH_COLUMN_WIDTH_M, FittedPath, WalkDeckContact
 from .passage_pavement import sample_profile
 from .road_grade_contacts import pavement_edge_profile, surface_index
 from .surface import close_surface
-from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 
 SEAT_STEP_M = 1.0
 SEAT_REACH_M = 8.0

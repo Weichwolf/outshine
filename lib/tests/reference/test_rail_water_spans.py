@@ -4,13 +4,13 @@ from dataclasses import replace
 import numpy as np
 import shapely
 from outshine.architecture.transport.bridges import WaterCrossing
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_water_spans import (
     bank_rail_covers,
     split_bank_area,
 )
 from outshine.architecture.transport.surface_rail import plan_surface_rail
-from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.architecture.transport.water_span import WaterSpan
 
 

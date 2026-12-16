@@ -32,7 +32,6 @@ from outshine.architecture.transport.bridge_passages import (
     fit_water_clearance,
     floor_mesh,
     passage_routes,
-    route_sections,
     solve_profiles,
 )
 from outshine.architecture.transport.bridges import (
@@ -52,8 +51,8 @@ from outshine.architecture.transport.passage_pavement import (
 from outshine.architecture.transport.pedestrian_bridge_clearance import (
     pedestrian_bridge_clearance,
 )
-from outshine.architecture.transport.rail_approaches import RailFormation
 from outshine.architecture.transport.rail_ballast import fit_shared_ballast
+from outshine.architecture.transport.rail_formation import RailFormation
 from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
     MAXIMUM_RAIL_GRADE,
@@ -72,6 +71,7 @@ from outshine.architecture.transport.water_span import WaterSpan
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.polygons import FootprintIndex
+from outshine.geometry.route_sections import route_sections
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import (

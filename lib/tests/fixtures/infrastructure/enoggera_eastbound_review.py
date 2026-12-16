@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_connection import cubic_road_connection
@@ -13,10 +14,7 @@ from outshine.architecture.transport.road_deck_connection import (
     fit_road_deck_connection,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
-from outshine.architecture.transport.viaducts import (
-    DEFAULT_ROAD_CLEARANCE_M,
-    LOWER_CLEARANCE,
-)
+from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
 from shapely.ops import substring
 

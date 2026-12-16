@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 import shapely
 
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE
 from outshine.architecture.transport.platform_surfaces import PROFILE_SPACING_M
 from outshine.architecture.transport.rail_deck_alignment import (
     approach_rise,
@@ -16,11 +17,11 @@ from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
+    PLATFORM_REACH_M,
 )
-from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygons
 
-from .rail_station import MINIMUM_LINTEL, PLATFORM_REACH_M
+from .rail_station import MINIMUM_LINTEL
 
 
 @dataclass(frozen=True)

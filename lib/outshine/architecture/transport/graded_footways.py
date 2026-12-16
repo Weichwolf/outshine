@@ -10,6 +10,7 @@ from shapely.ops import substring
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import weld_triangle_corners
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.route_sections import PROFILE_SPACING_M, route_sections
 from outshine.geometry.sampling import SURFACE_FACE_LIMIT, SurfaceSampler
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
@@ -18,13 +19,7 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 
-from .bridge_passages import (
-    PROFILE_SPACING_M,
-    PassageRoute,
-    floor_mesh,
-    route_sections,
-    solve_profiles,
-)
+from .bridge_passages import PassageRoute, floor_mesh, solve_profiles
 from .passage_pavement import MAXIMUM_GRADE, sample_profile
 from .retaining_contacts import retaining_ground_contacts
 from .road_grade_contacts import (

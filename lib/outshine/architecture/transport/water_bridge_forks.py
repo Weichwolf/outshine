@@ -15,6 +15,7 @@ from .bridge_junctions import patch_mesh
 from .bridge_lane_layout import network_lane_paint
 from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridges import pier_positions
+from .deck_clearance import SLAB_DEPTH
 from .road_bridge_coupling import fit_coupled_bridgeheads
 from .road_bridges import _lower_routes
 from .road_grades import GRADE_LIMITS, carriageway_width
@@ -24,7 +25,6 @@ from .stacked_bridge_approaches import _retaining_wall, shore_ground
 from .stacked_bridge_feeders import BridgeFeeder, _tie_edge
 from .stacked_bridge_ramps import _ramp_supports
 from .surface import close_surface
-from .viaducts import SLAB_DEPTH
 
 CONTACT_M = 3e-6
 FIT_SPACING_M = 2.5

@@ -13,13 +13,13 @@ from shapely.ops import split, substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area, polygons
+from outshine.geometry.route_sections import PROFILE_SPACING_M
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
 
 from .bridge_approaches import DESIGN_TIE_IN_M, extend_carriageway, road_tie_edge
 from .bridge_junctions import patch_mesh
-from .bridge_passages import PROFILE_SPACING_M
-from .buried_road import MAXIMUM_SECTIONS
+from .deck_clearance import SLAB_DEPTH
 from .horizontal import plan_horizontal_axis
 from .road_bridge_networks import (
     RoadBridgeNetwork,
@@ -28,6 +28,7 @@ from .road_bridge_networks import (
     fit_bridge_surface,
 )
 from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL
+from .road_connection import MAXIMUM_SECTIONS
 from .road_grade_contacts import (
     APPROACH_SLOPE_SAMPLE_M,
     TRACKS_PER_SIDE,
@@ -39,7 +40,7 @@ from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_class import route_directions
 from .stacked_road_profiles import RoadSurface
 from .surface import close_surface
-from .viaducts import DEFAULT_ROAD_CLEARANCE_M, SLAB_DEPTH, Viaduct, viaduct_columns
+from .viaducts import DEFAULT_ROAD_CLEARANCE_M, Viaduct, viaduct_columns
 from .walk_network_profiles import fit_walk_network_opening
 
 PAVEMENT_SEAM_M = 0.006

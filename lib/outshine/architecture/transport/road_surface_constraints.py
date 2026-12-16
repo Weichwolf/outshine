@@ -11,6 +11,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 
 from .bridge_passages import GRADE_CHANGE_PER_M
+from .deck_clearance import SLAB_DEPTH
 from .heights import (
     _gradient_matrix,
     _gradient_weights,
@@ -23,7 +24,6 @@ from .road_bridge_terrain import (
 from .road_bridges import (
     APPROACH_SLOPE_SAMPLE_M,
 )
-from .viaducts import SLAB_DEPTH
 
 PORTAL_GRADING_REACH_M = 16.0
 CROSSFALL_TRANSITION_M = 18.0

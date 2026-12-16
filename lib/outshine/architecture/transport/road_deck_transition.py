@@ -15,6 +15,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 from .bridge_approaches import DESIGN_TIE_IN_M
 from .bridges import GUARD_INSET_M, GUARD_POST_HALF_WIDTH_M
+from .deck_clearance import SLAB_DEPTH
 from .road_bridge_networks import RoadBridgeNetwork
 from .road_connection import cubic_road_connection
 from .road_deck_connection import (
@@ -28,7 +29,7 @@ from .road_deck_joints import RoadDeckJoint
 from .road_deck_profiles import minimum_deck_adjustment, retained_deck_is_lower
 from .road_grades import GRADE_LIMITS
 from .surface import close_surface
-from .viaducts import DEFAULT_ROAD_CLEARANCE_M, SLAB_DEPTH
+from .viaducts import DEFAULT_ROAD_CLEARANCE_M
 
 
 @dataclass(frozen=True, slots=True)

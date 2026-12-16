@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import BridgeJunction
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE
 from outshine.architecture.transport.pedestrian_overpasses import (
     DECK_DEPTH_M,
     MAX_SUPPORT_SPAN_M,
@@ -16,7 +17,6 @@ from outshine.architecture.transport.river_walks import (
     river_walks,
 )
 from outshine.architecture.transport.stairs import fit_stairway
-from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations

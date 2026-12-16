@@ -10,6 +10,8 @@ from outshine.contracts import HeightInterval, Mesh, Reservation
 from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.triangle_clip import clip_triangles
 
+SLAB_DEPTH = 1.0
+LOWER_CLEARANCE = {"path": 2.7, "track": 2.7, "rail": 5.4, "transit": 5.4}
 OVERLAY_GRID_M = 1e-6
 
 

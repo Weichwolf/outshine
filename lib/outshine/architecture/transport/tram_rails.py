@@ -6,16 +6,18 @@ from itertools import combinations
 import numpy as np
 import shapely
 
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.rail_hardware import RailRecipe
-from outshine.architecture.transport.rail_parameters import RAIL_CONTACT_TOLERANCE_M
+from outshine.architecture.transport.rail_parameters import (
+    RAIL_CONTACT_TOLERANCE_M,
+    TRAM_BED_WIDTH_M,
+)
 from outshine.architecture.transport.rail_turnouts import (
     TURN_CHORD_ERROR_M,
     TrackLayout,
 )
 from outshine.architecture.transport.road_grade_contacts import TOLERANCE_M
-from outshine.architecture.transport.tram_routes import TRAM_BED_WIDTH_M
-from outshine.architecture.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.geometry.mesh_buffers import (
     boundary_edge_mask,
     boundary_edges,

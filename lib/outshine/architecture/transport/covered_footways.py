@@ -26,6 +26,7 @@ from .crossing_approaches import (
     _local_surfaces,
     _walk_surface,
 )
+from .deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from .heights import _gradient_matrix, _gradient_weights, fit_height_adjustment
 from .junction_grade_constraints import junction_road_sections
 from .passage_pavement import (
@@ -42,7 +43,6 @@ from .pavement_junction_fit import (
     _solve,
 )
 from .relative_walk_approaches import _clearance_radius
-from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 from .walk_approach_grades import PASSAGE_WIDTH_M
 
 

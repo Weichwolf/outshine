@@ -9,6 +9,7 @@ from shapely.ops import substring
 
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridges import edge_guards, slab
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.elevated_rail import (
     STATION_CLEARANCE,
     ElevatedRailDeck,
@@ -17,8 +18,8 @@ from outshine.architecture.transport.elevated_rail import (
     lower_corridors,
 )
 from outshine.architecture.transport.platform_surfaces import draw_elevated_platform
-from outshine.architecture.transport.rail_approaches import RailFormation
 from outshine.architecture.transport.rail_deck_supports import support_footprints
+from outshine.architecture.transport.rail_formation import RailFormation
 from outshine.architecture.transport.rail_hardware import (
     RAIL_TOP_ABOVE_BED,
     bake_rail_sleepers,
@@ -29,24 +30,21 @@ from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
+    PLATFORM_REACH_M,
     RAIL_BORE_WIDTH_M,
 )
 from outshine.architecture.transport.rail_routes import rail_layer_footprints
 from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.viaduct_stairs import draw_viaduct_stair
-from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct
+from outshine.architecture.transport.viaducts import Viaduct
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import terrain_triangles
 
-from .rail_station import (
-    MINIMUM_LINTEL,
-    PLATFORM_REACH_M,
-    StationHall,
-)
+from .rail_station import MINIMUM_LINTEL, StationHall
 from .surface_platforms import plan_surface_platforms, seat_platform_fronts
 
 CONTACT_M = 2e-6

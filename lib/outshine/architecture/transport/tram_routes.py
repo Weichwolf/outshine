@@ -6,11 +6,11 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from .rail_parameters import TRAM_BED_WIDTH_M
+
 TRAM_BODY_WIDTH_M = 2.4
 TRAM_SIDE_CLEARANCE_M = 0.2
 TRACK_ENVELOPE_M = TRAM_BODY_WIDTH_M + 2 * TRAM_SIDE_CLEARANCE_M
-TRAM_BED_WIDTH_M = 2.04
-TRAM_GRADE_LIMIT = 0.06
 
 
 def _ground_lead(lines):
