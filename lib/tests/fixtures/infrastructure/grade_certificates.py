@@ -3,7 +3,7 @@
 from contextlib import contextmanager
 from fractions import Fraction
 from itertools import combinations, pairwise
-from math import ceil, floor, isqrt
+from math import floor
 from unittest.mock import patch
 
 import numpy as np
@@ -19,6 +19,7 @@ from outshine.architecture.transport import (
     retained_bends,
     service_walks,
 )
+from outshine.architecture.transport.grade_bounds import upper_mm
 from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, eye, hstack, vstack
 
@@ -60,12 +61,6 @@ def _gate_knots(mesh, gate):
                 yield high, z + high * slope
 
 
-def _upper_mm(squared):
-    # For q > 0 the largest integer strictly below sqrt(q) has square
-    # at most ceil(q) - 1. This also handles exact millimetres.
-    return 1 + isqrt(ceil(squared * 1000**2) - 1) if squared else 0
-
-
 def endpoint_change_mm(mesh, path, grade, crossfall):
     """Necessary endpoint movement along a polyline inside a graded strip.
 
@@ -78,13 +73,13 @@ def endpoint_change_mm(mesh, path, grade, crossfall):
         return None
     rise = max(min(last) - max(first), min(first) - max(last))
     run = sum(
-        _upper_mm(
+        upper_mm(
             sum((Fraction(x) - Fraction(y)) ** 2 for x, y in zip(a, b, strict=True))
         )
         for a, b in pairwise(xy)
     )
     norm2 = Fraction(grade) ** 2 + Fraction(crossfall) ** 2
-    return max(0, floor(1000 * rise) - _upper_mm(norm2 * Fraction(run, 1000) ** 2))
+    return max(0, floor(1000 * rise) - upper_mm(norm2 * Fraction(run, 1000) ** 2))
 
 
 def elbow_contact_levels(mesh, points):
@@ -121,7 +116,7 @@ def elbow_peak_lower_um(
         cost = Fraction(grade) * (squared - along)
         if not level_ends:
             cost += Fraction(crossfall) * across
-        allowance += _upper_mm(cost**2 * 1000**2 / squared)
+        allowance += upper_mm(cost**2 * 1000**2 / squared)
     excess = floor(abs(levels[0] - levels[1]) * 10**6) - allowance
     return max(0, excess // 2)
 
@@ -148,9 +143,9 @@ def pinned_cut_bound(mesh, points, grade):
             (Fraction(x) - Fraction(y)) ** 2 for x, y in zip(a, b, strict=True)
         )
         for t, z in _gate_knots(mesh, np.stack((a, b))):
-            station = run + _upper_mm(squared * t**2)
+            station = run + upper_mm(squared * t**2)
             cut = max(cut, floor(1000 * (z - start) - limit * station))
-        run += _upper_mm(squared)
+        run += upper_mm(squared)
     return cut
 
 
@@ -195,7 +190,7 @@ def perpendicular_floor_bound(mesh, ring, elevation, axis, grade, crossfall):
     # achieves a maximum at a polygon vertex, even for a concave floor.
     area = max(abs(dx * (Fraction(b) - y) - dy * (Fraction(a) - x)) for a, b in ring)
     return {
-        "maximum_normal_mm": _upper_mm(area**2 / (dx**2 + dy**2)),
+        "maximum_normal_mm": upper_mm(area**2 / (dx**2 + dy**2)),
         "minimum_run_mm": floor(1000 * rise / Fraction(grade)),
     }
 
@@ -241,12 +236,12 @@ def _run_bound(first, a, last, b, grade, crossfall):
     return {
         "minimum_rise_mm": floor(1000 * rise),
         "minimum_run_mm": floor(1000 * rise / limit),
-        "maximum_chord_mm": _upper_mm(squared),
+        "maximum_chord_mm": upper_mm(squared),
         "straight_endpoint_change_mm": max(
-            0, floor(1000 * rise) - _upper_mm(squared * limit**2)
+            0, floor(1000 * rise) - upper_mm(squared * limit**2)
         ),
         "continuous_tread_endpoint_change_mm": max(
-            0, floor(1000 * rise) - _upper_mm(squared * norm2)
+            0, floor(1000 * rise) - upper_mm(squared * norm2)
         ),
     }
 
@@ -264,7 +259,7 @@ def strip_expansion_mm2(axis, corridor_width, clear_width, minimum_run_mm):
         raise ValueError("Invalid strip dimensions")
     a, b = axis.coords
     squared = sum((Fraction(x) - Fraction(y)) ** 2 for x, y in zip(a, b, strict=True))
-    available = _upper_mm(squared) * Fraction(corridor_width) * 1000
+    available = upper_mm(squared) * Fraction(corridor_width) * 1000
     required = minimum_run_mm * Fraction(clear_width) * 1000
     return max(0, floor(required - available))
 

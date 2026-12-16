@@ -282,6 +282,41 @@ platform fit and final bank foundations still run in separate stages.
 A local failure says nothing about feasibility across all layouts.
 The infrastructure replays check swept paths on emitted triangles.
 
+### Hall to platform alternatives
+
+`architecture.station_access.finish_station_access` applies the gallery fit
+before assessing the indoor exit against the remaining boarding surfaces.
+`AccessPlan.hall_searches` retains the exact floor and platform owners.
+A search changes no geometry. It reports the candidate axes in local ENU
+metres, the strip width and slope limits, and any fixed contact that rules
+out a candidate. A later change of owner requires a new search.
+
+`transport.walk_graph` supplies the same local graph and shortest paths to
+bridge and station planners. Each hall layer uses public walks and corridors
+clipped to the site. The limit of 256 distinct source vertices applies before
+snapping and noding. A projected intersection is a design hypothesis.
+`buildings.hall_approaches` follows one shortest path tree per linked hall,
+examines the reachable directed edges for each platform and retains at most
+one shortest simple entry axis per platform. Missing junctions, omitted
+alternatives and exhausted graph budgets cannot establish infeasibility.
+
+For a continuous strip with longitudinal grade at most g and crossfall at
+most c, the gradient norm is at most √(g² + c²). Follow the axis from the
+fixed hall end to a transverse section and then follow that section to a
+fixed paving vertex. For this path of length L, the elevation difference
+cannot exceed L √(g² + c²). The platform edge may enter the strip long
+before the axis reaches the platform.
+
+`transport.grade_bounds` checks membership in the straight strip panels
+by exact projection of the supplied coordinates. It rounds each run up
+to millimetres, allows the contact tolerance at both ends and rounds the
+required rise down. A positive `deficit_mm` excludes only that strip with
+those fixed levels and continuous contact. Other layouts, stairs, different
+grades and separated storeys remain open. The replay checks the emitted
+vertex, elevation and distance independently. A zero deficit or an absent
+witness leaves the approach unresolved. A working route still requires a
+swept check on built surfaces.
+
 ### Dependency audit
 
 Run `python -m lib.tests.test_architecture_dependencies` with `lib` on

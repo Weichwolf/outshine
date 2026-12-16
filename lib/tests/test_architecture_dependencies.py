@@ -101,6 +101,23 @@ class ArchitectureDependencies(unittest.TestCase):
         self.assertFalse(assembly & planners)
         self.assertTrue(planners <= self.graph["outshine.architecture.station_access"])
 
+    def test_station_owns_final_search_and_shares_only_the_graph_kernel(self):
+        package = "outshine.architecture."
+        finish = package + "station_access"
+        search = package + "buildings.hall_approaches"
+        gallery = package + "buildings.station_branches"
+        graph = package + "transport.walk_graph"
+        self.assertIn(finish, self.graph["outshine.world.mesh"])
+        self.assertFalse({search, gallery} & self.graph["outshine.world.mesh"])
+        self.assertTrue({search, gallery} <= self.graph[finish])
+        self.assertIn(graph, self.graph[search])
+        self.assertIn(graph, self.graph[package + "transport.bridge_walk_sharing"])
+        self.assertFalse(self.graph[graph])
+        self.assertEqual(
+            self.graph[package + "transport.grade_bounds"],
+            {"outshine.geometry.surface_overlay"},
+        )
+
     def test_station_checker_has_no_path_back_to_station_planning(self):
         package = "outshine.architecture."
         seen = set()
