@@ -1,6 +1,6 @@
 """Bounded rectangular complement of explicit existing facade cells, without cell expansion."""
 
-from .facades import FacadeRepeat
+from .facade_coverage import FacadeRepeat
 
 
 def cell_complement(repeat, excluded, *, max_excluded=128):

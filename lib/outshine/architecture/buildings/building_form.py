@@ -30,7 +30,8 @@ from .entrances import (
     pier_side,
     street_room_side,
 )
-from .facade import MIN_UPPER_STOREY_M, RIBBON, STANDARD, WindowProportions, draw_facade
+from .facade import draw_facade
+from .facade_layout import MIN_UPPER_STOREY_M, RIBBON, STANDARD, WindowProportions
 from .hillside import BASEMENT_BAND_M, BASEMENT_WINDOWS, draw_retained_wall
 from .interiors.corner_rooms import CornerRooms
 from .interiors.entrance_lighting import passage_light_seats

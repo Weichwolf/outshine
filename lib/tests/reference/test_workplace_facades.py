@@ -3,12 +3,12 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_use import frontage_tags, workplace_uses
-from outshine.architecture.buildings.facade import (
+from outshine.architecture.buildings.facade import draw_facade
+from outshine.architecture.buildings.facade_layout import (
     OFFICE,
     PORTRAIT,
     SCHOOL,
     FacadeView,
-    draw_facade,
     window_proportions,
 )
 from outshine.geometry.mesh_buffers import MeshBuffers

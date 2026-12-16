@@ -6,6 +6,7 @@ from zlib import crc32
 import numpy as np
 
 from .balcony_planters import DEPTH
+from .facade_geometry import members
 
 CHAIR_DEPTH_M = 0.56
 
@@ -13,8 +14,6 @@ CHAIR_DEPTH_M = 0.56
 @lru_cache(maxsize=2)
 def armchair(side):
     """Local X points toward the backrest. Mirror the complete frame together."""
-    from .facade import members
-
     def part(spans, heights, lo, hi, *, lean=False):
         points, faces = members(spans, heights, lo, hi)
         if lean:

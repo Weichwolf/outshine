@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_form import building_walls
-from outshine.architecture.buildings.facade import STANDARD, FacadeView
+from outshine.architecture.buildings.facade_layout import STANDARD, FacadeView
 from outshine.architecture.buildings.stair_entries import connect_stair_entries
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers

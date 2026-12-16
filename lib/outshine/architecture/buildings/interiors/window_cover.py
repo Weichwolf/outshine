@@ -4,6 +4,8 @@ from zlib import crc32
 
 import numpy as np
 
+from ..facade_layout import opening_axes
+
 # Effective diffuse return through the pane with the cloth in shade.
 LINEN_GLASS = "glass #978e7e"
 
@@ -30,7 +32,6 @@ def gathers(seed):
 def covered_panes(points, repeat, normal, offset):
     """Partition complete local glass quads, including recessed and clipped runs."""
     panes = points.reshape(-1, 4, 3)
-    from ..facade import opening_axes
 
     pitch, rise = repeat.cell_size_m
     width = pitch * repeat.opening_width

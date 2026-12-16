@@ -6,23 +6,21 @@ from dataclasses import replace
 import numpy as np
 import shapely
 
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.glazing import WINDOW_GLAZING
 
 from .building_envelope import exposed_wall
 from .building_foundations import SINK_M
 from .entrances import APPROACH_WIDTH_M, STREET_STOREY_M, edge_frame
-from .facade import (
+from .facade import bay_detail
+from .facade_geometry import clipped_wall, placed, wall_panel
+from .facade_layout import (
     BAY_PITCH_M,
     MIN_WINDOW_WALL_M,
     SILL_MARGIN_M,
     WindowProportions,
-    bay_detail,
-    clipped_wall,
-    placed,
-    wall_panel,
 )
+from .facade_openings import draw_window_sill, opening_parts
 from .interiors.window_views import draw_window_rooms, room_clearance
-from .street_facade import draw_window_sill, opening_parts
 
 
 def fit_hillside_storeys(form, ground):

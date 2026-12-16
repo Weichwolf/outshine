@@ -7,7 +7,7 @@ from outshine.architecture.transport.bus_platforms import PEDESTRIAN_HEADROOM_M
 
 from .building_use import DINING_USES
 from .entrance_canopies import CANOPY_WIDTH_M
-from .facade import members, placed
+from .facade_geometry import members, placed
 from .facade_site import solar_exposure
 
 SLOPE = 0.28

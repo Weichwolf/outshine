@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.roof_edges import FLAT_ROOF_DEPTH_M
+from outshine.architecture.buildings.building_envelope import FLAT_ROOF_DEPTH_M
 from outshine.architecture.transport.rail_vehicle import car_footprints
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.terrain.ground_surface import at_grade_width, route_area

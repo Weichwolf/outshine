@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_form import building_walls
-from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.buildings.interiors import FINISHED_FLOOR_M
 from outshine.architecture.buildings.interiors.bookcases import (
     draw_bookcase,

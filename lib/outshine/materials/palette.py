@@ -29,6 +29,7 @@ from outshine.materials.evaporite_mat import (
     EVAPORITE_MAT_BED,
     MAT_ALBEDO,
 )
+from outshine.materials.glazing import PANE_ROUGHNESS, WINDOW_GLAZING
 from outshine.materials.leaf_litter import FALLEN_LEAF_SURFACES
 from outshine.materials.mangrove_floor import (
     MANGROVE_FLOOR_BLENDS,
@@ -224,12 +225,8 @@ from outshine.water.surveyed_reef import (
     REEF_STONE_MATERIAL,
 )
 
-GLASS_IOR = 1.52
 WATER_IOR = 1.333
 WATER_MATERIALS = ("water", "regional water")
-WINDOW_GLAZING = "window glazing"
-PANE_ROUGHNESS = 0.055
-PANE_TRANSMISSION = (0.97, 0.985, 0.98)
 TUNNEL_LIGHT_RGB = (1.0, 0.89, 0.74)
 TUNNEL_LIGHT_LENS = "transit tunnel luminaire lens"
 ENTRANCE_LIGHT_RGB = (1.0, 0.87, 0.72)

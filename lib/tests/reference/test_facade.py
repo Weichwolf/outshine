@@ -17,18 +17,17 @@ from outshine.architecture.buildings.entrances import (
     _entry_candidates,
     frontages,
 )
-from outshine.architecture.buildings.facade import (
+from outshine.architecture.buildings.facade import draw_facade, flat_bays
+from outshine.architecture.buildings.facade_coverage import FacadeRepeat
+from outshine.architecture.buildings.facade_layout import (
     FLASHING_DEPTH_M,
     PORTRAIT,
     RIBBON,
     SILL_MARGIN_M,
     STANDARD,
     FacadeView,
-    draw_facade,
-    flat_bays,
     window_proportions,
 )
-from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.interiors.window_cover import LINEN_GLASS
 from outshine.architecture.buildings.street_facade import (
     draw_street_storey,
@@ -36,7 +35,7 @@ from outshine.architecture.buildings.street_facade import (
 )
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.glazing import WINDOW_GLAZING
 from outshine.sources.tiles import tile_geography
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.regional_detail import building_shells, visible_windows

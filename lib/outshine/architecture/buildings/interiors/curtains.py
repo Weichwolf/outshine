@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from ..facade import face_grid, members, placed, rectangles
+from ..facade_geometry import face_grid, members, placed, rectangles
 from .window_cover import curtain_seed, gathers, roller_drop
 
 TRACK_OFFSET_M = 0.10

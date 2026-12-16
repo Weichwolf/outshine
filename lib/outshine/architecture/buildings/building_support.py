@@ -3,7 +3,7 @@
 import shapely
 
 from .building_envelope import outline_matches
-from .facade import STOREY_PITCH_M, has_window_bays
+from .facade_layout import STOREY_PITCH_M, has_window_bays
 from .structures import suppressed
 
 

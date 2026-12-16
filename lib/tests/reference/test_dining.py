@@ -12,7 +12,7 @@ from outshine.architecture.buildings.entrances import (
     STREET_STOREY_M,
     Frontage,
 )
-from outshine.architecture.buildings.facade import (
+from outshine.architecture.buildings.facade_layout import (
     MIN_UPPER_STOREY_M,
     FacadeView,
     WindowProportions,
@@ -26,9 +26,9 @@ from outshine.architecture.buildings.street_facade import (
 )
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.glazing import WINDOW_GLAZING
 from outshine.materials.palette import (
     PENDANT_DIFFUSER,
-    WINDOW_GLAZING,
     surface_emission,
     surface_properties,
 )

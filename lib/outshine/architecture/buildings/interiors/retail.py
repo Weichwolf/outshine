@@ -4,7 +4,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from ..facade import members, placed
+from ..facade_geometry import members, placed
 from .display_goods import pedestal_goods
 
 MODULE_M = 0.52

@@ -6,8 +6,9 @@ from dataclasses import dataclass, field
 import numpy as np
 import shapely
 
-from ..facade import clipped_wall, face_grid, opening_axes, placed
-from ..facades import FacadeRepeat
+from ..facade_coverage import FacadeRepeat
+from ..facade_geometry import clipped_wall, face_grid, placed
+from ..facade_layout import opening_axes
 from ..recessed_facades import RecessPlan
 from . import FINISHED_FLOOR_M
 from .bookcases import draw_bookcase, fit_bookcase

@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
-from outshine.materials.palette import GLASS_IOR, PANE_TRANSMISSION, WINDOW_GLAZING
+from outshine.materials.glazing import GLASS_IOR, PANE_TRANSMISSION, WINDOW_GLAZING
 from outshine.rendering.image import gl_context
 
 

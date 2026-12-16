@@ -3,9 +3,10 @@
 import numpy as np
 import shapely
 
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.glazing import WINDOW_GLAZING
 
-from .facade import HALL_PITCH_M, face_grid, members
+from .facade_geometry import face_grid, members
+from .facade_layout import HALL_PITCH_M
 from .interiors.hall import DECK_THICKNESS_M, hall_grid
 
 PANEL_M = 1.25

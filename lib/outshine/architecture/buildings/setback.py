@@ -6,7 +6,7 @@ import shapely
 
 from .building_colours import building_seed
 from .entrances import DOOR_WIDTH_M, STREET_STOREY_M
-from .facade import BAY_PITCH_M, STOREY_PITCH_M, has_window_bays
+from .facade_layout import BAY_PITCH_M, STOREY_PITCH_M, has_window_bays
 from .facade_site import RESIDENTIAL
 from .roof_plant import plant_footprint
 

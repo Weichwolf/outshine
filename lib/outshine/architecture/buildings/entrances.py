@@ -12,7 +12,7 @@ from outshine.architecture.buildings.entrance_walks import (
     EntranceWalk,
     fit_entrance_walk,
 )
-from outshine.architecture.buildings.facade import BAY_PITCH_M
+from outshine.architecture.buildings.facade_layout import BAY_PITCH_M
 from outshine.architecture.transport.bridges import slab
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.route_graph import NON_PUBLIC
@@ -35,7 +35,7 @@ from .building_use import (
     STOREFRONT_USES,
     occupants_by_building,
 )
-from .interiors.window_views import WINDOW_RECESS_M
+from .facade_layout import WINDOW_RECESS_M
 
 DOOR_WIDTH_M = 1.35
 DOOR_HEIGHT_M = 2.24

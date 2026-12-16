@@ -5,17 +5,18 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.glazing import WINDOW_GLAZING
 
 from .entrances import edge_frame
-from .facade import RELIEF_M, RELIEF_PIXELS, RIBBON, clipped_wall, placed
+from .facade_geometry import clipped_wall, placed
+from .facade_layout import RELIEF_M, RELIEF_PIXELS, RIBBON
+from .facade_openings import draw_window_sill, opening_parts
 from .interiors.window_views import (
     MAX_ROOM_DEPTH_M,
     ROOM_JAMB_M,
     draw_window_rooms,
     room_clearance,
 )
-from .street_facade import draw_window_sill, opening_parts
 
 
 @dataclass(frozen=True)

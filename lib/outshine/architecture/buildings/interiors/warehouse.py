@@ -6,7 +6,8 @@ import numpy as np
 import shapely
 
 from ..entrances import WALK_WIDTH_M
-from ..facade import RELIEF_PIXELS, members
+from ..facade_geometry import members
+from ..facade_layout import RELIEF_PIXELS
 
 UPRIGHT = "green enamel #2c5759"
 RAIL = "green enamel #d28338"

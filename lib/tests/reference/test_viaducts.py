@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.roof_edges import FLAT_ROOF_DEPTH_M
+from outshine.architecture.buildings.building_envelope import FLAT_ROOF_DEPTH_M
 from outshine.architecture.transport.bridge_approaches import (
     BridgeApproach,
     GroundRoadArm,

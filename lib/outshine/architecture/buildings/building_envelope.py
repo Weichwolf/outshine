@@ -8,6 +8,7 @@ from shapely.geometry import LineString, box
 
 from outshine.architecture.buildings.structures import suppressed
 
+FLAT_ROOF_DEPTH_M = 0.27
 FACE_EPSILON_M = 1e-6
 MIN_PARENT_COVERAGE = 0.9
 

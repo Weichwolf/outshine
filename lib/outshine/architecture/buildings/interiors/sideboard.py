@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from ..facade import members, placed
+from ..facade_geometry import members, placed
 
 MODULE_M = 0.60
 COUNTER_DEPTH_M = 0.62

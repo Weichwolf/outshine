@@ -29,7 +29,8 @@ from outshine.architecture.buildings.entrances import (
     frontages,
     pave_entrances,
 )
-from outshine.architecture.buildings.facade import PORTRAIT, RIBBON, FacadeView
+from outshine.architecture.buildings.facade_layout import PORTRAIT, RIBBON, FacadeView
+from outshine.architecture.buildings.facade_openings import opening_parts
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     FIXTURE_DEPTH_M,
     install_entrance_luminaires,
@@ -39,17 +40,16 @@ from outshine.architecture.buildings.stair_approaches import fit_stair_turn
 from outshine.architecture.buildings.street_facade import (
     draw_low_front,
     entrance_steps,
-    opening_parts,
 )
 from outshine.architecture.transport.bus_platforms import PEDESTRIAN_HEADROOM_M
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.normals import vertex_normals
+from outshine.materials.glazing import WINDOW_GLAZING
 from outshine.materials.palette import (
     ENTRANCE_LIGHT_LENS,
     EXTERIOR_ENTRANCE_LIGHT_LENS,
-    WINDOW_GLAZING,
 )
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,

@@ -7,15 +7,13 @@ import numpy as np
 import shapely
 
 from ..building_use import RETAIL_USES
-from ..facade import (
+from ..facade_geometry import clipped_wall, face_grid, members, placed
+from ..facade_layout import (
     BAY_PITCH_M,
     MIN_WINDOW_WALL_M,
     RIBBON,
     STANDARD,
-    clipped_wall,
-    face_grid,
-    members,
-    placed,
+    WINDOW_RECESS_M,
 )
 from . import FINISHED_FLOOR_M
 from .bookcases import draw_rear_bookcase
@@ -27,7 +25,6 @@ from .retail import draw_display
 from .window_cover import curtain_seed
 from .workspaces import draw_workspace
 
-WINDOW_RECESS_M = 0.135
 MAX_ROOM_WINDOWS = 3
 ROOM_JAMB_M = 0.25
 MIN_JAMB_M = 0.06

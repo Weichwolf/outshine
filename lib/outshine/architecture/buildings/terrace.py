@@ -8,7 +8,9 @@ import shapely
 
 from .balcony_bays import door_opening
 from .balcony_planters import DEPTH, HEIGHT, WIDTH, planted_trough
-from .facade import BAY_PITCH_M, RIBBON, draw_facade, placed, wall_panel
+from .facade import draw_facade
+from .facade_geometry import placed, wall_panel
+from .facade_layout import BAY_PITCH_M, RIBBON
 from .interiors.corner_rooms import CornerRooms
 from .sunshades import BLADE_PITCH_M, timber_pergola
 

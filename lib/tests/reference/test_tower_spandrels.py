@@ -2,8 +2,8 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.facade import opening_axes
-from outshine.architecture.buildings.facades import FacadeRepeat
+from outshine.architecture.buildings.facade_coverage import FacadeRepeat
+from outshine.architecture.buildings.facade_layout import opening_axes
 from outshine.architecture.buildings.tower_spandrels import local_panels
 from outshine.world.regional_detail import visible_windows
 

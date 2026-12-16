@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_form import building_walls
-from outshine.architecture.buildings.facade import HALL, FacadeView
+from outshine.architecture.buildings.facade_layout import HALL, FacadeView
 from outshine.architecture.buildings.loading_gate import draw_loading_gate
 from outshine.architecture.service_access import (
     PavementSurface,

@@ -14,13 +14,13 @@ from outshine.geometry.mesh_buffers import (
 from outshine.geometry.polygons import polygons
 
 from .building_colours import building_seed
-from .facade import RELIEF_PIXELS
+from .building_envelope import FLAT_ROOF_DEPTH_M
+from .facade_layout import RELIEF_PIXELS
 from .hall_roof import draw_rooflights
 from .roof_services import draw_roof_services
 from .section_roofs import RoofSection, section_surface
 from .terrace import PARAPET_WIDTH, draw_terrace_troughs
 
-FLAT_ROOF_DEPTH_M = 0.27
 GABLE_OVERHANG_M = 0.36
 FASCIA_DEPTH_M = 0.16
 DRIP_EDGE_M = 0.045

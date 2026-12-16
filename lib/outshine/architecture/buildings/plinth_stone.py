@@ -4,7 +4,8 @@ import numpy as np
 import shapely
 
 from .entrances import APPROACH_WIDTH_M, edge_frame
-from .facade import RELIEF_PIXELS, SILL_MARGIN_M, members, placed
+from .facade_geometry import members, placed
+from .facade_layout import RELIEF_PIXELS, SILL_MARGIN_M
 from .hillside import BASEMENT_BAND_M, HEAD_DEPTH_M
 from .storefront import DISPLAY_SILL_M, PANEL_BASE_M
 

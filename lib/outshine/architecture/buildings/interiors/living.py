@@ -8,7 +8,7 @@ from scipy.spatial import ConvexHull
 
 from outshine.geometry.mesh_buffers import MeshBuffers
 
-from ..facade import members, placed
+from ..facade_geometry import members, placed
 
 BAY_M = 0.68
 ARM_M = 0.12

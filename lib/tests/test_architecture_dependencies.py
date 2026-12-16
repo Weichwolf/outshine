@@ -123,45 +123,23 @@ class ArchitectureDependencies(unittest.TestCase):
         self.assertEqual(self.graph[package + "hip_validation"], {package + "hip_plan"})
         self.assertEqual(self.graph[package + "hip_plan"], {package + "scope"})
 
-    def test_protected_modules_stay_outside_import_cycles(self):
-        protected = {
-            "outshine.architecture.site_plan",
-            "outshine.architecture.station_access",
-            "outshine.architecture.buildings.modelling.skeleton_plan",
-            "outshine.architecture.buildings.modelling.hip_plan",
-            "outshine.architecture.buildings.modelling.hip_fit",
-            "outshine.architecture.buildings.modelling.hip_validation",
-            "outshine.architecture.buildings.modelling.roof_partition",
-            "outshine.architecture.building_sites",
-            "outshine.architecture.covered_access",
-            "outshine.architecture.buildings.hall_concourses",
-            "outshine.architecture.buildings.station_branches",
-            "outshine.architecture.buildings.station_contacts",
-            "outshine.contracts",
-        }
-        self.assertFalse(protected - self.graph.keys())
-        for package in (
-            "outshine.architecture.transport",
-            "outshine.geometry",
-            "outshine.sources",
-            "outshine.terrain",
-            "outshine.vegetation",
-            "outshine.water",
-        ):
-            self.assertIn(package, self.graph)
-            protected.update(
-                name
-                for name in self.graph
-                if name == package or name.startswith(package + ".")
+    def test_only_the_existing_modelling_group_can_have_import_cycles(self):
+        # Remove this exception once shape operations no longer import their owner.
+        package = "outshine.architecture.buildings.modelling."
+        remaining = {
+            package + name
+            for name in (
+                "area_split", "asset_load", "component_geometry", "components",
+                "cut_geos", "cut_source", "cut_topology", "edge_extrude", "extrude",
+                "faces", "group_components", "hip_exterior_mesh", "insert", "offset",
+                "roof_hip", "roof_mesh", "roof_ridge", "roof_shed", "scope_bbox",
+                "scope_geometry", "shape", "split", "uv_normalize", "wire", "wire_components",
             )
-        self.assertEqual(
-            [
-                group
-                for group in cyclic_groups(self.graph)
-                if protected.intersection(group)
-            ],
-            [],
-        )
+        }
+        groups = cyclic_groups(self.graph)
+        self.assertLessEqual(len(groups), 1, groups)
+        for group in groups:
+            self.assertFalse(set(group) - remaining, group)
 
 
 if __name__ == "__main__":

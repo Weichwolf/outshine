@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from .facade import face_grid
+from .facade_geometry import face_grid
 
 GAUGE_M = 0.34
 TILE_WIDTH_M = 0.28

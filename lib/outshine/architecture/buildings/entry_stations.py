@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from .facade import members, placed
+from .facade_geometry import members, placed
 
 
 def draw_entry_station(meshes, opening, clear, a, axis, normal, bottom, site):

@@ -2,9 +2,9 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade_coverage import FacadeRepeat
+from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.buildings.facade_site import FacadeSite, solar_exposure
-from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.sliding_shutters import (
     draw_shutters,
     shutter_parts,

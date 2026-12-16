@@ -5,12 +5,12 @@ import shapely
 
 from outshine.architecture.transport.bus_platforms import PEDESTRIAN_HEADROOM_M
 
+from .facade_geometry import members, placed
 from .facade_site import solar_exposure
 
 
 def draw_sunshades(meshes, site, openings, a, axis, normal, bottom, clear, *, upper):
     from .entrance_canopies import CANOPY_WIDTH_M
-    from .facade import members, placed
 
     if site is None or site.latitude is None:
         return
@@ -61,8 +61,6 @@ BLADE_PITCH_M = 0.15
 
 def timber_pergola(half, depth, bearing, supports):
     """Run spaced timber blades across cantilevered steel arms."""
-    from .facade import members
-
     arms = members(supports, [[bearing - 0.12, bearing]], 0, depth)
     centres = np.linspace(0.10, depth - 0.08, round(depth / BLADE_PITCH_M))
     spans = centres[:, None] + [-0.045, 0.045]

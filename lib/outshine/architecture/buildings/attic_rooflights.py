@@ -5,10 +5,10 @@ import shapely
 
 from outshine.geometry.mesh_buffers import add_polygon_cap
 from outshine.geometry.polygons import polygons
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.glazing import WINDOW_GLAZING
 
 from .clay_roof import GAUGE_M, draw_courses, draw_ridges
-from .facade import BAY_PITCH_M, STOREY_PITCH_M
+from .facade_layout import BAY_PITCH_M, STOREY_PITCH_M
 from .roof_finish import pitched_finish
 from .rooflight_panels import DEPTH_M, FRAME_MATERIAL, GLASS_MATERIAL, template
 

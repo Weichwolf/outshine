@@ -5,7 +5,8 @@ import shapely
 
 from .building_use import STOREFRONT_USES
 from .entrances import APPROACH_WIDTH_M
-from .facade import SILL_MARGIN_M, members, placed
+from .facade_geometry import members, placed
+from .facade_layout import SILL_MARGIN_M
 from .storefront_panels import clad_panel, trim_finish
 
 DISPLAY_SILL_M = 0.32

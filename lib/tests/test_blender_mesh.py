@@ -58,7 +58,7 @@ class BlenderMeshes(unittest.TestCase):
 
     def test_facade_members_keep_flat_faces_unless_smoothing_is_requested(self):
         import bpy
-        from outshine.architecture.buildings.facade import members
+        from outshine.architecture.buildings.facade_geometry import members
         from outshine.rendering.blender import upload
 
         vertices, faces = members([[0, 0.06]], [[0.8, 2.3]], -0.01, 0.65)

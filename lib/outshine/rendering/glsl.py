@@ -42,6 +42,12 @@ from outshine.materials.detail_coordinates import (
     WAVES,
 )
 from outshine.materials.evaporite_mat import EVAPORITE_MAT_BED
+from outshine.materials.glazing import (
+    GLASS_IOR,
+    PANE_ROUGHNESS,
+    PANE_TRANSMISSION,
+    WINDOW_GLAZING,
+)
 from outshine.materials.ground_detail import (
     BARK_BOX_BLEND,
     BEDROCK_DETAIL,
@@ -78,20 +84,16 @@ from outshine.materials.mineral_finishes import (
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
-    GLASS_IOR,
     GROUND_BLENDS,
     LANDSCAPE_BLEND,
     LANDSCAPE_SUBSTRATES,
     METALLIC,
-    PANE_ROUGHNESS,
-    PANE_TRANSMISSION,
     SECONDARY_GROUND_BLENDS,
     SPECULAR_WEIGHT,
     STONE_MOSS_RGB,
     SURFACES,
     WATER_IOR,
     WATER_MATERIALS,
-    WINDOW_GLAZING,
     surface_emission,
     surface_properties,
 )

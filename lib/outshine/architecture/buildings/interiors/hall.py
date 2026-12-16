@@ -10,11 +10,10 @@ from outshine.geometry.mesh_members import rectangular_member
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 from ..entrances import WALK_WIDTH_M, Frontage, _entry_strip, edge_frame
-from ..facade import HALL_PITCH_M, FacadeView
+from ..facade_layout import HALL_PITCH_M, WINDOW_RECESS_M, FacadeView
 from . import FINISHED_FLOOR_M
 from .entrance_lighting import FIXTURE_LENGTH_M, FIXTURE_WIDTH_M, EntranceLightSeat
 from .warehouse import draw_storage
-from .window_views import WINDOW_RECESS_M
 
 POST = 0.28
 BEAM_DEPTH = 0.54

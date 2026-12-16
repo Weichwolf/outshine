@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 from outshine.architecture.buildings.facade_cells import cell_complement
-from outshine.architecture.buildings.facades import FacadeRepeat
+from outshine.architecture.buildings.facade_coverage import FacadeRepeat
 
 
 class FacadeCells(unittest.TestCase):

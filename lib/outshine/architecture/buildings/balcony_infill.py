@@ -4,6 +4,8 @@ from functools import lru_cache
 
 import numpy as np
 
+from .facade_geometry import face_grid, members, rectangles
+
 
 def guard_cladding(plan, seed, detailed):
     enamel = bool(seed & 4)
@@ -25,8 +27,6 @@ def without_front(points, faces, depth):
 
 @lru_cache(maxsize=128)
 def _guard_front(plan, enamel, detailed):
-    from .facade import face_grid, members, rectangles
-
     half = plan.width_m / 2
     height = plan.guard_height_m
     front = plan.depth_m

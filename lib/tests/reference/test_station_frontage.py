@@ -8,8 +8,9 @@ from outshine.architecture.buildings.building_form import (
     building_form,
     station_envelope,
 )
-from outshine.architecture.buildings.facade import RIBBON, FacadeView, bay_frames
-from outshine.architecture.buildings.facades import FacadeRepeat
+from outshine.architecture.buildings.facade import bay_frames
+from outshine.architecture.buildings.facade_coverage import FacadeRepeat
+from outshine.architecture.buildings.facade_layout import RIBBON, FacadeView
 from outshine.architecture.buildings.rail_station import StationHall
 from outshine.geometry.mesh_buffers import MeshBuffers
 

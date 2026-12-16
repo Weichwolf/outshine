@@ -5,6 +5,8 @@ from zlib import crc32
 
 import numpy as np
 
+from .facade_geometry import members
+
 WIDTH = 1.04
 DEPTH = 0.24
 HEIGHT = 0.22
@@ -13,8 +15,6 @@ RIM = 0.02
 
 @lru_cache(maxsize=1)
 def trough():
-    from .facade import members
-
     half = WIDTH / 2
     end = DEPTH / 2
     parts = [
@@ -51,8 +51,6 @@ def planter_parts(plan, site, column, row, normal, rail):
 
 def parapet_garden(plan, planting, identity, inset):
     """Seat flush-front boxes on the wall with a pair of inboard shelf angles."""
-    from .facade import members
-
     gap = 0.06
     pair = plan.width_m >= 2 * WIDTH + gap + 0.60
     count = 2 if pair and identity & 1 else 1
