@@ -99,7 +99,11 @@ from outshine.architecture.transport.access_selection import select_site_access
 from outshine.architecture.transport.bank_drains import drain_bank_bore
 from outshine.architecture.transport.boarding_lift_geometry import draw_boarding_lifts
 from outshine.architecture.transport.boarding_lifts import plan_boarding_lifts
-from outshine.architecture.transport.bridge_caps import LayeredRoadCaps, RoadCapJoints
+from outshine.architecture.transport.bridge_caps import (
+    LayeredRoadCaps,
+    RoadCapJoints,
+    road_cut_walls,
+)
 from outshine.architecture.transport.bridgehead_fit import (
     bridgehead_deck_limit,
     draw_bridgehead,
@@ -201,6 +205,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     ROAD_WIDTH,
+    SOIL_MATERIALS,
     WALK_MATERIALS,
     at_grade_width,
     excavate_soil,
@@ -2322,7 +2327,15 @@ def _assemble(
     deck_end_gaps = []
     rejected_bridge_caps = []
     unfitted_routes = []
-    layered_roads = LayeredRoadCaps()
+    layered_roads = LayeredRoadCaps(
+        (tags["layer"], tags["id"], axis)
+        for axis, tags in transport
+        if tags.get("layer")
+        and not tags.get("brunnel")
+        and tags.get("id") is not None
+        and route_class(tags) in ROAD_WIDTH
+        and route_class(tags) != "path"
+    )
     joints = RoadCapJoints(pavement[name] for name in CARRIAGEWAY_MATERIALS)
     path_caps = defaultdict(list)
     for path in architecture.fitted_paths:
@@ -2547,7 +2560,10 @@ def _assemble(
                     continue
                 if replaced_carriageway and (bridge or level):
                     cap_axis = clipped
-                clipped = clipped.buffer(line_width / 2, cap_style="flat")
+                if level and not bridge and material == "road" and kind in ROAD_WIDTH:
+                    clipped = layered_roads.ribbon(clipped, level, line_width)
+                else:
+                    clipped = clipped.buffer(line_width / 2, cap_style="flat")
             clipped = polygonal_area(clipped)
             if clipped.is_empty:
                 continue
@@ -2691,6 +2707,23 @@ def _assemble(
         lambda xy: source.height(xy) + 0.035,
     ):
         unfitted_routes.append(UnfittedRouteSurface(way, footprint, "road", faces))
+    if layered_roads.approaches:
+        cuts, sections = zip(*layered_roads.approaches, strict=True)
+        area = shapely.union_all(cuts)
+        vertices, faces = meshes["road"]
+        road_cut_walls(
+            meshes,
+            area,
+            np.asarray(vertices)[
+                np.concatenate([faces[section] for section in sections])
+            ],
+            (
+                meshes[name]
+                for name in SOIL_MATERIALS
+                if name in meshes and len(meshes[name][1])
+            ),
+        )
+        excavate_soil(meshes, area)
     architecture.rejected_bridge_caps = tuple(rejected_bridge_caps)
     if architecture.indoor_routes:
         draw_mounted_indoor_routes(

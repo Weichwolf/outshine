@@ -2,7 +2,11 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.bridge_caps import LayeredRoadCaps, RoadCapJoints
+from outshine.architecture.transport.bridge_caps import (
+    LayeredRoadCaps,
+    RoadCapJoints,
+    road_cut_walls,
+)
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
 
 
@@ -84,3 +88,27 @@ class LayeredRoadTests(unittest.TestCase):
         points = np.asarray(meshes["road"][0])
         np.testing.assert_allclose(points[points[:, 0] == 1, 2], 0)
         np.testing.assert_allclose(points[points[:, 0] > 1, 2], 5)
+
+    def test_only_shared_bends_round_the_outer_corner(self):
+        a = shapely.LineString([(0, 0), (5, 0)])
+        b = shapely.LineString([(5, 0), (5, 5)])
+        caps = LayeredRoadCaps([(1, 1, a), (1, 2, b)])
+        pavement = caps.ribbon(a, 1, 2).union(caps.ribbon(b, 1, 2))
+        self.assertTrue(pavement.covers(shapely.Point(5.5, -0.5)))
+        self.assertEqual(pavement.bounds, (0, -1, 6, 5))
+        separated = LayeredRoadCaps([(1, 1, a), (2, 2, b)])
+        self.assertEqual(separated.ribbon(a, 1, 2).bounds, (0, -1, 5, 1))
+
+    def test_soil_cut_closes_both_sides_of_a_sloping_road(self):
+        meshes = MeshBuffers()
+        road = shapely.box(0, 0, 4, 2)
+        add_polygon_cap(meshes, "road", road, lambda xy: xy[:, 0] - 2)
+        add_polygon_cap(meshes, "grass", shapely.box(-1, -1, 5, 3), lambda xy: 0)
+        meshes.pack()
+        v, f = meshes["road"]
+        road_cut_walls(meshes, road, v[f], [meshes["grass"]])
+        vertices, faces = map(np.asarray, meshes["retaining wall"])
+        a, b, c = vertices[faces].transpose(1, 0, 2)
+        area = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
+        self.assertTrue((area > 0).all())
+        self.assertAlmostEqual(area.sum(), 16)
