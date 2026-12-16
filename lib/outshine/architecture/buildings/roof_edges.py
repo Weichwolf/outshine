@@ -239,5 +239,6 @@ def draw_flat_roof(
             seed=seed,
             latitude=getattr(source, "lat", None),
             above=view.elevation > top,
+            walkable=inside if hall is None else bed,
         )
     return deck

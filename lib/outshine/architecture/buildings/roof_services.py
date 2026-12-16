@@ -6,11 +6,12 @@ import shapely
 from ._rectangle import minimum_rectangle
 from .facade import members
 from .facade_site import RESIDENTIAL
-from .roof_access import draw_stair_head
+from .roof_access import draw_stair_head, draw_walk_pads, service_rows
 
 MODULE_M = 1.78
 HALF_DEPTH_M = 1.08
 GAP_M = 0.04
+AISLE_M = 0.75
 HALF_RUN_M = (3 * MODULE_M + 2 * GAP_M) / 2
 
 
@@ -47,7 +48,7 @@ def _layout(bed, axes):
     points = shapely.get_coordinates(bed) @ axes.T
     (west, south), (east, north) = points.min(axis=0), points.max(axis=0)
     along = _stations(west, east, 2 * HALF_RUN_M, 0.9)
-    across = _stations(south, north, 2 * HALF_DEPTH_M + GAP_M, 0.75)
+    across = _stations(south, north, 2 * HALF_DEPTH_M + GAP_M, AISLE_M)
     centres = np.stack(np.meshgrid(along, across), axis=-1).reshape(-1, 2) @ axes
 
     def fits(sites, half_run):
@@ -98,7 +99,16 @@ def _solar_field(sites, axes, centre, seed, partial):
 
 
 def draw_roof_services(
-    meshes, bed, deck, tags, workplace, *, seed=None, latitude=None, above=True
+    meshes,
+    bed,
+    deck,
+    tags,
+    workplace,
+    *,
+    seed=None,
+    latitude=None,
+    above=True,
+    walkable=None,
 ):
     if bed.is_empty:
         return
@@ -158,6 +168,18 @@ def draw_roof_services(
             seed,
             solar is None and not workplace and seed is not None,
         )
+        if stairs and len(sites):
+            served, pads = service_rows(
+                bed if walkable is None else walkable,
+                centre,
+                direction,
+                sites,
+                MODULE_M,
+                HALF_DEPTH_M + GAP_M / 2,
+                AISLE_M,
+            )
+            sites = sites[served]
+            draw_walk_pads(meshes, centre, direction, deck, pads, MODULE_M)
         if len(sites):
             draw_solar_tables(meshes, sites, axes, deck)
 

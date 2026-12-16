@@ -3,6 +3,7 @@
 from itertools import pairwise
 
 import numpy as np
+import shapely
 
 from .facade import members, wall_panel
 
@@ -32,3 +33,50 @@ def draw_stair_head(meshes, centre, axes, deck):
         box("frame", [-2.13, -0.37], [lo, hi], 1.72, 2.29)
         for z in np.arange(1.78, 2.28, 0.10):
             box("street trim", [-2.08, -0.42], [lo - 0.035, hi + 0.035], z, z + 0.045)
+
+
+def service_rows(deck, origin, axes, sites, width, depth, aisle):
+    """Reach both outside edges of paired panels from the stair landing."""
+    # Use the same reduction for both copies of each closing vertex.
+    local = shapely.transform(deck, lambda p: np.einsum("ij,kj->ik", p - origin, axes))
+    centres = (sites - origin) @ axes.T
+    tables = shapely.box(
+        centres[:, 0] - width / 2,
+        centres[:, 1] - depth,
+        centres[:, 0] + width / 2,
+        centres[:, 1] + depth,
+    )
+    head = shapely.box(-2.56, -1.055, 1.37, 1.055)
+    free = local.difference(head.union(shapely.union_all(tables)))
+    # A 60 cm walking envelope plus clearance for rounded buffer corners.
+    paths = free.buffer(-0.31, quad_segs=4)
+    landing = shapely.Point(1.92, 0)
+    area = next(
+        (part for part in shapely.get_parts(paths) if part.contains(landing)), None
+    )
+    if area is None:
+        return np.zeros(len(sites), dtype=bool), np.empty((0, 2))
+    rows = centres[:, None, :] + [[0, -depth - aisle / 2], [0, depth + aisle / 2]]
+    shapely.prepare(area)
+    served = shapely.contains_xy(area, rows[:, :, 0], rows[:, :, 1]).all(axis=1)
+    pads = np.unique(np.round(rows[served].reshape(-1, 2), 6), axis=0)
+    # Adjacent rows share pads. Omit pads overhanging a notch or light well.
+    spans = shapely.box(
+        pads[:, 0] - width / 2 + 0.02,
+        pads[:, 1] - 0.28,
+        pads[:, 0] + width / 2 - 0.02,
+        pads[:, 1] + 0.28,
+    )
+    return served, pads[shapely.covers(free, spans)]
+
+
+def draw_walk_pads(meshes, origin, axes, deck, pads, width):
+    if not len(pads):
+        return
+    span = width / 2 - 0.02
+    points, faces = members([[-span, span]], [[-0.28, 0.28]], 0, 0.035)
+    offsets = np.arange(len(pads))[:, None, None] * len(points)
+    vertices = np.broadcast_to(points, (len(pads), *points.shape)).copy()
+    vertices[:, :, :2] = (vertices[:, :, :2] + pads[:, None, :]) @ axes + origin
+    vertices[:, :, 2] += deck
+    meshes.add("roof coping", vertices.reshape(-1, 3), (faces + offsets).reshape(-1, 3))
