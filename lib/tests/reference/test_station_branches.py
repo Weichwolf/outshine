@@ -8,7 +8,10 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.architecture.buildings.station_branches import fit_concourse
-from outshine.architecture.buildings.station_contacts import verified_stair_contacts
+from outshine.architecture.buildings.station_contacts import (
+    _seated,
+    verified_stair_contacts,
+)
 from outshine.architecture.buildings.surface_platforms import SurfacePlatform
 from outshine.architecture.site_plan import AccessPlan, ArchitecturePlan
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap, vertical_faces
@@ -174,6 +177,15 @@ class StationBranchTest(unittest.TestCase):
             replace(access, hall_concourses=(hall,))
         joined = replace(access, hall_concourses=(hall,), covered_walks=(hall.link,))
         self.assertIs(joined.hall_concourses[0].link, joined.covered_walks[0])
+
+    def test_oblique_flight_does_not_change_the_side_of_a_landing_corner(self):
+        port = SimpleNamespace(point=(0, 0), edge=np.array([[-1., 0.], [1., 0.]]), elevation=0.)
+        points = np.array([[-1., 0., 0.], [-0.9, 0., 0.], [1., 0., 0.], [0., 0.1, 0.]])
+        faces = np.array([[0, 1, 3], [1, 2, 3]])
+        along = np.array([0.2, 1.])
+        self.assertTrue(_seated((points, faces), port, along))
+        self.assertFalse(_seated((points, faces[1:]), port, along))
+        self.assertFalse(_seated((points, faces), port, -along))
 
     def test_partial_or_displaced_landing_does_not_count_as_a_contact(self):
         revision = fit(*scene())

@@ -23,7 +23,13 @@ def _seated(surface, port, direction):
     cells = vertices[faces[window]]
     # The same material may occur on other storeys and on both sides of
     # this edge. A tread cannot serve as evidence for its own landing.
-    side = (cells[:, :, :2].mean(axis=1) - port.point) @ direction
+    # A turning flight's end-to-end chord can be oblique to its toe.
+    # Orient the edge normal with the flight, then measure from the actual rim.
+    a, b = port.edge
+    tangent = b - a
+    normal = np.array([-tangent[1], tangent[0]], dtype=float)
+    normal *= np.sign(normal @ direction)
+    side = (cells[:, :, :2].mean(axis=1) - a) @ normal
     levels = cells[:, :, 2]
     owned = cells[
         (side > 0)
@@ -71,3 +77,46 @@ def verified_stair_contacts(meshes, concourse):
         ):
             return False
     return bool(concourse.branches)
+
+
+def hall_contact_failure(floor, panels, stairs, meshes):
+    """Return the first missing physical witness in a fitted ground hall."""
+    tol = CONTACT_TOLERANCE_M
+    if not panels:
+        return "missing hall pavement"
+    cells = np.concatenate(panels)
+    flat = cells[np.all(abs(cells[:, :, 2] - floor.elevation) <= tol, axis=1)]
+    polygons = shapely.polygons(flat[:, :, :2])
+    cover = shapely.union_all(polygons[shapely.area(polygons) > tol**2])
+    if not cover.buffer(tol).covers(floor.footprint):
+        return "incomplete level hall pavement"
+
+    # Refitting a head at a platform can change the flight owner. Match
+    # the two final lower ports by their complete edges, in either order.
+    contacts = []
+    opening = floor.edge.buffer(tol)
+    for stair in stairs:
+        low = min(stair.ports, key=lambda p: p.elevation)
+        edge = shapely.LineString(low.edge)
+        if abs(low.elevation - floor.elevation) <= tol and opening.covers(edge):
+            contacts.append((edge, stair, low))
+    if len(contacts) != 2 or not shapely.union_all(
+        [edge for edge, *_ in contacts]
+    ).buffer(tol).covers(floor.edge):
+        return "unmatched hall stair edges"
+
+    paving = cells.reshape(-1, 3), np.arange(cells.size // 3).reshape(-1, 3)
+    for _, stair, low in contacts:
+        # A switchback can put both ends on the same cross section.
+        adjacent = stair.sections[1 if low is stair.ports[0] else -2]
+        along = adjacent.mean(axis=0) - low.point
+        if stair.material not in meshes:
+            return "missing hall stair surface"
+        treads = tuple(map(np.asarray, meshes[stair.material]))
+        if not (
+            _seated(paving, low, -along)
+            and _seated(treads, low, along)
+            and _treads_covered(treads, stair)
+        ):
+            return "unverified hall stair contact"
+    return None
