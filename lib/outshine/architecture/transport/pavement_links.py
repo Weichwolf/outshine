@@ -83,7 +83,10 @@ def fit_pavement_link(
         origin = np.zeros(2)
 
         def project(shape):
-            return shapely.transform(shape, lambda xy: (xy - points[0]) @ axes.T)
+            # Use the same reduction for the first and last vertex of every ring.
+            return shapely.transform(
+                shape, lambda xy: np.einsum("ij,kj->ik", xy - points[0], axes)
+            )
 
     else:
         origin = points[0]
