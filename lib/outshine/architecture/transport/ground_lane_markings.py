@@ -76,7 +76,10 @@ def _junctions(axes, widths, bounds):
     sine = cross / np.maximum(length[:, 0] * length[:, 1], 1e-12)
     radii = widths[pairs].max(axis=1) * sine
     keep = radii > 0
-    return shapely.STRtree(points[keep]), radii[keep], pairs[keep]
+    # A side road ending on a through road transfers wear to the turning arcs.
+    ends = np.minimum(along, shapely.length(lines) - along) <= CONTACT_TOLERANCE_M
+    terminating = np.where(ends & ~ends[:, ::-1], along, np.nan)
+    return shapely.STRtree(points[keep]), radii[keep], pairs[keep], terminating[keep]
 
 
 class WheelPolish:
@@ -95,7 +98,7 @@ class WheelPolish:
         self.widths = np.array([course.width for course in courses])
         self.lanes = np.array([course.lanes for course in courses])
         self.index = shapely.STRtree([course.footprint for course in courses])
-        self.junctions, self.radii, self.pairs = _junctions(
+        self.junctions, self.radii, self.pairs, self.terminating = _junctions(
             self.axes, self.widths, bounds
         )
 
@@ -120,6 +123,7 @@ class WheelPolish:
         lateral = np.abs((offset + half) % lane - lane / 2)
         gauge = np.minimum(0.78, 0.27 * lane)
         spread = np.zeros(len(hit))
+        through = np.ones(len(hit))
         if len(self.radii):
             p, j = self.junctions.query(points[hit], "dwithin", self.radii.max())
             related = (self.pairs[j] == row[p, None]).any(axis=1)
@@ -127,10 +131,19 @@ class WheelPolish:
             d = shapely.distance(points[hit[p]], self.junctions.geometries[j])
             t = np.maximum(0, 1 - d / self.radii[j])
             np.maximum.at(spread, p, t * t * (3 - 2 * t))
+            arm = (self.pairs[j, 1] == row[p]).astype(int)
+            end = self.terminating[j, arm]
+            terminal = np.isfinite(end)
+            k = p[terminal]
+            if len(k):
+                station = shapely.line_locate_point(self.axes[row[k]], points[hit[k]])
+                remaining = np.abs(station - end[terminal])
+                fade = np.clip(remaining / half[k], 0, 1)
+                np.minimum.at(through, k, fade * fade * (3 - 2 * fade))
         sigma = 0.26 + 0.48 * spread
         pressure = (0.26 / sigma) * np.exp(-0.5 * ((lateral - gauge) / sigma) ** 2)
         pressure *= np.clip((half - offset) / 0.45, 0, 1)
-        np.maximum.at(wear, indices[hit], pressure)
+        np.maximum.at(wear, indices[hit], pressure * through)
         if len(self.tracks):
             # Fade tyre pressure at each tangent instead of stamping a round
             # end cap in the intersection. Overlapping turns share the finish.

@@ -93,6 +93,25 @@ class RoadCurveTest(unittest.TestCase):
         np.testing.assert_array_equal(junction[3:], straight[3:])
         np.testing.assert_array_equal(junction, sample(service, cross, road, cross))
 
+    def test_side_road_polish_fades_into_the_through_road(self):
+        axes = [
+            shapely.LineString(coords)
+            for coords in ([(-12, 0), (12, 0)], [(0, -12), (0, 0)])
+        ]
+        ground = (
+            np.array([[-15, -15, 0], [15, -15, 0], [15, 15, 0], [-15, 15, 0]]),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        points = np.array([[2.53, y, 0] for y in (-4, -0.01, 0, 0.01)])
+        for arm in (axes[1], axes[1].reverse()):
+            courses = [
+                TrafficCourse(a, a.buffer(3.5, cap_style="flat"), 7, 2)
+                for a in (axes[0], arm)
+            ]
+            wear = WheelPolish(courses, ground, np.zeros(3)).sample(points)
+            self.assertGreater(wear[0], wear[1])
+            self.assertLess(np.ptp(wear[1:]), 0.02)
+
     def test_polish_turns_only_between_connected_one_way_lanes_on_the_ground(self):
         approach = shapely.LineString([(0, 0), (-12, 0)])
         branch = shapely.LineString([(0, 0), (0, 12)])
