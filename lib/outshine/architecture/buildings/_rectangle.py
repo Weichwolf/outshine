@@ -27,4 +27,6 @@ def minimum_rectangle(geometry, coordinates=None):
             if np.any(low == high):
                 return geometry.convex_hull
             return geometry.envelope
-    return shapely.minimum_rotated_rectangle(geometry)
+    # A single footprint needs the scalar GEOS operation. The NumPy ufunc
+    # also reports intermediate floating-point flags on valid hulls.
+    return geometry.minimum_rotated_rectangle
