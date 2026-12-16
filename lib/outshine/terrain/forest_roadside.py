@@ -63,6 +63,18 @@ def roadside_bands(road, ground, reserved, *, clip=None):
     return pavement, shoulder
 
 
+def clear_paved_approaches(support, pavement):
+    """Keep mineral edge blends off the final connection between asphalt surfaces."""
+    if support.natural_pavement_edges is not None:
+        support.natural_pavement_edges = support.natural_pavement_edges.difference(
+            pavement.buffer(PAVEMENT_MARGIN_M, quad_segs=4)
+        )
+    if support.open_shoulder_edges is not None:
+        support.open_shoulder_edges = support.open_shoulder_edges.difference(
+            pavement.buffer(SHOULDER_WIDTH_M, quad_segs=4)
+        )
+
+
 def woodland_shoulders(shoulder, forest, grassland):
     """Restrict the fitted road contact to woodland without reopening walk gaps."""
     contacts = shoulder.intersection(forest.buffer(1e-4, quad_segs=2))

@@ -108,6 +108,7 @@ class LayeredRoadCaps:
                         owners[layer, point].add(way)
         self.junctions = {key for key, ways in owners.items() if len(ways) > 1}
         self.approaches = []
+        self.axes = defaultdict(set)
         self.grades = {}
         self.fragments = defaultdict(list)
         self.ends = defaultdict(set)
@@ -129,6 +130,7 @@ class LayeredRoadCaps:
             self.grades[key] = grade
         for line in shapely.get_parts(axis):
             if line.geom_type == "LineString":
+                self.axes[key].add(line)
                 self.ends[key].update((line.coords[0], line.coords[-1]))
 
     def draw(self, meshes, pavement, ground_axes, elevation):
@@ -161,9 +163,7 @@ class LayeredRoadCaps:
             stop = len(meshes.get("road", ((), ()))[1])
             if start < stop:
                 if level > 0:
-                    surfaces[level].append(
-                        (remaining, slice(start, stop), self.grades.get(key))
-                    )
+                    surfaces[level].append((remaining, slice(start, stop), key))
                     if height is not elevation:
                         contacts[level].append(remaining)
                 yield way, remaining, slice(start, stop)
@@ -174,11 +174,11 @@ class LayeredRoadCaps:
             connected = shapely.union_all(
                 parts[shapely.intersects(parts, shapely.union_all(ends))]
             )
-            areas, sections, limits = zip(*surfaces[level], strict=True)
+            areas, sections, keys = zip(*surfaces[level], strict=True)
             index = shapely.STRtree(areas)
             for part in shapely.get_parts(connected):
                 group = []
-                grades = []
+                profiles = []
                 for i in sorted(index.query(part, "intersects")):
                     polygons = shapely.get_parts(areas[i])
                     joined = polygons[
@@ -186,17 +186,24 @@ class LayeredRoadCaps:
                     ]
                     if len(joined):
                         self.approaches.append((shapely.union_all(joined), sections[i]))
-                        if len(joined) == len(polygons) and limits[i] is not None:
+                        if len(joined) == len(polygons) and keys[i] in self.grades:
                             group.append(sections[i])
-                            grades.append(limits[i])
+                            profiles.append(
+                                (
+                                    self.grades[keys[i]],
+                                    sorted(
+                                        self.axes[keys[i]], key=lambda axis: axis.wkb
+                                    ),
+                                )
+                            )
                         else:
-                            grades.append(None)
-                if group and None not in grades:
+                            profiles.append(None)
+                if group and None not in profiles:
                     grade_approach(
                         meshes["road"],
                         group,
                         shapely.union_all(anchors[level]),
-                        max(grades),
+                        profiles,
                     )
 
 
