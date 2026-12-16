@@ -42,11 +42,11 @@ from outshine.geometry.mesh_buffers import add_polygon_cap
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.palette import WINDOW_GLAZING
 
-from .dining_portal import DISPLAY_SILL_M, draw_dining_portal
+from .building_use import STOREFRONT_USES
 from .entrance_canopies import CANOPY_WIDTH_M
-from .interiors.dining import DINING_USES
 from .interiors.window_views import WINDOW_RECESS_M, draw_window_rooms
 from .stoop_guard import draw_stoop_guard
+from .storefront import DISPLAY_SILL_M, draw_storefront
 from .sunshades import draw_sunshades
 
 
@@ -339,10 +339,10 @@ def draw_low_front(
         _draw_entrance_floor(meshes, front, a, axis, normal, bottom, lights)
 
 
-def _dining_bay(entry, windows, u):
+def _display_bay(entry, windows, u):
     return (
         entry is not None
-        and entry.public_use in DINING_USES
+        and entry.public_use in STOREFRONT_USES
         and not windows.clerestory
         and abs(u - entry.station) <= 2 * BAY_PITCH_M
     )
@@ -364,7 +364,7 @@ def street_openings(width, height, detail, entry, bottom, windows=STANDARD):
     for u, lod in zip(stations, detail, strict=True):
         if not lod:
             continue
-        display = _dining_bay(entry, windows, u)
+        display = _display_bay(entry, windows, u)
         half = pitch / 2 - 0.31 if display else half_window
         if entry is not None:
             # Preserve the bay axis alongside an off-centre entrance.
@@ -432,7 +432,7 @@ def draw_street_storey(
         if not clear.covers(shapely.box(*door_opening(entry.station, sill))):
             entry = None
     openings = []
-    dining_windows = set()
+    display_windows = {}
     door_head = None
     ordinary_height = height if windows.clerestory else min(height, STREET_STOREY_M)
     for opening, material, relief in street_openings(
@@ -443,11 +443,11 @@ def draw_street_storey(
         x0, sill, x1, head = opening
         if material == "entrance door":
             door_head = head
-        elif material == "glass" and _dining_bay(entry, windows, (x0 + x1) / 2):
+        elif material == "glass" and _display_bay(entry, windows, (x0 + x1) / 2):
             raised = (x0, sill, x1, head + (height - ordinary_height))
             if height > ordinary_height and clear.covers(shapely.box(*raised)):
                 opening = raised
-            dining_windows.add(opening)
+            display_windows[opening] = entry.public_use
         openings.append((opening, material, relief))
     doorway = next(
         (
@@ -487,7 +487,7 @@ def draw_street_storey(
             doorway=doorway,
             clearance=clearance,
             family=windows,
-            dining_windows=dining_windows,
+            display_windows=display_windows,
             lights=lights,
         )
     for opening, material, relief in openings:
@@ -500,7 +500,7 @@ def draw_street_storey(
             relief,
             continuous_floor=is_entry and entry.sill is not None,
             glazed_entry=is_entry and opening in glazed,
-            transom=door_head if opening in dining_windows else None,
+            transom=door_head if opening in display_windows else None,
         ):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
         if is_entry:
@@ -539,7 +539,7 @@ def draw_street_storey(
                 )
             bearing = bearing.difference(shapely.union_all(holes))
             piers = pier_spans(layout, height, detail, bearing)
-            if piers and entry is not None and entry.public_use in DINING_USES:
+            if piers and entry is not None and entry.public_use in STOREFRONT_USES:
                 portal_clear = clear.difference(
                     shapely.union_all(
                         [shapely.box(left, 0, right, height) for left, right in piers]
@@ -547,7 +547,7 @@ def draw_street_storey(
                 )
             for material, part in bay_piers(piers, height, plinth):
                 placed(meshes, material, *part, a, axis, normal, bottom)
-    draw_dining_portal(meshes, entry, openings, portal_clear, a, axis, normal, bottom)
+    draw_storefront(meshes, entry, openings, portal_clear, a, axis, normal, bottom)
     if windows.clerestory and (detail == 2).any():
         # Pilasters may embed in terrain but must leave service portals clear.
         bearing = opening_area(face, reserved, bottom)

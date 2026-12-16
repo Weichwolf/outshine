@@ -6,6 +6,7 @@ from itertools import pairwise
 import numpy as np
 import shapely
 
+from ..building_use import RETAIL_USES
 from ..facade import (
     BAY_PITCH_M,
     MIN_WINDOW_WALL_M,
@@ -21,6 +22,7 @@ from .bookcases import draw_rear_bookcase
 from .curtains import TRACK_OFFSET_M, draw_curtains, draw_roller
 from .dining import draw_dining
 from .entrance_lighting import EntranceLightSeat
+from .retail import draw_display
 from .window_cover import curtain_seed
 from .workspaces import draw_workspace
 
@@ -138,7 +140,7 @@ def _draw_room(
     doorway,
     storey,
     family,
-    dining_windows,
+    display_windows,
     lights,
 ):
     floor_level = FINISHED_FLOOR_M if doorway is None else doorway[1]
@@ -159,12 +161,25 @@ def _draw_room(
     lining[:, 2] = near
     placed(meshes, "interior plaster", lining, faces[:, ::-1], a, axis, normal, bottom)
 
-    dining = [item for item in openings if item in dining_windows]
-    if dining:
+    displays = [item for item in openings if item in display_windows]
+    if displays and display_windows[displays[0]] in RETAIL_USES:
+        for opening in displays:
+            draw_display(
+                meshes,
+                xy,
+                opening,
+                display_windows[opening],
+                a,
+                axis,
+                normal,
+                bottom + floor_level,
+                ceiling - floor_level,
+            )
+    elif displays:
         draw_dining(
             meshes,
             xy,
-            dining,
+            displays,
             doorway,
             a,
             axis,
@@ -204,7 +219,7 @@ def _draw_room(
         return
     if family.curtains and doorway is None:
         for opening in openings:
-            if opening in dining_windows:
+            if opening in display_windows:
                 continue
             draw_curtains(
                 meshes,
@@ -219,7 +234,7 @@ def _draw_room(
                 storey,
             )
 
-    if dining:
+    if displays:
         return
     if (
         (family == RIBBON or storey < 0)
@@ -266,7 +281,7 @@ def draw_window_rooms(
     doorway=None,
     storey=0,
     family=STANDARD,
-    dining_windows=frozenset(),
+    display_windows=frozenset(),
     excavations=None,
     lights=None,
 ):
@@ -302,7 +317,7 @@ def draw_window_rooms(
                     doorway if doorway in group else None,
                     storey,
                     family,
-                    dining_windows,
+                    display_windows,
                     lights,
                 )
                 if lights is not None and doorway in group:

@@ -5,12 +5,12 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.building_form import building_walls
 from outshine.architecture.buildings.building_foundations import BuildingFoundation
-from outshine.architecture.buildings.dining_portal import DISPLAY_SILL_M, PANEL_BASE_M
 from outshine.architecture.buildings.entrances import APPROACH_WIDTH_M, Frontage
 from outshine.architecture.buildings.facade import SILL_MARGIN_M, STANDARD, FacadeView
 from outshine.architecture.buildings.facade_site import FacadeSite, facade_site
 from outshine.architecture.buildings.hillside import HEAD_DEPTH_M
 from outshine.architecture.buildings.plinth_stone import CAP_HEIGHT_M, JOINT_M
+from outshine.architecture.buildings.storefront import DISPLAY_SILL_M, PANEL_BASE_M
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.wall_ground import WallGround
 

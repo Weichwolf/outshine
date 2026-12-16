@@ -30,7 +30,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.wall_ground import WallGround
 
-from .interiors.dining import DINING_USES
+from .building_use import STOREFRONT_USES
 from .interiors.window_views import WINDOW_RECESS_M
 
 DOOR_WIDTH_M = 1.35
@@ -55,19 +55,12 @@ LOW_FRONT_MAX_HEIGHT_M = 5.4
 ENTRY_REACH_M = 18.0
 FLIGHT_RISERS = int(np.ceil(STREET_STOREY_M / (2 * RISER_M)))
 WALK_MATERIALS = ("sidewalk", "unpaved path", "paving")
-PUBLIC_ENTRY_USES = frozenset(
+PUBLIC_ENTRY_USES = STOREFRONT_USES | frozenset(
     {
-        "beer",
-        "cafe",
         "cinema",
-        "fast_food",
-        "grocery",
         "library",
         "lodging",
         "museum",
-        "pharmacy",
-        "restaurant",
-        "shop",
         "town_hall",
     }
 )
@@ -141,7 +134,7 @@ def door_opening(station, threshold):
 
 
 def street_room_side(polygon, front, height, grounded):
-    if front is not None and (not front.low or front.public_use in DINING_USES):
+    if front is not None and (not front.low or front.public_use in STOREFRONT_USES):
         return front.side
     if grounded and height >= 2.75:
         exterior = np.asarray(polygon.exterior.coords)

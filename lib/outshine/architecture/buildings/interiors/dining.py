@@ -9,7 +9,6 @@ from outshine.materials.palette import PENDANT_DIFFUSER
 from ..facade import members, placed
 from .sideboard import COUNTER_DEPTH_M, draw_sideboard
 
-DINING_USES = frozenset({"cafe", "restaurant", "beer", "fast_food"})
 TABLE_HALF_SPAN = 1.04
 AISLE_M = 0.95
 SEATING_DEPTH_M = 1.05

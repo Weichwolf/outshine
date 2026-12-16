@@ -3,10 +3,10 @@
 import numpy as np
 import shapely
 
-from .dining_portal import DISPLAY_SILL_M, PANEL_BASE_M
 from .entrances import APPROACH_WIDTH_M, edge_frame
 from .facade import RELIEF_PIXELS, SILL_MARGIN_M, members, placed
 from .hillside import BASEMENT_BAND_M, HEAD_DEPTH_M
+from .storefront import DISPLAY_SILL_M, PANEL_BASE_M
 
 JOINT_M = 0.012
 FACING_M = 0.048

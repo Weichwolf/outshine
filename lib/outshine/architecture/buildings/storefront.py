@@ -1,11 +1,11 @@
-"""Recessed dining entrances with a timber surround and enamel wayfinding."""
+"""Recessed storefronts with a timber surround and enamel wayfinding."""
 
 import numpy as np
 import shapely
 
+from .building_use import STOREFRONT_USES
 from .entrances import APPROACH_WIDTH_M
 from .facade import SILL_MARGIN_M, members, placed
-from .interiors.dining import DINING_USES
 
 DISPLAY_SILL_M = 0.32
 PANEL_BASE_M = 0.16
@@ -13,7 +13,22 @@ PANEL_BASE_M = 0.16
 
 def _symbol(use):
     """Orthogonal strokes in a one-metre design square."""
-    if use == "cafe":
+    if use == "pharmacy":
+        yield [[-0.095, 0.095]], [[-0.31, 0.31]]
+        yield [[-0.31, -0.095], [0.095, 0.31]], [[-0.095, 0.095]]
+    elif use == "shop":
+        yield [[-0.26, 0.26]], [[-0.29, 0.08]]
+        yield [[-0.15, -0.09], [0.09, 0.15]], [[0.08, 0.22]]
+        yield [[-0.15, 0.15]], [[0.22, 0.28]]
+    elif use == "grocery":
+        yield [[-0.32, 0.32]], [[0.02, 0.08]]
+        yield [[-0.26, 0.26]], [[-0.24, -0.18]]
+        yield (
+            [[x - 0.028, x + 0.028] for x in (-0.23, -0.115, 0, 0.115, 0.23)],
+            [[-0.18, 0.02]],
+        )
+        yield [[-0.17, -0.11], [0.11, 0.17]], [[0.08, 0.26]]
+    elif use == "cafe":
         yield [[-0.27, 0.15]], [[-0.15, 0.12]]
         yield [[-0.32, 0.24]], [[-0.24, -0.20]]
         yield [[0.15, 0.26]], [[-0.095, -0.05], [0.065, 0.11]]
@@ -30,8 +45,8 @@ def _symbol(use):
         yield [[0.075, 0.18]], [[0.06, 0.31]]
 
 
-def draw_dining_portal(meshes, entry, openings, clear, a, axis, normal, bottom):
-    if entry is None or entry.public_use not in DINING_USES:
+def draw_storefront(meshes, entry, openings, clear, a, axis, normal, bottom):
+    if entry is None or entry.public_use not in STOREFRONT_USES:
         return
     door = next(
         (rect for rect, name, detail in openings if name == "entrance door" and detail),

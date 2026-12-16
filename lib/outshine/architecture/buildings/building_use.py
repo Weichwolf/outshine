@@ -1,9 +1,13 @@
-"""Resolve institutional frontage from unambiguous building occupants."""
+"""Resolve frontage use from unambiguous building occupants."""
 
 from collections import defaultdict
 
 import numpy as np
 import shapely
+
+DINING_USES = frozenset({"cafe", "restaurant", "beer", "fast_food"})
+RETAIL_USES = frozenset({"shop", "grocery", "pharmacy"})
+STOREFRONT_USES = DINING_USES | RETAIL_USES
 
 
 def occupants_by_building(index, observations):
