@@ -1,7 +1,7 @@
 """Fit one circular rise inside a surveyed annular building wing.
 
 This checks a compact vehicle on the winding section only. Straight approaches,
-vertical easing, supports and connections to other floors remain separate checks.
+supports and connections to other floors remain separate checks.
 """
 
 from dataclasses import dataclass
@@ -16,6 +16,7 @@ from outshine.architecture.transport.service_maneuver import (
     SWEEP_MARGIN_M,
     VEHICLE_LENGTH_OFFSETS_M,
     VEHICLE_WIDTH_OFFSETS_M,
+    WHEELBASE_M,
 )
 from shapely.ops import substring
 
@@ -57,6 +58,20 @@ def fit_helix(building, courtyard, crossing, *, rise, grade, margin, clockwise):
     upper = outer_wall - margin - width
     if lower > upper:
         return None
+    # Keep half a wheelbase level at each landing. Ease the grade over
+    # two wheelbases, then normalize the increments to the required rise.
+    run = lower * sin(step)
+    flat = ceil(0.5 * WHEELBASE_M / run)
+    ease = ceil(2 * WHEELBASE_M / run)
+    index = np.arange(count)
+    blend = np.clip((np.minimum(index, index[::-1]) - flat + 1) / ease, 0, 1)
+    weight = blend * blend * (3 - 2 * blend)
+    if not weight.any():
+        return None
+    increments = rise * weight / weight.sum()
+    lower = max(lower, increments.max() / (grade * sin(step)))
+    if lower > upper:
+        return None
     inner = np.clip(preferred - width / 2, lower, upper)
     outer = inner + width
     half = abs(VEHICLE_WIDTH_OFFSETS_M).max()
@@ -74,11 +89,11 @@ def fit_helix(building, courtyard, crossing, *, rise, grade, margin, clockwise):
     radial = np.column_stack((np.cos(angle), np.sin(angle)))
     radial[-1] = radial[0]
     section = np.stack([origin + radial * r for r in (inner, outer, axle)], axis=1)
-    heights = np.linspace(0, rise, count + 1)[:, None, None]
+    heights = np.r_[0, increments.cumsum()][:, None, None]
     xyz = np.concatenate(
         (section, np.broadcast_to(heights, (*section.shape[:2], 1))), axis=2
     )
-    return Helix(xyz[:, :2], xyz[:, 2], rise / (count * inner * sin(step)))
+    return Helix(xyz[:, :2], xyz[:, 2], increments.max() / (inner * sin(step)))
 
 
 def winding_routes(transport):

@@ -72,6 +72,11 @@ class ParkingHelixTest(unittest.TestCase):
             vehicle = ServiceManeuver(axle, -tangent if clockwise else tangent, radius)
             self.assertTrue(shapely.covers(deck, vehicle.envelope()).all())
             np.testing.assert_allclose(ramp.deck[-1] - ramp.deck[0], [[0, 0, 3.2]] * 2)
+            dz = np.diff(inner[:, 2])
+            self.assertEqual(dz[0], 0)
+            self.assertEqual(dz[-1], 0)
+            self.assertTrue(np.all(dz >= 0))
+            np.testing.assert_allclose(dz, dz[::-1], atol=1e-12)
             triangles = np.concatenate(
                 (
                     np.stack([inner[:-1], outer[:-1], inner[1:]], axis=1),
