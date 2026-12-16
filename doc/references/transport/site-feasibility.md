@@ -858,6 +858,38 @@ They apply to endpoints on the measured sections. Moving the sections,
 adding steps or changing the required mode needs a separate comparison.
 A zero bound does not establish feasibility.
 
+### A three-run return beside a steep exit
+
+After a retained service walk passes the site checks, look at mapped
+walking segments of the same width with one end inside the patch. Limit
+this search to segments longer than three widths and within the profile
+reach. If the current centre heights already allow a straight grade,
+skip the fold. Otherwise try one return layout on each side. Keep the
+two centre heights and the full width. Reserve room between adjacent
+flights for edge protection. Reject overlap with another pavement,
+a reservation or the edge of the scene.
+
+For width w write h = w/2 and let p be the spacing between parallel
+axes. Place a half landing at the fork and a transverse landing of depth
+w at the other end of a segment of length L. The last ramp ends at
+T = L − w. The first two flights meet their level landing at F = T − p.
+With the nearer return at h − b, the sloping lengths sum to
+
+    S(b) = (F − h) + (F − h + b) + (T − h + b).
+
+For centre rise R and design grade g, any three such flights require
+g S(b) ≥ |R|. Choosing b = max(0, (|R|/g − S(0))/2) and a common signed
+grade R/S(b) attains the least nonnegative setback for these fixed
+landings and lane positions. The design leaves 0.0002 below the walking
+grade limit. Different footprints and moving either centre remain open.
+
+The architecture plan keeps these alternatives in return_walk_options.
+They make no reservations and supply no routing edges. Test the proposed
+floor across both turns, measure the mismatch at each contact and report
+cut, fill and existing obstacles separately. Before replacing an arm,
+fit both ends to their adjoining surfaces, check clearances again after
+grading, seat the exposed edges and guards, and verify runoff.
+
 ### Fitting the road before the fork
 
 A road can meet a walking arm just before its fixed seam. A steep road

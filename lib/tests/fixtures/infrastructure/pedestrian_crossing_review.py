@@ -17,6 +17,7 @@ from outshine.architecture.transport.pavement_links import (
     LINK_SPACING_M,
     minimum_tie_length,
 )
+from outshine.architecture.transport.return_walks import return_walk_sides
 from outshine.architecture.transport.road_grade_contacts import (
     intersection_points,
     pavement_edge_profile,
@@ -39,7 +40,11 @@ from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.geodesy import metres_at
 from outshine.geometry.mesh_crop import crop_triangles
-from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.surface_overlay import (
+    CONTACT_TOLERANCE_M,
+    face_height,
+    surface_overlay,
+)
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     at_grade_width,
@@ -48,6 +53,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.crossing_contacts import _crossing_serves_approach
 from outshine.world.geometry_products import WALK_FINISH_ALLOWANCE_M
+from shapely.ops import substring
 
 from .grade_certificates import audit_ties, walk_run_bound
 from .route_review import HERE, _assemble
@@ -556,6 +562,86 @@ def _tram_walk(world, case, linked):
     }
 
 
+def _review_return_walk(world, plan, case):
+    floor = plan.floor
+    v, f = floor.vertices, floor.triangles
+    index = surface_index(floor)
+    assert _continuous_panels(floor, index, np.arange(len(f)), plan.footprint)
+    # Keep both end caps inside the proposed surface. The existing
+    # pavement beyond them has not been fitted to the new landings.
+    inset = case["pavement_width_m"] / 4
+    line = substring(plan.course, inset, plan.course.length - inset)
+    for guide in (line, line.reverse()):
+        route = find_paved_walk(
+            floor,
+            plan.footprint,
+            guide.coords[0],
+            guide.coords[-1],
+            width=case["width_m"],
+            maximum_grade=case["maximum_grade"],
+            maximum_crossfall=case["maximum_crossfall"],
+            maximum_sites=64,
+            maximum_traces=len(guide.coords),
+            verified_guides=(guide,),
+        )
+        assert route is not None and abs(route.length - line.length) < 1e-5
+    # Check the full width, including the portions outside the trace.
+    direction = np.subtract(plan.course.coords[-1], plan.course.coords[0])
+    direction /= np.linalg.norm(direction)
+    slopes = _face_gradients(v[:, :2], f, v[:, 2])
+    grade = float(abs(slopes @ direction).max())
+    assert grade <= case["maximum_grade"]
+    assert abs(slopes @ (direction[::-1] * [-1, 1])).max() < 1e-7
+    finish = WALK_FINISH_ALLOWANCE_M
+    body = ClearanceCut(v[f] + [0, 0, finish], case["headroom_m"] - finish)
+    conflicts = []
+    for name, (vertices, faces) in world.items():
+        if len(faces):
+            near = scan_window_faces(vertices, faces, plan.footprint.bounds)
+            if body.intersects_surface(vertices, faces[near]):
+                conflicts.append(name)
+    ground = Mesh(*world["ground"])
+    xy, ramp, existing = surface_overlay(floor, ground, plan.footprint)
+    change = face_height(floor, ramp, xy) - face_height(ground, existing, xy)
+    pavement = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
+    triangles = []
+    for surface in (pavement, ground):
+        vertices, faces = crop_triangles(
+            surface.vertices, surface.triangles, plan.footprint.buffer(0.1).bounds
+        )
+        triangles.append(vertices[faces])
+    points = np.concatenate(triangles).reshape(-1, 3)
+    walls = return_walk_sides(plan, Mesh(points, np.arange(len(points)).reshape(-1, 3)))
+    assert walls is not None
+    rim, seat = walls
+    lengths = np.linalg.norm(np.diff(rim[:, :, :2], axis=1), axis=2).sum()
+    np.testing.assert_allclose(
+        lengths + 2 * case["pavement_width_m"], plan.footprint.length, atol=1e-4
+    )
+    offsets = (
+        case["pavement_width_m"] * np.array([[-0.5], [0.5]]) * direction[::-1] * [-1, 1]
+    )
+    steps = [
+        pavement_seam_step(floor, pavement, shapely.LineString(point + offsets))
+        for point in (plan.course.coords[0], plan.course.coords[-1])
+    ]
+    assert None not in steps
+    assert set(conflicts) <= {"ground", "retaining wall", *PAVED_WALK_MATERIALS}
+    return {
+        "end_steps_m": steps,
+        "side_length_m": round(float(lengths), 3),
+        "maximum_wall_m": round(float(abs(rim[:, :, 2] - seat).max()), 3),
+        "course_m": round(plan.course.length, 3),
+        "traced_m": round(line.length, 3),
+        "sloped_run_m": round(plan.run_m, 3),
+        "setback_m": round(plan.setback_m, 3),
+        "maximum_grade": grade,
+        "ground_cut_m": round(float(-change.min(initial=0)), 3),
+        "ground_fill_m": round(float(change.max(initial=0)), 3),
+        "existing_conflicts": sorted(conflicts),
+    }
+
+
 def _fork_run_bound(features, world, case):
     """Follow the unfinished exit to its next mapped vertex."""
     start = np.asarray(case["branch_ends_enu_m"][0])
@@ -581,6 +667,15 @@ def _fork_run_bound(features, world, case):
         case["maximum_crossfall"],
     )
     assert bound is not None
+    options = [
+        plan
+        for plan in world.architecture.return_walk_options
+        if plan.course.boundary.hausdorff_distance(axis.boundary) < 1e-4
+    ]
+    assert options or not bound["straight_endpoint_change_mm"]
+    bound["return_options"] = [
+        _review_return_walk(world, plan, case) for plan in options
+    ]
     return bound
 
 

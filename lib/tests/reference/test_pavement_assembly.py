@@ -60,6 +60,7 @@ from outshine.architecture.transport.receiving_walks import (
     fit_receiving_floor,
 )
 from outshine.architecture.transport.retained_bends import _bend_grid, _peak_projection
+from outshine.architecture.transport.return_walks import return_walk_sides, return_walks
 from outshine.architecture.transport.road_grade_contacts import (
     pavement_edge_profile,
     pavement_route_profile,
@@ -96,6 +97,7 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 from outshine.terrain.lattice import lattice
+from outshine.terrain.wall_ground import WallGround
 from outshine.world.crossing_contacts import install_service_walks
 from outshine.world.geometry_products import LocalGeometry
 from outshine.world.mesh import assemble
@@ -172,6 +174,78 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_return_walk_sides_leave_gates_open_and_require_ground(self):
+        axis = shapely.LineString([(0, 0), (14, 0)])
+        extent = shapely.box(-10, -10, 20, 10)
+        plan = next(return_walks(axis, (-1, 2), 1.8, extent, shapely.Polygon()))
+        corners = shapely.get_coordinates(extent)[:-1]
+        ground = Mesh(np.c_[corners, np.zeros(4)], np.array([[0, 1, 2], [2, 3, 0]]))
+        edges, heights = return_walk_sides(plan, ground)
+        np.testing.assert_allclose(heights, 0, atol=1e-8)
+        segments = shapely.linestrings(edges[:, :, :2])
+        self.assertAlmostEqual(
+            shapely.length(segments).sum(), plan.footprint.length - 3.6
+        )
+        for end in axis.coords:
+            self.assertAlmostEqual(
+                shapely.distance(segments, shapely.Point(end)).min(), 0.9
+            )
+        self.assertIsNone(
+            return_walk_sides(plan, Mesh(ground.vertices, ground.triangles[:1]))
+        )
+
+    def test_return_walk_keeps_centre_levels_and_uses_minimum_setback(self):
+        extent = shapely.box(-10, -10, 30, 30)
+        axis = shapely.LineString([(1, 2), (9.4, 13.2)])
+        for rise in [2.0, -2.9]:
+            options = list(
+                return_walks(axis, (1, 1 + rise), 1.8, extent, shapely.Polygon())
+            )
+            self.assertEqual(len(options), 2)
+            for plan in options:
+                self.assertTrue(plan.course.is_simple)
+                self.assertTrue(plan.footprint.is_valid)
+                self.assertTrue(
+                    plan.footprint.buffer(1e-8).covers(
+                        plan.course.buffer(0.4, cap_style="flat")
+                    )
+                )
+                v, f = plan.floor.vertices, plan.floor.triangles
+                e = v[f[:, 1:]] - v[f[:, :1]]
+                self.assertTrue((np.cross(e[:, 0], e[:, 1])[:, 2] > 0).all())
+                self.assertAlmostEqual(
+                    shapely.area(shapely.polygons(v[f, :2])).sum(), plan.footprint.area
+                )
+                heights = WallGround.from_triangles(v[f]).heights(
+                    np.asarray(axis.coords)
+                )
+                np.testing.assert_allclose(heights, [1, 1 + rise], atol=1e-8)
+                if rise < 0:
+                    self.assertGreater(plan.setback_m, 0)
+                    self.assertAlmostEqual(plan.run_m * 0.0798, abs(rise))
+                    self.assertLess((plan.run_m - 2e-6) * 0.0798, abs(rise))
+                else:
+                    self.assertEqual(plan.setback_m, 0)
+
+    def test_return_walk_keeps_direct_path_and_reservations(self):
+        axis = shapely.LineString([(0, 0), (14, 0)])
+        extent = shapely.box(-10, -10, 20, 10)
+        obstacle = shapely.box(3, 2, 4, 3)
+        self.assertFalse(list(return_walks(axis, (0, 1), 1.8, extent, obstacle)))
+        self.assertFalse(list(return_walks(axis, (0, np.nan), 1.8, extent, obstacle)))
+        self.assertFalse(
+            list(return_walks(axis, (0, 3), 1.8, shapely.box(0, -10, 20, 10), obstacle))
+        )
+        (plan,) = return_walks(axis, (0, 3), 1.8, extent, obstacle)
+        self.assertLess(plan.footprint.centroid.y, 0)
+        self.assertFalse(
+            list(
+                return_walks(
+                    axis, (0, 3), 1.8, extent, obstacle.union(shapely.box(3, -3, 4, -2))
+                )
+            )
+        )
+
     def test_walk_bound_uses_interior_gate_extrema_and_both_windings(self):
         # Only the middle of the lower gate reaches elevation 1. Using
         # its ends alone would double the required climb.
