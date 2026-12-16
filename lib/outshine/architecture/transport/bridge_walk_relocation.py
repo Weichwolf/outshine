@@ -17,11 +17,9 @@ from .bridge_ground_crossings import ordinary_crosswalk
 from .bridge_walk_sharing import (
     MAXIMUM_DETOUR_M,
     has_dependent_walk,
-    local_walk_graph,
-    nearest_walk_junction,
-    walk_detour_path,
     walk_section,
 )
+from .walk_graph import local_walk_graph, nearest_walk_junction, walk_detour_path
 
 
 @dataclass(frozen=True, slots=True)

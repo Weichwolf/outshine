@@ -33,6 +33,7 @@ class AccessPlan:
     platform_passages: tuple = ()
     station_concourses: tuple = ()
     hall_rejections: tuple[HallRejection, ...] = ()
+    hall_searches: tuple = ()
 
     def __post_init__(self):
         for hall in self.hall_concourses:
@@ -40,6 +41,12 @@ class AccessPlan:
                 hall.link is walk for walk in self.covered_walks
             ):
                 raise ValueError("Hall link missing from the covered walks")
+        for search in self.hall_searches:
+            if not any(hall is search.hall for hall in self.hall_concourses):
+                raise ValueError("Hall search refers to a different floor revision")
+            for trial in search.approaches:
+                if not any(p is trial.platform for p in self.surface_platforms):
+                    raise ValueError("Hall search refers to a different platform revision")
         for concourse in self.station_concourses:
             for branch in concourse.branches:
                 if (

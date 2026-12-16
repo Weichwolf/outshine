@@ -4,8 +4,10 @@ from dataclasses import dataclass, field, replace
 
 from .buildings.boarding_pads import fit_boarding_pads
 from .buildings.boarding_walks import fit_boarding_walks
+from .buildings.hall_approaches import screen_hall_approaches
 from .buildings.platform_ramps import connect_open_platforms, fit_crossing_walks
 from .buildings.station_approaches import station_platforms
+from .buildings.station_branches import ConcourseRevision, fit_concourse
 from .buildings.station_concourses import plan_station_concourses
 from .buildings.station_contacts import hall_contact_failure
 from .buildings.station_walks import fit_platform_descents, plan_station_walks
@@ -160,3 +162,22 @@ class StationAccess:
             return self, pavement
         platforms = (*self.platforms[:index], revised, *self.platforms[index + 1 :])
         return replace(self, platforms=platforms), pavement
+
+
+def finish_station_access(meshes, access, ground_faces, openings, transport, extent):
+    """Assess hall access against the platforms remaining after gallery cuts."""
+    revision = fit_concourse(meshes, access, ground_faces, openings, transport, extent)
+    if revision is not None:
+        meshes, access, openings = revision.meshes, revision.access, revision.openings
+    if not access.hall_concourses:
+        return revision
+    searches = screen_hall_approaches(
+        access.hall_concourses,
+        access.surface_platforms,
+        transport,
+        extent,
+        meshes.get("paving"),
+    )
+    return ConcourseRevision(
+        meshes, replace(access, hall_searches=tuple(searches)), openings
+    )
