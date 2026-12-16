@@ -28,6 +28,7 @@ from outshine.architecture.transport.crossing_grades import (
 )
 from outshine.architecture.transport.ground_crosswalks import remeasure_crosswalk
 from outshine.architecture.transport.ground_passage_grades import passage_grades
+from outshine.architecture.transport.passage_approaches import passage_approaches
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.paved_walk_routes import find_paved_walk
 from outshine.architecture.transport.pavement_crossing_fit import (
@@ -1295,7 +1296,10 @@ def install_service_walks(
     return tuple(options)
 
 
-def install_ground_passages(passages, meshes, ground_faces, reserved, plinths):
+def install_ground_passages(
+    passages, meshes, ground_faces, reserved, plinths, routes, returns
+):
+    options = []
     names = (*CARRIAGEWAY_MATERIALS, *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
     surfaces, raised = grade_surfaces(meshes, ground_faces, names)
     occupied = reserved.union(plinths.water)
@@ -1313,4 +1317,9 @@ def install_ground_passages(passages, meshes, ground_faces, reserved, plinths):
             occupied = occupied.union(area)
             edited.update(staged)
             break
+        if returns:
+            options.extend(
+                passage_approaches(passage, returns, routes, surfaces, fixed)
+            )
     publish_grade_surfaces(meshes, ground_faces, surfaces, raised, edited)
+    return tuple(options)

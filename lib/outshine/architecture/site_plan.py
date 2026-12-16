@@ -60,6 +60,7 @@ class ArchitecturePlan:
     relative_walk_approaches: tuple = ()
     relative_walk_ramps: tuple = ()
     return_walk_options: tuple = ()
+    passage_approach_options: tuple = ()
     ground_road_markings: tuple = ()
     water_bridgeheads: tuple = ()
     water_bridge_feeders: tuple = ()

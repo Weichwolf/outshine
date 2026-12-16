@@ -12,6 +12,7 @@ from outshine.architecture.buildings import boarding_walks
 from outshine.architecture.transport import (
     crossing_forks,
     level_crossings,
+    passage_approaches,
     pavement_junction_fit,
     pavement_links,
     rail_crossing_surface,
@@ -63,6 +64,27 @@ def _upper_mm(squared):
     # For q > 0 the largest integer strictly below sqrt(q) has square
     # at most ceil(q) - 1. This also handles exact millimetres.
     return 1 + isqrt(ceil(squared * 1000**2) - 1) if squared else 0
+
+
+def endpoint_change_mm(mesh, path, grade, crossfall):
+    """Necessary endpoint movement along a polyline inside a graded strip.
+
+    A transverse offset can use both gradient components. Apply their
+    Euclidean norm along every segment and round each run up in mm.
+    """
+    xy = np.asarray(path.coords)
+    first, last = ([z for _, z in _gate_knots(mesh, xy[[i, i]])] for i in (0, -1))
+    if not first or not last:
+        return None
+    rise = max(min(last) - max(first), min(first) - max(last))
+    run = sum(
+        _upper_mm(
+            sum((Fraction(x) - Fraction(y)) ** 2 for x, y in zip(a, b, strict=True))
+        )
+        for a, b in pairwise(xy)
+    )
+    norm2 = Fraction(grade) ** 2 + Fraction(crossfall) ** 2
+    return max(0, floor(1000 * rise) - _upper_mm(norm2 * Fraction(run, 1000) ** 2))
 
 
 def pinned_cut_bound(mesh, points, grade):
@@ -320,11 +342,23 @@ def audit_ties():
             )
         return excess
 
+    fit_approach = passage_approaches.fit_retained_bend
+
+    def check_approach(course, *args, **kwargs):
+        first = len(attempts)
+        result = fit_approach(course, *args, **kwargs)
+        if len(attempts) == first:
+            attempts.append({"status": "unresolved"})
+        attempts[-1].update(
+            approach_m=round(course.length, 3), accepted=result is not None
+        )
+        return result
+
     fit_bend = retained_bends.fit_walk_grades
 
     def check_bend(mesh, area, bands, pinned, limit, grade, crossfall, **options):
         result = fit_bend(mesh, area, bands, pinned, limit, grade, crossfall, **options)
-        if result is None:
+        if result is None and not options.get("strict_ties"):
             attempts.append({"bend": True, "status": "unresolved"})
             return None
         strict = options.pop("strict_ties", False)
@@ -349,6 +383,15 @@ def audit_ties():
         slack = -system[:, len(pinned) :]
         elastic = np.asarray(slack.sum(axis=1)).ravel()
         matrix = system[:, : len(pinned)]
+        if result is None:
+            # All excess variables are fixed at zero on strict ties.
+            # A failed numerical solve alone cannot exclude this layout.
+            entry = {"bend": True, "status": "unresolved"}
+            margin = contradiction(matrix[:, ~pinned], rhs, limit)
+            if margin is not None:
+                entry.update(status="infeasible mesh", margin=str(margin))
+            attempts.append(entry)
+            return None
         active = elastic > 0
         residual = matrix @ result - rhs
         peak = max(0.0, float((residual[active] / elastic[active]).max(initial=0)))
@@ -442,5 +485,6 @@ def audit_ties():
         patch.object(service_walks, "_excess_rise", measure_seam),
         patch.object(service_walks, "_seam_within_grade", check_seam),
         patch.object(retained_bends, "fit_walk_grades", check_bend),
+        patch.object(passage_approaches, "fit_retained_bend", check_approach),
     ):
         yield attempts

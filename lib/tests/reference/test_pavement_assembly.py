@@ -28,6 +28,7 @@ from outshine.architecture.transport.junction_grade_constraints import (
     _vehicle_rows,
     junction_grade_constraints,
 )
+from outshine.architecture.transport.passage_approaches import _layouts, _side_links
 from outshine.architecture.transport.paved_walk_routes import (
     find_paved_walk,
     sparse_walk_sites,
@@ -106,6 +107,7 @@ from scipy.sparse import csr_matrix, eye
 from lib.tests.fixtures.infrastructure.grade_certificates import (
     audit_ties,
     contradiction,
+    endpoint_change_mm,
     pinned_cut_bound,
     walk_run_bound,
 )
@@ -246,6 +248,65 @@ class PavementAssemblyTest(unittest.TestCase):
                 )
             )
         )
+
+    def test_passage_options_shorten_the_return_between_identical_contacts(self):
+        axis = shapely.LineString([(0, 0), (14, 0)])
+        extent = shapely.box(-12, -10, 40, 10)
+        plan = next(return_walks(axis, (0, 3), 1.8, extent, shapely.Polygon()))
+        courses = list(_layouts(plan, (38, 1), 1.8))
+        self.assertGreater(len(courses), 2)
+        self.assertTrue(np.all(np.diff(shapely.length(courses)) > 0))
+        for course in courses:
+            self.assertEqual(course.coords[0], (0.9, 0.0))
+            self.assertEqual(course.coords[-2:], [(14.0, 0.0), (38.0, 1.0)])
+        self.assertEqual(courses[-1].coords[1:-1], plan.course.coords[1:])
+
+    def test_passage_landing_keeps_only_outgoing_public_side_contacts(self):
+        leg = shapely.LineString([(0, 0), (12, 0)])
+        side = shapely.LineString([(6, 4), (6, 0.1)])
+        tags = {"class": "path", "subclass": "footway", "level": 0}
+        routes = [
+            (leg, tags),
+            (side, tags),
+            (side, tags | {"access": "private"}),
+            (shapely.LineString([(0, 0), (0, 4)]), tags),
+        ]
+        self.assertEqual(list(_side_links(routes, leg, 1.8)), [side.reverse()])
+
+    def test_fixed_contact_bound_counts_the_turn_and_allows_crossfall(self):
+        xyz = np.array([[0, 0, 0], [3, 0, 0], [3, 4, 2], [0, 4, 2]], float)
+        mesh = Mesh(xyz, np.array([[0, 1, 2], [0, 2, 3]]))
+        path = shapely.LineString(xyz[:3, :2])
+        self.assertEqual(endpoint_change_mm(mesh, path, 0.125, 0), 1125)
+        self.assertEqual(endpoint_change_mm(mesh, path.reverse(), 0.125, 0), 1125)
+        self.assertLess(endpoint_change_mm(mesh, path, 0.125, 0.125), 1125)
+        self.assertEqual(endpoint_change_mm(mesh, path, 0.5, 0), 0)
+        missing = shapely.LineString([(0, 0), (4, 4)])
+        self.assertIsNone(endpoint_change_mm(mesh, missing, 0.125, 0))
+
+    def test_failed_strict_bend_needs_a_contradiction_to_exclude_it(self):
+        xy = np.array([[0, 0], [1, 0], [0, 1]], float)
+        area = shapely.Polygon(xy)
+        with (
+            patch.object(retained_bends, "fit_walk_grades", return_value=None),
+            audit_ties() as attempts,
+        ):
+            for rise in (0, 1):
+                mesh = Mesh(np.c_[xy, [0, rise, 0]], np.array([[0, 1, 2]]))
+                retained_bends.fit_walk_grades(
+                    mesh,
+                    area,
+                    [(area, np.eye(2))],
+                    np.array([True, False, False]),
+                    0.1,
+                    0.08,
+                    0.02,
+                    strict_ties=True,
+                    surface_grade=0.55,
+                )
+        self.assertEqual(attempts[0]["status"], "unresolved")
+        self.assertEqual(attempts[1]["status"], "infeasible mesh")
+        self.assertIn("margin", attempts[1])
 
     def test_pinned_cut_detects_a_ridge_between_equal_height_endpoints(self):
         xyz = np.array(
