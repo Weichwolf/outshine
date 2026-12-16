@@ -15,6 +15,7 @@ from outshine.terrain.ground_surface import (
     replace_terrain_patch,
     route_area,
 )
+from outshine.terrain.wall_ground import WallGround
 
 from .crossing_approaches import (
     _APPROACH_SPACING_M,
@@ -25,6 +26,7 @@ from .crossing_approaches import (
 from .ground_crosswalks import _walk_can_cross
 from .heights import _face_gradients
 from .passage_guards import DROP_M
+from .passage_pavement import PROFILE_REACH_M
 from .paved_walk_routes import find_paved_walk
 from .pavement_junction_fit import JUNCTION_BUDGET
 from .pavement_links import (
@@ -35,6 +37,7 @@ from .pavement_links import (
 )
 from .retained_bends import fit_retained_bend
 from .retaining_contacts import pavement_retaining_contacts
+from .return_walks import return_walks
 from .road_grade_contacts import pavement_edge_profile, surface_index
 from .route_class import closed_service_road, route_class
 from .walk_approach_grades import PASSAGE_WIDTH_M
@@ -325,6 +328,36 @@ def _nearby_paths(routes, point, width):
         for part in shapely.get_parts(line):
             if part.geom_type == "LineString":
                 yield from shapely.get_segments(part)
+
+
+def service_walk_returns(area, width, routes, surfaces, extent, reserved):
+    """Offer new alignments for steep exits of an accepted retained walk."""
+    for leg in _nearby_paths(routes, area, width):
+        ends = shapely.get_point(leg, [0, -1])
+        inside = shapely.contains(area, ends)
+        if inside.sum() != 1 or not 3 * width < leg.length <= PROFILE_REACH_M:
+            continue
+        axis = leg if inside[0] else leg.reverse()
+        mesh = _pavement_mesh(surfaces, axis.buffer(width))
+        if not len(mesh.triangles):
+            continue
+        levels = WallGround.from_triangles(mesh.vertices[mesh.triangles]).heights(
+            np.asarray(axis.coords)
+        )
+        strip = route_area(axis, width)
+        for plan in return_walks(axis, levels, width, extent, reserved):
+            local = _local_surfaces(surfaces, plan.footprint, tuple(surfaces))
+            if _walk_obstruction(local, plan.footprint):
+                continue
+            # Allow only the selected arm to be replaced. Keep all other
+            # paths, including the inside edges of both return landings.
+            extra = plan.footprint.difference(strip.buffer(CONTACT_TOLERANCE_M))
+            if any(
+                shapely.intersects(local[k][2], extra).any()
+                for k in PAVED_WALK_MATERIALS
+            ):
+                continue
+            yield plan
 
 
 def _linked_forks(routes, axis, node, variants, width, surfaces, reserved):
