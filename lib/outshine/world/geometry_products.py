@@ -328,3 +328,4 @@ class GroundContactFit:
     revised_viaducts: Mapping
     channel_approaches: tuple[WaterBody, ...]
     water_footprint: BaseGeometry
+    station_earthworks: tuple = ()

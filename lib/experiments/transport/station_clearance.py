@@ -9,6 +9,7 @@ from outshine.architecture.buildings.platform_underpass import (
     HEADROOM_M,
     WALK_WIDTH_M,
 )
+from outshine.architecture.buildings.station_contacts import transfer_obstructions
 from outshine.architecture.transport.bridges import cap_mesh
 from outshine.architecture.transport.footway_joins import public_footway
 from outshine.architecture.transport.route_class import route_storey
@@ -51,22 +52,7 @@ def _local_surfaces(meshes, floors):
 
 def obstructions(meshes, triangles):
     """Look above the walking surface. Flush paving is support, not intrusion."""
-    if not len(triangles):
-        return []
-    bottom = triangles.astype(float)
-    bottom[:, :, 2] += CONTACT_TOLERANCE_M
-    headroom = HEADROOM_M - 2 * CONTACT_TOLERANCE_M
-    cut = ClearanceCut(bottom, headroom)
-    low = bottom.min(axis=(0, 1))
-    high = bottom.max(axis=(0, 1)) + (0, 0, headroom)
-    hits = []
-    for material, (points, faces) in meshes.items():
-        if not len(faces):
-            continue
-        nearby = box_faces(points, faces, low, high)
-        if cut.intersects_surface(points, nearby):
-            hits.append(material)
-    return sorted(hits)
+    return list(transfer_obstructions(meshes, triangles, HEADROOM_M))
 
 
 def entrance_clearance(meshes, entry):

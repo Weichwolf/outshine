@@ -325,8 +325,27 @@ and 0.4 m of roof depth. Keep existing openings and deeper foundations.
 A foundation proposal can lower the sole to 0.3 m below the lowest panel.
 The same pier check applies to hall formation, branch openings and these
 extensions. One failed block discards the entire set of proposed edits.
-Changes to actual rooms, terrain, slabs, foundations and pier geometry
-still require a coordinated site revision.
+For an isolated site replay, call `StationTrials.draft(route)` before
+drawing frontages. The route and every opening must belong to that exact
+revision. Draw the private scene with `draft.forms` to update passages,
+piers, soffits and foundation soles. After packing and before any gallery
+replacement, call `draft.rehearse(meshes, ground_pavement_faces)`.
+The result is a diagnostic mesh with private face indices. Discard the
+whole replay on failure. Never install its buffers on the live support plan.
+
+`station_earthworks` records ordered triangle coordinates when ground
+assembly emits soil and station rims. The replay can clip only unchanged,
+unambiguous matches on ordinary soil and the selected hall and platform
+rims. It preserves other decks, channel banks, public walks and blended
+surfaces. Ground paving cannot supply a platform landing. The new floor
+stops at the existing hall footprint to avoid coincident paving.
+
+`station_contacts.transfer_obstructions` checks 2.5 m of headroom over
+the emitted extension, individual treads and clipped upper landing against
+retained geometry. The station clearance experiment uses the same sweep.
+An empty obstruction list leaves the hall seam, enclosure, supports, guards,
+drainage and continuity of displaced uses to be verified. A hit describes
+only this replay. Neither result authorizes publication.
 
 The gallery and hall share `station_flights` and `station_landings`.
 `buildings.hall_approaches` assembles a temporary floor and stair against a

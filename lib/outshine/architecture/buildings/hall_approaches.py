@@ -7,23 +7,20 @@ import shapely
 
 from outshine.architecture.transport.grade_bounds import ContactBound, contact_bound
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
-from outshine.architecture.transport.stairs import draw_suspended_stair
 from outshine.architecture.transport.walk_clearance import (
     WALK_HEADROOM_M,
     HeadroomConflict,
     headroom_conflicts,
 )
-from outshine.geometry.face_windows import scan_window_faces
-from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import PASSAGE_WIDTH_M
 
 from .boarding_pads import MAXIMUM_CROSSFALL
 from .hall_concourses import HallConcourse
+from .hall_draft import draw_transfer
 from .hall_routes import HallRoute
-from .platform_underpass import MARGIN_M
 from .station_contacts import verified_flight_contacts
-from .station_landings import landing_patch, platform_faces, seat_stair
+from .station_landings import seat_transfer
 from .surface_platforms import SurfacePlatform
 
 
@@ -110,38 +107,19 @@ def _paving_vertices(paving):
     return vertices[np.unique(faces[area > CONTACT_TOLERANCE_M**2])]
 
 
-def _seat_transfer(route, paving):
-    """Test the proposed step contacts in isolation without cutting the site."""
-    transfer = route.transfers[-1].transfer
-    if transfer is None or paving is None or not len(paving[1]):
-        return None
-    stair = transfer.stair
-    patch = landing_patch(stair).footprint
-    v, f = paving
-    ids = scan_window_faces(v, f, patch.union(stair.footprint).bounds)
-    ids = platform_faces(v, f, ids, (route.platform,))
-    if not len(ids):
-        return None
-    cells = v[f[ids]]
-    seat = seat_stair(
-        route.platform,
-        stair,
-        (cells.reshape(-1, 3), np.arange(cells.size // 3).reshape(-1, 3)),
-    )
+def _seat_transfer(route, paving, ground):
+    seat = seat_transfer(route, paving, ground)
     if seat is None:
         return None
-    revised, pavement = seat
-    draft = MeshBuffers()
-    add_polygon_cap(
-        draft, "station terrazzo", transfer.floor, lambda xy: stair.ports[0].elevation
-    )
-    draw_suspended_stair(draft, stair, MARGIN_M)
-    draft.pack()
+    revised, _, pavement = seat
+    transfer = route.transfers[-1].transfer
+    stair = transfer.stair
+    draft = draw_transfer(transfer, transfer.floor)
     draft["paving"] = pavement
     return revised if verified_flight_contacts(draft, stair) else None
 
 
-def _check_ends(meshes, hall, trials):
+def _check_ends(meshes, hall, trials, ground):
     limits = PASSAGE_WIDTH_M, MAXIMUM_GRADE, MAXIMUM_CROSSFALL
     conflicts = headroom_conflicts(
         meshes, [trial.axis for trial in trials], hall.elevation, *limits
@@ -156,16 +134,16 @@ def _check_ends(meshes, hall, trials):
             trial,
             obstructions=hits,
             platform_obstructions=reverse,
-            seated_platform=_seat_transfer(trial.route, meshes.get("paving")),
+            seated_platform=_seat_transfer(trial.route, meshes.get("paving"), ground),
         )
 
 
-def screen_hall_approaches(plans, meshes):
+def screen_hall_approaches(plans, meshes, ground=()):
     """Check proposed strips on final surfaces without selecting a new route."""
     vertices = None
     for plan in plans:
         if plan.routes and vertices is None:
             vertices = _paving_vertices(meshes.get("paving"))
         trials = [_screen(plan.hall, route, vertices) for route in plan.routes]
-        approaches = tuple(_check_ends(meshes, plan.hall, trials))
+        approaches = tuple(_check_ends(meshes, plan.hall, trials, ground))
         yield HallSearch(plan.hall, approaches, plan.reason)

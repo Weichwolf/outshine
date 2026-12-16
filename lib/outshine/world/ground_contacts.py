@@ -19,6 +19,7 @@ from outshine.architecture.buildings.platform_passages import (
 )
 from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeContacts
 from outshine.architecture.buildings.rail_cross_track_covers import raised_track_covers
+from outshine.architecture.buildings.station_earthworks import EarthworkFaces
 from outshine.architecture.buildings.station_grade import (
     fit_deck_clearance,
     station_grade,
@@ -3359,6 +3360,7 @@ def _fit_ground_contacts(
             for ride in architecture.bank_cycleways
         )
     ground_pavement = {}
+    station_earthworks = []
     fitted_path_cut = shapely.union_all(
         [passage.footprint for passage in fitted_passages]
     )
@@ -3490,6 +3492,17 @@ def _fit_ground_contacts(
                     station, (graded_vertices, indices) = station.fit_boarding(
                         earthwork, graded_vertices, indices
                     )
+                if (
+                    station.passages.halls
+                    and len(indices)
+                    and isinstance(earthwork, (HallConcourse, SurfacePlatform))
+                    and material != ground_material
+                ):
+                    station_earthworks.append(
+                        EarthworkFaces.record(
+                            material, graded_vertices, indices, rim=earthwork.footprint
+                        )
+                    )
                 if id(earthwork) in separately_drawn and material == ground_material:
                     continue
                 if isinstance(earthwork, HallConcourse) and material == ground_material:
@@ -3543,6 +3556,10 @@ def _fit_ground_contacts(
                     ]
                 )
             triangles = inverse.reshape(-1, 3)
+            if station.passages.halls and name in SOIL_MATERIALS:
+                station_earthworks.append(
+                    EarthworkFaces.record(name, terrain, triangles)
+                )
             add_ground_surface(name, terrain, triangles)
             if shore.contacts:
                 dry_banks.append(dry_shore_edges(shore, terrain, triangles))
@@ -4104,6 +4121,7 @@ def _fit_ground_contacts(
     if failure is not None:
         return failure
     return GroundContactFit(
+        station_earthworks=tuple(station_earthworks),
         ground_stairs=tuple(ground_stairs),
         bridge_walks=bridge_walks,
         building_forms=building_forms,
