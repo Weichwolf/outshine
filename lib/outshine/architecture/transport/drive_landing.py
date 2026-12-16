@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
+
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap, index_triangles
 
 from .drive_inlet import DriveInlet
@@ -24,6 +25,9 @@ def _closed_slab(deck, ramp, thickness, inlet):
         ramp = ramp[inlet.section :].copy()
         ramp[:, :, 2] += inlet.seam[:, 2].max() - ramp[0, 0, 2]
         ramp[0] = inlet.seam[[0, -1]]
+        ramp[1:, :, 2] += np.pad(
+            inlet.lift, (0, len(ramp) - 1 - len(inlet.lift)), mode="edge"
+        )[:, None]
     meshes = MeshBuffers()
     top = ramp[-1, 0, 2]
     add_polygon_cap(meshes, "road", deck, lambda xy: top)

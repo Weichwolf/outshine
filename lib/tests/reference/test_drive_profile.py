@@ -2,10 +2,9 @@ import unittest
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.drive_profile import fit_drive_profile
+from outshine.architecture.transport.drive_sweep import fits_drive, steer
 from outshine.geometry.triangle_projection import height_on_triangles
-
-from lib.experiments.transport.drive_profile import fit_drive_profile
-from lib.experiments.transport.drive_sweep import fits_drive, steer
 
 
 class DriveProfileTest(unittest.TestCase):

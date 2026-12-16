@@ -11,6 +11,7 @@ from outshine.architecture.transport.bridges import slab
 from outshine.architecture.transport.passage_trim import draw_passage_trim
 from outshine.architecture.transport.platform_surfaces import draw_elevated_platform
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH
+from outshine.architecture.transport.winding_drives import WindingDrive
 from outshine.geometry.mesh_buffers import (
     add_polygon_cap,
     boundary_edges,
@@ -21,7 +22,7 @@ from outshine.geometry.polygons import polygons
 from .building_colours import building_seed, facade_material, wall_material
 from .building_envelope import FACE_EPSILON_M, BuildingVolume, exposed_cap, exposed_wall
 from .building_foundations import BuildingFoundation
-from .building_passages import vault_panels
+from .building_passages import VAULT_SLAB_M, vault_panels
 from .building_use import STOREFRONT_USES
 from .entrances import (
     STREET_STOREY_M,
@@ -32,6 +33,7 @@ from .entrances import (
 )
 from .facade import draw_facade
 from .facade_layout import MIN_UPPER_STOREY_M, RIBBON, STANDARD, WindowProportions
+from .garage import Garage, draw_deck
 from .hillside import BASEMENT_BAND_M, BASEMENT_WINDOWS, draw_retained_wall
 from .interiors.corner_rooms import CornerRooms
 from .interiors.entrance_lighting import passage_light_seats
@@ -69,6 +71,8 @@ class BuildingForm:
     group: int | None
     station: StationHall | None = None
     windows: WindowProportions = STANDARD
+    drive: WindingDrive | None = None
+    garage: Garage | None = None
 
     def volumes(self, top):
         foot = self.foundation.sole_m if self.foundation else self.bottom
@@ -88,6 +92,24 @@ class BuildingForm:
                 ),
                 BuildingVolume(self.polygon, hall.upper_ceiling or hall.ceiling, top),
             ]
+        if self.garage:
+            garage = self.garage
+            volumes = [
+                BuildingVolume(
+                    pier,
+                    foot,
+                    garage.level if garage.ceiling is None else garage.ceiling,
+                )
+                for pier in garage.piers
+            ]
+            volumes.append(
+                BuildingVolume(
+                    garage.slab.deck, garage.level - VAULT_SLAB_M, garage.level
+                )
+            )
+            if garage.ceiling is not None:
+                volumes.append(BuildingVolume(self.polygon, garage.ceiling, top))
+            return volumes
         if self.passages:
             return [
                 *(BuildingVolume(pier, foot, self.soffit) for pier in self.piers),
@@ -142,6 +164,37 @@ def draw_building(
     tags=None,
     source=None,
 ):
+    garage = form.garage
+    if garage:
+        draw_deck(meshes, form, garage, lights)
+        for pier in garage.piers:
+            building_walls(
+                meshes,
+                pier,
+                form.bottom,
+                garage.level - VAULT_SLAB_M,
+                facade_view,
+                neighbours,
+                form.foundation,
+                bays=False,
+                wall=form.wall,
+            )
+            if garage.ceiling is not None:
+                building_walls(
+                    meshes,
+                    pier,
+                    garage.level,
+                    garage.ceiling,
+                    facade_view,
+                    neighbours,
+                    bays=False,
+                    wall=form.wall,
+                )
+        if garage.ceiling is None:
+            return
+        form = replace(
+            form, passages=(), minimum_height=0, bottom=garage.ceiling, foundation=None
+        )
     if (
         wall_top == form.top
         and tags is not None

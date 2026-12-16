@@ -2,10 +2,9 @@ import unittest
 
 import numpy as np
 import shapely
-
-from lib.experiments.transport.drive_inlet import seat_inlet
-from lib.experiments.transport.drive_landing import fit_landing
-from lib.experiments.transport.drive_profile import fit_drive_profile
+from outshine.architecture.transport.drive_inlet import seat_inlet
+from outshine.architecture.transport.drive_landing import fit_landing
+from outshine.architecture.transport.drive_profile import fit_drive_profile
 
 
 class DriveLandingTest(unittest.TestCase):
@@ -68,7 +67,7 @@ class DriveLandingTest(unittest.TestCase):
         for point in inlet.seam:
             self.assertTrue((landing.vertices == point).all(axis=1).any())
         self.assertAlmostEqual(
-            landing.vertices[:, 2].max(), inlet.seam[:, 2].max() + 3.2
+            landing.vertices[:, 2].max(), inlet.seam[:, 2].max() + inlet.lift[-1] + 3.2
         )
         for broken in [
             road[:1],
@@ -76,6 +75,24 @@ class DriveLandingTest(unittest.TestCase):
             road + np.array([[0, 0, 0], [0, 0, 0.1]])[:, None, :],
         ]:
             self.assertIsNone(seat_inlet(self.profile, broken, width=3.4))
+
+    def test_approach_clears_a_raised_crossing_without_moving_the_inlet(self):
+        corners = np.array([[-14, -10, 0], [-9, -10, 0], [-9, -3, 0], [-14, -3, 0]])
+        road = corners[[[0, 1, 2], [2, 3, 0]]]
+        crossing = road + [6, 0, 0.1]
+        inlet = seat_inlet(self.profile, road, width=3.4, crossings=(crossing,))
+        np.testing.assert_allclose(inlet.seam[:, 2], 0)
+        self.assertAlmostEqual(inlet.lift[-1], 0.1)
+        self.assertTrue((np.diff(inlet.lift) >= 0).all())
+        landing = fit_landing(
+            self.building,
+            self.profile,
+            self.exit,
+            thickness=0.4,
+            headroom=2.8,
+            inlet=inlet,
+        )
+        self.assertAlmostEqual(landing.vertices[:, 2].max(), 3.3)
 
     def test_reject_low_headroom_and_missing_or_blocked_connections(self):
         self.assertIsNone(self.landing(clearance=2.81))
