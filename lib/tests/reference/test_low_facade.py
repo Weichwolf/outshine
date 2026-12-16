@@ -570,6 +570,27 @@ class LowFacadeTest(unittest.TestCase):
             inside = shapely.area(shapely.intersection(faces, leg)) > 1e-7
             self.assertLessEqual(abs(grades[inside, axis]).max(), 0.02 + 1e-7)
 
+    def test_clipped_apron_ignores_a_line_touching_the_next_bay(self):
+        def flat(south):
+            vertices = [(-5, south, 0), (5, south, 0), (5, 10, 0), (-5, 10, 0)]
+            return WallGround({"ground": (vertices, [[0, 1, 2], [0, 2, 3]])})
+
+        bays = shapely.union_all([shapely.box(-1, 0, 1, 6), shapely.box(3, 2, 4, 6)])
+        apron = bays.intersection(shapely.box(-2, 0, 3, 6))
+        self.assertEqual(apron.geom_type, "GeometryCollection")
+        walk = fit_entrance_walk(
+            apron,
+            shapely.box(-1, 0, 1, 1),
+            shapely.LineString([(-1, 0), (1, 0)]),
+            0,
+            WALK_WIDTH_M,
+            flat(0),
+            flat(5),
+        )
+        self.assertIsNotNone(walk)
+        self.assertTrue(walk.footprint.equals(shapely.box(-1, 0, 1, 5)))
+        self.assertAlmostEqual(walk.contact.length, 2)
+
     def test_oblique_walk_closes_both_sides_but_leaves_its_landings_open(self):
         def flat(south):
             vertices = [(-10, south, 0), (10, south, 0), (10, 12, 0), (-10, 12, 0)]
