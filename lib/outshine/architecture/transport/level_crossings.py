@@ -37,8 +37,6 @@ from .crossing_turnouts import (
     mapped_layouts,
     shared_approach,
 )
-from .elevated_rail import BALLAST_WIDTH
-from .rail_approaches import RailFormation
 from .rail_crossing_surface import (
     RAIL_RISE_M,
     ROAD_GRADE,
@@ -48,10 +46,16 @@ from .rail_crossing_surface import (
     fit_crossing_surface,
 )
 from .rail_design import default_rail_design
+from .rail_formation import RailFormation
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
 from .rail_itineraries import FixedRailTrack
-from .rail_parameters import RAIL_CONTACT_TOLERANCE_M, TRACK_HALF_WIDTH
+from .rail_parameters import (
+    BALLAST_WIDTH,
+    RAIL_CONTACT_TOLERANCE_M,
+    TRACK_HALF_WIDTH,
+    TRAM_GRADE_LIMIT,
+)
 from .rail_routes import ground_rail_extensions, surface_rail_courses
 from .rail_switch_hardware import (
     TREAD_WIDTH_M,
@@ -76,7 +80,6 @@ from .tram_rails import (
     RAIL_HEAD_WIDTH_M,
     track_strips,
 )
-from .tram_routes import TRAM_GRADE_LIMIT
 
 PREFERRED_HALF_BED_M = 2.6
 CONTACT_REACH_M = 15.0

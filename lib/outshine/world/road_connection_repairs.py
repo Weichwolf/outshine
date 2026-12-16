@@ -6,6 +6,7 @@ from itertools import chain
 import numpy as np
 import shapely
 
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.road_bridge_networks import ROAD_DECK_GUARD_WIDTH_M
 from outshine.architecture.transport.road_deck_connection import (
     PAVEMENT_SEAM_M,
@@ -17,7 +18,6 @@ from outshine.architecture.transport.route_class import route_class, route_store
 from outshine.architecture.transport.surface import slab_for_rendering
 from outshine.architecture.transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
-    SLAB_DEPTH,
     viaduct_columns,
 )
 from outshine.contracts import Mesh

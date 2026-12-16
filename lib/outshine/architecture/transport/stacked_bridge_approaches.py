@@ -11,17 +11,13 @@ from outshine.architecture.transport.bridge_approaches import DESIGN_TIE_IN_M
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
 from outshine.architecture.transport.bridges import ROAD_GUARD_SHOULDER_M
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.road_bridge_networks import fit_bridge_surface
 from outshine.architecture.transport.road_bridges import BridgeGround, _lower_routes
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
 from outshine.architecture.transport.surface import _sorted_boundary, close_surface
-from outshine.architecture.transport.viaducts import (
-    LOWER_CLEARANCE,
-    SLAB_DEPTH,
-    VEHICLE_CLEARANCE_M,
-    Viaduct,
-)
+from outshine.architecture.transport.viaducts import VEHICLE_CLEARANCE_M, Viaduct
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.terrain.ground_surface import (

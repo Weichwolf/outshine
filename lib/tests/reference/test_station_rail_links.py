@@ -25,7 +25,6 @@ from outshine.architecture.buildings.rail_cross_track_covers import (
     plan_cross_track_covers,
 )
 from outshine.architecture.buildings.rail_station import (
-    PLATFORM_REACH_M,
     StationHall,
     plan_surface_station_halls,
 )
@@ -54,6 +53,7 @@ from outshine.architecture.buildings.surface_platforms import (
 )
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
 from outshine.architecture.transport.bus_station_lighting import station_luminaires
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.elevated_rail import (
     ElevatedRailDeck,
     deck_footprint,
@@ -74,16 +74,13 @@ from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
+    PLATFORM_REACH_M,
 )
 from outshine.architecture.transport.rail_vehicle import car_footprints
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaduct_tracks import ViaductTrack
-from outshine.architecture.transport.viaducts import (
-    LOWER_CLEARANCE,
-    SLAB_DEPTH,
-    Viaduct,
-)
+from outshine.architecture.transport.viaducts import Viaduct
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers

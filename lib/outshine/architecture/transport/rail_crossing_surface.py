@@ -14,19 +14,15 @@ from outshine.contracts import Mesh
 from outshine.terrain.lattice import terrain_height, terrain_stencil
 
 from .bridge_junctions import patch_mesh
-from .elevated_rail import BALLAST_DEPTH
 from .grade_constraints import corridor_faces
 from .heights import _gradient_weights
 from .passage_pavement import MAXIMUM_GRADE, triangle_weights
 from .pavement_crossing_fit import CROSSING_CROSSFALL
-from .rail_approaches import (
-    MAXIMUM_BALLAST_CUT,
-    MAXIMUM_GRADE_CHANGE,
-    MAXIMUM_RAIL_GRADE,
-)
+from .rail_approaches import MAXIMUM_BALLAST_CUT
 from .rail_ballast import tunnel_roof_contacts
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
+from .rail_parameters import BALLAST_DEPTH, MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from .tram_rails import RAIL_HEAD_WIDTH_M, track_offsets
 
 RAIL_RISE_M = RailRecipe().sleeper_height_m + SECTION[6, 1]

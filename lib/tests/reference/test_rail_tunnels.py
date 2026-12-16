@@ -13,8 +13,6 @@ from outshine.architecture.transport.deck_rail_tunnels import (
     plan_deck_tunnels,
 )
 from outshine.architecture.transport.elevated_rail import (
-    BALLAST_DEPTH,
-    BALLAST_WIDTH,
     ElevatedRailDeck,
     draw_elevated_rail,
 )
@@ -23,7 +21,6 @@ from outshine.architecture.transport.passage_pavement import (
     GroundSections,
     PavementProfile,
 )
-from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_ballast import (
     RailBallastAnchor,
     RailBoreConnection,
@@ -52,6 +49,13 @@ from outshine.architecture.transport.rail_design import (
 from outshine.architecture.transport.rail_gallery import draw_gallery, fit_rail_gallery
 from outshine.architecture.transport.rail_hardware import RailRecipe
 from outshine.architecture.transport.rail_network import deck_tracks, route_rail_network
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    MAXIMUM_RAIL_GRADE,
+    RAIL_BORE_CLEARANCE_M,
+    RAIL_BORE_WIDTH_M,
+)
 from outshine.architecture.transport.rail_plazas import draw_rail_plaza
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_through_cut import (
@@ -60,8 +64,6 @@ from outshine.architecture.transport.rail_through_cut import (
 )
 from outshine.architecture.transport.rail_tunnel_floor import fit_context_floor
 from outshine.architecture.transport.rail_tunnels import (
-    RAIL_BORE_CLEARANCE_M,
-    RAIL_BORE_WIDTH_M,
     RailTunnel,
     _track_hardware,
     draw_rail_tunnel,

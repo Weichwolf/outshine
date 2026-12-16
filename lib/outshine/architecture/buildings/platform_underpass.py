@@ -6,7 +6,6 @@ from itertools import product
 import numpy as np
 import shapely
 
-from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.bridges import cap_mesh, slab
 from outshine.architecture.transport.buried_concourse import (
     passage_surfaces,
@@ -31,6 +30,7 @@ from outshine.architecture.transport.tunnel_lighting import (
     draw_tunnel_luminaires,
 )
 from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.route_sections import route_sections
 from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.terrain.wall_ground import WallGround

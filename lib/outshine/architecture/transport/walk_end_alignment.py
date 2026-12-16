@@ -5,9 +5,9 @@ import shapely
 from shapely.ops import substring
 
 from outshine.geometry.polygons import polygons
+from outshine.geometry.route_sections import route_sections
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
-from .bridge_passages import route_sections
 from .passage_pavement import MAXIMUM_GRADE
 from .road_grade_contacts import pavement_edge_profile, profile_grade
 

@@ -13,6 +13,10 @@ from outshine.terrain.ground_surface import project_triangles, terrain_triangles
 
 from .heights import _face_gradients
 from .passage_pavement import GroundSections
+from .rail_parameters import (
+    TRAM_BED_WIDTH_M,
+    TRAM_GRADE_LIMIT,
+)
 from .rail_routes import surface_rail_courses, tunnel_rail_courses
 from .road_tunnels import (
     LINING_DEPTH,
@@ -30,12 +34,7 @@ from .tram_rails import (
     draw_embedded_tram_surface,
     tram_rail_regions,
 )
-from .tram_routes import (
-    TRACK_ENVELOPE_M,
-    TRAM_BED_WIDTH_M,
-    TRAM_BODY_WIDTH_M,
-    TRAM_GRADE_LIMIT,
-)
+from .tram_routes import TRACK_ENVELOPE_M, TRAM_BODY_WIDTH_M
 from .tram_wire import draw_tram_ramp_wires
 from .tunnel_guards import draw_tunnel_approach_guards
 from .tunnel_lighting import TunnelLuminaire, draw_tunnel_luminaires, tram_luminaires

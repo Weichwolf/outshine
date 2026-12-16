@@ -6,11 +6,17 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from .bridge_passages import PROFILE_SPACING_M
-from .rail_approaches import RAIL_CONTACT_TOLERANCE_M, RailFormation
+from outshine.geometry.route_sections import PROFILE_SPACING_M
+
 from .rail_ballast import RailBallastAnchor
+from .rail_formation import RailFormation
 from .rail_formation_contacts import retain_rail_tail
-from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, MAXIMUM_RAIL_GRADE
+from .rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    MAXIMUM_RAIL_GRADE,
+    RAIL_CONTACT_TOLERANCE_M,
+)
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TURN_CHORD_ERROR_M
 from .shared_rail import fit_rail_bed, retained_bed_ends
 

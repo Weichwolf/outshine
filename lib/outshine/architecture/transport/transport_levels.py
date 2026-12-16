@@ -11,8 +11,7 @@ from outshine.geometry.polygons import polygons
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width, path_width
 
 from .access_selection import tile_cell_metres
-from .rail_parameters import BALLAST_WIDTH
-from .tram_routes import TRAM_BED_WIDTH_M
+from .rail_parameters import BALLAST_WIDTH, TRAM_BED_WIDTH_M
 
 
 @dataclass(frozen=True, slots=True)

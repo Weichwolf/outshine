@@ -8,6 +8,7 @@ import shapely
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import route_sections
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     PASSAGE_WIDTH_M,
@@ -16,7 +17,6 @@ from outshine.terrain.ground_surface import (
     project_triangles,
 )
 
-from .bridge_passages import route_sections
 from .crossing_grades import AREA_TOLERANCE_M2, clip_grade_cells
 from .graded_footways import _fit_profile
 from .passage_pavement import MINIMUM_END_CROSSFALL_REACH_M

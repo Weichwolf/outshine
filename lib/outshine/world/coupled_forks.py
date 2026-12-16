@@ -10,6 +10,7 @@ from scipy.sparse import csc_matrix
 from scipy.sparse.linalg import lsqr
 
 from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.deck_grades import RoadDeckCorrection, RoadDeckLift
 from outshine.architecture.transport.heights import HeightBudget
 from outshine.architecture.transport.road_deck_clearance import _station_rows
@@ -26,11 +27,7 @@ from outshine.architecture.transport.stacked_road_profiles import (
     fit_stacked_road_profiles,
 )
 from outshine.architecture.transport.surface import close_surface
-from outshine.architecture.transport.viaducts import (
-    DEFAULT_ROAD_CLEARANCE_M,
-    SLAB_DEPTH,
-    Viaduct,
-)
+from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M, Viaduct
 from outshine.geometry.polygons import polygons
 from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,

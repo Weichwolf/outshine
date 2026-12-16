@@ -9,9 +9,9 @@ import shapely
 from shapely.ops import substring
 
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.route_sections import route_sections
 
 from ..buildings.building_foundations import building_foundations, uses_foundation
-from .bridge_passages import route_sections
 from .buried_rail import MINIMUM_COVER_M, bore_floor, bore_lining
 from .horizontal import plan_horizontal_axis
 from .rail_hardware import (

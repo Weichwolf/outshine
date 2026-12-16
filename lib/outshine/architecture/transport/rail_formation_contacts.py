@@ -6,10 +6,11 @@ import numpy as np
 import shapely
 from shapely.affinity import affine_transform
 
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_WIDTH,
+    RAIL_CONTACT_TOLERANCE_M,
+)
 from outshine.geometry.mesh_crop import crop_triangles
-
-from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
-from .rail_parameters import BALLAST_WIDTH
 
 
 def _retained_axes(formation, tail, centre, forward):

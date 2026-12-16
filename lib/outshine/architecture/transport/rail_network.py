@@ -8,9 +8,9 @@ import shapely
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 
-from .rail_approaches import RailFormation
 from .rail_bore_junctions import RailJunctionBore
 from .rail_buffer_stops import BUFFER_WALL_SETBACK_M
+from .rail_formation import RailFormation
 from .rail_itineraries import FixedRailTrack, route_train
 from .rail_parameters import BALLAST_DEPTH, PLATFORM_REACH_M, RAIL_CONTACT_TOLERANCE_M
 from .viaduct_tracks import _track_parts

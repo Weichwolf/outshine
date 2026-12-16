@@ -8,7 +8,6 @@ import shapely
 
 from outshine.architecture.buildings.indoor_route import IndoorRoute
 from outshine.architecture.transport.bridges import cap_mesh, slab
-from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH
 from outshine.architecture.transport.rail_hardware import (
     RAIL_TOP_ABOVE_BED,
     RailHardware,
@@ -16,6 +15,7 @@ from outshine.architecture.transport.rail_hardware import (
     bake_rail_sleepers,
     build_rail_hardware,
 )
+from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.road_tunnels import wall_panels
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_crop import crop_triangles

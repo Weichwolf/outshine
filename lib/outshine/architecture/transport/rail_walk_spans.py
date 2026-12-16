@@ -7,16 +7,16 @@ import shapely
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import profile_triangles, route_sections
 from outshine.geometry.sampling import SurfaceSampler
 
-from .bridge_passages import route_sections
 from .bridges import slab
+from .deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from .deck_grades import section_deck_edge
 from .elevated_rail import DECK_CLEARANCE_MARGIN, track_centreline
-from .passage_pavement import profile_triangles
-from .rail_approaches import RailFormation
 from .rail_deck_alignment import align_deck_terminals, terminal_modes_for
 from .rail_deck_supports import END_SUPPORT_REACH_M
+from .rail_formation import RailFormation
 from .rail_hardware import build_rail_hardware
 from .rail_parameters import (
     BALLAST_DEPTH,
@@ -26,7 +26,6 @@ from .rail_parameters import (
     RAIL_CONTACT_TOLERANCE_M,
 )
 from .rail_turnouts import TrackLayout
-from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 
 
 def _walk_clearance(walks):

@@ -7,11 +7,12 @@ import shapely
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import route_sections
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 
 from .bridge_junctions import patch_mesh
-from .bridge_passages import Passage, PassageRoute, route_sections
+from .bridge_passages import Passage, PassageRoute
 from .bridge_walk_sharing import (
     MAXIMUM_DETOUR_M,
     _walk_graph,
@@ -19,8 +20,8 @@ from .bridge_walk_sharing import (
     nearest_walk_junction,
     walk_section,
 )
+from .deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from .stairs import Stairway, fit_stairway
-from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 
 GROUND_TREAD_TOLERANCE_M = 0.005
 MAXIMUM_FLIGHT_RISERS = 16

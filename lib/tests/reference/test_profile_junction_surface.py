@@ -2,14 +2,12 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.crossing_profiles import (
     ProfileCrossing,
     ProfileJoin,
     fit_crossing_profiles,
 )
 from outshine.architecture.transport.heights import _face_gradients
-from outshine.architecture.transport.passage_pavement import profile_triangles
 from outshine.architecture.transport.profile_junction_surface import (
     ProfileJunctionWindow,
     fit_crossing_profiles_with_junctions,
@@ -18,6 +16,7 @@ from outshine.architecture.transport.profile_junction_surface import (
 )
 from outshine.architecture.transport.rail_profiles import ballast_profile
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import profile_triangles, route_sections
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 

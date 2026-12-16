@@ -11,6 +11,7 @@ from scipy.sparse import block_diag, coo_matrix, vstack
 
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import vertical_faces
+from outshine.geometry.route_sections import route_sections
 from outshine.terrain.ground_surface import (
     at_grade_width,
     carriageway_material,
@@ -18,7 +19,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.lattice import context_terrain
 
-from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
+from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridges import retaining_edge_guards
 from .passage_guards import DROP_M
 from .passage_pavement import (

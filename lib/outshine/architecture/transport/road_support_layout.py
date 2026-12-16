@@ -9,12 +9,12 @@ import shapely
 from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
+from .deck_clearance import SLAB_DEPTH
 from .road_bridge_bents import fit_road_bridge_bent
 from .road_bridge_piers import fit_road_bridge_pier
 from .road_bridges import PIER_INTERVAL_M
 from .road_through_truss import fit_road_through_truss
 from .supports import SupportVolumeBuilder
-from .viaducts import SLAB_DEPTH
 
 PIER_RADIUS_M = 0.8
 STATION_STEP_M = 0.5

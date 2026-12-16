@@ -2,9 +2,8 @@
 
 import shapely
 
+from outshine.architecture.transport.rail_parameters import TRACK_HALF_WIDTH
 from outshine.terrain.ground_surface import route_area
-
-from .elevated_rail import TRACK_HALF_WIDTH
 
 
 class RailFoundationIndex:

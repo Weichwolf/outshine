@@ -8,8 +8,7 @@ from numpy.polynomial import Polynomial
 from scipy.interpolate import CubicSpline
 from shapely.ops import substring
 
-from .buried_road import MAXIMUM_SECTIONS
-
+MAXIMUM_SECTIONS = 512
 RAMP_RADIUS_M = 22.5
 ALIGNMENT_ERROR_M = 0.025
 

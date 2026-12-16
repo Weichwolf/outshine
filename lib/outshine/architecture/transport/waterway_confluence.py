@@ -6,8 +6,9 @@ import numpy as np
 import shapely
 from scipy.optimize import linprog
 
+from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.contracts import Mesh
-from outshine.architecture.transport.passage_pavement import profile_triangles, triangle_weights
+from outshine.geometry.route_sections import profile_triangles
 
 
 @dataclass(frozen=True)

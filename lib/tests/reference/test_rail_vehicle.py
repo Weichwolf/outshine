@@ -5,7 +5,6 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.rail_station import StationHall
-from outshine.architecture.transport.passage_pavement import profile_triangles
 from outshine.architecture.transport.rail_approaches import (
     ballast_shoulders,
     plan_rail_approaches,
@@ -40,6 +39,7 @@ from outshine.architecture.transport.tram_rails import (
     track_offsets,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import profile_triangles
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import indexed_surface_elevations
 

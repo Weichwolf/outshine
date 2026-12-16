@@ -7,14 +7,12 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.elevated_rail import (
     deck_rail_mode,
     track_centreline,
 )
 from outshine.architecture.transport.endpoint_grades import plan_endpoint_transition
 from outshine.architecture.transport.horizontal import plan_horizontal_axis
-from outshine.architecture.transport.passage_pavement import profile_triangles
 from outshine.architecture.transport.rail_deck_alignment import (
     align_deck_terminals,
 )
@@ -27,7 +25,7 @@ from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
-    RAIL_CONTACT_TOLERANCE_M,
+    TRAM_GRADE_LIMIT,
 )
 from outshine.architecture.transport.rail_turnouts import (
     MINIMUM_TURN_RADIUS_M,
@@ -38,10 +36,10 @@ from outshine.architecture.transport.rail_vehicle import (
     CAR_MARGIN_M,
     ballast_clearance,
 )
-from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area
-from outshine.geometry.sampling import SURFACE_QUERY_LIMIT, SurfaceSampler
+from outshine.geometry.route_sections import profile_triangles, route_sections
+from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
     at_grade_routes,
     at_grade_width,
@@ -49,48 +47,9 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.lattice import context_terrain
 
+from .rail_formation import RailFormation
+
 MAXIMUM_BALLAST_CUT = 0.08
-
-
-@dataclass(frozen=True)
-class RailFormation:
-    footprint: shapely.Polygon
-    centreline: np.ndarray
-    surface: SurfaceSampler
-    running_axes: tuple[shapely.LineString, ...] = ()
-    open_ends: tuple[shapely.LineString, ...] = ()
-    layout: TrackLayout | None = None
-    deck_hardware: tuple[tuple[int, shapely.LineString], ...] = ()
-    gauge_m: float = RailRecipe().gauge_m
-    replaced_road: shapely.Geometry | None = None
-
-    @property
-    def retaining_edge(self):
-        boundary = self.footprint.boundary
-        if not self.open_ends:
-            return boundary
-        openings = shapely.union_all(self.open_ends).buffer(
-            RAIL_CONTACT_TOLERANCE_M, cap_style="square"
-        )
-        return boundary.difference(openings)
-
-    @property
-    def breaks(self):
-        mesh = self.surface.mesh
-        return shapely.get_parts(
-            shapely.union_all(
-                shapely.boundary(shapely.polygons(mesh.vertices[mesh.triangles, :2]))
-            )
-        )
-
-    def heights(self, ground):
-        z = np.empty(len(ground))
-        for start in range(0, len(ground), SURFACE_QUERY_LIMIT):
-            batch = slice(start, start + SURFACE_QUERY_LIMIT)
-            z[batch] = self.surface.partition_heights(ground[batch, :2])
-        if not np.isfinite(z).all():
-            raise ValueError("Unresolved rail approach surface")
-        return z
 
 
 @dataclass(frozen=True)

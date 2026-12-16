@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE
 from outshine.architecture.transport.layered_path_fit import (
     PATH_DEPTH_M,
     fit_layered_span,
@@ -13,10 +14,7 @@ from outshine.architecture.transport.layered_path_fit import (
 )
 from outshine.architecture.transport.layered_path_routes import layered_path_routes
 from outshine.architecture.transport.road_deck_connection import PAVEMENT_SEAM_M
-from outshine.architecture.transport.viaducts import (
-    LOWER_CLEARANCE,
-    Viaduct,
-)
+from outshine.architecture.transport.viaducts import Viaduct
 from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,

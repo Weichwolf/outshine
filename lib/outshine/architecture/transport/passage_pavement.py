@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import profile_triangles, profile_vertices
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import (
     face_height,
@@ -132,23 +133,6 @@ class GroundSections:
         ]
         parts = shapely.get_parts(shapely.intersection(footprint, borders))
         return parts[shapely.get_type_id(parts) == 1]
-
-
-def profile_vertices(sections, fractions=(0.0, 0.5, 1.0)):
-    cross = sections[:, 1] - sections[:, 0]
-    return sections[:, :1] + cross[:, None, :] * np.asarray(fractions)[None, :, None]
-
-
-def profile_triangles(count, width=3):
-    cells = (np.arange(count - 1)[:, None] * width + np.arange(width - 1)).ravel()
-    return (cells[:, None] + [0, 1, width + 1, 0, width + 1, width]).reshape(-1, 3)
-
-
-def section_strip(sections, lateral, height):
-    delta = sections[:, 1:] - sections[:, :1]
-    xy = sections[:, :1] + delta * np.asarray(lateral)[..., None]
-    z = np.broadcast_to(height, xy.shape[:2])
-    return np.dstack((xy, z)).reshape(-1, 3), profile_triangles(len(xy), xy.shape[1])
 
 
 def pavement_ground_cells(pavement, terrain):

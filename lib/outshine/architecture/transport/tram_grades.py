@@ -14,6 +14,10 @@ from .heights import (
     _gradient_weights,
     fit_height_adjustment,
 )
+from .rail_parameters import (
+    TRAM_BED_WIDTH_M,
+    TRAM_GRADE_LIMIT,
+)
 from .road_grade_contacts import (
     APPROACH_SLOPE_SAMPLE_M,
     GRADE_CHANGE_PER_M,
@@ -21,7 +25,6 @@ from .road_grade_contacts import (
 )
 from .road_grades import GRADE_BUDGET, GRADE_SUPPORT_M, SHOULDER_GRADE, _patches
 from .tram_rails import RAIL_HEAD_SPACING_M, RAIL_HEAD_WIDTH_M, track_offsets
-from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
 from .weighted_heights._solve import solve
 
 TRAM_CROSSLEVEL_M = 0.075

@@ -3,8 +3,8 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.transport.grade_constraints import ROAD_CROSSFALL_LIMIT
+from outshine.architecture.transport.rail_parameters import TRAM_GRADE_LIMIT
 from outshine.architecture.transport.street_relief import street_datum
-from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.terrain.lattice import lattice, terrain_height
 
 

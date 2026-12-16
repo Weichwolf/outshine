@@ -3,6 +3,7 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.transport.elevated_rail_forks import _rail_head_sampler
+from outshine.architecture.transport.rail_parameters import TRAM_BED_WIDTH_M
 from outshine.architecture.transport.rail_plaza_tracks import (
     open_light_rail_courses,
     pedestrian_plazas,
@@ -17,7 +18,6 @@ from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_curves import _keeps_crossing, tram_corners
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
-from outshine.architecture.transport.tram_routes import TRAM_BED_WIDTH_M
 from outshine.geometry.geodesy import local_metric
 from outshine.world.road_terrain import RoadTerrain, metres_at
 from outshine.world.sources import LocalScene

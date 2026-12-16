@@ -19,10 +19,10 @@ from .bridge_ground_crossings import GroundRoadContact, ordinary_crosswalk
 from .bridge_junctions import BridgeJunction, patch_mesh
 from .heights import HeightBudget, _face_gradients, fit_surface_heights
 from .passage_pavement import MAXIMUM_GRADE
+from .rail_parameters import TRAM_BED_WIDTH_M
 from .road_bridge_trams import lower_routes_without_carried_trams
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_graph import _attributes
-from .tram_routes import TRAM_BED_WIDTH_M
 
 BRIDGEHEAD_GRADE_M = 12.0
 BRIDGEHEAD_CROSSFALL = 0.14

@@ -9,28 +9,28 @@ from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, diags, vstack
 from shapely.ops import substring
 
-from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH, deck_rail_mode
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE
+from outshine.architecture.transport.elevated_rail import deck_rail_mode
 from outshine.architecture.transport.platform_sources import platform_outlines
 from outshine.architecture.transport.platform_surfaces import PROFILE_SPACING_M
-from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
-from outshine.architecture.transport.rail_parameters import RAIL_CONTACT_TOLERANCE_M
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_WIDTH,
+    MAXIMUM_RAIL_GRADE,
+    PLATFORM_REACH_M,
+    RAIL_CONTACT_TOLERANCE_M,
+)
 from outshine.architecture.transport.rail_vehicle import (
     CAR_LENGTH_M,
     passenger_clearance,
 )
 from outshine.architecture.transport.route_class import NON_PUBLIC
-from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import at_grade_width, path_width, route_area
 from outshine.terrain.wall_ground import WallGround
 
 from .boarding_pads import MAXIMUM_CROSSFALL, BoardingPad
-from .rail_station import (
-    BOARDING_EDGE_TOLERANCE_M,
-    BOARDING_HEIGHT_M,
-    PLATFORM_REACH_M,
-)
+from .rail_station import BOARDING_EDGE_TOLERANCE_M, BOARDING_HEIGHT_M
 from .station_stops import (
     BOARDING_SAMPLE_M,
     MAXIMUM_BOARDING_ERROR_M,

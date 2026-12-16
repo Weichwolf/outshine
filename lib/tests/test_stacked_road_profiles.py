@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.crossing_profiles import ProfileJoin
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.heights import pack_height_constraints
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.stacked_road_profiles import (
@@ -16,7 +17,6 @@ from outshine.architecture.transport.stacked_road_profiles import (
     crossing_area,
     fit_stacked_road_profiles,
 )
-from outshine.architecture.transport.viaducts import SLAB_DEPTH
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.lattice import lattice
 from scipy.sparse import csc_matrix

@@ -5,8 +5,9 @@ from itertools import product
 import numpy as np
 import shapely
 
+from outshine.architecture.transport.rail_parameters import TRAM_GRADE_LIMIT
+
 from .bridge_approaches import DESIGN_TIE_IN_M, road_tie_edge, road_tie_in
-from .tram_routes import TRAM_GRADE_LIMIT
 
 TIE_STATIONS = 9
 TIE_SPACING_M = DESIGN_TIE_IN_M / 4

@@ -13,6 +13,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.polygons import FootprintIndex
+from outshine.geometry.route_sections import PROFILE_SPACING_M
 from outshine.geometry.sampling import (
     SURFACE_FACE_LIMIT,
     SURFACE_QUERY_LIMIT,
@@ -21,23 +22,24 @@ from outshine.geometry.sampling import (
 from outshine.terrain.ground_surface import clip_route_areas, terrain_triangles
 from outshine.terrain.lattice import context_terrain
 
-from .bridge_passages import PROFILE_SPACING_M
-from .elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
 from .passage_pavement import GroundSections
-from .rail_approaches import (
-    MAXIMUM_GRADE_CHANGE,
-    MAXIMUM_RAIL_GRADE,
-)
-from .rail_approaches import (
-    RAIL_CONTACT_TOLERANCE_M as CONTACT_TOLERANCE_M,
-)
 from .rail_ballast import RailBoreConnection
 from .rail_bore_junctions import RailJunctionBore, draw_rail_junction
 from .rail_cut_crossings import CuttingCrossing, draw_cut_crossing
 from .rail_cutting_sites import RailCuttingFloor
 from .rail_design import DEFAULT_RAIL_DESIGN, RailDesign, default_rail_design
 from .rail_hardware import RailRecipe, build_rail_hardware, rail_hardware_sections
-from .rail_parameters import RAIL_BORE_CLEARANCE_M, RAIL_BORE_WIDTH_M
+from .rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    MAXIMUM_GRADE_CHANGE,
+    MAXIMUM_RAIL_GRADE,
+    RAIL_BORE_CLEARANCE_M,
+    RAIL_BORE_WIDTH_M,
+)
+from .rail_parameters import (
+    RAIL_CONTACT_TOLERANCE_M as CONTACT_TOLERANCE_M,
+)
 from .rail_routes import (
     ground_rail_extensions,
     surface_rail_courses,

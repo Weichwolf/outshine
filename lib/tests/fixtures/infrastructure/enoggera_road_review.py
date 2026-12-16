@@ -8,17 +8,14 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_connection import cubic_road_connection
 from outshine.architecture.transport.road_deck_connection import (
     fit_road_deck_connection,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
-from outshine.architecture.transport.viaducts import (
-    DEFAULT_ROAD_CLEARANCE_M,
-    LOWER_CLEARANCE,
-    SLAB_DEPTH,
-)
+from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M
 from outshine.contracts import Mesh
 from outshine.geometry.clearance import vertical_clearance
 from outshine.terrain.ground_surface import indexed_surface_elevations, route_area

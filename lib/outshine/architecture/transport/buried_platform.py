@@ -7,8 +7,8 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_members import rectangular_member
+from outshine.geometry.route_sections import section_strip
 
-from .passage_pavement import section_strip
 from .rail_hardware import RAIL_TOP_ABOVE_BED
 
 REFUGE_DEPTH_M = 0.30

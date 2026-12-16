@@ -9,15 +9,15 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygons
+from outshine.geometry.route_sections import PROFILE_SPACING_M
 from outshine.geometry.sampling import SurfaceSampler
 
-from .bridge_passages import PROFILE_SPACING_M
-from .rail_approaches import RAIL_CONTACT_TOLERANCE_M, RailFormation
 from .rail_ballast import RailBallastAnchor
 from .rail_deck_turnouts import DeckRailTurnout
 from .rail_fork_handoffs import RailForkHandoff, fit_rail_fork_handoff
+from .rail_formation import RailFormation
 from .rail_hardware import rail_foot_reach
-from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, RAIL_CONTACT_TOLERANCE_M
 from .rail_switch_hardware import DEFAULT_RECIPE, plan_switch_hardware, switch_meshes
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M
 from .route_tiles import geography

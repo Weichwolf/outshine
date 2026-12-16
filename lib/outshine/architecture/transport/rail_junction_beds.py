@@ -7,12 +7,11 @@ import shapely
 
 from outshine.geometry.polygons import polygonal_area
 
-from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
 from .rail_ballast import RailBallastAnchor
 from .rail_diamond_geometry import ballast_area
 from .rail_formation_contacts import retain_rail_tail
 from .rail_hardware import rail_foot_reach
-from .rail_parameters import BALLAST_WIDTH
+from .rail_parameters import BALLAST_WIDTH, RAIL_CONTACT_TOLERANCE_M
 from .rail_switch_hardware import plan_switch_hardware
 from .shared_rail import fit_rail_bed
 from .tram_rails import track_strips

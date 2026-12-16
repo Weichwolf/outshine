@@ -15,7 +15,6 @@ from outshine.architecture.transport.bridge_passages import (
     PassageRoute,
     StairContact,
     floor_mesh,
-    route_sections,
     solve_profiles,
 )
 from outshine.architecture.transport.bridges import (
@@ -26,6 +25,7 @@ from outshine.architecture.transport.bridges import (
 from outshine.architecture.transport.passage_pavement import sample_profile
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import occupied_in
+from outshine.geometry.route_sections import route_sections
 from outshine.terrain.ground_surface import at_grade_width, path_material
 
 

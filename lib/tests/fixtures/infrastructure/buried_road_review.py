@@ -6,7 +6,6 @@ from outshine.architecture.buildings.building_foundations import (
     building_foundations,
     uses_foundation,
 )
-from outshine.architecture.transport.bridge_passages import PROFILE_SPACING_M
 from outshine.architecture.transport.buried_rail import MINIMUM_COVER_M
 from outshine.architecture.transport.buried_road import crop_road_bore, level_road_bore
 from outshine.architecture.transport.horizontal import plan_horizontal_axis
@@ -15,6 +14,7 @@ from outshine.architecture.transport.road_tunnels import (
     PREFERRED_CLEARANCE,
 )
 from outshine.architecture.transport.route_class import route_directions
+from outshine.geometry.route_sections import PROFILE_SPACING_M
 from outshine.geometry.surface_overlay import triangle_weights
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,

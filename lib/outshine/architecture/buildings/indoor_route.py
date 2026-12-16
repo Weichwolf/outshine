@@ -11,10 +11,10 @@ from outshine.architecture.buildings.indoor_stairs import (
     IndoorEscalator,
     corridor_level,
 )
-from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.bridges import cap_mesh, slab
 from outshine.architecture.transport.road_tunnels import wall_panels
 from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.route_sections import route_sections
 
 SHAFT_SIDE_M = 0.22
 SLAB_DEPTH_M = 0.24

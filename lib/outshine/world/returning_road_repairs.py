@@ -6,6 +6,7 @@ from time import monotonic
 
 import shapely
 
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.returning_road_forks import (
     course_sections,
     returning_fork_layouts,
@@ -33,7 +34,6 @@ from outshine.architecture.transport.stacked_road_profiles import (
 )
 from outshine.architecture.transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
-    SLAB_DEPTH,
     Viaduct,
     draw_viaduct,
     lift_road_viaduct,

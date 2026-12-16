@@ -10,12 +10,9 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from outshine.architecture.transport.bridge_passages import (
-    PROFILE_SPACING_M,
-    route_sections,
-)
 from outshine.geometry.geodesy import local_geography
 from outshine.geometry.polygons import polygonal_area, polygons
+from outshine.geometry.route_sections import PROFILE_SPACING_M, route_sections
 
 from .axis_junctions import match_open_junctions
 from .connected_water import (

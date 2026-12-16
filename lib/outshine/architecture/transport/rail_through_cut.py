@@ -6,10 +6,10 @@ from itertools import chain, pairwise
 import numpy as np
 import shapely
 
+from outshine.geometry.route_sections import PROFILE_SPACING_M
 from outshine.terrain.ground_surface import clip_route_areas, terrain_triangles
 from outshine.terrain.lattice import corridor_lattice
 
-from .bridge_passages import PROFILE_SPACING_M
 from .passage_pavement import GroundSections
 from .rail_cutting_sites import RailCuttingFloor
 from .rail_hardware import RailBudget

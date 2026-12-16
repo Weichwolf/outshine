@@ -20,9 +20,13 @@ from .rail_hardware import (
     rail_foot_reach,
     rail_recipe_from_tags,
 )
-from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, MAXIMUM_RAIL_GRADE
+from .rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    MAXIMUM_RAIL_GRADE,
+    TRAM_GRADE_LIMIT,
+)
 from .rail_routes import connected_deck_courses, project_rail_courses, trace_rail_chains
-from .tram_routes import TRAM_GRADE_LIMIT
 
 TRACK_ALIAS_TOLERANCE_M = 0.12
 DECK_RAIL_MODES = frozenset(("rail", "subway"))

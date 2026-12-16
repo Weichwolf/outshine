@@ -12,9 +12,6 @@ from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.building_foundations import building_foundations
 from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.transport.elevated_rail import (
-    BALLAST_DEPTH,
-    BALLAST_WIDTH,
-    TRACK_HALF_WIDTH,
     canonical_rail_deck_features,
     deck_groups,
     deck_rail_mode,
@@ -28,7 +25,6 @@ from outshine.architecture.transport.paved_rail_approaches import (
     plan_paved_rail_approaches,
 )
 from outshine.architecture.transport.rail_approaches import (
-    RAIL_CONTACT_TOLERANCE_M,
     plan_rail_approaches,
     rail_neighbors,
 )
@@ -40,6 +36,12 @@ from outshine.architecture.transport.rail_arch import (
 from outshine.architecture.transport.rail_deck_supports import (
     SUPPORT_RADIUS,
     SUPPORT_SPACING,
+)
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    RAIL_CONTACT_TOLERANCE_M,
+    TRACK_HALF_WIDTH,
 )
 from outshine.architecture.transport.rail_plaza_tracks import pedestrian_plazas
 from outshine.geometry.polygons import individual_polygons

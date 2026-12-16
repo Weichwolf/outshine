@@ -9,6 +9,7 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import vertical_faces
+from outshine.geometry.route_sections import route_sections
 from outshine.geometry.triangulation import split_edges
 from outshine.terrain.ground_surface import (
     PASSAGE_WIDTH_M,
@@ -23,7 +24,6 @@ from .bridge_passages import (
     CLEARANCE_M,
     PassageRoute,
     floor_mesh,
-    route_sections,
     solve_profiles,
     transverse_contacts,
     water_clearance,
