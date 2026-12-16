@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.roof_access import service_rows
 from outshine.architecture.buildings.roof_edges import draw_flat_roof
 from outshine.architecture.buildings.roof_services import draw_roof_services
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -73,3 +74,26 @@ class RoofAccess(unittest.TestCase):
             return np.asarray(mesh["painted iron"][0]) - [x, y, 0]
 
         np.testing.assert_allclose(door(0, 0), door(34.12, -47.3), atol=1e-7)
+
+    def test_service_walk_rejects_isolated_or_narrow_connections(self):
+        roof = shapely.box(-4, -4, 4, 4).union(shapely.box(6, -4, 12, 4))
+        for gap, expected in ((0, False), (0.4, False), (0.85, True)):
+            deck = roof if not gap else roof.union(shapely.box(3, -gap / 2, 7, gap / 2))
+            mask, pads = service_rows(
+                deck, np.zeros(2), np.eye(2), np.array([[9, 0]]), 1.78, 1.1, 0.75
+            )
+            self.assertEqual(mask.tolist(), [expected])
+            self.assertEqual(len(pads), 2 if expected else 0)
+
+    def test_each_side_has_a_work_position_and_shared_rows_use_one_pad(self):
+        deck = shapely.box(-4, -3, 10, 6)
+        sites = np.array([[6, 0], [6, 2.95]])
+        served, pads = service_rows(
+            deck, np.zeros(2), np.eye(2), sites, 1.78, 1.1, 0.75
+        )
+        self.assertTrue(served.all())
+        np.testing.assert_allclose(pads[:, 1], [-1.475, 1.475, 4.425])
+        cut = deck.difference(shapely.box(5, -3, 7, -1.2))
+        served, pads = service_rows(cut, np.zeros(2), np.eye(2), sites, 1.78, 1.1, 0.75)
+        self.assertEqual(served.tolist(), [False, True])
+        self.assertEqual(len(pads), 2)
