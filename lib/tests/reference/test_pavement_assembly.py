@@ -720,6 +720,39 @@ class PavementAssemblyTest(unittest.TestCase):
             rows, [{"status": "seam grade exceeded", "knots_m": list(steep.coords[:2])}]
         )
 
+    def test_arm_extends_only_over_unusable_pavement_and_keeps_its_tie(self):
+        _, surfaces = self._hillside_walk(14, 0.15)
+        surfaces["road"] = surfaces["paving"]
+        node, end = np.array([[0.0, 0.0], [12.0, 0.0]])
+        empty = shapely.Polygon()
+        arm = service_walks._clear_arm(node, end, 1.8, surfaces, empty)
+        leg, walk = arm
+        self.assertAlmostEqual(leg.length, 5.4)
+        self.assertAlmostEqual(walk.length, 1.8)
+
+        def extend(reserved=empty):
+            return service_walks._clear_arm(
+                node, end, 1.8, surfaces, reserved, extend=arm
+            )
+
+        longer, port = extend(shapely.box(6.65, -1, 7, 1))
+        self.assertAlmostEqual(longer.length, 6.6)
+        self.assertAlmostEqual(longer.length - port.length, leg.length - walk.length)
+        self.assertEqual(extend(shapely.box(5.41, -1, 7, 1)), arm)
+        # A new face may admit a walking direction even when the original
+        # approach cannot. Preserve that exit and any gap in pavement.
+        for start in (5.4, 5.5):
+            left, right = (
+                shapely.box(-14, -0.9, 5.4, 0.9),
+                shapely.box(start, -0.9, 14, 0.9),
+            )
+            v, f = self._sloped_patch(left)
+            w, g = self._sloped_patch(right)
+            if start == 5.4:
+                w[:, 2] = 0
+            surfaces["sidewalk"] = np.vstack([v, w]), np.vstack([f, g + len(v)])
+            self.assertEqual(extend(), arm)
+
     def test_connected_arms_keep_available_exits_before_shortening(self):
         _, surfaces = self._hillside_walk(14, 0)
         east = shapely.LineString([(0, 0), (5, 0)])
@@ -736,6 +769,13 @@ class PavementAssemblyTest(unittest.TestCase):
             list(service_walks._connected_arms(arms, surfaces)),
             [(east, west), (east,), (west,), ()],
         )
+        shorter = shapely.LineString([(0, 0), (4, 0)])
+        fallback = (arms[0], (shorter, internal), *arms[2:])
+        choices = service_walks._connection_choices((arms, fallback), surfaces)
+        self.assertEqual(
+            choices[:2], [(arms, (east, west)), (fallback, (shorter, west))]
+        )
+        self.assertEqual([len(pair[1]) for pair in choices], [2, 2, 1, 1, 1, 1, 0, 0])
         surfaces["sidewalk"][0][:, 2] = 0.1 * surfaces["sidewalk"][0][:, 1]
         self.assertEqual(list(service_walks._connected_arms(arms, surfaces)), [()])
 

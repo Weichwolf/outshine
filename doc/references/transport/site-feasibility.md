@@ -761,6 +761,18 @@ surfaces, a usable existing arm or a collar that would close another
 access. Both arms must participate. The fit can still fail at the site
 checks, in which case the unbranched alternatives remain available.
 
+When a transverse arm reaches the two-tie search limit, look up to one
+more tie ahead in quarter link intervals. Require continuous pavement
+over the added strip. For each intersected face with gradient g, any
+orthonormal walking frame (u,v) satisfies
+‖g‖² = (g·u)² + (g·v)². Only advance over faces whose norm exceeds
+the hypotenuse of the grade and crossfall limits including tolerance.
+This excludes every walking direction on those faces. Stop short of
+other roads, openings and reservations. Try the furthest eligible seam
+and keep the original as a fallback. Add the entire gain to the walking
+port, leaving the transition length unchanged. The search can miss
+feasible intermediate seams.
+
 If an arm reaches another mapped fork within three widths, try the
 two junctions together first. Require exactly two distinct outgoing
 segments of the same width at that endpoint. Keep their common link
@@ -779,7 +791,7 @@ remain open.
 
 Use one pavement mesh and pin the three or four outer profiles. Keep
 the stem, the two main bends, the link and every walking port hard.
-Each side port extends half to one width from the junction. Impose
+Each side port starts at half to one width before extension. Impose
 twelve transverse directions on each turning disk. For any gradient,
 one of these axes is within 7.5 degrees of alignment up to sign.
 A component limit of 0.0198 bounds the norm by
@@ -878,8 +890,10 @@ For each chosen exit require the full width to meet the longitudinal and
 transverse limits up to the seam. Keep the short walking ports on the
 remaining arms and minimize their peak excess followed by the sum.
 Try the spill path repair for the same connections before giving one up.
-This search orders subsets within a layout. It does not compare layouts
-or prove a global minimum across terrain and junction choices.
+For the same stem and fork structure, try all seam variants with more
+connected exits before dropping one. Break ties by total walking port
+length. This ordering gives no global minimum across terrain and
+junction choices.
 
 Verify the complete swept strip over the emitted pavement and stepping
 surface in one pass. Compare heights at all intersecting face contacts,
