@@ -3822,10 +3822,11 @@ def _fit_ground_contacts(
         *ground_lane_markings(
             paved,
             roads["road"],
-            reserved_paint.union(marked_crossings),
+            reserved_paint,
             road_widths,
             ground_replacements,
             traffic=support.traffic_courses,
+            crosswalks=marked_crossings,
         ),
     )
     draw_projected_paint(meshes, approach_markings, *road_mesh)

@@ -37,6 +37,15 @@ class RoadCurveTest(unittest.TestCase):
             line.buffer(PAINT_WIDTH_M / 2 + 1e-6).covers(shapely.union_all(paint))
         )
 
+    def test_crosswalk_omits_intersecting_dash_without_shifting_its_neighbours(self):
+        axis = shapely.LineString([(-30, 0), (30, 0)])
+        args = ([(axis, self.tags)], axis.buffer(3.5), shapely.Polygon(), {}, ())
+        baseline = ground_lane_markings(*args)
+        crossing = shapely.box(-0.9, -4, 0.9, 4)
+        retained = ground_lane_markings(*args, crosswalks=crossing)
+        self.assertEqual(len(retained), len(baseline) - 1)
+        self.assertEqual(set(retained), {p for p in baseline if p.disjoint(crossing)})
+
     def test_wheel_paths_respect_lane_width_and_stop_at_the_end_of_the_road(self):
         axis = shapely.LineString([(-12, 0), (12, 0)])
         street = axis.buffer(3.5, cap_style="flat")
