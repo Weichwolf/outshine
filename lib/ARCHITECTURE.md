@@ -363,9 +363,24 @@ stops at the existing hall footprint to avoid coincident paving.
 `station_contacts.transfer_obstructions` checks 2.5 m of headroom over
 the emitted extension, individual treads and clipped upper landing against
 retained geometry. The station clearance experiment uses the same sweep.
-An empty obstruction list leaves the hall seam, enclosure, supports, guards,
-drainage and continuity of displaced uses to be verified. A hit describes
-only this replay. Neither result authorizes publication.
+The private enclosure is part of that sweep. A hit describes only this
+replay. An empty list still leaves the complete journey, adjoining walks,
+loads, drainage and lighting to be verified before publication.
+
+`buildings.hall_enclosure` caps the new passage and closes changes in
+ceiling height above the hall and stair mouths. Clip each tread side to
+the original island and recover the revised paving profile along the cut.
+Missing lip coverage rejects the replay. Retain the exposed height between
+each tread and the profile. Use the shared drop rule to select guard spans.
+A rail end may overhang a skew rim if each post base is supported across
+its entire square. Treat the new faces as private until review.
+
+`buildings.enclosure_contacts` has no dependency on the enclosure planner.
+Check ceiling coverage in plan, then project the wall and iron triangles
+on each side into distance along the flight and elevation. Require a wall
+across every retained span and uninterrupted handrail coverage above every
+qualifying drop, including partial intervals on sloping panels. These checks
+do not establish structural capacity or prove lateral access.
 
 The gallery and hall share `station_flights` and `station_landings`.
 `buildings.hall_approaches` assembles a temporary floor and stair against a

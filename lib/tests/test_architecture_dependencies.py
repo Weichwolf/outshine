@@ -145,7 +145,7 @@ class ArchitectureDependencies(unittest.TestCase):
     def test_station_checker_has_no_path_back_to_station_planning(self):
         package = "outshine.architecture."
         seen = set()
-        pending = [package + "buildings.station_contacts"]
+        pending = [package + "buildings.station_contacts", package + "buildings.enclosure_contacts"]
         while pending:
             module = pending.pop()
             seen.add(module)
@@ -157,6 +157,7 @@ class ArchitectureDependencies(unittest.TestCase):
                 package + "buildings.station_branches",
                 package + "buildings.hall_transfers",
                 package + "buildings.hall_draft",
+                package + "buildings.hall_enclosure",
                 package + "transport.stair_rests",
                 package + "buildings.hall_routes",
                 package + "buildings.boarding_walks",

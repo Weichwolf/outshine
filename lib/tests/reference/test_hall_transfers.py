@@ -46,7 +46,7 @@ class HallTransfers(unittest.TestCase):
             0.01,
         )
         link = SimpleNamespace(route=shapely.LineString([(-2, 0), (0, 0)]))
-        self.hall = SimpleNamespace(link=link, elevation=0.0, source_layer=1)
+        self.hall = SimpleNamespace(link=link, elevation=0.0, source_layer=1, ceiling=3.0)
         self.access = AccessPlan(
             covered_walks=(link,),
             hall_concourses=(self.hall,),
