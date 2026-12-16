@@ -229,6 +229,19 @@ Replay both street turns in both directions through the public ground
 route query and check the full slope on the turn disk. Report horizontal
 distances including the stair runs. This route requires stairs.
 
+In the same windows follow all ten boarding runs around the physical
+platform rims. Verify the paving profile along each segment, including
+mesh intersections. For the six reference car stops, check contact
+across both 1.20 m doors, the step to the emitted lip, support and
+headroom on each landing square. Report peak crossfall across the
+door separately. Passing the contact checks does not establish a
+step-free transfer or a route from the car to the stair. Repeat the
+boarding checks with `--case sydney-central-service-walks` and
+`--case paris-austerlitz-platform-plaza` at their pinned centres.
+`pads_over_crossfall` counts landing squares exceeding the walking
+limit in the direction across the doorway. Track these separately
+from missing support or an unreachable door.
+
 The separate
 `brisbane-roma-street-rail-decks` case follows the eastern sidewalk under
 three rail decks and across the two open gaps. It checks a single sweep

@@ -35,11 +35,12 @@ from outshine.architecture.buildings.station_rail_links import (
     station_aisles,
     through_station_hall,
 )
-from outshine.architecture.buildings.station_stops import boarding_stop
+from outshine.architecture.buildings.station_stops import _spans_door, boarding_stop
 from outshine.architecture.buildings.station_walks import fit_platform_access
 from outshine.architecture.buildings.surface_platforms import (
     MAXIMUM_BOARDING_ERROR_M,
     SurfacePlatform,
+    _boarding_edges,
     ballast_partition,
     fit_platform_layout,
     plan_surface_platforms,
@@ -1201,6 +1202,53 @@ class StationRailLinkTest(unittest.TestCase):
             self.assertGreater(gaps.min(), 0.04)
             self.assertLess(gaps.max(), 0.15)
             self.assertGreater(sum(edge.length for edge in platform.boarding_edges), 80)
+
+    def test_boarding_follows_corners_across_the_ring_origin(self):
+        xy = np.c_[np.arange(0.0, 10.5, 0.5), np.zeros(21)]
+        for rise in (-0.04, 0.04):
+            outline = shapely.Polygon(
+                [(5.25, rise), (5.5, 0), (10, 0), (10, 3), (0, 3), (0, 0), (5, 0)]
+            )
+            platform = SimpleNamespace(
+                footprint=outline, heights=lambda points: np.zeros(len(points))
+            )
+            for points in (xy, xy[::-1]):
+                (edge,) = _boarding_edges(platform, [(points, np.zeros(len(points)))])
+                self.assertTrue(outline.boundary.buffer(2e-6).covers(edge))
+                self.assertIn((5.25, rise), edge.coords)
+                np.testing.assert_allclose(
+                    np.asarray(edge.coords)[[0, -1]], points[[0, -1]]
+                )
+
+    def test_boarding_does_not_bridge_an_inlet_or_an_invalid_corner(self):
+        xy = np.c_[np.arange(0.0, 10.5, 0.5), np.zeros(21)]
+        for rise in (0.04, 1.0):
+            outline = shapely.Polygon(
+                [(0, 0), (5, 0), (5.25, rise), (5.5, 0), (10, 0), (10, 3), (0, 3)]
+            )
+            platform = SimpleNamespace(
+                footprint=outline,
+                heights=lambda points, rise=rise: points[:, 1] * (5 if rise < 1 else 0),
+            )
+            left, right = _boarding_edges(platform, [(xy, np.zeros(len(xy)))])
+            self.assertEqual(left.coords[-1], (5.0, 0.0))
+            self.assertEqual(right.coords[0], (5.5, 0.0))
+
+    def test_boarding_requires_one_reachable_lip_across_the_whole_door(self):
+        door = np.array([0.0, 0.0])
+        pad = np.array([0.0, 0.4])
+        across = np.array([0.6, 0.0])
+        for edge in (
+            shapely.LineString([(-1, 0.25), (0.53, 0.25)]),
+            shapely.LineString([(-1, 0.25), (0, 0.45), (1, 0.25)]),
+            shapely.MultiLineString(
+                [[(-1, 0.25), (0.1, 0.25)], [(0.15, 0.25), (1, 0.25)]]
+            ),
+        ):
+            self.assertFalse(_spans_door(edge, door, pad, across))
+        lip = shapely.LineString([(-1, 0.25), (0, 0.31), (1, 0.25)])
+        self.assertTrue(_spans_door(lip, door, pad, across))
+        self.assertTrue(_spans_door(lip.reverse(), door, pad, -across))
 
     def test_two_doors_require_enough_frontage_and_step_reach(self):
         axis = shapely.LineString([(-32, 0), (32, 0)])
