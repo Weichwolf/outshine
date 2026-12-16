@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
+from itertools import combinations
 
 import numpy as np
 import shapely
@@ -979,6 +980,77 @@ def _light_rail_beds(
                 )
 
 
+def _rounded_bed(bed, pavement, obstacles):
+    curve = round_exit_bends(bed.axis, BALLAST_WIDTH, region=pavement)
+    if (
+        curve is not bed.axis
+        and bed.footprint.buffer(GRID_M).covers(
+            curve.buffer(TRACK_CORE_HALF_M, cap_style="flat", join_style="mitre")
+        )
+        and passenger_path_clear(curve, obstacles)
+    ):
+        return replace(bed, axis=curve)
+    return bed
+
+
+def _paired_walk_beds(first, second, extent, pavement, blocked, carriageways):
+    """Join two separated ballast strips only along an existing paved walk."""
+    if len(first.crossings) != 1 or len(second.crossings) != 1:
+        return None
+    a, u = first.crossings[0]
+    b, v = second.crossings[0]
+    link = shapely.LineString([a, b])
+    if link.length > 2 * PREFERRED_HALF_BED_M or link.length < RECIPE.sleeper_length_m:
+        return None
+    direction = np.subtract(b.coords[0], a.coords[0]) / link.length
+    if min(abs(direction @ u), abs(direction @ v)) < 0.99:
+        return None
+    strip = link.buffer(TRACK_CORE_HALF_M, cap_style="flat")
+    if (
+        not pavement.covers(link)
+        or strip.intersects(blocked)
+        or strip.intersects(carriageways)
+    ):
+        return None
+    join = strip.intersection(pavement, grid_size=GRID_M)
+    pair = []
+    for bed in (first, second):
+        axis = bed.axis
+        for end in (0, -1):
+            point = shapely.Point(axis.coords[end])
+            if point.distance(extent.boundary) <= bed.half_width + GRID_M:
+                bed = replace(
+                    bed, axis=axis if end == -1 else axis.reverse(), free_exit=True
+                )
+                break
+        pair.append(
+            replace(
+                bed, walk=True, footprint=bed.footprint.union(join, grid_size=GRID_M)
+            )
+        )
+    return pair if any(b.free_exit for b in pair) else None
+
+
+def _walk_end_options(pair):
+    """Preserve as many isolated bed end datums as the walk allows."""
+    ends = [
+        (i, side)
+        for i, bed in enumerate(pair)
+        for side in (0, -1)
+        if side == 0 or not bed.free_exit
+    ]
+    for count in range(len(ends) + 1):
+        for released in combinations(ends, count):
+            yield tuple(
+                replace(
+                    bed,
+                    free_start=(i, 0) in released,
+                    free_exit=bed.free_exit or (i, -1) in released,
+                )
+                for i, bed in enumerate(pair)
+            )
+
+
 def _through_walk_beds(beds):
     """Reserve through tracks before competing spurs at inferred walk crossings."""
     through = []
@@ -1190,19 +1262,14 @@ def plan_level_crossings(
 
     def fit_group(beds, obstacles, bores=(), pavement=paving, *, layout=None):
         candidates = [beds]
-        if layout is None and len(beds) == 1 and not bores:
-            bed = beds[0]
-            curve = round_exit_bends(bed.axis, BALLAST_WIDTH, region=pavement)
-            if (
-                curve is not bed.axis
-                and bed.footprint.buffer(GRID_M).covers(
-                    curve.buffer(
-                        TRACK_CORE_HALF_M, cap_style="flat", join_style="mitre"
-                    )
-                )
-                and passenger_path_clear(curve, obstacles)
-            ):
-                candidates.insert(0, (replace(bed, axis=curve),))
+        if (
+            layout is None
+            and not bores
+            and (len(beds) == 1 or all(b.walk for b in beds))
+        ):
+            rounded = tuple(_rounded_bed(b, pavement, obstacles) for b in beds)
+            if any(x is not y for x, y in zip(rounded, beds, strict=True)):
+                candidates.insert(0, rounded)
         for candidate in candidates:
             # Only commit changes to the shared terrain after both routes fit.
             datum = (
@@ -1487,15 +1554,38 @@ def plan_level_crossings(
         )
         if linked:
             beds = _through_walk_beds(beds)
-        for group in _track_groups(beds):
+        groups = _track_groups(beds)
+        paired = set()
+        for index, group in enumerate(groups):
+            if index in paired:
+                continue
             # Adjacent track may share ballast even when it misses the walkway.
             shared = [beds[i] for i in group]
             if not any(bed.crossings for bed in shared):
                 continue
+            crossing = None
+            if len(shared) == 1:
+                for j in range(index + 1, len(groups)):
+                    if j in paired or len(groups[j]) != 1:
+                        continue
+                    other = beds[groups[j][0]]
+                    pair = _paired_walk_beds(
+                        shared[0], other, extent, pavement, locked, carriageways
+                    )
+                    if pair:
+                        for trial in _walk_end_options(pair):
+                            crossing = fit_group(trial, locked, pavement=pavement)
+                            if crossing is not None:
+                                break
+                        if crossing is not None:
+                            paired.add(j)
+                            shared = pair
+                            break
             for bed in shared:
                 for point, _ in bed.crossings:
                     gaps[point.coords[0]] = "unfitted_surface"
-            crossing = fit_group(shared, locked, pavement=pavement)
+            if crossing is None:
+                crossing = fit_group(shared, locked, pavement=pavement)
             if crossing is not None:
                 placed.append(crossing)
                 locked = locked.union(crossing.footprint)

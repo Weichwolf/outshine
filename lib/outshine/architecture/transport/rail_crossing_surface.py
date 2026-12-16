@@ -16,7 +16,8 @@ from .bridge_junctions import patch_mesh
 from .elevated_rail import BALLAST_DEPTH
 from .grade_constraints import corridor_faces
 from .heights import _gradient_weights
-from .passage_pavement import triangle_weights
+from .passage_pavement import MAXIMUM_GRADE, triangle_weights
+from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .rail_approaches import (
     MAXIMUM_BALLAST_CUT,
     MAXIMUM_GRADE_CHANGE,
@@ -43,6 +44,8 @@ class CrossingTrack:
     free_exit: bool = False
     crossings: tuple[tuple[shapely.Point, np.ndarray], ...] = ()
     grade: float = MAXIMUM_RAIL_GRADE
+    walk: bool = False
+    free_start: bool = False
 
     def caps(self):
         ends = shapely.points(np.asarray(self.axis.coords)[[0, -1]])
@@ -83,7 +86,8 @@ def _crossing_mesh(tracks, outline, pavement, vertices, terrain):
             cap = end & shapely.dwithin(
                 points, shapely.Point(endpoint), track.half_width + 2e-6
             )
-            if side == -1 and track.free_exit and not np.any(pinned & cap):
+            free = track.free_start if side == 0 else track.free_exit
+            if free and not np.any(pinned & cap):
                 level_ends.append(np.flatnonzero(cap))
                 end[cap] = False
                 continue
@@ -114,8 +118,14 @@ def _grade_rows(mesh, tracks, pavement):
         (along, along[:, ::-1] * [-1, 1], driving, driving[:, ::-1] * [-1, 1])
     )
     selected = np.r_[rail, rail, road, road]
+    walk = all(bed.walk for bed in tracks)
     cap = np.repeat(
-        [min(bed.grade for bed in tracks), RAIL_CROSSFALL, ROAD_GRADE, ROAD_GRADE],
+        [
+            min(bed.grade for bed in tracks),
+            RAIL_CROSSFALL,
+            MAXIMUM_GRADE - 0.0002 if walk else ROAD_GRADE,
+            CROSSING_CROSSFALL - 0.0002 if walk else ROAD_GRADE,
+        ],
         [len(rail), len(rail), len(road), len(road)],
     )
     weights = np.einsum("fi,fij->fj", directions, gradients[selected])
@@ -220,7 +230,7 @@ def _roof_limits(mesh, tunnels):
 
 
 def _fit_pavement_datum(
-    mesh, pinned, tie, vertices, quads, protected, grades, matrix, rhs, bounds
+    mesh, pinned, tie, vertices, quads, protected, grades, matrix, rhs, bounds, equal
 ):
     """Solve the smallest local earthwork that connects both sides of a path."""
     xy = mesh.vertices[:, :2]
@@ -245,11 +255,18 @@ def _fit_pavement_datum(
     n = len(xy)
     changes = sparse.vstack((sparse.csr_matrix((2 * n, len(movable))), shift, -shift))
     matrix = sparse.hstack((matrix, changes, -changes), format="csr")
+    # The cropped end must stay level in world heights, including the
+    # change of datum under each vertex of its cross section.
+    if equal is not None:
+        delta = equal[:, :n] @ blend
+        equal = sparse.hstack((equal, delta, -delta), format="csr")
     # One metre of earthwork costs as much as moving the whole deck one metre.
     result = linprog(
         np.r_[np.zeros(n), np.ones(n), np.full(2 * len(movable), n)],
         A_ub=matrix,
         b_ub=rhs,
+        A_eq=equal,
+        b_eq=None if equal is None else np.zeros(equal.shape[0]),
         bounds=[
             *bounds,
             *([(0, None)] * n),
@@ -345,7 +362,7 @@ def fit_crossing_surface(
         (z, z) if fixed else (h + RAIL_RISE_M - travel, h + RAIL_RISE_M + travel)
         for z, fixed, h in zip(target, pinned, ground, strict=True)
     ]
-    # A cropped exit has no adjoining bed to supply its elevation. Solve
+    # A free end has no adjoining bed to supply its elevation. Solve
     # one height for the whole cross section while retaining cut/fill bounds.
     equal = None
     if level_ends:
@@ -369,10 +386,10 @@ def fit_crossing_surface(
         )
 
     result = solve(bounds)
-    if result.status == 2 and grading is not None and not tunnels and equal is None:
+    if result.status == 2 and grading is not None and not tunnels:
         tie = pavement.intersection(outline.boundary, grid_size=1e-6)
         adjusted = _fit_pavement_datum(
-            mesh, pinned, tie, vertices, *grading, grades, matrix, rhs, bounds
+            mesh, pinned, tie, vertices, *grading, grades, matrix, rhs, bounds, equal
         )
         if adjusted is not None:
             return adjusted

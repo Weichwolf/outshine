@@ -28,6 +28,7 @@ from outshine.terrain.lattice import terrain_grid
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 
+from lib.tests.fixtures.infrastructure.grade_certificates import audit_ties
 from lib.tests.fixtures.infrastructure.rail_vehicle import crossing_vehicle_floor
 from lib.tests.reference.test_route_graph import WEST, layer, way
 
@@ -597,6 +598,47 @@ class LevelCrossingTest(unittest.TestCase):
         )
         self.assertTrue(np.isfinite(floor).all())
         self.assertLess(np.max(abs(np.diff(floor))), FLANGEWAY_DEPTH_M + 0.001)
+
+    def test_paired_tram_beds_carry_a_walk_across_a_hillside(self):
+        source = crossing_source(
+            False,
+            light_rail=True,
+            tracks=(64, 68),
+            road_class="path",
+            road_tags={"subclass": "footway"},
+            height=lambda xy: 0.06 * xy[:, 0],
+        )
+        with audit_ties() as attempts:
+            world = assemble(source, 30)
+        fits = [a for a in attempts if "rail_ends" in a]
+        self.assertEqual([sum(map(sum, a["rail_ends"])) for a in fits], [2, 3, 3, 4])
+        self.assertEqual(fits[-1]["status"], "fitted mesh")
+        for fit in fits[:-1]:
+            self.assertTrue(fit["trials"])
+            for trial in fit["trials"]:
+                self.assertIn("margin", trial)
+        self.assertFalse(world.architecture.level_crossing_gaps)
+        self.assertEqual(len(world.support.rail_walk_contacts), 1)
+        heads = indexed_surface_elevations(world["rail head"])
+        for axis in (0, -4):
+            for side in (-1, 1):
+                y = axis + side * RAIL_HEAD_SPACING_M / 2
+                heights = heads(np.array([[-0.4, y], [0.4, y]]))
+                self.assertTrue(np.isfinite(heights).all())
+                self.assertLessEqual(abs(heights[1] - heights[0]), 0.8 * 0.02)
+        for start, end in [((0, 1), (0, -5)), ((0, -5), (0, 1))]:
+            route = world.paved_walk_route(
+                start,
+                end,
+                shapely.box(-1, -6, 1, 2),
+                width=0.8,
+                maximum_grade=0.08,
+                maximum_crossfall=0.02,
+                headroom=2.1,
+                maximum_traces=1,
+            )
+            self.assertIsNotNone(route)
+            self.assertAlmostEqual(route.length, 6)
 
     def test_light_rail_without_a_shared_node_keeps_the_street_reserved(self):
         world = crossing_world(False, light_rail=True, road_class="minor")

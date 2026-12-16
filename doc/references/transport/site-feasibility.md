@@ -813,6 +813,43 @@ turn, retaining faces, guards and site. Include the drainage inequalities
 in the grade certificate. The sampled drainage comparison can miss
 smaller basins between samples.
 
+## A pedestrian crossing over two tram tracks
+
+Two disjoint ballast beds can share a pavement and the terrain vertices
+under it. Fitting one bed first can lock heights needed by the other.
+For a pair with a cropped end and one contact per bed, try a common
+surface across the existing walk. Require compatible headings, continuous
+paving and a clear strip between the contacts. Keep carriageways out of
+the join. Fit the running heads, curvature, both walk directions and
+pinned pavement contacts together. Keep the independent attempts available
+if this fails.
+
+A crop can leave a rail end without an adjoining bed. Give that end a
+level cross section. Keep the other isolated ends at their terrain
+targets first. Try subsets of additional level ends in increasing order
+of cardinality. Paved caps retain their fixed contacts. The first success
+preserves the most end targets among the tried choices when every earlier
+choice has been excluded. This ordering says nothing about different
+track alignments or which equal-size subset moves the least material.
+
+If the terrain must change, write world heights as z + B d, where B
+interpolates the movable terrain vertices and d is their signed change.
+For each free end, constrain successive differences of z + B d to zero.
+Levelling z alone would allow the terrain correction to tilt the end.
+
+During a diagnostic replay, drop the two sets of absolute deviation
+inequalities and their auxiliary variables. These variables have no
+upper bounds and occur in no other constraints. Add both signs of each
+equality and the explicit box bounds on all remaining variables. Check
+a rational contradiction for each unsuccessful linear program. A solver
+status alone proves no exclusion. The check applies to the assembled
+binary coefficients, chosen grade rows, cap masks and movable vertices.
+
+The walk sweep uses the stepping surface over narrow slots. Independently
+intersect the emitted heads and grooves with the walk axis and verify
+their widths and centre heights. This checks the geometry at each crossing
+and does not simulate a wheel traversing the groove.
+
 ## Turning at a street portal
 
 A transverse sidewalk can be continuous with the tunnel yet too steep
