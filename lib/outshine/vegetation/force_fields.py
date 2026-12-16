@@ -145,25 +145,3 @@ class AttractionField:
             "softening": self.softening,
             "falloff": None if self.falloff is None else self.falloff.recipe(),
         }
-
-
-def field_from_recipe(recipe):
-    record = dict(recipe)
-    kind = record.pop("kind")
-    profile = record.pop("rate")
-    record["rate"] = Profile(profile["table"], profile["kind"])
-    falloff = record.pop("falloff")
-    record["falloff"] = (
-        None
-        if falloff is None
-        else RadialFalloff(**(falloff | {"centre": tuple(falloff["centre"])}))
-    )
-    if kind == "direction":
-        record["direction"] = tuple(record["direction"])
-        return DirectionField(**record)
-    if kind == "attraction":
-        record["target"] = tuple(record["target"])
-        return AttractionField(**record)
-    from .turning_fields import turning_from_recipe
-
-    return turning_from_recipe(kind, record)

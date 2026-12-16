@@ -240,6 +240,12 @@ generation domains cannot import world assembly or rendering. An isolated
 interpreter also checks the imports used to prepare regional terrain.
 The render entry point still invokes world preparation.
 
+The cycle checks also cover two decisions that used to point back into
+their consumers. A bank cycleway supplies the reserved strip and available
+shoulder width to the drain fitter. `GrowthSpine` decodes complete recipes
+using both force and turning fields. The elementary fields have no need
+to know which other field families the recipe supports.
+
 ### Regional terrain inputs
 
 `sources.vector_geometry` maps vector tile coordinates to the local metric

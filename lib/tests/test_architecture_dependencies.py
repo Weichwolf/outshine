@@ -75,12 +75,17 @@ class ArchitectureDependencies(unittest.TestCase):
         )
         self.assertEqual(forbidden, [])
 
-    def test_site_planning_and_shared_contracts_stay_outside_import_cycles(self):
+    def test_protected_modules_stay_outside_import_cycles(self):
         protected = {
             "outshine.architecture.site_plan",
             "outshine.architecture.building_sites",
             "outshine.architecture.covered_access",
             "outshine.architecture.buildings.hall_concourses",
+            "outshine.architecture.transport.bank_cycleways",
+            "outshine.architecture.transport.bank_drains",
+            "outshine.vegetation.force_fields",
+            "outshine.vegetation.turning_fields",
+            "outshine.vegetation.growth_spine",
             "outshine.contracts",
         }
         self.assertFalse(protected - self.graph.keys())

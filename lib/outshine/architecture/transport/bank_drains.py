@@ -12,8 +12,6 @@ from outshine.geometry.mesh_members import rectangular_member
 from outshine.terrain.ground_surface import cut_terrain
 from outshine.terrain.mesh_drainage import floor_drainage
 
-from .bank_cycleways import RIDER_WIDTH_M
-
 HALF = 0.07
 HEIGHT = 2 * HALF
 DROP = 0.22
@@ -97,7 +95,7 @@ def _shoulders(ride, sink, water):
             edge = p[row, side]
             inward = p[row, -1 - side] - edge
             width = np.linalg.norm(inward)
-            shoulder = (width - RIDER_WIDTH_M) / 2
+            shoulder = ride.shoulder_width(width)
             if shoulder < 3 * HEIGHT / 2:
                 continue
             center = edge + inward * (shoulder / 2 / width)
@@ -218,8 +216,7 @@ def drain_bank_bore(meshes, ride):
     water = shapely.union_all(cells[shapely.area(cells) > 0])
     if water.is_empty:
         return ride
-    paths = dict(ride.extended_routes())
-    strip = paths["through"].buffer(RIDER_WIDTH_M / 2)
+    strip = ride.rider_strip()
     chosen = []
     cuts = {}
     for sink in sinks:

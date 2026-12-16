@@ -10,14 +10,21 @@ import numpy as np
 from .force_fields import (
     AttractionField,
     DirectionField,
-    field_from_recipe,
+    RadialFalloff,
     point3,
     points3,
 )
 from .growth_integrate import constant_samples, integrate, prepared_curve
+from .profiles import Profile
 from .spine_curve import CubicSpine
 from .spine_frames import unit
-from .turning_fields import CurlField, GnarlField, PlanarField, ReturnField
+from .turning_fields import (
+    CurlField,
+    GnarlField,
+    PlanarField,
+    ReturnField,
+    turning_from_recipe,
+)
 
 GrowthField = (
     DirectionField
@@ -27,6 +34,26 @@ GrowthField = (
     | PlanarField
     | ReturnField
 )
+
+
+def _field_from_recipe(recipe) -> GrowthField:
+    record = dict(recipe)
+    kind = record.pop("kind")
+    profile = record.pop("rate")
+    record["rate"] = Profile(profile["table"], profile["kind"])
+    falloff = record.pop("falloff")
+    record["falloff"] = (
+        None
+        if falloff is None
+        else RadialFalloff(**(falloff | {"centre": tuple(falloff["centre"])}))
+    )
+    if kind == "direction":
+        record["direction"] = tuple(record["direction"])
+        return DirectionField(**record)
+    if kind == "attraction":
+        record["target"] = tuple(record["target"])
+        return AttractionField(**record)
+    return turning_from_recipe(kind, record)
 
 
 @dataclass(frozen=True)
@@ -201,7 +228,7 @@ class GrowthSpine:
             keys.add("initial_reference")
         if set(recipe) != keys or version not in ("growth-spine-1", "growth-spine-2"):
             raise ValueError("complete supported growth spine recipe required")
-        fields = tuple(field_from_recipe(f) for f in recipe["fields"])
+        fields = tuple(_field_from_recipe(f) for f in recipe["fields"])
         if version == "growth-spine-1" and any(
             not isinstance(f, (DirectionField, AttractionField)) for f in fields
         ):

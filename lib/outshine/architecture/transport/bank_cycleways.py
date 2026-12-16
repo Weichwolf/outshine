@@ -71,6 +71,14 @@ class BankCycleway:
                 ),
             )
 
+    def rider_strip(self):
+        """Reserve the through route including its continuation at each end."""
+        return dict(self.extended_routes())["through"].buffer(RIDER_WIDTH_M / 2)
+
+    def shoulder_width(self, section_width):
+        """Signed space on each side of the reserved rider strip."""
+        return (section_width - RIDER_WIDTH_M) / 2
+
     def claims(self):
         yield self.replacement
         if self.bore_claim is not None:
