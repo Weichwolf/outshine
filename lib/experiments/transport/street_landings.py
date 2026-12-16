@@ -1,5 +1,7 @@
 """Trial public stair entrances at the ends of mapped station corridors."""
 
+from dataclasses import dataclass
+
 import numpy as np
 import shapely
 from outshine.architecture.buildings.platform_underpass import WALK_WIDTH_M
@@ -8,7 +10,7 @@ from outshine.architecture.transport.road_grade_contacts import (
     pavement_edge_profile,
     surface_index,
 )
-from outshine.architecture.transport.stairs import GROUND_LANDING_M
+from outshine.architecture.transport.stairs import GROUND_LANDING_M, Stairway
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
@@ -54,13 +56,19 @@ def approaches(features, start, level):
                 yield np.subtract(path.coords[j], start)
 
 
-def street_trial(profile, transfer, features):
+@dataclass(frozen=True)
+class StreetEntry:
+    stair: Stairway
+    landing: shapely.Polygon
+    apron: shapely.Polygon
+    triangles: np.ndarray
+
+
+def street_candidates(start, profile, transfer, features):
     """Reserve both landings on the first straight corridor segment."""
     street = np.asarray(profile.coords)
-    start = street[[0, -1], :2].mean(axis=0)
     level = (street[:, 2].min() + street[:, 2].max()) / 2
     support = transfer.footprint.buffer(CONTACT_TOLERANCE_M)
-    fits = [(index, result) for index, result in enumerate(transfer.results) if result]
     for axis in approaches(features, start, transfer.level):
         length = np.linalg.norm(axis)
         run = length - 2 * GROUND_LANDING_M
@@ -91,12 +99,57 @@ def street_trial(profile, transfer, features):
             > CONTACT_TOLERANCE_M * WALK_WIDTH_M
         ):
             continue
-        _, links = shared_floor(
-            transfer.passage.difference(apron),
-            [*(fit for _, fit in fits), (stair, lower, apron)],
-        )
-        destinations = sorted(
-            {int(transfer.entries[fits[j][0]][0]) for j in links.get(len(fits), [])}
-        )
-        if destinations:
-            return stair, triangles, destinations
+        yield StreetEntry(stair, lower, apron, triangles)
+
+
+def joint_floor(transfer, entrances):
+    """Keep every existing platform link when inserting public stairs."""
+    platforms = [(i, fit) for i, fit in enumerate(transfer.results) if fit]
+    fits = [fit for _, fit in platforms]
+    reserved = [stair.footprint for stair, _, _ in fits]
+    for entry in entrances:
+        area = entry.apron.union(entry.stair.footprint)
+        if any(
+            area.intersection(other).area > CONTACT_TOLERANCE_M * WALK_WIDTH_M
+            for other in reserved
+        ):
+            return
+        reserved.append(area)
+        fits.append((entry.stair, entry.landing, entry.apron))
+    passage = transfer.passage.difference(
+        shapely.union_all([e.apron for e in entrances])
+    )
+    floor, links = shared_floor(passage, fits)
+    if any(
+        floor.intersection(e.apron).area > CONTACT_TOLERANCE_M * WALK_WIDTH_M
+        for e in entrances
+    ):
+        return
+    islands = [int(transfer.entries[i][0]) for i, _ in platforms]
+    reachable = [
+        sorted({islands[j] for j in links.get(i, ()) if j < len(islands)})
+        for i in range(len(fits))
+    ]
+    for i, (original, _) in enumerate(platforms):
+        if not set(transfer.destinations.get(original, ())).issubset(reachable[i]):
+            return
+    destinations = reachable[len(islands) :]
+    if all(destinations):
+        return floor, destinations
+
+
+def street_plan(transfer, features, profiles):
+    """Insert compatible entrances in stable edge order and recheck earlier ones."""
+    selected = {}
+    floor, destinations = transfer.footprint, []
+    for key, (start, profile) in sorted(profiles.items()):
+        for entry in street_candidates(start, profile, transfer, features):
+            result = joint_floor(transfer, [*selected.values(), entry])
+            if result is not None:
+                selected[key] = entry
+                floor, destinations = result
+                break
+    return floor, {
+        key: (entry, links)
+        for (key, entry), links in zip(selected.items(), destinations, strict=True)
+    }

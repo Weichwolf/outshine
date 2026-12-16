@@ -5,10 +5,17 @@ import shapely
 from outshine.terrain.wall_ground import WallGround
 
 from lib.experiments.transport.station_clearance import (
+    entrance_clearance,
     flat_floor,
     obstructions,
     street_contacts,
+    street_seated,
     tread_floor,
+)
+from lib.experiments.transport.street_landings import (
+    StreetEntry,
+    street_profile,
+    threshold,
 )
 from lib.tests.reference.test_platform_transfers import platform, route, trial
 
@@ -56,3 +63,34 @@ class StationClearance(unittest.TestCase):
         )
         contacts = list(street_contacts(features, deck, passage, pavement))
         self.assertCountEqual([c["support_m"] for c in contacts], [(-4, -4), None])
+
+    def test_trial_opens_facade_only_at_door_and_preserves_foundations(self):
+        island = platform(0)
+        hole = shapely.Polygon(island.footprint.interiors[0])
+        line = shapely.LineString([(0, 3), (0, 13)])
+        stair, lower, upper = trial(hole, line, island, -3, shapely.box(-1, 0, 1, 3))
+        profile = shapely.LineString([(-0.9, 14.5, 1.25), (0.9, 14.5, 1.25)])
+        apron = threshold(profile, stair.sections[-1], 1.25)
+        entry = StreetEntry(stair, lower, upper, apron)
+        floor = flat_floor(lower, -3)
+        self.assertTrue(street_seated(floor, entry))
+        self.assertFalse(street_seated(floor + [0, 0, 0.02], entry))
+        wall = np.array([[[-2, 14, 1], [2, 14, 1], [0, 14, 4.0]]])
+        scene = {
+            "glass": surface(wall),
+            "foundation": surface(wall.copy()),
+            "street trim": surface(wall - [0.0, 2.0, 0.0]),
+        }
+        result = entrance_clearance(scene, entry)
+        self.assertEqual(result["conflicts"], sorted(scene))
+        self.assertEqual(result["after_trial_opening"], ["foundation", "street trim"])
+        np.testing.assert_array_equal(scene["glass"][0], wall.reshape(-1, 3))
+
+    def test_overlapping_paving_cannot_supply_two_heights_to_one_door(self):
+        tile = shapely.box(-1, -1, 1, 1)
+        edge = shapely.LineString([(-0.9, 0), (0.9, 0)])
+        pavement = {
+            "sidewalk": surface(flat_floor(tile, 0)),
+            "paving": surface(flat_floor(tile, 0.02)),
+        }
+        self.assertIsNone(street_profile(pavement, edge))
