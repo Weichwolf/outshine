@@ -202,14 +202,20 @@ Repeat across the entire 126.037 m middle leg. Check longitudinal
 grade across both outer legs including their ties. Report their
 full-width crossfall separately. Verify continuous grip coverage
 above the upper soil over the high cut interpolated from the emitted
-wall columns. Follow the 144.567 m route from the T junction through both mapped bends to the far port. Check each
-leg including its swept end caps and test the combined strip for
-support and headroom. Repeat at the shifted origin. Inspect
-the retaining faces and their ends against the existing sidewalk.
-Check both turns on the common disk and follow the 0.90 and 1.80 m
-side arms in both directions. Inspect the two steep approaches beyond
-these ports separately. The 11.22% cap records the worst measured
-approach grade rounded up for regression testing. The walking limit
+wall columns. Follow the 144.567 m route from the T junction through
+both mapped bends to the far port. Check every swept end cap and the
+combined strip for support and headroom. Repeat at the shifted origin.
+Inspect the retaining faces and their ends against the existing sidewalk.
+
+A null port length means the whole 3.574 m link to the next fork is
+required. Follow the 148.141 m connected walk and check both turning
+disks. Verify the remaining T arm for 1.80 m and the two fork arms for
+1.80 and 0.90 m in both directions. With `--certify-ties`, inspect
+`knots_m` for the 35 steep seams on the short fork exit from 5.40 m
+down to 2.68 m. The selected seam is at 2.60 m.
+
+Inspect the three steep outer approaches separately. The 11.22% cap
+retains the earlier T regression threshold. The walking limit
 remains 8%. Inspect the last fitted bend's `excluded_grade_cap` and
 positive contradiction margin with `--certify-ties`. A site rejection
 can trigger a second fit with drainage constraints.

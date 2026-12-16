@@ -289,7 +289,7 @@ def _next_seams(turn, end, tip, width, surfaces, reserved):
         yield point
 
 
-def _bend_options(tie, walk, seams, arms):
+def _bend_options(tie, walk, seams, layouts):
     # A single passable face need not cover a complete row. Try to
     # include the old seam in the walk before keeping the shorter ports.
     passage = shapely.LineString([*walk.coords[:-1], tie.coords[-1]])
@@ -297,14 +297,14 @@ def _bend_options(tie, walk, seams, arms):
         extended = shapely.LineString([*tie.coords[:-1], point])
         if not extended.is_simple:
             break
-        yield from _terminal_options(extended, passage, arms)
-    yield from _terminal_options(tie, walk, arms)
+        yield from _terminal_options(extended, passage, layouts)
+    yield from _terminal_options(tie, walk, layouts)
     for mode in ("ports", None):
         yield tie, walk, mode, ()
 
 
-def _terminal_options(tie, walk, arms):
-    if arms:
+def _terminal_options(tie, walk, layouts):
+    for arms in layouts:
         node = arms[0][0].coords[0]
         joint = shapely.LineString([node, *tie.coords[1:]])
         through = shapely.LineString([node, *walk.coords[1:]])
@@ -312,10 +312,7 @@ def _terminal_options(tie, walk, arms):
     yield tie, walk, "rows", ()
 
 
-def _terminal_arms(routes, corner, tip, width, surfaces, reserved):
-    """Find a crossing path that absorbs the mapped tip within its width."""
-    stem = shapely.LineString([corner, tip])
-    point = shapely.Point(tip)
+def _nearby_paths(routes, point, width):
     for line, tags in routes:
         if (
             route_class(tags) != "path"
@@ -325,29 +322,79 @@ def _terminal_arms(routes, corner, tip, width, surfaces, reserved):
         ):
             continue
         for part in shapely.get_parts(line):
-            if part.geom_type != "LineString":
+            if part.geom_type == "LineString":
+                yield from shapely.get_segments(part)
+
+
+def _linked_forks(routes, axis, node, arms, width, surfaces, reserved):
+    """Keep an entire short link and both exits of the next fork."""
+    for i, end in enumerate(axis.coords):
+        if np.linalg.norm(end - node) > 3 * width:
+            continue
+        link = shapely.LineString([node, end])
+        strip = route_area(link, width)
+        local = _local_surfaces(surfaces, strip.buffer(width), tuple(surfaces))
+        if strip.intersects(reserved) or _walk_obstruction(local, strip):
+            continue
+        exits = []
+        for leg in _nearby_paths(routes, shapely.Point(end), width):
+            if leg.equals(axis):
                 continue
-            for axis in shapely.get_segments(part):
-                if not axis.intersects(stem) or not route_area(axis, width).covers(
-                    point
-                ):
-                    continue
-                crossing = axis.intersection(stem)
-                if crossing.geom_type != "Point":
-                    continue
-                node = np.array(crossing.coords[0])
-                if np.linalg.norm(node - tip) >= width:
-                    continue
-                arms = tuple(
-                    _clear_arm(node, end, width, surfaces, reserved)
-                    for end in axis.coords
-                )
-                if all(arms):
-                    return arms
+            if leg.coords[0] == end:
+                exits.append(leg.coords[-1])
+            elif leg.coords[-1] == end:
+                exits.append(leg.coords[0])
+        if len(set(exits)) != 2 or len(exits) != 2:
+            continue
+        # Refine the seam search on the two new exits. A long step can
+        # cross both the last clear row and the first steep pavement face.
+        branches = tuple(
+            _clear_arm(
+                np.array(end),
+                target,
+                width,
+                surfaces,
+                reserved,
+                spacing=LINK_SPACING_M / 4,
+            )
+            for target in exits
+        )
+        if all(branches):
+            yield ((link, link), arms[1 - i], *branches)
+
+
+def _terminal_layouts(routes, corner, tip, width, surfaces, reserved):
+    """Try a connected fork before stopping short of its side access."""
+    stem = shapely.LineString([corner, tip])
+    point = shapely.Point(tip)
+    for axis in _nearby_paths(routes, point, width):
+        if not axis.intersects(stem) or not route_area(axis, width).covers(point):
+            continue
+        crossing = axis.intersection(stem)
+        if crossing.geom_type != "Point":
+            continue
+        node = np.array(crossing.coords[0])
+        if np.linalg.norm(node - tip) >= width:
+            continue
+        arms = tuple(
+            _clear_arm(node, end, width, surfaces, reserved) for end in axis.coords
+        )
+        if all(arms):
+            linked = _linked_forks(routes, axis, node, arms, width, surfaces, reserved)
+            return (*linked, arms)
     return ()
 
 
-def _clear_arm(node, end, width, surfaces, reserved):
+def _seam_within_grade(profile):
+    # The pinned piecewise-linear profile fixes the directional
+    # derivative of every incident face along that interval.
+    diff = np.diff(profile.coords, axis=0)
+    return np.all(
+        abs(diff[:, 2]) <= _MAXIMUM_VERGE_GRADE * np.linalg.norm(diff[:, :2], axis=1)
+    )
+
+
+def _clear_arm(node, end, width, surfaces, reserved, *, spacing=LINK_SPACING_M):
     distance = np.linalg.norm(end - node)
     if distance <= 1.5 * width:
         return None
@@ -357,7 +404,7 @@ def _clear_arm(node, end, width, surfaces, reserved):
     sides = np.array([[width / 2 + CONTACT_TOLERANCE_M], [width]]) * across
     # Never trade an existing usable arm for a new turn. Search back
     # from two tie lengths until both verges clear the next opening.
-    for run in np.arange(reach, width, -LINK_SPACING_M):
+    for run in np.arange(reach, width, -spacing):
         edge = node + run * direction
         leg = shapely.LineString([node, edge])
         strip = route_area(leg, width)
@@ -371,6 +418,11 @@ def _clear_arm(node, end, width, surfaces, reserved):
             shapely.intersects(local[name][2], rim).any()
             for name in PAVED_WALK_MATERIALS
         ):
+            continue
+        seam = shapely.LineString(edge + np.array([[-0.5], [0.5]]) * width * across)
+        mesh = _pavement_mesh(surfaces, seam.buffer(width))
+        profile = pavement_edge_profile(mesh, surface_index(mesh), seam)
+        if profile is None or not _seam_within_grade(profile):
             continue
         if _direct_walk(leg, surfaces):
             return None
@@ -393,7 +445,7 @@ def _full_width_fits(options, straight, width, surfaces, reserved, drainage_path
         if fit is None:
             continue
         yield fit
-        # The site rejected this candidate. Retry the same three ports
+        # The site rejected this candidate. Retry the same ports
         # with the original spill paths held before losing the junction.
         if arms and drainage_paths is not None:
             staged, area, _ = fit
@@ -436,11 +488,11 @@ def _bend_fits(
                 longer = shapely.LineString([*tie.coords[:-1], turn, end])
                 if longer.is_simple:
                     walk = shapely.LineString([*through.coords[:-1], turn, port])
-                    arms = _terminal_arms(
+                    layouts = _terminal_layouts(
                         routes, corner, tip, width, surfaces, reserved
                     )
                     seams = _next_seams(turn, end, other[1], width, surfaces, reserved)
-                    options = _bend_options(longer, walk, seams, arms)
+                    options = _bend_options(longer, walk, seams, layouts)
                     yield from _full_width_fits(
                         options,
                         shapely.LineString([corner, turn]),
@@ -534,8 +586,11 @@ def _retained_patch(
     def footprint(breadth):
         if not arms:
             return route_area(tie, breadth)
-        branch = shapely.LineString([arm.coords[-1] for arm, _ in arms])
-        return route_area(tie, breadth).union(route_area(branch, breadth))
+        branch = shapely.LineString([arm.coords[-1] for arm, _ in arms[:2]])
+        area = route_area(tie, breadth).union(route_area(branch, breadth))
+        for arm, _ in arms[2:]:
+            area = area.union(route_area(arm, breadth))
+        return area
 
     area = footprint(width)
     if area.intersects(reserved):

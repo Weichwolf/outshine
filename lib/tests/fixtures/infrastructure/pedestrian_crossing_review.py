@@ -56,6 +56,7 @@ def _offset_window(case, offset):
         "bend_enu_m",
         "crest_guard_enu_m",
         "branch_ends_enu_m",
+        "fork_ends_enu_m",
         "sidewalk_enu_m",
         "control_enu_m",
         "approach_enu_m",
@@ -364,18 +365,16 @@ def _exposed_rim(world, rim):
     return shapely.LineString(bounds)
 
 
-def _check_side_arms(world, first, case):
+def _check_side_arms(world, first, case, ends, ports):
     node = np.asarray(first.coords[0])
     result = []
     disk = shapely.Point(node).buffer(case["width_m"] / 2 + 0.001, quad_segs=32)
     _, slopes = _strip_floor(world.ground_pavement_mesh(PAVED_WALK_MATERIALS), disk)
     peak = float(np.linalg.norm(slopes, axis=1).max())
     assert peak <= case["maximum_crossfall"], peak
-    for end, radius in zip(
-        case["branch_ends_enu_m"], case["branch_ports_m"], strict=True
-    ):
+    for end, radius in zip(ends, ports, strict=True):
         leg = shapely.LineString([end, node])
-        port = node + (end - node) * radius / leg.length
+        port = end if radius is None else node + (end - node) * radius / leg.length
         walk = shapely.LineString([port, node])
         walking = _pavement_slopes(world, walk, case)
         assert walking["maximum_crossfall"] <= case["maximum_crossfall"]
@@ -392,7 +391,11 @@ def _check_side_arms(world, first, case):
             )
             assert route is not None and abs(route.length - guide.length) < 1e-5
         result.append(
-            _pavement_slopes(world, leg, case, transition=True, branch=True)
+            (
+                {}
+                if radius is None
+                else _pavement_slopes(world, leg, case, transition=True, branch=True)
+            )
             | {"walk": walking}
         )
     return {"turn_slope": peak, "arms": result}
@@ -420,7 +423,18 @@ def _check_retained_bends(world, bent, case):
     result = {"middle": report, "outer": outer}
     if "branch_ends_enu_m" in case:
         rim = _exposed_rim(world, rim)
-        result.update(_check_side_arms(world, first, case))
+        ends = case["branch_ends_enu_m"]
+        result.update(
+            _check_side_arms(world, first, case, ends, case["branch_ports_m"])
+        )
+        if "fork_ends_enu_m" in case:
+            assert case["branch_ports_m"][0] is None
+            linked = shapely.LineString([ends[0], *bent.coords])
+            _check_paved_strip(world, linked, case)
+            result["linked_walk_m"] = round(linked.length, 3)
+            result["fork"] = _check_side_arms(
+                world, linked, case, case["fork_ends_enu_m"], case["fork_ports_m"]
+            )
     result["guard_m"] = _guarded_length(world, ground.heights, rim)
     return result
 

@@ -70,7 +70,7 @@ from outshine.architecture.transport.service_walks import (
     _blocked_reach,
     _direct_walk,
     _next_seams,
-    _terminal_arms,
+    _terminal_layouts,
     service_walk_courses,
     service_walk_fits,
 )
@@ -672,13 +672,64 @@ class PavementAssemblyTest(unittest.TestCase):
             self.assertTrue(_direct_walk(leg, surfaces | staged))
         # Exact terminal contact works as well as a short overlap.
         self.assertEqual(
-            len(_terminal_arms(routes, corner, node, 1.8, surfaces, empty)), 2
+            len(_terminal_layouts(routes, corner, node, 1.8, surfaces, empty)[0]), 2
         )
         # A reservation at one exit must prevent the entire joint fit.
         blocked = shapely.Point(node + [0, 1.2]).buffer(0.2)
-        self.assertFalse(_terminal_arms(routes, corner, tip, 1.8, surfaces, blocked))
+        self.assertFalse(_terminal_layouts(routes, corner, tip, 1.8, surfaces, blocked))
         surfaces["sidewalk"][0][:, 2] = 0
-        self.assertFalse(_terminal_arms(routes, corner, tip, 1.8, surfaces, empty))
+        self.assertFalse(_terminal_layouts(routes, corner, tip, 1.8, surfaces, empty))
+
+    def test_fixed_edge_grade_uses_every_interval(self):
+        flat = shapely.LineString([(0, 0, 0), (1, 0, 0.25), (2, 0, 0)])
+        steep = shapely.LineString([(0, 0, 0), (1, 0, 0.5), (2, 0, 0)])
+        with audit_ties() as rows:
+            self.assertTrue(service_walks._seam_within_grade(flat))
+            self.assertFalse(service_walks._seam_within_grade(steep))
+        self.assertEqual(
+            rows, [{"status": "seam grade exceeded", "knots_m": list(steep.coords[:2])}]
+        )
+
+    def test_linked_fork_keeps_both_exits_or_stops_before_the_fork(self):
+        course, surfaces = self._hillside_walk(14, 0.15)
+        path = shapely.LineString([(-30, -1.5), (-18, 0), (18, 0), (30, 1.5)])
+        tip, corner = np.asarray(path.coords[:2])
+        node = tip + 0.4 * (corner - tip) / np.linalg.norm(corner - tip)
+        fork = node + [0, 3.6]
+        side = shapely.LineString([node - [0, 6.7], fork, node + [0, 10.3]])
+        spur = shapely.LineString([fork, fork - [6.7, 0]])
+        area = (
+            route_area(path, 1.8)
+            .union(route_area(side, 1.8))
+            .union(route_area(spur, 1.8))
+        )
+        ground = shapely.box(-42, -10, 42, 15).difference(area)
+        for name, region in [("sidewalk", area), (next(iter(SOIL_MATERIALS)), ground)]:
+            v, f = self._sloped_patch(region)
+            v[:, 2] = np.clip(v[:, 2], -0.7, 0.9)
+            surfaces[name] = v, f
+        routes = [
+            (line, {"class": "path", "subclass": "footway"})
+            for line in (path, side, spur)
+        ]
+        empty = shapely.Polygon()
+        staged, patch, _ = next(
+            service_walk_fits(course, 1.8, surfaces, empty, routes=routes)
+        )
+        for start, end in [
+            (node, fork),
+            (node, node - [0, 1.8]),
+            (fork, fork + [0, 1.8]),
+            (fork, fork - [1.8, 0]),
+        ]:
+            walk = shapely.LineString([start, end])
+            self.assertTrue(patch.buffer(2e-6).covers(route_area(walk, 1.8)))
+            self.assertTrue(_direct_walk(walk, surfaces | staged))
+        # Blocking only the new spur preserves both shorter arms of the T.
+        blocked = shapely.Point(fork - [1.2, 0]).buffer(0.1)
+        (shorter,) = _terminal_layouts(routes, corner, tip, 1.8, surfaces, blocked)
+        self.assertEqual(len(shorter), 2)
+        self.assertTrue(all(not leg.intersects(blocked) for leg, _ in shorter))
 
     def test_both_bends_share_one_retained_walk_until_an_access_blocks_it(self):
         course, surfaces = self._hillside_walk(14, 0.15)
