@@ -43,6 +43,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.palette import WINDOW_GLAZING
 
 from .building_use import STOREFRONT_USES
+from .display_awnings import draw_display_awnings
 from .entrance_canopies import CANOPY_WIDTH_M
 from .interiors.window_views import WINDOW_RECESS_M, draw_window_rooms
 from .stoop_guard import draw_stoop_guard
@@ -410,6 +411,7 @@ def draw_street_storey(
     hall=None,
     plinth=0,
     facade_site=None,
+    wall_ground=None,
     footprint=None,
     clearance=None,
     lights=None,
@@ -561,6 +563,22 @@ def draw_street_storey(
                 )
             for material, part in bay_piers(piers, height, plinth):
                 placed(meshes, material, *part, a, axis, normal, bottom)
+    if not windows.workplace:
+        draw_display_awnings(
+            meshes,
+            facade_site,
+            wall_ground,
+            {
+                opening: display_windows[opening]
+                for opening, _, detail in openings
+                if detail and opening in display_windows
+            },
+            portal_clear,
+            a,
+            axis,
+            normal,
+            bottom,
+        )
     draw_storefront(
         meshes,
         entry,

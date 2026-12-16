@@ -700,6 +700,7 @@ def building_walls(
                     reserved=reserved,
                     plinth=plinth,
                     facade_site=street_site,
+                    wall_ground=wall_ground,
                     hall=interior,
                     footprint=lower if extra else room_footprint,
                     clearance=room_clearance(polygon, a, b) if extra else None,
