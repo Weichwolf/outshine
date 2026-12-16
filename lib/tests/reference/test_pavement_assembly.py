@@ -8,7 +8,7 @@ import shapely
 from outshine.architecture.transport import pavement_junction_fit as junction_fit
 from outshine.architecture.transport import retained_bends, service_walks
 from outshine.architecture.transport.bridge_junctions import BridgeJunction, patch_mesh
-from outshine.architecture.transport.bridge_passages import Passage, route_sections
+from outshine.architecture.transport.bridge_passages import Passage
 from outshine.architecture.transport.crossing_approaches import _close_pavement_contacts
 from outshine.architecture.transport.crossing_corridor import (
     has_short_observed_approach,
@@ -87,6 +87,7 @@ from outshine.architecture.transport.walk_end_alignment import realigned_walk_la
 from outshine.architecture.transport.walk_runoff import fit_apron_runoff
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.route_sections import route_sections
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.drainage import (
     DrainagePath,

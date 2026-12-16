@@ -9,7 +9,6 @@ import shapely
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.architecture.transport.horizontal import corner
 from outshine.architecture.transport.paired_rail_turnouts import paired_turnouts
@@ -77,6 +76,7 @@ from outshine.architecture.transport.tram_rails import (
 )
 from outshine.architecture.transport.viaducts import viaduct_columns
 from outshine.geometry.polygons import polygonal_area, polygons
+from outshine.geometry.route_sections import route_sections
 from outshine.geometry.sampling import SurfaceSampler
 
 SLEEPER_MARGIN_M = 0.10

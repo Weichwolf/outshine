@@ -8,6 +8,7 @@ import shapely
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import profile_triangles, route_sections
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
     at_grade_width,
@@ -17,9 +18,8 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.lattice import context_terrain
 
 from .bridge_junctions import patch_mesh
-from .bridge_passages import route_sections
 from .elevated_rail import track_centreline
-from .passage_pavement import profile_triangles, triangle_weights
+from .passage_pavement import triangle_weights
 from .paved_rail_profile import (
     MAXIMUM_WALK_GRADE,
     PAVEMENT_EDGE_BLEND_M,

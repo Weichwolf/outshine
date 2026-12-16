@@ -11,10 +11,7 @@ from scipy.optimize import linprog
 from scipy.sparse import coo_matrix
 from shapely.ops import substring
 
-from outshine.architecture.transport.bridge_passages import (
-    GRADE_CHANGE_PER_M,
-    route_sections,
-)
+from outshine.architecture.transport.bridge_passages import GRADE_CHANGE_PER_M
 from outshine.architecture.transport.elevated_rail import TRACK_HALF_WIDTH
 from outshine.architecture.transport.grade_constraints import ROAD_CROSSFALL_LIMIT
 from outshine.architecture.transport.passage_pavement import (
@@ -40,6 +37,7 @@ from outshine.architecture.transport.tunnel_pair_layout import (
     tunnel_routes,
     upper_routes,
 )
+from outshine.geometry.route_sections import route_sections
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     at_grade_width,

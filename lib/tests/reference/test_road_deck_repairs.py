@@ -8,7 +8,6 @@ import shapely
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.crossing_profiles import ProfileJoin
-from outshine.architecture.transport.passage_pavement import profile_triangles
 from outshine.architecture.transport.road_bridge_networks import RoadBridgeNetwork
 from outshine.architecture.transport.road_bridges import BridgeGround, RoadDeckEndGap
 from outshine.architecture.transport.road_deck_connection import (
@@ -45,6 +44,7 @@ from outshine.architecture.transport.viaducts import (
     source_road_decks,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import profile_triangles
 from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,
     face_height,

@@ -6,7 +6,6 @@ from dataclasses import replace
 import numpy as np
 import shapely
 
-from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.pedestrian_overpasses import (
     DECK_DEPTH_M,
     WIDTH_M,
@@ -18,6 +17,7 @@ from outshine.architecture.transport.stair_branches import StairApron
 from outshine.architecture.transport.stairs import fit_stairway_with_rest
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygons
+from outshine.geometry.route_sections import route_sections
 
 from .station_walks import (
     JOIN_RUN_M,

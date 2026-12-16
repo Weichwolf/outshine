@@ -8,10 +8,15 @@ from shapely.ops import substring
 
 from outshine.architecture.construction import element_recipe
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import (
+    profile_triangles,
+    profile_vertices,
+    route_sections,
+)
 from outshine.geometry.sampling import SurfaceSampler
 
 from .bridge_junctions import BridgeJunction
-from .bridge_passages import Passage, PassageRoute, route_sections
+from .bridge_passages import Passage, PassageRoute
 from .grade_constraints import LANDING_CROSSFALL
 from .heights import (
     HeightBudget,
@@ -30,7 +35,7 @@ from .masonry_balustrade import (
     MasonryBalustrade,
     masonry_balustrade,
 )
-from .passage_pavement import MAXIMUM_GRADE, profile_triangles, profile_vertices
+from .passage_pavement import MAXIMUM_GRADE
 
 CONSTRUCTION_TYPE = "bridge.masonry_arch"
 THICKNESS_M = 0.40

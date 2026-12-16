@@ -9,9 +9,9 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.geometry.route_sections import PROFILE_SPACING_M, route_sections
 from outshine.terrain.ground_surface import clip_route_areas, terrain_triangles
 
-from .bridge_passages import PROFILE_SPACING_M, route_sections
 from .passage_pavement import GroundSections, triangle_weights
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
 from .rail_bore_junctions import (

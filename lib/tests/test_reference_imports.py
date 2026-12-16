@@ -37,6 +37,15 @@ from outshine.rendering.blender_light import configure_daylight
 assert all(callable(fn) for fn in (configure_camera, verify_camera, configure_daylight))
 """)
 
+    def test_channel_sections_do_not_load_transport_planning(self):
+        self.fresh("""
+from outshine.water import axis_channels
+from outshine.geometry.route_sections import route_sections
+assert axis_channels.route_sections is route_sections
+loaded = [name for name in sys.modules if name.startswith("outshine.architecture")]
+assert not loaded, loaded
+""")
+
     def test_terrain_preparation_is_independent_of_world_and_rendering(self):
         self.fresh("""
 from outshine.terrain import clay_badland, cover_transition, horizon_cover, sand_erosion

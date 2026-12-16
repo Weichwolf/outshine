@@ -7,12 +7,13 @@ import shapely
 from shapely.ops import split, substring
 
 from outshine.geometry.polygons import polygonal_area
+from outshine.geometry.route_sections import route_sections
 from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
 
 from .bridge_approaches import mapped_bridge_fork_courses, mapped_relay_landings
 from .bridge_junctions import patch_mesh
 from .bridge_lane_layout import network_lane_paint
-from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
+from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridges import ROAD_GUARD_SHOULDER_M
 from .road_bridge_networks import fit_bridge_surface
 from .road_bridges import APPROACH_SLOPE_SAMPLE_M, _lower_routes

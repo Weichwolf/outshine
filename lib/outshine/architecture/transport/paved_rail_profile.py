@@ -5,9 +5,10 @@ import shapely
 from scipy import sparse
 
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import profile_triangles
 
 from .heights import _face_gradients, _gradient_weights
-from .passage_pavement import profile_triangles, triangle_weights
+from .passage_pavement import triangle_weights
 from .rail_parameters import MAXIMUM_GRADE_CHANGE
 from .tram_rails import RAIL_HEAD_RISE_M
 from .tram_routes import TRAM_GRADE_LIMIT

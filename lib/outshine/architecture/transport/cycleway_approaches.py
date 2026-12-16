@@ -14,7 +14,6 @@ from outshine.architecture.transport.bridge_passages import (
     Passage,
     PassageRoute,
     floor_mesh,
-    route_sections,
 )
 from outshine.architecture.transport.bridges import (
     SOFFIT_EDGE_MARGIN,
@@ -48,6 +47,7 @@ from outshine.architecture.transport.underdeck_paths import (
 )
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.geometry.polygons import FootprintIndex, occupied_in
+from outshine.geometry.route_sections import route_sections
 from outshine.terrain.ground_surface import (
     GroundRouteReplacement,
     at_grade_width,

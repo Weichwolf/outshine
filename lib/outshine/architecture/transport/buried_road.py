@@ -6,9 +6,8 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.route_sections import route_sections, section_strip
 
-from .bridge_passages import route_sections
-from .passage_pavement import section_strip
 from .road_tunnels import MINIMUM_CLEARANCE
 
 MAXIMUM_SECTIONS = 512

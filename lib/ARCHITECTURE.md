@@ -248,6 +248,13 @@ to know which other field families the recipe supports.
 
 ### Routes and road surfaces
 
+`geometry.route_sections` samples a centreline in local metres. It returns
+stations, paired section edges, cells and their footprint. Water channels,
+walks, rail beds and roads use the same winding and overlap checks. A
+rejected strip describes that sampling of that axis. Each planner owns
+its alternatives and the choice of width, knots and station spacing.
+Geometry can depend on shared contracts and other geometry modules.
+
 Within `architecture.transport`, `route_records` defines attributed paths,
 nodes, contacts and frontiers in tile coordinates. Portal and ramp recovery
 consume these records before `route_graph` publishes the joined network.

@@ -6,7 +6,8 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from .bridge_passages import PROFILE_SPACING_M, route_sections
+from outshine.geometry.route_sections import PROFILE_SPACING_M, route_sections
+
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
 from .rail_ballast import RailBallastAnchor
 from .rail_design import DEFAULT_RAIL_DESIGN

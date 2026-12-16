@@ -7,9 +7,9 @@ import shapely
 from shapely.ops import substring
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.route_sections import PROFILE_SPACING_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
 
-from .bridge_passages import PROFILE_SPACING_M
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
 from .rail_bridge_forks import (
     bridge_fork_mouths,

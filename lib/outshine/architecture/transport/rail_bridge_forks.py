@@ -9,9 +9,9 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygons
+from outshine.geometry.route_sections import PROFILE_SPACING_M
 from outshine.geometry.sampling import SurfaceSampler
 
-from .bridge_passages import PROFILE_SPACING_M
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M, RailFormation
 from .rail_ballast import RailBallastAnchor
 from .rail_deck_turnouts import DeckRailTurnout

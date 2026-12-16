@@ -13,12 +13,12 @@ from shapely.ops import split, substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area, polygons
+from outshine.geometry.route_sections import PROFILE_SPACING_M
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
 
 from .bridge_approaches import DESIGN_TIE_IN_M, extend_carriageway, road_tie_edge
 from .bridge_junctions import patch_mesh
-from .bridge_passages import PROFILE_SPACING_M
 from .buried_road import MAXIMUM_SECTIONS
 from .horizontal import plan_horizontal_axis
 from .road_bridge_networks import (

@@ -6,12 +6,8 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.bridges import cap_mesh
-from outshine.architecture.transport.passage_pavement import (
-    MAXIMUM_GRADE,
-    profile_triangles,
-)
+from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.road_tunnels import wall_panels
 from outshine.architecture.transport.route_class import NON_PUBLIC
 from outshine.architecture.transport.stair_guards import draw_stair_guards
@@ -25,6 +21,7 @@ from outshine.architecture.transport.stairs import (
 from outshine.architecture.transport.tunnel_lighting import ceiling_luminaires
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import add_polygon_cap, vertical_faces
+from outshine.geometry.route_sections import profile_triangles, route_sections
 from outshine.terrain.ground_surface import ROAD_WIDTH, indexed_surface_elevations
 
 from .platform_underpass import HEADROOM_M as LANDING_HEADROOM_M

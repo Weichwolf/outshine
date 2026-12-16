@@ -7,8 +7,8 @@ import shapely
 from shapely.ops import split, substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import PROFILE_SPACING_M, route_sections
 
-from .bridge_passages import PROFILE_SPACING_M, route_sections
 from .bridges import cap_mesh
 from .rail_parameters import RAIL_BORE_CLEARANCE_M, RAIL_BORE_WIDTH_M
 from .rail_switch_hardware import plan_switch_hardware, switch_meshes

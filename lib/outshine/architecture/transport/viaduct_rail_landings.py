@@ -8,10 +8,10 @@ import shapely
 from shapely.ops import split, substring
 
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.route_sections import PROFILE_SPACING_M, route_sections
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_width, route_area
 
-from .bridge_passages import PROFILE_SPACING_M, route_sections
 from .elevated_rail import DECK_SAMPLE_SPACING
 from .rail_approaches import (
     MAXIMUM_BALLAST_CUT,

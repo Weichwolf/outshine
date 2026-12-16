@@ -11,10 +11,7 @@ from outshine.architecture.transport.buried_road import crop_road_bore, level_ro
 from outshine.architecture.transport.crossing_profiles import ProfileJoin
 from outshine.architecture.transport.deck_road_forks import plan_deck_road_forks
 from outshine.architecture.transport.deck_road_tunnels import plan_deck_road_tunnels
-from outshine.architecture.transport.passage_pavement import (
-    GroundSections,
-    profile_triangles,
-)
+from outshine.architecture.transport.passage_pavement import GroundSections
 from outshine.architecture.transport.road_bore_approaches import (
     fit_open_road_approach,
     fit_road_bore_approach,
@@ -45,6 +42,7 @@ from outshine.architecture.transport.shared_rail import shared_tunnel_rails
 from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import profile_triangles
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     terrain_triangles,

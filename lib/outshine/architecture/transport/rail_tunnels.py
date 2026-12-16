@@ -13,6 +13,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.polygons import FootprintIndex
+from outshine.geometry.route_sections import PROFILE_SPACING_M
 from outshine.geometry.sampling import (
     SURFACE_FACE_LIMIT,
     SURFACE_QUERY_LIMIT,
@@ -21,7 +22,6 @@ from outshine.geometry.sampling import (
 from outshine.terrain.ground_surface import clip_route_areas, terrain_triangles
 from outshine.terrain.lattice import context_terrain
 
-from .bridge_passages import PROFILE_SPACING_M
 from .elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
 from .passage_pavement import GroundSections
 from .rail_approaches import (

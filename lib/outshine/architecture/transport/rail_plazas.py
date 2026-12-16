@@ -9,12 +9,11 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import boundary_edges, vertical_faces
+from outshine.geometry.route_sections import profile_triangles, route_sections
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import partition_triangles
 
 from .bridge_approach import earthwork_meshes
-from .bridge_passages import route_sections
-from .passage_pavement import profile_triangles
 from .rail_approaches import RailFormation, _grade_for_section, _light_rail_curve
 from .rail_hardware import RAIL_SECTION_HEIGHT
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, MAXIMUM_GRADE_CHANGE

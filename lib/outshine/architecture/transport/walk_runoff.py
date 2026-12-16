@@ -7,6 +7,7 @@ import shapely
 
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.route_sections import profile_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
@@ -18,7 +19,6 @@ from outshine.terrain.wall_ground import WallGround
 
 from .crossing_grades import clip_grade_cells
 from .heights import _face_gradients
-from .passage_pavement import profile_triangles
 from .road_grade_contacts import pavement_seam_step, surface_index
 from .road_grades import SHOULDER_GRADE
 

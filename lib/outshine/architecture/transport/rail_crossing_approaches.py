@@ -12,6 +12,7 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.route_sections import profile_triangles, route_sections
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
     at_grade_width,
@@ -20,7 +21,6 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.lattice import context_terrain
 
-from .bridge_passages import route_sections
 from .bridges import (
     GUARD_INSET_M,
     GUARD_POST_HALF_WIDTH_M,
@@ -31,7 +31,7 @@ from .bridges import (
 from .deck_rail_tunnels import outlined_deck_ports
 from .elevated_rail import DECK_CLEARANCE_MARGIN
 from .horizontal import plan_horizontal_axis
-from .passage_pavement import profile_triangles, triangle_weights
+from .passage_pavement import triangle_weights
 from .rail_approaches import (
     MAXIMUM_BALLAST_CUT,
     RailFormation,

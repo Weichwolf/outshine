@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.geometry.route_sections import route_sections
 from outshine.terrain.ground_surface import (
     MINIMUM_CARRIED_AXIS_OVERLAP_M,
     GroundRouteReplacement,
@@ -20,7 +21,6 @@ from .bridge_ground_crossings import (
     GroundRoadContact,
     ordinary_crosswalk,
 )
-from .bridge_passages import route_sections
 from .road_bridge_terrain import (
     BRIDGEHEAD_GRADE_M,
     CONTACT_TOLERANCE_M,

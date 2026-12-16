@@ -7,14 +7,12 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.elevated_rail import (
     deck_rail_mode,
     track_centreline,
 )
 from outshine.architecture.transport.endpoint_grades import plan_endpoint_transition
 from outshine.architecture.transport.horizontal import plan_horizontal_axis
-from outshine.architecture.transport.passage_pavement import profile_triangles
 from outshine.architecture.transport.rail_deck_alignment import (
     align_deck_terminals,
 )
@@ -41,6 +39,7 @@ from outshine.architecture.transport.rail_vehicle import (
 from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area
+from outshine.geometry.route_sections import profile_triangles, route_sections
 from outshine.geometry.sampling import SURFACE_QUERY_LIMIT, SurfaceSampler
 from outshine.terrain.ground_surface import (
     at_grade_routes,

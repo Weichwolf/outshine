@@ -8,9 +8,10 @@ import shapely
 from scipy import sparse
 
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import profile_triangles
 
 from .crossing_profiles import fit_crossing_profiles
-from .passage_pavement import PavementProfile, profile_triangles, triangle_weights
+from .passage_pavement import PavementProfile, triangle_weights
 from .rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from .rail_ballast import overpass_ballast_limits, tunnel_roof_contacts
 

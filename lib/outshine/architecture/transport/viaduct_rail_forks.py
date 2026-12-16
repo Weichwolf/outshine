@@ -5,9 +5,9 @@ from dataclasses import replace
 import shapely
 from shapely.ops import substring
 
+from outshine.geometry.route_sections import PROFILE_SPACING_M
 from outshine.terrain.ground_surface import route_area
 
-from .bridge_passages import PROFILE_SPACING_M
 from .elevated_rail import track_without_fork_stems
 from .rail_bridge_forks import (
     bridge_fork_mouths,

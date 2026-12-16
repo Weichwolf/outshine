@@ -7,6 +7,7 @@ import shapely
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import route_sections
 from outshine.terrain.ground_surface import route_area
 
 from .bridge_approaches import (
@@ -16,7 +17,7 @@ from .bridge_approaches import (
     road_tie_in,
 )
 from .bridge_junctions import patch_mesh
-from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
+from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridges import GUARD_POST_HALF_WIDTH_M
 from .road_bridge_networks import fit_bridge_surface
 from .road_bridges import APPROACH_SLOPE_SAMPLE_M, DECK_END_STEP_M, _lower_routes

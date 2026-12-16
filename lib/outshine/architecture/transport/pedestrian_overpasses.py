@@ -6,9 +6,9 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.geometry.route_sections import route_sections
 from outshine.terrain.ground_surface import ROAD_WIDTH, path_material
 
-from .bridge_passages import route_sections
 from .bridges import cap_mesh, edge_guards, slab, slab_walls
 from .elevated_rail import BALLAST_DEPTH
 from .rail_hardware import RAIL_TOP_ABOVE_BED

@@ -75,6 +75,19 @@ class ArchitectureDependencies(unittest.TestCase):
         )
         self.assertEqual(forbidden, [])
 
+    def test_geometry_uses_only_geometry_and_shared_contracts(self):
+        self.assertEqual(
+            sorted(
+                (name, dependency)
+                for name, imports in self.graph.items()
+                if name == "outshine.geometry" or name.startswith("outshine.geometry.")
+                for dependency in imports
+                if dependency not in {"outshine.geometry", "outshine.contracts"}
+                and not dependency.startswith("outshine.geometry.")
+            ),
+            [],
+        )
+
     def test_protected_modules_stay_outside_import_cycles(self):
         protected = {
             "outshine.architecture.site_plan",

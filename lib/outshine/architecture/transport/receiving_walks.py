@@ -9,6 +9,7 @@ from shapely.ops import substring
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.polygons import polygons
+from outshine.geometry.route_sections import route_sections
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
@@ -20,7 +21,6 @@ from outshine.terrain.ground_surface import (
 )
 
 from .bridge_junctions import patch_mesh
-from .bridge_passages import route_sections
 from .passage_pavement import MAXIMUM_GRADE
 from .paved_walk_routes import find_paved_walk
 from .pavement_crossing_fit import CROSSING_CROSSFALL

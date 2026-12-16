@@ -14,6 +14,7 @@ from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 
 from outshine.architecture.construction import default_surface
 from outshine.contracts import Mesh
+from outshine.geometry.route_sections import profile_triangles, route_sections
 from outshine.geometry.surface_overlay import face_height, triangle_weights
 from outshine.terrain.ground_surface import (
     ROAD_AXIS_SNAP_M,
@@ -30,16 +31,11 @@ from outshine.terrain.lattice import terrain_height
 
 from .bridge_approaches import bridge_approach_sets, bridge_contact_kind, road_tie_in
 from .bridge_ground_crossings import ordinary_crosswalk
-from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
+from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridges import slab
 from .ground_road_transfers import GroundRoadTransfers
 from .horizontal import plan_horizontal_axis
-from .passage_pavement import (
-    GroundSections,
-    pavement_ground_cells,
-    profile_triangles,
-    sample_profile,
-)
+from .passage_pavement import GroundSections, pavement_ground_cells, sample_profile
 from .profile_floor import pack_profile_floor
 from .road_grade_contacts import APPROACH_SLOPE_SAMPLE_M
 from .road_grades import GRADE_LIMITS, carriageway_width
