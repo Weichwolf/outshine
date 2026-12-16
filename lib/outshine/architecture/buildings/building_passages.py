@@ -88,6 +88,11 @@ class BuildingPassage:
     vault: bool = True
     cover: WalkCover | None = None
     ground_axis: shapely.LineString | None = None
+    ground_branches: tuple[shapely.LineString, ...] = ()
+
+    @property
+    def at_ground(self):
+        return self.ground_axis is not None or bool(self.ground_branches)
 
 
 def _passage_cuts(transport, footprints, extent):
@@ -199,7 +204,7 @@ def ground_passages(transport, roofs, extent, height, occupied, water):
         and len(line.coords) == 2
         and width <= PORTAL_WIDTH_M
     ]
-    if not axes or not roofs:
+    if not walks or not roofs:
         return
     buildings = shapely.STRtree(list(roofs))
     paths = shapely.STRtree([line for line, _, _ in walks])
@@ -253,6 +258,130 @@ def ground_passages(transport, roofs, extent, height, occupied, water):
                 float(z.max()) + GROUND_CEILING_M,
                 vault=False,
                 ground_axis=line,
+            ),
+        )
+
+    yield from _stair_halls(walks, paths, buildings, extent, height, claimed, water)
+
+
+def _hall_entry(walks, paths, buildings, arms):
+    """Require a public approach to another walk outside all host buildings."""
+    for i, part in arms:
+        line, tags, width = walks[i]
+        if not public_footway(tags) or part.length < PORTAL_WIDTH_M:
+            continue
+        for end in shapely.get_parts(line.boundary):
+            if end.distance(part) < 2 * width or len(
+                buildings.query(end, "intersects")
+            ):
+                continue
+            if any(j != i for j in paths.query(end, "dwithin", JOIN_TOLERANCE_M)):
+                return part, tags
+    return None
+
+
+def _connected_stairs(walks, arms, block):
+    paths = [part for i, part in arms if public_footway(walks[i][1])]
+    if not paths:
+        return False
+    # Interior crossings alone cannot join footways on different floors.
+    reached = [paths.pop()]
+    for path in reached:
+        for other in paths.copy():
+            if (
+                path.boundary.dwithin(other, JOIN_TOLERANCE_M)
+                or other.boundary.dwithin(path, JOIN_TOLERANCE_M)
+                or set(path.coords).intersection(other.coords)
+            ):
+                reached.append(other)
+                paths.remove(other)
+    if paths:
+        return False
+    heads = []
+    for i, _ in arms:
+        line, tags, _ = walks[i]
+        if tags.get("subclass") != "steps":
+            continue
+        # A stair must meet the walk at its endpoint, not in mid-flight.
+        ends = [
+            point
+            for point in shapely.get_parts(line.boundary)
+            if block.contains(point)
+            and point.distance(block.boundary) > JOIN_TOLERANCE_M
+            and any(point.dwithin(path, JOIN_TOLERANCE_M) for path in reached)
+        ]
+        if not ends:
+            return False
+        heads.extend(ends)
+    return len(heads) >= 2 and any(
+        not head.dwithin(heads[0], JOIN_TOLERANCE_M) for head in heads[1:]
+    )
+
+
+def _stair_halls(walks, paths, buildings, extent, height, claimed, water):
+    """Keep connected public stair heads open inside a ground-floor walk network."""
+    groups = {}
+    for i, (line, tags, width) in enumerate(walks):
+        if (
+            tags.get("level") not in (0, "0")
+            or line.geom_type != "LineString"
+            or not (tags.get("subclass") == "steps" or public_footway(tags))
+            or width > PORTAL_WIDTH_M
+        ):
+            continue
+        for index in buildings.query(line, "intersects"):
+            block = buildings.geometries[index]
+            if block in claimed:
+                continue
+            part = line.intersection(block)
+            if part.geom_type == "LineString" and part.length >= JOIN_TOLERANCE_M:
+                groups.setdefault(block, []).append((i, part))
+
+    for block, arms in groups.items():
+        if sum(walks[i][1].get("subclass") == "steps" for i, _ in arms) < 2:
+            continue
+        entry = _hall_entry(walks, paths, buildings, arms)
+        if entry is None or not _connected_stairs(walks, arms, block):
+            continue
+        main, tags = entry
+        # Square pads need the outside corner. Limit acute mitres to
+        # the radius of the circumscribed circle of a square landing.
+        corridor = shapely.union_all(
+            [
+                part.buffer(
+                    walks[i][2] / 2,
+                    cap_style="square",
+                    join_style="mitre",
+                    mitre_limit=np.sqrt(2),
+                )
+                for i, part in arms
+            ]
+        )
+        if (
+            corridor.geom_type != "Polygon"
+            or not extent.covers(corridor)
+            or (water is not None and corridor.intersects(water))
+        ):
+            continue
+        piers = list(polygons(block.difference(corridor)))
+        if len(piers) < 2 or any(
+            pier.buffer(-JOIN_TOLERANCE_M / 2).is_empty for pier in piers
+        ):
+            continue
+        samples = shapely.get_coordinates(shapely.segmentize(corridor.boundary, 1))
+        z = height(samples)
+        if not np.isfinite(z).all():
+            continue
+        yield (
+            block,
+            BuildingPassage(
+                main,
+                corridor,
+                tags,
+                float(z.min()),
+                float(z.max()) + GROUND_CEILING_M,
+                vault=False,
+                ground_branches=tuple(part for _, part in arms),
             ),
         )
 
