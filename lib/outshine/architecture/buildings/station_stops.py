@@ -14,6 +14,7 @@ from outshine.architecture.transport.rail_vehicle import (
     PIVOT_SPACING_M,
     car_poses,
 )
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 from .rail_station import BOARDING_HEIGHT_M
 
@@ -27,6 +28,19 @@ class BoardingStop:
     car: shapely.Polygon
     doors: np.ndarray
     landings: np.ndarray
+
+
+def _spans_door(edges, door, landing, across):
+    """Require a connected lip across the opening within the normal step reach."""
+    near = door + [-across, across]
+    far = landing + [across, -across]
+    reach = shapely.Polygon(np.vstack((near, far)))
+    contact = shapely.line_merge(edges.intersection(reach))
+    return any(
+        line.dwithin(shapely.LineString([near[0], far[1]]), CONTACT_TOLERANCE_M)
+        and line.dwithin(shapely.LineString([near[1], far[0]]), CONTACT_TOLERANCE_M)
+        for line in shapely.get_parts(contact)
+    )
 
 
 def boarding_stop(platform, axis, surface, *, door_width=1.2, step_reach=0.4):
@@ -77,14 +91,16 @@ def boarding_stop(platform, axis, surface, *, door_width=1.2, step_reach=0.4):
         if not error[i] <= MAXIMUM_BOARDING_ERROR_M:
             continue
         across = along[pose[i]] * (door_width / 2)
-        jambs = doors[i, :, None] + [-across, across]
-        if not shapely.dwithin(shapely.points(jambs), edges, step_reach).all():
-            continue
         depth = door_width * out[i]
         pads = shapely.polygons(
             landings[i, :, None] + [-across, across, across + depth, -across + depth]
         )
         if not shapely.covers(platform.footprint, pads).all():
+            continue
+        if not all(
+            _spans_door(edges, door, landing, across)
+            for door, landing in zip(doors[i], landings[i], strict=True)
+        ):
             continue
         station = axis.project(shapely.Point(centres[i]))
         return BoardingStop(

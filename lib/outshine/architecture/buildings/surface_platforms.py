@@ -412,17 +412,63 @@ def _headroom(platform, halls):
     return True
 
 
+def _rim_runs(ring, xy, goal):
+    """Connect consecutive rail samples along one platform rim in either direction."""
+    vertices = shapely.get_coordinates(ring)
+    knots = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(vertices, axis=0), axis=1))]
+    length = knots[-1]
+    stations = shapely.line_locate_point(ring, shapely.points(xy))
+    advance = np.diff(stations)
+    advance -= length * np.rint(advance / length)
+    # Include corners on either side of the arbitrary ring origin.
+    knots = np.concatenate([knots[:-1] + shift for shift in (-length, 0, length)])
+    start = stations[:-1]
+    stop = start + advance
+    low = np.searchsorted(knots, np.minimum(start, stop) + 1e-9)
+    high = np.searchsorted(knots, np.maximum(start, stop) - 1e-9)
+    run = [xy[0]]
+    levels = [goal[0]]
+    for i, step in enumerate(advance):
+        if abs(step) > 1.5 * BOARDING_SAMPLE_M:
+            if len(run) > 1:
+                yield np.asarray(run), np.asarray(levels)
+            run, levels = [], []
+        elif high[i] > low[i]:
+            corners = np.arange(low[i], high[i])
+            if step < 0:
+                corners = corners[::-1]
+            fraction = (knots[corners] - start[i]) / step
+            run.extend(vertices[corners % (len(vertices) - 1)])
+            levels.extend(goal[i] + fraction * (goal[i + 1] - goal[i]))
+        run.append(xy[i + 1])
+        levels.append(goal[i + 1])
+    if len(run) > 1:
+        yield np.asarray(run), np.asarray(levels)
+
+
 def _boarding_edges(platform, targets):
+    rings = shapely.STRtree(shapely.get_rings(platform.footprint))
     for xy, goal in targets:
+        owner = rings.nearest(shapely.points(xy))
+        # Interpolate only between two accepted rail targets on the same rim.
         valid = np.abs(platform.heights(xy) - goal) <= MAXIMUM_BOARDING_ERROR_M + 1e-7
-        gaps = np.linalg.norm(np.diff(xy, axis=0), axis=1) > 1.5 * BOARDING_SAMPLE_M
-        breaks = np.flatnonzero(gaps | ~valid[:-1] | ~valid[1:]) + 1
-        for section in np.split(xy, breaks):
-            if len(section) < 2:
+        gaps = (np.diff(owner) != 0) | ~valid[:-1] | ~valid[1:]
+        for ids in np.split(np.arange(len(xy)), np.flatnonzero(gaps) + 1):
+            if len(ids) < 2:
                 continue
-            edge = shapely.LineString(section)
-            if edge.length >= MINIMUM_BOARDING_RUN_M:
-                yield edge
+            ring = rings.geometries[owner[ids[0]]]
+            for rim, levels in _rim_runs(ring, xy[ids], goal[ids]):
+                valid = (
+                    np.abs(platform.heights(rim) - levels)
+                    <= MAXIMUM_BOARDING_ERROR_M + 1e-7
+                )
+                breaks = np.flatnonzero(~valid[:-1] | ~valid[1:]) + 1
+                for section in np.split(rim, breaks):
+                    if len(section) < 2:
+                        continue
+                    edge = shapely.LineString(section)
+                    if edge.length >= MINIMUM_BOARDING_RUN_M:
+                        yield edge
 
 
 def plan_surface_platforms(

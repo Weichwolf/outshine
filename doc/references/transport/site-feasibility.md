@@ -315,6 +315,27 @@ Edge spacing, flight lengths and pier selection restrict that list. An empty
 result leaves access unresolved. Keep the guards closed and record the
 outstanding platforms. A different layout or another access mode may work.
 
+### Continuous boarding contact
+
+[Boarding edges](../../../lib/outshine/architecture/buildings/surface_platforms.py)
+follow the platform boundary between consecutive rail targets. On one
+ring the two arc lengths sum to its perimeter. If the perimeter exceeds
+twice the permitted sample gap, at most one arc can meet the gap bound.
+Keep its intermediate vertices, interpolating target height by arc length.
+Break the run at ring changes, long gaps and rejected heights. The height
+test uses sampled rail targets. Recheck the final paving at the mesh
+breakpoints along every accepted edge.
+
+For each [door](../../../lib/outshine/architecture/buildings/station_stops.py),
+clip the lip to the rectangle between the car opening and its landing.
+The projection of a connected line onto the door axis is an interval.
+If it reaches both jambs, every point across the opening has a contact
+within the specified reach, up to the geometric tolerance. Two isolated
+contacts near the jambs cannot establish that property. This sufficient
+test can reject a fragmented representation. It proves horizontal reach
+only. Step height, landing support, grades, headroom and onward travel
+need separate checks.
+
 ### Crossfall at a skew stair head
 
 A deck may meet the crossfall limit in the track frame and exceed it in

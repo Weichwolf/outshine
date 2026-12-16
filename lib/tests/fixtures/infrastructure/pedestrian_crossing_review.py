@@ -7,8 +7,13 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.station_stops import MAXIMUM_BOARDING_ERROR_M
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.paved_walk_routes import find_paved_walk
+from outshine.architecture.transport.road_grade_contacts import (
+    pavement_route_profile,
+    surface_index,
+)
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
@@ -364,6 +369,7 @@ def _platform_plaza(source, world, case):
         "case": case["id"],
         "stairs": profiles,
         "rail_station_lights": len(lights),
+        "boarding": _boarding_contacts(world, case),
         "between_aprons_m": lengths[0],
         "to_footway_junction_m": lengths[1:],
     }
@@ -395,6 +401,68 @@ def _station_leg(world, case, path, surfaces):
     floor, _ = _strip_floor(mesh, strip)
     _check_headroom(world, floor, strip.bounds, case)
     return trace
+
+
+def _boarding_contacts(world, case):
+    """Trace the full lip on emitted paving and check each reference car doorway."""
+    platforms = world.architecture.surface_platforms
+    assert sorted(len(p.stops) for p in platforms) == case["boarding_stops"]
+    mesh = Mesh(*world["paving"])
+    index = surface_index(mesh)
+    runs, gaps, rises, crossfalls = [], [], [], []
+    for platform in platforms:
+        rim = platform.footprint.boundary.buffer(CONTACT_TOLERANCE_M)
+        for edge in platform.boarding_edges:
+            assert rim.covers(edge)
+            profile = pavement_route_profile(mesh, index, edge)
+            assert profile is not None, edge.bounds
+            xyz = shapely.get_coordinates(profile, include_z=True)
+            assert np.max(abs(xyz[:, 2] - platform.heights(xyz))) <= CONTACT_TOLERANCE_M
+            runs.append(edge.length)
+        lips = shapely.union_all(platform.boarding_edges)
+        for stop in platform.stops:
+            assert len(stop.doors) == 2
+            for door, landing in zip(stop.doors, stop.landings, strict=True):
+                origin, end = door[:2], landing[:2]
+                direction = (end - origin) / np.linalg.norm(end - origin)
+                side = direction[::-1] * [1, -1]
+                opening = shapely.LineString([origin, end]).buffer(
+                    0.6, cap_style="flat"
+                )
+                # Project one connected contact onto the full 1.20 m opening.
+                (lip,) = (
+                    part
+                    for part in shapely.get_parts(
+                        shapely.line_merge(lips.intersection(opening))
+                    )
+                    if np.ptp(shapely.get_coordinates(part) @ side)
+                    >= 1.2 - CONTACT_TOLERANCE_M
+                )
+                profile = pavement_route_profile(mesh, index, lip)
+                assert profile is not None
+                xyz = shapely.get_coordinates(profile, include_z=True)
+                gaps.append(((xyz[:, :2] - origin) @ direction).max())
+                rises.append(abs(xyz[:, 2] - door[2]).max())
+                pad = shapely.LineString([end, end + 1.2 * direction]).buffer(
+                    0.6, cap_style="flat"
+                )
+                floor, grades = _strip_floor(mesh, pad)
+                _check_headroom(world, floor, pad.bounds, case)
+                crossfalls.append(abs(grades @ side).max())
+    assert len(runs) == case["boarding_runs"]
+    assert max(gaps) <= 0.4 + CONTACT_TOLERANCE_M
+    assert max(rises) <= MAXIMUM_BOARDING_ERROR_M
+    return {
+        "boarding_runs": len(runs),
+        "boarding_length_m": round(sum(runs), 3),
+        "doors": len(gaps),
+        "max_gap_m": round(float(max(gaps)), 4),
+        "max_lip_step_m": round(float(max(rises)), 4),
+        "pad_crossfall": round(float(max(crossfalls)), 5),
+        "pads_over_crossfall": sum(
+            int(x > case["maximum_crossfall"]) for x in crossfalls
+        ),
+    }
 
 
 def _station_journey(world, case):
@@ -478,6 +546,7 @@ def _station_exit(world, case):
         "exit_walks_m": lengths,
         "turn_slope": peak,
         **_station_journey(world, case),
+        "boarding": _boarding_contacts(world, case),
     }
 
 
@@ -521,6 +590,8 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         "approaches": [round(approach.course.length, 3) for approach in approaches],
         "crossing": None,
     }
+    if "boarding_runs" in case:
+        report["boarding"] = _boarding_contacts(world, case)
     if (through := case.get("through_walk_enu_m")) is not None:
         axis = shapely.LineString(through)
         direct = world.paved_walk_route(
