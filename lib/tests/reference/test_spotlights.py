@@ -94,6 +94,96 @@ class SpotlightsTest(unittest.TestCase):
         )
         self.assertEqual(spotlights_in_views(world, []), world.spotlights)
 
+    def test_heading_orients_the_beam_even_at_vertical_pitch(self):
+        from outshine.rendering.glsl import spotlight_projection
+
+        origin = np.array([122.0, -87.0, 13.0])
+        for heading in (0, 37, 180, 256):
+            for pitch in (-90, -55, 0, 35, 90):
+                light = Spotlight(0, 0, 0, heading, pitch, 90, 100, 12)
+                projection = spotlight_projection(light, origin)
+                axis = np.array(light.direction)
+                angle = np.deg2rad(heading)
+                right = np.array([np.cos(angle), -np.sin(angle), 0])
+                up = np.cross(right, axis)
+                for offset, xy in ((0, (0, 0)), (right, (1, 0)), (up, (0, 1))):
+                    clip = projection @ np.r_[origin + 2 * (axis + offset), 1]
+                    np.testing.assert_allclose(clip[:2] / clip[3], xy, atol=1e-12)
+
+    def test_depth_pass_matches_full_shader_and_preserves_shared_buffers(self):
+        import moderngl
+        from outshine.rendering import glsl
+        from outshine.rendering.image import gl_context
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx:
+            program = ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader=glsl.shader(glsl.HERE / "reference.frag"),
+            )
+            defaults = glsl.bind_surface_defaults(ctx, program)
+            defaults[0].use(0)
+            water = ctx.texture_array((1, 1, 2), 3)
+            program["waterSky"].value = 10
+            water.use(10)
+
+            def panel(name, placements):
+                return glsl.upload(
+                    ctx,
+                    program,
+                    name,
+                    [(-0.5, -0.3, 0), (0.5, -0.3, 0), (0, 0.5, 0.2)],
+                    [(0, 1, 2)],
+                    placements,
+                )
+
+            draws = (
+                panel("ground", [(1, 0, 1, 0, 1)]),
+                panel(
+                    "painted iron",
+                    [(-1, 0, 1, 0.7, 1.4), (0, 1, 2, -0.3, 0.8), (80, 0, 1, 0, 1)],
+                ),
+                panel("water", [(0, 0, 3, 0, 4)]),
+                panel(glsl.WINDOW_GLAZING, [(0, 0, 3, 0, 4)]),
+            )
+            matrices = [
+                glsl.spotlight_projection(
+                    Spotlight(0, 0, 4, heading, pitch, 100, 300, 12),
+                    np.array([0.0, 0.0, 4.0]),
+                )
+                for heading, pitch in ((0, -90), (23, -65))
+            ]
+            depth = ctx.depth_texture((256, 128))
+            target = ctx.framebuffer(depth_attachment=depth)
+            target.use()
+            ctx.enable(moderngl.DEPTH_TEST)
+            target.clear(depth=1)
+            glsl.draw_spotlight_depth(ctx, draws, matrices, 2, 128)
+            actual = depth.read()
+
+            # Reuse the colour arrays after releasing the temporary bindings.
+            target.clear(depth=1)
+            program["shadowPass"].value = True
+            for i, matrix in enumerate(matrices):
+                glsl.draw_shadow_depth(
+                    ctx,
+                    program,
+                    [(len(d.placements), d.vao) for d in draws[:2]],
+                    matrix,
+                    (128 * i, 0, 128),
+                )
+            expected = depth.read()
+            self.assertTrue((np.frombuffer(expected, dtype="f4") < 1).any())
+            np.testing.assert_array_equal(
+                np.frombuffer(actual, "f4"), np.frombuffer(expected, "f4")
+            )
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+            for obj in (*draws, target, depth, water, *defaults, program):
+                obj.release()
+
     def test_projected_spotlight_shadows_stay_in_their_atlas_tiles(self):
         try:
             from outshine.rendering import glsl
