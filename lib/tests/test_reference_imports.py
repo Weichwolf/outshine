@@ -37,6 +37,14 @@ from outshine.rendering.blender_light import configure_daylight
 assert all(callable(fn) for fn in (configure_camera, verify_camera, configure_daylight))
 """)
 
+    def test_terrain_preparation_is_independent_of_world_and_rendering(self):
+        self.fresh("""
+from outshine.terrain import clay_badland, cover_transition, horizon_cover, sand_erosion
+loaded = [name for name in sys.modules
+          if name.startswith(("outshine.world", "outshine.rendering"))]
+assert not loaded, loaded
+""")
+
     def test_consumed_exports_retain_their_original_objects(self):
         self.fresh("""
 import outshine as reference

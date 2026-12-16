@@ -114,7 +114,7 @@ from outshine.terrain.ground_surface import (
     margin_weights,
     terrain_triangles,
 )
-from outshine.terrain.horizon import HORIZON_RANGE_M
+from outshine.terrain.horizon import HORIZON_RANGE_M, view_sector
 from outshine.terrain.horizon_cover import WoodlandSupport, distant_cover
 from outshine.terrain.inferred_scree import inferred_scree_field
 from outshine.terrain.jointed_granite import granite_grus_apron, jointed_granite
@@ -608,7 +608,6 @@ from outshine.world.regional import (
     regional_stands,
     skyline_meshes,
     stand_sources,
-    view_sector,
 )
 from outshine.world.road_terrain import dem_longitude
 from outshine.world.sand_deposits import (

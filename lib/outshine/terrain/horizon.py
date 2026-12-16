@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+from shapely.geometry import Polygon
 
 from outshine.geometry.geodesy import axes, ecef
 from outshine.sources.elevation import Elevation
@@ -10,6 +11,17 @@ from outshine.sources.tiles import acquire, tile_source
 
 HORIZON_RANGE_M = 100_000
 HORIZON_STATIONS = 512
+
+
+def view_sector(place, focal, reach):
+    yaw = np.deg2rad(place["heading_deg"])
+    half = np.arctan(640 / focal) + np.deg2rad(5)
+    angles = np.linspace(yaw - half, yaw + half, 17)
+    return Polygon(
+        np.vstack(
+            ([0, 0], np.column_stack((np.sin(angles), np.cos(angles))) * reach, [0, 0])
+        )
+    )
 
 
 def horizon_heights(lat, lon, world, zoom, cache, pins, *, detail=None):

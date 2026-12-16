@@ -8,6 +8,7 @@ import shapely
 
 from outshine.materials.aeolian_sand import SAND_PROFILES, SandProfile
 from outshine.sources.tiles import decode_vector
+from outshine.sources.vector_geometry import tile_rect
 from outshine.terrain.ground_surface import (
     margin_weights,
     partition_triangles,
@@ -18,7 +19,6 @@ from outshine.vegetation.stand_habitat import polygon_components
 from outshine.water.coastal_shoreline import NATURAL_WATER_CLASSES, civil_contacts
 from outshine.water.shore_grade import smoothstep
 
-from .regional import tile_rect
 from .sources import LocalScene
 
 SAND_COAST_JOIN_M = 0.0001

@@ -7,15 +7,15 @@ from scipy.ndimage import gaussian_filter, map_coordinates
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.palette import SURFACES
 from outshine.sources.tiles import decode_vector
+from outshine.sources.vector_geometry import tile_rect
 from outshine.terrain.land_cover import COVER_LAYERS
-from outshine.vegetation.landscape_cover import CoverDetail, LandscapeCover, smooth_ramp
-from outshine.vegetation.plant_sites import patch_density
-from outshine.world.regional import (
+from outshine.terrain.regional_cover import (
     REGIONAL_CODES,
     REGIONAL_LAND,
     regional_cover_footprints,
-    tile_rect,
 )
+from outshine.vegetation.landscape_cover import CoverDetail, LandscapeCover, smooth_ramp
+from outshine.vegetation.plant_sites import patch_density
 
 TRANSITION_REACH_M = 6200.0
 TRANSITION_GRID_M = 7.5

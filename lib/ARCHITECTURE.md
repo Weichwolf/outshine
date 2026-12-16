@@ -235,9 +235,21 @@ Run `python -m lib.tests.test_architecture_dependencies` with `lib` on
 absolute and relative imports, including local and type-only references.
 It excludes dynamic loading and implicit package initialization. A reported
 cycle can therefore describe a design dependency without an import failure.
-The tests protect the site planning boundary and shared contracts. Terrain
-still consumes regional helpers from `world` and luminance weights from
-`rendering`. The render entry point still invokes world preparation.
+The tests protect the site planning boundary and shared contracts. The
+generation domains cannot import world assembly or rendering. An isolated
+interpreter also checks the imports used to prepare regional terrain.
+The render entry point still invokes world preparation.
+
+### Regional terrain inputs
+
+`sources.vector_geometry` maps vector tile coordinates to the local metric
+frame. Tile corners use the longitude wrap nearest the source origin.
+`terrain.horizon` supplies the view sector for selecting coverage.
+`terrain.regional_cover` owns regional class codes and the allocation of
+available area by cover priority. Assembly passes in the domain, permitted
+features and inferred woodland. The same partition serves the transition
+between local and distant terrain. Terrain, leaf optics and sky lighting
+share the scene-linear luminance weights in `outshine.colour`.
 
 ### Rendering and surface roles
 

@@ -60,6 +60,7 @@ class ArchitectureDependencies(unittest.TestCase):
             "geometry",
             "sources",
             "contracts",
+            "terrain",
             "weather",
             "water",
             "vegetation",

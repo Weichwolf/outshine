@@ -10,7 +10,7 @@ import numpy as np
 import shapely
 from PIL import Image, ImageDraw
 from scipy.interpolate import RegularGridInterpolator
-from shapely.geometry import Polygon, box, shape
+from shapely.geometry import box, shape
 
 from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.transport.bridge_approach import (
@@ -32,9 +32,9 @@ from outshine.sources.tiles import (
     acquire,
     covering_tiles,
     decode_vector,
-    tile_geography,
     tile_source,
 )
+from outshine.sources.vector_geometry import metric_polygons, tile_rect
 from outshine.terrain.bedrock_face import (
     ROCK_FACE_CONTACT_M,
     rock_face_exposure,
@@ -56,16 +56,22 @@ from outshine.terrain.ground_surface import (
     route_footprints,
     terrain_triangles,
 )
+from outshine.terrain.horizon import view_sector
 from outshine.terrain.land_cover import (
     COVER_LAYERS,
     COVER_PRIORITY,
-    GENERIC_OPEN_COVER,
     PARCEL_SURFACES,
-    cover_material,
     paint_cover,
 )
 from outshine.terrain.lattice import boundary_stations, terrain_grid, terrain_height
 from outshine.terrain.mineral_surfaces import SALT_ROAD_SURFACE
+from outshine.terrain.regional_cover import (
+    REGIONAL_CODES,
+    REGIONAL_GROUND,
+    REGIONAL_LAND,
+    mapped_cover_features,
+    regional_cover_footprints,
+)
 from outshine.terrain.regional_incision import (
     protect_regional_relief,
     regional_hillslope_relief,
@@ -101,7 +107,7 @@ from outshine.water.shore_mesh import (
 )
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import clipped_water
-from outshine.world.regional_detail import building_shells, metric_polygons
+from outshine.world.regional_detail import building_shells
 from outshine.world.regional_partition import partition_tile
 from outshine.world.road_terrain import dem_longitude
 
@@ -152,27 +158,6 @@ class StandSources:
     extent: shapely.Geometry
     receipts: list
     features: list
-
-
-REGIONAL_LAND = (
-    "regional soil",
-    "grass",
-    "regional wood",
-    "regional water",
-    "regional deck",
-    "meadow",
-    *PARCEL_SURFACES,
-)
-REGIONAL_CODES = {name: i for i, name in enumerate(REGIONAL_LAND)}
-REGIONAL_GROUND = set(REGIONAL_LAND) - {"regional water", "regional deck"}
-
-
-def tile_rect(source, tile):
-    lat, lon = tile_geography([[0, 0], [1, 1]], 1, tile)
-    span = 360 / (1 << tile[0])
-    west = lon[0] + 360 * np.floor((source.lon - lon[0] - span / 2 + 180) / 360)
-    lon = west + span * np.arange(2)
-    return (np.column_stack((lon, lat)) - [source.lon, source.lat]) * source.metres
 
 
 def partition_bank_cover(parts, names, cover, *, cache=None):
@@ -339,17 +324,6 @@ def regional_dem_sources(vector_tiles):
     return [tile_source("elevation", tile) for tile in sorted(tiles)]
 
 
-def view_sector(place, focal, reach):
-    yaw = np.deg2rad(place["heading_deg"])
-    half = np.arctan(640 / focal) + np.deg2rad(5)
-    angles = np.linspace(yaw - half, yaw + half, 17)
-    return Polygon(
-        np.vstack(
-            ([0, 0], np.column_stack((np.sin(angles), np.cos(angles))) * reach, [0, 0])
-        )
-    )
-
-
 def regional_sources(
     source, place, snapshot, cache, fov, *, transport_domain=None, canopy_context_m=0.0, pins=None
 ):
@@ -464,17 +438,6 @@ def paint(image, feature, extent, value, *, preserve_holes=False):
                 draw.polygon([tuple(p) for p in ring], fill=value if i == 0 else 0)
 
 
-def mapped_cover_features(data, *, procedural_open=False):
-    for layer in COVER_LAYERS:
-        if layer not in data:
-            continue
-        group = data[layer]
-        for feature in group["features"]:
-            name = cover_material(layer, feature["properties"], feature.get("id"))
-            if name is not None and not (procedural_open and name in GENERIC_OPEN_COVER):
-                yield name, group["extent"], feature
-
-
 def class_fields(data, size, elevated, detail, *, raster_cover=True, procedural_open=False):
     land, structures = Image.new("L", (size, size)), Image.new("F", (size, size))
     if raster_cover:
@@ -502,44 +465,6 @@ def class_fields(data, size, elevated, detail, *, raster_cover=True, procedural_
             if height > 0 and not suppressed(props):
                 paint(structures, feature, group["extent"], float(height))
     return np.asarray(land), np.asarray(structures)
-
-
-def regional_cover_footprints(
-    data, nw, se, domain, woodland_prior, woodland_openings,
-    *, infer_floodplain_wood, procedural_open=False,
-):
-    """Resolve mapped cover priority on the regional terrain's vector plane."""
-    by_cover = {}
-    for name, extent, feature in mapped_cover_features(data, procedural_open=procedural_open):
-        by_cover.setdefault(name, {}).setdefault(extent, []).append(feature)
-    footprints = {}
-
-    for name in sorted(by_cover, key=COVER_PRIORITY.__getitem__, reverse=True):
-        shapes = [
-            geometry
-            for extent, features in by_cover[name].items()
-            for geometry in metric_polygons(
-                {"extent": extent, "features": features}, nw, se, lambda _: 1,
-            )[0]
-        ]
-        footprint = clip_route_areas(shapely.make_valid(shapes), domain)
-        if not footprint.area:
-            continue
-        footprints["regional wood" if name == "wood" else name] = footprint
-        domain = domain.difference(footprint)
-
-    if woodland_prior is not None:
-        inferred = clip_route_areas([woodland_prior], domain)
-        if infer_floodplain_wood and (wetland := footprints.get("wetland")) is not None:
-            inferred = inferred.union(clip_route_areas([woodland_prior], wetland))
-            footprints["wetland"] = wetland.difference(inferred)
-        if inferred.area:
-            footprints["regional wood"] = shapely.union_all(
-                [footprints.get("regional wood"), inferred],
-            )
-    if woodland_openings is not None and (wood := footprints.get("regional wood")) is not None:
-        footprints["regional wood"] = wood.difference(woodland_openings)
-    return {REGIONAL_CODES[name]: area for name, area in footprints.items() if area.area}
 
 
 def _seam_stations(stations, extra):

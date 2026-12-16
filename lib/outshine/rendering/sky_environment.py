@@ -6,6 +6,7 @@ from math import radians, sin
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
+from outshine.colour import V_LUMA
 from outshine.weather.air_profile import EARTH_RADIUS_KM, directional_air_transmission
 from outshine.weather.cloud_profile import SUN_MAP_SIZE
 
@@ -14,7 +15,6 @@ CLOUD_ENVIRONMENT_SIZE = (2048, 1024)
 REFERENCE_SOLAR_IRRADIANCE = 2.5
 VISUAL_SUN_MAGNITUDE = -26.74  # Johnson V at 1 AU.
 V_ZERO_IRRADIANCE = REFERENCE_SOLAR_IRRADIANCE * 10 ** (0.4 * VISUAL_SUN_MAGNITUDE)
-V_LUMA = np.array([0.2126, 0.7152, 0.0722])
 SQUARE_ARCSECOND_SR = np.deg2rad(1 / 3600) ** 2
 AIRGLOW_SHELL_HEIGHT_KM = 87.0
 # GAMBONS V-band zenith at 1 km, with extinction removed. PALACE RGB tint.

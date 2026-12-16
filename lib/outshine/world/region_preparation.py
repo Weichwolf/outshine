@@ -19,6 +19,7 @@ from outshine.geometry.geodesy import LocalMetricFrame
 from outshine.sources.coverage import check_source_pins
 from outshine.sources.elevation import Elevation
 from outshine.sources.raster_elevation import RasterSamples
+from outshine.sources.vector_geometry import tile_rect
 from outshine.terrain.horizon import terrain_horizon
 from outshine.terrain.lattice import terrain_grid
 from outshine.terrain.open_trails import observed_trail_finishes
@@ -51,7 +52,6 @@ from .regional import (
     regional_sources,
     regional_transport,
     skyline_sources,
-    tile_rect,
 )
 from .road_terrain import dem_longitude
 from .sources import LocalScene
