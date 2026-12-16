@@ -3,6 +3,8 @@
 import numpy as np
 import shapely
 
+from outshine.architecture.buildings.rail_station import BOARDING_HEIGHT_M
+from outshine.architecture.buildings.station_stops import MAXIMUM_BOARDING_ERROR_M
 from outshine.geometry.polygons import polygons
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
@@ -209,6 +211,22 @@ def _rim_sections(ring):
         start = end
 
 
+def _boarding_track(meshes, platform, opening, bounds):
+    # A terminal track can look like a long slot. Reserve it at boarding
+    # level even when only a short length has fitted door contacts.
+    if "rail head" not in meshes or not len(meshes["rail head"][1]):
+        return False
+    vertices, faces = _local_faces(meshes["rail head"], bounds)
+    heads = vertices[faces]
+    hits = shapely.intersects_xy(opening, *heads[:, :, :2].mean(axis=1).T)
+    if not hits.any():
+        return False
+    heads = heads[hits]
+    levels = platform.heights(heads[:, :, :2].mean(axis=1))
+    drop = levels - heads[:, :, 2].max(axis=1)
+    return np.any(abs(drop - BOARDING_HEIGHT_M) <= MAXIMUM_BOARDING_ERROR_M)
+
+
 def draw_platform_opening_guards(meshes, platforms, extent):
     """Protect drops into holes and narrow slots, preserving stair and rail access."""
     for platform in platforms:
@@ -223,6 +241,9 @@ def draw_platform_opening_guards(meshes, platforms, extent):
         ).buffer(OPENING_CLEARANCE_M)
         for ring, rim, slot in rims:
             bounds = np.asarray(rim.bounds).reshape(2, 2) + [[-PROBE_M], [PROBE_M]]
+            opening = shapely.Polygon(ring) if slot is None else slot
+            if _boarding_track(meshes, platform, opening, bounds):
+                continue
             ground = _surrounding_height(meshes, bounds)
             walls = _wall_probes(meshes, bounds)
             for edge, directions in _rim_sections(ring):

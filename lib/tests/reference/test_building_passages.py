@@ -156,6 +156,26 @@ class BuildingPassageTest(unittest.TestCase):
         for x, y in ((-1, -6), (1, -6), (0, 5), (-1, 3), (1, 3)):
             self.assertTrue(shapely.dwithin(panels, shapely.Point(x, y), 0.06).any())
 
+    def test_platform_slot_reserves_boarding_tracks_but_not_buried_rails(self):
+        extent = shapely.box(-8, -8, 8, 8)
+        platform = SimpleNamespace(
+            footprint=extent.difference(shapely.box(-1.7, -10, 1.7, 5)),
+            heights=lambda xy: np.full(len(xy), 2.0),
+            boarding_edges=(),
+            landings=(),
+        )
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        for height in (1.2, -5):
+            meshes = MeshBuffers()
+            for name, area, z in (
+                ("ground", extent, 0),
+                ("rail head", shapely.box(0.7, -8, 0.8, 4), height),
+            ):
+                xy = np.asarray(area.exterior.coords)[:4]
+                meshes.add(name, np.c_[xy, np.full(4, z)], faces)
+            draw_platform_opening_guards(meshes, (platform,), extent)
+            self.assertEqual("painted iron" in meshes, height < 0)
+
     def test_lower_crossing_is_selected_below_a_nearby_sloping_deck(self):
         deck = SimpleNamespace(
             lower_routes=shapely.box(-1, -5, 1, 5),
