@@ -332,6 +332,15 @@ a half widths. Retain the straight solution as a fallback. An already
 usable outer leg, a branch through the collar or a site reservation
 excludes this edit.
 
+When the opposite seam also approaches a corner of that same mapped
+segment, count consecutive blocked intervals beyond it. Each interval
+spans one and a half widths with another width of pavement in reserve.
+Stop at the first possible exit or obstruction and leave at least one
+width before the next node. Only extend if a walking section remains
+after reserving the outer transition. Try both corners together before
+falling back to the single corner. This search can miss a longer solution
+beyond a locally passable face.
+
 The [bend fit](../../../lib/outshine/architecture/transport/retained_bends.py)
 replaces the interior seam with a common triangulation. A rectangular
 cell has four cocircular corners, so either diagonal satisfies the
@@ -341,9 +350,20 @@ contact tolerance per grid interval. Keep the unmodified coordinates
 for coverage, fitting and output. This breaks ties on axis-aligned
 rectangles without guaranteeing identical meshes for different crops.
 
-The fit pins only the new outer profile and the opposite straight
-profile. It preserves the full-width walking requirement between
-the previous straight ports.
+Reserve the boundary vertices, both seam profiles and two port rows.
+Let R be the remaining number of whole transverse rows. A leg of length
+s starts with n = ceil(s / 0.32 m) − 1 interior rows. If their sum N
+exceeds R, any fit with these reservations must remove at least N − R
+rows. Remove exactly that many. Each removal on a leg with n > 0 leaves
+n intervals of length s/n. Choose the smallest such length each time.
+These costs increase as n decreases, so the greedy merge takes the
+cheapest N − R removals across all legs. This minimizes the largest
+interval among these uniform subdivisions with the same reservations.
+It does not establish which triangulation best fits the terrain.
+Every resulting face still has to pass the same checks.
+
+The fit pins only the two outer profiles. It preserves the full-width
+walking requirement between the previous straight ports.
 On the extension each swept leg limits both gradient components in
 its own frame. A triangle in the overlapping caps must satisfy both
 frames. The endpoint checks alone can miss a peak during the turn.
@@ -357,11 +377,11 @@ zero. In that case use ‖v‖. Apply the test to both the longitudinal and
 transverse axes. This covers a turn in place at the mapped corner. A
 moving turn on a different centreline needs its own swept area.
 
-Keep longitudinal grade hard across the straight pavement including its
-ties. On the new leg minimize the maximum excess longitudinal grade
-outside the swept strip, then fit corrections at that bound. A successful
-sweep says nothing about the walkability of its remaining shoulders or
-outer tie. Recheck coverage, both end profiles, wall contacts, the two
+Keep longitudinal grade hard across the straight pavement and any
+opposite extension. On the first outer leg minimize the maximum excess
+longitudinal grade outside the swept strip, then fit corrections at that
+bound. A successful sweep says nothing about the walkability of its remaining shoulders or
+outer tie. Recheck coverage, both end profiles, wall contacts, all
 sweeps and site acceptance before replacing the straight solution.
 
 ## A continuous walk through a polygon

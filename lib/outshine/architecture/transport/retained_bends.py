@@ -1,4 +1,4 @@
-"""Carry a retained walk around one mapped corner on a shared pavement mesh."""
+"""Carry a retained walk around mapped corners on a shared pavement mesh."""
 
 import numpy as np
 import shapely
@@ -21,6 +21,18 @@ from .road_grade_contacts import (
     surface_index,
 )
 from .walk_approach_grades import PASSAGE_WIDTH_M
+
+
+def _interior_rows(lengths, available):
+    """Remove only surplus rows, choosing the smallest resulting interval."""
+    counts = np.ceil(lengths / LINK_SPACING_M).astype(int) - 1
+    for _ in range(counts.sum() - available):
+        # After removing a row, the old row count is the new interval count.
+        spacing = np.divide(
+            lengths, counts, out=np.full(len(counts), np.inf), where=counts > 0
+        )
+        counts[np.argmin(spacing)] -= 1
+    return counts
 
 
 def _bend_grid(area, rows, corner, axes):
@@ -78,7 +90,7 @@ def _can_turn(mesh, corner, radius, first, last):
 
 
 def fit_retained_bend(course, area, width, through, straight, pavement, ground, limit):
-    """Keep the previous full-width strip and both swept legs hard."""
+    """Keep the previous full-width strip and every swept leg hard."""
     radius = _clearance_radius(PASSAGE_WIDTH_M) + 0.009
     if (
         width / 2 <= radius
@@ -97,12 +109,11 @@ def fit_retained_bend(course, area, width, through, straight, pavement, ground, 
     offsets = np.r_[half[:-1], side]
     offsets = np.r_[-offsets[:0:-1], offsets]
     rows = [shapely.get_coordinates(area)[1:]]
-    for i, leg in enumerate(shapely.get_segments(course)):
-        start, end = shapely.get_coordinates(leg)
-        _, axes = bands[i]
-        along, across = axes
+    legs = shapely.get_segments(course)
+    for i in (0, -1):
+        across = bands[i][1][1]
         seam = shapely.LineString(
-            (start, end)[i] + width * np.array([[-0.5], [0.5]]) * across
+            course.coords[i] + width * np.array([[-0.5], [0.5]]) * across
         )
         profile = pavement_edge_profile(pavement, index, seam)
         if profile is None:
@@ -110,15 +121,23 @@ def fit_retained_bend(course, area, width, through, straight, pavement, ground, 
         seams.append(seam)
         profiles.append(profile)
         rows.append(shapely.get_coordinates(profile))
-        steps = int(np.ceil(leg.length / LINK_SPACING_M))
-        if steps * len(offsets) > JUNCTION_BUDGET.max_vertices:
-            return None
-        run = np.linspace(0, leg.length, steps + 1)[1:-1]
-        port = np.asarray(through.coords[-1 if i else 0])
-        run = np.r_[run, (port - start) @ along]
+
+    # Reserve the corners, seam knots and two port rows.
+    available = (JUNCTION_BUDGET.max_vertices - sum(map(len, rows))) // len(offsets) - 2
+    if available < len(legs):
+        return None
+    counts = _interior_rows(shapely.length(legs), available)
+    for i, leg in enumerate(legs):
+        start = np.asarray(leg.coords[0])
+        _, axes = bands[i]
+        along, across = axes
+        run = np.linspace(0, leg.length, counts[i] + 2)[1:-1]
+        if i == 0 or i == len(legs) - 1:
+            port = np.asarray(through.coords[-1 if i else 0])
+            run = np.r_[run, (port - start) @ along]
         centres = start + run[:, None] * along
         rows.append((centres[:, None] + offsets[:, None] * across).reshape(-1, 2))
-        # Only the new leg outside the swept strip can use excess grade.
+        # Only the first leg outside the swept strip can use excess grade.
         ties.append((leg.buffer(width / 2 + 0.009, cap_style="flat"), axes, i == 0))
     bands.append((straight.buffer(width / 2 + 0.009, cap_style="flat"), bands[1][1]))
     grid = _bend_grid(area, rows, course.coords[1], bands[1][1])
@@ -156,8 +175,9 @@ def fit_retained_bend(course, area, width, through, straight, pavement, ground, 
     if correction is None:
         return None
     fitted = Mesh(np.c_[xy, heights + correction], faces)
-    if not _can_turn(fitted, course.coords[1], radius, bands[0][1], bands[1][1]):
-        return None
+    for i, corner in enumerate(course.coords[1:-1]):
+        if not _can_turn(fitted, corner, radius, bands[i][1], bands[i + 1][1]):
+            return None
     step = pavement_seam_step(pavement, fitted, shapely.multilinestrings(seams))
     if step is None or step > tol:
         return None

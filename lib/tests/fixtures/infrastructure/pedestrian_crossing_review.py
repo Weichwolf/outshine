@@ -352,7 +352,7 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         if "end_ties_m" in case:
             report["including_end_ties"] = _check_end_ties(world, axis, case)
         if "bend_enu_m" in case:
-            bent = shapely.LineString([*case["bend_enu_m"], through[-1]])
+            bent = shapely.LineString(case["bend_enu_m"])
             for leg in shapely.get_segments(bent):
                 route = world.paved_walk_route(
                     *leg.coords,
