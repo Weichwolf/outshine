@@ -7,6 +7,7 @@ from math import ceil, inf
 import numpy as np
 import shapely
 from scipy.ndimage import binary_dilation, label
+from shapely.ops import substring
 
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
@@ -21,6 +22,7 @@ from outshine.terrain.ground_surface import (
 
 from .grade_constraints import ROAD_CROSSFALL_LIMIT, axial_frames, corridor_faces
 from .heights import HeightBudget, _face_gradients, _gradient_weights, surface_bends
+from .route_class import route_storey
 from .route_tiles import geography
 from .weighted_heights._solve import solve
 
@@ -105,6 +107,45 @@ def carriageway_axes(paths, project, extent):
         if clipped.geom_type.endswith("LineString") and not clipped.is_empty:
             for part in shapely.get_parts(clipped):
                 yield part, width, limit
+
+
+def layered_grade_contacts(features, cell_diagonal):
+    """Let a shared node and its neighbouring terrain cells fit both road axes."""
+    nodes = set()
+    approaches = []
+    for feature, (name, axis, tags) in enumerate(features):
+        kind = tags.get("class")
+        if (
+            name != "transportation"
+            or kind not in GRADE_LIMITS
+            or not axis.geom_type.endswith("LineString")
+        ):
+            continue
+        if at_grade_width(tags) is not None:
+            nodes.update(map(tuple, shapely.get_coordinates(axis)))
+        elif (
+            not tags.get("brunnel")
+            and tags.get("layer", 0) > 0
+            and not any(route_storey(tags))
+        ):
+            approaches.append((feature, axis, kind))
+    for feature, axis, kind in approaches:
+        width = ROAD_WIDTH[kind]
+        # A face is free only if every incident cell of its vertices is free.
+        reach = width / 2 + 2 * cell_diagonal
+        for line in shapely.get_parts(axis):
+            if line.is_empty:
+                continue
+            for end in (0, -1):
+                at = line.coords[end]
+                if at in nodes:
+                    arm = substring(line if end == 0 else line.reverse(), 0, reach)
+                    if arm.length:
+                        yield (
+                            feature,
+                            shapely.Point(at).buffer(reach),
+                            (arm, width, GRADE_LIMITS[kind]),
+                        )
 
 
 def ground_carriageways(axes, extent, features):

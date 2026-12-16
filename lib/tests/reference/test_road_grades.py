@@ -19,6 +19,7 @@ from outshine.architecture.transport.road_grades import (
     _reserved_cells,
     carriageway_width,
     fit_road_grades,
+    layered_grade_contacts,
 )
 from outshine.architecture.transport.road_landing_grades import (
     PAVEMENT_EDGE_MARGIN_M,
@@ -45,6 +46,7 @@ from outshine.terrain.lattice import (
 from outshine.world.mesh import assemble
 from outshine.world.road_terrain import (
     RoadTerrain,
+    _reservations,
     metres_at,
     terrain_tiles,
 )
@@ -52,6 +54,27 @@ from outshine.world.view import support_height
 
 
 class RoadGradeTest(unittest.TestCase):
+    def test_transition_releases_only_its_own_terrain_at_a_shared_node(self):
+        ground = shapely.LineString([(0, 0), (10, 0)])
+        route = shapely.LineString([(50, 0), (10, 0)])
+        tags = {"class": "busway", "layer": 1}
+        features = [
+            ("transportation", ground, {"class": "busway"}),
+            ("transportation", route, tags),
+            ("transportation", route, tags | {"brunnel": "bridge"}),
+            ("transportation", shapely.LineString([(5, -8), (5, 8)]), tags),
+            ("water", shapely.box(11, -1, 15, 1), {}),
+        ]
+        ((owner, mask, (arm, _, _)),) = layered_grade_contacts(features, 4.0)
+        self.assertEqual(owner, 1)
+        self.assertEqual(arm.coords[0], (10, 0))
+        approach, deck, crossing, water = _reservations(features, joints={owner: mask})
+        self.assertTrue(approach.disjoint(shapely.Point(12, 0)))
+        self.assertTrue(approach.covers(shapely.Point(40, 0)))
+        self.assertTrue(deck.covers(shapely.Point(12, 0)))
+        self.assertTrue(crossing.covers(shapely.Point(5, 0)))
+        self.assertTrue(water.covers(shapely.Point(12, 0)))
+
     def test_road_alignment_keeps_room_for_the_opposing_lane_and_sidewalk(self):
         lane = shapely.LineString([(0, 0), (120, 0)])
         opposite = shapely.LineString([(120, 6.0), (0, 6.0)])

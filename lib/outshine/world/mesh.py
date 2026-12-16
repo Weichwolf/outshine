@@ -203,6 +203,7 @@ from outshine.geometry.mesh_buffers import (
 )
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.forest_roadside import clear_paved_approaches
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     ROAD_WIDTH,
@@ -2666,7 +2667,13 @@ def _assemble(
                     and prop.get("id") is not None
                 ):
                     layered_roads.add(
-                        level, prop["id"], geom, poly, grade=GRADE_LIMITS.get(kind)
+                        level,
+                        prop["id"],
+                        geom,
+                        poly,
+                        grade=GRADE_LIMITS.get(kind),
+                        extent=extent,
+                        width=line_width,
                     )
                     continue
                 first_face = len(meshes.get(material, ((), ()))[1])
@@ -2727,6 +2734,7 @@ def _assemble(
             ),
         )
         excavate_soil(meshes, area)
+        clear_paved_approaches(support, area)
     architecture.rejected_bridge_caps = tuple(rejected_bridge_caps)
     if architecture.indoor_routes:
         draw_mounted_indoor_routes(

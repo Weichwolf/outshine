@@ -8,7 +8,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 from .grade_constraints import ROAD_CROSSFALL_LIMIT
-from .heights import fit_surface_heights
+from .heights import _gradient_matrix, _gradient_weights, fit_surface_heights
 
 
 def _edge_contacts(xy, faces):
@@ -36,32 +36,89 @@ def _edge_contacts(xy, faces):
     return vstack((tie, -tie)), np.zeros(2 * len(node))
 
 
-def grade_approach(mesh, sections, contacts, grade):
+def _directions(lines, centres):
+    """Use the nearest mapped segment of the owning way, even at a bend."""
+    points, owner = shapely.get_coordinates(lines, return_index=True)
+    start = np.flatnonzero(owner[1:] == owner[:-1])
+    segments = points[start[:, None] + [0, 1]]
+    delta = segments[:, 1] - segments[:, 0]
+    lengths = np.linalg.norm(delta, axis=1)
+    valid = lengths > CONTACT_TOLERANCE_M
+    if not valid.any():
+        return None
+    index = shapely.STRtree(shapely.linestrings(segments[valid]))
+    nearest = index.nearest(shapely.points(centres))
+    return delta[valid][nearest] / lengths[valid][nearest, None]
+
+
+def _directional_limits(xy, triangles, heading, grades, ties):
+    along = heading
+    across = heading[:, ::-1] * [1, -1]
+    directions = np.stack((along, across), axis=1)
+    limits = np.column_stack((grades, np.full(len(grades), ROAD_CROSSFALL_LIMIT)))
+    coefficients = (directions @ _gradient_weights(xy, triangles)) / limits[:, :, None]
+    rows = _gradient_matrix(triangles, coefficients, len(xy))[:, : len(xy)]
+    matrix = vstack((rows, -rows), format="csr")
+    bounds = np.tile(
+        (np.hypot(grades, ROAD_CROSSFALL_LIMIT)[:, None] / limits).ravel(), 2
+    )
+    if ties is not None:
+        matrix = vstack((matrix, ties[0]), format="csr")
+        bounds = np.r_[bounds, ties[1]]
+    return matrix, bounds
+
+
+def grade_approach(mesh, sections, contacts, profiles):
     vertices, faces = mesh
     indices = np.concatenate([faces[part] for part in sections])
-    points = np.asarray(vertices)[indices].reshape(-1, 3)
+    vertices_array = np.asarray(vertices)
+    points = vertices_array[indices].reshape(-1, 3)
     xy, first, inverse = np.unique(
         points[:, :2], axis=0, return_index=True, return_inverse=True
     )
     triangles = inverse.reshape(-1, 3)
-    panels = shapely.polygons(xy[triangles])
-    triangles = triangles[shapely.area(panels) > CONTACT_TOLERANCE_M**2]
-    if not len(triangles):
-        return
+    headings = []
+    grades = []
+    for section, (grade, lines) in zip(sections, profiles, strict=True):
+        centres = vertices_array[np.asarray(faces[section]), :2].mean(axis=1)
+        direction = _directions(lines, centres)
+        if direction is None:
+            return
+        headings.append(direction)
+        grades.extend([grade] * len(direction))
     pinned = np.flatnonzero(
         shapely.dwithin(shapely.points(xy), contacts, CONTACT_TOLERANCE_M)
     )
     if not len(pinned):
         return
     xyz = points[first]
-    limit = np.hypot(grade, ROAD_CROSSFALL_LIMIT)
+    grades = np.asarray(grades)
+    ties = _edge_contacts(xy, triangles)
+    rows, bounds = _directional_limits(
+        xy, triangles, np.concatenate(headings), grades, ties
+    )
+    limit = np.hypot(grades, ROAD_CROSSFALL_LIMIT)
+    surface = Mesh(xyz, triangles)
+    fixed = dict(zip(pinned, xyz[pinned, 2], strict=True))
+    frames = np.eye(2)[None] / limit[:, None, None]
     fit = fit_surface_heights(
-        Mesh(xyz, triangles),
-        np.broadcast_to(np.eye(2) / limit, (len(triangles), 2, 2)),
-        fixed=dict(zip(pinned, xyz[pinned, 2], strict=True)),
-        ceiling=_edge_contacts(xy, triangles),
+        surface,
+        frames,
+        fixed=fixed,
+        ceiling=(rows, np.minimum(bounds, 1.0)),
         area_weighted=True,
     )
+    if fit.mesh is None:
+        # Inherited contact slopes can exceed the class target. Keep the
+        # resultant bound and minimize excess only in the affected directions.
+        fit = fit_surface_heights(
+            surface,
+            frames,
+            fixed=fixed,
+            ceiling=(rows, bounds),
+            preferred_ceiling=(1.0, np.ones(len(bounds))),
+            area_weighted=True,
+        )
     if fit.mesh is not None:
         for vertex, height in zip(
             indices.ravel(), fit.mesh.vertices[inverse, 2], strict=True

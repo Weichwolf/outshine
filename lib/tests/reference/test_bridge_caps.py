@@ -8,6 +8,8 @@ from outshine.architecture.transport.bridge_caps import (
     road_cut_walls,
 )
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
+from outshine.terrain.forest_roadside import clear_paved_approaches
+from outshine.terrain.support_products import SupportProducts
 
 
 class RoadCapJointTests(unittest.TestCase):
@@ -89,6 +91,30 @@ class LayeredRoadTests(unittest.TestCase):
         np.testing.assert_allclose(points[points[:, 0] == 1, 2], 0)
         np.testing.assert_allclose(points[points[:, 0] > 1, 2], 5)
 
+    def test_crop_inside_shared_mouth_preserves_contact_only_there(self):
+        ground = MeshBuffers()
+        for x in (0, 5):
+            add_polygon_cap(
+                ground, "road", shapely.box(x - 1, -2, x + 1, 2), lambda xy: 0
+            )
+        ground.pack()
+        caps = LayeredRoadCaps()
+        axis = shapely.LineString([(-0.015, 0), (10, 0)])
+        caps.add(
+            1,
+            1,
+            axis,
+            shapely.box(0, -1, 10, 1),
+            extent=shapely.box(0, -10, 10, 10),
+            width=2,
+        )
+        approach = shapely.LineString([(-5, 0), (-0.015, 0)])
+        meshes = MeshBuffers()
+        (cap,) = caps.draw(meshes, [ground["road"]], [approach], lambda xy: 5)
+        self.assertTrue(cap[1].equals(shapely.box(1, -1, 10, 1)))
+        points = np.asarray(meshes["road"][0])
+        np.testing.assert_allclose(points[points[:, 0] == 1, 2], 0)
+
     def test_only_shared_bends_round_the_outer_corner(self):
         a = shapely.LineString([(0, 0), (5, 0)])
         b = shapely.LineString([(5, 0), (5, 5)])
@@ -145,6 +171,47 @@ class LayeredRoadTests(unittest.TestCase):
             (np.linalg.norm(n[:, :2], axis=1) / abs(n[:, 2])).max(),
             np.hypot(0.1, 0.08) + 1e-6,
         )
+        self.assertLessEqual(abs(n[:, 0] / n[:, 2]).max(), 0.1 + 1e-6)
+        self.assertLessEqual(abs(n[:, 1] / n[:, 2]).max(), 0.08 + 1e-6)
         middle = v[v[:, 0] == 5]
         z = {y: h for _, y, h in middle}
         self.assertAlmostEqual(z[0], (z[-2] + z[2]) / 2, places=6)
+
+    def test_crossfall_follows_the_axis_and_preserves_the_inherited_edge(self):
+        for inherited in (0.0, 0.105):
+            ground = MeshBuffers()
+            add_polygon_cap(
+                ground,
+                "road",
+                shapely.box(-2, -5, 2, 0),
+                lambda xy, slope=inherited: xy[:, 0] * slope,
+            )
+            ground.pack()
+            caps = LayeredRoadCaps()
+            axis = shapely.LineString([(0, 10), (0, 0)])
+            caps.add(1, 1, axis, shapely.box(-2, -1, 2, 10), grade=0.10)
+            meshes = MeshBuffers()
+            list(
+                caps.draw(
+                    meshes,
+                    [ground["road"]],
+                    [shapely.LineString([(0, -5), (0, 0)])],
+                    lambda xy: xy[:, 0] * 0.12,
+                )
+            )
+            v = np.asarray(meshes["road"][0])
+            for at, limit in ((0, inherited), (10, 0.08)):
+                rim = v[v[:, 1] == at]
+                self.assertEqual(len(np.unique(rim[:, 0])), 2)
+                self.assertLessEqual(np.ptp(rim[:, 2]), 4 * limit + 1e-6)
+                if not at:
+                    np.testing.assert_allclose(rim[:, 2], rim[:, 0] * inherited)
+
+    def test_approach_has_no_soil_stripe_at_the_paved_join(self):
+        support = SupportProducts()
+        edge = shapely.LineString([(-12, 0), (12, 0)])
+        support.natural_pavement_edges = support.open_shoulder_edges = edge
+        clear_paved_approaches(support, shapely.box(-3, 0, 3, 12))
+        for remaining in (support.natural_pavement_edges, support.open_shoulder_edges):
+            self.assertTrue(remaining.disjoint(shapely.box(-3, -1, 3, 1)))
+            self.assertTrue(remaining.covers(shapely.Point(7, 0)))
