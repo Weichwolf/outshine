@@ -631,6 +631,12 @@ state. They evaluate their own lighting and visibility passes and share the
 sky and display contracts. The PNG records the resolved camera, source
 receipts and render metadata.
 
+The GLSL spotlight atlas uses the shared vertex transform with a depth-only
+fragment shader. The pass borrows position, index and instance buffers from
+the colour draws. Its temporary vertex arrays and filtered instance lists
+are local to the atlas. Skylight transmission stays in the skylight pass.
+The spotlight heading fixes the horizontal image axis even at vertical pitch.
+
 Surface roles select reusable material families. Each family defines default
 reflectance, roughness, relief and detail scales in metres. Mapped finish
 colours override base reflectance. Compatible finishes reuse the same opaque

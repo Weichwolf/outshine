@@ -3,9 +3,9 @@
 import json
 import re
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import chain
-from math import ceil, radians, sqrt, tan
+from math import ceil, cos, radians, sin, sqrt, tan
 from pathlib import Path
 from time import perf_counter
 
@@ -665,7 +665,8 @@ class DrawBatch:
     indices: moderngl.Buffer
     placements: np.ndarray
     bounds: tuple[np.ndarray, np.ndarray] | None
-    instance_and_vertex_buffers: tuple[moderngl.Buffer, ...]
+    instances: moderngl.Buffer
+    vertex_buffers: tuple[moderngl.Buffer, ...]
     pavement_response: tuple[float, float] = PAVEMENT_DRY
     has_support_normals: bool = False
 
@@ -673,7 +674,8 @@ class DrawBatch:
         self.vao.release()
         self.points.release()
         self.indices.release()
-        for buffer in self.instance_and_vertex_buffers:
+        self.instances.release()
+        for buffer in self.vertex_buffers:
             buffer.release()
 
 
@@ -758,7 +760,7 @@ def upload(
         (points, "3f", "position"),
         (instances, "4f 1f /i", "offsetAngle", "scale"),
     ]
-    buffers = [instances]
+    buffers = []
     if ground_blend is not None:
         ground_blend = np.asarray(ground_blend, dtype="f4")
         blend = ctx.buffer(ground_blend.tobytes())
@@ -800,6 +802,7 @@ def upload(
         idx,
         placements,
         bounds,
+        instances,
         tuple(buffers),
         pavement_response,
         has_support_normals,
@@ -830,10 +833,25 @@ def clip_planes(matrix):
     return np.concatenate((matrix[3] + matrix[:3], matrix[3] - matrix[:3]))
 
 
+def casts_opaque_shadow(batch):
+    return batch.name not in WATER_MATERIALS and batch.name != WINDOW_GLAZING
+
+
+def shadow_vao(ctx, program, batch, instances):
+    return ctx.vertex_array(
+        program,
+        [
+            (batch.points, "3f", "position"),
+            (instances, "4f 1f /i", "offsetAngle", "scale"),
+        ],
+        batch.indices,
+    )
+
+
 def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
     casters, filtered = [], []
     for batch in draws:
-        if batch.name in WATER_MATERIALS or batch.name == WINDOW_GLAZING:
+        if not casts_opaque_shadow(batch):
             continue
         if batch.bounds is None:
             casters.append((len(batch.placements), batch.vao))
@@ -853,14 +871,7 @@ def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
         vao = batch.vao
         if count != len(batch.placements):
             instances = ctx.buffer(batch.placements[keep].tobytes())
-            vao = ctx.vertex_array(
-                prog,
-                [
-                    (batch.points, "3f", "position"),
-                    (instances, "4f 1f /i", "offsetAngle", "scale"),
-                ],
-                batch.indices,
-            )
+            vao = shadow_vao(ctx, prog, batch, instances)
             filtered.extend((vao, instances))
         casters.append((count, vao))
     return casters, filtered
@@ -922,8 +933,15 @@ def render_shadows(ctx, prog, draws, world, direction=None):
 
 
 def spotlight_projection(spotlight, position):
+    # Heading fixes the transverse axis even for a vertical beam.
+    heading = radians(spotlight.heading_deg)
     forward = np.asarray(spotlight.direction)
-    right, up = camera_axes(forward)
+    right = (cos(heading), -sin(heading), 0.0)
+    up = (
+        right[1] * forward[2],
+        -right[0] * forward[2],
+        cos(radians(spotlight.pitch_deg)),
+    )
     view = np.eye(4)
     view[:3, :3] = (right, up, -forward)
     view[:3, 3] = -view[:3, :3] @ position
@@ -958,6 +976,33 @@ def spotlights_in_views(world, views):
     return tuple(
         light for light, hit in zip(world.spotlights, keep, strict=True) if hit
     )
+
+
+def draw_spotlight_depth(ctx, draws, projections, columns, size):
+    """Borrow the mesh buffers for the atlas. Only the depth bindings are temporary."""
+    with ExitStack() as stack:
+        depth = ctx.program(
+            vertex_shader=shader(HERE / "reference.vert"),
+            fragment_shader="#version 410 core\nvoid main() {}",
+        )
+        stack.callback(depth.release)
+        batches = []
+        for batch in draws:
+            if not casts_opaque_shadow(batch):
+                continue
+            vao = shadow_vao(ctx, depth, batch, batch.instances)
+            stack.callback(vao.release)
+            batches.append(replace(batch, vao=vao))
+        for i, projection in enumerate(projections):
+            tile = (i % columns * size, i // columns * size, size)
+            casters, filtered = shadow_casters(
+                ctx, depth, batches, projection, perspective=True
+            )
+            try:
+                draw_shadow_depth(ctx, depth, casters, projection, tile)
+            finally:
+                for resource in filtered:
+                    resource.release()
 
 
 def render_spotlight_shadows(ctx, prog, draws, world, views=()):
@@ -995,19 +1040,10 @@ def render_spotlight_shadows(ctx, prog, draws, world, views=()):
     target = ctx.framebuffer(depth_attachment=atlas)
     target.use()
     target.clear(depth=1)
-    prog["shadowPass"].value = True
-    for i, projection in enumerate(projections):
-        ctx.viewport = (i % columns * size, i // columns * size, size, size)
-        prog["viewProjection"].write(table[i, 4:].tobytes())
-        casters, filtered = shadow_casters(
-            ctx, prog, draws, projection, perspective=True
-        )
-        for instances, vao in casters:
-            vao.render(instances=instances)
-        for resource in filtered:
-            resource.release()
-    prog["shadowPass"].value = False
-    target.release()
+    try:
+        draw_spotlight_depth(ctx, draws, projections, columns, size)
+    finally:
+        target.release()
     atlas.use(SPOTLIGHT_DEPTH_UNIT)
     return data, atlas
 

@@ -89,7 +89,7 @@ class GlslShadowTest(unittest.TestCase):
                 ground_blend=weights,
             )
             try:
-                data = batch.instance_and_vertex_buffers[1].read()
+                data = batch.vertex_buffers[0].read()
                 np.testing.assert_array_equal(
                     np.frombuffer(data, dtype="f4"), weights.astype("f4").ravel()
                 )
