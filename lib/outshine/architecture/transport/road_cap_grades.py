@@ -68,7 +68,7 @@ def _directional_limits(xy, triangles, heading, grades, ties):
     return matrix, bounds
 
 
-def grade_approach(mesh, sections, contacts, profiles):
+def grade_approach(mesh, sections, contacts, profiles, *, span=False):
     vertices, faces = mesh
     indices = np.concatenate([faces[part] for part in sections])
     vertices_array = np.asarray(vertices)
@@ -92,6 +92,16 @@ def grade_approach(mesh, sections, contacts, profiles):
     if not len(pinned):
         return
     xyz = points[first]
+    if span:
+        # A deck continues its approaches over the depression below it.
+        anchors = xyz[pinned]
+        centre = anchors.mean(axis=0)
+        slopes, _, rank, _ = np.linalg.lstsq(
+            anchors[:, :2] - centre[:2], anchors[:, 2] - centre[2], rcond=None
+        )
+        if rank == 2 and np.linalg.norm(slopes) <= max(grades):
+            xyz[:, 2] = centre[2] + (xy - centre[:2]) @ slopes
+            xyz[pinned, 2] = anchors[:, 2]
     grades = np.asarray(grades)
     ties = _edge_contacts(xy, triangles)
     rows, bounds = _directional_limits(

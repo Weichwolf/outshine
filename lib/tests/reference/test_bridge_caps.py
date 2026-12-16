@@ -34,6 +34,23 @@ class RoadCapJointTests(unittest.TestCase):
         np.testing.assert_allclose(edge[:, 2], 0.2 * (1 - abs(edge[:, 0])))
         np.testing.assert_allclose(points[points[:, 1] == 2, 2], 0.3)
 
+    def test_bridge_continues_sloping_pavement_above_a_depression(self):
+        def road(xy):
+            return 3 + 0.04 * xy[:, 0] - 0.02 * xy[:, 1]
+
+        ground = MeshBuffers()
+        for x in (0, 8):
+            add_polygon_cap(ground, "road", shapely.box(x - 1, -1, x + 1, 1), road)
+        ground.pack()
+        joints = RoadCapJoints([ground["road"]])
+        meshes = MeshBuffers()
+        axis = shapely.LineString([(0, 0), (8, 0)])
+        joints.draw(
+            meshes, shapely.box(0, -2, 8, 2), lambda xy: 0, profile=(0.17, [axis])
+        )
+        points = np.asarray(meshes["road"][0])
+        np.testing.assert_allclose(points[:, 2], road(points[:, :2]), atol=1e-6)
+
     def test_duplicate_cap_emits_no_second_surface(self):
         joints = RoadCapJoints([])
         meshes = MeshBuffers()
