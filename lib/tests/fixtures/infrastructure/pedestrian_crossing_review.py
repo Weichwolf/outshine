@@ -666,6 +666,61 @@ def _passage_path(world, case):
     return passage
 
 
+def _side_return_review(world, case, plan, side):
+    (option,) = (item for item in plan.side_returns if item.link == side)
+    patch, main = option.floor, plan.floor
+    step = pavement_seam_step(main, patch, option.seam)
+    assert step is not None and step <= CONTACT_TOLERANCE_M, step
+    joined = Mesh(
+        np.vstack((main.vertices, patch.vertices)),
+        np.vstack((main.triangles, patch.triangles + len(main.vertices))),
+    )
+    path = option.course
+    for direction in (path, path.reverse()):
+        trace = find_paved_walk(
+            joined,
+            path.buffer(case["pavement_width_m"]),
+            direction.coords[0],
+            direction.coords[-1],
+            width=case["width_m"],
+            maximum_grade=case["maximum_grade"],
+            maximum_crossfall=case["maximum_crossfall"],
+            maximum_sites=65536,
+            maximum_traces=len(path.coords),
+            verified_guides=(direction,),
+        )
+        assert trace is not None and abs(trace.length - path.length) < 1e-5
+    # Distinguish new conflicts away from the original walk from the
+    # existing facade crossing that still needs an opening.
+    outside = option.footprint.difference(
+        side.buffer(
+            case["pavement_width_m"] / 2 + CONTACT_TOLERANCE_M, cap_style="square"
+        )
+    )
+    floor, _ = _strip_floor(patch, outside)
+
+    def conflicts(triangles):
+        finish = WALK_FINISH_ALLOWANCE_M
+        body = ClearanceCut(triangles + [0, 0, finish], case["headroom_m"] - finish)
+        return sorted(
+            name
+            for name, (points, faces) in world.items()
+            if len(faces)
+            and body.intersects_surface(
+                points, faces[scan_window_faces(points, faces, option.footprint.bounds)]
+            )
+        )
+
+    extra = conflicts(floor)
+    assert set(extra) <= {"ground"}, extra
+    return {
+        "width_m": round(option.width_m, 3),
+        "trace_m": round(path.length, 3),
+        "off_axis_conflicts": extra,
+        "existing_conflicts": conflicts(patch.vertices[patch.triangles]),
+    }
+
+
 def _passage_side_trial(world, case, plan, pavement, side):
     """Keep both gate profiles for the bound. Test a flight between reserved landings."""
     start, end = np.asarray(side.coords)
@@ -727,6 +782,7 @@ def _passage_side_trial(world, case, plan, pavement, side):
     assert report["status"] == "treads and risers verified", report
     return {
         "fixed_gates": bound,
+        "step_free_return": _side_return_review(world, case, plan, side),
         "regular_strip_extra_mm2": extra,
         "unconnected_flight": report,
     }

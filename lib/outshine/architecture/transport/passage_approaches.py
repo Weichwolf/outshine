@@ -10,9 +10,10 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS, at_grade_width
 
 from .crossing_approaches import _local_surfaces
+from .passage_side_walks import SideReturn, side_return
 from .retained_bends import fit_retained_bend
 from .road_grades import SHOULDER_GRADE
-from .service_walks import _nearby_paths, _walk_obstruction
+from .service_walks import _nearby_paths, _pavement_mesh, _walk_obstruction
 from .walk_approach_grades import PASSAGE_WIDTH_M
 
 
@@ -25,6 +26,7 @@ class PassageApproach:
     floor: Mesh
     links: tuple
     direct: shapely.LineString
+    side_returns: tuple[SideReturn, ...] = ()
 
 
 def _layouts(plan, gate, width):
@@ -107,5 +109,13 @@ def passage_approaches(passage, returns, routes, surfaces, reserved):
                 maximum_change_m=2 * width,
             )
             if floor is not None:
-                yield PassageApproach(course, area, floor, links, direct)
+                sides = []
+                for link in links:
+                    contact = _pavement_mesh(surfaces, link.buffer(width))
+                    candidate = side_return(
+                        link, area, floor, width, contact, reserved, surfaces
+                    )
+                    if candidate is not None:
+                        sides.append(candidate)
+                yield PassageApproach(course, area, floor, links, direct, tuple(sides))
                 break
