@@ -99,6 +99,7 @@ from outshine.architecture.transport.access_selection import select_site_access
 from outshine.architecture.transport.bank_drains import drain_bank_bore
 from outshine.architecture.transport.boarding_lift_geometry import draw_boarding_lifts
 from outshine.architecture.transport.boarding_lifts import plan_boarding_lifts
+from outshine.architecture.transport.bridge_caps import RoadCapJoints
 from outshine.architecture.transport.bridgehead_fit import (
     bridgehead_deck_limit,
     draw_bridgehead,
@@ -2321,6 +2322,7 @@ def _assemble(
     deck_end_gaps = []
     rejected_bridge_caps = []
     unfitted_routes = []
+    joints = RoadCapJoints(pavement[name] for name in CARRIAGEWAY_MATERIALS)
     path_caps = defaultdict(list)
     for path in architecture.fitted_paths:
         for source_id, area in path.blocked_caps:
@@ -2639,14 +2641,25 @@ def _assemble(
                     )
                     continue
                 first_face = len(meshes.get(material, ((), ()))[1])
-                add_polygon_cap(
-                    meshes,
-                    material,
-                    poly,
-                    lambda xy, rise=0.13 if material == "sidewalk" else 0.035: (
-                        source.height(xy) + rise
-                    ),
-                )
+                if (
+                    bridge
+                    and material == "road"
+                    and (kind == "bridge" or kind in ROAD_WIDTH)
+                ):
+                    poly = joints.draw(
+                        meshes, poly, lambda xy: source.height(xy) + 0.035
+                    )
+                    if poly.is_empty:
+                        continue
+                else:
+                    add_polygon_cap(
+                        meshes,
+                        material,
+                        poly,
+                        lambda xy, rise=0.13 if material == "sidewalk" else 0.035: (
+                            source.height(xy) + rise
+                        ),
+                    )
                 if (bridge or level) and (source_id := prop.get("id")) is not None:
                     end = len(meshes.get(material, ((), ()))[1])
                     if end > first_face:
