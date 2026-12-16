@@ -8,6 +8,7 @@ from outshine.architecture.buildings.building_form import (
     building_form,
     passage_ceilings,
 )
+from outshine.architecture.buildings.garage import draw_deck, fit_garage
 from outshine.architecture.buildings.vehicle_passages import open_vehicle_passages
 from outshine.architecture.transport.service_maneuver import vehicle_sweep
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -48,6 +49,41 @@ class VehiclePassageTest(unittest.TestCase):
             forms, self.transport, self.extent, water, lambda area: (-0.1, 0.1)
         )
         return forms[0]
+
+    def test_indoor_exit_connects_to_open_or_enclosed_deck(self):
+        road = (
+            np.array([[-14, -9, 0], [-9, -9, 0], [-9, -3, 0], [-14, -3, 0]]),
+            np.array([[0, 1, 2], [2, 3, 0]]),
+        )
+        self.assertIsNone(fit_garage(self.fitted(self.form), road))
+        lot = self.outline.union(shapely.box(-10, -19, 10, -10))
+        self.transport[1] = (
+            shapely.LineString([(5, -6), (6, -2), (6, 7), (-6, 7), (-6, -3), (0, -4)]),
+            self.transport[1][1],
+        )
+        for top, open_air in [(5, True), (12, False)]:
+            form = self.fitted(replace(self.form, polygon=lot, top=top))
+            self.assertIsNone(fit_garage(form, None))
+            garage = fit_garage(form, road)
+            self.assertIsNotNone(garage)
+            self.assertEqual(garage.ceiling is None, open_air)
+            self.assertGreater(garage.level, form.bottom)
+            self.assertTrue(
+                shapely.union_all(garage.piers).intersection(garage.slab.well).area
+                < 1e-9
+            )
+            guards = shapely.union_all(garage.guards)
+            self.assertAlmostEqual(guards.intersection(garage.slab.well).area, 0)
+            self.assertAlmostEqual(
+                garage.slab.well.boundary.difference(guards.buffer(1e-6)).length,
+                garage.lip.length,
+                delta=1e-5,
+            )
+            meshes = MeshBuffers()
+            draw_deck(meshes, form, garage, [])
+            self.assertEqual(len(meshes["road"][1]), garage.slab.surface_faces)
+            volumes = replace(form, garage=garage).volumes(top)
+            self.assertTrue(any(v.footprint.equals(garage.slab.deck) for v in volumes))
 
     def test_foundation_and_piers_leave_the_entire_turn_clear(self):
         form = self.fitted(self.form)

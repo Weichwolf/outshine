@@ -37,6 +37,7 @@ from outshine.architecture.buildings.entrances import (
 from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.buildings.facade_site import facade_site
 from outshine.architecture.buildings.gable_windows import draw_gable_window
+from outshine.architecture.buildings.garage import fit_garage
 from outshine.architecture.buildings.hillside import fit_hillside_storeys
 from outshine.architecture.buildings.interiors.dining import DiningPendant
 from outshine.architecture.buildings.interiors.entrance_lighting import (
@@ -1914,16 +1915,20 @@ def _assemble(
             )
         for window in roof.windows:
             draw_gable_window(building_meshes, window, roof.eave, facade_view)
-    envelope_forms = forms
     pavement = {
         material: ground_geometry.ground_pavement(material)
         for material in (*WALK_MATERIALS, *CARRIAGEWAY_MATERIALS)
     }
+    envelope_forms = [
+        replace(form, garage=fit_garage(form, pavement["road"]))
+        if form.drive and form.polygon not in rail_enclosures else form
+        for form in forms
+    ]
     forms = [
         fit_hillside_storeys(form, wall_ground)
         if form.polygon not in rail_enclosures and form.polygon not in building_service
         else form
-        for form in forms
+        for form in envelope_forms
     ]
     station_trials = prepare_station_access(
         architecture.access, forms, transport, extent, rail_corridors,

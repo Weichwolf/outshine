@@ -86,7 +86,12 @@ def open_vehicle_passages(forms, transport, extent, water, ground_bounds):
                 axis, cut, {"class": "service"}, low, crown, vault=False
             )
             forms[i] = replace(
-                form, passages=(passage,), corridor=cut, piers=piers, soffit=crown
+                form,
+                passages=(passage,),
+                corridor=cut,
+                piers=piers,
+                soffit=crown,
+                drive=drive,
             )
             for apron in polygons(aprons):
                 if extent.covers(apron) and (water is None or apron.disjoint(water)):
