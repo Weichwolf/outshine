@@ -30,7 +30,12 @@ from .bridge_passages import (
 )
 from .grade_constraints import LANDING_CROSSFALL
 from .heights import _face_gradients, fit_surface_heights
-from .passage_pavement import MAXIMUM_GRADE, PROFILE_REACH_M, sample_profile
+from .passage_pavement import (
+    MAXIMUM_GRADE,
+    PROFILE_REACH_M,
+    face_difference_bounds,
+    sample_profile,
+)
 from .retaining_contacts import retaining_surface_contacts
 from .road_grade_contacts import pavement_edge_profile, surface_index
 from .route_class import NON_PUBLIC
@@ -43,6 +48,30 @@ def _returns(origin, along, side, start, first, last, exit_station, radius):
     yield from origin + first * along + bend
     yield from origin + last * along + 4 * radius * side - bend[::-1]
     yield origin + exit_station * along + 4 * radius * side
+
+
+def _minimum_bank_profile(route, pavement):
+    """Least section crests for the bank floor, pinned ends and face grades.
+
+    Ignore curvature and the deck here. Each face bounds the height
+    difference across its panel. Propagate lower bounds in both directions.
+    """
+    rise, upper = face_difference_bounds(
+        len(route.station) - 1, *pavement.longitudinal_grade_terms(route)
+    )
+    if np.any(rise > upper + 1e-7):
+        return None
+    low, high = pavement.offset_bounds()
+    floor = route.floor - low
+    ends = [0, -1]
+    floor[ends] = np.maximum(floor[ends], pavement.prior[ends])
+    for i, step in enumerate(rise):
+        floor[i + 1] = max(floor[i + 1], floor[i] + step)
+    for i in reversed(range(len(upper))):
+        floor[i] = max(floor[i], floor[i + 1] - upper[i])
+    if np.any(floor[ends] > pavement.prior[ends] + 1e-7):
+        return None
+    return floor + high
 
 
 def _lower(line, ride, bridge, ground, patch, source, floors, extent, blocked):
@@ -74,6 +103,9 @@ def _lower(line, ride, bridge, ground, patch, source, floors, extent, blocked):
         line, station, sections, area, ((0, nodes, cap),), lower, ride.material, ()
     )
     pavement = sample_profile(route, ground, edge_profiles=(profile, None))
+    minimum = _minimum_bank_profile(route, pavement)
+    if minimum is None or np.any(minimum[nodes] > cap + 1e-7):
+        return None
     solved = solve_profiles([route], [pavement], [bridge], [0], fixed_decks=True)
     if solved is None:
         return None
@@ -112,12 +144,8 @@ def lower_bank_ride(
     )
     if not len(ends):
         return ride
-    points = shapely.get_coordinates(shapely.line_interpolate_point(axis, ends))
-    heights = ground.heights(points)
-    ceiling = bridge.span.height(points) - bridge.thickness - CLEARANCE_M
-    valid = heights - ceiling <= MAXIMUM_GRADE * (ends - exit_station)
     candidates = []
-    for end in ends[valid & (ends > reach + 3 * ride.width)]:
+    for end in ends[ends > reach + 3 * ride.width]:
         tail = substring(axis, end - 3 * ride.width, end)
         if not extent.covers(tail) or not tail.length:
             continue
