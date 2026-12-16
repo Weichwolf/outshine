@@ -5,6 +5,7 @@ import shapely
 from outshine.geometry.triangle_projection import height_on_triangles
 
 from lib.experiments.transport.drive_profile import fit_drive_profile
+from lib.experiments.transport.drive_sweep import fits_drive, steer
 
 
 class DriveProfileTest(unittest.TestCase):
@@ -43,6 +44,20 @@ class DriveProfileTest(unittest.TestCase):
             lo = height_on_triangles(points[:, None], tri[a[owners]])
             hi = height_on_triangles(points[:, None], tri[b[owners]])
             np.testing.assert_allclose(hi - lo, 3.2)
+
+    def test_allow_room_for_front_corner_swing_on_both_levels(self):
+        for axis in (self.axis, self.axis.reverse()):
+            path = steer(axis)
+            self.assertIsNotNone(path)
+            narrow = fit_drive_profile(axis, width=3.4, rise=3.2)
+            wide = fit_drive_profile(axis, width=3.5, rise=3.2)
+            self.assertFalse(fits_drive(path, narrow))
+            self.assertTrue(fits_drive(path, wide))
+
+    def test_reject_overlapping_tangent_arcs(self):
+        self.assertIsNone(
+            steer(shapely.LineString([(0, 0), (10, 0), (10, 4), (20, 4)]))
+        )
 
     def test_wider_crossing_consumes_more_run(self):
         narrow = fit_drive_profile(self.axis, width=3, rise=3.2)
