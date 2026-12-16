@@ -784,3 +784,36 @@ tries the source line first. Among folded candidates it prefers the earliest
 return to the source, then the shortest path to that return. The bound alone
 does not establish that a particular fold is necessary or optimal. Moving the
 bank contact or crossing elsewhere under a sloped deck changes the inputs.
+
+### A lower bound under a fixed deck
+
+A bank path can turn after leaving the bridge. Projecting the soffit to
+the end of the ramp can then reject a straight descent that fits. In the
+sloping deck regression the path turns along the falling span. The first
+eligible return is 12.6 m past the deck and 6.6 m past the turn. The
+projected soffit would require a rise of 0.5 + 0.12 × 6.6 / √2 ≈ 1.060 m,
+exceeding 0.08 × 12.6 = 1.008 m. The path actually clears the deck before
+turning. The full fit retains its mapped axis.
+
+For a fixed triangulated candidate let zᵢ be the section reference height.
+Each varying face grade bounds a difference by
+
+    lᵢ ≤ zᵢ₊₁ − zᵢ ≤ uᵢ.
+
+Intersect all such intervals on each panel. Start each height at the
+water minimum minus its lowest lateral offset and include both pinned
+heights as lower bounds. Sweep forward raising zᵢ₊₁ to at least zᵢ + lᵢ,
+then backward raising zᵢ to at least zᵢ₊₁ − uᵢ.
+
+Every raise is necessary by the corresponding inequality. For nonempty
+intervals the backward sweep preserves the forward bounds since lᵢ ≤ uᵢ.
+The result is therefore the componentwise least profile for these lower
+bounds and differences. If it exceeds a pin, or its highest lateral
+offset puts a covered section above the fixed ceiling, this candidate
+cannot fit the section model. The two sweeps take linear work in the
+number of sections after one pass over the faces.
+
+This argument uses exact arithmetic. The implementation leaves nearly
+constant rows to the full fit and allows 0.1 µm in the rejection comparisons.
+The full solve still checks grade changes and the fixed deck. Missing a
+fit does not establish the need for a detour across all possible layouts.

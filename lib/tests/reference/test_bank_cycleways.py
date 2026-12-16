@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.bank_cycle_passages import (
+    _minimum_bank_profile,
     _preserve_walk_slopes,
     bank_continuations,
     draw_bank_returns,
@@ -77,6 +78,34 @@ class BankCyclewayTest(unittest.TestCase):
         self.paths[0][1]["access"] = "private"
         self.assertFalse(self.rides())
 
+    def test_minimum_bank_crests_include_both_pins_and_local_water_level(self):
+        route = SimpleNamespace(
+            station=np.arange(6.0),
+            floor=np.array([0, 0, 0, 1.0, 0, 0]),
+        )
+        # The second face on panel 1 restricts descent to 0.03 m.
+        # The inner face on panel 4 restricts ascent to 0.04 m.
+        pavement = SimpleNamespace(
+            prior=np.array([1.06, 0, 0, 0, 0, 1.1]),
+            offset_bounds=lambda: (
+                np.array([0, 0, 0, -0.02, 0, 0]),
+                np.array([0, 0.01, 0, 0.03, 0, 0]),
+            ),
+            longitudinal_grade_terms=lambda route: (
+                np.array([0, 1, 2, 3, 4, 1]),
+                np.array([1, 1, 1, 1, 2, -2.0]),
+                np.array([0, 0, 0, 0, 0, 0.02]),
+            ),
+        )
+        np.testing.assert_allclose(
+            _minimum_bank_profile(route, pavement),
+            [1.06, 0.99, 0.95, 1.05, 1.06, 1.1],
+        )
+        route.floor[3] = 1.2
+        self.assertIsNotNone(_minimum_bank_profile(route, pavement))
+        route.floor[3] += 0.001
+        self.assertIsNone(_minimum_bank_profile(route, pavement))
+
     def test_fit_underpass_only_lengthens_a_blocked_descent(self):
         axis = shapely.LineString([(0, 0), (40, 0), (90, 0)])
         ride = replace(
@@ -97,14 +126,14 @@ class BankCyclewayTest(unittest.TestCase):
         body = SimpleNamespace(level_at=lambda xy: np.full(len(xy), -2.0))
         source = SimpleNamespace(metres=np.ones(2), lon=0.0, lat=0.0)
 
-        def fit(height):
+        def fit(height, *, grade=0.0):
             deck = SimpleNamespace(
                 footprint=shapely.box(21, -14, 34, 15),
                 thickness=1.0,
                 span=SimpleNamespace(
                     origin=np.array([27.0, -14]),
                     direction=np.array([0.0, 1.0]),
-                    height=lambda xy: np.full(xy.shape[:-1], height),
+                    height=lambda xy: height + grade * xy[..., 1],
                 ),
             )
             return lower_bank_ride(
@@ -136,6 +165,15 @@ class BankCyclewayTest(unittest.TestCase):
         self.assertTrue(low.approach.is_simple)
         self.assertAlmostEqual(low.passage.surface.mesh.vertices[0, 2], 2.0)
         self.assertAlmostEqual(low.passage.surface.mesh.vertices[-1, 2], 0.0)
+
+        # The path turns along the descending span beyond the deck.
+        # Extrapolating the soffit there incorrectly rules out every return.
+        axis = shapely.LineString([(0, 0), (40, 0), (75, 35)])
+        ride = replace(ride, bank=GroundRouteReplacement(42, axis))
+        ground.heights = lambda pts: np.full(len(pts), 2.0)
+        sloping = fit(5.1, grade=-0.12)
+        self.assertIsNotNone(sloping.passage)
+        self.assertTrue(sloping.passage.route.line.equals(sloping.bank.axis))
 
     def test_parallel_footway_keeps_its_fork_and_rejects_an_intermediate_join(self):
         (ride,) = self.rides()

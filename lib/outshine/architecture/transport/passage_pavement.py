@@ -25,14 +25,24 @@ def section_grade_bounds(station, panels, gains, biases, *, grade=MAXIMUM_GRADE)
     varying = abs(factor) > 1e-12
     if np.any(abs(biases[~varying]) > grade):
         return None
-    scale, offset = factor[varying], biases[varying]
+    lower, upper = face_difference_bounds(len(distance), panels, factor, biases, grade)
+    return np.column_stack((np.maximum(lower, -grade), np.minimum(upper, grade)))
+
+
+def face_difference_bounds(count, panels, gains, biases, grade=MAXIMUM_GRADE):
+    """Intersect |gain * difference + bias| <= grade per panel for varying rows.
+
+    Leave near-constant rows to the caller. A negative gain reverses the bounds.
+    """
+    varying = abs(gains) > 1e-12
+    scale, offset = gains[varying], biases[varying]
     a = (-grade - offset) / scale
     b = (grade - offset) / scale
-    lower = np.full(len(distance), -grade)
-    upper = np.full(len(distance), grade)
+    lower = np.full(count, -np.inf)
+    upper = np.full(count, np.inf)
     np.maximum.at(lower, panels[varying], np.minimum(a, b))
     np.minimum.at(upper, panels[varying], np.maximum(a, b))
-    return np.column_stack((lower, upper))
+    return lower, upper
 
 
 @dataclass(frozen=True)
