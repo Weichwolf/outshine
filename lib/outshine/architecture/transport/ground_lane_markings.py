@@ -20,6 +20,7 @@ from .bridge_lane_layout import (
     allows_lane_markings,
     lane_divider_paint,
 )
+from .ramp_contacts import connect_ramp_courses
 from .route_class import route_class
 from .route_graph import ROADS, _attributes
 from .turning_wear import turning_tracks
@@ -160,6 +161,7 @@ def ground_lane_markings(
     window = shapely.box(*pavement.bounds)
     retained = ground_route_parts(carried_routes=replacements)
     courses, footprints, owners = [], [], []
+    local_traffic, domains, ramps = [], [], []
     for geometry, tags in routes:
         width = at_grade_width(tags)
         if width is None or route_class(tags) not in ROADS:
@@ -188,13 +190,21 @@ def ground_lane_markings(
                     directions = access.directions
                     if axis.coords[0] != part.coords[0]:
                         directions = tuple(-sign for sign in directions)
-                    traffic.append(
+                    if tags.get("ramp") in (1, "1", "yes", "true") and course.equals(
+                        axis
+                    ):
+                        ramps.append(len(local_traffic))
+                    domains.append(access.domain)
+                    local_traffic.append(
                         TrafficCourse(course, envelope, actual, lanes, directions)
                     )
                 footprints.append(envelope)
                 owners.append(owner)
                 if count:
                     courses.append((axis, actual, count, owner, envelope))
+    if traffic is not None:
+        connect_ramp_courses(local_traffic, domains, ramps, pavement)
+        traffic.extend(local_traffic)
     if not courses or domain.is_empty:
         return ()
     index = shapely.STRtree(footprints)
