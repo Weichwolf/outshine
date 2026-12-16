@@ -160,6 +160,38 @@ def walk_run_bound(mesh, first, last, grade, crossfall, *, last_mesh=None):
     # Pooling both meshes would admit contacts on the discarded pavement.
     a = [z for _, z in _gate_knots(mesh, first)]
     b = [z for _, z in _gate_knots(mesh if last_mesh is None else last_mesh, last)]
+    return _run_bound(first, a, last, b, grade, crossfall)
+
+
+def transverse_run_bound(mesh, first, axis, grade, crossfall):
+    """Bound a walk ending anywhere on a transverse section of a fixed axis.
+
+    Any positive-width contact must follow the existing pavement along the
+    axis at or below the crossfall limit. Keep every qualifying face interval,
+    even isolated fragments too short for a full contact. Taking their hull
+    can only relax the bound. A missing bound does not establish feasibility.
+    """
+    start, end = [tuple(map(Fraction, point)) for point in axis]
+    delta = tuple(y - x for x, y in zip(start, end, strict=True))
+    limit2 = Fraction(crossfall) ** 2 * sum(d * d for d in delta)
+    # Each triangle contributes two knots, including coincident endpoints.
+    knots = iter(_gate_knots(mesh, axis))
+    spans = []
+    for (lo, z), (hi, w) in zip(knots, knots, strict=True):
+        if hi > lo and (w - z) ** 2 <= limit2 * (hi - lo) ** 2:
+            spans.extend(((lo, z), (hi, w)))
+    if not spans:
+        return None
+    stations, levels = zip(*spans, strict=True)
+    last = [
+        tuple(x + t * d for x, d in zip(start, delta, strict=True))
+        for t in (min(stations), max(stations))
+    ]
+    a = [z for _, z in _gate_knots(mesh, first)]
+    return _run_bound(first, a, last, levels, grade, crossfall)
+
+
+def _run_bound(first, a, last, b, grade, crossfall):
     if not a or not b:
         return None
     rise = max(Fraction(0), min(a) - max(b), min(b) - max(a))

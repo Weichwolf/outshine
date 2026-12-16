@@ -116,6 +116,7 @@ from lib.tests.fixtures.infrastructure.grade_certificates import (
     endpoint_change_mm,
     pinned_cut_bound,
     strip_expansion_mm2,
+    transverse_run_bound,
     walk_run_bound,
 )
 
@@ -462,6 +463,26 @@ class PavementAssemblyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             walk_run_bound(mesh, low, high, 0, 0)
         self.assertIsNone(walk_run_bound(mesh, low, high + [1, 0], 0.25, 0.125))
+
+    def test_transverse_bound_keeps_only_eligible_face_intervals(self):
+        # The near half of the axis is too steep. The remote half is
+        # exactly at the limit and must still contribute both endpoints.
+        vertices = np.array(
+            [[0.0, 0, 0], [0, 1, 0], [3, 0, 0], [3, 1, 1], [3, 2, 1.125]]
+        )
+        mesh = Mesh(vertices, np.array([[0, 1, 2], [1, 2, 3], [1, 3, 4]]))
+        first = vertices[:2, :2]
+        axis = vertices[[2, 4], :2]
+        expected = walk_run_bound(mesh, first, vertices[3:, :2], 0.25, 0.125)
+        self.assertEqual(expected["minimum_run_mm"], 4000)
+        for direction in (axis, axis[::-1]):
+            bound = transverse_run_bound(mesh, first, direction, 0.25, 0.125)
+            self.assertEqual(bound, expected)
+            self.assertIsNone(
+                transverse_run_bound(
+                    mesh, first, direction, 0.25, np.nextafter(0.125, 0)
+                )
+            )
 
     def test_walk_bound_allows_contact_and_does_not_round_up_the_rise(self):
         mesh = Mesh(

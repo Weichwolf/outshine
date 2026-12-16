@@ -24,6 +24,10 @@ from outshine.architecture.transport.bridges import WaterCrossing, slab
 from outshine.architecture.transport.cycleway_approaches import covered_stairway
 from outshine.architecture.transport.stair_branches import receiving_aprons
 from outshine.architecture.transport.stair_guards import draw_stair_guards
+from outshine.architecture.transport.stair_hall_landings import (
+    _common_level,
+    share_hall_landings,
+)
 from outshine.architecture.transport.stairs import (
     _bounded_counts,
     draw_suspended_stair,
@@ -135,6 +139,53 @@ class StairwayTest(unittest.TestCase):
             self.assertEqual(len(stairs), 1)
             self.assertFalse(displaced)
             self.assertAlmostEqual(LineString(stairs[0].ports[0].edge).length, 1.8)
+
+    def test_hall_toe_minimax_with_bounded_risers(self):
+        def run(toe, top):
+            return SimpleNamespace(heights=np.linspace(toe, top, 11))
+
+        # The midpoint is below the second flight's lowest feasible toe.
+        self.assertAlmostEqual(_common_level([run(0, 1.5), run(0.6, 2.5)]), 0.5)
+        self.assertIsNone(_common_level([run(0, 1.5), run(1, 2.7)]))
+
+    def test_shared_hall_landing_keeps_upper_contacts_and_free_width(self):
+        axes = [LineString([(x, 0), (x, 10)]) for x in (0, 1.3572)]
+        features = [
+            ("transportation", line, {"class": "path", "subclass": "steps"})
+            for line in axes
+        ]
+        hall = SimpleNamespace(ground_branches=axes, corridor=box(-1, -1, 3, 5))
+        empty = shapely.Polygon()
+        original, _ = local_stairways(
+            features,
+            box(-5, -5, 15, 15),
+            empty,
+            lambda xy: xy[:, 1] * 0.16 + 0.2 * (xy[:, 0] > 1),
+            carried=set(),
+            rail_space=empty,
+        )
+        for initial in (original, original[::-1]):
+            fitted = initial.copy()
+            share_hall_landings(fitted, [hall], features, empty)
+            for old, new in zip(initial, fitted, strict=True):
+                self.assertAlmostEqual(new.heights[0], 0.1)
+                self.assertEqual(new.heights[-1], old.heights[-1])
+                np.testing.assert_array_equal(new.sections, old.sections)
+                np.testing.assert_allclose(
+                    np.diff(new.heights), np.diff(new.heights)[0]
+                )
+            a, b = fitted
+            self.assertGreater(a.footprint.intersection(b.footprint).length, 0.8)
+            self.assertEqual(a.footprint.intersection(b.footprint).area, 0)
+        walk = (
+            "transportation",
+            LineString([(0, 0), (0, -4)]),
+            {"class": "path", "subclass": "footway"},
+        )
+        for reserved, paths in ((empty, [*features, walk]), (hall.corridor, features)):
+            fitted = original.copy()
+            share_hall_landings(fitted, [hall], paths, reserved)
+            self.assertEqual(fitted, original)
 
     def test_recovering_one_stair_cannot_displace_the_next_pair(self):
         features = [

@@ -71,6 +71,7 @@ from .grade_certificates import (
     endpoint_change_mm,
     pinned_cut_bound,
     strip_expansion_mm2,
+    transverse_run_bound,
     walk_run_bound,
 )
 from .route_review import HERE, _assemble
@@ -87,6 +88,7 @@ def _offset_window(case, offset):
         "retained_port_enu_m",
         "through_walk_enu_m",
         "paired_stair_enu_m",
+        "lower_landing_enu_m",
         "bend_enu_m",
         "crest_guard_enu_m",
         "branch_ends_enu_m",
@@ -690,6 +692,36 @@ def _paired_stairs(features, world, case):
         reports.append(report)
     assert [report["risers"] for report in reports] == case["paired_stair_risers"]
     return reports
+
+
+def _lower_landing(world, case):
+    across = shapely.LineString(case["lower_landing_enu_m"])
+    strip = across.buffer(case["width_m"] / 2, quad_segs=32)
+    floor, _ = _paved_floor(world, strip, PAVED_WALK_MATERIALS)
+    assert np.ptp(floor[:, :, 2]) <= CONTACT_TOLERANCE_M
+    _check_headroom(world, floor, strip.bounds, case)
+    for line in (across, across.reverse()):
+        landing_trace = world.paved_walk_route(
+            *line.coords,
+            strip.buffer(0.01),
+            width=case["width_m"],
+            maximum_grade=case["maximum_grade"],
+            maximum_crossfall=case["maximum_crossfall"],
+            headroom=case["headroom_m"],
+            maximum_traces=1,
+        )
+        assert (
+            landing_trace is not None and abs(landing_trace.length - line.length) < 1e-5
+        )
+    bound = transverse_run_bound(
+        world.ground_pavement_mesh(PAVED_WALK_MATERIALS),
+        np.asarray(across.coords),
+        np.asarray(_passage_path(world, case).route.coords),
+        case["maximum_grade"],
+        case["maximum_crossfall"],
+    )
+    assert bound and bound["continuous_tread_endpoint_change_mm"] > 0, bound
+    return {"length_m": round(across.length, 3), "transverse_bound": bound}
 
 
 def _hall_elbow_review(world, hall, surface, case):
@@ -1670,6 +1702,8 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
     }
     if "paired_stair_enu_m" in case:
         report["paired_stairs"] = _paired_stairs(source.features, world, case)
+    if "lower_landing_enu_m" in case:
+        report["lower_landing"] = _lower_landing(world, case)
     if "boarding_runs" in case:
         report["boarding"] = _boarding_contacts(world, case)
     if (through := case.get("through_walk_enu_m")) is not None:
