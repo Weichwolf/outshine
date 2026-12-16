@@ -120,6 +120,7 @@ def fit_retained_bend(
     full_width=False,
     outer=None,
     arms=(),
+    connected=(),
     drainage=(),
 ):
     """Keep the previous full-width strip and every swept leg hard."""
@@ -211,6 +212,11 @@ def fit_retained_bend(
         # Keep the main walk and any inter-junction link hard. Minimize
         # the common excess only beyond the outer walking ports.
         elastic = (i >= main_count and i in ports) if arms else i == 0
+        if leg in connected:
+            # Use the walking bound itself, without the numerical allowance
+            # for steeper transition seams. The fixed edge remains pinned.
+            transverse = CROSSING_CROSSFALL
+            elastic = False
         ties.append(
             (leg.buffer(width / 2 + 0.009, cap_style="flat"), axes, elastic, transverse)
         )

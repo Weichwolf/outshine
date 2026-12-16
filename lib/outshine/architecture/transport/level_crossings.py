@@ -15,6 +15,7 @@ from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
+    at_grade_width,
     carriageway_footprint,
     clip_route_areas,
     path_material,
@@ -319,6 +320,7 @@ class CrossingRequest:
     light_rail: bool = False
     linked_walk: bool = False
     street: bool = False
+    walk_link: tuple[shapely.LineString, float] | None = None
 
     def prepare(self, extent, paving, protected):
         permitted = self.contact.buffer(CONTACT_REACH_M)
@@ -804,7 +806,13 @@ def _local_crossings(
                     )
             if direction is not None:
                 request = CrossingRequest(
-                    contact, line, direction, light_rail=i >= first_light
+                    contact,
+                    line,
+                    direction,
+                    light_rail=i >= first_light,
+                    walk_link=(road, at_grade_width(tags))
+                    if is_path and mode == "walk" and len(points) == 2
+                    else None,
                 )
                 if is_path:
                     path_requests.append(request)
@@ -959,11 +967,8 @@ def _light_rail_beds(
         for axis in shapely.get_parts(course.intersection(corridor)):
             if axis.geom_type != "LineString":
                 continue
-            contacts = tuple(
-                (r.contact, r.road_direction)
-                for r in stops
-                if axis.dwithin(r.contact, GRID_M)
-            )
+            hits = [r for r in stops if axis.dwithin(r.contact, GRID_M)]
+            contacts = tuple((r.contact, r.road_direction) for r in hits)
             width = min(half, axis.distance(obstacles))
             outline = axis.buffer(width, cap_style="flat", join_style="mitre")
             if (
@@ -977,6 +982,7 @@ def _light_rail_beds(
                     stops[0].road_direction,
                     crossings=contacts,
                     grade=TRAM_GRADE_LIMIT,
+                    walk_link=hits[0].walk_link if len(hits) == 1 else None,
                 )
 
 

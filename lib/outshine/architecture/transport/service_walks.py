@@ -1,6 +1,6 @@
 """Keep public footways continuous across closed service pavement."""
 
-from itertools import product
+from itertools import combinations, product
 
 import numpy as np
 import shapely
@@ -432,6 +432,20 @@ def _clear_arm(node, end, width, surfaces, reserved, *, spacing=LINK_SPACING_M):
     return None
 
 
+def _connected_arms(arms, surfaces):
+    """Try the most complete connections first, including the original fallback."""
+    exits = []
+    for leg, walk in arms:
+        if leg == walk:
+            continue
+        start, end = np.asarray(leg.coords)
+        beyond = end + (end - start) * (PASSAGE_WIDTH_M / 2 / leg.length)
+        if _direct_walk(shapely.LineString([end, beyond]), surfaces):
+            exits.append(leg)
+    for count in range(len(exits), -1, -1):
+        yield from combinations(exits, count)
+
+
 def _full_width_fits(options, straight, width, surfaces, reserved, drainage_paths):
     for patch, passage, mode, arms in options:
         args = patch, passage, width, surfaces, reserved, True
@@ -441,19 +455,21 @@ def _full_width_fits(options, straight, width, surfaces, reserved, drainage_path
             "outer": mode,
             "arms": arms,
         }
-        fit = _retained_patch(*args, **settings)
-        if fit is None:
-            continue
-        yield fit
-        # The site rejected this candidate. Retry the same ports
-        # with the original spill paths held before losing the junction.
-        if arms and drainage_paths is not None:
-            staged, area, _ = fit
-            paths = drainage_paths(surfaces, surfaces | staged, area)
-            if paths:
-                repaired = _retained_patch(*args, **settings, drainage=paths)
-                if repaired is not None:
-                    yield repaired
+        for connected in _connected_arms(arms, surfaces):
+            settings["connected"] = connected
+            fit = _retained_patch(*args, **settings)
+            if fit is None:
+                continue
+            yield fit
+            # The site rejected this candidate. Retry the same ports
+            # with the original spill paths held before losing the junction.
+            if arms and drainage_paths is not None:
+                staged, area, _ = fit
+                paths = drainage_paths(surfaces, surfaces | staged, area)
+                if paths:
+                    repaired = _retained_patch(*args, **settings, drainage=paths)
+                    if repaired is not None:
+                        yield repaired
 
 
 def _bend_fits(
@@ -581,6 +597,7 @@ def _retained_patch(
     full_width=False,
     outer=None,
     arms=(),
+    connected=(),
     drainage=(),
 ):
     def footprint(breadth):
@@ -640,6 +657,7 @@ def _retained_patch(
             full_width=full_width,
             outer=outer,
             arms=arms,
+            connected=connected,
             drainage=drainage,
         )
     if fitted is None:

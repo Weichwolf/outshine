@@ -406,24 +406,36 @@ def _check_side_arms(world, first, case, ends, ports):
     return {"turn_slope": peak, "arms": result}
 
 
-def _tram_walk(world, case):
+def _tram_walk(world, case, linked):
     """Sweep the stepping surface and measure the physical slots separately."""
     start = np.array(case["branch_ends_enu_m"][0])
     vector = case["fork_ends_enu_m"][0] - start
     along = vector / np.linalg.norm(vector)
     interval = np.asarray(case["tram_walk_m"])
+    assert interval[0] == 0 and case["fork_ports_m"][0] is None
     path = shapely.LineString(start + interval[:, None] * along)
-    strip = path.buffer(case["width_m"] / 2, quad_segs=32)
+    assert path.coords[0] == linked.coords[0]
+    through = shapely.LineString([path.coords[-1], *linked.coords])
+    # Use one sweep through the fork so a step or open seam between
+    # individually walkable sections fails the full route.
+    radius = case["width_m"] / 2
+    swept = through.buffer(radius, quad_segs=32)
     ground = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
     panels = []
     for mesh in (ground, *world.support.rail_walk_contacts):
-        vertices, faces = crop_triangles(mesh.vertices, mesh.triangles, strip.bounds)
+        vertices, faces = crop_triangles(mesh.vertices, mesh.triangles, swept.bounds)
         panels.append(vertices[faces])
     xyz = np.concatenate(panels).reshape(-1, 3)
-    floor, gradients = _strip_floor(
-        Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3)), strip
-    )
-    _check_headroom(world, floor, strip.bounds, case)
+    surface = Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3))
+    index = surface_index(surface)
+    faces = index.query(swept, "intersects")
+    overlap = shapely.intersection(index.geometries[faces], swept)
+    inside = faces[shapely.area(overlap) > CONTACT_TOLERANCE_M**2]
+    assert _continuous_panels(surface, index, inside, swept)
+    floor, _ = _strip_floor(surface, swept)
+    _check_headroom(world, floor, swept.bounds, case)
+    strip = path.buffer(radius, quad_segs=32)
+    _, gradients = _strip_floor(surface, strip)
     grade = float(abs(gradients @ along).max())
     crossfall = float(abs(gradients @ (along[::-1] * [-1, 1])).max())
     assert grade <= case["maximum_grade"] and crossfall <= case["maximum_crossfall"], (
@@ -461,6 +473,7 @@ def _tram_walk(world, case):
         np.testing.assert_allclose(actual + depth, height(centres), atol=1e-5)
     return {
         "length_m": round(path.length, 3),
+        "through_walk_m": round(through.length, 3),
         "tracks": case["tram_tracks"],
         "maximum_grade": grade,
         "maximum_crossfall": crossfall,
@@ -501,8 +514,8 @@ def _check_retained_bends(world, bent, case):
             result["fork"] = _check_side_arms(
                 world, linked, case, case["fork_ends_enu_m"], case["fork_ports_m"]
             )
-    if "tram_walk_m" in case:
-        result["tram_walk"] = _tram_walk(world, case)
+            if "tram_walk_m" in case:
+                result["tram_walk"] = _tram_walk(world, case, linked)
     result["guard_m"] = _guarded_length(world, ground.heights, rim)
     return result
 
