@@ -6,9 +6,9 @@ import numpy as np
 import shapely
 from scipy.ndimage import convolve
 
+from outshine.sources.habitat_grid import CELLS_PER_DEGREE
 from outshine.terrain.ground_surface import at_grade_width, route_area
 from outshine.terrain.land_cover import COVER_LAYERS, cover_material
-from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.plants.picea.abies import TAXON_ID as SPRUCE_TAXON
 from outshine.vegetation.plants.pinus.sylvestris import TAXON_ID as PINE_TAXON
 

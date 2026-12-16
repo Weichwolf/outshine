@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.vegetation.atlas import grid_cell
+from outshine.sources.habitat_grid import grid_cell
 from outshine.vegetation.bole_epiphytes import hanging_frond
 from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.hymenophyllum import umbratile

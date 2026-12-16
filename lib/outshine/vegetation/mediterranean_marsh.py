@@ -7,8 +7,8 @@ import numpy as np
 import shapely
 
 from outshine.materials.palette import SURFACES
+from outshine.sources.habitat_grid import CELLS_PER_DEGREE
 from outshine.terrain.land_cover import cover_material
-from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.grass_cover import tuft
 from outshine.vegetation.landscape_cover import CoverDetail, LandscapeCover, smooth_ramp
 from outshine.vegetation.open_cover import rooted_open_sites

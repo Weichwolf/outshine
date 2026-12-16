@@ -5,7 +5,7 @@ import shapely
 from scipy.ndimage import gaussian_filter
 
 from outshine.geometry.normals import vertex_normals
-from outshine.vegetation.atlas import CELLS_PER_DEGREE
+from outshine.sources.habitat_grid import CELLS_PER_DEGREE
 from outshine.water.shore_grade import smoothstep
 
 from .native_tracks import DRY_ROAD_MATERIALS

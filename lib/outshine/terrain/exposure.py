@@ -6,7 +6,7 @@ import numpy as np
 import shapely
 from scipy.ndimage import map_coordinates
 
-from outshine.vegetation.atlas import CELLS_PER_DEGREE
+from outshine.sources.habitat_grid import CELLS_PER_DEGREE
 from outshine.water.shore_grade import smoothstep
 
 

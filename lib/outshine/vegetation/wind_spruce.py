@@ -1,16 +1,20 @@
 """Sparse wind-shaped red spruce on exposed ridges with eligible root support."""
 
 from dataclasses import dataclass
+from functools import cache
 
 import numpy as np
 import shapely
 
+from outshine.geometry.geodesy import local_geography
 from outshine.sources.tiles import covering_tiles
 from outshine.terrain.rock_support import rock_support
 from outshine.vegetation.landscape_cover import smooth_ramp
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.plants.picea import rubens
+from outshine.vegetation.woodland import geometry
 from outshine.vegetation.woodland_sites import spaced_sites, stem_reservations
+from outshine.weather.climate_normals import climate_normals
 
 REACH_M = 235.0
 FIT_HALO_M = 14.0
@@ -19,18 +23,30 @@ NEIGHBOURS = 62 * np.column_stack((np.cos(ANGLES), np.sin(ANGLES)))
 UPWIND = np.array(((-22, 0), (-55, 16), (-80, -20)))
 
 
-def range_suitability(longitude, latitude):
-    """Broad eastern North American range of the recipe."""
-    return (
-        smooth_ramp(longitude, -86, -80) * (1 - smooth_ramp(longitude, -60, -56))
-        * smooth_ramp(latitude, 34, 36) * (1 - smooth_ramp(latitude, 48, 51))
+@cache
+def _template(variant, step):
+    meshes = geometry(
+        rubens.wind_exposed_plan(variant), step, has_stem=True, species=rubens.SPECIES,
+    )
+    return {
+        name: (np.asarray(vertices), np.asarray(faces))
+        for name, (vertices, faces) in meshes.items()
+    }
+
+
+@cache
+def _crown_radius(variant):
+    return max(
+        np.linalg.norm(vertices[:, :2], axis=1).max()
+        for vertices, _ in _template(variant, 4).values()
     )
 
 
-def elevation_suitability(latitude, elevation_m):
-    """The lower elevation limit falls toward the cool maritime north."""
-    lower = np.interp(latitude, (34, 38, 42, 46), (1250, 960, 400, -180))
-    return smooth_ramp(elevation_m, lower, lower + 260) * (1 - smooth_ramp(elevation_m, 1650, 2200))
+def ridge_habitat(normals):
+    """Weight cool, moist growing seasons at the candidate elevation."""
+    warmth = normals.warmest_temperature
+    thermal = smooth_ramp(warmth, 8, 12) * (1 - smooth_ramp(warmth, 18, 23))
+    return thermal * smooth_ramp(normals.annual_balance, 0.4, 0.7)
 
 
 def ridge_exposure(source, xy, height):
@@ -58,9 +74,9 @@ class WindSpruce:
 
     @classmethod
     def place(cls, source, surfaces, eye_xy, seed, *, exclusion):
-        lon, lat = np.array([source.lon, source.lat]) + eye_xy / source.metres
-        if range_suitability(lon, lat) <= 0:
-            return None
+        lon, lat = local_geography(
+            np.asarray(eye_xy)[None, :], (source.lon, source.lat), source.metres,
+        )[0]
         reach = REACH_M + FIT_HALO_M
         tiles = covering_tiles(lat, lon, reach, 14)
         candidates = list(tile_sites(
@@ -69,10 +85,15 @@ class WindSpruce:
         if not candidates:
             return None
         xy, marks = (np.concatenate(parts) for parts in zip(*candidates, strict=True))
-        lon, lat = (np.array([source.lon, source.lat]) + xy / source.metres).T
+        lon, lat = local_geography(xy, (source.lon, source.lat), source.metres).T
         height = source.covered_height(xy)
-        habitat = range_suitability(lon, lat) * elevation_suitability(
-            lat, height + source.datum,
+        normals = climate_normals().sample(lat, lon, elevation_m=height + source.datum)
+        habitat = ridge_habitat(normals)
+        suitable = np.isfinite(height) & (habitat > 0)
+        if not suitable.any():
+            return None
+        xy, marks, height, habitat = (
+            field[suitable] for field in (xy, marks, height, habitat)
         )
         exposure = ridge_exposure(source, xy, height)
         patch = patch_density(source, xy, seed ^ 0x7BA2, scale=3.9)
@@ -96,7 +117,7 @@ class WindSpruce:
         forms = np.floor(rubens.VARIANTS * np.mod(marks[:, 0] * 29, 1.0)).astype(int)
         stature = (2.2 + 5.0 * marks[:, 1] ** 0.84) * (1.0 - 0.19 * exposure)
         scale = stature / rubens.TEMPLATE_HEIGHT_M
-        radii = np.array([rubens.crown_radius(int(form)) for form in forms]) * scale
+        radii = np.array([_crown_radius(int(form)) for form in forms]) * scale
         available = shapely.distance(domain.boundary, shapely.points(xy))
         eligible = available > radii + 0.12
         if not eligible.any():
@@ -133,6 +154,6 @@ class WindSpruce:
                 yield (
                     rubens.SPECIES,
                     (int(form), int(step)),
-                    rubens.template(int(form), int(step)),
+                    _template(int(form), int(step)),
                     np.column_stack((self.roots[accepted], self.angles[accepted], self.scale[accepted])),
                 )

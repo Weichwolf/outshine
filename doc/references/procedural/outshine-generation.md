@@ -839,13 +839,16 @@ lower bole, drooping lower limbs, and ascending upper limbs.
 [Norway spruce morphology](https://forest.jrc.ec.europa.eu/media/atlas/Picea_abies.pdf)
 · [Norway spruce shoot](https://commons.wikimedia.org/wiki/File:Picea_abies_shoot_with_buds,_Sogndal,_Norway.jpg)
 
-For wind-shaped red spruce, combine the broad eastern North American range
-with a latitude-dependent elevation range. Favor ridges with local relief
+For wind-shaped red spruce, sample climate at each candidate's elevation.
+Give full weight to warmest-month means of 12–18 °C and taper to zero at
+8 and 23 °C. Ramp moisture weight from zero at an annual water balance
+of 0.4 to full weight at 0.7. These are design assumptions for selecting
+a growth form, not measured range limits. Favor ridges with local relief
 and low upwind shelter. Use a long-term westerly default with world-space
 variation in lee direction. Fit roots to the solved ground and reserve the
 full crown around routes, water and buildings. Reuse the same placement,
 stature and heading as foliage detail changes.
-[US Forest Service red spruce silvics](https://research.fs.usda.gov/silvics/red-spruce) ·
+[US Forest Service red spruce silvics](https://www.srs.fs.usda.gov/pubs/misc/ag_654/volume_1/picea/rubens.htm) ·
 [NOAA prevailing winds](https://oceanservice.noaa.gov/education/tutorial_currents/04currents2.html)
 
 Within supported boreal forest, estimate shelter from nearby canopy anchors.

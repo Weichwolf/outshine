@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.sources.habitat_grid import grid_cell
 from outshine.vegetation import yushan_cane
-from outshine.vegetation.atlas import grid_cell
 from outshine.vegetation.plants.yushania import niitakayamensis as cane
 
 from lib.tests.fixtures.vegetation.build_atlas import taiwan_vegetation_evidence

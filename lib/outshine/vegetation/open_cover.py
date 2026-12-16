@@ -7,10 +7,10 @@ import shapely
 
 from outshine.geometry.polygons import polygons
 from outshine.materials.channel_bank import CHANNEL_BANK
+from outshine.sources.habitat_grid import CELLS_PER_DEGREE
 from outshine.terrain.ground_surface import ROUTE_MATERIALS, surface_elevations
 from outshine.terrain.land_cover import COVER_PRIORITY, cover_material
 from outshine.vegetation import cerrado
-from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.eurasian_steppe import (
     KAZAKH_STEPPE,
     MONGOLIAN_MANCHURIAN_GRASSLAND,
