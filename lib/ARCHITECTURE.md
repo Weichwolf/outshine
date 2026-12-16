@@ -258,8 +258,8 @@ The infrastructure replays check swept paths on emitted triangles.
 Run `python -m lib.tests.test_architecture_dependencies` with `lib` on
 `PYTHONPATH` to list strongly connected groups. The audit follows explicit
 absolute and relative imports, including local and type-only references.
-It excludes dynamic loading and implicit package initialization. A reported
-cycle can therefore describe a design dependency without an import failure.
+The test rejects every cycle between distinct modules in this graph.
+Dynamic loading and implicit package initialization are outside its scope.
 The tests protect the site planning boundary and shared contracts. The
 generation domains cannot import world assembly or rendering. An isolated
 interpreter also checks the imports used to prepare regional terrain.
@@ -313,6 +313,17 @@ The envelope supplies flat roof depth to the roof, canopy and stair fits.
 `materials.glazing` owns the window surface name, index of refraction,
 roughness and transmission used by geometry, Cycles and GLSL. Building
 an opening requires neither the full material palette nor room assembly.
+
+### Building shape operations
+
+Use the public types from `architecture.buildings.modelling`. A `Shape`
+adds operations to the immutable geometry, placement and metadata in
+`ShapeData`. Geometry uses local east, up and south axes in metres.
+Face and wire compilers return mesh and topology. Operations construct
+results through the source shape so that subsequent operations keep the
+same interface. Face and wire selection share read-only surface queries.
+File loading returns geometry, provenance and resources to `Asset.from_file`,
+which applies the requested up axis before placement.
 
 ### Hip roof planning
 

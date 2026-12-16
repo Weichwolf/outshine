@@ -1,14 +1,14 @@
 """Edge-oriented planar shed roofs with holes, corner UVs and source appearance ownership."""
 
-from dataclasses import dataclass,replace
 import math
+from dataclasses import dataclass, replace
 
 import numpy as np
 
-from .extrude import aligned_scope
-from .faces import Face,ROOF_TAGS,face_shape,plane
+from .faces import ROOF_TAGS, Face, plane
 from .metadata import inherit
 from .scope import scalar
+from .scope_alignment import aligned_scope
 from .uv import corner_values
 
 
@@ -28,7 +28,7 @@ def parameters(value,index,mode):
     if not -(2**31)<=index<2**31:raise ValueError('Roof edge index exceeds the signed 32-bit reference range')
     if mode=='byAngle' and not 1e-10<=abs(value)<90.:raise ValueError('Roof angle must have magnitude in [1e-10,90) degrees')
     if mode=='byHeight' and value<=0.:raise ValueError('Roof height must be positive')
-    return value,int(round(index))
+    return value,round(index)
 
 
 def channel_faces(face,fields):
@@ -101,7 +101,7 @@ def roof_shed(shape,value,index=0,mode='byAngle'):
         faces+=output;owners.extend([number]*len(output));normals.append(normal);selected.append(edge);runs.append(run);rises.append(rise)
     vertices=np.asarray(points);used=sorted({i for face in faces for ring in (face.outer,*face.holes) for i in ring})
     scope=aligned_scope(vertices[used],normals[0],shape.scope,False)
-    result=inherit(face_shape(vertices,faces,scope=scope),shape)
+    result=inherit(shape.from_faces(vertices,faces,scope=scope),shape)
     if 'uv' not in geometry.fields:result=result.delete_uv(0)
     return replace(result,comp_info=shape.comp_info,
         roof_info=RoofInfo(tuple(selected),tuple(runs),tuple(rises),tuple(owners),tuple(omitted),'normals' in geometry.fields))

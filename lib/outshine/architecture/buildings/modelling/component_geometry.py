@@ -4,11 +4,10 @@ from dataclasses import replace
 
 import numpy as np
 
-from .extrude import euler
-from .faces import Face
-from .scope import Frame,Scope
-from .shape import Shape
 from .channels import vertex_channel
+from .faces import Face
+from .scope import Frame, Scope
+from .scope_alignment import euler
 
 
 def face_normals(vertices,faces):
@@ -45,7 +44,7 @@ def subset(mesh,faces,triangle_rows,indices):
     logical=[vertex for index in indices for ring in (faces[index].outer,*faces[index].holes) for vertex in ring]
     used=np.unique(np.r_[triangles.ravel(),logical]).astype(np.int64)
     mapping={int(old):int(new) for new,old in enumerate(used)}
-    native=dict(vertices=mesh['vertices'][used],faces=np.searchsorted(used,triangles).astype(np.int32))
+    native={'vertices': mesh['vertices'][used],'faces': np.searchsorted(used,triangles).astype(np.int32)}
     for name,array in mesh.items():
         if name in ('vertices','faces','parts'):continue
         if vertex_channel(name):native[name]=array[used]
@@ -83,5 +82,5 @@ def component_scope(mesh,face,normal,old,alignment):
 def component_shape(surface,indices,alignment,info):
     mesh,polygons=subset(surface.mesh,surface.faces,surface.triangle_rows,indices)
     scope=component_scope(mesh,polygons[0],surface.normals[indices[0]],surface.source.scope,alignment)
-    return replace(Shape.from_mesh(mesh,scope,polygons,group_names=surface.source.geometry.group_names,material_defs=surface.source.geometry.material_defs),
+    return replace(surface.source.from_mesh(mesh,scope,polygons,group_names=surface.source.geometry.group_names,material_defs=surface.source.geometry.material_defs),
                    comp_info=info,split_info=surface.source.split_info)

@@ -1,12 +1,12 @@
 """Prepare immutable geometry once and place it using documented CGA insertion modes."""
 
-from dataclasses import dataclass,replace
+from dataclasses import dataclass, replace
+from pathlib import Path
 
 import numpy as np
 
 from .scope import triple
-from .shape import Geometry,Shape
-
+from .shape_data import Geometry, ShapeData
 
 SCOPE_ZERO=1e-4
 RATIO_EPSILON=1e-8
@@ -36,7 +36,7 @@ class Asset:
 
     @classmethod
     def from_shape(cls,shape,name='',up_axis='yUp'):
-        if not isinstance(shape,Shape):raise ValueError('Asset preparation needs a Shape')
+        if not isinstance(shape,ShapeData):raise ValueError('Asset preparation needs a Shape')
         if up_axis not in ('yUp','zUp'):raise ValueError('Asset up axis must be yUp or zUp')
         mesh=shape.emit()
         if not len(mesh['faces']):raise ValueError('Inserted assets require surface geometry')
@@ -59,7 +59,14 @@ class Asset:
     @classmethod
     def from_file(cls,path,name='',up_axis='yUp'):
         from .asset_load import load_asset
-        return load_asset(path,name,up_axis)
+        source, info, resources = load_asset(path)
+        name = name or Path(info.path).stem
+        asset = (
+            cls(source.geometry, source.scope.position, name)
+            if up_axis == "yUp"
+            else cls.from_shape(source, name, up_axis)
+        )
+        return replace(asset, import_info=info, resources=resources)
 
 
 def adjusted(scope,asset):
@@ -87,4 +94,4 @@ def insert(shape,asset,mode='alignSizeAndPosition',cleanup='noCleanup'):
         scope=replace(scope.t(*delta),size=tuple(dims))
     scope=adjusted(scope,asset)
     from .texture import resources
-    return Shape(asset.geometry,scope,shape.comp_info,shape.sweep_info,shape.split_info,asset,shape.material,resources(asset.textures,shape.textures),shape.projections)
+    return type(shape)(asset.geometry,scope,shape.comp_info,shape.sweep_info,shape.split_info,asset,shape.material,resources(asset.textures,shape.textures),shape.projections)

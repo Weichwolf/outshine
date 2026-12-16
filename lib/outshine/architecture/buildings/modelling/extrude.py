@@ -1,14 +1,14 @@
 """Extrude logical polygon boundaries, retaining holes, face materials, tags and corner UVs."""
 
 from dataclasses import replace
-import math
 
 import numpy as np
 
-from .faces import EXTRUSION_TAGS,Face,face_shape,plane
-from .scope import Scope,scalar
+from .extrusion_geometry import top_mapping
+from .faces import EXTRUSION_TAGS, Face, plane
 from .metadata import inherit
-
+from .scope import scalar
+from .scope_alignment import aligned_scope
 
 MODES=('face.normal','world.up','world.up.flatTop','vertex.normal')
 
@@ -37,28 +37,6 @@ def smooth_normals(vertices,faces,normals):
     lengths=np.linalg.norm(result,axis=1)
     if np.any(lengths<=1e-12):raise ValueError('Adjacent face normals cancel at a vertex')
     return result/lengths[:,None]
-
-
-def euler(axes):
-    horizontal=math.hypot(axes[0,0],axes[1,0])
-    y=math.atan2(-axes[2,0],horizontal)
-    if horizontal>1e-12:x,z=math.atan2(axes[2,1],axes[2,2]),math.atan2(axes[1,0],axes[0,0])
-    else:x,z=math.atan2(-axes[1,2],axes[1,1]),0.
-    return tuple(np.rad2deg([x,y,z]))
-
-
-def aligned_scope(vertices,up,old,negative):
-    up=up/np.linalg.norm(up)
-    x=old.axes[:,0]-np.dot(old.axes[:,0],up)*up
-    if np.linalg.norm(x)<1e-10:x=old.axes[:,1]-np.dot(old.axes[:,1],up)*up
-    x/=np.linalg.norm(x);axes=np.column_stack((x,up,np.cross(x,up)))
-    coordinates=vertices@axes;low,high=coordinates.min(axis=0),coordinates.max(axis=0)
-    size=high-low
-    if negative:low[1]=high[1];size[1]=-size[1]
-    origin=axes@low
-    position=old.pivot_axes.T@(origin-old.pivot_origin)
-    angles=euler(old.pivot_axes.T@axes)
-    return Scope(tuple(position),angles,tuple(size),old.pivot,old.object_frame)
 
 
 def displaced(vertices,faces,normals,distance,mode):
@@ -104,17 +82,6 @@ def sides(face,mapping,normals,owners,mode):
     return result
 
 
-def top_mapping(points,indices,target,normal,known):
-    mapping={}
-    for index,point in zip(indices,target,strict=True):
-        matches=known.setdefault(index,[])
-        found=next((value for direction,value in matches if np.allclose(normal,direction,rtol=0.,atol=1e-10)),None)
-        if found is None:
-            found=len(points);points.append(point.tolist());matches.append((normal,found))
-        mapping[index]=found
-    return mapping
-
-
 def extrude(shape,distance,mode='face.normal'):
     distance=scalar(distance)
     if mode not in MODES:raise ValueError('Unknown extrusion type')
@@ -125,11 +92,11 @@ def extrude(shape,distance,mode='face.normal'):
     faces=tuple(replace(face,tags=face.tags-EXTRUSION_TAGS.keys()) for face in faces)
     prepared=[plane(vertices,face,True) for face in faces];normals=np.array([item[0] for item in prepared]);faces=tuple(item[3] for item in prepared)
     if distance==0 and mode!='world.up.flatTop':
-        return replace(inherit(face_shape(vertices,[replace(face,tags=face.tags|{'extrude.bottom','extrude.top'}) for face in faces],scope=shape.scope,allow_warped=True),shape),comp_info=shape.comp_info)
+        return replace(inherit(shape._from_faces(vertices,[replace(face,tags=face.tags|{'extrude.bottom','extrude.top'}) for face in faces],scope=shape.scope,allow_warped=True),shape),comp_info=shape.comp_info)
     owners=edge_owners(faces);output=[];all_points=vertices.tolist();known={}
     target,up=displaced(vertices,faces,normals,distance,mode) if mode!='face.normal' else (None,normals[0])
     if target is not None and np.array_equal(target,vertices):
-        return replace(inherit(face_shape(vertices,[replace(face,tags=face.tags|{'extrude.bottom','extrude.top'}) for face in faces],scope=shape.scope,allow_warped=True),shape),comp_info=shape.comp_info)
+        return replace(inherit(shape._from_faces(vertices,[replace(face,tags=face.tags|{'extrude.bottom','extrude.top'}) for face in faces],scope=shape.scope,allow_warped=True),shape),comp_info=shape.comp_info)
     for index,face in enumerate(faces):
         selected=sorted({i for ring in (face.outer,*face.holes) for i in ring})
         base=vertices[selected];top=base+normals[index]*distance if mode=='face.normal' else target[selected]
@@ -144,4 +111,4 @@ def extrude(shape,distance,mode='face.normal'):
             local.append(replace(wall,outer=wall.outer[::-1],uvs=tuple(ring[::-1] for ring in wall.uvs)) if polarity<0 else wall)
         output.extend(local)
     points=np.asarray(all_points);scope=aligned_scope(points,up,shape.scope,distance<0)
-    return replace(inherit(face_shape(points,output,scope=scope,allow_warped=True),shape),comp_info=shape.comp_info)
+    return replace(inherit(shape._from_faces(points,output,scope=scope,allow_warped=True),shape),comp_info=shape.comp_info)

@@ -1,13 +1,13 @@
 """Sweep native edges into side polygons, sharing only actual endpoint identities."""
 
-from dataclasses import dataclass,replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 
-from .extrude import aligned_scope,top_mapping
-from .faces import EXTRUSION_TAGS,Face,face_shape
-from .shape import Shape
+from .extrusion_geometry import top_mapping
+from .faces import EXTRUSION_TAGS, Face
 from .metadata import inherit
+from .scope_alignment import aligned_scope
 
 
 @dataclass(frozen=True)
@@ -73,6 +73,6 @@ def extrude_edges(shape,distance,mode):
         if face is None:omitted.append((index,'zero-area sweep'))
         else:faces.append(face)
     points=np.asarray(points);scope=aligned_scope(points,up,shape.scope,distance<0)
-    result=face_shape(points,faces,scope=scope,allow_warped=True) if faces else Shape.from_mesh(
-        dict(vertices=points,faces=np.empty((0,3),dtype=np.int32),parts=np.empty(0,dtype=np.int32),materials=np.empty(0,dtype=np.uint16)),scope)
+    result=shape._from_faces(points,faces,scope=scope,allow_warped=True) if faces else shape.from_mesh(
+        {'vertices': points,'faces': np.empty((0,3),dtype=np.int32),'parts': np.empty(0,dtype=np.int32),'materials': np.empty(0,dtype=np.uint16)},scope)
     return replace(inherit(result,shape),comp_info=shape.comp_info,sweep_info=EdgeSweepInfo(mode,distance,len(edges),len(faces),tuple(omitted)))
