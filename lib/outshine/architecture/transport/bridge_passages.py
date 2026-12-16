@@ -827,7 +827,18 @@ def _fit_passage_levels(
 
 
 def bridge_terrain(
-    source, crossings, domain, water, roads, vertices, quads, terrain, stairs, floors
+    source,
+    crossings,
+    domain,
+    water,
+    roads,
+    vertices,
+    quads,
+    terrain,
+    stairs,
+    floors,
+    *,
+    walk_edges=(),
 ):
     features = crossing_features(source.features, crossings)
     decks = deck_bank_contacts(features, crossings, water)
@@ -840,7 +851,7 @@ def bridge_terrain(
         for original, fitted in zip(crossings, decks, strict=True)
     ]
     fit_banks = bridge_bank_fitter(
-        source, decks, domain, water, roads, vertices, terrain
+        source, decks, domain, water, roads, vertices, terrain, walk_edges=walk_edges
     )
     plan = fit_bridge_levels(
         source,

@@ -48,6 +48,7 @@ def fit_water_crossing_site(
     building_volumes,
     bridgeheads,
     bridge_networks,
+    walk_edges=(),
 ):
     original = crossings
     floors = [(footprint, body) for body, footprint in water]
@@ -63,6 +64,7 @@ def fit_water_crossing_site(
             height,
             stairs,
             floors,
+            walk_edges=walk_edges,
         )
         joined = {id(span) for span in joined_spans}
         supported = [

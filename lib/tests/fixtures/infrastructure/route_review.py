@@ -24,7 +24,12 @@ from outshine.world import sources
 from outshine.world.mesh import assemble
 from shapely.ops import substring
 
-from .bridge_review import bridge_strip, deck_geometry, outline_review
+from .bridge_review import (
+    bridge_strip,
+    covered_walk_grades,
+    deck_geometry,
+    outline_review,
+)
 from .catalog import CONTINENTS, family
 from .stair_review import platform_stair_profile, stair_profile
 
@@ -293,6 +298,7 @@ def _bridge_probe(mesh, case, trace, way, surface, layer):
             result["covered_routes"] = [
                 {
                     "length_m": round(route.length, 4),
+                    **covered_walk_grades(mesh, route, deck_layer, MATERIALS[surface]),
                     "strip": bridge_strip(
                         mesh, route, deck_layer, surface, MATERIALS[surface]
                     ),

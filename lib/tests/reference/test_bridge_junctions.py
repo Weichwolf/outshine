@@ -250,6 +250,45 @@ class BridgeJunctionTest(unittest.TestCase):
             self.assertFalse(cut.intersects(box(0.001, -4, 29, 4)))
             self.assertTrue(cut.covers(bank))
 
+    def test_walk_seam_limits_crossfall_without_moving_bank_or_outer_rim(self):
+        vertices, quads = lattice(
+            np.arange(17), np.arange(-5, 6), lambda xy: 0.06 * xy[:, 0]
+        )
+        faces = quads[:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3)
+        bank = box(0, -5, 16, 5)
+        edge = LineString([(0, -5), (0, 5)])
+        span = WaterSpan(np.zeros(2), np.array([-1.0, 0.0]), 20, 0, 0)
+        seam = LineString([(6.8, -0.3), (9.2, 0.3)])
+        direction = np.subtract(*seam.coords) / seam.length
+        hit = shapely.intersects(shapely.polygons(vertices[faces, :2]), seam)
+        weights = _gradient_weights(vertices[:, :2], faces[hit])
+        # A seam across the entire width would contradict the fixed 0.96 m rise.
+        impossible = LineString([(0, 0), (16, 0)])
+        for edges in ((), (seam,), (seam.reverse(),), (impossible,)):
+            fitted = graded_patch(
+                Mesh(vertices, faces),
+                footprint=bank,
+                exterior=LineString([(16, -5), (16, 5)]),
+                core=bank,
+                bank_edges=[(edge, span)],
+                road=bank,
+                track=Polygon(),
+                carried_track=Polygon(),
+                shoulder=10,
+                walkways=bank,
+                profiles=[],
+                walk_edges=edges,
+            )
+            z = fitted.vertices[:, 2]
+            np.testing.assert_allclose(z[vertices[:, 0] == 0], 0, atol=1e-6)
+            np.testing.assert_allclose(z[vertices[:, 0] == 16], 0.96, atol=1e-6)
+            gradients = np.einsum("fij,fj->fi", weights, z[faces[hit]])
+            crossfall = np.max(abs(gradients @ direction))
+            if edges and impossible not in edges:
+                self.assertLessEqual(crossfall, 0.020001)
+            else:
+                self.assertGreater(crossfall, 0.05)
+
     def test_bank_shoulder_preserves_parallel_and_crossing_tram_tracks(self):
         vertices, quads = lattice(
             np.arange(13), np.arange(-6, 7), lambda xy: np.zeros(len(xy))
