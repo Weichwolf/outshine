@@ -321,6 +321,14 @@ sloping passage or stair, sample the highest tread or floor triangle below
 the emitter. A missing sample retains the pedestrian lamp rating. World
 assembly converts these local lights to geodetic spotlights.
 
+On the open flights from a paired underpass or a fitted gallery, collect
+the compact guard posts while drawing the stair. Mount inward-facing
+lights on one guarded side. For these flights use a maximum pitch of
+0.95 m and a 55 cd beam aimed 43 degrees below horizontal. Check the
+visible riser faces as well as the treads. Publish those fixtures with the
+accepted passage so the renderer never reconstructs post spacing.
+A rejected gallery discards its lights together with the candidate mesh.
+
 At material export, `buildings.station_wayfinding` reads the selected
 gallery branches and paired platform stairs. Measure each turn from its
 lower port towards the junction. Orient the arrow and rising steps along

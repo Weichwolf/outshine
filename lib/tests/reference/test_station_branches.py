@@ -115,7 +115,10 @@ class StationBranchTest(unittest.TestCase):
         (branch,) = plan.branches
         mouth = np.mean(branch.stair.ports[0].edge, axis=0)
         vertices, faces = revision.meshes[TUNNEL_LIGHT_LENS]
-        panels = shapely.polygons(vertices[faces, :2])
+        ceiling = np.isclose(
+            vertices[faces, 2], plan.luminaires[0].position[2] + 0.01
+        ).all(axis=1)
+        panels = shapely.polygons(vertices[faces[ceiling], :2])
         self.assertTrue(plan.footprint.buffer(1e-6).covers(shapely.union_all(panels)))
         self.assertAlmostEqual(
             shapely.area(panels).sum(), shapely.union_all(panels).area
@@ -126,6 +129,8 @@ class StationBranchTest(unittest.TestCase):
         )
         lights = architecture_spotlights(frame, architecture)
         self.assertEqual(len(faces), 2 * len(lights))
+        self.assertTrue(plan.stair_lights)
+        self.assertEqual(len(lights), len(plan.luminaires) + len(plan.stair_lights))
         near = [
             light
             for light in lights
@@ -141,7 +146,9 @@ class StationBranchTest(unittest.TestCase):
         )
         xy = np.array([lamp.longitude, lamp.latitude]) * frame.metres
         self.assertTrue(shapely.union_all(panels).covers(shapely.Point(xy)))
-        self.assertAlmostEqual(lamp.elevation_m, vertices[:, 2].min() - 0.01)
+        self.assertAlmostEqual(
+            lamp.elevation_m, vertices[faces[ceiling], 2].min() - 0.01
+        )
 
     def test_paving_on_a_higher_storey_survives_the_shaft_cut(self):
         args = scene()

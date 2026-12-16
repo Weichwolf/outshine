@@ -2696,8 +2696,7 @@ def _assemble(
         if underpass is None:
             architecture.omitted_platform_access = access_heads
         else:
-            architecture.platform_underpass = underpass
-            draw_platform_underpass(meshes, underpass)
+            architecture.platform_underpass = draw_platform_underpass(meshes, underpass)
             support.transport_openings = shapely.union_all(
                 [
                     support.transport_openings,

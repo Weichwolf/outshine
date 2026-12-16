@@ -13,6 +13,7 @@ from outshine.architecture.transport.station_lighting import (
 )
 from outshine.architecture.transport.tunnel_lighting import PEDESTRIAN_LUMINAIRE_CD
 from outshine.geometry.geodesy import LocalMetricFrame
+from outshine.materials.palette import TUNNEL_LIGHT_LENS
 from outshine.world.architecture_lights import architecture_spotlights
 from outshine.world.mesh import assemble
 
@@ -26,7 +27,11 @@ class StationLightingTest(unittest.TestCase):
     def test_underpass_uses_the_height_above_its_own_floor(self):
         architecture = assemble(station(), 50).architecture
         room = architecture.platform_underpass
-        lights = architecture_spotlights(FRAME, architecture)
+        lights = [
+            light
+            for light in architecture_spotlights(FRAME, architecture)
+            if light.pitch_deg == -90
+        ]
         self.assertTrue(lights)
         for light, fixture in zip(lights, room.luminaires, strict=True):
             np.testing.assert_allclose(
@@ -34,6 +39,67 @@ class StationLightingTest(unittest.TestCase):
             )
             height = light.elevation_m - FRAME.datum - room.floor
             self.assertAlmostEqual(light.intensity_cd / height**2, DIRECT_TARGET_LUX)
+
+    def test_post_lights_reach_both_flights_from_fitted_guards(self):
+        world = assemble(station(), 50)
+        room = world.architecture.platform_underpass
+        all_lights = architecture_spotlights(FRAME, world.architecture)
+        lights = [light for light in all_lights if light.pitch_deg != -90]
+        vertices, faces = world[TUNNEL_LIGHT_LENS]
+        self.assertEqual(len(faces), 2 * (len(room.luminaires) + len(lights)))
+        posts, _ = world["painted iron"]
+        for light, placed in zip(lights, room.stair_lights, strict=True):
+            mount = np.asarray(placed.fixture.mount)
+            # The metal upright extends above the housing at this location.
+            corners = posts[
+                (np.linalg.norm(posts[:, :2] - mount[:2], axis=1) < 0.06)
+                & (posts[:, 2] > mount[2])
+            ]
+            self.assertGreaterEqual(len(corners), 4)
+            self.assertTrue(
+                shapely.MultiPoint(corners[:, :2]).convex_hull.contains(
+                    shapely.Point(mount[:2])
+                )
+            )
+            position = np.asarray(light.position(FRAME))
+            inward = position - mount
+            self.assertGreater(inward[:2] @ light.direction[:2], 0)
+            # The lens covers the emitter and faces down.
+            lens = vertices[faces]
+            overhead = np.isclose(lens[:, :, 2], position[2] + 0.007).all(axis=1)
+            a, b, c = lens[overhead].transpose(1, 0, 2)
+            self.assertTrue((np.cross(b - a, c - a)[:, 2] < 0).all())
+            self.assertTrue(
+                shapely.union_all(shapely.polygons(lens[overhead, :, :2])).covers(
+                    shapely.Point(position[:2])
+                )
+            )
+        for stair in room.stairs:
+            centres = stair.sections.mean(axis=1)
+            h = stair.heights
+            treads = np.c_[(centres[:-1] + centres[1:]) / 2, h]
+            rising = np.diff(h) > 0
+            risers = np.c_[centres[1:-1], (h[1:] + h[:-1]) / 2][rising]
+            downhill = (centres[:-2] - centres[2:])[rising]
+            # A beam from behind a riser cannot light its visible face.
+            samples = np.vstack((treads, risers))
+            normals = np.vstack(
+                (
+                    np.tile([0, 0, 1], (len(treads), 1)),
+                    np.c_[downhill, np.zeros(len(risers))],
+                )
+            )
+            reached = np.zeros(len(samples), dtype=bool)
+            # The approach light also reaches the foot of the flight.
+            for light in all_lights:
+                rays = samples - light.position(FRAME)
+                distance = np.linalg.norm(rays, axis=1)
+                reached |= (
+                    (distance < light.reach_m)
+                    & (rays @ light.direction > distance * light.beam_cosines[0])
+                    & ((rays * normals).sum(axis=1) < 0)
+                )
+            self.assertTrue(reached.all())
 
     def test_descending_stair_uses_individual_treads_and_sloping_exit(self):
         architecture = scene(outlet="yes").architecture
