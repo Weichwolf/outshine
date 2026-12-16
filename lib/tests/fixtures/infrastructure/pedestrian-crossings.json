@@ -53,6 +53,7 @@
   },
   {
     "id": "sydney-central-service-walks",
+    "passage_walk": 1737370680,
     "at": [-33.88310485, 151.20621529],
     "radius_m": 148,
     "walk": 27615490,

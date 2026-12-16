@@ -7,6 +7,7 @@ from outshine.architecture.buildings.building_passages import (
     PORTAL_WIDTH_M,
     BuildingPassage,
     building_passages,
+    ground_passages,
     passage_wings,
 )
 from outshine.architecture.buildings.covered_bridge_walks import (
@@ -59,6 +60,67 @@ class BuildingPassageTest(unittest.TestCase):
             (line((0, -9), (0, -5)), FOOTWAY),
             (line((0, 5), (0, 9)), FOOTWAY),
         ]
+
+    def test_ground_passage_needs_two_public_connections_and_a_clear_block(self):
+        axis = line((0, -11), (0, 11))
+        tags = FOOTWAY | {"level": 0}
+        links = [
+            (line((0, -14), (0, -11)), FOOTWAY),
+            (shapely.box(-2, 11, 2, 14), {"class": "path", "subclass": "pedestrian"}),
+        ]
+
+        def openings(properties=tags, paths=links, occupied=(), water=None, route=axis):
+            return list(
+                ground_passages(
+                    [(route, properties), *paths],
+                    {self.block: 12},
+                    shapely.box(-15, -15, 15, 15),
+                    Survey([]).height,
+                    occupied,
+                    water,
+                )
+            )
+
+        ((block, passage),) = openings()
+        self.assertEqual(block, self.block)
+        self.assertEqual(passage.route, self.tunnel)
+        self.assertEqual(passage.ground_axis, axis)
+        self.assertFalse(passage.vault)
+        self.assertFalse(openings(FOOTWAY))
+        for override in ({"access": "private"}, {"level": 1}, {"brunnel": "tunnel"}):
+            self.assertFalse(openings(tags | override))
+        self.assertFalse(openings(paths=links[:1]))
+        self.assertFalse(openings(paths=links + [(line((0, 0), (6, 0)), FOOTWAY)]))
+        self.assertFalse(openings(occupied=[self.block]))
+        self.assertFalse(openings(water=shapely.box(-1, -1, 1, 1)))
+
+    def test_ground_passage_retains_usable_profile_out_to_both_approaches(self):
+        axis = line((0, -11), (0, 11))
+        source = Survey(
+            [
+                ("building", self.block, HOUSE),
+                ("transportation", axis, FOOTWAY | {"level": 0}),
+                ("transportation", line((0, -14), (0, -11)), FOOTWAY),
+                ("transportation", line((0, 11), (0, 14)), FOOTWAY),
+            ]
+        )
+        world = assemble(source, 16)
+        (passage,) = world.architecture.covered_walks
+        self.assertEqual(passage.route, self.tunnel)
+        self.assertTrue(world.architecture.entrance_luminaires)
+        route = world.paved_walk_route(
+            (0, -10),
+            (0, 10),
+            axis.buffer(2),
+            width=0.8,
+            maximum_grade=0.08,
+            maximum_crossfall=0.02,
+            maximum_traces=1,
+        )
+        self.assertIsNotNone(route)
+        self.assertAlmostEqual(route.length, 20)
+        xyz = np.asarray(route.coords)
+        np.testing.assert_allclose(xyz[:, 2], source.height(xyz[:, :2]), atol=1e-6)
 
     def test_passage_guards_follow_exposed_edges_at_the_walks_elevation(self):
         def plane(bounds, z):

@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.architecture.transport.footway_joins import public_footway
+from outshine.architecture.transport.route_class import NON_PUBLIC
 from outshine.geometry.polygons import polygons
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_width, route_area
@@ -15,6 +17,7 @@ from .structures import suppressed
 JOIN_TOLERANCE_M = 0.6
 PORTAL_OVERLAP_M = 0.9
 PORTAL_WIDTH_M = 2.4
+GROUND_CEILING_M = 2.6
 VAULT_RISE_M = 0.85
 VAULT_HEIGHT_M = 3.0
 VAULT_SLAB_M = 0.4
@@ -84,6 +87,7 @@ class BuildingPassage:
     crown_m: float
     vault: bool = True
     cover: WalkCover | None = None
+    ground_axis: shapely.LineString | None = None
 
 
 def _passage_cuts(transport, footprints, extent):
@@ -172,6 +176,85 @@ def passage_wings(footprints, transport, extent):
                 continue
             claimed.append(wing)
             yield wing, {key: value for key, value in tags.items() if key != "hide_3d"}
+
+
+def ground_passages(transport, roofs, extent, height, occupied, water):
+    """Follow public ground-floor through routes with two outdoor connections."""
+    walks = [
+        (part, tags, width)
+        for geometry, tags in transport
+        if tags.get("class") == "path"
+        and tags.get("access") not in NON_PUBLIC
+        and tags.get("foot") not in NON_PUBLIC
+        and (width := at_grade_width(tags))
+        for part in shapely.get_parts(geometry)
+        if not part.is_empty
+    ]
+    axes = [
+        (i, line, tags, width)
+        for i, (line, tags, width) in enumerate(walks)
+        if public_footway(tags)
+        and tags.get("level") in (0, "0")
+        and line.geom_type == "LineString"
+        and len(line.coords) == 2
+        and width <= PORTAL_WIDTH_M
+    ]
+    if not axes or not roofs:
+        return
+    buildings = shapely.STRtree(list(roofs))
+    paths = shapely.STRtree([line for line, _, _ in walks])
+    claimed = set(occupied)
+    for i, line, tags, width in axes:
+        if not extent.covers(line):
+            continue
+        ends = shapely.get_point(line, [0, -1])
+        if any(not any(j != i for j in paths.query(pt, "intersects")) for pt in ends):
+            continue
+        hits = buildings.query(line, "intersects")
+        if len(hits) != 1:
+            continue
+        footprint = buildings.geometries[hits[0]]
+        if footprint in claimed:
+            continue
+        span = footprint.intersection(line)
+        if span.geom_type != "LineString" or span.length < PORTAL_WIDTH_M:
+            continue
+        xy = np.asarray(span.coords)
+        if len(xy) != 2 or np.min(shapely.distance(ends, span)) < 2 * width:
+            continue
+        along = (xy[1] - xy[0]) / span.length
+        corridor = route_area(
+            shapely.LineString(xy + np.array([[-1], [1]]) * PORTAL_OVERLAP_M * along),
+            width,
+        )
+        if not extent.covers(corridor) or (
+            water is not None and corridor.intersects(water)
+        ):
+            continue
+        if len(buildings.query(corridor, "intersects")) != 1 or any(
+            j != i for j in paths.query(corridor, "intersects")
+        ):
+            continue
+        # Both sides must remain supported. Reject grazes and side openings.
+        if len(list(polygons(footprint.difference(corridor)))) != 2:
+            continue
+        samples = shapely.get_coordinates(shapely.segmentize(corridor.boundary, 1))
+        z = height(samples)
+        if not np.isfinite(z).all():
+            continue
+        claimed.add(footprint)
+        yield (
+            footprint,
+            BuildingPassage(
+                span,
+                corridor,
+                tags,
+                float(z.min()),
+                float(z.max()) + GROUND_CEILING_M,
+                vault=False,
+                ground_axis=line,
+            ),
+        )
 
 
 def building_passages(transport, footprints, extent, height):
