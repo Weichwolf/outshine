@@ -535,6 +535,11 @@ class LowFacadeTest(unittest.TestCase):
                     self.assertLessEqual(
                         np.linalg.norm(grades, axis=1).max(), MAXIMUM_GRADE + 1e-7
                     )
+                    if angle == 0:
+                        interior = y[walk.mesh.triangles].max(axis=1) <= 4
+                        self.assertLessEqual(
+                            abs(grades[interior, 0]).max(), 0.02 + 1e-7
+                        )
                     if slope == 0:
                         self.assertLessEqual(abs(grades @ axes[0]).max(), 0.02 + 1e-7)
 

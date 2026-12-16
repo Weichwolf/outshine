@@ -283,6 +283,7 @@ def _conic_fit(
     ceiling,
     area_weighted,
     bend_weight,
+    preferred_ceiling,
 ):
     import clarabel
     from scipy import sparse
@@ -349,6 +350,24 @@ def _conic_fit(
         cones.append(clarabel.NonnegativeConeT(len(bounds)))
     matrix = sparse.vstack(blocks).tocsc()
     right = np.concatenate(rhs)
+    if preferred_ceiling is not None:
+        # One nonnegative slack per soft row, in addition to the hard ceilings.
+        threshold, costs = preferred_ceiling
+        active = bounds > threshold
+        soft = rows[active]
+        size = soft.shape[0]
+        identity = sparse.eye(size, format="csc")
+        matrix = sparse.bmat(
+            [[matrix, None], [soft, -identity], [None, -identity]], format="csc"
+        )
+        target_bounds = threshold - datum * np.asarray(soft.sum(axis=1)).ravel()
+        right = np.r_[right, target_bounds, np.zeros(size)]
+        cones.append(clarabel.NonnegativeConeT(2 * size))
+        quadratic = sparse.block_diag(
+            (quadratic, sparse.csc_matrix((size, size))), format="csc"
+        )
+        objective = np.r_[objective, costs[active]]
+        count += size
     constant = 0.0
     if pins:
         # Even nanometre errors at a fixed edge can spoil a thin face's grade.
@@ -416,6 +435,7 @@ def fit_surface_heights(
     fixed: Mapping[int, float] | None = None,
     ranges: Mapping[int, tuple[float, float]] | None = None,
     ceiling=None,
+    preferred_ceiling=None,
     area_weighted: bool = False,
     bend_length_m: float = 0.0,
 ) -> HeightFit:
@@ -426,6 +446,7 @@ def fit_surface_heights(
     A bend length penalizes curvature of the change to an area-weighted prior.
     Vertex ranges constrain contacts that may move within a given height interval.
     A ceiling constrains sparse height combinations at off-vertex contacts.
+    A preferred ceiling adds a linear cost per unit above a common threshold.
     One shared vertex owns each height. Fixed contacts use the same local Z datum.
     The caller supplies a conforming nonoverlapping XY surface. Failed or expired
     solves return no mesh unless an independent whole-face/contact check passes.
@@ -509,6 +530,20 @@ def fit_surface_heights(
         ):
             raise ValueError("finite sparse ceiling rows must match the height surface")
         ceiling = rows, bounds
+    if preferred_ceiling is not None:
+        threshold, costs = preferred_ceiling
+        costs = np.asarray(costs, dtype=float)
+        if (
+            ceiling is None
+            or not isfinite(threshold)
+            or costs.shape != bounds.shape
+            or not np.isfinite(costs).all()
+            or np.any(costs <= 0)
+        ):
+            raise ValueError(
+                "expected a finite threshold and positive cost per ceiling row"
+            )
+        preferred_ceiling = (threshold, costs) if np.any(bounds > threshold) else None
     xy, faces, target = (
         surface.vertices[:, :2],
         surface.triangles,
@@ -537,6 +572,7 @@ def fit_surface_heights(
         and all(abs(target[i] - h) <= 1e-7 for i, h in pins.items())
         and range_error(target) <= 1e-7
         and ceiling_error(target) <= 1e-7
+        and (preferred_ceiling is None or np.all(rows @ target <= threshold))
     ):
         return HeightFit(
             surface,
@@ -568,6 +604,7 @@ def fit_surface_heights(
         ceiling,
         area_weighted,
         bend_weight,
+        preferred_ceiling,
     )
     reasons = {
         "MaxTime": "time_budget_without_valid_surface",
