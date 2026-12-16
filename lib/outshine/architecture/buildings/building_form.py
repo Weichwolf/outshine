@@ -27,6 +27,7 @@ from .entrances import (
     STREET_STOREY_M,
     door_opening,
     has_street_storey,
+    pier_side,
     street_room_side,
 )
 from .facade import MIN_UPPER_STOREY_M, RIBBON, STANDARD, WindowProportions, draw_facade
@@ -266,6 +267,12 @@ def draw_building(
             lights=lights,
         )
         for pier in form.piers:
+            entrance = None
+            if front is not None:
+                ring = shapely.orient_polygons(form.polygon).exterior
+                side = pier_side(pier, *ring.coords[front.side : front.side + 2])
+                if side is not None:
+                    entrance = replace(front, side=side)
             building_walls(
                 meshes,
                 pier,
@@ -275,6 +282,8 @@ def draw_building(
                 neighbours,
                 form.foundation,
                 bays=False,
+                front=entrance,
+                lights=lights,
                 wall=form.wall,
             )
         building_walls(
@@ -437,7 +446,7 @@ def passage_ceilings(
             if lights is not None:
                 lights.extend(passage_light_seats(item, cut))
         if not panels:
-            if item.ground_axis is not None and lights is not None:
+            if item.at_ground and lights is not None:
                 lights.extend(passage_light_seats(item, cut))
             for patch in polygons(cut):
                 passage_ceiling(

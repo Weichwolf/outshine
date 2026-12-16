@@ -611,7 +611,7 @@ def fit_ground_contacts(
                 else (geometry,)
             )
         ),
-        *((p.corridor, p.properties) for p in covered_walks),
+        *((p.corridor, p.properties) for p in covered_walks if not p.ground_branches),
         *(
             (walk.course, walk.properties)
             for deck in architecture.bridge_networks

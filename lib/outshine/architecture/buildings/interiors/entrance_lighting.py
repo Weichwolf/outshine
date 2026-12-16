@@ -25,15 +25,28 @@ class EntranceLightSeat:
 def passage_light_seats(passage, cut):
     """Space downward lights along continuous covered spans beyond daylight reach."""
     height = passage.crown_m - passage.floor_m
-    for span in shapely.get_parts(passage.route.intersection(cut)):
-        if span.geom_type != "LineString" or height <= 0 or span.length <= 2 * height:
+    spans = (
+        (
+            segment
+            for path in passage.ground_branches
+            for segment in shapely.get_segments(path)
+        )
+        if passage.ground_branches
+        else shapely.get_parts(passage.route.intersection(cut))
+    )
+    # At a junction a bend can hide both daylight openings. Use the
+    # reach of the fixtures on each straight run behind the bend.
+    minimum = ENTRANCE_LIGHT_REACH_M / 2 if passage.ground_branches else 2 * height
+    spacing = ENTRANCE_LIGHT_REACH_M if passage.ground_branches else 1.5 * height
+    for span in spans:
+        if span.geom_type != "LineString" or height <= 0 or span.length <= minimum:
             continue
         axis = np.subtract(span.coords[-1], span.coords[0]) / span.length
         cross = np.array([-axis[1], axis[0]])
         half = axis * (FIXTURE_LENGTH_M / 2)
         side = cross * (FIXTURE_WIDTH_M / 2)
         corners = np.array([-half - side, half - side, half + side, -half + side])
-        count = floor(span.length / (1.5 * height))
+        count = max(1, floor(span.length / spacing))
         for station in np.linspace(0, span.length, count + 2)[1:-1]:
             xy = np.asarray(span.interpolate(station).coords[0])
             if cut.covers(shapely.Polygon(corners + xy)):

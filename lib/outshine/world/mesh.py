@@ -1084,7 +1084,7 @@ def _assemble(
             for form, tags in zip(forms, form_tags, strict=True)
             if form.foundation is not None
             and form.station is None
-            and all(p.ground_axis is not None for p in form.passages)
+            and all(p.at_ground for p in form.passages)
             and tags.get("roof:shape", tags.get("roof_shape")) in (None, "flat")
         },
         viaducts=(*viaducts, *architecture.road_bridges, *architecture.bridge_networks),
@@ -2295,11 +2295,7 @@ def _assemble(
     walk_limits = shapely.union_all(
         [
             *(walk.floor.footprint for walk in bridge_walks),
-            *(
-                p.corridor
-                for p in architecture.covered_walks
-                if p.ground_axis is not None
-            ),
+            *(p.corridor for p in architecture.covered_walks if p.at_ground),
         ]
     ).buffer(CONTACT_TOLERANCE_M)
     retired_outlines = replaced_bridge_outlines(
