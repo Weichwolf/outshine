@@ -515,22 +515,24 @@ def _boarding_walk(world, case, head, material, *, expected=None):
         if previous is None:
             assert index == 0
         else:
-            # A new car may branch at the nearest pad via one extra turn.
-            # Both doors of each car must share the route from its first pad.
-            branch = stop is not previous_stop and len(guide.coords) <= len(
-                previous.coords
-            )
-            parent = guides[0][1] if branch else previous
-            np.testing.assert_allclose(
-                np.asarray(parent.coords)[1:],
-                np.asarray(guide.coords)[3 if branch else 2 :],
-                atol=CONTACT_TOLERANCE_M,
-                rtol=0,
+            # A new car can continue at the last pad or branch at the
+            # first. Both doors on the same car must share the full tail.
+            parents = [previous]
+            if stop is not previous_stop:
+                parents.append(guides[0][1])
+            assert any(
+                len(guide.coords) >= len(parent.coords) + 1
+                and np.allclose(
+                    np.asarray(parent.coords)[1:],
+                    np.asarray(guide.coords)[1 - len(parent.coords) :],
+                    atol=CONTACT_TOLERANCE_M,
+                    rtol=0,
+                )
+                for parent in parents
             )
         reports.append(_door_walk(world, case, head, material, guide, door, landing))
         previous, previous_stop = guide, stop
-    if expected is None:
-        assert not doors, "unconnected door on the departure platform"
+    assert not doors, "unconnected door on a boarding platform"
     return reports
 
 

@@ -1296,6 +1296,30 @@ class StationRailLinkTest(unittest.TestCase):
                 np.testing.assert_allclose(walk.coords[0], [x, 0.15], atol=2e-6)
                 np.testing.assert_allclose(walk.coords[-1], [-4, 2], atol=2e-6)
 
+    def test_next_car_detours_around_a_cut_and_keeps_the_shared_walk(self):
+        platform = self._branch_platform()
+        _, near, _ = platform.stops
+        far = SimpleNamespace(
+            doors=near.doors + [44, 0, 0], landings=near.landings + [44, 0, 0]
+        )
+        rectangle = shapely.box(-10, 0, 55, 6)
+        xy = np.array(rectangle.exterior.coords)[:4]
+        vertices = np.c_[xy, platform.heights(xy)]
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        for depth, count in ((1.45, 4), (5.5, 2)):
+            footprint = rectangle.difference(shapely.box(8.8, -1, 9.2, depth))
+            source = replace(platform, stops=(near, far), footprint=footprint)
+            fitted, (points, triangles) = fit_boarding_walks(source, vertices, faces)
+            self.assertIs(points, vertices)
+            self.assertIs(triangles, faces)
+            self.assertEqual(len(fitted.boarding_walks), count)
+            if count == 4:
+                _, sibling, extension, end = fitted.boarding_walks
+                np.testing.assert_allclose(extension.coords[4:], sibling.coords[1:])
+                np.testing.assert_allclose(end.coords[2:], extension.coords[1:])
+                walk = shapely.LineString(end.coords[1:])
+                self.assertTrue(footprint.covers(walk.buffer(0.4)))
+
     def _branch_platform(self):
         platform = self._boarding_platform(0, separation=4)
         (first,) = platform.stops
