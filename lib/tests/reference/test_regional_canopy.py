@@ -75,7 +75,7 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 class RegionalCanopyTest(unittest.TestCase):
     @patch("outshine.vegetation.woodland_sites.tile_sites", return_value=())
-    def test_primary_branches_fit_between_trees_and_facades(self, _sites):
+    def test_primary_branches_fit_between_facades_and_rail_corridors(self, _sites):
         extent = shapely.box(0, -40, 400, 40)
         source = SimpleNamespace(
             lat=48.6,
@@ -86,8 +86,8 @@ class RegionalCanopyTest(unittest.TestCase):
             metric_features=lambda *_: (),
             height=lambda xy: np.zeros(len(xy)),
         )
-        xy = np.array([[211, -15], [213.6, -5], [213.6, 5], [219, 15]])
-        marks = np.array([[0.8, 0.25, scale] for scale in (1, 1, 1.5, 1.5)])
+        xy = np.array([[211, -15], [213.6, -5], [213.6, 5], [219, 15], [224, 18]])
+        marks = np.array([[0.8, 0.25, scale] for scale in (1, 1, 1.5, 1.5, 1)])
         batches = tree_batches(
             source,
             250,
@@ -95,7 +95,7 @@ class RegionalCanopyTest(unittest.TestCase):
             760,
             extent,
             riverside=(xy, marks),
-            building_footprints=(shapely.box(200, -20, 210, 20),),
+            crown_obstacles=(shapely.box(200, -20, 210, 20), shapely.box(225, -40, 229, 40)),
         )
         roots = [
             root[:2]

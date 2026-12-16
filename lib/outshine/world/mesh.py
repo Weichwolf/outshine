@@ -1667,7 +1667,7 @@ def _assemble(
             else form
             for form in forms
         ]
-    rail_corridors = shapely.STRtree(fitted.surface_rail_corridors)
+    rail_corridors = shapely.STRtree(architecture.surface_rail_corridors)
     rail_tracks_by_layer = defaultdict(list)
     for deck in fitted.rail_decks:
         deck_start = DeckFaces.starts(meshes)
@@ -1830,7 +1830,7 @@ def _assemble(
         wall_ground,
         bodies,
         (
-            *fitted.surface_rail_corridors,
+            *architecture.surface_rail_corridors,
             *(area for cut in mounted_clearances for area in cut.index.geometries),
         ),
     )

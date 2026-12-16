@@ -105,6 +105,7 @@ class ArchitecturePlan:
     bank_head_stairs: tuple = ()
     viaduct_rail_landings: tuple = ()
     viaduct_rail_approaches: tuple = ()
+    surface_rail_corridors: tuple = ()
     elevated_rail_forks: tuple = ()
     ramp_rail_conflicts: tuple = ()
     covered_waterways: tuple = ()
