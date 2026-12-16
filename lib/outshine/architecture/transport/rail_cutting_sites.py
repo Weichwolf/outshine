@@ -13,7 +13,7 @@ from .rail_routes import project_rail_courses, trace_rail_chains
 from .route_portals import RoutePortal, is_rail_cut
 
 if TYPE_CHECKING:
-    from .route_graph import RouteNode
+    from .route_records import RouteNode
 
 
 @dataclass(frozen=True, slots=True)

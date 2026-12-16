@@ -10,17 +10,16 @@ import shapely
 from scipy.sparse import block_diag, coo_matrix, csc_matrix, diags, eye, triu, vstack
 from scipy.sparse.csgraph import connected_components
 
-from outshine.architecture.transport.road_bridge_networks import (
-    APPROACH_SLOPE_SAMPLE_M,
-    CONTACT_TOLERANCE_M,
-    _bridge_surface_problem,
-    _BridgeSurfaceProblem,
-    _contact_matrix,
-    _longitudinal_profile,
+from outshine.architecture.transport.road_bridges import APPROACH_SLOPE_SAMPLE_M
+from outshine.architecture.transport.road_surface_constraints import (
+    BridgeSurfaceProblem,
+    bridge_surface_problem,
+    contact_matrix,
+    longitudinal_profile,
 )
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area
-from outshine.geometry.surface_overlay import surface_overlay
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, surface_overlay
 
 from .crossing_profiles import height_difference_rows
 from .heights import solve_profile_heights
@@ -81,7 +80,7 @@ def _road_problem(road, ground, source):
                 "A road needs a finite height basis for its pavement vertices"
             )
         if basis.shape[1] == 0:
-            return _BridgeSurfaceProblem(
+            return BridgeSurfaceProblem(
                 road.pavement,
                 csc_matrix((count, count)),
                 np.zeros(count),
@@ -92,7 +91,7 @@ def _road_problem(road, ground, source):
             )
     if not np.isfinite(road.ground_relief_m) or road.ground_relief_m < 0:
         raise ValueError("nonnegative finite ground relief required")
-    problem = _bridge_surface_problem(
+    problem = bridge_surface_problem(
         road.pavement,
         road.axes,
         road.grade_limits,
@@ -109,7 +108,7 @@ def _road_problem(road, ground, source):
     )
     if problem is None:
         return None
-    profiled = _longitudinal_profile(problem, road.axes)
+    profiled = longitudinal_profile(problem, road.axes)
     if profiled is problem and any(
         axis.length > 2 * APPROACH_SLOPE_SAMPLE_M for axis in road.axes
     ):
@@ -143,7 +142,7 @@ def _opening_constraints(surfaces, openings, columns_by_surface):
             return None
         for index, faces, sign in ((high, above, -1), (low, below, 1)):
             mesh = surfaces[index]
-            contact = _contact_matrix(
+            contact = contact_matrix(
                 mesh.vertices[:, :2], mesh.triangles, faces, points
             ).tocoo()
             rows.append(contact.row + count)

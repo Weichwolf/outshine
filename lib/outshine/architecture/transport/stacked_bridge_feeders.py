@@ -30,11 +30,7 @@ from outshine.architecture.transport.ramp_lane_packing import (
     LANE_GIRDER_WIDTH_M,
     pack_ramp_lanes,
 )
-from outshine.architecture.transport.road_bridge_networks import (
-    face_height,
-    fit_bridge_surface,
-    surface_overlay,
-)
+from outshine.architecture.transport.road_bridge_networks import fit_bridge_surface
 from outshine.architecture.transport.road_bridges import _lower_routes
 from outshine.architecture.transport.stacked_bridge_approaches import (
     SHORE_PATH_CROSSFALL,
@@ -68,6 +64,7 @@ from outshine.architecture.transport.walk_landings import (
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.polygons import polygons
+from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     indexed_surface_elevations,

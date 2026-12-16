@@ -11,10 +11,7 @@ from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.rail_foundations import RailFoundationIndex
-from outshine.architecture.transport.road_bridge_networks import (
-    BRIDGE_CROSSFALL,
-    fit_bridge_surface,
-)
+from outshine.architecture.transport.road_bridge_networks import fit_bridge_surface
 from outshine.architecture.transport.road_bridge_piers import _span_piers
 from outshine.architecture.transport.road_bridges import (
     APPROACH_SLOPE_SAMPLE_M,
@@ -22,6 +19,7 @@ from outshine.architecture.transport.road_bridges import (
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
 from outshine.architecture.transport.road_landing_profiles import fixed_join_curvature
+from outshine.architecture.transport.road_surface_constraints import BRIDGE_CROSSFALL
 from outshine.architecture.transport.stacked_bridge_approaches import (
     StackedBridgeApproach,
     _retaining_wall,

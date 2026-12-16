@@ -13,7 +13,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from .bridge_junctions import patch_mesh
 from .heights import _gradient_matrix, _gradient_weights
 from .passage_pavement import MAXIMUM_GRADE
-from .road_bridge_networks import _BridgeSurfaceProblem
+from .road_surface_constraints import BridgeSurfaceProblem
 from .stacked_road_profiles import fit_profile_opening
 
 
@@ -38,7 +38,7 @@ class RecessedWalkNetwork:
 class WalkNetworkProfile:
     footprint: shapely.Geometry
     ports: shapely.Geometry
-    problem: _BridgeSurfaceProblem
+    problem: BridgeSurfaceProblem
 
     def estimated_earthwork(self, fitted) -> float:
         displacement = fitted.vertices[:, 2] - self.problem.surface.vertices[:, 2]
@@ -86,7 +86,7 @@ def prepare_walk_network(footprint, ports, terrain, spacing, deadline):
         np.repeat(shapely.area(shapely.polygons(xy[faces])) / 3, 3),
         minlength=len(xy),
     )
-    problem = _BridgeSurfaceProblem(
+    problem = BridgeSurfaceProblem(
         mesh,
         diags(weights, format="csc"),
         -weights * heights,
@@ -121,7 +121,7 @@ def fit_walk_network(
     if walk is None:
         return None
     count = len(deck.vertices)
-    fixed_deck = _BridgeSurfaceProblem(
+    fixed_deck = BridgeSurfaceProblem(
         deck,
         csc_matrix((count, count)),
         np.zeros(count),

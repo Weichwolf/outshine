@@ -5,13 +5,10 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import pairwise
-from typing import TYPE_CHECKING
 
 from .route_portals import _spokes, _structure_end
+from .route_records import RouteNode
 from .route_tiles import opposing_spokes
-
-if TYPE_CHECKING:
-    from .route_graph import RouteNode
 
 
 @dataclass(frozen=True, slots=True)

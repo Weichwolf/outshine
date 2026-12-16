@@ -12,10 +12,7 @@ from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.rail_turnouts import ALIGNMENT_ALLOWANCE_M
-from outshine.architecture.transport.road_bridge_networks import (
-    BRIDGE_CLEARANCE_MARGIN_M,
-    ROAD_DECK_GUARD_WIDTH_M,
-)
+from outshine.architecture.transport.road_bridge_networks import ROAD_DECK_GUARD_WIDTH_M
 from outshine.architecture.transport.road_bridges import DECK_END_STEP_M, BridgeGround
 from outshine.architecture.transport.road_deck_connection import (
     PAVEMENT_SEAM_M,
@@ -24,6 +21,9 @@ from outshine.architecture.transport.road_deck_connection import (
     grounded_ramp_layouts,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
+from outshine.architecture.transport.road_surface_constraints import (
+    BRIDGE_CLEARANCE_MARGIN_M,
+)
 from outshine.architecture.transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
     LOWER_CLEARANCE,

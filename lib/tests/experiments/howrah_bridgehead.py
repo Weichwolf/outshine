@@ -10,12 +10,9 @@ from outshine.architecture.transport.bridgehead_fit import plan_water_bridgehead
 from outshine.architecture.transport.bridges import plan_water_crossings
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
-from outshine.architecture.transport.road_bridge_networks import (
-    face_height,
-    surface_overlay,
-)
 from outshine.architecture.transport.viaducts import SLAB_DEPTH
 from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     project_triangles,

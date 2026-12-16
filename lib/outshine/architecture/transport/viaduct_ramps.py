@@ -14,9 +14,10 @@ from .bridge_junctions import patch_mesh
 from .bridge_lane_layout import network_lane_paint
 from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
 from .bridges import ROAD_GUARD_SHOULDER_M
-from .road_bridge_networks import BRIDGE_CLEARANCE_MARGIN_M, fit_bridge_surface
+from .road_bridge_networks import fit_bridge_surface
 from .road_bridges import APPROACH_SLOPE_SAMPLE_M, _lower_routes
 from .road_grades import GRADE_LIMITS, carriageway_width
+from .road_surface_constraints import BRIDGE_CLEARANCE_MARGIN_M
 from .stacked_bridge_approaches import (
     StackedBridgeApproach,
     _retaining_wall,

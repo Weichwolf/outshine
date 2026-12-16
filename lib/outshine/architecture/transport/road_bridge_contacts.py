@@ -5,16 +5,13 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from math import sqrt
-from typing import TYPE_CHECKING
 
 import numpy as np
 import shapely
 
 from .route_geometry import insert_route_nodes, route_axis
+from .route_records import RouteNode, RoutePath
 from .route_tiles import opposing_spokes
-
-if TYPE_CHECKING:
-    from .route_graph import RouteNode, RoutePath
 
 
 @dataclass(frozen=True, slots=True)

@@ -8,7 +8,7 @@ import shapely
 
 from outshine.terrain.ground_surface import path_material, path_width
 
-from .route_graph import RoutePath
+from .route_records import RoutePath
 from .route_tiles import THROUGH_TURN_COSINE, geography
 
 ACCESS_MODES = frozenset({"walk", "bicycle"})

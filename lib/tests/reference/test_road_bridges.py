@@ -38,21 +38,17 @@ from outshine.architecture.transport.road_bridge_coupling import fit_coupled_bri
 from outshine.architecture.transport.road_bridge_networks import (
     RoadBridgeNetwork,
     _approach_contacts,
-    _axis_grade_change,
     _bridge_edge_paint,
-    _bridge_surface_problem,
     _fit_crossing_alternatives,
     _fit_high_side_spans,
     _fit_network,
     _network_top,
     _solve_bridge_surface,
     draw_road_bridge_network,
-    face_height,
     fit_bridge_surface,
     fit_remaining_road_crossings,
     network_dry_supports,
     plan_road_bridge_networks,
-    surface_overlay,
 )
 from outshine.architecture.transport.road_bridge_rail import RoadBridgeRailClearances
 from outshine.architecture.transport.road_bridge_terrain import (
@@ -83,6 +79,10 @@ from outshine.architecture.transport.road_deck_connection import (
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.road_guards import GUARD_HEIGHT_M, draw_road_guards
+from outshine.architecture.transport.road_surface_constraints import (
+    _axis_grade_change,
+    bridge_surface_problem,
+)
 from outshine.architecture.transport.road_tunnels import LINING_DEPTH, TerrainTunnel
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
@@ -116,6 +116,7 @@ from outshine.architecture.transport.viaducts import (
 from outshine.contracts import Mesh
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import (
     GroundRouteReplacement,
     indexed_surface_elevations,
@@ -2633,7 +2634,7 @@ class RoadBridgeTest(unittest.TestCase):
                 np.zeros(2),
                 4.0,
             )
-            profile = _bridge_surface_problem(
+            profile = bridge_surface_problem(
                 raw, (span,), np.array([0.085]), gates, (), (), ground, source
             )
             inputs.append((profile, gates, extensions, 0.085))
@@ -2664,7 +2665,7 @@ class RoadBridgeTest(unittest.TestCase):
             shapely.LineString([(0, 1), (0, 4)]),
         )
         courses = tuple(shapely.LineString([(-55, y), (0, y)]) for y in (-2.5, 2.5))
-        problem = _bridge_surface_problem(
+        problem = bridge_surface_problem(
             raw,
             courses,
             np.array([0.085, 0.085]),

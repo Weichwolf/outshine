@@ -21,7 +21,7 @@ from .rail_hardware import (
     rail_recipe_from_tags,
 )
 from .rail_parameters import RAIL_BORE_CLEARANCE_M, RAIL_BORE_WIDTH_M
-from .route_graph import RoutePath
+from .route_records import RoutePath
 from .route_tiles import geography
 from .subway_approaches import (
     MAXIMUM_REACH_M,
