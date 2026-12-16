@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.entrances import Frontage
 from outshine.architecture.transport.rail_hardware import RAIL_SECTION_HEIGHT
 from outshine.architecture.transport.stairs import (
     draw_suspended_stair,
@@ -20,6 +21,10 @@ from lib.tests.fixtures.infrastructure.catalog import (
     CONTINENTS,
     case_tiles,
     load_survey,
+)
+from lib.tests.fixtures.infrastructure.pedestrian_crossing_review import (
+    _check_entrance_walk,
+    _entrance_steps,
 )
 from lib.tests.fixtures.infrastructure.rail_journeys import distinct_exits
 from lib.tests.fixtures.infrastructure.rail_vehicle import body_clearance
@@ -237,6 +242,65 @@ class InfrastructureCorpusTest(unittest.TestCase):
         self.assertEqual(report["supported_samples"], report["samples"])
         self.assertEqual(report["longest_support_gap_m"], 0)
         self.assertGreater(_support(chord, elevations)["longest_support_gap_m"], 10)
+
+    def test_door_sweep_needs_the_full_apron_riser_and_overhead_space(self):
+        case = {
+            "door_enu_m": [0, 0],
+            "entrance_enu_m": [[3, 0], [1.5, 0]],
+            "width_m": 0.8,
+            "risers": 1,
+            "maximum_grade": 0.08,
+            "maximum_crossfall": 0.02,
+            "headroom_m": 2.1,
+        }
+
+        def build(*, gap=0, lip=0.6, beam=None):
+            world = LocalGeometry()
+            world.architecture.building_entrances[1] = Frontage(
+                0,
+                0,
+                0,
+                shapely.box(0, -1, 2, 1),
+                False,
+                stairs=shapely.box(0, -0.6, 0.75, 0.6),
+            )
+
+            def panel(name, start, end, half=0.6):
+                x, z = start
+                y, h = end
+                world.geometry.add(
+                    name,
+                    [[x, -half, z], [y, -half, h], [y, half, h], [x, half, z]],
+                    [[0, 1, 2], [0, 2, 3]],
+                )
+
+            panel("entrance door", (0, 0.15), (0, 2.4))
+            panel("foundation", (0, 0.15), (0.75, 0.15))
+            panel("portal stone", (0.75, 0.15), (0.75, 0), lip)
+            # A short missing strip between two former sampling stations.
+            panel("sidewalk", (0.75, 0), (0.76, 0))
+            panel("sidewalk", (0.76 + gap, 0), (4, 0))
+            world.support.ground_pavement_faces["sidewalk"] = [slice(0, 4)]
+            if beam is not None:
+                panel("beam", (beam, 2.2), (beam + 0.02, 2.2))
+            world.geometry.pack()
+            return world
+
+        world = build(beam=1.1)
+        self.assertEqual(_entrance_steps(world, case)["risers"], 1)
+        trace = shapely.LineString([(3, 0, 0), (1.5, 0, 0)])
+        _check_entrance_walk(world, trace, case)
+        with self.assertRaises(AssertionError):
+            _check_entrance_walk(
+                world, shapely.LineString([(3, 0, 0), (1.51, 0, 0)]), case
+            )
+        with self.assertRaises(AssertionError):
+            _check_entrance_walk(
+                world, shapely.LineString([(3, 0, 0), (1.5, 0, 0.1)]), case
+            )
+        for defect in ({"gap": 0.005}, {"lip": 0.39}, {"beam": 0.5}):
+            with self.subTest(**defect), self.assertRaises(AssertionError):
+                _entrance_steps(build(**defect), case)
 
     def test_stair_screen_needs_full_treads_closed_risers_and_rest_landings(self):
         def check(count, width=1.6, omit=None):

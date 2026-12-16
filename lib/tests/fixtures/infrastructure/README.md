@@ -236,9 +236,26 @@ refuge to the junction inside the pedestrian plaza. Check that the two
 marked crossings share one profile route and that both approaches reach
 the plaza. Continue across a single road surface with two observed
 axes and the following marked road to the building approach. Exclude
-the stair footprint from ground travel. Check the continuous walk to the
-lower landing and the emitted four risers, tread support and door sill
-separately. Step-free access remains unverified.
+the stair footprint from ground travel. Continue the 208.935 m walk
+from the northern port through the lower landing to the four risers
+and sill. The 2.395 m from landing to sill is a horizontal distance.
+Repeat the same entry checks at `vienna-schwedenplatz-stair-turn` and
+run both cases with `--offset-m 4 3`.
+
+Match the route endpoint to the lower landing in plan and height.
+Reconstruct the full 0.80 m strip from the emitted pavement. Between
+the landing and first riser, check both gradient components on each
+intersecting face. Heights vary linearly on a triangle, so the extrema
+of the first rise on a clipped edge occur at its endpoints. Check all
+such vertices. Project each vertical riser into its own plane and
+require full closure between tread levels across the strip.
+
+Test 2.10 m of headroom over the approach, apron and individual
+treads against the scene, allowing 10 mm for finishes. Exclude contact
+with each uphill riser by the 2 µm contact tolerance. At a recessed
+closed door check overhead space to the facade and floor support to
+the sill. The door swing, interior passage, moving body dynamics and
+step-free access remain unverified.
 The independent `sydney-central-rail-deck` case checks both open approaches
 and the intervening span on one continuous trace.
 

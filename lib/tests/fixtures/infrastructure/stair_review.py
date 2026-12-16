@@ -23,7 +23,7 @@ def _faces(world, materials, strip):
         yield v[t[scan_window_faces(v, t, strip.bounds)]]
 
 
-def _closed_riser(walls, axis, station, low, high):
+def _closed_riser(walls, axis, station, low, high, *, width=PASSAGE_WIDTH_M):
     # Project coplanar vertical panels into distance across the stair and
     # elevation. The union must close the whole width between the treads.
     start, point, stop = shapely.get_coordinates(
@@ -42,11 +42,11 @@ def _closed_riser(walls, axis, station, low, high):
     panels = shapely.polygons(
         np.stack((xy[use] @ transverse, walls[use, :, 2]), axis=2)
     )
-    width = PASSAGE_WIDTH_M / 2
+    half = width / 2
     return (
         shapely.union_all(panels)
         .buffer(_TOL)
-        .covers(shapely.box(-width, low, width, high))
+        .covers(shapely.box(-half, low, half, high))
     )
 
 
