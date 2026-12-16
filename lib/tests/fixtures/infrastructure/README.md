@@ -251,6 +251,17 @@ boarding checks with `--case sydney-central-service-walks` and
 A passing replay requires zero `pads_over_crossfall`. The report
 includes the number of adjusted pads and their steepest transition.
 
+Run `python -m lib.tests.fixtures.infrastructure.station_journey_review`
+and repeat with `--offset-m 4 3` to link the station and entrance windows.
+From the nearer landing follow the station flight, tunnel and western
+exit arm. Trace the public sidewalk from that arm and from the building
+landing to the same point in both directions. Check the common
+4.00 × 0.80 m strip in absolute height and finish at the sill. The
+reported horizontal distance includes the stair runs. This case and
+the walk from the covered rail spans share the T junction and the
+approach to the entrance. The two walks reach the junction from
+different directions.
+
 The separate
 `brisbane-roma-street-rail-decks` case follows the eastern sidewalk under
 three rail decks and across the two open gaps. It checks a single sweep

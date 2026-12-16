@@ -208,15 +208,19 @@ class LocalGeometry(Mapping):
                 *(crossing.footprint for crossing in crossings),
             ]
         ).intersection(window)
-        courses = tuple(
-            crossing.connected_course
-            for crossing in crossings
-            if crossing.connected_course is not None
-        ) + tuple(
-            line
-            for footway in self.architecture.covered_footways
-            if footway.footprint.intersects(window)
-            for line in (footway.course, *footway.connections)
+        courses = (
+            self.architecture.station_sidewalks
+            + tuple(
+                crossing.connected_course
+                for crossing in crossings
+                if crossing.connected_course is not None
+            )
+            + tuple(
+                line
+                for footway in self.architecture.covered_footways
+                if footway.footprint.intersects(window)
+                for line in (footway.course, *footway.connections)
+            )
         )
         # Paving under a stoop supports its steps but cannot serve as a through route.
         extensions = []

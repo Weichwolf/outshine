@@ -7,7 +7,6 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.boarding_pads import fit_boarding_pads
 from outshine.architecture.buildings.boarding_walks import (
-    _peak_change,
     fit_boarding_walks,
 )
 from outshine.architecture.buildings.building_envelope import BuildingVolume
@@ -60,6 +59,7 @@ from outshine.architecture.transport.elevated_rail import (
     deck_footprint,
 )
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
+from outshine.architecture.transport.pavement_junction_fit import peak_surface_change
 from outshine.architecture.transport.platform_sources import platform_outlines
 from outshine.architecture.transport.platform_surfaces import draw_elevated_platform
 from outshine.architecture.transport.rail_arch import plan_rail_arch
@@ -1232,7 +1232,7 @@ class StationRailLinkTest(unittest.TestCase):
         corners = [[0, 0, 0], [1, 0, 0.1], [1, 1, 0], [0, 1, 0.1]]
         before = Mesh(corners, [[0, 1, 2], [0, 2, 3]])
         after = Mesh(corners, [[0, 1, 3], [1, 2, 3]])
-        self.assertAlmostEqual(_peak_change(before, after), 0.1)
+        self.assertAlmostEqual(peak_surface_change(before, after), 0.1)
 
     def test_boarding_walk_keeps_the_door_and_stair_contacts(self):
         head = PlatformLanding(

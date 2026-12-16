@@ -8,6 +8,10 @@ from outshine.architecture.buildings.platform_passages import (
     _trim_toe_soil,
     trim_platform_contacts,
 )
+from outshine.architecture.buildings.station_sidewalks import (
+    continuations,
+    extend_sidewalk,
+)
 from outshine.architecture.buildings.station_tunnel import support_station_tunnels
 from outshine.architecture.buildings.station_walks import _descent_landing
 from outshine.architecture.buildings.surface_platforms import SurfacePlatform
@@ -258,6 +262,48 @@ class PlatformPassageTest(unittest.TestCase):
         faces = np.arange(len(points)).reshape(-1, 3)
         _, kept = _trim_toe_soil(points, faces, foot, 2.4)
         np.testing.assert_array_equal(kept, faces[1:])
+
+    def test_station_arm_follows_only_its_own_public_sidewalk(self):
+        arm = shapely.LineString([(0, 0), (6, 0)])
+        street = shapely.LineString([(-2, 0), (20, 0), (35, 3)])
+        domain = shapely.box(-50, -50, 50, 50)
+        tags = {"class": "path", "subclass": "footway"}
+        for route in (street, street.reverse()):
+            ((line, width),) = continuations(arm, [(route, tags)], domain)
+            np.testing.assert_allclose(line.coords[0], (0.0, 0.0), atol=1e-12)
+            self.assertEqual(line.coords[-1], (35.0, 3.0))
+            self.assertGreater(width, 1.6)
+        for extra in (
+            {"access": "private"},
+            {"foot": "no"},
+            {"brunnel": "tunnel"},
+            {"layer": 1},
+        ):
+            self.assertFalse(continuations(arm, [(street, tags | extra)], domain))
+        shortcut = shapely.LineString([(0, 0), (2, 1), (6, 0), (40, 0)])
+        self.assertFalse(continuations(arm, [(shortcut, tags)], domain))
+
+    def test_station_arm_keeps_both_seams_and_never_fills_a_gap(self):
+        course = shapely.LineString([(0, 0), (42, 0)])
+        arm = shapely.LineString([(0, 0), (6, 0)])
+        stations = np.arange(-1.0, 44.0)
+        xy = np.array([(x, y) for x in stations for y in (-0.9, 0.9)])
+        faces = np.vstack(
+            [[[i, i + 2, i + 3], [i, i + 3, i + 1]] for i in range(0, len(xy) - 2, 2)]
+        )
+        level = np.c_[xy, np.zeros(len(xy))]
+        _, kept, patch = extend_sidewalk(arm, course, 1.8, (level, faces))
+        self.assertIsNone(patch)
+        self.assertIs(kept[0], level)
+        slope = level.copy()
+        slope[:, 2] = 0.04 * xy[:, 1] * ((xy[:, 0] > 8) & (xy[:, 0] < 22))
+        guide, revised, patch = extend_sidewalk(arm, course, 1.8, (slope, faces))
+        self.assertGreater(guide.length, 30)
+        self.assertGreater(patch.bounds[0], 0)
+        self.assertLess(patch.bounds[2], guide.length)
+        self.assertIsNot(revised[0], slope)
+        gap = faces[abs(xy[faces, 0].mean(axis=1) - 15) > 1]
+        self.assertIsNone(extend_sidewalk(arm, course, 1.8, (slope, gap)))
 
     def test_turn_from_station_threshold_to_both_sidewalk_arms(self):
         for reverse in (False, True):
