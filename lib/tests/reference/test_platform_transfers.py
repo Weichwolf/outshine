@@ -16,7 +16,7 @@ from lib.experiments.transport.platform_transfers import (
     shared_floor,
     trial,
 )
-from lib.experiments.transport.street_landings import street_trial
+from lib.experiments.transport.street_landings import street_plan
 
 
 def sloping(platform, x):
@@ -62,7 +62,8 @@ class PlatformTransfers(unittest.TestCase):
 
     def test_street_stair_around_a_corner_links_both_islands_on_its_storey(self):
         branch = route("corridor", [(-2, -8), (-2, 0)], layer=-1)
-        features = [self.gallery, self.first, self.stairs, self.last, branch]
+        right = route("corridor", [(22, -8), (22, 0)], layer=-1)
+        features = [self.gallery, self.first, self.stairs, self.last, branch, right]
         [(level, passage, entries)] = candidates(features, self.islands)
         results = [
             trial(slot, line, self.islands[i], -3, passage) for i, slot, line in entries
@@ -74,16 +75,34 @@ class PlatformTransfers(unittest.TestCase):
         profile = shapely.LineString(
             [(-2.9, -8, -3.6), (-2, -8, -3.58), (-1.1, -8, -3.61)]
         )
-        stair, apron, destinations = street_trial(profile, transfer, features)
+        profiles = {
+            "a": (np.array([-2.0, -8.0]), profile),
+            "b": (
+                np.array([22.0, -8.0]),
+                shapely.transform(
+                    profile, lambda xyz: xyz + [24, 0, 0], include_z=True
+                ),
+            ),
+        }
+        floor, selected = street_plan(
+            transfer, features, profiles | {"duplicate": profiles["a"]}
+        )
+        self.assertEqual(set(selected), {"a", "b"})
+        self.assertEqual(selected["b"][1], [0, 1])
+        entry, destinations = selected["a"]
+        stair, apron = entry.stair, entry.triangles
+        for candidate, _ in selected.values():
+            self.assertLess(floor.intersection(candidate.apron).area, 1e-6)
+            self.assertLess(floor.intersection(candidate.stair.footprint).area, 1e-6)
         self.assertEqual(destinations, [0, 1])
         self.assertAlmostEqual(stair.heights[0], -3)
         self.assertAlmostEqual(stair.heights[-1], -3.595)
         for vertex in profile.coords:
             self.assertTrue(np.any(np.all(apron == vertex, axis=2)))
         other = route("corridor", [(-2, -8), (-2, 0)], layer=-2)
-        self.assertIsNone(street_trial(profile, transfer, [other]))
+        self.assertFalse(street_plan(transfer, [other], profiles)[1])
         short = route("corridor", [(-2, -8), (-2, -5)], layer=-1)
-        self.assertIsNone(street_trial(profile, transfer, [short]))
+        self.assertFalse(street_plan(transfer, [short], profiles)[1])
 
     def test_opposed_stair_directions_share_one_lower_floor(self):
         features = [self.gallery, self.first, self.stairs, self.last]
