@@ -5,7 +5,11 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.building_form import building_walls
 from outshine.architecture.buildings.building_foundations import BuildingFoundation
-from outshine.architecture.buildings.entrances import APPROACH_WIDTH_M, Frontage
+from outshine.architecture.buildings.entrances import (
+    APPROACH_WIDTH_M,
+    EntranceFloor,
+    Frontage,
+)
 from outshine.architecture.buildings.facade import SILL_MARGIN_M, STANDARD, FacadeView
 from outshine.architecture.buildings.facade_site import FacadeSite, facade_site
 from outshine.architecture.buildings.hillside import HEAD_DEPTH_M
@@ -29,7 +33,7 @@ class PlinthStone(unittest.TestCase):
             )
         buildings = shapely.STRtree([plan, neighbour])
         site = FacadeSite(buildings, 19)
-        if entry and entry.public_entry:
+        if entry and (entry.public_entry or entry.low):
             form = SimpleNamespace(
                 top=height,
                 bottom=0,
@@ -40,7 +44,10 @@ class PlinthStone(unittest.TestCase):
                 windows=STANDARD,
             )
             site = facade_site(
-                form, {"building": "retail", "id": 19}, buildings, public_entry=True
+                form,
+                {"building": "retail" if entry.public_entry else "house", "id": 19},
+                buildings,
+                entry=entry,
             )
 
         mesh = MeshBuffers()
@@ -104,6 +111,14 @@ class PlinthStone(unittest.TestCase):
         right = self.frontage(entry=door, neighbour=shapely.box(1, -5, 2, -0.03))
         self.assertGreater(right[:, 0].min(), 5)
 
+    def test_ramp_return_at_the_wall_shortens_the_course(self):
+        ramp = EntranceFloor(
+            shapely.box(7, -1, 9, -0.02), np.array([7, 0]), 0, np.array([0.02, 0])
+        )
+        door = Frontage(0, 6, 0, shapely.box(5, -2, 7, 0), True, ramp=(ramp,))
+        x = self.frontage(entry=door, height=5, grade=-0.2)[:, 0]
+        self.assertAlmostEqual(x[x > 6].min(), 9 + JOINT_M)
+
     def test_shopfront_coping_stays_below_panels_and_glass(self):
         door = Frontage(0, 6, 0, shapely.box(5, -2, 7, 0), False, public_use="cafe")
         mesh = self.wall_mesh(entry=door, grade=-0.2)
@@ -117,6 +132,16 @@ class PlinthStone(unittest.TestCase):
         trim = mesh["street trim"][0]
         cap = trim[(trim[:, 1] < 0) & (trim[:, 2] < 1)]
         self.assertAlmostEqual(cap[:, 2].max(), top)
+
+    def test_low_house_keeps_a_continuous_course_clear_of_the_door(self):
+        door = Frontage(0, 6, 0, shapely.box(5, -2, 7, 0), True)
+        mesh = self.wall_mesh(entry=door, grade=-0.2, height=5)
+        blocks = mesh["plinth stone"][0]
+        self.assertTrue(np.all(blocks[:, 1] < 0.01))
+        self.assertTrue(np.all(np.abs(blocks[:, 0] - 6) > APPROACH_WIDTH_M / 2))
+        sills = mesh["window sill"][0]
+        beside = np.abs(sills[:, 0] - door.station) > APPROACH_WIDTH_M / 2
+        self.assertLess(blocks[:, 2].max() + CAP_HEIGHT_M, sills[beside, 2].min())
 
     def test_single_storey_cafe_keeps_its_base(self):
         door = Frontage(0, 6, 0, shapely.box(5, -2, 7, 0), False, public_use="cafe")

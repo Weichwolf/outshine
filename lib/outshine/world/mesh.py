@@ -2034,7 +2034,7 @@ def _assemble(
                 form,
                 form_tags[index],
                 facade_obstacles,
-                public_entry=front is not None and front.public_entry,
+                entry=front,
                 planting=trough_plants,
                 latitude=getattr(source, "lat", None),
             ),

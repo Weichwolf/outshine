@@ -630,7 +630,11 @@ def building_walls(
             site = (
                 facade_site
                 if not ring_index
-                and (street or windows.workplace or (entry and entry.public_entry))
+                and (
+                    street
+                    or windows.workplace
+                    or (entry and (entry.public_entry or entry.low))
+                )
                 else None
             )
             if site is not None and entry is not None:

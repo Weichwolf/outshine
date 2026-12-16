@@ -24,9 +24,7 @@ def _frontage_runs(a, b, axis, normal, width, entry):
     right = entry.station + APPROACH_WIDTH_M / 2
     # Only the part against the wall matters, even when the path turns back.
     strip = shapely.Polygon([a, b, b + normal * CAP_M, a + normal * CAP_M])
-    for area in (entry.approach, entry.stairs):
-        if area is None:
-            continue
+    for area in entry.access_areas():
         points = shapely.get_coordinates(strip.intersection(area))
         if len(points):
             stations = (points - a) @ axis
