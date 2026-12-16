@@ -149,7 +149,7 @@ class CrossingCorridor:
     carriageways: tuple
     bands: tuple
 
-    def fit(self, drainage=()):
+    def fit(self, drainage=(), *, surface_grade=None):
         return _rebuild_crossing(
             self.mesh,
             self.area,
@@ -162,6 +162,7 @@ class CrossingCorridor:
             None,
             drainage=drainage,
             retessellate=True,
+            surface_grade=surface_grade,
         )
 
     def joins(self, crossing, surfaces):

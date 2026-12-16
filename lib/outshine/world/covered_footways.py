@@ -26,6 +26,7 @@ from outshine.architecture.transport.passage_pavement import (
 from outshine.architecture.transport.pavement_link_layouts import (
     restricted_walk_pavement,
 )
+from outshine.architecture.transport.road_grades import SHOULDER_GRADE
 from outshine.architecture.transport.route_graph import NON_PUBLIC
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
@@ -392,18 +393,25 @@ def _extend_over_refuge(
     walk, owner, link, records, legs, corridor, surfaces, pavement, accepts
 ):
     """Commit complete crossing pairs only with continuous turns from both approaches."""
-    fit = corridor.fit()
-    if fit is None:
+    # A thin seam can inherit a near-vertical terrain gradient. If a contact
+    # fails, refit once with the shoulder limit across the whole patch.
+    for limit in (None, SHOULDER_GRADE):
+        fit = corridor.fit(surface_grade=limit)
+        if fit is None:
+            return None
+        patch, first = _stage_crossing(records[0], pavement, surfaces, fit)
+        revised = surfaces | patch
+        measured = [
+            first,
+            *(_measure_crossing(item, pavement, revised) for item in records[1:]),
+        ]
+        if all(item is not None for item in measured):
+            break
+    else:
         return None
-    patch, first = _stage_crossing(records[0], pavement, surfaces, fit)
-    revised = surfaces | patch
-    measured = [
-        first,
-        *(_measure_crossing(item, pavement, revised) for item in records[1:]),
-    ]
-    if any(
-        item is None or item.centreline_grade > MAXIMUM_GRADE for item in measured
-    ) or not accepts(surfaces, revised, fit.affected):
+    if any(item.centreline_grade > MAXIMUM_GRADE for item in measured) or not accepts(
+        surfaces, revised, fit.affected
+    ):
         return None
     products = [
         replace(
