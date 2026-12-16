@@ -725,6 +725,11 @@ class LowFacadeTest(unittest.TestCase):
         self.assertEqual(front.sill, model.bottom)
         self.assertIsNotNone(front.walk)
         self.assertAlmostEqual(front.walk.contact.length, 1.55)
+        canopy = fit_entrance_canopy(
+            model, front, model.top, (), shapely.STRtree([]), (), WallGround(surfaces)
+        )
+        self.assertIsNotNone(canopy)
+        self.assertGreater(canopy.footprint.difference(front.walk.footprint).area, 0)
         faces = front.walk.mesh.vertices[front.walk.mesh.triangles]
         normals = np.cross(faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0])
         gradient = np.linalg.norm(normals[:, :2] / normals[:, 2, None], axis=1)
