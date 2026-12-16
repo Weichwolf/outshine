@@ -53,12 +53,28 @@ def _public_paths(features):
                 yield part.normalize(), tags
 
 
+def passage_level(tags):
+    storey, indoor = route_storey(tags)
+    if not (indoor or tags.get("brunnel") == "tunnel") or tags.get("subclass") not in {
+        "corridor",
+        "footway",
+        "path",
+        "pedestrian",
+    }:
+        return
+    try:
+        floor = float(storey or str(tags.get("layer", 0)))
+    except ValueError:
+        return
+    if np.isfinite(floor) and floor < 0:
+        return floor
+
+
 def corridors(features):
     stairs, lower = set(), defaultdict(set)
     for part, tags in _public_paths(features):
         kind = tags.get("subclass")
-        storey, indoor = route_storey(tags)
-        level = storey or str(tags.get("layer", 0))
+        storey, _ = route_storey(tags)
         if (
             kind == "steps"
             and not storey
@@ -66,26 +82,20 @@ def corridors(features):
             and tags.get("layer") in (None, "", 0, "0", "0.0")
         ):
             target = stairs
-        elif (indoor or tags.get("brunnel") == "tunnel") and kind in {
-            "corridor",
-            "footway",
-            "path",
-            "pedestrian",
-        }:
-            try:
-                floor = float(level)
-            except ValueError:
-                continue
-            if not np.isfinite(floor) or floor >= 0:
-                continue
+        elif (floor := passage_level(tags)) is not None:
             target = lower[floor]
         else:
             continue
         target.add(part)
     flights = shapely.STRtree(sorted(stairs, key=lambda g: g.wkb))
     for level, lines in sorted(lower.items()):
+        # Keep the polygon chords outside the swept disc at rounded turns.
+        quadrants = 8
+        radius = WALK_WIDTH_M / (2 * np.cos(np.pi / (4 * quadrants)))
         area = shapely.union_all(
-            shapely.buffer(sorted(lines, key=lambda g: g.wkb), WALK_WIDTH_M / 2)
+            shapely.buffer(
+                sorted(lines, key=lambda g: g.wkb), radius, quad_segs=quadrants
+            )
         )
         for passage in shapely.get_parts(area):
             nearby = flights.query(passage, "intersects")
