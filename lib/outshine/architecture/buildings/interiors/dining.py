@@ -6,7 +6,7 @@ import numpy as np
 
 from outshine.materials.palette import PENDANT_DIFFUSER
 
-from ..facade import members, placed
+from ..facade_geometry import members, placed
 from .sideboard import COUNTER_DEPTH_M, draw_sideboard
 
 TABLE_HALF_SPAN = 1.04

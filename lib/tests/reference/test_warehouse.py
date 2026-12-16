@@ -5,7 +5,7 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.building_form import building_form, draw_building
 from outshine.architecture.buildings.entrances import WALK_WIDTH_M
-from outshine.architecture.buildings.facade import HALL, FacadeView
+from outshine.architecture.buildings.facade_layout import HALL, FacadeView
 from outshine.architecture.buildings.interiors.hall import POST, _runs
 from outshine.architecture.buildings.interiors.warehouse import RAIL, UPRIGHT, _banks
 from outshine.geometry.mesh_buffers import MeshBuffers

@@ -40,7 +40,7 @@ from .buildings.covered_station_rails import (
     covered_station_rails,
     join_covered_rail_axes,
 )
-from .buildings.facade import window_proportions
+from .buildings.facade_layout import window_proportions
 from .buildings.platform_canopies import fit_platform_annexes, platform_canopies
 from .buildings.rail_cross_track_covers import (
     clear_station_overhangs,

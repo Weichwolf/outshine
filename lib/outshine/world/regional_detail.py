@@ -16,7 +16,7 @@ from outshine.architecture.buildings.building_envelope import (
 from outshine.architecture.buildings.building_foundations import SINK_M
 from outshine.architecture.buildings.building_roofs import plan_roofs
 from outshine.architecture.buildings.building_support import supported_parts
-from outshine.architecture.buildings.facade import (
+from outshine.architecture.buildings.facade_layout import (
     BAY_PITCH_M,
     HALL_PITCH_M,
     STOREY_PITCH_M,

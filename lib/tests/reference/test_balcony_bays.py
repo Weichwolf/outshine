@@ -10,15 +10,15 @@ from outshine.architecture.buildings.balcony_bays import (
     door_opening,
     privacy_screen,
 )
-from outshine.architecture.buildings.facade import (
+from outshine.architecture.buildings.facade import draw_facade
+from outshine.architecture.buildings.facade_layout import (
     LANDSCAPE,
     STANDARD,
     FacadeView,
-    draw_facade,
 )
 from outshine.architecture.buildings.facade_site import FacadeSite, facade_site
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.glazing import WINDOW_GLAZING
 from outshine.vegetation.trough_plants import trough_plants
 from outshine.world.view import support_height
 

@@ -2,7 +2,8 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.facade import FacadeView, draw_facade
+from outshine.architecture.buildings.facade import draw_facade
+from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.wall_ground import WallGround, perimeter_minima
 

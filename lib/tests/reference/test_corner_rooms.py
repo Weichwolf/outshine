@@ -3,9 +3,9 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_form import building_walls
-from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.glazing import WINDOW_GLAZING
 
 
 class CornerRoomTest(unittest.TestCase):

@@ -12,7 +12,7 @@ from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.palette import EXTERIOR_ENTRANCE_LIGHT_LENS
 
-from .building_envelope import exposed_wall
+from .building_envelope import FLAT_ROOF_DEPTH_M, exposed_wall
 from .entrances import (
     APPROACH_DEPTH_M,
     APPROACH_WALL_GAP_M,
@@ -23,8 +23,8 @@ from .entrances import (
     edge_frame,
     street_room_side,
 )
-from .facade import SILL_MARGIN_M, facade_bands, members, opening_axes, placed
-from .roof_edges import FLAT_ROOF_DEPTH_M
+from .facade_geometry import members, placed
+from .facade_layout import SILL_MARGIN_M, facade_bands, opening_axes
 
 CANOPY_WIDTH_M = 1.90
 CANOPY_PROJECTION_M = 1.20

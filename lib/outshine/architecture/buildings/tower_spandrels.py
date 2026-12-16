@@ -3,6 +3,9 @@
 import numpy as np
 import shapely
 
+from .facade_geometry import face_grid, members, rectangles
+from .facade_layout import SILL_MARGIN_M, opening_axes
+
 FINISH = "painted iron"
 
 
@@ -12,8 +15,6 @@ def stack_height(pier_spacing):
 
 
 def local_panels(repeat, spacing, detail, doors, clear, rise):
-    from .facade import SILL_MARGIN_M, face_grid, members, opening_axes, rectangles
-
     if repeat.rows < 2:
         return
     usable = detail > 0

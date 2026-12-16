@@ -5,7 +5,8 @@ from itertools import pairwise
 import numpy as np
 import shapely
 
-from .facade import RELIEF_PIXELS, members, placed, rectangles, wall_panel
+from .facade_geometry import members, placed, rectangles, wall_panel
+from .facade_layout import RELIEF_PIXELS
 
 
 def plant_footprint(plan, *, tower=False):

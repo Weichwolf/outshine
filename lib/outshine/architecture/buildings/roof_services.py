@@ -4,7 +4,7 @@ import numpy as np
 import shapely
 
 from ._rectangle import minimum_rectangle
-from .facade import members
+from .facade_geometry import members
 from .facade_site import RESIDENTIAL
 from .roof_access import draw_stair_head, draw_walk_pads, service_rows
 
@@ -195,7 +195,6 @@ def draw_roof_services(
 
 def draw_access(meshes, origin, axes, deck, shared):
     """A closed, hinged roof hatch with a clear landing on its latch side."""
-
     def box(material, x, y, bottom, top):
         points, faces = members([x], [y], bottom, top)
         points[:, :2] = points[:, :2] @ axes + origin
@@ -221,7 +220,6 @@ def draw_access(meshes, origin, axes, deck, shared):
 
 def draw_condenser(meshes, centre, axes, deck, fans, half):
     """Seat a compact or twin-fan package on two rails."""
-
     def emit(material, points, faces):
         points[:, :2] = points[:, :2] @ axes + centre
         points[:, 2] += deck

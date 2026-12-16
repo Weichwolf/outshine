@@ -8,7 +8,7 @@ import shapely
 from outshine.architecture.transport.bridges import retaining_edge_guards
 from outshine.architecture.transport.tunnel_guards import RETAINING_GUARD_DROP_M
 
-from .building_envelope import exposed_wall
+from .building_envelope import FLAT_ROOF_DEPTH_M, exposed_wall
 from .entrances import (
     DOOR_HEIGHT_M,
     ENTRY_LANDING_M,
@@ -21,7 +21,6 @@ from .entrances import (
     edge_frame,
     has_street_storey,
 )
-from .roof_edges import FLAT_ROOF_DEPTH_M
 from .setback import setback_storey
 
 

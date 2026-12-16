@@ -6,10 +6,14 @@ from zlib import crc32
 
 import numpy as np
 
+from outshine.materials.glazing import WINDOW_GLAZING
+
 from .balconies import BalconyPlan, balcony_plates, balcony_surface
 from .balcony_infill import guard_cladding, without_front
 from .balcony_planters import planter_parts
 from .balcony_seating import seating
+from .facade_geometry import face_grid, members, placed, rectangles
+from .facade_openings import opening_parts
 from .facade_site import solar_exposure
 from .guards import MAX_SPACING_M, POST_M
 from .interiors import FINISHED_FLOOR_M
@@ -55,8 +59,6 @@ def deck_parts(plan):
 @lru_cache(maxsize=64)
 def picket_guard(plan):
     """One reusable three-sided railing above a low solid upstand."""
-    from .facade import members
-
     half = (plan.width_m - plan.guard_m) / 2
     front = plan.depth_m - plan.guard_m / 2
     top = plan.guard_height_m
@@ -101,8 +103,6 @@ def picket_guard(plan):
 
 
 def _edge_band(plan, low, high):
-    from .facade import face_grid
-
     half = plan.width_m / 2
     rim = np.array([[-half, 0], [-half, plan.depth_m], [half, plan.depth_m], [half, 0]])
     edges = np.stack((rim[:-1], rim[1:]), axis=1)
@@ -138,8 +138,6 @@ def _plate_parts(plan, open_guard):
 
 @lru_cache(maxsize=64)
 def _flat_door(pitch, height):
-    from .facade import face_grid, rectangles
-
     left, sill, right, head = door_opening(pitch / 2, height)
     edges = rectangles([[0, left], [right, pitch]], [[0, height]])
     bands = rectangles([[left, right]], [[0, sill], [head, height]])
@@ -155,8 +153,6 @@ def _flat_door(pitch, height):
 def _draw_plates(
     meshes, plan, repeat, a, axis, normal, bottom, wall, open_guard, cladding
 ):
-    from .facade import placed
-
     pitch, height = repeat.cell_size_m
     panel, glass = _flat_door(pitch, height)
     centre = a + axis * (pitch / 2)
@@ -185,8 +181,6 @@ def _draw_plates(
 @lru_cache(maxsize=64)
 def privacy_screen(plan, height, side):
     """Vertical fins inside the guard, spanning between stacked slabs."""
-    from .facade import members
-
     outer = plan.width_m / 2 - plan.guard_m - 0.025
     inner = outer - 0.085
     if inner <= door_opening(0, height)[2]:
@@ -203,8 +197,6 @@ def privacy_screen(plan, height, side):
 @lru_cache(maxsize=128)
 def balcony_blind(plan, height, drop, stripe):
     """Hang a weighted exterior roller blind from the slab above the rail."""
-    from .facade import members
-
     soffit = height - plan.slab_m
     roll = soffit - 0.11
     half = plan.width_m / 2 - 0.24
@@ -215,8 +207,6 @@ def balcony_blind(plan, height, drop, stripe):
     parts = [("painted iron", *case)]
     edge = roll - (roll - max(1.95, plan.guard_height_m + 0.75)) * drop
     if roll - edge > 0.06:
-        from .facade import face_grid, rectangles
-
         width = half - 0.03
         count = max(1, round(2 * width / 0.32))
         breaks = np.linspace(-width, width, count + 1)
@@ -251,11 +241,6 @@ def balcony_shade(plan, height):
 
 def draw_doors(meshes, repeat, glazing, a, axis, normal, bottom, wall, *, recess):
     """Share the glazed threshold and frame across balcony and terrace bays."""
-    from outshine.materials.palette import WINDOW_GLAZING
-
-    from .facade import placed
-    from .street_facade import opening_parts
-
     pitch, height = repeat.cell_size_m
     panel, pane = _flat_door(pitch, height)
     opening = door_opening(pitch / 2, height)
@@ -288,8 +273,6 @@ def draw_stack(
     site,
     column,
 ):
-    from .facade import placed
-
     pitch, height = repeat.cell_size_m
     open_guard = repeat.opening_width < repeat.opening_height
     centre = a + axis * (pitch / 2)

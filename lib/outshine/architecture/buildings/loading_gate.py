@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from .facade import members, placed
+from .facade_geometry import members, placed
 from .roller_gates import RollerGate, leaf_surface
 
 GATE_DEPTH_M = 0.18

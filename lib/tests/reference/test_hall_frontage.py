@@ -4,10 +4,14 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_form import building_walls
-from outshine.architecture.buildings.facade import HALL, FacadeView, window_proportions
+from outshine.architecture.buildings.facade_layout import (
+    HALL,
+    FacadeView,
+    window_proportions,
+)
 from outshine.architecture.buildings.street_facade import street_openings
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.glazing import WINDOW_GLAZING
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.regional_detail import visible_windows
 

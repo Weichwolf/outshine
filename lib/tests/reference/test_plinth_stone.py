@@ -10,7 +10,11 @@ from outshine.architecture.buildings.entrances import (
     EntranceFloor,
     Frontage,
 )
-from outshine.architecture.buildings.facade import SILL_MARGIN_M, STANDARD, FacadeView
+from outshine.architecture.buildings.facade_layout import (
+    SILL_MARGIN_M,
+    STANDARD,
+    FacadeView,
+)
 from outshine.architecture.buildings.facade_site import FacadeSite, facade_site
 from outshine.architecture.buildings.hillside import HEAD_DEPTH_M
 from outshine.architecture.buildings.plinth_stone import CAP_HEIGHT_M, JOINT_M

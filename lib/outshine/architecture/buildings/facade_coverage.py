@@ -1,7 +1,7 @@
 """Compact metrical facade axes and analytic rectangular opening coverage."""
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
 import numpy as np
 

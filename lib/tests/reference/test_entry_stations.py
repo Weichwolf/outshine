@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.buildings.entrances import DOOR_WIDTH_M, Frontage
-from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.buildings.facade_site import FacadeSite
 from outshine.architecture.buildings.street_facade import draw_street_storey
 from outshine.geometry.mesh_buffers import MeshBuffers

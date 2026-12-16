@@ -56,6 +56,19 @@ from outshine.vegetation.plants.picea import rubens
 assert "outshine.vegetation.woodland" not in sys.modules
 """)
 
+    def test_opening_parts_load_without_facade_assembly_or_material_palette(self):
+        self.fresh("""
+from outshine.architecture.buildings.facade_geometry import members
+from outshine.architecture.buildings.facade_layout import STANDARD, facade_bands
+from outshine.architecture.buildings.facade_openings import opening_parts
+from outshine.materials.glazing import WINDOW_GLAZING
+assert list(facade_bands(8., 6., 2, True, STANDARD))
+assert list(opening_parts((0., 0., 1.5, 2.), WINDOW_GLAZING, True))
+assert "outshine.materials.palette" not in sys.modules
+for name in ("facade", "street_facade", "balcony_bays", "modelling", "interiors.window_views"):
+    assert f"outshine.architecture.buildings.{name}" not in sys.modules, name
+""")
+
     def test_channel_sections_do_not_load_transport_planning(self):
         self.fresh("""
 from outshine.water import axis_channels

@@ -5,12 +5,12 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.facade import (
+from outshine.architecture.buildings.facade import draw_facade
+from outshine.architecture.buildings.facade_layout import (
     MIN_UPPER_STOREY_M,
     OFFICE,
     SCHOOL,
     FacadeView,
-    draw_facade,
     facade_bands,
 )
 from outshine.architecture.buildings.interiors.bookcases import DEPTH_M

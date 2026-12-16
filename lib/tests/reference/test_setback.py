@@ -4,10 +4,13 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_colours import building_seed
-from outshine.architecture.buildings.building_envelope import BuildingVolume
+from outshine.architecture.buildings.building_envelope import (
+    FLAT_ROOF_DEPTH_M,
+    BuildingVolume,
+)
 from outshine.architecture.buildings.building_form import building_form, draw_building
-from outshine.architecture.buildings.facade import FacadeView
-from outshine.architecture.buildings.roof_edges import FLAT_ROOF_DEPTH_M, draw_flat_roof
+from outshine.architecture.buildings.facade_layout import FacadeView
+from outshine.architecture.buildings.roof_edges import draw_flat_roof
 from outshine.architecture.buildings.roof_plant import crown_shells, draw_plant_room
 from outshine.architecture.buildings.setback import (
     Setback,

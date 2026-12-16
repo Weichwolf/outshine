@@ -300,6 +300,20 @@ for connecting axes. None of these inputs requires a completed bridge
 or a buried road. The import audit rejects cycles involving transport,
 geometry or water modules, including type-only dependencies.
 
+### Facade layout and construction
+
+`buildings.facade_layout` selects window families and publishes storey and
+opening axes in metres. `facade_coverage` owns the repeat and its analytic
+area filter. `facade_geometry` constructs panels and members in local wall
+coordinates. `facade_openings` shares sills, reveals, door leaves and
+hardware across street fronts, upper storeys, balconies and gables.
+`facade` composes the elevation and selects detail for the view.
+
+The envelope supplies flat roof depth to the roof, canopy and stair fits.
+`materials.glazing` owns the window surface name, index of refraction,
+roughness and transmission used by geometry, Cycles and GLSL. Building
+an opening requires neither the full material palette nor room assembly.
+
 ### Hip roof planning
 
 The public modelling interface exports plan records and preparation limits

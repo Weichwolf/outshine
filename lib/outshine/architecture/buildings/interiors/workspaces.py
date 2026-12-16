@@ -6,7 +6,7 @@ import numpy as np
 
 from outshine.materials.palette import ENTRANCE_LIGHT_LENS
 
-from ..facade import members, placed
+from ..facade_geometry import members, placed
 from . import bookcases
 from .placement import Furnishing
 

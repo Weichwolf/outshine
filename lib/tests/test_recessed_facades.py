@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
-from outshine.architecture.buildings.facades import FacadeRepeat
+from outshine.architecture.buildings.facade_coverage import FacadeRepeat
 from outshine.architecture.buildings.recessed_facades import RecessPlan, recess_surface
 
 

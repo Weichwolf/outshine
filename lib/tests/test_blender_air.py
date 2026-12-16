@@ -11,7 +11,7 @@ import numpy as np
 class WindowAirlight(unittest.TestCase):
     def test_glazing_against_an_opaque_room_and_distant_landscape(self):
         import bpy
-        from outshine.materials.palette import WINDOW_GLAZING
+        from outshine.materials.glazing import WINDOW_GLAZING
         from outshine.rendering.blender import surface_material
         from outshine.rendering.blender_air import (
             aerial_rays,

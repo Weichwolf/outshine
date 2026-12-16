@@ -11,7 +11,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 
-from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.transport.ground_lane_markings import WheelPolish
 from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M
 from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw, index_triangles

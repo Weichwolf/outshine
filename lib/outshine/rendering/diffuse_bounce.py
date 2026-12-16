@@ -8,12 +8,12 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+from outshine.materials.glazing import WINDOW_GLAZING
 from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_TRAIL
 from outshine.materials.palette import (
     DIFFUSE_TRANSMISSION,
     METALLIC,
     SURFACES,
-    WINDOW_GLAZING,
     surface_properties,
 )
 from outshine.materials.pavement_rain import PAVEMENT_ALBEDO, PAVEMENT_BASE

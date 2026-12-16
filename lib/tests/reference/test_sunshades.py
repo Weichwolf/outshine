@@ -4,12 +4,8 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.display_awnings import draw_display_awnings
 from outshine.architecture.buildings.entrances import Frontage
-from outshine.architecture.buildings.facade import (
-    OFFICE,
-    SCHOOL,
-    FacadeView,
-    draw_facade,
-)
+from outshine.architecture.buildings.facade import draw_facade
+from outshine.architecture.buildings.facade_layout import OFFICE, SCHOOL, FacadeView
 from outshine.architecture.buildings.facade_site import FacadeSite
 from outshine.architecture.buildings.street_facade import draw_street_storey
 from outshine.architecture.transport.bus_platforms import PEDESTRIAN_HEADROOM_M

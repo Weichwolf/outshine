@@ -13,7 +13,7 @@ from .entrances import (
     TREAD_DEPTH_M,
     entrance_treads,
 )
-from .facade import members, placed
+from .facade_geometry import members, placed
 from .guards import MAX_SPACING_M, POST_M
 from .stoop_lighting import draw_stoop_luminaire
 

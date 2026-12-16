@@ -2,8 +2,10 @@ import unittest
 
 import numpy as np
 import shapely
-
-from outshine.architecture.buildings.facades import FacadeRepeat,rectangle_coverage
+from outshine.architecture.buildings.facade_coverage import (
+    FacadeRepeat,
+    rectangle_coverage,
+)
 
 
 def explicit(repeat,centres,footprints):

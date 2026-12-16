@@ -5,6 +5,8 @@ from zlib import crc32
 
 import numpy as np
 
+from .facade_geometry import face_grid, members, placed
+from .facade_layout import OPENING_PIXELS, opening_axes
 from .facade_site import solar_exposure
 
 GUIDE_HEIGHT = 0.045
@@ -22,8 +24,6 @@ def _slat_count(half):
 
 @lru_cache(maxsize=128)
 def shutter_parts(width, height, opening):
-    from .facade import members
-
     half = width / 2
     centre = half * opening
     leaves = np.array([[-half - centre, -centre], [centre, centre + half]])
@@ -55,8 +55,6 @@ def shutter_parts(width, height, opening):
 
 def shutter_plates(width, height, openings, sills, tangent):
     """Fold unresolved slat sides and cross rails into the two leaves."""
-    from .facade import face_grid
-
     half = width / 2
     pitch = half / _slat_count(half)
     slant = abs(tangent)
@@ -85,8 +83,6 @@ def shutter_plates(width, height, openings, sills, tangent):
 def draw_shutters(
     meshes, site, repeat, a, axis, normal, bottom, columns, balconies, view
 ):
-    from .facade import OPENING_PIXELS, opening_axes, placed
-
     pitch, rise = repeat.cell_size_m
     width = pitch * repeat.opening_width
     height = rise * repeat.opening_height

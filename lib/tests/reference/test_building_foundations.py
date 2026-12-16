@@ -15,7 +15,7 @@ from outshine.architecture.buildings.building_foundations import (
     building_foundations,
 )
 from outshine.architecture.buildings.entrances import STREET_STOREY_M, frontages
-from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.buildings.hillside import (
     draw_retained_wall,
     fit_hillside_storeys,
@@ -24,7 +24,7 @@ from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeCon
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.mesh_crop import crop_triangles
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.glazing import WINDOW_GLAZING
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.mesh import assemble
 from outshine.world.road_terrain import RoadTerrain, TerrainTile, _geography

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.buildings.facade_site import FacadeSite
 from outshine.architecture.buildings.interiors import FINISHED_FLOOR_M
 from outshine.architecture.buildings.roof_edges import draw_roof_terrace
@@ -14,7 +14,7 @@ from outshine.architecture.buildings.terrace import (
     terrace_pergola,
 )
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.glazing import WINDOW_GLAZING
 from outshine.vegetation.trough_plants import trough_plants
 
 

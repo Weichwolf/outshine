@@ -61,7 +61,7 @@ class BlenderDaylight(unittest.TestCase):
     def test_cycles_window_sheet_has_two_air_facing_sides(self):
         import bpy
         from mathutils import Vector
-        from outshine.materials.palette import WINDOW_GLAZING
+        from outshine.materials.glazing import WINDOW_GLAZING
         from outshine.rendering.blender import surface_material
         from outshine.rendering.blender_air import capture_linear
 

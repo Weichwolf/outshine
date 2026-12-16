@@ -9,13 +9,13 @@ from outshine.architecture.buildings.clay_roof import (
     draw_courses,
     draw_ridges,
 )
-from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.buildings.roof_edges import (
     GABLE_OVERHANG_M,
     draw_gable_overhang,
 )
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.glazing import WINDOW_GLAZING
 
 
 class ClayRoofTest(unittest.TestCase):

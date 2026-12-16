@@ -11,7 +11,12 @@ from outshine.architecture.buildings.building_roofs import (
     gable_plan,
     plan_roofs,
 )
-from outshine.architecture.buildings.facade import HALL, OFFICE, STANDARD, FacadeView
+from outshine.architecture.buildings.facade_layout import (
+    HALL,
+    OFFICE,
+    STANDARD,
+    FacadeView,
+)
 from outshine.architecture.buildings.gable_windows import draw_gable_window
 from outshine.architecture.buildings.roof_edges import (
     FASCIA_DEPTH_M,
@@ -22,7 +27,7 @@ from outshine.architecture.buildings.roof_edges import (
 )
 from outshine.architecture.buildings.roof_services import draw_roof_services
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.glazing import WINDOW_GLAZING
 from outshine.world.mesh import assemble
 
 

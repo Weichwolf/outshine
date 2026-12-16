@@ -10,7 +10,7 @@ from outshine.architecture.buildings.building_form import (
     draw_building,
 )
 from outshine.architecture.buildings.entrances import WALK_WIDTH_M, Frontage
-from outshine.architecture.buildings.facade import HALL, HALL_PITCH_M, FacadeView
+from outshine.architecture.buildings.facade_layout import HALL, HALL_PITCH_M, FacadeView
 from outshine.architecture.buildings.hall_roof import draw_rooflights
 from outshine.architecture.buildings.interiors.hall import (
     BEAM_DEPTH,
@@ -20,7 +20,7 @@ from outshine.architecture.buildings.interiors.hall import (
     _runs,
 )
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.glazing import WINDOW_GLAZING
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 from shapely.affinity import rotate

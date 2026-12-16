@@ -8,7 +8,7 @@ import shapely
 
 from outshine.geometry.mesh_buffers import MeshBuffers
 
-from ..facade import members, placed
+from ..facade_geometry import members, placed
 from . import FINISHED_FLOOR_M
 from .curtains import HEM_RIPPLE_M, TRACK_OFFSET_M
 from .placement import Furnishing

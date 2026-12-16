@@ -5,7 +5,7 @@ from itertools import pairwise
 import numpy as np
 import shapely
 
-from .facade import members, wall_panel
+from .facade_geometry import members, wall_panel
 
 
 def draw_stair_head(meshes, centre, axes, deck):

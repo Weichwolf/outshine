@@ -8,7 +8,7 @@ from outshine.architecture.buildings.building_colours import (
     mapped_colour,
 )
 from outshine.architecture.buildings.building_envelope import building_groups
-from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.buildings.roof_finish import pitched_finish
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
 from outshine.materials.palette import surface_properties

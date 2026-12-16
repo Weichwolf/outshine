@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .facades import FacadeRepeat
+from .facade_coverage import FacadeRepeat
 
 
 @dataclass(frozen=True, slots=True)

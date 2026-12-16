@@ -35,7 +35,7 @@ from outshine.architecture.buildings.entrances import (
     frontages,
     pave_entrances,
 )
-from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.buildings.facade_site import facade_site
 from outshine.architecture.buildings.gable_windows import draw_gable_window
 from outshine.architecture.buildings.hillside import fit_hillside_storeys

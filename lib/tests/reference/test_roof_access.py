@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.buildings.roof_access import service_rows
 from outshine.architecture.buildings.roof_edges import draw_flat_roof
 from outshine.architecture.buildings.roof_services import draw_roof_services

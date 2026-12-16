@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .facades import interval_area, rectangle_coverage
+from .facade_coverage import interval_area, rectangle_coverage
 
 CHANNELS = ("wall", "frame", "glass", "band")
 
