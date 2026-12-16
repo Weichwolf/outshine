@@ -15,6 +15,10 @@ class DriveProfile:
     upper_start: int
 
 
+def strip_polygon(edges):
+    return shapely.Polygon(np.vstack((edges[:, 0], edges[::-1, 1])))
+
+
 def _sections(axis, width):
     xy = shapely.get_coordinates(shapely.remove_repeated_points(axis))
     delta = np.diff(xy, axis=0)
