@@ -584,6 +584,22 @@ class LowFacadeTest(unittest.TestCase):
             self.assertAlmostEqual(region.bounds[kept], patch.bounds[kept])
             self.assertIsNone(shortened(direction, 2.2))
 
+            # A neighbouring entrance can consume the same transition.
+            def neighbour(distance, direction=direction):
+                x = walk.contact.centroid.x + direction * distance
+                return shapely.box(x - 0.01, 5, x + 0.01, 7)
+
+            entry = neighbour(reach)
+            turn, _, free = fit_stair_turn(
+                front, side, ground, shapely.STRtree([entry])
+            )
+            self.assertEqual(turn.courses, fitted.courses)
+            self.assertTrue(free.disjoint(entry))
+            self.assertAlmostEqual(free.area, region.area)
+            self.assertIsNone(
+                fit_stair_turn(front, side, ground, shapely.STRtree([neighbour(2.2)]))
+            )
+
     def test_sloping_street_keeps_the_last_riser_level_across_the_walk(self):
         model = SimpleNamespace(
             polygon=shapely.box(-4, 0, 4, 7),

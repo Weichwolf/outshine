@@ -50,15 +50,19 @@ def _routes_supported(mesh, area, courses):
     )
 
 
-def _supported_strip(mid, along, across, cover):
-    # Shorten only the transition where the straight sidewalk ends. Preserve
+def _supported_strip(mid, along, across, cover, reserved):
+    # Shorten only the transition where free sidewalk ends. Preserve
     # the through route and at least one passage width beyond each end.
     supported = cover.buffer(CONTACT_TOLERANCE_M)
     reaches = []
     for direction in (-1, 1):
         for margin in (_HALF_RUN_M, _HALF_RUN_M - PASSAGE_WIDTH_M / 2, PASSAGE_WIDTH_M):
             end = mid + direction * (_HALF_RUN_M + margin) * along
-            if supported.covers(_strip(mid, end, across)):
+            part = _strip(mid, end, across)
+            if (
+                supported.covers(part)
+                and not reserved.query(part.buffer(0.001), "intersects").size
+            ):
                 reaches.append(end)
                 break
         else:
@@ -103,16 +107,16 @@ def fit_stair_turn(front, sidewalk, ground, reserved):
     courses = (approach, through)
     edge = mid + np.outer([-2, 2], along) * _HALF_RUN_M
     strip = _strip(*edge, across)
-    if len(reserved.query(strip.buffer(0.001), "intersects")):
-        return None
     surfaces = {
         "sidewalk": sidewalk,
         "paving": (walk.mesh.vertices, walk.mesh.triangles),
     }
     local = _local_surfaces(surfaces, strip.union(walk.footprint), tuple(surfaces))
     cover = shapely.union_all(local["sidewalk"][2], grid_size=1e-6)
-    if not cover.buffer(tol).covers(strip):
-        strip = _supported_strip(mid, along, across, cover)
+    if reserved.query(strip.buffer(0.001), "intersects").size or not cover.buffer(
+        tol
+    ).covers(strip):
+        strip = _supported_strip(mid, along, across, cover, reserved)
         if strip is None:
             return None
     side = strip.buffer(0.001, join_style=2).intersection(cover, grid_size=1e-6)
