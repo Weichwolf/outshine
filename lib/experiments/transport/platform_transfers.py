@@ -10,7 +10,12 @@ import shapely
 from outshine.architecture.buildings.platform_underpass import (
     COVER_M,
     HEADROOM_M,
+    MARGIN_M,
     WALK_WIDTH_M,
+)
+from outshine.architecture.transport.platform_surfaces import (
+    PLATFORM_NOSING_WIDTH_M,
+    PLATFORM_WARNING_WIDTH_M,
 )
 from outshine.architecture.transport.route_class import NON_PUBLIC, route_storey
 from outshine.architecture.transport.stairs import (
@@ -127,21 +132,34 @@ def _runs(slot, flight):
             yield start, end, along
 
 
-def trial(slot, flight, platform, floor, passage):
+def trial(slot, flight, platform, floor, passage, *, bed=None):
     """Size a replacement shaft and two flat landings before any terrain cuts."""
+    edge = shapely.union_all(platform.boarding_edges)
+    warning = edge.buffer(PLATFORM_NOSING_WIDTH_M + PLATFORM_WARNING_WIDTH_M)
     for start, end, along in _runs(slot, flight):
         landing = GROUND_LANDING_M * along
         upper = shapely.LineString([end, end + landing]).buffer(
             WALK_WIDTH_M / 2, cap_style="flat"
         )
-        lower = shapely.LineString([start, start - landing]).buffer(
-            WALK_WIDTH_M / 2, cap_style="flat"
-        )
         if not platform.footprint.union(slot).covers(upper):
             continue
-        if not platform.footprint.covers(shapely.Point(end + landing)):
+        half = along[::-1] * [-1, 1] * WALK_WIDTH_M / 2
+        exit_edge = shapely.LineString([end + landing - half, end + landing + half])
+        if warning.intersects(upper) or not platform.footprint.covers(exit_edge):
             continue
         if not passage.covers(shapely.Point(start - landing)):
+            continue
+        # Reserve room to turn from the flat landing into the lower passage.
+        radius = WALK_WIDTH_M / 2 + MARGIN_M
+        lower = (
+            shapely.LineString([start, start - landing])
+            .buffer(radius, cap_style="flat")
+            .union(shapely.Point(start - landing).buffer(radius))
+        )
+        if (
+            bed is not None
+            and bed.minimum(lower) < floor + HEADROOM_M + COVER_M - CONTACT_TOLERANCE_M
+        ):
             continue
         top = platform.heights(end[None])[0]
         if top <= floor:
@@ -159,6 +177,34 @@ def trial(slot, flight, platform, floor, passage):
             return stair, lower, upper
 
 
+def shared_floor(passage, fits):
+    """Find landing pairs reachable by a full-width disc on the proposed floor."""
+    if not fits:
+        return passage, {}
+    proposed = shapely.union_all([passage, *(lower for _, lower, _ in fits)])
+    shafts = shapely.union_all([stair.footprint for stair, _, _ in fits])
+    floor = proposed.difference(shafts)
+    centres = floor.buffer(-WALK_WIDTH_M / 2 + CONTACT_TOLERANCE_M)
+    support = floor.buffer(CONTACT_TOLERANCE_M)
+    shapely.prepare(support)
+    components = shapely.STRtree(shapely.get_parts(centres))
+    groups = defaultdict(list)
+    for i, (stair, lower, _) in enumerate(fits):
+        if not support.covers(lower):
+            continue
+        bottom, top = (np.asarray(port.point) for port in stair.ports)
+        outward = bottom - top
+        centre = bottom + outward * (WALK_WIDTH_M / 2 / np.linalg.norm(outward))
+        for k in components.query(
+            shapely.Point(centre), "dwithin", CONTACT_TOLERANCE_M
+        ):
+            groups[k].append(i)
+    reachable = {
+        i: [j for j in group if i != j] for group in groups.values() for i in group
+    }
+    return floor, reachable
+
+
 def review(view):
     platforms = view.local.architecture.surface_platforms
     if "rail ballast" not in view.local:
@@ -174,12 +220,24 @@ def review(view):
         if not np.isfinite(ceiling):
             continue
         floor = ceiling - COVER_M - HEADROOM_M
-        for i, slot, line in entries:
-            result = trial(slot, line, platforms[i], floor, passage)
+        results = [
+            trial(slot, line, platforms[i], floor, passage, bed=bed)
+            for i, slot, line in entries
+        ]
+        fitted = [i for i, result in enumerate(results) if result]
+        _, links = shared_floor(passage, [results[i] for i in fitted])
+        destinations = {
+            fitted[i]: sorted({int(entries[fitted[j]][0]) for j in others})
+            for i, others in links.items()
+        }
+        for index, ((i, slot, _), result) in enumerate(
+            zip(entries, results, strict=True)
+        ):
             yield {
                 "group": group,
                 "level": level,
                 "platform": int(i),
+                "linked_platforms": [j for j in destinations.get(index, ()) if j != i],
                 "floor_m": round(floor, 3),
                 "opening": slot.wkt,
                 "stair": result[0].footprint.wkt if result else None,

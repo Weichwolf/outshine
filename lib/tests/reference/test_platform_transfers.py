@@ -4,12 +4,18 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 
-from lib.experiments.transport.platform_transfers import candidates, review, trial
+from lib.experiments.transport.platform_transfers import (
+    candidates,
+    review,
+    shared_floor,
+    trial,
+)
 
 
 def platform(x, width=3):
     hole = shapely.box(x - width / 2, 3, x + width / 2, 13)
     return SimpleNamespace(
+        boarding_edges=(),
         footprint=shapely.box(x - 4, 1, x + 4, 18).difference(hole),
         heights=lambda xy: np.full(len(xy), 1.25),
     )
@@ -64,8 +70,9 @@ class PlatformTransfers(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         for row in rows:
             self.assertGreater(row["risers"], 0)
+            self.assertEqual(row["linked_platforms"], [1 - row["platform"]])
             self.assertEqual(row["upper_infill_m2"], 0)
-            self.assertEqual(row["lower_extension_m2"], 0)
+            self.assertGreater(row["lower_extension_m2"], 0)
 
     def test_inaccessible_or_disconnected_branches_do_not_join(self):
         for override in ({"layer": -2}, {"foot": "no"}, {"access": "private"}):
@@ -77,6 +84,39 @@ class PlatformTransfers(unittest.TestCase):
                     )
                 )
             )
+
+    def test_constricted_link_cannot_connect_wide_landings(self):
+        features = [self.gallery, self.first, self.stairs, self.last]
+        [(_, passage, entries)] = candidates(features, self.islands)
+        fits = [
+            trial(slot, line, self.islands[i], -3, passage) for i, slot, line in entries
+        ]
+        reduced = passage.difference(shapely.box(8, 0.75, 12, 2))
+        self.assertEqual(reduced.geom_type, "Polygon")
+        _, links = shared_floor(reduced, fits)
+        self.assertEqual(links, {0: [], 1: []})
+
+    def test_added_turning_space_must_clear_the_track_bed(self):
+        p = self.islands[0]
+        slot = shapely.Polygon(p.footprint.interiors[0])
+        line = self.stairs[1].geoms[0].reverse()
+        passage = self.first[1].buffer(0.9)
+        obstacle = shapely.box(0.93, 1.6, 1, 1.8)
+        self.assertTrue(passage.disjoint(obstacle))
+        bed = SimpleNamespace(
+            minimum=lambda area: -1 if area.intersects(obstacle) else 0
+        )
+        self.assertIsNone(trial(slot, line, p, -3, passage, bed=bed))
+
+    def test_top_landing_cannot_use_warning_strip(self):
+        p = self.islands[0]
+        p.boarding_edges = (shapely.LineString([(1, 13), (1, 15)]),)
+        slot = shapely.Polygon(p.footprint.interiors[0])
+        self.assertIsNone(
+            trial(
+                slot, self.stairs[1].geoms[0].reverse(), p, -3, self.first[1].buffer(1)
+            )
+        )
 
     def test_no_fit_through_a_narrow_opening(self):
         p = platform(0, 1)
