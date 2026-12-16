@@ -13,6 +13,7 @@ from outshine.architecture.transport.tunnel_lighting import (
     draw_tunnel_luminaires,
 )
 from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.mesh_buffers import MeshBuffers, vertical_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -234,6 +235,28 @@ def trim_platform_contacts(points, faces, sites):
     return faces[keep]
 
 
+def _trim_toe_soil(points, faces, foot, ceiling):
+    """Discard soil slivers left between the stair cut and the passage cut."""
+    seam = shapely.LineString(foot.edge).buffer(CONTACT_TOLERANCE_M)
+    near = scan_window_faces(points, faces, seam.bounds)
+    triangles = points[faces[near]]
+    z = triangles[:, :, 2]
+    panels = shapely.polygons(triangles[:, :, :2])
+    edges = triangles - np.roll(triangles, 1, axis=1)
+    area2 = np.linalg.norm(np.cross(edges[:, 0], edges[:, 1]), axis=1)
+    base = np.linalg.norm(edges, axis=2).max(axis=1)
+    # Only remove remnants in the walking volume. Keep vertical panels,
+    # lower bearing soil and the ground above the passage.
+    remove = (
+        (z.max(axis=1) > foot.elevation)
+        & (z.max(axis=1) < ceiling)
+        & (area2 <= CONTACT_TOLERANCE_M * base)
+        & (shapely.area(panels) > 0)
+        & shapely.covers(seam, panels)
+    )
+    return points, np.delete(faces, near[remove], axis=0) if remove.any() else faces
+
+
 def draw_platform_passages(
     meshes, descents, platforms, transport, extent, *, fit_exit=None
 ):
@@ -267,6 +290,7 @@ def draw_platform_passages(
         for name in ("bridge deck", "ground"):
             if name in meshes:
                 meshes[name] = plan.cut.subtract(*meshes[name])
+        meshes["ground"] = _trim_toe_soil(*meshes["ground"], foot, plan.ceiling)
         if plan.tunnel:
             meshes["ground"] = plan.tunnel.cut.subtract(*meshes["ground"])
             meshes["ground"] = plan.tunnel.portal.subtract(*meshes["ground"])

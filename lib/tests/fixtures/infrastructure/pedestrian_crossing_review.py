@@ -8,9 +8,12 @@ from pathlib import Path
 import numpy as np
 import shapely
 from outshine.architecture.transport.heights import _face_gradients
+from outshine.architecture.transport.paved_walk_routes import find_paved_walk
+from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.geodesy import metres_at
+from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS, project_triangles
 from outshine.terrain.wall_ground import WallGround
@@ -19,7 +22,7 @@ from outshine.world.geometry_products import WALK_FINISH_ALLOWANCE_M
 
 from .grade_certificates import audit_ties
 from .route_review import HERE, _assemble
-from .stair_review import _closed_riser, platform_stair_profile
+from .stair_review import _closed_riser, platform_stair_profile, stair_profile
 
 
 def _offset_window(case, offset):
@@ -42,6 +45,7 @@ def _offset_window(case, offset):
         "entrance_enu_m",
         "door_enu_m",
         "exit_enu_m",
+        "platform_enu_m",
     ):
         if key in case:
             xy = (np.asarray(case[key]) - offset) * metres_at(centre[1]) / metres
@@ -283,7 +287,10 @@ def _check_paved_strip(world, trace, case, materials=PAVED_WALK_MATERIALS):
 
 
 def _paved_floor(world, strip, materials):
-    surface = world.ground_pavement_mesh(materials)
+    return _strip_floor(world.ground_pavement_mesh(materials), strip)
+
+
+def _strip_floor(surface, strip):
     points, faces = surface.vertices, surface.triangles
     faces = faces[scan_window_faces(points, faces, strip.bounds)]
     triangles = points[faces]
@@ -362,6 +369,81 @@ def _platform_plaza(source, world, case):
     }
 
 
+def _station_leg(world, case, path, surfaces):
+    """Keep underground walks separate from pavement passing above them."""
+    pieces = []
+    for name, course in surfaces:
+        bounds = course.buffer(case["width_m"]).bounds
+        vertices, faces = crop_triangles(*world[name], bounds)
+        pieces.append(vertices[faces])
+    points = np.concatenate(pieces).reshape(-1, 3)
+    mesh = Mesh(points, np.arange(len(points)).reshape(-1, 3))
+    trace = find_paved_walk(
+        mesh,
+        path.buffer(case["width_m"]),
+        path.coords[0],
+        path.coords[-1],
+        width=case["width_m"],
+        maximum_grade=case["maximum_grade"],
+        maximum_crossfall=case["maximum_crossfall"],
+        maximum_sites=2,
+        maximum_traces=len(path.coords),
+        verified_guides=(path,),
+    )
+    assert trace is not None and trace.hausdorff_distance(path) < 0.001, path
+    strip = path.buffer(case["width_m"] / 2, quad_segs=32)
+    floor, _ = _strip_floor(mesh, strip)
+    _check_headroom(world, floor, strip.bounds, case)
+    return trace
+
+
+def _station_journey(world, case):
+    start, pivot, *arms = case["exit_enu_m"]
+    (plan,) = (
+        p
+        for p in world.architecture.platform_passages
+        if p.tunnel
+        and any(
+            line.dwithin(shapely.Point(start), 0.001) for line in p.tunnel.exit_walks
+        )
+    )
+    (descent,) = (
+        stair
+        for stair in world.architecture.platform_descents
+        if np.linalg.norm(np.subtract(stair.ports[0].point, plan.axis.coords[0]))
+        <= CONTACT_TOLERANCE_M
+    )
+    tunnel = plan.tunnel
+    foot, head = descent.ports
+    upper, lower = tunnel.flight.ports
+    approach = shapely.LineString([case["platform_enu_m"], head.point])
+    entry = _station_leg(
+        world, case, approach, (("paving", approach), (descent.material, approach))
+    )
+    assert abs(entry.coords[-1][2] - head.elevation) <= CONTACT_TOLERANCE_M
+    stairs = shapely.LineString([head.point, foot.point, upper.point, lower.point])
+    profile = stair_profile(world, stairs, (descent.material, tunnel.flight.material))
+    assert profile["status"] == "treads and risers verified", profile
+    assert not profile["obstructions"], profile
+    assert profile["flights"] == case["flights"], profile
+    lengths = []
+    for arm in arms:
+        exit_walk = shapely.LineString([start, pivot, arm])
+        course = shapely.LineString(
+            [lower.point, plan.axis.coords[1], *tunnel.axis.coords[:-1], pivot, arm]
+        )
+        trace = _station_leg(
+            world, case, course, (("station terrazzo", course), ("sidewalk", exit_walk))
+        )
+        assert abs(trace.coords[0][2] - lower.elevation) <= CONTACT_TOLERANCE_M
+        lengths.append(round(entry.length + stairs.length + trace.length, 3))
+    return {
+        "platform_to_street_m": lengths,
+        "flights": profile["flights"],
+        "max_rise_m": profile["max_rise_m"],
+    }
+
+
 def _station_exit(world, case):
     """Replay both turns and inspect the emitted floor at the common pivot."""
     start, centre, *arms = case["exit_enu_m"]
@@ -391,7 +473,12 @@ def _station_exit(world, case):
     gradients = _face_gradients(vertices[:, :2], faces[hit], vertices[:, 2])
     peak = float(np.linalg.norm(gradients, axis=1).max())
     assert peak <= case["maximum_crossfall"]
-    return {"case": case["id"], "exit_walks_m": lengths, "turn_slope": peak}
+    return {
+        "case": case["id"],
+        "exit_walks_m": lengths,
+        "turn_slope": peak,
+        **_station_journey(world, case),
+    }
 
 
 def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):

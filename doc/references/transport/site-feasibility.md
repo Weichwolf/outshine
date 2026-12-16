@@ -315,6 +315,29 @@ Edge spacing, flight lengths and pier selection restrict that list. An empty
 result leaves access unresolved. Keep the guards closed and record the
 outstanding platforms. A different layout or another access mode may work.
 
+### Crossfall at a skew stair head
+
+A deck may meet the crossfall limit in the track frame and exceed it in
+the stair frame. The [stair approach](../../../lib/outshine/architecture/buildings/station_walks.py)
+checks transverse sections in the stair frame. For a fixed centre grade
+g, desired transverse slope c and half width w, use distance x ≥ 0 away
+from the stair and signed offset y. Recover c over length L by setting
+k = |c|w/L and the height above the stair head to
+
+    g x + clamp(c y, −k x, k x).
+
+At x = 0 the edge is level. From x = L onward the entire strip has
+crossfall c. In between, the three planar regions have slopes (g, c),
+(g − k, 0) and (g + k, 0). Thus |g| + k and |c| bound the two grades.
+For each point the clamp is the closest value to c y within the allowed
+interval. This only minimizes deviation from that prescribed transverse
+profile with this bound. It does not optimize the deck layout.
+
+Include both folds in the mesh partition. The proof covers the ideal
+strip. Check the emitted triangles after clipping and the transition
+outside the strip separately. A rejected fit leaves other approaches
+unresolved.
+
 ## Continuing a retained strip around a bend
 
 A seam that worked as the end of a straight patch can obstruct the next
