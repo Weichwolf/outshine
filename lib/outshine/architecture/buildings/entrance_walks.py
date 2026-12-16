@@ -97,6 +97,23 @@ def _reduce_crossfall(mesh, frames, course, width, pins):
             area_weighted=True,
             bend_length_m=width / 2,
         )
+        base = fit.mesh if fit.mesh is not None else mesh
+        remaining = abs(rows @ base.vertices[:, 2])
+        if remaining.max() <= LANDING_CROSSFALL + 1e-7:
+            return base
+        area = shapely.area(panels.geometries)
+        costs = np.repeat(area[ids], 2) * width**2 / (area.sum() / len(xy))
+        refined = fit_surface_heights(
+            base,
+            frames,
+            fixed=pins,
+            budget=FIT_BUDGET,
+            ceiling=(rows, np.maximum(limits, remaining)),
+            preferred_ceiling=(LANDING_CROSSFALL, costs),
+            area_weighted=True,
+            bend_length_m=width / 2,
+        )
+        return refined.mesh if refined.mesh is not None else base
     return fit.mesh if fit.mesh is not None else mesh
 
 
