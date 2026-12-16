@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import at_grade_width, path_material
+from outshine.terrain.ground_surface import at_grade_width, path_material, route_area
 
 
 @dataclass(frozen=True)
@@ -176,37 +176,51 @@ def local_landings(
     neighbors = [port for group in ports.values() for port in group if len(group) == 1]
     approaches, joined = [], []
     occupied = shapely.GeometryCollection() if reserved is None else reserved
+    walks = []
     for name, geom, tags in features:
         if name != "transportation" or tags.get("subclass") != "footway":
             continue
         width = at_grade_width(tags)
-        if width is None:
-            continue
-        for line in shapely.get_parts(geom):
-            if line.geom_type != "LineString" or len(line.coords) != 2:
-                continue
-            sections = [ports.get(point, ()) for point in line.coords]
-            if not any(sections) or any(len(options) > 1 for options in sections):
-                continue
-            paired = tuple(section[0] if section else None for section in sections)
-            candidate = fit_landing(
-                np.asarray(line.coords),
-                paired,
-                width,
-                height,
-                domain,
-                water,
-                stair_area,
-                path_material(tags),
-                neighbors,
-                shared_walk=shared_walk,
+        if width is not None:
+            walks.extend(
+                (line, width, tags)
+                for line in shapely.get_parts(geom)
+                if line.geom_type == "LineString" and not line.is_empty
             )
-            if candidate is None:
-                continue
-            pieces, footprint, edges = candidate
-            if occupied.intersection(footprint).area > 1e-6:
-                continue
-            occupied = occupied.union(footprint, grid_size=1e-6)
-            approaches.extend(pieces)
-            joined.append(edges)
+    axes = shapely.STRtree([line for line, _, _ in walks])
+    for line, width, tags in walks:
+        if len(line.coords) != 2:
+            continue
+        sections = [ports.get(point, ()) for point in line.coords]
+        if not any(sections) or any(len(options) > 1 for options in sections):
+            continue
+        paired = tuple(section[0] if section else None for section in sections)
+        # A through walk keeps its terrain profile across the landing.
+        # Approaches sharing the stair tip must instead meet the level tread.
+        crossings = [
+            route_area(walks[i][0], walks[i][1]) for i in axes.query(line, "crosses")
+        ]
+        shared = shared_walk
+        if crossings:
+            shared = shapely.union_all([shared_walk, *crossings])
+        candidate = fit_landing(
+            np.asarray(line.coords),
+            paired,
+            width,
+            height,
+            domain,
+            water,
+            stair_area,
+            path_material(tags),
+            neighbors,
+            shared_walk=shared,
+        )
+        if candidate is None:
+            continue
+        pieces, footprint, edges = candidate
+        if occupied.intersection(footprint).area > 1e-6:
+            continue
+        occupied = occupied.union(footprint, grid_size=1e-6)
+        approaches.extend(pieces)
+        joined.append(edges)
     return approaches, shapely.union_all(joined)
