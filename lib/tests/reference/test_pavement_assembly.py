@@ -109,6 +109,7 @@ from lib.tests.fixtures.infrastructure.grade_certificates import (
     contradiction,
     endpoint_change_mm,
     pinned_cut_bound,
+    strip_expansion_mm2,
     walk_run_bound,
 )
 
@@ -322,6 +323,15 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertEqual(pinned_cut_bound(mesh, path, 1), 0)
         self.assertIsNone(pinned_cut_bound(mesh, [[-1, 0], *path], 1))
 
+    def test_regular_strip_expansion_rounds_available_area_up(self):
+        axis = shapely.LineString([(0, 0), (3, 4)])
+        self.assertEqual(strip_expansion_mm2(axis, 2, 0.5, 22000), 1000000)
+        self.assertEqual(strip_expansion_mm2(axis.reverse(), 2, 0.5, 19000), 0)
+        short = shapely.LineString([(0, 0), (1, 1)])
+        self.assertEqual(strip_expansion_mm2(short, 1, 1, 1500), 85000)
+        with self.assertRaises(ValueError):
+            strip_expansion_mm2(short, 1, 0, 1500)
+
     def test_walk_bound_uses_interior_gate_extrema_and_both_windings(self):
         # Only the middle of the lower gate reaches elevation 1. Using
         # its ends alone would double the required climb.
@@ -345,6 +355,22 @@ class PavementAssemblyTest(unittest.TestCase):
             },
         )
         self.assertEqual(bound, walk_run_bound(mesh, high[::-1], low, 0.25, 0.125))
+        raised = Mesh(vertices + [0, 0, 1], mesh.triangles)
+        separate = walk_run_bound(mesh, low, high, 0.25, 0.125, last_mesh=raised)
+        self.assertEqual(separate["minimum_run_mm"], 8000)
+        self.assertEqual(
+            separate, walk_run_bound(raised, high, low, 0.25, 0.125, last_mesh=mesh)
+        )
+        self.assertIsNone(
+            walk_run_bound(
+                mesh,
+                low,
+                high,
+                0.25,
+                0.125,
+                last_mesh=Mesh(vertices + [5, 0, 0], mesh.triangles),
+            )
+        )
         strict = walk_run_bound(mesh, low, high, 0.125, 0.125)
         self.assertEqual(strict["continuous_tread_endpoint_change_mm"], 362)
         with self.assertRaises(ValueError):

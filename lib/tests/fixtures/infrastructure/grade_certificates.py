@@ -115,12 +115,14 @@ def pinned_cut_bound(mesh, points, grade):
     return cut
 
 
-def walk_run_bound(mesh, first, last, grade, crossfall):
+def walk_run_bound(mesh, first, last, grade, crossfall, *, last_mesh=None):
     """Bound every continuous graded path joining the two fixed gates."""
-    heights = [[z for _, z in _gate_knots(mesh, gate)] for gate in (first, last)]
-    if not all(heights):
+    # A proposed floor can replace the old surface at just one gate.
+    # Pooling both meshes would admit contacts on the discarded pavement.
+    a = [z for _, z in _gate_knots(mesh, first)]
+    b = [z for _, z in _gate_knots(mesh if last_mesh is None else last_mesh, last)]
+    if not a or not b:
         return None
-    a, b = heights
     rise = max(Fraction(0), min(a) - max(b), min(b) - max(a))
     # Every straight chord is bounded by the longest corner pair.
     squared = max(
@@ -145,6 +147,24 @@ def walk_run_bound(mesh, first, last, grade, crossfall):
             0, floor(1000 * rise) - _upper_mm(squared * norm2)
         ),
     }
+
+
+def strip_expansion_mm2(axis, corridor_width, clear_width, minimum_run_mm):
+    """Lower bound on extra plan area for a regular, non-overlapping walk.
+
+    For a unit-speed centreline the normal strip has area element
+    (1 - curvature * offset) ds d_offset. Integrating symmetrically
+    cancels the curvature term. Thus even bends consume width times run
+    if the strip is injective and regular in plan. This excludes stacked
+    walks and sharp turns with shared landings from the claim.
+    """
+    if not 0 < clear_width <= corridor_width or minimum_run_mm < 0:
+        raise ValueError("Invalid strip dimensions")
+    a, b = axis.coords
+    squared = sum((Fraction(x) - Fraction(y)) ** 2 for x, y in zip(a, b, strict=True))
+    available = _upper_mm(squared) * Fraction(corridor_width) * 1000
+    required = minimum_run_mm * Fraction(clear_width) * 1000
+    return max(0, floor(required - available))
 
 
 def contradiction(matrix, rhs, limit):
