@@ -376,6 +376,44 @@ class LowFacadeTest(unittest.TestCase):
                 self.assertFalse(walk.covers(shapely.Point(-side * 0.7, 3.1)))
                 self.assertTrue(walk.covers(shapely.Point(turn).buffer(half - 0.002)))
 
+    def test_entrance_grade_follows_the_run_to_each_side_of_a_skew_path(self):
+        for angle, skew in ((0, 0.5), (6, 0), (9, -0.25), (22, 0.5)):
+            t = np.deg2rad(angle)
+            axes = np.array([[np.cos(t), np.sin(t)], [-np.sin(t), np.cos(t)]])
+
+            def rotate(shape, axes=axes):
+                return shapely.transform(shape, lambda xy: xy @ axes)
+
+            def plane(y, slope, axes=axes, skew=skew):
+                xy = np.array([[-2, y - 2 * skew], [2, y + 2 * skew], [2, 8], [-2, 8]])
+                vertices = np.c_[xy @ axes, (xy[:, 1] - 1) * slope]
+                return WallGround({"ground": (vertices, [[0, 1, 2], [0, 2, 3]])})
+
+            for slope in (-0.07, 0.07, 0.09):
+                with self.subTest(angle=angle, slope=slope):
+                    walk = fit_entrance_walk(
+                        rotate(shapely.box(-1, 0, 1, 6)),
+                        rotate(shapely.box(-1, 0, 1, 1)),
+                        rotate(shapely.LineString([(-1, 0), (1, 0)])),
+                        0,
+                        WALK_WIDTH_M,
+                        plane(-2, slope),
+                        plane(3, slope),
+                    )
+                    if slope > MAXIMUM_GRADE:
+                        self.assertIsNone(walk)
+                        continue
+                    self.assertIsNotNone(walk)
+                    self.assertAlmostEqual(
+                        walk.contact.length, 2 * np.hypot(1, skew), delta=3e-6
+                    )
+                    faces = walk.mesh.vertices[walk.mesh.triangles]
+                    edges = np.diff(faces, axis=1)
+                    grade = np.linalg.solve(edges[:, :, :2], edges[:, :, 2:])
+                    self.assertLessEqual(
+                        np.linalg.norm(grade, axis=1).max(), MAXIMUM_GRADE + 1e-7
+                    )
+
     def test_oblique_walk_closes_both_sides_but_leaves_its_landings_open(self):
         def flat(south):
             vertices = [(-10, south, 0), (10, south, 0), (10, 12, 0), (-10, 12, 0)]

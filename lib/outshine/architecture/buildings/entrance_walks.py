@@ -31,6 +31,32 @@ def _contact_profiles(ground, edge):
     return shapely.intersection(ground.index.geometries[hits], edge, grid_size=1e-6)
 
 
+def _trim_rounded_rim(surface):
+    """Discard only sub-tolerance wedges against a free outer edge."""
+    faces = surface.triangles
+    xy = surface.vertices[faces, :2]
+    edges = np.roll(xy, -1, axis=1) - xy
+    lengths = np.linalg.norm(edges, axis=2)
+    a, b = edges[:, 0], edges[:, 1]
+    twice_area = abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0])
+    thin = np.flatnonzero(twice_area <= CONTACT_TOLERANCE_M * lengths.max(axis=1))
+    if not len(thin):
+        return surface
+    # A shared long edge can carry an interior grade break. Keep both faces.
+    codes = np.sort(np.stack((faces, np.roll(faces, -1, axis=1)), axis=2), axis=2)
+    keys = codes[:, :, 0].astype(np.int64) * len(surface.vertices) + codes[:, :, 1]
+    _, inverse, counts = np.unique(
+        keys.ravel(), return_inverse=True, return_counts=True
+    )
+    longest = lengths[thin].argmax(axis=1)
+    exposed = counts[inverse.reshape(keys.shape)[thin, longest]] == 1
+    if not exposed.any():
+        return surface
+    kept = np.delete(faces, thin[exposed], axis=0)
+    used, inverse = np.unique(kept, return_inverse=True)
+    return Mesh(surface.vertices[used], inverse.reshape(-1, 3))
+
+
 def fit_entrance_walk(
     area, landing, doorway, level, width, ground, walk, *, grade=MAXIMUM_GRADE
 ):
@@ -42,13 +68,14 @@ def fit_entrance_walk(
     footprint = area.difference(pavement, grid_size=1e-6)
     if footprint.geom_type != "Polygon" or not footprint.buffer(tol).covers(landing):
         return None
-    contact = footprint.boundary.intersection(pavement.boundary, grid_size=1e-6)
+    # Clip the original edge once. Intersecting two rounded cuts can split a straight tie.
+    contact = pavement.boundary.intersection(area, grid_size=1e-6)
     contact = shapely.line_merge(contact)
     if contact.geom_type != "LineString" or contact.length < width - tol:
         return None
-    levels = walk.height_range(contact)
-    run = contact.distance(landing)
-    if levels is None or run * grade < max(abs(z - level) for z in levels):
+    # On an oblique tie the highest point need not have the shortest run.
+    # Let the triangle constraints test each rise at its actual position.
+    if walk.height_range(contact) is None:
         return None
 
     native_pieces = _contact_profiles(walk, contact)
@@ -70,6 +97,9 @@ def fit_entrance_walk(
         footprint, prior, np.zeros(2), width / 2, breaks=(landing.boundary, *breaks)
     )
     if not supported:
+        return None
+    surface = _trim_rounded_rim(surface)
+    if not len(surface.triangles):
         return None
     points = shapely.points(surface.vertices[:, :2])
     on_landing = np.flatnonzero(shapely.dwithin(points, landing, tol))
