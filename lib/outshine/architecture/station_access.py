@@ -7,12 +7,14 @@ import shapely
 from .buildings.boarding_pads import fit_boarding_pads
 from .buildings.boarding_walks import fit_boarding_walks
 from .buildings.hall_approaches import screen_hall_approaches
+from .buildings.hall_draft import HallDraft
 from .buildings.hall_routes import HallRoutes, plan_hall_routes
 from .buildings.platform_ramps import connect_open_platforms, fit_crossing_walks
 from .buildings.station_approaches import station_platforms
 from .buildings.station_branches import ConcourseRevision, fit_concourse
 from .buildings.station_concourses import plan_station_concourses
 from .buildings.station_contacts import hall_contact_failure
+from .buildings.station_earthworks import EarthworkFaces
 from .buildings.station_walks import fit_platform_descents, plan_station_walks
 from .buildings.surface_platforms import SurfacePlatform, fit_boarding_stops
 from .covered_access import PassagePlan
@@ -175,9 +177,17 @@ class StationTrials:
     extent: shapely.Polygon
     rails: shapely.STRtree
     plans: tuple[HallRoutes, ...]
+    earthworks: tuple[EarthworkFaces, ...] = ()
+
+    def draft(self, route):
+        """Bind the two stages of a private replay to this planning revision."""
+        for plan in self.plans:
+            if any(route is item for item in plan.routes):
+                return HallDraft.prepare(plan.hall, route, self.forms, self.earthworks)
+        raise ValueError("Route belongs to a different station revision")
 
 
-def prepare_station_access(access, forms, transport, extent, rails):
+def prepare_station_access(access, forms, transport, extent, rails, *, earthworks=()):
     """Freeze the fitted owners and plan alternatives before drawing frontages."""
     forms = tuple(forms) if access.hall_concourses else ()
     routes = tuple(
@@ -190,7 +200,9 @@ def prepare_station_access(access, forms, transport, extent, rails):
             rails,
         )
     )
-    return StationTrials(access, forms, tuple(transport), extent, rails, routes)
+    return StationTrials(
+        access, forms, tuple(transport), extent, rails, routes, tuple(earthworks)
+    )
 
 
 def finish_station_access(meshes, trials, ground_faces, openings):
@@ -206,7 +218,9 @@ def finish_station_access(meshes, trials, ground_faces, openings):
         trials = prepare_station_access(
             access, trials.forms, trials.transport, trials.extent, trials.rails
         )
-    searches = screen_hall_approaches(trials.plans, meshes)
+    searches = screen_hall_approaches(
+        trials.plans, meshes, ground_faces.get("paving", ())
+    )
     return ConcourseRevision(
         meshes, replace(access, hall_searches=tuple(searches)), openings
     )

@@ -122,3 +122,31 @@ def hall_contact_failure(floor, panels, stairs, meshes):
         ):
             return "unverified hall stair contact"
     return None
+
+
+def transfer_obstructions(meshes, triangles, footprint):
+    """Check retained faces over a walking surface, including vertical panels."""
+    from outshine.architecture.transport.walk_clearance import (
+        WALK_FINISH_ALLOWANCE_M,
+        WALK_HEADROOM_M,
+    )
+    from outshine.geometry.clearance_cut import ClearanceCut
+    from outshine.geometry.face_windows import box_faces
+
+    low = triangles.min(axis=(0, 1))
+    high = triangles.max(axis=(0, 1)) + [0, 0, WALK_HEADROOM_M]
+    cut = ClearanceCut(
+        triangles + [0, 0, WALK_FINISH_ALLOWANCE_M],
+        WALK_HEADROOM_M - WALK_FINISH_ALLOWANCE_M,
+    )
+    interior = footprint.buffer(-CONTACT_TOLERANCE_M)
+    blocked = []
+    for name, (v, f) in meshes.items():
+        if not len(f):
+            continue
+        nearby = box_faces(v, f, low, high)
+        if len(nearby) and any(
+            interior.intersects(piece) for piece in cut.occupied_projections(v[nearby])
+        ):
+            blocked.append(name)
+    return tuple(sorted(blocked))

@@ -124,3 +124,36 @@ def seat_stair(platform, stair, paving):
         triangles,
         footprint=patch.union(stair.footprint, grid_size=1e-6),
     )
+
+
+def replace_paving(f, ids, pavement):
+    """Preserve every unrelated face index in the packed scene."""
+    points, faces = pavement
+    if len(faces) < len(ids):
+        return None
+    remaining = f.copy()
+    remaining[ids] = faces[: len(ids)]
+    return points, np.vstack([remaining, faces[len(ids) :]])
+
+
+def seat_transfer(route, paving, ground):
+    """Test the proposed step contacts in isolation without cutting the site."""
+    transfer = route.transfers[-1].transfer
+    if transfer is None or paving is None or not len(paving[1]):
+        return None
+    stair = transfer.stair
+    patch = landing_patch(stair).footprint
+    v, f = paving
+    area = patch.union(stair.footprint).union(transfer.landing)
+    ids = scan_window_faces(v, f, area.bounds)
+    for part in ground:
+        start, stop, _ = part.indices(len(f))
+        ids = ids[(ids < start) | (ids >= stop)]
+    ids = platform_faces(v, f, ids, (route.platform,))
+    if not len(ids):
+        return None
+    seat = seat_stair(route.platform, stair, (v, f[ids]))
+    if seat is None:
+        return None
+    revised, pavement = seat
+    return revised, ids, pavement

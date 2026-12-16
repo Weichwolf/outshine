@@ -10,6 +10,7 @@ import shapely
 from outshine.architecture.buildings.building_form import BuildingForm
 from outshine.architecture.buildings.building_foundations import BuildingFoundation
 from outshine.architecture.buildings.station_branches import ConcourseRevision
+from outshine.architecture.buildings.station_earthworks import EarthworkFaces
 from outshine.architecture.buildings.surface_platforms import SurfacePlatform
 from outshine.architecture.site_plan import AccessPlan
 from outshine.architecture.station_access import (
@@ -110,6 +111,58 @@ class HallTransfers(unittest.TestCase):
                 self.hall, replace(trial, route=replace(route, transfers=(last,)))
             )
 
+    def test_rehearsal_keeps_foreign_faces_and_live_products(self):
+        self.hall.footprint = shapely.box(-2, -2, 0.5, 2)
+        plans = self.prepare()
+        route = plans.plans[0].routes[0]
+        transfer = route.transfers[-1].transfer
+        soil = MeshBuffers()
+        add_polygon_cap(soil, "ground", shapely.box(1, -2, 5, 2), lambda xy: 1.0)
+        soil.pack()
+        v, f = soil["ground"]
+        own = EarthworkFaces.before_add(self.meshes, "ground", v, f)
+        self.meshes.add("ground", v, f)
+        self.meshes.pack()
+        plans = replace(plans, earthworks=(own,))
+        draft = plans.draft(route)
+        for form, opening in zip(draft.forms, transfer.openings, strict=True):
+            self.assertIs(form.corridor, opening.corridor)
+            self.assertEqual(form.foundation.sole_m, opening.sole)
+            self.assertEqual(form.soffit, opening.soffit)
+            self.assertEqual(form.piers, opening.piers)
+            self.assertTrue(form.passages)
+            self.assertFalse(opening.owner.passages)
+        before = {k: (v.copy(), f.copy()) for k, (v, f) in self.meshes.items()}
+        result = draft.rehearse(self.meshes, {})
+        self.assertFalse(result.obstructions)
+        self.assertTrue(result.platform.landings)
+        self.assertFalse(self.platform.landings)
+        self.assertIn("station terrazzo", result.meshes)
+        self.assertEqual(set(before), set(self.meshes))
+        for name, original_pair in before.items():
+            for actual, original in zip(self.meshes[name], original_pair, strict=True):
+                np.testing.assert_array_equal(actual, original)
+        # Same material and position, different owner. Keep this second panel.
+        self.meshes.add("ground", v, f)
+        self.meshes.pack()
+        self.assertEqual(draft.rehearse(self.meshes, {}).obstructions, ("ground",))
+        self.meshes["ground"][0][0, 2] += 0.01
+        with self.assertRaisesRegex(ValueError, "Changed"):
+            draft.rehearse(self.meshes, {})
+        self.assertNotIn("station terrazzo", self.meshes)
+
+    def test_foreign_revisions_and_ground_paving_cannot_supply_a_landing(self):
+        plans = self.prepare()
+        route = plans.plans[0].routes[0]
+        with self.assertRaisesRegex(ValueError, "different station"):
+            plans.draft(replace(route))
+        with self.assertRaisesRegex(ValueError, "different building"):
+            replace(plans, forms=(self.forms[0], replace(self.forms[1]))).draft(route)
+        ground = {"paving": (slice(None),)}
+        self.assertIsNone(plans.draft(route).rehearse(self.meshes, ground))
+        review = finish_station_access(self.meshes, plans, ground, shapely.Polygon())
+        self.assertIsNone(review.access.hall_searches[0].approaches[0].seated_platform)
+
     def test_impossible_second_block_leaves_no_partial_cut(self):
         for other, reason in (
             (replace(self.forms[1], top=2.0), "insufficient roof depth"),
@@ -160,9 +213,7 @@ class HallTransfers(unittest.TestCase):
 
     def test_absent_paving_and_incomplete_treads_cannot_pass(self):
         plans = self.prepare()
-        with patch(
-            "outshine.architecture.buildings.hall_approaches.draw_suspended_stair"
-        ):
+        with patch("outshine.architecture.buildings.hall_draft.draw_suspended_stair"):
             self.assertIsNone(self.finish(plans).seated_platform)
         self.meshes["paving"][0][:, 2] += 0.001
         self.assertIsNone(self.finish(plans).seated_platform)
