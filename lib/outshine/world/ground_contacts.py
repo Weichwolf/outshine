@@ -1817,9 +1817,9 @@ def fit_ground_contacts(
             for index, section in tunnel.retained_ends:
                 retained_ends.setdefault(index, []).append(section)
         for index, sections in retained_ends.items():
-            formation, products = surface_rails[index]
+            rail_bed, products = surface_rails[index]
             surface_rails[index] = (
-                replace(formation, open_ends=(*formation.open_ends, *sections)),
+                replace(rail_bed, open_ends=(*rail_bed.open_ends, *sections)),
                 products,
             )
         surface_rails = [
