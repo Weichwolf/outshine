@@ -235,6 +235,7 @@ def fit_walk_grades(
     surface_axes=None,
     strict_ties=False,
     tie_bands=(),
+    minimize_peak=False,
 ):
     grid = shapely.polygons(mesh.vertices[mesh.triangles, :2])
     system, rhs, scale, _ = junction_grade_constraints(
@@ -272,6 +273,24 @@ def fit_walk_grades(
         if not peak.success:
             return None
         rhs = rhs - system[:, -1].toarray().ravel() * (peak.x[-1] + 1e-7)
+    if minimize_peak:
+        # Minimize the deepest cut or fill before minimizing total earthwork.
+        free = np.flatnonzero(~pinned)
+        unit = eye(len(free), format="csc")
+        matrix = vstack((system[:, free], unit, -unit))
+        cost = np.r_[np.zeros(len(free)), 1.0]
+        column = np.r_[np.zeros(len(rhs)), -np.ones(2 * len(free))]
+        fit = linprog(
+            cost,
+            A_ub=hstack([matrix, column[:, None]]),
+            b_ub=np.r_[rhs, np.zeros(2 * len(free))],
+            bounds=[(None, None)] * len(free) + [(0, vertical_limit)],
+            method="highs-ds",
+            options=_linear_options(budget),
+        )
+        if not fit.success:
+            return
+        vertical_limit = min(vertical_limit, fit.fun + 1e-6)
     return _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit, budget=budget)
 
 

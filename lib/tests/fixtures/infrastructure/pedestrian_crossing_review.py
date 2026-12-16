@@ -45,6 +45,7 @@ def _offset_window(case, offset):
         "retained_port_enu_m",
         "through_walk_enu_m",
         "bend_enu_m",
+        "crest_guard_enu_m",
         "sidewalk_enu_m",
         "control_enu_m",
         "approach_enu_m",
@@ -271,6 +272,14 @@ def _check_end_ties(world, axis, case):
     along = (end - start) / axis.length
     before, after = case["end_ties_m"]
     tie = shapely.LineString([start - before * along, end + after * along])
+    report = _pavement_slopes(world, tie, case)
+    assert report["maximum_crossfall"] <= case["maximum_crossfall"]
+    return report
+
+
+def _pavement_slopes(world, tie, case):
+    start, end = np.asarray(tie.coords)
+    along = (end - start) / tie.length
     # Allow 0.1 mm at fixed boundaries for translated geodetic windows.
     area = tie.buffer(case["pavement_width_m"] / 2, cap_style="flat").buffer(-1e-4)
     mesh = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
@@ -285,9 +294,27 @@ def _check_end_ties(world, axis, case):
     assert grade <= case["maximum_grade"], grade
     return {
         "length_m": round(tie.length, 3),
-        "maximum_grade": round(grade, 5),
-        "maximum_crossfall": round(crossfall, 5),
+        "maximum_grade": grade,
+        "maximum_crossfall": crossfall,
     }
+
+
+def _check_retained_bends(world, bent, case):
+    first, middle, last = shapely.get_segments(bent)
+    report = _pavement_slopes(world, middle, case)
+    assert report["maximum_crossfall"] <= case["maximum_crossfall"]
+    outer = []
+    for line, extra in zip((first, last.reverse()), case["outer_ties_m"], strict=True):
+        start, end = np.asarray(line.coords)
+        leg = shapely.LineString([start + (start - end) * extra / line.length, end])
+        outer.append(_pavement_slopes(world, leg, case))
+    rim = shapely.LineString(case["crest_guard_enu_m"])
+    vertices, faces = world["ground"]
+    ground = WallGround.from_triangles(
+        vertices[faces[scan_window_faces(vertices, faces, rim.buffer(1).bounds)]]
+    )
+    length = _guarded_length(world, ground.heights, rim)
+    return {"middle": report, "outer": outer, "guard_m": length}
 
 
 def _check_paved_strip(world, trace, case, materials=PAVED_WALK_MATERIALS):
@@ -756,13 +783,13 @@ def _platform_opening(world, case):
     (rim,) = platform.footprint.interiors
     slot = shapely.LineString(case["slot_enu_m"])
     assert platform.footprint.exterior.buffer(0.001).covers(slot)
-    return [_guarded_length(world, platform, line) for line in (rim, slot)]
+    return [_guarded_length(world, platform.heights, line) for line in (rim, slot)]
 
 
-def _guarded_length(world, platform, rim):
+def _guarded_length(world, heights, rim):
     vertices, faces = world["painted iron"]
     xyz = vertices[faces[scan_window_faces(vertices, faces, rim.buffer(0.25).bounds)]]
-    level = platform.heights(xyz.reshape(-1, 3)).reshape(-1, 3)
+    level = heights(xyz.reshape(-1, 3)[:, :2]).reshape(-1, 3)
     grip = (abs(xyz[:, :, 2] - level - HANDRAIL_HEIGHT_M) < 0.045).all(axis=1)
     panels = shapely.polygons(xyz[grip, :, :2])
     rail = shapely.union_all(panels[shapely.area(panels) > CONTACT_TOLERANCE_M**2])
@@ -884,6 +911,8 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
                 assert route is not None and abs(route.length - leg.length) < 1e-5
             _check_paved_strip(world, bent, case)
             report["bent_walk_m"] = round(bent.length, 3)
+            if "outer_ties_m" in case:
+                report["retained_pavement"] = _check_retained_bends(world, bent, case)
     guides = [trace]
     if "minimum_overhead_m" in case:
         matches = [

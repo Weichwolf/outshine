@@ -58,12 +58,14 @@ from outshine.architecture.transport.retaining_contacts import (
     pavement_retaining_contacts,
 )
 from outshine.architecture.transport.service_walks import service_walk_fits
+from outshine.architecture.transport.stair_guards import draw_guard_run
 from outshine.architecture.transport.walk_approach_grades import (
     APRON_REACH_M,
     PASSAGE_WIDTH_M,
     approach_regrade,
 )
 from outshine.architecture.transport.walk_runoff import fit_apron_runoff
+from outshine.architecture.transport.walk_wall_guards import service_cut_guards
 from outshine.contracts import Mesh
 from outshine.geometry.face_windows import MeshFaceWindows
 from outshine.geometry.mesh_buffers import vertical_faces
@@ -606,7 +608,9 @@ def _fit_observed_crossing(
         plinths=plinths,
         accepts=accepts,
         keep_landing_ports=True,
-        receiver_reservations=shapely.union_all([item.footprint for item in approaches]),
+        receiver_reservations=shapely.union_all(
+            [item.footprint for item in approaches]
+        ),
     )
     terminals = observed_crossing_approaches(crossing, routes, include_terminals=True)
     if terminals != pair and (trial := fit(terminals)) is not None:
@@ -920,7 +924,8 @@ def install_crossing_fits(
             fit = planner(*args, windows=windows)
             trial = _stage_crossing_and_ramps(crossing, pavement, surfaces, ramps, fit)
             if trial is None or (
-                bearing_check and not accepts(surfaces, surfaces | trial[0], fit.affected)
+                bearing_check
+                and not accepts(surfaces, surfaces | trial[0], fit.affected)
             ):
                 if not bearing_check or not any(
                     _crossing_serves_approach(crossing, walk)
@@ -1215,7 +1220,9 @@ def install_crossing_fits(
     return tuple(built), ramps, tuple(approaches)
 
 
-def install_service_walks(courses, meshes, ground_faces, reserved, plinths, *, routes=()):
+def install_service_walks(
+    courses, meshes, ground_faces, reserved, plinths, *, routes=()
+):
     names = (*CARRIAGEWAY_MATERIALS, *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
     surfaces, raised = grade_surfaces(meshes, ground_faces, names)
     occupied = shapely.union_all([reserved, plinths.reserved, plinths.water])
@@ -1227,6 +1234,12 @@ def install_service_walks(courses, meshes, ground_faces, reserved, plinths, *, r
             revised = surfaces | staged
             if not plinths.accepts(surfaces, revised, area, meshes, ground_faces):
                 continue
+            guards = service_cut_guards(walls, area, surfaces, occupied)
+            if guards is None:
+                continue
+            for band, guard in guards:
+                occupied = occupied.union(band)
+                draw_guard_run(meshes, *guard, compact=True)
             if walls is not None:
                 vertical_faces(meshes, "retaining wall", *walls)
             surfaces = revised
