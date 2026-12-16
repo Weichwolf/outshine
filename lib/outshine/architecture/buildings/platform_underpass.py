@@ -7,10 +7,7 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.bridges import cap_mesh, slab
-from outshine.architecture.transport.buried_concourse import (
-    passage_surfaces,
-    portal_cut,
-)
+from outshine.architecture.transport.buried_concourse import passage_surfaces
 from outshine.architecture.transport.platform_surfaces import (
     PLATFORM_NOSING_WIDTH_M,
     PLATFORM_WARNING_WIDTH_M,
@@ -385,9 +382,9 @@ def draw_platform_underpass(meshes, plan):
         for cut in cuts:
             vertices, faces = cut.subtract(vertices, faces)
         meshes[material] = vertices.tolist(), faces.tolist()
-    openings = tuple(portal_cut(a, b, plan.floor, HEADROOM_M) for a, b in plan.portals)
+    mouths = tuple(edge for edge, _ in plan.portals)
     for material, vertices, faces in passage_surfaces(
-        plan.footprint, plan.floor, HEADROOM_M, openings
+        plan.footprint, plan.floor, HEADROOM_M, open_edges=mouths
     ):
         if material != "station passage ceiling":
             meshes.add(material, vertices, faces)
@@ -405,7 +402,7 @@ def draw_platform_underpass(meshes, plan):
 def draw_platform_stairs(meshes, stairs, platforms, floor):
     for stair, platform in zip(stairs, platforms, strict=True):
         draw_suspended_stair(meshes, stair, MARGIN_M)
-        z = np.r_[
+        guard_profile = np.r_[
             stair.heights[0],
             (stair.heights[:-1] + stair.heights[1:]) / 2,
             stair.heights[-1],
@@ -413,14 +410,17 @@ def draw_platform_stairs(meshes, stairs, platforms, floor):
         for i in range(2):
             edge = stair.sections[:, i]
             pairs = np.arange(len(edge) - 1)[:, None] + [0, 1]
-            low = np.c_[edge, z]
             high = np.c_[edge, platform.heights(edge)]
-            wall_panels(meshes, low[pairs], high[pairs], reverse=i == 0)
+            # A continuous slope leaves daylight above the back of each tread.
+            crests = high[pairs]
+            treads = crests.copy()
+            treads[:, :, 2] = stair.heights[:, None]
+            wall_panels(meshes, treads, crests, reverse=i == 0)
             draw_retaining_edge_guards(
                 meshes,
                 edge,
                 high[:, 2],
-                z,
+                guard_profile,
                 stair.sections[:, 1 - i] - edge,
                 shapely.Polygon(),
                 compact=True,

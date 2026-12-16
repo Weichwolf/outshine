@@ -272,9 +272,18 @@ positions, two directions and 13 trial lengths. The first fitted shaft
 reserves its space in the paving. Construct walls, openings and stairs
 in separate packed buffers. `buildings.station_contacts` checks the
 emitted tread areas at their planned heights and checks both sides of
-each port across its full width. On failure discard the candidate,
+each port across its full width. Project the wall triangles along both
+sides of each branch from the through gallery to the stair. Require full
+coverage from floor to ceiling at both jambs. On failure discard the candidate,
 including its paving and terrain openings. This check does not establish
 headroom or a complete route. The station replay checks those separately.
+
+For new passages, omit the wall panels whose entire boundary segments
+lie on a planned opening. Keep the adjoining returns up to the shared
+corners. Use a swept cut where the gallery meets a pre-existing panel.
+Both the gallery and paired platform underpass use these boundary openings.
+Their retaining walls meet each tread at its actual height. The continuous
+profile between adjacent treads only drives guard placement.
 
 Light each stair approach separately from the through gallery.
 `transport.tunnel_lighting.stair_approach_luminaires` uses the approach

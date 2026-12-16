@@ -18,6 +18,8 @@ from outshine.geometry.surface_overlay import (
 )
 from outshine.terrain.ground_surface import WALK_MATERIALS
 
+from .platform_underpass import HEADROOM_M, WALK_WIDTH_M
+
 
 def _seated(surface, port, direction):
     """Check full edge coverage and every linear height interval on one side."""
@@ -82,9 +84,41 @@ def verified_flight_contacts(meshes, stair):
     )
 
 
+def panel_section(surface, origin, along, distance, tolerance):
+    """Project only faces in the specified lateral strip into run and height."""
+    if surface is None:
+        return shapely.Polygon()
+    v, f = surface
+    delta = v[:, :2] - origin
+    offset = delta @ (along[::-1] * [-1, 1])
+    inside = np.abs(offset - distance) <= tolerance
+    panels = np.c_[delta @ along, v[:, 2]][f[inside[f].all(axis=1)]]
+    triangles = shapely.polygons(panels)
+    return shapely.union_all(triangles[shapely.area(triangles) > CONTACT_TOLERANCE_M**2])
+
+
+def verified_portal_returns(surface, stair, depth):
+    """Check both gallery walls all the way to the first stair section."""
+    low, high = stair.ports
+    along = np.subtract(high.point, low.point)
+    along /= np.linalg.norm(along)
+    target = shapely.box(-depth, low.elevation, 0, low.elevation + HEADROOM_M)
+    tol = CONTACT_TOLERANCE_M
+    return all(
+        panel_section(surface, corner, along, 0, tol).buffer(tol).covers(target)
+        for corner in low.edge
+    )
+
+
 def verified_stair_contacts(meshes, concourse):
     return bool(concourse.branches) and all(
-        verified_flight_contacts(meshes, branch.stair) for branch in concourse.branches
+        verified_flight_contacts(meshes, branch.stair)
+        and verified_portal_returns(
+            meshes.get("station wall panel"),
+            branch.stair,
+            branch.approach.length - WALK_WIDTH_M / 2,
+        )
+        for branch in concourse.branches
     )
 
 

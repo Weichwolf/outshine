@@ -7,11 +7,11 @@ import shapely
 from shapely.ops import nearest_points, substring
 
 from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 from .bridges import cap_mesh
 
 PORT_INSET_M = 0.01
-CONTACT_TOLERANCE_M = 2e-6
 OVERLAP_TOLERANCE_M2 = 1e-5
 
 
@@ -137,7 +137,10 @@ def fit_concourse(record, platform, back, rail_space, project):
     return Concourse(source["id"], line, floor, tuple(links), platform.top, headroom)
 
 
-def passage_surfaces(footprint, elevation, headroom, openings):
+def passage_surfaces(footprint, elevation, headroom, openings=(), *, open_edges=()):
+    """Omit full boundary edges at doors before cutting any crossing volumes."""
+    mouths = tuple(shapely.LineString(edge) for edge in open_edges)
+
     def plane(xy):
         return np.full(len(xy), elevation)
 
@@ -151,6 +154,15 @@ def passage_surfaces(footprint, elevation, headroom, openings):
         low = np.c_[xy, plane(xy)]
         length = len(low)
         row = np.arange(length - 1)[:, None]
+        # A swept cut also trims perpendicular returns at the jambs.
+        # Keep those panels intact, including their shared end vertices.
+        if mouths:
+            points = shapely.points(xy)
+            omit = np.zeros(length - 1, dtype=bool)
+            for mouth in mouths:
+                on = shapely.dwithin(points, mouth, CONTACT_TOLERANCE_M)
+                omit |= on[:-1] & on[1:]
+            row = row[~omit]
         faces = row + [0, 1, length + 1, 0, length + 1, length]
         walls = np.vstack((low, low + [0, 0, headroom]))
         faces = faces.reshape(-1, 3)[:, ::-1]

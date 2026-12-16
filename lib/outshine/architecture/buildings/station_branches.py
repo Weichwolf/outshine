@@ -192,15 +192,15 @@ def draw_concourse(meshes, c):
     )
     panels = "station wall panel"
     meshes[panels] = opening.subtract(*meshes[panels])
-    portals = [opening]
+    mouths = [entry]
     for b in c.branches:
         mouth = b.stair.ports[0].edge
-        portals.append(
-            portal_cut(mouth, b.stair.ports[1].edge, c.floor - 0.01, HEADROOM_M + 0.02)
-        )
+        mouths.append(mouth)
         edge = np.c_[mouth, b.platform.heights(mouth)]
         vertical_faces(meshes, panels, edge[None], c.floor + HEADROOM_M)
-    for name, v, f in passage_surfaces(c.footprint, c.floor, HEADROOM_M, portals):
+    for name, v, f in passage_surfaces(
+        c.footprint, c.floor, HEADROOM_M, open_edges=mouths
+    ):
         if name != "station passage ceiling":
             meshes.add(name, v, f)
     slab(

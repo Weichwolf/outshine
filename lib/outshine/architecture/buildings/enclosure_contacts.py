@@ -20,22 +20,9 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.palette import TUNNEL_LIGHT_LENS
 from outshine.terrain.ground_surface import WALK_MATERIALS
 
-from .station_contacts import transfer_obstructions
+from .station_contacts import panel_section, transfer_obstructions
 
 TOL = CONTACT_TOLERANCE_M
-
-
-def _section(surface, origin, along, distance, tolerance):
-    """Project only faces in the specified lateral strip into run and height."""
-    if surface is None:
-        return shapely.Polygon()
-    v, f = surface
-    delta = v[:, :2] - origin
-    offset = delta @ (along[::-1] * [-1, 1])
-    inside = np.abs(offset - distance) <= tolerance
-    panels = np.c_[delta @ along, v[:, 2]][f[inside[f].all(axis=1)]]
-    triangles = shapely.polygons(panels)
-    return shapely.union_all(triangles[shapely.area(triangles) > TOL**2])
 
 
 def _closed_side(meshes, side, edge, outward):
@@ -44,7 +31,7 @@ def _closed_side(meshes, side, edge, outward):
     origin = edge[0]
     along = edge[-1] - origin
     along /= np.linalg.norm(along)
-    walls = _section(meshes.get("station wall panel"), origin, along, 0, TOL)
+    walls = panel_section(meshes.get("station wall panel"), origin, along, 0, TOL)
     run = (side.crest[:, :, :2] - origin) @ along
     high = np.stack((run, side.crest[:, :, 2]), axis=2)
     low = np.stack((run, side.tread[:, :, 2]), axis=2)
@@ -58,7 +45,7 @@ def _closed_side(meshes, side, edge, outward):
     exposed = gaps.max(axis=1) >= 0
     if not exposed.any():
         return True
-    rails = _section(
+    rails = panel_section(
         meshes.get("painted iron"),
         origin,
         along,
