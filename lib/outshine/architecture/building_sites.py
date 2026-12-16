@@ -25,6 +25,7 @@ from .buildings.building_foundations import (
     uses_foundation,
 )
 from .buildings.building_passages import (
+    GROUND_CEILING_M,
     MIN_PASSAGE_BUILDING_M,
     VAULT_SLAB_M,
     building_passages,
@@ -233,6 +234,9 @@ def fit_building_sites(
     for polygon, passage in ground_passages(
         transport, roofs, extent, grade, passages, wet_footprint
     ):
+        if passage.ground_branches:
+            ceiling = by_footprint[polygon].seat_m + GROUND_CEILING_M
+            passage = replace(passage, crown_m=max(passage.crown_m, ceiling))
         passages[polygon] = [passage]
         roofs[polygon] = max(roofs[polygon], passage.crown_m + VAULT_SLAB_M)
     covered_walks = tuple(item for group in passages.values() for item in group)

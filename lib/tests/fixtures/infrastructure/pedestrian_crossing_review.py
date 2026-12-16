@@ -666,6 +666,32 @@ def _passage_path(world, case):
     return passage
 
 
+def _stair_hall_review(world, case, side):
+    """Check the physical opening separately from the unfinished grade fit."""
+    (hall,) = (
+        item
+        for item in world.architecture.covered_walks
+        if item.ground_branches and item.route.dwithin(side, CONTACT_TOLERANCE_M)
+    )
+    path = hall.route
+    strip = path.buffer(case["width_m"] / 2, quad_segs=32)
+    surface = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
+    floor, slopes = _strip_floor(surface, strip)
+    _check_headroom(world, floor, strip.bounds, case)
+    lights = sum(
+        hall.corridor.covers(shapely.Point(point[:2]))
+        for point in world.architecture.entrance_luminaires
+    )
+    assert lights >= 2
+    return {
+        "length_m": round(path.length, 3),
+        "branches": len(hall.ground_branches),
+        "lights": lights,
+        "checked_headroom_m": case["headroom_m"],
+        "peak_surface_slope": round(float(np.linalg.norm(slopes, axis=1).max()), 4),
+    }
+
+
 def _side_return_review(world, case, plan, side):
     (option,) = (item for item in plan.side_returns if item.link == side)
     patch, main = option.floor, plan.floor
@@ -713,11 +739,14 @@ def _side_return_review(world, case, plan, side):
 
     extra = conflicts(floor)
     assert set(extra) <= {"ground"}, extra
+    existing = conflicts(patch.vertices[patch.triangles])
+    assert set(existing) <= {"ground", *PAVED_WALK_MATERIALS}, existing
     return {
         "width_m": round(option.width_m, 3),
         "trace_m": round(path.length, 3),
         "off_axis_conflicts": extra,
-        "existing_conflicts": conflicts(patch.vertices[patch.triangles]),
+        "existing_conflicts": existing,
+        "stair_hall": _stair_hall_review(world, case, side),
     }
 
 

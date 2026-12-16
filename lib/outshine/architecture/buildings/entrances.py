@@ -316,6 +316,15 @@ def _flare_landing(approach, turn, tie, axis, normal, reserved, obstacles):
     return shapely.remove_repeated_points(approach.union(flare), 1e-8)
 
 
+def pier_side(pier, a, b):
+    """Locate an intact street edge after the hall has split the footprint."""
+    ring = shapely.orient_polygons(pier).exterior
+    for side, (start, end) in enumerate(pairwise(ring.coords)):
+        if start == tuple(a) and end == tuple(b):
+            return side
+    return None
+
+
 def _entry_candidates(
     form,
     paths,
@@ -331,6 +340,10 @@ def _entry_candidates(
     candidates = []
     for side, (a, b) in enumerate(pairwise(np.asarray(polygon.exterior.coords))):
         if np.linalg.norm(b - a) < 3.2:
+            continue
+        if getattr(form, "passages", ()) and not any(
+            pier_side(pier, a, b) is not None for pier in form.piers
+        ):
             continue
         length, axis, normal = edge_frame(a, b)
         if tall:
@@ -952,9 +965,13 @@ def _street_contacts(transport, carriageways, excluded):
 def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=None):
     eligible = []
     for index, (form, _) in enumerate(zip(forms, neighbours, strict=True)):
-        if not form.foundation or form.passages:
+        if not form.foundation or any(
+            not item.ground_branches for item in form.passages
+        ):
             continue
-        tall = has_street_storey(form)
+        tall = not form.passages and has_street_storey(form)
+        if form.passages and form.soffit - form.bottom < DOOR_HEIGHT_M + 0.15:
+            continue
         if getattr(form, "station", None) is not None:
             if not tall or form.polygon.area < 90:
                 continue

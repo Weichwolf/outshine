@@ -94,6 +94,79 @@ class BuildingPassageTest(unittest.TestCase):
         self.assertFalse(openings(occupied=[self.block]))
         self.assertFalse(openings(water=shapely.box(-1, -1, 1, 1)))
 
+    def test_stair_hall_needs_a_connected_ground_entry_and_two_public_heads(self):
+        walk = FOOTWAY | {"level": 0}
+        steps = walk | {"subclass": "steps"}
+        street = (line((-12, -5), (-12, 5)), FOOTWAY)
+        entry = (line((-12, 0), (0, 0), (0, 2)), walk)
+        fork = (line((-2, 2), (0, 2), (2, 2)), walk)
+        left = (line((-2, 2), (-2, 10)), steps)
+        right = (line((2, 2), (2, 10)), steps)
+        extent = shapely.box(-14, -14, 14, 14)
+
+        def halls(*arms, water=None, claimed=()):
+            return list(
+                ground_passages(
+                    arms, {self.block: 12}, extent, Survey([]).height, claimed, water
+                )
+            )
+
+        roads = (street, entry, fork, left, right)
+        ((_, hall),) = halls(*roads)
+        self.assertTrue(hall.at_ground)
+        self.assertIsNone(hall.ground_axis)
+        self.assertEqual(len(hall.ground_branches), 4)
+        for path in hall.ground_branches:
+            self.assertTrue(hall.corridor.covers(path.buffer(0.4)))
+        self.assertFalse(halls(*roads[1:]))
+        self.assertFalse(halls(*roads[:-1]))
+        self.assertFalse(halls(*roads, claimed=[self.block]))
+        self.assertFalse(halls(*roads, water=shapely.box(-1, -1, 1, 1)))
+        for changes in ({"level": 1}, {"access": "private"}, {"brunnel": "bridge"}):
+            self.assertFalse(halls(*roads[:-1], (right[0], steps | changes)))
+        self.assertFalse(halls(*roads[:-1], (line((2, -8), (2, 10)), steps)))
+        self.assertFalse(
+            halls(street, entry, (line((-2, 3), (2, 3)), walk), left, right)
+        )
+        self.assertFalse(halls(street, entry, fork, left, left))
+
+    def test_stair_hall_has_walkable_pavement_to_both_stair_heads(self):
+        walk = FOOTWAY | {"level": 0}
+        stairs = walk | {"subclass": "steps"}
+        source = Survey(
+            [
+                ("building", self.block, HOUSE | {"render_height": 5}),
+                ("transportation", line((-10, -9), (10, -9)), FOOTWAY),
+                ("transportation", line((-12, -5), (-12, 5)), FOOTWAY),
+                ("transportation", line((-12, 0), (0, 0), (0, 2)), walk),
+                ("transportation", line((-2, 2), (0, 2), (2, 2)), walk),
+                *(("transportation", line((x, 2), (x, 10)), stairs) for x in (-2, 2)),
+            ]
+        )
+        source.height = lambda points: np.zeros(len(points))
+        world = assemble(source, 16)
+        (hall,) = world.architecture.covered_walks
+        self.assertEqual(len(hall.ground_branches), 4)
+        original = Survey(source.features[:2])
+        original.height = source.height
+        before = assemble(original, 16)
+        self.assertEqual(len(world.architecture.building_entrances), 1)
+        for material in ("entrance door", "exterior entrance luminaire diffuser"):
+            np.testing.assert_allclose(world[material][0], before[material][0])
+        for x in (-2, 2):
+            path = line((-10, 0), (0, 0), (0, 2), (x, 2))
+            for guide in (path, path.reverse()):
+                route = world.paved_walk_route(
+                    guide.coords[0],
+                    guide.coords[-1],
+                    path.buffer(1),
+                    width=0.8,
+                    maximum_grade=0.08,
+                    maximum_crossfall=0.02,
+                    maximum_traces=300,
+                )
+                self.assertIsNotNone(route)
+
     def test_ground_passage_retains_usable_profile_out_to_both_approaches(self):
         axis = line((0, -11), (0, 11))
         source = Survey(
