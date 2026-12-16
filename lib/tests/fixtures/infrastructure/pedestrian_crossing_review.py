@@ -7,6 +7,9 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.interiors.entrance_lighting import (
+    ENTRANCE_LIGHT_REACH_M,
+)
 from outshine.architecture.buildings.station_stops import MAXIMUM_BOARDING_ERROR_M
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.paved_walk_routes import (
@@ -69,6 +72,7 @@ from .grade_certificates import (
     elbow_contact_levels,
     elbow_peak_lower_um,
     endpoint_change_mm,
+    perpendicular_floor_bound,
     pinned_cut_bound,
     strip_expansion_mm2,
     transverse_run_bound,
@@ -89,6 +93,7 @@ def _offset_window(case, offset):
         "through_walk_enu_m",
         "paired_stair_enu_m",
         "lower_landing_enu_m",
+        "hall_end_enu_m",
         "bend_enu_m",
         "crest_guard_enu_m",
         "branch_ends_enu_m",
@@ -694,8 +699,7 @@ def _paired_stairs(features, world, case):
     return reports
 
 
-def _lower_landing(world, case):
-    across = shapely.LineString(case["lower_landing_enu_m"])
+def _level_walk(world, case, across):
     strip = across.buffer(case["width_m"] / 2, quad_segs=32)
     floor, _ = _paved_floor(world, strip, PAVED_WALK_MATERIALS)
     assert np.ptp(floor[:, :, 2]) <= CONTACT_TOLERANCE_M
@@ -713,6 +717,59 @@ def _lower_landing(world, case):
         assert (
             landing_trace is not None and abs(landing_trace.length - line.length) < 1e-5
         )
+    return round(across.length, 3)
+
+
+def _hall_concourse(world, case):
+    (hall,) = (
+        f
+        for f in world.architecture.hall_concourses
+        if f.source_way == case["hall_outline"]
+    )
+    assert not any(
+        item.source_id == hall.source_way and item.footprint.intersects(hall.outline)
+        for item in world.unfitted_routes
+    )
+    # Check the occupied floor, including the former hollow island, and
+    # both full-width routes across the seam between each stair and hall.
+    interior = hall.footprint.buffer(-0.05)
+    floor, _ = _paved_floor(world, interior, PAVED_WALK_MATERIALS)
+    assert np.max(abs(floor[:, :, 2] - hall.elevation)) <= CONTACT_TOLERANCE_M
+    _check_headroom(world, floor, interior.bounds, case)
+    paths = [
+        _level_walk(world, case, shapely.LineString([start, case["hall_end_enu_m"]]))
+        for start in case["lower_landing_enu_m"]
+    ]
+    lights = [
+        point
+        for point in world.architecture.entrance_luminaires
+        if hall.footprint.contains(shapely.Point(point[:2]))
+    ]
+    assert lights
+    xy = np.asarray(lights)
+    radii = np.sqrt(ENTRANCE_LIGHT_REACH_M**2 - (xy[:, 2] - hall.elevation) ** 2)
+    reach = shapely.union_all(shapely.buffer(shapely.points(xy[:, :2]), radii))
+    assert reach.covers(interior)
+    bound = perpendicular_floor_bound(
+        world.ground_pavement_mesh(PAVED_WALK_MATERIALS),
+        hall.footprint.exterior.coords,
+        hall.elevation,
+        np.asarray(_passage_path(world, case).route.coords),
+        case["maximum_grade"],
+        case["maximum_crossfall"],
+    )
+    assert bound and bound["minimum_run_mm"] > bound["maximum_normal_mm"], bound
+    return {
+        "perpendicular_bound": bound,
+        "walks_m": paths,
+        "lights": len(lights),
+        "area_m2": round(hall.footprint.area, 2),
+    }
+
+
+def _lower_landing(world, case):
+    across = shapely.LineString(case["lower_landing_enu_m"])
+    length = _level_walk(world, case, across)
     bound = transverse_run_bound(
         world.ground_pavement_mesh(PAVED_WALK_MATERIALS),
         np.asarray(across.coords),
@@ -721,7 +778,7 @@ def _lower_landing(world, case):
         case["maximum_crossfall"],
     )
     assert bound and bound["continuous_tread_endpoint_change_mm"] > 0, bound
-    return {"length_m": round(across.length, 3), "transverse_bound": bound}
+    return {"length_m": length, "transverse_bound": bound}
 
 
 def _hall_elbow_review(world, hall, surface, case):
@@ -1704,6 +1761,8 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         report["paired_stairs"] = _paired_stairs(source.features, world, case)
     if "lower_landing_enu_m" in case:
         report["lower_landing"] = _lower_landing(world, case)
+    if "hall_end_enu_m" in case:
+        report["hall_concourse"] = _hall_concourse(world, case)
     if "boarding_runs" in case:
         report["boarding"] = _boarding_contacts(world, case)
     if (through := case.get("through_walk_enu_m")) is not None:

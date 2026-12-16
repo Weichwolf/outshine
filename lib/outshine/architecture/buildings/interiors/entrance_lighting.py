@@ -53,6 +53,40 @@ def passage_light_seats(passage, cut):
                 yield EntranceLightSeat((*xy, passage.crown_m), tuple(axis))
 
 
+def concourse_light_seats(floor):
+    """Cover the varying hall width with rows parallel to the public walk."""
+    height = floor.ceiling - floor.elevation
+    if not 0 < height < ENTRANCE_LIGHT_REACH_M:
+        return
+    # Each cell corner must lie inside the beam and the light's reach.
+    reach = np.sqrt(ENTRANCE_LIGHT_REACH_M**2 - height**2)
+    radius = min(reach, height * np.tan(np.deg2rad(ENTRANCE_LIGHT_BEAM_DEG / 2)))
+    pitch = np.sqrt(2) * radius
+    if pitch < FIXTURE_LENGTH_M:
+        return
+    xy = np.asarray(floor.axis.coords)
+    along = xy[-1] - xy[1]
+    along /= np.linalg.norm(along)
+    across = along[::-1] * [-1, 1]
+    corners = shapely.get_coordinates(floor.footprint)
+    low, high = (corners @ along).min(), (corners @ along).max()
+    limits = corners @ across
+    ends = np.outer([limits.min() - 1, limits.max() + 1], across)
+    rows = int(np.ceil((high - low) / pitch))
+    available = floor.footprint.buffer(-np.hypot(FIXTURE_LENGTH_M, FIXTURE_WIDTH_M) / 2)
+    for i in range(rows):
+        centre = along * (low + (i + 0.5) * (high - low) / rows)
+        cut = floor.footprint.intersection(shapely.LineString(centre + ends))
+        for section in shapely.get_parts(cut):
+            columns = int(np.ceil(section.length / pitch))
+            for j in range(columns):
+                point = section.interpolate((j + 0.5) / columns, normalized=True)
+                if available.covers(point):
+                    yield EntranceLightSeat(
+                        (point.x, point.y, floor.ceiling), tuple(along)
+                    )
+
+
 def install_entrance_luminaires(meshes, seats, clearances):
     positions = []
     for mounting in seats:
