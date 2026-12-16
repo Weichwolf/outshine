@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 from fractions import Fraction
-from itertools import combinations
+from itertools import combinations, pairwise
 from unittest.mock import patch
 
 import numpy as np
@@ -78,6 +78,21 @@ def audit_ties():
     retained = service_walks._retained_service_walk
     solve = pavement_junction_fit._solve
     excess_rise = pavement_links._excess_rise
+
+    check_profile = service_walks._seam_within_grade
+
+    def check_seam(profile):
+        if check_profile(profile):
+            return True
+        cap = Fraction(service_walks._MAXIMUM_VERGE_GRADE)
+        for a, b in pairwise(profile.coords):
+            dx, dy, dz = (Fraction(x) - Fraction(y) for x, y in zip(a, b, strict=True))
+            if dz**2 > cap**2 * (dx**2 + dy**2):
+                attempts.append({"status": "seam grade exceeded", "knots_m": [a, b]})
+                break
+        else:
+            attempts.append({"status": "unresolved", "seam": True})
+        return False
 
     def observe(course, width, surfaces, reserved, factors, extra=(0, 0), *, ties=None):
         if factors is None:
@@ -209,6 +224,7 @@ def audit_ties():
         patch.object(boarding_walks, "_fit_pad", observe_pad),
         patch.object(service_walks, "_retained_service_walk", observe),
         patch.object(service_walks, "_excess_rise", measure_seam),
+        patch.object(service_walks, "_seam_within_grade", check_seam),
         patch.object(retained_bends, "fit_walk_grades", check_bend),
     ):
         yield attempts
