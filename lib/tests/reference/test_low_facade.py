@@ -609,6 +609,52 @@ class LowFacadeTest(unittest.TestCase):
         self.assertGreaterEqual(len(street), 2)
         np.testing.assert_allclose(street[:, 2], street[:, 0] * 0.05, atol=1e-6)
 
+    def test_unserved_home_grades_over_a_hump_to_the_public_walk(self):
+        home = SimpleNamespace(
+            polygon=shapely.box(-3, 0, 3, 8),
+            foundation=True,
+            bottom=0.0,
+            top=5.0,
+            group=None,
+            passages=(),
+        )
+
+        def strip(rows):
+            vertices = [(x, y, z) for y, z in rows for x in (-9, 9)]
+            faces = [
+                face
+                for i in range(0, len(vertices) - 2, 2)
+                for face in ([i, i + 1, i + 2], [i + 1, i + 3, i + 2])
+            ]
+            return vertices, faces
+
+        def fit(height):
+            ground = {"ground": strip([(-6, height), (-3, 0.24), (-1, 0), (0, 0)])}
+            street = {"sidewalk": strip([(-8, height), (-6, height)])}
+            return frontages(
+                [home],
+                [()],
+                [],
+                shapely.Polygon(),
+                ground,
+                street,
+                WallGround(ground | street),
+            )
+
+        for height in (-0.12, 0.16):
+            front = fit(height)[0]
+            self.assertIsNone(front.stairs)
+            self.assertEqual(front.sill, home.bottom)
+            mesh = front.walk.mesh
+            samples = WallGround.from_triangles(mesh.vertices[mesh.triangles])
+            self.assertLessEqual(np.linalg.norm(samples.slopes, axis=1).max(), 0.080001)
+            np.testing.assert_allclose(
+                samples.heights(np.array([[0, 0], [0, -1.5], [0, -6]])),
+                [0, 0, height],
+                atol=1e-6,
+            )
+        self.assertFalse(fit(0.8))
+
     def test_compact_homes_keep_access_across_storey_transitions(self):
         def slab(south, north):
             return (
