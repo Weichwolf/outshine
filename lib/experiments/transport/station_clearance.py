@@ -9,7 +9,10 @@ from outshine.architecture.buildings.platform_underpass import (
     HEADROOM_M,
     WALK_WIDTH_M,
 )
-from outshine.architecture.buildings.station_contacts import transfer_obstructions
+from outshine.architecture.buildings.station_contacts import (
+    transfer_obstructions,
+    verified_flight_contacts,
+)
 from outshine.architecture.transport.bridges import cap_mesh
 from outshine.architecture.transport.footway_joins import public_footway
 from outshine.architecture.transport.route_class import route_storey
@@ -53,6 +56,17 @@ def _local_surfaces(meshes, floors):
 def obstructions(meshes, triangles):
     """Look above the walking surface. Flush paving is support, not intrusion."""
     return list(transfer_obstructions(meshes, triangles, HEADROOM_M))
+
+
+def street_seated(floor, entry):
+    def surface(triangles):
+        return triangles.reshape(-1, 3), np.arange(triangles.size // 3).reshape(-1, 3)
+
+    terrazzo = np.vstack((floor, tread_floor(entry.stair)))
+    return verified_flight_contacts(
+        {"station terrazzo": surface(terrazzo), "paving": surface(entry.triangles)},
+        entry.stair,
+    )
 
 
 def entrance_clearance(meshes, entry):
@@ -163,6 +177,7 @@ def review_clearance(view):
             contact["trial"] = {
                 "risers": int(np.count_nonzero(np.diff(entry.stair.heights))),
                 "linked_platforms": destinations,
+                "seated": bool(street_seated(floor, entry)),
                 **entrance_clearance(view.local, entry),
             }
         yield {

@@ -9,6 +9,7 @@ from lib.experiments.transport.station_clearance import (
     flat_floor,
     obstructions,
     street_contacts,
+    street_seated,
     tread_floor,
 )
 from lib.experiments.transport.street_landings import (
@@ -71,6 +72,9 @@ class StationClearance(unittest.TestCase):
         profile = shapely.LineString([(-0.9, 14.5, 1.25), (0.9, 14.5, 1.25)])
         apron = threshold(profile, stair.sections[-1], 1.25)
         entry = StreetEntry(stair, lower, upper, apron)
+        floor = flat_floor(lower, -3)
+        self.assertTrue(street_seated(floor, entry))
+        self.assertFalse(street_seated(floor + [0, 0, 0.02], entry))
         wall = np.array([[[-2, 14, 1], [2, 14, 1], [0, 14, 4.0]]])
         scene = {
             "glass": surface(wall),
