@@ -1,8 +1,9 @@
-"""Bonded splash courses at exposed residential floor edges."""
+"""Bonded splash courses at exposed floor edges and storefronts."""
 
 import numpy as np
 import shapely
 
+from .dining_portal import DISPLAY_SILL_M, PANEL_BASE_M
 from .entrances import APPROACH_WIDTH_M, edge_frame
 from .facade import RELIEF_PIXELS, SILL_MARGIN_M, members, placed
 from .hillside import BASEMENT_BAND_M, HEAD_DEPTH_M
@@ -10,6 +11,7 @@ from .hillside import BASEMENT_BAND_M, HEAD_DEPTH_M
 JOINT_M = 0.012
 FACING_M = 0.048
 CAP_M = 0.065
+CAP_HEIGHT_M = 0.04
 TOP_M = 0.32
 COURSE_M = (TOP_M + HEAD_DEPTH_M) / 2
 
@@ -44,6 +46,13 @@ def draw_plinth(meshes, a, b, floor, sole, view, site, basement_windows, entry):
     if distance * RELIEF_PIXELS > CAP_M * view.focal:
         return
     base = max(sole - floor, -BASEMENT_BAND_M if basement_windows else -1.0)
+    top = TOP_M
+    if entry is not None and entry.public_entry:
+        threshold = 0 if entry.sill is None else entry.sill - floor
+        clear = min(DISPLAY_SILL_M - SILL_MARGIN_M, threshold + PANEL_BASE_M)
+        top = clear - JOINT_M - CAP_HEIGHT_M
+        if top <= base:
+            return
     for start, end in _frontage_runs(a, b, axis, normal, width, entry):
         if end - start < COURSE_M:
             continue
@@ -54,7 +63,9 @@ def draw_plinth(meshes, a, b, floor, sole, view, site, basement_windows, entry):
                 for left, sill, right, head in basement_windows
                 if left < end and right > start
             ]
-            _stone_run(meshes, ends[0], axis, normal, end - start, floor, base, windows)
+            _stone_run(
+                meshes, ends[0], axis, normal, end - start, floor, base, top, windows
+            )
 
 
 def _cut_blocks(spans, windows, low, high):
@@ -86,14 +97,15 @@ def _cut_blocks(spans, windows, low, high):
     return blocks
 
 
-def _stone_run(meshes, origin, axis, normal, width, floor, base, windows):
+def _stone_run(meshes, origin, axis, normal, width, floor, base, top, windows):
     count = max(1, round(width / 1.05))
     pitch = width / count
     for row in range(int(np.ceil((TOP_M - base) / COURSE_M))):
-        high = TOP_M - row * COURSE_M
-        low = max(base, high - COURSE_M + JOINT_M)
+        bed = TOP_M - row * COURSE_M
+        high = min(top, bed)
+        low = max(base, bed - COURSE_M + JOINT_M)
         if high - low < JOINT_M:
-            break
+            continue
         cuts = np.linspace(0, width, count + 1)
         if row % 2:
             cuts = np.r_[0, cuts[:-1] + pitch / 2, width]
@@ -104,5 +116,5 @@ def _stone_run(meshes, origin, axis, normal, width, floor, base, windows):
             continue
         block = members(spans, [[low, high]], -0.004, FACING_M)
         placed(meshes, "plinth stone", *block, origin, axis, normal, floor)
-    coping = members([[0, width]], [[TOP_M, TOP_M + 0.04]], -0.004, CAP_M)
+    coping = members([[0, width]], [[top, top + CAP_HEIGHT_M]], -0.004, CAP_M)
     placed(meshes, "street trim", *coping, origin, axis, normal, floor)

@@ -41,7 +41,7 @@ from outshine.geometry.mesh_buffers import add_polygon_cap
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.palette import WINDOW_GLAZING
 
-from .dining_portal import draw_dining_portal
+from .dining_portal import DISPLAY_SILL_M, draw_dining_portal
 from .entrance_canopies import CANOPY_WIDTH_M
 from .interiors.dining import DINING_USES
 from .interiors.window_views import WINDOW_RECESS_M, draw_window_rooms
@@ -372,7 +372,7 @@ def street_openings(width, height, detail, entry, bottom, windows=STANDARD):
             )
         if half >= 0.35:
             yield (
-                (u - half, 0.32 if display else sill, u + half, head),
+                (u - half, DISPLAY_SILL_M if display else sill, u + half, head),
                 "glass",
                 lod == 2,
             )

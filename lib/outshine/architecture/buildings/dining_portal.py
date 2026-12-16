@@ -7,6 +7,9 @@ from .entrances import APPROACH_WIDTH_M
 from .facade import SILL_MARGIN_M, members, placed
 from .interiors.dining import DINING_USES
 
+DISPLAY_SILL_M = 0.32
+PANEL_BASE_M = 0.16
+
 
 def _symbol(use):
     """Orthogonal strokes in a one-metre design square."""
@@ -66,7 +69,7 @@ def draw_dining_portal(meshes, entry, openings, clear, a, axis, normal, bottom):
     signed = False
     for side in (1, -1):
         edge = entry.station + side * (APPROACH_WIDTH_M / 2 + 0.035)
-        low, high = sill + 0.16, head + 0.12
+        low, high = sill + PANEL_BASE_M, head + 0.12
         for width in (1.08, 0.81, 0.54):
             x0, x1 = sorted((edge, edge + side * width))
             if free.covers(shapely.box(x0, low, x1, high)):
