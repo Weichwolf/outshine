@@ -144,8 +144,7 @@ def draw_building(
         and tags is not None
         and form.station is None
         and rail_enclosure is None
-        and not neighbours
-        and (setback := setback_storey(form, tags)) is not None
+        and (setback := setback_storey(form, tags, neighbours)) is not None
     ):
         upper, wall_top = setback.plan, setback.base
         walk = draw_roof_terrace(

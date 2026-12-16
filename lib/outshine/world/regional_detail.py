@@ -24,6 +24,8 @@ from outshine.architecture.buildings.facade import (
     window_proportions,
 )
 from outshine.architecture.buildings.roof_finish import pitched_finish
+from outshine.architecture.buildings.roof_plant import crown_shells
+from outshine.architecture.buildings.setback import TOWER_MIN_M, tower_crown
 from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.buildings.tower_spandrels import regional_panels
 from outshine.geometry.geodesy import axes, ecef, local_metric
@@ -154,16 +156,28 @@ def building_shells(
         if not distant
         else ([], np.zeros(len(polys), dtype=bool), high)
     )
+    decks = polys[~pitched]
+    if not distant:
+        crowns = regional_crowns(
+            polys, low, high, pitched | partial[index], properties[index], focal
+        )
+        if crowns:
+            eaves = eaves.copy()
+            deck_index = np.cumsum(~pitched) - 1
+            for i, crown in crowns.items():
+                eaves[i] = crown.base
+                decks[deck_index[i]] = polys[i].difference(crown.plan)
+            products.extend(crown_shells(crowns, high))
     # Batches preserve courtyards, recessed corners and actual roof silhouettes.
     tris, parent = shapely.get_parts(
-        shapely.constrained_delaunay_triangles(polys[~pitched]), return_index=True
+        shapely.constrained_delaunay_triangles(decks), return_index=True
     )
     parent = np.flatnonzero(~pitched)[parent]
     coords = shapely.get_coordinates(shapely.orient_polygons(tris)).reshape(-1, 4, 2)[
         :, :3
     ]
     roofs = np.dstack(
-        (coords, np.broadcast_to(high[parent, None], coords.shape[:2]))
+        (coords, np.broadcast_to(eaves[parent, None], coords.shape[:2]))
     ).reshape(-1, 3)
     rings, parent = shapely.get_rings(polys, return_index=True)
     pts, owner = shapely.get_coordinates(rings, return_index=True)
@@ -239,6 +253,25 @@ def building_shells(
     if windows is not None:
         products.append(windows)
     return products
+
+
+def regional_crowns(polys, low, high, excluded, tags, focal):
+    candidates = np.flatnonzero(~excluded & (high - low >= TOWER_MIN_M))
+    if not len(candidates):
+        return {}
+    index = shapely.STRtree(polys)
+    crowns = {}
+    for i in candidates:
+        crown = tower_crown(polys[i], high[i] - low[i], high[i], tags[i])
+        if crown is None or (
+            high[i] - crown.base
+        ) * focal < SKYLINE_MIN_PIXEL_HEIGHT * polys[i].distance(shapely.Point(0, 0)):
+            continue
+        other = index.query(polys[i], predicate="intersects")
+        if np.any((other != i) & (high[other] > crown.base) & (low[other] <= high[i])):
+            continue
+        crowns[i] = crown
+    return crowns
 
 
 def wall_footings(a, b, parent, low, grounded, ground):

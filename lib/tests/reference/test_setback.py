@@ -8,7 +8,12 @@ from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.building_form import building_form, draw_building
 from outshine.architecture.buildings.facade import FacadeView
 from outshine.architecture.buildings.roof_edges import draw_flat_roof
-from outshine.architecture.buildings.setback import ribbon_floor, setback_storey
+from outshine.architecture.buildings.roof_plant import crown_shells, draw_plant_room
+from outshine.architecture.buildings.setback import (
+    Setback,
+    ribbon_floor,
+    setback_storey,
+)
 from outshine.geometry.mesh_buffers import MeshBuffers
 from shapely.affinity import rotate
 
@@ -146,6 +151,45 @@ class SetbackTest(unittest.TestCase):
         self.assertIsNone(
             setback_storey(self.form(shapely.box(0, 0, 100, 6)), self.tags)
         )
+
+    def test_tower_reserves_plant_inside_the_top_of_a_stacked_complex(self):
+        plan = rotate(shapely.box(0, 0, 26, 32), 27)
+        source = SimpleNamespace(height=lambda xy: [0])
+        form = building_form(plan, 0, 144, source, None, (), "wall", 4)
+        lower = BuildingVolume(plan.buffer(1), 0, 105)
+        neighbours = [(lower, False)]
+        crown = setback_storey(form, self.tags, neighbours)
+        self.assertTrue(crown.mechanical)
+        self.assertAlmostEqual(crown.base, 137.6)
+        self.assertTrue(plan.contains_properly(crown.plan.buffer(2)))
+        roofs = self.roof(form, neighbours)
+        self.assertAlmostEqual(
+            roofs[144].intersection(crown.plan).area, crown.plan.area
+        )
+        self.assertAlmostEqual(roofs[crown.base].intersection(crown.plan).area, 0)
+        blocker = BuildingVolume(plan, 135, 160)
+        self.assertIsNone(setback_storey(form, self.tags, [(blocker, False)]))
+
+    def test_screen_banks_match_the_visible_side_of_the_detailed_plant_room(self):
+        plan = shapely.Polygon([(-9, 100), (9, 100), (9, 110), (-9, 110)])
+        for height in (3.2, 6.4):
+            local = MeshBuffers()
+            draw_plant_room(
+                local, plan, 120, 120 + height, FacadeView((0, 95), 700, 121), "wall"
+            )
+            steel = np.asarray(local["painted iron"][0])
+            front = steel[steel[:, 1] < 100]
+            remote = crown_shells(
+                {0: Setback(plan, 120, True)}, np.array([120 + height])
+            )
+            (grilles,) = [v[f] for name, v, f in remote if name == "painted iron"]
+            self.assertEqual(len(grilles), 3 if height < 5 else 6)
+            self.assertTrue((grilles[:, :, 1] < 100).all())
+            np.testing.assert_allclose(
+                np.unique(front, axis=0), np.unique(grilles.reshape(-1, 3), axis=0)
+            )
+            self.assertLess(grilles[:, :, 2].max(), 120 + height - 0.45)
+            self.assertGreater(grilles[:, :, 2].min(), 120)
 
     def test_preserve_shared_wall_and_protected_shapes(self):
         form = self.form(shapely.box(0, 0, 20, 20))
