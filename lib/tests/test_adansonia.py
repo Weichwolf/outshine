@@ -4,11 +4,15 @@ import unittest
 from zlib import crc32
 
 import numpy as np
-
-from lib.tests.fixtures.vegetation.build_atlas import KUBU_TREE_SOURCE, kubu_recorded_trees
 from outshine.materials.ground_detail import ground_detail
-from outshine.vegetation.atlas import RecordedTree, grid_cell
+from outshine.sources.habitat_grid import grid_cell
+from outshine.vegetation.atlas import RecordedTree
 from outshine.vegetation.plants.adansonia import digitata
+
+from lib.tests.fixtures.vegetation.build_atlas import (
+    KUBU_TREE_SOURCE,
+    kubu_recorded_trees,
+)
 
 
 class AdansoniaTest(unittest.TestCase):

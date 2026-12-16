@@ -275,6 +275,15 @@ for connecting axes. None of these inputs requires a completed bridge
 or a buried road. The import audit rejects cycles involving transport,
 geometry or water modules, including type-only dependencies.
 
+### Habitat inputs and plant geometry
+
+Terrain, vegetation and offline preparation share the angular grid in
+`sources.habitat_grid`. Reading cell addresses requires no vegetation atlas.
+The red spruce recipe supplies its branching plan and materials. The stand
+generator `vegetation.wind_spruce` builds woodland meshes and derives crown
+reservations from those same templates. The import audit rejects cycles
+involving sources, terrain or vegetation.
+
 ### Regional terrain inputs
 
 `sources.vector_geometry` maps vector tile coordinates to the local metric

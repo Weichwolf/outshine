@@ -6,9 +6,9 @@ import numpy as np
 import shapely
 from scipy.ndimage import distance_transform_edt
 
+from outshine.sources.habitat_grid import CELLS_PER_DEGREE
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.rock_support import rock_support
-from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.landscape_cover import (
     LANDSCAPE_MATERIALS,
     CoverDetail,

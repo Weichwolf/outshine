@@ -9,6 +9,7 @@ from scipy.ndimage import distance_transform_edt, maximum_filter
 from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.aeolian_sand import WADI_REGOLITH
 from outshine.materials.detail_coordinates import DetailFrame
+from outshine.sources.habitat_grid import CELLS_PER_DEGREE
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.rock_fracture import bed_recess, cliff_marks
@@ -25,7 +26,6 @@ from outshine.terrain.surface_relief import (
     refine_surface_relief,
     refine_surface_reliefs,
 )
-from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.landscape_cover import geographic_cover_grid, smooth_ramp
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import SHORE_REACH_M, smoothstep

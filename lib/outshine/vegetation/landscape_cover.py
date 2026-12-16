@@ -8,6 +8,7 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.spatial import cKDTree
 
 from outshine.materials.palette import SURFACES
+from outshine.sources.habitat_grid import CELLS_PER_DEGREE
 from outshine.terrain.granodiorite import (
     BEDROCK,
     GRANODIORITE_UNITS,
@@ -29,7 +30,6 @@ from outshine.terrain.quartzite import (
 from outshine.terrain.sandstone import PENINSULA_SANDSTONE_UNIT, SANDSTONE_RECIPES
 from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
 from outshine.vegetation import cerrado, fynbos, paramo
-from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
 from outshine.vegetation.coastal_scrub import SCRUB_LANDSCAPE_REACH_M, scrub_patch
 from outshine.vegetation.default_cover import (

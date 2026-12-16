@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import numpy as np
 from outshine.sources.coverage import SourceCoverage
-from outshine.vegetation.atlas import tile_name
+from outshine.sources.habitat_grid import tile_name
 from PIL import Image
 
 from lib.tests.fixtures.vegetation.aerial_metrics import (

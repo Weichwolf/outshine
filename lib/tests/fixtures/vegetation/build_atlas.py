@@ -26,6 +26,14 @@ import numpy as np
 import rasterio
 import shapefile
 import shapely
+from outshine.sources.habitat_grid import (
+    CELLS_PER_DEGREE,
+    TILE_CELLS,
+    TILES_PER_DEGREE,
+    grid_cell,
+    tile_bounds,
+    tile_name,
+)
 from outshine.sources.raster import pinned_raster_window
 from outshine.sources.tiles import tile_geography
 from outshine.terrain.evaporite import EVAPORITE_UNIT
@@ -55,17 +63,7 @@ from outshine.vegetation.atlantic_bog import (
     IRISH_PEAT_BOUNDS,
     MOUNTAIN_BLANKET_BOG,
 )
-from outshine.vegetation.atlas import (
-    CELLS_PER_DEGREE,
-    MANGROVE_EXTENT_SOURCE,
-    NO_SOIL,
-    SOIL_LAYERS,
-    TILE_CELLS,
-    TILES_PER_DEGREE,
-    grid_cell,
-    tile_bounds,
-    tile_name,
-)
+from outshine.vegetation.atlas import MANGROVE_EXTENT_SOURCE, NO_SOIL, SOIL_LAYERS
 from outshine.vegetation.cliff_heath import WA_CLIFF_HEATH
 from outshine.vegetation.coastal_scrub import VIC_OPEN_UNITS, VIC_WOODLAND_STATURE
 from outshine.vegetation.florida_wetlands import NWI_CYPRESS_SCRUB
