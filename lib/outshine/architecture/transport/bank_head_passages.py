@@ -66,8 +66,35 @@ def _floor(section, lattice, water_floor):
     if fit is None:
         return None
     bore = tunnel_surface(section, *fit[:2])
+    if bore is None:
+        return None
+    # Between the two ramp lows, prefer a single crest over additional
+    # buried inlets. Minimize the sum of absolute changes to fitted rows.
+    z = fit[0]
+    lows = np.flatnonzero((np.diff(z)[:-1] < 0) & (np.diff(z)[1:] > 0)) + 1
+    if len(lows) > 2:
+        first, last = lows[[0, -1]]
+        crest = first + np.argmax(z[first : last + 1])
+        fixed = [([i], np.ones(1), z[i]) for i in range(len(z)) if not first < i < last]
+        slopes = [
+            ([i, i + 1], np.array([-1, 1]) if i < crest else np.array([1, -1]), 0.0)
+            for i in range(first, last)
+        ]
+        smooth = fit_floor(
+            replace(section, pavement=replace(pavement, prior=z)),
+            None,
+            lattice,
+            None,
+            (clearance, clearance),
+            floor_minima=lower + fixed + slopes,
+            floor_maxima=fixed,
+        )
+        if smooth is not None:
+            candidate = tunnel_surface(section, *smooth[:2])
+            if candidate is not None and candidate.cover == bore.cover:
+                bore = candidate
     # Keep two centimetres of the fitted clearance for the final bank tie.
-    return replace(bore, clearance=clearance - 0.02) if bore is not None else None
+    return replace(bore, clearance=clearance - 0.02)
 
 
 def _rider_grades_fit(line, bore):

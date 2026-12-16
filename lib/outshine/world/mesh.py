@@ -91,6 +91,7 @@ from outshine.architecture.service_access import (
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.architecture.station_enclosures import station_enclosure_aliases
 from outshine.architecture.transport.access_selection import select_site_access
+from outshine.architecture.transport.bank_drains import drain_bank_bore
 from outshine.architecture.transport.boarding_lift_geometry import draw_boarding_lifts
 from outshine.architecture.transport.boarding_lifts import plan_boarding_lifts
 from outshine.architecture.transport.bridgehead_fit import (
@@ -2727,6 +2728,10 @@ def _assemble(
     architecture.road_deck_end_gaps = tuple(deck_end_gaps)
     meshes.pack()
     install_concourse(meshes, architecture, support, transport, extent)
+    if any(ride.bore is not None for ride in architecture.bank_cycleways):
+        architecture.bank_cycleways = tuple(
+            drain_bank_bore(meshes, ride) for ride in architecture.bank_cycleways
+        )
     return LocalGeometry(
         meshes,
         architecture,
