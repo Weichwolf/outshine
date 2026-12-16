@@ -5,7 +5,10 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 from outshine.architecture.buildings.platform_underpass import WALK_WIDTH_M
-from outshine.architecture.buildings.station_flights import station_flight
+from outshine.architecture.buildings.station_flights import (
+    END_RESERVE_M,
+    station_flight,
+)
 from outshine.architecture.transport.road_grade_contacts import (
     pavement_edge_profile,
     surface_index,
@@ -72,7 +75,7 @@ def street_candidates(start, profile, transfer, features):
     for axis in approaches(features, start, transfer.level):
         length = np.linalg.norm(axis)
         run = length - 2 * GROUND_LANDING_M
-        if run <= 0.56:
+        if run <= 2 * END_RESERVE_M:
             continue
         along = axis / length
         door = start + GROUND_LANDING_M * along
