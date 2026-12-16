@@ -1247,7 +1247,11 @@ class StationRailLinkTest(unittest.TestCase):
             vertices = np.c_[xy, platform.heights(xy)]
             faces = np.array([[0, 1, 2], [0, 2, 3]])
             revised, (points, _) = fit_boarding_walks(platform, vertices, faces)
-            (walk,) = revised.boarding_walks
+            walk, other = revised.boarding_walks
+            np.testing.assert_allclose(other.coords[0], [8, 0.15], atol=2e-6)
+            np.testing.assert_allclose(
+                np.array(other.coords)[2:], np.array(walk.coords)[1:]
+            )
             self.assertEqual(bool(revised.walk_surfaces), changes)
             self.assertEqual(points is vertices, not changes)
             fixed = np.array([walk.coords[0], walk.coords[-1], [0, 0], [8, 0.15]])
@@ -1257,6 +1261,29 @@ class StationRailLinkTest(unittest.TestCase):
             # A missing panel between landing and stair must not be filled.
             missing, _ = fit_boarding_walks(platform, vertices, faces[:1])
             self.assertIs(missing, platform)
+
+    def test_boarding_walk_preserves_near_route_across_a_gap_between_doors(self):
+        head = PlatformLanding(
+            np.array([[-4, 1], [-4, 3]]),
+            0,
+            1.5,
+            shapely.LineString([[-4, 2], [-2.5, 2]]),
+        )
+        platform = replace(self._boarding_platform(0), landings=(head,))
+        xy = np.vstack(
+            [
+                np.array(shapely.box(a, 0, b, 6).exterior.coords)[:4]
+                for a, b in [(-15, 3), (5, 15)]
+            ]
+        )
+        vertices = np.c_[xy, platform.heights(xy)]
+        panels = np.array([[0, 1, 2], [0, 2, 3]])
+        revised, (points, _) = fit_boarding_walks(
+            platform, vertices, np.vstack([panels, panels + 4])
+        )
+        (walk,) = revised.boarding_walks
+        np.testing.assert_allclose(walk.coords[0], [0, 0.15], atol=2e-6)
+        self.assertIs(points, vertices)
 
     def test_boarding_pad_preserves_the_lip_and_normal_grade(self):
         for sign in (-1, 1):
