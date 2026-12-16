@@ -15,6 +15,7 @@ from outshine.architecture.buildings.building_envelope import (
 )
 from outshine.architecture.buildings.building_foundations import SINK_M
 from outshine.architecture.buildings.building_roofs import plan_roofs
+from outshine.architecture.buildings.building_support import supported_parts
 from outshine.architecture.buildings.facade import (
     BAY_PITCH_M,
     HALL_PITCH_M,
@@ -84,14 +85,14 @@ def building_shells(
         group,
         nw,
         se,
-        lambda p: p if interval(p) or (not distant and suppressed(p)) else None,
+        lambda p: p if interval(p) or suppressed(p) else None,
         preserve_ids=not distant,
         project=project if tile_id is not None else None,
     )
     geoms, owners = individual_polygons(geoms)
     if not len(geoms):
         return []
-    properties = properties[owners]
+    properties = np.asarray(supported_parts(geoms, properties[owners]))
     groups = {} if distant else building_groups(geoms, properties)
     colours = np.asarray(
         facade_colours(geoms, properties)
