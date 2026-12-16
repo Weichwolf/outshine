@@ -561,6 +561,9 @@ def tree_batches(
         marks = np.concatenate((marks, values[inside]))
         canopy = np.r_[canopy, np.ones(inside.sum(), dtype=bool)]
     if exclude is not None:
+        if len(avenue):
+            permitted = ~exclude(avenue)
+            avenue, avenue_marks = avenue[permitted], avenue_marks[permitted]
         eligible = ~exclude(positions)
         positions, marks, canopy = (
             positions[eligible],

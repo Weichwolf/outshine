@@ -1442,6 +1442,8 @@ class SceneView:
             )
             if footprint is not None
         ]
+        if self.local is not None and not self.entrance_clearance.is_empty:
+            exclusions.append(self.entrance_clearance)
         exclusions.extend(field.footprints for field in self.coastal_rock_fields.values())
         exclusions.extend(field.footprints for field in self.lakeshore_rocks.values())
         if self.local_coastal_granite is not None:
@@ -3922,6 +3924,8 @@ class SceneView:
 
     def tree_exclusion(self, xy, *, regional=False):
         excluded = self.woodland_exclusion(xy, regional=regional)
+        if not self.entrance_clearance.is_empty:
+            excluded |= shapely.intersects_xy(self.entrance_clearance, *xy.T)
         if self.sparse_stands:
             roots, _ = self.sparse_stem_clearance.query(shapely.points(xy), predicate="intersects")
             excluded[roots] = True
