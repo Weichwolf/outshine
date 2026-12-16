@@ -11,13 +11,15 @@ from outshine.architecture.transport.heights import _face_gradients
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.geodesy import metres_at
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS, project_triangles
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.crossing_contacts import _crossing_serves_approach
+from outshine.world.geometry_products import WALK_FINISH_ALLOWANCE_M
 
 from .grade_certificates import audit_ties
 from .route_review import HERE, _assemble
-from .stair_review import platform_stair_profile
+from .stair_review import _closed_riser, platform_stair_profile
 
 
 def _offset_window(case, offset):
@@ -46,7 +48,7 @@ def _offset_window(case, offset):
     return shifted
 
 
-def _route_traces(world, ports, window, case, *, retained=None):
+def _route_traces(world, ports, window, case, *, retained=None, to_entrance=False):
     traces = {}
     for name, crossfall in (
         ("longitudinal_trace_m", None),
@@ -59,6 +61,8 @@ def _route_traces(world, ports, window, case, *, retained=None):
             maximum_grade=case["maximum_grade"],
             maximum_crossfall=crossfall,
         )
+        if to_entrance and crossfall is not None:
+            _check_entrance_walk(world, route, case)
         if retained is not None and crossfall is not None:
             assert route is not None and route.is_simple, traces
             assert route.dwithin(shapely.Point(retained), 0.02), traces
@@ -84,18 +88,20 @@ def _junction_sweeps(world, case, exit_port):
                 (plaza, port, node, *case["approach_enu_m"], exit_port),
                 (plaza, port, node, right),
             )
+    journey = None
     if "entrance_enu_m" in case:
         entrance = case["entrance_enu_m"]
+        journey = (
+            *reversed(entrance),
+            plaza,
+            port,
+            node,
+            *case["approach_enu_m"],
+            exit_port,
+        )
         paths += (
             (plaza, *entrance[:-1]),
-            (
-                *reversed(entrance),
-                plaza,
-                port,
-                node,
-                *case["approach_enu_m"],
-                exit_port,
-            ),
+            journey,
             (*reversed(entrance), plaza, port, node, right),
         )
     lengths = []
@@ -109,8 +115,25 @@ def _junction_sweeps(world, case, exit_port):
             maximum_grade=case["maximum_grade"],
             maximum_crossfall=case["maximum_crossfall"],
         )
+        if coords is journey:
+            _check_entrance_walk(world, trace, case)
         lengths.append(None if trace is None else round(trace.length, 3))
     return lengths
+
+
+def _check_entrance_walk(world, trace, case):
+    """The paved sweep and the stair apron must share the same landing."""
+    assert trace is not None and trace.is_simple
+    ends = shapely.get_coordinates(trace, include_z=True)[[0, -1]]
+    landing = np.asarray(case["entrance_enu_m"][-1])
+    distance = np.linalg.norm(ends[:, :2] - landing, axis=1)
+    assert distance.min() <= CONTACT_TOLERANCE_M
+    apron = WallGround(
+        {name: world.ground_pavement(name) for name in ("sidewalk", "paving")}
+    )
+    height = apron.heights(landing[None], tolerance=CONTACT_TOLERANCE_M)[0]
+    assert abs(ends[distance.argmin(), 2] - height) <= CONTACT_TOLERANCE_M
+    _check_paved_strip(world, trace, case, (*PAVED_WALK_MATERIALS, "road"))
 
 
 def _entrance_steps(world, case):
@@ -143,6 +166,15 @@ def _entrance_steps(world, case):
         )
     ]
     levels = np.unique(tops[:, 0, 2])
+    # The closed leaf and its hardware occupy the recess. Check headroom
+    # up to the facade and support all the way to the sill.
+    recess = ((tops[:, :, :2] - centre) @ normal).min()
+    walls = [xyz[scan_window_faces(v, t, front.stairs.bounds)]]
+    if "portal stone" in world:
+        v, t = world["portal stone"]
+        walls.append(v[t[scan_window_faces(v, t, front.stairs.bounds)]])
+    walls = np.concatenate(walls)
+    axis = shapely.LineString([centre, landing])
     if "window sill" in world:
         v, t = map(np.asarray, world["window sill"])
         threshold = v[t]
@@ -153,6 +185,8 @@ def _entrance_steps(world, case):
         tops = np.concatenate((tops, threshold[nearby]))
     assert len(levels) == case.get("risers", 4) and np.isclose(levels[-1], sill[0, 2])
     run = 0.0
+    flight = []
+    previous = None
     for height in levels[::-1]:
         panels = tops[tops[:, 0, 2] == height, :, :2]
         tread = shapely.union_all(shapely.polygons(panels))
@@ -161,24 +195,39 @@ def _entrance_steps(world, case):
             [centre + run * normal, centre + edge * normal]
         ).buffer(width / 2, cap_style="flat")
         assert edge - run >= 0.29 and tread.buffer(1e-4).covers(strip)
+        if previous is not None:
+            assert _closed_riser(walls, axis, run, height, previous, width=width)
+        # Exclude only contact with the vertical face at the uphill edge.
+        inner = max(run, recess) + CONTACT_TOLERANCE_M
+        assert inner < edge
+        ends = centre + np.outer([inner, edge], normal)
+        corners = ends[:, None, :] + np.outer([-width / 2, width / 2], across)
+        floor = np.c_[corners.reshape(4, 2), np.full(4, height)]
+        flight.extend(floor[[[0, 1, 2], [2, 1, 3]]])
+        previous = height
         run = edge
     toe = centre + run * normal
-    samples = np.linspace(toe, landing, 17)[:, None, :] + np.outer(
-        np.linspace(-width / 2, width / 2, 9), across
-    )
-    ground = WallGround(
-        {name: world.ground_pavement(name) for name in ("sidewalk", "paving")}
-    )
-    heights = ground.heights(samples.reshape(-1, 2)).reshape(samples.shape[:2])
-    assert np.isfinite(heights).all()
-    assert abs(np.diff(heights, axis=1)).max() <= case["maximum_crossfall"] * width / 8
-    assert (
-        abs(np.diff(heights, axis=0)).max()
-        <= case["maximum_grade"] * np.linalg.norm(landing - toe) / 16
-    )
-    rises = np.r_[levels[0] - heights[0], np.diff(levels)]
+    assert axis.length > run
+    _check_headroom(world, np.asarray(flight), front.stairs.bounds, case)
+    foot = toe + CONTACT_TOLERANCE_M * normal
+    apron = shapely.LineString([foot, landing]).buffer(width / 2, cap_style="flat")
+    floor, gradients = _paved_floor(world, apron, ("sidewalk", "paving"))
+    _check_headroom(world, floor, apron.bounds, case)
+    assert abs(gradients @ across).max() <= case["maximum_crossfall"]
+    assert abs(gradients @ normal).max() <= case["maximum_grade"]
+    vertices = floor.reshape(-1, 3)
+    at_toe = abs((vertices[:, :2] - foot) @ normal) < CONTACT_TOLERANCE_M
+    heights = vertices[at_toe, 2]
+    assert _closed_riser(walls, axis, run, heights.min(), levels[0], width=width)
+    rises = np.r_[levels[0] - heights, np.diff(levels)]
     assert rises.min() > 0 and rises.max() <= 0.18
-    return {"risers": len(levels), "max_rise_m": round(float(rises.max()), 4)}
+    return {
+        "risers": len(levels),
+        "max_rise_m": round(float(rises.max()), 4),
+        "landing_to_sill_m": round(axis.length, 3),
+        "checked_headroom_m": case["headroom_m"],
+        "door_recess_m": round(max(0.0, float(recess)), 3),
+    }
 
 
 def _approach_traces(world, crossing, guides, ports, case):
@@ -228,23 +277,35 @@ def _check_end_ties(world, axis, case):
 def _check_paved_strip(world, trace, case, materials=PAVED_WALK_MATERIALS):
     """Reconstruct the complete strip on the emitted pavement after routing."""
     strip = trace.buffer(case["width_m"] / 2, quad_segs=32)
+    floor, _ = _paved_floor(world, strip, materials)
+    _check_headroom(world, floor, strip.bounds, case)
+
+
+def _paved_floor(world, strip, materials):
     surface = world.ground_pavement_mesh(materials)
-    triangles = surface.vertices[surface.triangles]
+    points, faces = surface.vertices, surface.triangles
+    faces = faces[scan_window_faces(points, faces, strip.bounds)]
+    triangles = points[faces]
     panels = shapely.polygons(triangles[:, :, :2])
     candidates = np.flatnonzero(shapely.intersects(panels, strip))
     parts, owner = shapely.get_parts(
         shapely.intersection(panels[candidates], strip), return_index=True
     )
     # Keep slivers at crossing seams down to the squared contact tolerance.
-    tolerance = 2e-6
-    keep = shapely.area(parts) > tolerance**2
-    assert shapely.union_all(parts[keep]).buffer(tolerance).covers(strip)
-    vertices, faces = project_triangles(parts[keep], triangles[candidates[owner[keep]]])
-    vertices[:, 2] += 0.01
-    body = ClearanceCut(vertices[faces], case["headroom_m"] - 0.01)
+    keep = shapely.area(parts) > CONTACT_TOLERANCE_M**2
+    assert shapely.union_all(parts[keep]).buffer(CONTACT_TOLERANCE_M).covers(strip)
+    ids = candidates[owner[keep]]
+    vertices, projected = project_triangles(parts[keep], triangles[ids])
+    gradients = _face_gradients(points[:, :2], faces[ids], points[:, 2])
+    return vertices[projected], gradients
+
+
+def _check_headroom(world, floor, bounds, case):
+    finish = WALK_FINISH_ALLOWANCE_M
+    body = ClearanceCut(floor + [0, 0, finish], case["headroom_m"] - finish)
     for name, (vertices, faces) in world.items():
         if len(faces):
-            nearby = scan_window_faces(vertices, faces, strip.bounds)
+            nearby = scan_window_faces(vertices, faces, bounds)
             assert not body.intersects_surface(vertices, faces[nearby]), name
 
 
@@ -309,7 +370,9 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         for name in ("entrance", "sidewalk", "control"):
             ports = case[f"{name}_enu_m"]
             line = shapely.LineString(ports)
-            traces = _route_traces(world, ports, line.buffer(2), case)
+            traces = _route_traces(
+                world, ports, line.buffer(2), case, to_entrance=name == "entrance"
+            )
             report[name] = traces
             assert traces["swept_trace_m"] is not None, report
         return report
