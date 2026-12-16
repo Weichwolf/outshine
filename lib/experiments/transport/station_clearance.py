@@ -4,17 +4,22 @@ import json
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.platform_underpass import HEADROOM_M, WALK_WIDTH_M
+from outshine.architecture.buildings.platform_underpass import (
+    CUT_MATERIALS,
+    HEADROOM_M,
+    WALK_WIDTH_M,
+)
 from outshine.architecture.transport.bridges import cap_mesh
 from outshine.architecture.transport.footway_joins import public_footway
 from outshine.architecture.transport.route_class import route_storey
+from outshine.architecture.transport.stairs import GROUND_LANDING_M
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import box_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.wall_ground import WallGround
 
 from .platform_transfers import _public_paths, fitted_passages, shot_view
-from .street_landings import street_profile, street_trial
+from .street_landings import street_plan, street_profile
 
 
 def flat_floor(area, elevation):
@@ -64,9 +69,33 @@ def obstructions(meshes, triangles):
     return sorted(hits)
 
 
+def entrance_clearance(meshes, entry):
+    """Trial a door through facade finishes only within the entry apron."""
+    sweep = np.vstack((entry.triangles, tread_floor(entry.stair)))
+    nearby = dict(_local_surfaces(meshes, [sweep]))
+    conflicts = obstructions(nearby, sweep)
+    # Expand the convex apron by the contact tolerance at its nearest edge.
+    # Leave the street profile and swept test volume unchanged.
+    apron = entry.triangles.copy()
+    centre = apron[0, 2, :2]
+    radius = entry.apron.boundary.distance(shapely.Point(centre))
+    apron[:, :, :2] += (apron[:, :, :2] - centre) * (CONTACT_TOLERANCE_M / radius)
+    doorway = ClearanceCut(apron, HEADROOM_M)
+    excavation = ClearanceCut(np.vstack((apron, tread_floor(entry.stair))), HEADROOM_M)
+    for name in conflicts:
+        if name in CUT_MATERIALS:
+            cut = excavation
+        elif name.split(" #")[0] in {"street base", "street trim", "glass"}:
+            cut = doorway
+        else:
+            continue
+        nearby[name] = cut.subtract(*nearby[name])
+    return {"conflicts": conflicts, "after_trial_opening": obstructions(nearby, sweep)}
+
+
 def street_contacts(features, platforms, passage, pavement):
     """Measure public surface path tips that coincide in plan with a passage."""
-    tips = set()
+    tips = {}
     for path, tags in _public_paths(features):
         if not public_footway(tags) or any(route_storey(tags)):
             continue
@@ -82,9 +111,20 @@ def street_contacts(features, platforms, passage, pavement):
                 continue
             half = direction[::-1] * [-1, 1] * (WALK_WIDTH_M / 2 / span)
             tip = np.array(point.coords[0])
-            tips.add(shapely.LineString([tip - half, tip + half]).normalize())
+            edge = shapely.LineString([tip - half, tip + half]).normalize()
+            tips[edge] = direction / span
     for edge in sorted(tips, key=lambda e: e.wkb):
-        yield {"edge": edge.wkt, "support_m": pavement.height_range(edge)}
+        # Straddle the nominal wall line. Require a full exterior landing
+        # beyond the replacement apron, not just a paved line at the wall.
+        offset = tips[edge] * GROUND_LANDING_M
+        seam = np.asarray(edge.coords) + offset / 2
+        outside = shapely.Polygon(np.vstack((seam, seam[::-1] + offset)))
+        yield {
+            "edge": edge.wkt,
+            "support_m": pavement.height_range(edge),
+            "seam": shapely.LineString(seam).wkt,
+            "exterior_m": pavement.height_range(outside),
+        }
 
 
 def review_clearance(view):
@@ -98,8 +138,9 @@ def review_clearance(view):
     }
     for group, transfer in enumerate(fitted_passages(view)):
         area = transfer.footprint
-        pavement = WallGround.cropped(paved, area.buffer(WALK_WIDTH_M).bounds)
-        floor = flat_floor(area, transfer.floor)
+        pavement = WallGround.cropped(
+            paved, area.buffer(WALK_WIDTH_M / 2 + 1.5 * GROUND_LANDING_M).bounds
+        )
         flights = [
             (i, tread_floor(result[0]))
             for (i, _, _), result in zip(
@@ -107,25 +148,37 @@ def review_clearance(view):
             )
             if result
         ]
-        nearby = dict(_local_surfaces(view.local, [floor, *(t for _, t in flights)]))
         contacts = list(
             street_contacts(view.source.features, platforms, area, pavement)
         )
+        profiles = {}
         for contact in contacts:
-            if contact["support_m"] is None:
+            if contact["exterior_m"] is None:
+                contact["rejected"] = "unsupported exterior"
+            else:
+                key = contact["edge"]
+                profile = street_profile(paved, shapely.from_wkt(contact["seam"]))
+                if profile is None:
+                    contact["rejected"] = "no continuous paving profile"
+                else:
+                    profiles[key] = (
+                        np.asarray(shapely.from_wkt(key).centroid.coords[0]),
+                        profile,
+                    )
+        footprint, entries = street_plan(transfer, view.source.features, profiles)
+        floor = flat_floor(footprint, transfer.floor)
+        nearby = dict(_local_surfaces(view.local, [floor, *(t for _, t in flights)]))
+        for contact in contacts:
+            key = contact["edge"]
+            if key not in entries:
+                contact.setdefault("rejected", "no compatible stair")
                 continue
-            profile = street_profile(paved, shapely.from_wkt(contact["edge"]))
-            if profile is None:
-                continue
-            trial = street_trial(profile, transfer, view.source.features)
-            if trial is not None:
-                stair, apron, destinations = trial
-                sweep = np.vstack((apron, tread_floor(stair)))
-                contact["trial"] = {
-                    "risers": int(np.count_nonzero(np.diff(stair.heights))),
-                    "linked_platforms": destinations,
-                    "conflicts": obstructions(view.local, sweep),
-                }
+            entry, destinations = entries[key]
+            contact["trial"] = {
+                "risers": int(np.count_nonzero(np.diff(entry.stair.heights))),
+                "linked_platforms": destinations,
+                **entrance_clearance(view.local, entry),
+            }
         yield {
             "group": group,
             "floor_m": transfer.floor,
