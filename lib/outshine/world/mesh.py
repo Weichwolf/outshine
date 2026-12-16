@@ -1084,7 +1084,7 @@ def _assemble(
             for form, tags in zip(forms, form_tags, strict=True)
             if form.foundation is not None
             and form.station is None
-            and not form.passages
+            and all(p.ground_axis is not None for p in form.passages)
             and tags.get("roof:shape", tags.get("roof_shape")) in (None, "flat")
         },
         viaducts=(*viaducts, *architecture.road_bridges, *architecture.bridge_networks),
@@ -2293,7 +2293,14 @@ def _assemble(
     # DEM caps and the snapped passage edges can differ by a fraction of a
     # grid cell. Reserve the contact too, so no floating slivers remain.
     walk_limits = shapely.union_all(
-        [walk.floor.footprint for walk in bridge_walks]
+        [
+            *(walk.floor.footprint for walk in bridge_walks),
+            *(
+                p.corridor
+                for p in architecture.covered_walks
+                if p.ground_axis is not None
+            ),
+        ]
     ).buffer(CONTACT_TOLERANCE_M)
     retired_outlines = replaced_bridge_outlines(
         source.features, replaced_source_sections, extent
@@ -2570,7 +2577,7 @@ def _assemble(
                         clipped = clipped.difference(deck.footprint)
             if not fitted.openings.is_empty:
                 clipped = clipped.difference(fitted.openings)
-            if bridge_walks and clipped.intersects(walk_limits):
+            if not walk_limits.is_empty and clipped.intersects(walk_limits):
                 clipped = clipped.difference(walk_limits)
             if id(geom) in replaced_walks:
                 clipped = clipped.difference(replaced_walks[id(geom)])

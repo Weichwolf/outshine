@@ -55,7 +55,7 @@ from outshine.world.crossing_contacts import _crossing_serves_approach
 from outshine.world.geometry_products import WALK_FINISH_ALLOWANCE_M
 from shapely.ops import substring
 
-from .grade_certificates import audit_ties, walk_run_bound
+from .grade_certificates import audit_ties, pinned_cut_bound, walk_run_bound
 from .route_review import HERE, _assemble
 from .stair_review import _closed_riser, platform_stair_profile, stair_profile
 
@@ -642,6 +642,25 @@ def _review_return_walk(world, plan, case):
     }
 
 
+def _passage_path(world, case):
+    (passage,) = (
+        item
+        for item in world.architecture.covered_walks
+        if item.ground_axis is not None
+        and item.properties.get("id") == case["passage_walk"]
+    )
+    return passage
+
+
+def _ground_passage(world, case):
+    path = _passage_path(world, case).route
+    report = _pavement_slopes(world, path, case)
+    assert report["maximum_crossfall"] <= case["maximum_crossfall"], report
+    mesh = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
+    _branch_sweep(world, case, path, path, (mesh,))
+    return report
+
+
 def _fork_run_bound(features, world, case):
     """Follow the unfinished exit to its next mapped vertex."""
     start = np.asarray(case["branch_ends_enu_m"][0])
@@ -672,6 +691,19 @@ def _fork_run_bound(features, world, case):
         for plan in world.architecture.return_walk_options
         if plan.course.boundary.hausdorff_distance(axis.boundary) < 1e-4
     ]
+    if "passage_walk" in case:
+        passage = _passage_path(world, case)
+        turn, fork = sorted(
+            axis.coords, key=lambda pt: passage.ground_axis.distance(shapely.Point(pt))
+        )
+        assert passage.ground_axis.boundary.dwithin(shapely.Point(turn), 1e-4)
+        portal = min(
+            passage.route.coords, key=lambda pt: np.linalg.norm(np.subtract(pt, turn))
+        )
+        for name, points in (("fork", [fork, turn, portal]), ("turn", [turn, portal])):
+            cut = pinned_cut_bound(mesh, points, case["maximum_grade"])
+            assert cut is not None
+            bound[f"minimum_cut_from_{name}_mm"] = cut
     assert options or not bound["straight_endpoint_change_mm"]
     bound["return_options"] = [
         _review_return_walk(world, plan, case) for plan in options
@@ -719,6 +751,8 @@ def _check_retained_bends(features, world, bent, case):
                 world, linked, case, case["fork_ends_enu_m"], case["fork_ports_m"]
             )
             result["fork"]["side_exit_bound"] = _fork_run_bound(features, world, case)
+            if "passage_walk" in case:
+                result["ground_passage"] = _ground_passage(world, case)
             if "tram_walk_m" in case:
                 result["tram_walk"] = _tram_walk(world, case, linked)
     result["guard_m"] = _guarded_length(world, ground.heights, rim)

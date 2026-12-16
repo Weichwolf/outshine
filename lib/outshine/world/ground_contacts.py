@@ -367,6 +367,7 @@ from outshine.water.water_surface import (
 from outshine.world.covered_footways import install_covered_footways
 from outshine.world.crossing_contacts import (
     install_crossing_fits,
+    install_ground_passages,
     install_service_walks,
 )
 from outshine.world.geometry_products import GroundContactFit
@@ -3635,7 +3636,13 @@ def fit_ground_contacts(
             )
             meshes[name] = cut_terrain(points, faces, landing_footprint)
     service_walks = tuple(service_walk_courses(paved, extent))
-    if architecture.ground_crosswalks or rail_decks or service_walks:
+    passages = [
+        (passage, form.polygon)
+        for form in building_forms
+        for passage in form.passages
+        if passage.ground_axis is not None
+    ]
+    if architecture.ground_crosswalks or rail_decks or service_walks or passages:
         plinths = PlinthGradeContacts(
             building_forms, structures, source.features, bodies
         )
@@ -3687,6 +3694,17 @@ def fit_ground_contacts(
             routes=paved,
             extent=extent,
         )
+    if passages:
+        reserved = shapely.union_all(
+            [
+                track_paving,
+                *(formation.footprint for formation, _ in surface_rails),
+                *(floor.footprint for floor, _ in ramps),
+                *(walk.footprint for walk in architecture.relative_walk_approaches),
+                *(item.footprint for item in architecture.ground_crosswalks),
+            ]
+        )
+        install_ground_passages(passages, meshes, ground_pavement, reserved, plinths)
     if rail_decks:
         occupied = shapely.union_all(
             [
@@ -3719,7 +3737,7 @@ def fit_ground_contacts(
                 ),
             )
         )
-    if architecture.ground_crosswalks or architecture.covered_footways:
+    if architecture.ground_crosswalks or architecture.covered_footways or passages:
         road_mesh = ground_mesh("road")
         walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
     architecture.relative_walk_ramps = tuple(floor for floor, _ in ramps)

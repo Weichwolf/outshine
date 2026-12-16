@@ -437,6 +437,8 @@ def passage_ceilings(
             if lights is not None:
                 lights.extend(passage_light_seats(item, cut))
         if not panels:
+            if item.ground_axis is not None and lights is not None:
+                lights.extend(passage_light_seats(item, cut))
             for patch in polygons(cut):
                 passage_ceiling(
                     meshes,

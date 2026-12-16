@@ -22,7 +22,7 @@ from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, eye, hstack, vstack
 
 
-def _gate_heights(mesh, gate):
+def _gate_knots(mesh, gate):
     """Exact extrema on the supported parts of a horizontal line segment."""
     xyz = mesh.vertices[mesh.triangles]
     xy = xyz[:, :, :2]
@@ -55,8 +55,8 @@ def _gate_heights(mesh, gate):
                 break
         else:
             if low <= high:
-                yield z + low * slope
-                yield z + high * slope
+                yield low, z + low * slope
+                yield high, z + high * slope
 
 
 def _upper_mm(squared):
@@ -65,9 +65,37 @@ def _upper_mm(squared):
     return 1 + isqrt(ceil(squared * 1000**2) - 1) if squared else 0
 
 
+def pinned_cut_bound(mesh, points, grade):
+    """Necessary peak cut to replace all pavement along a fixed centreline.
+
+    Pin the start to the highest existing contact. After run s, every
+    legal profile lies below z0 + grade*s. The excess of the old pavement
+    over this envelope is affine on each crossed triangle. Round each
+    partial leg up before subtracting the allowed climb.
+    """
+    if grade <= 0:
+        raise ValueError("Need positive grade")
+    points = np.asarray(points, dtype=float)
+    start = max((z for _, z in _gate_knots(mesh, points[[0, 0]])), default=None)
+    if start is None:
+        return None
+    limit = Fraction(grade)
+    run = 0
+    cut = 0
+    for a, b in pairwise(points):
+        squared = sum(
+            (Fraction(x) - Fraction(y)) ** 2 for x, y in zip(a, b, strict=True)
+        )
+        for t, z in _gate_knots(mesh, np.stack((a, b))):
+            station = run + _upper_mm(squared * t**2)
+            cut = max(cut, floor(1000 * (z - start) - limit * station))
+        run += _upper_mm(squared)
+    return cut
+
+
 def walk_run_bound(mesh, first, last, grade, crossfall):
     """Bound every continuous graded path joining the two fixed gates."""
-    heights = [list(_gate_heights(mesh, gate)) for gate in (first, last)]
+    heights = [[z for _, z in _gate_knots(mesh, gate)] for gate in (first, last)]
     if not all(heights):
         return None
     a, b = heights

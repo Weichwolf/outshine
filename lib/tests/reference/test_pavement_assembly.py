@@ -106,6 +106,7 @@ from scipy.sparse import csr_matrix, eye
 from lib.tests.fixtures.infrastructure.grade_certificates import (
     audit_ties,
     contradiction,
+    pinned_cut_bound,
     walk_run_bound,
 )
 
@@ -245,6 +246,20 @@ class PavementAssemblyTest(unittest.TestCase):
                 )
             )
         )
+
+    def test_pinned_cut_detects_a_ridge_between_equal_height_endpoints(self):
+        xyz = np.array(
+            [[x, y, z] for x, z in ((0, 0), (1, 1), (3, 0)) for y in (0, 1)], float
+        )
+        mesh = Mesh(xyz, np.array([[0, 1, 2], [2, 1, 3], [2, 3, 4], [4, 3, 5]]))
+        path = [[0, 0.5], [3, 0.5]]
+        self.assertEqual(pinned_cut_bound(mesh, path, 0.25), 750)
+        self.assertEqual(pinned_cut_bound(mesh, path[::-1], 0.25), 500)
+        self.assertEqual(
+            pinned_cut_bound(mesh, [[0, 0], [0, 0.5], *path[1:]], 0.25), 625
+        )
+        self.assertEqual(pinned_cut_bound(mesh, path, 1), 0)
+        self.assertIsNone(pinned_cut_bound(mesh, [[-1, 0], *path], 1))
 
     def test_walk_bound_uses_interior_gate_extrema_and_both_windings(self):
         # Only the middle of the lower gate reaches elevation 1. Using
