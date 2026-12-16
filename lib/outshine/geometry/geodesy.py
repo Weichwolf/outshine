@@ -44,6 +44,15 @@ def local_metric(longitude, latitude, origin, metres):
     return np.column_stack((east, latitude - origin[1])) * metres
 
 
+def local_geography(xy, origin, metres):
+    """Invert local_metric for an N by 2 window within half a world of origin."""
+    lonlat = xy / metres + origin
+    longitude = lonlat[:, 0]
+    across = np.abs(longitude) > 180
+    longitude[across] -= np.sign(longitude[across]) * 360
+    return lonlat
+
+
 def metres_at(latitude):
     latitude = np.deg2rad(latitude)
     return np.array(

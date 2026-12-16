@@ -251,6 +251,12 @@ features and inferred woodland. The same partition serves the transition
 between local and distant terrain. Terrain, leaf optics and sky lighting
 share the scene-linear luminance weights in `outshine.colour`.
 
+Water profiles and bed contacts use `geometry.geodesy.local_metric` and
+`local_geography` for local windows spanning less than half the globe
+from their origin. Measure eastward distances on the nearest longitude
+branch. Return to bounded WGS84 longitudes before evaluating points in
+the physical frame. Keep the elevation datum separate from the projection.
+
 ### Rendering and surface roles
 
 The renderers consume the same material definitions and geographic light

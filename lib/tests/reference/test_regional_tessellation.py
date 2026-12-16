@@ -424,6 +424,37 @@ class RegionalTessellationTest(unittest.TestCase):
         self.assertTrue(np.isfinite(heights).all())
         np.testing.assert_allclose(*heights, atol=1e-9, rtol=0)
 
+    def test_regional_water_and_banks_survive_a_longitude_wrap(self):
+        def surfaces(longitude, column):
+            source = SimpleNamespace(
+                lat=0., lon=longitude, datum=0., metres=np.full(2, 111132.),
+            )
+            dem = SimpleNamespace(sample=lambda lat, lon: 5 + 1.5 * np.sin(lat * 6600))
+            water = WaterBody(shapely.box(169, -5, 200, 82), 1.)
+            road = {
+                "extent": 100,
+                "features": [{
+                    "geometry": {"type": "LineString", "coordinates": [(55, 0), (55, 100)]},
+                    "properties": {"class": "tertiary"},
+                }],
+            }
+            rows, _ = tile_surface(
+                source, {"tile": (19, column, 2**18 - 1)}, dem, 300, 20,
+                {"transportation": road}, (), (), water_plan=(water,),
+                woodland_prior=shapely.box(115, 10, 144, 70), procedural_open=True,
+            )
+            return [(name, vertices[faces]) for name, vertices, faces in rows if len(faces)]
+
+        reference = surfaces(-0.001, 2**18)
+        wrapped = surfaces(179.999, 0)
+        self.assertEqual(
+            {name for name, _ in reference},
+            {"regional water", "regional soil", "regional wood", "road"},
+        )
+        for (name, expected), (actual, triangles) in zip(reference, wrapped, strict=True):
+            self.assertEqual(name, actual)
+            np.testing.assert_allclose(triangles, expected, rtol=0, atol=1e-7)
+
     def test_regional_water_reuses_terrain_edges_and_keeps_each_basin_level(self):
         source = SimpleNamespace(lat=48., lon=16., datum=150., metres=np.array([74000., 111200.]))
         dem = SimpleNamespace(sample=lambda lat, lon: np.full(len(lat), 156.0))

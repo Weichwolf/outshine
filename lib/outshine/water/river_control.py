@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from shapely.ops import split
 
+from outshine.geometry.geodesy import local_metric
 from outshine.water.geodetic import curvature_radii
 
 
@@ -36,7 +37,7 @@ class RiverProfile:
         metres = np.deg2rad(1) * np.array(
             [prime * np.cos(np.deg2rad(origin[1])), meridian]
         )
-        axis = shapely.LineString((lonlat - origin) * metres)
+        axis = shapely.LineString(local_metric(*lonlat.T, origin, metres))
         chain = stations[:, 0]
         heights = stations[:, 1]
         if (
@@ -52,7 +53,7 @@ class RiverProfile:
         return cls(origin, metres, axis, distance, heights - heights[0])
 
     def offset(self, lonlat):
-        points = shapely.points((lonlat - self.origin) * self.metres)
+        points = shapely.points(local_metric(*lonlat.T, self.origin, self.metres))
         along = shapely.line_locate_point(self.axis, points)
         return np.interp(along, self.stations_m, self.drops_m)
 
@@ -103,13 +104,12 @@ class RiverControl:
 
     def section_frame(self, source):
         origin = [source.lon, source.lat]
-        a, b = (self.section - origin) * source.metres
+        a, b = local_metric(*self.section.T, origin, source.metres)
         along = (b - a) / np.linalg.norm(b - a)
         normal = along[[1, 0]] * [1, -1]
         downstream = self.profile.axis.interpolate(30).coords[0]
-        downstream = (
-            downstream / self.profile.metres + self.profile.origin - origin
-        ) * source.metres
+        lon, lat = downstream / self.profile.metres + self.profile.origin
+        downstream = local_metric(lon, lat, origin, source.metres)[0]
         normal *= np.sign((downstream - a) @ normal)
         return a, b, along, normal
 
