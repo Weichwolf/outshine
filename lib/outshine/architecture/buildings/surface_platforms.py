@@ -265,17 +265,37 @@ def _boarding_samples(area, beds, edge_tolerance):
                     yield edge[use], head + BOARDING_HEIGHT_M
 
 
+def _through_joints(tracks):
+    """Only a unique continuation at each end can extend a short boarding front."""
+    short = np.flatnonzero(shapely.length(tracks) < MINIMUM_BOARDING_RUN_M)
+    if not len(short):
+        return set()
+    ends = np.column_stack(
+        (shapely.get_point(tracks, 0), shapely.get_point(tracks, -1))
+    )
+    index = shapely.STRtree(ends.ravel())
+    joints = set()
+    for i in short:
+        sides, hits = index.query(ends[i], "dwithin", RAIL_CONTACT_TOLERANCE_M)
+        other = hits // 2 != i
+        if np.array_equal(sides[other], [0, 1]) and len(set(hits[other] // 2)) == 2:
+            joints.add(i)
+    return joints
+
+
 def seat_platform_fronts(platforms, tracks):
+    joints = _through_joints(tracks)
     additions = []
     for area in platforms:
         reach = area.buffer(PLATFORM_REACH_M)
-        for axis in tracks:
+        for i, axis in enumerate(tracks):
             if not area.dwithin(axis, PLATFORM_REACH_M):
                 continue
             for part in shapely.get_parts(axis.intersection(reach)):
                 if (
                     part.geom_type != "LineString"
-                    or part.length < MINIMUM_BOARDING_RUN_M
+                    or part.length <= RAIL_CONTACT_TOLERANCE_M
+                    or (part.length < MINIMUM_BOARDING_RUN_M and i not in joints)
                 ):
                     continue
                 count = 1 + int(np.ceil(part.length / BOARDING_SAMPLE_M))
