@@ -285,6 +285,16 @@ for connecting axes. None of these inputs requires a completed bridge
 or a buried road. The import audit rejects cycles involving transport,
 geometry or water modules, including type-only dependencies.
 
+### Hip roof planning
+
+The public modelling interface exports plan records and preparation limits
+from `hip_plan`. The original footprint defines a local metric plane and
+source edges. `skeleton_plan` selects the rectangle, contour or skeleton
+solver. `hip_fit` bounds metric corrections before publishing immutable
+arrays. `hip_validation` checks edge ownership, support planes, manifold
+ridges and footprint coverage without importing a solver or changing the
+candidate. A rejected candidate establishes no general impossibility.
+
 ### Habitat inputs and plant geometry
 
 Terrain, vegetation and offline preparation share the angular grid in

@@ -1,25 +1,26 @@
 """Hip roofs clip source interpolation domains before lifting conformal native corners."""
 
-from dataclasses import dataclass, replace
 import time
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
 
 from .extrude import aligned_scope
+from .faces import ROOF_TAGS, Face, plane
 from .facet_overlay import overlay
-from .faces import Face, ROOF_TAGS, plane
-from .hip_surface import prepare_even
-from .hip_inset import prepare_hip_inset
 from .hip_exterior_mesh import exterior_mesh
+from .hip_inset import prepare_hip_inset
+from .hip_plan import HipPlan, SkeletonBudgetExceeded, SkeletonLimits, input_data
 from .hip_sides import close_rim
+from .hip_surface import prepare_even
 from .metadata import inherit
 from .roof_mesh import RoofMesh
 from .roof_ridge import source_cut
 from .roof_shed import channel_faces
 from .scope import Frame, scalar
 from .shape import Shape
-from .skeleton_plan import HipPlan, SkeletonBudgetExceeded, SkeletonLimits, input_data, prepare_hip
+from .skeleton_plan import prepare_hip
 
 
 @dataclass(frozen=True)

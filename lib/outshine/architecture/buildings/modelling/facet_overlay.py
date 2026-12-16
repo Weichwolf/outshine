@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
-from .skeleton_plan import SkeletonBudgetExceeded
+from .hip_plan import SkeletonBudgetExceeded
 
 
 @dataclass(frozen=True)

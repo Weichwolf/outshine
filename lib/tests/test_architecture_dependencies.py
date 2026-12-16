@@ -101,10 +101,20 @@ class ArchitectureDependencies(unittest.TestCase):
         self.assertFalse(assembly & planners)
         self.assertTrue(planners <= self.graph["outshine.architecture.station_access"])
 
+    def test_hip_checks_do_not_depend_on_solver_selection_or_correction(self):
+        package = "outshine.architecture.buildings.modelling."
+        self.assertEqual(self.graph[package + "hip_validation"], {package + "hip_plan"})
+        self.assertEqual(self.graph[package + "hip_plan"], {package + "scope"})
+
     def test_protected_modules_stay_outside_import_cycles(self):
         protected = {
             "outshine.architecture.site_plan",
             "outshine.architecture.station_access",
+            "outshine.architecture.buildings.modelling.skeleton_plan",
+            "outshine.architecture.buildings.modelling.hip_plan",
+            "outshine.architecture.buildings.modelling.hip_fit",
+            "outshine.architecture.buildings.modelling.hip_validation",
+            "outshine.architecture.buildings.modelling.roof_partition",
             "outshine.architecture.building_sites",
             "outshine.architecture.covered_access",
             "outshine.architecture.buildings.hall_concourses",
