@@ -126,6 +126,7 @@ class EntryCandidate:
     depth: float = APPROACH_DEPTH_M
     direct: bool = False
     pave_landing: bool = False
+    turn: np.ndarray | None = None
 
 
 def edge_frame(a, b):
@@ -458,7 +459,16 @@ def _entry_candidates(
                 score = distance + abs(u - length / 2) * 0.20
                 candidates.append(
                     EntryCandidate(
-                        score, side, u, point, axis, normal, approach, tie, depth=depth
+                        score,
+                        side,
+                        u,
+                        point,
+                        axis,
+                        normal,
+                        approach,
+                        tie,
+                        depth=depth,
+                        turn=turn,
                     )
                 )
     return candidates
@@ -697,6 +707,17 @@ def _walk_options(stoops, fronts, forms, occupants, ranked):
             yield i, candidate
 
 
+def _walk_outlines(candidate, landing, area):
+    """Sweep the walk first. Keep the wider apron for constrained grade fits."""
+    if candidate.turn is not None:
+        path = shapely.LineString([candidate.point, candidate.turn, candidate.tie])
+        strip = path.buffer(WALK_WIDTH_M / 2, cap_style="flat", quad_segs=12)
+        outline = strip.union(landing, grid_size=1e-6)
+        if area.buffer(CONTACT_TOLERANCE_M).covers(outline):
+            yield outline
+    yield area
+
+
 def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
     if (
         ground is None
@@ -730,10 +751,14 @@ def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
         if floor is None:
             continue
         doorway = shapely.LineString(point + np.outer([-0.5, 0.5], axis * WALK_WIDTH_M))
-        walk = fit_entrance_walk(
-            area, landing, doorway, bottom, WALK_WIDTH_M, ground, walks
-        )
-        if walk is not None and _door_clear(candidate, bottom, ground):
+        if not _door_clear(candidate, bottom, ground):
+            continue
+        for outline in _walk_outlines(candidate, landing, area):
+            walk = fit_entrance_walk(
+                outline, landing, doorway, bottom, WALK_WIDTH_M, ground, walks
+            )
+            if walk is None:
+                continue
             if candidate.side != front.side or candidate.station != front.station:
                 relocated.append(area)
             fronts[i] = replace(
@@ -746,6 +771,7 @@ def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
                 floor=floor,
                 walk=walk,
             )
+            break
 
 
 def _level_stair_contacts(fronts, candidates, forms, ground, pavement):
