@@ -6,7 +6,6 @@ from dataclasses import dataclass, replace
 import numpy as np
 import shapely
 
-from .extrude import aligned_scope
 from .faces import ROOF_TAGS, Face, plane
 from .facet_overlay import overlay
 from .hip_exterior_mesh import exterior_mesh
@@ -19,7 +18,7 @@ from .roof_mesh import RoofMesh
 from .roof_ridge import source_cut
 from .roof_shed import channel_faces
 from .scope import Frame, scalar
-from .shape import Shape
+from .scope_alignment import aligned_scope
 from .skeleton_plan import prepare_hip
 
 
@@ -187,14 +186,14 @@ def roof_hip(shape, value, mode='byAngle', overhang=0., even=False, limits=None,
                              holes=tuple(tuple(i+vertex_offset for i in ring) for ring in f.holes)) for f in polygons)
         owners.extend([number]*len(polygons))
         vertex_offset += len(native['vertices']); face_offset += len(polygons)
-    native = {key:np.concatenate([p[key] for p in products]) for key in products[0]} if products else dict(vertices=np.empty((0,3)),faces=np.empty((0,3),dtype=np.int32))
+    native = {key:np.concatenate([p[key] for p in products]) for key in products[0]} if products else {'vertices': np.empty((0,3)),'faces': np.empty((0,3),dtype=np.int32)}
     if not products:
         native.update({'uv'+str(c) if c else 'uv':np.empty((0,2)) for c in channels})
         native.update(parts=np.empty(0,dtype=np.int32),materials=np.empty(0,dtype=np.uint16),
                       groups=np.empty(0,dtype=np.uint32),face_tag_mask=np.empty(0,dtype=np.uint8))
     bounds = native['vertices'] if products else mesh['vertices'][[geometry.polygons[0].outer[0]]]
     scope = aligned_scope(bounds, normals[0], working.scope, False)
-    result = inherit(Shape.from_mesh(native, scope, faces), shape)
+    result = inherit(shape.from_mesh(native, scope, faces), shape)
     if 'uv' not in geometry.fields:
         result = result.delete_uv(0)
     scope = replace(result.scope, object_frame=shape.scope.object_frame)

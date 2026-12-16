@@ -1,11 +1,11 @@
 """Group by authored mesh membership or material values; extract filled hole components."""
 
-from dataclasses import dataclass,replace
+from dataclasses import dataclass, replace
 
 from .component_geometry import component_shape
-from .faces import Face,face_shape
+from .faces import Face
 from .metadata import inherit
-from .wire_components import WireSet,wire_component_shape
+from .wire_components import WireSet, wire_component_shape
 
 
 @dataclass(frozen=True)
@@ -40,7 +40,7 @@ def partitions(shape,kind):
 
 
 def source_context(shape):
-    from .components import Surface
+    from .component_surface import Surface
     if shape.geometry.edges and shape.geometry.points:raise NotImplementedError('Mixed primitive group assembly remains pending')
     if shape.geometry.polygons or len(shape.geometry.fields['faces']):
         if shape.geometry.edges or shape.geometry.points:raise NotImplementedError('Mixed primitive group assembly remains pending')
@@ -49,7 +49,7 @@ def source_context(shape):
 
 
 def hole_context(shape):
-    from .components import Surface
+    from .component_surface import Surface
     surface,kind=source_context(shape)
     if kind!='f':return surface,kind,()
     holes=[]
@@ -58,7 +58,7 @@ def hole_context(shape):
             uv=(face.uvs[number][::-1],) if face.uvs else ()
             holes.append(Face(ring[::-1],material=face.material,tags=face.tags,uvs=uv,group=face.group))
     if not holes:return surface,kind,()
-    result=inherit(face_shape(surface.mesh['vertices'],holes,shape.scope,allow_warped=True),shape)
+    result=inherit(shape._from_faces(surface.mesh['vertices'],holes,shape.scope,allow_warped=True),shape)
     return Surface(result),'f',tuple(GroupRecord((i,),'') for i in range(len(holes)))
 
 

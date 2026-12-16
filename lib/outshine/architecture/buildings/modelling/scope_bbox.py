@@ -4,10 +4,10 @@ import numpy as np
 import shapely
 
 from .._rectangle import minimum_rectangle
-from .extrude import euler
 from .scope import Frame, Scope, fixed, rotation
+from .scope_alignment import euler
 from .scope_geometry import effective_size, rebake
-from .shape import Shape
+from .shape_data import ShapeData
 
 SELECTORS = ('xy', 'yx', 'xz', 'zx', 'yz', 'zy')
 
@@ -43,7 +43,7 @@ def minimum_axis(points):
     return max(candidates, key=lambda axis: (axis[0], axis[1]))
 
 
-def align_scope_to_geometry_bbox(shape: Shape, selector: str = 'xy') -> Shape:
+def align_scope_to_geometry_bbox(shape: ShapeData, selector: str = 'xy') -> ShapeData:
     """Fit the indexed geometry's minimum-area rectangle in a chosen axis pair.
 
     The first named axis has the longer extent; the third axis stays fixed.

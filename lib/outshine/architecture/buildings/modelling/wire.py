@@ -1,12 +1,12 @@
 """Owned line/point primitives with inherited material, tags, UVs and geometric normals."""
 
-from dataclasses import dataclass,replace
+from dataclasses import dataclass, replace
 from numbers import Integral
 
 import numpy as np
 
-from .scope import scalar
 from .metadata import group_id
+from .scope import scalar
 
 
 def identifiers(values,count):
@@ -54,8 +54,7 @@ class Point:
         object.__setattr__(self,'vertices',identifiers(self.vertices,1));attributes(self,1)
 
 
-def wire_shape(vertices,elements,normals,scope=None):
-    from .shape import Shape
+def compile_wire(vertices,elements,normals):
     elements=tuple(elements);edges=all(isinstance(element,Edge) for element in elements)
     points=all(isinstance(element,Point) for element in elements)
     if not elements or not (edges or points):raise ValueError('A wire constructor needs homogeneous edge or point primitives')
@@ -76,4 +75,4 @@ def wire_shape(vertices,elements,normals,scope=None):
     mesh=dict(vertices=positions,faces=np.empty((0,3),dtype=np.int32),materials=np.empty(0,dtype=np.uint16),parts=np.empty(0,dtype=np.int32),
               **{name:indices,name+'_normals':normals,name+'_materials':np.asarray([element.material for element in elements],dtype=np.uint16),
                  name+'_groups':np.asarray([element.group for element in elements],dtype=np.uint32)})
-    return Shape.from_mesh(mesh,scope,edges=elements if edges else (),points=elements if points else ())
+    return mesh, elements if edges else (), elements if points else ()

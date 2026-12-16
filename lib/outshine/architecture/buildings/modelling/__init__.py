@@ -16,7 +16,8 @@ from .radial_mesh import RadialMesh, radial_mesh
 from .radial_profile import RadialProfile
 from .roof_hip import hip_footprints
 from .scope import Frame, Relative, Scope
-from .shape import Geometry, Shape
+from .shape import Shape
+from .shape_data import Geometry
 from .skeleton_plan import prepare_hip
 from .split_sizes import Floating, Part
 from .texture import Texture
@@ -29,6 +30,6 @@ __all__ += ["HipPlanner", "HipWorkerCancelled", "HipWorkerError", "hip_footprint
 __all__ += ["HipInset", "prepare_hip_inset"]
 __all__ += ["ExteriorChart", "extrapolate_chart", "partition_exterior_charts"]
 __all__ += ["PrismUnion", "PrismVolume", "union_prisms"]
-__all__ += ["RadialProfile", "RadialMesh", "radial_mesh"]
+__all__ += ["RadialMesh", "RadialProfile", "radial_mesh"]
 __all__ += ["HeightfieldEnvelope", "heightfield_envelope"]
 __all__ += ["PrismCut", "subtract_prisms"]
