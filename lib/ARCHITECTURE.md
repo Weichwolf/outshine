@@ -117,6 +117,12 @@ Validate the emitted surfaces for the complete use, including swept width,
 longitudinal and transverse grades, drainage and overhead clearance.
 Recheck affected neighbours before publishing. Report any unmet obligation.
 
+For a stopped rail car, ask `LocalGeometry.boarding_bridge(stop, door_index)`
+for the temporary walking surface and platform endpoint. Use a stop from
+the same scene. A missing fit leaves the connection unresolved. Keep
+the running envelope clear between stops.
+[Boarding bridge checks](../doc/references/transport/site-feasibility.md#temporary-boarding-bridge)
+
 A building entrance and its approach share a threshold, landing and support.
 For ground stairs, distinguish a continuous handrail from infill protecting
 an open edge. Check the adjoining surface independently on both sides of

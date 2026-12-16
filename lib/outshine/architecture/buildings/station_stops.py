@@ -19,6 +19,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from .rail_station import BOARDING_HEIGHT_M
 
 DOOR_WIDTH_M = 1.2
+STEP_REACH_M = 0.4
 BOARDING_SAMPLE_M = 0.5
 MAXIMUM_BOARDING_ERROR_M = 0.15
 
@@ -44,7 +45,9 @@ def _spans_door(edges, door, landing, across):
     )
 
 
-def boarding_stop(platform, axis, surface, *, door_width=DOOR_WIDTH_M, step_reach=0.4):
+def boarding_stop(
+    platform, axis, surface, *, door_width=DOOR_WIDTH_M, step_reach=STEP_REACH_M
+):
     """Find a two-door stop for the reference car on a fitted track."""
     if door_width <= 0 or step_reach <= 0:
         raise ValueError("positive door width and step reach required")

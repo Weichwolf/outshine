@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import shapely
 
+from outshine.architecture.buildings.boarding_bridge import boarding_bridge
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.architecture.transport.paved_walk_routes import find_paved_walk
 from outshine.architecture.transport.pavement_paint import painted_carriageway
@@ -111,6 +112,18 @@ class LocalGeometry(Mapping):
             fields[ids, 1] = piece.weights(points[ids]) @ piece.panel_stations
         return fields
 
+    def boarding_bridge(self, stop, door_index, *, headroom=2.1):
+        """Deploy one stopped-car threshold without changing static geometry."""
+        if not any(
+            stop is candidate
+            for platform in self.architecture.surface_platforms
+            for candidate in platform.stops
+        ):
+            raise ValueError("stop does not belong to this scene")
+        return boarding_bridge(
+            self, stop.doors[door_index], stop.landings[door_index], headroom=headroom
+        )
+
     def ground_pavement(self, material):
         sections = self.support.ground_pavement_faces.get(material)
         if not sections:
@@ -136,7 +149,8 @@ class LocalGeometry(Mapping):
         floor = np.concatenate(surfaces)
         panels = shapely.polygons(floor[:, :, :2])
         floor = floor[
-            (shapely.area(panels) > CONTACT_TOLERANCE_M**2) & shapely.intersects(panels, allowed)
+            (shapely.area(panels) > CONTACT_TOLERANCE_M**2)
+            & shapely.intersects(panels, allowed)
         ]
         if not len(floor):
             return shapely.Polygon()
@@ -243,7 +257,9 @@ class LocalGeometry(Mapping):
                             line = course if index == -1 else course.reverse()
                             extensions.append(shapely.LineString([*line.coords, point]))
         if not allowed.is_empty:
-            allowed = allowed.difference(self._walk_obstructions(surfaces, allowed, headroom))
+            allowed = allowed.difference(
+                self._walk_obstructions(surfaces, allowed, headroom)
+            )
         vertices = np.concatenate(surfaces).reshape(-1, 3)
         surface = Mesh(vertices, np.arange(len(vertices)).reshape(-1, 3))
         return find_paved_walk(

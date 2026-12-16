@@ -15,6 +15,7 @@ from outshine.architecture.transport.paved_walk_routes import (
 )
 from outshine.architecture.transport.road_grade_contacts import (
     pavement_route_profile,
+    pavement_seam_step,
     surface_index,
 )
 from outshine.architecture.transport.stair_guards import HANDRAIL_HEIGHT_M
@@ -468,10 +469,22 @@ def _boarding_contacts(world, case):
     assert max(crossfalls) <= case["maximum_crossfall"], crossfalls
     assert max(transitions, default=0) <= case["maximum_grade"], transitions
     assert len(runs) == case["boarding_runs"]
+    deployed = []
+    if "boarding_bridge_lengths_m" in case:
+        limits = case | {"width_m": 0.8, "maximum_crossfall": 0.02}
+        deployed = [
+            _door_bridge(world, limits, stop, slot)
+            for platform in platforms
+            for stop in platform.stops
+            for slot in range(len(stop.doors))
+        ]
+        counts = {str(length): deployed.count(length) for length in set(deployed)}
+        assert counts == case["boarding_bridge_lengths_m"], counts
     assert max(gaps) <= 0.4 + CONTACT_TOLERANCE_M
     assert max(rises) <= MAXIMUM_BOARDING_ERROR_M
     return {
         "boarding_runs": len(runs),
+        **({"bridge_lengths_m": counts} if deployed else {}),
         "boarding_length_m": round(sum(runs), 3),
         "doors": len(gaps),
         "max_gap_m": round(float(max(gaps)), 4),
@@ -497,9 +510,11 @@ def _boarding_walk(world, case, head, material, *, expected=None):
     assert len(guides) == (case["connected_doors"] if expected is None else expected)
     platform = guides[0][0]
     doors = [
-        (door, landing, stop)
+        (door, landing, stop, slot)
         for stop in platform.stops
-        for door, landing in zip(stop.doors, stop.landings, strict=True)
+        for slot, (door, landing) in enumerate(
+            zip(stop.doors, stop.landings, strict=True)
+        )
     ]
     doors.sort(key=lambda pair: np.linalg.norm(pair[1][:2] - head.point))
     reports = []
@@ -508,10 +523,10 @@ def _boarding_walk(world, case, head, material, *, expected=None):
         assert owner is platform and guide.is_simple
         index = next(
             i
-            for i, (_, point, _) in enumerate(doors)
+            for i, (_, point, _, _) in enumerate(doors)
             if np.linalg.norm(point[:2] - guide.coords[0]) <= CONTACT_TOLERANCE_M
         )
-        door, landing, stop = doors.pop(index)
+        door, landing, stop, slot = doors.pop(index)
         if previous is None:
             assert index == 0
         else:
@@ -530,10 +545,54 @@ def _boarding_walk(world, case, head, material, *, expected=None):
                 )
                 for parent in parents
             )
-        reports.append(_door_walk(world, case, head, material, guide, door, landing))
+        _door_bridge(world, case, stop, slot)
+        # The pad walk includes any overlap with the extended leaf.
+        reach = np.linalg.norm(door[:2] - landing[:2])
+        run, peak = _door_walk(world, case, head, material, guide, door, landing)
+        reports.append((run, peak, reach))
         previous, previous_stop = guide, stop
     assert not doors, "unconnected door on a boarding platform"
     return reports
+
+
+def _door_bridge(world, case, stop, slot):
+    """Check both seams, the swept gap and the full deployed width."""
+    deployed = world.boarding_bridge(stop, slot, headroom=case["headroom_m"])
+    assert deployed is not None, (stop.track_point, slot)
+    bridge = deployed.surface
+    door, landing = stop.doors[slot], deployed.end
+    axis = shapely.LineString([door[:2], landing[:2]])
+    direction = (landing[:2] - door[:2]) / axis.length
+    transverse = direction[::-1] * [-1, 1]
+    offsets = np.outer([-0.5, 0.5], transverse) * case["width_m"]
+    index = surface_index(bridge)
+    sill = pavement_route_profile(bridge, index, shapely.LineString(door[:2] + offsets))
+    assert sill is not None
+    assert np.max(abs(np.asarray(sill.coords)[:, 2] - door[2])) <= CONTACT_TOLERANCE_M
+    seam = shapely.LineString(landing[:2] + offsets)
+    paving = Mesh(*crop_triangles(*world["paving"], seam.buffer(1).bounds))
+    step = pavement_seam_step(bridge, paving, seam)
+    assert step is not None and step <= CONTACT_TOLERANCE_M
+    strip = axis.buffer(case["width_m"] / 2, cap_style="flat")
+    floor, gradients = _strip_floor(bridge, strip)
+    assert np.max(abs(gradients @ direction)) <= case["maximum_grade"]
+    assert np.max(abs(gradients @ transverse)) <= case["maximum_crossfall"]
+    _check_headroom(world, floor, strip.bounds, case)
+    for line in (axis, axis.reverse()):
+        trace = pavement_route_profile(bridge, index, line)
+        assert trace is not None
+        ends = np.asarray(trace.coords)[[0, -1]]
+        expected = [door, landing] if line is axis else [landing, door]
+        np.testing.assert_allclose(ends, expected, atol=CONTACT_TOLERANCE_M, rtol=0)
+    centre = stop.landings[slot, :2] + 0.6 * direction
+    approach = shapely.LineString([landing[:2], centre])
+    profile = pavement_route_profile(paving, surface_index(paving), approach)
+    assert (
+        profile is not None
+        and abs(profile.coords[0][2] - landing[2]) <= CONTACT_TOLERANCE_M
+    )
+    assert approach.length >= case["width_m"] / 2 - CONTACT_TOLERANCE_M
+    return round(axis.length, 6)
 
 
 def _door_walk(world, case, head, material, guide, door, landing):
@@ -622,7 +681,7 @@ def _station_journey(world, case):
     )
     assert abs(entry.coords[-1][2] - head.elevation) <= CONTACT_TOLERANCE_M
     walks = _boarding_walk(world, case, head, descent.material)
-    (boarding, turn), (_, far_turn) = walks[:2]
+    (boarding, turn, _), (_, far_turn, _) = walks[:2]
     stairs = shapely.LineString([head.point, foot.point, upper.point, lower.point])
     profile = stair_profile(world, stairs, (descent.material, tunnel.flight.material))
     assert profile["status"] == "treads and risers verified", profile
@@ -642,7 +701,7 @@ def _station_journey(world, case):
         )
         assert abs(trace.coords[0][2] - lower.elevation) <= CONTACT_TOLERANCE_M
         lengths.append(round(entry.length + stairs.length + trace.length, 3))
-        for distances, (run, _) in zip(from_doors, walks, strict=True):
+        for distances, (run, _, _) in zip(from_doors, walks, strict=True):
             distances.append(round(run + stairs.length + trace.length, 3))
         # Follow each branch to the same street end, including the open
         # turn through the former end wall and the entire sloping outlet.
@@ -669,11 +728,13 @@ def _station_journey(world, case):
                     abs(walk.coords[toe][2] - branch.stair.ports[0].elevation)
                     <= CONTACT_TOLERANCE_M
                 )
-            for run, _ in group:
+            for run, _, _ in group:
                 next(distances).append(round(run + axis.length + walk.length, 3))
     return {
         "platform_to_street_m": lengths,
         "doors_to_street_m": from_doors + extra,
+        "door_offsets_m": [reach for _, _, reach in walks]
+        + [reach for group, _, _ in branches for _, _, reach in group],
         "branch_flights": case["branch_flights"],
         "landing_to_street_m": from_doors[0],
         "far_door_to_street_m": from_doors[1],
