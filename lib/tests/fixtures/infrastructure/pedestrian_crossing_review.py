@@ -24,6 +24,11 @@ from outshine.architecture.transport.road_grade_contacts import (
     surface_index,
 )
 from outshine.architecture.transport.stair_guards import HANDRAIL_HEIGHT_M
+from outshine.architecture.transport.tram_rails import (
+    FLANGEWAY_DEPTH_M,
+    FLANGEWAY_WIDTH_M,
+    RAIL_HEAD_WIDTH_M,
+)
 from outshine.architecture.transport.tunnel_guards import (
     RAMP_GUARD_OFFSET_M,
     RETAINING_GUARD_DROP_M,
@@ -401,6 +406,67 @@ def _check_side_arms(world, first, case, ends, ports):
     return {"turn_slope": peak, "arms": result}
 
 
+def _tram_walk(world, case):
+    """Sweep the stepping surface and measure the physical slots separately."""
+    start = np.array(case["branch_ends_enu_m"][0])
+    vector = case["fork_ends_enu_m"][0] - start
+    along = vector / np.linalg.norm(vector)
+    interval = np.asarray(case["tram_walk_m"])
+    path = shapely.LineString(start + interval[:, None] * along)
+    strip = path.buffer(case["width_m"] / 2, quad_segs=32)
+    ground = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
+    panels = []
+    for mesh in (ground, *world.support.rail_walk_contacts):
+        vertices, faces = crop_triangles(mesh.vertices, mesh.triangles, strip.bounds)
+        panels.append(vertices[faces])
+    xyz = np.concatenate(panels).reshape(-1, 3)
+    floor, gradients = _strip_floor(
+        Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3)), strip
+    )
+    _check_headroom(world, floor, strip.bounds, case)
+    grade = float(abs(gradients @ along).max())
+    crossfall = float(abs(gradients @ (along[::-1] * [-1, 1])).max())
+    assert grade <= case["maximum_grade"] and crossfall <= case["maximum_crossfall"], (
+        grade,
+        crossfall,
+    )
+    for guide in (path, path.reverse()):
+        route = world.paved_walk_route(
+            *guide.coords,
+            guide.buffer(2),
+            width=case["width_m"],
+            maximum_grade=case["maximum_grade"],
+            maximum_crossfall=case["maximum_crossfall"],
+            headroom=case["headroom_m"],
+            maximum_traces=1,
+        )
+        assert route is not None and abs(route.length - path.length) < 1e-5
+    height = WallGround.from_triangles(floor).heights
+    for material, width, depth in (
+        ("rail head", RAIL_HEAD_WIDTH_M, 0),
+        ("tram flangeway", FLANGEWAY_WIDTH_M, FLANGEWAY_DEPTH_M),
+    ):
+        vertices, faces = crop_triangles(*world[material], strip.bounds)
+        triangles = vertices[faces]
+        polygons = shapely.polygons(triangles[:, :, :2])
+        area = shapely.union_all(
+            polygons[shapely.area(polygons) > CONTACT_TOLERANCE_M**2], grid_size=1e-6
+        )
+        parts = shapely.get_parts(area.intersection(path))
+        assert len(parts) == 2 * case["tram_tracks"], (material, parts)
+        np.testing.assert_allclose(shapely.length(parts), width, atol=0.001)
+        centres = shapely.get_coordinates(shapely.centroid(parts))
+        actual = WallGround.from_triangles(triangles).heights(centres)
+        assert np.isfinite(actual).all()
+        np.testing.assert_allclose(actual + depth, height(centres), atol=1e-5)
+    return {
+        "length_m": round(path.length, 3),
+        "tracks": case["tram_tracks"],
+        "maximum_grade": grade,
+        "maximum_crossfall": crossfall,
+    }
+
+
 def _check_retained_bends(world, bent, case):
     first, middle, last = shapely.get_segments(bent)
     report = _pavement_slopes(world, middle, case)
@@ -435,6 +501,8 @@ def _check_retained_bends(world, bent, case):
             result["fork"] = _check_side_arms(
                 world, linked, case, case["fork_ends_enu_m"], case["fork_ports_m"]
             )
+    if "tram_walk_m" in case:
+        result["tram_walk"] = _tram_walk(world, case)
     result["guard_m"] = _guarded_length(world, ground.heights, rim)
     return result
 

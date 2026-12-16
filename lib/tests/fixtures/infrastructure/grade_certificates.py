@@ -9,8 +9,10 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings import boarding_walks
 from outshine.architecture.transport import (
+    level_crossings,
     pavement_junction_fit,
     pavement_links,
+    rail_crossing_surface,
     retained_bends,
     service_walks,
 )
@@ -45,6 +47,27 @@ def contradiction(matrix, rhs, limit):
             combined[matrix.indices[i]] += weight * Fraction(float(matrix.data[i]))
     lower = -Fraction(float(limit)) * sum(map(abs, combined))
     return lower - upper if lower > upper else None
+
+
+def _rail_exclusion(cost, *, A_ub, b_ub, A_eq, b_eq, bounds, **_):
+    """Eliminate absolute deviation variables and bound the remaining box."""
+    count = np.count_nonzero(cost == 0)
+    keep = np.r_[0:count, 2 * count : len(cost)]
+    matrix = A_ub[2 * count :]
+    assert matrix[:, count : 2 * count].nnz == 0
+    constraints = [matrix[:, keep]]
+    limits = [b_ub[2 * count :]]
+    if A_eq is not None:
+        assert A_eq[:, count : 2 * count].nnz == 0
+        constraints.extend([A_eq[:, keep], -A_eq[:, keep]])
+        limits.extend([b_eq, -b_eq])
+    low, high = np.array([bounds[i] for i in keep]).T
+    unit = eye(len(keep))
+    constraints.extend([unit, -unit])
+    limits.extend([high, -low])
+    return contradiction(
+        vstack(constraints), np.concatenate(limits), float(np.max(np.abs([low, high])))
+    )
 
 
 def _check_total(entry, matrix, rhs, limit, slack, residual, peak):
@@ -254,7 +277,38 @@ def audit_ties():
         attempts.append(entry)
         return fitted
 
+    rail_fit = level_crossings.fit_crossing_surface
+    solve = rail_crossing_surface.linprog
+
+    def check_rail(tracks, *args, **kwargs):
+        if not all(bed.walk for bed in tracks):
+            return rail_fit(tracks, *args, **kwargs)
+        trials = []
+
+        def check(*a, **kw):
+            result = solve(*a, **kw)
+            row = {"status": int(result.status)}
+            if not result.success:
+                margin = _rail_exclusion(*a, **kw)
+                if margin is not None:
+                    row["margin"] = str(margin)
+            trials.append(row)
+            return result
+
+        with patch.object(rail_crossing_surface, "linprog", check):
+            surface = rail_fit(tracks, *args, **kwargs)
+        attempts.append(
+            {
+                "rail_ends": [[bed.free_start, bed.free_exit] for bed in tracks],
+                "axis_lengths_m": [bed.axis.length for bed in tracks],
+                "status": "fitted mesh" if surface is not None else "unresolved",
+                "trials": trials,
+            }
+        )
+        return surface
+
     with (
+        patch.object(level_crossings, "fit_crossing_surface", check_rail),
         patch.object(boarding_walks, "_fit_pad", observe_pad),
         patch.object(service_walks, "_retained_service_walk", observe),
         patch.object(service_walks, "_excess_rise", measure_seam),
