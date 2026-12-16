@@ -14,6 +14,7 @@ LUMINAIRE_LENGTH_M = 0.48
 LUMINAIRE_WIDTH_M = 0.18
 LUMINAIRE_DEPTH_M = 0.045
 LUMINAIRE_MOUNT_M = 0.02
+LENS_DEPTH_M = LUMINAIRE_DEPTH_M + 0.002
 LUMINAIRE_CD = 1700.0
 LUMINAIRE_REACH_M = 11.0
 LUMINAIRE_BEAM_DEG = 124.0
@@ -98,7 +99,7 @@ def draw_tunnel_luminaires(meshes, luminaires):
             LUMINAIRE_DEPTH_M + LUMINAIRE_MOUNT_M,
             "painted bridge steel",
         )
-        ends = seats - [0, 0, LUMINAIRE_DEPTH_M + 0.002]
+        ends = seats - [0, 0, LENS_DEPTH_M]
         side = np.asarray(light.transverse) * (LUMINAIRE_WIDTH_M / 2 - 0.02)
         lens = np.asarray(
             (ends[0] - side, ends[0] + side, ends[1] + side, ends[1] - side)

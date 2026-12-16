@@ -17,6 +17,7 @@ from outshine.architecture.transport.walk_clearance import (
 )
 from outshine.geometry.face_windows import box_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.materials.palette import TUNNEL_LIGHT_LENS
 from outshine.terrain.ground_surface import WALK_MATERIALS
 
 from .station_contacts import transfer_obstructions
@@ -75,13 +76,36 @@ def _closed_side(meshes, side, edge, outward):
     return True
 
 
-def verified_enclosure(meshes, floor, ceiling, stair, sides, platform):
+def verified_enclosure(meshes, floor, ceiling, stair, sides, platform, lights=()):
     cap = meshes.get("station passage ceiling")
     if cap is None:
         return False
     v, f = cap
     flat = np.all(abs(v[f, 2] - ceiling) <= TOL, axis=1)
     cover = shapely.union_all(shapely.polygons(v[f[flat], :2]))
+    if bool(lights) != (TUNNEL_LIGHT_LENS in meshes):
+        return False
+    if lights:
+        v, f = meshes[TUNNEL_LIGHT_LENS]
+        if not np.all(abs(v[f, 2] - ceiling) <= TOL):
+            return False
+        panels = shapely.polygons(v[f, :2])
+        lenses = shapely.union_all(panels)
+        if (
+            cover.intersection(lenses).area > TOL**2
+            or shapely.area(panels).sum() - lenses.area > TOL**2
+            or not floor.buffer(TOL).covers(lenses)
+        ):
+            return False
+        # Each connected diffuser must serve exactly one light.
+        parts = shapely.get_parts(lenses)
+        if len(parts) != len(lights):
+            return False
+        centres = shapely.points([light.position[:2] for light in lights])
+        matches = shapely.STRtree(parts).query(centres, predicate="within")
+        if any(len(np.unique(indices)) != len(lights) for indices in matches):
+            return False
+        cover = cover.union(lenses)
     if not cover.buffer(TOL).covers(floor):
         return False
     if len(sides) != 2:

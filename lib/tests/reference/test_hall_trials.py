@@ -13,6 +13,19 @@ from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.world.ground_contacts import fit_ground_contacts
 
 
+class HallReplay(unittest.TestCase):
+    def test_retry_keeps_route_selection_private(self):
+        from outshine.world.mesh import rehearse_hall
+
+        result = object()
+        with patch("outshine.world.mesh._assemble", side_effect=(None, result)) as build:
+            self.assertIs(rehearse_hall(None, 100, select=next), result)
+        first, second = build.call_args_list
+        self.assertIs(first.args[-1], next)
+        self.assertEqual(first.args, second.args)
+        self.assertEqual(second.kwargs, {"try_platform_access": False})
+
+
 class HallTrials(unittest.TestCase):
     def setUp(self):
         self.walk = SimpleNamespace(ground_branches=(object(), object()))

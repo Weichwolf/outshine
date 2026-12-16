@@ -345,7 +345,14 @@ and 0.4 m of roof depth. Keep existing openings and deeper foundations.
 A foundation proposal can lower the sole to 0.3 m below the lowest panel.
 The same pier check applies to hall formation, branch openings and these
 extensions. One failed block discards the entire set of proposed edits.
-For an isolated site replay, call `StationTrials.draft(route)` before
+For an isolated site replay, use `world.mesh.rehearse_hall` with a selector
+that returns one route from the current plans. Run the pinned check with
+`python -m lib.tests.fixtures.infrastructure.pedestrian_crossing_review --case sydney-central-service-walks --rehearse-hall`.
+Use `--offset-m 4 3` to replay the shifted window. Live assembly and
+private replay share the initial platform fallback. Only live assembly
+continues to gallery replacement and road repairs.
+
+The private path calls `StationTrials.draft(route)` before
 drawing frontages. The route and every opening must belong to that exact
 revision. Draw the private scene with `draft.forms` to update passages,
 piers, soffits and foundation soles. After packing and before any gallery
@@ -376,7 +383,10 @@ A rail end may overhang a skew rim if each post base is supported across
 its entire square. Treat the new faces as private until review.
 
 `buildings.enclosure_contacts` has no dependency on the enclosure planner.
-Check ceiling coverage in plan, then project the wall and iron triangles
+Recess pedestrian fixtures along the new floor at a nominal maximum
+spacing of 4 m. The private result carries local lights for inspection.
+Check that emitted lenses sit flush at 2.5 m and complete the ceiling
+without overlapping its lining. Then project the wall and iron triangles
 on each side into distance along the flight and elevation. Require a wall
 across every retained span and uninterrupted handrail coverage above every
 qualifying drop, including partial intervals on sloping panels. Sweep the
