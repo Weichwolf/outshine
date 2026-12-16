@@ -22,6 +22,7 @@ from .bookcases import draw_rear_bookcase
 from .curtains import TRACK_OFFSET_M, draw_curtains, draw_roller
 from .dining import draw_dining
 from .entrance_lighting import EntranceLightSeat
+from .living import draw_living_room
 from .retail import draw_display
 from .window_cover import curtain_seed
 from .workspaces import draw_workspace
@@ -236,6 +237,22 @@ def _draw_room(
 
     if displays:
         return
+    if family.curtains and doorway is None:
+        sliders = [
+            (lo + hi) / 2 for lo, sill, hi, _ in openings if sill == FINISHED_FLOOR_M
+        ]
+        if sliders and draw_living_room(
+            meshes,
+            xy,
+            sliders,
+            a,
+            axis,
+            normal,
+            bottom + floor_level,
+            ceiling - floor_level,
+            curtain_seed(left, right, normal, storey),
+        ):
+            return
     if (
         (family == RIBBON or storey < 0)
         and doorway is None

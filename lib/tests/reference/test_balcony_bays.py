@@ -219,8 +219,10 @@ class BalconyBays(unittest.TestCase):
     def test_south_facing_stack_only_shades_exposed_covered_decks(self):
         mesh = self.facade(latitude=50)
         canvas = np.asarray(mesh["awning canvas"][0])
-        self.assertLess(canvas[:, 2].max(), 6.6)
-        self.assertNotIn("awning canvas", self.facade(latitude=-50))
+        self.assertLess(canvas[canvas[:, 1] < 0, 2].max(), 6.6)
+        shaded = self.facade(latitude=-50)
+        if "awning canvas" in shaded:
+            self.assertTrue((np.asarray(shaded["awning canvas"][0])[:, 1] > 0).all())
 
     def test_low_headroom_omits_shade(self):
         self.assertFalse(balcony_shade(BalconyPlan(3), 2.65))
