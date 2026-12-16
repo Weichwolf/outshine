@@ -9,7 +9,7 @@ from shapely.ops import substring
 
 from .rail_hardware import rail_recipe_from_tags
 from .rail_parameters import RAIL_BORE_WIDTH_M
-from .route_graph import RoutePath
+from .route_records import RoutePath
 
 PORT_SNAP_M = 1.0
 MAXIMUM_REACH_M = 120.0

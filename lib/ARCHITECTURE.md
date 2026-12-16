@@ -246,6 +246,19 @@ shoulder width to the drain fitter. `GrowthSpine` decodes complete recipes
 using both force and turning fields. The elementary fields have no need
 to know which other field families the recipe supports.
 
+### Routes and road surfaces
+
+Within `architecture.transport`, `route_records` defines attributed paths,
+nodes, contacts and frontiers in tile coordinates. Portal and ramp recovery
+consume these records before `route_graph` publishes the joined network.
+
+`road_surface_constraints` builds a height problem over a metric mesh and
+its fixed contacts. It owns the grade, clearance and curvature equations.
+Bridge network assembly, stacked roads and recessed walks can use those
+equations without importing each other's planners. A candidate passing the
+matrix checks still needs independent surface and seam measurements on the
+emitted triangles. A solver timeout provides no infeasibility certificate.
+
 ### Regional terrain inputs
 
 `sources.vector_geometry` maps vector tile coordinates to the local metric

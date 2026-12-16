@@ -12,7 +12,6 @@ from outshine.architecture.transport.horizontal import plan_horizontal_axis
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.rail_turnouts import ALIGNMENT_ALLOWANCE_M
-from outshine.architecture.transport.road_bridge_networks import CHANNEL_CLEARANCE_M
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_connection import cubic_road_connection
 from outshine.architecture.transport.road_deck_connection import (
@@ -22,6 +21,7 @@ from outshine.architecture.transport.road_deck_connection import (
 )
 from outshine.architecture.transport.road_grade_contacts import surface_index
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
+from outshine.architecture.transport.road_surface_constraints import CHANNEL_CLEARANCE_M
 from outshine.architecture.transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
     LOWER_CLEARANCE,

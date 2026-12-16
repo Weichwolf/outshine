@@ -12,7 +12,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 from .buried_road import MAXIMUM_SECTIONS
 from .road_grade_contacts import APPROACH_SLOPE_SAMPLE_M
-from .route_graph import RouteFrontier, RouteNode
+from .route_records import RouteFrontier, RouteNode
 from .route_tiles import geography
 from .viaducts import Viaduct
 

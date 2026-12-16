@@ -9,13 +9,13 @@ import shapely
 
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import indexed_surface_elevations
 
 from .bridge_junctions import BridgeJunction, patch_mesh
 from .bridges import edge_guards
 from .heights import _face_gradients
 from .passage_pavement import MAXIMUM_GRADE, GroundSections
-from .road_bridge_networks import face_height, surface_overlay
 from .stair_guards import draw_stair_guards
 from .stairs import Stairway, draw_suspended_stair, fit_counted_stairway
 from .supports import SupportVolume, SupportVolumeBuilder

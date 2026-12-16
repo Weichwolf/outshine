@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
 
 import numpy as np
 from shapely import LineString
@@ -12,10 +11,8 @@ from shapely import LineString
 from outshine.geometry.geodesy import local_metric, metres_at
 
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, track_layout
+from .route_records import RouteNode
 from .route_tiles import THROUGH_TURN_COSINE, geography, opposing_spokes
-
-if TYPE_CHECKING:
-    from .route_graph import RouteNode
 
 
 @dataclass(frozen=True, slots=True)

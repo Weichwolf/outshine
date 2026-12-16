@@ -12,13 +12,13 @@ from scipy.sparse.linalg import lsqr
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.deck_grades import RoadDeckCorrection, RoadDeckLift
 from outshine.architecture.transport.heights import HeightBudget
-from outshine.architecture.transport.road_bridge_networks import (
-    BRIDGE_CLEARANCE_MARGIN_M,
-)
 from outshine.architecture.transport.road_deck_clearance import _station_rows
 from outshine.architecture.transport.road_deck_connection import PAVEMENT_SEAM_M
 from outshine.architecture.transport.road_grade_contacts import APPROACH_SLOPE_SAMPLE_M
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
+from outshine.architecture.transport.road_surface_constraints import (
+    BRIDGE_CLEARANCE_MARGIN_M,
+)
 from outshine.architecture.transport.stacked_road_profiles import (
     STACKED_ROAD_TIME_LIMIT_S,
     RoadOpening,

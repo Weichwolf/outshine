@@ -17,7 +17,7 @@ from .rail_turnouts import (
     track_layout,
 )
 from .rail_vehicle import CAR_LENGTH_M, passenger_path_clear
-from .route_graph import RouteNode
+from .route_records import RouteNode
 
 
 @dataclass(frozen=True)

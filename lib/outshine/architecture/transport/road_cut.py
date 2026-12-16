@@ -7,11 +7,12 @@ import shapely
 
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
+from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import partition_triangles, terrain_triangles
 
 from .heights import fit_surface_heights
-from .road_bridge_networks import _contact_matrix, face_height, surface_overlay
 from .road_bridge_terrain import CONTACT_TOLERANCE_M
+from .road_surface_constraints import contact_matrix
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,7 +129,7 @@ def fit_road_cut(
         xy, below, above = surface_overlay(prior, overhead, deck)
         if len(xy):
             ceiling = (
-                _contact_matrix(prior.vertices[:, :2], prior.triangles, below, xy),
+                contact_matrix(prior.vertices[:, :2], prior.triangles, below, xy),
                 face_height(overhead, above, xy),
             )
     frames = np.broadcast_to(np.eye(2) / max_grade, (len(prior.triangles), 2, 2))

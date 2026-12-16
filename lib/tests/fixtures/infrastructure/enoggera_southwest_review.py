@@ -10,13 +10,13 @@ import shapely
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.horizontal import plan_horizontal_axis
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
-from outshine.architecture.transport.road_bridge_networks import CHANNEL_CLEARANCE_M
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_connection import spline_road_connection
 from outshine.architecture.transport.road_deck_connection import (
     fit_road_between_ground_ports,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
+from outshine.architecture.transport.road_surface_constraints import CHANNEL_CLEARANCE_M
 from outshine.architecture.transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
     LOWER_CLEARANCE,
