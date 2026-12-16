@@ -35,7 +35,7 @@ from outshine.terrain.forest_roadside import (
     PAVEMENT_MARGIN_M,
     ROADSIDE_AGGREGATE,
     SHOULDER_WIDTH_M,
-    junction_dust_edges,
+    junction_margins,
     roadside_contacts,
 )
 from outshine.terrain.ground_surface import (
@@ -955,17 +955,30 @@ class GroundSurfaceTest(unittest.TestCase):
         road = box(-5, -2, 5, 2)
         walk = box(-1, -6, 1, -1)
         wall = box(1, -5, 2, -2)
-        edges = junction_dust_edges(road, walk, (wall,))
+        edges, shoulder = junction_margins(road, walk, (wall,))
+        self.assertTrue(shoulder.covers(Point(-1, -2)))
+        self.assertTrue(shoulder.disjoint(wall))
+        self.assertTrue(road.boundary.covers(shoulder))
+        self.assertTrue(shoulder.disjoint(Point(0, -2)))
         self.assertTrue(edges.covers(Point(-1, -2)))
         self.assertTrue(edges.disjoint(wall))
         self.assertTrue(edges.disjoint(Point(0, -2)))
         self.assertTrue(road.union(walk).boundary.covers(edges))
         rounded = box(-1, -6, 1, -2.0000001)
-        self.assertTrue(junction_dust_edges(road, rounded, ()).covers(Point(-1, -2)))
+        self.assertTrue(junction_margins(road, rounded, ())[0].covers(Point(-1, -2)))
         separated = box(-1, -6, 1, -2.1)
-        self.assertTrue(junction_dust_edges(road, separated, ()).is_empty)
+        self.assertTrue(all(e.is_empty for e in junction_margins(road, separated, ())))
 
-    def test_pavement_wear_reaches_closer_to_a_sidewalk_end_than_the_soil_shoulder(self):
+    def test_flush_and_overlapping_walks_leave_only_roadside_shoulders(self):
+        road = box(-8, -2, 8, 2)
+        walks = box(-5, -6, -3, -2).union(box(3, -6, 5, -1))
+        _, shoulder = junction_margins(road, walks, ())
+        self.assertTrue(road.boundary.covers(shoulder))
+        self.assertEqual(shoulder.intersection(walks).length, 0)
+        for x in (-5, -3, 3, 5):
+            self.assertTrue(shoulder.covers(Point(x, -2)))
+
+    def test_soil_and_pavement_meet_at_the_sidewalk_end(self):
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),
             features=[
@@ -984,8 +997,11 @@ class GroundSurfaceTest(unittest.TestCase):
         walk_radius = ROAD_WIDTH["path"] / 2
         self.assertAlmostEqual(asphalt.distance(approach), walk_radius)
         self.assertAlmostEqual(site.support.walk_terrain_edges.distance(approach), walk_radius)
-        self.assertAlmostEqual(soil.distance(approach), walk_radius + SHOULDER_WIDTH_M)
+        self.assertAlmostEqual(soil.distance(approach), walk_radius)
         self.assertTrue(soil.difference(asphalt).is_empty)
+        source.features.append(("landcover", box(-10, -10, 10, 10), {"class": "wood"}))
+        forest = assemble(source, 10).support.forest_road_contacts
+        self.assertAlmostEqual(forest.distance(approach), walk_radius)
 
     def test_unmapped_open_ground_gets_the_pavement_margin(self):
         road = LineString([(-12, 0), (12, 0)])
