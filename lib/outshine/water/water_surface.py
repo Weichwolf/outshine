@@ -13,6 +13,7 @@ from outshine.architecture.transport.bridges import cap_mesh
 from outshine.architecture.transport.covered_waterways import (
     candidate_culvert_approaches,
 )
+from outshine.geometry.geodesy import local_geography
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.water.axis_channels import ChannelProfile, fit_axis_channels
 from outshine.water.connected_water import (
@@ -69,7 +70,7 @@ class WaterBody:
         return self.level + self.profile.offset(lonlat)
 
     def heights(self, source, points):
-        lonlat = points / source.metres + [source.lon, source.lat]
+        lonlat = local_geography(points, (source.lon, source.lat), source.metres)
         level = self.level_at(lonlat) + source.datum
         return (
             local_points((source.lon, source.lat), lonlat, level)[:, 2] - source.datum

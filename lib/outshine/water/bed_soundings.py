@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from scipy.spatial import Delaunay, QhullError
 
+from outshine.geometry.geodesy import local_geography, local_metric
 from outshine.water.geodetic import local_points
 from outshine.water.shore_grade import smoothstep
 
@@ -24,14 +25,14 @@ def _wet_soundings(source, footprint, record, minimum):
         or len(np.unique(samples[:, :2], axis=0)) != len(samples)
     ):
         raise ValueError("finite, distinct longitude, latitude and depth soundings required")
-    xy = (samples[:, :2] - [source.lon, source.lat]) * source.metres
+    xy = local_metric(samples[:, 0], samples[:, 1], (source.lon, source.lat), source.metres)
     wet = shapely.intersects_xy(footprint, *xy.T)
     return xy[wet], samples[wet, 2]
 
 
 def _depth_above_bed(source, body, xy, elevation):
     anchor = np.array([source.lon, source.lat])
-    lonlat = xy / source.metres + anchor
+    lonlat = local_geography(xy, anchor, source.metres)
     bottom = local_points(anchor, lonlat, elevation)[:, 2] - source.datum
     return np.maximum(body.heights(source, xy) - bottom, 0)
 

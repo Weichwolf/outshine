@@ -14,6 +14,7 @@ from outshine.architecture.transport.bridge_passages import (
     PROFILE_SPACING_M,
     route_sections,
 )
+from outshine.geometry.geodesy import local_geography
 from outshine.geometry.polygons import polygonal_area, polygons
 
 from .axis_junctions import match_open_junctions
@@ -168,7 +169,7 @@ def fit_axis_channels(
         neighbors = wet.query(point, predicate="dwithin", distance=2 * CONTACT_GRID_M)
         if len(neighbors) != 1 or len(controls.query(point, predicate="intersects")):
             return None
-        lonlat = np.asarray(point.coords) / source.metres + [source.lon, source.lat]
+        lonlat = local_geography(np.asarray(point.coords), (source.lon, source.lat), source.metres)
         return float(bodies[neighbors[0]].level_at(lonlat)[0])
 
     for kind, source_id, width, axis, intermittent in _mapped_channels(

@@ -8,6 +8,8 @@ import shapely
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
+from outshine.geometry.geodesy import local_metric
+
 WATER_CONTROL_LAYERS = ("landuse", "poi")
 WATER_CONTROLS = frozenset(
     ("dam", "weir", "lock", "lock_gate", "sluice_gate", "waterfall")
@@ -64,7 +66,7 @@ class InletProfile:
     rise: float
 
     def offset(self, lonlat):
-        xy = (lonlat - self.origin) * self.metres
+        xy = local_metric(*lonlat.T, self.origin, self.metres)
         distance = shapely.distance(shapely.points(xy), self.mouth)
         return np.minimum(self.rise, BACKWATER_GRADE * distance)
 

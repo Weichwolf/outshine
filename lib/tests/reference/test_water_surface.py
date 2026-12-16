@@ -13,7 +13,7 @@ from outshine.architecture.transport.bridge_passages import (
 from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.water_span import WaterBridgeProfile, WaterSpan
 from outshine.contracts import Mesh
-from outshine.geometry.geodesy import local_metric, metres_at
+from outshine.geometry.geodesy import local_geography, local_metric, metres_at
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.materials.detail_coordinates import DetailFrame
@@ -31,7 +31,7 @@ from outshine.water.optics import (
     optics_profiles,
     water_contact,
 )
-from outshine.water.river_control import RiverControl, control_surfaces
+from outshine.water.river_control import RiverControl, RiverProfile, control_surfaces
 from outshine.water.river_crossings import fit_river_crossings
 from outshine.water.sediment_relief import SedimentRelief
 from outshine.water.shore_grade import SHORE_REACH_M, bank_reservations, shore_grade
@@ -82,6 +82,29 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_water_profiles_cross_the_antimeridian_in_both_directions(self):
+        for direction in (-1, 1):
+            origin = direction * 179.999
+            source = SimpleNamespace(lon=origin, lat=0., metres=metres_at(0.), datum=3.)
+            axis = np.array([[origin, 0.], [-origin, 0.]])
+            profile = RiverProfile.from_recipe({
+                "downstream_centerline_lon_lat": axis,
+                "station_km_and_adria_m": [[0., 10.], [0.22, 9.]],
+            })
+            self.assertAlmostEqual(profile.axis.length, 222.639, places=3)
+            xy = np.zeros((5, 2))
+            xy[:, 0] = direction * np.linspace(0, 0.002, 5) * source.metres[0]
+            geographic = local_geography(xy, axis[0], source.metres)
+            self.assertTrue((np.abs(geographic[:, 0]) <= 180).all())
+            np.testing.assert_allclose(
+                local_metric(*geographic.T, axis[0], source.metres), xy, atol=1e-8,
+            )
+            body = WaterBody(box(-250, -2, 250, 2), 7., profile)
+            np.testing.assert_allclose(body.level_at(geographic), np.linspace(7, 6, 5))
+            heights = body.heights(source, xy)
+            self.assertTrue((np.diff(heights) < 0).all())
+            np.testing.assert_allclose(heights, np.linspace(7, 6, 5), atol=0.004)
+
     def test_shared_river_stages_follow_the_axis_across_two_bridges(self):
         river = WaterBody(box(-5, 0, 5, 120), 40.0, water_class="river")
         axis = LineString([(0, 0), (0, 120)])
