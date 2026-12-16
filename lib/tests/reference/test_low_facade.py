@@ -429,6 +429,36 @@ class LowFacadeTest(unittest.TestCase):
                 self.assertFalse(walk.covers(shapely.Point(-side * 0.7, 3.1)))
                 self.assertTrue(walk.covers(shapely.Point(turn).buffer(half - 0.002)))
 
+    def test_clipped_street_tie_keeps_its_edge_without_stair_cheeks(self):
+        half = WALK_WIDTH_M / 2
+        candidate = SimpleNamespace(
+            point=np.zeros(2),
+            axis=np.array([1, 0]),
+            normal=np.array([0, 1]),
+            depth=APPROACH_DEPTH_M,
+            turn=np.array([0.0, 2.4]),
+            tie=np.array([5.0, 2.4]),
+        )
+        landing = shapely.box(-half, 0, half, 1.5)
+        area = shapely.union_all(
+            [
+                shapely.box(
+                    -APPROACH_WIDTH_M / 2, 0, APPROACH_WIDTH_M / 2, APPROACH_DEPTH_M
+                ),
+                shapely.box(-half, 0, half, 2.4 + half),
+                shapely.box(0, 2.4 - half, 4.55, 2.4 + half),
+            ]
+        )
+        walk, fallback = _walk_outlines(candidate, landing, area)
+        self.assertTrue(walk.covers(landing))
+        self.assertTrue(
+            walk.boundary.covers(shapely.LineString([(4.55, 1.625), (4.55, 3.175)]))
+        )
+        self.assertAlmostEqual(
+            fallback.area - walk.area,
+            (APPROACH_WIDTH_M - WALK_WIDTH_M) * APPROACH_DEPTH_M,
+        )
+
     def test_entrance_grade_follows_the_run_to_each_side_of_a_skew_path(self):
         for angle, skew in ((0, 0.5), (6, 0), (9, -0.25), (22, 0.5)):
             t = np.deg2rad(angle)
@@ -608,6 +638,86 @@ class LowFacadeTest(unittest.TestCase):
         street = mesh.vertices[np.isclose(mesh.vertices[:, 1], -7)]
         self.assertGreaterEqual(len(street), 2)
         np.testing.assert_allclose(street[:, 2], street[:, 0] * 0.05, atol=1e-6)
+
+    def test_unserved_home_grades_over_a_hump_to_the_public_walk(self):
+        home = SimpleNamespace(
+            polygon=shapely.box(-3, 0, 3, 8),
+            foundation=True,
+            bottom=0.0,
+            top=5.0,
+            group=None,
+            passages=(),
+        )
+
+        def strip(rows):
+            vertices = [(x, y, z) for y, z in rows for x in (-9, 9)]
+            faces = [
+                face
+                for i in range(0, len(vertices) - 2, 2)
+                for face in ([i, i + 1, i + 2], [i + 1, i + 3, i + 2])
+            ]
+            return vertices, faces
+
+        def fit(height):
+            ground = {"ground": strip([(-6, height), (-3, 0.24), (-1, 0), (0, 0)])}
+            street = {"sidewalk": strip([(-8, height), (-6, height)])}
+            return frontages(
+                [home],
+                [()],
+                [],
+                shapely.Polygon(),
+                ground,
+                street,
+                WallGround(ground | street),
+            )
+
+        for height in (-0.12, 0.16):
+            front = fit(height)[0]
+            self.assertIsNone(front.stairs)
+            self.assertEqual(front.sill, home.bottom)
+            mesh = front.walk.mesh
+            samples = WallGround.from_triangles(mesh.vertices[mesh.triangles])
+            self.assertLessEqual(np.linalg.norm(samples.slopes, axis=1).max(), 0.080001)
+            np.testing.assert_allclose(
+                samples.heights(np.array([[0, 0], [0, -1.5], [0, -6]])),
+                [0, 0, height],
+                atol=1e-6,
+            )
+        self.assertFalse(fit(0.8))
+
+    def test_compact_homes_keep_access_across_storey_transitions(self):
+        def slab(south, north):
+            return (
+                [(-8, south, 0), (8, south, 0), (8, north, 0), (-8, north, 0)],
+                [[0, 1, 2], [0, 2, 3]],
+            )
+
+        ground = {"ground": slab(-8, 0)}
+        pavement = {"sidewalk": slab(-5, -3)}
+        support = WallGround(ground)
+        home = SimpleNamespace(
+            polygon=shapely.box(-3, 0, 3, 7),
+            foundation=SimpleNamespace(apron_m=0),
+            bottom=0.5,
+            passages=(),
+            group=None,
+        )
+
+        def solve(water):
+            return frontages([home], [()], [], water, ground, pavement, support)
+
+        for height in (5.4, 5.6, 6.0, 6.4, 9.0):
+            with self.subTest(height=height):
+                home.top = home.bottom + height
+                front = solve(shapely.Polygon())[0]
+                self.assertTrue(front.stairs.is_valid)
+                self.assertGreater(
+                    front.approach.intersection(shapely.box(-8, -5, 8, -3)).area, 0
+                )
+                self.assertFalse(solve(shapely.box(-8, -2, 8, -1)))
+
+        home.polygon = shapely.box(-3, 0, 3, 1)
+        self.assertFalse(solve(shapely.Polygon()))
 
     def test_small_building_gets_grounded_stoop_where_the_full_apron_fits(self):
         model = SimpleNamespace(

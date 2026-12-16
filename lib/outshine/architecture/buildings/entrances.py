@@ -332,7 +332,6 @@ def _entry_candidates(
     reserved,
     neighbours,
     tall,
-    regular,
     *,
     street=False,
     ground=None,
@@ -355,7 +354,7 @@ def _entry_candidates(
             )
         else:
             stations = np.clip(np.array([0.5, 0.25, 0.75]) * length, 1.4, length - 1.4)
-            if not street and regular:
+            if not street:
                 stations = np.unique(
                     np.r_[stations, _walk_stations(a, b, normal, paths)]
                 )
@@ -402,7 +401,7 @@ def _entry_candidates(
                         pave_landing=depth > LANDING_DEPTH_M,
                     )
                 )
-            if not regular or not polygon.covers(
+            if not polygon.covers(
                 _entry_strip(
                     point,
                     axis,
@@ -760,9 +759,35 @@ def _walk_outlines(candidate, landing, area):
         path = shapely.LineString([candidate.point, candidate.turn, candidate.tie])
         strip = path.buffer(WALK_WIDTH_M / 2, cap_style="flat", quad_segs=12)
         outline = strip.union(landing, grid_size=1e-6)
-        if area.buffer(CONTACT_TOLERANCE_M).covers(outline):
+        available = area.buffer(CONTACT_TOLERANCE_M)
+        if available.covers(outline):
             yield outline
+        else:
+            # Preserve the clipped street contact while removing the extra
+            # width reserved for stair cheeks. Keep a continuous walking strip.
+            frame = candidate.point, candidate.axis, candidate.normal
+            strip = _entry_strip(*frame, 0, candidate.depth, WALK_WIDTH_M)
+            if available.covers(strip):
+                apron = _entry_strip(*frame, 0, candidate.depth, APPROACH_WIDTH_M)
+                trimmed = area.difference(apron, grid_size=1e-6).union(
+                    strip, grid_size=1e-6
+                )
+                if trimmed.geom_type == "Polygon" and not trimmed.interiors:
+                    yield trimmed
     yield area
+
+
+def _level_entry_walk(candidate, bottom, ground, routes, landing, area):
+    doorway = shapely.LineString(
+        candidate.point + np.outer([-0.5, 0.5], candidate.axis * WALK_WIDTH_M)
+    )
+    for outline in _walk_outlines(candidate, landing, area):
+        walk = fit_entrance_walk(
+            outline, landing, doorway, bottom, WALK_WIDTH_M, ground, routes
+        )
+        if walk is not None:
+            return walk
+    return None
 
 
 def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
@@ -799,15 +824,10 @@ def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
         floor = _entrance_floor(candidate, bottom, bottom, ground)
         if floor is None:
             continue
-        doorway = shapely.LineString(point + np.outer([-0.5, 0.5], axis * WALK_WIDTH_M))
         if not _door_clear(candidate, bottom, ground):
             continue
-        for outline in _walk_outlines(candidate, landing, area):
-            walk = fit_entrance_walk(
-                outline, landing, doorway, bottom, WALK_WIDTH_M, ground, walks
-            )
-            if walk is None:
-                continue
+        walk = _level_entry_walk(candidate, bottom, ground, walks, landing, area)
+        if walk is not None:
             if candidate.side != front.side or candidate.station != front.station:
                 relocated.append(area)
             fronts[i] = replace(
@@ -820,7 +840,6 @@ def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
                 floor=floor,
                 walk=walk,
             )
-            break
 
 
 def _stair_contact(candidate, approach):
@@ -966,14 +985,12 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         tall = not form.passages and has_street_storey(form)
         if form.passages and form.soffit - form.bottom < DOOR_HEIGHT_M + 0.15:
             continue
-        low = 3.15 <= form.top - form.bottom <= LOW_FRONT_MAX_HEIGHT_M
-        regular = (
-            form.polygon.area >= 90
-            if tall
-            else low and getattr(form, "station", None) is None
-        )
-        if regular or (low and getattr(form, "station", None) is None):
-            eligible.append((index, form, tall, regular))
+        if getattr(form, "station", None) is not None:
+            if not tall or form.polygon.area < 90:
+                continue
+        elif form.top - form.bottom < 3.15:
+            continue
+        eligible.append((index, form, tall))
     if not eligible:
         return {}
     transport = [
@@ -1024,7 +1041,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     streets = _street_contacts(transport, carriageways, protected.union(restrictions))
     footprints = shapely.STRtree([form.polygon for form in forms])
 
-    def candidates(index, form, tall, regular, network):
+    def candidates(index, form, tall, network):
         if not network.query(form.polygon, "dwithin", distance=ENTRY_REACH_M).size:
             return ()
         nearby = footprints.query(form.polygon, "dwithin", 20.0)
@@ -1036,19 +1053,18 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             reserved,
             neighbours[index],
             tall,
-            regular,
             street=network is streets,
             ground=wall_ground,
         )
 
     matches = []
     deferred = []
-    for index, form, tall, regular in eligible:
-        rows = candidates(index, form, tall, regular, paths)
+    for index, form, tall in eligible:
+        rows = candidates(index, form, tall, paths)
         if rows:
-            deferred.append((index, form, tall, regular))
+            deferred.append((index, form, tall))
         else:
-            rows = candidates(index, form, tall, regular, streets)
+            rows = candidates(index, form, tall, streets)
         matches.extend((index, tall, row) for row in rows)
     if not matches:
         return {}
@@ -1102,20 +1118,21 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         # stair. Keep street access available after checking the actual heights.
         yield from ranked(
             (index, tall, row)
-            for index, form, tall, regular in deferred
+            for index, form, tall in deferred
             if index not in decided
-            for row in candidates(index, form, tall, regular, streets)
+            for row in candidates(index, form, tall, streets)
             if not row.approach.intersects(destinations)
         )
 
     rejected = []
+    unresolved = []
     footways = {name: pavement[name] for name in WALK_MATERIALS if name in pavement}
 
     def attempts():
         for i, tall, candidate in options():
             yield i, tall, candidate, None
         # Preserve every accepted route before cutting into the soil.
-        if not rejected or not pavement:
+        if not unresolved or not pavement:
             return
         occupied = shapely.STRtree([front.approach for front in result.values()])
         repaired = []
@@ -1133,6 +1150,40 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
                 if i in result:
                     repaired.append(candidate.approach)
 
+        # A rough or uphill first metre can still admit a graded walk from
+        # the sill to the public edge. Preserve every already accepted stair.
+        for i, tall, candidate in unresolved:
+            if i in decided:
+                continue
+            landing = _entry_strip(
+                candidate.point,
+                candidate.axis,
+                candidate.normal,
+                0,
+                EXTERIOR_LANDING_M,
+                WALK_WIDTH_M,
+            )
+            area = candidate.approach.union(landing, grid_size=1e-6)
+            if (
+                occupied.query(area, "intersects").size
+                or any(area.intersects(other) for other in repaired)
+                or protected.intersects(area)
+                or restrictions.intersects(area)
+            ):
+                continue
+            bottom = forms[i].bottom
+            if not _door_clear(candidate, bottom, wall_ground):
+                continue
+            if routes is None:
+                routes = WallGround(pavement)
+            walk = _level_entry_walk(
+                candidate, bottom, wall_ground, routes, landing, area
+            )
+            if walk is not None:
+                yield i, tall, replace(candidate, approach=area), (bottom, 0, walk)
+                if i in result:
+                    repaired.append(area)
+
     for i, tall, candidate, repair in attempts():
         if i in decided:
             continue
@@ -1142,7 +1193,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         walk = risers = None
         if repair is not None:
             ground_z, risers, walk = repair
-            sill = None
+            sill = bottom if risers == 0 else None
         elif candidate.direct:
             sill = (
                 _paving_sill(candidate, support, bottom, paving_support)
@@ -1154,6 +1205,8 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             ground_z = sill
         else:
             sill = None
+            if wall_ground is not None:
+                unresolved.append((i, tall, candidate))
             ground_z = _entry_ground(candidate, support)
             if ground_z is None:
                 if wall_ground is not None:
@@ -1175,7 +1228,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
                 candidate, bottom, sill, wall_ground, cut_area=cut_area
             )
             if floor is None:
-                if candidate.direct:
+                if candidate.direct or repair is not None:
                     continue
                 sill, floor, ramp = None, (), ()
         min_rise = 0.015 if tall else 0.12
