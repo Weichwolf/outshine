@@ -49,8 +49,7 @@ def gable_plan(footprint, bottom, top, tags):
         or not MIN_GABLE_AREA <= footprint.area <= 1100
     ):
         return None
-    with np.errstate(invalid="ignore", divide="ignore"):
-        envelope = shapely.minimum_rotated_rectangle(footprint.convex_hull)
+    envelope = footprint.convex_hull.minimum_rotated_rectangle
     if not envelope.area:
         return None
     corners = shapely.get_coordinates(envelope)[:4]

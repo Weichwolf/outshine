@@ -56,9 +56,7 @@ def building_footprint_omission(outline, tags, *, remaining_area_m2=None):
     # Any enclosing rectangle side is bounded by the axis-aligned diagonal.
     if not no_room and outline.area >= MINIMUM_ROW_WIDTH_M * hypot(x1 - x0, y1 - y0):
         return None
-    # GEOS can set floating-point flags while still returning a finite envelope.
-    with np.errstate(divide="ignore", invalid="ignore"):
-        rectangle = minimum_rectangle(outline)
+    rectangle = minimum_rectangle(outline)
     if rectangle.geom_type != "Polygon":
         return None
     ring = shapely.get_coordinates(rectangle)[:3]
