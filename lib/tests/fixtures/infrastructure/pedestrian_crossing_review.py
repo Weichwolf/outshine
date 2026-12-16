@@ -26,6 +26,12 @@ from outshine.architecture.transport.road_grade_contacts import (
     surface_index,
 )
 from outshine.architecture.transport.stair_guards import HANDRAIL_HEIGHT_M
+from outshine.architecture.transport.stairs import (
+    GROUND_FLIGHT_LIMIT,
+    GROUND_LANDING_M,
+    draw_suspended_stair,
+    fit_stairway_with_rest,
+)
 from outshine.architecture.transport.tram_rails import (
     FLANGEWAY_DEPTH_M,
     FLANGEWAY_WIDTH_M,
@@ -39,6 +45,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.geodesy import metres_at
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,
@@ -60,6 +67,7 @@ from .grade_certificates import (
     audit_ties,
     endpoint_change_mm,
     pinned_cut_bound,
+    strip_expansion_mm2,
     walk_run_bound,
 )
 from .route_review import HERE, _assemble
@@ -658,6 +666,72 @@ def _passage_path(world, case):
     return passage
 
 
+def _passage_side_trial(world, case, plan, pavement, side):
+    """Keep both gate profiles for the bound. Test a flight between reserved landings."""
+    start, end = np.asarray(side.coords)
+    along = (end - start) / side.length
+    across = along[::-1] * [-1, 1]
+    width = case["pavement_width_m"]
+    offsets = width * np.array([[-0.5], [0.5]]) * across
+    gates = start + offsets, end + offsets
+    assert plan.footprint.covers(shapely.LineString(gates[0]))
+    bound = walk_run_bound(
+        plan.floor,
+        *gates,
+        case["maximum_grade"],
+        case["maximum_crossfall"],
+        last_mesh=pavement,
+    )
+    assert bound and bound["continuous_tread_endpoint_change_mm"] > 0, bound
+
+    extra = strip_expansion_mm2(side, width, case["width_m"], bound["minimum_run_mm"])
+    assert extra > 0
+
+    # Reserve the entire oblique mouth and a landing beyond its farthest corner.
+    lip = []
+    for offset in offsets:
+        edge = shapely.LineString([start + offset, end + offset])
+        point = edge.intersection(plan.footprint.boundary)
+        assert point.geom_type == "Point" and not point.is_empty
+        lip.append(point.coords[0])
+    profile = pavement_edge_profile(
+        plan.floor, surface_index(plan.floor), shapely.LineString(lip)
+    )
+    assert profile is not None
+    z = np.asarray(profile.coords)[:, 2]
+    bottom = float((z.min() + z.max()) / 2)
+    top = WallGround.from_triangles(pavement.vertices[pavement.triangles]).heights(
+        end[None]
+    )[0]
+    toe = ((np.asarray(lip) - start) @ along).max() + GROUND_LANDING_M
+    assert toe < side.length - GROUND_LANDING_M
+    axis = shapely.LineString([start + toe * along, end - GROUND_LANDING_M * along])
+    trial = fit_stairway_with_rest(
+        axis,
+        width,
+        bottom,
+        top,
+        "trial stair",
+        rest_depth=GROUND_LANDING_M,
+        max_risers=GROUND_FLIGHT_LIMIT,
+    )
+    assert trial is not None
+    buffers = MeshBuffers()
+    draw_suspended_stair(buffers, trial, 0.22)
+    buffers.pack()
+    # Test the tread and riser skin against every existing material, including
+    # the old footway. No terrain or building cuts are assumed here.
+    scene = dict(world.items())
+    scene[trial.material] = buffers[trial.material]
+    report = stair_profile(scene, axis, {trial.material})
+    assert report["status"] == "treads and risers verified", report
+    return {
+        "fixed_gates": bound,
+        "regular_strip_extra_mm2": extra,
+        "unconnected_flight": report,
+    }
+
+
 def _passage_approach(world, case, passage):
     """Test the option on a copy of the pavement, including both real seams."""
     (plan,) = world.architecture.passage_approach_options
@@ -732,6 +806,7 @@ def _passage_approach(world, case, passage):
         changes.append(face_height(plan.floor, a, xy) - face_height(surface, b, xy))
     change = np.concatenate(changes)
     return {
+        "side_access": _passage_side_trial(world, case, plan, pavement, side),
         "proposal_m": round(path.length, 3),
         "joined_trace_m": round(guide.length, 3),
         "direct_endpoint_change_mm": required,
