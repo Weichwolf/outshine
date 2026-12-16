@@ -6,10 +6,10 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.road_deck_connection import PAVEMENT_SEAM_M
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.route_tiles import geography
-from outshine.architecture.transport.viaducts import SLAB_DEPTH
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations

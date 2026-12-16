@@ -7,12 +7,12 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.bridge_passages import PROFILE_REACH_M
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.path_junction_relocation import (
     _ground_paths,
     _movable,
 )
 from outshine.architecture.transport.road_deck_connection import PAVEMENT_SEAM_M
-from outshine.architecture.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.walk_network_profiles import prepare_walk_network
 from outshine.geometry.polygons import polygons
 from outshine.geometry.route_sections import PROFILE_SPACING_M

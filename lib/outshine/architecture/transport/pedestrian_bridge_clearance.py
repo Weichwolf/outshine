@@ -15,12 +15,11 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 
-from .elevated_rail import LOWER_CLEARANCE
+from .deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from .heights import GRADE_NORMALIZED_TOLERANCE, _face_gradients
 from .passage_pavement import MAXIMUM_GRADE
 from .route_graph import NON_PUBLIC
 from .viaduct_excavation import pavement_excavation
-from .viaducts import SLAB_DEPTH
 
 MINIMUM_CONTACT_AREA_M2 = 0.05
 

@@ -118,8 +118,6 @@ from outshine.architecture.transport.deck_walk_links import (
     deck_walk_links,
 )
 from outshine.architecture.transport.elevated_rail import (
-    BALLAST_DEPTH,
-    BALLAST_WIDTH,
     canonical_rail_deck_features,
     draw_track_hardware,
     plan_elevated_rail,
@@ -186,6 +184,7 @@ from outshine.architecture.transport.rail_network import (
     reserved_deck_tracks,
     route_ground_rail,
 )
+from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.architecture.transport.rail_path_clearance import fit_railside_paths
 from outshine.architecture.transport.rail_plaza_tracks import (
     pedestrian_plazas,

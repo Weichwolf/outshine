@@ -18,14 +18,17 @@ from outshine.architecture.transport.bridge_truss import (
     truss_floor_recesses,
 )
 from outshine.architecture.transport.bridges import edge_guards
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.deck_grades import (
     deck_grade_control,
     fit_deck_grade,
 )
 from outshine.architecture.transport.passage_pavement import GroundSections
-from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
-from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_DEPTH,
+    MAXIMUM_RAIL_GRADE,
+)
 from outshine.architecture.transport.road_bridge_relays import (
     RoadBridgeRelay,
     road_bridge_relays,
@@ -79,8 +82,6 @@ from outshine.architecture.transport.viaduct_tracks import (
     draw_viaduct_tracks,
 )
 from outshine.architecture.transport.viaducts import (
-    LOWER_CLEARANCE,
-    SLAB_DEPTH,
     VEHICLE_CLEARANCE_M,
     Viaduct,
     _draw_shore,

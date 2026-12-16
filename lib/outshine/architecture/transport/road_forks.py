@@ -10,7 +10,7 @@ from shapely.ops import substring
 
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
-from .buried_road import MAXIMUM_SECTIONS
+from .road_connection import MAXIMUM_SECTIONS
 from .road_grade_contacts import APPROACH_SLOPE_SAMPLE_M
 from .route_records import RouteFrontier, RouteNode
 from .route_tiles import geography

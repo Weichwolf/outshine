@@ -10,6 +10,7 @@ from shapely.ops import substring
 
 from outshine.architecture.buildings.parking_stair_access import HEADROOM_M
 from outshine.architecture.transport.bridges import cap_mesh
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.horizontal import plan_horizontal_axis
 from outshine.architecture.transport.parking_bays import (
     BAY_PAINT_OFFSET_M,
@@ -33,7 +34,6 @@ from outshine.architecture.transport.route_class import route_directions
 from outshine.architecture.transport.route_graph import NON_PUBLIC
 from outshine.architecture.transport.service_maneuver import vehicle_sweep
 from outshine.architecture.transport.tunnel_lighting import draw_tunnel_luminaires
-from outshine.architecture.transport.viaducts import SLAB_DEPTH
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.polygons import polygonal_area, polygons

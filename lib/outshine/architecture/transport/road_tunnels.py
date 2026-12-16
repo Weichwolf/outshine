@@ -12,7 +12,6 @@ from scipy.sparse import coo_matrix
 from shapely.ops import substring
 
 from outshine.architecture.transport.bridge_passages import GRADE_CHANGE_PER_M
-from outshine.architecture.transport.elevated_rail import TRACK_HALF_WIDTH
 from outshine.architecture.transport.grade_constraints import ROAD_CROSSFALL_LIMIT
 from outshine.architecture.transport.passage_pavement import (
     MAXIMUM_GRADE,
@@ -22,6 +21,7 @@ from outshine.architecture.transport.passage_pavement import (
     sample_profile,
     triangle_weights,
 )
+from outshine.architecture.transport.rail_parameters import TRACK_HALF_WIDTH
 from outshine.architecture.transport.tunnel_earthworks import (
     CoverLift,
     cover_lift_patch,

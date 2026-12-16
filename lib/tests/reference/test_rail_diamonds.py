@@ -6,17 +6,9 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import patch_mesh
-from outshine.architecture.transport.elevated_rail import (
-    BALLAST_DEPTH,
-    BALLAST_WIDTH,
-    ElevatedRailDeck,
-)
+from outshine.architecture.transport.elevated_rail import ElevatedRailDeck
 from outshine.architecture.transport.elevated_rail_forks import _rail_head_sampler
-from outshine.architecture.transport.rail_approaches import (
-    MAXIMUM_GRADE_CHANGE,
-    MAXIMUM_RAIL_GRADE,
-    ballast_shoulders,
-)
+from outshine.architecture.transport.rail_approaches import ballast_shoulders
 from outshine.architecture.transport.rail_ballast import SPACING_M
 from outshine.architecture.transport.rail_deck_crossing import (
     _fit_formation,
@@ -39,6 +31,12 @@ from outshine.architecture.transport.rail_junction_beds import (
 from outshine.architecture.transport.rail_linked_diamonds import (
     _full_crossing,
     join_linked_diamonds,
+)
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    MAXIMUM_GRADE_CHANGE,
+    MAXIMUM_RAIL_GRADE,
 )
 from outshine.architecture.transport.rail_routes import (
     ground_rail_extensions,

@@ -8,10 +8,10 @@ from outshine.architecture.transport.elevated_rail import (
     ElevatedRailDeck,
     deck_footprint,
 )
-from outshine.architecture.transport.rail_approaches import RailFormation
 from outshine.architecture.transport.rail_deck_alignment import _deck_departures
 from outshine.architecture.transport.rail_deck_profiles import RailDeckProfile
 from outshine.architecture.transport.rail_deck_splits import deck_splits
+from outshine.architecture.transport.rail_formation import RailFormation
 from outshine.architecture.transport.rail_itineraries import route_train
 from outshine.architecture.transport.rail_network import deck_tracks
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH

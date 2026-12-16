@@ -6,12 +6,10 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.bridges import slab
-from outshine.architecture.transport.elevated_rail import (
-    TRACK_HALF_WIDTH,
-    deck_rail_mode,
-)
+from outshine.architecture.transport.elevated_rail import deck_rail_mode
 from outshine.architecture.transport.platform_sources import platform_outlines
 from outshine.architecture.transport.rail_approaches import rail_neighbors
+from outshine.architecture.transport.rail_parameters import TRACK_HALF_WIDTH
 from outshine.architecture.transport.route_class import NON_PUBLIC
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import at_grade_width, path_width, route_area

@@ -6,11 +6,11 @@ import numpy as np
 import shapely
 
 from .bridges import WaterCrossing, pier_footprints
+from .deck_clearance import LOWER_CLEARANCE
 from .rail_deck_alignment import approach_rise
 from .rail_hardware import RAIL_TOP_ABOVE_BED
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M
-from .viaducts import LOWER_CLEARANCE
 
 
 @dataclass(frozen=True)

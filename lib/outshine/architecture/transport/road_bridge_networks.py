@@ -54,6 +54,7 @@ from .bridge_seats import BridgeSeat, bridge_seats_at_anchors
 from .bridge_walk_relocation import RelocatedWalk, relocate_walk
 from .bridge_walk_sharing import MAXIMUM_DETOUR_M, share_walk_crossing
 from .bridges import draw_pier, slab
+from .deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from .ground_road_transfers import GroundRoadTransfers, approach_evidence
 from .heights import (
     _face_gradients,
@@ -66,7 +67,11 @@ from .passage_pavement import MAXIMUM_GRADE
 from .pavement_paint import draw_projected_paint
 from .rail_foundations import RailFoundationIndex
 from .rail_hardware import RAIL_TOP_ABOVE_BED
-from .rail_parameters import BALLAST_DEPTH
+from .rail_parameters import (
+    BALLAST_DEPTH,
+    TRAM_BED_WIDTH_M,
+    TRAM_GRADE_LIMIT,
+)
 from .road_bridge_bents import RoadBridgeBent, draw_road_bridge_bents
 from .road_bridge_components import contextual_bridge_roads
 from .road_bridge_coupling import (
@@ -126,8 +131,7 @@ from .surface import _sorted_boundary, close_surface, slab_for_rendering
 from .tram_bridge_ties import tram_bridge_ties
 from .tram_grades import TRAM_CROSSLEVEL_M
 from .tram_rails import RAIL_HEAD_SPACING_M
-from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT, tram_network
-from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
+from .tram_routes import tram_network
 
 if TYPE_CHECKING:
     from .road_through_truss import RoadThroughTruss

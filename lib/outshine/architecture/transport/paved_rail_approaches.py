@@ -25,14 +25,15 @@ from .paved_rail_profile import (
     PAVEMENT_EDGE_BLEND_M,
     fit_paved_rail_profile,
 )
-from .rail_approaches import (
-    RAIL_CONTACT_TOLERANCE_M,
-    RailFormation,
-    _light_rail_curve,
-    rail_neighbors,
-)
+from .rail_approaches import _light_rail_curve, rail_neighbors
+from .rail_formation import RailFormation
 from .rail_hardware import RAIL_SECTION_HEIGHT, build_rail_hardware
-from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, RAIL_BORE_CLEARANCE_M
+from .rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    RAIL_BORE_CLEARANCE_M,
+    RAIL_CONTACT_TOLERANCE_M,
+)
 from .rail_plaza_tracks import pedestrian_plazas
 from .rail_tunnels import _deck_aligned_approach
 from .route_tiles import geography

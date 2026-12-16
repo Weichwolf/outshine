@@ -8,11 +8,10 @@ from shapely.ops import substring
 
 from outshine.geometry.route_sections import PROFILE_SPACING_M, route_sections
 
-from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
 from .rail_ballast import RailBallastAnchor
 from .rail_design import DEFAULT_RAIL_DESIGN
 from .rail_formation_contacts import retain_rail_tail
-from .rail_parameters import BALLAST_WIDTH
+from .rail_parameters import BALLAST_WIDTH, RAIL_CONTACT_TOLERANCE_M
 from .rail_turnouts import TrackLayout
 from .shared_rail import fit_rail_bed
 

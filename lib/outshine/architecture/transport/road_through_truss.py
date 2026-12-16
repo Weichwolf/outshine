@@ -18,8 +18,9 @@ from outshine.geometry.surface_overlay import (
 from outshine.terrain.ground_surface import indexed_surface_elevations
 
 from .bridge_truss import draw_through_truss
+from .deck_clearance import SLAB_DEPTH
 from .road_bridge_bents import _clears_lower_surfaces
-from .viaducts import DEFAULT_ROAD_CLEARANCE_M, SLAB_DEPTH
+from .viaducts import DEFAULT_ROAD_CLEARANCE_M
 
 
 @dataclass(frozen=True, slots=True)

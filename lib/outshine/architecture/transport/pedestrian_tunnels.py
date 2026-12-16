@@ -31,11 +31,11 @@ from .bridge_passages import (
     solve_profiles,
 )
 from .bridges import edge_guards
-from .elevated_rail import BALLAST_WIDTH
 from .heights import _face_gradients
 from .masonry_vaults import MasonryVault, fit_masonry_vault
 from .passage_pavement import MAXIMUM_GRADE, GroundSections, sample_profile
 from .pedestrian_tunnel_routes import walk_tunnel_routes
+from .rail_parameters import BALLAST_WIDTH
 from .road_tunnels import (
     LINING_DEPTH,
     TerrainTunnel,

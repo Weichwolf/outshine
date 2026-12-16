@@ -8,6 +8,7 @@ from shapely.ops import substring
 
 from .horizontal import tangent_arcs
 from .rail_hardware import RailRecipe
+from .rail_parameters import TRAM_BED_WIDTH_M
 from .rail_turnouts import course_ends, minimum_switch_stem, track_layout
 from .tram_curves import (
     CHORD_ERROR_M,
@@ -17,7 +18,6 @@ from .tram_curves import (
     pinned_bend,
 )
 from .tram_rails import RAIL_HEAD_WIDTH_M
-from .tram_routes import TRAM_BED_WIDTH_M
 
 
 def _spur_candidates(graph, courses):

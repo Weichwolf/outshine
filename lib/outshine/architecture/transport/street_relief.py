@@ -15,11 +15,14 @@ from .grade_constraints import ROAD_CROSSFALL_LIMIT, corridor_faces
 from .heights import _gradient_matrix, _gradient_weights, surface_bends
 from .passage_pavement import MAXIMUM_GRADE
 from .pavement_crossing_fit import CROSSING_CROSSFALL
+from .rail_parameters import (
+    TRAM_BED_WIDTH_M,
+    TRAM_GRADE_LIMIT,
+)
 from .road_grade_contacts import GRADE_CHANGE_PER_M
 from .road_grades import GRADE_BUDGET, GRADE_SUPPORT_M, SHOULDER_GRADE
 from .tram_grades import TRAM_CROSSLEVEL_M
 from .tram_rails import RAIL_HEAD_SPACING_M
-from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
 
 
 def _walks(features):

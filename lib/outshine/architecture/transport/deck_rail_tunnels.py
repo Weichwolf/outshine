@@ -11,16 +11,17 @@ from outshine.terrain.ground_surface import terrain_triangles
 
 from .elevated_rail import ElevatedRailDeck
 from .passage_pavement import GroundSections
-from .rail_approaches import RAIL_CONTACT_TOLERANCE_M as CONTACT_TOLERANCE_M
 from .rail_gallery import fit_rail_gallery
 from .rail_hardware import RailRecipe, build_rail_hardware
-from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, RAIL_BORE_WIDTH_M
+from .rail_parameters import (
+    RAIL_CONTACT_TOLERANCE_M as CONTACT_TOLERANCE_M,
+)
 from .rail_routes import rail_course_topology
 from .rail_tunnel_floor import fit_bore_floor, fit_covered_suffix
 from .rail_tunnels import (
     AREA_TOLERANCE_M2,
     RAIL_APPROACH_REACH_M,
-    RAIL_BORE_WIDTH_M,
     RailTunnel,
     _context_terrain,
     _deck_aligned_approach,

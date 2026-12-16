@@ -6,6 +6,8 @@ from hashlib import blake2b
 import numpy as np
 import shapely
 
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
+from outshine.architecture.transport.rail_parameters import TRACK_HALF_WIDTH
 from outshine.contracts import (
     BuildingFootprint,
     FootprintAdjustment,
@@ -33,7 +35,6 @@ from .buildings.building_passages import PORTAL_WIDTH_M
 from .buildings.structures import classify_structure_marker
 from .transport.bridges import cap_mesh
 from .transport.deck_clearance import DeckClearance, support_reservation
-from .transport.elevated_rail import TRACK_HALF_WIDTH
 from .transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from .transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from .transport.rail_vehicle import passenger_reservation
@@ -44,13 +45,7 @@ from .transport.relative_walk_approaches import (
 from .transport.road_bridge_networks import RoadBridgeNetwork, network_dry_supports
 from .transport.road_bridges import RoadBridge, road_bridge_supports
 from .transport.route_class import NON_PUBLIC, route_class, route_storey
-from .transport.viaducts import (
-    DEFAULT_ROAD_CLEARANCE_M,
-    LOWER_CLEARANCE,
-    SLAB_DEPTH,
-    Viaduct,
-    carried_clearance,
-)
+from .transport.viaducts import DEFAULT_ROAD_CLEARANCE_M, Viaduct, carried_clearance
 
 OVERLAY_GRID_M = 1e-6
 OPEN_WATER_COVER = (

@@ -13,7 +13,6 @@ from outshine.geometry.route_sections import PROFILE_SPACING_M, route_sections
 from outshine.terrain.ground_surface import clip_route_areas, terrain_triangles
 
 from .passage_pavement import GroundSections, triangle_weights
-from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
 from .rail_bore_junctions import (
     PORT_TOLERANCE_M,
     build_rail_junction,
@@ -30,6 +29,7 @@ from .rail_parameters import (
     MAXIMUM_GRADE_CHANGE,
     RAIL_BORE_CLEARANCE_M,
     RAIL_BORE_WIDTH_M,
+    RAIL_CONTACT_TOLERANCE_M,
 )
 from .rail_portal_approaches import fit_rail_portal_approach
 from .rail_routes import (

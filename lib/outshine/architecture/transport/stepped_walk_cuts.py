@@ -20,8 +20,8 @@ from .bridge_walk_sharing import (
     nearest_walk_junction,
     walk_section,
 )
+from .deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from .stairs import Stairway, fit_stairway
-from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 
 GROUND_TREAD_TOLERANCE_M = 0.005
 MAXIMUM_FLIGHT_RISERS = 16

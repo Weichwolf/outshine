@@ -7,8 +7,8 @@ from pathlib import Path
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH
 from outshine.architecture.transport.rail_ballast import fit_shared_ballast
+from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.terrain.lattice import terrain_height
 from outshine.world.mesh import assemble
 from outshine.world.sources import LocalScene

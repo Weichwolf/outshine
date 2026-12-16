@@ -51,8 +51,8 @@ from outshine.architecture.transport.passage_pavement import (
 from outshine.architecture.transport.pedestrian_bridge_clearance import (
     pedestrian_bridge_clearance,
 )
-from outshine.architecture.transport.rail_approaches import RailFormation
 from outshine.architecture.transport.rail_ballast import fit_shared_ballast
+from outshine.architecture.transport.rail_formation import RailFormation
 from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
     MAXIMUM_RAIL_GRADE,

@@ -8,12 +8,12 @@ from shapely.ops import substring
 
 from outshine.geometry.route_sections import PROFILE_SPACING_M
 
-from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
 from .rail_diamond_geometry import axis_range, ballast_area, crossing_span
 from .rail_junction_beds import (
     RailJunctionContact,
     fit_rail_junction_bed,
 )
+from .rail_parameters import RAIL_CONTACT_TOLERANCE_M
 from .rail_turnouts import TURN_CHORD_ERROR_M, TrackLayout
 
 

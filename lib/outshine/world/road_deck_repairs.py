@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.bridge_approaches import DESIGN_TIE_IN_M
+from outshine.architecture.transport.deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.road_deck_connection import PAVEMENT_SEAM_M
 from outshine.architecture.transport.road_deck_joints import road_deck_joints
 from outshine.architecture.transport.road_deck_profiles import retained_deck_is_lower
@@ -14,11 +15,7 @@ from outshine.architecture.transport.road_deck_transition import plan_deck_trans
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.road_surface_constraints import CHANNEL_CLEARANCE_M
 from outshine.architecture.transport.route_tiles import geography
-from outshine.architecture.transport.viaducts import (
-    DEFAULT_ROAD_CLEARANCE_M,
-    LOWER_CLEARANCE,
-    SLAB_DEPTH,
-)
+from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M
 from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,

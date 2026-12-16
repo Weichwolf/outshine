@@ -33,8 +33,10 @@ from outshine.architecture.transport.bridges import (
     pier_footprints,
     plan_water_crossings,
 )
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.heights import _gradient_matrix, _gradient_weights
 from outshine.architecture.transport.rail_hardware import RailRecipe
+from outshine.architecture.transport.rail_parameters import TRAM_GRADE_LIMIT
 from outshine.architecture.transport.rail_turnouts import TrackLayout, Turnout
 from outshine.architecture.transport.road_bridge_networks import fit_road_deck_landings
 from outshine.architecture.transport.road_bridges import BridgeGround
@@ -52,12 +54,9 @@ from outshine.architecture.transport.tram_rails import (
     RAIL_HEAD_SPACING_M,
     RAIL_HEAD_WIDTH_M,
 )
-from outshine.architecture.transport.tram_routes import (
-    TRAM_GRADE_LIMIT,
-    water_tram_links,
-)
+from outshine.architecture.transport.tram_routes import water_tram_links
 from outshine.architecture.transport.viaduct_excavation import pavement_excavation
-from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct, local_viaducts
+from outshine.architecture.transport.viaducts import Viaduct, local_viaducts
 from outshine.architecture.transport.water_span import (
     DECK_PROFILE_ERROR_M,
     WaterBridgeProfile,

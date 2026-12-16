@@ -36,7 +36,11 @@ from outshine.architecture.transport.bridgehead_recipe import BridgeheadRecipe
 from outshine.architecture.transport.deck_grades import section_deck_edge
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.pavement_paint import draw_projected_paint
-from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_WIDTH,
+    TRAM_BED_WIDTH_M,
+    TRAM_GRADE_LIMIT,
+)
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.route_class import route_class
 from outshine.architecture.transport.route_graph import NON_PUBLIC
@@ -59,12 +63,7 @@ from outshine.architecture.transport.stone_balustrades import (
     PLINTH_TOP_M,
     stone_guard_runs,
 )
-from outshine.architecture.transport.tram_routes import (
-    TRAM_BED_WIDTH_M,
-    TRAM_GRADE_LIMIT,
-    linked_tram_routes,
-    tram_network,
-)
+from outshine.architecture.transport.tram_routes import linked_tram_routes, tram_network
 from outshine.architecture.transport.water_span import (
     StairRampRetrofit,
     WaterSpan,

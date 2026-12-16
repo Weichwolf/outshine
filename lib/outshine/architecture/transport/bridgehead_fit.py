@@ -16,6 +16,7 @@ from .bridge_junctions import BridgeJunction, patch_mesh
 from .bridgehead_roads import lower_bridgehead_roads, mapped_bridgehead_roads
 from .bridgehead_walks import BridgeheadWalk, draw_bridgehead_walk, fit_bridgehead_walks
 from .cantilever_anchors import CantileverBank, fit_cantilever_bank
+from .deck_clearance import SLAB_DEPTH
 from .road_bridge_piers import (
     RoadBridgePier,
     draw_road_bridge_piers,
@@ -27,7 +28,6 @@ from .route_tiles import geography
 from .stacked_bridge_approaches import _anchor_cuts, shore_ground
 from .stacked_road_profiles import RoadOpening, RoadSurface, fit_stacked_road_profiles
 from .surface import _orient_surface, _sorted_boundary, close_surface
-from .viaducts import SLAB_DEPTH
 
 
 @dataclass(frozen=True, slots=True)

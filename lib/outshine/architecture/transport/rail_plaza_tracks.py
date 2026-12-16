@@ -6,11 +6,10 @@ from outshine.terrain.ground_surface import at_grade_width
 
 from .rail_approaches import _light_rail_curve
 from .rail_hardware import RailRecipe
-from .rail_parameters import BALLAST_WIDTH
+from .rail_parameters import BALLAST_WIDTH, TRAM_BED_WIDTH_M
 from .rail_routes import surface_rail_courses
 from .rail_turnouts import TrackLayout, track_layout
 from .tram_rails import street_tram_surfaces
-from .tram_routes import TRAM_BED_WIDTH_M
 
 
 def pedestrian_plazas(paved):

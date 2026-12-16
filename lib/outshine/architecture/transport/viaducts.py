@@ -86,11 +86,11 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 
-SLAB_DEPTH = 1.0
+from .deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
+
 DEFAULT_ROAD_CLEARANCE_M = 4.8
 PIER_DECK_CONTACT_M = 0.03
 PIER_TERRAIN_EMBED_M = 0.20
-LOWER_CLEARANCE = {"path": 2.7, "track": 2.7, "rail": 5.4, "transit": 5.4}
 PIER_RADIUS_M = 0.95
 COVER_PIER_SPAN_M = 36.0
 COVER_PROFILE_ALLOWANCE_M = 0.60

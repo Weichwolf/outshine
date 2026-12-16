@@ -7,9 +7,9 @@ import shapely
 
 from outshine.geometry.sampling import SurfaceSampler
 
-from .elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
-from .rail_approaches import RAIL_CONTACT_TOLERANCE_M, RailFormation
 from .rail_ballast import fit_shared_ballast
+from .rail_formation import RailFormation
+from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, RAIL_CONTACT_TOLERANCE_M
 from .rail_switch_hardware import (
     DEFAULT_RECIPE,
     GRID_M,

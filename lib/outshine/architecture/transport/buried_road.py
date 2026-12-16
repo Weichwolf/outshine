@@ -8,9 +8,8 @@ import shapely
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.route_sections import route_sections, section_strip
 
+from .road_connection import MAXIMUM_SECTIONS
 from .road_tunnels import MINIMUM_CLEARANCE
-
-MAXIMUM_SECTIONS = 512
 
 
 @dataclass(frozen=True, slots=True)

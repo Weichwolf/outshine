@@ -25,9 +25,9 @@ from outshine.architecture.transport.crossing_corridor import (
     crossing_link_courses,
     divided_crossing_courses,
 )
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.deck_grades import section_deck_edge
 from outshine.architecture.transport.elevated_rail import (
-    BALLAST_DEPTH,
     DECK_CLEARANCE_MARGIN,
     VEHICLE_CLEARANCE,
     ElevatedRailDeck,
@@ -52,10 +52,7 @@ from outshine.architecture.transport.paved_rail_approaches import (
     _transverse_contacts,
 )
 from outshine.architecture.transport.paved_rail_profile import fit_paved_rail_profile
-from outshine.architecture.transport.rail_approaches import (
-    RailFormation,
-    _light_rail_curve,
-)
+from outshine.architecture.transport.rail_approaches import _light_rail_curve
 from outshine.architecture.transport.rail_ballast import RailBallastAnchor
 from outshine.architecture.transport.rail_bank_contacts import join_bank_rail
 from outshine.architecture.transport.rail_bridge_forks import (
@@ -76,6 +73,7 @@ from outshine.architecture.transport.rail_fork_handoffs import (
     RailForkHandoff,
     fit_rail_fork_handoff,
 )
+from outshine.architecture.transport.rail_formation import RailFormation
 from outshine.architecture.transport.rail_hardware import (
     RAIL_TOP_ABOVE_BED,
     RailRecipe,
@@ -83,6 +81,7 @@ from outshine.architecture.transport.rail_hardware import (
     rail_foot_reach,
 )
 from outshine.architecture.transport.rail_parameters import (
+    BALLAST_DEPTH,
     BALLAST_WIDTH,
     MAXIMUM_RAIL_GRADE,
 )
@@ -111,7 +110,6 @@ from outshine.architecture.transport.surface_rail import (
     surface_rail_blockers,
 )
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
-from outshine.architecture.transport.viaducts import SLAB_DEPTH
 from outshine.architecture.transport.water_crossing_sites import fit_water_crossing_site
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.contracts import Mesh
@@ -831,10 +829,15 @@ class ElevatedRailTest(unittest.TestCase):
         )
         x = np.linspace(0.1, 6, 11)
         ground = np.c_[x, np.ones(len(x)), np.zeros(len(x))]
-        with patch(
-            "outshine.architecture.transport.rail_approaches.SURFACE_QUERY_LIMIT", 3
+        with (
+            patch("outshine.architecture.transport.rail_formation.SURFACE_QUERY_LIMIT", 3),
+            patch.object(
+                SurfaceSampler, "partition_heights",
+                wraps=formation.surface.partition_heights,
+            ) as sample,
         ):
             np.testing.assert_allclose(formation.heights(ground), 1 + 0.01 * x)
+        self.assertEqual([len(call.args[0]) for call in sample.call_args_list], [3, 3, 3, 2])
 
     def test_parallel_tracks_share_ballast_without_losing_sleepers(self):
         extent = shapely.box(-35, -10, 35, 10)

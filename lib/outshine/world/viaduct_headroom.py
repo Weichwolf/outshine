@@ -8,16 +8,13 @@ from time import monotonic
 import numpy as np
 import shapely
 
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.deck_grades import RoadDeckCorrection, RoadDeckLift
 from outshine.architecture.transport.heights import HeightBudget, _face_gradients
 from outshine.architecture.transport.road_deck_clearance import fit_road_deck_clearance
 from outshine.architecture.transport.road_grade_contacts import APPROACH_SLOPE_SAMPLE_M
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
-from outshine.architecture.transport.viaducts import (
-    DEFAULT_ROAD_CLEARANCE_M,
-    SLAB_DEPTH,
-    Viaduct,
-)
+from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M, Viaduct
 from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,

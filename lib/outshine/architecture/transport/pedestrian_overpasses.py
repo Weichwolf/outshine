@@ -10,8 +10,8 @@ from outshine.geometry.route_sections import route_sections
 from outshine.terrain.ground_surface import ROAD_WIDTH, path_material
 
 from .bridges import cap_mesh, edge_guards, slab, slab_walls
-from .elevated_rail import BALLAST_DEPTH
 from .rail_hardware import RAIL_TOP_ABOVE_BED
+from .rail_parameters import BALLAST_DEPTH
 from .road_bridges import BridgeGround, _lower_routes
 from .route_graph import NON_PUBLIC
 from .stairs import Stairway, draw_suspended_stair, fit_stairway

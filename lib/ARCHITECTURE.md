@@ -266,6 +266,15 @@ equations without importing each other's planners. A candidate passing the
 matrix checks still needs independent surface and seam measurements on the
 emitted triangles. A solver timeout provides no infeasibility certificate.
 
+The `rail_formation` module publishes the fitted bed, open ends and
+running axes. Switches and approach fitting consume the same record.
+`rail_parameters` owns rail and tram dimensions and grade limits.
+`deck_clearance` supplies structural depth and lower-route clearance
+to bridge and tram planning. `road_connection` owns the section budget
+for connecting axes. None of these inputs requires a completed bridge
+or a buried road. The import audit rejects cycles involving transport,
+geometry or water modules, including type-only dependencies.
+
 ### Regional terrain inputs
 
 `sources.vector_geometry` maps vector tile coordinates to the local metric

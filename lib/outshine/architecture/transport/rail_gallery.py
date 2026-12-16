@@ -14,11 +14,15 @@ from outshine.geometry.route_sections import (
 )
 
 from .bridges import GUARD_INSET_M, GUARD_POST_HALF_WIDTH_M
-from .rail_parameters import BALLAST_WIDTH, MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
-from .rail_tunnels import (
-    AREA_TOLERANCE_M2,
+from .rail_parameters import (
+    BALLAST_WIDTH,
+    MAXIMUM_GRADE_CHANGE,
+    MAXIMUM_RAIL_GRADE,
     RAIL_BORE_CLEARANCE_M,
     RAIL_BORE_WIDTH_M,
+)
+from .rail_tunnels import (
+    AREA_TOLERANCE_M2,
     RailTunnel,
     _track_hardware,
     portal_curve,

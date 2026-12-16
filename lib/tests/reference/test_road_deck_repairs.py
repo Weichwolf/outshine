@@ -8,6 +8,7 @@ import shapely
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.crossing_profiles import ProfileJoin
+from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.road_bridge_networks import RoadBridgeNetwork
 from outshine.architecture.transport.road_bridges import BridgeGround, RoadDeckEndGap
 from outshine.architecture.transport.road_deck_connection import (
@@ -38,7 +39,6 @@ from outshine.architecture.transport.stacked_road_profiles import (
 )
 from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.viaducts import (
-    SLAB_DEPTH,
     Viaduct,
     draw_viaduct,
     source_road_decks,

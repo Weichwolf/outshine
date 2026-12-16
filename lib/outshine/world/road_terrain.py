@@ -11,6 +11,7 @@ from outshine.architecture.transport.rail_parameters import (
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
     RAIL_BORE_WIDTH_M,
+    TRAM_BED_WIDTH_M,
 )
 from outshine.architecture.transport.rail_plaza_tracks import (
     pedestrian_plazas,
@@ -35,7 +36,6 @@ from outshine.architecture.transport.route_tiles import WORLD_CELLS
 from outshine.architecture.transport.street_relief import street_datum
 from outshine.architecture.transport.tram_curves import tram_corners
 from outshine.architecture.transport.tram_grades import fit_tram_grades
-from outshine.architecture.transport.tram_rails import TRAM_BED_WIDTH_M
 from outshine.architecture.transport.tram_switches import tram_layout
 from outshine.geometry.geodesy import local_metric, metres_at
 from outshine.geometry.polygons import individual_polygons

@@ -9,7 +9,7 @@ import shapely
 
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
-from .buried_road import MAXIMUM_SECTIONS
+from .road_connection import MAXIMUM_SECTIONS
 from .road_forks import ForkCourse, _at_grade, _course, _motorway_edges
 from .route_tiles import geography
 

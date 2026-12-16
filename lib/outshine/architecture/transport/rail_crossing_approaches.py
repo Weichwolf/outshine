@@ -28,18 +28,19 @@ from .bridges import (
     edge_guards,
     slab,
 )
+from .deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from .deck_rail_tunnels import outlined_deck_ports
 from .elevated_rail import DECK_CLEARANCE_MARGIN
 from .horizontal import plan_horizontal_axis
 from .passage_pavement import triangle_weights
 from .rail_approaches import (
     MAXIMUM_BALLAST_CUT,
-    RailFormation,
     _grade_for_section,
     light_rail_road_rows,
     rail_neighbors,
 )
-from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from .rail_formation import RailFormation
+from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, TRAM_GRADE_LIMIT
 from .rail_plazas import RailPlaza, fit_rail_plaza
 from .rail_profiles import ballast_profile
 from .rail_tunnels import _deck_aligned_approach, _track_hardware
@@ -48,8 +49,7 @@ from .road_bridges import PIER_INTERVAL_M
 from .road_tunnels import TerrainTunnel
 from .route_tiles import geography
 from .surface import close_surface
-from .tram_routes import TRAM_GRADE_LIMIT
-from .viaducts import DEFAULT_ROAD_CLEARANCE_M, LOWER_CLEARANCE, SLAB_DEPTH, Viaduct
+from .viaducts import DEFAULT_ROAD_CLEARANCE_M, Viaduct
 
 RAIL_CROSSFALL_TRANSITION_M = 2 * BALLAST_WIDTH
 PIER_RADIUS_M = 0.65

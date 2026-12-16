@@ -33,21 +33,16 @@ from .bridge_approaches import bridge_approach_sets, bridge_contact_kind, road_t
 from .bridge_ground_crossings import ordinary_crosswalk
 from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridges import slab
+from .deck_clearance import LOWER_CLEARANCE, SLAB_DEPTH
 from .ground_road_transfers import GroundRoadTransfers
 from .horizontal import plan_horizontal_axis
 from .passage_pavement import GroundSections, pavement_ground_cells, sample_profile
 from .profile_floor import pack_profile_floor
+from .rail_parameters import TRAM_BED_WIDTH_M
 from .road_grade_contacts import APPROACH_SLOPE_SAMPLE_M
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .surface import close_surface
-from .tram_routes import TRAM_BED_WIDTH_M
-from .viaducts import (
-    DEFAULT_ROAD_CLEARANCE_M,
-    LOWER_CLEARANCE,
-    SLAB_DEPTH,
-    Viaduct,
-    carried_clearance,
-)
+from .viaducts import DEFAULT_ROAD_CLEARANCE_M, Viaduct, carried_clearance
 
 ROAD_BRIDGE_TYPE = "bridge.concrete_slab"
 PIER_INTERVAL_M = 24.0

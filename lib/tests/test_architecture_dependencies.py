@@ -94,24 +94,23 @@ class ArchitectureDependencies(unittest.TestCase):
             "outshine.architecture.building_sites",
             "outshine.architecture.covered_access",
             "outshine.architecture.buildings.hall_concourses",
-            "outshine.architecture.transport.bank_cycleways",
-            "outshine.architecture.transport.bank_drains",
-            "outshine.architecture.transport.route_records",
-            "outshine.architecture.transport.route_graph",
-            "outshine.architecture.transport.route_portals",
-            "outshine.architecture.transport.road_bridge_contacts",
-            "outshine.architecture.transport.road_bridge_relays",
-            "outshine.architecture.transport.road_surface_constraints",
-            "outshine.architecture.transport.road_bridge_networks",
-            "outshine.architecture.transport.stacked_road_profiles",
-            "outshine.architecture.transport.walk_network_profiles",
-            "outshine.architecture.transport.service_underpasses",
             "outshine.vegetation.force_fields",
             "outshine.vegetation.turning_fields",
             "outshine.vegetation.growth_spine",
             "outshine.contracts",
         }
         self.assertFalse(protected - self.graph.keys())
+        for package in (
+            "outshine.architecture.transport",
+            "outshine.geometry",
+            "outshine.water",
+        ):
+            self.assertIn(package, self.graph)
+            protected.update(
+                name
+                for name in self.graph
+                if name == package or name.startswith(package + ".")
+            )
         self.assertEqual(
             [
                 group
