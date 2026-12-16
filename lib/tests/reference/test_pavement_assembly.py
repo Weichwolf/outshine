@@ -1,11 +1,12 @@
 import unittest
+from itertools import product
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 import shapely
 from outshine.architecture.transport import pavement_junction_fit as junction_fit
-from outshine.architecture.transport import service_walks
+from outshine.architecture.transport import retained_bends, service_walks
 from outshine.architecture.transport.bridge_junctions import BridgeJunction, patch_mesh
 from outshine.architecture.transport.bridge_passages import Passage, route_sections
 from outshine.architecture.transport.crossing_approaches import _close_pavement_contacts
@@ -531,6 +532,70 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertEqual(topology(0.72, [-45, 120]), reference)
         self.assertEqual(topology(-1.51, [84, -71]), reference)
 
+    @staticmethod
+    def _sloped_patch(polygon):
+        faces = shapely.constrained_delaunay_triangles(polygon)
+        xy = shapely.get_coordinates(faces).reshape(-1, 4, 2)[:, :3].reshape(-1, 2)
+        return np.c_[xy, 0.15 * xy[:, 1]], np.arange(len(xy)).reshape(-1, 3)
+
+    def test_retained_grid_removes_only_surplus_rows(self):
+        # Enumerate every uniform subdivision up to the nominal density.
+        for legs in (2, 3):
+            for lengths in product((0.13, 0.32, 0.65, 0.97, 1.54, 2.54), repeat=legs):
+                sizes = np.asarray(lengths)
+                nominal = np.ceil(sizes / retained_bends.LINK_SPACING_M).astype(int) - 1
+                best = {}
+                for rows in product(*(range(n + 1) for n in nominal)):
+                    peak = max(sizes / (np.asarray(rows) + 1))
+                    total = sum(rows)
+                    best[total] = min(best.get(total, np.inf), peak)
+                for budget in range(sum(nominal) + 3):
+                    counts = retained_bends._interior_rows(sizes, budget)
+                    used = min(budget, sum(nominal))
+                    self.assertEqual(sum(counts), used)
+                    self.assertTrue(((counts >= 0) & (counts <= nominal)).all())
+                    self.assertEqual(max(sizes / (counts + 1)), best[used])
+
+    def test_both_bends_share_one_retained_walk_until_an_access_blocks_it(self):
+        course, surfaces = self._hillside_walk(14, 0.15)
+        path = shapely.LineString([(-30, -1.5), (-18, 0), (18, 0), (30, 1.5)])
+        tags = {"class": "path", "subclass": "footway"}
+        area = route_area(path, 1.8)
+        surfaces["sidewalk"] = self._sloped_patch(area)
+        ground = shapely.box(-40, -8, 40, 8).difference(area)
+        surfaces[next(iter(SOIL_MATERIALS))] = self._sloped_patch(ground)
+
+        def first_fit(routes, reserved):
+            return next(
+                service_walk_fits(course, 1.8, surfaces, reserved, routes=routes)
+            )
+
+        routes = [(path, tags)]
+        # The nominal 0.32 m grid with nine samples per row needs over
+        # 1,500 vertices. Exercise the shared row budget without moving ports.
+        budget = SimpleNamespace(max_vertices=1200)
+        with patch.object(retained_bends, "JUNCTION_BUDGET", budget):
+            staged, footprint, _ = first_fit(routes, shapely.Polygon())
+        walk = shapely.LineString(
+            [
+                path.interpolate(4.5).coords[0],
+                (-18, 0),
+                (18, 0),
+                path.interpolate(-7).coords[0],
+            ]
+        )
+        for leg in shapely.get_segments(walk):
+            self.assertTrue(_direct_walk(leg, surfaces | staged))
+        branch = shapely.box(20, -1, 21, 2)
+        self.assertTrue(footprint.intersects(branch))
+        _, shorter, _ = first_fit(routes, branch)
+        self.assertFalse(shorter.intersects(branch))
+        self.assertTrue(shorter.covers(shapely.Point(-22, -0.5)))
+        # Separate paths sharing the straight segment cannot imply a pair.
+        halves = [shapely.LineString(path.coords[i : i + 3]) for i in (0, 1)]
+        _, separate, _ = first_fit([(line, tags) for line in halves], shapely.Polygon())
+        self.assertTrue(shorter.equals(separate))
+
     def test_retained_bend_keeps_both_legs_and_respects_side_access(self):
         course, surfaces = self._hillside_walk(14, 0.15)
         path = shapely.LineString([(-30, -1.5), (-18, 0), (14, 0)])
@@ -538,11 +603,7 @@ class PavementAssemblyTest(unittest.TestCase):
         routes = [(path, tags)]
         area = route_area(path, 1.8)
 
-        def slope(polygon):
-            faces = shapely.constrained_delaunay_triangles(polygon)
-            xy = shapely.get_coordinates(faces).reshape(-1, 4, 2)[:, :3].reshape(-1, 2)
-            return np.c_[xy, 0.15 * xy[:, 1]], np.arange(len(xy)).reshape(-1, 3)
-
+        slope = self._sloped_patch
         surfaces["sidewalk"] = slope(area)
         surfaces["road"] = slope(shapely.box(-40, -8, 25, 8).difference(area))
         empty = shapely.Polygon()

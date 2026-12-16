@@ -223,14 +223,33 @@ def _mapped_turns(routes, course, width):
             for i, leg in enumerate(shapely.get_segments(part)):
                 if not leg.buffer(CONTACT_TOLERANCE_M).covers(course):
                     continue
-                if i:
-                    yield xy[i], xy[i - 1]
-                if i + 2 < len(xy):
-                    yield xy[i + 1], xy[i + 2]
+                before = (xy[i], xy[i - 1]) if i else None
+                after = (xy[i + 1], xy[i + 2]) if i + 2 < len(xy) else None
+                # Pair only the two neighbours of this same mapped segment.
+                if before:
+                    yield before, after
+                if after:
+                    yield after, before
+
+
+def _opposite_turn(other, seam, width, surfaces, reserved):
+    corner, tip = other
+    if not width <= np.linalg.norm(seam - corner) <= 2.5 * width:
+        return None
+    length = np.linalg.norm(tip - corner)
+    step = 1.5 * width
+    if length <= step + width:
+        return None
+    direction = (tip - corner) / length
+    count = _blocked_reach(corner, direction, width, surfaces, reserved)
+    reach = min(count * step, length - width)
+    if reach <= step:
+        return None
+    return corner, corner + reach * direction, corner + (reach - step) * direction
 
 
 def _bend_fits(turns, straight, ports, width, surfaces, reserved):
-    for corner, tip in turns:
+    for (corner, tip), other in turns:
         distance = np.linalg.norm(straight - corner, axis=1)
         near = np.argmin(distance)
         # A blocked extension stops one width plus less than one step
@@ -249,14 +268,23 @@ def _bend_fits(turns, straight, ports, width, surfaces, reserved):
             shapely.get_segments(through)[0], surfaces
         ):
             continue
+        axis = shapely.LineString(ports)
+        if other is not None:
+            extension = _opposite_turn(
+                other, straight[1 - near], width, surfaces, reserved
+            )
+            if extension is not None:
+                turn, end, port = extension
+                longer = shapely.LineString([*tie.coords[:-1], turn, end])
+                if longer.is_simple:
+                    walk = shapely.LineString([*through.coords[:-1], turn, port])
+                    fit = _retained_patch(
+                        longer, walk, width, surfaces, reserved, True, straight=axis
+                    )
+                    if fit is not None:
+                        yield fit
         fit = _retained_patch(
-            tie,
-            through,
-            width,
-            surfaces,
-            reserved,
-            True,
-            straight=shapely.LineString(ports),
+            tie, through, width, surfaces, reserved, True, straight=axis
         )
         if fit is not None:
             yield fit
