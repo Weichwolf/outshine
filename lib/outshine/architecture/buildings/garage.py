@@ -64,7 +64,7 @@ def fit_garage(form, road, crossings=()):
     if not len(faces):
         return None
     window = shapely.multipoints(
-        profile.sections[: profile.lower_end, :, :2].reshape(-1, 2)
+        profile.sections[: profile.lower_end + 1, :, :2].reshape(-1, 2)
     ).bounds
     hits = scan_window_faces(vertices, faces, window)
     other = (v[f[scan_window_faces(v, f, window)]] for v, f in crossings if len(f))

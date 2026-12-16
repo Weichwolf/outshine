@@ -94,6 +94,16 @@ class DriveLandingTest(unittest.TestCase):
         )
         self.assertAlmostEqual(landing.vertices[:, 2].max(), 3.3)
 
+    def test_late_crossing_leaves_the_street_end_flush(self):
+        corners = np.array([[-14, -10, 0], [-9, -10, 0], [-9, -3, 0], [-14, -3, 0]])
+        road = corners[[[0, 1, 2], [2, 3, 0]]]
+        crossing = road + [10, 0, 0.09]
+        inlet = seat_inlet(self.profile, road, width=3.4, crossings=(crossing,))
+        np.testing.assert_array_equal(inlet.lift[:2], 0)
+        self.assertAlmostEqual(inlet.lift[-1], 0.09)
+        self.assertTrue((np.diff(inlet.lift) >= 0).all())
+        np.testing.assert_allclose(inlet.lift[::-1][:2], 0.09)
+
     def test_reject_low_headroom_and_missing_or_blocked_connections(self):
         self.assertIsNone(self.landing(clearance=2.81))
         for end in (

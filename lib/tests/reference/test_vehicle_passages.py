@@ -68,6 +68,10 @@ class VehiclePassageTest(unittest.TestCase):
             self.assertIsNotNone(garage)
             self.assertEqual(garage.ceiling is None, open_air)
             self.assertGreater(garage.level, form.bottom)
+            # A narrow raised strip touches only the last panel before the turn.
+            strip = np.array([[3.4, -8, 0.06], [3.8, -8, 0.06], [3.4, -7, 0.06]])
+            raised = fit_garage(form, road, [(strip, np.array([[0, 1, 2]]))])
+            self.assertAlmostEqual(raised.level - garage.level, 0.06)
             self.assertTrue(
                 shapely.union_all(garage.piers).intersection(garage.slab.well).area
                 < 1e-9
