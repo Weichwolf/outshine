@@ -78,6 +78,7 @@ from outshine.architecture.buildings.station_rail_links import (
 from outshine.architecture.buildings.station_tunnel import support_station_tunnels
 from outshine.architecture.buildings.stoop_lighting import StoopLuminaire
 from outshine.architecture.buildings.structures import suppressed
+from outshine.architecture.buildings.walk_shelters import draw_walk_shelters
 from outshine.architecture.covered_access import PassagePlan
 from outshine.architecture.mounted_indoor_routes import (
     draw_mounted_indoor_routes,
@@ -1967,6 +1968,7 @@ def _assemble(
             bridges.values(),
             (deck.footprint for deck in support.suspended_route_decks),
             (canopy.footprint for canopy in building_survey.canopies),
+            (s.footprint for s in building_survey.walk_shelters),
         ),
         clearances,
         wall_ground,
@@ -2124,6 +2126,7 @@ def _assemble(
     draw_side_platform_shelters(
         meshes, building_survey.canopies, architecture.surface_platforms
     )
+    draw_walk_shelters(meshes, building_survey.walk_shelters, wall_ground)
     canopy_platforms = defaultdict(list)
     for canopy in building_survey.canopies:
         if canopy.platform_layer > 0:
