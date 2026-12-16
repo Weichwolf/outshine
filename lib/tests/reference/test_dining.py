@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_form import building_walls
-from outshine.architecture.buildings.dining_portal import draw_dining_portal
 from outshine.architecture.buildings.entrances import (
     APPROACH_WIDTH_M,
     STREET_STOREY_M,
@@ -19,6 +18,7 @@ from outshine.architecture.buildings.facade import (
     WindowProportions,
 )
 from outshine.architecture.buildings.interiors.dining import DiningPendant
+from outshine.architecture.buildings.storefront import draw_storefront
 from outshine.architecture.buildings.street_facade import (
     draw_street_storey,
     street_openings,
@@ -137,7 +137,35 @@ class DiningTests(unittest.TestCase):
         self.assertTrue((shallow["timber louvre"][0][:, 1] > 0).any())
         self.assertNotIn("balustrade limestone", shallow)
         self.assertFalse((storey(1.9, "cafe")["timber louvre"][0][:, 1] > 0).any())
-        self.assertNotIn("timber louvre", storey(9, "shop"))
+        shop = storey(9, "shop")
+        self.assertNotIn("balustrade limestone", shop)
+        self.assertNotIn(PENDANT_DIFFUSER, shop)
+
+    def test_product_displays_leave_the_door_and_rear_aisle_open(self):
+        for use, product in (
+            ("shop", "pine canvas"),
+            ("grocery", "kraft carton"),
+            ("pharmacy", "ivory enamel"),
+        ):
+            with self.subTest(use=use):
+                mesh = storey(1.9, use)
+                goods = mesh[product][0]
+                goods = goods[goods[:, 1] > 0.15]
+                self.assertGreater(len(goods), 0)
+                self.assertGreater(goods[:, 2].min(), 0.32)
+                self.assertLess(goods[:, 2].max(), 2.24)
+                bases = mesh["interior joinery"][0]
+                self.assertGreater(bases[:, 1].min(), 0.135)
+                self.assertGreaterEqual(1.65 - bases[:, 1].max(), 0.95)
+                self.assertGreater(np.abs(bases[:, 0] - 8.5).min(), 1.025)
+                self.assertIn(WINDOW_GLAZING, mesh)
+                self.assertNotIn("linen curtain", mesh)
+
+    def test_shallow_shop_does_not_put_goods_outside_a_room(self):
+        for use in ("shop", "grocery", "pharmacy"):
+            mesh = storey(1.3, use)
+            self.assertNotIn("interior joinery", mesh)
+            self.assertNotIn("kraft carton", mesh)
 
     def test_projecting_pier_moves_restaurant_sign_to_clear_side(self):
         mesh = MeshBuffers()
@@ -176,7 +204,7 @@ class DiningTests(unittest.TestCase):
 
         def portal(start):
             mesh = MeshBuffers()
-            draw_dining_portal(
+            draw_storefront(
                 mesh,
                 frontage("cafe"),
                 openings,

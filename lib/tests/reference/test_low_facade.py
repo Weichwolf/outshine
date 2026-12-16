@@ -923,6 +923,27 @@ class LowFacadeTest(unittest.TestCase):
         for opening in (first, second):
             self.assertTrue(projected.disjoint(shapely.box(*opening).buffer(-0.01)))
 
+    def test_shop_subclass_only_describes_retail_occupants(self):
+        footprints = shapely.STRtree([shapely.box(0, 0, 20, 10)])
+        for subtype, use in (
+            ("sports", "sports"),
+            ("pottery", "gift"),
+            ("supermarket", "grocery"),
+            ("other", "shop"),
+        ):
+            features = [
+                ("poi", shapely.Point(1, 1), {"class": "sports"}),
+                ("poi", shapely.Point(3, 2), {"class": "shop", "subclass": subtype}),
+                (
+                    "poi",
+                    shapely.Point(18, 1),
+                    {"class": "pharmacy", "subclass": "sports"},
+                ),
+            ]
+            matches = _public_frontages(footprints, features)
+            self.assertEqual(_entry_use(matches[0], (1, 0)), use)
+            self.assertEqual(_entry_use(matches[0], (18, 0)), "pharmacy")
+
     def test_entry_use_follows_the_nearest_unambiguous_ground_floor_poi(self):
         footprints = shapely.STRtree(
             [shapely.box(0, 0, 20, 10), shapely.box(8, 0, 12, 6)]

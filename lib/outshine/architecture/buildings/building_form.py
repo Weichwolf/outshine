@@ -22,6 +22,7 @@ from .building_colours import building_seed, facade_material, wall_material
 from .building_envelope import FACE_EPSILON_M, BuildingVolume, exposed_cap, exposed_wall
 from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
+from .building_use import STOREFRONT_USES
 from .entrances import (
     STREET_STOREY_M,
     door_opening,
@@ -31,7 +32,6 @@ from .entrances import (
 from .facade import MIN_UPPER_STOREY_M, RIBBON, STANDARD, WindowProportions, draw_facade
 from .hillside import BASEMENT_BAND_M, BASEMENT_WINDOWS, draw_retained_wall
 from .interiors.corner_rooms import CornerRooms
-from .interiors.dining import DINING_USES
 from .interiors.entrance_lighting import passage_light_seats
 from .interiors.hall import HallInterior
 from .interiors.warehouse import stores_goods
@@ -668,13 +668,15 @@ def building_walls(
                 continue
             floor_top = bottom
             if street_floor:
-                tall_dining = (
+                tall_storefront = (
                     entry is not None
-                    and entry.public_use in DINING_USES
+                    and entry.public_use in STOREFRONT_USES
                     and top - bottom < STREET_STOREY_M + MIN_UPPER_STOREY_M
                 )
                 floor_top = (
-                    top if hall or tall_dining else min(top, bottom + STREET_STOREY_M)
+                    top
+                    if hall or tall_storefront
+                    else min(top, bottom + STREET_STOREY_M)
                 )
                 extra = (
                     room_footprint is None
