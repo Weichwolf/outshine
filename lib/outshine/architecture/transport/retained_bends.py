@@ -122,6 +122,8 @@ def fit_retained_bend(
     arms=(),
     connected=(),
     drainage=(),
+    side_links=(),
+    maximum_change_m=None,
 ):
     """Keep the previous full-width strip and every swept leg hard."""
     clearance = _clearance_radius(PASSAGE_WIDTH_M)
@@ -220,8 +222,21 @@ def fit_retained_bend(
         ties.append(
             (leg.buffer(width / 2 + 0.009, cap_style="flat"), axes, elastic, transverse)
         )
-    bands.append((straight.buffer(width / 2 + 0.009, cap_style="flat"), bands[1][1]))
-    if drainage:
+    straight_frame = bands[main_count - 1 if side_links else 1][1]
+    bands.append((straight.buffer(width / 2 + 0.009, cap_style="flat"), straight_frame))
+    if side_links:
+        # Preserve the observed junction heights and leave room to turn
+        # across the main path onto each outgoing side walk.
+        contacts = np.asarray([link.coords[0] for link in side_links])
+        rows.append(contacts)
+        for link in side_links:
+            bands.extend(_bands(link, width / 2 + 0.01))
+        # Sample the boundaries of narrow gaps between parallel flights.
+        # Otherwise Delaunay can cut across a re-entrant corner.
+        rows.append(
+            shapely.get_coordinates(shapely.segmentize(area.boundary, 0.15 * width))
+        )
+    if drainage or side_links:
         for i, centre in enumerate(course.coords[1:-1]):
             first, last = bands[i][1], bands[i + 1][1]
             # At most 3.75 degrees from a tested heading, so the
@@ -257,12 +272,20 @@ def fit_retained_bend(
         pinned |= at
     if not np.isfinite(heights).all():
         return None
+    if side_links:
+        for contact in contacts:
+            knot = np.linalg.norm(xy - contact, axis=1) <= tol
+            if not knot.any():
+                return None
+            pinned |= knot
+    if maximum_change_m is None:
+        maximum_change_m = width / 2 if full_width else 0.5
     correction = fit_walk_grades(
         Mesh(np.c_[xy, heights], faces),
         area,
         bands,
         pinned,
-        width / 2 if full_width else 0.5,
+        maximum_change_m,
         MAXIMUM_GRADE - 0.0002,
         CROSSING_CROSSFALL - 0.0002,
         surface_grade=limit,

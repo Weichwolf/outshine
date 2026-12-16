@@ -3704,7 +3704,15 @@ def fit_ground_contacts(
                 *(item.footprint for item in architecture.ground_crosswalks),
             ]
         )
-        install_ground_passages(passages, meshes, ground_pavement, reserved, plinths)
+        architecture.passage_approach_options = install_ground_passages(
+            passages,
+            meshes,
+            ground_pavement,
+            reserved,
+            plinths,
+            paved,
+            architecture.return_walk_options,
+        )
     if rail_decks:
         occupied = shapely.union_all(
             [
