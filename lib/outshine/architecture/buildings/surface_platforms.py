@@ -43,11 +43,28 @@ MAXIMUM_OUTSIDE_EDGE_ERROR_M = 0.65
 
 
 @dataclass(frozen=True, slots=True)
+class LandingFan:
+    footprint: shapely.Polygon
+    shoulder: float
+    folds: shapely.LineString
+    along: np.ndarray
+    transverse: np.ndarray
+    spread: np.ndarray
+
+    def rise(self, relative):
+        limit = np.maximum(0, relative @ self.spread)
+        return relative @ self.along + np.clip(
+            relative @ self.transverse, -limit, limit
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class PlatformLanding:
     edge: np.ndarray
     elevation: float
     run: float
     approach: shapely.LineString
+    fan: LandingFan | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +112,16 @@ class SurfacePlatform:
         edges = shapely.linestrings(ends)
         return (
             *edges,
+            *(
+                boundary.intersection(self.footprint)
+                for landing in self.landings
+                if (fan := landing.fan) is not None
+                for boundary in (
+                    fan.folds,
+                    fan.footprint.boundary,
+                    fan.footprint.buffer(fan.shoulder).boundary,
+                )
+            ),
             *((self.end_ramp.crest,) if self.end_ramp else ()),
             *(
                 shapely.LineString(landing.edge)
@@ -116,6 +143,13 @@ class SurfacePlatform:
             level += np.clip(1 - distance / landing.run, 0, 1) * (
                 landing.elevation - level
             )
+            if fan := landing.fan:
+                distance = shapely.distance(
+                    shapely.points(ground[:, :2]), fan.footprint
+                )
+                weight = np.clip(1 - distance / fan.shoulder, 0, 1)
+                rise = fan.rise(ground[:, :2] - landing.edge.mean(axis=0))
+                level += weight * (landing.elevation + rise - level)
         if ramp := self.end_ramp:
             distance = relative @ ramp.direction - ramp.toe
             low = np.interp(relative @ self.across, ramp.offsets, ramp.ground)

@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.pedestrian_overpasses import (
     CORRIDOR_MARGIN_M,
     DECK_DEPTH_M,
@@ -25,7 +26,7 @@ from outshine.architecture.transport.stairs import (
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygons
 
-from .surface_platforms import PlatformLanding
+from .surface_platforms import MAXIMUM_CROSSFALL, LandingFan, PlatformLanding
 
 JOIN_RUN_M = 1.5
 APPROACH_RADIUS_M = 0.6
@@ -108,6 +109,72 @@ def _approach(toe, direction, platform, connected, stair):
     return None
 
 
+def _landing_fan(platform, area, edge, top, direction):
+    """Carry the stair head grade across the walking strip before blending sideways."""
+    start = edge.mean(axis=0)
+    run = 2 * JOIN_RUN_M
+    end = start - run * direction
+    # A platform within its own crossfall limit may still be too steep
+    # across an oblique stair. Retain compliant transverse profiles.
+    side = direction[::-1] * [-1, 1]
+    centres = np.linspace(start - JOIN_RUN_M * direction, end, 4)
+    profiles = centres[:, None] + np.outer(
+        [-APPROACH_RADIUS_M, APPROACH_RADIUS_M], side
+    )
+    levels = platform.heights(profiles.reshape(-1, 2)).reshape(-1, 2)
+    if (
+        np.max(abs(np.diff(levels, axis=1)))
+        <= 2 * APPROACH_RADIUS_M * MAXIMUM_CROSSFALL + 1e-9
+    ):
+        return None
+    axis = shapely.LineString([start, end])
+    strip = axis.buffer(APPROACH_RADIUS_M, cap_style="flat")
+    shoulder = APPROACH_RADIUS_M
+    if (
+        not area.buffer(2e-6).covers(strip)
+        or any(strip.dwithin(line, shoulder) for line in platform.boarding_edges)
+        or any(
+            strip.dwithin(shapely.LineString(other.edge), shoulder + other.run)
+            or (
+                other.fan
+                and strip.dwithin(other.fan.footprint, shoulder + other.fan.shoulder)
+            )
+            for other in platform.landings
+        )
+    ):
+        return None
+    grade = (top - platform.heights(end[None])[0]) / run
+    # Start level across the stair edge. Open two folds towards the deck
+    # so the centre recovers its crossfall without a steep side shoulder.
+    cross = (levels[-1, 1] - levels[-1, 0]) / (2 * APPROACH_RADIUS_M)
+    cross = np.clip(cross, -MAXIMUM_CROSSFALL + 0.0002, MAXIMUM_CROSSFALL - 0.0002)
+    spread = abs(cross) * APPROACH_RADIUS_M / JOIN_RUN_M
+    if abs(grade) + spread > MAXIMUM_GRADE:
+        return None
+    folds = shapely.LineString([profiles[0, 0], start, profiles[0, 1]])
+    fan = LandingFan(
+        strip, shoulder, folds, grade * direction, cross * side, -spread * direction
+    )
+    samples = shapely.get_coordinates(strip.boundary.segmentize(APPROACH_RADIUS_M))
+    change = top + fan.rise(samples - start) - platform.heights(samples)
+    return fan if np.max(abs(change)) <= MAXIMUM_TOE_CORRECTION_M else None
+
+
+def _descent_landing(platform, area, edge, top, direction, approach):
+    # Keep the existing descent when there is no room to fit a new
+    # approach. A failed local grade trial cannot remove a stair.
+    original = PlatformLanding(edge, top, JOIN_RUN_M, approach)
+    join = shapely.LineString(edge)
+    offset = min(
+        (join.distance(line) for line in platform.boarding_edges), default=np.inf
+    )
+    run = min(JOIN_RUN_M, offset - 0.05)
+    if run < APPROACH_RADIUS_M:
+        return original
+    fan = _landing_fan(platform, area, edge, top, direction)
+    return replace(original, run=run, fan=fan) if fan else original
+
+
 def _platform_descent(platform, stair, apron, head, foot):
     """Refit a straight ground flight without moving its lower contact."""
     point = np.asarray(head.point)
@@ -143,7 +210,7 @@ def _platform_descent(platform, stair, apron, head, foot):
     )
     if fitted is None or fitted.footprint.hausdorff_distance(stair.footprint) > 2e-6:
         return None
-    landing = PlatformLanding(head.edge, top, JOIN_RUN_M, approach)
+    landing = _descent_landing(platform, area, head.edge, top, direction, approach)
     return replace(
         platform, footprint=area, landings=(*platform.landings, landing)
     ), fitted

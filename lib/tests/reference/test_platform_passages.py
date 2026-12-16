@@ -1,10 +1,16 @@
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.platform_passages import trim_platform_contacts
+from outshine.architecture.buildings.platform_passages import (
+    _trim_toe_soil,
+    trim_platform_contacts,
+)
 from outshine.architecture.buildings.station_tunnel import support_station_tunnels
+from outshine.architecture.buildings.station_walks import _descent_landing
+from outshine.architecture.buildings.surface_platforms import SurfacePlatform
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -187,6 +193,70 @@ class PlatformPassageTest(unittest.TestCase):
         )
         faces = np.arange(len(points)).reshape(-1, 3)
         kept = trim_platform_contacts(points, faces, [(None, platform, axis)])
+        np.testing.assert_array_equal(kept, faces[1:])
+
+    def test_oblique_descent_keeps_the_stair_edge_level_and_the_boarding_edge_fixed(
+        self,
+    ):
+        axis = np.array([1.0, 0.0])
+        side = np.array([0.0, 1.0])
+        area = shapely.box(-4, -3, 4, 3)
+        edge = np.array([[0, -0.9], [0, 0.9]])
+        path = shapely.LineString([(0, 0), (-1.5, 0)])
+
+        def fit(deck):
+            return _descent_landing(deck, area, edge, 0.0, axis, path)
+
+        for sign in (-1, 1):
+            along = np.array([np.cos(0.1), sign * np.sin(0.1)])
+            platform = SurfacePlatform(
+                area,
+                np.zeros(2),
+                along,
+                along[::-1] * [-1, 1],
+                np.array([-5.0, 5.0]),
+                np.array([0.125, -0.125]),
+                -0.02 * sign,
+                boarding_edges=(shapely.LineString([(-4, 2), (4, 2)]),),
+            )
+
+            landing = fit(platform)
+            self.assertIsNotNone(landing.fan)
+            revised = replace(platform, landings=(landing,))
+            np.testing.assert_allclose(
+                revised.heights(np.linspace(*edge, 31)), 0, atol=1e-9
+            )
+            stations = np.linspace(0, 3, 61)
+            xy = -np.outer(stations, axis)[:, None] + np.outer(
+                np.linspace(-0.6, 0.6, 25), side
+            )
+            z = revised.heights(xy.reshape(-1, 2)).reshape(xy.shape[:2])
+            self.assertLessEqual(abs(np.diff(z, axis=0)).max() / 0.05, 0.08)
+            self.assertLessEqual(abs(np.diff(z, axis=1)).max() / 0.05, 0.02)
+            lip = np.linspace([-4, 2], [4, 2], 81)
+            np.testing.assert_array_equal(revised.heights(lip), platform.heights(lip))
+            self.assertIsNone(fit(replace(platform, crossfall=0.0)).fan)
+            retained = fit(replace(platform, boarding_edges=(path,)))
+            self.assertIsNone(retained.fan)
+            self.assertEqual(retained.approach, path)
+            self.assertEqual(retained.run, 1.5)
+
+    def test_soil_at_the_shared_stair_toe(self):
+        foot = SimpleNamespace(edge=np.array([[0, 0], [2, 0]]), elevation=0.0)
+        sliver = np.array([[0, 0, 0], [2, 0, 0.01], [1, 0.000001, 0.005]])
+        points = np.vstack(
+            [
+                sliver,
+                sliver + [0, 0, -0.5],
+                sliver + [0, 0, 3],
+                sliver + [0, 0.01, 0],
+                sliver * [1, 10, 1],
+                [[0, 0, 0], [2, 0, 0], [1, 0, 1]],
+                [[0, 0, 0], [2, 0, 0], [1, 0.000001, 1]],
+            ]
+        )
+        faces = np.arange(len(points)).reshape(-1, 3)
+        _, kept = _trim_toe_soil(points, faces, foot, 2.4)
         np.testing.assert_array_equal(kept, faces[1:])
 
     def test_turn_from_station_threshold_to_both_sidewalk_arms(self):

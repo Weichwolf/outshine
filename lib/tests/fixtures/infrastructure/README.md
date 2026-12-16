@@ -220,11 +220,14 @@ site checks. Treat other failures as unresolved.
 
 Run `pedestrian_crossing_review` with
 `--case brisbane-roma-street-station-exit` and repeat with `--offset-m 4 3`.
-From the final tunnel bay follow each turn onto the public sidewalk in
-both directions. Check the swept width and headroom along the routes
-and the full slope on every sidewalk face touching the turn disk.
-This checks the street threshold only. The station stairs remain a
-separate part of the journey.
+Start at the pinned platform approach. Follow the emitted pavement
+onto the stair head, check both flights together with their common
+landing and follow the lower turn through the tunnel to each sidewalk
+arm. Check the swept width, headroom and gradients at the appropriate
+level. The surface road above the tunnel cannot supply missing floor.
+Replay both street turns in both directions through the public ground
+route query and check the full slope on the turn disk. Report horizontal
+distances including the stair runs. This route requires stairs.
 
 The separate
 `brisbane-roma-street-rail-decks` case follows the eastern sidewalk under
