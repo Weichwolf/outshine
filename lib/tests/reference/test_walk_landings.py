@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.road_bridges import BridgeGround
-from outshine.architecture.transport.stair_landings import fit_landing
+from outshine.architecture.transport.stair_landings import fit_landing, local_landings
 from outshine.architecture.transport.stairs import StairPort
 from outshine.architecture.transport.walk_landings import (
     fit_walk_landing,
@@ -27,8 +27,15 @@ class WalkLandingTest(unittest.TestCase):
         stairs = box(-2, -1, 0, 1)
         port = StairPort((0, 0), np.array([[0, 1], [0, -1]]), 0.0)
         pieces, _, _ = fit_landing(
-            np.array([[0., 0.], [6., 0.]]), (port, None), 2.,
-            lambda points: np.zeros(len(points)), extent, Polygon(), stairs, "sidewalk", (),
+            np.array([[0.0, 0.0], [6.0, 0.0]]),
+            (port, None),
+            2.0,
+            lambda points: np.zeros(len(points)),
+            extent,
+            Polygon(),
+            stairs,
+            "sidewalk",
+            (),
         )
         graded = {i: (piece, piece.material) for i, piece in enumerate(pieces)}
         footprints = {i: piece.footprint for i, piece in enumerate(pieces)}
@@ -46,16 +53,21 @@ class WalkLandingTest(unittest.TestCase):
         self.assertTrue(edges.disjoint(footprints[11]))
 
     def test_concrete_panels_follow_the_run_in_both_directions(self):
-        axis = np.array([[0., 0.], [4.8, 3.6]])
+        axis = np.array([[0.0, 0.0], [4.8, 3.6]])
         side = np.array([-0.8, 0.6])
         port = StairPort((0, 0), np.array([side, -side]), 0.0)
         for reverse in (False, True):
             for material in ("sidewalk", "paving"):
                 pieces, _, _ = fit_landing(
                     axis[::-1] if reverse else axis,
-                    (None, port) if reverse else (port, None), 2.,
-                    lambda xy: np.zeros(len(xy)), box(-8, -8, 8, 8),
-                    Polygon(), Polygon(), material, (),
+                    (None, port) if reverse else (port, None),
+                    2.0,
+                    lambda xy: np.zeros(len(xy)),
+                    box(-8, -8, 8, 8),
+                    Polygon(),
+                    Polygon(),
+                    material,
+                    (),
                 )
                 for piece in pieces:
                     if material == "paving":
@@ -90,6 +102,35 @@ class WalkLandingTest(unittest.TestCase):
         self.assertAlmostEqual(height(0), port.elevation)
         self.assertGreater(height(2), 0)
         self.assertAlmostEqual(height(4.75), 0)
+
+    def test_crossing_footway_keeps_its_grade_across_the_stair_landing(self):
+        stair = SimpleNamespace(
+            footprint=box(-2, -1, 0, 1),
+            ports=(StairPort((0, 0), np.array([[0, 1], [0, -1]]), 0.4),),
+        )
+        tags = {"class": "path", "subclass": "footway", "width": 2}
+        approach = ("transportation", LineString([(0, 0), (6, 0)]), tags)
+        crossing = LineString([(4, -4), (4, 4)])
+
+        def grade(xy):
+            return 0.02 * xy[:, 0] + 0.03 * xy[:, 1]
+
+        for layer in (0, 1):
+            path = ("transportation", crossing, tags | {"layer": layer})
+            pieces, _ = local_landings(
+                [approach, path], [stair], box(-8, -8, 8, 8), Polygon(), grade
+            )
+            for x in (0, 3, 4, 5):
+                for y in (-1, 0, 1):
+                    piece = next(p for p in pieces if p.footprint.covers(Point(x, y)))
+                    z = grade(np.array([[x, y]]))[0]
+                    actual = piece.heights(np.array([[x, y, z]]))[0]
+                    if x == 0:
+                        self.assertAlmostEqual(actual, 0.4)
+                    elif layer == 0:
+                        self.assertAlmostEqual(actual, z)
+                    else:
+                        self.assertGreater(actual, z)
 
     def test_levels_shared_path_and_stitches_back_to_original_slope(self):
         def elevation(xy):
