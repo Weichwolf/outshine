@@ -90,6 +90,7 @@ class BuildingPassage:
     cover: WalkCover | None = None
     ground_axis: shapely.LineString | None = None
     ground_branches: tuple[shapely.LineString, ...] = ()
+    floor_lighting: bool = False
 
     @property
     def at_ground(self):

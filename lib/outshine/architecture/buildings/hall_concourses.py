@@ -1,6 +1,7 @@
 """Fit a covered concourse between a shared stair foot and an island outline."""
 
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 import numpy as np
 import shapely
@@ -12,12 +13,12 @@ from outshine.geometry.polygons import polygons
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import path_width
 
-from .building_passages import GROUND_CEILING_M, JOIN_TOLERANCE_M
+from .building_passages import GROUND_CEILING_M, JOIN_TOLERANCE_M, BuildingPassage
 
 
 @dataclass(frozen=True)
 class HallConcourse:
-    footprint: shapely.Polygon
+    main: shapely.Polygon
     edge: shapely.Geometry
     elevation: float
     outline: shapely.Polygon
@@ -26,10 +27,24 @@ class HallConcourse:
     axis: shapely.LineString
     ceiling: float
     material: str = "paving"
+    link: BuildingPassage | None = None
+
+    @cached_property
+    def footprint(self):
+        if self.link is None:
+            return self.main
+        return self.main.union(self.link.corridor, grid_size=1e-6)
 
     @property
     def retaining_edge(self):
         return self.footprint.boundary.difference(self.edge, grid_size=1e-6)
+
+    def walk_guides(self, start, finish):
+        """Suggest the turn into the corridor from either direction."""
+        if self.link:
+            for point, target in ((start, finish), (finish, start)):
+                if self.link.corridor.covers(shapely.Point(target)):
+                    yield shapely.LineString([point, *self.link.route.coords])
 
     def heights(self, ground):
         return np.full(len(ground), self.elevation)
@@ -175,3 +190,132 @@ def hall_concourse(transport, form, hall, stairs, reserved):
                     revised,
                     replace(form, passages=passages, corridor=opening, piers=piers),
                 )
+
+
+def _side_links(transport, floor):
+    """Follow a public branch through a corridor to another indoor walk."""
+    level = floor.source_layer
+    paths = []
+    corridors = []
+    for geom, tags in transport:
+        if tags.get("brunnel") or tags.get("layer") not in (None, level):
+            continue
+        if tags.get("subclass") == "corridor":
+            if not public_footway(tags, subclass="corridor"):
+                continue
+            if tags.get("level") not in (None, level, str(level)):
+                continue
+            target = corridors
+        elif public_footway(tags) and tags.get("level") in (level, str(level)):
+            target = paths
+        else:
+            continue
+        for line in shapely.get_parts(geom):
+            if line.geom_type == "LineString" and line.length > 0:
+                target.append((line, tags))
+
+    start = floor.axis.coords[-1]
+    nodes = {
+        xy
+        for line, tags in paths
+        if tags.get("indoor") in (1, "yes")
+        for xy in line.coords
+    }
+    for path, props in paths:
+        if start not in (path.coords[0], path.coords[-1]):
+            continue
+        branch = path if path.coords[0] == start else path.reverse()
+        for corridor, tags in corridors:
+            if corridor.coords[-1] == branch.coords[-1]:
+                corridor = corridor.reverse()
+            if (
+                corridor.coords[0] != branch.coords[-1]
+                or corridor.coords[-1] not in nodes
+            ):
+                continue
+            route = shapely.LineString([*branch.coords, *corridor.coords[1:]])
+            if route.is_closed or not route.is_simple:
+                continue
+            # Preserve both mapped widths. Keep a single mitred bend when
+            # they agree, otherwise overlap the end landings at the joint.
+            a, b = path_width(props) / 2, path_width(tags) / 2
+            if a == b:
+                strip = route.buffer(a, cap_style="square", join_style="mitre")
+            else:
+                strip = branch.buffer(a, cap_style="square", join_style="mitre").union(
+                    corridor.buffer(b, cap_style="square", join_style="mitre")
+                )
+            yield BuildingPassage(
+                route,
+                strip,
+                tags,
+                floor.elevation,
+                floor.ceiling,
+                vault=False,
+                ground_branches=(route,),
+                floor_lighting=True,
+            )
+
+
+def connect_hall(transport, floor, opening, host, neighbours, reserved, extent):
+    """Fit all openings together. Leave the fitted hall intact on any conflict."""
+    for link in _side_links(transport, floor):
+        strip = link.corridor
+        if (
+            not extent.covers(strip)
+            or reserved.intersects(strip)
+            or strip.intersects(floor.edge)
+        ):
+            continue
+        blocks = [b for b in neighbours if b.polygon.intersects(strip)]
+        if not any(
+            b.polygon.contains(shapely.Point(link.route.coords[-1])) for b in blocks
+        ):
+            continue
+        if not blocks or not shapely.union_all(
+            [host.polygon, *(b.polygon for b in blocks)]
+        ).covers(strip):
+            continue
+        if any(
+            b.station is not None
+            or b.minimum_height
+            or b.passages
+            or b.top <= floor.ceiling
+            or b.bottom >= floor.ceiling
+            or (b.foundation is not None and b.foundation.sole_m > floor.elevation)
+            for b in blocks
+        ):
+            continue
+        if any(strip.intersects(p.corridor) for p in host.passages if p is not opening):
+            continue
+        joined = replace(floor, link=link)
+        if joined.footprint.geom_type != "Polygon" or joined.footprint.interiors:
+            continue
+        revised = replace(
+            opening, corridor=opening.corridor.union(strip, grid_size=1e-6)
+        )
+        updates = {}
+        for block in [host, *blocks]:
+            passages = (
+                tuple(revised if p is opening else p for p in host.passages)
+                if block is host
+                else (link,)
+            )
+            # Subtract the through cut once. Clipping to the block first can
+            # leave a thin, full-height wall at an oblique shared facade.
+            cut = shapely.union_all([p.corridor for p in passages])
+            piers = tuple(polygons(block.polygon.difference(cut)))
+            if not piers or any(
+                p.buffer(-JOIN_TOLERANCE_M / 2).is_empty for p in piers
+            ):
+                break
+            updates[block.polygon] = replace(
+                block,
+                corridor=cut,
+                piers=piers,
+                passages=passages,
+                soffit=max(p.crown_m for p in passages),
+            )
+        else:
+            return joined, revised, updates
+    return floor, opening, {host.polygon: host}
