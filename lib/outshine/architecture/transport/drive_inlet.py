@@ -8,7 +8,7 @@ import shapely
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.geometry.triangle_projection import height_on_triangles
 
-from .drive_profile import DriveProfile, strip_polygon
+from .drive_profile import DriveProfile
 from .service_maneuver import WHEELBASE_M
 
 
@@ -53,26 +53,36 @@ def _contact(edge, road):
 
 
 def _landing_lift(profile, i, seam, pavement):
-    # Reach the local high point before the rising strip. An existing road
-    # crossing the entrance must never project through the new approach.
+    """Ease up to each obstruction over the preceding wheelbase."""
     xy = profile.sections[i : profile.lower_end + 1, :, :2]
-    footprint = strip_polygon(xy)
+    strips = shapely.polygons(np.concatenate((xy[:-1], xy[1:, ::-1]), axis=1))
+    index = shapely.STRtree(strips)
     datum = seam[:, 2].max()
-    high = datum
+    high = np.full(len(strips), datum)
     for triangles in pavement:
         if not len(triangles):
             continue
         faces = shapely.polygons(triangles[:, :, :2])
-        overlap = shapely.intersects(faces, footprint)
-        clipped = shapely.intersection(faces[overlap], footprint)
+        hits, panels = index.query(faces, "intersects")
+        clipped = shapely.intersection(faces[hits], strips[panels])
         points, owners = shapely.get_coordinates(clipped, return_index=True)
         if len(points):
-            z = height_on_triangles(points[:, None], triangles[overlap][owners])[:, 0]
-            high = max(high, z.max())
-    centres = xy.mean(axis=1)
-    run = np.cumsum(np.linalg.norm(np.diff(centres, axis=0), axis=1))
-    blend = np.minimum(run / min(run[-1], WHEELBASE_M), 1)
-    return (high - datum) * blend * blend * (3 - 2 * blend)
+            heights = height_on_triangles(points[:, None], triangles[hits[owners]])[
+                :, 0
+            ]
+            np.maximum.at(high, panels[owners], heights)
+    run = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xy.mean(axis=1), axis=0), axis=1))]
+    # The first section stays on the road seam. Each subsequent panel must
+    # clear the highest clipped point at both ends.
+    lift = np.maximum.accumulate(high) - datum
+    for panel in np.flatnonzero(np.diff(lift) > 0) + 1:
+        end = run[panel]
+        begin = max(0, end - WHEELBASE_M)
+        first = np.searchsorted(run, begin, side="right")
+        t = (run[first : panel + 1] - begin) / (end - begin)
+        target = lift[panel] * t * t * (3 - 2 * t)
+        lift[first - 1 : panel] = np.maximum(lift[first - 1 : panel], target)
+    return lift
 
 
 def seat_inlet(profile: DriveProfile, road, *, width, crossings=()):
