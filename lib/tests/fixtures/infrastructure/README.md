@@ -201,11 +201,15 @@ across the full pavement, inset by 0.1 mm for window translation.
 Repeat across the entire 126.037 m middle leg. Check longitudinal
 grade across both outer legs including their ties. Report their
 full-width crossfall separately. Verify continuous grip coverage
-above the upper soil along the exposed crest. Follow the 137.716 m route from
+above the upper soil along the exposed crest. Follow the 140.416 m route from
 the outer port through both mapped bends to the far port. Check each
 leg including its swept end caps and test the combined strip for
 support and headroom. Repeat at the shifted origin. Inspect
 the retaining faces and their ends against the existing sidewalk.
+The last 5.40 m leg includes the former seam. Check the remaining
+1.28 m transition separately. With `--certify-ties`, inspect
+`knots_m` for each excluded `seam_extension_m` from zero through
+0.96 m. A missing pair leaves that exclusion unresolved.
 
 Check all 44 doors in each crop. The default crop has 26 continuous
 boarding runs and the shifted crop has 31. The fixture pins deployment

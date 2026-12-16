@@ -635,6 +635,24 @@ after reserving the outer transition. Try both corners together before
 falling back to the single corner. This search can miss a longer solution
 beyond a locally passable face.
 
+A single passable face can still leave the entire end row tilted.
+If the seam rise bound excludes a full-width row there, try moving
+the fixed seam outwards on the opposite leg. Keep the old seam as
+the walking port. Visit multiples of the link spacing in increasing
+order up to one additional tie, leaving a width before the next node.
+Keep reservations and side accesses clear. Retry the original fit
+if no extension survives installation.
+
+For a proposed extension d, compare each pair of new seam knots with
+horizontal separation w and height difference h. The two longitudinal
+segments can absorb at most 2gd at grade g. The recovered row can
+absorb cw at crossfall c. Allow contact tolerance t at each knot.
+If r = |h| − 2gd − 2t is positive and r² > c²w², no such row exists.
+The diagnostic checks the squared comparison with rational arithmetic
+on the stored values. A successful fit at the first remaining distance
+is minimal on this grid if every shorter distance has a witness.
+This leaves intermediate distances and alternative alignments open.
+
 The [bend fit](../../../lib/outshine/architecture/transport/retained_bends.py)
 replaces the interior seam with a common triangulation. A rectangular
 cell has four cocircular corners, so either diagonal satisfies the
