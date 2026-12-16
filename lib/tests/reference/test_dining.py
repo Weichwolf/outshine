@@ -18,7 +18,7 @@ from outshine.architecture.buildings.facade import (
     WindowProportions,
 )
 from outshine.architecture.buildings.interiors.dining import DiningPendant
-from outshine.architecture.buildings.storefront import draw_storefront
+from outshine.architecture.buildings.storefront import DISPLAY_SILL_M, draw_storefront
 from outshine.architecture.buildings.street_facade import (
     draw_street_storey,
     street_openings,
@@ -30,6 +30,7 @@ from outshine.materials.palette import (
     WINDOW_GLAZING,
     surface_emission,
 )
+from outshine.terrain.wall_ground import GROUND_GAP_M
 from outshine.world.architecture_lights import architecture_spotlights
 
 
@@ -195,6 +196,63 @@ class DiningTests(unittest.TestCase):
             symbol = enamel[enamel[:, 1] < -0.1]
             self.assertGreater(len(symbol), 0, use)
             self.assertGreater(np.min(abs(symbol[:, 0] - 8.5)), APPROACH_WIDTH_M / 2)
+
+    def test_paved_threshold_and_raised_jamb_leave_room_for_the_shop_sign(self):
+        entry = replace(frontage("restaurant"), sill=0.0)
+        door = (7.825, 0, 9.175, 2.24)
+        for height, framed in ((GROUND_GAP_M, True), (0.3, False)):
+            with self.subTest(obstruction=height):
+                wall = shapely.box(6, 0, 11, 3).difference(
+                    shapely.box(door[2], 0, door[2] + 0.1, height)
+                )
+                mesh = MeshBuffers()
+                draw_storefront(
+                    mesh,
+                    entry,
+                    [(door, "entrance door", True)],
+                    wall,
+                    np.zeros(2),
+                    np.array([1, 0]),
+                    np.array([0, -1]),
+                    0,
+                )
+                mesh.pack()
+                symbol = mesh["ivory enamel"][0]
+                self.assertGreater(
+                    symbol[:, 0].min(), entry.station + APPROACH_WIDTH_M / 2
+                )
+                enamel = mesh["green enamel"][0]
+                surround = enamel[
+                    np.abs(enamel[:, 0] - entry.station) < APPROACH_WIDTH_M / 2
+                ]
+                self.assertEqual(bool(len(surround)), framed)
+                if framed:
+                    self.assertGreaterEqual(surround[:, 2].min(), height)
+
+    def test_sign_faces_the_display_side_when_both_panels_fit(self):
+        for side in (-1, 1):
+            with self.subTest(side=side):
+                near, far = sorted((8.5 + side * 2.5, 8.5 + side * 5.5))
+                openings = [
+                    ((7.825, 0, 9.175, 2.24), "entrance door", True),
+                    ((near, DISPLAY_SILL_M, far, 2.63), "glass", True),
+                ]
+                mesh = MeshBuffers()
+                draw_storefront(
+                    mesh,
+                    frontage("shop"),
+                    openings,
+                    shapely.box(0, 0, 17, 3),
+                    np.zeros(2),
+                    np.array([1, 0]),
+                    np.array([0, -1]),
+                    0,
+                )
+                mesh.pack()
+                symbol = mesh["ivory enamel"][0]
+                self.assertGreater(
+                    np.min((symbol[:, 0] - 8.5) * side), APPROACH_WIDTH_M / 2
+                )
 
     def test_portal_respects_windows_and_obstructed_wall(self):
         openings = [

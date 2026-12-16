@@ -9,6 +9,7 @@ from .facade import SILL_MARGIN_M, members, placed
 
 DISPLAY_SILL_M = 0.32
 PANEL_BASE_M = 0.16
+JAMB_CLEARANCE_M = 0.02
 
 
 def _symbol(use):
@@ -76,13 +77,24 @@ def draw_storefront(meshes, entry, openings, clear, a, axis, normal, bottom):
             bottom,
         )
 
-    jambs = [[left - 0.12, left], [right, right + 0.12]]
-    if not free.covers(shapely.box(left - 0.12, sill, right + 0.12, head + 0.12)):
-        return
-    add("green enamel", jambs, [[sill, head]], 0, 0.085)
-    add("green enamel", [[left - 0.12, right + 0.12]], [[head, head + 0.12]], 0, 0.085)
+    foot = sill + JAMB_CLEARANCE_M
+    if free.covers(shapely.box(left - 0.12, foot, right + 0.12, head + 0.12)):
+        jambs = [[left - 0.12, left], [right, right + 0.12]]
+        add("green enamel", jambs, [[foot, head]], 0, 0.085)
+        add(
+            "green enamel",
+            [[left - 0.12, right + 0.12]],
+            [[head, head + 0.12]],
+            0,
+            0.085,
+        )
+    display_balance = sum(
+        (x1 - x0) * (1 if x0 >= right else -1)
+        for (x0, base, x1, _), name, _ in openings
+        if name == "glass" and base == DISPLAY_SILL_M
+    )
     signed = False
-    for side in (1, -1):
+    for side in (-1, 1) if display_balance < 0 else (1, -1):
         edge = entry.station + side * (APPROACH_WIDTH_M / 2 + 0.035)
         low, high = sill + PANEL_BASE_M, head + 0.12
         for width in (1.08, 0.81, 0.54):
