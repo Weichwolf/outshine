@@ -43,13 +43,22 @@ def passage_light_seats(passage, cut):
     for span in spans:
         if span.geom_type != "LineString" or height <= 0 or span.length <= minimum:
             continue
-        axis = np.subtract(span.coords[-1], span.coords[0]) / span.length
-        cross = np.array([-axis[1], axis[0]])
-        half = axis * (FIXTURE_LENGTH_M / 2)
-        side = cross * (FIXTURE_WIDTH_M / 2)
-        corners = np.array([-half - side, half - side, half + side, -half + side])
         count = max(1, floor(span.length / spacing))
         for station in np.linspace(0, span.length, count + 2)[1:-1]:
+            # Use the local tangent even when a winding aisle returns to its start.
+            ends = shapely.get_coordinates(
+                shapely.line_interpolate_point(
+                    span, station + np.array([-0.5, 0.5]) * FIXTURE_LENGTH_M
+                )
+            )
+            tangent = ends[1] - ends[0]
+            length = np.linalg.norm(tangent)
+            if length < 1e-6:
+                continue
+            axis = tangent / length
+            half = axis * (FIXTURE_LENGTH_M / 2)
+            side = axis[::-1] * [-1, 1] * (FIXTURE_WIDTH_M / 2)
+            corners = np.array([-half - side, half - side, half + side, -half + side])
             xy = np.asarray(span.interpolate(station).coords[0])
             if cut.covers(shapely.Polygon(corners + xy)):
                 yield EntranceLightSeat((*xy, passage.crown_m), tuple(axis))

@@ -2,10 +2,15 @@ import unittest
 from dataclasses import replace
 from types import SimpleNamespace
 
+import numpy as np
 import shapely
-from outshine.architecture.buildings.building_form import building_form
+from outshine.architecture.buildings.building_form import (
+    building_form,
+    passage_ceilings,
+)
 from outshine.architecture.buildings.vehicle_passages import open_vehicle_passages
 from outshine.architecture.transport.service_maneuver import vehicle_sweep
+from outshine.geometry.mesh_buffers import MeshBuffers
 
 
 class VehiclePassageTest(unittest.TestCase):
@@ -60,6 +65,26 @@ class VehiclePassageTest(unittest.TestCase):
         )
         self.assertTrue(form.corridor.covers(shapely.Point(0, -12)))
         self.assertTrue(form.corridor.covers(shapely.Point(-10, -6)))
+
+    def test_ceiling_lights_follow_the_turn_and_stay_over_the_drive(self):
+        form = self.fitted(self.form)
+        seats = []
+        passage_ceilings(
+            MeshBuffers(),
+            form.polygon,
+            form.passages,
+            form.corridor,
+            form.soffit,
+            None,
+            form.wall,
+            lights=seats,
+        )
+        self.assertGreater(len(seats), 1)
+        for seat in seats:
+            self.assertAlmostEqual(np.linalg.norm(seat.along_wall), 1)
+            self.assertTrue(form.corridor.covers(shapely.Point(seat.ceiling_seat[:2])))
+            self.assertEqual(seat.ceiling_seat[2], form.soffit)
+        self.assertGreater(np.linalg.matrix_rank([s.along_wall for s in seats]), 1)
 
     def test_protect_existing_openings_water_low_roofs_and_unrelated_buildings(self):
         for form in (
