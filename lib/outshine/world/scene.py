@@ -2216,12 +2216,12 @@ class SceneView:
             local = np.flatnonzero(
                 ((xy >= lo - SHOULDER_WIDTH_M) & (xy <= hi + SHOULDER_WIDTH_M)).all(axis=1)
             )
-            distance = self.open_shoulder_distance(xy[local], SHOULDER_WIDTH_M)
-            near = np.isfinite(distance)
-            if near.any():
+            near, distance, anchors = self.open_shoulder_distance(
+                xy[local], SHOULDER_WIDTH_M, project=True
+            )
+            if len(near):
                 nearby = local[near]
-                exposure = self.roadside_exposure(xy[nearby])
-                shoulder = shoulder_weights(distance[near], exposure)
+                shoulder = shoulder_weights(distance, self.roadside_exposure(anchors))
         if substrate is None and shoulder is None:
             return draw
         weights = np.zeros((len(xy), 3 if shared_floor else 2), dtype="f4")
@@ -2933,19 +2933,24 @@ class SceneView:
         scatter = patch_density(self.source, xy, seed ^ 0x53C8, scale=0.07)
         return np.clip(drift + 0.78 * (scatter - 0.5), 0, 1)
 
+    def roadside_weights(self, xy, distance, *, asphalt):
+        extent = PAVEMENT_MARGIN_M if asphalt else SHOULDER_WIDTH_M
+        near, edge, anchors = distance(xy, extent, project=True)
+        weights = np.zeros(len(xy), dtype="f4")
+        if len(near):
+            blend = pavement_margin_weights if asphalt else shoulder_weights
+            weights[near] = blend(edge, self.roadside_exposure(anchors))
+        return weights
+
     @cached_property
     def forest_roadside_blend(self):
         vertices, _ = self.local["forest floor"]
-        xy = np.asarray(vertices)[:, :2]
-        points = shapely.points(xy)
         contacts = self.local.support.forest_road_contacts
-        nearby = shapely.dwithin(points, contacts, SHOULDER_WIDTH_M)
-        weights = np.zeros(len(xy), dtype="f4")
-        if nearby.any():
-            distance = shapely.distance(points[nearby], contacts)
-            exposure = self.roadside_exposure(xy[nearby])
-            weights[nearby] = shoulder_weights(distance, exposure)
-        return weights
+        return self.roadside_weights(
+            np.asarray(vertices)[:, :2],
+            indexed_boundary_distance(contacts),
+            asphalt=False,
+        )
 
     @cached_property
     def open_shoulder_distance(self):
@@ -2957,13 +2962,7 @@ class SceneView:
 
     def pavement_blend(self, vertices):
         xy = np.asarray(vertices)[:, :2]
-        distance = self.pavement_edge_distance(xy, PAVEMENT_MARGIN_M)
-        nearby = np.isfinite(distance)
-        weights = np.zeros(len(xy), dtype="f4")
-        if nearby.any():
-            exposure = self.roadside_exposure(xy[nearby])
-            weights[nearby] = pavement_margin_weights(distance[nearby], exposure)
-        return weights
+        return self.roadside_weights(xy, self.pavement_edge_distance, asphalt=True)
 
     @cached_property
     def local_pavement_blend(self):
@@ -3015,14 +3014,7 @@ class SceneView:
         xy = points[:, :2]
         indices = indices.reshape(triangles.shape)
         asphalt = name == "road"
-        extent = PAVEMENT_MARGIN_M if asphalt else SHOULDER_WIDTH_M
-        edge = distance(xy, extent)
-        near = np.isfinite(edge)
-        weights = np.zeros(len(points), dtype="f4")
-        if near.any():
-            exposure = self.roadside_exposure(xy[near])
-            blend = pavement_margin_weights if asphalt else shoulder_weights
-            weights[near] = blend(edge[near], exposure)
+        weights = self.roadside_weights(xy, distance, asphalt=asphalt)
         affected = (weights[indices] > 0).any(axis=1)
         if affected.any():
             picked, remap = np.unique(indices[affected], return_inverse=True)
