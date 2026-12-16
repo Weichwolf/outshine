@@ -485,27 +485,47 @@ def _boarding_contacts(world, case):
 
 def _boarding_walk(world, case, head, material):
     """Start on the rectangular door landing before turning onto the walk."""
-    ((platform, guide),) = (
+    guides = [
         (platform, guide)
         for platform in world.architecture.surface_platforms
         for guide in platform.boarding_walks
         if np.linalg.norm(np.subtract(guide.coords[-1], head.point))
         <= CONTACT_TOLERANCE_M
-    )
-    start, centre, pivot, end = np.asarray(guide.coords)
-    doors = [
-        (door, landing)
-        for stop in platform.stops
-        for door, landing in zip(stop.doors, stop.landings, strict=True)
     ]
-    door, landing = min(doors, key=lambda pair: np.linalg.norm(pair[1][:2] - end))
+    assert len(guides) == 2
+    (platform, near), (other, far) = guides
+    assert other is platform
+    np.testing.assert_allclose(
+        np.asarray(near.coords)[1:],
+        np.asarray(far.coords)[2:],
+        atol=CONTACT_TOLERANCE_M,
+        rtol=0,
+    )
+    stop = min(
+        platform.stops,
+        key=lambda item: np.linalg.norm(
+            item.landings[:, :2] - head.point, axis=1
+        ).min(),
+    )
+    doors = sorted(
+        zip(stop.doors, stop.landings, strict=True),
+        key=lambda pair: np.linalg.norm(pair[1][:2] - head.point),
+    )
+    return [
+        _door_walk(world, case, head, material, guide, door, landing)
+        for (_, guide), (door, landing) in zip(guides, doors, strict=True)
+    ]
+
+
+def _door_walk(world, case, head, material, guide, door, landing):
+    start, centre, *turns, end = np.asarray(guide.coords)
     assert np.linalg.norm(landing[:2] - start) <= CONTACT_TOLERANCE_M
     direction = start - door[:2]
     direction /= np.linalg.norm(direction)
     assert np.linalg.norm(centre - start - 0.6 * direction) <= CONTACT_TOLERANCE_M
     # The full doorway rectangle is checked in _boarding_contacts. The
     # circular sweep starts on it, clear of the open edge towards the car.
-    walk = shapely.LineString([centre, pivot, end])
+    walk = shapely.LineString([centre, *turns, end])
     surfaces = (("paving", walk), (material, shapely.Point(end)))
     mesh = Mesh(*world["paving"])
     approach = pavement_route_profile(
@@ -518,7 +538,7 @@ def _boarding_walk(world, case, head, material):
         assert abs(trace.coords[stair][2] - head.elevation) <= CONTACT_TOLERANCE_M
         assert abs(trace.coords[pad][2] - approach.coords[-1][2]) <= CONTACT_TOLERANCE_M
     peak = 0.0
-    for point in (centre, pivot):
+    for point in (centre, *turns):
         disk = shapely.Point(point).buffer(case["width_m"] / 2 + 0.001, quad_segs=32)
         _, gradients = _strip_floor(mesh, disk)
         peak = max(peak, float(np.linalg.norm(gradients, axis=1).max()))
@@ -550,13 +570,15 @@ def _station_journey(world, case):
         world, case, approach, (("paving", approach), (descent.material, approach))
     )
     assert abs(entry.coords[-1][2] - head.elevation) <= CONTACT_TOLERANCE_M
-    boarding, turn = _boarding_walk(world, case, head, descent.material)
+    (boarding, turn), (far, far_turn) = _boarding_walk(
+        world, case, head, descent.material
+    )
     stairs = shapely.LineString([head.point, foot.point, upper.point, lower.point])
     profile = stair_profile(world, stairs, (descent.material, tunnel.flight.material))
     assert profile["status"] == "treads and risers verified", profile
     assert not profile["obstructions"], profile
     assert profile["flights"] == case["flights"], profile
-    lengths, from_landing = [], []
+    lengths, from_landing, from_far = [], [], []
     for arm in arms:
         exit_walk = shapely.LineString([start, pivot, arm])
         course = shapely.LineString(
@@ -567,10 +589,13 @@ def _station_journey(world, case):
         )
         assert abs(trace.coords[0][2] - lower.elevation) <= CONTACT_TOLERANCE_M
         lengths.append(round(entry.length + stairs.length + trace.length, 3))
+        from_far.append(round(far + stairs.length + trace.length, 3))
         from_landing.append(round(boarding + stairs.length + trace.length, 3))
     return {
         "platform_to_street_m": lengths,
         "landing_to_street_m": from_landing,
+        "far_door_to_street_m": from_far,
+        "far_door_turn_slope": round(far_turn, 6),
         "landing_to_stair_m": round(boarding, 3),
         "boarding_turn_slope": round(turn, 6),
         "flights": profile["flights"],

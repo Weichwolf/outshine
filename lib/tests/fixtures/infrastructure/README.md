@@ -229,12 +229,13 @@ Replay both street turns in both directions through the public ground
 route query and check the full slope on the turn disk. Report horizontal
 distances including the stair runs. This route requires stairs.
 
-Repeat from the nearest car landing on that platform. The doorway
+Repeat from both doors of the car nearest the stair. The doorway
 rectangle supports the initial 0.60 m to the centre. Starting there,
 sweep 0.80 m in both directions to the stair head and check 2.10 m
-headroom. Verify the two turning disks against the full gradient norm
-and compare the heights where the three legs meet. Report the distance
-from the landing to each sidewalk separately from the fixed approach.
+headroom. Verify all turning disks against the full gradient norm
+and compare the heights where the legs meet. The far route must join
+the near one at its landing centre. Report the distance
+from each landing to each sidewalk separately from the fixed approach.
 A shifted crop can select a different reference stop.
 
 In the same windows follow all ten boarding runs around the physical
@@ -253,11 +254,11 @@ includes the number of adjusted pads and their steepest transition.
 
 Run `python -m lib.tests.fixtures.infrastructure.station_journey_review`
 and repeat with `--offset-m 4 3` to link the station and entrance windows.
-From the nearer landing follow the station flight, tunnel and western
+From each of these two landings follow the station flight, tunnel and western
 exit arm. Trace the public sidewalk from that arm and from the building
 landing to the same point in both directions. Check the common
 4.00 × 0.80 m strip in absolute height and finish at the sill. The
-reported horizontal distance includes the stair runs. This case and
+reported horizontal distances include the stair runs. This case and
 the walk from the covered rail spans share the T junction and the
 approach to the entrance. The two walks reach the junction from
 different directions.

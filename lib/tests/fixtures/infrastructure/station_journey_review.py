@@ -1,4 +1,4 @@
-"""Walk from the nearest rail landing to an entrance across two scene windows."""
+"""Walk from both doors of the nearest car to an entrance across two windows."""
 
 import argparse
 import json
@@ -120,6 +120,9 @@ def replay(cases, snapshot, pins, cache, offset):
         "offset_m": offset.tolist(),
         "overlap_change_m": float(change),
         "legs_m": np.round(lengths, 3).tolist(),
+        "far_door_to_sill_m": round(
+            report["far_door_to_street_m"][0] + sum(lengths[1:]), 3
+        ),
         "landing_to_sill_m": round(sum(lengths), 3),
         "flights": report["flights"] + [report["entrance"]["risers"]],
     }

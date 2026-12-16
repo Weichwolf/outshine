@@ -375,9 +375,13 @@ set of safe grades than a single axis-aligned square. Rejection by
 either polygon does not prove rejection by the disk.
 
 The [platform walk](../../../lib/outshine/architecture/buildings/boarding_walks.py)
-tries the nearest landing per stair, keeping the doorway centre, stair
-contact and outside seam fixed. It keeps an already usable mesh or tries
-two lattice spacings under the junction vertex budget. Pivot counts
+first connects both doors of the car nearest the stair. The far walk
+crosses the near landing centre, sharing the last turn and stair contact.
+Keep both landing heights, the stair and outside seam fixed. Retain a
+passing mesh or try three grid spacings under the junction vertex budget.
+If the shared fit fails, retain the two attempts for the nearer door
+alone and reserve the other landing. Its onward route remains unresolved.
+Pivot counts
 and smoothing iterations bound the work independently of elapsed time.
 The fit targets
 small area-weighted changes and can smooth them. Check the maximum
