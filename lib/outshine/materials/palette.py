@@ -248,7 +248,10 @@ PATAGONIAN_GRAVEL = ((0.139, 0.117, 0.083), 0.93)
 
 # Linear reflectance, perceptual roughness.
 SURFACES = {
-    **{name: (recipe.colour, recipe.roughness) for name, recipe in PLANT_MATERIALS.items()},
+    **{
+        name: (recipe.colour, recipe.roughness)
+        for name, recipe in PLANT_MATERIALS.items()
+    },
     "bridge deck": ((0.23, 0.22, 0.20), 0.82),
     "bridge structural concrete": ((0.48, 0.46, 0.41), 0.84),
     "bridge stay jacket": ((0.095, 0.091, 0.087), 0.74),
@@ -467,6 +470,7 @@ SURFACES = {
     "tram flangeway": ((0.045, 0.042, 0.037), 0.88),
     **ROOF_SURFACES,
     "solar glass": ((0.026, 0.049, 0.077), 0.23),
+    "plinth stone": ((0.23, 0.215, 0.19), 0.78),
     "foundation": ((0.27, 0.26, 0.23), 0.85),
     "portal stone": ((0.40, 0.36, 0.30), 0.76),
     "window sill": ((0.39, 0.35, 0.28), 0.77),

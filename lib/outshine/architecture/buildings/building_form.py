@@ -43,6 +43,7 @@ from .interiors.window_views import (
     room_strips,
 )
 from .loading_gate import GATE_DEPTH_M
+from .plinth_stone import draw_plinth
 from .rail_station import CONTACT_TOLERANCE, StationHall
 from .roof_edges import draw_flat_roof, draw_roof_edge, draw_roof_terrace
 from .roof_plant import draw_plant_room
@@ -615,6 +616,20 @@ def building_walls(
             )
             if site is not None and entry is not None:
                 site = replace(site, entrance=entry.station)
+            if (
+                site is not None
+                and windows.curtains
+                and foundation
+                and grounded
+                and bays
+                and entry is None
+                and blocked_openings is None
+                and service_bays is None
+                and exposed_wall(a, b, foundation.sole_m, top, neighbours) is None
+            ):
+                draw_plinth(
+                    meshes, a, b, bottom, foundation.sole_m, view, site, basement
+                )
             street_floor = hall or street or room_footprint is not None
             if entry is not None and entry.low and not street_floor:
                 draw_low_front(
