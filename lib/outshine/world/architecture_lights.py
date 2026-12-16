@@ -98,6 +98,7 @@ def architecture_spotlights(frame, architecture, *, exterior_level=1.0):
             (light, PEDESTRIAN_LUMINAIRE_CD)
             for tunnel in (
                 *architecture.pedestrian_tunnels,
+                *architecture.bank_cycleways,
                 *architecture.platform_passages,
                 *architecture.station_concourses,
             )

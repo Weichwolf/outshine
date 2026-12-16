@@ -20,6 +20,8 @@ from .route_class import NON_PUBLIC
 if TYPE_CHECKING:
     from .bridge_passages import Passage
     from .river_walks import BankTurn
+    from .road_tunnels import TerrainTunnel
+    from .tunnel_lighting import TunnelLuminaire
 
 RIDER_WIDTH_M = 1.0
 
@@ -40,6 +42,10 @@ class BankCycleway:
     continuations: tuple[tuple[str, shapely.LineString], ...] = ()
     side_walks: tuple[shapely.LineString, ...] = ()
     constrained_walks: tuple[shapely.LineString, ...] = ()
+    bore: "TerrainTunnel | None" = None
+    bore_faces: slice | None = None
+    bore_claim: GroundRouteReplacement | None = None
+    luminaires: tuple["TunnelLuminaire", ...] = ()
 
     def extended_routes(self):
         """Follow the original paths beyond both replacement contacts."""
@@ -65,6 +71,8 @@ class BankCycleway:
 
     def claims(self):
         yield self.replacement
+        if self.bore_claim is not None:
+            yield self.bore_claim
         if self.passage is not None:
             yield self.bank
         if self.walk_claim is not None:

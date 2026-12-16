@@ -139,7 +139,9 @@ def stair_profile(world, axis, materials):
     return report
 
 
-def _bank_link(world, axis, materials, foot, *, width=PASSAGE_WIDTH_M, height=2.1):
+def _bank_link(
+    world, axis, materials, foot, *, width=PASSAGE_WIDTH_M, height=2.1, ride=None
+):
     """Check the paved connection at the stair's level, including the turning area."""
     strip = axis.buffer(width / 2, cap_style="flat")
     if foot is None:
@@ -160,9 +162,22 @@ def _bank_link(world, axis, materials, foot, *, width=PASSAGE_WIDTH_M, height=2.
         return result
     triangles = np.concatenate(surfaces)
     panels = shapely.polygons(triangles[:, :, :2])
-    cells, owner = shapely.get_parts(
-        shapely.intersection(panels, strip), return_index=True
-    )
+    if ride is not None and ride.bore is not None:
+        # Keep the upper sidewalk in the obstruction sweep. Only the
+        # emitted lower faces can supply support inside the bore.
+        ground = strip.difference(ride.bore.footprint)
+        vertices, faces = map(np.asarray, world[ride.material])
+        lower = vertices[faces[ride.bore_faces]]
+        triangles = np.concatenate([triangles, lower])
+        clipped = np.concatenate(
+            [
+                shapely.intersection(panels, ground),
+                shapely.intersection(shapely.polygons(lower[:, :, :2]), strip),
+            ]
+        )
+    else:
+        clipped = shapely.intersection(panels, strip)
+    cells, owner = shapely.get_parts(clipped, return_index=True)
     keep = shapely.area(cells) > 1e-10
     if not keep.any():
         return result
@@ -193,6 +208,24 @@ def _bank_link(world, axis, materials, foot, *, width=PASSAGE_WIDTH_M, height=2.
             ),
         }
     )
+
+
+def bank_head_review(world, stair, features, materials):
+    """Sweep both adjoining mapped walks and the adjusted flight separately."""
+    axis = shapely.LineString([port.point for port in stair.ports])
+    walks = []
+    for port in stair.ports:
+        point = shapely.Point(port.point)
+        walks.append(
+            [
+                _bank_link(world, path, materials, None)
+                for layer, geometry, tags in features
+                if layer == "transportation" and tags.get("subclass") == "footway"
+                for path in shapely.get_parts(geometry)
+                if path.geom_type == "LineString" and path.boundary.dwithin(point, 1e-6)
+            ]
+        )
+    return stair_profile(world, axis, materials) | {"port_walks": walks}
 
 
 def bank_cycleway_review(world, ride, materials):
@@ -226,7 +259,14 @@ def bank_cycleway_review(world, ride, materials):
                 if name == "walk"
                 else {"width": RIDER_WIDTH_M, "height": CLEARANCE_M}
             )
-            extended[name] = _bank_link(world, line, materials, None, **limits)
+            extended[name] = _bank_link(
+                world,
+                line,
+                materials,
+                None,
+                ride=ride if name in ("bypass", "through") else None,
+                **limits,
+            )
         report["extended_routes"] = extended
         if ride.side_walks:
             report["side_walks"] = [

@@ -352,7 +352,17 @@ def _preserve_walk_slopes(patch, polygons, walks, bounds):
 
 
 def _fit_paths(
-    vertices, faces, lines, route, shoulder, width, fixed_area, *, preserve=(), bend=0.0
+    vertices,
+    faces,
+    lines,
+    route,
+    shoulder,
+    width,
+    fixed_area,
+    *,
+    preserve=(),
+    bend=0.0,
+    level_port=None,
 ):
     window = route.buffer(shoulder)
     low, high = np.asarray(window.bounds).reshape(2, 2)
@@ -402,10 +412,17 @@ def _fit_paths(
     frames[shapely.intersects(polygons, route.buffer(width / 2))] = (
         np.eye(2) / MAXIMUM_GRADE
     )
+    fixed = dict(zip(np.flatnonzero(pinned), patch.vertices[pinned, 2], strict=True))
+    if level_port is not None:
+        incident = shapely.intersects(polygons, shapely.LineString(level_port.edge))
+        for node in np.unique(patch.triangles[incident]):
+            if node in fixed and abs(fixed[node] - level_port.elevation) > 1e-7:
+                return vertices
+            fixed[node] = level_port.elevation
     fitted = fit_surface_heights(
         patch,
         frames,
-        fixed=dict(zip(np.flatnonzero(pinned), patch.vertices[pinned, 2], strict=True)),
+        fixed=fixed,
         ceiling=bounds,
         area_weighted=True,
         bend_length_m=bend,

@@ -33,6 +33,7 @@ from .bridge_review import (
 from .catalog import CONTINENTS, family
 from .stair_review import (
     bank_cycleway_review,
+    bank_head_review,
     bank_turn_review,
     platform_stair_profile,
     river_walk_review,
@@ -334,6 +335,11 @@ def replay(case, *, snapshot, pins, cache, rail_journeys=False):
     if rides := getattr(mesh.architecture, "bank_cycleways", ()):
         row["bank_cycleways"] = [
             bank_cycleway_review(mesh, ride, MATERIALS["path"]) for ride in rides
+        ]
+    if stairs := getattr(mesh.architecture, "bank_head_stairs", ()):
+        row["bank_head_stairs"] = [
+            bank_head_review(mesh, stair, source.features, MATERIALS["path"])
+            for stair in stairs
         ]
     if turns := getattr(mesh.architecture, "stair_bank_turns", ()):
         row["stair_bank_turns"] = [
