@@ -30,6 +30,7 @@ from .buildings.building_passages import (
     building_passages,
     passage_wings,
 )
+from .buildings.building_support import supported_parts
 from .buildings.building_use import frontage_tags, workplace_uses
 from .buildings.covered_bridge_walks import ROOF_DEPTH_M, covered_bridge_walks
 from .buildings.covered_station_rails import (
@@ -105,6 +106,9 @@ def survey_buildings(features, rail_lines, *, transport, extent, observations=No
             retained.append((outline, tags))
         else:
             omissions.append(omission)
+    if retained:
+        plans, tags = zip(*retained, strict=True)
+        retained = list(zip(plans, supported_parts(plans, tags), strict=True))
     retained.extend(tuple(passage_wings(retained, transport, extent)))
     outlines = {outline for outline, _ in footprints}
     aliases = tuple(alias for alias in aliases if alias.covering in outlines)
