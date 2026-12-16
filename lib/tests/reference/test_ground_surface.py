@@ -926,7 +926,11 @@ class GroundSurfaceTest(unittest.TestCase):
         weights = scene.ground_blend(FOREST_ROADSIDE, points)
         xy = np.asarray(points)[:, :2]
         distance = shapely.distance(shapely.points(xy), contacts)
-        self.assertGreater(weights[distance < 1e-5].min(), 0.70)
+        shared = distance < 1e-5
+        self.assertGreater(weights[shared].min(), 0.70)
+        np.testing.assert_allclose(
+            scene.pavement_blend(np.asarray(points)[shared]), weights[shared], atol=2e-5
+        )
         np.testing.assert_array_equal(weights[distance >= SHOULDER_WIDTH_M], 0)
         self.assertTrue(np.any((distance > 0.20) & (distance < 0.65) & (weights > 0)))
 
@@ -2213,13 +2217,14 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertAlmostEqual(edge.distance(Point(50 + half, 0)), 0)
         self.assertGreater(edge.distance(Point(50 - half, 0)), SHOULDER_WIDTH_M)
 
-        world = SimpleNamespace(source=source, canopy_seed=2083, substrate_blends={})
+        world = object.__new__(SceneView)
+        world.source, world.canopy_seed, world.substrate_blends = source, 2083, {}
         pavement_distance = indexed_boundary_distance(edge)
         soil_distance = indexed_boundary_distance(shoulder)
         draws = [
             draw for part in products
-            for draw in SceneView.mineral_roadside_surfaces(
-                world, *part, pavement_distance if part[0] == "road" else soil_distance
+            for draw in world.mineral_roadside_surfaces(
+                *part, pavement_distance if part[0] == "road" else soil_distance
             )
         ]
         names = {name for name, *_ in draws}
