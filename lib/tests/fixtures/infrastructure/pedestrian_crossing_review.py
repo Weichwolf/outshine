@@ -41,6 +41,7 @@ from outshine.architecture.transport.tunnel_guards import (
     RAMP_GUARD_OFFSET_M,
     RETAINING_GUARD_DROP_M,
 )
+from outshine.architecture.transport.walk_elbows import fit_walk_elbow
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
@@ -65,6 +66,8 @@ from shapely.ops import substring
 
 from .grade_certificates import (
     audit_ties,
+    elbow_contact_levels,
+    elbow_peak_lower_um,
     endpoint_change_mm,
     pinned_cut_bound,
     strip_expansion_mm2,
@@ -666,6 +669,64 @@ def _passage_path(world, case):
     return passage
 
 
+def _hall_elbow_review(hall, surface, case):
+    """Isolate the two-arm contact problem before fitting full stair edges."""
+    first, joint = hall.route.coords[:2]
+    (last,) = (
+        end
+        for line in hall.ground_branches
+        if line != hall.route
+        for end, neighbour in (line.coords[:2], line.coords[-2:][::-1])
+        if neighbour == joint
+        and end != first
+        and any(
+            other != line and end in (other.coords[0], other.coords[-1])
+            for other in hall.ground_branches
+        )
+    )
+    points = np.array([first, joint, last])
+    levels = elbow_contact_levels(surface, points)
+    width, grade, fall = (
+        case["width_m"],
+        case["maximum_grade"],
+        case["maximum_crossfall"],
+    )
+    arms = [shapely.LineString([end, joint]) for end in (first, last)]
+    strips = [arm.buffer(width / 2, cap_style="flat") for arm in arms]
+    assert hall.corridor.covers(shapely.union_all(strips))
+    report = {}
+    for level in (False, True):
+        fit = fit_walk_elbow(
+            points, list(map(float, levels)), width, grade, fall, level_ends=level
+        )
+        assert fit is not None
+        # Stay strictly inside both strips despite rounding the corner.
+        q = fit.inner_corner + (points[1] - fit.inner_corner) * 1e-7
+        lower = elbow_peak_lower_um(
+            points, levels, q, width, grade, fall, level_ends=level
+        )
+        peak = np.max(abs(fit.contacts - np.array(levels, float))) * 1e6
+        assert lower <= peak <= lower + 2
+        # The mesh itself must realize each claimed contact level.
+        for end, height, arm in zip(points[::2], fit.contacts, arms, strict=True):
+            axis = np.subtract(*arm.coords) / arm.length
+            offsets = fit.floor.vertices[:, :2] - end
+            edge = fit.floor.vertices[abs(offsets @ axis) < 1e-9, 2]
+            assert len(edge) == 2 and abs(edge.mean() - height) < 1e-9
+            if level:
+                assert np.ptp(edge) < 1e-9
+        for arm, strip in zip(arms, strips, strict=True):
+            _, slopes = _strip_floor(fit.floor, strip)
+            axis = np.subtract(*arm.coords) / arm.length
+            assert np.max(abs(slopes @ axis)) <= grade + 1e-9
+            assert np.max(abs(slopes @ (axis[::-1] * [-1, 1]))) <= fall + 1e-9
+        report["level_sections" if level else "centre_contacts"] = {
+            "peak_lower_um": lower,
+            "peak_fit_um": int(np.ceil(peak)),
+        }
+    return report
+
+
 def _stair_hall_review(world, case, side):
     """Check the physical opening separately from the unfinished grade fit."""
     (hall,) = (
@@ -686,6 +747,7 @@ def _stair_hall_review(world, case, side):
     return {
         "length_m": round(path.length, 3),
         "branches": len(hall.ground_branches),
+        "isolated_elbow": _hall_elbow_review(hall, surface, case),
         "lights": lights,
         "checked_headroom_m": case["headroom_m"],
         "peak_surface_slope": round(float(np.linalg.norm(slopes, axis=1).max()), 4),

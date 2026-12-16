@@ -87,6 +87,45 @@ def endpoint_change_mm(mesh, path, grade, crossfall):
     return max(0, floor(1000 * rise) - _upper_mm(norm2 * Fraction(run, 1000) ** 2))
 
 
+def elbow_contact_levels(mesh, points):
+    """Require unambiguous pavement contacts at the two strip centres."""
+    levels = []
+    for point in points[::2]:
+        values = {z for _, z in _gate_knots(mesh, np.stack([point, point]))}
+        if len(values) != 1:
+            raise ValueError("Missing or ambiguous elbow contact")
+        levels.append(values.pop())
+    return levels
+
+
+def elbow_peak_lower_um(
+    points, levels, witness, width, grade, crossfall, *, level_ends
+):
+    """Check an interior shortcut and bound peak contact movement in microns."""
+    a, origin, b, q = [tuple(map(Fraction, p)) for p in (*points, witness)]
+    x, y = q[0] - origin[0], q[1] - origin[1]
+    allowance = 0
+    for end in (a, b):
+        dx, dy = end[0] - origin[0], end[1] - origin[1]
+        squared = dx**2 + dy**2
+        along = dx * x + dy * y
+        across = abs(dx * y - dy * x)
+        if (
+            not squared
+            or not 0 <= along <= squared
+            or 4 * across**2 > Fraction(width) ** 2 * squared
+        ):
+            raise ValueError("Witness outside the common rectangle overlap")
+        # The segment stays inside this convex strip. For a level end
+        # start at the transverse coordinate of q instead of the centre.
+        cost = Fraction(grade) * (squared - along)
+        if not level_ends:
+            cost += Fraction(crossfall) * across
+        allowance += _upper_mm(cost**2 * 1000**2 / squared)
+    excess = floor(abs(levels[0] - levels[1]) * 10**6) - allowance
+    return max(0, excess // 2)
+
+
 def pinned_cut_bound(mesh, points, grade):
     """Necessary peak cut to replace all pavement along a fixed centreline.
 
