@@ -12,6 +12,10 @@ from shapely.geometry import box
 from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
 )
+from outshine.architecture.buildings.platform_passages import (
+    passage_sites,
+    trim_platform_contacts,
+)
 from outshine.architecture.buildings.platform_ramps import (
     connect_open_platforms,
     fit_crossing_walks,
@@ -3113,6 +3117,11 @@ def fit_ground_contacts(
             or name == "unpaved path"
         ):
             points, faces = cut_terrain(points, faces, ramp_cut)
+        if name == "sidewalk" and architecture.platform_descents:
+            contacts = passage_sites(
+                architecture.platform_descents, architecture.surface_platforms, transport
+            )
+            faces = trim_platform_contacts(points, faces, contacts)
         if name in TRAM_SURFACE_OFFSETS:
             open_edges = None
             if routes and name == "tram flangeway":

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.platform_passages import trim_platform_contacts
 from outshine.architecture.buildings.station_tunnel import support_station_tunnels
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
@@ -10,7 +11,7 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 
 
-def scene(reverse=False, gap=0.12, obstacle=False, rise=0.0, outlet=None):
+def scene(reverse=False, gap=0.12, obstacle=False, rise=0.0, outlet=None, street=None):
     def path(xy, kind="footway", **tags):
         return (
             "transportation",
@@ -47,6 +48,8 @@ def scene(reverse=False, gap=0.12, obstacle=False, rise=0.0, outlet=None):
                 ),
             ]
         )
+    if street is not None:
+        features.append(path([(6, 41.3), (32, 41.3)], access=street))
     if obstacle:
         features.append(path([(11, 11), (23, 11)]))
 
@@ -55,6 +58,8 @@ def scene(reverse=False, gap=0.12, obstacle=False, rise=0.0, outlet=None):
         z = 0.012 * x + 1.7 * np.clip(5 - y, 0, 2) + rise * np.clip(y - 10, 0, 2)
         if outlet is not None:
             z -= 0.2 * np.maximum(0, y - 20)
+            if street is not None:
+                z += 0.11 * np.maximum(0, y - 40)
         return z
 
     return assemble(SimpleNamespace(datum=0.0, height=height, features=features), 48)
@@ -166,6 +171,45 @@ class PlatformPassageTest(unittest.TestCase):
                         self.assertFalse(
                             clearance.intersects_surface(*world[material]), material
                         )
+
+    def test_only_trim_partition_remnants_at_passage_contact(self):
+        platform = SimpleNamespace(footprint=shapely.box(0, 0, 20, 10))
+        axis = shapely.LineString([(2, -3), (2, 3), (6, 3)])
+        sliver = np.array([[1, 0, 0], [3, 0, 0], [2, 1e-6, 0]])
+        points = np.vstack(
+            [
+                sliver,
+                sliver + [12, 0, 0],
+                sliver + [0, 0.1, 0],
+                sliver * [1, 10, 1],
+                [[1, 0, 0], [3, 0, 0], [2, 0, 1]],
+            ]
+        )
+        faces = np.arange(len(points)).reshape(-1, 3)
+        kept = trim_platform_contacts(points, faces, [(None, platform, axis)])
+        np.testing.assert_array_equal(kept, faces[1:])
+
+    def test_turn_from_station_threshold_to_both_sidewalk_arms(self):
+        for reverse in (False, True):
+            with self.subTest(reverse=reverse):
+                world = scene(reverse, outlet="yes", street="yes")
+                tunnel = world.architecture.platform_passages[0].tunnel
+                self.assertEqual(len(tunnel.exit_walks), 2)
+                for guide in tunnel.exit_walks:
+                    for path in (guide, guide.reverse()):
+                        route = world.paved_walk_route(
+                            path.coords[0],
+                            path.coords[-1],
+                            path.buffer(0.8),
+                            width=0.8,
+                            maximum_grade=0.08,
+                            maximum_crossfall=0.02,
+                            maximum_traces=3,
+                        )
+                        self.assertIsNotNone(route)
+                        self.assertAlmostEqual(route.length, path.length)
+        private = scene(outlet="yes", street="private")
+        self.assertFalse(private.architecture.platform_passages[0].tunnel.exit_walks)
 
     def test_private_tunnel_does_not_extend_the_platform_stair(self):
         world = scene(outlet="private")

@@ -14,6 +14,7 @@ from outshine.architecture.transport.tunnel_lighting import (
 )
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers, vertical_faces
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
 
 from .platform_underpass import HEADROOM_M, SEARCH_REACH_M, WALK_WIDTH_M
@@ -171,9 +172,7 @@ def _clear(plan, platform, meshes):
     return True
 
 
-def draw_platform_passages(meshes, descents, platforms, transport, extent):
-    if not descents or "ground" not in meshes:
-        return ()
+def passage_sites(descents, platforms, transport):
     paths, tunnels = [], []
     for geometry, tags in transport:
         if (
@@ -189,7 +188,6 @@ def draw_platform_passages(meshes, descents, platforms, transport, extent):
             for part in shapely.get_parts(geometry)
             if part.geom_type == "LineString" and part.is_simple and not part.is_closed
         )
-    result = []
     for stair in descents:
         foot, head = stair.ports
         axes = set(_axes(foot, paths, tunnels))
@@ -205,9 +203,46 @@ def draw_platform_passages(meshes, descents, platforms, transport, extent):
         ]
         if len(sites) != 1:
             continue
-        platform = sites[0]
+        yield foot, sites[0], axes.pop()
+
+
+def trim_platform_contacts(points, faces, sites):
+    """Remove ground partition remnants wholly within a boarding rim contact."""
+    if not len(faces):
+        return faces
+    # Independent noding of a walk and a platform can leave long, narrow
+    # triangles at terrain level inside the access volume. Preserve real
+    # vertical panels and any face extending beyond the contact band.
+    xy = points[faces, :2]
+    a, b = (xy[:, 1:] - xy[:, :1]).transpose(1, 0, 2)
+    twice_area = abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0])
+    longest = np.linalg.norm(np.stack((a, b, b - a)), axis=2).max(axis=0)
+    narrow = np.flatnonzero(
+        (twice_area > 0) & (twice_area <= CONTACT_TOLERANCE_M * longest)
+    )
+    if not len(narrow):
+        return faces
+    panels = shapely.polygons(xy[narrow])
+    keep = np.ones(len(faces), dtype=bool)
+    for _, platform, axis in sites:
+        reach = axis.buffer(WALK_WIDTH_M / 2 + AXIS_TOLERANCE_M, join_style="mitre")
+        rim = platform.footprint.boundary.buffer(CONTACT_TOLERANCE_M)
+        shapely.prepare(rim)
+        keep[
+            narrow[shapely.covers(rim, panels) & shapely.intersects(reach, panels)]
+        ] = False
+    return faces[keep]
+
+
+def draw_platform_passages(
+    meshes, descents, platforms, transport, extent, *, fit_exit=None
+):
+    if not descents or "ground" not in meshes:
+        return ()
+    result = []
+    for foot, platform, axis in passage_sites(descents, platforms, transport):
         plan = _layout(
-            foot, axes.pop(), platform, indexed_surface_elevations(meshes["ground"])
+            foot, axis, platform, indexed_surface_elevations(meshes["ground"])
         )
         if (
             plan is None
@@ -225,6 +260,10 @@ def draw_platform_passages(meshes, descents, platforms, transport, extent):
             )
             if _clear(deep, platform, meshes):
                 plan = deep
+                if fit_exit is not None:
+                    revised = fit_exit(plan, foot, transport, meshes, extent)
+                    if revised is not None:
+                        plan = replace(plan, tunnel=revised)
         for name in ("bridge deck", "ground"):
             if name in meshes:
                 meshes[name] = plan.cut.subtract(*meshes[name])

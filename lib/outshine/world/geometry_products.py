@@ -175,6 +175,18 @@ class LocalGeometry(Mapping):
             raise ValueError("headroom must exceed the floor contact allowance")
         bounds = window.bounds
         surfaces = []
+        entries = []
+        for passage in self.architecture.platform_passages:
+            tunnel = passage.tunnel
+            if tunnel is None or not any(
+                line.intersects(window) for line in tunnel.exit_walks
+            ):
+                continue
+            # Only the fitted street threshold joins the ground network.
+            # The rest of the passage may run beneath a different road.
+            vertices, faces = crop_triangles(*tunnel.threshold, bounds)
+            surfaces.append(vertices[faces])
+            entries.extend(tunnel.exit_walks)
         for contact in self.support.rail_walk_contacts:
             vertices, faces = crop_triangles(
                 contact.vertices, contact.triangles, bounds
@@ -240,7 +252,7 @@ class LocalGeometry(Mapping):
             maximum_crossfall=maximum_crossfall,
             maximum_sites=maximum_sites,
             maximum_traces=maximum_traces,
-            verified_guides=(*courses, *extensions),
+            verified_guides=(*courses, *entries, *extensions),
             guides=(
                 *(
                     line

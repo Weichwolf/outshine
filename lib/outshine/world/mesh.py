@@ -246,6 +246,7 @@ from outshine.world.road_terminal_repairs import (
     road_terminal_repairs,
 )
 from outshine.world.stair_turns import grade_stair_turns
+from outshine.world.station_exits import install_station_exit
 from outshine.world.viaduct_headroom import viaduct_headroom_repairs
 
 
@@ -1294,6 +1295,15 @@ def _assemble(
             architecture.surface_platforms,
             transport,
             extent,
+            fit_exit=partial(
+                install_station_exit,
+                support,
+                architecture,
+                forms,
+                sites.structures,
+                source.features,
+                bodies,
+            ),
         )
     viaduct_surfaces = []
     boarding = plan_bus_platforms(

@@ -41,6 +41,7 @@ def _offset_window(case, offset):
         "plaza_enu_m",
         "entrance_enu_m",
         "door_enu_m",
+        "exit_enu_m",
     ):
         if key in case:
             xy = (np.asarray(case[key]) - offset) * metres_at(centre[1]) / metres
@@ -361,7 +362,42 @@ def _platform_plaza(source, world, case):
     }
 
 
+def _station_exit(world, case):
+    """Replay both turns and inspect the emitted floor at the common pivot."""
+    start, centre, *arms = case["exit_enu_m"]
+    lengths = []
+    for end in arms:
+        guide = shapely.LineString([start, centre, end])
+        for path in (guide, guide.reverse()):
+            trace = world.paved_walk_route(
+                path.coords[0],
+                path.coords[-1],
+                path.buffer(case["width_m"]),
+                width=case["width_m"],
+                headroom=case["headroom_m"],
+                maximum_grade=case["maximum_grade"],
+                maximum_crossfall=case["maximum_crossfall"],
+                maximum_traces=3,
+            )
+            assert trace is not None and trace.hausdorff_distance(path) < 0.001
+            lengths.append(round(trace.length, 3))
+    radius = case["width_m"] / 2
+    disk = shapely.Point(centre).buffer(radius + 0.001, quad_segs=32)
+    vertices, faces = world.ground_pavement("sidewalk")
+    faces = faces[scan_window_faces(vertices, faces, disk.bounds)]
+    panels = shapely.polygons(vertices[faces, :2])
+    hit = shapely.intersects(panels, disk)
+    assert shapely.union_all(panels[hit]).buffer(CONTACT_TOLERANCE_M).covers(disk)
+    gradients = _face_gradients(vertices[:, :2], faces[hit], vertices[:, 2])
+    peak = float(np.linalg.norm(gradients, axis=1).max())
+    assert peak <= case["maximum_crossfall"]
+    return {"case": case["id"], "exit_walks_m": lengths, "turn_slope": peak}
+
+
 def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
+    if "exit_enu_m" in case:
+        _, world = _assemble(case, snapshot, pins, cache, automatic_overpasses=True)
+        return _station_exit(world, case)
     source, world = _assemble(case, snapshot, pins, cache)
     if "platform_footways" in case:
         return _platform_plaza(source, world, case)

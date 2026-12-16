@@ -188,6 +188,21 @@
     "minimum_swept_trace_m": 31
   },
   {
+    "id": "brisbane-roma-street-station-exit",
+    "at": [-27.46565862637583, 153.01838366878155],
+    "radius_m": 148,
+    "exit_enu_m": [
+      [76.09632777, -94.45487596],
+      [75.36209365, -96.95895527],
+      [70.18238080, -95.43233323],
+      [80.54180649, -98.48557731]
+    ],
+    "width_m": 0.80,
+    "headroom_m": 2.10,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02
+  },
+  {
     "id": "brisbane-roma-street-rail-decks",
     "at": [-27.46518936, 153.01626921],
     "radius_m": 148,
