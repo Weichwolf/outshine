@@ -48,6 +48,7 @@ class WarehouseTest(unittest.TestCase):
             {"building": "hangar"},
             {"building:use": "sports_centre"},
             {"railway": "station"},
+            {"building": "train_station"},
         ):
             self.assertNotIn(UPRIGHT, hall(tags))
         self.assertNotIn(UPRIGHT, hall({"building": "warehouse"}, 4))

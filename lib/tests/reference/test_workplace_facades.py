@@ -2,9 +2,10 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.building_use import frontage_tags, workplace_uses
+from outshine.architecture.buildings.building_use import building_uses, frontage_tags
 from outshine.architecture.buildings.facade import draw_facade
 from outshine.architecture.buildings.facade_layout import (
+    HALL,
     OFFICE,
     PORTRAIT,
     SCHOOL,
@@ -35,10 +36,28 @@ class WorkplaceFacades(unittest.TestCase):
         ):
             with self.subTest(tenants=tenants):
                 self.assertEqual(
-                    workplace_uses(buildings, {1: 0}, tenants),
+                    building_uses(buildings, {1: 0}, tenants),
                     {site: use} if use else {},
                 )
-        self.assertFalse(workplace_uses(buildings, {}, [school]))
+        self.assertFalse(building_uses(buildings, {}, [school]))
+
+    def test_station_hall_can_host_shops_without_becoming_a_storehouse(self):
+        hall = shapely.box(0, 0, 80, 40)
+        buildings = [(hall, {})]
+        station = occupant(6, "railway", "station")
+        tenants = [station, occupant(12, "shop")]
+        uses = building_uses(buildings, {}, tenants)
+        self.assertEqual(uses, {hall: "train_station"})
+        tags = frontage_tags({"render_height": 5}, uses[hall])
+        self.assertEqual(window_proportions(tags, hall), HALL)
+        explicit = {"building:use": "warehouse"}
+        self.assertIs(frontage_tags(explicit, uses[hall]), explicit)
+        for conflicts in ({"level": -1}, {"layer": 1}, {"subclass": "tram_stop"}):
+            other = (*station[:2], station[2] | conflicts)
+            self.assertFalse(building_uses(buildings, {}, [other]))
+        self.assertFalse(
+            building_uses([*buildings, (shapely.box(3, 0, 8, 10), {})], {}, tenants)
+        )
 
     def test_respect_mapped_use_and_period(self):
         for tags in (
