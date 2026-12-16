@@ -35,8 +35,8 @@ def draw_stair_head(meshes, centre, axes, deck):
             box("street trim", [-2.08, -0.42], [lo - 0.035, hi + 0.035], z, z + 0.045)
 
 
-def service_rows(deck, origin, axes, sites, width, depth, aisle):
-    """Reach both outside edges of paired panels from the stair landing."""
+def service_rows(deck, origin, axes, sites, width, depth, aisle, *, access=None):
+    """Reach both outside edges of paired panels from the roof access."""
     # Use the same reduction for both copies of each closing vertex.
     local = shapely.transform(deck, lambda p: np.einsum("ij,kj->ik", p - origin, axes))
     centres = (sites - origin) @ axes.T
@@ -46,11 +46,14 @@ def service_rows(deck, origin, axes, sites, width, depth, aisle):
         centres[:, 0] + width / 2,
         centres[:, 1] + depth,
     )
-    head = shapely.box(-2.56, -1.055, 1.37, 1.055)
-    free = local.difference(head.union(shapely.union_all(tables)))
+    if access is None:
+        obstacles = shapely.box(-2.56, -1.055, 1.37, 1.055)
+        landing = shapely.Point(1.92, 0)
+    else:
+        obstacles, landing = access
+    free = local.difference(obstacles.union(shapely.union_all(tables)))
     # A 60 cm walking envelope plus clearance for rounded buffer corners.
     paths = free.buffer(-0.31, quad_segs=4)
-    landing = shapely.Point(1.92, 0)
     area = next(
         (part for part in shapely.get_parts(paths) if part.contains(landing)), None
     )

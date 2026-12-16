@@ -224,6 +224,7 @@ def draw_flat_roof(
         and roof.dwithin(shapely.Point(view.eye), view.focal * 0.5)
     ):
         if hall is not None and hall.rooflights is not None:
+            inside = inside.difference(hall.rooflights)
             bed = bed.difference(hall.rooflights.buffer(0.75))
         seed = (
             building_seed(tags, roof.centroid.coords[0], source)
@@ -239,6 +240,6 @@ def draw_flat_roof(
             seed=seed,
             latitude=getattr(source, "lat", None),
             above=view.elevation > top,
-            walkable=inside if hall is None else bed,
+            walkable=inside,
         )
     return deck

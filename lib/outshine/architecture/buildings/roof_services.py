@@ -137,6 +137,7 @@ def draw_roof_services(
 
     core = np.linalg.norm(centres - centres.mean(axis=0), axis=1).argmin()
     stairs = stairs and len(centres) > 1
+    direction = axes
     if stairs:
         # Keep the taller volume on the poleward edge of the array.
         if latitude:
@@ -149,12 +150,19 @@ def draw_roof_services(
     centre = centres[core]
     remaining = np.delete(centres, core, axis=0)
     shared = mechanical and not (len(remaining) or len(ends)) and solar == "yes"
+    access = None
     if not stairs:
-        draw_access(meshes, centre, axes, deck, shared)
-    if mechanical:
-        fans = 2 if not shared and (workplace or len(centres) > 3) else 1
-        location = centre + (-0.30 if shared else 1.18) * axes[0]
-        draw_condenser(meshes, location, axes, deck, fans)
+        hatch = -2.19 if shared else -1.75
+        draw_access(meshes, centre + hatch * axes[0], axes, deck, shared)
+        obstacles = shapely.box(hatch - 0.51, -0.66, hatch + 0.50, 0.66)
+        landing = shapely.Point(hatch + (0.92 if shared else 1.06), 0)
+        if mechanical:
+            fans = 2 if not shared and (workplace or len(centres) > 3) else 1
+            x = -0.30 if shared else 1.18
+            half = 0.52 * fans + 0.01
+            draw_condenser(meshes, centre + x * axes[0], axes, deck, fans, half)
+            obstacles = obstacles.union(shapely.box(x - half, -0.56, x + half, 0.56))
+        access = obstacles, landing
     if panels:
         pairs = [_pairs(remaining, axes), ends]
         if not stairs and (not mechanical or shared):
@@ -168,7 +176,7 @@ def draw_roof_services(
             seed,
             solar is None and not workplace and seed is not None,
         )
-        if stairs and len(sites):
+        if len(sites):
             served, pads = service_rows(
                 bed if walkable is None else walkable,
                 centre,
@@ -177,16 +185,16 @@ def draw_roof_services(
                 MODULE_M,
                 HALF_DEPTH_M + GAP_M / 2,
                 AISLE_M,
+                access=access,
             )
             sites = sites[served]
             draw_walk_pads(meshes, centre, direction, deck, pads, MODULE_M)
-        if len(sites):
-            draw_solar_tables(meshes, sites, axes, deck)
+            if len(sites):
+                draw_solar_tables(meshes, sites, axes, deck)
 
 
-def draw_access(meshes, centre, axes, deck, shared):
+def draw_access(meshes, origin, axes, deck, shared):
     """A closed, hinged roof hatch with a clear landing on its latch side."""
-    origin = centre - (2.19 if shared else 1.75) * axes[0]
 
     def box(material, x, y, bottom, top):
         points, faces = members([x], [y], bottom, top)
@@ -211,7 +219,7 @@ def draw_access(meshes, centre, axes, deck, shared):
         )
 
 
-def draw_condenser(meshes, centre, axes, deck, fans):
+def draw_condenser(meshes, centre, axes, deck, fans, half):
     """Seat a compact or twin-fan package on two rails."""
 
     def emit(material, points, faces):
@@ -219,7 +227,6 @@ def draw_condenser(meshes, centre, axes, deck, fans):
         points[:, 2] += deck
         meshes.add(material, points, faces)
 
-    half = 0.52 * fans + 0.01
     top = 0.83 if fans == 1 else 1.05
     rails = np.array([-1, 1])[:, None] * (half - 0.20) + [-0.07, 0.07]
     emit("frame", *members(rails, [[-0.55, 0.55]], 0, 0.15))
