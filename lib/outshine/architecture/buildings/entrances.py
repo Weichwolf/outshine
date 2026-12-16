@@ -53,6 +53,7 @@ EXTERIOR_LANDING_M = 1.50
 ENTRY_RAMP_M = 1.25
 ENTRY_SLAB_DEPTH_M = 0.16
 RISER_M = 0.165
+MAX_FITTED_RISER_M = 0.18
 SHARED_ENTRY_SPACING_M = 21.0
 STREET_STOREY_M = 3.35
 LOW_FRONT_MAX_HEIGHT_M = 5.4
@@ -730,6 +731,8 @@ def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
     approaches = shapely.STRtree([front.approach for front in fronts.values()])
     relocated = []
     for i, candidate in candidates:
+        if fronts[i].walk is not None:
+            continue
         if not walks.index.query(candidate.approach, "intersects").size:
             continue
         front = fronts[i]
@@ -774,6 +777,50 @@ def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
             break
 
 
+def _stair_contact(candidate, approach):
+    point, axis, normal = candidate.point, candidate.axis, candidate.normal
+    end = point + candidate.depth * normal
+    edge = shapely.LineString(end + np.outer([-0.5, 0.5], axis * APPROACH_WIDTH_M))
+    stairs = _entry_strip(point, axis, normal, 0, candidate.depth, APPROACH_WIDTH_M)
+    area = approach.difference(stairs, grid_size=1e-6)
+    if area.geom_type != "Polygon" or area.is_empty:
+        return None
+    start = area.intersection(
+        _entry_strip(
+            end,
+            axis,
+            normal,
+            -CONTACT_TOLERANCE_M,
+            ENTRY_SLAB_DEPTH_M / 2,
+            APPROACH_WIDTH_M,
+        )
+    )
+    return area, start, edge
+
+
+def _fit_stair_approach(candidate, bottom, ground, routes):
+    """Fit the lower landing to the public path when the raw soil is too steep."""
+    target = routes.heights(candidate.tie[None, :])[0]
+    if not np.isfinite(target) or target >= bottom:
+        return None
+    count = min(
+        int(np.ceil((bottom - target) / RISER_M)),
+        int(np.searchsorted(_RUNS, candidate.depth)) + 4,
+    )
+    if _flight_depth(count) != candidate.depth:
+        return None
+    level = max(target, bottom - count * MAX_FITTED_RISER_M)
+    if not _stoop_supported(candidate, bottom, level, ground, count):
+        return None
+    contact = _stair_contact(candidate, candidate.approach)
+    if contact is None:
+        return None
+    walk = fit_entrance_walk(*contact, level, WALK_WIDTH_M, ground, routes)
+    if walk is not None:
+        return level, count, walk
+    return None
+
+
 def _level_stair_contacts(fronts, candidates, forms, ground, pavement):
     """Tie the lower riser to a level edge while retaining the public surface."""
     if ground is None:
@@ -783,35 +830,25 @@ def _level_stair_contacts(fronts, candidates, forms, ground, pavement):
         front = fronts[index]
         if front.walk is not None:
             continue
-        point, axis, normal = candidate.point, candidate.axis, candidate.normal
-        end = point + candidate.depth * normal
-        edge = shapely.LineString(end + np.outer([-0.5, 0.5], axis * APPROACH_WIDTH_M))
+        contact = _stair_contact(candidate, front.approach)
+        if contact is None:
+            continue
+        area, start, edge = contact
         levels = ground.height_range(edge)
         if levels is None or levels[1] - levels[0] <= SILL_MAX_STEP_M:
             continue
-        stairs = _entry_strip(point, axis, normal, 0, candidate.depth, APPROACH_WIDTH_M)
-        area = front.approach.difference(stairs, grid_size=1e-6)
-        if area.geom_type != "Polygon" or area.is_empty:
-            continue
         if routes is None:
             routes = WallGround(pavement)
-        start = area.intersection(
-            _entry_strip(
-                end,
-                axis,
-                normal,
-                -CONTACT_TOLERANCE_M,
-                ENTRY_SLAB_DEPTH_M / 2,
-                APPROACH_WIDTH_M,
-            )
-        )
         bottom = forms[index].bottom
         count = int(np.ceil((bottom - front.ground) / RISER_M))
         faces = ground.index.query(area, "intersects")
         grade = max(
             MAXIMUM_GRADE, np.linalg.norm(ground.slopes[faces], axis=1).max(initial=0)
         )
-        for level in (front.ground, max(bottom - count * 0.18, levels[0])):
+        for level in (
+            front.ground,
+            max(bottom - count * MAX_FITTED_RISER_M, levels[0]),
+        ):
             if level != front.ground and not _stoop_supported(
                 candidate, bottom, level, ground, count
             ):
@@ -1021,13 +1058,42 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             if not row.approach.intersects(destinations)
         )
 
-    for i, tall, candidate in options():
+    rejected = []
+    footways = {name: pavement[name] for name in WALK_MATERIALS if name in pavement}
+
+    def attempts():
+        for i, tall, candidate in options():
+            yield i, tall, candidate, None
+        # Preserve every accepted route before cutting into the soil.
+        if not rejected or not pavement:
+            return
+        occupied = shapely.STRtree([front.approach for front in result.values()])
+        repaired = []
+        routes = None
+        for i, tall, candidate in rejected:
+            if i in decided or occupied.query(candidate.approach, "intersects").size:
+                continue
+            if any(candidate.approach.intersects(other) for other in repaired):
+                continue
+            if routes is None:
+                routes = WallGround(pavement)
+            fit = _fit_stair_approach(candidate, forms[i].bottom, wall_ground, routes)
+            if fit is not None:
+                yield i, tall, candidate, fit
+                if i in result:
+                    repaired.append(candidate.approach)
+
+    for i, tall, candidate, repair in attempts():
         if i in decided:
             continue
         side, station = candidate.side, candidate.station
         bottom = forms[i].bottom
         floor, ramp = (), ()
-        if candidate.direct:
+        walk = risers = None
+        if repair is not None:
+            ground_z, risers, walk = repair
+            sill = None
+        elif candidate.direct:
             sill = (
                 _paving_sill(candidate, support, bottom, paving_support)
                 if candidate.pave_landing
@@ -1040,6 +1106,8 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             sill = None
             ground_z = _entry_ground(candidate, support)
             if ground_z is None:
+                if wall_ground is not None:
+                    rejected.append((i, tall, candidate))
                 continue
             if (
                 wall_ground is not None
@@ -1063,13 +1131,14 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         min_rise = 0.015 if tall else 0.12
         if sill is None and (
             bottom - ground_z <= min_rise
-            or _flight_depth(int(np.ceil((bottom - ground_z) / RISER_M)))
+            or _flight_depth(risers or int(np.ceil((bottom - ground_z) / RISER_M)))
             != candidate.depth
         ):
             continue
         if (
             sill is None
             and wall_ground is not None
+            and repair is None
             and not _stoop_supported(candidate, bottom, ground_z, wall_ground)
         ):
             continue
@@ -1105,6 +1174,8 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             ground_z,
             candidate.approach,
             low=not tall,
+            walk=walk,
+            risers=risers,
             sill=sill,
             floor=floor,
             ramp=ramp,
@@ -1118,7 +1189,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         _walk_options(stoops, result, forms, public_frontages, preferred),
         forms,
         wall_ground,
-        {name: pavement[name] for name in WALK_MATERIALS if name in pavement},
+        footways,
         reserved.union(restrictions),
     )
     _level_stair_contacts(result, stoops, forms, wall_ground, pavement)

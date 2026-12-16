@@ -1,0 +1,73 @@
+import unittest
+from types import SimpleNamespace
+
+import numpy as np
+import shapely
+from outshine.architecture.buildings.entrances import APPROACH_DEPTH_M, frontages
+from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
+from outshine.terrain.wall_ground import WallGround
+
+
+def strip(near, far, high, low):
+    return (
+        [(-8, -far, low), (8, -far, low), (8, -near, high), (-8, -near, high)],
+        [[0, 1, 2], [0, 2, 3]],
+    )
+
+
+def entrance(bottom, street=None):
+    house = SimpleNamespace(
+        polygon=shapely.box(-4, 0, 4, 7),
+        foundation=SimpleNamespace(apron_m=0),
+        bottom=bottom,
+        top=bottom + 4,
+        passages=(),
+        group=None,
+    )
+    deck, faces = strip(0, APPROACH_DEPTH_M, 0.14, 0.14)
+    verge, slope = strip(APPROACH_DEPTH_M, 2.55, 0.14, 0)
+    terrain = {"ground": (deck + verge, faces + (np.array(slope) + 4).tolist())}
+    path = {"sidewalk": strip(2.55, 4.55, 0, 0)}
+    features = []
+    if street:
+        path = {"road": strip(2.55, 6.55, 0, 0)}
+        axis = shapely.LineString([(-8, -4.55), (8, -4.55)])
+        features.append(("transportation", axis, {"width": 4, **street}))
+    return frontages(
+        [house],
+        [()],
+        features,
+        shapely.Polygon(),
+        terrain,
+        path,
+        WallGround(terrain | path),
+    )
+
+
+class StairApproachFit(unittest.TestCase):
+    def test_fit_a_short_steep_verge_to_the_existing_path(self):
+        front = entrance(0.70)[0]
+        self.assertEqual(front.risers, 4)
+        self.assertIsNone(front.sill)
+        self.assertAlmostEqual(front.ground, 0)
+        self.assertAlmostEqual(front.stairs.bounds[1], -APPROACH_DEPTH_M)
+        self.assertAlmostEqual(front.walk.contact.bounds[1], -2.55)
+        mesh = front.walk.mesh
+        fitted = WallGround.from_triangles(mesh.vertices[mesh.triangles])
+        self.assertLessEqual(
+            np.linalg.norm(fitted.slopes, axis=1).max(), MAXIMUM_GRADE + 1e-6
+        )
+        for edge in (-APPROACH_DEPTH_M, -2.55):
+            contact = mesh.vertices[np.isclose(mesh.vertices[:, 1], edge), 2]
+            self.assertGreaterEqual(len(contact), 2)
+            np.testing.assert_allclose(contact, 0, atol=1e-5)
+
+    def test_connect_only_to_public_local_streets(self):
+        front = entrance(0.70, {"class": "minor"})[0]
+        self.assertEqual(front.risers, 4)
+        self.assertAlmostEqual(front.walk.contact.bounds[1], -2.55)
+        self.assertFalse(entrance(0.70, {"class": "primary"}))
+        self.assertFalse(entrance(0.70, {"class": "minor", "foot": "no"}))
+
+    def test_do_not_force_a_flight_into_too_short_a_run(self):
+        self.assertFalse(entrance(1.25))
