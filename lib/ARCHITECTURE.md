@@ -312,6 +312,15 @@ shorter than two fixture lengths. The private hall uses the same layout
 only on the clipped segment ending at the stair. Illuminance requires a
 separate check. The geometry and spotlights share the same seats.
 
+`transport.station_lighting` rates the ceiling fixtures for bus and rail
+platforms, underpasses, galleries and connecting passages. The nominal
+direct contribution beneath one fixture is 60 lux before attenuation,
+shadowing and contributions from neighbours. Cap the intensity at 3600 cd.
+Use the vertical distance from the emitter to the selected floor. For a
+sloping passage or stair, sample the highest tread or floor triangle below
+the emitter. A missing sample retains the pedestrian lamp rating. World
+assembly converts these local lights to geodetic spotlights.
+
 At material export, `buildings.station_wayfinding` reads the selected
 gallery branches and paired platform stairs. Measure each turn from its
 lower port towards the junction. Orient the arrow and rising steps along

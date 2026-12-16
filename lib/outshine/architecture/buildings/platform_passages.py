@@ -9,6 +9,7 @@ from outshine.architecture.transport.bridges import cap_mesh, slab
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.route_class import NON_PUBLIC
 from outshine.architecture.transport.tunnel_lighting import (
+    PEDESTRIAN_LIGHT_SPACING_M,
     ceiling_luminaires,
     draw_tunnel_luminaires,
 )
@@ -47,11 +48,17 @@ class PlatformPassage:
     def luminaires(self):
         if self.tunnel:
             return (
-                ceiling_luminaires(self.axis, self.tunnel.stair_ceiling, spacing=4.0)
+                ceiling_luminaires(
+                    self.axis,
+                    self.tunnel.stair_ceiling,
+                    spacing=PEDESTRIAN_LIGHT_SPACING_M,
+                )
                 + self.tunnel.luminaires
             )
         return ceiling_luminaires(
-            self.axis, lambda xy: np.full(len(xy), self.ceiling), spacing=4.0
+            self.axis,
+            lambda xy: np.full(len(xy), self.ceiling),
+            spacing=PEDESTRIAN_LIGHT_SPACING_M,
         )
 
 

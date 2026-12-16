@@ -23,6 +23,7 @@ from outshine.architecture.transport.stairs import (
 )
 from outshine.architecture.transport.tunnel_guards import draw_retaining_edge_guards
 from outshine.architecture.transport.tunnel_lighting import (
+    PEDESTRIAN_LIGHT_SPACING_M,
     ceiling_luminaires,
     draw_tunnel_luminaires,
 )
@@ -72,7 +73,9 @@ class PlatformUnderpass:
     @property
     def luminaires(self):
         return ceiling_luminaires(
-            self.axis, lambda xy: np.full(len(xy), self.floor + HEADROOM_M), spacing=4.0
+            self.axis,
+            lambda xy: np.full(len(xy), self.floor + HEADROOM_M),
+            spacing=PEDESTRIAN_LIGHT_SPACING_M,
         )
 
     def cuts(self):

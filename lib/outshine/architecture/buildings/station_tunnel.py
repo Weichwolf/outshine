@@ -18,7 +18,10 @@ from outshine.architecture.transport.stairs import (
     fit_counted_stairway,
     stairway_from_treads,
 )
-from outshine.architecture.transport.tunnel_lighting import ceiling_luminaires
+from outshine.architecture.transport.tunnel_lighting import (
+    PEDESTRIAN_LIGHT_SPACING_M,
+    ceiling_luminaires,
+)
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import add_polygon_cap, vertical_faces
 from outshine.geometry.route_sections import profile_triangles, route_sections
@@ -59,7 +62,9 @@ class StreetTunnel:
     def luminaires(self):
         height = indexed_surface_elevations((self.floor.reshape(-1, 3), self.faces))
         return ceiling_luminaires(
-            self.axis, lambda xy: height(xy) + HEADROOM_M, spacing=4.0
+            self.axis,
+            lambda xy: height(xy) + HEADROOM_M,
+            spacing=PEDESTRIAN_LIGHT_SPACING_M,
         )
 
 
