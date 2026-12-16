@@ -24,7 +24,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import replace_terrain_patch
 from outshine.terrain.wall_ground import WallGround
 
-from .boarding_pads import MAXIMUM_CROSSFALL
+from .boarding_pads import MAXIMUM_CROSSFALL, available_pads
 from .station_exit import turn_bands, usable_turn
 from .station_sidewalks import _tie, station_grid
 from .station_stops import DOOR_WIDTH_M
@@ -433,6 +433,75 @@ def _branches(centre, first, domain, pavement, local, radius):
                     break
 
 
+def _fit_pad(pavement, pad, frame):
+    """Keep every rim knot and the centre of the door contact fixed."""
+    area = pad.extent
+    tol = CONTACT_TOLERANCE_M
+    original = Mesh(*crop_triangles(*pavement, area.buffer(1).bounds))
+    xyz = original.vertices[original.triangles]
+    cells = shapely.polygons(xyz[:, :, :2])
+    if not shapely.union_all(cells).buffer(tol).covers(area):
+        return
+    seam = shapely.get_coordinates(shapely.intersection(cells, area.boundary))
+    half = DOOR_WIDTH_M / 2
+    row = np.linspace(-half - 0.01, half + 0.01, 9)
+    points = np.stack(np.meshgrid(row + half, row), axis=-1).reshape(-1, 2)
+    grid = station_grid(
+        area,
+        xyz,
+        [
+            seam,
+            shapely.get_coordinates(area.segmentize(0.15)),
+            pad.origin[None],
+            pad.origin + points @ frame,
+        ],
+    )
+    if grid is None:
+        return
+    xy = grid.vertices[:, :2]
+    anchor = np.linalg.norm(xy - pad.origin, axis=1) <= tol
+    if not anchor.any() or np.any(abs(grid.vertices[anchor, 2] - pad.level) > tol):
+        return
+    pinned = anchor | shapely.dwithin(shapely.points(xy), area.boundary, tol)
+    limit = MAXIMUM_GRADE - 0.0002
+    delta = fit_walk_grades(
+        grid,
+        area,
+        [(pad.core, frame)],
+        pinned,
+        MAXIMUM_ADJUSTMENT_M,
+        limit,
+        MAXIMUM_CROSSFALL - 0.0002,
+        surface_grade=limit,
+        surface_frames=8,
+        minimize_peak=True,
+    )
+    if delta is None:
+        return
+    levels = grid.vertices[:, 2] + delta
+    fitted = Mesh(np.c_[xy, levels], grid.triangles)
+    step = pavement_seam_step(original, fitted, area.boundary)
+    if (
+        step is None
+        or step > tol
+        or peak_surface_change(original, fitted) > MAXIMUM_ADJUSTMENT_M
+    ):
+        return
+    slopes = _face_gradients(xy, grid.triangles, levels)
+    inside = shapely.intersects(
+        shapely.polygons(xy[grid.triangles]), pad.core.buffer(-0.005)
+    )
+    if np.max(np.linalg.norm(slopes, axis=1)) > MAXIMUM_GRADE or np.any(
+        abs(slopes[inside] @ frame[1]) > MAXIMUM_CROSSFALL
+    ):
+        return
+    surface = WallGround.from_triangles(fitted.vertices[grid.triangles])
+    revised = replace_terrain_patch(
+        *pavement, fitted.vertices, grid.triangles, footprint=area
+    )
+    return revised, surface
+
+
 def fit_boarding_walks(platform, vertices, faces):
     """Extend from the nearest car in both directions, keeping unjoined stops."""
     doors = [
@@ -443,6 +512,20 @@ def fit_boarding_walks(platform, vertices, faces):
     pavement = vertices, faces
     if not doors or platform.end_ramp or platform.boarding_walks:
         return platform, pavement
+    # Retry narrow shoulders at millimetre resolution for the first
+    # centimetre, then centimetres up to half a walk grid interval.
+    for mm in (*range(11), *range(20, int(500 * LINK_SPACING_M) + 1, 10)):
+        retry = False
+        for pad, frame in available_pads(platform, extra=mm / 1000):
+            fitted = _fit_pad(pavement, pad, frame)
+            if fitted is None:
+                retry = True
+                continue
+            pavement, surface = fitted
+            pad = replace(pad, surface=surface)
+            platform = replace(platform, boarding_pads=(*platform.boarding_pads, pad))
+        if not retry:
+            break
     walks, surfaces, areas = [], [], []
     for landing in platform.landings:
         origin = landing.edge.mean(axis=0)

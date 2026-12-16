@@ -397,6 +397,25 @@ corners before triangulation. Check the emitted faces throughout the
 taper, since a small height change can still create a steep triangle.
 A skipped fit leaves the original surface subject to the same checks.
 
+### When the planar taper exceeds the grade budget
+
+A steep chord or a ridge can defeat the plane even when a triangulated
+surface fits. If the sum of plane grade and peak corner correction divided
+by shoulder width exceeds the limit, [fit the emitted paving](../../../lib/outshine/architecture/buildings/boarding_walks.py)
+before joining walks to the stair. Keep the door centre and all height
+breaks along the outer seam fixed. Include a nine by nine grid over the
+guarded square. Bound transverse grade there and gradient magnitude on
+the entire patch using eight frames. Minimize peak vertex change before
+the weighted fit. Check the seam, face gradients and the largest height
+difference at vertices of the old and new triangle intersections.
+
+Try the original footprint first. Extend the shoulder in 1 mm steps
+through 10 mm and then 10 mm steps up to half a walk grid interval.
+Clip to the platform interior with a 5 mm setback and recheck stair
+heads and neighbouring doors on every attempt. Stop on success. The
+rational check below can exclude individual smaller trials. It leaves
+intermediate widths and different triangulations open.
+
 ### Turning from a door towards a stair
 
 A walking strip limits the longitudinal and transverse components of

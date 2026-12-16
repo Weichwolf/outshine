@@ -7,6 +7,7 @@ import shapely
 
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.wall_ground import WallGround
 
 from .station_stops import DOOR_WIDTH_M
 
@@ -20,6 +21,7 @@ class BoardingPad:
     level: float
     core: shapely.Polygon
     extent: shapely.Polygon
+    surface: WallGround | None = None
 
     @property
     def breaks(self):
@@ -40,6 +42,11 @@ class BoardingPad:
         if not len(ids):
             return
         points = xy[ids]
+        if self.surface is not None:
+            fitted = self.surface.heights(points)
+            keep = np.isfinite(fitted)
+            heights[ids[keep]] = fitted[keep]
+            return
         target = self.level + (points - self.origin) @ self.gradient
         samples = shapely.points(points)
         inside = shapely.distance(samples, self.extent.boundary)
@@ -47,7 +54,7 @@ class BoardingPad:
         heights[ids] += (target - heights[ids]) * inside / (inside + outside)
 
 
-def _pad(platform, door, landing):
+def _pad(platform, door, landing, *, constrained):
     start = landing[:2]
     normal = start - door[:2]
     reach = np.linalg.norm(normal)
@@ -93,30 +100,46 @@ def _pad(platform, door, landing):
     gradient = along * normal + grade * side
     delta = np.max(abs(landing[2] + (corners - start) @ gradient - levels))
     shoulder = min(half, core.distance(platform.footprint.boundary) - 0.005)
-    if shoulder <= 0 or np.linalg.norm(gradient) + delta / shoulder > MAXIMUM_GRADE:
+    if shoulder <= 0:
+        return
+    needs_mesh = np.linalg.norm(gradient) + delta / shoulder > MAXIMUM_GRADE
+    if needs_mesh != constrained:
         return
     extent = core.buffer(shoulder, join_style="mitre").intersection(
         platform.footprint.buffer(-0.002)
     )
     if extent.geom_type != "Polygon" or not extent.contains(core):
         return
-    return BoardingPad(start, gradient, landing[2], core, extent)
+    return BoardingPad(start, gradient, landing[2], core, extent), frame
 
 
-def fit_boarding_pads(platform):
+def available_pads(platform, *, extra=None):
     """Leave existing contacts and overlapping landing zones unchanged."""
-    if not platform.stops or platform.end_ramp or platform.boarding_pads:
-        return platform
+    if platform.end_ramp:
+        return
     pairs = [
         (door, landing)
         for stop in platform.stops
         for door, landing in zip(stop.doors, stop.landings, strict=True)
     ]
-    pads = []
+    pads = list(platform.boarding_pads)
     for i, (door, landing) in enumerate(pairs):
-        pad = _pad(platform, door, landing)
-        if pad is None:
+        candidate = _pad(platform, door, landing, constrained=extra is not None)
+        if candidate is None:
             continue
+        pad, frame = candidate
+        if extra:
+            # Grow only on available paving. Retain the lip setback.
+            area = pad.extent.buffer(extra, join_style="mitre").intersection(
+                platform.footprint.buffer(-0.005)
+            )
+            if (
+                area.geom_type != "Polygon"
+                or area.interiors
+                or not area.contains(pad.core)
+            ):
+                continue
+            pad = replace(pad, extent=area)
         if any(pad.extent.intersects(other.extent) for other in pads):
             continue
         # A second door may already have a compliant landing.
@@ -135,4 +158,11 @@ def fit_boarding_pads(platform):
         ):
             continue
         pads.append(pad)
-    return replace(platform, boarding_pads=tuple(pads)) if pads else platform
+        yield pad, frame
+
+
+def fit_boarding_pads(platform):
+    if platform.boarding_pads:
+        return platform
+    pads = tuple(pad for pad, _ in available_pads(platform))
+    return replace(platform, boarding_pads=pads) if pads else platform

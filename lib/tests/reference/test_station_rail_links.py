@@ -91,6 +91,7 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
 from outshine.world.mesh import assemble
 
+from lib.tests.fixtures.infrastructure.grade_certificates import audit_ties
 from lib.tests.fixtures.infrastructure.rail_vehicle import body_clearance
 from lib.tests.fixtures.infrastructure.stair_review import platform_stair_profile
 
@@ -1440,6 +1441,60 @@ class StationRailLinkTest(unittest.TestCase):
                     fitted.heights(offsets + [x, y]),
                     z + offsets @ [sign * 0.0198, 0.01],
                 )
+
+    def test_mesh_pad_keeps_the_door_and_lip_when_the_taper_is_too_steep(self):
+        from outshine.architecture.transport.heights import _face_gradients
+
+        platform = self._boarding_platform(0.033)
+        self.assertIs(fit_boarding_pads(platform), platform)
+        xy = np.asarray(platform.footprint.exterior.coords)[:4]
+        original = np.c_[xy, platform.heights(xy)]
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        with audit_ties() as attempts:
+            fitted, (v, f) = fit_boarding_walks(platform, original, faces)
+        self.assertEqual(attempts[0]["status"], "infeasible mesh")
+        accepted = [a for a in attempts if a["status"] == "fitted mesh"]
+        self.assertEqual(len(accepted), 2)
+        for entry in accepted:
+            self.assertAlmostEqual(
+                entry["peak_change_m"] - entry["excluded_change_m"], 2e-6
+            )
+        self.assertEqual(len(fitted.boarding_pads), 2)
+        cells = shapely.polygons(v[f, :2])
+        for pad in fitted.boarding_pads:
+            self.assertIsNotNone(pad.surface)
+            self.assertGreater(pad.extent.distance(platform.footprint.boundary), 0)
+            self.assertAlmostEqual(fitted.heights(pad.origin[None])[0], pad.level)
+            self.assertTrue(shapely.union_all(cells).buffer(1e-6).covers(pad.extent))
+            for area, limit in [(pad.extent, 0.08), (pad.core.buffer(-0.01), 0.02)]:
+                selected = f[shapely.area(shapely.intersection(cells, area)) > 1e-10]
+                slopes = _face_gradients(v[:, :2], selected, v[:, 2])
+                measured = (
+                    np.linalg.norm(slopes, axis=1)
+                    if limit == 0.08
+                    else abs(slopes[:, 0])
+                )
+                self.assertLessEqual(measured.max(), limit)
+            # The two lateral edges force a change of at least half the
+            # difference between the old and allowed rises.
+            knots = v[shapely.contains_xy(pad.extent, *v[:, :2].T)]
+            np.testing.assert_allclose(fitted.heights(knots), knots[:, 2], atol=1e-7)
+            peak = max(abs(knots[:, 2] - platform.heights(knots)))
+            self.assertGreaterEqual(peak + 1e-8, 0.61 * (0.033 - 0.0198))
+            self.assertLess(peak, 0.010)
+        again, _ = fit_boarding_walks(fitted, v, f)
+        self.assertIs(again, fitted)
+
+    def test_mesh_pad_growth_stops_at_the_adjacent_stair(self):
+        from outshine.architecture.buildings.boarding_pads import available_pads
+
+        edge = np.array([[0.91, 0.25], [0.91, 1.25]])
+        head = PlatformLanding(edge, 0.0, 0.1, shapely.LineString(edge))
+        platform = replace(self._boarding_platform(0.033), landings=(head,))
+        initial = list(available_pads(platform, extra=0))
+        self.assertEqual(len(initial), 2)
+        ((remote, _),) = available_pads(platform, extra=0.11)
+        np.testing.assert_allclose(remote.origin, platform.stops[0].landings[1, :2])
 
     def test_boarding_pad_checks_internal_slopes_only_inside_the_door(self):
         platform = self._boarding_platform(0.0, setback=0.35)
