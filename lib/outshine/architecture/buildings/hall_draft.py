@@ -86,6 +86,10 @@ class HallDraft:
 
     def rehearse(self, meshes, ground_faces):
         """Use a packed replay drawn with these forms. Never publish its indices."""
+        if any(not isinstance(v, np.ndarray) for v, _ in meshes.values()):
+            raise ValueError("The station replay must be packed")
+        if "paving" in meshes.surface_blends:
+            return None
         hall = self.hall
         transfer = self.route.transfers[-1].transfer
         stair = transfer.stair
@@ -122,7 +126,7 @@ class HallDraft:
         panels = v[f]
         flat = panels[np.ptp(panels[:, :, 2], axis=1) == 0]
         blocked = transfer_obstructions(
-            candidate, flat, transfer.floor.union(stair.footprint)
+            candidate, flat, HEADROOM_M, footprint=transfer.floor.union(stair.footprint)
         )
         v, f = pavement
         cells = v[f]
@@ -133,7 +137,9 @@ class HallDraft:
         if not shapely.union_all(parts).buffer(1e-6).covers(transfer.landing):
             return None
         v, f = project_triangles(parts, cells[owners])
-        upper = transfer_obstructions(candidate, v[f], transfer.landing)
+        upper = transfer_obstructions(
+            candidate, v[f], HEADROOM_M, footprint=transfer.landing
+        )
         for name, (v, f) in draft.items():
             candidate.add(name, v, f)
         candidate.pack()

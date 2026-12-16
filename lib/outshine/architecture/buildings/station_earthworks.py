@@ -2,7 +2,6 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
-from hashlib import sha256
 
 import numpy as np
 import shapely
@@ -12,56 +11,56 @@ from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 
 
-def _fingerprint(points, faces):
-    return sha256(np.asarray(points, dtype=float)[faces].tobytes()).digest()
+def _keys(points, faces):
+    """Use all nine coordinates, including winding, without spatial rounding."""
+    cells = np.ascontiguousarray(np.asarray(points, dtype=float)[faces])
+    return (
+        cells.reshape(-1, 9).view(np.dtype((np.void, 9 * cells.itemsize))).reshape(-1)
+    )
 
 
 @dataclass(frozen=True, slots=True, eq=False)
 class EarthworkFaces:
     material: str
-    span: slice
-    fingerprint: bytes
+    keys: np.ndarray
     rim: shapely.Geometry | None
 
     @classmethod
-    def before_add(cls, meshes, material, points, faces, *, rim=None):
-        start = len(meshes.get(material, ((), ()))[1])
-        return cls(
-            material,
-            slice(start, start + len(faces)),
-            _fingerprint(points, faces),
-            rim,
-        )
+    def record(cls, material, points, faces, *, rim=None):
+        keys = _keys(points, faces)
+        keys.flags.writeable = False
+        return cls(material, keys, rim)
 
-    def matches(self, meshes):
-        if self.material not in meshes:
-            return False
-        v, f = meshes[self.material]
-        return self.fingerprint == _fingerprint(v, f[self.span])
+
+def _owned_faces(v, f, batches):
+    # Ground fitting can split or reorder earlier faces. A changed triangle
+    # or an ambiguous pair of coincident faces must remain in the scene.
+    source, times = np.unique(np.concatenate(batches), return_counts=True)
+    actual, ids, counts = np.unique(_keys(v, f), return_index=True, return_counts=True)
+    return ids[(counts == 1) & np.isin(actual, source[times == 1])]
 
 
 def excavate(meshes, records, cuts):
     """Clip only the recorded faces. The result has private face numbering."""
-    spans = defaultdict(list)
+    batches = defaultdict(list)
     for item in records:
         if item.rim is None and (
             item.material not in SOIL_MATERIALS or item.material == CHANNEL_BANK
         ):
             continue
-        if not item.matches(meshes) or item.material in meshes.surface_blends:
-            raise ValueError("Changed or blended station earthwork")
-        spans[item.material].append(item.span)
+        if item.material in meshes and item.material not in meshes.surface_blends:
+            batches[item.material].append(item.keys)
     candidate = MeshBuffers(meshes)
     candidate.surface_blends = meshes.surface_blends.copy()
-    for name, parts in spans.items():
+    for name, keys in batches.items():
         v, f = meshes[name]
-        selected = np.zeros(len(f), dtype=bool)
-        for part in parts:
-            selected[part] = True
-        points, faces = v, f[selected]
+        ids = _owned_faces(v, f, keys)
+        if not len(ids):
+            continue
+        points, faces = v, f[ids]
         for cut in cuts:
             points, faces = cut.subtract(points, faces)
         if points is not v:
-            candidate[name] = v, f[~selected]
+            candidate[name] = v, np.delete(f, ids, axis=0)
             candidate.add(name, points, faces)
     return candidate

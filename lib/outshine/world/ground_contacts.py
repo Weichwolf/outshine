@@ -3493,13 +3493,16 @@ def _fit_ground_contacts(
                         earthwork, graded_vertices, indices
                     )
                 if (
-                    station.passages.halls and len(indices)
+                    station.passages.halls
+                    and len(indices)
                     and isinstance(earthwork, (HallConcourse, SurfacePlatform))
                     and material != ground_material
                 ):
-                    station_earthworks.append(EarthworkFaces.before_add(
-                        meshes, material, graded_vertices, indices, rim=earthwork.footprint
-                    ))
+                    station_earthworks.append(
+                        EarthworkFaces.record(
+                            material, graded_vertices, indices, rim=earthwork.footprint
+                        )
+                    )
                 if id(earthwork) in separately_drawn and material == ground_material:
                     continue
                 if isinstance(earthwork, HallConcourse) and material == ground_material:
@@ -3555,7 +3558,7 @@ def _fit_ground_contacts(
             triangles = inverse.reshape(-1, 3)
             if station.passages.halls and name in SOIL_MATERIALS:
                 station_earthworks.append(
-                    EarthworkFaces.before_add(meshes, name, terrain, triangles)
+                    EarthworkFaces.record(name, terrain, triangles)
                 )
             add_ground_surface(name, terrain, triangles)
             if shore.contacts:

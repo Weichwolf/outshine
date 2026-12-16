@@ -117,6 +117,10 @@ class ArchitectureDependencies(unittest.TestCase):
         self.assertFalse({graph, transfers} & self.graph[search])
         self.assertFalse({gallery, search, checks} & (self.graph[routes] | self.graph[transfers]))
         self.assertIn(checks, self.graph[search])
+        draft = package + "buildings.hall_draft"
+        self.assertIn(draft, self.graph[finish])
+        self.assertIn(checks, self.graph[draft])
+        self.assertNotIn(draft, self.graph["outshine.world.mesh"])
         for name in ("station_flights", "station_landings"):
             shared = package + "buildings." + name
             self.assertIn(shared, self.graph[gallery])
@@ -152,6 +156,7 @@ class ArchitectureDependencies(unittest.TestCase):
                 package + "covered_access",
                 package + "buildings.station_branches",
                 package + "buildings.hall_transfers",
+                package + "buildings.hall_draft",
                 package + "buildings.hall_routes",
                 package + "buildings.boarding_walks",
             }
