@@ -302,7 +302,7 @@ from outshine.terrain.bank_cover import draw_bank_cover
 from outshine.terrain.contact_surface import compound_ground
 from outshine.terrain.cover_plan import plan_ground_cover
 from outshine.terrain.forest_roadside import (
-    junction_dust_edges,
+    junction_margins,
     pavement_margin_breaks,
     roadside_bands,
     roadside_contacts,
@@ -3206,7 +3206,7 @@ def _fit_ground_contacts(
         extent, footprints, names, graded, (track_paving, bodies),
     )
     barriers = (extent.boundary, track_paving, bodies, junction_area, reserved_decks, *structures)
-    corners = junction_dust_edges(road, walks, (*barriers, *obstacles))
+    corners, corner_shoulders = junction_margins(road, walks, (*barriers, *obstacles))
     if not corners.is_empty:
         edges = edges.union(corners)
     if not edges.is_empty:
@@ -3236,6 +3236,8 @@ def _fit_ground_contacts(
         edges, shoulder = roadside_bands(road, extent, reserved)
         if not corners.is_empty:
             edges = edges.union(corners)
+        if not corner_shoulders.is_empty:
+            shoulder = shoulder.union(corner_shoulders)
         if not edges.is_empty:
             support.natural_pavement_edges = edges
             breaks.extend(pavement_margin_breaks(edges, road))

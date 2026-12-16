@@ -21,20 +21,27 @@ SHOULDER_WIDTH_M = 1.45
 PAVEMENT_MARGIN_M = 0.52
 
 
-def junction_dust_edges(road, walk, excluded):
-    """Share only the soil-facing outline at the ends of a paved joint."""
+def junction_margins(road, walk, excluded):
+    """Continue the soil shoulder up to a walk end without following the walk."""
     road, walk = polygonal_area(road), polygonal_area(walk)
     joint = road.intersection(walk, grid_size=1e-6)
     if joint.is_empty:
-        return shapely.LineString()
+        return shapely.LineString(), shapely.LineString()
     outline = polygonal_area(road.union(walk, grid_size=1e-6)).boundary
-    ends = shapely.get_parts(outline.intersection(joint))
-    corners = ends[shapely.get_dimensions(ends) == 0]
+    contacts = shapely.get_parts(outline.intersection(joint))
+    corners = contacts[shapely.get_dimensions(contacts) == 0]
     if not len(corners):
-        return shapely.LineString()
+        return shapely.LineString(), shapely.LineString()
     reach = max(PAVEMENT_MARGIN_M, WALK_DUST_MARGIN_M)
-    exposed = outline.intersection(shapely.multipoints(corners).buffer(reach, quad_segs=4))
-    return exposed.difference(shapely.union_all(excluded).buffer(reach, quad_segs=4))
+    ends = shapely.multipoints(corners)
+    obstacles = shapely.union_all(excluded)
+
+    def exposed(edge, radius):
+        local = edge.intersection(ends.buffer(radius, quad_segs=4))
+        return local.difference(obstacles.buffer(radius, quad_segs=4))
+
+    roadside = road.boundary.difference(walk, grid_size=1e-6)
+    return exposed(outline, reach), exposed(roadside, SHOULDER_WIDTH_M)
 
 
 def roadside_contacts(road, ground, reserved, *, clearance=SHOULDER_WIDTH_M):
