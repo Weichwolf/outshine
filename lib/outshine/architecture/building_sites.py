@@ -49,6 +49,7 @@ from .buildings.rail_cross_track_covers import (
 from .buildings.rail_station import MINIMUM_LINTEL, plan_surface_station_halls
 from .buildings.rail_yard_clearance import fit_yard_corners, rail_walk_conflicts
 from .buildings.structures import suppressed
+from .buildings.walk_shelters import WalkShelter, walk_shelters
 from .transport.rail_path_clearance import fit_railside_paths
 from .transport.stairs import select_ground_flights, station_rail_space
 
@@ -59,6 +60,7 @@ class BuildingSurvey:
     canopies: tuple
     aliases: tuple[BuildingFootprintAlias, ...] = ()
     omissions: tuple[BuildingFootprintOmission, ...] = ()
+    walk_shelters: tuple[WalkShelter, ...] = ()
 
     @property
     def geometries(self):
@@ -98,9 +100,10 @@ def survey_buildings(features, rail_lines, *, transport, extent, observations=No
     canopy_plans = tuple(dict.fromkeys(canopies.values()))
     footprints = fit_yard_corners(features, footprints, rail_lines, aliases)
     conflicts = rail_walk_conflicts(transport, footprints, rail_lines, aliases)
+    shelters = walk_shelters(features, footprints, canopies)
     retained, omissions = [], []
     for outline, tags in footprints:
-        if outline in canopies:
+        if outline in canopies or outline in shelters:
             continue
         omission = building_footprint_omission(
             outline, tags, remaining_area_m2=conflicts.get(outline)
@@ -125,6 +128,7 @@ def survey_buildings(features, rail_lines, *, transport, extent, observations=No
         canopy_plans,
         aliases,
         tuple(omissions),
+        tuple(shelters.values()),
     )
 
 
