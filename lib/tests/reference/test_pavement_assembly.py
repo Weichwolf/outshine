@@ -29,6 +29,7 @@ from outshine.architecture.transport.junction_grade_constraints import (
     junction_grade_constraints,
 )
 from outshine.architecture.transport.passage_approaches import _layouts, _side_links
+from outshine.architecture.transport.passage_side_walks import side_return
 from outshine.architecture.transport.paved_walk_routes import (
     find_paved_walk,
     sparse_walk_sites,
@@ -61,10 +62,15 @@ from outshine.architecture.transport.receiving_walks import (
     fit_receiving_floor,
 )
 from outshine.architecture.transport.retained_bends import _bend_grid, _peak_projection
-from outshine.architecture.transport.return_walks import return_walk_sides, return_walks
+from outshine.architecture.transport.return_walks import (
+    return_walk_sides,
+    return_walks,
+    transverse_returns,
+)
 from outshine.architecture.transport.road_grade_contacts import (
     pavement_edge_profile,
     pavement_route_profile,
+    pavement_seam_step,
     profile_grade,
     surface_index,
 )
@@ -178,6 +184,86 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_side_return_only_narrows_after_trying_both_sides(self):
+        link = shapely.LineString([(0, 0), (10, 0)])
+        area = shapely.box(-0.6, -4, 0.6, 4)
+        faces = np.array([[0, 1, 2], [2, 3, 0]])
+        xy = shapely.get_coordinates(area)[:-1]
+        main = Mesh(np.c_[xy, xy[:, 1] * 0.01], faces)
+        upper = Mesh(main.vertices + [10, 0, 3], faces)
+        # Allow a 1.15 m pair, two 0.15 m guard strips and a wall clearance.
+        wall = shapely.box(3.955, 1, 12, 30)
+        road = shapely.box(-1, -30, 12, -1)
+
+        def fit(reserved, surfaces=None):
+            return side_return(link, area, main, 1.2, upper, reserved, surfaces or {})
+
+        full = fit(wall)
+        self.assertEqual(full.width_m, 1.2)
+        self.assertLess(full.course.coords[2][1], 0)
+        xy = shapely.get_coordinates(road)[:-1]
+        surface = {"road": (np.c_[xy, np.zeros(4)], faces)}
+        narrow = fit(wall, surface)
+        self.assertAlmostEqual(narrow.width_m, 1.15)
+        self.assertGreater(narrow.course.coords[2][1], 0)
+        self.assertAlmostEqual(narrow.seam.length, 1.2)
+        self.assertAlmostEqual(pavement_seam_step(main, narrow.floor, narrow.seam), 0)
+        for option in (full, narrow):
+            floor = option.floor
+            faces = floor.triangles
+            edges = np.vstack([faces[:, [i, i - 1]] for i in range(3)])
+            unique, counts = np.unique(
+                np.sort(edges, axis=1), axis=0, return_counts=True
+            )
+            rim = floor.vertices[unique[counts == 1], :2]
+            self.assertAlmostEqual(
+                shapely.length(shapely.linestrings(rim)).sum(), option.footprint.length
+            )
+        self.assertIsNone(fit(shapely.box(-2, -30, 14, 30)))
+        self.assertIsNone(
+            side_return(
+                link,
+                area,
+                main,
+                1.2,
+                Mesh(upper.vertices - [0, 0, 3], upper.triangles),
+                wall,
+                {},
+            )
+        )
+
+    def test_transverse_returns_keep_level_turns_and_minimal_reach(self):
+        axis = shapely.LineString([(1, 2), (7, 10)])
+        for levels in [(-3, 0), (2, -0.5)]:
+            options = list(transverse_returns(axis, levels, 1.8))
+            self.assertEqual(len(options), 2)
+            for plan in options:
+                self.assertTrue(plan.course.is_simple)
+                self.assertTrue(plan.footprint.is_valid)
+                self.assertTrue(
+                    plan.footprint.buffer(1e-8).covers(
+                        plan.course.buffer(0.4, cap_style="flat")
+                    )
+                )
+                v, f = plan.floor.vertices, plan.floor.triangles
+                edges = v[f[:, 1:]] - v[f[:, :1]]
+                self.assertTrue((np.cross(edges[:, 0], edges[:, 1])[:, 2] > 0).all())
+                self.assertAlmostEqual(
+                    shapely.area(shapely.polygons(v[f, :2])).sum(), plan.footprint.area
+                )
+                sample = WallGround.from_triangles(v[f]).heights
+                np.testing.assert_allclose(
+                    sample(np.asarray(axis.coords)), levels, atol=1e-8
+                )
+                for corner in plan.course.coords[1:-1]:
+                    ring = shapely.Point(corner).buffer(0.4).exterior
+                    self.assertLess(np.ptp(sample(np.array(ring.coords))), 1e-8)
+                self.assertAlmostEqual(0.0798 * plan.run_m, abs(levels[1] - levels[0]))
+                self.assertAlmostEqual(plan.run_m, 2 * (plan.reach_m - 2.7) + 5.2)
+        for levels in [(0, 0.8), (0, np.nan)]:
+            self.assertFalse(list(transverse_returns(axis, levels, 1.8)))
+        self.assertFalse(list(transverse_returns(axis, (0, 3), 4.0)))
+
     def test_return_walk_sides_leave_gates_open_and_require_ground(self):
         axis = shapely.LineString([(0, 0), (14, 0)])
         extent = shapely.box(-10, -10, 20, 10)

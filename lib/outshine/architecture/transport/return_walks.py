@@ -24,19 +24,33 @@ class ReturnWalk:
     setback_m: float
 
 
-def _floor(origin, frame, panels):
+def _floor(origin, frame, panels, *, transverse=()):
     """Share vertices along every join, including the two landing gaps."""
     points = {}
     faces = []
-    for left, right, bottom, top, low, high in panels:
-        corners = (
-            (left, bottom, low),
-            (right, bottom, high),
-            (right, top, high),
-            (left, top, low),
-        )
+
+    def add(corners):
         a, b, c, d = [points.setdefault(point, len(points)) for point in corners]
         faces.extend(((a, b, c), (a, c, d)))
+
+    for left, right, bottom, top, low, high in panels:
+        add(
+            (
+                (left, bottom, low),
+                (right, bottom, high),
+                (right, top, high),
+                (left, top, low),
+            )
+        )
+    for left, right, bottom, top, low, high in transverse:
+        add(
+            (
+                (left, bottom, low),
+                (right, bottom, low),
+                (right, top, high),
+                (left, top, high),
+            )
+        )
     xyz = np.array(list(points))
     xyz[:, :2] = origin + xyz[:, :2] @ frame
     triangles = np.array(faces)
@@ -114,6 +128,76 @@ def return_walks(axis, levels, width, extent, blocked):
         )
         yield ReturnWalk(
             floor, footprint, shapely.LineString(start + route @ frame), run, setback
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class TransverseReturn:
+    floor: Mesh
+    footprint: shapely.Polygon
+    course: shapely.LineString
+    run_m: float
+    reach_m: float
+
+
+def transverse_returns(axis, levels, width):
+    """Use the shortest paired flights at this offset, preserving both levels."""
+    start, end = np.asarray(axis.coords)
+    bottom, top = levels
+    if width <= 0 or not np.isfinite([width, bottom, top]).all():
+        return
+    length = axis.length
+    rise = top - bottom
+    half = width / 2
+    pitch = width + 2 * (RAMP_GUARD_OFFSET_M + COMPACT_POST_WIDTH_M)
+    # Two square landings at the base and the near half of the terminal pad.
+    last = length - half
+    exit_run = last - pitch - width
+    if exit_run <= 0 or abs(rise) <= length * MAXIMUM_GRADE:
+        return
+    run = abs(rise) / (MAXIMUM_GRADE - 0.0002)
+    flight = (run - exit_run) / 2
+    far = half + flight
+    crown = bottom + rise * flight / run
+    shoulder = top - rise * exit_run / run
+    panels = []
+    for left, low, high in ((0, bottom, crown), (pitch, shoulder, crown)):
+        panels.extend(
+            [
+                (-half, half, left, left + width, low, low),
+                (half, far, left, left + width, low, high),
+                (far, far + width, left, left + width, crown, crown),
+            ]
+        )
+    panels.append((far, far + width, width, pitch, crown, crown))
+    exit_panels = [
+        (-half, half, pitch + width, last, shoulder, top),
+        (-half, half, last, length + half, top, top),
+    ]
+    along = (end - start) / length
+    normal = along[::-1] * [-1, 1]
+    for side in (normal, -normal):
+        frame = np.stack((side, along))
+        floor = _floor(start, frame, panels, transverse=exit_panels)
+        footprint = shapely.union_all(
+            shapely.polygons(floor.vertices[floor.triangles, :2])
+        )
+        route = np.array(
+            [
+                [0, 0],
+                [half, 0],
+                [half, far + half],
+                [pitch + half, far + half],
+                [pitch + half, 0],
+                [length, 0],
+            ]
+        )
+        yield TransverseReturn(
+            floor,
+            footprint,
+            shapely.LineString(start + route @ frame[::-1]),
+            run,
+            far + width,
         )
 
 
