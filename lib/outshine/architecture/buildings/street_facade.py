@@ -218,11 +218,25 @@ def entrance_steps(front, bottom):
         yield core, nosing
 
 
+def _stair_finishes(front, bottom):
+    steps = list(entrance_steps(front, bottom))
+    if not steps:
+        return
+    core, stone = map(np.stack, zip(*steps, strict=True))
+    if front.public_entry:
+        # Split the walking surface so the inlay sits flush without overlapping it.
+        treads = core[:, 0]
+        edges = treads.copy()
+        treads[:, 1:3, 2] -= 0.055
+        edges[:, [0, 3]] = treads[:, [1, 2]]
+        yield "balustrade limestone", edges
+    yield "foundation", core.reshape(-1, 4, 3)
+    yield "portal stone", stone.reshape(-1, 4, 3)
+
+
 def _draw_entrance_floor(meshes, front, a, axis, normal, bottom, lights):
     if front.sill is None:
-        flights = zip(*entrance_steps(front, bottom), strict=True)
-        for name, group in zip(("foundation", "portal stone"), flights):
-            panels = np.concatenate(group)
+        for name, panels in _stair_finishes(front, bottom):
             placed(
                 meshes,
                 name,

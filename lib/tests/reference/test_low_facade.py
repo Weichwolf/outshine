@@ -570,7 +570,10 @@ class LowFacadeTest(unittest.TestCase):
         self.assertGreaterEqual(2 * np.min(abs(across)), WALK_WIDTH_M)
         self.assertEqual(set(np.sign(across)), {-1.0, 1.0})
         tread_height = indexed_surface_elevations(meshes["foundation"])
-        seating = rail[:, 2] - tread_height(rail[:, :2])
+        edge_height = indexed_surface_elevations(meshes["balustrade limestone"])
+        seating = rail[:, 2] - np.fmax(
+            tread_height(rail[:, :2]), edge_height(rail[:, :2])
+        )
         self.assertTrue(np.isfinite(seating).all())
         np.testing.assert_allclose(seating[seating < 0], np.full(16, -0.004))
         (light,) = fixtures

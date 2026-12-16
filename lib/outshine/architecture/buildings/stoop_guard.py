@@ -68,14 +68,15 @@ def _pickets(treads, outward, rail_drops):
 
 def draw_stoop_guard(meshes, front, a, axis, normal, bottom, lights):
     treads = tuple(entrance_treads(bottom - front.ground, front.risers))
-    if len(treads) < 3:
+    if len(treads) < 2 or (len(treads) == 2 and not front.public_entry):
         return
     inset = APPROACH_WIDTH_M / 2 - STOOP_HANDRAIL_INSET_M
     outward, rail_drops = np.asarray(list(_rail_seats(treads))).T
     heights = bottom - rail_drops
     transverse = np.r_[axis, 0.0]
     bars, faces = _pickets(treads, outward, rail_drops)
-    for side in (-inset, inset):
+    sides = (inset,) if len(treads) == 2 else (-inset, inset)
+    for side in sides:
         centre = a + (front.station + side) * axis
         seats = np.c_[centre + outward[:, None] * normal, heights]
         tops = seats + [0.0, 0.0, STOOP_HANDRAIL_HEIGHT_M]
