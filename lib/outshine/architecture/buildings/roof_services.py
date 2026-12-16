@@ -5,6 +5,8 @@ import shapely
 
 from ._rectangle import minimum_rectangle
 from .facade import members
+from .facade_site import RESIDENTIAL
+from .roof_access import draw_stair_head
 
 MODULE_M = 1.78
 HALF_DEPTH_M = 1.08
@@ -19,12 +21,20 @@ def _stations(lo, hi, span, aisle):
 
 def table_sites(bed):
     """Align with the roof, keeping whole tables clear of courts and notches."""
-    rect = shapely.get_coordinates(minimum_rectangle(bed))
+    # Resolve equal-area orientations in roof-local coordinates. Keep the
+    # original polygon for all clearance tests.
+    points = shapely.get_coordinates(bed)
+    local = np.round(points - points.min(axis=0), 6)
+    if np.any(np.ptp(local, axis=0) < 2 * HALF_DEPTH_M):
+        return np.empty((0, 2)), np.empty((0, 2)), np.eye(2)
+    rect = shapely.get_coordinates(minimum_rectangle(shapely.MultiPoint(local), local))
     edges = np.diff(rect, axis=0)
     lengths = np.linalg.norm(edges, axis=1)
     index = lengths.argmax()
     x, y = edges[index] / lengths[index]
     axes = np.array([[x, y], [-y, x]])
+    if axes[0, np.abs(axes[0]).argmax()] < 0:
+        axes = -axes
     layouts = (
         _layout(bed, direction) for direction in (axes, np.array([axes[1], -axes[0]]))
     )
@@ -87,7 +97,9 @@ def _solar_field(sites, axes, centre, seed, partial):
     return sites[~clear] if not clear.all() else sites
 
 
-def draw_roof_services(meshes, bed, deck, tags, workplace, *, seed=None):
+def draw_roof_services(
+    meshes, bed, deck, tags, workplace, *, seed=None, latitude=None, above=True
+):
     if bed.is_empty:
         return
     cooling = tags.get("air_conditioning")
@@ -100,22 +112,42 @@ def draw_roof_services(meshes, bed, deck, tags, workplace, *, seed=None):
     )
     if not panels and not mechanical:
         return
+    stairs = (
+        panels
+        and not mechanical
+        and not workplace
+        and tags.get("building") in RESIDENTIAL | {None, "yes"}
+        and tags.get("render_height", 0) >= 6.4
+    )
+    if not above and not stairs:
+        return
     centres, ends, axes = table_sites(bed)
     if not len(centres):
         return
 
     core = np.linalg.norm(centres - centres.mean(axis=0), axis=1).argmin()
+    stairs = stairs and len(centres) > 1
+    if stairs:
+        # Keep the taller volume on the poleward edge of the array.
+        if latitude:
+            core = (centres[:, 1] * np.sign(latitude)).argmax()
+        inward = centres.mean(axis=0) - centres[core]
+        direction = -axes if inward @ axes[0] < -1e-6 else axes
+        draw_stair_head(meshes, centres[core], direction, deck)
+    if not above:
+        return
     centre = centres[core]
     remaining = np.delete(centres, core, axis=0)
     shared = mechanical and not (len(remaining) or len(ends)) and solar == "yes"
-    draw_access(meshes, centre, axes, deck, shared)
+    if not stairs:
+        draw_access(meshes, centre, axes, deck, shared)
     if mechanical:
         fans = 2 if not shared and (workplace or len(centres) > 3) else 1
         location = centre + (-0.30 if shared else 1.18) * axes[0]
         draw_condenser(meshes, location, axes, deck, fans)
     if panels:
         pairs = [_pairs(remaining, axes), ends]
-        if not mechanical or shared:
+        if not stairs and (not mechanical or shared):
             end = centre + (HALF_RUN_M - MODULE_M / 2) * axes[0]
             pairs.append(end[None, :])
         sites = np.concatenate(pairs)

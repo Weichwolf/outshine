@@ -220,7 +220,6 @@ def draw_flat_roof(
     add_polygon_cap(meshes, field, bed, lambda xy: deck)
     if (
         view is not None
-        and view.elevation > top
         and material in (None, "gravel", "concrete", "bitumen", "tar_paper", "asphalt")
         and roof.dwithin(shapely.Point(view.eye), view.focal * 0.5)
     ):
@@ -231,5 +230,14 @@ def draw_flat_roof(
             if tags.get("id") is not None
             else None
         )
-        draw_roof_services(meshes, bed, deck, tags, workplace or industrial, seed=seed)
+        draw_roof_services(
+            meshes,
+            bed,
+            deck,
+            tags,
+            workplace or industrial,
+            seed=seed,
+            latitude=getattr(source, "lat", None),
+            above=view.elevation > top,
+        )
     return deck
