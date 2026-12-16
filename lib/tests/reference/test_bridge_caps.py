@@ -45,11 +45,13 @@ class RoadCapJointTests(unittest.TestCase):
         joints = RoadCapJoints([ground["road"]])
         meshes = MeshBuffers()
         axis = shapely.LineString([(0, 0), (8, 0)])
-        joints.draw(
-            meshes, shapely.box(0, -2, 8, 2), lambda xy: 0, profile=(0.17, [axis])
-        )
+        deck = shapely.box(0, -2, 8, 2)
+        detached = shapely.box(12, -2, 15, 2)
+        joints.draw(meshes, deck.union(detached), lambda xy: 0, profile=(0.17, [axis]))
         points = np.asarray(meshes["road"][0])
-        np.testing.assert_allclose(points[:, 2], road(points[:, :2]), atol=1e-6)
+        main = points[:, 0] <= 8
+        np.testing.assert_allclose(points[main, 2], road(points[main, :2]), atol=1e-6)
+        np.testing.assert_array_equal(points[~main, 2], np.zeros((~main).sum()))
 
     def test_duplicate_cap_emits_no_second_surface(self):
         joints = RoadCapJoints([])

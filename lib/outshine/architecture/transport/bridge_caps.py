@@ -91,9 +91,13 @@ class RoadCapJoints:
         points = triangles.reshape(-1, 3)
         indices = np.arange(len(points)).reshape(-1, 3)
         if profile is not None and contacts:
-            grade_approach(
-                (points, indices), [slice(None)], contacts[0], [profile], span=True
-            )
+            centres = triangles[:, :, :2].mean(axis=1)
+            for part in shapely.get_parts(remaining):
+                inside = shapely.contains_xy(part, *centres.T)
+                if inside.any():
+                    grade_approach(
+                        (points, indices), [inside], contacts[0], [profile], span=True
+                    )
         self._include(triangles)
         meshes.add("road", points, indices)
         return remaining
