@@ -9,6 +9,7 @@ import numpy as np
 from .balconies import BalconyPlan, balcony_plates, balcony_surface
 from .balcony_infill import guard_cladding, without_front
 from .balcony_planters import planter_parts
+from .balcony_seating import seating
 from .facade_site import solar_exposure
 from .guards import MAX_SPACING_M, POST_M
 from .interiors import FINISHED_FLOOR_M
@@ -353,6 +354,8 @@ def draw_stack(
             placed(meshes, "timber louvre", *screen, centre, axis, normal, floor)
         if open_guard:
             placed(meshes, "painted iron", bars, indices, centre, axis, normal, floor)
+        for material, points, faces in seating(plan, site.seed, column, row, normal):
+            placed(meshes, material, points, faces, centre, axis, normal, floor)
         for material, points, faces in planter_parts(
             plan, site, column, row, normal, RAIL_M if open_guard else None
         ):
