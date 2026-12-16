@@ -6,6 +6,10 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.boarding_pads import fit_boarding_pads
+from outshine.architecture.buildings.boarding_walks import (
+    _peak_change,
+    fit_boarding_walks,
+)
 from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.building_form import building_form
 from outshine.architecture.buildings.covered_station_rails import (
@@ -40,6 +44,7 @@ from outshine.architecture.buildings.station_stops import _spans_door, boarding_
 from outshine.architecture.buildings.station_walks import fit_platform_access
 from outshine.architecture.buildings.surface_platforms import (
     MAXIMUM_BOARDING_ERROR_M,
+    PlatformLanding,
     SurfacePlatform,
     _boarding_edges,
     ballast_partition,
@@ -1220,6 +1225,38 @@ class StationRailLinkTest(unittest.TestCase):
         landings = np.c_[xy, platform.heights(xy)]
         stop = SimpleNamespace(doors=landings - [0, 0.4, 0], landings=landings)
         return replace(platform, stops=(stop,))
+
+    def test_boarding_walk_limits_height_change_between_mesh_knots(self):
+        # The two diagonals have identical endpoints on the boundary but
+        # their interpolated elevations differ at the centre.
+        corners = [[0, 0, 0], [1, 0, 0.1], [1, 1, 0], [0, 1, 0.1]]
+        before = Mesh(corners, [[0, 1, 2], [0, 2, 3]])
+        after = Mesh(corners, [[0, 1, 3], [1, 2, 3]])
+        self.assertAlmostEqual(_peak_change(before, after), 0.1)
+
+    def test_boarding_walk_keeps_the_door_and_stair_contacts(self):
+        head = PlatformLanding(
+            np.array([[-4, 1], [-4, 3]]),
+            0,
+            1.5,
+            shapely.LineString([[-4, 2], [-2.5, 2]]),
+        )
+        for grade, changes in ((0.0, False), (0.019, True)):
+            platform = replace(self._boarding_platform(grade), landings=(head,))
+            xy = np.array(platform.footprint.exterior.coords)[:4]
+            vertices = np.c_[xy, platform.heights(xy)]
+            faces = np.array([[0, 1, 2], [0, 2, 3]])
+            revised, (points, _) = fit_boarding_walks(platform, vertices, faces)
+            (walk,) = revised.boarding_walks
+            self.assertEqual(bool(revised.walk_surfaces), changes)
+            self.assertEqual(points is vertices, not changes)
+            fixed = np.array([walk.coords[0], walk.coords[-1], [0, 0], [8, 0.15]])
+            np.testing.assert_allclose(
+                revised.heights(fixed), platform.heights(fixed), atol=2e-6
+            )
+            # A missing panel between landing and stair must not be filled.
+            missing, _ = fit_boarding_walks(platform, vertices, faces[:1])
+            self.assertIs(missing, platform)
 
     def test_boarding_pad_preserves_the_lip_and_normal_grade(self):
         for sign in (-1, 1):

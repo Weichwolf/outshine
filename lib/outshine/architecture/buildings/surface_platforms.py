@@ -23,6 +23,7 @@ from outshine.architecture.transport.route_class import NON_PUBLIC
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import at_grade_width, path_width, route_area
+from outshine.terrain.wall_ground import WallGround
 
 from .boarding_pads import MAXIMUM_CROSSFALL, BoardingPad
 from .rail_station import (
@@ -95,6 +96,8 @@ class SurfacePlatform:
     stops: tuple[BoardingStop, ...] = ()
     end_ramp: PlatformEndRamp | None = None
     boarding_pads: tuple[BoardingPad, ...] = ()
+    boarding_walks: tuple[shapely.LineString, ...] = ()
+    walk_surfaces: tuple[WallGround, ...] = ()
 
     @property
     def retaining_edge(self):
@@ -165,6 +168,10 @@ class SurfacePlatform:
             )
         for pad in self.boarding_pads:
             pad.apply(ground[:, :2], level)
+        for surface in self.walk_surfaces:
+            revised = surface.heights(ground[:, :2])
+            use = np.isfinite(revised)
+            level[use] = revised[use]
         return level
 
 

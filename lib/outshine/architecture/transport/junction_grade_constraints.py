@@ -141,6 +141,7 @@ def junction_grade_constraints(
     grade_change_limit=VERTICAL_ACCELERATION_M_S2 / LOCAL_CROSSING_SPEED_M_S**2,
     vehicle_reference=None,
     surface_grade=None,
+    surface_frames=1,
     surface_axes=None,
     tie_bands=(),
 ):
@@ -194,13 +195,25 @@ def junction_grade_constraints(
         np.minimum.at(negative, owner, cap + baseline)
         add(matrix, positive, negative, target)
 
+    # Each frame adds two orthogonal bounds. The nearest tested axis is
+    # at most pi/(4n) away, so the polygon stays inside the grade disk.
+    axes = np.eye(2) if surface_axes is None else surface_axes
+    if surface_frames < 1:
+        raise ValueError("at least one surface frame required")
     component = SHOULDER_GRADE if surface_grade is None else surface_grade / np.sqrt(2)
-    slopes(
-        np.arange(len(owners)),
-        np.eye(2) if surface_axes is None else surface_axes,
-        np.asarray(component)[..., None],
-        enforce=surface_grade is not None,
-    )
+    if surface_frames > 1:
+        if surface_grade is None:
+            raise ValueError("multiple surface frames require a grade limit")
+        component = surface_grade * np.cos(np.pi / (4 * surface_frames))
+    for i in range(surface_frames):
+        angle = i * np.pi / (2 * surface_frames)
+        x, y = np.cos(angle), np.sin(angle)
+        slopes(
+            np.arange(len(owners)),
+            np.array([[x, y], [-y, x]]) @ axes if i else axes,
+            np.asarray(component)[..., None],
+            enforce=surface_grade is not None,
+        )
     if surface_axes is not None:
         # Use the elastic column for excess longitudinal grade on the
         # tie-ins. Put the longitudinal direction second for add().

@@ -229,14 +229,23 @@ Replay both street turns in both directions through the public ground
 route query and check the full slope on the turn disk. Report horizontal
 distances including the stair runs. This route requires stairs.
 
+Repeat from the nearest car landing on that platform. The doorway
+rectangle supports the initial 0.60 m to the centre. Starting there,
+sweep 0.80 m in both directions to the stair head and check 2.10 m
+headroom. Verify the two turning disks against the full gradient norm
+and compare the heights where the three legs meet. Report the distance
+from the landing to each sidewalk separately from the fixed approach.
+A shifted crop can select a different reference stop.
+
 In the same windows follow all ten boarding runs around the physical
 platform rims. Verify the paving profile along each segment, including
 mesh intersections. For the six reference car stops, check contact
 across both 1.20 m doors, the step to the emitted lip, support and
 headroom on each landing square. Check the landing height and the
 grade limits along and across the doorway. For each adjusted square,
-check the full gradient magnitude through the surrounding taper. Passing the contact checks does not establish a
-step-free transfer or a route from the car to the stair. Repeat the
+check the full gradient magnitude through the surrounding taper.
+The contact checks alone do not establish a step-free transfer
+or onward travel from the other doors. Repeat the
 boarding checks with `--case sydney-central-service-walks` and
 `--case paris-austerlitz-platform-plaza` at their pinned centres.
 A passing replay requires zero `pads_over_crossfall`. The report

@@ -10,6 +10,7 @@ import shapely
 from shapely.geometry import box
 
 from outshine.architecture.buildings.boarding_pads import fit_boarding_pads
+from outshine.architecture.buildings.boarding_walks import fit_boarding_walks
 from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
 )
@@ -35,6 +36,7 @@ from outshine.architecture.buildings.station_walks import (
     plan_station_walks,
 )
 from outshine.architecture.buildings.surface_platforms import (
+    SurfacePlatform,
     ballast_partition,
     fit_boarding_stops,
     platform_rims,
@@ -3172,6 +3174,18 @@ def fit_ground_contacts(
                     shared_rims=station_rims.get(id(earthwork), ()),
                 )
             for material, graded_vertices, indices in surfaces:
+                if (
+                    isinstance(earthwork, SurfacePlatform)
+                    and material == ground_material
+                ):
+                    revised, (graded_vertices, indices) = fit_boarding_walks(
+                        earthwork, graded_vertices, indices
+                    )
+                    if revised is not earthwork:
+                        architecture.surface_platforms = tuple(
+                            revised if p is earthwork else p
+                            for p in architecture.surface_platforms
+                        )
                 if id(earthwork) in separately_drawn and material == ground_material:
                     continue
                 if material == ground_material and (
