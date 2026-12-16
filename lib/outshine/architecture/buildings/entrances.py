@@ -668,23 +668,57 @@ def _approach_ramp(candidate, bottom, ground):
     return sill, tuple(sections)
 
 
+def _door_clear(candidate, sill, ground):
+    edges = candidate.point + np.outer([-0.5, 0.5], candidate.axis * DOOR_WIDTH_M)
+    return (
+        ground.buried(
+            *edges, sill + CONTACT_TOLERANCE_M, sill + DOOR_HEIGHT_M, clearance=0.0
+        )
+        is None
+    )
+
+
+def _walk_options(stoops, fronts, forms, occupants, ranked):
+    """Try the selected door first, then other bays serving the same tenant."""
+    yield from stoops.items()
+    for i, _, candidate in ranked:
+        if i not in stoops or candidate.direct or candidate is stoops[i]:
+            continue
+        front = fronts[i]
+        if (
+            not front.public_entry
+            or front.walk is not None
+            or forms[i].group is not None
+        ):
+            continue
+        if _nearest_occupant(occupants[i], candidate.point) == _nearest_occupant(
+            occupants[i], stoops[i].point
+        ):
+            yield i, candidate
+
+
 def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
-    if ground is None or not candidates:
+    if (
+        ground is None
+        or not footways
+        or not any(f.sill is None for f in fronts.values())
+    ):
         return
     walks = WallGround(footways)
     owners = np.asarray(tuple(fronts))
     approaches = shapely.STRtree([front.approach for front in fronts.values()])
-    for i, candidate in candidates.items():
+    relocated = []
+    for i, candidate in candidates:
+        if not walks.index.query(candidate.approach, "intersects").size:
+            continue
         front = fronts[i]
         bottom = forms[i].bottom
-        if np.linalg.norm(candidate.tie - candidate.point) < (
-            EXTERIOR_LANDING_M + (bottom - front.ground) / MAXIMUM_GRADE
-        ):
-            continue
         point, axis, normal = candidate.point, candidate.axis, candidate.normal
         landing = _entry_strip(point, axis, normal, 0, EXTERIOR_LANDING_M, WALK_WIDTH_M)
         area = candidate.approach.union(landing, grid_size=1e-6)
-        if reserved.intersects(area):
+        if reserved.intersects(area) or any(
+            area.intersects(other) for other in relocated
+        ):
             continue
         nearby = approaches.query(area, "intersects")
         possible = approaches.geometries[nearby[owners[nearby] != i]]
@@ -699,8 +733,19 @@ def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
         walk = fit_entrance_walk(
             area, landing, doorway, bottom, WALK_WIDTH_M, ground, walks
         )
-        if walk is not None:
-            fronts[i] = replace(front, sill=bottom, floor=floor, walk=walk)
+        if walk is not None and _door_clear(candidate, bottom, ground):
+            if candidate.side != front.side or candidate.station != front.station:
+                relocated.append(area)
+            fronts[i] = replace(
+                front,
+                side=candidate.side,
+                station=candidate.station,
+                approach=area,
+                ground=bottom,
+                sill=bottom,
+                floor=floor,
+                walk=walk,
+            )
 
 
 def _level_stair_contacts(fronts, candidates, forms, ground, pavement):
@@ -771,11 +816,16 @@ def _public_frontages(footprints, features):
     return occupants_by_building(footprints, observations)
 
 
-def _entry_use(observations, point):
-    if not observations:
-        return None
+def _nearest_occupant(observations, point):
     door = shapely.Point(point)
-    return min((door.distance(shape), use) for shape, use in observations)[1]
+    return min(
+        observations,
+        key=lambda item: (door.distance(item[0]), item[1], item[0].x, item[0].y),
+    )
+
+
+def _entry_use(observations, point):
+    return _nearest_occupant(observations, point)[1] if observations else None
 
 
 def _street_contacts(transport, carriageways, excluded):
@@ -931,8 +981,10 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             ),
         )
 
+    preferred = ranked(matches)
+
     def options():
-        yield from ranked(matches)
+        yield from preferred
         # A nearby walk may offer a plan view contact but no usable sill or
         # stair. Keep street access available after checking the actual heights.
         yield from ranked(
@@ -1006,20 +1058,10 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
                     shapely.box(*door_opening(station, bottom))
                 ):
                     continue
-            elif not any(section.excavated for section in floor):
-                edges = a + np.outer(
-                    station + np.array([-0.5, 0.5]) * DOOR_WIDTH_M, candidate.axis
-                )
-                if (
-                    wall_ground.buried(
-                        *edges,
-                        sill + CONTACT_TOLERANCE_M,
-                        sill + DOOR_HEIGHT_M,
-                        clearance=0.0,
-                    )
-                    is not None
-                ):
-                    continue
+            elif not any(section.excavated for section in floor) and not _door_clear(
+                candidate, sill, wall_ground
+            ):
+                continue
         decided.add(i)
         group = forms[i].group
         if group is not None:
@@ -1047,7 +1089,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             stoops[i] = candidate
     _upgrade_stoops(
         result,
-        stoops,
+        _walk_options(stoops, result, forms, public_frontages, preferred),
         forms,
         wall_ground,
         {name: pavement[name] for name in WALK_MATERIALS if name in pavement},

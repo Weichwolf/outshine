@@ -722,6 +722,93 @@ class LowFacadeTest(unittest.TestCase):
             np.isfinite(surface_elevations(meshes["ground"], landing)).any()
         )
 
+    def test_public_entrance_can_move_to_a_step_free_bay_for_the_same_tenant(self):
+        model = SimpleNamespace(
+            bottom=0.5,
+            top=4.5,
+            polygon=shapely.box(-8, 0, 8, 11),
+            foundation=SimpleNamespace(apron_m=4),
+            passages=(),
+            group=None,
+        )
+
+        def strip(south, north):
+            return [(-12, south, 0), (12, south, 0), (12, north, 0), (-12, north, 0)]
+
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        ground = {"ground": (strip(-6, 23), faces)}
+        pavement = {
+            "sidewalk": (strip(-5, -3) + strip(21, 23), np.vstack((faces, faces + 4)))
+        }
+        support = WallGround(ground | pavement)
+        store = ("poi", shapely.Point(0, 1), {"class": "shop"})
+        other = ("poi", shapely.Point(0, 10), {"class": "shop"})
+        for tenants in ([store], [store, other], []):
+            with self.subTest(tenants=tenants):
+                front = frontages(
+                    [model], [()], tenants, shapely.Polygon(), ground, pavement, support
+                )[0]
+                if tenants == [store]:
+                    self.assertEqual(front.public_use, "shop")
+                    self.assertEqual(front.sill, model.bottom)
+                    self.assertIsNone(front.stairs)
+                    self.assertAlmostEqual(front.walk.contact.centroid.y, 21)
+                else:
+                    self.assertIsNotNone(front.stairs)
+                    self.assertLess(front.stairs.centroid.y, 0)
+
+    def test_rising_sidewalk_can_meet_a_door_above_a_lower_forecourt(self):
+        model = SimpleNamespace(
+            bottom=0.42,
+            top=4.5,
+            polygon=shapely.box(-8, 0, 8, 11),
+            foundation=SimpleNamespace(apron_m=4),
+            passages=(),
+            group=None,
+        )
+        faces = [[0, 1, 2], [0, 2, 3]]
+        for level in (0.21, 0.0):
+            with self.subTest(sidewalk=level):
+                ground = {
+                    "ground": (
+                        [(-12, -5, level), (12, -5, level), (12, 0, 0), (-12, 0, 0)],
+                        faces,
+                    )
+                }
+                paving = {
+                    "sidewalk": (
+                        [
+                            (-12, -7, level),
+                            (12, -7, level),
+                            (12, -5, level),
+                            (-12, -5, level),
+                        ],
+                        faces,
+                    )
+                }
+                front = frontages(
+                    [model],
+                    [()],
+                    [],
+                    shapely.Polygon(),
+                    ground,
+                    paving,
+                    WallGround(ground | paving),
+                )[0]
+                if level == 0:
+                    self.assertIsNone(front.sill)
+                    self.assertIsNotNone(front.stairs)
+                    continue
+                self.assertEqual(front.sill, model.bottom)
+                self.assertIsNone(front.stairs)
+                seam = np.c_[np.linspace(-0.75, 0.75, 9), np.full(9, -5.0)]
+                mesh = front.walk.mesh
+                np.testing.assert_allclose(
+                    surface_elevations((mesh.vertices, mesh.triangles), seam),
+                    level,
+                    atol=2e-6,
+                )
+
     def test_step_free_entrance_joins_a_separate_sidewalk_on_supported_ground(self):
         polygon = shapely.orient_polygons(shapely.box(-7, 0, 7, 15))
         model = SimpleNamespace(
