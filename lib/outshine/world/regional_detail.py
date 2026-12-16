@@ -25,6 +25,7 @@ from outshine.architecture.buildings.facade import (
 )
 from outshine.architecture.buildings.roof_finish import pitched_finish
 from outshine.architecture.buildings.structures import suppressed
+from outshine.architecture.buildings.tower_spandrels import regional_panels
 from outshine.geometry.geodesy import axes, ecef, local_metric
 from outshine.geometry.polygons import individual_polygons
 from outshine.sources.tiles import tile_geography
@@ -233,7 +234,7 @@ def building_shells(
             1e-6,
         )
     windows = visible_windows(
-        a, b, low[parent], eaves[parent], exterior, focal, proportions
+        a, b, low[parent], eaves[parent], exterior, focal, proportions, panels=products
     )
     if windows is not None:
         products.append(windows)
@@ -299,7 +300,7 @@ def regional_pitched_roofs(
     return result, eaves < tops, eaves
 
 
-def visible_windows(a, b, bottom, top, exterior, focal, proportions):
+def visible_windows(a, b, bottom, top, exterior, focal, proportions, *, panels=None):
     delta = b - a
     length = np.linalg.norm(delta, axis=1)
     outward = np.column_stack((delta[:, 1], -delta[:, 0])) / np.maximum(
@@ -355,7 +356,8 @@ def visible_windows(a, b, bottom, top, exterior, focal, proportions):
         )
     start = a[owner] + delta[owner] * u[:, None] + outward[owner] * 0.035
     half = delta[owner] * (width[owner] / (2 * cols[owner]))[:, None]
-    mid = bottom[owner] + (i // cols[owner] + 0.5) * h[owner] / floors[owner]
+    rows = i // cols[owner]
+    mid = bottom[owner] + (rows + 0.5) * h[owner] / floors[owner]
     dz = height[owner] * h[owner] / (2 * floors[owner])
     if halls.any():
         selected = halls[owner]
@@ -372,4 +374,10 @@ def visible_windows(a, b, bottom, top, exterior, focal, proportions):
         ),
         axis=1,
     ).reshape(-1, 3)
+    if panels is not None:
+        strips = regional_panels(
+            verts.reshape(-1, 4, 3), owner, rows, floors, cols, spacing, outward
+        )
+        if strips is not None:
+            panels.append(strips)
     return "glass", verts, np.arange(len(verts)).reshape(-1, 4)
