@@ -1,0 +1,97 @@
+"""Station shaft contacts must survive the actual paving and guard geometry."""
+
+import unittest
+from types import SimpleNamespace
+
+import shapely
+from outshine.architecture.buildings.enclosure_contacts import (
+    retained_walk_clearance,
+    verified_enclosure,
+)
+from outshine.architecture.buildings.hall_enclosure import draw_enclosure, shaft_sides
+from outshine.architecture.buildings.station_flights import station_flight
+from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
+
+
+class HallEnclosure(unittest.TestCase):
+    def setUp(self):
+        self.stair = station_flight(shapely.LineString([(0, 0), (9.5, 0)]), 0, 4)
+        self.transfer = SimpleNamespace(stair=self.stair, openings=())
+        self.floor = shapely.box(-5, -0.9, 0, 0.9)
+        self.hall = SimpleNamespace(
+            elevation=0, ceiling=3, footprint=shapely.box(-8, -2, -5, 2)
+        )
+        self.platform = SimpleNamespace(footprint=shapely.box(3.5, -4, 14, 4))
+
+    def pavement(self, width=4, gap=None):
+        meshes = MeshBuffers()
+        area = self.platform.footprint.intersection(shapely.box(0, -width, 14, width))
+        area = area.difference(self.stair.footprint)
+        if gap is not None:
+            area = area.difference(gap)
+        add_polygon_cap(meshes, "paving", area, lambda xy: 4.0)
+        meshes.pack()
+        return meshes["paving"]
+
+    def draw(self, sides, pavement):
+        return draw_enclosure(self.transfer, self.floor, self.hall, sides, pavement)
+
+    def test_clip_at_platform_boundary_and_check_each_emitted_surface(self):
+        pavement = self.pavement()
+        sides = shaft_sides(self.stair, self.platform, pavement)
+        for side in sides:
+            self.assertAlmostEqual(side.crest[:, :, 0].min(), 3.5)
+            self.assertAlmostEqual(side.crest[:, :, 0].max(), 9.5)
+        parts = self.draw(sides, pavement)
+
+        def checked():
+            return verified_enclosure(
+                parts, self.floor, 2.5, self.stair, sides, self.platform
+            )
+
+        self.assertTrue(checked())
+        self.assertFalse(
+            verified_enclosure(
+                parts, self.floor, 2.5, self.stair, sides[:1], self.platform
+            )
+        )
+        for name in ("station passage ceiling", "station wall panel", "painted iron"):
+            surface = parts.pop(name)
+            self.assertFalse(checked())
+            parts[name] = surface
+        v, f = parts["painted iron"]
+        # Keep all posts. Delete only one part of the continuous handrail.
+        edges = v[f]
+        remove = (edges[:, :, 2].min(axis=1) > 4.9) & (edges[:, :, 0].min(axis=1) < 4)
+        parts["painted iron"] = v, f[~remove]
+        self.assertFalse(checked())
+
+    def test_missing_lip_and_unsupported_post_cannot_be_filled_by_extrapolation(self):
+        gap = self.pavement(gap=shapely.box(5, 0.8, 5.3, 1.3))
+        self.assertIsNone(shaft_sides(self.stair, self.platform, gap))
+        narrow = self.pavement(width=0.95)
+        sides = shaft_sides(self.stair, self.platform, narrow)
+        self.assertIsNotNone(sides)
+        self.assertIsNone(self.draw(sides, narrow))
+
+    def test_retained_walk_cannot_be_sealed_from_the_side(self):
+        pavement = self.pavement()
+        sides = shaft_sides(self.stair, self.platform, pavement)
+        parts = self.draw(sides, pavement)
+        walk = MeshBuffers()
+        add_polygon_cap(walk, "sidewalk", shapely.box(4, 0.5, 5, 1.5), lambda xy: 2.0)
+        walk.pack()
+        spans = {"sidewalk": (slice(None),)}
+        self.assertFalse(retained_walk_clearance(parts, walk, spans))
+        walk["sidewalk"][0][:, 2] = -3.0
+        self.assertTrue(retained_walk_clearance(parts, walk, spans))
+
+    def test_low_edges_do_not_require_a_guard(self):
+        self.platform.footprint = shapely.box(8.5, -4, 14, 4)
+        pavement = self.pavement()
+        sides = shaft_sides(self.stair, self.platform, pavement)
+        parts = self.draw(sides, pavement)
+        self.assertNotIn("painted iron", parts)
+        self.assertTrue(
+            verified_enclosure(parts, self.floor, 2.5, self.stair, sides, self.platform)
+        )
