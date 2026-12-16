@@ -7,7 +7,7 @@ from outshine.architecture.buildings.building_colours import building_seed
 from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.building_form import building_form, draw_building
 from outshine.architecture.buildings.facade import FacadeView
-from outshine.architecture.buildings.roof_edges import draw_flat_roof
+from outshine.architecture.buildings.roof_edges import FLAT_ROOF_DEPTH_M, draw_flat_roof
 from outshine.architecture.buildings.roof_plant import crown_shells, draw_plant_room
 from outshine.architecture.buildings.setback import (
     Setback,
@@ -33,7 +33,7 @@ class SetbackTest(unittest.TestCase):
             form,
             form.top,
             None,
-            FacadeView((20, -30), 700, 145),
+            FacadeView((20, -30), 700, form.top - 1),
             neighbours,
             tags=self.tags,
         )
@@ -163,9 +163,29 @@ class SetbackTest(unittest.TestCase):
         self.assertAlmostEqual(crown.base, 137.6)
         self.assertTrue(plan.contains_properly(crown.plan.buffer(2)))
         roofs = self.roof(form, neighbours)
+        deck = form.top - FLAT_ROOF_DEPTH_M
         self.assertAlmostEqual(
-            roofs[144].intersection(crown.plan).area, crown.plan.area
+            roofs[form.top].union(roofs[deck]).symmetric_difference(crown.plan).area, 0
         )
+        mesh = MeshBuffers()
+        draw_building(
+            mesh,
+            form,
+            form.top,
+            None,
+            FacadeView((20, -30), 700, 160),
+            neighbours,
+            tags=self.tags,
+        )
+        panels = np.asarray(mesh["solar glass"][0])
+        trim = np.asarray(mesh["street trim"][0])
+        fans = trim[trim[:, 2] > form.top]
+        for points in (panels, fans):
+            self.assertGreater(len(points), 0)
+            self.assertGreater(points[:, 2].min(), deck)
+            self.assertTrue(
+                shapely.covers(roofs[deck], shapely.points(points[:, :2])).all()
+            )
         self.assertAlmostEqual(roofs[crown.base].intersection(crown.plan).area, 0)
         blocker = BuildingVolume(plan, 135, 160)
         self.assertIsNone(setback_storey(form, self.tags, [(blocker, False)]))
