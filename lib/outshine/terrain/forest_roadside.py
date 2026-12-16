@@ -109,13 +109,17 @@ def subdivide_open_shoulder(vertices, faces, edge):
         yield vertices, fixed
 
 
+def _contact_coverage(exposure):
+    return 0.72 + 0.26 * exposure
+
+
 def shoulder_weights(distance, exposure):
     width = 0.72 + (SHOULDER_WIDTH_M - 0.72) * exposure
-    aggregate = 0.72 + 0.26 * exposure
+    aggregate = _contact_coverage(exposure)
     return (aggregate * np.clip(1 - distance / width, 0, 1)).astype("f4")
 
 
 def pavement_margin_weights(distance, exposure):
-    width = 0.18 + (PAVEMENT_MARGIN_M - 0.18) * exposure
+    width = 0.07 + (PAVEMENT_MARGIN_M - 0.07) * exposure
     fade = np.clip(1 - distance / width, 0, 1)
-    return ((0.40 + 0.48 * exposure) * fade**2 * (3 - 2 * fade)).astype("f4")
+    return (_contact_coverage(exposure) * fade**2 * (3 - 2 * fade)).astype("f4")

@@ -2219,9 +2219,7 @@ class SceneView:
             near = np.isfinite(distance)
             if near.any():
                 nearby = local[near]
-                exposure = patch_density(
-                    self.source, xy[nearby], self.canopy_seed ^ 0x53C7, scale=0.42,
-                )
+                exposure = self.roadside_exposure(xy[nearby])
                 shoulder = shoulder_weights(distance[near], exposure)
         if substrate is None and shoulder is None:
             return draw
@@ -2928,6 +2926,12 @@ class SceneView:
             patches *= smooth_ramp(distance, 0.02, 0.44)
         return patches
 
+    def roadside_exposure(self, xy):
+        seed = self.canopy_seed
+        drift = patch_density(self.source, xy, seed ^ 0x53C7, scale=0.42)
+        scatter = patch_density(self.source, xy, seed ^ 0x53C8, scale=0.07)
+        return np.clip(drift + 0.78 * (scatter - 0.5), 0, 1)
+
     @cached_property
     def forest_roadside_blend(self):
         vertices, _ = self.local["forest floor"]
@@ -2938,9 +2942,7 @@ class SceneView:
         weights = np.zeros(len(xy), dtype="f4")
         if nearby.any():
             distance = shapely.distance(points[nearby], contacts)
-            exposure = patch_density(
-                self.source, xy[nearby], self.canopy_seed ^ 0x53C7, scale=0.42
-            )
+            exposure = self.roadside_exposure(xy[nearby])
             weights[nearby] = shoulder_weights(distance, exposure)
         return weights
 
@@ -2958,9 +2960,7 @@ class SceneView:
         nearby = np.isfinite(distance)
         weights = np.zeros(len(xy), dtype="f4")
         if nearby.any():
-            exposure = patch_density(
-                self.source, xy[nearby], self.canopy_seed ^ 0x53C7, scale=0.42
-            )
+            exposure = self.roadside_exposure(xy[nearby])
             weights[nearby] = pavement_margin_weights(distance[nearby], exposure)
         return weights
 
@@ -3019,7 +3019,7 @@ class SceneView:
         near = np.isfinite(edge)
         weights = np.zeros(len(points), dtype="f4")
         if near.any():
-            exposure = patch_density(self.source, xy[near], self.canopy_seed ^ 0x53C7, scale=0.42)
+            exposure = self.roadside_exposure(xy[near])
             blend = pavement_margin_weights if asphalt else shoulder_weights
             weights[near] = blend(edge[near], exposure)
         affected = (weights[indices] > 0).any(axis=1)
