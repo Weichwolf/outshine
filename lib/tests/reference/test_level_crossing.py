@@ -6,12 +6,14 @@ import shapely
 from outshine.architecture.transport.crossing_turnouts import mapped_layouts
 from outshine.architecture.transport.level_crossings import (
     PREFERRED_HALF_BED_M,
+    CrossingRequest,
     _light_rail_beds,
     _track_approaches,
     plan_level_crossings,
 )
 from outshine.architecture.transport.rail_crossing_surface import TRACK_LIFT_M
 from outshine.architecture.transport.rail_hardware import RailRecipe
+from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_turnouts import ALIGNMENT_ALLOWANCE_M
 from outshine.architecture.transport.rail_vehicle import passenger_clearance
@@ -546,7 +548,7 @@ class LevelCrossingTest(unittest.TestCase):
 
     def test_light_rail_keeps_line_and_area_reservations_in_a_mixed_layer(self):
         course = shapely.LineString([(-18, 0), (18, 0)])
-        stop = SimpleNamespace(
+        stop = CrossingRequest(
             course=course,
             street=False,
             linked_walk=False,
@@ -639,6 +641,33 @@ class LevelCrossingTest(unittest.TestCase):
             )
             self.assertIsNotNone(route)
             self.assertAlmostEqual(route.length, 6)
+
+    def test_paired_walk_reserves_the_short_approach_in_either_direction(self):
+        ends = [(64, 59), (64, 80)]
+        for grade, points in [(0.06, ends), (0.07, ends), (0.07, ends[::-1])]:
+            with self.subTest(grade=grade, points=points):
+                source = crossing_source(
+                    False,
+                    light_rail=True,
+                    tracks=(64, 68),
+                    road_class="path",
+                    road_nodes=points,
+                    road_tags={"subclass": "footway"},
+                    height=lambda xy, grade=grade: grade * xy[:, 1],
+                )
+                with audit_ties() as records:
+                    world = assemble(source, 30)
+                self.assertFalse(world.architecture.level_crossing_gaps)
+                trials = next(r["trials"] for r in records if "rail_ends" in r)
+                # At 7% the pair of approach bounds is infeasible.
+                if grade == 0.07:
+                    self.assertIn("margin", trials[1])
+                self.assertEqual(trials[-1]["status"], 0)
+                edge = BALLAST_WIDTH / 2
+                points_on_edge = np.array([[-0.8, edge], [0, edge], [0.8, edge]])
+                z = indexed_surface_elevations(world["sidewalk"])(points_on_edge)
+                allowance = (5 - edge - 0.9) * 0.0798
+                self.assertLessEqual(abs(z - 5 * grade).max(), allowance + 1e-6)
 
     def test_light_rail_without_a_shared_node_keeps_the_street_reserved(self):
         world = crossing_world(False, light_rail=True, road_class="minor")

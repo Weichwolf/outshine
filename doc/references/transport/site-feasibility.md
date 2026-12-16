@@ -850,6 +850,42 @@ intersect the emitted heads and grooves with the walk axis and verify
 their widths and centre heights. This checks the geometry at each crossing
 and does not simulate a wheel traversing the groove.
 
+### Reaching the crossing from a fork
+
+A pedestrian crossing can meet both grade limits and still leave a steep
+gap to its approach. When the terrain fit serves two contacts on the same
+straight walk, consider each endpoint inside the lattice. Use its terrain
+height before grading as a reference h. Reserve half the walk width w/2
+for turning. For each pavement contact knot between the turn and the first
+track, let s be its station measured from that endpoint. Constrain its
+world height H by
+
+    |H - h| <= 0.0798 (s - w/2).
+
+This bound is necessary for a straight profile starting at height h after
+a level turn of that radius. Integrate the grade bound along the profile.
+It is a design choice to use a common reference across the width. A real
+turn may slope and its final height may differ. The bound alone cannot
+establish a usable connection. Apply it to z + B d so that cut and fill
+move the rail and approach seam together. Within a terrain adjustment try
+both ends, then individual ends in increasing order of distance to the
+nearest track, then the unconstrained approach. Preserve the rail and
+crossing limits in every attempt.
+
+After fitting the terrain, probe a half passage width beyond each fixed
+exit of the retained walk. Try to connect the most usable exits first.
+For each chosen exit require the full width to meet the longitudinal and
+transverse limits up to the seam. Keep the short walking ports on the
+remaining arms and minimize their peak excess followed by the sum.
+Try the spill path repair for the same connections before giving one up.
+This search orders subsets within a layout. It does not compare layouts
+or prove a global minimum across terrain and junction choices.
+
+Verify the complete swept strip over the emitted pavement and stepping
+surface in one pass. Compare heights at all intersecting face contacts,
+including the shared turn. Check the through route for cover and headroom
+and trace the fork to the far side of the rails in both directions.
+
 ## Turning at a street portal
 
 A transverse sidewalk can be continuous with the tunnel yet too steep

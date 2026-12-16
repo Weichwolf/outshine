@@ -278,7 +278,7 @@ def audit_ties():
         return fitted
 
     rail_fit = level_crossings.fit_crossing_surface
-    solve = rail_crossing_surface.linprog
+    rail_solve = rail_crossing_surface.linprog
 
     def check_rail(tracks, *args, **kwargs):
         if not all(bed.walk for bed in tracks):
@@ -286,7 +286,7 @@ def audit_ties():
         trials = []
 
         def check(*a, **kw):
-            result = solve(*a, **kw)
+            result = rail_solve(*a, **kw)
             row = {"status": int(result.status)}
             if not result.success:
                 margin = _rail_exclusion(*a, **kw)

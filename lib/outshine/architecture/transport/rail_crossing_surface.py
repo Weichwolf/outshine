@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from functools import partial
+from itertools import combinations
 
 import numpy as np
 import shapely
@@ -46,6 +47,7 @@ class CrossingTrack:
     grade: float = MAXIMUM_RAIL_GRADE
     walk: bool = False
     free_start: bool = False
+    walk_link: tuple[shapely.LineString, float] | None = None
 
     def caps(self):
         ends = shapely.points(np.asarray(self.axis.coords)[[0, -1]])
@@ -229,8 +231,54 @@ def _roof_limits(mesh, tunnels):
         yield rows, -floor - RAIL_RISE_M
 
 
+def _walk_ties(tracks, vertices, xy, contact):
+    """Reserve half a walk width for turning at the approach endpoint."""
+    if not all(bed.walk and bed.walk_link for bed in tracks):
+        return
+    link, width = tracks[0].walk_link
+    if not width or any(bed.walk_link != (link, width) for bed in tracks):
+        return
+    ends = np.asarray(link.coords)
+
+    # The shorter end has less room to recover a grade. Try it first
+    # when only one approach can be retained, independent of way order.
+    def reach(start):
+        point = shapely.Point(start)
+        return min(bed.crossings[0][0].distance(point) for bed in tracks)
+
+    for start, end in sorted(
+        (ends, ends[::-1]), key=lambda pair: (reach(pair[0]), *pair[0])
+    ):
+        if np.any(start < vertices[0, :2]) or np.any(start > vertices[-1, :2]):
+            continue
+        along = (end - start) / link.length
+        run = (xy - start) @ along
+        across = abs((xy - start) @ (along[::-1] * [-1, 1]))
+        ids = np.flatnonzero(
+            contact
+            & (run > width / 2)
+            & (run < reach(start))
+            & (across <= width / 2 + 2e-6)
+        )
+        if len(ids):
+            datum = terrain_height(vertices, start[None])[0]
+            allowance = (MAXIMUM_GRADE - 0.0002) * (run[ids] - width / 2)
+            yield ids, datum, allowance
+
+
 def _fit_pavement_datum(
-    mesh, pinned, tie, vertices, quads, protected, grades, matrix, rhs, bounds, equal
+    mesh,
+    pinned,
+    tie,
+    vertices,
+    quads,
+    protected,
+    grades,
+    matrix,
+    rhs,
+    bounds,
+    equal,
+    tracks,
 ):
     """Solve the smallest local earthwork that connects both sides of a path."""
     xy = mesh.vertices[:, :2]
@@ -260,26 +308,48 @@ def _fit_pavement_datum(
     if equal is not None:
         delta = equal[:, :n] @ blend
         equal = sparse.hstack((equal, delta, -delta), format="csr")
-    # One metre of earthwork costs as much as moving the whole deck one metre.
-    result = linprog(
-        np.r_[np.zeros(n), np.ones(n), np.full(2 * len(movable), n)],
-        A_ub=matrix,
-        b_ub=rhs,
-        A_eq=equal,
-        b_eq=None if equal is None else np.zeros(equal.shape[0]),
-        bounds=[
-            *bounds,
-            *([(0, None)] * n),
-            *([(0, TRACK_LIFT_M)] * (2 * len(movable))),
-        ],
-        method="highs",
-        options={"time_limit": 7},
-    )
-    if not result.success or np.max(matrix @ result.x - rhs) > 1e-7:
-        return None
-    up, down = np.split(result.x[2 * n :], 2)
-    vertices[movable, 2] += up - down
-    return Mesh(np.c_[xy, result.x[: len(xy)] + blend @ (up - down)], mesh.triangles)
+
+    def solve(system, limits):
+        # One metre of earthwork costs as much as moving the whole deck one metre.
+        return linprog(
+            np.r_[np.zeros(n), np.ones(n), np.full(2 * len(movable), n)],
+            A_ub=system,
+            b_ub=limits,
+            A_eq=equal,
+            b_eq=None if equal is None else np.zeros(equal.shape[0]),
+            bounds=[
+                *bounds,
+                *([(0, None)] * n),
+                *([(0, TRACK_LIFT_M)] * (2 * len(movable))),
+            ],
+            method="highs",
+            options={"time_limit": 7},
+        )
+
+    # Tie heights are world heights after applying the same terrain changes.
+    ties = []
+    for indices, datum, allowance in _walk_ties(tracks, vertices, xy, contact):
+        select = sparse.eye(n, 2 * n, format="csr")[indices]
+        change = blend[indices]
+        bound = sparse.hstack((select, change, -change))
+        ties.append((bound, allowance + datum, allowance - datum))
+
+    # Keep an attainable approach even when the opposite end cannot fit.
+    for count in range(len(ties), -1, -1):
+        for selected in combinations(ties, count):
+            rows, caps = [matrix], [rhs]
+            for bound, upper, lower in selected:
+                rows.extend((bound, -bound))
+                caps.extend((upper, lower))
+            system = sparse.vstack(rows, format="csr") if selected else matrix
+            limits = np.concatenate(caps) if selected else rhs
+            result = solve(system, limits)
+            if not result.success or np.max(system @ result.x - limits) > 1e-7:
+                continue
+            up, down = np.split(result.x[2 * n :], 2)
+            vertices[movable, 2] += up - down
+            return Mesh(np.c_[xy, result.x[:n] + blend @ (up - down)], mesh.triangles)
+    return None
 
 
 def _crest_floor(track, station, vertices, ground):
@@ -389,7 +459,17 @@ def fit_crossing_surface(
     if result.status == 2 and grading is not None and not tunnels:
         tie = pavement.intersection(outline.boundary, grid_size=1e-6)
         adjusted = _fit_pavement_datum(
-            mesh, pinned, tie, vertices, *grading, grades, matrix, rhs, bounds, equal
+            mesh,
+            pinned,
+            tie,
+            vertices,
+            *grading,
+            grades,
+            matrix,
+            rhs,
+            bounds,
+            equal,
+            tracks,
         )
         if adjusted is not None:
             return adjusted

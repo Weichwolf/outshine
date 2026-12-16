@@ -720,6 +720,25 @@ class PavementAssemblyTest(unittest.TestCase):
             rows, [{"status": "seam grade exceeded", "knots_m": list(steep.coords[:2])}]
         )
 
+    def test_connected_arms_keep_available_exits_before_shortening(self):
+        _, surfaces = self._hillside_walk(14, 0)
+        east = shapely.LineString([(0, 0), (5, 0)])
+        west = shapely.LineString([(0, 0), (-5, 0)])
+        internal = shapely.LineString([(0, 0), (2, 0)])
+        missing = shapely.LineString([(0, 0), (0, 5)])
+        arms = (
+            (internal, internal),
+            (east, internal),
+            (west, internal),
+            (missing, internal),
+        )
+        self.assertEqual(
+            list(service_walks._connected_arms(arms, surfaces)),
+            [(east, west), (east,), (west,), ()],
+        )
+        surfaces["sidewalk"][0][:, 2] = 0.1 * surfaces["sidewalk"][0][:, 1]
+        self.assertEqual(list(service_walks._connected_arms(arms, surfaces)), [()])
+
     def test_linked_fork_keeps_both_exits_or_stops_before_the_fork(self):
         course, surfaces = self._hillside_walk(14, 0.15)
         path = shapely.LineString([(-30, -1.5), (-18, 0), (18, 0), (30, 1.5)])
