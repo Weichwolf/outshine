@@ -333,7 +333,7 @@ def draw_stack(
             placed(meshes, "timber louvre", *screen, centre, axis, normal, floor)
         if open_guard:
             placed(meshes, "painted iron", bars, indices, centre, axis, normal, floor)
-            for material, points, faces in planter_parts(
-                plan, site, column, row, normal, RAIL_M
-            ):
-                placed(meshes, material, points, faces, centre, axis, normal, floor)
+        for material, points, faces in planter_parts(
+            plan, site, column, row, normal, RAIL_M if open_guard else None
+        ):
+            placed(meshes, material, points, faces, centre, axis, normal, floor)

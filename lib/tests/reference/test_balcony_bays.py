@@ -20,6 +20,7 @@ from outshine.architecture.buildings.facade_site import FacadeSite, facade_site
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
 from outshine.vegetation.trough_plants import trough_plants
+from outshine.world.view import support_height
 
 
 class BalconyBays(unittest.TestCase):
@@ -232,11 +233,24 @@ class BalconyBays(unittest.TestCase):
         self.assertGreater(soil[:, 1].min(), -1.15)
         self.assertLess(soil[:, 1].max(), -0.80)
         self.assertNotIn(
-            "potting soil", self.facade(planting=trough_plants, windows=LANDSCAPE)
-        )
-        self.assertNotIn(
             "potting soil", self.facade(planting=trough_plants, eye=(6, -140))
         )
+
+    def test_parapet_boxes_bear_on_guard_and_stay_inside_slab(self):
+        mesh = self.facade(planting=trough_plants, windows=LANDSCAPE)
+        moved = self.facade(eye=(10, -12), planting=trough_plants, windows=LANDSCAPE)
+        np.testing.assert_allclose(mesh["potting soil"][0], moved["potting soil"][0])
+        boxes = np.asarray(mesh["painted iron"][0]).reshape(-1, 8, 3)
+        self.assertAlmostEqual(boxes[:, :, 1].min(), -1.2)
+        self.assertLessEqual(boxes[:, :, 1].max(), -0.95)
+        bases = boxes[np.ptp(boxes[:, :, 0], axis=1) > 1.0]
+        for box in bases:
+            left, front, z = box.min(axis=0)
+            for x in (left, box[:, 0].max()):
+                hits = support_height(mesh["wall"], (x, front + 0.05))
+                self.assertTrue(np.isclose(hits, z).any())
+        self.assertEqual(len(bases), len(mesh["potting soil"][0]) // 8)
+        self.assertGreater(len(bases), 0)
 
     def test_blades_emerge_inside_the_rim_in_every_planting_pattern(self):
         for seed in range(16):
