@@ -30,9 +30,7 @@ class FacadeSite:
         return not self.buildings.query(envelope, "intersects").size
 
 
-def facade_site(
-    form, tags, buildings, *, public_entry=False, planting=None, latitude=None
-):
+def facade_site(form, tags, buildings, *, entry=None, planting=None, latitude=None):
     use = tags.get("building")
     if (
         tags.get("historic") not in (None, "no", False)
@@ -58,7 +56,7 @@ def facade_site(
         and (inferred or use in RESIDENTIAL or balcony == "yes")
     ):
         return FacadeSite(buildings, seed or 0, planting=planting, latitude=latitude)
-    if public_entry:
+    if entry is not None and (entry.public_entry or (entry.low and not entry.upper)):
         return FacadeSite(buildings, seed or 0, latitude=latitude, frontage_only=True)
     return None
 
