@@ -99,7 +99,7 @@ from outshine.architecture.transport.access_selection import select_site_access
 from outshine.architecture.transport.bank_drains import drain_bank_bore
 from outshine.architecture.transport.boarding_lift_geometry import draw_boarding_lifts
 from outshine.architecture.transport.boarding_lifts import plan_boarding_lifts
-from outshine.architecture.transport.bridge_caps import RoadCapJoints
+from outshine.architecture.transport.bridge_caps import LayeredRoadCaps, RoadCapJoints
 from outshine.architecture.transport.bridgehead_fit import (
     bridgehead_deck_limit,
     draw_bridgehead,
@@ -2322,6 +2322,7 @@ def _assemble(
     deck_end_gaps = []
     rejected_bridge_caps = []
     unfitted_routes = []
+    layered_roads = LayeredRoadCaps()
     joints = RoadCapJoints(pavement[name] for name in CARRIAGEWAY_MATERIALS)
     path_caps = defaultdict(list)
     for path in architecture.fitted_paths:
@@ -2640,6 +2641,15 @@ def _assemble(
                         RejectedBridgeCap(prop.get("id"), level, poly)
                     )
                     continue
+                if (
+                    level
+                    and not bridge
+                    and material == "road"
+                    and kind in ROAD_WIDTH
+                    and prop.get("id") is not None
+                ):
+                    layered_roads.add(level, prop["id"], geom, poly)
+                    continue
                 first_face = len(meshes.get(material, ((), ()))[1])
                 if (
                     bridge
@@ -2668,6 +2678,19 @@ def _assemble(
                                 source_id, poly, material, slice(first_face, end)
                             )
                         )
+    for way, footprint, faces in layered_roads.draw(
+        meshes,
+        (pavement[name] for name in CARRIAGEWAY_MATERIALS),
+        (
+            axis
+            for axis, tags in transport
+            if axis.geom_type.endswith("LineString")
+            and route_class(tags) != "path"
+            and at_grade_width(tags) is not None
+        ),
+        lambda xy: source.height(xy) + 0.035,
+    ):
+        unfitted_routes.append(UnfittedRouteSurface(way, footprint, "road", faces))
     architecture.rejected_bridge_caps = tuple(rejected_bridge_caps)
     if architecture.indoor_routes:
         draw_mounted_indoor_routes(

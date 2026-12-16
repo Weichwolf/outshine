@@ -2,8 +2,8 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.bridge_caps import RoadCapJoints
-from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.architecture.transport.bridge_caps import LayeredRoadCaps, RoadCapJoints
+from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
 
 
 class RoadCapJointTests(unittest.TestCase):
@@ -35,3 +35,52 @@ class RoadCapJointTests(unittest.TestCase):
         joints.draw(meshes, deck, lambda xy: 1)
         self.assertTrue(joints.draw(meshes, deck, lambda xy: 2).is_empty)
         self.assertEqual(len(meshes["road"][1]), 2)
+
+
+class LayeredRoadTests(unittest.TestCase):
+    def test_tile_fragments_share_fork_pavement_regardless_of_source_order(self):
+        lanes = [
+            (2, [(0, 0), (5, 1)]),
+            (2, [(0, 0), (9, 1.7)]),
+            (3, [(0, 0), (9, -1.5)]),
+        ]
+
+        def draw(parts):
+            caps = LayeredRoadCaps()
+            for way, coords in parts:
+                line = shapely.LineString(coords)
+                caps.add(1, way, line, line.buffer(1, cap_style="flat"))
+            mesh = MeshBuffers()
+            rows = list(caps.draw(mesh, [], [], lambda xy: xy[:, 0] ** 2 * 0.001))
+            self.assertEqual([way for way, _, _ in rows], [2, 3])
+            first, second = (area for _, area, _ in rows)
+            self.assertAlmostEqual(first.intersection(second).area, 0)
+            expected = shapely.union_all(
+                [shapely.LineString(c).buffer(1, cap_style="flat") for _, c in lanes]
+            )
+            self.assertAlmostEqual(
+                expected.symmetric_difference(first.union(second)).area, 0
+            )
+            return np.asarray(mesh["road"][0])
+
+        np.testing.assert_allclose(draw(lanes), draw(reversed(lanes)))
+
+    def test_connected_end_preserves_separate_underpass_and_other_level(self):
+        ground = MeshBuffers()
+        for x in (0, 5):
+            add_polygon_cap(
+                ground, "road", shapely.box(x - 1, -2, x + 1, 2), lambda xy: 0
+            )
+        ground.pack()
+        caps = LayeredRoadCaps()
+        axis = shapely.LineString([(0, 0), (10, 0)])
+        caps.add(1, 1, axis, shapely.box(0, -1, 10, 1))
+        caps.add(2, 2, shapely.LineString([(3, -1), (3, 1)]), shapely.box(2, -1, 4, 1))
+        meshes = MeshBuffers()
+        approach = shapely.LineString([(-5, 0), (0, 0)])
+        one, two = caps.draw(meshes, [ground["road"]], [approach], lambda xy: 5)
+        self.assertTrue(one[1].equals(shapely.box(1, -1, 10, 1)))
+        self.assertTrue(two[1].equals(shapely.box(2, -1, 4, 1)))
+        points = np.asarray(meshes["road"][0])
+        np.testing.assert_allclose(points[points[:, 0] == 1, 2], 0)
+        np.testing.assert_allclose(points[points[:, 0] > 1, 2], 5)
