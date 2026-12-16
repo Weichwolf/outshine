@@ -1985,6 +1985,7 @@ def _assemble(
         lighting = lit_halls.get(form.polygon)
         if lighting is not None:
             ceiling_start = len(meshes["bridge deck"][1])
+        front = architecture.building_entrances.get(form.polygon)
         floor_plan = draw_building(
             building_meshes,
             form,
@@ -1992,7 +1993,7 @@ def _assemble(
             grade,
             facade_view,
             adjacent,
-            architecture.building_entrances.get(form.polygon),
+            front,
             wall_ground,
             tags=form_tags[index],
             source=source,
@@ -2000,6 +2001,7 @@ def _assemble(
                 form,
                 form_tags[index],
                 facade_obstacles,
+                public_entry=front is not None and front.public_entry,
                 planting=trough_plants,
                 latitude=getattr(source, "lat", None),
             ),

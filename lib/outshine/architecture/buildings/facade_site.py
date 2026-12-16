@@ -20,6 +20,7 @@ class FacadeSite:
     entrance: float | None = None
     planting: Planting | None = None
     latitude: float | None = None
+    frontage_only: bool = False
 
     def clear_projection(self, ends, normal, depth):
         """Keep opposing projections apart and check returns on the same footprint."""
@@ -29,7 +30,9 @@ class FacadeSite:
         return not self.buildings.query(envelope, "intersects").size
 
 
-def facade_site(form, tags, buildings, *, planting=None, latitude=None):
+def facade_site(
+    form, tags, buildings, *, public_entry=False, planting=None, latitude=None
+):
     use = tags.get("building")
     if (
         tags.get("historic") not in (None, "no", False)
@@ -41,8 +44,6 @@ def facade_site(form, tags, buildings, *, planting=None, latitude=None):
     seed = building_seed(tags, None, None)
     if form.windows.workplace:
         return FacadeSite(buildings, seed or 0, latitude=latitude)
-    if tags.get("balcony") == "no" or form.top - form.bottom < 6.4:
-        return None
     # Unclassified compact mid-rise blocks may be residential.
     inferred = (
         use in (None, "yes")
@@ -50,9 +51,16 @@ def facade_site(form, tags, buildings, *, planting=None, latitude=None):
         and form.top - form.bottom >= 9
         and form.polygon.area <= 1200
     )
-    if not inferred and use not in RESIDENTIAL and tags.get("balcony") != "yes":
-        return None
-    return FacadeSite(buildings, seed or 0, planting=planting, latitude=latitude)
+    balcony = tags.get("balcony")
+    if (
+        form.top - form.bottom >= 6.4
+        and balcony != "no"
+        and (inferred or use in RESIDENTIAL or balcony == "yes")
+    ):
+        return FacadeSite(buildings, seed or 0, planting=planting, latitude=latitude)
+    if public_entry:
+        return FacadeSite(buildings, seed or 0, latitude=latitude, frontage_only=True)
+    return None
 
 
 @lru_cache(maxsize=16)
