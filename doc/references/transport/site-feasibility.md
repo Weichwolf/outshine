@@ -609,6 +609,44 @@ strip. Check the emitted triangles after clipping and the transition
 outside the strip separately. A rejected fit leaves other approaches
 unresolved.
 
+## Least movement at two arms of a walk
+
+Consider two rectangular strips of half-width `r` starting at the same
+centre and extending along rays at angle `0 < θ ≤ π/2`. Both strips
+impose their own absolute grade `g` and crossfall `0 ≤ c ≤ g` throughout
+their area, including the overlap. Require a continuous piecewise planar
+floor. Each far end is perpendicular to its ray. Measure the maximum
+absolute change of the two end-centre heights. If each far end must be
+level, set `f = 0`. Otherwise set `f = c`.
+
+The inside edges meet at Q, distance `s = r cot(θ/2)` along each ray.
+Assume both arm lengths `Lᵢ > s`. Each straight segment from an end
+centre to Q stays in its strip. Integrating the two slope bounds gives
+`Rᵢ = g (Lᵢ − s) + f r` as an upper bound on the height difference to
+Q. For a level end, start at its inner edge so the transverse term
+vanishes. If the initial height difference is D in absolute value, the
+least possible peak movement is
+
+`max(0, D − R₁ − R₂) / 2`.
+
+Indeed, moving both ends by at most m can reduce D by at most 2m.
+For equality, move them equally towards one another by the stated amount.
+Take the first end to be higher. Through the bisector use one plane
+with gradient `f (u − v) / sin θ`, where u and v are the outgoing unit
+directions. Its axial slopes have magnitude `f tan(θ/2) ≤ g` and its
+crossfalls have magnitude f. Beyond station s each arm is outside the
+overlap. Continue each transverse section at s with unchanged crossfall
+and axial slope +g or −g respectively. This realizes the full difference
+`R₁ + R₂`. Scale the slopes down uniformly if the desired difference is
+smaller, then translate vertically. A zero budget gives a horizontal floor.
+
+The [construction](../../../lib/outshine/architecture/transport/walk_elbows.py)
+keeps the width and both arms. The [independent bound](../../../lib/tests/fixtures/infrastructure/grade_certificates.py)
+checks a point just inside the overlap using rational projections and
+outward rounding. Extra branches can impose tighter limits. Skew stair
+edges, full landing pads, clearance, support and drainage require separate
+checks before replacing the floor.
+
 ## Continuing a retained strip around a bend
 
 A seam that worked as the end of a straight patch can obstruct the next
