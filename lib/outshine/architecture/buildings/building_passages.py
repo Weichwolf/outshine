@@ -9,6 +9,7 @@ from outshine.architecture.transport.footway_joins import public_footway
 from outshine.architecture.transport.route_class import NON_PUBLIC
 from outshine.geometry.polygons import polygons
 from outshine.geometry.sampling import SurfaceSampler
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import at_grade_width, route_area
 
 from .building_footprints import building_footprint_omission
@@ -384,6 +385,103 @@ def _stair_halls(walks, paths, buildings, extent, height, claimed, water):
                 ground_branches=tuple(part for _, part in arms),
             ),
         )
+
+
+def stair_continuations(passages, roofs, flights, extent, water):
+    """Carry public stair halls through adjoining volumes along fitted flights."""
+    halls = [
+        (block, item)
+        for block, group in passages.items()
+        for item in group
+        if item.ground_branches
+    ]
+    if not halls or not flights:
+        return
+    buildings = shapely.STRtree(list(roofs))
+    tol = CONTACT_TOLERANCE_M
+    groups = {}
+    for flight in flights:
+        axis, tags = flight.axis, flight.tags
+        if (
+            tags.get("level") not in (0, "0")
+            or tags.get("access") in NON_PUBLIC
+            or tags.get("foot") in NON_PUBLIC
+            or not (width := at_grade_width(tags))
+            or width > PORTAL_WIDTH_M
+        ):
+            continue
+        # Stair axes have already been snapped to the construction grid.
+        # A passing flight must not claim an unrelated walk in the hall.
+        if not any(
+            block.contains(end)
+            and any(
+                part.dwithin(end, tol) and axis.buffer(tol).covers(part)
+                for part in hall.ground_branches
+            )
+            for block, hall in halls
+            for end in shapely.get_parts(axis.boundary)
+        ):
+            continue
+        for i in buildings.query(axis, "intersects"):
+            block = buildings.geometries[i]
+            existing = passages.get(block, ())
+            if any(item.ground_axis is None for item in existing):
+                continue
+            part = axis.intersection(block)
+            if part.geom_type != "LineString" or part.length < JOIN_TOLERANCE_M:
+                continue
+            stair = flight.stair
+            hit = shapely.intersects(stair.treads, block)
+            if not hit.any():
+                continue
+            opening = part.buffer(
+                width / 2, cap_style="square", join_style="mitre", mitre_limit=2
+            )
+            groups.setdefault(block, []).append(
+                (part, opening, stair.heights[hit], tags)
+            )
+
+    for block, arms in groups.items():
+        existing = shapely.union_all(
+            [item.corridor for item in passages.get(block, ())]
+        )
+        openings = shapely.union_all([opening for _, opening, _, _ in arms])
+        # Carry thin perimeter remnants above the opening. Check all
+        # cuts together so at least one supporting wall remains.
+        piers = list(polygons(block.difference(openings.union(existing))))
+        weak = [pier for pier in piers if pier.buffer(-JOIN_TOLERANCE_M / 2).is_empty]
+        if len(weak) == len(piers):
+            continue
+        if weak:
+            openings = openings.union(
+                shapely.union_all(weak).buffer(tol, join_style="mitre")
+            )
+        if (
+            not extent.covers(openings)
+            or openings.intersects(existing)
+            or (water is not None and openings.intersects(water))
+        ):
+            continue
+        for area in polygons(openings):
+            members = [
+                (line, z, tags) for line, _, z, tags in arms if area.covers(line)
+            ]
+            if not members:
+                continue
+            branches = tuple(line for line, _, _ in members)
+            heights = np.concatenate([z for _, z, _ in members])
+            yield (
+                block,
+                BuildingPassage(
+                    max(branches, key=lambda line: line.length),
+                    area,
+                    members[0][2],
+                    float(heights.min()),
+                    float(heights.max()) + GROUND_CEILING_M,
+                    vault=False,
+                    ground_branches=branches,
+                ),
+            )
 
 
 def building_passages(transport, footprints, extent, height):

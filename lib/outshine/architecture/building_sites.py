@@ -31,6 +31,7 @@ from .buildings.building_passages import (
     building_passages,
     ground_passages,
     passage_wings,
+    stair_continuations,
 )
 from .buildings.building_support import supported_parts
 from .buildings.building_use import frontage_tags, workplace_uses
@@ -238,6 +239,11 @@ def fit_building_sites(
             ceiling = by_footprint[polygon].seat_m + GROUND_CEILING_M
             passage = replace(passage, crown_m=max(passage.crown_m, ceiling))
         passages[polygon] = [passage]
+        roofs[polygon] = max(roofs[polygon], passage.crown_m + VAULT_SLAB_M)
+    for polygon, passage in stair_continuations(
+        passages, roofs, flights, extent, wet_footprint
+    ):
+        passages.setdefault(polygon, []).append(passage)
         roofs[polygon] = max(roofs[polygon], passage.crown_m + VAULT_SLAB_M)
     covered_walks = tuple(item for group in passages.values() for item in group)
     forms = []

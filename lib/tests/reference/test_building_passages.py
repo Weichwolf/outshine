@@ -4,11 +4,13 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_passages import (
+    GROUND_CEILING_M,
     PORTAL_WIDTH_M,
     BuildingPassage,
     building_passages,
     ground_passages,
     passage_wings,
+    stair_continuations,
 )
 from outshine.architecture.buildings.covered_bridge_walks import (
     _clear_stairs,
@@ -22,6 +24,7 @@ from outshine.architecture.transport.passage_guards import (
     draw_passage_guards,
     draw_platform_opening_guards,
 )
+from outshine.architecture.transport.stairs import GroundFlight, fit_stairway
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.sampling import SurfaceSampler
@@ -129,6 +132,54 @@ class BuildingPassageTest(unittest.TestCase):
             halls(street, entry, (line((-2, 3), (2, 3)), walk), left, right)
         )
         self.assertFalse(halls(street, entry, fork, left, left))
+
+    def test_follow_fitted_public_stairs_across_a_second_building(self):
+        steps = FOOTWAY | {"subclass": "steps", "level": 0}
+        axis = line((0, 2), (0, 12))
+        flight = fit_stairway(axis, 1.8, lambda xy: xy[:, 1] / 6)
+        entry = line((0, 2), (0, 5))
+        hall = BuildingPassage(
+            entry, entry.buffer(1), steps, 0, 4, vault=False, ground_branches=(entry,)
+        )
+        second = shapely.box(-6, 5.1, 6, 14)
+        walk = line((-4, 5.1), (-4, 14))
+        through = BuildingPassage(
+            walk, walk.buffer(0.9), FOOTWAY, 0, 3, vault=False, ground_axis=walk
+        )
+        extent = shapely.box(-20, -20, 20, 20)
+
+        def openings(tags=steps, water=None, path=axis, block=second, old=through):
+            return list(
+                stair_continuations(
+                    {self.block: [hall], block: [old]},
+                    {self.block: 5, block: 6},
+                    [GroundFlight(path, tags, flight, False)],
+                    extent,
+                    water,
+                )
+            )
+
+        for course in (axis, axis.reverse()):
+            ((host, cut),) = openings(path=course)
+            self.assertEqual(host, second)
+            self.assertTrue(cut.corridor.disjoint(through.corridor))
+            self.assertTrue(
+                cut.corridor.covers(course.intersection(second).buffer(0.4))
+            )
+            self.assertAlmostEqual(cut.crown_m, 2 + GROUND_CEILING_M)
+            self.assertTrue(cut.at_ground)
+        self.assertFalse(openings(steps | {"access": "private"}))
+        self.assertFalse(openings(steps | {"level": 1}))
+        self.assertFalse(openings(water=shapely.box(-1, 6, 1, 8)))
+        self.assertFalse(openings(path=line((1, 2), (1, 12))))
+        self.assertFalse(openings(block=shapely.box(-0.95, 6, 0.95, 10)))
+        self.assertFalse(
+            openings(
+                old=BuildingPassage(
+                    axis, axis.buffer(1), FOOTWAY, 0, 3, ground_axis=axis
+                )
+            )
+        )
 
     def test_stair_hall_has_walkable_pavement_to_both_stair_heads(self):
         walk = FOOTWAY | {"level": 0}
