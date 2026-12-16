@@ -58,7 +58,10 @@ from outshine.architecture.transport.relative_walk_approaches import _clearance_
 from outshine.architecture.transport.retaining_contacts import (
     pavement_retaining_contacts,
 )
-from outshine.architecture.transport.service_walks import service_walk_fits
+from outshine.architecture.transport.service_walks import (
+    service_walk_fits,
+    service_walk_returns,
+)
 from outshine.architecture.transport.stair_guards import draw_guard_run
 from outshine.architecture.transport.walk_approach_grades import (
     APRON_REACH_M,
@@ -1243,12 +1246,13 @@ def install_crossing_fits(
 
 
 def install_service_walks(
-    courses, meshes, ground_faces, reserved, plinths, *, routes=()
+    courses, meshes, ground_faces, reserved, plinths, *, routes=(), extent=None
 ):
     names = (*CARRIAGEWAY_MATERIALS, *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
     surfaces, raised = grade_surfaces(meshes, ground_faces, names)
     occupied = shapely.union_all([reserved, plinths.reserved, plinths.water])
     edited = set()
+    options = []
     for course, width in courses:
         for staged, area, walls in service_walk_fits(
             course,
@@ -1269,8 +1273,22 @@ def install_service_walks(
                 draw_guard_run(meshes, *guard, compact=True)
             if walls is not None:
                 vertical_faces(meshes, "retaining wall", *walls)
+            if extent is not None:
+                options = [
+                    plan
+                    for plan in options
+                    if not plan.footprint.intersects(area)
+                    and not any(plan.footprint.intersects(band) for band, _ in guards)
+                ]
+                if walls is not None:
+                    options.extend(
+                        service_walk_returns(
+                            area, width, routes, revised, extent, occupied
+                        )
+                    )
             surfaces = revised
             occupied = occupied.union(area)
             edited.update(staged)
             break
     publish_grade_surfaces(meshes, ground_faces, surfaces, raised, edited)
+    return tuple(options)
