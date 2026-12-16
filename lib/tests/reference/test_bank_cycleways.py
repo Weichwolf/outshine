@@ -5,8 +5,11 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.bank_cycle_passages import (
+    _preserve_walk_slopes,
+    bank_continuations,
     draw_bank_returns,
     grade_bank_exit,
+    grade_bank_paths,
     lower_bank_ride,
     share_bank_passage,
 )
@@ -204,3 +207,122 @@ class BankCyclewayTest(unittest.TestCase):
         self.assertTrue(np.all((x.max(axis=1) <= 4) | (x.min(axis=1) >= 6)))
         self.assertEqual(set(x.ravel()), {0, 4, 6, 10})
         self.assertEqual(set(v[:, 2]), {0, 3})
+
+    def test_retained_path_stops_at_first_obstacle_even_on_reversed_source(self):
+        (ride,) = self.rides()
+        ride = replace(ride, passage=SimpleNamespace(footprint=shapely.Polygon()))
+        extent = shapely.box(-45, -45, 45, 45)
+        obstacle = shapely.box(30, -30, 31, 0)
+        source = (self.east.reverse(), self.paths[0][1])
+        plan = bank_continuations(ride, [source], extent, obstacle)
+        ((name, line),) = plan.continuations
+        self.assertEqual(name, "bypass")
+        self.assertEqual(line.coords[0], ride.bypass.coords[-1])
+        self.assertAlmostEqual(line.distance(obstacle), ride.width / 2)
+        self.assertLess(line.coords[-1][0], 30)
+        self.assertEqual(list(plan.claims()), list(ride.claims()))
+        extended = dict(plan.extended_routes())
+        for key in ("bypass", "through"):
+            self.assertAlmostEqual(
+                extended[key].length, getattr(ride, key).length + line.length
+            )
+        ambiguous = bank_continuations(ride, [source, source], extent, obstacle)
+        self.assertFalse(ambiguous.continuations)
+
+    def test_refine_coarse_shore_without_moving_water_or_ramp(self):
+        axis = shapely.LineString([(-4, 0), (4, 0)])
+        cells = []
+        for x in range(-12, 12, 4):
+            for y in range(-9, 9, 6):
+                a, b, c, d = (x, y), (x + 4, y), (x + 4, y + 6), (x, y + 6)
+                cells.extend([[a, b, c], [a, c, d]])
+        xy = np.asarray(cells).reshape(-1, 2)
+        v = np.c_[xy, 0.12 * xy[:, 1]]
+        f = np.arange(len(v)).reshape(-1, 3)
+        shore = shapely.box(-12, 2.8, 12, 10)
+        floor = shapely.box(-12, -10, 12, -2.8)
+        ride = SimpleNamespace(
+            walk=None,
+            width=1.8,
+            continuations=(("approach", axis),),
+            passage=SimpleNamespace(footprint=floor),
+        )
+        result, faces = grade_bank_paths(v, f, ride, shore)
+        self.assertGreater(len(faces), len(f))
+        points = result[np.abs(result[:, 1]) >= 2.8]
+        np.testing.assert_allclose(points[:, 2], 0.12 * points[:, 1], atol=1e-7)
+        tris = result[faces]
+        cells = shapely.polygons(tris[:, :, :2])
+        active = tris[shapely.intersects(cells, axis.buffer(ride.width / 2))]
+        edges = active[:, 1:] - active[:, :1]
+        slopes = np.linalg.solve(edges[:, :, :2], edges[:, :, 2:])[:, :, 0]
+        strip = axis.buffer(ride.width / 2, cap_style="flat")
+        across = shapely.intersects(shapely.polygons(active[:, :, :2]), strip)
+        self.assertLessEqual(np.max(abs(slopes[across, 1])), 0.020001)
+        self.assertLessEqual(np.max(np.linalg.norm(slopes, axis=1)), 0.080001)
+
+    def test_short_access_requires_an_open_public_branch(self):
+        line = shapely.LineString
+        (ride,) = self.rides()
+        fork = line([(-10, 5), (-5, 5)])
+        ride = replace(
+            ride,
+            passage=SimpleNamespace(footprint=shapely.Polygon()),
+            walk_claim=GroundRouteReplacement(23, fork),
+        )
+        tags = {"class": "path", "subclass": "footway"}
+        source = line([(-10, 5), (-5, 5), (5, 5)])
+        access = line([(0, 5), (0, 9)])
+        transport = [
+            (source, tags | {"id": 23}),
+            (access, tags),
+            (line([(1, 5), (1, 8)]), tags | {"access": "private"}),
+            (line([(2, 5), (2, 9)]), tags),
+            (line([(3, 5), (3, 8)]), tags | {"brunnel": "bridge"}),
+            (line([(4, 5), (4, 15)]), tags),
+        ]
+        plan = bank_continuations(
+            ride, transport, shapely.box(-25, -25, 25, 25), shapely.box(1.9, 8, 2.1, 10)
+        )
+        self.assertEqual(plan.side_walks, (access,))
+        self.assertEqual(plan.constrained_walks, (transport[3][0],))
+
+    def test_constrained_side_access_cannot_get_steeper_in_either_direction(self):
+        from scipy.sparse import csc_matrix
+
+        points = np.array([[0.0, 0, 0], [1, 0, 0.15], [0, 1, -0.06]])
+        faces = np.array([[0, 1, 2]])
+        mesh = Mesh(points, faces)
+        limit = (csc_matrix((0, 3)), np.empty(0))
+        rows, upper = _preserve_walk_slopes(
+            mesh,
+            shapely.polygons(points[faces, :2]),
+            [shapely.LineString([(0, 0), (1, 0)])],
+            limit,
+        )
+        for z in ([0, 0.15, -0.06], [0, 0.08, -0.02]):
+            self.assertTrue(np.all(rows @ z <= upper + 1e-9))
+        for z in ([0, 0.16, 0], [0, -0.16, 0], [0, 0, 0.07], [0, 0, -0.07]):
+            self.assertTrue(np.any(rows @ z > upper))
+
+    def test_smoothing_keeps_previous_strip_fixed_beyond_tangent(self):
+        x, y = np.meshgrid(np.arange(-24, 17), np.arange(-8, 9))
+        v = np.c_[x.ravel(), y.ravel(), (y * np.where(x > 0, 0.05, 0.015)).ravel()]
+        a = np.arange(x.size).reshape(x.shape)[:-1, :-1].ravel()
+        f = np.vstack(
+            (
+                np.c_[a, a + 1, a + x.shape[1]],
+                np.c_[a + 1, a + x.shape[1] + 1, a + x.shape[1]],
+            )
+        )
+        ride = SimpleNamespace(
+            walk=None,
+            width=1.8,
+            bypass=shapely.LineString([(-18, 0), (0, 0)]),
+            continuations=(("bypass", shapely.LineString([(0, 0), (8, 0)])),),
+            passage=SimpleNamespace(footprint=shapely.Polygon()),
+        )
+        result, _ = grade_bank_paths(v, f, ride, shapely.Polygon())
+        prior = (v[:, 0] < -9) & (abs(v[:, 1]) <= 1)
+        np.testing.assert_allclose(result[: len(v)][prior], v[prior], atol=1e-7)
+        self.assertGreater(np.max(abs(result[: len(v), 2] - v[:, 2])), 0.01)

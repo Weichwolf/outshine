@@ -202,7 +202,7 @@ def bank_cycleway_review(world, ride, materials):
         if ride.walk is None
         else {"walk": _bank_link(world, ride.walk, materials, None)}
     )
-    return (
+    report = (
         {"width_m": RIDER_WIDTH_M, "height_m": CLEARANCE_M}
         | fork
         | {
@@ -217,6 +217,22 @@ def bank_cycleway_review(world, ride, materials):
             for name in ("approach", "bypass", "through")
         }
     )
+    if ride.continuations:
+        # Sweep each join as part of a single strip, including its outer bend.
+        extended = {}
+        for name, line in ride.extended_routes():
+            limits = (
+                {}
+                if name == "walk"
+                else {"width": RIDER_WIDTH_M, "height": CLEARANCE_M}
+            )
+            extended[name] = _bank_link(world, line, materials, None, **limits)
+        report["extended_routes"] = extended
+        if ride.side_walks:
+            report["side_walks"] = [
+                _bank_link(world, line, materials, None) for line in ride.side_walks
+            ]
+    return report
 
 
 def bank_turn_review(world, turn, flight, materials):

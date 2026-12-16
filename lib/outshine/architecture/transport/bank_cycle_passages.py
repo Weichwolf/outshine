@@ -9,6 +9,7 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import vertical_faces
+from outshine.geometry.triangulation import split_edges
 from outshine.terrain.ground_surface import (
     PASSAGE_WIDTH_M,
     GroundRouteReplacement,
@@ -16,6 +17,7 @@ from outshine.terrain.ground_surface import (
     ground_route_source,
 )
 
+from .bank_cycleways import RIDER_WIDTH_M
 from .bridge_junctions import LandingZone, landing_constraints
 from .bridge_passages import (
     CLEARANCE_M,
@@ -286,8 +288,45 @@ def _match_split_edges(points, triangles, bounds):
 
 def grade_bank_exit(vertices, faces, ride, protected):
     """Fit the fork, keeping ramp seams and the surrounding ground fixed."""
-    route = ride.walk
-    window = route.buffer(ride.width * 2)
+    return _fit_paths(
+        vertices,
+        faces,
+        [ride.walk],
+        ride.walk,
+        ride.width * 2,
+        PASSAGE_WIDTH_M,
+        protected.union(ride.passage.footprint),
+    )
+
+
+def _preserve_walk_slopes(patch, polygons, walks, bounds):
+    # An access that touches fixed stairs may need a separate redesign.
+    # Do not steepen it while grading the adjoining path.
+    zones = []
+    for walk in walks:
+        for leg in shapely.get_segments(walk):
+            if not leg.length:
+                continue
+            area = leg.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat")
+            normal = np.subtract(*leg.coords)[::-1] * [-1, 1]
+            zones.extend(
+                (
+                    LandingZone(area, leg),
+                    LandingZone(area, shapely.LineString([(0, 0), normal])),
+                )
+            )
+    limits = landing_constraints(patch, polygons, zones)
+    if limits is None:
+        return bounds
+    matrix, lower = limits
+    upper = np.maximum(lower, abs(matrix @ patch.vertices[:, 2]))
+    return vstack([bounds[0], matrix], format="csc"), np.r_[bounds[1], upper]
+
+
+def _fit_paths(
+    vertices, faces, lines, route, shoulder, width, fixed_area, *, preserve=(), bend=0.0
+):
+    window = route.buffer(shoulder)
     low, high = np.asarray(window.bounds).reshape(2, 2)
     xy = vertices[faces, :2]
     local = np.flatnonzero(
@@ -308,7 +347,6 @@ def grade_bank_exit(vertices, faces, ride, protected):
     if np.any(abs(vertices[ids, 2] - vertices[ids[first[owner]], 2]) > 1e-6):
         return vertices
     patch = Mesh(vertices[ids[first]], owner[indices].reshape(-1, 3))
-    fixed_area = protected.union(ride.passage.footprint)
     fixed_faces = ~active | shapely.intersects(shapes, fixed_area)
     rim = vertices[faces[local[fixed_faces]].ravel(), :2]
     pinned = ~shapely.contains_xy(window, *points.T)
@@ -318,19 +356,22 @@ def grade_bank_exit(vertices, faces, ride, protected):
         )[1]
     ] = True
     zones = [
-        LandingZone(segment.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat"), segment)
-        for segment in shapely.get_segments(route)
+        LandingZone(segment.buffer(width / 2, cap_style="flat"), segment)
+        for line in lines
+        for segment in shapely.get_segments(line)
     ]
     bounds = landing_constraints(patch, polygons, zones)
     if bounds is None:
         return vertices
+    if preserve:
+        bounds = _preserve_walk_slopes(patch, polygons, preserve, bounds)
     bounds = _match_split_edges(points, patch.triangles, bounds)
     frames = np.tile(np.eye(2), (len(chosen), 1, 1))
     prior = _face_gradients(
         patch.vertices[:, :2], patch.triangles, patch.vertices[:, 2]
     )
     frames /= np.maximum(1, np.linalg.norm(prior, axis=1))[:, None, None]
-    frames[shapely.intersects(polygons, route.buffer(PASSAGE_WIDTH_M / 2))] = (
+    frames[shapely.intersects(polygons, route.buffer(width / 2))] = (
         np.eye(2) / MAXIMUM_GRADE
     )
     fitted = fit_surface_heights(
@@ -339,9 +380,181 @@ def grade_bank_exit(vertices, faces, ride, protected):
         fixed=dict(zip(np.flatnonzero(pinned), patch.vertices[pinned, 2], strict=True)),
         ceiling=bounds,
         area_weighted=True,
+        bend_length_m=bend,
     )
     if fitted.mesh is None:
         return vertices
     result = vertices.copy()
     result[ids, 2] = fitted.mesh.vertices[owner, 2]
     return result
+
+
+# Leave space for the terrain to return to its fixed boundary elevations.
+BANK_SHOULDER_M = 6.0
+
+
+def _continuation(claim, transport, domain):
+    """Follow only the remainder of the exact part used by this replacement."""
+    start, end = map(shapely.Point, (claim.axis.coords[0], claim.axis.coords[-1]))
+    if not domain.contains(end):
+        return None
+    candidates = []
+    for geom, tags in transport:
+        for part in shapely.get_parts(geom):
+            if (
+                part.geom_type != "LineString"
+                or ground_route_source(part, tags) != claim.source
+            ):
+                continue
+            if (
+                not part.dwithin(end, 1e-6)
+                or not part.dwithin(start, 1e-6)
+                or not part.is_simple
+            ):
+                continue
+            if part.project(start) > part.project(end):
+                part = part.reverse()
+            claimed = substring(part, part.project(start), part.project(end))
+            if claimed.hausdorff_distance(claim.axis) > 1e-6:
+                continue
+            tail = substring(part, part.project(end), part.length)
+            if tail.length < RIDER_WIDTH_M:
+                continue
+            contact = tail.intersection(domain.boundary)
+            if not contact.is_empty:
+                stations = shapely.line_locate_point(
+                    tail, shapely.points(shapely.get_coordinates(contact))
+                )
+                tail = substring(tail, 0, min(stations))
+            if tail.length >= RIDER_WIDTH_M:
+                candidates.append(tail)
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def bank_continuations(ride, transport, extent, fixed):
+    if ride.passage is None:
+        return ride
+    domain = extent.buffer(-BANK_SHOULDER_M).difference(fixed.buffer(ride.width / 2))
+    paths = []
+    for name, claim in (
+        ("approach", ride.bank),
+        ("walk", ride.walk_claim),
+        ("bypass", ride.replacement),
+    ):
+        if (
+            claim is not None
+            and (line := _continuation(claim, transport, domain)) is not None
+        ):
+            paths.append((name, line))
+    # A short lateral access can fall entirely inside the graded shoulder.
+    # Include it in the same solve where its full strip is available.
+    side_walks, constrained = [], []
+    walk = dict(paths).get("walk")
+    if walk is not None:
+        for geom, tags in transport:
+            if (
+                tags.get("subclass") != "footway"
+                or tags.get("brunnel")
+                or tags.get("level")
+                or tags.get("indoor")
+                or tags.get("access") in NON_PUBLIC
+                or tags.get("foot") in NON_PUBLIC
+                or not at_grade_width(tags)
+            ):
+                continue
+            for line in shapely.get_parts(geom):
+                if (
+                    line.geom_type != "LineString"
+                    or not 0 < line.length <= BANK_SHOULDER_M
+                ):
+                    continue
+                if (
+                    line.boundary.dwithin(walk, 1e-6)
+                    and not line.intersection(walk).length
+                ):
+                    (side_walks if domain.covers(line) else constrained).append(line)
+    return replace(
+        ride,
+        continuations=tuple(paths),
+        side_walks=tuple(side_walks),
+        constrained_walks=tuple(constrained),
+    )
+
+
+def _refine_corridor(vertices, faces, route, spacing):
+    """Separate path and shoreline contacts that share a coarse terrain face."""
+    for _ in range(4):
+        xy = vertices[faces, :2]
+        low, high = np.asarray(route.bounds).reshape(2, 2)
+        local = np.flatnonzero(
+            (
+                (xy.min(axis=1) <= high + RIDER_WIDTH_M)
+                & (xy.max(axis=1) >= low - RIDER_WIDTH_M)
+            ).all(axis=1)
+        )
+        close = local[
+            shapely.dwithin(shapely.polygons(xy[local]), route, RIDER_WIDTH_M)
+        ]
+        edges = xy[close] - np.roll(xy[close], -1, axis=1)
+        split = np.zeros(faces.shape, dtype=bool)
+        split[close] = np.linalg.norm(edges, axis=2) > spacing
+        if not split.any():
+            break
+        vertices, faces = split_edges(vertices, faces, split, prefer_compact=True)
+    return vertices, faces
+
+
+def grade_bank_paths(vertices, faces, ride, protected):
+    """Fit the two ends independently. Keep the fork and its neighbours together."""
+    paths = dict(ride.continuations)
+    for names in (("approach", "walk"), ("bypass",)):
+        lines = [paths[key] for key in names if key in paths]
+        if not lines:
+            if "walk" in names and ride.walk is not None:
+                vertices = grade_bank_exit(vertices, faces, ride, protected)
+            continue
+        if "walk" in names and ride.walk is not None:
+            lines.append(ride.walk)
+            lines.extend(ride.side_walks)
+        fixed = protected.union(ride.passage.footprint)
+        if "bypass" in names:
+            # Let the incoming tangent turn into the retained path. Pin
+            # the preceding strip so shoulder smoothing cannot tilt it.
+            join = shapely.LineString(ride.bypass.coords[-2:])
+            reach = min(join.length, 1.5 * BANK_SHOULDER_M)
+            lines.append(substring(join, join.length - reach, join.length))
+            prior = substring(ride.bypass, 0, ride.bypass.length - reach)
+            fixed = fixed.union(prior.buffer(RIDER_WIDTH_M / 2, cap_style="flat"))
+        route = shapely.union_all(lines)
+        # Give the whole paved width the path profile before considering
+        # a narrower graded band. A coarse face can bind the edge to water.
+        fitted = None
+        for width in sorted(
+            {ride.width, min(ride.width, 2 * PASSAGE_WIDTH_M), RIDER_WIDTH_M},
+            reverse=True,
+        ):
+            for spacing in (RIDER_WIDTH_M, RIDER_WIDTH_M / 2):
+                points, cells = _refine_corridor(vertices, faces, route, spacing)
+                result = _fit_paths(
+                    points,
+                    cells,
+                    lines,
+                    route,
+                    BANK_SHOULDER_M,
+                    width,
+                    fixed,
+                    preserve=ride.constrained_walks
+                    if ride.walk is not None and "walk" in names
+                    else (),
+                    bend=RIDER_WIDTH_M / 2,
+                )
+                if result is not points:
+                    fitted = result, cells
+                    break
+            if fitted is not None:
+                vertices, faces = fitted
+                break
+        else:
+            if "walk" in names and ride.walk is not None:
+                vertices = grade_bank_exit(vertices, faces, ride, protected)
+    return vertices, faces
