@@ -52,6 +52,7 @@ def draw_guard_run(
     compact=False,
     post_seats=None,
     drops=None,
+    post_spacing=MAX_GUARD_POST_SPACING_M,
 ):
     start, end = knots[0], knots[-1]
     length = end - start
@@ -73,7 +74,7 @@ def draw_guard_run(
     posts = np.linspace(
         start + END_INSET_M,
         end - END_INSET_M,
-        max(2, int(np.ceil(length / MAX_GUARD_POST_SPACING_M)) + 1),
+        max(2, int(np.ceil(length / post_spacing)) + 1),
     )
     protected = np.ones(len(posts) - 1, dtype=bool)
     if drops is not None:
@@ -166,7 +167,15 @@ def _drop_stations(stair, side, inward, stations, ground):
 
 
 def _draw_stair_sides(
-    meshes, stair, exterior, *, compact=False, inset=None, post_seats=None, ground=None
+    meshes,
+    stair,
+    exterior,
+    *,
+    compact=False,
+    inset=None,
+    post_seats=None,
+    ground=None,
+    post_spacing=MAX_GUARD_POST_SPACING_M,
 ):
     z = np.r_[
         stair.heights[0],
@@ -221,6 +230,7 @@ def _draw_stair_sides(
                 stations,
                 compact=compact,
                 drops=drops,
+                post_spacing=post_spacing,
                 post_seats=None if post_seats is None else post_seats[side_index],
             )
     return True
@@ -254,6 +264,7 @@ def draw_stair_guards(
     compact=False,
     inset=None,
     post_seats=None,
+    post_spacing=MAX_GUARD_POST_SPACING_M,
     ground_stairs=(),
     wall_ground=None,
 ):
@@ -291,6 +302,7 @@ def draw_stair_guards(
                 compact=compact,
                 inset=inset,
                 post_seats=sides,
+                post_spacing=post_spacing,
                 ground=ground,
             )
             if sides is not None:

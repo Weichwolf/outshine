@@ -1,6 +1,6 @@
 """Fit a shared lower passage when access footprints occupy running lines."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import product
 
 import numpy as np
@@ -20,6 +20,12 @@ from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.stairs import (
     draw_suspended_stair,
     fit_stairway_with_rest,
+)
+from outshine.architecture.transport.station_lighting import (
+    PASSAGE_POST_SPACING_M,
+    StationLuminaire,
+    draw_station_luminaires,
+    passage_stair_lights,
 )
 from outshine.architecture.transport.tunnel_guards import draw_retaining_edge_guards
 from outshine.architecture.transport.tunnel_lighting import (
@@ -69,6 +75,7 @@ class PlatformUnderpass:
     footprint: shapely.Polygon
     portals: tuple
     floor: float
+    stair_lights: tuple[StationLuminaire, ...] = ()
 
     @property
     def luminaires(self):
@@ -399,7 +406,8 @@ def draw_platform_underpass(meshes, plan):
         COVER_M,
     )
     draw_tunnel_luminaires(meshes, plan.luminaires)
-    draw_platform_stairs(meshes, plan.stairs, plan.platforms, plan.floor)
+    lights = draw_platform_stairs(meshes, plan.stairs, plan.platforms, plan.floor)
+    return replace(plan, stair_lights=lights)
 
 
 def draw_platform_stairs(meshes, stairs, platforms, floor):
@@ -438,6 +446,7 @@ def draw_platform_stairs(meshes, stairs, platforms, floor):
             shapely.Polygon(),
             compact=True,
         )
+    posts = []
     draw_stair_guards(
         meshes,
         stairs,
@@ -445,4 +454,11 @@ def draw_platform_stairs(meshes, stairs, platforms, floor):
         tuple(
             shapely.LineString(port.edge) for stair in stairs for port in stair.ports
         ),
+        compact=True,
+        inset=0.12,
+        post_seats=posts,
+        post_spacing=PASSAGE_POST_SPACING_M,
     )
+    lights = passage_stair_lights(posts)
+    draw_station_luminaires(meshes, lights)
+    return lights

@@ -13,6 +13,7 @@ from outshine.architecture.transport.buried_concourse import (
 )
 from outshine.architecture.transport.route_class import NON_PUBLIC
 from outshine.architecture.transport.stairs import Stairway
+from outshine.architecture.transport.station_lighting import StationLuminaire
 from outshine.architecture.transport.tunnel_lighting import (
     PEDESTRIAN_LIGHT_SPACING_M,
     ceiling_luminaires,
@@ -57,6 +58,7 @@ class Concourse:
     branches: tuple[Branch, ...]
     floor: float
     axis: shapely.LineString
+    stair_lights: tuple[StationLuminaire, ...] = ()
 
     @property
     def luminaires(self):
@@ -211,12 +213,13 @@ def draw_concourse(meshes, c):
         COVER_M,
     )
     draw_tunnel_luminaires(meshes, c.luminaires)
-    draw_platform_stairs(
+    lights = draw_platform_stairs(
         meshes,
         tuple(b.stair for b in c.branches),
         tuple(b.platform for b in c.branches),
         c.floor,
     )
+    return replace(c, stair_lights=lights)
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -298,7 +301,7 @@ def fit_concourse(meshes, access, ground_faces, openings, transport, extent):
     candidate = MeshBuffers(meshes)
     candidate.surface_blends = meshes.surface_blends.copy()
     candidate["paving"] = new_paving
-    draw_concourse(candidate, c)
+    c = draw_concourse(candidate, c)
     candidate.pack()
     if not verified_stair_contacts(candidate, c):
         return

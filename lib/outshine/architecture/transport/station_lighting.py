@@ -28,6 +28,7 @@ SEATING_TOLERANCE_M = 0.015
 DIRECT_TARGET_LUX = 60.0
 MAXIMUM_INTENSITY_CD = 3600.0
 POST_LIGHT_INTENSITY_CD = 90.0
+PASSAGE_POST_SPACING_M = 0.95
 POST_LIGHT_LEVEL_M = 0.85
 POST_LIGHT_WIDTH_M = 0.065
 POST_LIGHT_DEPTH_M = 0.04
@@ -75,6 +76,7 @@ def passage_luminaires(underpass, passages, galleries):
     if underpass is not None:
         for fixture in underpass.luminaires:
             yield _ceiling_light(fixture, underpass.floor)
+        yield from underpass.stair_lights
     for passage in passages:
         fixtures = passage.luminaires
         if not fixtures:
@@ -87,6 +89,7 @@ def passage_luminaires(underpass, passages, galleries):
     for gallery in galleries:
         for fixture in gallery.luminaires:
             yield _ceiling_light(fixture, gallery.floor)
+        yield from gallery.stair_lights
 
 
 def _stair_elevation(axis, stations, heights, xy):
@@ -137,29 +140,35 @@ def _fit_track(axis, floor, undersides):
         yield _ceiling_light(fixture, floor(centre[None, :2])[0])
 
 
-def _open_stair_lights(post_seats, undersides):
+def passage_stair_lights(post_seats):
+    """Overlap low beams across tread and riser faces of an open shaft."""
+    return _post_lights(post_seats, intensity=55.0, pitch=-43.0, beam=124.0)
+
+
+def _post_lights(post_seats, *, intensity, pitch, beam, undersides=None):
     if not post_seats:
         return ()
     positions, directions = np.asarray(post_seats).transpose(1, 0, 2)
     directions /= np.linalg.norm(directions, axis=1, keepdims=True)
-    walking = positions + 0.75 * directions
-    ceiling = -undersides(walking[:, :2], ceiling=-(positions[:, 2] + 0.01))
-    open_stair = ceiling - positions[:, 2] > MAXIMUM_MOUNTING_HEIGHT_M
+    if undersides is not None:
+        walking = positions + 0.75 * directions
+        ceiling = -undersides(walking[:, :2], ceiling=-(positions[:, 2] + 0.01))
+        keep = ceiling - positions[:, 2] > MAXIMUM_MOUNTING_HEIGHT_M
+        positions, directions = positions[keep], directions[keep]
+
     return tuple(
         StationLuminaire(
             StairPostLuminaire(
                 tuple(start + [0, 0, POST_LIGHT_LEVEL_M]), tuple(inward)
             ),
-            POST_LIGHT_INTENSITY_CD,
+            intensity,
             heading_deg=degrees(atan2(inward[0], inward[1])),
-            pitch_deg=-55.0,
-            beam_deg=100.0,
+            pitch_deg=pitch,
+            beam_deg=beam,
             reach_m=3.2,
             radius_m=0.018,
         )
-        for start, inward in zip(
-            positions[open_stair], directions[open_stair], strict=True
-        )
+        for start, inward in zip(positions, directions, strict=True)
     )
 
 
@@ -179,7 +188,14 @@ def station_luminaires(concourses, structure, post_seats=()):
                     continue
                 lights.append(light)
                 positions.append(position)
-    return (*lights, *_open_stair_lights(post_seats, undersides))
+    posts = _post_lights(
+        post_seats,
+        intensity=POST_LIGHT_INTENSITY_CD,
+        pitch=-55.0,
+        beam=100.0,
+        undersides=undersides,
+    )
+    return (*lights, *posts)
 
 
 def draw_station_luminaires(meshes, lights):
