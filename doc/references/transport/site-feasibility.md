@@ -385,7 +385,11 @@ Before settling for two cars, try the nearest compatible pair beyond
 the first landing in the other direction. Combine intact and clipped
 platform triangles before testing coverage. Try the straight course
 and then offsets of one to four half widths on either side at a
-quarter of the span. Reject a gap anywhere along the swept strip.
+quarter of the span. If a direct extension to the next stop fails,
+try this same search from the second pad. After single bends, try
+another turn at one eighth of the span. This can clear a cut near
+the car while keeping the longer leg aligned with the platform slope.
+Check every added turning disk and reject a gap anywhere along the swept strip.
 On the longer leg, project faces exceeding either slope limit onto the
 route. A gap in those projected intervals leaves a candidate interval
 where every intersecting face passes both limits. The separate coverage
@@ -398,10 +402,10 @@ only when both patches pass. Keep the intervening strip reserved and
 unchanged. A failed attempt discards both edits and leaves the shorter
 chains available.
 
-For the fixed set of departure platform doors, a distinct verified
+For a fixed set of platform doors, a distinct verified
 route from every door to the entrance achieves the lower bound of zero
 lost connections. This proves minimum loss for that set alone. It leaves
-the minimum geometric change, access from other platforms and completeness
+the minimum geometric change, access beyond the set and completeness
 of the bounded search open.
 
 Keep all landing heights, the stair and the outer seam fixed. Retain

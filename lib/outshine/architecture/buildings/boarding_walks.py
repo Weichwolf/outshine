@@ -1,6 +1,7 @@
 """Fit connected walks from car landings to a shared platform stair."""
 
 from dataclasses import replace
+from itertools import product
 
 import numpy as np
 import shapely
@@ -31,7 +32,7 @@ from .station_stops import DOOR_WIDTH_M
 MAXIMUM_ADJUSTMENT_M = 0.05
 
 
-def _long_grid(area, original, contacts, disks, bands, spacing):
+def _long_grid(area, original, contacts, disks, bands, spacing, seam_spacing):
     """Spend the vertex budget on the seam, stair, door lips and turning disks."""
     xyz = original.vertices[original.triangles]
     cells = shapely.polygons(xyz[:, :, :2])
@@ -65,7 +66,9 @@ def _long_grid(area, original, contacts, disks, bands, spacing):
         )
     interior = [xy[shapely.contains_xy(area, *xy.T)] for xy in points]
     return station_grid(
-        area, xyz, [seam, shapely.get_coordinates(area.segmentize(0.2)), *interior]
+        area,
+        xyz,
+        [seam, shapely.get_coordinates(area.segmentize(seam_spacing)), *interior],
     )
 
 
@@ -89,6 +92,8 @@ def _fit(
     companion=None,
     adjacent=None,
     opposite=None,
+    *,
+    extend=False,
 ):
     origin, ahead = np.asarray(landing.approach.coords)[:2]
     if np.linalg.norm(origin - landing.edge.mean(axis=0)) > CONTACT_TOLERANCE_M:
@@ -132,7 +137,7 @@ def _fit(
     following = []
     if companion is not None:
         following.append((companion, axes))
-    if adjacent is not None:
+    if adjacent is not None and not extend:
         for opening, point in sorted(
             zip(adjacent.doors, adjacent.landings, strict=True),
             key=lambda pair: np.linalg.norm(pair[1][:2] - companion[:2]),
@@ -161,8 +166,15 @@ def _fit(
         if not guide.is_simple:
             return
         guides.append(guide)
+        # Keep the blending shoulder inside the narrow strip beside
+        # a seated stair. The full swept width is still required.
         area = shapely.union_all(
-            [area, link.buffer(0.85), other_pad.buffer(0.12)], grid_size=1e-6
+            [
+                area,
+                link.buffer(0.75 if extend and landing.seated else 0.85),
+                other_pad.buffer(0.12),
+            ],
+            grid_size=1e-6,
         )
 
     domain = shapely.transform(platform.footprint, local)
@@ -199,7 +211,16 @@ def _fit(
             return pavement, patch, None
 
         if adjacent is not None or platform.walk_surfaces:
-            grid = _long_grid(area, original, contacts, disks, grid_bands, spacing)
+            # Resolve the reentrant corners beside an open stair shaft.
+            grid = _long_grid(
+                area,
+                original,
+                contacts,
+                disks,
+                grid_bands,
+                spacing,
+                0.1 if extend and landing.seated else 0.2,
+            )
         else:
             # Cross two short cuts at the door so the grid has a pinned vertex there.
             cuts = [
@@ -275,10 +296,16 @@ def _fit(
         )
         return revised, patch, surface
 
-    if adjacent is not None and opposite is not None:
+    branch_stop = adjacent if extend else opposite
+    if branch_stop is not None:
+        if len(branch_stop.landings) != 2:
+            return
+        # Continue at the sibling pad or branch at the first pad.
+        parent = -1 if extend else 0
+        centre = contacts[parent][1]
         pairs = sorted(
-            zip(opposite.doors, opposite.landings, strict=True),
-            key=lambda pair: np.linalg.norm(pair[1][:2] - anchor[:2]),
+            zip(branch_stop.doors, branch_stop.landings, strict=True),
+            key=lambda pair: np.linalg.norm(pair[1][:2] - anchors[parent][:2]),
         )
         remote = []
         for opening, point in pairs:
@@ -288,13 +315,14 @@ def _fit(
             lip = local(point[:2])
             remote.append((lip, lip + half * directions[0], directions, point))
         first, last = (r[1] for r in remote)
-        for bend, start, end in _branches(
+        for bends, start, end in _branches(
             centre, first, domain, pavement, local, radius
         ):
+            bend = bends[-1]
             retained = shapely.LineString([world(start), world(end)]).buffer(radius)
             if any(retained.intersects(other) for other in reserved):
                 continue
-            route = [world(bend), *list(guides[0].coords)[1:]]
+            route = [*world(np.array(bends[::-1])), *list(guides[parent].coords)[1:]]
             new_guides = []
             for lip, pt, _, _ in remote:
                 route = [world(pt), *route]
@@ -304,7 +332,7 @@ def _fit(
             branch = shapely.LineString([end, first, last])
             axis = (end - start) / np.linalg.norm(end - start)
             far_cut = shapely.LineString([end - 0.5 * axis, first, last])
-            near_cut = shapely.LineString([centre, bend, start + 0.5 * axis])
+            near_cut = shapely.LineString([centre, *bends, start + 0.5 * axis])
             far_bands = _bands(branch, radius)
             pads = []
             for _, pt, directions, _ in remote:
@@ -336,7 +364,7 @@ def _fit(
             if far_fit is None:
                 continue
             paving, far_patch, far_surface = far_fit
-            link = shapely.LineString([centre, bend, start])
+            link = shapely.LineString([centre, *bends, start])
             for width in widths:
                 region = shapely.union_all(
                     [area, near_cut.buffer(width, cap_style="flat")], grid_size=1e-6
@@ -347,7 +375,7 @@ def _fit(
                     paving,
                     region,
                     (*bands, *_bands(link, radius)),
-                    (*disks, shapely.Point(bend).buffer(radius)),
+                    (*disks, *(shapely.Point(pt).buffer(radius) for pt in bends)),
                     contacts,
                     anchors,
                     shapely.LineString([bend, end]),
@@ -380,15 +408,29 @@ def _branches(centre, first, domain, pavement, local, radius):
     if np.linalg.norm(delta) <= 2 * radius:
         return
     side = delta[::-1] * [-1, 1] / np.linalg.norm(delta)
-    for step in (0, 1, -1, 2, -2, 3, -3, 4, -4):
-        bend = centre + delta / 4 + side * (step * PASSAGE_WIDTH_M / 2)
-        strip = shapely.LineString([centre, bend, first]).buffer(radius)
-        if not domain.covers(strip) or not floor.covers(strip):
-            continue
-        leg = shapely.LineString([bend, first])
-        tie = _tie(leg, index, gradients)
-        if tie is not None:
-            yield bend, *(np.asarray(leg.interpolate(dist).coords[0]) for dist in tie)
+    # Try single bends before detouring around a local obstruction
+    # on the way to a long strip with acceptable crossfall.
+    steps = (0, 1, -1, 2, -2, 3, -3, 4, -4)
+    for extra_turn in (False, True):
+        for step in steps:
+            bend = centre + delta / 4 + side * (step * PASSAGE_WIDTH_M / 2)
+            leg = shapely.LineString([bend, first])
+            tie = _tie(leg, index, gradients)
+            if tie is None:
+                continue
+            for offset in steps[1:] if extra_turn else (0,):
+                bends = [bend]
+                if offset:
+                    bends.insert(
+                        0, centre + delta / 8 + side * (offset * PASSAGE_WIDTH_M / 2)
+                    )
+                strip = shapely.LineString([centre, *bends, first]).buffer(radius)
+                if domain.covers(strip) and floor.covers(strip):
+                    yield (
+                        bends,
+                        *(np.asarray(leg.interpolate(dist).coords[0]) for dist in tie),
+                    )
+                    break
 
 
 def fit_boarding_walks(platform, vertices, faces):
@@ -473,7 +515,11 @@ def fit_boarding_walks(platform, vertices, faces):
                 and car is not opposite
                 and (companion is None or car is not stop)
             ]
-            for spacing in spacings:
+            # Exhaust the direct fits before introducing a detour.
+            modes = (
+                (False, True) if adjacent is not None and opposite is None else (False,)
+            )
+            for extend, spacing in product(modes, spacings):
                 result = _fit(
                     platform,
                     landing,
@@ -485,6 +531,7 @@ def fit_boarding_walks(platform, vertices, faces):
                     companion,
                     adjacent,
                     opposite,
+                    extend=extend,
                 )
                 if result is not None:
                     break
