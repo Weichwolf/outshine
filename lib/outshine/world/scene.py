@@ -12,9 +12,11 @@ import shapely
 from shapely.geometry import shape
 
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.transport.ground_lane_markings import WheelPolish
 from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M
 from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw, index_triangles
 from outshine.geometry.normals import vertex_normals, welded_vertex_normals
+from outshine.geometry.triangulation import refine_near_surface
 from outshine.materials.aeolian_sand import (
     BEACH_SAND_SURFACES,
     COASTAL_IRONSAND,
@@ -168,7 +170,6 @@ from outshine.terrain.native_tracks import (
     TRACK_SHOULDER_M,
     native_track_surfaces,
     native_tracks,
-    refine_steppe_draw,
 )
 from outshine.terrain.natural_relief import (
     BEACH_RELIEF,
@@ -2077,6 +2078,16 @@ class SceneView:
         while draws:
             yield draws.popleft()
 
+    @cached_property
+    def wheel_polish(self):
+        if self.local is None or not self.local.support.traffic_courses:
+            return None
+        return WheelPolish(
+            self.local.support.traffic_courses,
+            self.local.ground_pavement("road"),
+            self.eye,
+        )
+
     def surface_draws(self, *, crown_sites):
         floodplain_floor = self.floodplain_forest is not None and self.herbaceous_wetland is not None
         ground = self.soil_surfaces.get("ground", "ground")
@@ -2105,6 +2116,15 @@ class SceneView:
             if procedural_open and name in OPEN_GROUND_SOIL_SUPPORTS:
                 name = ground
             blend = self.ground_blend(name, verts)
+            if (
+                self.local is not None
+                and name in ("road", PAVEMENT_MARGIN, OCHRE_PAVEMENT_MARGIN)
+                and self.wheel_polish
+            ):
+                polish = self.wheel_polish.sample(np.asarray(verts))
+                if polish.any():
+                    margin = np.zeros_like(polish) if blend is None else blend
+                    blend = np.column_stack((margin, polish))
             if name == "sidewalk" and self.local is not None:
                 blend = self.local.concrete_fields(verts, blend)
             if (
@@ -2255,6 +2275,15 @@ class SceneView:
             if name == "water":
                 window_water.append((name, verts, faces))
                 continue
+            if (
+                name == "road"
+                and len(faces)
+                and not self.mineral_roads
+                and self.wheel_polish
+            ):
+                verts, faces = refine_near_surface(
+                    np.asarray(verts), np.asarray(faces), self.eye
+                )
             draws = self.local_material(name, verts, faces)
             if name == "unpaved path" and self.rocky_trails:
                 draws = self.rocky_trail_surfaces(draws)
@@ -3217,7 +3246,7 @@ class SceneView:
                 if tread in NATIVE_SOIL_ROADS:
                     visible, indices = index_triangles(vertices, triangles[worn])
                     if tread == NATIVE_ROAD:
-                        visible, indices = refine_steppe_draw(
+                        visible, indices = refine_near_surface(
                             visible, indices, self.eye
                         )
                     xy = visible[:, :2]
@@ -3686,7 +3715,7 @@ class SceneView:
             for material, points, indices in native_track_surfaces(vertices, faces, tracks, edges):
                 if material == NATIVE_ROAD:
                     points, indices = index_triangles(points, indices)
-                    points, indices = refine_steppe_draw(points, indices, self.eye)
+                    points, indices = refine_near_surface(points, indices, self.eye)
                     xy = points[:, :2]
                     pressure = track_pressure(self.source, xy, self.canopy_seed)
                     wear = tracks.vegetation_blend(xy, pressure, distances=distances)

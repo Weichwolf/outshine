@@ -456,9 +456,7 @@ def ground_crosswalks(
         if any(_marking_evidence(tags, road_tags[i]) != markings for i in additional):
             markings = None
         warning = ()
-        if tags.get("tactile_paving") != "no" and (
-            markings is not None or tags.get("tactile_paving") == "yes"
-        ):
+        if tags.get("tactile_paving") != "no":
             threshold = (
                 approaches.intersection(span.buffer(width / 2, cap_style="square"))
                 if shifted

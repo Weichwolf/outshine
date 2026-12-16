@@ -2654,9 +2654,15 @@ class PavementAssemblyTest(unittest.TestCase):
                 atol=2e-6,
             )
         source.features[1] = ("transportation", walk, tags | {"crossing": "unmarked"})
-        (unmarked,) = assemble(source, 25).architecture.ground_crosswalks
+        world = assemble(source, 25)
+        (unmarked,) = world.architecture.ground_crosswalks
         self.assertFalse(unmarked.marked)
-        self.assertFalse(unmarked.warning_pavers)
+        self.assertEqual(unmarked.stripes(), ())
+        self.assertEqual(len(unmarked.warning_pavers), 2)
+        tactile = indexed_surface_elevations(world["crossing tactile"])
+        centres = shapely.get_coordinates([p.centroid for p in unmarked.warning_pavers])
+        np.testing.assert_allclose(tactile(centres), source.height(centres) + 0.002)
+        self.assertFalse(np.isfinite(tactile([[0, 0]])).any())
         for y in (3.25, 3.0):
             unfinished = shapely.LineString([(0, -3.6), (0, y)])
             source.features[1] = ("transportation", unfinished, tags)
@@ -2701,6 +2707,14 @@ class PavementAssemblyTest(unittest.TestCase):
             (item,) = contacts(reverse=reverse)
             self.assertEqual((item.road, *item.additional_roads), expected)
             self.assertFalse(item.marked)
+            self.assertEqual(len(item.warning_pavers), 2)
+            for band, approach in zip(
+                item.warning_pavers,
+                approaches[::-1] if reverse else approaches,
+                strict=True,
+            ):
+                self.assertTrue(approach.footprint.covers(band))
+                self.assertTrue(band.disjoint(road.footprint))
         self.assertFalse(contacts(enable=False))
         self.assertFalse(contacts(access="private"))
         self.assertFalse(contacts(foot="no"))

@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     import numpy as np
     from shapely.geometry.base import BaseGeometry
 
+    from outshine.architecture.transport.ground_lane_markings import TrafficCourse
     from outshine.architecture.transport.stair_landings import LandingPiece
     from outshine.contracts import Mesh
     from outshine.terrain.bank_cover import GrassBank
@@ -83,6 +84,7 @@ class SupportProducts:
     mineral_trail_edges: BaseGeometry | None = None
     dirt_road_edges: BaseGeometry | None = None
     road_footprint: BaseGeometry | None = None
+    traffic_courses: list[TrafficCourse] = field(default_factory=list)
     native_tracks: object | None = None
     sandy_tracks: object | None = None
     salt_tracks: object | None = None

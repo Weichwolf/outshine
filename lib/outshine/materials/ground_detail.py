@@ -1326,12 +1326,18 @@ def ground_detail(name):
         roughness = 0.84 - 0.055 * shade
         height = 0.12 * sprays + 0.035 * noise(rng, 5)
     elif name == "asphalt":
-        aggregate = np.maximum(fine - 0.40, 0)
-        tint = 0.97 + 0.18 * aggregate + 0.045 * grain
+        exposure = np.tanh(0.61 * patches + 0.42 * noise(rng, 4))
+        stone = np.clip(fine + 0.25 * grain - 0.48, 0, 1.7)
+        pores = np.clip(-fine - 1.1, 0, 1.2)
+        tint = 0.94 + 0.09 * exposure + 0.33 * stone - 0.24 * pores + 0.062 * grain
         roughness = (
-            MINERAL_FINISHES[name].reference_roughness - 0.04 * aggregate + 0.018 * patches
+            MINERAL_FINISHES[name].reference_roughness
+            - 0.074 * stone
+            + 0.046 * pores
+            + 0.038 * exposure
         )
-        height = 0.0011 * aggregate + 0.00032 * grain
+        height = 0.0012 * stone - 0.0016 * pores + 0.00046 * grain
+        macro = 0.5 + 0.29 * np.tanh(0.64 * patches + 0.60 * noise(rng, 37))
     elif name == SALT_ROAD:
         tint, roughness, height, macro = salt_road(rng, fine, grain, patches)
     elif name == "stone":

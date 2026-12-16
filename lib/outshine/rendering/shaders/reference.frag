@@ -35,6 +35,7 @@ uniform sampler2D woodlandReliefMap;
 uniform vec3 woodlandReliefLayers;
 uniform vec3 secondaryGroundTint;
 uniform bool hasGroundBlend;
+uniform vec2 asphaltPolish;
 uniform vec4 concreteJoint;
 uniform bool hasSupportNormals;
 uniform int secondaryGroundMode;
@@ -798,6 +799,10 @@ void main(){
     }
     if (hasWallRunoff)
       material.rgb = mix(material.rgb, wallDepositColour, smoothstep(0.,1.,surfaceDepositWeight));
+    if (asphaltPolish.x > 0.) {
+      material.rgb *= 1. - asphaltPolish.x * secondaryBlendWeight;
+      material.a = max(.05, material.a - asphaltPolish.y * secondaryBlendWeight);
+    }
     if (concreteJoint.x > 0.) {
       float gap = abs(fract(secondaryBlendWeight) - .5);
       float footprint = max(fwidth(secondaryBlendWeight), .00001);

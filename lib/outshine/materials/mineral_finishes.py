@@ -15,6 +15,7 @@ class ConcreteJoint(NamedTuple):
     depth_m: float
 
 
+ASPHALT_POLISH = (0.27, 0.17)
 WALK_JOINT = ConcreteJoint(0.008, 0.67, 0.94, 0.002)
 
 
