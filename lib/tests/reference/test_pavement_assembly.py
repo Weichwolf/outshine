@@ -664,6 +664,10 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertTrue(patch.equals(initial))
         certificate = attempts[-1]
         self.assertAlmostEqual(
+            sum(certificate["exit_excesses"]) - certificate["excluded_total_excess"],
+            1e-6,
+        )
+        self.assertAlmostEqual(
             certificate["fitted_grade_cap"] - certificate["excluded_grade_cap"], 1e-6
         )
         self.assertTrue(patch.buffer(2e-6).covers(shapely.Point(node).buffer(0.9)))
@@ -679,6 +683,32 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertFalse(_terminal_layouts(routes, corner, tip, 1.8, surfaces, blocked))
         surfaces["sidewalk"][0][:, 2] = 0
         self.assertFalse(_terminal_layouts(routes, corner, tip, 1.8, surfaces, empty))
+
+    def test_one_fixed_steep_exit_does_not_relax_the_other(self):
+        # A pinned 12% descent forces the common peak. The second arm
+        # starts at 10% but can reach 8% by moving its free corner 2 cm.
+        mesh = Mesh(
+            [[0, 0, 0], [1, 0, -0.12], [0, 1, 0], [-1, 0, 0.10]],
+            [[0, 1, 2], [0, 2, 3]],
+        )
+        ties = tuple(
+            (shapely.Polygon(mesh.vertices[face, :2]), np.eye(2), True, 0.02)
+            for face in mesh.triangles
+        )
+        for order in (ties, ties[::-1]):
+            change = junction_fit.fit_walk_grades(
+                mesh,
+                shapely.box(-1, 0, 1, 1),
+                [(shapely.Polygon(), np.eye(2))],
+                np.array([True, True, True, False]),
+                0.5,
+                0.08,
+                0.02,
+                surface_grade=0.25,
+                tie_bands=order,
+                minimize_peak=True,
+            )
+            np.testing.assert_allclose(change, [0, 0, 0, -0.02], atol=1e-7)
 
     def test_fixed_edge_grade_uses_every_interval(self):
         flat = shapely.LineString([(0, 0, 0), (1, 0, 0.25), (2, 0, 0)])

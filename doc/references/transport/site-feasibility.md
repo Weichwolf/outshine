@@ -785,13 +785,24 @@ one of these axes is within 7.5 degrees of alignment up to sign.
 A component limit of 0.0198 bounds the norm by
 0.0198 / cos(7.5°) < 0.02. Check every disk on the fitted mesh.
 
-Only the side transitions outside the walking ports share a nonnegative
-longitudinal grade excess. Minimize this excess before minimizing peak
-height change, then total change. Crossfall on each transition remains
-bounded by its own seam and the walking limit. The outer transitions
-may be steeper lengthwise than the original surface. Exclude them from
-the usable route. A certificate for the common grade cap applies to
-the chosen mesh, seam locations, ports and constraints.
+Only the side transitions outside the walking ports may exceed the
+longitudinal grade target. First minimize the largest excess. Then give
+each exit its own nonnegative excess bounded by that optimum plus 1e-7.
+Minimize their sum. A common cap alone could leave a gentler exit as
+steep as the most constrained exit. A minimum sum rules out lowering
+any exit without increasing another at that cap. This does not establish
+a unique distribution. Freeze the chosen limits with up to 1e-8 slack
+inside the cap before minimizing peak height change and then total
+change. Crossfall remains bounded by each seam and the walking limit.
+Exclude the outer transitions from the usable route.
+
+For the second certificate, measure each exit's maximum positive
+longitudinal excess on the fit. Bound every excess variable by the
+observed peak and require their sum to be at least 1e-6 smaller than
+observed. A positive rational contradiction margin excludes that
+improvement on this mesh with these pinned profiles, ports and hard
+constraints. A failed certificate leaves the lower bound open. A different
+layout, topology or choice of seams may still improve both objectives.
 
 If the site rejects the patch and identifies increased ponding, repeat
 the fit with the previous spill paths constrained. Add intermediate

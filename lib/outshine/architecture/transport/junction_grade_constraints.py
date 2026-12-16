@@ -144,6 +144,7 @@ def junction_grade_constraints(
     surface_frames=1,
     surface_axes=None,
     tie_bands=(),
+    separate_ties=False,
 ):
     v, f = mesh.vertices, mesh.triangles
     lattice = shapely.STRtree(shapely.polygons(v[f, :2]))
@@ -174,7 +175,7 @@ def junction_grade_constraints(
         rows.append(matrix)
         relax = np.zeros(matrix.shape[0])
         if target:
-            relax[1::2] = 1
+            relax[1::2] = target
         elastic.append(relax)
 
     def slopes(regions, axes, maximum, target=False, carriageway=False, enforce=False):
@@ -223,12 +224,15 @@ def junction_grade_constraints(
             [np.max(surface_grade), grade],
             target=True,
         )
+    group = 0
     for region, axes, allow_excess, transverse_limit in tie_bands:
+        if separate_ties and allow_excess:
+            group += 1
         slopes(
             faces_in(region),
             axes[::-1],
             [transverse_limit, grade],
-            target=allow_excess,
+            target=group if separate_ties and allow_excess else allow_excess,
             enforce=True,
         )
     vehicle_count = 0
@@ -288,13 +292,13 @@ def junction_grade_constraints(
         axes = np.stack((forward, forward[::-1] * [-1, 1]))
         slopes(faces_in(region), axes, [grade, crossfall])
     matrix = vstack(rows, format="csc")
-    system = hstack(
-        (
-            vstack((matrix, -matrix)),
-            csc_matrix(-np.tile(np.concatenate(elastic), 2)[:, None]),
-        ),
-        format="csc",
+    groups = np.tile(np.concatenate(elastic), 2).astype(int)
+    active = np.flatnonzero(groups)
+    slack = csc_matrix(
+        (-np.ones(len(active)), (active, groups[active] - 1)),
+        shape=(len(groups), max(1, group)),
     )
+    system = hstack((vstack((matrix, -matrix)), slack), format="csc")
     scale = 1 / np.clip(abs(system).max(axis=1).toarray().ravel(), 1, 1000)
     bounds = np.concatenate((*upper, *lower))
     return system.multiply(scale[:, None]).tocsc(), bounds * scale, scale, vehicle_count
