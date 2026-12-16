@@ -14,8 +14,10 @@ from outshine.architecture.transport.buried_concourse import (
 from outshine.architecture.transport.route_class import NON_PUBLIC
 from outshine.architecture.transport.stairs import Stairway
 from outshine.architecture.transport.tunnel_lighting import (
+    PEDESTRIAN_LIGHT_SPACING_M,
     ceiling_luminaires,
     draw_tunnel_luminaires,
+    stair_approach_luminaires,
 )
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
@@ -58,8 +60,14 @@ class Concourse:
 
     @property
     def luminaires(self):
-        return ceiling_luminaires(
-            self.axis, lambda xy: np.full(len(xy), self.floor + HEADROOM_M), spacing=4.0
+        def height(xy):
+            return np.full(len(xy), self.floor + HEADROOM_M)
+
+        gallery = ceiling_luminaires(self.axis, height, PEDESTRIAN_LIGHT_SPACING_M)
+        return gallery + tuple(
+            light
+            for branch in self.branches
+            for light in stair_approach_luminaires(branch.approach, height)
         )
 
 
