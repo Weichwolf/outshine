@@ -31,13 +31,21 @@ def occupants_by_building(index, observations):
     return dict(tenants)
 
 
-def workplace_uses(footprints, parents, features):
+def _station(tags):
+    return (
+        tags["class"] == "railway"
+        and tags.get("subclass") == "station"
+        and all(tags.get(key) in (None, "", 0, "0") for key in ("layer", "level"))
+    )
+
+
+def building_uses(footprints, parents, features):
     occupants = [
         (point, tags)
         for layer, point, tags in features
         if layer == "poi" and isinstance(point, shapely.Point) and tags.get("class")
     ]
-    if not any(t["class"] in ("school", "office") for _, t in occupants):
+    if not any(t["class"] in ("school", "office") or _station(t) for _, t in occupants):
         return {}
     owners = [
         polygon
@@ -48,7 +56,9 @@ def workplace_uses(footprints, parents, features):
     uses = {}
     for building, entries in tenants.items():
         classes = {tags["class"] for _, tags in entries}
-        if classes == {"school"}:
+        if any(_station(tags) for _, tags in entries):
+            uses[owners[building]] = "train_station"
+        elif classes == {"school"}:
             uses[owners[building]] = "school"
         elif classes == {"office"} and (
             any(tags.get("subclass") == "government" for _, tags in entries)
@@ -62,5 +72,9 @@ def frontage_tags(tags, use):
     if not use or tags.get("building") not in (None, "yes"):
         return tags
     if any(tags.get(key) for key in ("amenity", "shop", "tourism", "historic")):
+        return tags
+    if use == "train_station" and any(
+        tags.get(key) for key in ("building:use", "railway", "public_transport")
+    ):
         return tags
     return tags | {"building": use}
