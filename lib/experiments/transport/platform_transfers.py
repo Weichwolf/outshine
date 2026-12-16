@@ -16,6 +16,7 @@ from outshine.architecture.buildings.platform_underpass import (
     MARGIN_M,
     WALK_WIDTH_M,
 )
+from outshine.architecture.buildings.station_flights import station_flight
 from outshine.architecture.buildings.surface_platforms import PlatformLanding
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.platform_surfaces import (
@@ -28,9 +29,7 @@ from outshine.architecture.transport.road_grade_contacts import (
 )
 from outshine.architecture.transport.route_class import NON_PUBLIC, route_storey
 from outshine.architecture.transport.stairs import (
-    GROUND_FLIGHT_LIMIT,
     GROUND_LANDING_M,
-    fit_stairway_with_rest,
 )
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.wall_ground import WallGround
@@ -282,15 +281,7 @@ def trial(slot, flight, platform, floor, passage, *, bed=None, extend=False):
         top = platform.heights(end[None])[0]
         if top <= floor:
             continue
-        stair = fit_stairway_with_rest(
-            shapely.LineString([start, end]),
-            WALK_WIDTH_M,
-            floor,
-            top,
-            "station terrazzo",
-            rest_depth=GROUND_LANDING_M,
-            max_risers=GROUND_FLIGHT_LIMIT,
-        )
+        stair = station_flight(shapely.LineString([start, end]), floor, top)
         if stair is None:
             continue
         if extend:
