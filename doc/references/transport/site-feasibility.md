@@ -761,21 +761,48 @@ surfaces, a usable existing arm or a collar that would close another
 access. Both arms must participate. The fit can still fail at the site
 checks, in which case the unbranched alternatives remain available.
 
-Use a single pavement mesh and pin all three outer profiles. Keep the
-stem, the two main bends and both side ports hard across the pavement.
+If an arm reaches another mapped fork within three widths, try the
+two junctions together first. Require exactly two distinct outgoing
+segments of the same width at that endpoint. Keep their common link
+walkable across the full width. Leave its elevation free at both turns.
+Check the entire collar again and retain the single T as a fallback.
+The search covers one neighbouring fork per candidate.
+
+Search the two new exits in quarter link intervals. Reject a fixed
+profile if any interval with horizontal displacement (x,y) and rise z
+satisfies z² > G²(x²+y²), where G is the surface grade cap. The incident
+face must reproduce z along that edge. Cauchy–Schwarz bounds its rise
+by G times the edge length. The audit checks the strict inequality on
+the stored knots using rational arithmetic. An exclusion applies only
+to that seam with its profile pinned. Other positions between samples
+remain open.
+
+Use one pavement mesh and pin the three or four outer profiles. Keep
+the stem, the two main bends, the link and every walking port hard.
 Each side port extends half to one width from the junction. Impose
-twelve transverse directions on the turning disk. For any gradient,
+twelve transverse directions on each turning disk. For any gradient,
 one of these axes is within 7.5 degrees of alignment up to sign.
 A component limit of 0.0198 bounds the norm by
-0.0198 / cos(7.5°) < 0.02. Check both turns on the fitted mesh.
+0.0198 / cos(7.5°) < 0.02. Check every disk on the fitted mesh.
 
-Only the side transitions outside the walking ports share a nonnegative
-longitudinal grade excess. Minimize this excess before minimizing peak
-height change, then total change. Crossfall on each transition remains
-bounded by its own seam and the walking limit. The outer transitions
-may be steeper lengthwise than the original surface. Exclude them from
-the usable route. A certificate for the common grade cap applies to
-the chosen mesh, seam locations, ports and constraints.
+Only the side transitions outside the walking ports may exceed the
+longitudinal grade target. First minimize the largest excess. Then give
+each exit its own nonnegative excess bounded by that optimum plus 1e-7.
+Minimize their sum. A common cap alone could leave a gentler exit as
+steep as the most constrained exit. A minimum sum rules out lowering
+any exit without increasing another at that cap. This does not establish
+a unique distribution. Freeze the chosen limits with up to 1e-8 slack
+inside the cap before minimizing peak height change and then total
+change. Crossfall remains bounded by each seam and the walking limit.
+Exclude the outer transitions from the usable route.
+
+For the second certificate, measure each exit's maximum positive
+longitudinal excess on the fit. Bound every excess variable by the
+observed peak and require their sum to be at least 1e-6 smaller than
+observed. A positive rational contradiction margin excludes that
+improvement on this mesh with these pinned profiles, ports and hard
+constraints. A failed certificate leaves the lower bound open. A different
+layout, topology or choice of seams may still improve both objectives.
 
 If the site rejects the patch and identifies increased ponding, repeat
 the fit with the previous spill paths constrained. Add intermediate

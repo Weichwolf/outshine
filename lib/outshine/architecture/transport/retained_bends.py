@@ -146,18 +146,22 @@ def fit_retained_bend(
     main_count = len(legs)
     ports = {len(legs) - 1: (-1, through.coords[-1])}
     if arms:
-        # Each arm points outwards from the T. Only the three remote
-        # profiles remain pinned. The common turn can change elevation.
+        # A link between two turns has no fixed profile. Only the
+        # remote outside edges of the network stay pinned.
+        nodes = set()
         for line, walk in arms:
-            ports[len(legs)] = (-1, walk.coords[-1])
+            nodes.add(line.coords[0])
+            if line != walk:
+                ports[len(legs)] = (-1, walk.coords[-1])
             legs.append(line)
             bands.extend(_bands(walk, radius))
         # Across 12 headings the closest transverse axis is at most
         # 7.5 degrees away. 0.0198 / cos(7.5 deg) is below 2%.
-        disk = shapely.Point(course.coords[0]).buffer(radius)
-        for angle in np.arange(12) * (np.pi / 12):
-            x, y = np.cos(angle), np.sin(angle)
-            bands.append((disk, np.array([[x, y], [-y, x]])))
+        for node in sorted(nodes):
+            disk = shapely.Point(node).buffer(radius)
+            for angle in np.arange(12) * (np.pi / 12):
+                x, y = np.cos(angle), np.sin(angle)
+                bands.append((disk, np.array([[x, y], [-y, x]])))
     else:
         ports[0] = (0, through.coords[0])
     profiles = {}
@@ -200,13 +204,13 @@ def fit_retained_bend(
                 )
                 bands.append((region, axes))
                 transverse = min(limit, cap)
-        elif arms and i == 0:
+        elif arms and (i == 0 or i >= main_count):
             bands.append((leg.buffer(width / 2 + 0.009, cap_style="flat"), axes))
         centres = start + run[:, None] * along
         rows.append((centres[:, None] + offsets[:, None] * across).reshape(-1, 2))
-        # A T keeps all main grades hard. Minimize the common excess
-        # only outside the two full-width side ports.
-        elastic = i >= main_count if arms else i == 0
+        # Keep the main walk and any inter-junction link hard. Minimize
+        # the common excess only beyond the outer walking ports.
+        elastic = (i >= main_count and i in ports) if arms else i == 0
         ties.append(
             (leg.buffer(width / 2 + 0.009, cap_style="flat"), axes, elastic, transverse)
         )
@@ -268,14 +272,14 @@ def fit_retained_bend(
         if not _can_turn(fitted, corner, radius, bands[i][1], bands[i + 1][1]):
             return None
     if arms:
-        for j in range(len(arms)):
-            if not _can_turn(
-                fitted,
-                course.coords[0],
-                clearance,
-                -bands[0][1],
-                bands[main_count + j][1],
-            ):
+        panels = shapely.polygons(xy[faces])
+        for node in nodes:
+            disk = shapely.Point(node).buffer(clearance)
+            near = shapely.intersects(panels, disk)
+            if not near.any():
+                return None
+            gradients = _face_gradients(xy, faces[near], fitted.vertices[:, 2])
+            if not np.all(np.linalg.norm(gradients, axis=1) <= CROSSING_CROSSFALL):
                 return None
     step = pavement_seam_step(pavement, fitted, shapely.multilinestrings(seams))
     if step is None or step > tol:
