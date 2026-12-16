@@ -13,7 +13,7 @@ TOP_M = 0.32
 COURSE_M = 0.33
 
 
-def draw_plinth(meshes, a, b, floor, sole, view, site, basement):
+def draw_plinth(meshes, a, b, floor, sole, view, site, basement_glazing):
     if np.linalg.norm(b - a) < 1.2:
         return
     width, axis, normal = edge_frame(a, b)
@@ -27,7 +27,7 @@ def draw_plinth(meshes, a, b, floor, sole, view, site, basement):
         return
     count = max(1, round(width / 1.05))
     pitch = width / count
-    base = max(sole - floor, -HEAD_DEPTH_M if basement else -1.0)
+    base = max(sole - floor, -HEAD_DEPTH_M if basement_glazing else -1.0)
     for row in range(int(np.ceil((TOP_M - base) / COURSE_M))):
         high = TOP_M - row * COURSE_M
         low = max(base, high - COURSE_M + JOINT_M)

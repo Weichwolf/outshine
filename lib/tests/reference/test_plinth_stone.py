@@ -13,11 +13,15 @@ from outshine.terrain.wall_ground import WallGround
 
 
 class PlinthStone(unittest.TestCase):
-    def frontage(self, *, entry=None, neighbour=None, eye=(6, -8)):
+    def frontage(self, *, entry=None, neighbour=None, eye=(6, -8), grade=None):
         plan = shapely.Polygon([(0, 0), (12, 0), (12, 9), (0, 9)])
         ground = WallGround.from_triangles(
             np.array([[[-20.0, -20, -6], [50, -20, 1], [-20, 50, -6]]])
         )
+        if grade is not None:
+            ground = WallGround.from_triangles(
+                np.array([[[-20.0, -20, grade], [50, -20, grade], [-20, 50, grade]]])
+            )
         site = FacadeSite(shapely.STRtree([plan, neighbour]), 19)
         mesh = MeshBuffers()
         building_walls(
@@ -48,6 +52,10 @@ class PlinthStone(unittest.TestCase):
         self.assertEqual(len(courses), 4)
         ends = [points[points[:, 2] == z, 0] for z in courses[::2]]
         self.assertEqual(len(np.intersect1d(*ends)), 2)
+
+    def test_wall_without_daylight_windows_reaches_grade(self):
+        points = self.frontage(grade=-0.85)
+        self.assertLess(points[:, 2].min(), -0.85)
 
     def test_avoid_doorway_and_opposing_wall(self):
         door = Frontage(0, 6, 0, shapely.box(5, -2, 7, 0), False)
