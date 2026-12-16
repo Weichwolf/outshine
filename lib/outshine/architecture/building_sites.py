@@ -49,6 +49,7 @@ from .buildings.rail_cross_track_covers import (
 from .buildings.rail_station import MINIMUM_LINTEL, plan_surface_station_halls
 from .buildings.rail_yard_clearance import fit_yard_corners, rail_walk_conflicts
 from .buildings.structures import suppressed
+from .buildings.vehicle_passages import open_vehicle_passages
 from .buildings.walk_shelters import WalkShelter, walk_shelters
 from .transport.rail_path_clearance import fit_railside_paths
 from .transport.stairs import select_ground_flights, station_rail_space
@@ -379,6 +380,7 @@ def fit_building_sites(
             clearances,
             foundation_height,
         )
+        open_vehicle_passages(forms, transport, extent, wet_footprint, ground_bounds)
     return BuildingSites(
         tuple(forms),
         tuple(form_tags),
