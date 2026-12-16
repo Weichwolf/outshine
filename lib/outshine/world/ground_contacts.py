@@ -14,15 +14,7 @@ from outshine.architecture.buildings.boarding_walks import fit_boarding_walks
 from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
 )
-from outshine.architecture.buildings.covered_bridge_walks import (
-    ROOF_DEPTH_M,
-    seat_bridge_walks,
-)
-from outshine.architecture.buildings.hall_concourses import (
-    HallConcourse,
-    connect_hall,
-    hall_concourse,
-)
+from outshine.architecture.buildings.hall_concourses import HallConcourse
 from outshine.architecture.buildings.platform_passages import (
     passage_sites,
     trim_platform_contacts,
@@ -52,6 +44,7 @@ from outshine.architecture.buildings.surface_platforms import (
     station_footprint,
     station_walk_reservations,
 )
+from outshine.architecture.covered_access import PassagePlan
 from outshine.architecture.transport.bank_cycle_passages import (
     bank_continuations,
     draw_bank_returns,
@@ -523,38 +516,6 @@ def _boarding_partitions(parts, graded):
         yield name, points, np.arange(len(points)).reshape(-1, 3)
 
 
-def _replace_walk_openings(forms, volumes, replacements):
-    revised = []
-    changed = {}
-    for form in forms:
-        if any(id(item) in replacements for item in form.passages):
-            passages = tuple(replacements.get(id(item), item) for item in form.passages)
-            # Retain the slab depth allowed for the first fit when the bank
-            # pushes the replacement opening into the reserved roof slab.
-            top = max(
-                [
-                    form.top,
-                    *(
-                        replacements[id(item)].crown_m + ROOF_DEPTH_M
-                        for item in form.passages
-                        if id(item) in replacements
-                    ),
-                ]
-            )
-            updated = replace(
-                form,
-                top=top,
-                passages=passages,
-                soffit=max(item.crown_m for item in passages),
-            )
-            changed.update(
-                zip(form.volumes(form.top), updated.volumes(updated.top), strict=True)
-            )
-            form = updated
-        revised.append(form)
-    return revised, [changed.get(volume, volume) for volume in volumes]
-
-
 def fit_ground_contacts(
     meshes,
     source,
@@ -575,13 +536,10 @@ def fit_ground_contacts(
     pending_approaches=(),
     deck_limits=None,
     foundations=(),
-    building_forms=(),
+    passage_plan=None,
     flights=None,
-    covered_walks=(),
-    bridge_walks=(),
     track_wall_ground=False,
     structures=(),
-    building_volumes=(),
     surface_stations=None,
     surface_rail_routes=None,
     platform_canopies=(),
@@ -602,6 +560,11 @@ def fit_ground_contacts(
     woodland_openings=None,
 ):
     architecture = replace(architecture)
+    if passage_plan is None:
+        passage_plan = PassagePlan()
+    building_forms = passage_plan.forms
+    bridge_walks = passage_plan.bridges
+    covered_walks = passage_plan.walks
     support = SupportProducts(terrain_lattice=terrain_lattice)
     surface_stations = surface_stations or {}
     transport = [(g, p) for layer, g, p in source.features if layer == "transportation"]
@@ -761,7 +724,7 @@ def fit_ground_contacts(
         stairs=stairs,
         transport=transport,
         structures=structures,
-        building_volumes=building_volumes,
+        building_volumes=passage_plan.volumes,
         walk_edges=tuple(
             zone for plan in (*river_plans, *turns, *rides) for zone in plan.landings()
         )
@@ -892,47 +855,23 @@ def fit_ground_contacts(
             ]
         ),
     )
-    for hall, pair in paired_halls:
-        form = next(
-            (f for f in building_forms if any(p is hall for p in f.passages)), None
-        )
-        if form is None or not all(any(s is flight for s in stairs) for flight in pair):
-            continue
-        reserved = shapely.union_all(
-            [
+    if paired_halls:
+        passage_plan = passage_plan.fit_halls(
+            paired_halls,
+            transport,
+            stairs,
+            (
                 bodies,
                 station_rails,
                 track_paving,
                 carriageway_footprint(roads),
                 *(p.footprint for p in (*landings, *links, *aprons, *approaches)),
-                *(
-                    s.footprint
-                    for s in stairs
-                    if all(s is not flight for flight in pair)
-                ),
-            ]
+            ),
+            extent,
         )
-        neighbours = [f for f in building_forms if f is not form]
-        blocked = shapely.union_all([reserved, *(f.polygon for f in neighbours)])
-        plan = hall_concourse(transport, form, hall, pair, blocked)
-        if plan is None:
-            continue
-        floor, opening, updates = connect_hall(
-            transport, *plan, neighbours, reserved, extent
-        )
-        landings.append(floor)
-        joined_edges = joined_edges.union(floor.edge)
-        architecture.hall_concourses += (floor,)
-        covered_walks = tuple(opening if p is hall else p for p in covered_walks)
-        if floor.link:
-            covered_walks += (floor.link,)
-        architecture.covered_walks = covered_walks
-        old = {
-            v for f in building_forms if f.polygon in updates for v in f.volumes(f.top)
-        }
-        building_forms = [updates.get(f.polygon, f) for f in building_forms]
-        building_volumes = [v for v in building_volumes if v not in old]
-        building_volumes.extend(v for f in updates.values() for v in f.volumes(f.top))
+        for floor in passage_plan.halls:
+            landings.append(floor)
+            joined_edges = joined_edges.union(floor.edge)
     if fitted_turns:
         joined_edges = shapely.union_all(
             [
@@ -1018,22 +957,18 @@ def fit_ground_contacts(
         return GroundSections(vertices, quads, height, patches)
 
     if bridge_walks and junctions:
-        bridge_walks, replacements = seat_bridge_walks(
-            bridge_walks,
+        passage_plan = passage_plan.seat_bridges(
             cache(lambda: GroundSections(vertices, quads, height, ())),
-            building_forms,
             junctions,
             adjustable_roofs={
                 polygon for plan in river_plans for polygon, _ in plan.covered.openings
             },
         )
-        if replacements:
-            architecture.covered_walks = tuple(
-                replacements.get(id(item), item) for item in covered_walks
-            )
-            building_forms, building_volumes = _replace_walk_openings(
-                building_forms, building_volumes, replacements
-            )
+    building_forms = passage_plan.forms
+    bridge_walks = passage_plan.bridges
+    building_volumes = passage_plan.volumes
+    architecture.covered_walks = passage_plan.walks
+    architecture.hall_concourses = passage_plan.halls
 
     cycleways = list(
         cycleway_approaches(

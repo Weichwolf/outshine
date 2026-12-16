@@ -29,6 +29,7 @@ from outshine.architecture.buildings.interiors.entrance_lighting import (
     concourse_light_seats,
     passage_light_seats,
 )
+from outshine.architecture.covered_access import PassagePlan
 from outshine.architecture.transport.passage_guards import (
     draw_passage_guards,
     draw_platform_opening_guards,
@@ -254,6 +255,28 @@ class BuildingPassageTest(unittest.TestCase):
         track = line((-3, 3), (-3, 25))
 
         empty = shapely.Polygon()
+
+        # A separate owner can occupy the old volume. Replacing the hall
+        # must neither remove that owner nor publish half a revision.
+        tower = form.volumes(form.top)[0]
+        before = PassagePlan((form,), (hall,), towers=(tower,))
+        transport = [platform, (walk, FOOTWAY | {"level": 1}), cross]
+        pairs = [(hall, stairs)]
+        self.assertIs(
+            before.fit_halls(pairs, transport, stairs, (outline,), form.polygon), before
+        )
+        self.assertIs(
+            before.fit_halls(pairs, transport, stairs[:1], (), form.polygon), before
+        )
+        after = before.fit_halls(pairs, transport, stairs, (), form.polygon)
+        self.assertEqual(len(after.halls), 1)
+        self.assertIs(after.walks[0], after.forms[0].passages[0])
+        self.assertIsNot(after.walks[0], hall)
+        self.assertEqual(after.volumes, (*after.forms[0].volumes(form.top), tower))
+        self.assertIs(after.volumes[-1], tower)
+        self.assertEqual(before.halls, ())
+        self.assertIs(before.forms[0].passages[0], hall)
+        self.assertEqual(before.volumes.count(tower), 2)
 
         def plan(path=walk, extra=(cross,), reserved=empty, pair=stairs):
             transport = [platform, (path, FOOTWAY | {"level": 1}), *extra]
@@ -691,6 +714,21 @@ class BuildingPassageTest(unittest.TestCase):
                 walks, lambda: ground, [form], [patch], adjustable_roofs={self.block}
             )
             self.assertEqual(id(opening) in changes, delta > 0)
+
+        original = building_form(
+            self.block, 0, raised_crown + 0.01, Survey([]), None, (opening,), "wall", None
+        )
+        before = PassagePlan((original,), (opening,), tuple(walks))
+        self.assertIs(before.seat_bridges(lambda: ground, [patch], set()), before)
+        after = before.seat_bridges(lambda: ground, [patch], {self.block})
+        fitted = after.forms[0]
+        self.assertIs(after.bridges[0].openings[0][1], fitted.passages[0])
+        self.assertIs(after.walks[0], fitted.passages[0])
+        self.assertGreater(fitted.top, original.top)
+        self.assertEqual(fitted.soffit, raised_crown)
+        self.assertEqual(after.volumes, tuple(fitted.volumes(fitted.top)))
+        self.assertIs(before.bridges[0], walk)
+        self.assertIs(before.walks[0], opening)
 
     def test_lower_bridge_walk_opens_two_buildings_along_the_connected_route(self):
         bridge = FOOTWAY | {"brunnel": "bridge", "layer": 1}

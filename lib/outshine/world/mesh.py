@@ -80,6 +80,7 @@ from outshine.architecture.buildings.station_rail_links import (
 from outshine.architecture.buildings.station_tunnel import support_station_tunnels
 from outshine.architecture.buildings.stoop_lighting import StoopLuminaire
 from outshine.architecture.buildings.structures import suppressed
+from outshine.architecture.covered_access import PassagePlan
 from outshine.architecture.mounted_indoor_routes import (
     draw_mounted_indoor_routes,
     plan_mounted_indoor_routes,
@@ -1040,12 +1041,9 @@ def _assemble(
     architecture.building_footprints = sites.structures
     architecture.building_footprint_aliases = sites.footprint_aliases
     architecture.building_footprint_omissions = building_survey.omissions
-    architecture.covered_walks = sites.covered_walks
-    forms = list(sites.forms)
     form_tags = sites.form_tags
     foundations = sites.foundations
     towers = sites.towers
-    bridge_walks = sites.bridge_walks
     replaced_walks = sites.replaced_walks
     surface_stations = sites.surface_stations
     fitted = fit_ground_contacts(
@@ -1067,22 +1065,16 @@ def _assemble(
         pending_approaches=pending_approaches,
         deck_limits=deck_limits,
         foundations=foundations,
-        building_forms=forms,
+        passage_plan=PassagePlan.from_sites(sites),
         flights=flights,
-        covered_walks=architecture.covered_walks,
-        bridge_walks=bridge_walks,
         track_wall_ground=sites.has_buildings,
         structures=sites.structures,
-        building_volumes=[
-            *(volume for form in forms for volume in form.volumes(form.top)),
-            *(volume for tower in towers.values() for volume in tower.volumes()),
-        ],
         surface_stations=surface_stations,
         surface_rail_routes=sites.surface_rail_routes,
         platform_canopies=building_survey.canopies,
         rail_enclosures={
             form.polygon: form.top
-            for form, tags in zip(forms, form_tags, strict=True)
+            for form, tags in zip(sites.forms, form_tags, strict=True)
             if form.foundation is not None
             and form.station is None
             and all(p.at_ground for p in form.passages)
@@ -1103,7 +1095,7 @@ def _assemble(
         woodland_prior=woodland_prior,
         woodland_openings=woodland_openings,
     )
-    bridge_walks, forms = fitted.bridge_walks, fitted.building_forms
+    bridge_walks, forms = fitted.bridge_walks, list(fitted.building_forms)
     architecture, support = fitted.architecture, fitted.support
     water_plan += fitted.channel_approaches
     bodies = fitted.water_footprint
