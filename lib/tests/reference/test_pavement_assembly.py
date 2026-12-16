@@ -3053,6 +3053,43 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertFalse(contacts(offset=-2))
         self.assertFalse(contacts(**{"class": "motorway"}))
 
+    def test_two_public_roads_share_a_walk_without_station_access(self):
+        def build(crossfall):
+            source = SimpleNamespace(
+                height=lambda xy: crossfall * xy[:, 0],
+                features=[
+                    (
+                        "transportation",
+                        shapely.LineString([(-30, y), (30, y)]),
+                        {"class": kind, "id": key, "oneway": 1},
+                    )
+                    for y, kind, key in ((-2, "primary", 1), (2, "minor", 2))
+                ]
+                + [
+                    (
+                        "transportation",
+                        shapely.LineString([(0, -15), (0, 15)]),
+                        {"class": "path", "subclass": "footway", "id": 3},
+                    )
+                ],
+            )
+            world = assemble(source, 25)
+            route = world.paved_walk_route(
+                (0, -9),
+                (0, 9),
+                shapely.box(-2, -11, 2, 11),
+                width=0.8,
+                maximum_grade=0.08,
+                maximum_crossfall=0.02,
+            )
+            return world.architecture.ground_crosswalks, route
+
+        (crossing,), route = build(0.01)
+        self.assertEqual((crossing.road, *crossing.additional_roads), (1, 2))
+        self.assertTrue(crossing.stripes())
+        self.assertAlmostEqual(route.length, 18)
+        self.assertEqual(build(0.03), ((), None))
+
     def test_walk_uses_clear_headroom_and_detours_around_thin_walls(self):
         floor = pavement(-6, -3, 6, 3)
         vertices, faces = floor.mesh.vertices, floor.mesh.triangles

@@ -354,6 +354,7 @@ from outshine.water.water_surface import (
 )
 from outshine.world.covered_footways import install_covered_footways
 from outshine.world.crossing_contacts import (
+    connect_joint_crossings,
     install_crossing_fits,
     install_ground_passages,
     install_service_walks,
@@ -3628,9 +3629,9 @@ def _fit_ground_contacts(
         else None,
         soil_meshes=tuple(soil_meshes.values()),
         plan_steep=True,
-        include_joint=bool(rail_decks),
+        include_joint=True,
     )
-    # Multi-axis contacts remain provisional until the complete route passes.
+    joint_crossings = tuple(item for item in observed_crossings if item.additional_roads)
     architecture.ground_crosswalks = tuple(
         item for item in observed_crossings if not item.additional_roads
     )
@@ -3759,14 +3760,27 @@ def _fit_ground_contacts(
                 plinths,
                 architecture.ground_crosswalks,
                 roads["road"],
-                joint_crossings=tuple(
-                    item for item in observed_crossings if item.additional_roads
-                ),
+                joint_crossings=joint_crossings,
             )
         )
-    if architecture.ground_crosswalks or architecture.covered_footways or passages:
+    if (
+        joint_crossings
+        or architecture.ground_crosswalks
+        or architecture.covered_footways
+        or passages
+    ):
         road_mesh = ground_mesh("road")
         walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
+    if joint_crossings:
+        architecture.ground_crosswalks = connect_joint_crossings(
+            joint_crossings,
+            architecture.ground_crosswalks,
+            roads["road"],
+            {
+                "road": road_mesh,
+                **dict(zip(PAVED_WALK_MATERIALS, walk_meshes, strict=True)),
+            },
+        )
     architecture.relative_walk_ramps = tuple(floor for floor, _ in ramps)
     for _, walls in ramps:
         for edges, heights in walls:
