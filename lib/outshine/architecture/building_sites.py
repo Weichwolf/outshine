@@ -206,7 +206,16 @@ def fit_building_sites(
                 for item in passages[polygon]
                 if item.crown_m + VAULT_SLAB_M < ridge
             ]
-    bridge_walks = tuple(covered_bridge_walks(transport, roofs, extent, sections))
+    bridge_walks = tuple(
+        covered_bridge_walks(
+            transport,
+            roofs,
+            extent,
+            sections,
+            stairs=tuple(f.stair for f in flights),
+            water=wet_footprint,
+        )
+    )
     replaced_walks = {}
     for walk in bridge_walks:
         for footprint, passage in walk.openings:

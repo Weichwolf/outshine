@@ -301,6 +301,8 @@ class LocalGeometry(Mapping):
 
 @dataclass(frozen=True, slots=True)
 class GroundContactFit:
+    bridge_walks: Sequence
+    building_forms: Sequence
     architecture: ArchitecturePlan
     support: SupportProducts
     approaches: Sequence

@@ -14,6 +14,7 @@ from outshine.architecture.buildings.boarding_walks import fit_boarding_walks
 from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
 )
+from outshine.architecture.buildings.covered_bridge_walks import seat_bridge_walks
 from outshine.architecture.buildings.platform_passages import (
     passage_sites,
     trim_platform_contacts,
@@ -491,6 +492,23 @@ def _boarding_partitions(parts, graded):
         yield name, points, np.arange(len(points)).reshape(-1, 3)
 
 
+def _replace_walk_openings(forms, volumes, replacements):
+    revised = []
+    changed = {}
+    for form in forms:
+        if any(id(item) in replacements for item in form.passages):
+            passages = tuple(replacements.get(id(item), item) for item in form.passages)
+            updated = replace(
+                form, passages=passages, soffit=max(item.crown_m for item in passages)
+            )
+            changed.update(
+                zip(form.volumes(form.top), updated.volumes(updated.top), strict=True)
+            )
+            form = updated
+        revised.append(form)
+    return revised, [changed.get(volume, volume) for volume in volumes]
+
+
 def fit_ground_contacts(
     meshes,
     source,
@@ -819,6 +837,21 @@ def fit_ground_contacts(
         if architecture.landing_ground is not None:
             patches = (*patches, architecture.landing_ground.patch)
         return GroundSections(vertices, quads, height, patches)
+
+    if bridge_walks and junctions:
+        bridge_walks, replacements = seat_bridge_walks(
+            bridge_walks,
+            cache(lambda: GroundSections(vertices, quads, height, ())),
+            building_forms,
+            junctions,
+        )
+        if replacements:
+            architecture.covered_walks = tuple(
+                replacements.get(id(item), item) for item in covered_walks
+            )
+            building_forms, building_volumes = _replace_walk_openings(
+                building_forms, building_volumes, replacements
+            )
 
     cycleways = list(
         cycleway_approaches(
@@ -3775,6 +3808,8 @@ def fit_ground_contacts(
     for landing in cycleways:
         walk_edges.setdefault(id(landing.span), []).append(landing.path.joined_edge)
     return GroundContactFit(
+        bridge_walks=bridge_walks,
+        building_forms=building_forms,
         architecture=architecture,
         support=support,
         approaches=approaches,

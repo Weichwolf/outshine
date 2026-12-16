@@ -9,6 +9,11 @@ from outshine.architecture.buildings.building_passages import (
     building_passages,
     passage_wings,
 )
+from outshine.architecture.buildings.covered_bridge_walks import (
+    _clear_stairs,
+    covered_bridge_walks,
+    seat_bridge_walks,
+)
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     passage_light_seats,
 )
@@ -235,6 +240,68 @@ class BuildingPassageTest(unittest.TestCase):
         mask = np.ptp(walls[:, :, 1], axis=1) < 1e-7
         blocked = (walls[:, :, 0].min(axis=1) < 0) & (walls[:, :, 0].max(axis=1) > 0)
         self.assertFalse((at_eye & mask & blocked).any())
+
+    def test_stair_detour_preserves_bends_and_unblocked_routes(self):
+        path = line((-5, 1), (0, 0), (30, 0), (35, 1))
+        stair = SimpleNamespace(footprint=shapely.box(11, 0.2, 16, 2))
+        revised = _clear_stairs(path, 2, (stair,))
+        self.assertAlmostEqual(revised.distance(stair.footprint), 1, places=4)
+        self.assertTrue(all(xy in revised.coords for xy in path.coords))
+        reverse = _clear_stairs(path.reverse(), 2, (stair,))
+        self.assertTrue(revised.equals_exact(reverse.reverse(), 1e-6))
+        for obstacle in (
+            shapely.box(11, 0.6, 16, 2),
+            shapely.box(11, -1, 16, 2),
+            shapely.box(1, 0.2, 3, 2),
+        ):
+            other = SimpleNamespace(footprint=obstacle)
+            self.assertEqual(_clear_stairs(path, 2, (other,)), path)
+        opposite = SimpleNamespace(footprint=shapely.box(10, -3, 13, -1.1))
+        self.assertEqual(_clear_stairs(path, 2, (stair, opposite)), path)
+
+    def test_covered_route_meets_graded_bank_and_keeps_its_roof(self):
+        bridge = FOOTWAY | {"brunnel": "bridge", "layer": 1}
+        roof = {"class": "bridge", "brunnel": "bridge", "layer": 2}
+        transport = [
+            (shapely.box(-4, -7, 4, 7), roof),
+            (line((0, -17), (0, -5)), FOOTWAY),
+            (self.tunnel, bridge),
+            (line((0, 5), (0, 17)), FOOTWAY),
+        ]
+        ground = SimpleNamespace(
+            heights=lambda points: np.zeros(len(points)),
+            end_breaks=lambda a, b: np.empty(0),
+        )
+        walks = tuple(
+            covered_bridge_walks(
+                transport,
+                {self.block: 10},
+                shapely.box(-20, -20, 20, 20),
+                lambda: ground,
+            )
+        )
+        (walk,) = walks
+        opening = walk.openings[0][1]
+        points = np.array([[-3, 15], [3, 15], [3, 19], [-3, 19]])
+        patch = SimpleNamespace(
+            footprint=shapely.Polygon(points),
+            mesh=Mesh(
+                np.c_[points, 1 + points[:, 0] * 0.02], np.array([[0, 1, 2], [0, 2, 3]])
+            ),
+        )
+        form = SimpleNamespace(polygon=self.block, top=10, passages=(opening,))
+        (updated,), changes = seat_bridge_walks(walks, lambda: ground, [form], [patch])
+        self.assertIs(changes[id(opening)].cover.floor, updated.floor.surface)
+        ends = updated.floor.route.sections[-1]
+        np.testing.assert_allclose(
+            updated.floor.surface.partition_heights(ends), 1 + 0.02 * ends[:, 0]
+        )
+        form.top = opening.crown_m + 0.45
+        (unchanged,), changes = seat_bridge_walks(
+            walks, lambda: ground, [form], [patch]
+        )
+        self.assertIs(unchanged, walk)
+        self.assertFalse(changes)
 
     def test_lower_bridge_walk_opens_two_buildings_along_the_connected_route(self):
         bridge = FOOTWAY | {"brunnel": "bridge", "layer": 1}
