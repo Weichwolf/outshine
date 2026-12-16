@@ -21,6 +21,7 @@ from outshine.architecture.buildings.entrances import (
     _entry_ground,
     _entry_use,
     _public_frontages,
+    _walk_outlines,
     door_opening,
     edge_frame,
     frontages,
@@ -351,6 +352,29 @@ class LowFacadeTest(unittest.TestCase):
         model.bottom = 0.13
         model.top = 4.13
         self.assertIsNone(solve()[0].walk)
+
+    def test_step_free_turn_follows_the_walk_width_within_the_reserved_apron(self):
+        half = WALK_WIDTH_M / 2
+        landing = shapely.box(-half, 0, half, 1.5)
+        turn = np.array([0.0, 2.4])
+        for side in (-1, 1):
+            with self.subTest(side=side):
+                tie = np.array([side * 5.0, 2.4])
+                candidate = SimpleNamespace(point=np.zeros(2), turn=turn, tie=tie)
+                apron = shapely.box(
+                    -APPROACH_WIDTH_M / 2, 0, APPROACH_WIDTH_M / 2, 1.62
+                )
+                corner = shapely.box(-half, 1.32, half, 2.4 + half)
+                branch = shapely.box(0, 2.4 - half, tie[0], 2.4 + half)
+                reserved = shapely.union_all([apron, corner, branch])
+                walk, fallback = _walk_outlines(candidate, landing, reserved)
+                self.assertTrue(walk.covers(landing))
+                self.assertTrue(reserved.covers(walk))
+                self.assertEqual(fallback, reserved)
+                section = shapely.LineString([(-2, 1), (2, 1)])
+                self.assertAlmostEqual(walk.intersection(section).length, WALK_WIDTH_M)
+                self.assertFalse(walk.covers(shapely.Point(-side * 0.7, 3.1)))
+                self.assertTrue(walk.covers(shapely.Point(turn).buffer(half - 0.002)))
 
     def test_oblique_walk_closes_both_sides_but_leaves_its_landings_open(self):
         def flat(south):
@@ -701,6 +725,11 @@ class LowFacadeTest(unittest.TestCase):
         self.assertEqual(front.sill, model.bottom)
         self.assertIsNotNone(front.walk)
         self.assertAlmostEqual(front.walk.contact.length, 1.55)
+        canopy = fit_entrance_canopy(
+            model, front, model.top, (), shapely.STRtree([]), (), WallGround(surfaces)
+        )
+        self.assertIsNotNone(canopy)
+        self.assertGreater(canopy.footprint.difference(front.walk.footprint).area, 0)
         faces = front.walk.mesh.vertices[front.walk.mesh.triangles]
         normals = np.cross(faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0])
         gradient = np.linalg.norm(normals[:, :2] / normals[:, 2, None], axis=1)
