@@ -44,6 +44,22 @@ HERE = Path(__file__).resolve().parent.parent / "fixtures" / "infrastructure"
 
 
 class InfrastructureCorpusTest(unittest.TestCase):
+    def test_bank_ride_keeps_overhead_walk_out_of_support_and_checks_seams(self):
+        axis = shapely.LineString([(0, 0), (3, 0)])
+        world = LocalGeometry()
+        for start, end, z in ((0, 1, 0), (1, 2, 0.03), (0, 3, 2.4)):
+            world.geometry.add(
+                "sidewalk",
+                [[start, -1, z], [end, -1, z], [end, 1, z], [start, 1, z]],
+                [[0, 1, 2], [0, 2, 3]],
+            )
+        world.geometry.pack()
+        world.support.ground_pavement_faces = {"sidewalk": (slice(0, 4),)}
+        report = _bank_link(world, axis, ("sidewalk",), None, width=1, height=2.6)
+        self.assertFalse(report["matching_contacts"])
+        self.assertAlmostEqual(report["uncovered_m2"], 1.0)
+        self.assertEqual(report["obstructions"], ["sidewalk"])
+
     def test_river_stair_approach_ignores_lower_floor_and_detects_overhang(self):
         axis = shapely.LineString([(0, 0), (3, 0)])
         world = LocalGeometry()

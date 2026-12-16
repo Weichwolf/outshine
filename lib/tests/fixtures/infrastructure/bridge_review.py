@@ -52,9 +52,9 @@ def covered_walk_grades(world, route, layer, materials):
     return walk_grades(route, np.concatenate(floor))
 
 
-def walk_grades(route, triangles):
+def walk_grades(route, triangles, *, width=PASSAGE_WIDTH_M):
     segments = shapely.get_segments(route)
-    strips = shapely.buffer(segments, PASSAGE_WIDTH_M / 2, cap_style="flat")
+    strips = shapely.buffer(segments, width / 2, cap_style="flat")
     shapes = shapely.polygons(triangles[:, :, :2])
     leg, face = shapely.STRtree(shapes).query(strips, "intersects")
     overlap = shapely.intersection(shapes[face], strips[leg])

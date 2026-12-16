@@ -761,3 +761,26 @@ paths for newly affected basins and solve again. Recheck ponding on the
 emitted surface, including samples away from the constrained paths. This is
 a sufficient condition on a sampled path. Failing it leaves other outlets
 possible, and a finite sample cannot rule out sub-grid depressions.
+
+## When a descent must be longer
+
+Fix a bank contact at height h and a crossing point under a deck with soffit
+height s. Require clearance c and a maximum absolute longitudinal grade g > 0.
+For a continuous piecewise planar path of horizontal length L to that point,
+sum the grade bounds along the path. Its final height is at least h − gL
+and at most s − c. Hence
+
+    L ≥ max(0, h + c − s) / g.
+
+In the [bank passage test](../../../lib/tests/reference/test_bank_cycleways.py),
+the low deck has a soffit at 2.5 m. Starting at 2 m with 2.6 m clearance
+and an 8% grade limit requires at least 26.25 m of descent. The direct line
+has only 11.1 m before the deck. This excludes every height profile on
+that line with those contacts. Raising the soffit to 6 m removes this
+obstruction and the test checks that the generated path stays straight.
+
+[Bank passage fitting](../../../lib/outshine/architecture/transport/bank_cycle_passages.py)
+tries the source line first. Among folded candidates it prefers the earliest
+return to the source, then the shortest path to that return. The bound alone
+does not establish that a particular fold is necessary or optimal. Moving the
+bank contact or crossing elsewhere under a sloped deck changes the inputs.
