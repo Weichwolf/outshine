@@ -36,6 +36,7 @@ GRADE_LIMITS = {
     "busway": 0.10,
 }
 SHOULDER_GRADE = 0.55
+GRADE_TOLERANCE = 1e-7
 # These grades determine terrain, entrances and eye height across separate render processes.
 # Bound the work by mesh size and solver iterations so scheduling cannot move a door.
 GRADE_BUDGET = HeightBudget(time_limit_s=inf)
@@ -71,11 +72,19 @@ class _DirectionalGrades:
     frames: np.ndarray
 
     def violations(self, gradients):
-        return self.faces[_frame_grades(self.frames, gradients[self.faces]) > 1 + 1e-7]
+        grades = _frame_grades(self.frames, gradients[self.faces])
+        return self.faces[_over_grade(self.frames, grades)]
 
 
 def _frame_grades(frames, gradients):
     return np.linalg.norm(np.einsum("fki,fi->fk", frames, gradients), axis=1)
+
+
+def _over_grade(frames, grades, allowed=1.0):
+    # Circular and axial constraints both scale the first unit axis by 1 / grade.
+    # Apply the same absolute rise/run tolerance as the emitted triangle check.
+    scale = np.linalg.norm(frames[:, 0], axis=1)
+    return grades > allowed + GRADE_TOLERANCE * scale
 
 
 def carriageway_axes(paths, project, extent):
@@ -229,11 +238,13 @@ def _fit_patch(vertices, faces, selected, exterior, prior, limits, directions):
                 frames[:face_count][~road] = (
                     np.eye(2)[None] / (caps[~road] + relief)[:, None, None]
                 )
-                # Compare fractional grade errors with cut depth relative to
-                # the relief across the patch. Smooth displacement into the bank.
-                scale = max(smoothing_length, GRADE_SUPPORT_M * relief)
-                weights /= scale**2
-                options["bending"] = bending / scale
+            # Compare dimensionless grade errors with displacement relative to
+            # the original height change across the supported road section.
+            peak = np.max(original[road])
+            scale = max(smoothing_length, GRADE_SUPPORT_M * peak)
+            weights /= scale**2
+            options["bending"] = bending / scale
+            if relief > 0:
                 options["smoothing"] = (xyz[:, :2], smoothing_length / scale)
             options["excess_limits"] = excess
         heights, _ = solve(
@@ -252,7 +263,7 @@ def _fit_patch(vertices, faces, selected, exterior, prior, limits, directions):
         heights[fixed] = xyz[fixed, 2]
         slopes = _frame_grades(frames, _face_gradients(xyz[:, :2], local, heights))
         allowed = 1 + excess if fallback else 1
-        if np.any(slopes > allowed + 1e-7):
+        if np.any(_over_grade(frames, slopes, allowed)):
             continue
         if fallback and np.maximum(0.0, slopes - 1).sum() >= excess.sum() - 1e-7:
             continue
@@ -285,7 +296,7 @@ def _fit_surface(vertices, quads, faces, limits, protected, directions):
         prior if result is vertices else _face_gradients(xy, faces, result[:, 2])
     )
     certified = np.isfinite(limits) & (
-        np.linalg.norm(gradients, axis=1) <= limits + 1e-7
+        np.linalg.norm(gradients, axis=1) <= limits + GRADE_TOLERANCE
     )
     certified[directions.violations(gradients)] = False
     return RoadGradeFit(

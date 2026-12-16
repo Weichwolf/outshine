@@ -586,6 +586,32 @@ class RoadGradeTest(unittest.TestCase):
         self.assertLessEqual(abs(gradients[:, 0]).max(), limit + 1e-7)
         self.assertLessEqual(abs(gradients[:, 1]).max(), ROAD_CROSSFALL_LIMIT + 1e-7)
 
+    def test_lateral_ramp_grade_improves_despite_fixed_cross_street_ends(self):
+        vertices, quads = lattice(
+            np.arange(-36, 37, 4),
+            np.arange(-36, 37, 4),
+            lambda xy: 0.2 * np.clip(xy[:, 1], -16, 4),
+        )
+        ramp = shapely.LineString([(-36, 0), (36, 0)])
+        street = shapely.LineString([(0, -36), (0, 36)])
+        fit = fit_road_grades(
+            vertices,
+            quads,
+            {0.085: ramp.buffer(3.5), 0.1: street.buffer(3.5)},
+            (),
+            axes=((ramp, 7, 0.085), (street, 7, 0.1)),
+        )
+        height = indexed_surface_elevations((fit.vertices, terrain_triangles(quads)))
+        stations = np.arange(-24, 25, 4)
+        samples = np.array([(x, y) for x in stations for y in (-1.75, 1.75)])
+        lanes = height(samples).reshape(-1, 2)
+        self.assertTrue(np.isfinite(lanes).all())
+        crossfall = np.abs(lanes[:, 1] - lanes[:, 0]) / 3.5
+        self.assertLessEqual(crossfall.max(), ROAD_CROSSFALL_LIMIT + 1e-7)
+        pinned = (np.abs(vertices[:, :2]) == 36).any(axis=1)
+        np.testing.assert_array_equal(fit.vertices[pinned], vertices[pinned])
+        self.assertGreater(fit.unresolved_faces, 0)
+
     def test_steep_sidehill_moves_crossfall_into_banks_with_fixed_tile_edges(self):
         vertices, quads = lattice(
             np.arange(-60, 61, 4),
