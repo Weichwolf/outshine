@@ -36,10 +36,20 @@ MIN_PROJECTED_EDGE_M = 0.08
 def indexed_boundary_distance(boundary):
     index, _ = segment_index((boundary,))
 
-    def distance(xy, reach):
+    def distance(xy, reach, *, project=False):
+        points = shapely.points(xy)
         rows, distances = index.query_nearest(
-            shapely.points(xy), max_distance=reach, all_matches=False, return_distance=True,
+            points,
+            max_distance=reach,
+            all_matches=False,
+            return_distance=True,
         )
+        if project:
+            hits, segments = rows
+            edges = index.geometries[segments]
+            along = shapely.line_locate_point(edges, points[hits])
+            anchors = shapely.line_interpolate_point(edges, along)
+            return hits, distances, shapely.get_coordinates(anchors)
         clearance = np.full(len(xy), np.inf)
         clearance[rows[0]] = distances
         return clearance

@@ -137,7 +137,8 @@ def subdivide_open_shoulder(vertices, faces, edge):
 
 
 def _contact_coverage(exposure):
-    return 0.72 + 0.26 * exposure
+    """Loose aggregate collects in patches on both sides of the same edge."""
+    return exposure * exposure * (3 - 2 * exposure)
 
 
 def shoulder_weights(distance, exposure):

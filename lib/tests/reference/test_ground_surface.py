@@ -927,7 +927,8 @@ class GroundSurfaceTest(unittest.TestCase):
         xy = np.asarray(points)[:, :2]
         distance = shapely.distance(shapely.points(xy), contacts)
         shared = distance < 1e-5
-        self.assertGreater(weights[shared].min(), 0.70)
+        self.assertLess(weights[shared].min(), 0.2)
+        self.assertGreater(weights[shared].max(), 0.8)
         np.testing.assert_allclose(
             scene.pavement_blend(np.asarray(points)[shared]), weights[shared], atol=2e-5
         )
@@ -950,6 +951,20 @@ class GroundSurfaceTest(unittest.TestCase):
         np.testing.assert_allclose(
             recentered.pavement_blend(edge_points - [*shift, 0.0]), edge_weights, atol=2e-6,
         )
+
+    def test_aggregate_fades_from_one_anchor_across_both_sides_of_the_edge(self):
+        view = object.__new__(SceneView)
+        view.roadside_exposure = lambda xy: np.clip(xy[:, 0] + xy[:, 1] * 5, 0, 1)
+        boundary = indexed_boundary_distance(LineString([(0, 0), (1, 0)]))
+        for asphalt, sign in ((True, 1), (False, -1)):
+            xy = np.array(
+                [[x, sign * d] for x in (0, 0.5, 1) for d in (0, 0.1, 0.2, 2)]
+            )
+            weights = view.roadside_weights(xy, boundary, asphalt=asphalt).reshape(3, 4)
+            np.testing.assert_array_equal(weights[:, 0], [0, 0.5, 1])
+            np.testing.assert_array_equal(weights[0], 0)
+            np.testing.assert_array_equal(weights[:, -1], 0)
+            self.assertTrue((np.diff(weights[1:], axis=1) < 0).all())
 
     def test_junction_dust_follows_exposed_corners_and_respects_built_contacts(self):
         road = box(-5, -2, 5, 2)
@@ -1049,7 +1064,12 @@ class GroundSurfaceTest(unittest.TestCase):
         reserved = central & (xy[:, 1] < -2.75) & (xy[:, 1] > -6)
         distant = central & (xy[:, 1] > 2.75 + SHOULDER_WIDTH_M + 1e-5)
         self.assertTrue(near.any() and reserved.any() and distant.any())
-        self.assertTrue((result.blend[near, 1] > 0.2).all())
+        deposit = result.blend[near, 1]
+        self.assertTrue((deposit >= 0.1).all())
+        self.assertGreater(np.ptp(deposit), 0.2)
+        np.testing.assert_allclose(
+            (1 - deposit) / 0.9, result.blend[near, 0] / 0.2, atol=1e-6
+        )
         untouched = result.blend[reserved | distant]
         np.testing.assert_allclose(untouched, np.broadcast_to([0.2, 0.1], untouched.shape))
         ground = indexed_surface_elevations((vertices, faces))
