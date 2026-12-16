@@ -28,6 +28,7 @@ class HallConcourse:
     ceiling: float
     material: str = "paving"
     link: BuildingPassage | None = None
+    walk_index: int | None = None
 
     @cached_property
     def footprint(self):
@@ -257,12 +258,15 @@ def _side_links(transport, floor):
             )
 
 
-def connect_hall(transport, floor, opening, host, neighbours, reserved, extent):
+def connect_hall(
+    transport, floor, opening, host, neighbours, reserved, extent, *, rejected=()
+):
     """Fit all openings together. Leave the fitted hall intact on any conflict."""
     for link in _side_links(transport, floor):
         strip = link.corridor
         if (
-            not extent.covers(strip)
+            strip in rejected
+            or not extent.covers(strip)
             or reserved.intersects(strip)
             or strip.intersects(floor.edge)
         ):

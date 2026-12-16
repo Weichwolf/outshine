@@ -222,8 +222,8 @@ Equal geometry can belong to different owners.
    the revision until the station pavement has been processed. Later
    foundation fitting works on a separate sequence of forms.
 
-`architecture.station_access.StationAccess` owns a separate revision for
-surface platforms, rail formations, station decks and aprons. All use the
+`architecture.station_access.StationAccess` retains this passage revision
+while fitting platforms, rail formations, station decks and aprons. All use the
 local ground frame and the extent and reservations of the current site.
 The first pass reserves each walk before fitting concourses and footbridges.
 The second fits approaches against the intervening earthworks and returns
@@ -236,6 +236,35 @@ and descents together. Platform passages and lower galleries each produce
 a new revision. The six read-only selectors on `ArchitecturePlan` retain
 the lighting, routing and vegetation interfaces. Each side link must occur
 among the walks and each branch must reference its exact platform revision.
+
+### Ground hall acceptance
+
+For a covered walk with two stair branches, ground assembly stages the
+mesh buffers, terrain heights and shed clearances. Platform approaches
+and bank stairs may change the flights after the first hall fit. Before
+committing the ground revision, `StationAccess.check_halls` passes the
+final flights and each hall's own paving triangles to
+`buildings.station_contacts`. The checker requires level coverage of the
+floor including its side corridor, both complete lower stair edges and
+every tread at its own height. It uses the edge normal and the adjacent
+flight section to distinguish the two sides of a turn.
+
+A failed check discards that ground trial. `PassagePlan.reject_hall`
+records the walk index, source way, rejected corridor if present and
+reason. The next trial starts with the original forms, terrain and
+reservations. Try the other eligible side corridors first, then the main
+floor alone. If that also fails, keep the original covered walk and its
+openings. The published `AccessPlan.hall_rejections` preserves this history.
+
+For fixed finite inputs let Cᵢ be the set of distinct corridor strips the
+mapped path pairs can produce for paired walk i. Each replay removes a
+previously untried strip or closes that walk to further extensions. There
+are at most 1 + Σᵢ (|Cᵢ| + 1) ground trials, assuming each fit terminates.
+This bound applies to the retained candidates in input order. It proves
+neither global infeasibility nor a minimum over different floor geometries,
+platform grades or combinations of neighbouring openings.
+
+### Lower station galleries
 
 `buildings.station_branches` fits at most one lower gallery along a unique
 public tunnel continuation. Each eligible island has at most 41 lateral
