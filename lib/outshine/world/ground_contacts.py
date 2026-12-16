@@ -3346,7 +3346,11 @@ def fit_ground_contacts(
             if id(crossing.span) in joined_road_spans
             and crossing.road_paint is not None
         ]
-    ).intersection(junction_area)
+    )
+    if not approach_paint.is_empty and not junction_area.is_empty:
+        approach_paint = approach_paint.intersection(junction_area)
+    else:
+        approach_paint = shapely.Polygon()
     approach_markings = shapely.get_parts(
         shapely.union_all(
             [
