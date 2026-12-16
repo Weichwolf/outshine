@@ -731,6 +731,15 @@ def draw_facade(
 
     door_columns = balconies.keys() if terrace_door is None else (terrace_door,)
 
+    if windows.pier_spacing:
+        from .tower_spandrels import FINISH, local_panels
+
+        for rise, band in repeats:
+            for part in local_panels(
+                band, windows.pier_spacing, detail, door_columns, clear, rise
+            ):
+                placed(meshes, FINISH, *part, a, axis, normal, bottom + rise)
+
     if windows == RIBBON and room_frontage is None:
         for rise, band in repeats:
             for material, part in ribbon_links(band, detail, door_columns, clear, rise):
