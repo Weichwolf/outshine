@@ -124,6 +124,11 @@ def _grid(area, original, line, spacing):
                     1:-1
                 ]
             )
+    return station_grid(area, xyz, points)
+
+
+def station_grid(area, xyz, points):
+    """Triangulate seam and walk knots and require the complete footprint."""
     xy = np.concatenate(points)
     _, ids = np.unique(xy.round(6), axis=0, return_index=True)
     xy = xy[ids]

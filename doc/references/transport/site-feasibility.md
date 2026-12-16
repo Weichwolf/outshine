@@ -375,14 +375,21 @@ set of safe grades than a single axis-aligned square. Rejection by
 either polygon does not prove rejection by the disk.
 
 The [platform walk](../../../lib/outshine/architecture/buildings/boarding_walks.py)
-first connects both doors of the car nearest the stair. The far walk
-crosses the near landing centre, sharing the last turn and stair contact.
-Keep both landing heights, the stair and outside seam fixed. Retain a
-passing mesh or try three grid spacings under the junction vertex budget.
-If the shared fit fails, retain the two attempts for the nearer door
-alone and reserve the other landing. Its onward route remains unresolved.
-Pivot counts
-and smoothing iterations bound the work independently of elapsed time.
+starts with the nearest door and follows the car to the second landing.
+Try to extend this chain to the next stop along the same edge. The
+directions into the platform must agree and both additional landings
+must be ahead of the second. Check each pad in its own door frame.
+Each route joins the previous one at the centre of its landing.
+
+Keep all landing heights, the stair and the outer seam fixed. Retain
+passing paving. For two stops, spend the junction vertex budget along
+the seam, strip edges, stair approach and turning disks. Place short
+rows across each door to separate the fixed lip slope from the pad
+crossfall. Triangulate and verify coverage before solving. Try two
+turn grid spacings. If this fails, keep the three single-car attempts
+and then the two nearest-door attempts, reserving all other landings.
+An unconnected door remains unresolved. Pivot counts and smoothing
+iterations bound the work independently of elapsed time.
 The fit targets
 small area-weighted changes and can smooth them. Check the maximum
 change at all vertices of the old and new triangle intersections. The

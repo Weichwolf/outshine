@@ -492,29 +492,36 @@ def _boarding_walk(world, case, head, material):
         if np.linalg.norm(np.subtract(guide.coords[-1], head.point))
         <= CONTACT_TOLERANCE_M
     ]
-    assert len(guides) == 2
-    (platform, near), (other, far) = guides
-    assert other is platform
-    np.testing.assert_allclose(
-        np.asarray(near.coords)[1:],
-        np.asarray(far.coords)[2:],
-        atol=CONTACT_TOLERANCE_M,
-        rtol=0,
-    )
-    stop = min(
-        platform.stops,
-        key=lambda item: np.linalg.norm(
-            item.landings[:, :2] - head.point, axis=1
-        ).min(),
-    )
-    doors = sorted(
-        zip(stop.doors, stop.landings, strict=True),
-        key=lambda pair: np.linalg.norm(pair[1][:2] - head.point),
-    )
-    return [
-        _door_walk(world, case, head, material, guide, door, landing)
-        for (_, guide), (door, landing) in zip(guides, doors, strict=True)
+    assert len(guides) == case["connected_doors"]
+    platform = guides[0][0]
+    doors = [
+        (door, landing)
+        for stop in platform.stops
+        for door, landing in zip(stop.doors, stop.landings, strict=True)
     ]
+    doors.sort(key=lambda pair: np.linalg.norm(pair[1][:2] - head.point))
+    reports = []
+    previous = None
+    for owner, guide in guides:
+        assert owner is platform and guide.is_simple
+        if previous is not None:
+            np.testing.assert_allclose(
+                np.asarray(previous.coords)[1:],
+                np.asarray(guide.coords)[2:],
+                atol=CONTACT_TOLERANCE_M,
+                rtol=0,
+            )
+        index = next(
+            i
+            for i, (_, point) in enumerate(doors)
+            if np.linalg.norm(point[:2] - guide.coords[0]) <= CONTACT_TOLERANCE_M
+        )
+        if previous is None:
+            assert index == 0
+        door, landing = doors.pop(index)
+        reports.append(_door_walk(world, case, head, material, guide, door, landing))
+        previous = guide
+    return reports
 
 
 def _door_walk(world, case, head, material, guide, door, landing):
@@ -570,15 +577,15 @@ def _station_journey(world, case):
         world, case, approach, (("paving", approach), (descent.material, approach))
     )
     assert abs(entry.coords[-1][2] - head.elevation) <= CONTACT_TOLERANCE_M
-    (boarding, turn), (far, far_turn) = _boarding_walk(
-        world, case, head, descent.material
-    )
+    walks = _boarding_walk(world, case, head, descent.material)
+    (boarding, turn), (_, far_turn) = walks[:2]
     stairs = shapely.LineString([head.point, foot.point, upper.point, lower.point])
     profile = stair_profile(world, stairs, (descent.material, tunnel.flight.material))
     assert profile["status"] == "treads and risers verified", profile
     assert not profile["obstructions"], profile
     assert profile["flights"] == case["flights"], profile
-    lengths, from_landing, from_far = [], [], []
+    lengths = []
+    from_doors = [[] for _ in walks]
     for arm in arms:
         exit_walk = shapely.LineString([start, pivot, arm])
         course = shapely.LineString(
@@ -589,12 +596,13 @@ def _station_journey(world, case):
         )
         assert abs(trace.coords[0][2] - lower.elevation) <= CONTACT_TOLERANCE_M
         lengths.append(round(entry.length + stairs.length + trace.length, 3))
-        from_far.append(round(far + stairs.length + trace.length, 3))
-        from_landing.append(round(boarding + stairs.length + trace.length, 3))
+        for distances, (run, _) in zip(from_doors, walks, strict=True):
+            distances.append(round(run + stairs.length + trace.length, 3))
     return {
         "platform_to_street_m": lengths,
-        "landing_to_street_m": from_landing,
-        "far_door_to_street_m": from_far,
+        "doors_to_street_m": from_doors,
+        "landing_to_street_m": from_doors[0],
+        "far_door_to_street_m": from_doors[1],
         "far_door_turn_slope": round(far_turn, 6),
         "landing_to_stair_m": round(boarding, 3),
         "boarding_turn_slope": round(turn, 6),
