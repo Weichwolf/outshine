@@ -2,10 +2,9 @@ import unittest
 
 import numpy as np
 import shapely
-
-from lib.experiments.transport.drive_inlet import seat_inlet
-from lib.experiments.transport.drive_landing import fit_landing
-from lib.experiments.transport.drive_profile import fit_drive_profile
+from outshine.architecture.transport.drive_inlet import seat_inlet
+from outshine.architecture.transport.drive_landing import fit_landing
+from outshine.architecture.transport.drive_profile import fit_drive_profile
 
 
 class DriveLandingTest(unittest.TestCase):
