@@ -2284,6 +2284,64 @@ class PavementAssemblyTest(unittest.TestCase):
             atol=2e-6,
         )
 
+    def test_fork_crossing_keeps_both_landings_inside_a_clipped_road(self):
+        def height(xy):
+            return 0.065 * xy[:, 0] - grade * xy[:, 1]
+
+        axis = shapely.LineString([(1, -22), (0, -10), (0, 20)])
+        tags = {"class": "path", "subclass": "footway", "surface": "paved"}
+        road = shapely.LineString([(-25, 3), (25, 3)])
+        side = shapely.LineString([(-10, -6), (0.3, -6)])
+        for grade, walk in product((0.04, 0.065), (axis, axis.reverse())):
+            source = SimpleNamespace(
+                height=height,
+                features=[
+                    (
+                        "transportation",
+                        road,
+                        {
+                            "class": "secondary",
+                            "surface": "paved",
+                            "id": 11,
+                            "oneway": 1,
+                        },
+                    ),
+                    ("transportation", walk, tags | {"id": 2}),
+                    ("transportation", side, tags | {"id": 3}),
+                ],
+            )
+            with audit_ties() as rows:
+                world = assemble(source, 12)
+            (entry,) = (row for row in rows if row.get("fork_landing"))
+            if grade == 0.04:
+                self.assertEqual(entry["extra_rise_m"], 0)
+            else:
+                self.assertGreater(entry["excluded_rise_m"], 0)
+                self.assertAlmostEqual(
+                    entry["extra_rise_m"] - entry["excluded_rise_m"], 1e-6
+                )
+                self.assertIn("margin", entry)
+            (crossing,) = world.architecture.ground_crosswalks
+            self.assertGreater(crossing.profile_change_m, 0)
+            path = crossing.connected_course
+            self.assertIsNotNone(path)
+            np.testing.assert_allclose(path.coords, [(0, -2.05), (0, 7.15)], atol=2e-6)
+            for guide in (path, path.reverse()):
+                route = world.paved_walk_route(
+                    *guide.coords,
+                    guide.buffer(2),
+                    width=0.8,
+                    maximum_grade=0.08,
+                    maximum_crossfall=0.02,
+                    maximum_traces=1,
+                )
+                self.assertIsNotNone(route)
+                self.assertAlmostEqual(route.length, path.length)
+            # Retain the scene boundary on the carriageway.
+            pavement = indexed_surface_elevations(world.ground_pavement("road"))
+            xy = np.array([[-12.0, 3.0], [12.0, 3.0]])
+            np.testing.assert_allclose(pavement(xy), height(xy), atol=2e-6)
+
     def test_junction_grade_intersects_both_native_limits_on_one_grid_face(self):
         vertices = np.array([[0, 0, 0], [2, 0, 0], [0, 2, 0]])
         mesh = Mesh(vertices, [[0, 1, 2]])

@@ -18,6 +18,7 @@ from outshine.architecture.transport.pavement_links import (
     minimum_tie_length,
 )
 from outshine.architecture.transport.road_grade_contacts import (
+    intersection_points,
     pavement_edge_profile,
     pavement_route_profile,
     pavement_seam_step,
@@ -39,7 +40,11 @@ from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.geodesy import metres_at
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS, project_triangles
+from outshine.terrain.ground_surface import (
+    PAVED_WALK_MATERIALS,
+    at_grade_width,
+    project_triangles,
+)
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.crossing_contacts import _crossing_serves_approach
 from outshine.world.geometry_products import WALK_FINISH_ALLOWANCE_M
@@ -78,10 +83,9 @@ def _offset_window(case, offset):
         if key in case:
             xy = (np.asarray(case[key]) - offset) * metres_at(centre[1]) / metres
             shifted[key] = xy.tolist()
-    for window in case.get("boarding_windows", []):
+    for window in case.get("window_overrides", []):
         if np.array_equal(offset, window["offset_m"]):
-            shifted["boarding_runs"] = window["boarding_runs"]
-            shifted["boarding_bridge_lengths_m"] = window["boarding_bridge_lengths_m"]
+            shifted.update({k: v for k, v in window.items() if k != "offset_m"})
     return shifted
 
 
@@ -406,23 +410,16 @@ def _check_side_arms(world, first, case, ends, ports):
     return {"turn_slope": peak, "arms": result}
 
 
-def _tram_walk(world, case, linked):
-    """Sweep the stepping surface and measure the physical slots separately."""
-    start = np.array(case["branch_ends_enu_m"][0])
-    vector = case["fork_ends_enu_m"][0] - start
-    along = vector / np.linalg.norm(vector)
-    interval = np.asarray(case["tram_walk_m"])
-    assert interval[0] == 0 and case["fork_ports_m"][0] is None
-    path = shapely.LineString(start + interval[:, None] * along)
-    assert path.coords[0] == linked.coords[0]
-    through = shapely.LineString([path.coords[-1], *linked.coords])
+def _branch_sweep(world, case, through, path, surfaces):
+    along = np.subtract(path.coords[-1], path.coords[0]) / path.length
     # Use one sweep through the fork so a step or open seam between
     # individually walkable sections fails the full route.
     radius = case["width_m"] / 2
     swept = through.buffer(radius, quad_segs=32)
-    ground = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
+    strip = path.buffer(radius, quad_segs=32)
+    swept = swept.union(strip)
     panels = []
-    for mesh in (ground, *world.support.rail_walk_contacts):
+    for mesh in surfaces:
         vertices, faces = crop_triangles(mesh.vertices, mesh.triangles, swept.bounds)
         panels.append(vertices[faces])
     xyz = np.concatenate(panels).reshape(-1, 3)
@@ -434,7 +431,6 @@ def _tram_walk(world, case, linked):
     assert _continuous_panels(surface, index, inside, swept)
     floor, _ = _strip_floor(surface, swept)
     _check_headroom(world, floor, swept.bounds, case)
-    strip = path.buffer(radius, quad_segs=32)
     _, gradients = _strip_floor(surface, strip)
     grade = float(abs(gradients @ along).max())
     crossfall = float(abs(gradients @ (along[::-1] * [-1, 1])).max())
@@ -453,6 +449,86 @@ def _tram_walk(world, case, linked):
             maximum_traces=1,
         )
         assert route is not None and abs(route.length - path.length) < 1e-5
+    return floor, strip, grade, crossfall
+
+
+def _road_ride(features, world, crossing):
+    """Check all changes of slope under a two-metre wheelbase."""
+    line, tags = next(
+        (line, tags)
+        for layer, line, tags in features
+        if layer == "transportation" and tags.get("id") == crossing.road
+    )
+    centre = np.array(crossing.span.centroid.coords[0])
+    direction = np.diff(np.asarray(line.coords)[:2], axis=0)[0]
+    direction /= np.linalg.norm(direction)
+    transverse = direction[::-1] * [-1, 1]
+    width = at_grade_width(tags)
+    road = world.ground_pavement_mesh(("road",))
+    index = surface_index(road)
+    heights = WallGround.from_triangles(road.vertices[road.triangles]).heights
+    peak = 0.0
+    for offset in (-width / 3, 0, width / 3):
+        start = centre + offset * transverse
+        path = shapely.LineString(start + np.array([[-4], [10]]) * direction)
+        knots = intersection_points(path, index)
+        at = shapely.line_locate_point(path, shapely.points(knots))
+        # Between these stations the second difference is affine.
+        stations = np.unique(np.clip(at[:, None] + [-1, 0, 1], 1, path.length - 1))
+        samples = (stations[:, None] + [-1, 0, 1]).ravel()
+        xyz = shapely.get_coordinates(shapely.line_interpolate_point(path, samples))
+        z = heights(xyz).reshape(-1, 3)
+        assert np.isfinite(z).all()
+        peak = max(peak, float(abs(np.diff(z, n=2, axis=1)).max()) * (20 / 3.6) ** 2)
+    assert peak <= 1.8 + 1e-5, peak
+    return peak
+
+
+def _road_branch_walk(features, world, case, bent):
+    (crossing,) = (
+        item
+        for item in world.architecture.ground_crosswalks
+        if item.source == case["walk"] and item.road == case["branch_road"]
+    )
+    assert crossing.marked and len(crossing.warning_pavers) == 2
+    assert crossing.connected_course is not None
+    start = np.array(bent.coords[0])
+    near, far = sorted(crossing.course.coords, key=lambda p: np.linalg.norm(p - start))
+    path = shapely.LineString([start, far])
+    assert crossing.span.length >= 6.5 and path.length >= 14
+    through = shapely.LineString([far, *bent.coords])
+    ground = world.ground_pavement_mesh((*PAVED_WALK_MATERIALS, "road"))
+    _, _, grade, crossfall = _branch_sweep(world, case, through, path, (ground,))
+    # Check the entire tread as well as the swept walking strip.
+    along = (far - start) / path.length
+    area = path.buffer(case["pavement_width_m"] / 2, cap_style="flat").buffer(-1e-4)
+    _, slopes = _strip_floor(ground, area)
+    assert abs(slopes @ along).max() <= case["maximum_grade"]
+    assert abs(slopes @ (along[::-1] * [-1, 1])).max() <= case["maximum_crossfall"]
+    return near, {
+        "length_m": round(path.length, 3),
+        "through_walk_m": round(through.length, 3),
+        "road_m": round(crossing.span.length, 3),
+        "peak_vertical_acceleration_m_s2": _road_ride(features, world, crossing),
+        "maximum_grade": grade,
+        "maximum_crossfall": crossfall,
+    }
+
+
+def _tram_walk(world, case, linked):
+    """Sweep the stepping surface and measure the physical slots separately."""
+    start = np.array(case["branch_ends_enu_m"][0])
+    vector = case["fork_ends_enu_m"][0] - start
+    along = vector / np.linalg.norm(vector)
+    interval = np.asarray(case["tram_walk_m"])
+    assert interval[0] == 0 and case["fork_ports_m"][0] is None
+    path = shapely.LineString(start + interval[:, None] * along)
+    assert path.coords[0] == linked.coords[0]
+    through = shapely.LineString([path.coords[-1], *linked.coords])
+    ground = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
+    floor, strip, grade, crossfall = _branch_sweep(
+        world, case, through, path, (ground, *world.support.rail_walk_contacts)
+    )
     height = WallGround.from_triangles(floor).heights
     for material, width, depth in (
         ("rail head", RAIL_HEAD_WIDTH_M, 0),
@@ -480,7 +556,7 @@ def _tram_walk(world, case, linked):
     }
 
 
-def _check_retained_bends(world, bent, case):
+def _check_retained_bends(features, world, bent, case):
     first, middle, last = shapely.get_segments(bent)
     report = _pavement_slopes(world, middle, case)
     assert report["maximum_crossfall"] <= case["maximum_crossfall"]
@@ -503,6 +579,11 @@ def _check_retained_bends(world, bent, case):
     if "branch_ends_enu_m" in case:
         rim = _exposed_rim(world, rim)
         ends = case["branch_ends_enu_m"]
+        if "branch_road" in case:
+            # Trace the sidewalk to the actual near landing. The complete
+            # sweep crosses the remaining pavement and both road seams.
+            near, result["road_walk"] = _road_branch_walk(features, world, case, bent)
+            ends = (ends[0], near)
         result.update(
             _check_side_arms(world, first, case, ends, case["branch_ports_m"])
         )
@@ -1115,7 +1196,9 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
             _check_paved_strip(world, bent, case)
             report["bent_walk_m"] = round(bent.length, 3)
             if "outer_ties_m" in case:
-                report["retained_pavement"] = _check_retained_bends(world, bent, case)
+                report["retained_pavement"] = _check_retained_bends(
+                    source.features, world, bent, case
+                )
     guides = [trace]
     if "minimum_overhead_m" in case:
         matches = [

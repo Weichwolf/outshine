@@ -21,6 +21,7 @@ from outshine.architecture.transport.crossing_corridor import (
     observed_crossing_approaches,
     plan_crossing_corridor,
 )
+from outshine.architecture.transport.crossing_forks import fork_crossing_fits
 from outshine.architecture.transport.crossing_grades import (
     AREA_TOLERANCE_M2,
     STATION_SPACING_M,
@@ -529,6 +530,19 @@ def _fit_connected_crossing(
     return product, staged, work, fit.approaches
 
 
+def _stage_corridor(crossing, pavement, surfaces, corridor, fit):
+    staged, product = _stage_crossing(crossing, pavement, surfaces, fit)
+    revised = surfaces | staged
+    if (
+        product is None
+        or product.centreline_grade > MAXIMUM_GRADE + 1e-7
+        or not corridor.joins(product, revised)
+        or _approach_passage(product, (), revised) is None
+    ):
+        return None
+    return replace(product, connected_course=corridor.path), staged, fit.affected
+
+
 def _fit_joint_crossing(
     crossing,
     pair,
@@ -568,22 +582,12 @@ def _fit_joint_crossing(
         fit = corridor.fit(tuple(drainage.values()))
         if fit is None:
             return None
-        staged, product = _stage_crossing(crossing, pavement, surfaces, fit)
-        revised = surfaces | staged
-        if (
-            product is None
-            or product.centreline_grade > MAXIMUM_GRADE + 1e-7
-            or not corridor.joins(product, revised)
-            or _approach_passage(product, (), revised) is None
-        ):
+        trial = _stage_corridor(crossing, pavement, surfaces, corridor, fit)
+        if trial is None:
             return None
+        revised = surfaces | trial[1]
         if accepts(surfaces, revised, fit.affected):
-            return (
-                replace(product, connected_course=corridor.path),
-                staged,
-                fit.affected,
-                pair,
-            )
+            return (*trial, pair)
         if not repairs_left or not _add_drainage_paths(
             drainage, plinths, surfaces, revised, fit.affected
         ):
@@ -593,6 +597,26 @@ def _fit_joint_crossing(
 
 def _fit_observed_crossing(
     crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts, approaches
+):
+    receivers = shapely.union_all([item.footprint for item in approaches])
+    trial = _fit_observed_approaches(
+        crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts, receivers
+    )
+    if trial is not None:
+        return trial
+    for corridor, fit in fork_crossing_fits(
+        crossing, routes, surfaces, extent, fixed.union(plinths.water), receivers
+    ):
+        if _approach_passage(crossing, (), surfaces) is not None:
+            return None
+        trial = _stage_corridor(crossing, pavement, surfaces, corridor, fit)
+        if trial is not None and accepts(surfaces, surfaces | trial[1], fit.affected):
+            return trial
+    return None
+
+
+def _fit_observed_approaches(
+    crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts, receivers
 ):
     pair = observed_crossing_approaches(crossing, routes)
     if not pair:
@@ -608,9 +632,7 @@ def _fit_observed_crossing(
         plinths=plinths,
         accepts=accepts,
         keep_landing_ports=True,
-        receiver_reservations=shapely.union_all(
-            [item.footprint for item in approaches]
-        ),
+        receiver_reservations=receivers,
     )
     terminals = observed_crossing_approaches(crossing, routes, include_terminals=True)
     if terminals != pair and (trial := fit(terminals)) is not None:
