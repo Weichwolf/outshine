@@ -167,6 +167,7 @@ from outshine.architecture.transport.road_bridges import (
     unjoined_road_deck_ends,
     unresolved_road_crossings,
 )
+from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.route_class import route_class, route_storey
 from outshine.architecture.transport.stacked_bridge_approaches import (
     stacked_approach_clearances,
@@ -2664,7 +2665,9 @@ def _assemble(
                     and kind in ROAD_WIDTH
                     and prop.get("id") is not None
                 ):
-                    layered_roads.add(level, prop["id"], geom, poly)
+                    layered_roads.add(
+                        level, prop["id"], geom, poly, grade=GRADE_LIMITS.get(kind)
+                    )
                     continue
                 first_face = len(meshes.get(material, ((), ()))[1])
                 if (

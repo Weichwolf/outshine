@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import (
+    MeshBuffers,
     add_polygon_cap,
     boundary_edges,
     vertical_faces,
@@ -13,6 +14,8 @@ from outshine.geometry.mesh_buffers import (
 from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.geometry.triangle_projection import height_on_triangles
+
+from .road_cap_grades import grade_approach
 
 
 class RoadCapJoints:
@@ -24,7 +27,7 @@ class RoadCapJoints:
         xy = triangles[:, :, :2]
         self.surfaces.append((triangles, xy.min(axis=1), xy.max(axis=1)))
 
-    def fit(self, footprint, elevation, *, ports=None):
+    def fit(self, footprint, elevation, *, ports=None, contacts=None):
         if not self.surfaces:
             for vertices, faces in self.pavement:
                 if len(faces):
@@ -52,6 +55,8 @@ class RoadCapJoints:
             if not ends.all():
                 occupied = shapely.union_all(overlaps[ends])
         remaining = polygonal_area(footprint.difference(occupied))
+        if contacts is not None:
+            contacts.append(occupied)
 
         def joined(xy):
             z = np.broadcast_to(elevation(xy), len(xy)).astype(float)
@@ -70,13 +75,24 @@ class RoadCapJoints:
 
     def draw(self, meshes, footprint, elevation):
         remaining, joined = self.fit(footprint, elevation)
-        if not remaining.is_empty:
-            start = len(meshes.get("road", ((), ()))[0])
-            add_polygon_cap(meshes, "road", remaining, joined)
-            if "road" in meshes:
-                added = np.asarray(meshes["road"][0][start:])
-                if len(added):
-                    self._include(added.reshape(-1, 3, 3))
+        cap = MeshBuffers()
+        add_polygon_cap(cap, "road", remaining, joined)
+        if "road" not in cap:
+            return shapely.Polygon()
+        vertices, faces = cap["road"]
+        triangles = np.asarray(vertices)[faces]
+        valid = (
+            shapely.area(shapely.polygons(triangles[:, :, :2])) > CONTACT_TOLERANCE_M**2
+        )
+        if not valid.any():
+            return shapely.Polygon()
+        triangles = triangles[valid]
+        self._include(triangles)
+        meshes.add(
+            "road",
+            triangles.reshape(-1, 3),
+            np.arange(3 * len(triangles)).reshape(-1, 3),
+        )
         return remaining
 
 
@@ -92,6 +108,7 @@ class LayeredRoadCaps:
                         owners[layer, point].add(way)
         self.junctions = {key for key, ways in owners.items() if len(ways) > 1}
         self.approaches = []
+        self.grades = {}
         self.fragments = defaultdict(list)
         self.ends = defaultdict(set)
 
@@ -105,9 +122,11 @@ class LayeredRoadCaps:
         ]
         return shapely.union_all([axis.buffer(half, cap_style="flat"), *rounds])
 
-    def add(self, layer, way, axis, footprint):
+    def add(self, layer, way, axis, footprint, *, grade=None):
         key = layer, way
         self.fragments[key].append(footprint)
+        if grade is not None:
+            self.grades[key] = grade
         for line in shapely.get_parts(axis):
             if line.geom_type == "LineString":
                 self.ends[key].update((line.coords[0], line.coords[-1]))
@@ -122,6 +141,7 @@ class LayeredRoadCaps:
         levels = defaultdict(lambda: RoadCapJoints(()))
         surfaces = defaultdict(list)
         contacts = defaultdict(list)
+        anchors = defaultdict(list)
         for key in sorted(self.fragments):
             level, way = key
             area = shapely.union_all(self.fragments[key])
@@ -129,7 +149,10 @@ class LayeredRoadCaps:
             height = elevation
             if ports:
                 area, height = ground.fit(
-                    area, elevation, ports=shapely.MultiPoint(sorted(ports))
+                    area,
+                    elevation,
+                    ports=shapely.MultiPoint(sorted(ports)),
+                    contacts=anchors[level],
                 )
             if area.is_empty:
                 continue
@@ -138,24 +161,43 @@ class LayeredRoadCaps:
             stop = len(meshes.get("road", ((), ()))[1])
             if start < stop:
                 if level > 0:
-                    surfaces[level].append((remaining, slice(start, stop)))
+                    surfaces[level].append(
+                        (remaining, slice(start, stop), self.grades.get(key))
+                    )
                     if height is not elevation:
                         contacts[level].append(remaining)
                 yield way, remaining, slice(start, stop)
         for level, ends in contacts.items():
             parts = shapely.get_parts(
-                shapely.union_all([area for area, _ in surfaces[level]])
+                shapely.union_all([area for area, _, _ in surfaces[level]])
             )
             connected = shapely.union_all(
                 parts[shapely.intersects(parts, shapely.union_all(ends))]
             )
-            for area, section in surfaces[level]:
-                polygons = shapely.get_parts(area)
-                joined = polygons[
-                    shapely.covers(connected, shapely.point_on_surface(polygons))
-                ]
-                if len(joined):
-                    self.approaches.append((shapely.union_all(joined), section))
+            areas, sections, limits = zip(*surfaces[level], strict=True)
+            index = shapely.STRtree(areas)
+            for part in shapely.get_parts(connected):
+                group = []
+                grades = []
+                for i in sorted(index.query(part, "intersects")):
+                    polygons = shapely.get_parts(areas[i])
+                    joined = polygons[
+                        shapely.covers(part, shapely.point_on_surface(polygons))
+                    ]
+                    if len(joined):
+                        self.approaches.append((shapely.union_all(joined), sections[i]))
+                        if len(joined) == len(polygons) and limits[i] is not None:
+                            group.append(sections[i])
+                            grades.append(limits[i])
+                        else:
+                            grades.append(None)
+                if group and None not in grades:
+                    grade_approach(
+                        meshes["road"],
+                        group,
+                        shapely.union_all(anchors[level]),
+                        max(grades),
+                    )
 
 
 def road_cut_walls(meshes, area, roads, soil):

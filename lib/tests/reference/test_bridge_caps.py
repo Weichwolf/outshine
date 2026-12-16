@@ -112,3 +112,39 @@ class LayeredRoadTests(unittest.TestCase):
         area = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
         self.assertTrue((area > 0).all())
         self.assertAlmostEqual(area.sum(), 16)
+
+    def test_steep_fork_keeps_ground_pins_and_mid_edge_contact(self):
+        ground = MeshBuffers()
+        add_polygon_cap(ground, "road", shapely.box(-2, -2, 1, 2), lambda xy: 0)
+        ground.pack()
+        layers = LayeredRoadCaps()
+        stem = shapely.LineString([(0, 0), (5, 0)])
+        layers.add(1, 1, stem, shapely.box(0, -2, 5, 2), grade=0.1)
+        layers.add(
+            1,
+            2,
+            shapely.LineString([(5, 1), (10, 1)]),
+            shapely.box(5, 0, 10, 2),
+            grade=0.1,
+        )
+        meshes = MeshBuffers()
+        list(
+            layers.draw(
+                meshes,
+                [ground["road"]],
+                [shapely.LineString([(-5, 0), (0, 0)])],
+                lambda xy: xy[:, 0] * 0.5,
+            )
+        )
+        v, f = map(np.asarray, meshes["road"])
+        self.assertEqual(len(layers.approaches), 2)
+        np.testing.assert_allclose(v[v[:, 0] == 1, 2], 0)
+        a, b, c = v[f].transpose(1, 0, 2)
+        n = np.cross(b - a, c - a)
+        self.assertLessEqual(
+            (np.linalg.norm(n[:, :2], axis=1) / abs(n[:, 2])).max(),
+            np.hypot(0.1, 0.08) + 1e-6,
+        )
+        middle = v[v[:, 0] == 5]
+        z = {y: h for _, y, h in middle}
+        self.assertAlmostEqual(z[0], (z[-2] + z[2]) / 2, places=6)
