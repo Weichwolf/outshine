@@ -2667,7 +2667,13 @@ def _assemble(
                     and prop.get("id") is not None
                 ):
                     layered_roads.add(
-                        level, prop["id"], geom, poly, grade=GRADE_LIMITS.get(kind)
+                        level,
+                        prop["id"],
+                        geom,
+                        poly,
+                        grade=GRADE_LIMITS.get(kind),
+                        extent=extent,
+                        width=line_width,
                     )
                     continue
                 first_face = len(meshes.get(material, ((), ()))[1])

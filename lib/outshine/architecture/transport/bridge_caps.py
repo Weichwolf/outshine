@@ -112,6 +112,7 @@ class LayeredRoadCaps:
         self.grades = {}
         self.fragments = defaultdict(list)
         self.ends = defaultdict(set)
+        self.cropped = {}
 
     def ribbon(self, axis, layer, width):
         half = width / 2
@@ -123,7 +124,7 @@ class LayeredRoadCaps:
         ]
         return shapely.union_all([axis.buffer(half, cap_style="flat"), *rounds])
 
-    def add(self, layer, way, axis, footprint, *, grade=None):
+    def add(self, layer, way, axis, footprint, *, grade=None, extent=None, width=None):
         key = layer, way
         self.fragments[key].append(footprint)
         if grade is not None:
@@ -131,7 +132,14 @@ class LayeredRoadCaps:
         for line in shapely.get_parts(axis):
             if line.geom_type == "LineString":
                 self.axes[key].add(line)
-                self.ends[key].update((line.coords[0], line.coords[-1]))
+                for end in (line.coords[0], line.coords[-1]):
+                    self.ends[key].add(end)
+                    if (
+                        extent is not None
+                        and width
+                        and not extent.covers(shapely.Point(end))
+                    ):
+                        self.cropped[key, end] = width / 2
 
     def draw(self, meshes, pavement, ground_axes, elevation):
         if not self.fragments:
@@ -153,7 +161,14 @@ class LayeredRoadCaps:
                 area, height = ground.fit(
                     area,
                     elevation,
-                    ports=shapely.MultiPoint(sorted(ports)),
+                    ports=shapely.union_all(
+                        [
+                            shapely.Point(end).buffer(self.cropped[key, end])
+                            if (key, end) in self.cropped
+                            else shapely.Point(end)
+                            for end in sorted(ports)
+                        ]
+                    ),
                     contacts=anchors[level],
                 )
             if area.is_empty:

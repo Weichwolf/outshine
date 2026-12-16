@@ -91,6 +91,30 @@ class LayeredRoadTests(unittest.TestCase):
         np.testing.assert_allclose(points[points[:, 0] == 1, 2], 0)
         np.testing.assert_allclose(points[points[:, 0] > 1, 2], 5)
 
+    def test_crop_inside_shared_mouth_preserves_contact_only_there(self):
+        ground = MeshBuffers()
+        for x in (0, 5):
+            add_polygon_cap(
+                ground, "road", shapely.box(x - 1, -2, x + 1, 2), lambda xy: 0
+            )
+        ground.pack()
+        caps = LayeredRoadCaps()
+        axis = shapely.LineString([(-0.015, 0), (10, 0)])
+        caps.add(
+            1,
+            1,
+            axis,
+            shapely.box(0, -1, 10, 1),
+            extent=shapely.box(0, -10, 10, 10),
+            width=2,
+        )
+        approach = shapely.LineString([(-5, 0), (-0.015, 0)])
+        meshes = MeshBuffers()
+        (cap,) = caps.draw(meshes, [ground["road"]], [approach], lambda xy: 5)
+        self.assertTrue(cap[1].equals(shapely.box(1, -1, 10, 1)))
+        points = np.asarray(meshes["road"][0])
+        np.testing.assert_allclose(points[points[:, 0] == 1, 2], 0)
+
     def test_only_shared_bends_round_the_outer_corner(self):
         a = shapely.LineString([(0, 0), (5, 0)])
         b = shapely.LineString([(5, 0), (5, 5)])
