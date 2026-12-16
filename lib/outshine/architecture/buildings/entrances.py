@@ -21,6 +21,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     SOIL_MATERIALS,
+    WALK_MATERIALS,
     at_grade_width,
     cut_terrain,
     indexed_surface_elevations,
@@ -59,7 +60,6 @@ STREET_STOREY_M = 3.35
 LOW_FRONT_MAX_HEIGHT_M = 5.4
 ENTRY_REACH_M = 18.0
 FLIGHT_RISERS = int(np.ceil(STREET_STOREY_M / (2 * RISER_M)))
-WALK_MATERIALS = ("sidewalk", "unpaved path", "paving")
 PUBLIC_ENTRY_USES = DINING_USES | frozenset(
     {
         "shop",

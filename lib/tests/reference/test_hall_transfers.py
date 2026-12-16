@@ -64,7 +64,7 @@ class HallTransfers(unittest.TestCase):
         )
         self.meshes.pack()
 
-    def prepare(self, forms=None, rails=(), platform=None):
+    def prepare(self, forms=None, rails=(), platform=None, pavement=()):
         access = (
             self.access
             if platform is None
@@ -76,6 +76,7 @@ class HallTransfers(unittest.TestCase):
             self.transport,
             self.extent,
             shapely.STRtree(rails),
+            pavement=pavement,
         )
 
     def finish(self, trials):
@@ -164,6 +165,79 @@ class HallTransfers(unittest.TestCase):
         self.assertIsNone(plans.draft(route).rehearse(self.meshes, ground))
         review = finish_station_access(self.meshes, plans, ground, shapely.Polygon())
         self.assertIsNone(review.access.hall_searches[0].approaches[0].seated_platform)
+
+    def test_shared_rest_extends_only_as_far_as_needed(self):
+        self.hall.footprint = shapely.box(-2, -2, 0.5, 2)
+        route = self.prepare().plans[0].routes[0]
+        initial = route.transfers[-1].transfer.stair
+        rises = np.flatnonzero(np.diff(initial.heights)) + 1
+        middle = np.flatnonzero(np.diff(rises) > 1).item()
+        lower, upper = rises[middle : middle + 2]
+        x = initial.sections[:, 0, 0]
+        z = initial.heights[lower]
+        surface = MeshBuffers()
+        add_polygon_cap(
+            surface,
+            "sidewalk",
+            shapely.box(x[lower] - 0.1215, -2, x[upper] + 0.0555, 2),
+            lambda xy: z - 0.02 + 0.004 * xy[:, 1],
+        )
+        surface.pack()
+        v, f = surface["sidewalk"]
+        self.meshes.add("sidewalk", v, f)
+        self.meshes.pack()
+        plans = self.prepare(pavement=((v, f),))
+        revised = plans.plans[0].routes[0]
+        trial = revised.transfers[-1]
+        stair = trial.transfer.stair
+        self.assertIsNone(trial.profile_failure)
+        self.assertEqual(trial.extensions_mm, (122, 56))
+        # Reducing either extension by a millimetre leaves a corner outside.
+        rest = shapely.union_all(stair.treads[lower:upper])
+        self.assertAlmostEqual(rest.bounds[0], x[lower] - 0.122, places=6)
+        self.assertAlmostEqual(rest.bounds[2], x[upper] + 0.056, places=6)
+        self.assertLess(x[lower] - 0.1215, rest.bounds[0] + 0.001)
+        self.assertGreater(x[upper] + 0.0555, rest.bounds[2] - 0.001)
+        self.assertAlmostEqual(stair.heights[lower], z - 0.0136)
+        np.testing.assert_array_equal(
+            stair.sections[[0, -1]], initial.sections[[0, -1]]
+        )
+        for run in (rises[: middle + 1], rises[middle + 1 :]):
+            np.testing.assert_allclose(
+                np.diff(stair.sections[run], axis=0),
+                np.diff(initial.sections[run], axis=0),
+                atol=1e-6,
+            )
+            self.assertLess(np.ptp(np.diff(stair.heights)[run - 1]), 1e-12)
+        other = self.prepare(pavement=((v, f[::-1]),)).plans[0].routes[0]
+        np.testing.assert_array_equal(
+            stair.sections, other.transfers[-1].transfer.stair.sections
+        )
+        draft = plans.draft(revised)
+        spans = {"sidewalk": (slice(None),)}
+        result = draft.rehearse(self.meshes, spans)
+        self.assertFalse(result.obstructions)
+        np.testing.assert_array_equal(result.meshes["sidewalk"][0], v)
+        self.assertIsNone(draft.rehearse(self.meshes, {}))
+        self.meshes["sidewalk"][0][:, 2] -= 0.002
+        self.assertIsNone(draft.rehearse(self.meshes, spans))
+
+    def test_unfit_walk_does_not_replace_the_original_flight(self):
+        base = self.prepare().plans[0].routes[0].transfers[-1].transfer.stair
+        for area, slope, reason in (
+            (shapely.box(0, -1, 25, 1), 0.0, "insufficient end tread"),
+            (shapely.box(0, -1, 25, 1), 0.01, "walk exceeds finish allowance"),
+        ):
+            mesh = MeshBuffers()
+            add_polygon_cap(
+                mesh, "sidewalk", area, lambda xy, slope=slope: 2 + slope * xy[:, 1]
+            )
+            mesh.pack()
+            route = self.prepare(pavement=mesh.values()).plans[0].routes[0]
+            trial = route.transfers[-1]
+            self.assertEqual(trial.profile_failure, reason)
+            np.testing.assert_array_equal(trial.transfer.stair.sections, base.sections)
+            np.testing.assert_array_equal(trial.transfer.stair.heights, base.heights)
 
     def test_impossible_second_block_leaves_no_partial_cut(self):
         for other, reason in (
