@@ -16,7 +16,9 @@ from outshine.terrain.wall_ground import WallGround
 
 
 class PlinthStone(unittest.TestCase):
-    def wall_mesh(self, *, entry=None, neighbour=None, eye=(6, -8), grade=None):
+    def wall_mesh(
+        self, *, entry=None, neighbour=None, eye=(6, -8), grade=None, height=10
+    ):
         plan = shapely.Polygon([(0, 0), (12, 0), (12, 9), (0, 9)])
         ground = WallGround.from_triangles(
             np.array([[[-20.0, -20, -6], [50, -20, 1], [-20, 50, -6]]])
@@ -29,7 +31,7 @@ class PlinthStone(unittest.TestCase):
         site = FacadeSite(buildings, 19)
         if entry and entry.public_entry:
             form = SimpleNamespace(
-                top=10,
+                top=height,
                 bottom=0,
                 minimum_height=0,
                 passages=(),
@@ -46,13 +48,13 @@ class PlinthStone(unittest.TestCase):
             mesh,
             plan,
             0,
-            10,
+            height,
             FacadeView(eye),
             (),
             BuildingFoundation(plan, -0.5, -8, 0),
             grounded=True,
             wall="wall",
-            street=True,
+            street=height >= 6.4,
             facade_site=site,
             front=entry,
             wall_ground=ground,
@@ -115,6 +117,12 @@ class PlinthStone(unittest.TestCase):
         trim = mesh["street trim"][0]
         cap = trim[(trim[:, 1] < 0) & (trim[:, 2] < 1)]
         self.assertAlmostEqual(cap[:, 2].max(), top)
+
+    def test_single_storey_cafe_keeps_its_base(self):
+        door = Frontage(0, 6, 0, shapely.box(5, -2, 7, 0), False, public_use="cafe")
+        mesh = self.wall_mesh(entry=door, grade=-0.5, height=5)
+        self.assertIn("plinth stone", mesh)
+        self.assertIn("ivory enamel", mesh)
 
     def test_opposing_wall_and_distant_view(self):
         self.assertFalse(len(self.frontage(neighbour=shapely.box(1, -5, 11, -0.03))))

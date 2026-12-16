@@ -612,7 +612,8 @@ def building_walls(
                 plinth = bottom - foundation.sole_m
             site = (
                 facade_site
-                if (street or windows.workplace) and not ring_index
+                if not ring_index
+                and (street or windows.workplace or (entry and entry.public_entry))
                 else None
             )
             if site is not None and entry is not None:
