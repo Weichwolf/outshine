@@ -6,6 +6,7 @@ from unittest import TestCase
 import numpy as np
 import shapely
 from outshine.architecture.buildings.station_stops import BoardingStop
+from outshine.architecture.site_plan import AccessPlan, ArchitecturePlan
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.world.geometry_products import LocalGeometry
 
@@ -29,8 +30,10 @@ def _station(*, start=0.23, level=0.0, crossfall=0.0, ridge=0.0, ceiling=None):
         np.array([[0.0, 0.0, 0.0]]),
         np.array([[0.4, 0.0, level]]),
     )
-    world = LocalGeometry(geometry={"paving": (points, faces)})
-    world.architecture.surface_platforms = (SimpleNamespace(stops=(stop,)),)
+    access = AccessPlan(surface_platforms=(SimpleNamespace(stops=(stop,)),))
+    world = LocalGeometry(
+        geometry={"paving": (points, faces)}, architecture=ArchitecturePlan().with_access(access)
+    )
     return world, stop
 
 

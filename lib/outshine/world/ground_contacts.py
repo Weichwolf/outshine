@@ -32,6 +32,7 @@ from outshine.architecture.buildings.surface_platforms import (
     station_walk_reservations,
 )
 from outshine.architecture.covered_access import PassagePlan
+from outshine.architecture.site_plan import AccessPlan
 from outshine.architecture.station_access import StationAccess
 from outshine.architecture.transport.bank_cycle_passages import (
     bank_continuations,
@@ -951,8 +952,6 @@ def fit_ground_contacts(
     building_forms = passage_plan.forms
     bridge_walks = passage_plan.bridges
     building_volumes = passage_plan.volumes
-    architecture.covered_walks = passage_plan.walks
-    architecture.hall_concourses = passage_plan.halls
 
     cycleways = list(
         cycleway_approaches(
@@ -3475,8 +3474,14 @@ def fit_ground_contacts(
             if shore.contacts:
                 dry_banks.append(dry_shore_edges(shore, terrain, triangles))
 
-    architecture.surface_platforms = station.platforms
-    architecture.platform_descents = platform_descents
+    architecture = architecture.with_access(
+        AccessPlan(
+            covered_walks=passage_plan.walks,
+            hall_concourses=passage_plan.halls,
+            surface_platforms=station.platforms,
+            platform_descents=platform_descents,
+        ),
+    )
     for floor, _ in ramps:
         ramp = floor.surface.mesh
         material = floor.route.material
