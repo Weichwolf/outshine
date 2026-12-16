@@ -656,10 +656,34 @@ interval among these uniform subdivisions with the same reservations.
 It does not establish which triangulation best fits the terrain.
 Every resulting face still has to pass the same checks.
 
-Pin only the two outer profiles. For a pair of bends, first use the
-full pavement width from corner to corner. Keep the longitudinal cap
-hard on both outer legs including their ties. Keep the same footprint
-and side accesses. For each free vertex correction x impose −t ≤ x ≤ t
+Pin only the two outer profiles. For a pair of bends, try full width
+on all three legs. Keep the longitudinal cap hard through both outer
+ties. Preserve the footprint and the side accesses.
+
+For each outer seam, let b be the lower bound from all pairs of profile
+knots in the straight transition argument above. With uniform row spacing
+s, the earliest possible full-width row has index at least ceil(b/s),
+counting the seam as row zero. The extra row at the walking port may
+precede it. Try the earlier of those two stations on each side, keeping
+the full width from there to the corner. If the bound is beyond the
+port, the port attempt cannot establish an earlier feasible transition.
+An unsuccessful fit does not prove that the selected row is impossible.
+
+A fixed linear seam interval with rise h and transverse length w fixes
+the incident face's transverse slope at h/w. Therefore the maximum
+absolute slope over all seam intervals is a lower bound for peak
+crossfall over that tie. Cap it at the larger of this bound (with
+1e-7 numerical allowance) and the walking limit. The separate surface
+grade bound remains in force. Steep tie portions are outside the
+verified walk. Moving a seam or refitting its neighbours changes both
+lower bounds.
+
+If either outer fit fails, retry the two walking ports, then the
+full-width middle with the original swept outer strips. The same
+sequence applies after rejection by the wall, guard or site checks.
+These three attempts have the same mesh budget.
+
+For each free vertex correction x impose −t ≤ x ≤ t
 with 0 ≤ t ≤ half the pavement width. Minimizing t minimizes the largest
 absolute vertex correction since the smallest feasible t for any fixed
 vector is its infinity norm. Allow 1 µm above this numerical optimum,
