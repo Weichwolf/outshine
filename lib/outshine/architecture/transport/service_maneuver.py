@@ -9,6 +9,7 @@ import shapely
 from outshine.terrain.ground_surface import route_area
 
 WHEELBASE_M = 2.0
+HALF_TRACK_M = 0.78
 FIRST_TURN_RADIUS_M = WHEELBASE_M / tan(radians(32))
 VEHICLE_LENGTH_OFFSETS_M = np.array([-0.75, 2.65, 2.65, -0.75])
 VEHICLE_WIDTH_OFFSETS_M = np.array([-0.95, -0.95, 0.95, 0.95])
@@ -21,6 +22,15 @@ class ServiceManeuver:
     centres: np.ndarray
     directions: np.ndarray
     radius_m: float
+
+    def wheels(self):
+        normal = self.directions[:, ::-1] * [-1, 1]
+        axles = self.centres[:, None] + self.directions[:, None] * np.array(
+            [[0], [WHEELBASE_M]]
+        )
+        return axles[:, :, None] + normal[:, None, None] * np.array(
+            [[-HALF_TRACK_M], [HALF_TRACK_M]]
+        )
 
     def corners(self):
         normals = self.directions[:, ::-1] * [-1, 1]

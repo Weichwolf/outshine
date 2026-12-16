@@ -31,11 +31,7 @@ def _tracks(origin, entry, exit, offsets, pavement):
         )
         if turn is None:
             continue
-        axle = turn.centres[:-1]
-        normals = turn.directions[:-1, ::-1] * [-1, 1]
-        tracks = shapely.linestrings(
-            axle + np.array([-0.78, 0.78])[:, None, None] * normals
-        )
+        tracks = shapely.linestrings(turn.wheels()[:-1, 0].transpose(1, 0, 2))
         if shapely.covers(pavement, tracks).all():
             yield from tracks
             return

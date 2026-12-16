@@ -12,6 +12,7 @@ import shapely
 from outshine.architecture.buildings.boarding_bridge import boarding_bridge
 from outshine.architecture.buildings.station_wayfinding import signed_station_walls
 from outshine.architecture.site_plan import ArchitecturePlan
+from outshine.architecture.transport.motor_routes import MotorRoutes
 from outshine.architecture.transport.paved_walk_routes import find_paved_walk
 from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.architecture.transport.walk_clearance import (
@@ -147,7 +148,21 @@ class LocalGeometry(Mapping):
         )
         return Mesh(points, np.arange(len(points)).reshape(-1, 3))
 
-    def _walk_obstructions(self, surfaces, allowed, headroom):
+    def motor_routes(self, source, *, headroom):
+        """Augment source motor travel with supported compact-vehicle turns."""
+        if not np.isfinite(headroom) or headroom <= WALK_FINISH_ALLOWANCE_M:
+            raise ValueError("headroom must exceed the floor contact allowance")
+
+        def clear(floor, swept):
+            blocked = self._pavement_obstructions([floor], swept, headroom)
+            return swept.disjoint(blocked)
+
+        return MotorRoutes(
+            source.transport_graph, source.metric, self.support.traffic_courses,
+            self.ground_pavement("road"), clear
+        )
+
+    def _pavement_obstructions(self, surfaces, allowed, headroom):
         # Start above the pavement finish. Clip each obstacle against the
         # local sloping floor before reserving any of its footprint.
         floor = np.concatenate(surfaces)
@@ -262,7 +277,7 @@ class LocalGeometry(Mapping):
                             extensions.append(shapely.LineString([*line.coords, point]))
         if not allowed.is_empty:
             allowed = allowed.difference(
-                self._walk_obstructions(surfaces, allowed, headroom)
+                self._pavement_obstructions(surfaces, allowed, headroom)
             )
         vertices = np.concatenate(surfaces).reshape(-1, 3)
         surface = Mesh(vertices, np.arange(len(vertices)).reshape(-1, 3))

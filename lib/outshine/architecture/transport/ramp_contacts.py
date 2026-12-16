@@ -1,6 +1,6 @@
 """Recover ground traffic incidence where a ramp stops inside a paved junction."""
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -8,6 +8,14 @@ import shapely
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 from .service_maneuver import SWEEP_MARGIN_M, VEHICLE_WIDTH_OFFSETS_M
+
+
+@dataclass(frozen=True, slots=True)
+class RampExit:
+    tip: shapely.Point
+    junction: shapely.Point
+    street: shapely.LineString
+    domain: tuple
 
 
 def connect_ramp_courses(courses, domains, ramps, pavement):
@@ -56,7 +64,13 @@ def connect_ramp_courses(courses, domains, ramps, pavement):
                 continue
             strip = link.buffer(ramp.width / 2, cap_style="flat")
             contact = host.footprint.intersection(strip).intersection(pavement)
+            exit_contact = ramp.exit_contact
+            if ramp.directions == ((1,) if end == -1 else (-1,)):
+                exit_contact = RampExit(tip, node, host.axis, domains[i])
             courses[i] = replace(
-                ramp, axis=axis, footprint=ramp.footprint.union(contact)
+                ramp,
+                axis=axis,
+                footprint=ramp.footprint.union(contact),
+                exit_contact=exit_contact,
             )
             courses[j] = replace(host, axis=target)
