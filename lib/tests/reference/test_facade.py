@@ -590,12 +590,22 @@ class FacadeTest(unittest.TestCase):
             heights = {
                 round(float(w[:, 2].max())): round(float(w[:, 2].min())) for w in walls
             }
-            self.assertEqual(heights, {18: 0, 90: 0, 120: 90, 150: 120})
+            self.assertEqual(heights, {18: 0, 90: 0, 120: 90, 144: 120})
+            # Only the highest part receives the plant room. Its roof retains the mapped height.
+            (roof,) = [v[f] for name, v, f in products if name == "roof membrane"]
+            self.assertEqual(roof.shape, (1, 4, 3))
+            curvature = (55**2 + 115**2) / (2 * 6371000.0)
+            np.testing.assert_allclose(roof[:, :, 2], 150 - curvature)
+            self.assertTrue(
+                shapely.box(40, 100, 70, 130).contains_properly(
+                    shapely.Polygon(roof[0, :, :2])
+                )
+            )
             panes = next(v[f] for name, v, f in products if name == "glass")
             front = panes[np.all(panes[:, :, 1] < 100, axis=1)]
             tower = front[front[:, :, 0].max(axis=1) <= 80]
             intervals = sorted({(p[:, 2].min(), p[:, 2].max()) for p in tower})
-            self.assertEqual(len(intervals), 28 + 9 + 9)
+            self.assertEqual(len(intervals), 28 + 9 + 7)
             self.assertTrue(all(a[1] <= b[0] for a, b in pairwise(intervals)))
 
     def test_regional_tower_keeps_floor_bays_only_on_source_walls(self):
@@ -624,7 +634,10 @@ class FacadeTest(unittest.TestCase):
 
         tower = shapely.box(40, 376, 64, 400)
         (whole,) = panes(tower)
-        self.assertEqual(len(np.unique(whole[:, :, 2].mean(axis=1))), 45)
+        self.assertEqual(len(np.unique(whole[:, :, 2].mean(axis=1))), 43)
+        self.assertLess(whole[:, :, 2].max(), 144 - 2 * 3.2)
+        (historic,) = panes(tower, historic="yes")
+        self.assertEqual(len(np.unique(historic[:, :, 2].mean(axis=1))), 45)
         self.assertFalse(shells(tower, radius=112))
         self.assertFalse(shells(tower, radius=100))
         (cut,) = panes(shapely.box(-8, 376, 16, 400))

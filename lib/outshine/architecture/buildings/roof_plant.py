@@ -8,8 +8,8 @@ import shapely
 from .facade import RELIEF_PIXELS, members, placed, wall_panel
 
 
-def plant_footprint(plan):
-    walk = 1.5
+def plant_footprint(plan, *, tower=False):
+    walk = 2.0 if tower else 1.5
     if plan.area < (6 + 2 * walk) * (4 + 2 * walk):
         return None
     ring = shapely.orient_polygons(plan).exterior
@@ -25,6 +25,9 @@ def plant_footprint(plan):
         x, y = edges[i] / lengths[i]
         axes = np.array([[x, y], [-y, x]])
         half = np.array([min(7, lengths[i] / 4, plan.area**0.5 / 5), 2.0])
+        if tower:
+            span = np.sqrt(plan.area)
+            half = np.array([min(13, span * 0.30), min(8, span * 0.18)])
         half[0] = max(3, half[0])
         wing = points[i] + edges[i] / 2 + axes[1] * (half[1] + walk + 0.2)
         clearance = corners * (half + walk) @ axes

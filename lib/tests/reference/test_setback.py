@@ -147,6 +147,24 @@ class SetbackTest(unittest.TestCase):
             setback_storey(self.form(shapely.box(0, 0, 100, 6)), self.tags)
         )
 
+    def test_tower_reserves_plant_inside_the_top_of_a_stacked_complex(self):
+        plan = rotate(shapely.box(0, 0, 26, 32), 27)
+        source = SimpleNamespace(height=lambda xy: [0])
+        form = building_form(plan, 0, 144, source, None, (), "wall", 4)
+        lower = BuildingVolume(plan.buffer(1), 0, 105)
+        neighbours = [(lower, False)]
+        crown = setback_storey(form, self.tags, neighbours)
+        self.assertTrue(crown.mechanical)
+        self.assertAlmostEqual(crown.base, 137.6)
+        self.assertTrue(plan.contains_properly(crown.plan.buffer(2)))
+        roofs = self.roof(form, neighbours)
+        self.assertAlmostEqual(
+            roofs[144].intersection(crown.plan).area, crown.plan.area
+        )
+        self.assertAlmostEqual(roofs[crown.base].intersection(crown.plan).area, 0)
+        blocker = BuildingVolume(plan, 135, 160)
+        self.assertIsNone(setback_storey(form, self.tags, [(blocker, False)]))
+
     def test_preserve_shared_wall_and_protected_shapes(self):
         form = self.form(shapely.box(0, 0, 20, 20))
         wing = BuildingVolume(shapely.box(20, 0, 40, 20), 120, 149)

@@ -6,7 +6,7 @@ import shapely
 
 from .building_colours import building_seed
 from .entrances import DOOR_WIDTH_M, STREET_STOREY_M
-from .facade import BAY_PITCH_M, STOREY_PITCH_M
+from .facade import BAY_PITCH_M, STOREY_PITCH_M, has_window_bays
 from .facade_site import RESIDENTIAL
 from .roof_plant import plant_footprint
 
@@ -18,7 +18,38 @@ class Setback:
     mechanical: bool
 
 
-def setback_storey(form, tags):
+TOWER_MIN_M = 20 * STOREY_PITCH_M
+
+
+def tower_crown(footprint, height, top, tags):
+    """Reserve service levels within the mapped envelope on broad flat roofs."""
+    if (
+        height < TOWER_MIN_M
+        or footprint.area < (4 * BAY_PITCH_M) ** 2
+        or tags.get("historic") not in (None, "no", False)
+        or tags.get("roof:shape", tags.get("roof_shape")) not in (None, "flat")
+        or tags.get("building")
+        not in RESIDENTIAL | {None, "yes", "hotel", "commercial", "office"}
+        or not has_window_bays(footprint, tags)
+    ):
+        return None
+    plan = plant_footprint(footprint, tower=True)
+    if plan is None:
+        return None
+    floors = round(height / STOREY_PITCH_M)
+    levels = 2 if floors >= 40 else 1
+    return Setback(plan, top - levels * height / floors, True)
+
+
+def setback_storey(form, tags, neighbours=()):
+    if not form.passages and not form.windows.clerestory:
+        crown = tower_crown(form.polygon, form.top - form.bottom, form.top, tags)
+        if crown is not None and all(
+            v.top <= crown.base or v.bottom > form.top for v, _ in neighbours
+        ):
+            return crown
+    if neighbours:
+        return None
     height = form.top - form.bottom - STREET_STOREY_M
     floors = round(height / STOREY_PITCH_M)
     if (

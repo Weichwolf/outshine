@@ -111,10 +111,7 @@ def connect_stair_entries(
                 continue
             eave = eaves[i]
             if eave == form.top:
-                if (
-                    not neighbours[i]
-                    and (step := setback_storey(form, tags[i])) is not None
-                ):
+                if (step := setback_storey(form, tags[i], neighbours[i])) is not None:
                     eave = step.base
                 # Allow for a recessed flat roof deck.
                 eave -= FLAT_ROOF_DEPTH_M
