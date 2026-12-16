@@ -875,3 +875,47 @@ insufficient final cover retains the previous plan. A successful fit
 still needs a sweep against the emitted scene. The upper walk can obstruct
 the rider but cannot supply missing floor inside the bore. The dry margin
 alone says nothing about the escape of rainwater from the low point.
+
+### Minimum number of gravity inlets on a fixed underpass floor
+
+Take a conforming triangulation with linear face heights. Treat the side
+walls as impermeable and the open end seams as exits. For a vertex v, the
+lowest spill level is the minimum over all paths to an exit of the maximum
+height along the path. Subtract the vertex height to obtain static ponding
+depth. An isolated component without exits has infinite spill level.
+
+At a given level, the part of each triangle at or below that level is
+convex and, if nonempty, contains a vertex. Neighbouring triangles connected
+through an edge at that level share at least the lower endpoint. Hence the
+edge graph decides the same connectivity as the continuous floor. Flood
+from the exits in increasing spill order. The first reached neighbour gives
+the lowest possible spill level for an unvisited vertex after taking the
+maximum with its height. The maximum depth occurs at a vertex since each
+point can descend to the lowest corner of its face.
+
+Collapse connected equal-height vertices. Each resulting minimum without
+an exit needs an inlet touching it, since leaving the minimum otherwise
+requires a rise. Conversely, with one exit in each such minimum, following
+strictly lower neighbours on the finite collapsed graph always reaches an
+exit. This proves the minimum count for point inlets, or openings that
+each touch at most one minimum. It assumes fixed geometry, free discharge
+and no flow resistance. It gives neither a flow rate nor a flood guarantee.
+
+For bank underpasses the planner tries shoulder grates on level transverse
+minima, with a straight or single-bend gravity duct to nearby water. A
+failed search leaves the original floor and its unresolved sinks visible
+in route review. The review welds cut corners at eight decimal places in
+metres, checks depth to the seams and inlet rims, and separately checks
+grate openings, duct obstructions and height over the emitted water. Flow
+beyond the approach seams and changing water levels remain outside this test.
+
+If a preliminary profile has more than two strict lows, try retaining the
+first and last lows and the station of the highest crest between them.
+Pin every row outside this interval and both low rows. Constrain successive
+heights to be nondecreasing up to the crest and nonincreasing thereafter.
+Reuse the tunnel fit with its original water, grade, curvature and cover
+bounds and minimize the sum of absolute row displacements from the first
+solution. Keep the same covered spans. The objective applies to these
+fixed choices. In particular, correcting an isolated reversal of height h
+requires at least h total displacement of its two endpoints by the triangle
+inequality. The 2 mm regression attains that bound.

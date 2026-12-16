@@ -18,6 +18,7 @@ from .pedestrian_overpasses import CORRIDOR_MARGIN_M, WIDTH_M
 from .route_class import NON_PUBLIC
 
 if TYPE_CHECKING:
+    from .bank_drains import BankDrain
     from .bridge_passages import Passage
     from .river_walks import BankTurn
     from .road_tunnels import TerrainTunnel
@@ -43,7 +44,8 @@ class BankCycleway:
     side_walks: tuple[shapely.LineString, ...] = ()
     constrained_walks: tuple[shapely.LineString, ...] = ()
     bore: "TerrainTunnel | None" = None
-    bore_faces: slice | None = None
+    bore_faces: slice | np.ndarray | None = None
+    drains: tuple["BankDrain", ...] = ()
     bore_claim: GroundRouteReplacement | None = None
     luminaires: tuple["TunnelLuminaire", ...] = ()
 

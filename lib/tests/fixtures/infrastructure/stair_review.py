@@ -18,6 +18,7 @@ from outshine.terrain.wall_ground import WallGround
 from shapely.ops import substring
 
 from .bridge_review import walk_grades
+from .drain_review import bank_drainage
 
 _TOL = CONTACT_TOLERANCE_M
 
@@ -250,6 +251,8 @@ def bank_cycleway_review(world, ride, materials):
             for name in ("approach", "bypass", "through")
         }
     )
+    if ride.bore is not None and ride.bore_faces is not None:
+        report["drainage"] = bank_drainage(world, ride)
     if ride.continuations:
         # Sweep each join as part of a single strip, including its outer bend.
         extended = {}
