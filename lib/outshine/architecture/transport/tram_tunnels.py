@@ -9,7 +9,8 @@ from shapely.ops import substring
 
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import project_triangles, terrain_triangles
+from outshine.geometry.triangle_projection import project_triangles
+from outshine.terrain.ground_surface import terrain_triangles
 
 from .heights import _face_gradients
 from .passage_pavement import GroundSections

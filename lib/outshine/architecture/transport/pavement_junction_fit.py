@@ -12,12 +12,11 @@ from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, triangle_weights
+from outshine.geometry.triangle_projection import height_on_triangles, project_triangles
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     at_grade_width,
-    height_on_triangles,
     indexed_surface_elevations,
-    project_triangles,
     route_area,
 )
 from outshine.terrain.wall_ground import WallGround

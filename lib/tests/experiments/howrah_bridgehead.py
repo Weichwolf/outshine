@@ -13,10 +13,8 @@ from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.surface_overlay import face_height, surface_overlay
-from outshine.terrain.ground_surface import (
-    indexed_surface_elevations,
-    project_triangles,
-)
+from outshine.geometry.triangle_projection import project_triangles
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 from outshine.world.sources import LocalScene
 

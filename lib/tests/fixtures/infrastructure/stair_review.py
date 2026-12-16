@@ -13,7 +13,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import project_triangles
+from outshine.geometry.triangle_projection import project_triangles
 from outshine.terrain.wall_ground import WallGround
 from shapely.ops import substring
 

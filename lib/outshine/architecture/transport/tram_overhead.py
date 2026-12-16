@@ -5,7 +5,7 @@ import shapely
 from shapely.ops import substring
 
 from outshine.geometry.mesh_buffers import boundary_edges, vertical_faces
-from outshine.terrain.ground_surface import project_triangles
+from outshine.geometry.triangle_projection import project_triangles
 
 CONTACT_WIDTH_M = 0.074
 BEAM_DEPTH_M = 0.078

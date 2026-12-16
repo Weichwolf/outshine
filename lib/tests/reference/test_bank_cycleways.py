@@ -84,7 +84,7 @@ class BankCyclewayTest(unittest.TestCase):
             extend_bank_passage,
         )
         from outshine.geometry.clearance_cut import ClearanceCut
-        from outshine.terrain.ground_surface import project_triangles
+        from outshine.geometry.triangle_projection import project_triangles
 
         axis = shapely.LineString([(-65, -2), (64, -2)])
         claim = GroundRouteReplacement(7, shapely.LineString([(-65, -2), (-60, -2)]))

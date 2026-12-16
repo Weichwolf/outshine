@@ -6,7 +6,8 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_lane_layout import MINIMUM_LANE_WIDTH_M
 from outshine.geometry.clearance_cut import ClearanceCut
-from outshine.terrain.ground_surface import PASSAGE_WIDTH_M, project_triangles
+from outshine.geometry.triangle_projection import project_triangles
+from outshine.terrain.ground_surface import PASSAGE_WIDTH_M
 
 
 def deck_geometry(world, layer, window):

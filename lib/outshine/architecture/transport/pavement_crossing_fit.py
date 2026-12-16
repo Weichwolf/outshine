@@ -8,12 +8,12 @@ import shapely
 from outshine.contracts import Mesh
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.triangle_projection import project_triangles
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     at_grade_width,
     ground_route_source,
     indexed_surface_elevations,
-    project_triangles,
     route_area,
 )
 

@@ -23,7 +23,8 @@ from outshine.geometry.mesh_buffers import (
     boundary_edges,
     vertical_faces,
 )
-from outshine.terrain.ground_surface import clip_route_areas, project_triangles
+from outshine.geometry.triangle_projection import project_triangles
+from outshine.terrain.ground_surface import clip_route_areas
 
 RAIL_HEAD_WIDTH_M = 0.072
 RAIL_HEAD_SPACING_M = RailRecipe().gauge_m + RAIL_HEAD_WIDTH_M

@@ -17,6 +17,7 @@ from outshine.architecture.transport.route_class import (
     route_directions,
     route_storey,
 )
+from outshine.geometry import triangle_projection
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.channel_bank import CHANNEL_BANK
 
@@ -830,37 +831,6 @@ def surface_elevations(mesh, xy):
     return indexed_surface_elevations(mesh)(xy)
 
 
-def height_on_triangles(xy, xyz):
-    a = xyz[:, 0]
-    n = np.cross(xyz[:, 1] - a, xyz[:, 2] - a)
-    dz = -np.einsum("ijk,ik->ij", xy - a[:, None, :2], n[:, :2]) / n[:, 2, None]
-    return a[:, 2, None] + dz
-
-
-def project_triangles(cells, ground, *, corner_tolerance=0.0):
-    triangles, owner = shapely.get_parts(
-        shapely.constrained_delaunay_triangles(cells), return_index=True
-    )
-    xy = shapely.get_coordinates(shapely.orient_polygons(triangles)).reshape(-1, 4, 2)[
-        :, :3
-    ]
-    xyz = ground[owner]
-    heights = [height_on_triangles(xy, xyz[..., :3])]
-    heights.extend(
-        height_on_triangles(xy, xyz[..., [0, 1, field]])
-        for field in range(3, xyz.shape[2])
-    )
-    vertices = np.dstack((xy, *heights))
-    if corner_tolerance:
-        # GEOS rounds cut cells. Keep parent corners identical to the uncut
-        # triangles that still use the original coordinates and heights.
-        close = (abs(xy[:, :, None, :] - xyz[:, None, :, :2]) <= corner_tolerance).all(axis=-1)
-        triangle, corner = np.nonzero(close.sum(axis=2) == 1)
-        vertices[triangle, corner] = xyz[triangle, close[triangle, corner].argmax(axis=1)]
-    vertices = vertices.reshape(-1, xyz.shape[2])
-    return vertices, np.arange(len(vertices)).reshape(-1, 3)
-
-
 def excavate_soil(meshes, area):
     """Clip only soil triangles, retaining the surrounding grade and courtyard islands."""
     for material in SOIL_MATERIALS:
@@ -883,11 +853,9 @@ def cut_terrain(vertices, faces, area):
     if not touched.any():
         return vertices, faces
     removed = nearby[touched]
-    remaining, parents = shapely.get_parts(
-        shapely.difference(cells[touched], area), return_index=True
-    )
-    points, replacement = project_triangles(
-        remaining, vertices[faces[removed[parents]]]
+    remaining = shapely.difference(cells[touched], area)
+    points, replacement = triangle_projection.project_triangles(
+        remaining, vertices[faces[removed]]
     )
     unchanged = np.ones(len(faces), dtype=bool)
     unchanged[removed] = False
@@ -1016,6 +984,6 @@ def partition_triangles(
     ground = xyz[crossing][parent]
     for label in np.unique(labels):
         mask = labels == label
-        yield names[label], *project_triangles(
+        yield names[label], *triangle_projection.project_triangles(
             cells[cell[mask]], ground[mask], corner_tolerance=0.500001 * grid,
         )

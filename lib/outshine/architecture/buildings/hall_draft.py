@@ -10,7 +10,7 @@ from outshine.architecture.transport.stairs import draw_suspended_stair
 from outshine.architecture.transport.tunnel_lighting import TunnelLuminaire
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
-from outshine.terrain.ground_surface import project_triangles
+from outshine.geometry.triangle_projection import project_triangles
 
 from .building_passages import BuildingPassage
 from .enclosure_contacts import retained_walk_clearance, verified_enclosure
@@ -167,13 +167,10 @@ class HallDraft:
         )
         v, f = pavement
         cells = v[f]
-        parts, owners = shapely.get_parts(
-            shapely.intersection(shapely.polygons(cells[:, :, :2]), transfer.landing),
-            return_index=True,
-        )
-        if not shapely.union_all(parts).buffer(1e-6).covers(transfer.landing):
+        clipped = shapely.intersection(shapely.polygons(cells[:, :, :2]), transfer.landing)
+        if not shapely.union_all(clipped).buffer(1e-6).covers(transfer.landing):
             return None
-        v, f = project_triangles(parts, cells[owners])
+        v, f = project_triangles(clipped, cells)
         upper = transfer_obstructions(
             candidate, v[f], HEADROOM_M, footprint=transfer.landing
         )

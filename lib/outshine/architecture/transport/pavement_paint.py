@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import project_triangles
+from outshine.geometry.triangle_projection import project_triangles
 
 
 def draw_pavement_finish(meshes, regions, vertices, faces, *, material, offset_m):
@@ -16,15 +16,9 @@ def draw_pavement_finish(meshes, regions, vertices, faces, *, material, offset_m
     triangles = triangles[near]
     index = shapely.STRtree(shapely.polygons(xy[near]))
     paint, surface = index.query(regions, "intersects")
-    cells, parents = shapely.get_parts(
-        shapely.intersection(index.geometries[surface], np.asarray(regions)[paint]),
-        return_index=True,
-    )
-    polygons = shapely.get_type_id(cells) == shapely.GeometryType.POLYGON
-    if polygons.any():
-        vertices, faces = project_triangles(
-            cells[polygons], triangles[surface[parents[polygons]]]
-        )
+    cells = shapely.intersection(index.geometries[surface], np.asarray(regions)[paint])
+    vertices, faces = project_triangles(cells, triangles[surface])
+    if len(faces):
         vertices[:, 2] += offset_m
         meshes.add(material, vertices, faces)
 
@@ -74,7 +68,6 @@ def painted_carriageway(vertices, faces, sections, regions):
         ("road", shapely.difference(panels[hits], masks[covered])),
         ("pavement paint", paint),
     ):
-        pieces, parents = shapely.get_parts(cells, return_index=True)
-        areal = shapely.get_type_id(pieces) == shapely.GeometryType.POLYGON
-        if areal.any():
-            yield material, *project_triangles(pieces[areal], source[parents[areal]])
+        points, indices = project_triangles(cells, source)
+        if len(indices):
+            yield material, points, indices

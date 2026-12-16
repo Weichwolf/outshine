@@ -5,8 +5,8 @@ import shapely
 
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.triangle_projection import project_triangles
 from outshine.materials.palette import STATION_SIGN_DIFFUSER
-from outshine.terrain.ground_surface import project_triangles
 
 WALL = "station wall panel"
 
@@ -69,11 +69,9 @@ def _mark(cover, run):
 
 
 def _inlay(meshes, name, cells, source, origin, basis, reverse):
-    parts, parent = shapely.get_parts(cells, return_index=True)
-    keep = shapely.area(parts) > 0
-    if not keep.any():
+    points, faces = project_triangles(cells, source)
+    if not len(faces):
         return
-    points, faces = project_triangles(parts[keep], source[parent[keep]])
     meshes.add(name, origin + points @ basis, faces[:, ::-1] if reverse else faces)
 
 

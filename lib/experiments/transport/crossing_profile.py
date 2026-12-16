@@ -17,11 +17,8 @@ from outshine.architecture.transport.crossing_grades import (
 )
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
-from outshine.terrain.ground_surface import (
-    at_grade_width,
-    indexed_surface_elevations,
-    project_triangles,
-)
+from outshine.geometry.triangle_projection import project_triangles
+from outshine.terrain.ground_surface import at_grade_width, indexed_surface_elevations
 
 from lib.tests.fixtures.infrastructure.route_review import _assemble
 

@@ -6,7 +6,8 @@ from typing import NamedTuple
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import clip_route_areas, project_triangles
+from outshine.geometry.triangle_projection import project_triangles
+from outshine.terrain.ground_surface import clip_route_areas
 
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
