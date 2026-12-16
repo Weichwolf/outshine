@@ -142,6 +142,7 @@ def junction_grade_constraints(
     vehicle_reference=None,
     surface_grade=None,
     surface_axes=None,
+    tie_bands=(),
 ):
     v, f = mesh.vertices, mesh.triangles
     lattice = shapely.STRtree(shapely.polygons(v[f, :2]))
@@ -209,6 +210,14 @@ def junction_grade_constraints(
             [np.max(surface_grade), grade],
             target=True,
         )
+    for region, axes, allow_excess in tie_bands:
+        slopes(
+            faces_in(region),
+            axes[::-1],
+            [surface_grade, grade],
+            target=allow_excess,
+            enforce=True,
+        )
     vehicle_count = 0
     for line, width, footprint, limit in roads:
         bands, directions = _road_bands(line, width, footprint)
@@ -245,13 +254,14 @@ def junction_grade_constraints(
         add(vehicle, cap - baseline, cap + baseline)
         vehicle_count += len(baseline)
 
+    retained = surface_axes is not None or bool(tie_bands)
     for region, axes in walk_bands:
         slopes(
             faces_in(region, minimum_walk_overlap),
             axes,
             [grade, crossfall],
-            target=surface_axes is None,
-            enforce=surface_axes is not None,
+            target=not retained,
+            enforce=retained,
         )
     walk, heading = walk_bands[0]
     adjacent = walk_areas.difference(walk)

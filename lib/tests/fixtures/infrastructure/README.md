@@ -198,7 +198,10 @@ and check the separate 7.000 m walk. The direct strip across the long
 section uses the same support, grade, crossfall and headroom checks as
 Brisbane. Include both ties for a separate grade check over 119.556 m
 across the full pavement, inset by 0.1 mm for window translation.
-Report crossfall there separately. Repeat at the shifted origin. Inspect
+Report crossfall there separately. Follow the 129.612 m route from
+the outer port through the mapped bend to the far port. Check each
+leg including its swept end caps and test the combined strip for
+support and headroom. Repeat at the shifted origin. Inspect
 the retaining faces and their ends against the existing sidewalk.
 
 Add `--certify-ties` to inspect the strict retained-walk attempts in order.
@@ -209,7 +212,11 @@ trial lengths at the same seams. A null value uses the original
 transitions. The rise test reports excess in metres over all pairs of
 seam knots. An infeasible mesh reports
 the exact positive contradiction margin for its scaled linear system.
-A candidate still needs the site checks. Treat other failures as unresolved.
+For a bend, `fitted_grade_cap` includes the excess on the new leg
+outside the swept path. When present, `excluded_grade_cap` has a
+positive contradiction margin on this mesh. The proof excludes that
+tighter cap with the same constraints. A candidate still needs the
+site checks. Treat other failures as unresolved.
 
 The separate
 `brisbane-roma-street-rail-decks` case follows the eastern sidewalk under

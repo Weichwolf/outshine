@@ -1215,13 +1215,15 @@ def install_crossing_fits(
     return tuple(built), ramps, tuple(approaches)
 
 
-def install_service_walks(courses, meshes, ground_faces, reserved, plinths):
+def install_service_walks(courses, meshes, ground_faces, reserved, plinths, *, routes=()):
     names = (*CARRIAGEWAY_MATERIALS, *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
     surfaces, raised = grade_surfaces(meshes, ground_faces, names)
     occupied = shapely.union_all([reserved, plinths.reserved, plinths.water])
     edited = set()
     for course, width in courses:
-        for staged, area, walls in service_walk_fits(course, width, surfaces, occupied):
+        for staged, area, walls in service_walk_fits(
+            course, width, surfaces, occupied, routes=routes
+        ):
             revised = surfaces | staged
             if not plinths.accepts(surfaces, revised, area, meshes, ground_faces):
                 continue

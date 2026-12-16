@@ -232,6 +232,7 @@ def fit_walk_grades(
     surface_grade=None,
     surface_axes=None,
     strict_ties=False,
+    tie_bands=(),
 ):
     grid = shapely.polygons(mesh.vertices[mesh.triangles, :2])
     system, rhs, scale, _ = junction_grade_constraints(
@@ -244,13 +245,15 @@ def fit_walk_grades(
         crossfall,
         surface_grade=surface_grade,
         surface_axes=surface_axes,
+        tie_bands=tie_bands,
     )
     if drainage:
         system, rhs, scale = constrain_drainage(
             mesh, grid, system, rhs, scale, drainage
         )
-    budget = JUNCTION_BUDGET if surface_axes is None else _RETAINED_BUDGET
-    if surface_axes is not None and not strict_ties:
+    retained = surface_axes is not None or bool(tie_bands)
+    budget = _RETAINED_BUDGET if retained else JUNCTION_BUDGET
+    if retained and not strict_ties:
         # First minimize excess grade at the two end ties with the walking
         # surface held to its hard limits. Then freeze that optimum before
         # minimizing changes to the pavement.
