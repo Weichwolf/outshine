@@ -124,7 +124,7 @@ def _alley_mouth(end, alley, tags, rows, deck, fixed, buildings):
     return GroundRouteReplacement(ground_route_source(alley, tags), removed)
 
 
-def close_alley_mouth(crossing, deck, routes, fixed, buildings):
+def alley_closures(crossing, deck, routes, fixed, buildings):
     for end in sorted(
         crossing.road_ends, key=lambda item: tuple(item.seam.centroid.coords[0])
     ):
@@ -161,5 +161,4 @@ def close_alley_mouth(crossing, deck, routes, fixed, buildings):
                 seams=tuple(seam for seam in crossing.seams if seam != end.seam),
                 road_ends=tuple(port for port in crossing.road_ends if port is not end),
             )
-            return revised, replacement
-    return None
+            yield revised, replacement
