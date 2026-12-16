@@ -1229,7 +1229,12 @@ def install_service_walks(
     edited = set()
     for course, width in courses:
         for staged, area, walls in service_walk_fits(
-            course, width, surfaces, occupied, routes=routes
+            course,
+            width,
+            surfaces,
+            occupied,
+            routes=routes,
+            drainage_paths=plinths.drainage_paths if routes else None,
         ):
             revised = surfaces | staged
             if not plinths.accepts(surfaces, revised, area, meshes, ground_faces):

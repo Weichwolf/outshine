@@ -24,6 +24,10 @@ from outshine.architecture.transport.road_grade_contacts import (
     surface_index,
 )
 from outshine.architecture.transport.stair_guards import HANDRAIL_HEIGHT_M
+from outshine.architecture.transport.tunnel_guards import (
+    RAMP_GUARD_OFFSET_M,
+    RETAINING_GUARD_DROP_M,
+)
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
@@ -51,6 +55,7 @@ def _offset_window(case, offset):
         "through_walk_enu_m",
         "bend_enu_m",
         "crest_guard_enu_m",
+        "branch_ends_enu_m",
         "sidewalk_enu_m",
         "control_enu_m",
         "approach_enu_m",
@@ -286,7 +291,7 @@ def _check_end_ties(world, axis, case):
     return report
 
 
-def _pavement_slopes(world, tie, case, *, transition=False):
+def _pavement_slopes(world, tie, case, *, transition=False, branch=False):
     start, end = np.asarray(tie.coords)
     along = (end - start) / tie.length
     # Allow 0.1 mm at fixed boundaries for translated geodetic windows.
@@ -303,7 +308,8 @@ def _pavement_slopes(world, tie, case, *, transition=False):
     across = along[::-1] * [-1, 1]
     transverse = abs(slopes @ across)
     crossfall = float(transverse.max())
-    assert grade <= case["maximum_grade"], grade
+    cap = case["maximum_branch_tie_grade"] if branch else case["maximum_grade"]
+    assert grade <= cap, grade
     if not transition:
         floor, _ = _strip_floor(mesh, area)
         _check_headroom(world, floor, area.bounds, case)
@@ -323,12 +329,73 @@ def _pavement_slopes(world, tie, case, *, transition=False):
         assert crossfall <= max(fixed, case["maximum_crossfall"]) + 1e-6, report
         bad = overlap[keep][transverse > case["maximum_crossfall"]]
         run = float(((shapely.get_coordinates(bad) - start) @ along).max(initial=0.0))
-        lower = minimum_tie_length(profile)
-        assert run <= lower + LINK_SPACING_M + 1e-4, (run, lower)
+        lower = minimum_tie_length(profile) * case["maximum_grade"] / cap
+        if not branch:
+            assert run <= lower + LINK_SPACING_M + 1e-4, (run, lower)
         report.update(
             seam_crossfall=fixed, minimum_transition_m=lower, transition_m=run
         )
     return report
+
+
+def _exposed_rim(world, rim):
+    """Interpolate the high part of the cut from the emitted wall columns."""
+    start, end = np.asarray(rim.coords)
+    along = (end - start) / rim.length
+    edge = start - RAMP_GUARD_OFFSET_M * along[::-1] * [1, -1]
+    vertices, faces = world["retaining wall"]
+    xyz = vertices[
+        faces[scan_window_faces(vertices, faces, rim.buffer(1).bounds)]
+    ].reshape(-1, 3)
+    offsets = xyz[:, :2] - edge
+    on_wall = abs(offsets @ (along[::-1] * [-1, 1])) < 1e-4
+    run, ids = np.unique((offsets[on_wall] @ along).round(7), return_inverse=True)
+    high = np.full(len(run), -np.inf)
+    low = np.full(len(run), np.inf)
+    np.maximum.at(high, ids, xyz[on_wall, 2])
+    np.minimum.at(low, ids, xyz[on_wall, 2])
+    drop = high - low - RETAINING_GUARD_DROP_M
+    exposed = np.flatnonzero(drop >= 0)
+    assert len(exposed) and exposed[0] > 0 and exposed[-1] < len(run) - 1
+    bounds = []
+    for i, j in [(exposed[0], exposed[0] - 1), (exposed[-1], exposed[-1] + 1)]:
+        station = run[i] + (run[j] - run[i]) * drop[i] / (drop[i] - drop[j])
+        bounds.append(start + station * along)
+    return shapely.LineString(bounds)
+
+
+def _check_side_arms(world, first, case):
+    node = np.asarray(first.coords[0])
+    result = []
+    disk = shapely.Point(node).buffer(case["width_m"] / 2 + 0.001, quad_segs=32)
+    _, slopes = _strip_floor(world.ground_pavement_mesh(PAVED_WALK_MATERIALS), disk)
+    peak = float(np.linalg.norm(slopes, axis=1).max())
+    assert peak <= case["maximum_crossfall"], peak
+    for end, radius in zip(
+        case["branch_ends_enu_m"], case["branch_ports_m"], strict=True
+    ):
+        leg = shapely.LineString([end, node])
+        port = node + (end - node) * radius / leg.length
+        walk = shapely.LineString([port, node])
+        walking = _pavement_slopes(world, walk, case)
+        assert walking["maximum_crossfall"] <= case["maximum_crossfall"]
+        _check_paved_strip(world, shapely.LineString([port, *first.coords]), case)
+        for guide in (walk, walk.reverse()):
+            route = world.paved_walk_route(
+                *guide.coords,
+                guide.buffer(2),
+                width=case["width_m"],
+                maximum_grade=case["maximum_grade"],
+                maximum_crossfall=case["maximum_crossfall"],
+                headroom=case["headroom_m"],
+                maximum_traces=1,
+            )
+            assert route is not None and abs(route.length - guide.length) < 1e-5
+        result.append(
+            _pavement_slopes(world, leg, case, transition=True, branch=True)
+            | {"walk": walking}
+        )
+    return {"turn_slope": peak, "arms": result}
 
 
 def _check_retained_bends(world, bent, case):
@@ -342,15 +409,20 @@ def _check_retained_bends(world, bent, case):
         walking = _pavement_slopes(world, line, case)
         assert walking["maximum_crossfall"] <= case["maximum_crossfall"], walking
         outer.append(
-            _pavement_slopes(world, leg, case, transition=True) | {"walk": walking}
+            (_pavement_slopes(world, leg, case, transition=True) if extra else {})
+            | {"walk": walking}
         )
     rim = shapely.LineString(case["crest_guard_enu_m"])
     vertices, faces = world["ground"]
     ground = WallGround.from_triangles(
         vertices[faces[scan_window_faces(vertices, faces, rim.buffer(1).bounds)]]
     )
-    length = _guarded_length(world, ground.heights, rim)
-    return {"middle": report, "outer": outer, "guard_m": length}
+    result = {"middle": report, "outer": outer}
+    if "branch_ends_enu_m" in case:
+        rim = _exposed_rim(world, rim)
+        result.update(_check_side_arms(world, first, case))
+    result["guard_m"] = _guarded_length(world, ground.heights, rim)
+    return result
 
 
 def _check_paved_strip(world, trace, case, materials=PAVED_WALK_MATERIALS):

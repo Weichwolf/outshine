@@ -674,7 +674,7 @@ interval among these uniform subdivisions with the same reservations.
 It does not establish which triangulation best fits the terrain.
 Every resulting face still has to pass the same checks.
 
-Pin only the two outer profiles. For a pair of bends, try full width
+For an unbranched path pin the two outer profiles. Try full width
 on all three legs. Keep the longitudinal cap hard through both outer
 ties. Preserve the footprint and the side accesses.
 
@@ -749,6 +749,42 @@ the maximum excess longitudinal grade outside the swept strip, then
 fit corrections at that bound. A successful sweep says nothing about
 the walkability of its remaining shoulders or outer tie. Recheck coverage, both end profiles, wall contacts, all
 sweeps and site acceptance before replacing the straight solution.
+
+## Sharing a retained turn with a transverse path
+
+A mapped tip can lie inside the paving of another public path of the
+same width. When the axes cross there, try a common T before stopping
+short of the junction. Leave a half width before the next mapped node
+on either arm. Search inwards from at most two tie lengths until the
+seam clears the next opening. Reject a reserved footprint, other road
+surfaces, a usable existing arm or a collar that would close another
+access. Both arms must participate. The fit can still fail at the site
+checks, in which case the unbranched alternatives remain available.
+
+Use a single pavement mesh and pin all three outer profiles. Keep the
+stem, the two main bends and both side ports hard across the pavement.
+Each side port extends half to one width from the junction. Impose
+twelve transverse directions on the turning disk. For any gradient,
+one of these axes is within 7.5 degrees of alignment up to sign.
+A component limit of 0.0198 bounds the norm by
+0.0198 / cos(7.5°) < 0.02. Check both turns on the fitted mesh.
+
+Only the side transitions outside the walking ports share a nonnegative
+longitudinal grade excess. Minimize this excess before minimizing peak
+height change, then total change. Crossfall on each transition remains
+bounded by its own seam and the walking limit. The outer transitions
+may be steeper lengthwise than the original surface. Exclude them from
+the usable route. A certificate for the common grade cap applies to
+the chosen mesh, seam locations, ports and constraints.
+
+If the site rejects the patch and identifies increased ponding, repeat
+the fit with the previous spill paths constrained. Add intermediate
+headings at both main bends at most 7.5 degrees apart. This bounds
+longitudinal projection between headings by 0.0798 / cos(3.75°) < 0.08
+when the peak occurs at an interior alignment. Recheck the continuous
+turn, retaining faces, guards and site. Include the drainage inequalities
+in the grade certificate. The sampled drainage comparison can miss
+smaller basins between samples.
 
 ## Turning at a street portal
 

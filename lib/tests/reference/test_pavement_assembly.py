@@ -70,6 +70,7 @@ from outshine.architecture.transport.service_walks import (
     _blocked_reach,
     _direct_walk,
     _next_seams,
+    _terminal_arms,
     service_walk_courses,
     service_walk_fits,
 )
@@ -631,6 +632,53 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertEqual(
             service_cut_guards((edge, walls[1] * 0.5), area, {}, empty), []
         )
+
+    def test_retained_walk_turns_both_ways_on_a_shared_t(self):
+        course, surfaces = self._hillside_walk(14, 0.15)
+        path = shapely.LineString([(-30, -1.5), (-18, 0), (18, 0), (30, 1.5)])
+        tip, corner = np.asarray(path.coords[:2])
+        node = tip + 0.4 * (corner - tip) / np.linalg.norm(corner - tip)
+        branch = shapely.LineString([node - [0, 6.7], node + [0, 6.7]])
+        area = route_area(path, 1.8).union(route_area(branch, 1.8))
+        ground = shapely.box(-42, -10, 42, 10).difference(area)
+        for name, region in [("sidewalk", area), (next(iter(SOIL_MATERIALS)), ground)]:
+            v, f = self._sloped_patch(region)
+            v[:, 2] = np.clip(v[:, 2], -0.55, 0.55)
+            surfaces[name] = v, f
+        tags = {"class": "path", "subclass": "footway"}
+        routes = [(path, tags), (branch, tags)]
+        empty = shapely.Polygon()
+        outlet = DrainagePath(np.array([node, node + [0, 0.2]]), np.zeros(2), 0.01)
+        fits = service_walk_fits(
+            course,
+            1.8,
+            surfaces,
+            empty,
+            routes=routes,
+            drainage_paths=lambda *_: (outlet,),
+        )
+        with audit_ties() as attempts:
+            _, initial, _ = next(fits)
+            # Simulate a site rejection and preserve all three outlets.
+            staged, patch, _ = next(fits)
+        self.assertTrue(patch.equals(initial))
+        certificate = attempts[-1]
+        self.assertAlmostEqual(
+            certificate["fitted_grade_cap"] - certificate["excluded_grade_cap"], 1e-6
+        )
+        self.assertTrue(patch.buffer(2e-6).covers(shapely.Point(node).buffer(0.9)))
+        for end in [corner, node + [0, 1.8], node - [0, 1.8]]:
+            leg = shapely.LineString([node, end])
+            self.assertTrue(_direct_walk(leg, surfaces | staged))
+        # Exact terminal contact works as well as a short overlap.
+        self.assertEqual(
+            len(_terminal_arms(routes, corner, node, 1.8, surfaces, empty)), 2
+        )
+        # A reservation at one exit must prevent the entire joint fit.
+        blocked = shapely.Point(node + [0, 1.2]).buffer(0.2)
+        self.assertFalse(_terminal_arms(routes, corner, tip, 1.8, surfaces, blocked))
+        surfaces["sidewalk"][0][:, 2] = 0
+        self.assertFalse(_terminal_arms(routes, corner, tip, 1.8, surfaces, empty))
 
     def test_both_bends_share_one_retained_walk_until_an_access_blocks_it(self):
         course, surfaces = self._hillside_walk(14, 0.15)

@@ -139,9 +139,15 @@ def audit_ties():
             return None
         strict = options.pop("strict_ties", False)
         options.pop("minimize_peak", False)
-        system, rhs, _, _ = pavement_junction_fit.junction_grade_constraints(
+        drainage = options.pop("drainage", ())
+        system, rhs, scale, _ = pavement_junction_fit.junction_grade_constraints(
             mesh, area, (), shapely.Polygon(), bands, grade, crossfall, **options
         )
+        if drainage:
+            grid = shapely.polygons(mesh.vertices[mesh.triangles, :2])
+            system, rhs, _ = pavement_junction_fit.constrain_drainage(
+                mesh, grid, system, rhs, scale, drainage
+            )
         elastic = -system[:, -1].toarray().ravel()
         active = elastic > 0
         residual = system[:, :-1] @ result - rhs
