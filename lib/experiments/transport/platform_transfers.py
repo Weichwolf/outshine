@@ -3,7 +3,7 @@
 import argparse
 import json
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +16,7 @@ from outshine.architecture.buildings.platform_underpass import (
     MARGIN_M,
     WALK_WIDTH_M,
 )
+from outshine.architecture.buildings.station_flights import station_flight
 from outshine.architecture.buildings.surface_platforms import PlatformLanding
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.platform_surfaces import (
@@ -28,9 +29,7 @@ from outshine.architecture.transport.road_grade_contacts import (
 )
 from outshine.architecture.transport.route_class import NON_PUBLIC, route_storey
 from outshine.architecture.transport.stairs import (
-    GROUND_FLIGHT_LIMIT,
     GROUND_LANDING_M,
-    fit_stairway_with_rest,
 )
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.wall_ground import WallGround
@@ -282,15 +281,7 @@ def trial(slot, flight, platform, floor, passage, *, bed=None, extend=False):
         top = platform.heights(end[None])[0]
         if top <= floor:
             continue
-        stair = fit_stairway_with_rest(
-            shapely.LineString([start, end]),
-            WALK_WIDTH_M,
-            floor,
-            top,
-            "station terrazzo",
-            rest_depth=GROUND_LANDING_M,
-            max_risers=GROUND_FLIGHT_LIMIT,
-        )
+        stair = station_flight(shapely.LineString([start, end]), floor, top)
         if stair is None:
             continue
         if extend:
@@ -388,7 +379,19 @@ def edge_errors(mesh, openings):
     return errors
 
 
-def review(view):
+@dataclass
+class Transfer:
+    source: str
+    level: float
+    floor: float
+    footprint: shapely.Geometry
+    passage: shapely.Geometry
+    entries: tuple
+    results: list
+    destinations: dict
+
+
+def fitted_passages(view):
     platforms = view.local.architecture.surface_platforms
     if "rail ballast" not in view.local:
         return
@@ -396,11 +399,7 @@ def review(view):
         return
     vertices, faces = view.local["rail ballast"]
     bed = WallGround.from_triangles(vertices[faces])
-    reports = []
-    contacts = defaultdict(list)
-    for group, (source, (level, passage, entries)) in enumerate(
-        plans(view.source.features, platforms)
-    ):
+    for source, (level, passage, entries) in plans(view.source.features, platforms):
         ceiling = bed.minimum(passage)
         if not np.isfinite(ceiling):
             continue
@@ -418,17 +417,34 @@ def review(view):
             for i, slot, line in entries
         ]
         fitted = [i for i, result in enumerate(results) if result]
-        _, links = shared_floor(passage, [results[i] for i in fitted])
+        footprint, links = shared_floor(passage, [results[i] for i in fitted])
         destinations = {
             fitted[i]: sorted({int(entries[fitted[j]][0]) for j in others})
             for i, others in links.items()
         }
+        yield Transfer(
+            source,
+            level,
+            floor,
+            footprint,
+            passage,
+            tuple(entries),
+            results,
+            destinations,
+        )
+
+
+def review(view):
+    platforms = view.local.architecture.surface_platforms
+    reports = []
+    contacts = defaultdict(list)
+    for group, transfer in enumerate(fitted_passages(view)):
         for index, ((i, slot, _), result) in enumerate(
-            zip(entries, results, strict=True)
+            zip(transfer.entries, transfer.results, strict=True)
         ):
             report = {
                 "group": group,
-                "source": source,
+                "source": transfer.source,
                 "seated_edge_error_m": None,
                 "unseated_edge_error_m": round(
                     float(
@@ -451,10 +467,12 @@ def review(view):
                 )
                 if result
                 else None,
-                "level": level,
+                "level": transfer.level,
                 "platform": int(i),
-                "linked_platforms": [j for j in destinations.get(index, ()) if j != i],
-                "floor_m": round(floor, 3),
+                "linked_platforms": [
+                    j for j in transfer.destinations.get(index, ()) if j != i
+                ],
+                "floor_m": round(transfer.floor, 3),
                 "opening": slot.wkt,
                 "stair": result[0].footprint.wkt if result else None,
                 "risers": int(np.count_nonzero(np.diff(result[0].heights)))
@@ -463,7 +481,9 @@ def review(view):
                 "upper_infill_m2": round(result[2].intersection(slot).area, 4)
                 if result
                 else None,
-                "lower_extension_m2": round(result[1].difference(passage).area, 4)
+                "lower_extension_m2": round(
+                    result[1].difference(transfer.passage).area, 4
+                )
                 if result
                 else None,
                 "lower": result[1].wkt if result else None,
@@ -480,16 +500,16 @@ def review(view):
     yield from reports
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def shot_view(description):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("shot", type=Path)
     parser.add_argument("--cache", type=Path, default=Path("build/reference-sources"))
     args = parser.parse_args()
     with Image.open(args.shot) as image:
         params = json.loads(image.info["Outshine.Render"])
     cfg = params["config"] | {"source_cache": str(args.cache.resolve())}
-    print(json.dumps(list(review(prepare_view(params["place"], cfg)))))
+    return prepare_view(params["place"], cfg)
 
 
 if __name__ == "__main__":
-    main()
+    print(json.dumps(list(review(shot_view(__doc__)))))

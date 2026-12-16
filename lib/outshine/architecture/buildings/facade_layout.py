@@ -78,7 +78,7 @@ def _hall_frontage(tags, footprint):
     if use in ("warehouse", "industrial", "hangar", "sports_hall"):
         return True
     if (
-        use not in (None, "yes")
+        use not in (None, "yes", "train_station")
         or footprint is None
         or any(tags.get(key) for key in ("amenity", "shop", "tourism", "office"))
     ):

@@ -34,7 +34,7 @@ from .buildings.building_passages import (
     stair_continuations,
 )
 from .buildings.building_support import supported_parts
-from .buildings.building_use import frontage_tags, workplace_uses
+from .buildings.building_use import building_uses, frontage_tags
 from .buildings.covered_bridge_walks import ROOF_DEPTH_M, covered_bridge_walks
 from .buildings.covered_station_rails import (
     covered_station_rails,
@@ -179,7 +179,7 @@ def fit_building_sites(
     geometries = tuple(polygon for polygon, _ in footprints)
     tags = [p for _, p in footprints]
     parents = building_groups(geometries, tags)
-    workplaces = workplace_uses(footprints, parents, source.features)
+    uses = building_uses(footprints, parents, source.features)
     colours = facade_finishes(geometries, tags, source, parents)
     groups = {geometries[i]: parent for i, parent in parents.items()}
     buildings = [
@@ -260,8 +260,8 @@ def fit_building_sites(
             outline, attributes = (
                 footprints[group] if group is not None else (polygon, properties)
             )
-            attributes = frontage_tags(attributes, workplaces.get(outline))
-            if attributes.get("building") in ("school", "office"):
+            attributes = frontage_tags(attributes, uses.get(outline))
+            if attributes.get("building") in ("school", "office", "train_station"):
                 properties = frontage_tags(properties, attributes["building"])
             forms.append(
                 building_form(
