@@ -759,8 +759,21 @@ def _walk_outlines(candidate, landing, area):
         path = shapely.LineString([candidate.point, candidate.turn, candidate.tie])
         strip = path.buffer(WALK_WIDTH_M / 2, cap_style="flat", quad_segs=12)
         outline = strip.union(landing, grid_size=1e-6)
-        if area.buffer(CONTACT_TOLERANCE_M).covers(outline):
+        available = area.buffer(CONTACT_TOLERANCE_M)
+        if available.covers(outline):
             yield outline
+        else:
+            # Preserve the clipped street contact while removing the extra
+            # width reserved for stair cheeks. Keep a continuous walking strip.
+            frame = candidate.point, candidate.axis, candidate.normal
+            strip = _entry_strip(*frame, 0, candidate.depth, WALK_WIDTH_M)
+            if available.covers(strip):
+                apron = _entry_strip(*frame, 0, candidate.depth, APPROACH_WIDTH_M)
+                trimmed = area.difference(apron, grid_size=1e-6).union(
+                    strip, grid_size=1e-6
+                )
+                if trimmed.geom_type == "Polygon" and not trimmed.interiors:
+                    yield trimmed
     yield area
 
 

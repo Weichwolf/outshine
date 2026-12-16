@@ -429,6 +429,36 @@ class LowFacadeTest(unittest.TestCase):
                 self.assertFalse(walk.covers(shapely.Point(-side * 0.7, 3.1)))
                 self.assertTrue(walk.covers(shapely.Point(turn).buffer(half - 0.002)))
 
+    def test_clipped_street_tie_keeps_its_edge_without_stair_cheeks(self):
+        half = WALK_WIDTH_M / 2
+        candidate = SimpleNamespace(
+            point=np.zeros(2),
+            axis=np.array([1, 0]),
+            normal=np.array([0, 1]),
+            depth=APPROACH_DEPTH_M,
+            turn=np.array([0.0, 2.4]),
+            tie=np.array([5.0, 2.4]),
+        )
+        landing = shapely.box(-half, 0, half, 1.5)
+        area = shapely.union_all(
+            [
+                shapely.box(
+                    -APPROACH_WIDTH_M / 2, 0, APPROACH_WIDTH_M / 2, APPROACH_DEPTH_M
+                ),
+                shapely.box(-half, 0, half, 2.4 + half),
+                shapely.box(0, 2.4 - half, 4.55, 2.4 + half),
+            ]
+        )
+        walk, fallback = _walk_outlines(candidate, landing, area)
+        self.assertTrue(walk.covers(landing))
+        self.assertTrue(
+            walk.boundary.covers(shapely.LineString([(4.55, 1.625), (4.55, 3.175)]))
+        )
+        self.assertAlmostEqual(
+            fallback.area - walk.area,
+            (APPROACH_WIDTH_M - WALK_WIDTH_M) * APPROACH_DEPTH_M,
+        )
+
     def test_entrance_grade_follows_the_run_to_each_side_of_a_skew_path(self):
         for angle, skew in ((0, 0.5), (6, 0), (9, -0.25), (22, 0.5)):
             t = np.deg2rad(angle)
