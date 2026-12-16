@@ -9,7 +9,10 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.station_stops import MAXIMUM_BOARDING_ERROR_M
 from outshine.architecture.transport.heights import _face_gradients
-from outshine.architecture.transport.paved_walk_routes import find_paved_walk
+from outshine.architecture.transport.paved_walk_routes import (
+    _continuous_panels,
+    find_paved_walk,
+)
 from outshine.architecture.transport.road_grade_contacts import (
     pavement_route_profile,
     surface_index,
@@ -451,6 +454,10 @@ def _boarding_contacts(world, case):
                     0.6, cap_style="flat"
                 )
                 floor, grades = _strip_floor(mesh, pad)
+                faces = index.query(pad, "intersects")
+                overlap = shapely.intersection(index.geometries[faces], pad)
+                inside = faces[shapely.area(overlap) > CONTACT_TOLERANCE_M**2]
+                assert _continuous_panels(mesh, index, inside, pad)
                 _check_headroom(world, floor, pad.bounds, case)
                 height = WallGround.from_triangles(floor).heights(end[None])[0]
                 assert abs(height - landing[2]) <= CONTACT_TOLERANCE_M
