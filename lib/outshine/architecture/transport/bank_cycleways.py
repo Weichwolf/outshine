@@ -37,6 +37,31 @@ class BankCycleway:
     passage: "Passage | None" = None
     walk: shapely.LineString | None = None
     walk_claim: GroundRouteReplacement | None = None
+    continuations: tuple[tuple[str, shapely.LineString], ...] = ()
+    side_walks: tuple[shapely.LineString, ...] = ()
+    constrained_walks: tuple[shapely.LineString, ...] = ()
+
+    def extended_routes(self):
+        """Follow the original paths beyond both replacement contacts."""
+        tails = dict(self.continuations)
+
+        def beyond(key):
+            return list(tails[key].coords)[1:] if key in tails else []
+
+        incoming, outgoing = beyond("approach"), beyond("bypass")
+        yield (
+            "through",
+            shapely.LineString([*incoming[::-1], *self.through.coords, *outgoing]),
+        )
+        yield "approach", shapely.LineString([*self.approach.coords, *incoming])
+        yield "bypass", shapely.LineString([*self.bypass.coords, *outgoing])
+        if self.walk is not None:
+            yield (
+                "walk",
+                shapely.LineString(
+                    [*self.approach.coords, *self.walk.coords[1:], *beyond("walk")]
+                ),
+            )
 
     def claims(self):
         yield self.replacement

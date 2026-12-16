@@ -48,8 +48,9 @@ from outshine.architecture.buildings.surface_platforms import (
     station_walk_reservations,
 )
 from outshine.architecture.transport.bank_cycle_passages import (
+    bank_continuations,
     draw_bank_returns,
-    grade_bank_exit,
+    grade_bank_paths,
     lower_bank_ride,
     share_bank_passage,
 )
@@ -2561,9 +2562,16 @@ def fit_ground_contacts(
         [c.footprint for c in crossings if id(c.span) in joined_road_spans],
     )
     surface, indices = compound_ground(vertices, quads, junctions, bank_cut)
-    for ride in architecture.bank_cycleways:
-        if ride.walk is not None:
-            surface = grade_bank_exit(surface, indices, ride, ride_obstacles)
+    if architecture.bank_cycleways:
+        protected_bank = shapely.union_all(
+            [ride_obstacles, *(walk.floor.footprint for walk in bridge_walks)]
+        )
+        architecture.bank_cycleways = tuple(
+            bank_continuations(ride, transport, extent, protected_bank)
+            for ride in architecture.bank_cycleways
+        )
+        for ride in architecture.bank_cycleways:
+            surface, indices = grade_bank_paths(surface, indices, ride, protected_bank)
     for joined in paved_rail_approaches.values():
         patch = joined.terrain_patch
         clipped = crop_triangles(patch.vertices, patch.triangles, extent.bounds)
