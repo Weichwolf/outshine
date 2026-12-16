@@ -5,9 +5,20 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.contracts import Mesh
+from outshine.geometry.face_windows import scan_window_faces
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import SOIL_MATERIALS
+
 from .bridges import GUARD_BAR_WIDTH_M, GUARD_POST_HALF_WIDTH_M, retaining_edge_guards
-from .stair_guards import END_INSET_M, MIN_RUN_M
-from .tunnel_guards import draw_recessed_walk_guards, exposed_wall_crests
+from .road_grade_contacts import pavement_edge_profile, surface_index
+from .stair_guards import COMPACT_POST_WIDTH_M, END_INSET_M, MIN_RUN_M
+from .tunnel_guards import (
+    RAMP_GUARD_OFFSET_M,
+    RETAINING_GUARD_DROP_M,
+    draw_recessed_walk_guards,
+    exposed_wall_crests,
+)
 
 _SIDE_GUARD_REACH_M = max(GUARD_BAR_WIDTH_M, GUARD_POST_HALF_WIDTH_M)
 
@@ -45,3 +56,79 @@ def draw_walk_wall_guards(meshes, site, occupied, height):
             (shapely.LineString(points) for points in runs),
             infill=True,
         )
+
+
+def service_cut_guards(walls, area, surfaces, occupied):
+    """Seat complete uphill guards on soil or reject the deeper cut."""
+    if walls is None:
+        return []
+    tread, heights = walls
+    high = heights - tread[:, :, 2] >= RETAINING_GUARD_DROP_M
+    if not high.any():
+        return []
+    crest = tread.copy()
+    crest[:, :, 2] = heights
+    runs = exposed_wall_crests(tread, crest, area)
+    if not len(runs):
+        return None
+    # Do not silently omit a high edge at a corner or on a short fragment.
+    points = shapely.points(crest[high, :2])
+    if not shapely.dwithin(points, shapely.union_all(runs), CONTACT_TOLERANCE_M).all():
+        return None
+    guards = []
+    for run in runs:
+        edge = shapely.get_coordinates(run)
+        delta = edge[-1] - edge[0]
+        length = np.linalg.norm(delta)
+        if length < MIN_RUN_M or run.length > length + CONTACT_TOLERANCE_M:
+            return None
+        inward = delta[::-1] * [-1, 1] / length
+        line = shapely.LineString(edge[[0, -1]] - RAMP_GUARD_OFFSET_M * inward)
+        radius = COMPACT_POST_WIDTH_M / np.sqrt(2)
+        band = line.buffer(radius)
+        if band.intersects(occupied) or band.intersects(area):
+            return None
+        cells = []
+        for name in SOIL_MATERIALS:
+            if name in surfaces:
+                v, f = surfaces[name]
+                cells.append(v[f[scan_window_faces(v, f, band.bounds)]])
+        if not cells:
+            return None
+        xyz = np.concatenate(cells)
+        if (
+            not shapely.union_all(shapely.polygons(xyz[:, :, :2]))
+            .buffer(CONTACT_TOLERANCE_M)
+            .covers(band)
+        ):
+            return None
+        mesh = Mesh(xyz.reshape(-1, 3), np.arange(len(xyz) * 3).reshape(-1, 3))
+        profile = pavement_edge_profile(mesh, surface_index(mesh), line)
+        if profile is None:
+            return None
+        position = np.asarray(profile.coords)
+        along = delta / length
+        stations = (position[:, :2] - position[0, :2]) @ along
+        # Check both sets of slope breaks. Between them the difference
+        # between the soil seat and the crest is linear.
+        rim = (edge - edge[0]) @ along
+        if stations[-1] < MIN_RUN_M or np.any(np.diff(rim) <= 0):
+            return None
+        knots = np.union1d(rim, stations)
+        seat = np.interp(knots, stations, position[:, 2])
+        top = np.interp(knots, rim, shapely.get_coordinates(run, include_z=True)[:, 2])
+        if not np.all(abs(seat - top) <= radius):
+            return None
+        occupied = occupied.union(band)
+        guards.append(
+            (
+                band,
+                (
+                    stations,
+                    position,
+                    np.broadcast_to(inward, (len(position), 2)),
+                    stations,
+                ),
+            )
+        )
+    return guards

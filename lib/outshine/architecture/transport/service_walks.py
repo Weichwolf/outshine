@@ -278,6 +278,20 @@ def _bend_fits(turns, straight, ports, width, surfaces, reserved):
                 longer = shapely.LineString([*tie.coords[:-1], turn, end])
                 if longer.is_simple:
                     walk = shapely.LineString([*through.coords[:-1], turn, port])
+                    # Once both old seams are internal, try the entire
+                    # middle leg before reverting to the original ports.
+                    fit = _retained_patch(
+                        longer,
+                        walk,
+                        width,
+                        surfaces,
+                        reserved,
+                        True,
+                        straight=shapely.LineString([corner, turn]),
+                        full_width=True,
+                    )
+                    if fit is not None:
+                        yield fit
                     fit = _retained_patch(
                         longer, walk, width, surfaces, reserved, True, straight=axis
                     )
@@ -335,7 +349,9 @@ def _retained_service_walk(
     return _retained_patch(tie, through, width, surfaces, reserved, factors is not None)
 
 
-def _retained_patch(tie, through, width, surfaces, reserved, strict, *, straight=None):
+def _retained_patch(
+    tie, through, width, surfaces, reserved, strict, *, straight=None, full_width=False
+):
     area = route_area(tie, width)
     if area.intersects(reserved):
         return None
@@ -381,11 +397,17 @@ def _retained_patch(tie, through, width, surfaces, reserved, strict, *, straight
             pavement,
             ground,
             _MAXIMUM_VERGE_GRADE,
+            full_width=full_width,
         )
     if fitted is None:
         return None
     walls = pavement_retaining_contacts(fitted, ground, area.boundary.buffer(tol))
-    if walls is None or np.any(abs(walls[0][:, :, 2] - walls[1]) >= DROP_M):
+    if walls is None:
+        return
+    # Only a cut can put the guard entirely outside the walking strip.
+    # Installation must seat it before committing either surface.
+    drop = walls[0][:, :, 2] - walls[1]
+    if np.any(drop >= DROP_M) or (not full_width and np.any(-drop >= DROP_M)):
         return None
     # Remove the old side edges up to the same tolerance used to rule out
     # branches. Nearly coincident tilted edges can leave long slivers.

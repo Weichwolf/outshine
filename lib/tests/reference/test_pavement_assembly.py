@@ -556,6 +556,40 @@ class PavementAssemblyTest(unittest.TestCase):
                     self.assertTrue(((counts >= 0) & (counts <= nominal)).all())
                     self.assertEqual(max(sizes / (counts + 1)), best[used])
 
+    def test_deep_cut_needs_continuous_unreserved_guard_seats(self):
+        from outshine.architecture.transport.walk_wall_guards import service_cut_guards
+
+        edge = np.array([[[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]]])
+        walls = edge, np.full((1, 2), 0.62)
+        area = shapely.box(0, 0, 4, 1.8)
+        empty = shapely.Polygon()
+        ground = shapely.box(-2, -2, 6, 0)
+
+        def soil(area):
+            xy = np.asarray(area.exterior.coords)[:4]
+            return {
+                next(iter(SOIL_MATERIALS)): (
+                    np.c_[xy, np.full(4, 0.62)],
+                    np.array([[0, 1, 2], [0, 2, 3]]),
+                )
+            }
+
+        surfaces = soil(ground)
+        ((band, guard),) = service_cut_guards(walls, area, surfaces, empty)
+        np.testing.assert_allclose(guard[1][:, 2], 0.62)
+        np.testing.assert_allclose(guard[0][[0, -1]], [0.0, 4.0])
+        blocked = shapely.box(2, -1, 3, 0)
+        self.assertIsNone(service_cut_guards(walls, area, surfaces, band))
+        self.assertIsNone(service_cut_guards(walls, area, surfaces, blocked))
+        low = soil(ground)
+        next(iter(low.values()))[0][:, 2] -= 0.5
+        self.assertIsNone(service_cut_guards(walls, area, low, empty))
+        partial = soil(shapely.box(-2, -2, 3, 0))
+        self.assertIsNone(service_cut_guards(walls, area, partial, empty))
+        self.assertEqual(
+            service_cut_guards((edge, walls[1] * 0.5), area, {}, empty), []
+        )
+
     def test_both_bends_share_one_retained_walk_until_an_access_blocks_it(self):
         course, surfaces = self._hillside_walk(14, 0.15)
         path = shapely.LineString([(-30, -1.5), (-18, 0), (18, 0), (30, 1.5)])
@@ -574,8 +608,15 @@ class PavementAssemblyTest(unittest.TestCase):
         # The nominal 0.32 m grid with nine samples per row needs over
         # 1,500 vertices. Exercise the shared row budget without moving ports.
         budget = SimpleNamespace(max_vertices=1200)
-        with patch.object(retained_bends, "JUNCTION_BUDGET", budget):
+        with (
+            patch.object(retained_bends, "JUNCTION_BUDGET", budget),
+            audit_ties() as attempts,
+        ):
             staged, footprint, _ = first_fit(routes, shapely.Polygon())
+        certificate = attempts[-1]
+        self.assertAlmostEqual(
+            certificate["peak_change_m"] - certificate["excluded_change_m"], 2e-6
+        )
         walk = shapely.LineString(
             [
                 path.interpolate(4.5).coords[0],

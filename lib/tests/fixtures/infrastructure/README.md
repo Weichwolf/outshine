@@ -196,9 +196,12 @@ same check with `--offset-m 4 3`.
 window. Follow the 113.796 m hillside walk through both closed driveways
 and check the separate 7.000 m walk. The direct strip across the long
 section uses the same support, grade, crossfall and headroom checks as
-Brisbane. Include both ties for a separate grade check over 119.556 m
+Brisbane. Include both ties for grade and crossfall checks over 119.556 m
 across the full pavement, inset by 0.1 mm for window translation.
-Report crossfall there separately. Follow the 137.716 m route from
+Repeat across the entire 126.037 m middle leg. Check longitudinal
+grade across both outer legs including their ties. Report their
+full-width crossfall separately. Verify continuous grip coverage
+above the upper soil along the exposed crest. Follow the 137.716 m route from
 the outer port through both mapped bends to the far port. Check each
 leg including its swept end caps and test the combined strip for
 support and headroom. Repeat at the shifted origin. Inspect
@@ -212,7 +215,11 @@ trial lengths at the same seams. A null value uses the original
 transitions. The rise test reports excess in metres over all pairs of
 seam knots. An infeasible mesh reports
 the exact positive contradiction margin for its scaled linear system.
-For a bend, `fitted_grade_cap` includes the excess on the first leg
+For a strict bend pair, compare `peak_change_m` with `excluded_change_m`
+when present. The positive rational margin excludes the smaller vertex
+correction bound on the same mesh with both seams fixed. It gives no
+lower bound for another layout or for the volume of earthworks.
+For a fallback bend, `fitted_grade_cap` includes the excess on the first leg
 outside the swept path. When present, `excluded_grade_cap` has a
 positive contradiction margin on this mesh. The proof excludes that
 tighter cap with the same constraints. A candidate still needs the

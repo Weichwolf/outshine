@@ -89,7 +89,9 @@ def _can_turn(mesh, corner, radius, first, last):
     )
 
 
-def fit_retained_bend(course, area, width, through, straight, pavement, ground, limit):
+def fit_retained_bend(
+    course, area, width, through, straight, pavement, ground, limit, *, full_width=False
+):
     """Keep the previous full-width strip and every swept leg hard."""
     radius = _clearance_radius(PASSAGE_WIDTH_M) + 0.009
     if (
@@ -166,11 +168,13 @@ def fit_retained_bend(course, area, width, through, straight, pavement, ground, 
         area,
         bands,
         pinned,
-        0.5,
+        width / 2 if full_width else 0.5,
         MAXIMUM_GRADE - 0.0002,
         CROSSING_CROSSFALL - 0.0002,
         surface_grade=limit,
         tie_bands=ties,
+        strict_ties=full_width,
+        minimize_peak=full_width,
     )
     if correction is None:
         return None

@@ -594,8 +594,38 @@ interval among these uniform subdivisions with the same reservations.
 It does not establish which triangulation best fits the terrain.
 Every resulting face still has to pass the same checks.
 
-The fit pins only the two outer profiles. It preserves the full-width
-walking requirement between the previous straight ports.
+Pin only the two outer profiles. For a pair of bends, first use the
+full pavement width from corner to corner. Keep the longitudinal cap
+hard on both outer legs including their ties. Keep the same footprint
+and side accesses. For each free vertex correction x impose −t ≤ x ≤ t
+with 0 ≤ t ≤ half the pavement width. Minimizing t minimizes the largest
+absolute vertex correction since the smallest feasible t for any fixed
+vector is its infinity norm. Allow 1 µm above this numerical optimum,
+within the original bound, for the usual weighted fit. This objective
+does not bound the difference from intervening terrain samples.
+
+To test whether a smaller bound b could suffice, write the constraints
+on free vertices as Ax ≤ c. For any nonnegative row weights w a feasible
+solution must satisfy
+
+    −b ‖Aᵀw‖₁ ≤ (Aᵀw) · x ≤ w · c.
+
+The [diagnostic](../../../lib/tests/fixtures/infrastructure/grade_certificates.py)
+uses numerical weights and checks this inequality with exact rational
+arithmetic on the stored coefficients. A strict reversal excludes b
+even if the weights do not cancel every column. A solver timeout or a
+missing contradiction leaves the smaller bound unresolved. Trying a
+fallback after a failed search does not prove that losing width or a
+bend was necessary.
+
+Reject exposed high fills. For a high cut, require a complete guard on
+the upper side. Check the offset post band against soil coverage, the
+walk and existing reservations. At the slope breaks of both profiles,
+require seat and crest elevations to agree within the post radius.
+Reserve the band for subsequent walks. If
+fitting or installation fails, retry the original full-width interval
+between the straight ports before dropping a bend.
+
 On the extension each swept leg limits both gradient components in
 its own frame. A triangle in the overlapping caps must satisfy both
 frames. The endpoint checks alone can miss a peak during the turn.
@@ -609,11 +639,11 @@ zero. In that case use ‖v‖. Apply the test to both the longitudinal and
 transverse axes. This covers a turn in place at the mapped corner. A
 moving turn on a different centreline needs its own swept area.
 
-Keep longitudinal grade hard across the straight pavement and any
-opposite extension. On the first outer leg minimize the maximum excess
-longitudinal grade outside the swept strip, then fit corrections at that
-bound. A successful sweep says nothing about the walkability of its remaining shoulders or
-outer tie. Recheck coverage, both end profiles, wall contacts, all
+For the fallback keep longitudinal grade hard across the straight
+pavement and any opposite extension. On the first outer leg minimize
+the maximum excess longitudinal grade outside the swept strip, then
+fit corrections at that bound. A successful sweep says nothing about
+the walkability of its remaining shoulders or outer tie. Recheck coverage, both end profiles, wall contacts, all
 sweeps and site acceptance before replacing the straight solution.
 
 ## Turning at a street portal

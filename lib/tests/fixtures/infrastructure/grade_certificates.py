@@ -98,6 +98,8 @@ def audit_ties():
         if result is None:
             attempts.append({"bend": True, "status": "unresolved"})
             return None
+        strict = options.pop("strict_ties", False)
+        options.pop("minimize_peak", False)
         system, rhs, _, _ = pavement_junction_fit.junction_grade_constraints(
             mesh, area, (), shapely.Polygon(), bands, grade, crossfall, **options
         )
@@ -119,6 +121,13 @@ def audit_ties():
             )
             if margin is not None:
                 entry.update(excluded_grade_cap=grade + trial, margin=str(margin))
+        if strict:
+            change = float(np.max(abs(result)))
+            entry["peak_change_m"] = change
+            if change > 2e-6:
+                margin = contradiction(system[:, :-1][:, ~pinned], rhs, change - 2e-6)
+                if margin is not None:
+                    entry.update(excluded_change_m=change - 2e-6, margin=str(margin))
         attempts.append(entry)
         return result
 
