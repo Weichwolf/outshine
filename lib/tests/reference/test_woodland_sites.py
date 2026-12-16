@@ -34,6 +34,24 @@ from shapely.affinity import translate
 
 
 class WoodlandSitesTest(unittest.TestCase):
+    def test_finished_platform_excludes_trees_but_keeps_the_adjacent_verge(self):
+        scene = SceneView.__new__(SceneView)
+        platform = SimpleNamespace(footprint=shapely.box(-20, -2, 20, 2))
+        scene.local = SimpleNamespace(
+            architecture=SimpleNamespace(
+                building_entrances={}, surface_platforms=(platform,)
+            )
+        )
+        scene.woodland_exclusion = lambda xy, **_: np.zeros(len(xy), dtype=bool)
+        scene.sparse_stands = ()
+        scene.shoreline_strand = scene.surveyed_woodland = None
+        sites = np.array([[0, 0], [10, 2], [10, 3], [21, 0]])
+        for regional in (False, True):
+            np.testing.assert_array_equal(
+                scene.tree_exclusion(sites, regional=regional),
+                [True, True, False, False],
+            )
+
     def test_ground_entrance_reserves_the_fitted_walk_but_not_an_upper_entry(self):
         scene = SceneView.__new__(SceneView)
         walk = SimpleNamespace(footprint=shapely.box(-1, -4, 1, 0))
@@ -49,7 +67,9 @@ class WoodlandSitesTest(unittest.TestCase):
         )
         upper = Frontage(0, 0, 5, shapely.box(4, 0, 6, 2), False, upper=True)
         scene.local = SimpleNamespace(
-            architecture=SimpleNamespace(building_entrances={1: front, 2: upper})
+            architecture=SimpleNamespace(
+                building_entrances={1: front, 2: upper}, surface_platforms=()
+            )
         )
         scene.woodland_canopy_domain = shapely.box(-10, -10, 10, 10)
         scene.plant_exclusion = None

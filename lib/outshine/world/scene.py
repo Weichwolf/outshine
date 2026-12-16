@@ -1441,8 +1441,8 @@ class SceneView:
             )
             if footprint is not None
         ]
-        if self.local is not None and not self.entrance_clearance.is_empty:
-            exclusions.append(self.entrance_clearance)
+        if self.local is not None and not self.pedestrian_clearance.is_empty:
+            exclusions.append(self.pedestrian_clearance)
         exclusions.extend(field.footprints for field in self.coastal_rock_fields.values())
         exclusions.extend(field.footprints for field in self.lakeshore_rocks.values())
         if self.local_coastal_granite is not None:
@@ -3639,22 +3639,20 @@ class SceneView:
         )
 
     @cached_property
-    def entrance_clearance(self):
-        return shapely.union_all(
-            [
-                area
-                for front in self.local.architecture.building_entrances.values()
-                if not front.upper
-                for area in front.access_areas()
-            ]
-        )
+    def pedestrian_clearance(self):
+        architecture = self.local.architecture
+        areas = [platform.footprint for platform in architecture.surface_platforms]
+        for front in architecture.building_entrances.values():
+            if not front.upper:
+                areas.extend(front.access_areas())
+        return shapely.union_all(areas)
 
     @cached_property
     def woodland_floor(self):
         ground = self.woodland_canopy_domain
         if ground is not None:
-            if self.local is not None and not self.entrance_clearance.is_empty:
-                ground = ground.difference(self.entrance_clearance)
+            if self.local is not None and not self.pedestrian_clearance.is_empty:
+                ground = ground.difference(self.pedestrian_clearance)
             if self.plant_exclusion is not None:
                 ground = ground.difference(self.plant_exclusion)
             if self.open_cover is not None and self.open_cover.has_japanese_open_ground:
@@ -3691,6 +3689,7 @@ class SceneView:
         reserved = shapely.union_all(
             (
                 stem_reservations(sources.features, sources.extent, margin=0.2),
+                self.pedestrian_clearance,
                 self.local.support.transport_openings,
                 *(body.footprint for body in self.water_plan),
             )
@@ -3923,8 +3922,8 @@ class SceneView:
 
     def tree_exclusion(self, xy, *, regional=False):
         excluded = self.woodland_exclusion(xy, regional=regional)
-        if not self.entrance_clearance.is_empty:
-            excluded |= shapely.intersects_xy(self.entrance_clearance, *xy.T)
+        if not self.pedestrian_clearance.is_empty:
+            excluded |= shapely.intersects_xy(self.pedestrian_clearance, *xy.T)
         if self.sparse_stands:
             roots, _ = self.sparse_stem_clearance.query(shapely.points(xy), predicate="intersects")
             excluded[roots] = True
@@ -4728,8 +4727,8 @@ class SceneView:
             return
         heights_at, domain = support
         opening = domain.intersection(openings)
-        if not self.entrance_clearance.is_empty:
-            opening = opening.difference(self.entrance_clearance)
+        if not self.pedestrian_clearance.is_empty:
+            opening = opening.difference(self.pedestrian_clearance)
 
         def exclude(xy):
             cover, _ = self.open_cover.land_cells(xy)
