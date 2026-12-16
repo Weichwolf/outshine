@@ -12,7 +12,9 @@ from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
 from outshine.terrain.ground_surface import project_triangles
 
 from .building_passages import BuildingPassage
+from .enclosure_contacts import retained_walk_clearance, verified_enclosure
 from .hall_concourses import HallConcourse
+from .hall_enclosure import draw_enclosure, shaft_sides
 from .hall_routes import HallRoute
 from .platform_underpass import HEADROOM_M, MARGIN_M
 from .station_contacts import (
@@ -136,6 +138,24 @@ class HallDraft:
             and not verified_walk_finish(candidate, ground_faces, stair, flat)
         ):
             return None
+        sides = shaft_sides(stair, self.route.platform, pavement)
+        if sides is None:
+            return None
+        enclosure = draw_enclosure(transfer, floor, hall, sides, pavement)
+        if enclosure is None or not verified_enclosure(
+            enclosure,
+            floor,
+            hall.elevation + HEADROOM_M,
+            stair,
+            sides,
+            self.route.platform,
+        ):
+            return None
+        if not retained_walk_clearance(enclosure, meshes, ground_faces):
+            return None
+        for name, (v, f) in enclosure.items():
+            candidate.add(name, v, f)
+        candidate.pack()
         blocked = transfer_obstructions(
             candidate, flat, HEADROOM_M, footprint=transfer.floor.union(stair.footprint)
         )
