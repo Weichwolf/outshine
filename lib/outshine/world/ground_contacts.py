@@ -199,6 +199,7 @@ from outshine.architecture.transport.relative_walk_approaches import (
     relative_walk_layer,
 )
 from outshine.architecture.transport.river_walks import (
+    bank_turns,
     draw_river_landings,
     fit_river_walk,
     river_walks,
@@ -713,6 +714,21 @@ def fit_ground_contacts(
         if bridge_walks
         else ()
     )
+    turns = (
+        tuple(
+            bank_turns(
+                river_plans,
+                ground_stairs,
+                transport,
+                extent,
+                shapely.union_all(
+                    [bodies, station_rails, *structures, carriageway_footprint(roads)]
+                ),
+            )
+        )
+        if river_plans
+        else ()
+    )
     water_site = fit_water_crossing_site(
         source,
         extent,
@@ -730,7 +746,9 @@ def fit_ground_contacts(
         transport=transport,
         structures=structures,
         building_volumes=building_volumes,
-        walk_edges=tuple(zone for plan in river_plans for zone in plan.landings())
+        walk_edges=tuple(
+            zone for plan in (*river_plans, *turns) for zone in plan.landings()
+        )
         + tuple(
             shapely.LineString(section)
             for walk in bridge_walks
@@ -747,6 +765,18 @@ def fit_ground_contacts(
     fitted_passages = [path.ground for path in architecture.fitted_paths]
     approaches = list(water_site.approaches)
     junctions = list(water_site.junctions)
+    fitted_turns = []
+    for turn in turns:
+        replacement = turn.fit(junctions)
+        if replacement is None:
+            continue
+        fitted_turns.append((turn, replacement))
+        replaced_paths.add(shapely.normalize(turn.source))
+        stairs = [replacement if s is turn.original else s for s in stairs]
+        ground_stairs = [
+            replacement if s is turn.original else s for s in ground_stairs
+        ]
+    architecture.stair_bank_turns = tuple(fitted_turns)
     architecture.water_bridge_feeders = water_site.feeders
     architecture.fords = water_site.fords
     support.bank_boundary = water_site.bank_boundary
@@ -814,6 +844,17 @@ def fit_ground_contacts(
             ]
         ),
     )
+    if fitted_turns:
+        joined_edges = shapely.union_all(
+            [
+                joined_edges,
+                *(
+                    shapely.LineString(p.edge)
+                    for _, flight in fitted_turns
+                    for p in flight.ports
+                ),
+            ]
+        )
     returns = ()
     if ground_stairs:
         apron_blockers = [
@@ -2212,6 +2253,14 @@ def fit_ground_contacts(
                 ]
             )
             roads["sidewalk"] = roads["sidewalk"].union(apron)
+    for turn, _ in fitted_turns:
+        roads["sidewalk"] = shapely.union_all(
+            [
+                roads["sidewalk"],
+                turn.link.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat"),
+                *(zone.footprint for zone in turn.landings()),
+            ]
+        )
     aprons.extend(concourse_aprons)
     earthworks.extend((apron, apron.material) for apron in concourse_aprons)
     if any(p.on_tunnel_approach for p in architecture.surface_platforms):

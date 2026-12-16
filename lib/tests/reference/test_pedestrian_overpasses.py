@@ -10,10 +10,12 @@ from outshine.architecture.transport.pedestrian_overpasses import (
     walking_deck_supports,
 )
 from outshine.architecture.transport.river_walks import (
+    bank_turns,
     draw_river_landings,
     fit_river_walk,
     river_walks,
 )
+from outshine.architecture.transport.stairs import fit_stairway
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -22,6 +24,51 @@ from outshine.world.mesh import assemble
 
 
 class PedestrianOverpassTest(unittest.TestCase):
+    def test_bank_stair_turns_around_deck_and_uses_both_bank_heights(self):
+        area = shapely.box(-20, -20, 20, 20)
+        flight = shapely.LineString([(0, 0), (12, 0)])
+        plan = SimpleNamespace(flights=[flight])
+        near, far = (3, -1), (-10, 7)
+        line = shapely.LineString([near, far])
+        original = fit_stairway(line, 1.8, lambda _: np.array([0, 0.4]))
+        tags = {"class": "path", "subclass": "footway"}
+        link = shapely.LineString([near, (4, 2)])
+        path = shapely.LineString([far, (-13, 9)])
+        transport = [(link, tags), (path, tags)]
+
+        empty = shapely.Polygon()
+
+        def candidates(blocked=empty):
+            return list(bank_turns([plan], [original], transport, area, blocked))
+
+        (turn,) = candidates()
+        self.assertEqual(turn.link.coords[-1], link.coords[-1])
+        self.assertEqual(turn.run.coords[-1], far)
+        self.assertEqual(turn.run.coords[0], turn.link.coords[0])
+        self.assertLess(line.distance(shapely.Point(turn.run.coords[0])), 1e-6)
+        self.assertGreater(turn.link.distance(flight), 1.3)
+        self.assertFalse(candidates(turn.link.buffer(0.1)))
+        self.assertIsNone(turn.fit([]))
+        xy = np.asarray(area.exterior.coords)[:4]
+        mesh = Mesh(np.c_[xy, 2 - xy[:, 0] * 0.07], np.array([[0, 1, 2], [0, 2, 3]]))
+        self.assertIsNone(turn.fit([BridgeJunction(area, mesh)]))
+        xy = np.array([(x, y) for x in (-20, -8, -5, 20) for y in (-20, 20)])
+        faces = np.array([[0, 1, 2], [1, 2, 3]])
+        mesh = Mesh(
+            np.c_[xy, np.where(xy[:, 0] < -6, 3.5, 2.6)],
+            np.vstack([faces + i for i in (0, 2, 4)]),
+        )
+        replacement = turn.fit([BridgeJunction(area, mesh)])
+        self.assertIsNotNone(replacement)
+        np.testing.assert_allclose(replacement.heights[[0, -1]], [2.6, 3.5])
+        self.assertFalse(replacement.footprint.intersects(flight.buffer(0.9)))
+        # The same plan crossing with a usable far port keeps its lower route.
+        original = fit_stairway(line, 1.8, lambda _: np.array([3.1, 3.5]))
+        (connected,) = candidates()
+        self.assertIsNone(connected.fit([BridgeJunction(area, mesh)]))
+        transport.append((link.reverse(), tags))
+        self.assertFalse(candidates())
+
     def test_bank_landing_spans_only_the_cut_with_headroom_below(self):
         foot = SimpleNamespace(
             point=(0, 0), edge=np.array([[0.0, -0.9], [0.0, 0.9]]), elevation=3.0

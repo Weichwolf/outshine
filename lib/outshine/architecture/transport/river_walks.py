@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 from outshine.terrain.ground_surface import (
     PASSAGE_WIDTH_M,
@@ -27,7 +28,7 @@ from .pedestrian_overpasses import (
 from .rail_footbridges import LANDING_LENGTH_M, RISERS_PER_FLIGHT
 from .road_grade_contacts import pavement_edge_profile, surface_index
 from .route_class import NON_PUBLIC
-from .stairs import fit_stairway_with_rest
+from .stairs import GROUND_FLIGHT_LIMIT, Stairway, fit_stairway, fit_stairway_with_rest
 from .stepped_bridge import LANDING_CLEARANCE_M
 
 if TYPE_CHECKING:
@@ -287,3 +288,145 @@ def fit_river_walk(plan, junctions, water_level):
         river_outline=plan.outline,
         river_approaches=plan.links,
     )
+
+
+@dataclass(frozen=True)
+class BankTurn:
+    original: Stairway
+    run: shapely.LineString
+    link: shapely.LineString
+    source: shapely.LineString
+    exit: shapely.LineString
+    width: float
+
+    def landings(self):
+        start, end = self.run.coords
+        for a, b in ((start, end), (end, start)):
+            direction = np.subtract(a, b) / self.run.length
+            pad = shapely.LineString([a, a + direction * self.width / 2])
+            yield LandingZone(pad.buffer(self.width / 2, cap_style="flat"), None)
+        for approach in (self.link, self.exit):
+            for leg in shapely.get_segments(approach):
+                yield LandingZone(
+                    leg.buffer(PASSAGE_WIDTH_M / 2, cap_style="flat"), leg
+                )
+
+    def fit(self, junctions):
+        patch = next(
+            (
+                j.mesh
+                for j in junctions
+                if all(
+                    j.footprint.covers(line)
+                    for line in (self.run, self.link, self.exit)
+                )
+            ),
+            None,
+        )
+        if patch is None:
+            return None
+        index = surface_index(patch)
+        levels = []
+        a, b = np.asarray(self.run.coords)
+        side = (b - a)[::-1] * [-1, 1] / self.run.length
+        for point in (a, b):
+            edge = shapely.LineString(point + np.outer([-0.5, 0.5], side * self.width))
+            profile = pavement_edge_profile(patch, index, edge)
+            if profile is None:
+                return None
+            z = np.array(profile.coords)[:, 2]
+            if np.ptp(z) > 0.005:
+                return None
+            levels.append(z.mean())
+        # A crossing in plan alone does not justify moving an underpass.
+        # Require a bank wall higher than a full riser at the retained end.
+        far = next(p for p in self.original.ports if p.point == self.run.coords[-1])
+        if levels[-1] - far.elevation <= 0.20:
+            return None
+        return fit_stairway(
+            self.run,
+            self.width,
+            lambda _: np.array(levels),
+            self.original.material,
+            max_risers=GROUND_FLIGHT_LIMIT,
+        )
+
+
+def bank_turns(plans, stairs, transport, extent, blocked):
+    """Keep a bank stair on the graded bank when its end crosses a deck stair."""
+    banks, _, _ = _paths(transport, extent)
+    footways = {
+        shapely.normalize(part)
+        for geom, tags in transport
+        if tags.get("subclass") == "footway"
+        for part in shapely.get_parts(geom)
+    }
+    for stair in stairs:
+        a, b = stair.ports
+        axis = shapely.LineString([a.point, b.point])
+        width = shapely.LineString(a.edge).length
+        if abs(stair.footprint.area - width * axis.length) > 1e-4:
+            continue
+        crossings = [
+            flight for plan in plans for flight in plan.flights if flight.crosses(axis)
+        ]
+        if len(crossings) != 1:
+            continue
+        flight = crossings[0]
+        near, far = sorted(
+            stair.ports, key=lambda port: flight.distance(shapely.Point(port.point))
+        )
+        if len(banks[near.point]) != 1 or len(banks[far.point]) != 1:
+            continue
+        source = banks[near.point][0]
+        if (
+            shapely.normalize(source) not in footways
+            or len(source.coords) != 2
+            or not source.crosses(flight)
+        ):
+            continue
+        # Turn along the outside of the guard. Leave a full level turn
+        # before the first tread and retain the far contact on its axis.
+        target = np.array(source.coords[-1])
+        foot, head = np.asarray(flight.coords)
+        normal = (head - foot)[::-1] * [-1, 1] / flight.length
+        side = (target - foot) @ normal
+        gap = (WIDTH_M + PASSAGE_WIDTH_M) / 2 + CORRIDOR_MARGIN_M
+        if abs(side) < gap:
+            continue
+        direction = np.subtract(far.point, near.point) / axis.length
+        rate = direction @ normal
+        if abs(rate) < 1e-6:
+            continue
+        run = (np.copysign(gap, side) - (near.point - foot) @ normal) / rate
+        if not 0 < run < axis.length - LANDING_LENGTH_M:
+            continue
+        turn = near.point + run * direction
+        start = turn + LANDING_LENGTH_M * direction
+        link = shapely.LineString([start, turn, target])
+        if not link.is_simple or link.crosses(flight):
+            continue
+        # Keep the existing receiving walk through its first turn, limiting
+        # the grade constraints to the same reach as the new connection.
+        receiving = shapely.LineString(banks[far.point][0].coords[:3])
+        if not receiving.length or not receiving.is_simple:
+            continue
+        exit_link = substring(receiving, 0, min(receiving.length, link.length))
+        candidate = BankTurn(
+            stair,
+            shapely.LineString([start, far.point]),
+            link,
+            source,
+            exit_link,
+            width,
+        )
+        area = shapely.union_all(
+            [zone.footprint for zone in candidate.landings()]
+            + [candidate.run.buffer(width / 2, cap_style="flat")]
+        )
+        if (
+            extent.covers(area)
+            and not area.intersects(blocked)
+            and area.distance(flight) > WIDTH_M / 2
+        ):
+            yield candidate
