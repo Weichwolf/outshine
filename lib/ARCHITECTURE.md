@@ -204,6 +204,43 @@ emits geometry with the fitted architecture and support records. The world
 composer combines these products with materials, vegetation and weather in
 `SceneView`.
 
+### Covered routes and building openings
+
+`architecture.covered_access.PassagePlan` owns the revision of building
+forms, covered walks, bridge walks and concourses during contact fitting.
+It derives occupied space from each form and retains tower volumes separately.
+Equal geometry can belong to different owners.
+
+1. `architecture.building_sites` supplies candidate forms and passages.
+   `world.mesh` passes one plan to ground fitting.
+2. After stair and landing selection, `fit_halls` checks the paired flights
+   and reservations. A rejected hall leaves the previous revision intact.
+   A rejected side link can still leave a usable hall. The resulting floor
+   and tread edges feed the terrain partition.
+3. Once bank sections exist, `seat_bridges` revises the bridge floor,
+   affected openings, slab height and occupancy together. Assembly publishes
+   the resulting walk and hall tuples for lighting and routing. Later
+   foundation fitting works on a separate sequence of forms.
+
+These are shallow immutable revisions. They share geometry and referenced
+arrays, which consumers must treat as read-only. Stair selection, the later
+platform fit and final bank foundations still run in separate stages.
+A local failure says nothing about feasibility across all layouts.
+The infrastructure replays check swept paths on emitted triangles.
+
+### Dependency audit
+
+Run `python -m lib.tests.test_architecture_dependencies` with `lib` on
+`PYTHONPATH` to list strongly connected groups. The audit follows explicit
+absolute and relative imports, including local and type-only references.
+It excludes dynamic loading and implicit package initialization. A reported
+cycle can therefore describe a design dependency without an import failure.
+The tests protect the site planning boundary and shared contracts. Terrain
+still consumes regional helpers from `world` and luminance weights from
+`rendering`. The render entry point still invokes world preparation.
+
+### Rendering and surface roles
+
 The renderers consume the same material definitions and geographic light
 state. They evaluate their own lighting and visibility passes and share the
 sky and display contracts. The PNG records the resolved camera, source
