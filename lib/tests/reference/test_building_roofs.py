@@ -139,7 +139,12 @@ class BuildingRoofTest(unittest.TestCase):
         bed = shapely.box(0, 0, 18, 12).difference(shapely.box(6, 4, 10, 8))
         mesh = MeshBuffers()
         draw_roof_services(
-            mesh, bed, 12, {"solar": "yes", "air_conditioning": "yes"}, True
+            mesh,
+            bed,
+            12,
+            {"solar": "yes", "air_conditioning": "yes"},
+            True,
+            walkable=bed.buffer(0.65, join_style="mitre"),
         )
         panels = np.asarray(mesh["solar glass"][0]).reshape(-1, 8, 3)
         # Eight full bays, one reserved for access, and eight shorter pairs.

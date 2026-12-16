@@ -75,6 +75,35 @@ class RoofAccess(unittest.TestCase):
 
         np.testing.assert_allclose(door(0, 0), door(34.12, -47.3), atol=1e-7)
 
+    def test_hatch_and_plant_only_serve_reachable_wings(self):
+        bed = shapely.union_all([shapely.box(0, 0, 15, 10), shapely.box(18, 0, 28, 10)])
+        deck = bed.buffer(0.65, join_style="mitre")
+        for span in (0, 0.5, 1.5):
+            with self.subTest(span=span):
+                walkable = deck
+                if span:
+                    walkable = deck.union(
+                        shapely.box(14, 5 - span / 2, 19, 5 + span / 2)
+                    )
+                mesh = MeshBuffers()
+                draw_roof_services(
+                    mesh,
+                    bed,
+                    12,
+                    {"solar": "yes", "air_conditioning": "yes"},
+                    True,
+                    walkable=walkable,
+                )
+                hatch = np.asarray(mesh["painted iron"][0])
+                self.assertLess(hatch[:, 0].max(), 15)
+                for material in ("solar glass", "roof coping"):
+                    points = np.asarray(mesh[material][0])
+                    self.assertLess(points[:, 0].min(), 15)
+                    self.assertEqual(points[:, 0].max() > 18, span == 1.5)
+                    self.assertTrue(
+                        shapely.contains_xy(walkable, *points[:, :2].T).all()
+                    )
+
     def test_service_walk_rejects_isolated_or_narrow_connections(self):
         roof = shapely.box(-4, -4, 4, 4).union(shapely.box(6, -4, 12, 4))
         for gap, expected in ((0, False), (0.4, False), (0.85, True)):
