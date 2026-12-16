@@ -5,6 +5,7 @@ from functools import lru_cache
 import numpy as np
 
 from ..facade import members, placed
+from .display_goods import pedestal_goods
 
 MODULE_M = 0.52
 CASE_DEPTH_M = 0.42
@@ -22,7 +23,8 @@ def display_module(use, variant):
 
     half = MODULE_M / 2 - 0.006
     span = [[-half, half]]
-    top = (0.65, 0.91, 0.77, 1.04)[variant] if use == "shop" else 0.56
+    pedestal = use not in ("pharmacy", "grocery")
+    top = (0.65, 0.91, 0.77, 1.04)[variant] if pedestal else 0.56
     add("painted iron", [[-0.22, 0.22]], [[0, 0.08]], -0.38, -0.04)
     add("interior joinery", span, [[0.08, top - 0.035]], -0.41, -0.01)
     add(
@@ -32,25 +34,8 @@ def display_module(use, variant):
         -CASE_DEPTH_M,
         0,
     )
-    if use == "shop":
-        fabric = ("pine canvas", "ochre canvas", "awning canvas", "book cloth")[variant]
-        lip = top + (0.32 if variant % 2 else 0.40)
-        add(fabric, [[-0.19, 0.19]], [[top, lip]], -0.30, -0.12)
-        for depth in (-0.29, -0.15):
-            add(
-                "book linen",
-                [[-0.11, -0.08], [0.08, 0.11]],
-                [[lip, lip + 0.13]],
-                depth,
-                depth + 0.02,
-            )
-            add(
-                "book linen",
-                [[-0.11, 0.11]],
-                [[lip + 0.13, lip + 0.16]],
-                depth,
-                depth + 0.02,
-            )
+    if pedestal:
+        parts.extend(pedestal_goods(use, variant, top))
     else:
         pharmacy = use == "pharmacy"
         posts = [[-half, -half + 0.022], [half - 0.022, half]]

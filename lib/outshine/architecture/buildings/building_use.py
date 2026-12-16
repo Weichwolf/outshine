@@ -6,7 +6,16 @@ import numpy as np
 import shapely
 
 DINING_USES = frozenset({"cafe", "restaurant", "beer", "fast_food"})
-RETAIL_USES = frozenset({"shop", "grocery", "pharmacy"})
+SHOP_TYPES = {
+    "gift": "gift",
+    "pottery": "gift",
+    "interior_decoration": "gift",
+    "sports": "sports",
+    "outdoor": "sports",
+    "convenience": "grocery",
+    "supermarket": "grocery",
+}
+RETAIL_USES = frozenset({"shop", "grocery", "pharmacy", *SHOP_TYPES.values()})
 STOREFRONT_USES = DINING_USES | RETAIL_USES
 
 

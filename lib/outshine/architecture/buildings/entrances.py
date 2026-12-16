@@ -8,7 +8,6 @@ import numpy as np
 import shapely
 
 from outshine.architecture.buildings.building_envelope import exposed_wall
-from outshine.architecture.buildings.building_use import occupants_by_building
 from outshine.architecture.buildings.entrance_walks import (
     EntranceWalk,
     fit_entrance_walk,
@@ -30,7 +29,12 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.wall_ground import WallGround
 
-from .building_use import STOREFRONT_USES
+from .building_use import (
+    DINING_USES,
+    SHOP_TYPES,
+    STOREFRONT_USES,
+    occupants_by_building,
+)
 from .interiors.window_views import WINDOW_RECESS_M
 
 DOOR_WIDTH_M = 1.35
@@ -55,8 +59,11 @@ LOW_FRONT_MAX_HEIGHT_M = 5.4
 ENTRY_REACH_M = 18.0
 FLIGHT_RISERS = int(np.ceil(STREET_STOREY_M / (2 * RISER_M)))
 WALK_MATERIALS = ("sidewalk", "unpaved path", "paving")
-PUBLIC_ENTRY_USES = STOREFRONT_USES | frozenset(
+PUBLIC_ENTRY_USES = DINING_USES | frozenset(
     {
+        "shop",
+        "pharmacy",
+        "grocery",
         "cinema",
         "library",
         "lodging",
@@ -748,7 +755,12 @@ def _level_stair_contacts(fronts, candidates, forms, ground, pavement):
 
 def _public_frontages(footprints, features):
     observations = [
-        (shape, tags["class"])
+        (
+            shape,
+            SHOP_TYPES.get(tags.get("subclass"), "shop")
+            if tags["class"] == "shop"
+            else tags["class"],
+        )
         for layer, shape, tags in features
         if layer == "poi"
         and shape.geom_type == "Point"

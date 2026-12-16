@@ -281,12 +281,14 @@ def draw_window_rooms(
     doorway=None,
     storey=0,
     family=STANDARD,
-    display_windows=frozenset(),
+    display_windows=None,
     excavations=None,
     lights=None,
 ):
     if footprint is None:
         return frozenset()
+    if display_windows is None:
+        display_windows = {}
     underside = height - 0.12
     pending = sorted(opening for opening in openings if underside > opening[3] + 0.02)
     if not pending:
