@@ -399,7 +399,11 @@ def draw_platform_underpass(meshes, plan):
         COVER_M,
     )
     draw_tunnel_luminaires(meshes, plan.luminaires)
-    for stair, platform in zip(plan.stairs, plan.platforms, strict=True):
+    draw_platform_stairs(meshes, plan.stairs, plan.platforms, plan.floor)
+
+
+def draw_platform_stairs(meshes, stairs, platforms, floor):
+    for stair, platform in zip(stairs, platforms, strict=True):
         draw_suspended_stair(meshes, stair, MARGIN_M)
         z = np.r_[
             stair.heights[0],
@@ -426,18 +430,16 @@ def draw_platform_underpass(meshes, plan):
             meshes,
             back,
             platform.heights(back),
-            np.full(2, plan.floor),
+            np.full(2, floor),
             stair.sections[1] - back,
             shapely.Polygon(),
             compact=True,
         )
     draw_stair_guards(
         meshes,
-        plan.stairs,
+        stairs,
         (),
         tuple(
-            shapely.LineString(port.edge)
-            for stair in plan.stairs
-            for port in stair.ports
+            shapely.LineString(port.edge) for stair in stairs for port in stair.ports
         ),
     )

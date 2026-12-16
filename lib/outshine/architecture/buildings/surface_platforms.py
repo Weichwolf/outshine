@@ -66,6 +66,7 @@ class PlatformLanding:
     run: float
     approach: shapely.LineString
     fan: LandingFan | None = None
+    seated: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +143,10 @@ class SurfacePlatform:
             relative @ self.along, self.stations, self.elevation
         ) + self.crossfall * (relative @ self.across)
         for landing in self.landings:
+            # A seated landing uses the measured walk surfaces below.
+            # A second radial blend would move the adjoining platform lip.
+            if landing.seated:
+                continue
             distance = shapely.distance(
                 shapely.points(ground[:, :2]), shapely.LineString(landing.edge)
             )

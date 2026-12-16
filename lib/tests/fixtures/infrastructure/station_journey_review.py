@@ -134,6 +134,9 @@ def replay(cases, snapshot, pins, cache, offset):
         ),
         "landing_to_sill_m": round(sum(lengths), 3),
         "flights": report["flights"] + [report["entrance"]["risers"]],
+        "branch_flights": [
+            f + [report["entrance"]["risers"]] for f in report["branch_flights"]
+        ],
     }
 
 

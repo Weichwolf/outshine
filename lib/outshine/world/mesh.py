@@ -69,6 +69,7 @@ from outshine.architecture.buildings.rail_station import (
 from outshine.architecture.buildings.roof_edges import draw_gable_overhang
 from outshine.architecture.buildings.roof_finish import pitched_finish
 from outshine.architecture.buildings.stair_entries import connect_stair_entries
+from outshine.architecture.buildings.station_branches import install_concourse
 from outshine.architecture.buildings.station_rail_links import (
     draw_station_rail_link,
     plan_station_rail_links,
@@ -2687,6 +2688,7 @@ def _assemble(
         draw_fitted_paths(meshes, architecture.fitted_paths, extent)
     architecture.road_deck_end_gaps = tuple(deck_end_gaps)
     meshes.pack()
+    install_concourse(meshes, architecture, support, transport, extent)
     return LocalGeometry(
         meshes,
         architecture,

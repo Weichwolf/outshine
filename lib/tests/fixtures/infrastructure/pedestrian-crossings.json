@@ -198,6 +198,8 @@
     "boarding_runs": 10,
     "boarding_stops": [1, 2, 3],
     "connected_doors": 6,
+    "branch_doors": [1, 2],
+    "branch_flights": [[16, 16], [13, 13]],
     "slot_enu_m": [
       [88.146891, -26.886474],
       [106.490011, -31.862743],
