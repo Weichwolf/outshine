@@ -7,15 +7,17 @@ from .mineral_finishes import MINERAL_FINISHES
 
 def _weathered_course(noise, pitch, patches):
     """Expose coarse stone in worn areas and seal intermittent connected fissures."""
-    age = 0.45 * patches + 0.75 * noise(35)
-    worn = np.clip(age + 0.18 * noise(2) + 0.25, 0, 1)
-    finish = 0.44 + 0.19 * worn + 0.035 * noise(1.3)
+    oxidation = np.tanh(0.86 * noise(35) + 0.48 * patches)
+    erosion = noise(2)
+    worn = np.clip(0.48 + 0.54 * oxidation + 0.18 * erosion, 0, 1)
+    exposed = np.clip(patches + 0.48 * erosion - 0.42, 0, 1) * worn
+    finish = 0.48 + 0.16 * oxidation + 0.17 * exposed + 0.046 * noise(1.3)
     # Convert the folded field to metres near its zero contours.
     field = noise(18) + 0.16 * noise(4) + 0.05 * noise(1.2)
     dx, dy = (np.roll(field, 1, axis) - np.roll(field, -1, axis) for axis in (0, 1))
     distance = 2 * pitch * np.abs(field) / np.maximum(np.hypot(dx, dy), 0.01)
     seal = np.clip(0.5 + (0.028 - distance) / pitch, 0, 1)
-    return finish - 0.39 * seal * worn
+    return finish - 0.48 * seal * worn
 
 
 def _resurfacing(rng, noise, span, patches):
@@ -23,7 +25,7 @@ def _resurfacing(rng, noise, span, patches):
     size = len(patches)
     y, x = np.indices(patches.shape) * (span / size)
     weathering = np.tanh(0.5 * patches + 0.65 * noise(35))
-    edge_wear = 0.035 * noise(1.3) + 0.065 * noise(4)
+    edge_wear = 0.045 * noise(1.3) + 0.11 * noise(4)
     finish = _weathered_course(noise, span / size, patches)
     for _ in range(8):
         cx, cy = rng.uniform(0, span, 2)
@@ -33,14 +35,14 @@ def _resurfacing(rng, noise, span, patches):
         u = dx * np.cos(angle) + dy * np.sin(angle)
         v = dy * np.cos(angle) - dx * np.sin(angle)
         cut = np.maximum(
-            np.abs(u) - rng.uniform(0.6, 2.6),
-            np.abs(v) - rng.uniform(0.25, 0.95),
+            np.abs(u) - rng.uniform(0.55, 1.85),
+            np.abs(v) - rng.uniform(0.28, 0.84),
         )
         age = rng.uniform()
         edge = cut + (0.24 + age) * edge_wear
         infill = np.clip(0.5 - edge / (span / size + age * 0.11), 0, 1)
         seal = np.clip(1 - np.abs(edge) / 0.07, 0, 1)
-        binder = 0.08 + 0.30 * age + 0.06 * weathering
+        binder = 0.12 + 0.24 * age + (0.05 + 0.10 * age) * weathering
         finish += (binder - finish) * infill - (0.31 - 0.13 * age) * seal
     return finish
 
@@ -55,7 +57,7 @@ def bake_asphalt(rng, noise, fine, grain, patches):
     ravel = np.clip(exposure + 0.3 * noise(2.5) - 0.25, 0, 1)
     tint = (
         0.92
-        + 0.055 * exposure
+        + 0.085 * exposure
         + ravel * (0.23 * stone - 0.18 * pores)
         + 0.39 * stone
         - 0.26 * pores
