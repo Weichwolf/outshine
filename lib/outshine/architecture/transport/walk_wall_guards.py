@@ -38,7 +38,7 @@ class WalkGuardSite:
 
 
 @dataclass(frozen=True, slots=True)
-class StairWalkEdge:
+class RetainedWalkEdge:
     footprint: shapely.Geometry
     runs: tuple[shapely.LineString, ...]
 
@@ -82,13 +82,14 @@ def stair_walk_edges(walls, walks):
         pavement = shapely.union_all(adjacent, grid_size=1e-6)
         runs = exposed_wall_crests(tread[matched], crest[matched], pavement)
         if len(runs):
-            return StairWalkEdge(pavement, tuple(runs))
+            return RetainedWalkEdge(pavement, tuple(runs))
 
 
-def draw_bank_guards(meshes, crests, walks, land, crossings):
+def bank_walk_edges(crests, walks, land, crossings):
     """Side-mount guards on exposed retaining faces within a walk's shoulder."""
     if walks.is_empty:
         return
+    exposed = []
     blocked = shapely.union_all([deck.footprint for deck in crossings])
     blocked = blocked.buffer(_SIDE_GUARD_REACH_M)
     for crest, level in crests:
@@ -109,12 +110,18 @@ def draw_bank_guards(meshes, crests, walks, land, crossings):
         water = crest[selected].copy()
         water[:, :, 2] = level[selected]
         runs = exposed_wall_crests(water, crest[selected], land)
-        retaining_edge_guards(
-            meshes, land, (run for run in runs if run.length >= MIN_RUN_M), infill=True
-        )
+        exposed.extend(run for run in runs if run.length >= MIN_RUN_M)
+    if exposed:
+        return RetainedWalkEdge(land, tuple(exposed))
 
 
-def draw_stair_walk_guards(meshes, site, walls):
+def draw_bank_guards(meshes, crests, walks, land, crossings):
+    site = bank_walk_edges(crests, walks, land, crossings)
+    if site is not None:
+        draw_retained_walk_guards(meshes, site, site_wall_probes(meshes, (site,)))
+
+
+def draw_retained_walk_guards(meshes, site, walls):
     for run in site.runs:
         xyz = np.asarray(run.coords)
         delta = np.diff(xyz[:, :2], axis=0)

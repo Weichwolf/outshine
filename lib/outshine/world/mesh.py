@@ -206,7 +206,7 @@ from outshine.architecture.transport.viaducts import (
     source_road_decks,
 )
 from outshine.architecture.transport.walk_wall_guards import (
-    draw_stair_walk_guards,
+    draw_retained_walk_guards,
     draw_walk_wall_guards,
 )
 from outshine.contracts import Mesh
@@ -2116,17 +2116,20 @@ def _assemble(
     )
     # Resolve both sides against the emitted facades, including their openings.
     site = fitted.stair_guard_site
-    guard_sites = (*stoops, *site.stairs, *fitted.walk_guard_sites)
-    if fitted.stair_walk_edge is not None:
-        guard_sites = (*guard_sites, fitted.stair_walk_edge)
+    guard_sites = (
+        *stoops,
+        *site.stairs,
+        *fitted.walk_guard_sites,
+        *fitted.retained_walk_edges,
+    )
     walls = site_wall_probes(meshes, guard_sites) if guard_sites else None
     for stoop in stoops:
         stoop.draw(building_meshes, building_lights, walls)
     architecture.stoop_luminaires = tuple(
         seat for seat in building_lights if isinstance(seat, StoopLuminaire)
     )
-    if fitted.stair_walk_edge is not None:
-        draw_stair_walk_guards(meshes, fitted.stair_walk_edge, walls)
+    for edge in fitted.retained_walk_edges:
+        draw_retained_walk_guards(meshes, edge, walls)
     if fitted.walk_guard_sites:
         access = (
             *(area for front in fronts.values() for area in front.access_areas()),

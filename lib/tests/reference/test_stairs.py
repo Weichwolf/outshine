@@ -43,7 +43,7 @@ from outshine.architecture.transport.underdeck_paths import (
     plan_underdeck_path,
 )
 from outshine.architecture.transport.walk_wall_guards import (
-    draw_stair_walk_guards,
+    draw_retained_walk_guards,
     stair_walk_edges,
 )
 from outshine.architecture.transport.water_span import WaterSpan
@@ -491,7 +491,7 @@ class StairwayTest(unittest.TestCase):
         other_level = edge + [0, 0, 4]
         mesh = MeshBuffers()
         site = stair_walk_edges([(edge, 1), (other_level, 5)], walks)
-        draw_stair_walk_guards(mesh, site, site_wall_probes(mesh, (site,)))
+        draw_retained_walk_guards(mesh, site, site_wall_probes(mesh, (site,)))
         metal = np.asarray(mesh["bridge metal"][0])
         self.assertLessEqual(metal[:, 1].max(), 1e-6)
         self.assertAlmostEqual(metal[:, 0].min(), 0)
@@ -512,7 +512,7 @@ class StairwayTest(unittest.TestCase):
                 ],
                 [(0, 1, 2), (0, 2, 3)],
             )
-            draw_stair_walk_guards(result, site, site_wall_probes(result, (site,)))
+            draw_retained_walk_guards(result, site, site_wall_probes(result, (site,)))
             return result
 
         self.assertNotIn("bridge metal", guarded(0, 3, 4))
