@@ -272,7 +272,7 @@ from outshine.world.road_terminal_repairs import (
     road_ground_fork_repairs,
     road_terminal_repairs,
 )
-from outshine.world.stair_turns import grade_stair_turns
+from outshine.world.stair_turns import grade_paved_aprons, grade_stair_turns
 from outshine.world.station_exits import install_station_exit, install_station_sidewalks
 from outshine.world.viaduct_headroom import viaduct_headroom_repairs
 
@@ -2001,21 +2001,27 @@ def _assemble(
     for canopy in architecture.entrance_canopies.values():
         draw_entrance_canopy(meshes, canopy)
     approach_start = len(meshes.get("paving", ((), ()))[1])
-    if pave_entrances(
+    excavation, paving = pave_entrances(
         meshes,
         architecture.building_entrances,
         connections=(
             plan.lower.footprint.difference(plan.lower_floor)
             for plan in architecture.parking_stair_access
         ),
-    ):
-        wall_ground = WallGround(meshes)
+    )
     approach_stop = len(meshes.get("paving", ((), ()))[1])
     if approach_start < approach_stop:
         support.ground_pavement_faces["paving"] = (
             *support.ground_pavement_faces.get("paving", ()),
             slice(approach_start, approach_stop),
         )
+        # New paving replaces the soil that used to meet the walk here.
+        if support.walk_terrain_edges is not None:
+            support.walk_terrain_edges = support.walk_terrain_edges.difference(
+                paving.union(excavation)
+            )
+    if grade_paved_aprons(meshes, support, architecture) or not excavation.is_empty:
+        wall_ground = WallGround(meshes)
     stair_sites = shapely.STRtree([s.footprint for s in fitted.ground_stairs])
     facade_obstacles = shapely.STRtree(footprints)
     building_lights = [

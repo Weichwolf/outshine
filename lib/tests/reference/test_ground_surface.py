@@ -1664,6 +1664,36 @@ class GroundSurfaceTest(unittest.TestCase):
         np.testing.assert_array_equal(draw.vertices[:3], points)
         np.testing.assert_array_equal(draw.faces, np.arange(6).reshape(2, 3))
 
+    def test_paved_entrance_interrupts_the_sidewalk_soil_margin(self):
+        site = assemble(
+            SimpleNamespace(
+                datum=0,
+                height=lambda xy: np.zeros(len(xy)),
+                features=[
+                    (
+                        "building",
+                        box(-4, 0, 4, 7),
+                        {"class": "building", "render_height": 9},
+                    ),
+                    (
+                        "transportation",
+                        LineString([(-15, -4), (15, -4)]),
+                        {"class": "path", "subclass": "footway", "surface": "concrete"},
+                    ),
+                ],
+            ),
+            14,
+        )
+        (front,) = site.architecture.building_entrances.values()
+        edge = site.support.walk_terrain_edges
+        rim = LineString(
+            [(-10, -4 + ROAD_WIDTH["path"] / 2), (10, -4 + ROAD_WIDTH["path"] / 2)]
+        )
+        contact = rim.intersection(front.approach)
+        self.assertGreater(contact.length, 1)
+        self.assertGreater(edge.distance(contact.centroid), 0.5)
+        self.assertLess(edge.distance(Point(6, rim.coords[0][1])), 1e-6)
+
     def test_walk_dust_continues_across_stone_and_concrete_only_at_the_soil_edge(self):
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),
