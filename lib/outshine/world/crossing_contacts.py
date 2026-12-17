@@ -1003,7 +1003,7 @@ def _fit_refuges(
                 include_approaches=True,
                 branch=branch[0] if branch else None,
             )
-            if corridor is None or (fit := corridor.fit()) is None:
+            if corridor is None or (fit := corridor.fit(turning=bool(branch))) is None:
                 continue
             patch, measured = _stage_crossing(first, pavement, surfaces, fit)
             revised = surfaces | patch
@@ -1020,6 +1020,11 @@ def _fit_refuges(
                     measured, path, revised, width, additional=records[1:]
                 )
                 or not accepts(surfaces, revised, fit.affected)
+            ):
+                continue
+            if branch and any(
+                not supports_crossing(item, item.course, revised, width)
+                for item in records
             ):
                 continue
             surfaces = revised

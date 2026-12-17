@@ -39,6 +39,7 @@ from .walk_approach_grades import PASSAGE_WIDTH_M
 
 _SHOULDER_M = 0.25
 _ALIGNMENT_MARGIN_M = 0.03
+_SWEEP_MARGIN_M = 0.007
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,7 +152,13 @@ class CrossingCorridor:
     bands: tuple
     passage_width: float
 
-    def fit(self, drainage=(), *, surface_grade=None):
+    def fit(self, drainage=(), *, surface_grade=None, turning=False):
+        along, across = MAXIMUM_GRADE - 1e-5, CROSSING_CROSSFALL - 2e-5
+        if turning:
+            # Rotating a step mixes the longitudinal and transverse gradients.
+            # Allow the sweep margin of lateral drift over a half-width step.
+            sine = _SWEEP_MARGIN_M / (self.passage_width / 2)
+            along, across = along - sine * across, across - sine * along
         return _rebuild_crossing(
             self.mesh,
             self.area,
@@ -159,7 +166,7 @@ class CrossingCorridor:
             self.carriageways,
             shapely.Polygon(),
             self.bands,
-            (MAXIMUM_GRADE - 1e-5, CROSSING_CROSSFALL - 2e-5),
+            (along, across),
             2 * _SHOULDER_M,
             None,
             drainage=drainage,
@@ -296,7 +303,9 @@ def _plan_corridor(
         .buffer(0)
         .simplify(CONTACT_TOLERANCE_M / 2)
     )
-    bands = _bands(path, _clearance_radius(passage_width) + 0.007, segments=16)
+    bands = _bands(
+        path, _clearance_radius(passage_width) + _SWEEP_MARGIN_M, segments=16
+    )
     breaks = (
         *(region.boundary for region, _ in bands),
         walking.intersection(area).simplify(CONTACT_TOLERANCE_M / 2).boundary,
@@ -379,6 +388,8 @@ def refuge_links(crossings, pairs, routes, covered_sources):
             continue
         stations = shapely.line_locate_point(axis, ends)
         for k, other in enumerate(crossings):
+            if crossings[i].connected_course != path:
+                break
             if (
                 other.marked
                 or other.landings
