@@ -1,5 +1,18 @@
 [
   {
+    "id": "valparaiso-cordillera-landing-walks",
+    "at": [-33.04045326, -71.62816208],
+    "radius_m": 148,
+    "landing_walks_enu_m": [
+      [[-35.443280205, -122.790290321], [-41.496683105, -125.698828987]],
+      [[41.110123859, -109.642315787], [34.364638240, -112.159935837]]
+    ],
+    "width_m": 1.5,
+    "headroom_m": 2.1,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02
+  },
+  {
     "id": "adelaide-station-joint-crossing",
     "at": [-34.92135221, 138.5949819],
     "radius_m": 148,
