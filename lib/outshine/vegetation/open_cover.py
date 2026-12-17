@@ -492,9 +492,13 @@ def mesh_footprint(mesh):
     vertices, faces = mesh
     polygons = shapely.polygons(vertices[faces][..., :2])
     # Remove round-off gaps between adjacent triangles before measuring clearance.
-    return shapely.union_all(
-        polygons[shapely.area(polygons) > 1e-10], grid_size=MESH_FOOTPRINT_GRID_M
-    )
+    panels = polygons[shapely.area(polygons) > 1e-10]
+    try:
+        return shapely.union_all(panels, grid_size=MESH_FOOTPRINT_GRID_M)
+    except shapely.errors.GEOSException:
+        # Narrow grade cuts can collapse while the fixed-precision union nodes
+        # its edges. Resolve the topology first, then snap the outer rings.
+        return shapely.set_precision(shapely.union_all(panels), MESH_FOOTPRINT_GRID_M)
 
 
 def apply_track_regrowth(tracks, source, xy, density, eligible, seed):
