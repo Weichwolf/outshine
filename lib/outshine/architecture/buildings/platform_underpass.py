@@ -384,14 +384,6 @@ def fit_platform_underpass(
 
 
 def draw_platform_underpass(meshes, plan):
-    cuts = tuple(plan.cuts())
-    for material in CUT_MATERIALS:
-        if material not in meshes:
-            continue
-        vertices, faces = meshes[material]
-        for cut in cuts:
-            vertices, faces = cut.subtract(vertices, faces)
-        meshes[material] = vertices.tolist(), faces.tolist()
     mouths = tuple(edge for edge, _ in plan.portals)
     for material, vertices, faces in passage_surfaces(
         plan.footprint, plan.floor, HEADROOM_M, open_edges=mouths

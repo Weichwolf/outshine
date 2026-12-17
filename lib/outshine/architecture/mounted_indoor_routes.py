@@ -236,14 +236,7 @@ def plan_mounted_indoor_routes(meshes, source, extent, forms):
     return tuple(accepted)
 
 
-def draw_mounted_indoor_routes(meshes, routes, clearances):
-    for name in WALK_MATERIALS:
-        if name not in meshes:
-            continue
-        vertices, faces = meshes[name]
-        for clearance in clearances:
-            vertices, faces = clearance.subtract(vertices, faces)
-        meshes[name] = vertices.tolist(), faces.tolist()
+def draw_mounted_indoor_routes(meshes, routes):
     for mounted in routes:
         draw_indoor_route(meshes, mounted.route)
         slab(meshes, "paving", mounted.apron, mounted.heights, SLAB_DEPTH_M)
