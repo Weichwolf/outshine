@@ -46,6 +46,10 @@ def woodland_establishment(score):
 def woodland_stocking(latitude, longitude, seed, needle_share):
     """Persistent opening and cohort structure inside the potential stand."""
     earth = ecef(latitude, (longitude + 180) % 360 - 180, 0)
+    return woodland_stocking_ecef(earth, seed, needle_share)
+
+
+def woodland_stocking_ecef(earth, seed, needle_share):
     gap = earth_pattern(earth, seed ^ 0x5A32, 82.0)
     neighbourhood = earth_pattern(earth, seed ^ 0xA43D, 210.0)
     thinning = smoothstep(np.clip((0.70 * gap + 0.30 * neighbourhood - 0.47) / 0.25, 0, 1))

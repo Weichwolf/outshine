@@ -5,6 +5,8 @@ from typing import ClassVar
 
 import numpy as np
 
+ECCENTRICITY_SQUARED = 6.6943799901413165e-3
+
 
 def ecef(latitude, longitude, height):
     latitude, longitude, height = np.broadcast_arrays(latitude, longitude, height)
@@ -15,13 +17,12 @@ def ecef(latitude, longitude, height):
     ):
         raise ValueError("finite WGS84 geographic coordinates required")
     lat, lon = np.deg2rad(latitude), np.deg2rad(longitude)
-    eccentricity2 = 6.6943799901413165e-3
-    prime = 6378137.0 / np.sqrt(1 - eccentricity2 * np.sin(lat) ** 2)
+    prime = 6378137.0 / np.sqrt(1 - ECCENTRICITY_SQUARED * np.sin(lat) ** 2)
     return np.stack(
         (
             (prime + height) * np.cos(lat) * np.cos(lon),
             (prime + height) * np.cos(lat) * np.sin(lon),
-            (prime * (1 - eccentricity2) + height) * np.sin(lat),
+            (prime * (1 - ECCENTRICITY_SQUARED) + height) * np.sin(lat),
         ),
         axis=-1,
     )
@@ -36,6 +37,23 @@ def axes(latitude, longitude):
             (np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)),
         )
     )
+
+
+def orthographic_ecef(latitude, longitude, x, y):
+    """Lift local orthographic east/north metres onto the near WGS84 surface."""
+    east, north, up = axes(latitude, longitude)
+    origin = ecef(latitude, longitude, 0)
+    # In the ellipsoid metric, origin is orthogonal to both tangent axes.
+    # Solve a*z² + 2*b*z + c = 0 along up without subtracting near-equal roots.
+    stretch = ECCENTRICITY_SQUARED / (1 - ECCENTRICITY_SQUARED)
+    a = 1 + stretch * up[2]**2
+    b = origin @ up + stretch * up[2] * (origin[2] + north[2] * y)
+    c = x * x + y * y * (1 + stretch * north[2]**2)
+    z = -c / (b + np.sqrt(b * b - a * c))
+    return np.stack([
+        p + e * x + n * y + u * z
+        for p, e, n, u in zip(origin, east, north, up, strict=True)
+    ], axis=-1)
 
 
 def local_metric(longitude, latitude, origin, metres):
