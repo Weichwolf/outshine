@@ -225,10 +225,10 @@ The last 5.40 m leg includes the former seam. Check the remaining
 `knots_m` for each excluded `seam_extension_m` from zero through
 0.96 m. A missing pair leaves that exclusion unresolved.
 
-Check all 44 doors in each crop. The default crop has 26 continuous
-boarding runs and the shifted crop has 31. The fixture pins deployment
-lengths separately because the fitted track and platform profiles change
-with the crop. Both use the same slope, headroom and seam checks.
+Check all 46 doors in each crop. The stopped car levels its floor at
+both bogies within the available suspension travel. Verify each deployed
+bridge against the finished platform, including slope, headroom and both
+seams. The fixture pins the continuous runs and bridge lengths per crop.
 
 Add `--certify-ties` to inspect boarding pads and retained walks in order.
 Group pad attempts by `pad_enu_m`. Compare `area_m2` and check each
