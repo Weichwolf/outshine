@@ -61,6 +61,7 @@ def boarding_stop(
         width=CAR_WIDTH_M,
         pivot_spacing=PIVOT_SPACING_M,
         step=BOARDING_SAMPLE_M,
+        anchor=platform.boarding_anchor,
     )
     clearance = shapely.distance(cars, platform.footprint)
     near = (clearance >= CAR_MARGIN_M) & (clearance <= step_reach)
@@ -86,12 +87,13 @@ def boarding_stop(
     floor = floor + RAIL_TOP_ABOVE_BED + BOARDING_HEIGHT_M
     levels = platform.heights(landings.reshape(-1, 2)).reshape(-1, 2)
     error = np.max(np.abs(levels - floor), axis=1)
-    centre = np.asarray(edges.centroid.coords[0])
+    centre = np.asarray(platform.boarding_anchor or edges.centroid.coords[0])
     centres = rear[pose] + chord[pose] / 2
     distance = np.linalg.norm(centres - centre, axis=1)
     # Ignore sub-sample height gains that would move a stop to the far end.
-    resolution = MAXIMUM_RAIL_GRADE * BOARDING_SAMPLE_M / 2
-    for i in np.lexsort((distance, np.maximum(error, resolution))):
+    resolution = MAXIMUM_RAIL_GRADE * BOARDING_SAMPLE_M
+    best = np.min(error, where=np.isfinite(error), initial=np.inf)
+    for i in np.lexsort((distance, np.maximum(error, best + resolution))):
         if not error[i] <= MAXIMUM_BOARDING_ERROR_M:
             continue
         across = along[pose[i]] * (door_width / 2)

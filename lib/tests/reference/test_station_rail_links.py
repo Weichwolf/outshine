@@ -1611,6 +1611,23 @@ class StationRailLinkTest(unittest.TestCase):
             stop = boarding_stop(platform, axis, bed.surface)
             self.assertEqual(stop is not None, length == 25)
 
+    def test_platform_and_track_crops_keep_the_same_door_landings(self):
+        island = shapely.box(-60, 1.65, 66, 5)
+        for start, end in ((-40, 34.7), (42.7, -30.2), (-44, 44)):
+            axis = shapely.LineString([(start, 0), (end, 0)])
+            bed = SimpleNamespace(
+                footprint=axis.buffer(BALLAST_WIDTH / 2, cap_style="flat"),
+                running_axes=(axis,),
+                surface=SimpleNamespace(partition_heights=lambda xy: np.zeros(len(xy))),
+            )
+            extent = shapely.box(min(start, end), -10, max(start, end), 10)
+            (platform,) = plan_surface_platforms(island, (), (), (bed,), extent)
+            stop = boarding_stop(platform, axis, bed.surface)
+            np.testing.assert_allclose(stop.track_point, [3, 0], atol=1e-6)
+            np.testing.assert_allclose(
+                np.sort(stop.landings[:, 0]), [-4, 10], atol=1e-6
+            )
+
     def test_window_edge_keeps_platform_without_inventing_a_stop(self):
         def station(radius, rail_start=-45, path_start=-45):
             source = SimpleNamespace(

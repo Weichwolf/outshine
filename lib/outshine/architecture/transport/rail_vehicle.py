@@ -10,7 +10,7 @@ PIVOT_SPACING_M = 14.0
 CAR_MARGIN_M = 0.05
 
 
-def car_poses(axis, *, length, width, pivot_spacing, step):
+def car_poses(axis, *, length, width, pivot_spacing, step, anchor=None):
     if not (0 < pivot_spacing <= length <= axis.length and width > 0 and step > 0):
         raise ValueError("a complete car and positive sampling interval are required")
     xy = np.asarray(axis.coords)
@@ -21,8 +21,24 @@ def car_poses(axis, *, length, width, pivot_spacing, step):
     directions = edges / spans[:, None]
     knots = np.r_[0, np.cumsum(spans)]
     overhang = (length - pivot_spacing) / 2
-    count = int(np.ceil((axis.length - length) / step)) + 1
-    stations = np.linspace(overhang, axis.length - pivot_spacing - overhang, count)
+    end = axis.length - pivot_spacing - overhang
+    if anchor is None:
+        count = int(np.ceil((axis.length - length) / step)) + 1
+        stations = np.linspace(overhang, end, count)
+    else:
+        # Extend the terminal tangent when the platform centre lies past
+        # this track fragment. Cropping the other end must not rephase it.
+        station = axis.project(shapely.Point(anchor))
+        if station == 0 or station == axis.length:
+            i = 0 if station == 0 else -1
+            station += (anchor - xy[i]) @ directions[i]
+        origin = station - pivot_spacing / 2
+        first = np.ceil((overhang - origin) / step)
+        last = np.floor((end - origin) / step)
+        stations = origin + np.arange(first, last + 1) * step
+        if not len(stations):
+            stations = np.array([(overhang + end) / 2])
+        count = len(stations)
     rear_segment = np.searchsorted(knots[1:], stations)
     rear = (
         xy[rear_segment]
