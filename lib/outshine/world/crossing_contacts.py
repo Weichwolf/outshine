@@ -378,6 +378,15 @@ def _measure_crossing(crossing, pavement, surfaces):
     )
 
 
+def _fit_independent_span(crossing, routes, surfaces, extent, protected, pavement):
+    if protected.intersects(crossing.footprint):
+        return None
+    corridor = plan_joint_crossing(crossing, routes, surfaces, extent, protected)
+    if corridor is None or (fit := corridor.fit()) is None:
+        return None
+    return _stage_corridor(crossing, pavement, surfaces, corridor, fit)
+
+
 def install_joint_crossings(
     candidates,
     accepted,
@@ -423,12 +432,9 @@ def install_joint_crossings(
     )
     edited = set()
     for crossing in pending:
-        if protected.intersects(crossing.footprint):
-            continue
-        corridor = plan_joint_crossing(crossing, routes, surfaces, extent, protected)
-        if corridor is None or (fit := corridor.fit()) is None:
-            continue
-        trial = _stage_corridor(crossing, pavement, surfaces, corridor, fit)
+        trial = _fit_independent_span(
+            crossing, routes, surfaces, extent, protected, pavement
+        )
         if trial is None:
             continue
         product, patch, area = trial
@@ -962,7 +968,7 @@ def install_crossing_fits(
     ramp_approaches=(),
     plinths=None,
 ):
-    if not any(crossing.marked for crossing in crossings):
+    if not crossings:
         return crossings, ramps, approaches
     approaches = list(approaches)
     names = (*CARRIAGEWAY_MATERIALS, *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
@@ -1111,6 +1117,28 @@ def install_crossing_fits(
                 surfaces = surfaces | staged
                 reserved = reserved.union(area).union(crossing.footprint)
                 edited.update(staged)
+        if (
+            not crossing.marked
+            and accepted_planner is None
+            and plinths is not None
+            and not was_pending
+            and not crossing.landings
+            and crossing.connected_course is None
+            and not any(
+                _crossing_serves_approach(crossing, item) for item in approaches
+            )
+            and _approach_passage(crossing, (), surfaces) is None
+        ):
+            trial = _fit_independent_span(
+                crossing, routes, surfaces, extent, fixed.union(plinths.water), pavement
+            )
+            if trial is not None:
+                product, staged, area = trial
+                revised = surfaces | staged
+                if accepts(surfaces, revised, area):
+                    crossing, surfaces = product, revised
+                    reserved = reserved.union(area)
+                    edited.update(staged)
         approach_fit = _grade_crossing_approaches(
             crossing, approaches, surfaces, ramps, fixed_plinths
         )

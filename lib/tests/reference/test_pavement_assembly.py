@@ -2609,6 +2609,46 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         np.testing.assert_allclose(ground_z(xy), 0, atol=2e-6)
 
+    def test_unmarked_shared_path_keeps_a_level_strip_across_a_sloping_road(self):
+        def height(xy):
+            return 0.05 * xy[:, 0] - 0.01 * xy[:, 1]
+
+        source = SimpleNamespace(
+            height=height,
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString([(-30, 0), (30, 0)]),
+                    {"class": "primary", "surface": "paved", "id": 11},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(0, -12), (0, 12)]),
+                    {
+                        "class": "path",
+                        "subclass": "cycleway",
+                        "foot": "designated",
+                        "crossing": "unmarked",
+                    },
+                ),
+            ],
+        )
+        world = assemble(source, 25)
+        (crossing,) = world.architecture.ground_crosswalks
+        self.assertFalse(crossing.stripes())
+        route = world.paved_walk_route(
+            crossing.course.coords[0],
+            crossing.course.coords[-1],
+            shapely.box(-3, -9, 3, 9),
+            width=0.9,
+            maximum_grade=0.08,
+            maximum_crossfall=0.02,
+        )
+        self.assertIsNotNone(route)
+        outer = np.asarray([[-18, 0], [18, 0]])
+        pavement = indexed_surface_elevations(world.ground_pavement("road"))
+        np.testing.assert_allclose(pavement(outer), height(outer), atol=2e-6)
+
     def test_local_crossing_reprofiles_pavement_and_preserves_outer_contacts(self):
         def height(xy):
             return 0.05 * xy[:, 0] - 0.01 * xy[:, 1]

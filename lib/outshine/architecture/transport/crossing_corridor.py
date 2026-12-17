@@ -148,6 +148,7 @@ class CrossingCorridor:
     local: dict
     carriageways: tuple
     bands: tuple
+    passage_width: float
 
     def fit(self, drainage=(), *, surface_grade=None):
         return _rebuild_crossing(
@@ -175,7 +176,7 @@ class CrossingCorridor:
                 self.path.coords[0],
                 self.path.coords[-1],
                 guides=guide,
-                **_WALK_OPTIONS,
+                **(_WALK_OPTIONS | {"width": self.passage_width}),
             )
             is not None
         )
@@ -263,6 +264,8 @@ def _plan_corridor(
     extent,
     reserved,
     receiver_reservations=None,
+    *,
+    passage_width=PASSAGE_WIDTH_M,
 ):
     if raw.area > spacing**2 * JUNCTION_BUDGET.max_vertices or not extent.covers(raw):
         return None
@@ -288,7 +291,7 @@ def _plan_corridor(
         .buffer(0)
         .simplify(CONTACT_TOLERANCE_M / 2)
     )
-    bands = _bands(path, _clearance_radius(PASSAGE_WIDTH_M) + 0.007, segments=16)
+    bands = _bands(path, _clearance_radius(passage_width) + 0.007, segments=16)
     breaks = (
         *(region.boundary for region, _ in bands),
         walking.intersection(area).simplify(CONTACT_TOLERANCE_M / 2).boundary,
@@ -307,7 +310,7 @@ def _plan_corridor(
     carriageways = tuple(
         junction_road_sections(routes, lambda xy: xy, area, cover["road"])
     )
-    return CrossingCorridor(path, area, mesh, local, carriageways, bands)
+    return CrossingCorridor(path, area, mesh, local, carriageways, bands, passage_width)
 
 
 def divided_crossing_courses(start, crossings, routes, receivers, *, leading=None):
@@ -409,7 +412,7 @@ def crossing_chains(start, crossings, joint_crossings, routes, receivers, buildi
 
 
 def plan_joint_crossing(crossing, routes, surfaces, extent, reserved):
-    """Grade both road axes and their shared walk with a fixed outer rim."""
+    """Fit a continuous walking strip across the road axes with a fixed rim."""
     path = crossing.course
     corridor = _plan_corridor(
         path,
@@ -420,6 +423,9 @@ def plan_joint_crossing(crossing, routes, surfaces, extent, reserved):
         surfaces,
         extent,
         reserved,
+        passage_width=max(PASSAGE_WIDTH_M, crossing.width / 2)
+        if not crossing.additional_roads
+        else PASSAGE_WIDTH_M,
     )
     if corridor is None:
         return None
