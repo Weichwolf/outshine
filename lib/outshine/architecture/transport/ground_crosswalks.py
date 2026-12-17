@@ -465,6 +465,13 @@ def ground_crosswalks(
         if corridor.intersects(reserved):
             return None
         crossing = polygonal_area(corridor.intersection(pavement))
+        if crossing.geom_type == "MultiPolygon":
+            # A clipped pavement edge can leave a sliver along either side.
+            # Preserve every component reaching into the walking corridor.
+            interior = corridor.buffer(-CONTACT_TOLERANCE_M)
+            crossing = shapely.union_all(
+                [part for part in crossing.geoms if part.intersects(interior)]
+            )
         approaches = corridor.difference(pavement)
         if crossing.geom_type != "Polygon" or approaches.area < width**2 / 2:
             return None

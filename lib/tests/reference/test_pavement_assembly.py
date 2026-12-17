@@ -3420,6 +3420,28 @@ class PavementAssemblyTest(unittest.TestCase):
         }
         self.assertIsNone(trace())
 
+    def test_crosswalk_ignores_only_boundary_roundoff_at_the_walk_sides(self):
+        road = pavement(-10, -3, 10, 3)
+        walks = (pavement(-1, -9, 1, -3), pavement(-1, 3, 1, 9))
+        routes = (
+            (shapely.LineString([(-10, 0), (10, 0)]), {"class": "secondary"}),
+            (
+                shapely.LineString([(0, -9), (0, 9)]),
+                {"class": "path", "subclass": "footway"},
+            ),
+        )
+        for overlap, count in ((0.5e-6, 1), (0.01, 0)):
+            edge = shapely.box(0.9 - overlap, 3.1, 2, 3.6)
+            crossings = ground_crosswalks(
+                routes,
+                road.footprint.union(edge),
+                shapely.union_all([walk.footprint for walk in walks]),
+                shapely.Polygon(),
+                (road.mesh.vertices, road.mesh.triangles),
+                tuple((walk.mesh.vertices, walk.mesh.triangles) for walk in walks),
+            )
+            self.assertEqual(len(crossings), count)
+
     def test_crosswalk_keeps_small_road_faces_at_the_landing_seam(self):
         road = pavement(-10, -3, 10, 3)
         walks = (pavement(-1, -9, 1, -3), pavement(-1, 3, 1, 9))
