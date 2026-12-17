@@ -12,6 +12,10 @@ _FACES = np.array([
     [0, 3, 2], [0, 2, 1], [4, 5, 6], [4, 6, 7],
 ])
 
+_COPING_FACES = np.vstack((
+    _FACES[:8],
+    [[4, 5, 8], [6, 7, 9], [8, 5, 6], [8, 6, 9], [4, 8, 9], [4, 9, 7]],
+))
 _COPING_DEPTH = 0.18
 _COURSE_CLEARANCE = _COPING_DEPTH + 0.01
 
@@ -92,6 +96,14 @@ def _units(meshes, material, edge, normal, spans, lower, upper, depth, *, course
         rings = bottom[:, None] + _PLINTH_FRACTIONS[None, :, None, None] * rise
         points = rings.reshape(len(top), -1, 3)
         faces = _PLINTH_FACES
+    elif material == "bank coping":
+        # Shed water away from the path, then bevel the exposed arris.
+        bevel = top[:, 1:3].copy()
+        bevel[:, :, :2] -= normal * 0.018
+        bevel[:, :, 2] -= 0.003
+        top[:, 1:3, 2] -= 0.021
+        points = np.concatenate((bottom, top, bevel), axis=1)
+        faces = _COPING_FACES
     else:
         points = np.concatenate((bottom, top), axis=1)
         faces = _FACES

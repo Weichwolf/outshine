@@ -43,6 +43,7 @@ MINERAL_FINISHES = {
     "asphalt": MineralFinish(ASPHALT_SCALE_M, 0.86, 1.40, 0.20, 0.30, (.20, .36, .045)),
     "pavement paint": MineralFinish(ASPHALT_SCALE_M, 0.69, 0.78, -0.09, 0.06, (.07, .12, .025)),
     "sidewalk concrete": MineralFinish((2.67, 33.2, 0.012), 0.83, 0.76, 0.08, 0.62, (.13, .39, .060)),
+    "cut limestone": MineralFinish((1.62, 13.7, 0.004), 0.81, 0.63, 0.09, 0.36, (.12, .27, .04)),
     "concrete": MineralFinish((2.56, 17.3, 0.024), 0.77, 0.52, 0.11, 0.73, (.12, .43, .055)),
     "plaster": MineralFinish((2.56, 12.7, 0.024), 0.83, 0.38, 0.07, 0.46, (.08, .20, .035)),
 }
