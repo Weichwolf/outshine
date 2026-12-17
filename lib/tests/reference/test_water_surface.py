@@ -924,6 +924,19 @@ class WaterSurfaceTests(TestCase):
             draw_bank_guards(meshes, [(edges, shallow)], far, land, [])
             self.assertNotIn("bridge metal", meshes)
 
+    def test_high_bank_guard_reaches_across_a_dry_verge_only(self):
+        walk = box(4, -10, 6, 10)
+        land = box(0, -10, 10, 10)
+        edges = np.array([[[0, -4, 3], [0, 4, 3]]], dtype=float)
+        for ground, stage, guarded in (
+            (land, 0, True),
+            (land, 1.5, False),
+            (land.difference(box(1, -8, 2, 8)), 0, False),
+        ):
+            meshes = MeshBuffers()
+            draw_bank_guards(meshes, [(edges, np.full((1, 2), stage))], walk, ground, [])
+            self.assertEqual("bridge metal" in meshes, guarded)
+
     def test_narrow_bridge_bank_uses_a_retaining_face_below_the_paved_walk(self):
         water = box(-12, -80, 12, 80)
         outline = box(-14, -2, 14, 2)

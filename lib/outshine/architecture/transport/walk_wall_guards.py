@@ -9,6 +9,11 @@ from outshine.contracts import Mesh
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, incident_triangles
 from outshine.terrain.ground_surface import SOIL_MATERIALS
+from outshine.water.shore_grade import (
+    NATURAL_BANK_GRADE,
+    SHORE_REACH_M,
+    STEEP_BANK_CONTACT_M,
+)
 
 from .bridges import GUARD_BAR_WIDTH_M, GUARD_POST_HALF_WIDTH_M, retaining_edge_guards
 from .guard_walls import site_wall_probes, wall_spans
@@ -70,13 +75,22 @@ def draw_bank_guards(meshes, crests, walks, land, crossings):
     blocked = blocked.buffer(_SIDE_GUARD_REACH_M)
     for crest, level in crests:
         edges = shapely.linestrings(crest[:, :, :2])
-        beside = shapely.dwithin(edges, walks, 2.5)
+        # A wider verge still belongs to the walk where the drop would
+        # consume the whole dry run at the natural bank grade.
+        rise = (crest[:, :, 2] - level).max(axis=1)
+        reach = np.clip(rise / NATURAL_BANK_GRADE, STEEP_BANK_CONTACT_M, SHORE_REACH_M)
+        beside = shapely.dwithin(edges, walks, reach)
         beside &= ~shapely.intersects(edges, blocked)
         if not beside.any():
             continue
-        water = crest[beside].copy()
-        water[:, :, 2] = level[beside]
-        runs = exposed_wall_crests(water, crest[beside], land)
+        links = shapely.shortest_line(edges[beside], walks)
+        dry = shapely.length(shapely.difference(links, land)) <= CONTACT_TOLERANCE_M
+        selected = np.flatnonzero(beside)[dry]
+        if not len(selected):
+            continue
+        water = crest[selected].copy()
+        water[:, :, 2] = level[selected]
+        runs = exposed_wall_crests(water, crest[selected], land)
         retaining_edge_guards(
             meshes, land, (run for run in runs if run.length >= MIN_RUN_M), infill=True
         )
