@@ -18,6 +18,7 @@ EDGE_DROP_M = 0.55
 END_INSET_M = 0.13
 MIN_RUN_M = 0.42
 COMPACT_POST_WIDTH_M = 0.08
+COMPACT_INSET_M = 0.22
 COMPACT_GUARD_HEIGHT_M = 1.02
 HANDRAIL_HEIGHT_M = 0.96
 HANDRAIL_EXTENSION_M = 0.30
@@ -199,6 +200,7 @@ def _draw_stair_sides(
     inset=None,
     post_seats=None,
     ground=None,
+    sides=(0, 1),
     post_spacing=MAX_GUARD_POST_SPACING_M,
 ):
     z = np.r_[
@@ -209,13 +211,13 @@ def _draw_stair_sides(
     if ground is not None:
         compact = True
     if inset is None:
-        inset = 0.22 if compact else 0.14
+        inset = COMPACT_INSET_M if compact else 0.14
         if ground is not None:
             width = np.linalg.norm(np.diff(stair.sections[0], axis=0))
             inset = min(
                 inset, max(0.06, (width - PASSAGE_WIDTH_M) / 2 - COMPACT_POST_WIDTH_M)
             )
-    for side_index in range(2):
+    for side_index in sides:
         side = stair.sections[:, side_index]
         opposite = stair.sections[:, 1 - side_index]
         inward = opposite - side
@@ -265,20 +267,41 @@ def _draw_stair_sides(
 
 
 def _fit_guard_clearance(meshes, stair, exterior, clearance):
-    def candidate(compact):
+    def candidate(**options):
         parts = []
         sink = SimpleNamespace(add=lambda *part: parts.append(part))
-        return (
-            parts if _draw_stair_sides(sink, stair, exterior, compact=compact) else ()
-        )
+        return parts if _draw_stair_sides(sink, stair, exterior, **options) else None
 
     def obstructs(parts):
         return any(clearance.intersects_surface(v, f) for _, v, f in parts)
 
-    standard = candidate(False)
-    compact = candidate(True) if obstructs(standard) else ()
-    for part in compact if compact and not obstructs(compact) else standard:
-        meshes.add(*part)
+    width = np.linalg.norm(stair.sections[:, 1] - stair.sections[:, 0], axis=1).min()
+    limit = (width - PASSAGE_WIDTH_M - COMPACT_POST_WIDTH_M) / 2
+    standard = candidate()
+    if limit >= COMPACT_INSET_M and not obstructs(standard):
+        for part in standard:
+            meshes.add(*part)
+        return
+
+    # Shift each rail independently, stopping at the central walking corridor.
+    start = max(COMPACT_POST_WIDTH_M / 2, min(COMPACT_INSET_M, limit))
+    steps = max(0, int(np.ceil((limit - start) / COMPACT_POST_WIDTH_M)))
+    for side in (0, 1):
+        fallback = None
+        for inset in np.linspace(start, limit, steps + 1):
+            parts = candidate(compact=True, sides=(side,), inset=inset)
+            if parts is None:
+                break
+            if fallback is None:
+                fallback = parts
+            if not obstructs(parts):
+                fallback = parts
+                break
+        # An irreconcilable overlap must not remove protection at a drop.
+        if fallback is None:
+            fallback = candidate(sides=(side,))
+        for part in fallback:
+            meshes.add(*part)
 
 
 def draw_stair_guards(
