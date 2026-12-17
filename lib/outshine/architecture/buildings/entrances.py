@@ -1012,7 +1012,9 @@ def _shorter_flights(group, fronts, stoops, forms, ground):
     return adjusted
 
 
-def _fit_court(group, fronts, stoops, forms, ground, routes, area, starts, edges):
+def _fit_court(
+    group, fronts, stoops, forms, ground, routes, area, starts, edges, clear=None
+):
     faces = ground.index.query(area, "intersects")
     grade = max(
         MAXIMUM_GRADE, np.linalg.norm(ground.slopes[faces], axis=1).max(initial=0)
@@ -1020,10 +1022,10 @@ def _fit_court(group, fronts, stoops, forms, ground, routes, area, starts, edges
     courses = shapely.MultiLineString([_stair_course(stoops[j]) for j in group])
     doorway = shapely.union_all(edges)
 
-    def fit(entries, limit):
+    def fit(entries, limit, outline, landings=starts):
         return fit_entrance_walk(
-            area,
-            starts[0],
+            outline,
+            landings[0],
             doorway,
             entries[group[0]].ground,
             WALK_WIDTH_M,
@@ -1033,30 +1035,80 @@ def _fit_court(group, fronts, stoops, forms, ground, routes, area, starts, edges
             course=courses,
             additional_landings=tuple(
                 (part, entries[j].ground)
-                for part, j in zip(starts[1:], group[1:], strict=True)
+                for part, j in zip(landings[1:], group[1:], strict=True)
             ),
         )
 
-    walk = fit(fronts, MAXIMUM_GRADE)
+    walk = fit(fronts, MAXIMUM_GRADE, area)
     if walk is None:
         alternatives = _shorter_flights(group, fronts, stoops, forms, ground)
         if alternatives:
             walk = fit(
-                {j: alternatives.get(j, fronts[j]) for j in group}, MAXIMUM_GRADE
+                {j: alternatives.get(j, fronts[j]) for j in group}, MAXIMUM_GRADE, area
             )
             if walk is not None:
                 fronts.update(alternatives)
         if walk is None and grade > MAXIMUM_GRADE:
-            walk = fit(fronts, grade)
-    return walk
+            return fit(fronts, grade, area)
+    if walk is None or clear is None:
+        return walk
+
+    # Try one extra solve per court, prioritizing the sharpest inside turn.
+    candidates = []
+    for j in group:
+        taper = _inside_taper(stoops[j])
+        if taper is None:
+            continue
+        sharpness, flare = taper
+        if clear(j, flare) and not area.buffer(CONTACT_TOLERANCE_M).covers(flare):
+            candidates.append((sharpness, tuple(stoops[j].point), j, flare))
+    if not candidates:
+        return walk
+    _, _, j, flare = max(candidates)
+    approach = fronts[j].approach.union(flare, grid_size=1e-6)
+    contact = _stair_contact(stoops[j], approach)
+    if contact is None:
+        return walk
+    expanded = area.union(contact[0], grid_size=1e-6)
+    if expanded.geom_type != "Polygon" or expanded.interiors:
+        return walk
+    landings = list(starts)
+    landings[group.index(j)] = contact[1]
+    trial = fit(fronts, MAXIMUM_GRADE, expanded, landings)
+    if trial is None:
+        return walk
+    fronts[j] = replace(fronts[j], approach=approach)
+    return trial
 
 
-def _shared_stair_walks(fronts, stoops, ground, pavement, pending_shared, forms):
+def _inside_taper(candidate):
+    """Join the inside cheek to the walking edge without a soil notch."""
+    if candidate.turn is None:
+        return None
+    end = candidate.point + candidate.depth * candidate.normal
+    delta = candidate.tie - candidate.turn
+    run = np.linalg.norm(delta)
+    forward = (candidate.turn - end) @ candidate.normal
+    if forward <= 0 or run <= WALK_WIDTH_M + PATH_OVERLAP_M:
+        return None
+    along = delta / run
+    side = np.sign(along @ candidate.axis) * candidate.axis
+    if along @ candidate.normal <= 0 or not side.any():
+        return None
+    across = (candidate.normal @ along) * side - (side @ along) * candidate.normal
+    cheek = end + (APPROACH_WIDTH_M / 2) * side
+    edge = candidate.turn + WALK_WIDTH_M * along + (WALK_WIDTH_M / 2) * across
+    flare = shapely.Polygon([end, cheek, edge, candidate.turn])
+    return (along @ side, flare) if flare.is_valid else None
+
+
+def _shared_stair_walks(fronts, stoops, ground, pavement, pending_shared, forms, clear):
     """Give intersecting stair approaches one surface with all riser levels pinned."""
     ids = [i for i in stoops if fronts[i].stairs is not None]
     if ground is None or len(ids) < 2 or not any(fronts[i].walk for i in ids):
         return
     index = shapely.STRtree([fronts[i].approach for i in ids])
+
     seen = set()
     routes = None
     for k, i in enumerate(ids):
@@ -1083,7 +1135,7 @@ def _shared_stair_walks(fronts, stoops, ground, pavement, pending_shared, forms)
         if routes is None:
             routes = WallGround(pavement)
         walk = _fit_court(
-            group, fronts, stoops, forms, ground, routes, area, starts, edges
+            group, fronts, stoops, forms, ground, routes, area, starts, edges, clear
         )
         if walk is not None:
             pending_shared.difference_update(group)
@@ -1561,7 +1613,21 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         reserved,
     )
     _level_stair_contacts(result, stoops, forms, wall_ground, pavement)
-    _shared_stair_walks(result, stoops, wall_ground, pavement, pending_shared, forms)
+
+    def clear_taper(index, flare):
+        if reserved.intersects(flare) or destinations.intersects(flare):
+            return False
+        if footprints.query(flare, "intersects").size:
+            return False
+        cells = tuple(_entrance_cells(flare))
+        nearby = {j for cell in cells for j in occupied_cells.get(cell, ())}
+        return not any(
+            flare.intersects(result[j].approach) for j in nearby if j != index
+        )
+
+    _shared_stair_walks(
+        result, stoops, wall_ground, pavement, pending_shared, forms, clear_taper
+    )
     for i in pending_shared:
         result.pop(i, None)
     return result
