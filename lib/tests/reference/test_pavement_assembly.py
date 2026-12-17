@@ -2609,6 +2609,70 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         np.testing.assert_allclose(ground_z(xy), 0, atol=2e-6)
 
+    def test_closed_driveway_inside_public_crossing_adds_no_second_span(self):
+        street = (
+            "transportation",
+            shapely.LineString([(-30, 0), (30, 0)]),
+            {"class": "primary", "oneway": 1, "surface": "paved", "id": 1},
+        )
+        walk = (
+            "transportation",
+            shapely.LineString([(0, -18), (0, 18)]),
+            {"class": "path", "subclass": "footway", "surface": "paved", "id": 3},
+        )
+        driveway_axis = shapely.LineString([(-15, -9), (6, 0)])
+        for grade, extra in (
+            (0, {}),
+            (0.04, {}),
+            (0, {"foot": "no"}),
+            (0, {"crossing": "no"}),
+            (0, {"bus": "yes"}),
+        ):
+            with self.subTest(grade=grade, extra=extra):
+                driveway = (
+                    "transportation",
+                    driveway_axis,
+                    {"class": "service", "access": "no", "id": 2, **extra},
+                )
+                source = SimpleNamespace(
+                    height=lambda xy, slope=grade: xy[:, 0] * slope,
+                    features=[street, driveway, walk],
+                )
+                world = assemble(source, 25)
+                crossings = world.architecture.ground_crosswalks
+                if extra:
+                    self.assertFalse(crossings)
+                    continue
+                (crossing,) = crossings
+                self.assertEqual(crossing.road, 1)
+                self.assertFalse(crossing.additional_roads)
+                self.assertEqual(len(crossing.warning_pavers), 2)
+                for band in crossing.warning_pavers:
+                    self.assertAlmostEqual(band.area, 0.45 * crossing.width)
+                if grade:
+                    self.assertGreater(crossing.profile_change_m, 0)
+                reach = crossing.course.length / 2 if grade else 8
+                for y in (-reach, reach):
+                    route = world.paved_walk_route(
+                        (0, y),
+                        (0, -y),
+                        shapely.box(-3, -9, 3, 9),
+                        width=0.9,
+                        maximum_grade=0.08,
+                        maximum_crossfall=0.02,
+                    )
+                    self.assertIsNotNone(route)
+
+        skew = (walk[0], shapely.LineString([(-1.4, -18), (1.4, 18)]), walk[2])
+        closed = ("transportation", driveway_axis, {"class": "service", "access": "no"})
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)), features=[street, closed, skew]
+        )
+        (crossing,) = assemble(source, 25).architecture.ground_crosswalks
+        self.assertEqual(len(crossing.warning_pavers), 2)
+        for band in crossing.warning_pavers:
+            self.assertAlmostEqual(band.area, band.convex_hull.area)
+
     def test_divided_road_keeps_a_continuous_grade_across_the_refuge(self):
         roads = [
             (
@@ -3366,6 +3430,28 @@ class PavementAssemblyTest(unittest.TestCase):
             )
         }
         self.assertIsNone(trace())
+
+    def test_crosswalk_ignores_only_boundary_roundoff_at_the_walk_sides(self):
+        road = pavement(-10, -3, 10, 3)
+        walks = (pavement(-1, -9, 1, -3), pavement(-1, 3, 1, 9))
+        routes = (
+            (shapely.LineString([(-10, 0), (10, 0)]), {"class": "secondary"}),
+            (
+                shapely.LineString([(0, -9), (0, 9)]),
+                {"class": "path", "subclass": "footway"},
+            ),
+        )
+        for overlap, count in ((0.5e-6, 1), (0.01, 0)):
+            edge = shapely.box(0.9 - overlap, 3.1, 2, 3.6)
+            crossings = ground_crosswalks(
+                routes,
+                road.footprint.union(edge),
+                shapely.union_all([walk.footprint for walk in walks]),
+                shapely.Polygon(),
+                (road.mesh.vertices, road.mesh.triangles),
+                tuple((walk.mesh.vertices, walk.mesh.triangles) for walk in walks),
+            )
+            self.assertEqual(len(crossings), count)
 
     def test_crosswalk_keeps_small_road_faces_at_the_landing_seam(self):
         road = pavement(-10, -3, 10, 3)
