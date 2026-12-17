@@ -85,9 +85,10 @@ class LocalGeometry(Mapping):
     def __len__(self):
         return len(self.geometry)
 
-    def material_surfaces(self):
+    def material_surfaces(self, *, markings=None):
         sections = self.support.ground_pavement_faces.get("road")
-        markings = self.architecture.ground_road_markings
+        if markings is None:
+            markings = self.architecture.ground_road_markings
         for name, (vertices, faces) in self.geometry.items():
             if (
                 name == "road"
