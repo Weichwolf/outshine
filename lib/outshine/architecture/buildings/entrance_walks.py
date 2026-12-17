@@ -71,17 +71,23 @@ def _reduce_crossfall(mesh, frames, course, width, pins):
     """Limit transverse grade on every swept leg, including both sides of a bend."""
     xy, faces = mesh.vertices[:, :2], mesh.triangles
     panels = shapely.STRtree(shapely.polygons(xy[faces]))
-    ids, along, _ = corridor_faces(panels, [course], width)
+    ids, along, _ = corridor_faces(panels, shapely.get_parts(course), width)
     if not len(ids):
         return mesh
     across = along[:, ::-1] * [-1, 1]
-    directions = np.stack((across, -across), axis=1)
+    shared = course.geom_type == "MultiLineString"
+    if shared:
+        # Use the same normalized excess for longitudinal and transverse tilt.
+        scaled = along * (LANDING_CROSSFALL / MAXIMUM_GRADE)
+        directions = np.stack((across, -across, scaled, -scaled), axis=1)
+    else:
+        directions = np.stack((across, -across), axis=1)
     gradients = np.einsum("tij,tjk->tik", directions, _gradient_weights(xy, faces[ids]))
     rows = _gradient_matrix(faces[ids], gradients, len(xy))[:, : len(xy)]
     previous = abs(rows @ mesh.vertices[:, 2])
-    if previous.max() <= LANDING_CROSSFALL:
-        return mesh
     limits = np.full(len(previous), LANDING_CROSSFALL)
+    if np.all(previous <= limits):
+        return mesh
     fit = fit_surface_heights(
         mesh, frames, fixed=pins, budget=FIT_BUDGET, ceiling=(rows, limits)
     )
@@ -100,10 +106,14 @@ def _reduce_crossfall(mesh, frames, course, width, pins):
         )
         base = fit.mesh if fit.mesh is not None else mesh
         remaining = abs(rows @ base.vertices[:, 2])
-        if remaining.max() <= LANDING_CROSSFALL + 1e-7:
+        if np.all(remaining <= limits + 1e-7):
             return base
         area = shapely.area(panels.geometries)
-        costs = np.repeat(area[ids], 2) * width**2 / (area.sum() / len(xy))
+        costs = (
+            np.repeat(area[ids], directions.shape[1])
+            * width**2
+            / (area.sum() / len(xy))
+        )
         refined = fit_surface_heights(
             base,
             frames,
@@ -201,20 +211,10 @@ def fit_entrance_walk(
     if not np.isfinite(levels).all():
         return None
     contact_levels = dict(zip(on_contact, levels, strict=True))
-    # Use the hillside grade only when the fixed contacts demand it.
-    target = min(grade, MAXIMUM_GRADE) if additional_landings else grade
-    frames = np.broadcast_to(np.eye(2) / target, (len(surface.triangles), 2, 2))
+    frames = np.broadcast_to(np.eye(2) / grade, (len(surface.triangles), 2, 2))
     fit = fit_surface_heights(
         surface, frames, fixed=contact_levels | landing_pins, budget=FIT_BUDGET
     )
-    if (
-        target < grade
-        and fit.report.get("reason") == "infeasible_contacts_or_grade_constraints"
-    ):
-        frames = np.broadcast_to(np.eye(2) / grade, frames.shape)
-        fit = fit_surface_heights(
-            surface, frames, fixed=contact_levels | landing_pins, budget=FIT_BUDGET
-        )
     if (
         fit.mesh is None
         and fit.report.get("reason") == "infeasible_contacts_or_grade_constraints"
@@ -250,6 +250,10 @@ def fit_entrance_walk(
         return None
     if course is not None:
         pins = {i: mesh.vertices[i, 2] for i in contact_levels | landing_pins}
+        if additional_landings and grade > MAXIMUM_GRADE:
+            # A crossfall repair must not increase the steepest slope in the court.
+            cap = max(MAXIMUM_GRADE, np.linalg.norm(fitted_ground.slopes, axis=1).max())
+            frames = np.broadcast_to(np.eye(2) / cap, frames.shape)
         adjusted = _reduce_crossfall(mesh, frames, course, width, pins)
         if adjusted is not mesh:
             sides = retaining_surface_contacts(
