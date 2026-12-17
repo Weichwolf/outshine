@@ -399,7 +399,10 @@ def _exposed_rim(world, rim):
     np.minimum.at(low, ids, xyz[on_wall, 2])
     drop = high - low - RETAINING_GUARD_DROP_M
     exposed = np.flatnonzero(drop >= 0)
-    assert len(exposed) and exposed[0] > 0 and exposed[-1] < len(run) - 1
+    assert len(run) >= 2 and np.any(high > low), "missing retaining wall"
+    if not len(exposed):
+        return None
+    assert exposed[0] > 0 and exposed[-1] < len(run) - 1
     bounds = []
     for i, j in [(exposed[0], exposed[0] - 1), (exposed[-1], exposed[-1] + 1)]:
         station = run[i] + (run[j] - run[i]) * drop[i] / (drop[i] - drop[j])
@@ -1202,7 +1205,10 @@ def _check_retained_bends(features, world, bent, case):
     )
     result = {"middle": report, "outer": outer}
     if "branch_ends_enu_m" in case:
-        rim = _exposed_rim(world, rim)
+        exposed = _exposed_rim(world, rim)
+        if exposed is None:
+            assert _grip_surface(world, ground.heights, rim).disjoint(rim)
+        rim = exposed
         ends = case["branch_ends_enu_m"]
         if "branch_road" in case:
             # Trace the sidewalk to the actual near landing. The complete
@@ -1225,7 +1231,9 @@ def _check_retained_bends(features, world, bent, case):
                 result["ground_passage"] = _ground_passage(world, case)
             if "tram_walk_m" in case:
                 result["tram_walk"] = _tram_walk(world, case, linked)
-    result["guard_m"] = _guarded_length(world, ground.heights, rim)
+    result["guard_m"] = (
+        _guarded_length(world, ground.heights, rim) if rim is not None else 0.0
+    )
     return result
 
 
@@ -1722,13 +1730,21 @@ def _platform_opening(world, case):
     return [_guarded_length(world, platform.heights, line) for line in (rim, slot)]
 
 
-def _guarded_length(world, heights, rim):
+def _grip_surface(world, heights, rim):
+    if "painted iron" not in world:
+        return shapely.Polygon()
     vertices, faces = world["painted iron"]
     xyz = vertices[faces[scan_window_faces(vertices, faces, rim.buffer(0.25).bounds)]]
+    if not len(xyz):
+        return shapely.Polygon()
     level = heights(xyz.reshape(-1, 3)[:, :2]).reshape(-1, 3)
     grip = (abs(xyz[:, :, 2] - level - HANDRAIL_HEIGHT_M) < 0.045).all(axis=1)
     panels = shapely.polygons(xyz[grip, :, :2])
-    rail = shapely.union_all(panels[shapely.area(panels) > CONTACT_TOLERANCE_M**2])
+    return shapely.union_all(panels[shapely.area(panels) > CONTACT_TOLERANCE_M**2])
+
+
+def _guarded_length(world, heights, rim):
+    rail = _grip_surface(world, heights, rim)
     assert rail.buffer(0.02).covers(rim)
     parts = shapely.get_parts(rail.buffer(CONTACT_TOLERANCE_M))
     assert any(part.buffer(0.02).covers(rim) for part in parts)
