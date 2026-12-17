@@ -91,11 +91,13 @@ def fit_exit_turn(tunnel, receiver, sidewalk):
     if window.area > JUNCTION_BUDGET.max_vertices * LINK_SPACING_M**2:
         return None
     vertices, faces = crop_triangles(*sidewalk, patch.buffer(width).bounds)
-    panels = vertices[faces].copy()
-    panels[:, :, :2] = (panels[:, :, :2] - origin) @ frame.T
+    # Project before expanding triangles so shared corners remain identical
+    # even when the vectorized and scalar dot products round differently.
+    panels = vertices[faces]
+    panels[:, :, :2] = ((vertices[:, :2] - origin) @ frame.T)[faces]
     lip, indices = tunnel.threshold
-    threshold = lip[indices].copy()
-    threshold[:, :, :2] = (threshold[:, :, :2] - origin) @ frame.T
+    threshold = lip[indices]
+    threshold[:, :, :2] = ((lip[:, :2] - origin) @ frame.T)[indices]
     slab = shapely.union_all(shapely.polygons(threshold[:, :, :2]))
     walk = shapely.union_all(shapely.polygons(panels[:, :, :2])).intersection(window)
     if (
@@ -135,32 +137,39 @@ def fit_exit_turn(tunnel, receiver, sidewalk):
     original = Mesh(source.reshape(-1, 3), np.arange(len(source) * 3).reshape(-1, 3))
     if usable_turn(original, bands, disk):
         return replace(tunnel, exit_walks=guides), sidewalk, None
-    grid = patch_mesh(
-        area,
-        lambda xy: ground.heights(xy, tolerance=2 * CONTACT_TOLERANCE_M),
-        pivot,
-        LINK_SPACING_M,
-        breaks=(*rim, slab.boundary, *(region.boundary for region, _ in bands)),
-    )
-    xy = grid.vertices[:, :2]
-    if (
-        not 0 < len(xy) <= JUNCTION_BUDGET.max_vertices
-        or not np.isfinite(grid.vertices).all()
-    ):
-        return None
-    fixed = shapely.dwithin(shapely.points(xy), area.boundary, 2 * CONTACT_TOLERANCE_M)
     turning = turn_bands(disk)
-    corrections = fit_walk_grades(
-        grid,
-        area,
-        (*bands, *turning),
-        fixed,
-        0.15,
-        MAXIMUM_GRADE - 0.0002,
-        CROSSING_CROSSFALL - 0.0002,
-        surface_grade=1 / 3,
-    )
-    if corrections is None:
+    # A coarse cell can couple the fixed rim to the turning band. Give
+    # the shoulder one intermediate row before rejecting the transfer.
+    for spacing in (LINK_SPACING_M, LINK_SPACING_M / 2):
+        grid = patch_mesh(
+            area,
+            lambda xy: ground.heights(xy, tolerance=2 * CONTACT_TOLERANCE_M),
+            pivot,
+            spacing,
+            breaks=(*rim, slab.boundary, *(region.boundary for region, _ in bands)),
+        )
+        xy = grid.vertices[:, :2]
+        if (
+            not 0 < len(xy) <= JUNCTION_BUDGET.max_vertices
+            or not np.isfinite(grid.vertices).all()
+        ):
+            return None
+        fixed = shapely.dwithin(
+            shapely.points(xy), area.boundary, 2 * CONTACT_TOLERANCE_M
+        )
+        corrections = fit_walk_grades(
+            grid,
+            area,
+            (*bands, *turning),
+            fixed,
+            0.15,
+            MAXIMUM_GRADE - 0.0002,
+            CROSSING_CROSSFALL - 0.0002,
+            surface_grade=1 / 3,
+        )
+        if corrections is not None:
+            break
+    else:
         return None
     heights = grid.vertices[:, 2] + corrections
     faces = grid.triangles

@@ -1,11 +1,13 @@
 import unittest
 from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
 from outshine.architecture.buildings.platform_passages import (
     _trim_toe_soil,
+    draw_platform_passages,
     trim_platform_contacts,
 )
 from outshine.architecture.buildings.station_sidewalks import (
@@ -129,6 +131,33 @@ class PlatformPassageTest(unittest.TestCase):
                 self.assertFalse(world.architecture.platform_passages)
                 self.assertNotIn("station terrazzo", world)
 
+    def _tunnel_clearance(self, tunnel, floor):
+        # Check the traversed strip, keeping the lining out of the probe.
+        strip = tunnel.floor.copy()
+        strip[:, :, 0] = [19.6, 18.4]
+        strip[:, :, 2] = floor(strip[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
+        self.assertTrue(np.isfinite(strip).all())
+        return ClearanceCut(strip.reshape(-1, 3)[tunnel.faces] + [0, 0, 0.04], 2.06)
+
+    def test_station_excavation_crosses_a_soil_material_boundary(self):
+        def split_soil(meshes, *args, **kwargs):
+            vertices, faces = map(np.asarray, meshes.pop("ground"))
+            north = vertices[faces, 1].mean(axis=1) > 9
+            meshes["forest floor"] = vertices, faces[north]
+            meshes["grass"] = vertices, faces[~north]
+            return draw_platform_passages(meshes, *args, **kwargs)
+
+        with patch("outshine.world.mesh.draw_platform_passages", split_soil):
+            world = scene(outlet="yes")
+        (plan,) = world.architecture.platform_passages
+        self.assertIsNotNone(plan.tunnel)
+        clearance = self._tunnel_clearance(
+            plan.tunnel, indexed_surface_elevations(world["station terrazzo"])
+        )
+        for name in ("forest floor", "grass"):
+            self.assertTrue(len(world[name][1]))
+            self.assertFalse(clearance.intersects_surface(*world[name]), name)
+
     def test_lower_extension_connects_across_a_change_in_level_tags(self):
         for reverse in (False, True):
             with self.subTest(reverse=reverse):
@@ -161,14 +190,7 @@ class PlatformPassageTest(unittest.TestCase):
                     np.array([[19.0, 17.0]])
                 )[0]
                 self.assertGreater(road - floor(np.array([[19.0, 17.0]]))[0], 2.58)
-                # Check the traversed strip, keeping the lining out of the probe.
-                strip = tunnel.floor.copy()
-                strip[:, :, 0] = [19.6, 18.4]
-                strip[:, :, 2] = floor(strip[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
-                self.assertTrue(np.isfinite(strip).all())
-                clearance = ClearanceCut(
-                    strip.reshape(-1, 3)[tunnel.faces] + [0, 0, 0.04], 2.06
-                )
+                clearance = self._tunnel_clearance(tunnel, floor)
                 for material in (
                     "road",
                     "ground",

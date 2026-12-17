@@ -3145,10 +3145,12 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         self.assertEqual(assemble(source, 25).architecture.ground_crosswalks, ())
 
-    def test_shared_cycleway_can_carry_a_walk_only_where_access_allows(self):
+    def test_public_crossing_requires_a_permitted_walk_and_street(self):
         path = {"class": "path", "subclass": "cycleway", "surface": "paved"}
         street = {"class": "minor", "surface": "paved"}
         shared = {"foot": "designated", "bicycle": "designated"}
+        footway = {"subclass": "footway"}
+        restricted = {"class": "busway", "access": "no"}
         for access, road, allowed in (
             (shared, {}, True),
             ({"foot": "yes"}, {}, True),
@@ -3157,6 +3159,13 @@ class PavementAssemblyTest(unittest.TestCase):
             (shared | {"crossing": "no"}, {}, False),
             (shared, {"foot": "no"}, False),
             (shared, {"class": "motorway"}, False),
+            (footway, restricted, True),
+            (footway, restricted | {"foot": "no"}, False),
+            (footway, restricted | {"crossing": "no"}, False),
+            (footway, restricted | {"access": "private"}, False),
+            (footway | {"access": "no"}, restricted, False),
+            (footway, {"access": "no"}, False),
+            (shared, restricted, False),
             (shared, {"class": "busway"}, True),
             (shared, {"class": "busway", "foot": "no"}, False),
             (shared, {"class": "busway", "crossing": "no"}, False),
