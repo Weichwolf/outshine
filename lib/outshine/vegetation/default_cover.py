@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 
 from outshine.sources.tiles import covering_tiles
+from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.land_cover import COVER_PRIORITY, cover_material
 from outshine.terrain.rock_support import rock_support
 from outshine.vegetation.atlas import DESERT_BIOME
@@ -293,9 +294,42 @@ def woodland_herb_batches(habitat, eye, route, centre, reach, support, exclude):
                 yield material, *scatter_mesh(geometry, anchors, yaw, scale[selected])
 
 
+def regional_grass_support(draws, eye, local_radius, ground, detail_path=None):
+    """Keep only nearby regional soil panels after pavement and water partitioning."""
+    path = eye[None, :2] if detail_path is None else detail_path[:, :2]
+    margin = OPEN_GROUND_REACH_M + 1
+    if np.abs(path).max() + margin <= local_radius:
+        return None
+    lo, hi = path.min(axis=0) - margin, path.max(axis=0) + margin
+    parts = []
+    for draw in draws:
+        if draw.material not in (ground, "regional wood") or not len(draw.faces):
+            continue
+        vertices = np.asarray(draw.vertices)
+        x, y = vertices[:, :2].T
+        if x.max() < lo[0] or x.min() > hi[0] or y.max() < lo[1] or y.min() > hi[1]:
+            continue
+        outside = (abs(x) > local_radius) | (abs(y) > local_radius)
+        if not outside.any():
+            continue
+        faces = np.asarray(draw.faces)
+        if faces.shape[1] == 4:
+            faces = terrain_triangles(faces)
+        # Use triangle bounds so that large panels crossing the window survive.
+        keep = outside[faces].any(axis=1)
+        for coordinate, lower, upper in zip((x, y), lo, hi, strict=True):
+            keep &= ~((coordinate < lower)[faces].all(axis=1) | (coordinate > upper)[faces].all(axis=1))
+        if keep.any():
+            parts.append(vertices[faces[keep]].reshape(-1, 3))
+    if not parts:
+        return None
+    vertices = np.concatenate(parts)
+    return vertices, np.arange(len(vertices), dtype=np.int32).reshape(-1, 3)
+
+
 def grass_batches(
     habitat, surfaces, eye, blocked, exclude, *, snow_depth_m=0.0, detail_path=None, basal_turf=True,
-    woodland=False,
+    woodland=False, regional=None,
 ):
     source = habitat.source
     centre, path_radius = eye[:2], 0.0
@@ -306,6 +340,11 @@ def grass_batches(
         path_radius = np.linalg.norm(path - centre, axis=1).max()
     reach = OPEN_GROUND_REACH_M + path_radius
     materials = (*GROUND_MATERIALS, "forest floor") if woodland else GROUND_MATERIALS
+    if regional is not None:
+        # One candidate stream and one clearance domain avoid a bare seam
+        # or duplicate roots where a tuft straddles the local window.
+        surfaces = dict(surfaces, **{"regional soil": regional})
+        materials = (*materials, "regional soil")
     # Each tuft reserves its own footprint against the route.
     support = rock_support(surfaces, centre, reach, blocked, materials=materials, route_margin_m=0.0)
     if support is None:

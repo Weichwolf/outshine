@@ -347,6 +347,7 @@ from outshine.vegetation.deciduous_season import deciduous_leaf_fraction
 from outshine.vegetation.default_cover import (
     GroundVegetationPrior,
     grass_batches,
+    regional_grass_support,
 )
 from outshine.vegetation.eastern_redcedar import redcedar_sites
 from outshine.vegetation.eucalypt import (
@@ -697,6 +698,7 @@ class SceneView:
     stone_treads = None
     clay_badland = None
     vegetation_detail_path = None
+    regional_grass = None
     observed_sand_surfaces = ()
     sandy_foreshore = None
     upland_heath_area = None
@@ -2210,6 +2212,11 @@ class SceneView:
             and procedural_open
             and getattr(self, "woodland_habitat", None) is not None
         )
+        if procedural_open and crown_sites is not None:
+            draws = list(draws)
+            self.regional_grass = regional_grass_support(
+                draws, self.eye, LOCAL_RADIUS_M, ground, self.vegetation_detail_path,
+            )
         for draw in rain_surfaces(draws, self.local, self.weather_state):
             if substrate is not None or road_edge is not None:
                 draw = self.inferred_substrate_draw(draw, substrate, shared_floor=shared_floor)
@@ -4066,7 +4073,7 @@ class SceneView:
             self.default_cover_exclusion, self.procedural_grass_exclusion,
             snow_depth_m=snow_depth,
             detail_path=self.vegetation_detail_path,
-            basal_turf=shared_grass, woodland=shared_grass,
+            basal_turf=shared_grass, woodland=shared_grass, regional=self.regional_grass,
         )
         if "grass" in self.local and (bank := self.local.support.grass_bank) is not None:
             def bank_density(xy):
