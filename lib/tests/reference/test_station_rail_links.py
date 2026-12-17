@@ -1507,6 +1507,19 @@ class StationRailLinkTest(unittest.TestCase):
                     z + offsets @ [sign * 0.0198, 0.01],
                 )
 
+    def test_taper_accounts_for_original_grade_outside_the_levelled_pad(self):
+        platform = self._boarding_platform(0.031)
+        self.assertIs(fit_boarding_pads(platform), platform)
+        xy = np.asarray(platform.footprint.exterior.coords)[:4]
+        vertices = np.c_[xy, platform.heights(xy)]
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        fitted, (v, f) = fit_boarding_walks(platform, vertices, faces)
+        self.assertEqual(len(fitted.boarding_pads), 2)
+        from outshine.architecture.transport.heights import _face_gradients
+
+        slopes = _face_gradients(v[:, :2], f, v[:, 2])
+        self.assertLessEqual(np.linalg.norm(slopes, axis=1).max(), 0.08)
+
     def test_mesh_pad_keeps_the_door_and_lip_when_the_taper_is_too_steep(self):
         from outshine.architecture.transport.heights import _face_gradients
 

@@ -102,7 +102,10 @@ def _pad(platform, door, landing, *, constrained):
     shoulder = min(half, core.distance(platform.footprint.boundary) - 0.005)
     if shoulder <= 0:
         return
-    needs_mesh = np.linalg.norm(gradient) + delta / shoulder > MAXIMUM_GRADE
+    # The taper blends both slopes, including the steeper original deck.
+    deck_grade = np.hypot(np.max(abs(slopes), initial=0), platform.crossfall)
+    base_grade = max(deck_grade, np.linalg.norm(gradient))
+    needs_mesh = base_grade + delta / shoulder > MAXIMUM_GRADE
     if needs_mesh != constrained:
         return
     extent = core.buffer(shoulder, join_style="mitre").intersection(
