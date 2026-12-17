@@ -2680,7 +2680,12 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         world = assemble(source, 30)
         self.assertEqual(sum(c.marked for c in world.architecture.ground_crosswalks), 2)
-        for start, end in (((0, -13.65), (5, 17)), ((5, 17), (0, -13.65))):
+        for start, end in (
+            ((0, -13.65), (5, 17)),
+            ((5, 17), (0, -13.65)),
+            ((0, -13.2), (5.006, 17)),
+            ((5.006, 17), (0, -13.2)),
+        ):
             trace = world.paved_walk_route(
                 start,
                 end,
