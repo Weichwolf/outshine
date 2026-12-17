@@ -2403,7 +2403,7 @@ class SceneView:
             coihue=self.coihue_forest,
             polylepis=self.polylepis,
             seed=self.canopy_seed,
-            local_shore=self.local.support.shore.protection,
+            local_shore=self.local.support.shore,
             local_terrain=self.local.support.terrain_lattice,
             local_banks=self.local.support.bank_boundary,
             stands=self.stands if crown_sites is not None else None,

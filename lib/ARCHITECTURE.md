@@ -133,13 +133,20 @@ Validate the emitted surfaces for the complete use, including swept width,
 longitudinal and transverse grades, drainage and overhead clearance.
 Recheck affected neighbours before publishing. Report any unmet obligation.
 
-For local paved banks, `water/shore_grade.py` compares the dry run to the
+For paved banks in local and detailed regional terrain, `water/shore_grade.py` compares the dry run to the
 fitted rise at permanent lakes, ponds, reservoirs and bridge approaches.
 Where a natural grade cannot fit, the wall tapers along its own shoreline.
 `water/shore_mesh.py` supplies the actual crest and water elevations to
 `architecture/transport/walk_wall_guards.py`. It checks the exposed drop
 beside a walk, leaves bridge entries open and mounts guards on the water
 side. The 2.5 m walk proximity is a procedural design choice.
+
+The local shore plan owns retained contacts across the 3 m transition at
+the window boundary. The regional fit continues from those contacts.
+Before partitioning the terrain, `TerrainSeam` eases any base elevation
+difference over the next 14 m near retained banks. The wall crest, verge
+and walking surface therefore share one height correction. Adjacent
+tiles inside the transition use the same local profile.
 
 For a stopped rail car, ask `LocalGeometry.boarding_bridge(stop, door_index)`
 for the temporary walking surface and platform endpoint. Use a stop from

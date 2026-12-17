@@ -2,7 +2,7 @@
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import chain, islice, pairwise
 
@@ -26,6 +26,7 @@ from outshine.architecture.transport.bridges import (
     plan_water_crossings,
 )
 from outshine.architecture.transport.viaducts import elevated_outline
+from outshine.architecture.transport.walk_wall_guards import draw_bank_guards
 from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw, index_triangles
 from outshine.sources.elevation import Elevation
 from outshine.sources.tiles import (
@@ -99,7 +100,14 @@ from outshine.vegetation.river_park_trees import riverside_verges, verge_tree_si
 from outshine.vegetation.sparse_canopy import regional_sparse_crowns
 from outshine.vegetation.wood_pasture import WOOD_PASTURE_PROFILE, pasture_sites
 from outshine.vegetation.woodland_placement import habitat, regional_woodland
-from outshine.water.shore_grade import SHORE_REACH_M, bank_reservations, shore_grade
+from outshine.water.shore_grade import (
+    SHORE_REACH_M,
+    bank_reservations,
+    join_revetments,
+    paved_revetments,
+    shore_grade,
+    smoothstep,
+)
 from outshine.water.shore_mesh import (
     shore_walls,
     water_stage_contacts,
@@ -502,6 +510,26 @@ class TerrainSeam:
             z[keep] = banks[keep]
         return z
 
+    def blend_retained_banks(self, vertices, radius, walls, regional_height):
+        """Ease a difference in base elevation across the dry side of a retained seam."""
+        xy = vertices[:, :2]
+        foot = xy.clip(-radius, radius)
+        distance = np.linalg.norm(xy - foot, axis=1)
+        rows = np.flatnonzero((distance > 0) & (distance < SHORE_REACH_M))
+        if not len(rows):
+            return
+        # Apply one correction to the pavement, wall crest and adjoining soil
+        # before partitioning. Leave the fitted seam stations untouched.
+        along = shapely.distance(shapely.points(foot[rows]), walls)
+        nearby = along < 2 * SHORE_REACH_M
+        rows = rows[nearby]
+        if not len(rows):
+            return
+        weight = 1 - smoothstep(distance[rows] / SHORE_REACH_M)
+        weight *= 1 - smoothstep(np.maximum(along[nearby] / SHORE_REACH_M - 1, 0))
+        delta = self.height(foot[rows]) - regional_height(foot[rows])
+        vertices[rows, 2] += weight * delta
+
     def join(self, vertices, triangles, labels, radius):
         """Insert fitted seam stations only into triangles that border the local surface."""
         xy = vertices[:, :2]
@@ -746,9 +774,10 @@ def tile_surface(
             ground[:, 2] += regional_incision.displacement(
                 ground[:, :2], tile.bounds, radius, reserve,
             )
-    near_bank = (
-        (local_shore, local.boundary) if use_seam and local_shore is not None else None
-    )
+    # The blend may extend across another vector tile before it reaches zero.
+    near_bank = None
+    if seam is not None and local_shore is not None and tile.distance(local.boundary) < SHORE_REACH_M:
+        near_bank = local_shore.protection, local.boundary
 
     def retaining_height(points):
         lon, lat = (points / source.metres + [source.lon, source.lat]).T
@@ -761,6 +790,12 @@ def tile_surface(
         neighbor=near_bank,
         retaining_height=retaining_height,
     )
+    if detail and shore.contacts:
+        paving = shapely.union_all([routes[name] for name in ("road", "paving", "sidewalk")])
+        walls = paved_revetments(shore, source, crossings, paving, terrain_height_at)
+        if near_bank is not None:
+            walls = join_revetments(walls, local_shore, local)
+        shore = replace(shore, revetments=walls)
     bank_cover = {}
     if detail:
         domain = tile.difference(local)
@@ -812,8 +847,11 @@ def tile_surface(
         )
     if use_seam:
         terrain, cells, labels = seam.join(terrain, cells, labels, radius)
+    if near_bank is not None and local_shore.revetments is not None:
+        seam.blend_retained_banks(terrain, radius, local_shore.revetments, terrain_height_at)
     if detail or tile_water:
         shore_parts = MeshBuffers()
+        crests = []
         banks = []
         seam_band = local.boundary.buffer(SHORE_REACH_M, quad_segs=2)
         seam_band = seam_band.intersection(tile.difference(local))
@@ -857,7 +895,7 @@ def tile_surface(
                     surface = cap_mesh(patch, partial(body.heights, source))
                 else:
                     edges = vertices[triangles[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
-                    shore_walls(shore_parts, "regional soil", source, shore, edges)
+                    crests.extend(shore_walls(shore_parts, "regional soil", source, shore, edges))
                     used, inverse = np.unique(triangles, return_inverse=True)
                     xy = vertices[used, :2]
                     surface = np.column_stack((xy, body.heights(source, xy))), inverse.reshape(-1, 3)
@@ -885,6 +923,11 @@ def tile_surface(
             refined = coastal_granite.refine(meshes, tile.difference(local), exclusion=protected)
             for index, mesh in refined.items():
                 products[index] = products[index][0], *mesh
+        if crests:
+            walks = routes["sidewalk"].union(routes["paving"])
+            land = tile.difference(local).difference(water)
+            draw_bank_guards(shore_parts, crests, walks, land, crossings)
+        shore_parts.pack()
         products.extend((name, *mesh) for name, mesh in shore_parts.items())
     else:
         for i, name in enumerate(REGIONAL_LAND):
