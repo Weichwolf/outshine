@@ -168,6 +168,8 @@ from outshine.vegetation.landscape_cover import (
     open_ground_optics,
 )
 from outshine.vegetation.open_ground import (
+    BASAL_TURF_ROOTS_M2,
+    BASAL_TURF_SCALE_SPAN,
     LANDFORM_PROBE_M,
     OPEN_GROUND_REACH_M,
     OPEN_GROUND_SCALE,
@@ -175,8 +177,13 @@ from outshine.vegetation.open_ground import (
     WOODLAND_HERB_ROOTS_M2,
     OpenGroundHabitat,
     OpenGroundSample,
+    basal_tuft,
+    basal_turf_area_fraction,
+    basal_turf_projected_depth,
+    basal_turf_root_fraction,
     open_ground_geometry_share,
     open_ground_stature,
+    resolved_turf_fraction,
     unresolved_stem_fractions,
     woodland_herb_projected_depth,
 )
@@ -1108,6 +1115,21 @@ class NaturalMaterialsTest(unittest.TestCase):
             (points[:, 0] < -3) | (abs(points[:, 0] - 9) < 0.4) | (abs(points[:, 0] - 1.23) < 0.23)
         ))
 
+    def test_short_turf_transfers_the_union_of_blade_silhouettes_by_angle(self):
+        vertices, faces = basal_tuft()
+        leaves = shapely.polygons(vertices[faces, :2])
+        footprint = shapely.union_all(leaves[shapely.area(leaves) > 1e-10]).area
+        mean_area_scale = 1 + BASAL_TURF_SCALE_SPAN**2 / 12
+        depth = basal_turf_projected_depth()
+        self.assertAlmostEqual(depth[-1], footprint * BASAL_TURF_ROOTS_M2 * mean_area_scale)
+        self.assertGreater(depth[-1], 0.10)
+        distance = np.array([3., 3., 12., 18.])
+        cosine = np.array([0.15, 1., 1., 1.])
+        fraction = resolved_turf_fraction(distance, cosine, 0.)
+        self.assertTrue(np.all(np.diff(fraction) < 0))
+        self.assertEqual(fraction[-1], 0)
+        np.testing.assert_array_equal(resolved_turf_fraction(distance, cosine, 0.08), 0)
+
     def test_cured_basal_turf_keeps_its_roots_and_reduces_blade_area(self):
         xy = np.array([[-2., 0.], [2., 0.]])
         marks = np.array([[0.17, 0.40, 0.25], [0.36, 0.61, 0.75]])
@@ -1164,7 +1186,17 @@ class NaturalMaterialsTest(unittest.TestCase):
         flight = open_ground_landscape(habitat, flight_eye, reserved, exclude)
         self.assertGreater(alpha(near, xy[0]), 0)
         self.assertLess(alpha(near, xy[0]), alpha(buried, xy[0]))
-        self.assertLess(alpha(buried, xy[0]) - alpha(near, xy[0]), 0.01)
+        # At this ground-level view the first angular sample supplies the
+        # explicit blades. Recombine them with the residual raster at its cell centre.
+        x, y, sx, sy = near.detail.transform
+        height, width = near.detail.pixels.shape[:2]
+        pitch = 1 / np.array([sx * width, sy * height])
+        cell = (x, y) + (np.floor((xy[0] - (x, y)) / pitch) + 0.5) * pitch
+        sample = habitat.sample(cell[None, :])
+        depth = basal_turf_projected_depth()[0] * basal_turf_root_fraction(sample)
+        depth *= basal_turf_area_fraction(sample.straw)
+        combined = 1 - (1 - alpha(near, xy[0])) * np.exp(-depth[0])
+        self.assertAlmostEqual(combined, alpha(buried, xy[0]), places=6)
         self.assertLess(alpha(near, xy[0]), alpha(far, xy[0]))
         self.assertGreater(alpha(far, xy[0]), 0.18)
         self.assertAlmostEqual(alpha(far, xy[0]), alpha(flight, xy[0]))
