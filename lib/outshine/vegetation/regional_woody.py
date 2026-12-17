@@ -3,10 +3,10 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import mesh_footprint
 from outshine.terrain.ground_surface import ROUTE_MATERIALS, surface_elevations
 from outshine.vegetation.open_cover import (
     ACACIA_COMMIPHORA_BUSHLANDS,
-    mesh_footprint,
     planting_surface,
 )
 from outshine.vegetation.patagonian_shrub import SHRUB_PROFILE, patagonian_shrub

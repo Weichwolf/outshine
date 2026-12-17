@@ -1,7 +1,40 @@
 """Polygon components, source ownership and spatial queries."""
 
+from hashlib import sha256
+
 import numpy as np
 import shapely
+
+from outshine.geometry.partition_cache import cached_boundary
+
+MESH_FOOTPRINT_GRID_M = 1e-6
+
+
+def mesh_footprint(mesh, *, cache=None):
+    """Dissolve the projected faces, independent of their elevation and indexing."""
+    vertices, faces = mesh
+    xy = vertices[faces, :2]
+    if cache is None or not len(xy):
+        return _dissolve(xy)
+    recipe = (
+        "mesh-xy-v1", MESH_FOOTPRINT_GRID_M, shapely.__version__, shapely.geos_version,
+        np.__version__, xy.shape, xy.dtype.str,
+    )
+    digest = sha256(repr(recipe).encode())
+    digest.update(np.ascontiguousarray(xy))
+    return cached_boundary(cache, digest.hexdigest(), lambda: _dissolve(xy))
+
+
+def _dissolve(xy):
+    polygons = shapely.polygons(xy)
+    # Remove round-off gaps between adjacent triangles before measuring clearance.
+    panels = polygons[shapely.area(polygons) > 1e-10]
+    try:
+        return shapely.union_all(panels, grid_size=MESH_FOOTPRINT_GRID_M)
+    except shapely.errors.GEOSException:
+        # Narrow grade cuts can collapse while the fixed-precision union nodes
+        # its edges. Resolve the topology first, then snap the outer rings.
+        return shapely.set_precision(shapely.union_all(panels), MESH_FOOTPRINT_GRID_M)
 
 
 def individual_polygons(geometries):

@@ -7,6 +7,7 @@ import shapely
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.spatial import cKDTree
 
+from outshine.geometry.polygons import mesh_footprint
 from outshine.materials.palette import SURFACES
 from outshine.sources.habitat_grid import CELLS_PER_DEGREE
 from outshine.terrain.granodiorite import (
@@ -59,7 +60,7 @@ from outshine.vegetation.observed_low import (
     DRY_GROUND_FORB,
     FORB_LEAVES,
 )
-from outshine.vegetation.open_cover import mesh_footprint, planting_surface
+from outshine.vegetation.open_cover import planting_surface
 from outshine.vegetation.open_ground import (
     GRASS_OPTICAL_AREA_M2,
     HERB_OPTICAL_AREA_M2,
@@ -407,7 +408,10 @@ def open_ground_landscape(
                 occupied = route_footprint(source, extent)
             else:
                 fitted = planting_surface(surfaces, np.zeros(2), ROUTE_MATERIALS, reach=reach)
-                occupied = mesh_footprint(fitted) if fitted is not None else shapely.Polygon()
+                occupied = (
+                    mesh_footprint(fitted, cache=getattr(source, "partition_cache", None))
+                    if fitted is not None else shapely.Polygon()
+                )
             if track_regrowth is not None:
                 occupied = occupied.difference(track_regrowth)
             protected = shapely.union_all((occupied, blocked))

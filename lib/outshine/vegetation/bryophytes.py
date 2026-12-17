@@ -5,8 +5,9 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import mesh_footprint
 from outshine.terrain.rock_support import rock_support
-from outshine.vegetation.open_cover import mesh_footprint, planting_surface
+from outshine.vegetation.open_cover import planting_surface
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.trunk_climbers import bole_contact
 from outshine.vegetation.woodland_sites import spaced_sites

@@ -3,12 +3,11 @@
 import numpy as np
 import shapely
 
-from outshine.geometry.polygons import polygons
+from outshine.geometry.polygons import mesh_footprint, polygons
 from outshine.terrain.ground_surface import ROUTE_MATERIALS
 from outshine.terrain.surface_relief import refine_surface_relief
 from outshine.vegetation.observed_woody import ObservedPlant, rooted_woody_batches
 from outshine.vegetation.open_cover import (
-    mesh_footprint,
     planting_surface,
     rooted_open_sites,
 )

@@ -3,9 +3,10 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import mesh_footprint
 from outshine.terrain.ground_surface import ROAD_WIDTH, indexed_surface_elevations
 from outshine.terrain.rock_support import rock_field_mesh
-from outshine.vegetation.open_cover import mesh_footprint, planting_surface
+from outshine.vegetation.open_cover import planting_surface
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import smoothstep
 

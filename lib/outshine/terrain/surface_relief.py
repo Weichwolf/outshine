@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import index_triangles, weld_triangle_corners
+from outshine.geometry.polygons import mesh_footprint
 from outshine.geometry.triangulation import (
     improve_terrain_diagonals,
     split_edges,
@@ -14,7 +15,6 @@ from outshine.terrain.ground_surface import (
     partition_triangles,
 )
 from outshine.terrain.regional_tessellation import BISECTION_LEVELS, EDGE_TARGET_PX
-from outshine.vegetation.open_cover import mesh_footprint
 from outshine.water.shore_grade import segment_index
 
 FOOTPRINT_CLOSE_M = 0.002
@@ -195,6 +195,7 @@ def refine_surface_reliefs(
     taper=None,
     retain_coarse=False,
     coarse_contacts=None,
+    footprint_cache=None,
     coarse_error_m=None,
     coarse_levels=1,
     coarse_edge_bounds_m=(COARSE_MIN_EDGE_M, None),
@@ -229,7 +230,9 @@ def refine_surface_reliefs(
     details = targets
     if retain_coarse:
         base = relief_support(targets.values(), whole=True)
-        coarse_area = relief_footprint(base, *(coarse_contacts or (reserve, exclusion)))
+        coarse_area = relief_footprint(
+            base, *(coarse_contacts or (reserve, exclusion)), cache=footprint_cache,
+        )
         if habitat is not None:
             coarse_area = coarse_area.intersection(habitat)
         if coarse_area.is_empty:
@@ -252,7 +255,7 @@ def refine_surface_reliefs(
     if not local:
         return refined
     support = reference_ground if reference_ground is not None else relief_support(local.values())
-    footprint = relief_footprint(support, reserve, exclusion)
+    footprint = relief_footprint(support, reserve, exclusion, cache=footprint_cache)
     area = footprint.buffer(-clearance_m, quad_segs=4).intersection(limit)
     if area.is_empty:
         return refined
@@ -302,11 +305,11 @@ def refine_surface_reliefs(
     return refined
 
 
-def relief_footprint(support, reserve, exclusion):
+def relief_footprint(support, reserve, exclusion, *, cache=None):
     # Ignore narrow noding slivers in the parent mesh.
-    footprint = mesh_footprint(support).buffer(FOOTPRINT_CLOSE_M).buffer(-FOOTPRINT_CLOSE_M)
+    footprint = mesh_footprint(support, cache=cache).buffer(FOOTPRINT_CLOSE_M).buffer(-FOOTPRINT_CLOSE_M)
     if reserve is not None:
-        footprint = footprint.difference(mesh_footprint(reserve))
+        footprint = footprint.difference(mesh_footprint(reserve, cache=cache))
     if exclusion is not None:
         footprint = footprint.difference(exclusion)
     return footprint

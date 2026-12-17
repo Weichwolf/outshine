@@ -5,16 +5,13 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import MESH_FOOTPRINT_GRID_M, mesh_footprint
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     SOIL_MATERIALS,
     indexed_surface_elevations,
 )
-from outshine.vegetation.open_cover import (
-    MESH_FOOTPRINT_GRID_M,
-    mesh_footprint,
-    planting_surface,
-)
+from outshine.vegetation.open_cover import planting_surface
 
 
 @dataclass(frozen=True)

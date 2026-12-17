@@ -16,6 +16,7 @@ from outshine.architecture.transport.ground_lane_markings import WheelPolish
 from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M
 from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw, index_triangles
 from outshine.geometry.normals import vertex_normals, welded_vertex_normals
+from outshine.geometry.polygons import mesh_footprint
 from outshine.geometry.triangulation import refine_near_surface
 from outshine.materials.aeolian_sand import (
     BEACH_SAND_SURFACES,
@@ -442,7 +443,6 @@ from outshine.vegetation.observed_low import opening_footprint
 from outshine.vegetation.open_cover import (
     RegionalOpenCover,
     cerrado_turf,
-    mesh_footprint,
     planting_surface,
     steppe_turf,
 )
