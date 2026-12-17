@@ -140,6 +140,7 @@ from outshine.terrain.stone_cover import (
     STONE_COVER,
     WALL_RUNOFF,
     WALL_WATERLINE_FILM,
+    _emerged_stone,
     retaining_wall_wash,
     shore_stone_weights,
     stone_cover_weights,
@@ -157,7 +158,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_GRAVEL_DETAIL,
     coherent_lava_footprint,
 )
-from outshine.vegetation import bryophytes, default_cover
+from outshine.vegetation import bryophytes, default_cover, open_ground
 from outshine.vegetation.atlas import CoastalBoulder, SoilPrior
 from outshine.vegetation.bank_moss import fit_bank_mats
 from outshine.vegetation.canopy_light import CanopyLight
@@ -609,6 +610,17 @@ class NaturalMaterialsTest(unittest.TestCase):
         cover = ground_detail(STONE_COVER)
         self.assertTrue(np.any(cover[:, :, 3] == 0))
         self.assertTrue(np.any(cover[:, :, 3] > 0.7))
+
+    def test_stone_exposure_preserves_block_endpoints_and_overlapping_water_levels(self):
+        vertices = np.column_stack((np.arange(517), np.zeros(517), np.ones(517)))
+        bodies = (
+            SimpleNamespace(footprint=box(255, -1, 260, 1), heights=lambda source, xy: 0.75),
+            SimpleNamespace(footprint=box(260, -1, 516, 1), heights=lambda source, xy: 1.25),
+        )
+        expected = np.ones(len(vertices))
+        expected[255:260] = 0.5
+        expected[260:] = 0.
+        np.testing.assert_array_equal(_emerged_stone(None, vertices, bodies), expected)
 
     def test_default_lichen_shares_stone_and_wall_coverage_above_water(self):
         source = SimpleNamespace(
@@ -1360,6 +1372,15 @@ class NaturalMaterialsTest(unittest.TestCase):
         cover = 1 - (1 - material[:, 3]) * np.exp(-resolved * depth)
         np.testing.assert_allclose(cover, -np.expm1(-depth))
         np.testing.assert_allclose(material[:, :3], material[:, 3, None] * SURFACES["woodland low leaves"][0])
+
+    def test_tuft_projection_tracks_live_mesh_changes(self):
+        vertices, faces = basal_tuft()
+        expected = open_ground.measure_tuft_area((vertices, faces))
+        np.testing.assert_allclose(open_ground.projected_tuft_area((vertices, faces)), expected, rtol=1e-12)
+        changed = vertices * 2, faces
+        with patch.object(open_ground, "measure_tuft_area", return_value=expected) as measure:
+            open_ground.projected_tuft_area(changed)
+            measure.assert_called_once_with(changed)
 
     def test_sward_transfer_subtracts_the_projected_footprint_of_resolved_tufts(self):
         distance = np.array([31.0, 80.0, 31.0])
