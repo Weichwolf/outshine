@@ -1701,6 +1701,29 @@ class PavementAssemblyTest(unittest.TestCase):
                 profile = pavement_edge_profile(surface, surface_index(surface), seam)
                 self.assertEqual(profile is not None, covered)
 
+    def test_rotated_walk_rejects_a_real_slot_beside_the_centreline(self):
+        angle = 1.57
+        c, s = np.cos(angle), np.sin(angle)
+        rotation = np.array([[c, -s], [s, c]])
+        ends = np.array([[-2., 0.], [2., 0.]]) @ rotation.T
+        panels = (pavement(-3, -1, 3, 0.25).mesh, pavement(-3, 0.25001, 3, 1).mesh)
+        vertices = np.vstack([panel.vertices for panel in panels])
+        vertices[:, :2] = vertices[:, :2] @ rotation.T
+        faces = np.vstack((panels[0].triangles, panels[1].triangles + len(panels[0].vertices)))
+        for width, supported in ((0.4, True), (0.8, False)):
+            with self.subTest(width=width):
+                route = find_paved_walk(
+                    Mesh(vertices, faces),
+                    shapely.box(-4, -4, 4, 4),
+                    *ends,
+                    width=width,
+                    maximum_grade=0.08,
+                    maximum_crossfall=0.02,
+                    maximum_sites=64,
+                    maximum_traces=1,
+                )
+                self.assertEqual(route is not None, supported)
+
     def test_walk_profile_resolves_grade_across_a_sub_tolerance_seam(self):
         start, finish = (0.5, 0.1), (2.5, 0.1)
         for step, accepted in ((0.0000007, True), (0.000004, False)):
