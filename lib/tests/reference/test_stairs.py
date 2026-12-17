@@ -41,6 +41,7 @@ from outshine.architecture.transport.underdeck_paths import (
     join_underdeck_stairs,
     plan_underdeck_path,
 )
+from outshine.architecture.transport.walk_wall_guards import draw_stair_walk_guards
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
@@ -451,6 +452,23 @@ class StairwayTest(unittest.TestCase):
                     station = side[:, 0] - 0.04 * side[:, 1]
                     self.assertGreater(station.min(), 0)
                     self.assertLess(station.max(), length)
+
+    def test_upper_walk_guard_follows_only_its_shared_stair_edge(self):
+        points = np.array([[0, 0, 2.0], [3, 0, 2.3], [3, 2, 2.3], [0, 2, 2.0]])
+        walks = [(points, np.array([[0, 1, 2], [2, 3, 0]]))]
+        edge = points[[1, 0]][None]
+        other_level = edge + [0, 0, 4]
+        mesh = MeshBuffers()
+        draw_stair_walk_guards(mesh, [(edge, 1), (other_level, 5)], walks)
+        metal = np.asarray(mesh["bridge metal"][0])
+        self.assertLessEqual(metal[:, 1].max(), 1e-6)
+        self.assertAlmostEqual(metal[:, 0].min(), 0)
+        self.assertAlmostEqual(metal[:, 0].max(), 3)
+        self.assertAlmostEqual((metal[:, 2] - 0.1 * metal[:, 0]).max(), 3.05)
+
+        low = MeshBuffers()
+        draw_stair_walk_guards(low, [(edge, 1.9), (other_level, 5)], walks)
+        self.assertNotIn("bridge metal", low)
 
     def test_stair_guards_keep_an_adjacent_walking_corridor_clear(self):
         axis = LineString([(0, 0), (8, 0)])

@@ -290,7 +290,10 @@ from outshine.architecture.transport.viaducts import (
     Viaduct,
     viaduct_columns,
 )
-from outshine.architecture.transport.walk_wall_guards import WalkGuardSite
+from outshine.architecture.transport.walk_wall_guards import (
+    WalkGuardSite,
+    draw_stair_walk_guards,
+)
 from outshine.architecture.transport.water_crossing_sites import fit_water_crossing_site
 from outshine.geometry.mesh_buffers import (
     MeshBuffers,
@@ -3432,6 +3435,7 @@ def _fit_ground_contacts(
     partitions = fit_landing_grades(
         partitions, ground_stairs, paved, stair_tops, roads["road"], graded=graded
     )
+    stair_walls = []
     hall_paving = {}
     for name, points, faces in _boarding_partitions(partitions, graded):
         if name in {
@@ -3555,9 +3559,10 @@ def _fit_ground_contacts(
             edges = points[faces][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2, 3)
             wall = "retaining wall" if name >= first_bank else "sidewalk"
             step_height, name = stair_tops[name]
-            vertical_faces(
-                meshes, wall, boundary_edges(edges, stair_limit), step_height
-            )
+            rim = boundary_edges(edges, stair_limit)
+            vertical_faces(meshes, wall, rim, step_height)
+            if wall == "sidewalk" and len(rim):
+                stair_walls.append((rim, step_height))
             points = points.copy()
             points[:, 2] = step_height
         if len(faces):
@@ -3607,6 +3612,7 @@ def _fit_ground_contacts(
     walk_areas = shapely.union_all([roads[name] for name in PAVED_WALK_MATERIALS])
     road_mesh = ground_mesh("road")
     walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
+    draw_stair_walk_guards(meshes, stair_walls, walk_meshes)
     soil_meshes = {
         name: tuple(map(np.asarray, meshes[name]))
         for name in SOIL_MATERIALS
