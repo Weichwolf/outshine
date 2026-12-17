@@ -200,12 +200,13 @@ Brisbane. Include both ties for grade and crossfall checks over 119.556 m
 across the full pavement, inset by 0.1 mm for window translation.
 Repeat across the entire 126.037 m middle leg. Check longitudinal
 grade across both outer legs including their ties. Report their
-full-width crossfall separately. Verify continuous grip coverage
-above the upper soil over the high cut interpolated from the emitted
-wall columns. Follow the 144.567 m route from the T junction through
-both mapped bends to the far port. Check every swept end cap and the
-combined strip for support and headroom. Repeat at the shifted origin.
-Inspect the retaining faces and their ends against the existing sidewalk.
+full-width crossfall separately. Measure the drop from the emitted wall
+columns. Require continuous grip coverage above an exposed cut and no
+redundant rail along a low cut. Follow the 144.567 m route from the T
+junction through both mapped bends to the far port. Check every swept
+end cap and the combined strip for support and headroom. Repeat at the
+shifted origin. Inspect the retaining faces and their ends against the
+existing sidewalk.
 
 A null port length means the whole 3.574 m link to the next fork is
 required. Follow the 148.141 m connected walk and check both turning

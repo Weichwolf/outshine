@@ -161,7 +161,7 @@ def _walk_obstruction(local, area):
     )
 
 
-def _blocked_pavement(area, width, surfaces, reserved):
+def _blocked_pavement(area, width, surfaces, reserved, *, course=None):
     limit = np.hypot(
         _WALK_OPTIONS["maximum_grade"] + 1e-7, _WALK_OPTIONS["maximum_crossfall"] + 1e-7
     )
@@ -176,23 +176,35 @@ def _blocked_pavement(area, width, surfaces, reserved):
         hits = shapely.area(shapely.intersection(panels, area)) > CONTACT_TOLERANCE_M**2
         if not hits.any():
             continue
-        slopes = _face_gradients(v[:, :2], f[hits], v[:, 2])
-        if np.any(np.linalg.norm(slopes, axis=1) <= limit):
+        if course is None:
+            slopes = _face_gradients(v[:, :2], f[hits], v[:, 2])
+            if np.any(np.linalg.norm(slopes, axis=1) <= limit):
+                return False
+        elif cover:
+            # A second finish can mark a separate crossing or side access.
             return False
         cover.extend(panels[hits])
-    return shapely.union_all(cover).buffer(CONTACT_TOLERANCE_M).covers(area)
+    if not shapely.union_all(cover).buffer(CONTACT_TOLERANCE_M).covers(area):
+        return False
+    # A locally passable triangle does not provide a continuous exit along
+    # a mapped walk. Require the same swept passage as the finished fit.
+    return course is None or not _direct_walk(course, surfaces)
 
 
-def _blocked_reach(start, outward, width, surfaces, reserved):
-    """Count whole tie lengths of pavement that no walking bearing can use."""
+def _blocked_reach(start, outward, width, surfaces, reserved, *, to_bend=None):
+    """Count tie lengths before a usable continuation or protected boundary."""
     step = 1.5 * width
     # Keep one width clear at a bend and stop at the first possible exit.
     count = int(JUNCTION_BUDGET.max_vertices * _APPROACH_SPACING_M**2 / (width * step))
+    if to_bend is not None:
+        count = min(count, max(0, int((to_bend - width) / step)))
     for i in range(count):
         ends = start + np.array([[i * step], [(i + 1) * step + width]]) * outward
         axis = shapely.LineString(ends)
         area = axis.buffer(width / 2, cap_style="flat")
-        if not _blocked_pavement(area, width, surfaces, reserved):
+        if not _blocked_pavement(
+            area, width, surfaces, reserved, course=axis if to_bend is not None else None
+        ):
             return i
     return count
 
@@ -618,11 +630,14 @@ def _continue_steep_walk(
     ends = shapely.get_coordinates(course)
     outward = np.array([[-1], [1]]) * (ends[1] - ends[0]) / course.length
     seams = ends + outward * np.asarray(factors)[:, None] * (1.5 * width)
-    a, b = (
-        _blocked_reach(p, d, width, surfaces, reserved)
-        for p, d in zip(seams, outward, strict=True)
-    )
     turns = tuple(_mapped_turns(routes, course, width))
+
+    def continuation(point, direction):
+        distances = ((corner - point) @ direction for (corner, _), _ in turns)
+        limit = min((run for run in distances if run >= 0), default=None)
+        return _blocked_reach(point, direction, width, surfaces, reserved, to_bend=limit)
+
+    a, b = map(continuation, seams, outward)
     for extra in sorted(
         {(a, b), (a, 0), (0, b)} - {(0, 0)}, key=lambda x: (sum(x), x), reverse=True
     ):

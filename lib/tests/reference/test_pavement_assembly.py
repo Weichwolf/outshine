@@ -1376,6 +1376,18 @@ class PavementAssemblyTest(unittest.TestCase):
             surfaces["paving"] = panel((5, 0.5, 6, 0.8), [0.0, 0.081])
             self.assertEqual(_blocked_reach(start, u, 1.8, surfaces, empty), 1)
 
+            def toward_bend(distance, u=u, surfaces=surfaces):
+                return _blocked_reach(start, u, 1.8, surfaces, empty, to_bend=distance)
+
+            self.assertEqual(toward_bend(11), 1)
+            surfaces["paving"] = np.empty((0, 3)), np.empty((0, 3), dtype=int)
+            # A 5% crossfall is walkable in some direction but not along the leg.
+            surfaces["sidewalk"] = panel((-1, -0.9, 11, 0.9), [0, 0.05])
+            self.assertEqual(toward_bend(11), 3)
+            self.assertEqual(toward_bend(8), 2)
+            surfaces["sidewalk"] = panel((-1, -0.9, 11, 0.9), [0.05, 0])
+            self.assertEqual(toward_bend(11), 0)
+
     def test_retaining_walk_does_not_sever_a_side_path(self):
         def panel(a, b, c, d):
             xy = shapely.get_coordinates(shapely.box(a, b, c, d))[:-1]
