@@ -22,6 +22,7 @@ from outshine.architecture.transport.road_grade_contacts import (
     pavement_edge_profile,
     surface_index,
 )
+from outshine.architecture.transport.route_class import route_directions, route_storey
 from outshine.geometry.route_sections import route_sections
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
@@ -51,6 +52,8 @@ def walking_routes(transport):
             "pedestrian",
         }:
             continue
+        if any(route_storey(tags)):
+            continue
         if tags.get("foot") in {"no", "private"} or tags.get("access") in {
             "no",
             "private",
@@ -65,6 +68,53 @@ def walking_routes(transport):
                 for point in (line.coords[0], line.coords[-1]):
                     banks[point][shapely.normalize(line)] = line
     return banks, bridges
+
+
+def _bank_spans(banks, bridges):
+    """Join cartographic splits between banks without choosing a turn at a fork."""
+    incident = defaultdict(list)
+    for i, (_, leg, tags) in enumerate(bridges):
+        for end in (leg.coords[0], leg.coords[-1]):
+            incident[tags.get("layer", 1), end].append(i)
+    used = set()
+    for i, (key, leg, tags) in enumerate(bridges):
+        if i in used:
+            continue
+        a, b = leg.coords[0], leg.coords[-1]
+        if not banks[a] and not banks[b]:
+            continue
+        reverse = not banks[a]
+        if reverse:
+            a, b = b, a
+            leg = leg.reverse()
+        if len(banks[a]) != 1:
+            continue
+        points = list(leg.coords)
+        keys = {key}
+        used.add(i)
+        while not banks[b]:
+            neighbors = incident[tags.get("layer", 1), b]
+            if len(neighbors) != 2:
+                break
+            j = neighbors[0] if neighbors[1] == i else neighbors[1]
+            next_key, part, props = bridges[j]
+            backward = part.coords[-1] == b
+            if (
+                j in used
+                or props | {"id": None} != tags | {"id": None}
+                or (backward != reverse and len(route_directions(tags)) == 1)
+            ):
+                break
+            used.add(j)
+            keys.add(next_key)
+            if backward:
+                part = part.reverse()
+            points.extend(part.coords[1:])
+            i, b = j, points[-1]
+        if a != b and len(banks[b]) == 1:
+            if reverse:
+                points.reverse()
+            yield keys, shapely.LineString(points), tags
 
 
 def approach_tail(end, banks, additions, buildings):
@@ -203,10 +253,8 @@ def covered_bridge_walks(transport, roofs, extent, terrain, *, stairs=(), water=
     deck_index = shapely.STRtree([geometry for geometry, _ in outlines])
     ground = cache(terrain)
     reserved = shapely.Polygon()
-    for key, axis, tags in bridges:
-        if not extent.covers(axis) or any(
-            len(bank[end]) != 1 for end in (axis.coords[0], axis.coords[-1])
-        ):
+    for keys, axis, tags in _bank_spans(bank, bridges):
+        if not extent.covers(axis):
             continue
         upper = [
             outlines[i][0]
@@ -221,7 +269,7 @@ def covered_bridge_walks(transport, roofs, extent, terrain, *, stairs=(), water=
         continuations = defaultdict(dict)
         for related_key, related, properties in bridges:
             if (
-                related.equals(axis)
+                axis.covers(related)
                 or properties.get("layer", 1) != tags.get("layer", 1)
                 or not upper[0].covers(related)
             ):
@@ -275,7 +323,9 @@ def covered_bridge_walks(transport, roofs, extent, terrain, *, stairs=(), water=
                 yield CoveredBridgeWalk(
                     floor,
                     openings,
-                    tuple(sorted({key, id(upper[0]), *other_keys[0], *other_keys[1]})),
+                    tuple(
+                        sorted({*keys, id(upper[0]), *other_keys[0], *other_keys[1]})
+                    ),
                     tags.get("layer", 1),
                 )
                 reserved = reserved.union(footprint)

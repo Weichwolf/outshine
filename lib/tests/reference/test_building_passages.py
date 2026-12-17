@@ -714,6 +714,53 @@ class BuildingPassageTest(unittest.TestCase):
         opposite = SimpleNamespace(footprint=shapely.box(10, -3, 13, -1.1))
         self.assertEqual(_clear_stairs(path, 2, (stair, opposite)), path)
 
+    def test_lower_walk_follows_only_unambiguous_grounded_bridge_segments(self):
+        bridge = FOOTWAY | {"brunnel": "bridge", "layer": 1}
+        roof = {"class": "bridge", "brunnel": "bridge", "layer": 2}
+        ground = SimpleNamespace(
+            heights=lambda points: np.zeros(len(points)),
+            end_breaks=lambda a, b: np.empty(0),
+        )
+
+        def solve(*segments):
+            return tuple(
+                covered_bridge_walks(
+                    [
+                        (shapely.box(-4, -7, 4, 7), roof),
+                        (line((0, -17), (0, -5)), FOOTWAY),
+                        *segments,
+                        (line((0, 5), (0, 17)), FOOTWAY),
+                    ],
+                    {self.block: 10},
+                    shapely.box(-20, -20, 20, 20),
+                    lambda: ground,
+                )
+            )
+
+        (complete,) = solve((self.tunnel, bridge))
+        first = line((0, -5), (0, -1))
+        middle = line((0, 2), (0, -1))
+        last = line((0, 2), (0, 5))
+        parts = [
+            (piece, bridge | {"id": i}) for i, piece in enumerate((first, middle, last))
+        ]
+        for pieces in (parts, parts[::-1]):
+            (walk,) = solve(*pieces)
+            self.assertTrue(walk.floor.footprint.equals(complete.floor.footprint))
+            self.assertTrue(all(id(piece) in walk.replaced for piece, _ in parts))
+        directed = [(piece, tags | {"oneway": 1}) for piece, tags in parts]
+        self.assertFalse(solve(*directed))
+        directed[1] = (middle.reverse(), directed[1][1])
+        for pieces in (directed, directed[::-1]):
+            (walk,) = solve(*pieces)
+            self.assertTrue(walk.floor.route.line.equals(complete.floor.route.line))
+            self.assertEqual(walk.floor.route.line.coords[0], (0, -17))
+        self.assertFalse(solve(*parts, (line((0, 2), (3, 2)), bridge)))
+        self.assertFalse(solve(*parts[:2]))
+        for tags in ({"level": 2}, {"indoor": 1}):
+            self.assertFalse(solve((self.tunnel, bridge | tags)))
+            self.assertFalse(solve(parts[0], (middle, bridge | tags), parts[2]))
+
     def test_covered_route_meets_graded_bank_and_keeps_its_roof(self):
         bridge = FOOTWAY | {"brunnel": "bridge", "layer": 1}
         roof = {"class": "bridge", "brunnel": "bridge", "layer": 2}
@@ -767,7 +814,14 @@ class BuildingPassageTest(unittest.TestCase):
             self.assertEqual(id(opening) in changes, delta > 0)
 
         original = building_form(
-            self.block, 0, raised_crown + 0.01, Survey([]), None, (opening,), "wall", None
+            self.block,
+            0,
+            raised_crown + 0.01,
+            Survey([]),
+            None,
+            (opening,),
+            "wall",
+            None,
         )
         before = PassagePlan((original,), (opening,), tuple(walks))
         self.assertIs(before.seat_bridges(lambda: ground, [patch], set()), before)
@@ -782,6 +836,14 @@ class BuildingPassageTest(unittest.TestCase):
         self.assertIs(before.walks[0], opening)
 
     def test_lower_bridge_walk_opens_two_buildings_along_the_connected_route(self):
+        for segments in (
+            (self.tunnel,),
+            (line((0, -5), (0, 1)), line((0, 5), (0, 1))),
+        ):
+            with self.subTest(segments=len(segments)):
+                self._check_connected_walk(segments)
+
+    def _check_connected_walk(self, segments):
         bridge = FOOTWAY | {"brunnel": "bridge", "layer": 1}
         roof = {"class": "bridge", "brunnel": "bridge", "layer": 2}
         world = assemble(
@@ -791,7 +853,7 @@ class BuildingPassageTest(unittest.TestCase):
                     ("building", shapely.box(-4, 7, 4, 13), HOUSE),
                     ("transportation", shapely.box(-4, -7, 4, 16), roof),
                     ("transportation", line((0, -13), (0, -5)), FOOTWAY),
-                    ("transportation", self.tunnel, bridge),
+                    *(("transportation", part, bridge) for part in segments),
                     ("transportation", line((0, 5), (0, 11)), FOOTWAY),
                     ("transportation", line((0, 11), (0, 15)), bridge),
                 ]
