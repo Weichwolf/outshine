@@ -161,6 +161,7 @@ def draw_building(
     service_bays=None,
     stair_access=None,
     lights=None,
+    stoops=None,
     tags=None,
     source=None,
 ):
@@ -340,6 +341,7 @@ def draw_building(
                 bays=False,
                 front=entrance,
                 lights=lights,
+                stoops=stoops,
                 wall=form.wall,
             )
         building_walls(
@@ -377,6 +379,7 @@ def draw_building(
             foundation_material=wall if portal else "foundation",
             front=front,
             lights=lights,
+            stoops=stoops,
             facade_site=facade_site if rail_enclosure is None else None,
             street=not portal
             and has_street_storey(form)
@@ -577,6 +580,7 @@ def building_walls(
     blocked_openings=None,
     service_bays=None,
     lights=None,
+    stoops=None,
     interior=None,
 ):
     polygon = shapely.orient_polygons(polygon)
@@ -742,6 +746,7 @@ def building_walls(
                     lower_footprint=lower,
                     windows=windows,
                     lights=lights,
+                    stoops=stoops,
                 )
                 continue
             floor_top = bottom
@@ -782,6 +787,7 @@ def building_walls(
                     footprint=lower if extra else room_footprint,
                     clearance=room_clearance(polygon, a, b) if extra else None,
                     lights=lights,
+                    stoops=stoops,
                 )
             if floor_top >= top:
                 continue
@@ -800,6 +806,7 @@ def building_walls(
                     grounded=False,
                     windows=windows,
                     lights=lights,
+                    stoops=stoops,
                     facade_site=site,
                 )
                 continue

@@ -11,7 +11,11 @@ from outshine.architecture.buildings.entrances import (
 )
 from outshine.architecture.buildings.guards import MAX_SPACING_M, POST_M
 from outshine.architecture.buildings.stoop_guard import draw_stoop_guard
-from outshine.architecture.buildings.street_facade import _stair_finishes
+from outshine.architecture.buildings.street_facade import (
+    _draw_entrance_floor,
+    _stair_finishes,
+)
+from outshine.architecture.transport.guard_walls import site_wall_probes
 from outshine.geometry.mesh_buffers import MeshBuffers
 
 
@@ -82,6 +86,56 @@ class StoopGuardTests(unittest.TestCase):
                 if expected:
                     rail = mesh["painted iron"][0]
                     self.assertGreaterEqual(rail[:, 0].min(), WALK_WIDTH_M / 2)
+
+    def test_late_side_wall_moves_the_public_rail_and_its_light(self):
+        def build(count, walls):
+            mesh, lights, stoops = MeshBuffers(), [], []
+            front = Frontage(
+                0,
+                0,
+                0,
+                shapely.box(-1.1, -3, 1.1, 0),
+                False,
+                risers=count,
+                public_use="shop",
+            )
+            _draw_entrance_floor(
+                mesh,
+                front,
+                np.zeros(2),
+                np.array([1, 0]),
+                np.array([0, -1]),
+                0.16 * count,
+                lights,
+                stoops,
+            )
+            self.assertNotIn("painted iron", mesh)
+            for x, end, top in walls:
+                mesh.add(
+                    "wall",
+                    [(x, 0, 0), (x, -end, 0), (x, -end, top), (x, 0, top)],
+                    [(0, 1, 2), (0, 2, 3)],
+                )
+            stoops[0].draw(mesh, lights, site_wall_probes(mesh, stoops))
+            mesh.pack()
+            return mesh, lights
+
+        right = (1.08, 3, 2)
+        for count in (2, 5):
+            mesh, lights = build(count, [right])
+            self.assertLess(mesh["painted iron"][0][:, 0].max(), 0)
+            self.assertEqual(len(lights), 1)
+            self.assertLess(lights[0].position[0], 0)
+            self.assertGreater(
+                lights[0].position[0], mesh["painted iron"][0][:, 0].mean()
+            )
+            enclosed, lights = build(count, [right, (-1.08, 3, 2)])
+            self.assertNotIn("painted iron", enclosed)
+            self.assertFalse(lights)
+        for wall in [(1.08, 1, 2), (1.08, 3, 1.1), (1.6, 3, 2)]:
+            mesh, lights = build(5, [wall])
+            self.assertGreater(mesh["painted iron"][0][:, 0].max(), 0)
+            self.assertGreater(lights[0].position[0], 0)
 
     def test_public_stair_inlays_share_the_tread_and_riser_edges(self):
         for count in (1, 2, 5, 15):
