@@ -412,6 +412,7 @@ def find_paved_walk(
     maximum_crossfall=None,
     guides=(),
     verified_guides=(),
+    allow_detours=True,
 ):
     """Trace a supported walk. With a crossfall limit, check both grades across its width."""
     ends = np.asarray([start, finish], dtype=float)
@@ -521,7 +522,7 @@ def find_paved_walk(
             profile = shapely.LineString(np.concatenate(sections))
             if (bounded := _bounded_walk_profile(profile, maximum_grade)) is not None:
                 return bounded
-    if not remaining:
+    if not allow_detours or not remaining:
         return None
     sample = indexed_surface_elevations((surface.vertices, surface.triangles))
     shapely.prepare(centre)

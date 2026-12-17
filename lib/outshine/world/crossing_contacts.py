@@ -139,6 +139,8 @@ def _approach_passage(crossing, guides, surfaces):
         maximum_sites=1024,
         maximum_traces=128,
         guides=courses,
+        # A zigzag grid route can mask excess crossfall along a marked span.
+        allow_detours=bool(guides) or not crossing.additional_roads,
     )
 
 
