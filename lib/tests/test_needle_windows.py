@@ -62,6 +62,31 @@ class NeedleWindowTests(unittest.TestCase):
         self.assertEqual(len(faces), 6 * len(pairs))
         self.assertLess(len(pairs), sum(pine.needle_counts) / 2)
 
+    def test_branch_order_preserves_window_ids_frames_and_full_budget(self):
+        tree = abies.spruce_plan(0)
+        span = 0.12 * np.sqrt(32)
+        summary = tree.window_summary(nominal_span_m=span)
+        axes, windows = summary["axes"], summary["windows"]
+        self.assertIsNone(tree.windows(axes, windows - 1, nominal_span_m=span, order=2))
+        self.assertFalse(tree.wood._axes)
+        partial = tree.windows(axes, windows, nominal_span_m=span, order=2)
+        self.assertEqual(max(map(len, tree.wood._axes)), 2)
+        full = tree.windows(axes, windows, nominal_span_m=span)
+        for key, values in full.items():
+            np.testing.assert_array_equal(partial[key], values[full["orders"] == 2], strict=True)
+        for order in (0, -1, 4, True):
+            with self.assertRaises(ValueError):
+                tree.windows(axes, windows, nominal_span_m=span, order=order)
+
+    def test_regional_spruce_groups_one_source_into_six_crowns(self):
+        abies.regional_crown.cache_clear()
+        abies._regional_sprays.cache_clear()
+        with patch.object(abies, "needle_sprays", wraps=abies.needle_sprays) as sprays:
+            for variant in range(3):
+                for compact in (False, True):
+                    abies.regional_crown(variant, compact)
+        sprays.assert_called_once()
+
     def test_budget_and_summary_never_expand_axes_or_needles(self):
         p = plant()
         with (

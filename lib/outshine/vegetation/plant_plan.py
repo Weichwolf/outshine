@@ -340,8 +340,11 @@ class PlantPlan:
             else ()
         )
 
-    def paths(self):
-        for depth in range(len(self.levels)):
+    def paths(self, *, order=None):
+        """Enumerate canonical paths, optionally for one branch order."""
+        if order is not None and (type(order) is not int or not 0 <= order < len(self.levels)):
+            raise ValueError("branch order outside the recipe")
+        for depth in range(len(self.levels)) if order is None else (order,):
             yield from itertools.product(
                 *(range(level.branches) for level in self.levels[1 : depth + 1])
             )

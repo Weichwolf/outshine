@@ -21,14 +21,15 @@ def needle_sprays(plant, step, *, spray_width=SPRAY_WIDTH_M, cross_width=0.83):
     """Use two intersecting tapered profiles per physical needle window."""
     span = 0.12 * np.sqrt(step)
     budget = plant.window_summary(nominal_span_m=span)
-    windows = plant.windows(budget["axes"], budget["windows"], nominal_span_m=span)
-    retained = windows["orders"] == 2 if step >= 16 else slice(None)
+    windows = plant.windows(
+        budget["axes"], budget["windows"], nominal_span_m=span, order=2 if step >= 16 else None,
+    )
     pattern = plant.patterns[2]
-    groups = windows["needle_counts"][retained] / pattern.group_size
+    groups = windows["needle_counts"] / pattern.group_size
     length = (groups - 1) * pattern.spacing + max(
         3.3 * plant.needles[0].length, 0.27 * spray_width
     )
-    width = spray_width * (0.88 + 0.12 * np.cos(windows["phases"][retained]))
+    width = spray_width * (0.88 + 0.12 * np.cos(windows["phases"]))
     profile = np.array(
         [
             [0, -0.5],
@@ -54,9 +55,9 @@ def needle_sprays(plant, step, *, spray_width=SPRAY_WIDTH_M, cross_width=0.83):
         )
     across = profile[:, 0] * width[:, None]
     along = profile[:, 1] * length[:, None]
-    frames = windows["frames"][retained]
+    frames = windows["frames"]
     centres = (
-        windows["origins"][retained, None, :] + along[..., None] * frames[:, None, :, 1]
+        windows["origins"][:, None, :] + along[..., None] * frames[:, None, :, 1]
     )
     vertices = np.stack(
         [
