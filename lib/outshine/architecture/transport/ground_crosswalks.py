@@ -457,12 +457,24 @@ def ground_crosswalks(
         markings = _marking_evidence(tags, road_tags[contact], joint=bool(additional))
         warning = ()
         if tags.get("tactile_paving") != "no":
-            threshold = (
-                approaches.intersection(span.buffer(width / 2, cap_style="square"))
-                if shifted
-                else approaches
-            )
-            warning = _warning_pavers(course, width, threshold, pavement)
+            if not linked and len(course.coords) > 2:
+                # A turn on the landing must not notch a curb-aligned strip.
+                apron = span.buffer(width / 2, cap_style="square").difference(pavement)
+                bands = _warning_pavers(course, width, apron, pavement)
+                if bands and all(
+                    walk_cover.covers(band)
+                    and not reserved.intersects(band)
+                    and _supported(band, walk_panels[0])
+                    for band in bands
+                ):
+                    warning = bands
+            if not warning:
+                threshold = (
+                    approaches.intersection(span.buffer(width / 2, cap_style="square"))
+                    if shifted
+                    else approaches
+                )
+                warning = _warning_pavers(course, width, threshold, pavement)
         product = GroundCrosswalk(
             source,
             ground_route_source(axes[contact], road_tags[contact]),

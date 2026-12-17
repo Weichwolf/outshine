@@ -3377,6 +3377,39 @@ class PavementAssemblyTest(unittest.TestCase):
             self.assertTrue(crossing.footprint.buffer(1e-9).covers(bar))
             self.assertAlmostEqual(bar.bounds[3] - bar.bounds[1], 0.45)
 
+    def test_turn_on_a_paved_landing_does_not_notch_the_warning_strip(self):
+        road = pavement(-20, -3.5, 20, 3.5)
+        walks = (pavement(-10, -9, 10, -3.5), pavement(-10, 3.5, 10, 9))
+
+        def strips(approach, reserved=None):
+            routes = (
+                (shapely.LineString([(-20, 0), (20, 0)]), {"class": "primary"}),
+                (
+                    shapely.LineString([*approach, (-7.2, 12)]),
+                    {"class": "path", "subclass": "cycleway", "foot": "designated"},
+                ),
+            )
+            (crossing,) = ground_crosswalks(
+                routes,
+                road.footprint,
+                shapely.union_all([walk.footprint for walk in walks]),
+                shapely.Polygon() if reserved is None else reserved,
+                (road.mesh.vertices, road.mesh.triangles),
+                tuple((walk.mesh.vertices, walk.mesh.triangles) for walk in walks),
+            )
+            return crossing.warning_pavers
+
+        turn = [(12, -3.27), (2.562, -4.27)]
+        straight = strips([(7.2, -12)])
+        self.assertEqual(len(straight), 2)
+        for expected, actual in zip(straight, strips(turn), strict=True):
+            self.assertLess(expected.symmetric_difference(actual).area, 1e-8)
+        obstacle = shapely.Point(2.63, -3.93).buffer(0.02)
+        self.assertTrue(straight[0].covers(obstacle))
+        self.assertFalse(
+            any(band.intersects(obstacle) for band in strips(turn, obstacle))
+        )
+
     def test_warning_pavers_follow_the_carriageway_at_skew_crossings(self):
         road = shapely.LineString([(-30, 0), (30, 0)])
         walk = shapely.LineString([(-6, -12), (6, 12)])
