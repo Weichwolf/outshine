@@ -27,7 +27,12 @@ from outshine.architecture.transport.bridges import (
 )
 from outshine.architecture.transport.viaducts import elevated_outline
 from outshine.architecture.transport.walk_wall_guards import draw_bank_guards
-from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw, index_triangles
+from outshine.geometry.mesh_buffers import (
+    MeshBuffers,
+    SurfaceDraw,
+    compact_mesh,
+    index_triangles,
+)
 from outshine.sources.elevation import Elevation
 from outshine.sources.tiles import (
     acquire,
@@ -168,23 +173,33 @@ class StandSources:
     features: list
 
 
+def _combine_meshes(parts):
+    vertices, triangles = zip(*parts, strict=True)
+    offsets = np.cumsum([0, *(len(chunk) for chunk in vertices[:-1])])
+    faces = np.concatenate(
+        [f + offset for f, offset in zip(triangles, offsets, strict=True)]
+    )
+    return np.concatenate(vertices), faces
+
+
 def partition_bank_cover(parts, names, cover, *, cache=None):
     """Node land-cover cuts on fitted banks and their at-grade route edges together."""
     natural = REGIONAL_CODES["regional soil"]
     by_name = {name: i for i, name in enumerate(names)}
-    corners = np.concatenate([vertices[faces] for _, vertices, faces in parts])
+    # A short road cut can reference only a few stations of an entire tile.
+    meshes = [
+        compact_mesh(v, f) if len(v) > f.size else (v, f) for _, v, f in parts
+    ]
+    vertices, faces = index_triangles(*_combine_meshes(meshes))
     base = np.concatenate([
         np.full(len(faces), natural if name in REGIONAL_GROUND else by_name[name], dtype=int)
         for name, _, faces in parts
     ])
-    faces = np.arange(3 * len(corners)).reshape(-1, 3)
-    vertices, faces = index_triangles(corners.reshape(-1, 3), faces)
     for name, points, triangles in partition_tile(
         vertices, faces, base, names, cover, cover_base=natural, cache=cache,
     ):
         if points is vertices:
-            used, packed = np.unique(triangles, return_inverse=True)
-            points, triangles = points[used], packed.reshape(-1, 3)
+            points, triangles = compact_mesh(vertices, triangles)
         yield name, points, triangles
 
 
@@ -900,15 +915,13 @@ def tile_surface(
                 else:
                     edges = vertices[triangles[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
                     crests.extend(shore_walls(shore_parts, "regional soil", source, shore, edges))
-                    used, inverse = np.unique(triangles, return_inverse=True)
-                    xy = vertices[used, :2]
-                    surface = np.column_stack((xy, body.heights(source, xy))), inverse.reshape(-1, 3)
+                    xy, faces_at_water = compact_mesh(vertices[:, :2], triangles)
+                    surface = np.column_stack((xy, body.heights(source, xy))), faces_at_water
                 products.append(("regional water", *surface))
                 water_stage_walls(shore_parts, source, surface, stage_contacts.get(id(body), ()))
             elif shore.contacts and name in REGIONAL_GROUND:
-                used, inverse = np.unique(triangles, return_inverse=True)
-                fitted = shore.deform(source, vertices[used])
-                triangles = inverse.reshape(-1, 3)
+                points, triangles = compact_mesh(vertices, triangles)
+                fitted = shore.deform(source, points)
                 if bank_cover:
                     banks.append((name, fitted, triangles))
                 else:
@@ -1433,19 +1446,11 @@ def regional_meshes(
                 continue
             if faces.shape[1] == 4:
                 faces = terrain_triangles(faces)
-            used, indices = np.unique(faces, return_inverse=True)
-            parcels.setdefault(name, []).append(
-                (vertices[used], indices.reshape(-1, 3))
-            )
+            parcels.setdefault(name, []).append(compact_mesh(vertices, faces))
         yield tile_products, tile
     parcel_meshes = []
     for name, parts in parcels.items():
-        vertices, triangles = zip(*parts, strict=True)
-        offsets = np.cumsum([0, *(len(chunk) for chunk in vertices[:-1])])
-        faces = np.concatenate(
-            [f + offset for f, offset in zip(triangles, offsets, strict=True)]
-        )
-        parcel_meshes.append((name, np.concatenate(vertices), faces))
+        parcel_meshes.append((name, *_combine_meshes(parts)))
     yield parcel_meshes, shapely.Polygon()
     yield [(n, *mesh) for n, mesh in transport.bridges.items()], shapely.Polygon()
 
