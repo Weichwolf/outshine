@@ -2,6 +2,7 @@
 
 import numpy as np
 import shapely
+from scipy.spatial import cKDTree
 
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
@@ -74,6 +75,42 @@ def _draw_guard_segments(meshes, edge, z, inside, guarded, *, compact):
         )
 
 
+def _crest_links(segments):
+    """Share guard knots across independently clipped, overlapping wall panels."""
+    if len(segments) < 2:
+        return segments
+    # A tenth of a millimetre is below the joint scale of the metalwork.
+    joint = 0.0001
+    points, indices = np.unique(segments.reshape(-1, 3), axis=0, return_inverse=True)
+    tree = cKDTree(points)
+    owner = np.arange(len(points))
+    for i, j in sorted(tree.query_pairs(joint)):
+        if owner[i] == i and owner[j] == j:
+            owner[j] = i
+    links = owner[indices.reshape(-1, 2)]
+    links = links[links[:, 0] != links[:, 1]]
+    if not len(links):
+        return segments[:0]
+    # Split a long panel at the knots of any shorter coincident panels.
+    nodes = np.unique(links)
+    lines = shapely.linestrings(points[links, :2])
+    rows, hits = shapely.STRtree(shapely.points(points[nodes, :2])).query(
+        lines, "dwithin", distance=joint
+    )
+    hits = nodes[hits]
+    start = points[links[rows, 0]]
+    delta = points[links[rows, 1]] - start
+    offset = points[hits] - start
+    fraction = np.sum(offset * delta, axis=1) / np.sum(delta**2, axis=1)
+    near = (fraction >= 0) & (fraction <= 1)
+    near &= np.linalg.norm(offset - fraction[:, None] * delta, axis=1) <= joint
+    order = np.lexsort((fraction, rows))
+    order = order[near[order]]
+    knots = hits[order]
+    parts = np.column_stack((knots[:-1], knots[1:]))[np.diff(rows[order]) == 0]
+    return points[np.unique(parts, axis=0)]
+
+
 def exposed_wall_crests(tread, crest, footprint):
     drop = crest[:, :, 2] - tread[:, :, 2] - RETAINING_GUARD_DROP_M
     falls = drop.max(axis=1) >= 0
@@ -92,7 +129,7 @@ def exposed_wall_crests(tread, crest, footprint):
     inside_left = shapely.contains_xy(footprint, *(centre - right * distance).T)
     inside_right = shapely.contains_xy(footprint, *(centre + right * distance).T)
     crest[inside_right] = crest[inside_right, ::-1]
-    lines = shapely.linestrings(np.unique(crest[inside_left ^ inside_right], axis=0))
+    lines = shapely.linestrings(_crest_links(crest[inside_left ^ inside_right]))
     return shapely.get_parts(
         shapely.line_merge(shapely.MultiLineString(lines.tolist()), directed=True)
     )
