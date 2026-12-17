@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
+from scipy.spatial import cKDTree
 
 from outshine.contracts import Mesh
 from outshine.geometry.face_windows import scan_window_faces
@@ -29,6 +30,40 @@ class WalkGuardSite:
     ports: shapely.Geometry
     occupied: shapely.Geometry
     sections: tuple[tuple[np.ndarray, np.ndarray], ...]
+
+
+def draw_stair_walk_guards(meshes, walls, walks):
+    """Protect the upper walk only where it shares a fitted stair wall in XYZ."""
+    if not walls:
+        return
+    crest = np.concatenate([rim for rim, _ in walls])
+    heights = np.repeat([z for _, z in walls], [len(rim) for rim, _ in walls])
+    high = crest[:, :, 2].max(axis=1) - heights >= RETAINING_GUARD_DROP_M
+    if not high.any():
+        return
+    crest = crest[high]
+    tread = crest.copy()
+    tread[:, :, 2] = heights[high, None]
+    edges = cKDTree(np.concatenate((crest, crest[:, ::-1])).reshape(-1, 6))
+    xy = crest[:, :, :2].reshape(-1, 2)
+    bounds = (xy.min(axis=0), xy.max(axis=0))
+    adjacent = []
+    matched = np.zeros(len(crest), dtype=bool)
+    for points, faces in walks:
+        cells = points[faces[scan_window_faces(points, faces, bounds)]]
+        sides = cells[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 6)
+        distance, index = edges.query(
+            sides, p=np.inf, distance_upper_bound=CONTACT_TOLERANCE_M
+        )
+        hit = np.isfinite(distance)
+        matched[index[hit] % len(crest)] = True
+        shared = hit.reshape(-1, 3).any(axis=1)
+        if shared.any():
+            adjacent.extend(shapely.polygons(cells[shared, :, :2]))
+    if adjacent:
+        pavement = shapely.union_all(adjacent, grid_size=1e-6)
+        runs = exposed_wall_crests(tread[matched], crest[matched], pavement)
+        retaining_edge_guards(meshes, pavement, runs, infill=True)
 
 
 def draw_walk_wall_guards(meshes, site, occupied, height):
