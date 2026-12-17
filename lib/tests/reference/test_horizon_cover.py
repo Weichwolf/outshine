@@ -5,6 +5,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.geodesy import axes, ecef, local_metric, metres_at
+from outshine.geometry.triangle_clip import clip_triangles
 from outshine.materials.canopy_material import (
     canopy_lighting_tile,
     canopy_ray_path,
@@ -66,7 +67,11 @@ from outshine.vegetation.regional_canopy import (
     unresolved_woodland_share,
     woodland_visibility,
 )
-from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD, WoodlandHabitat
+from outshine.vegetation.woodland_habitat import (
+    WOODLAND_THRESHOLD,
+    WoodlandHabitat,
+    woodland_footprint,
+)
 from outshine.weather.climate_normals import ClimateSample
 from scipy.ndimage import map_coordinates
 
@@ -330,6 +335,31 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertGreater(habitat.grid_establishment(frame, xy)[1], 0.1)
         footprint = habitat.footprint(frame, 600)
         np.testing.assert_array_equal(shapely.intersects_xy(footprint, *xy.T), [False, True])
+
+    def test_woodland_runs_preserve_interpolated_holes_and_diagonal_contacts(self):
+        # A complete row, separated runs, a hole and two cells meeting at a corner.
+        score = np.array([
+            [1, 1, 1, 1, 1, 1, 1, 1],
+            [1, 1, 1, 1, 1, 1, 1, 1],
+            [1, 1, -2, 1, 1, 0, 1, 1],
+            [1, 1, 1, 1, 1, -1, 1, 1],
+            [-1, -1, -1, -1, -1, 1, -1, -1],
+            [-1, -1, -1, -1, 1, -1, -1, -1],
+        ])
+        rows, width = score.shape
+        y, x = np.indices(score.shape)
+        xy = np.column_stack((x.ravel() * 2.1234, y.ravel() * 3.4567))
+        sw = np.arange(rows * width).reshape(score.shape)[:-1, :-1].ravel()
+        faces = np.concatenate([sw[:, None] + offsets for offsets in (
+            [0, 1, width + 1], [0, width + 1, width],
+        )])
+        for values in (score, -score, np.where((x + y) % 2, 1, -1)):
+            with self.subTest(field=values.tolist()):
+                vertices, clipped = clip_triangles(xy, faces, values.ravel())
+                vertices = np.rint(vertices * 1000) / 1000
+                expected = shapely.union_all(shapely.polygons(vertices[clipped]), grid_size=0.001)
+                actual = woodland_footprint(xy, values.ravel(), width)
+                self.assertTrue(actual.equals(expected))
 
     def test_stand_ground_light_preserves_gaps_and_uses_the_crown_model_beyond_coverage(self):
         # A sparse line of resolved trees crosses the open side of the stand.
