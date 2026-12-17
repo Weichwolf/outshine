@@ -629,6 +629,7 @@ class RoadTerrain:
                     roads,
                     tuple(_reservations(local, joints=joints)),
                     axes=(*carriageways, *departures),
+                    features=local,
                 ).vertices
             if trams:
                 protected, covered = _tram_reservations(local, plazas)

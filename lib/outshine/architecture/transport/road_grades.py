@@ -10,12 +10,14 @@ from scipy.ndimage import binary_dilation, label
 from shapely.ops import substring
 
 from outshine.terrain.ground_surface import (
+    PAVED_WALK_MATERIALS,
     ROAD_WIDTH,
     at_grade_width,
     default_road_width,
     mapped_carriageway_width,
     mapped_lane_count,
     marked_ground_carriageway_width,
+    path_material,
     route_area,
     terrain_triangles,
 )
@@ -27,6 +29,7 @@ from .grade_constraints import (
     corridor_faces,
 )
 from .heights import HeightBudget, _face_gradients, _gradient_weights, surface_bends
+from .passage_pavement import MAXIMUM_GRADE as WALK_GRADE
 from .route_class import route_storey
 from .route_tiles import geography
 from .weighted_heights._solve import solve
@@ -341,6 +344,23 @@ def _junction_targets(faces, heading, owner, widths, lines):
     return faces[starts[keep]], preferred[keep]
 
 
+def _walk_faces(index, features):
+    """Keep earthworks off paved paths. Detailed crossfall belongs to the walk fit."""
+    paths = [
+        (line, width)
+        for name, line, tags in features
+        if name == "transportation"
+        and tags.get("class") == "path"
+        and tags.get("subclass") not in {"steps", "stairs"}
+        and path_material(tags) in PAVED_WALK_MATERIALS
+        and (width := at_grade_width(tags)) is not None
+    ]
+    if not paths:
+        return np.empty(0, dtype=int)
+    hits, _, _ = corridor_faces(index, *zip(*paths))
+    return np.unique(hits)
+
+
 def _fit_surface(
     vertices, quads, faces, limits, protected, directions, *, targets=None
 ):
@@ -351,16 +371,16 @@ def _fit_surface(
         needs_fit = np.linalg.norm(prior, axis=1) > limits + 1e-8
         needs_fit[directions.violations(prior)] = True
     else:
-        joints, slopes = targets
+        joints, slopes, walks = targets
         needs_fit = np.zeros(len(faces), dtype=bool)
         needs_fit[joints] = (
             np.linalg.norm(prior[joints], axis=1) > slopes + GRADE_TOLERANCE
         )
+        walks = np.setdiff1d(walks, joints, assume_unique=True)
+        caps = np.r_[slopes, np.full(len(walks), WALK_GRADE)]
         constraints = _DirectionalGrades(
-            np.r_[directions.faces, joints],
-            np.concatenate(
-                (directions.frames, np.eye(2)[None] / slopes[:, None, None])
-            ),
+            np.r_[directions.faces, joints, walks],
+            np.concatenate((directions.frames, np.eye(2)[None] / caps[:, None, None])),
         )
     result = vertices
     if needs_fit.any():
@@ -393,7 +413,7 @@ def _fit_surface(
     )
 
 
-def fit_road_grades(vertices, quads, carriageways, protected, *, axes=()):
+def fit_road_grades(vertices, quads, carriageways, protected, *, axes=(), features=()):
     """Keep the original XY mesh and pin every exterior and reserved contact."""
     faces = terrain_triangles(quads)
     index = shapely.STRtree(shapely.polygons(vertices[faces, :2]))
@@ -425,5 +445,11 @@ def fit_road_grades(vertices, quads, carriageways, protected, *, axes=()):
     if not len(targets[0]):
         return fitted
     return _fit_surface(
-        fitted.vertices, quads, faces, limits, protected, directions, targets=targets
+        fitted.vertices,
+        quads,
+        faces,
+        limits,
+        protected,
+        directions,
+        targets=(*targets, _walk_faces(index, features)),
     )
