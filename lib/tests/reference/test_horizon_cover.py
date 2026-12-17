@@ -1039,6 +1039,19 @@ class HorizonCoverTest(unittest.TestCase):
         )
         np.testing.assert_array_equal(first_grid, second_grid)
 
+    def test_crown_grid_weights_preserve_holes_and_partial_edges(self):
+        bounds = shapely.box(-1800, -1800, 1800, 1800) - shapely.box(-300, -300, 300, 300)
+        plan = CrownPlan(np.array([[900., 900.]]), np.array([80.]))
+        envelope = plan.envelope(np.array([16.]), bounds)
+        for start in (0, 125, 220, 290):
+            tile = slice(start, start + 25)
+            expected = envelope.weights(envelope.points(tile, tile, 2))
+            if start in (125, 290):
+                with patch.object(envelope.support, "weights", side_effect=AssertionError):
+                    np.testing.assert_array_equal(envelope.grid_weights(tile, tile, 2), expected)
+            else:
+                np.testing.assert_array_equal(envelope.grid_weights(tile, tile, 2), expected)
+
     def test_rooted_light_halo_keeps_tile_seams_continuous(self):
         roots = np.array([[3., 3.], [110., 125.], [230., 163.], [240., 180.]])
         plan = CrownPlan(roots, np.array([62., 85., 88., 97.]))

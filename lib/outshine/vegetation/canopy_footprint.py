@@ -199,12 +199,25 @@ class CrownEnvelope:
     transform: tuple[float, float, float, float]
     floor: "CrownFloor | None" = None
 
-    def points(self, rows, cols, subdivisions):
+    def _axes(self, rows, cols, subdivisions):
         """Texel-centred metric points, including offsets into the halo."""
         pitch = CROWN_ENVELOPE_TEXEL_M / subdivisions
         x = self.transform[0] + (np.arange(cols.start * subdivisions, cols.stop * subdivisions) + 0.5) * pitch
         y = self.transform[1] + (np.arange(rows.start * subdivisions, rows.stop * subdivisions) + 0.5) * pitch
-        return np.stack(np.meshgrid(x, y), axis=-1)
+        return x, y
+
+    def points(self, rows, cols, subdivisions):
+        return np.stack(np.meshgrid(*self._axes(rows, cols, subdivisions)), axis=-1)
+
+    def grid_weights(self, rows, cols, subdivisions):
+        """Resolve whole tiles before testing individual support samples."""
+        x, y = self._axes(rows, cols, subdivisions)
+        bounds = shapely.box(x[0], y[0], x[-1], y[-1])
+        if self.support.coverage.disjoint(bounds):
+            return np.zeros((len(y), len(x)), dtype=np.float32)
+        if self.support.interior.covers(bounds):
+            return np.ones((len(y), len(x)), dtype=np.float32)
+        return self.weights(np.stack(np.meshgrid(x, y), axis=-1))
 
     def height_grid(self, rows, cols, subdivisions):
         """Distribute each nearby crown to the grid samples inside its support."""
