@@ -99,6 +99,7 @@ class SurfacePlatform:
     boarding_pads: tuple[BoardingPad, ...] = ()
     boarding_walks: tuple[shapely.LineString, ...] = ()
     walk_surfaces: tuple[WallGround, ...] = ()
+    boarding_anchor: tuple[float, float] | None = None
 
     @property
     def retaining_edge(self):
@@ -538,7 +539,9 @@ def plan_surface_platforms(
         if mapped.dwithin(axis, PLATFORM_REACH_M)
     )
     axes += continuations
-    seated = seat_platform_fronts(tuple(polygons(mapped)), axes)
+    outlines = tuple(polygons(mapped))
+    sources = shapely.STRtree(outlines)
+    seated = seat_platform_fronts(outlines, axes)
     available = polygonal_area(seated.intersection(extent)).difference(
         polygonal_area(obstacles), grid_size=1e-6
     )
@@ -561,6 +564,21 @@ def plan_surface_platforms(
             if platform is None or not _headroom(platform, halls):
                 continue
             if platform.boarding_edges:
+                # The visible lip moves with the camera. Keep the centre of
+                # the source island even when several islands share an OSM way.
+                hits = sources.query(candidate, "intersects")
+                if len(hits):
+                    source = (
+                        outlines[hits[0]]
+                        if len(hits) == 1
+                        else max(
+                            (outlines[i] for i in hits),
+                            key=lambda part: part.intersection(candidate).area,
+                        )
+                    )
+                    platform = replace(
+                        platform, boarding_anchor=source.boundary.centroid.coords[0]
+                    )
                 result.append(replace(platform, open_boundary=open_boundary))
                 if candidate is area:
                     break
