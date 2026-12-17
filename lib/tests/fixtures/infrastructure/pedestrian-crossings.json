@@ -1,5 +1,19 @@
 [
   {
+    "id": "adelaide-station-joint-crossing",
+    "at": [-34.92135221, 138.5949819],
+    "radius_m": 148,
+    "walk": 284160930,
+    "road": 103943950,
+    "joint_roads": [103943950, 351527940],
+    "ports_enu_m": [[-130.14187883, -38.94576565], [-124.71742468, -38.66155505]],
+    "direct": true,
+    "width_m": 0.8,
+    "headroom_m": 2.1,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02
+  },
+  {
     "id": "paris-austerlitz-platform-plaza",
     "at": [48.8421422, 2.36506462],
     "radius_m": 148,

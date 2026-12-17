@@ -1798,7 +1798,8 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         report["hall_concourse"] = _hall_concourse(world, case)
     if "boarding_runs" in case:
         report["boarding"] = _boarding_contacts(world, case)
-    if (through := case.get("through_walk_enu_m")) is not None:
+    through = ports if case.get("direct") else case.get("through_walk_enu_m")
+    if through is not None:
         axis = shapely.LineString(through)
         direct = world.paved_walk_route(
             *through,
@@ -1810,7 +1811,11 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
             maximum_traces=1,
         )
         assert direct is not None and abs(direct.length - axis.length) < 1e-5, report
-        _check_paved_strip(world, direct, case)
+        materials = PAVED_WALK_MATERIALS
+        if case.get("direct"):
+            assert crossing is not None and crossing.marked, report
+            materials = (*materials, "road")
+        _check_paved_strip(world, direct, case, materials)
         report["through_walk_m"] = round(direct.length, 3)
         if "end_ties_m" in case:
             report["including_end_ties"] = _check_end_ties(world, axis, case)
@@ -1919,7 +1924,8 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
             and joint.centreline_grade <= case["maximum_grade"]
         ), report
         report["joint_span_m"] = round(joint.span.length, 3)
-        report["entrance"] = _entrance_steps(world, case)
+        if "entrance_enu_m" in case:
+            report["entrance"] = _entrance_steps(world, case)
     if approaches:
         for port in shapely.points(ports):
             nearest = min(approaches, key=lambda item: item.course.distance(port))

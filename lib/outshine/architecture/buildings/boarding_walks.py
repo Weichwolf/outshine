@@ -106,11 +106,12 @@ def _fit(
     normal /= np.linalg.norm(normal)
     frame = np.stack([along, along[::-1] * [-1, 1]])
 
+    # Keep repeated ring endpoints bit-identical even in a partial BLAS block.
     def local(xy):
-        return (xy - origin) @ frame.T
+        return np.einsum("...i,ji->...j", xy - origin, frame)
 
     def world(xy):
-        return xy @ frame + origin
+        return np.einsum("...i,ij->...j", xy, frame) + origin
 
     axes = np.stack([normal, normal[::-1] * [-1, 1]]) @ frame.T
     contact = local(anchor[:2])
