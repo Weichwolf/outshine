@@ -26,6 +26,7 @@ from outshine.architecture.transport.rail_vehicle import (
 )
 from outshine.architecture.transport.route_class import NON_PUBLIC
 from outshine.geometry.polygons import polygonal_area, polygons
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import at_grade_width, path_width, route_area
 from outshine.terrain.wall_ground import WallGround
 
@@ -382,25 +383,36 @@ def _fit_platform(area, targets, covered, formations):
         if outside.all() and len(targets) == 1
         else MAXIMUM_OUTSIDE_EDGE_ERROR_M
     )
+    # Split signed crossfall into two nonnegative slopes. Among equally
+    # good rail fits prefer a level deck, even with disjoint boarding runs.
+    lateral = (xy - origin) @ across
     columns = np.column_stack(
-        (band, band + 1, np.full(len(xy), count), count + 1 + outside)
+        (
+            band,
+            band + 1,
+            np.full(len(xy), count),
+            np.full(len(xy), count + 1),
+            count + 2 + outside,
+        )
     )
-    weights = np.column_stack((1 - mix, mix, (xy - origin) @ across, -np.ones(len(xy))))
-    rows = np.repeat(np.arange(len(xy)), 4)
-    shape = (len(xy), count + 3)
+    weights = np.column_stack((1 - mix, mix, lateral, -lateral, -np.ones(len(xy))))
+    rows = np.repeat(np.arange(len(xy)), 5)
+    shape = (len(xy), count + 4)
     matrix = csr_matrix((weights.ravel(), (rows, columns.ravel())), shape=shape)
-    weights[:, :3] *= -1
+    weights[:, :4] *= -1
     opposite = csr_matrix((weights.ravel(), (rows, columns.ravel())), shape=shape)
-    along_grade = diags((-1.0, 1.0), (0, 1), shape=(count - 1, count + 3))
+    along_grade = diags((-1.0, 1.0), (0, 1), shape=(count - 1, count + 4))
     grade_limit = MAXIMUM_RAIL_GRADE * spacing
     crossfall = MAXIMUM_CROSSFALL if len(targets) > 1 else 0.0
+    penalty = CONTACT_TOLERANCE_M / MAXIMUM_CROSSFALL
     fit = linprog(
-        np.r_[np.zeros(count + 1), 1.0, 1.0],
+        np.r_[np.zeros(count), penalty, penalty, 1.0, 1.0],
         A_ub=vstack((matrix, opposite, along_grade, -along_grade), format="csr"),
         b_ub=np.r_[target, -target, grade_limit, grade_limit],
         bounds=[(None, None)] * count
         + [
-            (-crossfall, crossfall),
+            (0, crossfall),
+            (0, crossfall),
             (0, MAXIMUM_BOARDING_ERROR_M),
             (0, outside_limit),
         ],
@@ -417,7 +429,7 @@ def _fit_platform(area, targets, covered, formations):
         )
 
     if fit.success:
-        shared = deck(fit.x[:count], float(fit.x[count]))
+        shared = deck(fit.x[:count], float(fit.x[count] - fit.x[count + 1]))
         if (
             len(targets) == 1
             or not covered.is_empty
