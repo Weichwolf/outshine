@@ -12,6 +12,9 @@ from outshine.architecture.buildings.interiors.entrance_lighting import (
 )
 from outshine.architecture.buildings.station_stops import MAXIMUM_BOARDING_ERROR_M
 from outshine.architecture.transport.heights import _face_gradients
+from outshine.architecture.transport.passage_approaches import (
+    passage_retaining_contacts,
+)
 from outshine.architecture.transport.paved_walk_routes import (
     _continuous_panels,
     find_paved_walk,
@@ -592,6 +595,17 @@ def _tram_walk(world, case, linked):
     }
 
 
+def _walk_ground(pavement, ground, footprint):
+    triangles = []
+    for surface in (pavement, ground):
+        vertices, faces = crop_triangles(
+            surface.vertices, surface.triangles, footprint.buffer(0.1).bounds
+        )
+        triangles.append(vertices[faces])
+    points = np.concatenate(triangles).reshape(-1, 3)
+    return Mesh(points, np.arange(len(points)).reshape(-1, 3))
+
+
 def _review_return_walk(world, plan, case):
     floor = plan.floor
     v, f = floor.vertices, floor.triangles
@@ -634,14 +648,7 @@ def _review_return_walk(world, plan, case):
     xy, ramp, existing = surface_overlay(floor, ground, plan.footprint)
     change = face_height(floor, ramp, xy) - face_height(ground, existing, xy)
     pavement = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
-    triangles = []
-    for surface in (pavement, ground):
-        vertices, faces = crop_triangles(
-            surface.vertices, surface.triangles, plan.footprint.buffer(0.1).bounds
-        )
-        triangles.append(vertices[faces])
-    points = np.concatenate(triangles).reshape(-1, 3)
-    walls = return_walk_sides(plan, Mesh(points, np.arange(len(points)).reshape(-1, 3)))
+    walls = return_walk_sides(plan, _walk_ground(pavement, ground, plan.footprint))
     assert walls is not None
     rim, seat = walls
     lengths = np.linalg.norm(np.diff(rim[:, :, :2], axis=1), axis=2).sum()
@@ -1107,6 +1114,21 @@ def _passage_approach(world, case, passage):
         conflicts
     )
     terrain = Mesh(*world["ground"])
+    (branch,) = plan.side_returns
+    support = _walk_ground(pavement, terrain, plan.footprint.union(branch.footprint))
+    walls = passage_retaining_contacts(plan, support)
+    assert walls is not None
+    rim, seat = walls
+    runs = shapely.linestrings(rim[:, :, :2])
+    length = shapely.length(runs).sum()
+    expected = plan.footprint.length + branch.footprint.length - 2 * branch.seam.length
+    assert abs(length - expected) < 1e-4
+    assert not shapely.intersects(runs, branch.seam).any()
+    for end in (path.coords[0], path.coords[-1]):
+        gate = shapely.dwithin(
+            runs, shapely.Point(end), width / 2 - CONTACT_TOLERANCE_M
+        )
+        assert gate.any() and np.array_equal(rim[gate, :, 2], seat[gate])
     changes = []
     for surface in (terrain, pavement):
         xy, a, b = surface_overlay(plan.floor, surface, plan.footprint)
@@ -1114,6 +1136,7 @@ def _passage_approach(world, case, passage):
     change = np.concatenate(changes)
     return {
         "side_access": _passage_side_trial(world, case, plan, pavement, side),
+        "seated_rim_m": round(float(length), 3),
         "proposal_m": round(path.length, 3),
         "joined_trace_m": round(guide.length, 3),
         "direct_endpoint_change_mm": required,
@@ -2061,7 +2084,9 @@ def rehearse_hall(case, snapshot, pins, cache):
             and list(route.transfers[-1].extensions_mm) == expected["extensions_mm"]
         ]
         if len(matches) != 1:
-            raise ValueError(f"Expected one matching station route, found {len(matches)}")
+            raise ValueError(
+                f"Expected one matching station route, found {len(matches)}"
+            )
         return matches[0]
 
     _, result = _assemble(case, snapshot, pins, cache, hall_selector=select)
@@ -2093,13 +2118,21 @@ def main():
         action="store_true",
         help="Check rejected retained-walk meshes for exact contradictions",
     )
-    parser.add_argument("--rehearse-hall", action="store_true", help="Check a private station draft")
+    parser.add_argument(
+        "--rehearse-hall", action="store_true", help="Check a private station draft"
+    )
     args = parser.parse_args()
     if args.rehearse_hall and (
-        args.certify_ties or args.diagnose_approaches
-        or not any(c["id"] == args.case and len(c.get("hall_shared_rests", ())) == 1 for c in cases)
+        args.certify_ties
+        or args.diagnose_approaches
+        or not any(
+            c["id"] == args.case and len(c.get("hall_shared_rests", ())) == 1
+            for c in cases
+        )
     ):
-        parser.error("--rehearse-hall requires one shared-rest case and no live diagnostics")
+        parser.error(
+            "--rehearse-hall requires one shared-rest case and no live diagnostics"
+        )
     catalog = json.loads((HERE / "cases.json").read_text())
     pins = {
         source["url"]: source["sha256"]
@@ -2115,7 +2148,9 @@ def main():
                 report = rehearse_hall(*inputs)
             else:
                 with audit_ties() if args.certify_ties else nullcontext() as attempts:
-                    report = replay(*inputs, diagnose_approaches=args.diagnose_approaches)
+                    report = replay(
+                        *inputs, diagnose_approaches=args.diagnose_approaches
+                    )
                 if attempts is not None:
                     report["tie_attempts"] = attempts
             if args.offset_m is not None:

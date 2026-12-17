@@ -12,6 +12,7 @@ from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS, at_grade_width
 from .crossing_approaches import _local_surfaces
 from .passage_side_walks import SideReturn, side_return
 from .retained_bends import fit_retained_bend
+from .retaining_contacts import pavement_retaining_contacts
 from .road_grades import SHOULDER_GRADE
 from .service_walks import _nearby_paths, _pavement_mesh, _walk_obstruction
 from .walk_approach_grades import PASSAGE_WIDTH_M
@@ -27,6 +28,24 @@ class PassageApproach:
     links: tuple
     direct: shapely.LineString
     side_returns: tuple[SideReturn, ...] = ()
+
+
+def passage_retaining_contacts(plan, ground):
+    """Seat the whole approach while leaving each shared landing open."""
+    if len(plan.side_returns) != len(plan.links):
+        return None
+    openings = shapely.union_all([side.seam for side in plan.side_returns])
+    clearance = openings.buffer(2 * CONTACT_TOLERANCE_M)
+    walls = []
+    for walk in (plan, *plan.side_returns):
+        rim = walk.footprint.boundary.buffer(CONTACT_TOLERANCE_M)
+        contact = pavement_retaining_contacts(
+            walk.floor, ground, rim.difference(clearance)
+        )
+        if contact is None:
+            return None
+        walls.append(contact)
+    return tuple(np.concatenate(parts) for parts in zip(*walls, strict=True))
 
 
 def _layouts(plan, gate, width):

@@ -21,6 +21,10 @@ def _outward(points):
 
 
 def split_retaining_edges(edges, terrain, allowed=None, *, outside_offset=0.0):
+    return _sections(edges, terrain, allowed, outside_offset)[0]
+
+
+def _sections(edges, terrain, allowed, outside_offset):
     xy = edges[:, :, :2]
     trace = shapely.linestrings(xy)
     support = (
@@ -46,12 +50,14 @@ def split_retaining_edges(edges, terrain, allowed=None, *, outside_offset=0.0):
     start, stop = nodes[:-1], nodes[1:]
     same_edge = start[:, 0] == stop[:, 0]
     slices = np.stack((start[same_edge, 1], stop[same_edge, 1]), axis=1)
-    sides = edges[start[same_edge, 0].astype(int)]
+    owners = start[same_edge, 0].astype(int)
+    sides = edges[owners]
     segments = sides[:, :1] + slices[:, :, None] * np.diff(sides, axis=1)
     if allowed is not None:
         midpoints = shapely.points(segments[:, :, :2].mean(axis=1))
-        segments = segments[shapely.covers(allowed, midpoints)]
-    return segments
+        keep = shapely.covers(allowed, midpoints)
+        segments, owners = segments[keep], owners[keep]
+    return segments, owners
 
 
 def retaining_heights(edges, terrain_height):
@@ -114,17 +120,34 @@ def retaining_ground_contacts(edges, ground, index, allowed=None):
     length = np.linalg.norm(edges[:, 1, :2] - edges[:, 0, :2], axis=1)
     edges = edges[length > CONTACT_TOLERANCE_M]
     offset = 4 * CONTACT_TOLERANCE_M
-    exact = split_retaining_edges(edges, index, allowed)
-    contacts = _seat_ground_edges(exact, ground, index, offset)
-    if contacts is not None:
-        return contacts
-    exterior = split_retaining_edges(edges, index, allowed, outside_offset=offset)
-    return _seat_ground_edges(exterior, ground, index, offset)
+    sections, owners = _sections(edges, index, allowed, 0.0)
+    sections, owners, heights, valid = _seat_ground_edges(
+        sections, owners, ground, index, offset
+    )
+    if valid.all():
+        return _retaining_panels(sections, heights)
+
+    # At an existing wall the opposite bank can have different knots.
+    # Retry whole affected edges so both partitions never cover the same span.
+    retry = np.zeros(len(edges), dtype=bool)
+    retry[owners[~valid]] = True
+    keep = ~retry[owners]
+    exterior, source = _sections(edges[retry], index, allowed, offset)
+    exterior, source, levels, valid = _seat_ground_edges(
+        exterior, source, ground, index, offset
+    )
+    if not valid.all() or len(np.unique(source)) != retry.sum():
+        return None
+    return _retaining_panels(
+        np.concatenate((sections[keep], exterior)),
+        np.concatenate((heights[keep], levels)),
+    )
 
 
-def _seat_ground_edges(edges, ground, index, offset):
+def _seat_ground_edges(edges, owners, ground, index, offset):
     length = np.linalg.norm(edges[:, 1, :2] - edges[:, 0, :2], axis=1)
-    edges = edges[length > CONTACT_TOLERANCE_M]
+    keep = length > CONTACT_TOLERANCE_M
+    edges = edges[keep]
     points = edges[:, :, :2]
     witness = shapely.points(points.mean(axis=1) + offset * _outward(points))
     edge, face = index.query(witness, "dwithin", CONTACT_TOLERANCE_M)
@@ -141,6 +164,8 @@ def _seat_ground_edges(edges, ground, index, offset):
     high = np.full_like(low, -np.inf)
     np.minimum.at(low, edge, heights)
     np.maximum.at(high, edge, heights)
-    if not np.isfinite([low, high]).all() or np.any(high - low > CONTACT_TOLERANCE_M):
-        return None
-    return _retaining_panels(edges, (low + high) / 2)
+    valid = np.isfinite(low).all(axis=1) & ((high - low) <= CONTACT_TOLERANCE_M).all(
+        axis=1
+    )
+    low[valid] = (low[valid] + high[valid]) / 2
+    return edges, owners[keep], low, valid
