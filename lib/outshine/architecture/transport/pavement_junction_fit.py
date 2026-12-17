@@ -22,7 +22,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.wall_ground import WallGround
 
 from .bridge_junctions import patch_mesh
-from .crossing_drainage import constrain_drainage
+from .crossing_drainage import constrain_drainage, drain_walk
 from .crossing_grades import AREA_TOLERANCE_M2, clip_grade_cells, walking_grade_bands
 from .ground_crosswalks import LOCAL_CROSSING_ROADS
 from .heights import (
@@ -235,6 +235,7 @@ def fit_walk_grades(
     strict_ties=False,
     tie_bands=(),
     minimize_peak=False,
+    outlets=(),
 ):
     grid = shapely.polygons(mesh.vertices[mesh.triangles, :2])
     system, rhs, scale, _ = junction_grade_constraints(
@@ -313,7 +314,21 @@ def fit_walk_grades(
         if not fit.success:
             return
         vertical_limit = min(vertical_limit, fit.fun + 1e-6)
-    return _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit, budget=budget)
+    change = _solve(
+        mesh, grid, system, rhs, scale, pinned, vertical_limit, budget=budget
+    )
+    if change is not None and len(outlets):
+        change = drain_walk(
+            mesh,
+            change,
+            pinned,
+            outlets,
+            system,
+            rhs,
+            vertical_limit,
+            _linear_options(budget),
+        )
+    return change
 
 
 def peak_surface_change(original, fitted):
