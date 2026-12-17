@@ -81,7 +81,7 @@ def tall_grass_tuft(coarse):
     blades = graminoid_tuft_mesh(
         0xD42C, 5 if coarse else 12, 2 if coarse else 3,
         length_m=(0.43, 0.78), width_m=(0.010, 0.021) if coarse else (0.0055, 0.013),
-        lean_rad=(0.19, 0.56), bend_rad=(0.45, 1.26),
+        lean_rad=(0.04, 0.26), bend_rad=(-1.18, -0.09),
     )
     return blades["vertices"], blades["faces"]
 

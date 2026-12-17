@@ -8,11 +8,38 @@ import numpy as np
 from outshine.terrain.ground_surface import surface_elevations
 from outshine.vegetation.grass_cover import blades
 from outshine.vegetation.grass_season import STRAW_BLADES
-from outshine.vegetation.meadow import meadow_cover
+from outshine.vegetation.meadow import meadow_cover, meadow_tuft, short_tuft
+from outshine.vegetation.open_ground import basal_tuft, tall_grass_tuft
 from outshine.vegetation.plant_sites import scatter_mesh
 
 
 class GrassCoverTest(unittest.TestCase):
+    def test_open_grass_bends_outward_from_the_initial_lean(self):
+        # Each folded cross section has a centre crease and two margins.
+        # Only the tip is a single vertex.
+        forms = [
+            (basal_tuft(), 2),
+            *((short_tuft(i), 2) for i in range(3)),
+            *((meadow_tuft(tall)[0], 2) for tall in (False, True)),
+            (tall_grass_tuft(False), 3),
+            (tall_grass_tuft(True), 2),
+        ]
+        for (vertices, _), segments in forms:
+            blades = vertices.reshape(-1, 3 * segments + 1, 3)
+            root, first, tip = blades[:, 1], blades[:, 4], blades[:, -1]
+            lean = first - root
+            reach = tip - first
+            self.assertTrue(np.all(root[:, 2] < 0))
+            self.assertTrue(np.all(tip[:, 2] > 0))
+            self.assertTrue(np.all(np.sum(lean[:, :2] * reach[:, :2], axis=1) > 0))
+            self.assertTrue(np.all(reach[:, 2] / (segments - 1) < lean[:, 2]))
+
+    def test_coarse_tall_grass_keeps_the_retained_blade_roots_and_tips(self):
+        near = tall_grass_tuft(False)[0].reshape(-1, 10, 3)
+        far = tall_grass_tuft(True)[0].reshape(-1, 7, 3)
+        self.assertLess(len(far), len(near))
+        np.testing.assert_allclose(far[:, [1, -1]], near[:len(far), [1, -1]])
+
     def test_season_switches_blades_at_the_same_solved_roots(self):
         mesh = (
             ((0, 0, 0), (3, 0, 3), (0, 3, 0), (3, 3, 3)),
