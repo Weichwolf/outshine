@@ -523,7 +523,9 @@ def ground_crosswalks(
                 )
                 # A driveway can run along both sides of the approach.
                 # Only the transverse street edge defines the warning strip.
-                curb = crossing if service_contact is not None else pavement
+                curb = pavement
+                if service_contact is not None:
+                    curb = route_area(axes[contact], at_grade_width(road_tags[contact]))
                 warning = _warning_pavers(course, width, threshold, curb)
         product = GroundCrosswalk(
             source,

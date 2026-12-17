@@ -2620,6 +2620,7 @@ class PavementAssemblyTest(unittest.TestCase):
             shapely.LineString([(0, -18), (0, 18)]),
             {"class": "path", "subclass": "footway", "surface": "paved", "id": 3},
         )
+        driveway_axis = shapely.LineString([(-15, -9), (6, 0)])
         for grade, extra in (
             (0, {}),
             (0.04, {}),
@@ -2630,7 +2631,7 @@ class PavementAssemblyTest(unittest.TestCase):
             with self.subTest(grade=grade, extra=extra):
                 driveway = (
                     "transportation",
-                    shapely.LineString([(-15, -9), (6, 0)]),
+                    driveway_axis,
                     {"class": "service", "access": "no", "id": 2, **extra},
                 )
                 source = SimpleNamespace(
@@ -2661,6 +2662,16 @@ class PavementAssemblyTest(unittest.TestCase):
                         maximum_crossfall=0.02,
                     )
                     self.assertIsNotNone(route)
+
+        skew = (walk[0], shapely.LineString([(-1.4, -18), (1.4, 18)]), walk[2])
+        closed = ("transportation", driveway_axis, {"class": "service", "access": "no"})
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)), features=[street, closed, skew]
+        )
+        (crossing,) = assemble(source, 25).architecture.ground_crosswalks
+        self.assertEqual(len(crossing.warning_pavers), 2)
+        for band in crossing.warning_pavers:
+            self.assertAlmostEqual(band.area, band.convex_hull.area)
 
     def test_divided_road_keeps_a_continuous_grade_across_the_refuge(self):
         roads = [
