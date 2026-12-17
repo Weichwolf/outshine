@@ -1,0 +1,51 @@
+import unittest
+from types import SimpleNamespace
+
+import numpy as np
+import shapely
+from outshine.architecture.transport.stair_landing_grades import fit_landing_grades
+from outshine.architecture.transport.stairs import StairPort
+
+
+class LandingGradesTest(unittest.TestCase):
+    def test_transverse_walk_keeps_the_stair_and_surroundings_fixed(self):
+        xy = np.mgrid[-7:8, -4:5].reshape(2, -1).T
+        points = np.c_[xy, np.full(len(xy), 0.035)]
+        cells = np.arange(len(xy)).reshape(15, 9)[:-1, :-1].ravel()
+        faces = (cells[:, None] + [0, 9, 10, 10, 1, 0]).reshape(-1, 3)
+        x, y = xy[faces].mean(axis=1).T
+        top = (abs(x) < 1) & (y > 0) & (y < 3)
+        walk = (abs(y) < 1) & ~top
+        parts = [
+            ("ground", points, faces[~(walk | top)]),
+            ("sidewalk", points, faces[walk]),
+            (1, points, faces[top]),
+        ]
+        tags = {"class": "path", "subclass": "footway", "surface": "paved"}
+        path = shapely.LineString([(-7, 0), (7, 0)])
+
+        def fit(level):
+            port = StairPort((0, 0), np.array([[-0.9, 0], [0.9, 0]]), level)
+            stairs = [SimpleNamespace(ports=(port,))]
+            return list(
+                fit_landing_grades(
+                    iter(parts),
+                    stairs,
+                    [(path, tags)],
+                    {1: (level, "sidewalk")},
+                    shapely.Polygon(),
+                )
+            )
+
+        ground, pavement, tread = fit(0)
+        shared = np.intersect1d(pavement[2], tread[2])
+        for _, vertices, _ in (pavement, tread):
+            np.testing.assert_allclose(vertices[shared, 2], 0, atol=1e-8)
+        boundary = np.intersect1d(ground[2], pavement[2])
+        np.testing.assert_array_equal(ground[1][boundary], pavement[1][boundary])
+        np.testing.assert_array_equal(
+            ground[1][abs(xy[:, 1]) == 4], points[abs(xy[:, 1]) == 4]
+        )
+        self.assertTrue(np.all(points[:, 2] == 0.035))
+        for _, vertices, _ in fit(2):
+            self.assertIs(vertices, points)
