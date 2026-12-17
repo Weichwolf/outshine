@@ -46,6 +46,35 @@ from .crossing_contacts import (
 from .pavement_grade_surfaces import grade_surfaces, publish_grade_surfaces
 
 
+def _public_walks(routes):
+    return [
+        (axis, tags, width)
+        for geom, tags in routes
+        if tags.get("subclass") == "footway"
+        and tags.get("foot") not in NON_PUBLIC
+        and tags.get("access") not in NON_PUBLIC
+        and (width := at_grade_width(tags)) is not None
+        and path_material(tags) in PAVED_WALK_MATERIALS
+        for axis in shapely.get_parts(geom)
+        if axis.geom_type == "LineString"
+    ]
+
+
+def covered_walk_sources(routes, decks):
+    """Leave the full walk to the solver that also checks overhead clearance."""
+    footprints = [
+        deck.footprint for deck in decks if deck.arch is None and not deck.headers
+    ]
+    if not footprints:
+        return frozenset()
+    index = shapely.STRtree(footprints)
+    return frozenset(
+        ground_route_source(axis, tags)
+        for axis, tags, _ in _public_walks(routes)
+        if len(index.query(axis, "intersects"))
+    )
+
+
 def install_covered_footways(
     routes,
     decks,
@@ -89,18 +118,7 @@ def install_covered_footways(
     def preserves_contacts(before, after, area):
         return plinths.accepts(before, after, area, meshes, ground_faces)
 
-    public = [
-        (axis, tags, width)
-        for geom, tags in routes
-        if tags.get("subclass") == "footway"
-        and tags.get("foot") not in NON_PUBLIC
-        and tags.get("access") not in NON_PUBLIC
-        and (width := at_grade_width(tags)) is not None
-        and path_material(tags) in PAVED_WALK_MATERIALS
-        for axis in shapely.get_parts(geom)
-        if axis.geom_type == "LineString"
-    ]
-
+    public = _public_walks(routes)
     walks = shapely.STRtree([axis for axis, _, _ in public])
 
     def receivers(node, width):

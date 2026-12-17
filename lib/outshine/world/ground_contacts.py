@@ -360,7 +360,10 @@ from outshine.water.water_surface import (
     maximum_water_height,
     unclaimed_channel_approaches,
 )
-from outshine.world.covered_footways import install_covered_footways
+from outshine.world.covered_footways import (
+    covered_walk_sources,
+    install_covered_footways,
+)
 from outshine.world.crossing_contacts import (
     install_crossing_fits,
     install_ground_passages,
@@ -3712,6 +3715,8 @@ def _fit_ground_contacts(
             approaches=architecture.relative_walk_approaches,
             ramps=ramps,
             ramp_approaches=ramp_approaches,
+            service_walks=service_walks,
+            covered_sources=covered_walk_sources(paved, rail_decks),
             plinths=plinths,
         )
     if service_walks:

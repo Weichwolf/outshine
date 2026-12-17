@@ -318,7 +318,7 @@ def _plan_corridor(
     return CrossingCorridor(path, area, mesh, local, carriageways, bands, passage_width)
 
 
-def refuge_courses(crossings, routes):
+def refuge_courses(crossings, routes, service_walks=()):
     """Pair adjacent marked spans on one continuous public path."""
     groups = {}
     for index, item in enumerate(crossings):
@@ -343,7 +343,23 @@ def refuge_courses(crossings, routes):
                     0 < outer - inner <= MINIMUM_END_CROSSFALL_REACH_M
                 ):
                     continue
-                path = substring(axis, start, stop).simplify(CONTACT_TOLERANCE_M)
+                # A service access sharing an end cap cannot be graded independently.
+                reach = min(first.width, second.width) / 2
+                low, high = start, stop
+                for walk, _ in service_walks:
+                    ends = shapely.get_point(walk, [0, -1])
+                    if not shapely.dwithin(axis, ends, CONTACT_TOLERANCE_M).all():
+                        continue
+                    left, right = sorted(shapely.line_locate_point(axis, ends))
+                    if not (abs(right - start) <= reach or abs(left - stop) <= reach):
+                        continue
+                    if (
+                        substring(axis, left, right)
+                        .buffer(CONTACT_TOLERANCE_M)
+                        .covers(walk)
+                    ):
+                        low, high = min(low, left), max(high, right)
+                path = substring(axis, low, high).simplify(CONTACT_TOLERANCE_M)
                 if path.buffer(CONTACT_TOLERANCE_M).covers(
                     first.course.union(second.course)
                 ):
@@ -484,6 +500,7 @@ def plan_divided_crossing(
     reserved,
     *,
     passage_width=PASSAGE_WIDTH_M,
+    include_approaches=False,
 ):
     """Fit the refuge, both roads and the landings in a single height field."""
     half_width = max(first.width, second.width) / 2
@@ -492,6 +509,8 @@ def plan_divided_crossing(
         min(path.project(point) for point in shapely.get_point(first.course, [0, -1])),
         max(path.project(point) for point in shapely.get_point(second.course, [0, -1])),
     )
+    if include_approaches:
+        middle = path
     raw = middle.buffer(4 * PASSAGE_WIDTH_M).union(
         path.buffer(half_width + _SHOULDER_M)
     )

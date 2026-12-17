@@ -987,6 +987,7 @@ def _fit_refuges(pairs, built, routes, surfaces, pavement, extent, occupied, acc
                 extent,
                 fixed,
                 passage_width=width,
+                include_approaches=True,
             )
             if corridor is None or (fit := corridor.fit()) is None:
                 continue
@@ -1022,6 +1023,8 @@ def install_crossing_fits(
     approaches=(),
     ramps=(),
     ramp_approaches=(),
+    service_walks=(),
+    covered_sources=frozenset(),
     plinths=None,
 ):
     if not crossings:
@@ -1175,6 +1178,7 @@ def install_crossing_fits(
                 edited.update(staged)
         if (
             not crossing.marked
+            and crossing.source not in covered_sources
             and accepted_planner is None
             and plinths is not None
             and not was_pending
@@ -1364,7 +1368,15 @@ def install_crossing_fits(
             ),
         )
         edited.update(revised)
-    pairs = tuple(refuge_courses(built, routes)) if plinths is not None else ()
+    pairs = (
+        tuple(
+            pair
+            for pair in refuge_courses(built, routes, service_walks)
+            if built[pair[0]].source not in covered_sources
+        )
+        if plinths is not None
+        else ()
+    )
     if link_candidates or pairs:
         occupied = shapely.union_all(
             [

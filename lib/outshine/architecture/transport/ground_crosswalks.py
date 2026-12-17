@@ -84,6 +84,18 @@ class GroundCrosswalk:
         return tuple(shapely.intersection(bands, self.footprint))
 
 
+def _allows_pedestrian_crossing(tags):
+    if (
+        tags.get("access") in NON_PUBLIC
+        or tags.get("foot") in NON_PUBLIC
+        or tags.get("crossing") == "no"
+    ):
+        return False
+    # A footway may cross a bus lane without granting walking along the lane.
+    modes = _attributes(tags).public_modes
+    return "walk" in modes or (route_class(tags) == "busway" and "bus" in modes)
+
+
 def _walk_can_cross(tags):
     return (
         (
@@ -517,12 +529,7 @@ def ground_crosswalks(
             elif len(contacts) != 1:
                 continue
             contact, *additional = contacts
-            if any(
-                road_tags[j].get("access") in NON_PUBLIC
-                or "walk" not in _attributes(road_tags[j]).public_modes
-                or road_tags[j].get("crossing") == "no"
-                for j in contacts
-            ):
+            if not all(_allows_pedestrian_crossing(road_tags[j]) for j in contacts):
                 continue
             centre = span.intersection(axes[contact])
             if centre.geom_type != "Point":
