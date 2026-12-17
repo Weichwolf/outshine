@@ -577,6 +577,7 @@ SURFACES[CLAST_COVER] = ((0.253, 0.267, 0.224), 0.96)
 SURFACES[CRUST_COVER] = ((0.278, 0.290, 0.231), 0.94)
 SURFACES[ROCK_COLONIES] = ((0.54, 0.54, 0.48), 0.96)
 SURFACES[WALL_WATERLINE_FILM] = ((0.088, 0.092, 0.071), 0.89)
+SURFACES["bank plinth"] = SURFACES["retaining wall"]
 SURFACES.update({mixed: SURFACES[base] for mixed, base in STONE_BLEND_BASES.items()})
 SURFACES.update({mixed: SURFACES[base] for mixed, base in COASTAL_GRANITE_BASES.items()})
 SURFACES.update(

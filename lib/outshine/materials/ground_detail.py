@@ -406,6 +406,7 @@ SURFACE_DETAIL = {
     "retaining wall": "concrete",
     "bank sandstone": SANDSTONE_DETAIL,
     "bank sandstone ochre": SANDSTONE_DETAIL,
+    "bank plinth": "concrete",
     "bank concrete": "concrete",
     "bank timber": "bank timber",
     "bank timber pile": "bank timber pile",

@@ -10,6 +10,7 @@ from outshine.geometry.geodesy import metres_at
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.ground_detail import ground_detail
 from outshine.materials.palette import SURFACES
+from outshine.terrain.stone_cover import retaining_wall_wash, wall_runoff_drop
 from outshine.water.shore_grade import paved_revetments, shore_grade
 from outshine.water.water_surface import WaterBody
 
@@ -31,12 +32,12 @@ class BankWallTests(TestCase):
     def test_wall_parts_follow_the_water_side_and_stay_below_the_walk(self):
         for kind, height, materials in (
             ("pond", 1.2, {"bank timber", "bank timber pile"}),
-            ("pond", 2.5, {"bank sandstone", "bank sandstone ochre", "bank coping"}),
-            ("lake", 3.5, {"bank sandstone", "bank sandstone ochre", "bank coping"}),
-            ("reservoir", 4., {"bank concrete", "bank coping"}),
+            ("pond", 2.5, {"bank plinth", "bank sandstone", "bank sandstone ochre", "bank coping"}),
+            ("lake", 3.5, {"bank plinth", "bank sandstone", "bank sandstone ochre", "bank coping"}),
+            ("reservoir", 4., {"bank plinth", "bank concrete", "bank coping"}),
             ("canal", 2., {"bank steel", "bank coping"}),
             ("river", 3., {"bank steel", "bank coping"}),
-            ("lake", 8., {"bank concrete", "bank coping"}),
+            ("lake", 8., {"bank plinth", "bank concrete", "bank coping"}),
         ):
             with self.subTest(kind=kind, height=height):
                 meshes = self.draw(kind, height)
@@ -49,6 +50,66 @@ class BankWallTests(TestCase):
                     self.assertGreaterEqual(vertices[:, 0].min(), -0.201)
                     a, b, c = vertices[faces].transpose(1, 0, 2)
                     self.assertTrue((np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-10).all())
+
+    def test_plinth_samples_the_stage_and_stays_below_a_falling_crest(self):
+        crest = np.array([[[0., 6., 1.8], [0., -6., 0.33]]])
+        previous = None
+        for stage in (0., 13.5):
+            body = WaterBody(self.water, stage, water_class="lake")
+            shore = shore_grade((body,), shapely.box(-12, -15, 12, 15), shapely.Polygon())
+            meshes = MeshBuffers()
+            bank_wall_faces(
+                meshes, self.source, body, crest + [0., 0., stage], np.full((1, 2), stage - 0.005),
+            )
+            meshes.pack()
+            points, faces = meshes["bank plinth"]
+            x, y, z = points.T
+            height = z - stage
+            self.assertAlmostEqual(x.min(), -0.135)
+            self.assertLess(x.min(), meshes["bank sandstone"][0][:, 0].min())
+
+            def under_cap(station):
+                return np.interp(station, [-6., 6.], [0.33, 1.8]) - 0.19
+
+            self.assertTrue((height <= under_cap(y) + 1e-8).all())
+            drop = wall_runoff_drop(points, faces)
+            self.assertTrue((drop <= 0.391).all())
+            for name in ("bank sandstone", "bank sandstone ochre"):
+                stones, _ = meshes[name]
+                self.assertAlmostEqual(stones[stones[:, 1] > 0, 2].min(), stage + 0.385)
+                cap = under_cap(stones[:, 1])
+                self.assertTrue((stones[:, 2] - stage <= cap + 1e-8).all())
+            np.testing.assert_allclose(drop + height, np.minimum(under_cap(y), 0.385), atol=1e-7)
+            film, deposit, splash = retaining_wall_wash(shore, self.source, points, faces)
+            self.assertGreater(film[x < 0].max(), 0.85)
+            self.assertGreater(deposit[x < 0].max(), 0.63)
+            self.assertGreater(splash[x < 0].max(), 0.75)
+            if previous is not None:
+                np.testing.assert_allclose((film, deposit, splash), previous, atol=1e-6)
+            previous = film, deposit, splash
+
+    def test_tapered_courses_keep_the_same_exposed_area_over_a_tile_cut(self):
+        def area(stations, slope):
+            body = WaterBody(self.water, 0., water_class="lake")
+            path = np.array([[0., y, 1.1 + slope * y] for y in stations])
+            edges = np.stack((path[:-1], path[1:]), axis=1)
+            meshes = MeshBuffers()
+            bank_wall_faces(meshes, self.source, body, edges, np.zeros(edges.shape[:2]))
+            meshes.pack()
+            result = {}
+            for name, (points, faces) in meshes.items():
+                a, b, c = points[faces].transpose(1, 0, 2)
+                normal = np.cross(b - a, c - a)
+                self.assertTrue((np.linalg.norm(normal, axis=1) > 1e-10).all())
+                result[name] = -normal[:, 0].sum() / 2
+            return result
+
+        for slope in (-0.13, 0.13):
+            whole = area([6., -6.], slope)
+            split = area([6., 4.8, 1.37, -2., -5., -6.], slope)
+            self.assertEqual(whole.keys(), split.keys())
+            for name in whole:
+                self.assertAlmostEqual(whole[name], split[name], places=6)
 
     def test_grain_follows_the_axis_of_each_timber(self):
         for material, along in (("bank timber", 1), ("bank timber pile", 0)):

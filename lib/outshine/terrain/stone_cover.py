@@ -30,6 +30,9 @@ COLONIZATION_MATERIALS = frozenset((
 CLAST_SHELTER_M = 3.0
 MOSS_STONE_MOISTURE = 0.70
 SHORE_STONE_SUSCEPTIBILITY = {
+    "bank sandstone": 0.76,
+    "bank sandstone ochre": 0.76,
+    "bank concrete": 0.48,
     "retaining wall": 1.0,
     "bridge limestone": 0.75,
     "arch sandstone": 0.85,
@@ -49,6 +52,10 @@ CRUST_SUSCEPTIBILITY = {
     KORBOUS_SANDSTONE_BLOCK: 0.57,
     WADI_SANDSTONE_BLOCK: 0.50,
     "summit granite": 0.45,
+    "bank sandstone": 0.53,
+    "bank sandstone ochre": 0.53,
+    "bank concrete": 0.32,
+    "bank coping": 0.43,
     "retaining wall": 0.57,
     "bridge limestone": 0.43,
     "arch sandstone": 0.53,
