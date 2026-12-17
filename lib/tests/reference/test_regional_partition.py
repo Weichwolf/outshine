@@ -6,7 +6,8 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry import partition_cache
-from outshine.world import regional_partition as regional
+from outshine.terrain import surface_partition as regional
+from outshine.terrain.native_tracks import NativeTracks, native_track_surfaces
 
 
 class RegionalPartitionTest(TestCase):
@@ -99,6 +100,21 @@ class RegionalPartitionTest(TestCase):
         self.assertTrue(any(v is not self.vertices for _, v, _ in expected))
         with patch.object(regional, "partition_triangles", side_effect=AssertionError):
             self.check_parts(self.draw(), expected)
+
+    def test_track_cuts_reuse_fitted_planes_until_the_wheel_path_moves(self):
+        def draw(y, cache):
+            axis = shapely.LineString([(0., y), (2., y)])
+            tracks = NativeTracks(shapely.box(0., 0., 1.75, 1.), axis, axis)
+            return list(native_track_surfaces(
+                self.vertices, self.quads, tracks, axis, cache=cache,
+            ))
+
+        expected = draw(0.5, None)
+        self.check_parts(draw(0.5, self.cache), expected)
+        with patch.object(regional, "partition_triangles", side_effect=AssertionError):
+            self.check_parts(draw(0.5, self.cache), expected)
+        self.check_parts(draw(0.25, self.cache), draw(0.25, None))
+        self.assertEqual(len(list(self.cache.glob("*.npz"))), 2)
 
     def test_refitted_heights_priority_and_new_bank_stations_replace_old_cuts(self):
         self.draw()

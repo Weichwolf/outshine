@@ -87,6 +87,7 @@ from outshine.terrain.regional_tessellation import (
     stitch_tile_edges,
 )
 from outshine.terrain.salt_tracks import salt_road_wear
+from outshine.terrain.surface_partition import partition_tile, tile_reservation
 from outshine.terrain.window_join import join_ground_boundaries
 from outshine.vegetation.camelthorn import (
     CamelthornStand,
@@ -121,7 +122,6 @@ from outshine.water.shore_mesh import (
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import clipped_water
 from outshine.world.regional_detail import building_shells
-from outshine.world.regional_partition import partition_tile, tile_reservation
 from outshine.world.road_terrain import dem_longitude
 
 

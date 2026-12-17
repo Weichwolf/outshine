@@ -3744,6 +3744,7 @@ class SceneView:
         return native_tracks(features, sources.extent, tracks_only=True)
 
     def procedural_road_draws(self, surfaces, tracks):
+        cache = getattr(self.source, "partition_cache", None)
         inner = tracks.footprint.buffer(-TRACK_SHOULDER_M, quad_segs=2).boundary
         edges = shapely.union_all((*tracks.breaks(), inner))
         distances = (
@@ -3753,7 +3754,7 @@ class SceneView:
             if name != "unpaved road" or not len(faces):
                 yield name, vertices, faces
                 continue
-            for material, points, indices in native_track_surfaces(vertices, faces, tracks, edges):
+            for material, points, indices in native_track_surfaces(vertices, faces, tracks, edges, cache=cache):
                 if material == NATIVE_ROAD:
                     points, indices = index_triangles(points, indices)
                     points, indices = refine_near_surface(points, indices, self.eye)
