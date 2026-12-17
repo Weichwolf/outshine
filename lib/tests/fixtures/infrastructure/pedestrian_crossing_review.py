@@ -846,6 +846,8 @@ def _passage_approach(world, case, passage):
     (side,) = plan.side_returns
     built = Mesh(*world["sidewalk"])
     for walk in (plan, side):
+        for cap in world.unfitted_routes:
+            assert not cap.footprint.intersects(walk.footprint), cap.source_id
         assert has_matching_surface(
             walk.floor, built, walk.footprint, CONTACT_TOLERANCE_M
         )

@@ -2416,6 +2416,11 @@ def _assemble(
         [
             *(walk.floor.footprint for walk in bridge_walks),
             *(p.corridor for p in architecture.covered_walks if p.at_ground),
+            *(
+                walk.footprint
+                for plan in architecture.passage_walks
+                for walk in (plan, *plan.side_returns)
+            ),
         ]
     ).buffer(CONTACT_TOLERANCE_M)
     retired_outlines = replaced_bridge_outlines(
