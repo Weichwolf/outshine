@@ -68,6 +68,7 @@ from outshine.architecture.transport.receiving_walks import (
     _receiving_ports,
     _receiving_turn,
     fit_receiving_floor,
+    receiving_fork,
 )
 from outshine.architecture.transport.retained_bends import _bend_grid, _peak_projection
 from outshine.architecture.transport.return_walks import (
@@ -622,6 +623,21 @@ class PavementAssemblyTest(unittest.TestCase):
                 self.assertLessEqual(grade[:, i].max(), 0.08)
                 self.assertLessEqual(grade[:, 1 - i].max(), 0.02)
 
+        branch = shapely.LineString([(3, 0), (3, -3)])
+        fork = replace(
+            layout,
+            footprint=layout.footprint.union(branch.buffer(0.9, cap_style="flat")),
+            branch=branch,
+        )
+        ground = SimpleNamespace(heights=lambda xy: 0.06 * xy[:, 1])
+        both = retained.union(shapely.box(1, -5, 5, -2.6))
+        floor = fit_receiving_floor(fork, ramp, ground, both)
+        self.assertIsNotNone(floor)
+        x, y, z = floor.vertices.T
+        for end in (-3, 3):
+            np.testing.assert_allclose(z[np.isclose(y, end)], 0.06 * end, atol=1e-8)
+        np.testing.assert_allclose(z[np.isclose(x, 0)], 0, atol=1e-8)
+
     def test_crossing_preserves_reserved_area_with_a_dangling_edge(self):
         def strip(rows):
             vertices, quads = lattice(
@@ -672,6 +688,21 @@ class PavementAssemblyTest(unittest.TestCase):
             self.assertEqual(
                 len(_receiving_ports(origin, receiving, routes, 1.8, 4)), count
             )
+
+    def test_receiving_fork_stays_on_clear_pavement(self):
+        turn = shapely.LineString([(0, 0), (4, 0), (4, 4)])
+        layout = ReceivingWalkLayout(
+            turn, turn.buffer(0.9), shapely.LineString(), shapely.LineString(), 1.8
+        )
+        pavement = shapely.box(3.1, -10, 4.9, 4)
+        closed = shapely.box(3, -4, 5, -1)
+        self.assertIsNone(receiving_fork(layout, pavement, closed))
+        self.assertIsNone(receiving_fork(layout, turn.buffer(0.9), shapely.Polygon()))
+        fork = receiving_fork(layout, pavement, shapely.Polygon())
+        self.assertEqual(fork.axis, turn)
+        self.assertEqual(fork.branch.coords[0], (4, 0))
+        self.assertTrue(fork.footprint.covers(fork.branch.buffer(0.4)))
+        self.assertTrue(pavement.covers(fork.branch.buffer(0.4)))
 
     def test_receiver_centres_the_full_width_across_a_rounding_seam(self):
         origin = shapely.Point(0, 0)

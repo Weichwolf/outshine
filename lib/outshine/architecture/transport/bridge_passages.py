@@ -81,6 +81,7 @@ class Passage:
     breaks: np.ndarray
     joined_edge: shapely.Geometry | None = None
     side_openings: tuple[shapely.Geometry, ...] = ()
+    receiving_branch: shapely.LineString | None = None
 
     @property
     def footprint(self):
