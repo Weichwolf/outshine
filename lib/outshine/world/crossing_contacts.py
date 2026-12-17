@@ -58,6 +58,7 @@ from outshine.architecture.transport.ramp_grade_contacts import (
 )
 from outshine.architecture.transport.receiving_walks import (
     join_receiving_ramp,
+    receiving_fork,
     receiving_walk_layouts,
     stage_receiving_walk,
 )
@@ -301,6 +302,7 @@ def _install_receivers(
     crossings, routes, surfaces, ramps, ramp_approaches, extent, reserved, accepts
 ):
     crossing_area = shapely.union_all([c.footprint for c in crossings])
+    restricted = restricted_walk_pavement(routes)
     ramps = list(ramps)
     edited = set()
     for index, ((ramp, walls), approach) in enumerate(
@@ -354,6 +356,7 @@ def _install_receivers(
             fitted = _fit_receiving_layout(layout, *context)
             if fitted is None:
                 continue
+            first_port = layout
             for deeper in receiving_walk_layouts(
                 ramp, routes, walks, occupied, reverse, previous=layout
             ):
@@ -364,6 +367,11 @@ def _install_receivers(
                 ) is not None:
                     layout, fitted = deeper, extension
                     break
+            fork = receiving_fork(layout, walks, occupied.union(restricted))
+            if fork is not None:
+                extended = _fit_receiving_layout(fork, *context, previous=first_port)
+                if extended is not None:
+                    layout, fitted = fork, extended
             revised, combined, staged = fitted
             ramps[index] = revised
             surfaces = combined
