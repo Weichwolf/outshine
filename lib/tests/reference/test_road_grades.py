@@ -5,7 +5,10 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.grade_constraints import ROAD_CROSSFALL_LIMIT
+from outshine.architecture.transport.grade_constraints import (
+    ROAD_CROSSFALL_LIMIT,
+    corridor_faces,
+)
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.rail_parameters import TRAM_GRADE_LIMIT
 from outshine.architecture.transport.road_benches import (
@@ -54,6 +57,19 @@ from outshine.world.view import support_height
 
 
 class RoadGradeTest(unittest.TestCase):
+    def test_disjoint_walks_do_not_grade_the_gap_between_them(self):
+        paths = (
+            shapely.MultiLineString([[(0, 0), (2, 0)], [(8, 0), (8, 2)]]),
+            shapely.LineString([(0, 5), (2, 5)]),
+        )
+        index = shapely.STRtree(
+            shapely.points([(1, 0), (5, 0), (8, 1), (1, 6), (1, 1)])
+        )
+        faces, headings, owners = corridor_faces(index, paths, (1, 3))
+        np.testing.assert_array_equal(faces, [0, 2, 3])
+        np.testing.assert_array_equal(owners, [0, 0, 1])
+        np.testing.assert_allclose(headings, [[1, 0], [0, 1], [1, 0]])
+
     def test_transition_releases_only_its_own_terrain_at_a_shared_node(self):
         ground = shapely.LineString([(0, 0), (10, 0)])
         route = shapely.LineString([(50, 0), (10, 0)])
