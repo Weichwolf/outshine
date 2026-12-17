@@ -25,11 +25,13 @@ MIN_COARSE_HEIGHT_PX = 2.0
 
 @cache
 def meadow_tuft(tall):
-    seed, count, shape = (
-        (557, 11, (2.0, 2.0, 1.0)) if tall else (585, 6, (2.15, 2.15, 0.56))
+    seed, count, length = (557, 13, (0.25, 0.48)) if tall else (585, 6, (0.14, 0.27))
+    # Bend away from the root in the direction of the initial lean.
+    mesh = graminoid_tuft_mesh(
+        seed, blades=count, segments=2, length_m=length,
+        width_m=(0.009, 0.019), lean_rad=(0.05, 0.32), bend_rad=(-1.40, -0.12),
     )
-    mesh = graminoid_tuft_mesh(seed, blades=count, segments=2)
-    vertices = mesh["vertices"] * shape
+    vertices = mesh["vertices"]
     u, t = mesh["uv"].T
     edges = (u != 0.5) | (t == 1)
     flat = np.array(((0, 1, 3), (0, 3, 2), (2, 3, 4)), dtype=np.int32)
@@ -43,9 +45,9 @@ def meadow_tuft(tall):
 def short_tuft(variant):
     mesh = graminoid_tuft_mesh(
         0x627D + variant, 7, 2, length_m=(0.09, 0.24),
-        width_m=(0.0035, 0.009), lean_rad=(0.2, 0.65),
+        width_m=(0.0045, 0.012), lean_rad=(0.12, 0.47), bend_rad=(-1.38, -0.18),
     )
-    return mesh["vertices"] * (1.35, 1.35, 1), mesh["faces"]
+    return mesh["vertices"], mesh["faces"]
 
 
 @cache
