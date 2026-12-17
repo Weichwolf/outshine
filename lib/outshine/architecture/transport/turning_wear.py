@@ -5,32 +5,11 @@ from itertools import product
 import numpy as np
 import shapely
 
-from .ground_turn_clearance import TURN_RADII_M, junction_arms
-from .service_maneuver import fit_service_turn
+from .ground_turn_clearance import junction_arms, lane_turns
 
 
 def _tracks(origin, entry, exit, offsets, pavement):
-    inward, approach = entry
-    outward, departure = exit
-    forward = -inward
-    normal = forward[::-1] * [-1, 1]
-    sine = normal @ outward
-    if abs(sine) < 1e-6:
-        return
-    side = outward[::-1] * [-1, 1]
-    transform = np.c_[inward, -outward]
-    a, b = np.linalg.solve(transform, side * offsets[1] - normal * offsets[0])
-    pivot = origin + inward * a + normal * offsets[0]
-    tangent = abs(sine) / (1 + forward @ outward)
-    for radius in TURN_RADII_M[::-1]:
-        trim = radius * tangent
-        if not (0 < a + trim <= approach and 0 < b + trim <= departure):
-            continue
-        turn = fit_service_turn(
-            forward, outward, pivot, pivot + (departure - b) * outward, radius
-        )
-        if turn is None:
-            continue
+    for turn in lane_turns(origin, entry, exit, offsets):
         tracks = shapely.linestrings(turn.wheels()[:-1, 0].transpose(1, 0, 2))
         if shapely.covers(pavement, tracks).all():
             yield from tracks

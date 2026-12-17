@@ -39,6 +39,31 @@ def junction_arms(axis, junction):
     return arms
 
 
+def lane_turns(origin, entry, exit, offsets):
+    """Fit tangent arcs between signed lane centres within both available arms."""
+    inward, approach = entry
+    outward, departure = exit
+    forward = -inward
+    normal = forward[::-1] * [-1, 1]
+    sine = normal @ outward
+    if abs(sine) < 1e-6:
+        return
+    side = outward[::-1] * [-1, 1]
+    transform = np.c_[inward, -outward]
+    a, b = np.linalg.solve(transform, side * offsets[1] - normal * offsets[0])
+    pivot = origin + inward * a + normal * offsets[0]
+    tangent = abs(sine) / (1 + forward @ outward)
+    for radius in TURN_RADII_M[::-1]:
+        trim = radius * tangent
+        if not (0 < a + trim <= approach and 0 < b + trim <= departure):
+            continue
+        turn = fit_service_turn(
+            forward, outward, pivot, pivot + (departure - b) * outward, radius
+        )
+        if turn is not None:
+            yield turn
+
+
 def _turn_overruns_landing(junction, entry, exit, pavement, landings):
     inward, approach = entry
     outward, departure = exit
