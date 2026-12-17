@@ -10,6 +10,7 @@ import shapely
 from outshine.geometry.polygons import polygons
 
 from .channel_shore import ChannelShore
+from .connected_water import STILL_WATER
 
 SHORE_REACH_M = 14.0
 CONTACT_TOLERANCE_M = 2e-6
@@ -173,7 +174,7 @@ class ShoreGrade:
         feet = None
         if self.revetments is not None:
             feet = coast_feet(index.geometries[indices[1, chosen]], bank_points)
-            blend = shapely.distance(feet, self.revetments) / REVETMENT_TRANSITION_M
+            blend = self.revetment_distance(feet) / REVETMENT_TRANSITION_M
             pullback = weights * smoothstep(np.clip(blend, 0, 1))
         confidence = rim_height = rim_xy = bank_grade = None
         if coverage := getattr(source, "surveyed_bank_weight", None):
@@ -253,14 +254,48 @@ class ShoreGrade:
         for body, first, count in zip(*groups, strict=True):
             yield self.bodies[body], self.contacts[body], banks[edges[first:first + count]]
 
+    @cached_property
+    def revetment_ends(self):
+        """Locate wall ends along each continuous shoreline in metres."""
+        ends = shapely.get_parts(self.revetments.boundary)
+        chains = shapely.get_parts(shapely.line_merge(self.contacts))
+        rows, hits = shapely.STRtree(ends).query(
+            chains, predicate="dwithin", distance=CONTACT_TOLERANCE_M
+        )
+        for_chain = {}
+        for row in np.unique(rows):
+            chain = chains[row]
+            stations = shapely.line_locate_point(chain, ends[hits[rows == row]])
+            if chain.is_closed:
+                stations = np.r_[stations, stations.max() - chain.length, stations.min() + chain.length]
+            for_chain[chain] = np.sort(stations)
+        return for_chain
+
+    def revetment_distance(self, feet):
+        # A Euclidean fade can lift the opposite bank of a narrow inlet.
+        distance = shapely.distance(feet, self.revetments)
+        nearby = np.flatnonzero(
+            (distance > CONTACT_TOLERANCE_M) & (distance < REVETMENT_TRANSITION_M)
+        )
+        if not len(nearby):
+            return distance
+        distance[nearby] = REVETMENT_TRANSITION_M
+        index = shapely.STRtree(feet[nearby])
+        for chain, ends in self.revetment_ends.items():
+            rows = nearby[index.query(chain, predicate="dwithin", distance=CONTACT_TOLERANCE_M)]
+            if len(rows):
+                at = shapely.line_locate_point(chain, feet[rows])
+                i = np.searchsorted(ends, at)
+                left = ends[np.maximum(i - 1, 0)]
+                right = ends[np.minimum(i, len(ends) - 1)]
+                distance[rows] = np.minimum(abs(at - left), abs(at - right))
+        return distance
+
     def revetment_edges(self, edges):
         if self.revetments is None:
             return np.zeros(len(edges), dtype=bool)
-        return shapely.dwithin(
-            shapely.points(edges[:, :, :2].mean(axis=1)),
-            self.revetments,
-            REVETMENT_TRANSITION_M,
-        )
+        feet = shapely.points(edges[:, :, :2].mean(axis=1))
+        return self.revetment_distance(feet) < REVETMENT_TRANSITION_M
 
 
 def smoothstep(t):
@@ -282,31 +317,46 @@ def segment_index(geometries):
     return shapely.STRtree(edges), owners[parent[lines[starts]]]
 
 
-def bridge_revetments(shore, source, decks, paving, ground):
-    if not decks or paving.is_empty:
-        return None
-    reach = shapely.union_all([deck.footprint for deck in decks]).buffer(SHORE_REACH_M)
-    paving = paving.intersection(reach.buffer(SHORE_REACH_M))
+def paved_revetments(shore, source, decks, paving, ground):
+    """Retain a bank where a fitted hard surface leaves too little dry run."""
     if paving.is_empty:
         return None
+    bridges = shapely.union_all([deck.footprint for deck in decks]).buffer(SHORE_REACH_M)
+    edge_index, _ = segment_index((paving.boundary,))
+    shapely.prepare(paving)
     result = []
     for body, contact in zip(shore.bodies, shore.contacts, strict=True):
-        line = shapely.segmentize(contact.intersection(reach), 1.0)
-        segments, _ = segment_index((line,))
-        segments = segments.geometries
-        if not len(segments):
+        lake = (
+            body.water_class in STILL_WATER
+            and not body.intermittent and body.control is None
+        )
+        if not lake:
+            contact = contact.intersection(bridges)
+        if contact.is_empty:
             continue
+        index, _ = segment_index((shapely.segmentize(contact, 1.0),))
+        segments = index.geometries
         feet = shapely.line_interpolate_point(segments, 0.5, normalized=True)
-        connections = shapely.shortest_line(feet, paving)
+        hits, edges = edge_index.query_nearest(
+            feet, max_distance=SHORE_REACH_M, all_matches=False
+        )
+        if not len(hits):
+            continue
+        feet = feet[hits]
         xy = shapely.get_coordinates(feet)
-        road = shapely.get_coordinates(shapely.get_point(connections, 1))
+        road = shapely.get_coordinates(coast_feet(edge_index.geometries[edges], feet))
+        inside = shapely.contains_xy(paving, *xy.T)
+        road[inside] = xy[inside]
         level = body.heights(source, xy)
         rise = ground(xy) - level
         paved_rise = ground(road) - level
-        short = paved_rise > NATURAL_BANK_GRADE * shapely.length(connections)
+        run = np.linalg.norm(road - xy, axis=1)
+        short = (rise >= MINIMUM_RETAINED_RISE_M) & (paved_rise > NATURAL_BANK_GRADE * run)
+        # Ignore a nearer route across an inlet or on the opposite bank.
+        connections = shapely.linestrings(np.stack((xy[short], road[short]), axis=1))
         dry = shapely.length(shapely.intersection(connections, body.footprint)) < 1e-5
-        result.extend(segments[(rise >= MINIMUM_RETAINED_RISE_M) & short & dry])
-    return shapely.union_all(result) if result else None
+        result.extend(segments[hits[short][dry]])
+    return shapely.line_merge(shapely.union_all(result)) if result else None
 
 
 def shore_grade(bodies, extent, protected, *, neighbor=None, retaining_height=None):
