@@ -11,6 +11,8 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.geometry.triangle_projection import project_triangles
 from outshine.terrain.ground_surface import cut_terrain
 
+from .road_bridge_piers import fit_road_bridge_pier
+from .supports import SupportVolumeBuilder
 from .viaduct_excavation import pavement_excavation
 
 
@@ -67,3 +69,69 @@ def passage_deck(plan, ground, *, thickness_m, clearance_m):
     path, paving = cut_terrain(floor.vertices, floor.triangles, opening)
     drainage = Mesh(np.vstack((land, path)), np.vstack((soil, paving + len(land))))
     return PassageDeck(opening, soffit, drainage)
+
+
+def _post_sites(area, spacing, inset, offset):
+    for panel in polygons(area.buffer(-inset, join_style="mitre")):
+        for edge in shapely.get_segments(panel.exterior):
+            if edge.length < inset:
+                continue
+            count = int(np.ceil(edge.length / spacing))
+            yield from shapely.line_interpolate_point(
+                edge, (np.arange(count) + offset) / count, normalized=True
+            )
+
+
+def _bearing_surface(mesh):
+    panels = shapely.polygons(mesh.vertices[mesh.triangles, :2])
+    return Mesh(mesh.vertices, mesh.triangles[shapely.area(panels) > 0])
+
+
+def passage_deck_piers(
+    deck, area, ground, *, radius_m, spacing_m, inset_m, footing_m, reach_m, reserved
+):
+    """Fit whole contacts, then check reach within each separate opening."""
+    dimensions = radius_m, spacing_m, inset_m, footing_m, reach_m
+    if not np.isfinite(dimensions).all() or min(dimensions) <= 0 or inset_m <= radius_m:
+        raise ValueError(
+            "positive pier dimensions and an inset wider than the radius required"
+        )
+    builder = SupportVolumeBuilder(
+        _bearing_surface(ground), _bearing_surface(deck.soffit)
+    )
+    outside = area.boundary.buffer(CONTACT_TOLERANCE_M)
+    piers = []
+    missing = deck.opening
+    for phase in (0, 0.5):
+        sites = np.asarray(
+            list(_post_sites(area, spacing_m, inset_m, phase)), dtype=object
+        )
+        feet = shapely.buffer(sites, radius_m, quad_segs=3)
+        eligible = (
+            shapely.covers(deck.opening, feet)
+            & shapely.dwithin(missing, feet, reach_m)
+            & ~shapely.intersects(reserved, feet)
+        )
+        candidates = feet[eligible]
+        index = shapely.STRtree(candidates)
+        taken = np.zeros(len(candidates), bool)
+        for i, foot in enumerate(candidates):
+            if taken[i]:
+                continue
+            pier = fit_road_bridge_pier(builder, foot, footing_m, CONTACT_TOLERANCE_M)
+            if pier is not None:
+                piers.append(pier)
+                taken[index.query(foot, "intersects")] = True
+        reserved = reserved.union(shapely.union_all([p.footprint for p in piers]))
+        gaps = []
+        for opening in polygons(deck.opening):
+            abutment = opening.boundary.difference(outside)
+            contacts = [
+                pier.footprint for pier in piers if opening.covers(pier.footprint)
+            ]
+            supports = shapely.union_all([abutment, *contacts])
+            gaps.append(opening.difference(supports.buffer(reach_m)))
+        missing = shapely.union_all(gaps)
+        if missing.is_empty:
+            return tuple(piers)
+    return None

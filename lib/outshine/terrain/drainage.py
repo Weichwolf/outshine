@@ -99,7 +99,16 @@ def _drainage_grid(area, pitch_m, margin_m, max_samples):
 
 
 def _compare_drainage(
-    before, after, area, obstacles, pitch_m, margin_m, max_samples, *, trace=False
+    before,
+    after,
+    area,
+    obstacles,
+    pitch_m,
+    margin_m,
+    max_samples,
+    *,
+    trace=False,
+    added_barriers=None,
 ):
     grid = _drainage_grid(area, pitch_m, margin_m, max_samples)
     if grid is None:
@@ -120,8 +129,16 @@ def _compare_drainage(
     covered = exterior & old_covered & new_covered
     receivers = np.full(old.shape, -1, dtype=np.int32) if trace else None
     previous = spill_elevations(np.where(covered, old, np.inf), receivers=receivers)
+    if added_barriers is not None:
+        # Do not mask the original flow path when introducing supports.
+        blocked = added_barriers.buffer(pitch_m / np.sqrt(2))
+        covered &= ~shapely.intersects_xy(blocked, x, y)
     proposed = spill_elevations(np.where(covered, new, np.inf))
     draining = covered & np.isfinite(previous) & np.isfinite(proposed)
+    if added_barriers is not None and np.any(
+        covered & np.isfinite(previous) & ~draining
+    ):
+        return None
     if not np.any(draining & edited) or np.any(edited & covered & ~draining):
         return None
     depth_change = np.zeros_like(old)
@@ -141,13 +158,28 @@ def _compare_drainage(
 
 
 def added_ponding_depth(
-    before, after, area, obstacles, *, pitch_m, margin_m, max_samples
+    before,
+    after,
+    area,
+    obstacles,
+    *,
+    pitch_m,
+    margin_m,
+    max_samples,
+    added_barriers=None,
 ):
     """Compare spill depths on common samples with an open window perimeter."""
     if area.is_empty:
         return 0.0
     result = _compare_drainage(
-        before, after, area, obstacles, pitch_m, margin_m, max_samples
+        before,
+        after,
+        area,
+        obstacles,
+        pitch_m,
+        margin_m,
+        max_samples,
+        added_barriers=added_barriers,
     )
     return None if result is None else float(result[-1].max(initial=0))
 

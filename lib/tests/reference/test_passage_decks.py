@@ -3,8 +3,12 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.passage_decks import passage_deck
+from outshine.architecture.transport.passage_decks import (
+    passage_deck,
+    passage_deck_piers,
+)
 from outshine.contracts import Mesh
+from outshine.terrain.drainage import added_ponding_depth
 from outshine.terrain.wall_ground import WallGround
 
 
@@ -60,3 +64,53 @@ class PassageDeckTest(unittest.TestCase):
         )
         self.assertTrue(result.opening.disjoint(shapely.box(2.01, 0, 3.99, 2)))
         self.assertEqual(len(shapely.get_parts(result.opening)), 2)
+
+    def test_piers_seat_on_both_surfaces_and_respect_reservations(self):
+        ground = patch(-1, 7, -1, -1)
+        span = deck(ground)
+        area = shapely.box(0, 0, 6, 2)
+
+        def fit(reserved):
+            return passage_deck_piers(
+                span,
+                area,
+                ground,
+                radius_m=0.06,
+                spacing_m=1.5,
+                inset_m=0.16,
+                footing_m=0.2,
+                reach_m=1.25,
+                reserved=reserved,
+            )
+
+        piers = fit(shapely.Polygon())
+        self.assertTrue(piers)
+        for i, pier in enumerate(piers):
+            np.testing.assert_allclose(pier.contact.lower_contact.vertices[:, 2], -1)
+            np.testing.assert_allclose(pier.contact.upper_contact.vertices[:, 2], -0.1)
+            self.assertTrue(
+                all(pier.footprint.disjoint(other.footprint) for other in piers[:i])
+            )
+        self.assertIsNone(fit(area))
+
+    def test_new_barrier_cannot_hide_the_original_flow_path(self):
+        def valley(xy):
+            return np.abs(xy[:, 0]) + 0.05 * xy[:, 1]
+
+        def depth(barrier):
+            return added_ponding_depth(
+                valley,
+                valley,
+                shapely.box(-1, -1, 1, 1),
+                shapely.Polygon(),
+                pitch_m=0.1,
+                margin_m=1,
+                max_samples=10000,
+                added_barriers=barrier,
+            )
+
+        self.assertEqual(depth(None), 0)
+        # Water spills upstream at y=2, above the first free row at y=0.2.
+        self.assertAlmostEqual(
+            depth(shapely.box(-0.5, -0.1, 0.5, 0.1)), (2 - 0.2) * 0.05
+        )
