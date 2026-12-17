@@ -55,6 +55,7 @@ from outshine.terrain.ground_surface import (
     margin_weights,
     partition_ground,
     partition_triangles,
+    stair_soil_edges,
     surface_labels,
 )
 from outshine.terrain.land_cover import cover_material
@@ -1617,6 +1618,25 @@ class GroundSurfaceTest(unittest.TestCase):
         )
         self.assertTrue(routes["road"].equals(carriageway))
         self.assertTrue(routes["sidewalk"].covers(Point(0.1, -0.5)))
+
+    def test_landing_dust_stops_at_the_wall_and_requires_soil_at_both_ends(self):
+        rim = np.array([[0, 0, 2], [1, 0, 2], [2, 0, 2], [3, 0, 2]], dtype=float)
+        walls = [(rim[[[0, 1], [1, 2], [2, 3]]], 2.0)]
+        walk = np.vstack((rim, [[1, 1, 2], [3.5, 0, 2]]))
+        soil = np.vstack((rim, [[1, -1, 2], [3.5, 0, 2]]))
+        faces = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 5, 4]])
+        walks = [(walk, faces)]
+        ground = [(soil, faces[:, ::-1])]
+        edges = stair_soil_edges(walls, walks, ground)
+        self.assertTrue(edges.equals(LineString([(0, 0), (3.5, 0)])))
+
+        # A lower pavement continues under the raised middle of the landing.
+        raised = [(rim[[[0, 1], [2, 3]]], 2.0), (rim[[[1, 2]]], 2.8)]
+        soil[3, 2] -= 0.1
+        for order in (raised, raised[::-1]):
+            edges = stair_soil_edges(order, walks, ground)
+            self.assertTrue(edges.equals(LineString([(0, 0), (1, 0)])))
+        self.assertIsNone(stair_soil_edges(walls, walks, []))
 
     def test_walk_dust_changes_only_the_finish_of_the_fitted_plane(self):
         edge = LineString([(-2, 0), (6, 0)])

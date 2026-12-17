@@ -18,7 +18,7 @@ from outshine.architecture.transport.route_class import (
     route_storey,
 )
 from outshine.geometry import triangle_projection
-from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, incident_triangles
 from outshine.materials.channel_bank import CHANNEL_BANK
 
 PASSAGE_WIDTH_M = 0.80
@@ -220,6 +220,39 @@ def walk_terrain_edges(walks, extent, excluded):
     return walks.boundary.difference(
         reserved.buffer(ROAD_WIDTH["path"] / 4, quad_segs=4)
     )
+
+
+def stair_soil_edges(walls, walks, soils):
+    """Recover actual soil contacts along landings and their adjoining shoulders."""
+    if not walls:
+        return None
+    rims = np.concatenate([rim for rim, _ in walls])
+    heights = np.repeat([z for _, z in walls], [len(rim) for rim, _ in walls])
+    lines = shapely.linestrings(rims[:, :, :2])
+    index = shapely.STRtree(lines)
+    raised = (abs(rims[:, :, 2] - heights[:, None]) > CONTACT_TOLERANCE_M).any(axis=1)
+    walls_above_soil = shapely.STRtree(lines[raised])
+    candidates = []
+    for points, faces in walks:
+        sides = points[faces][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2, 3)
+        centres = shapely.points(sides[:, :, :2].mean(axis=1))
+        near, _ = index.query_nearest(
+            centres, max_distance=ROAD_WIDTH["path"] / 2, all_matches=False
+        )
+        # A lower walk can share the soil edge underneath a projecting landing.
+        hidden, _ = walls_above_soil.query(
+            centres[near], "dwithin", distance=CONTACT_TOLERANCE_M
+        )
+        candidates.append(sides[np.delete(near, hidden)])
+    edges = np.concatenate(candidates)
+    matched = np.zeros(len(edges), dtype=bool)
+    for indices, _ in incident_triangles(edges, soils):
+        matched[indices] = True
+    if matched.any():
+        return shapely.union_all(
+            shapely.linestrings(edges[matched, :, :2]), grid_size=1e-6
+        )
+    return None
 
 
 def boundary_contact(footprint, boundary):
