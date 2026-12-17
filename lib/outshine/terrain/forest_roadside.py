@@ -3,13 +3,14 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import index_triangles
 from outshine.geometry.polygons import polygonal_area
 from outshine.terrain.ground_surface import (
-    WALK_DUST_MARGIN_M,
     partition_triangles,
     shared_edges,
     terrain_triangles,
 )
+from outshine.terrain.surface_relief import indexed_boundary_distance
 
 FOREST_ROADSIDE = "forest roadside"
 ROADSIDE_AGGREGATE = "forest shoulder aggregate"
@@ -19,6 +20,8 @@ OCHRE_ROADSIDE = "ochre roadside"
 OCHRE_AGGREGATE = "compacted ochre aggregate"
 SHOULDER_WIDTH_M = 1.45
 PAVEMENT_MARGIN_M = 0.52
+WALK_DUST_MARGIN_M = 0.45
+WALK_DUST_FRACTION = 0.91
 
 
 def junction_margins(road, walk, excluded):
@@ -32,7 +35,6 @@ def junction_margins(road, walk, excluded):
     corners = contacts[shapely.get_dimensions(contacts) == 0]
     if not len(corners):
         return shapely.LineString(), shapely.LineString()
-    reach = max(PAVEMENT_MARGIN_M, WALK_DUST_MARGIN_M)
     ends = shapely.multipoints(corners)
     obstacles = shapely.union_all(excluded)
 
@@ -41,7 +43,7 @@ def junction_margins(road, walk, excluded):
         return local.difference(obstacles.buffer(radius, quad_segs=4))
 
     roadside = road.boundary.difference(walk, grid_size=1e-6)
-    return exposed(outline, reach), exposed(roadside, SHOULDER_WIDTH_M)
+    return exposed(outline, PAVEMENT_MARGIN_M), exposed(roadside, SHOULDER_WIDTH_M)
 
 
 def roadside_contacts(road, ground, reserved, *, clearance=SHOULDER_WIDTH_M):
@@ -96,6 +98,45 @@ def pavement_margin_breaks(edges, road):
         edges.buffer(width, quad_segs=4).boundary.intersection(road)
         for width in (0.14, 0.30, PAVEMENT_MARGIN_M)
     )
+
+
+def walk_dust_weights(edge, points):
+    gap = indexed_boundary_distance(edge)(points[:, :2], WALK_DUST_MARGIN_M)
+    return (WALK_DUST_FRACTION * np.maximum(0, 1 - gap / WALK_DUST_MARGIN_M)).astype(
+        "f4"
+    )
+
+
+def subdivide_walk_margin(draw, sections, edge):
+    """Cut the finish on its solved planes, retaining the concrete panel stations."""
+    faces = np.asarray(draw.faces)
+    ground = np.zeros(len(faces), dtype=bool)
+    for part in sections:
+        ground[part] = True
+    points = np.asarray(draw.vertices)
+    panels = draw.blend.ndim == 2
+    if panels:
+        points = np.column_stack((points, draw.blend[:, 1]))
+    fixed = [faces[~ground]]
+    cut = edge.buffer(WALK_DUST_MARGIN_M, quad_segs=4).boundary
+    for _, samples, triangles in partition_triangles(
+        points,
+        faces[ground],
+        np.zeros(ground.sum(), dtype=int),
+        (draw.material,),
+        {},
+        breaks=(cut,),
+    ):
+        if samples is points:
+            fixed.append(triangles)
+            continue
+        samples, triangles = index_triangles(samples, triangles)
+        margin = walk_dust_weights(edge, samples)
+        if panels:
+            margin = np.column_stack((margin, samples[:, 3])).astype("f4")
+        yield draw._replace(vertices=samples[:, :3], faces=triangles, blend=margin)
+    if any(map(len, fixed)):
+        yield draw._replace(faces=np.concatenate(fixed))
 
 
 def subdivide_open_shoulder(vertices, faces, edge):

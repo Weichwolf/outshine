@@ -97,6 +97,8 @@ from outshine.terrain.forest_roadside import (
     pavement_margin_weights,
     shoulder_weights,
     subdivide_open_shoulder,
+    subdivide_walk_margin,
+    walk_dust_weights,
 )
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granite_corestones import granite_corestones
@@ -107,8 +109,6 @@ from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     ROUTE_MATERIALS,
     SOIL_MATERIALS,
-    WALK_DUST_FRACTION,
-    WALK_DUST_MARGIN_M,
     dirt_road_weights,
     indexed_surface_elevations,
     margin_weights,
@@ -2147,7 +2147,20 @@ class SceneView:
                 else None
             )
             draw = SurfaceDraw(name, verts, faces, blend, normals=normals)
-            if name == "ground" and blend is None and road_edge is not None:
+            if (
+                name in PAVED_WALK_MATERIALS
+                and blend is not None
+                and self.local is not None
+                and self.local.support.walk_terrain_edges is not None
+                and faces is self.local[name][1]
+                and (sections := self.local.support.ground_pavement_faces.get(name))
+            ):
+                draws.extend(
+                    subdivide_walk_margin(
+                        draw, sections, self.local.support.walk_terrain_edges
+                    )
+                )
+            elif name == "ground" and blend is None and road_edge is not None:
                 draws.extend(
                     draw._replace(vertices=points, faces=triangles)
                     for points, triangles in subdivide_open_shoulder(verts, faces, road_edge)
@@ -4685,10 +4698,10 @@ class SceneView:
             if not len(faces):
                 return None
             ground = np.unique(faces)
-            distance = indexed_boundary_distance(self.local.support.walk_terrain_edges)
-            gap = distance(points[ground, :2], WALK_DUST_MARGIN_M)
             weights = np.zeros(len(points), dtype="f4")
-            weights[ground] = WALK_DUST_FRACTION * np.maximum(0, 1 - gap / WALK_DUST_MARGIN_M)
+            weights[ground] = walk_dust_weights(
+                self.local.support.walk_terrain_edges, points[ground]
+            )
             return weights
         if name == "meadow" and self.local.support.meadow_woodland_edges is not None:
             return margin_weights(

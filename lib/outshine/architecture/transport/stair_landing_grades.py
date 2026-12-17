@@ -45,7 +45,7 @@ def _approach(leg, centre, reach, width, roads):
     return shapely.LineString(ends)
 
 
-def _junctions(stairs, routes, roads):
+def landing_junctions(stairs, routes, roads):
     ends = [port for stair in stairs for port in stair.ports]
     if not ends:
         return
@@ -82,6 +82,24 @@ def _junctions(stairs, routes, roads):
                         width,
                         port.elevation,
                     )
+
+
+def landing_grade_breaks(sites, walks, exposed):
+    """Resolve each half of the through walk independently at stair junctions."""
+    for width in sorted({width for _, width, _ in sites}):
+        axes = [axis for axis, span, _ in sites if span == width]
+        reach = max(
+            width / 2 + max(width, MINIMUM_END_CROSSFALL_REACH_M),
+            MAX_CUT_FILL_M / MAXIMUM_GRADE,
+        )
+        # Retain whole contours. Ending a cut inside an adjacent triangle
+        # changes the locked boundary of the extended fit.
+        inset = exposed.buffer(width / 4, quad_segs=4).boundary
+        contours = shapely.get_parts(inset.intersection(walks))
+        nearby = shapely.STRtree(contours).query(
+            axes, predicate="dwithin", distance=reach
+        )
+        yield from contours[np.unique(nearby[1])]
 
 
 def _height_indices(xy, edges, movable):
@@ -203,8 +221,7 @@ def _fit(triangles, tread, walk, axis, width, level, reach, terrace, extended=Fa
             return fitted[faces]
 
 
-def fit_landing_grades(partitions, stairs, routes, tops, roads, *, graded):
-    sites = list(_junctions(stairs, routes, roads))
+def fit_landing_grades(partitions, sites, tops, *, graded):
     if not sites:
         yield from partitions
         return

@@ -35,16 +35,17 @@ from outshine.terrain.forest_roadside import (
     PAVEMENT_MARGIN_M,
     ROADSIDE_AGGREGATE,
     SHOULDER_WIDTH_M,
+    WALK_DUST_FRACTION,
+    WALK_DUST_MARGIN_M,
     junction_margins,
     roadside_contacts,
+    subdivide_walk_margin,
 )
 from outshine.terrain.ground_surface import (
     DIRT_ROAD_SHOULDER_M,
     MEADOW_MARGIN_M,
     ROAD_WIDTH,
     TRAIL_SHOULDER_M,
-    WALK_DUST_FRACTION,
-    WALK_DUST_MARGIN_M,
     at_grade_routes,
     carriageway_footprint,
     dirt_road_weights,
@@ -1616,6 +1617,32 @@ class GroundSurfaceTest(unittest.TestCase):
         )
         self.assertTrue(routes["road"].equals(carriageway))
         self.assertTrue(routes["sidewalk"].covers(Point(0.1, -0.5)))
+
+    def test_walk_dust_changes_only_the_finish_of_the_fitted_plane(self):
+        edge = LineString([(-2, 0), (6, 0)])
+        points = np.array([[0, 0, 1], [4, 0, 1.2], [0, 2, 0.8]])
+        vertices = np.vstack((points, points + [0, 0, 4]))
+        faces = np.arange(6).reshape(2, 3)
+        fields = np.column_stack(([WALK_DUST_FRACTION] * 2 + [0] * 4, vertices[:, 0]))
+        draw = SurfaceDraw("sidewalk", vertices, faces, fields)
+        for width in (0.18, 0.72):
+            with patch("outshine.terrain.forest_roadside.WALK_DUST_MARGIN_M", width):
+                cut, bridge = subdivide_walk_margin(draw, (slice(0, 1),), edge)
+            np.testing.assert_array_equal(bridge.faces, faces[1:])
+            x, y, z = cut.vertices.T
+            np.testing.assert_allclose(z, 1 + 0.05 * x - 0.1 * y)
+            np.testing.assert_allclose(cut.blend[:, 1], x, atol=1e-6)
+            np.testing.assert_allclose(
+                cut.blend[:, 0],
+                WALK_DUST_FRACTION * np.maximum(0, 1 - y / width),
+                atol=1e-6,
+            )
+            self.assertTrue(np.isclose(y, width).any())
+            self.assertAlmostEqual(
+                shapely.area(shapely.polygons(cut.vertices[cut.faces, :2])).sum(), 4
+            )
+        np.testing.assert_array_equal(draw.vertices[:3], points)
+        np.testing.assert_array_equal(draw.faces, np.arange(6).reshape(2, 3))
 
     def test_walk_dust_continues_across_stone_and_concrete_only_at_the_soil_edge(self):
         source = SimpleNamespace(

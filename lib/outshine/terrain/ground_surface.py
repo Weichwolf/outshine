@@ -45,8 +45,6 @@ ROUTE_MATERIALS = ("road", "sidewalk", "paving", "unpaved path", "unpaved road")
 SOIL_MATERIALS = ("ground", "forest floor", "grass", "meadow", CHANNEL_BANK)
 TRAIL_SHOULDER_M = 0.42
 TRAIL_LITTER_REACH_M = 0.68
-WALK_DUST_MARGIN_M = 0.45
-WALK_DUST_FRACTION = 0.91
 MINERAL_TRAIL_SHOULDER_M = 0.54
 MEADOW_MARGIN_M = 2.4
 DIRT_ROAD_SHOULDER_M = 0.82
@@ -220,7 +218,7 @@ def walk_terrain_edges(walks, extent, excluded):
         return walks
     reserved = shapely.union_all([extent.boundary, *excluded])
     return walks.boundary.difference(
-        reserved.buffer(WALK_DUST_MARGIN_M, quad_segs=4)
+        reserved.buffer(ROAD_WIDTH["path"] / 4, quad_segs=4)
     )
 
 

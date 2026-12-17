@@ -235,7 +235,11 @@ from outshine.architecture.transport.stair_branches import (
 from outshine.architecture.transport.stair_continuations import stair_continuations
 from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.stair_hall_landings import share_hall_landings
-from outshine.architecture.transport.stair_landing_grades import fit_landing_grades
+from outshine.architecture.transport.stair_landing_grades import (
+    fit_landing_grades,
+    landing_grade_breaks,
+    landing_junctions,
+)
 from outshine.architecture.transport.stair_landings import LandingPiece, local_landings
 from outshine.architecture.transport.stair_street_returns import connect_street_returns
 from outshine.architecture.transport.stairs import (
@@ -322,7 +326,6 @@ from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     ROUTE_MATERIALS,
     SOIL_MATERIALS,
-    WALK_DUST_MARGIN_M,
     at_grade_routes,
     at_grade_width,
     carriageway_footprint,
@@ -3234,9 +3237,8 @@ def _fit_ground_contacts(
         edges = edges.union(corners)
     if not edges.is_empty:
         support.walk_terrain_edges = edges
-        breaks.append(
-            edges.buffer(WALK_DUST_MARGIN_M, quad_segs=4).boundary.intersection(walks)
-        )
+    landing_sites = list(landing_junctions(ground_stairs, paved, roads["road"]))
+    breaks.extend(landing_grade_breaks(landing_sites, walks, edges))
     cover_start = first_tram + len(tram)
     ground_cover = plan_ground_cover(
         source.features,
@@ -3437,7 +3439,7 @@ def _fit_ground_contacts(
         breaks=breaks,
     )
     partitions = fit_landing_grades(
-        partitions, ground_stairs, paved, stair_tops, roads["road"], graded=graded
+        partitions, landing_sites, stair_tops, graded=graded
     )
     stair_walls = []
     hall_paving = {}
