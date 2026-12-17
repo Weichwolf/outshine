@@ -55,6 +55,12 @@ class GroundCrosswalk:
         )
 
     @property
+    def grade_reservation(self):
+        if self.connected_course is None:
+            return self.footprint
+        return self.footprint.union(self.connected_course.buffer(self.width / 2))
+
+    @property
     def centreline_grade(self):
         return profile_grade(self.walking_profile)
 
