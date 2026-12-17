@@ -525,9 +525,28 @@ class StairwayTest(unittest.TestCase):
         self.assertIn("stair limestone", guards(box(-1, 0.59, 0.11, 2.56), 0.4))
         vertices = np.asarray(close["painted iron"][0])
         for sign in (-1, 1):
+            corridor = box(-1, sign * 0.60, 9, sign * 2.4)
+            tight = guards(corridor, 0.4)
+            y = sign * np.asarray(tight["painted iron"][0])[:, 1]
+            self.assertGreaterEqual(y[y > 0].min(), 0.40)
+            self.assertLess(y[y > 0].max(), 0.60)
+            baseline = sign * vertices[:, 1]
+            np.testing.assert_array_equal(y[y < 0], baseline[baseline < 0])
             rail = vertices[sign * vertices[:, 1] > 0]
             self.assertGreater(np.ptp(rail[:, 0]), 7.5)
             self.assertGreater(np.ptp(rail[:, 2]), 1.0)
+
+    def test_narrow_stair_beside_walk_preserves_the_central_passage(self):
+        stair = fit_counted_stairway(LineString([(0, 0), (8, 0)]), 1.2, (0, 1.8), 10)
+        area = box(-1, 0.51, 9, 2.4)
+        xy = np.asarray(area.exterior.coords)[:4]
+        floor = Mesh(np.c_[xy, np.zeros(4)], np.array([[0, 1, 2], [0, 2, 3]]))
+        walk = SimpleNamespace(footprint=area, surface=SimpleNamespace(mesh=floor))
+        mesh = MeshBuffers()
+        draw_stair_guards(mesh, [stair], [], keep_clear=(walk,))
+        y = np.asarray(mesh["painted iron"][0])[:, 1]
+        self.assertLess(y.max(), 0.51)
+        self.assertGreaterEqual(y[y > 0].min() - y[y < 0].max(), 0.8 - 1e-9)
 
     def test_counted_stair_fits_the_goings_between_risers_at_the_exact_limit(self):
         length = 6 * 0.28
