@@ -1344,19 +1344,28 @@ def _station_leg(world, case, path, surfaces):
         pieces.append(vertices[faces])
     points = np.concatenate(pieces).reshape(-1, 3)
     mesh = Mesh(points, np.arange(len(points)).reshape(-1, 3))
-    trace = find_paved_walk(
-        mesh,
-        path.buffer(case["width_m"]),
-        path.coords[0],
-        path.coords[-1],
-        width=case["width_m"],
-        maximum_grade=case["maximum_grade"],
-        maximum_crossfall=case["maximum_crossfall"],
-        maximum_sites=2,
-        maximum_traces=len(path.coords),
-        verified_guides=(path,),
-    )
-    assert trace is not None and trace.hausdorff_distance(path) < 0.001, path
+    # Trace each leg of the specified course. A shortest path between
+    # endpoints can skip a turn even when both legs are usable.
+    corridor = path.buffer(case["width_m"])
+    sections = []
+    for edge in shapely.get_segments(path):
+        section = find_paved_walk(
+            mesh,
+            corridor,
+            *edge.coords,
+            width=case["width_m"],
+            maximum_grade=case["maximum_grade"],
+            maximum_crossfall=case["maximum_crossfall"],
+            maximum_sites=2,
+            maximum_traces=1,
+        )
+        assert section is not None, edge
+        xyz = shapely.get_coordinates(section, include_z=True)
+        if sections:
+            assert abs(sections[-1][-1, 2] - xyz[0, 2]) <= CONTACT_TOLERANCE_M
+        sections.append(xyz[1:] if sections else xyz)
+    trace = shapely.LineString(np.vstack(sections))
+    assert trace.hausdorff_distance(path) < 0.001, path
     strip = path.buffer(case["width_m"] / 2, quad_segs=32)
     floor, _ = _strip_floor(mesh, strip)
     _check_headroom(world, floor, strip.bounds, case)
