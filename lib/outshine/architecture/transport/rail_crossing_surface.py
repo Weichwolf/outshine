@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from functools import partial
-from itertools import combinations
+from itertools import combinations, product
 
 import numpy as np
 import shapely
@@ -259,7 +259,28 @@ def _walk_ties(tracks, vertices, xy, contact):
         if len(ids):
             datum = terrain_height(vertices, start[None])[0]
             allowance = (MAXIMUM_GRADE - 0.0002) * (run[ids] - width / 2)
-            yield ids, datum, allowance
+            yield ids, datum, allowance, along
+
+
+def _walk_rim(vertices, cells, weights, movable, along, n):
+    """Keep the terrain immediately outside the rail pavement walkable."""
+    sides = np.where(weights[:, 3] > 0, cells[:, 3], cells[:, 1])
+    faces = np.unique(np.column_stack((cells[:, 0], sides, cells[:, 2])), axis=0)
+    grad = _gradient_weights(vertices[:, :2], faces)
+    axes = np.array([along, along[::-1] * [-1, 1]])
+    terms = np.einsum("ij,fjk->fik", axes, grad)
+    matrix = sparse.csr_matrix(
+        (
+            terms.ravel(),
+            (np.arange(2 * len(faces)).repeat(3), faces.repeat(2, axis=0).ravel()),
+        ),
+        shape=(2 * len(faces), len(vertices)),
+    )
+    slopes = matrix @ vertices[:, 2]
+    adjusted = matrix[:, movable]
+    rows = sparse.hstack((sparse.csr_matrix((len(slopes), 2 * n)), adjusted, -adjusted))
+    caps = np.tile([MAXIMUM_GRADE - 0.0002, CROSSING_CROSSFALL - 0.0002], len(faces))
+    return rows, caps - slopes, caps + slopes
 
 
 def _fit_pavement_datum(
@@ -324,27 +345,40 @@ def _fit_pavement_datum(
 
     # Tie heights are world heights after applying the same terrain changes.
     ties = []
-    for indices, datum, allowance in _walk_ties(tracks, vertices, xy, contact):
+    for indices, datum, allowance, along in _walk_ties(tracks, vertices, xy, contact):
         select = sparse.eye(n, 2 * n, format="csr")[indices]
         change = blend[indices]
         bound = sparse.hstack((select, change, -change))
-        ties.append((bound, allowance + datum, allowance - datum))
+        rows, upper, lower = _walk_rim(
+            vertices, ids[indices], weights[indices], movable, along, n
+        )
+        reach = bound, allowance + datum, allowance - datum
+        full = (
+            sparse.vstack((bound, rows)),
+            np.r_[reach[1], upper],
+            np.r_[reach[2], lower],
+        )
+        ties.append((full, reach))
 
-    # Keep an attainable approach even when the opposite end cannot fit.
+    # Preserve as many approaches as possible. If a fixed terrain face cannot
+    # meet the crossfall, retain the original height reach at that end.
     for count in range(len(ties), -1, -1):
         for selected in combinations(ties, count):
-            rows, caps = [matrix], [rhs]
-            for bound, upper, lower in selected:
-                rows.extend((bound, -bound))
-                caps.extend((upper, lower))
-            system = sparse.vstack(rows, format="csr") if selected else matrix
-            limits = np.concatenate(caps) if selected else rhs
-            result = solve(system, limits)
-            if not result.success or np.max(system @ result.x - limits) > 1e-7:
-                continue
-            up, down = np.split(result.x[2 * n :], 2)
-            vertices[movable, 2] += up - down
-            return Mesh(np.c_[xy, result.x[:n] + blend @ (up - down)], mesh.triangles)
+            for choice in product(*selected):
+                rows, caps = [matrix], [rhs]
+                for bound, upper, lower in choice:
+                    rows.extend((bound, -bound))
+                    caps.extend((upper, lower))
+                system = sparse.vstack(rows, format="csr") if selected else matrix
+                limits = np.concatenate(caps) if selected else rhs
+                result = solve(system, limits)
+                if not result.success or np.max(system @ result.x - limits) > 1e-7:
+                    continue
+                up, down = np.split(result.x[2 * n :], 2)
+                vertices[movable, 2] += up - down
+                return Mesh(
+                    np.c_[xy, result.x[:n] + blend @ (up - down)], mesh.triangles
+                )
     return None
 
 

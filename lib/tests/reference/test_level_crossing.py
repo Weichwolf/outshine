@@ -642,6 +642,34 @@ class LevelCrossingTest(unittest.TestCase):
             self.assertIsNotNone(route)
             self.assertAlmostEqual(route.length, 6)
 
+    def test_walk_from_a_sloping_verge_across_both_tram_tracks(self):
+        source = crossing_source(
+            False,
+            light_rail=True,
+            tracks=(64, 68),
+            road_class="path",
+            road_nodes=[(64, 59), (64, 80)],
+            road_tags={"subclass": "footway"},
+            height=lambda xy: 0.06 * xy[:, 1] + 0.01 * xy[:, 0],
+        )
+        world = assemble(source, 30)
+        self.assertEqual(len(world.support.rail_walk_contacts), 1)
+        approach = BALLAST_WIDTH / 2 + 0.8
+        ends = ((0, approach), (0, -5))
+        for start, end in (ends, ends[::-1]):
+            route = world.paved_walk_route(
+                start,
+                end,
+                shapely.box(-1, -6, 1, approach + 1),
+                width=0.8,
+                maximum_grade=0.08,
+                maximum_crossfall=0.02,
+                headroom=2.1,
+                maximum_traces=1,
+            )
+            self.assertIsNotNone(route)
+            self.assertAlmostEqual(route.length, approach + 5)
+
     def test_paired_walk_reserves_the_short_approach_in_either_direction(self):
         ends = [(64, 59), (64, 80)]
         for grade, points in [(0.06, ends), (0.07, ends), (0.07, ends[::-1])]:
