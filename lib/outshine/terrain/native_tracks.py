@@ -15,11 +15,10 @@ from .ground_surface import (
     carriageway_surface,
     clip_route_areas,
     margin_weights,
-    partition_triangles,
     path_material,
     route_area,
-    terrain_triangles,
 )
+from .surface_partition import partition_tile
 
 NATIVE_SURFACES = {"unpaved", "ground", "dirt", "earth", "sand"}
 NATIVE_ROAD = "native wheel track"
@@ -285,7 +284,7 @@ def native_tracks(features, carriageway, *, allow_generic_roads=True, tracks_onl
     return NativeTracks(footprint, tyres, network.intersection(footprint))
 
 
-def native_track_surfaces(vertices, faces, tracks, edges):
+def native_track_surfaces(vertices, faces, tracks, edges, *, cache=None):
     """Partition a solved road at material contacts, interpolating its existing planes."""
     faces = np.asarray(faces)
     vertices = np.asarray(vertices)
@@ -297,11 +296,9 @@ def native_track_surfaces(vertices, faces, tracks, edges):
     if footprint.is_empty or not footprint.area:
         yield "unpaved road", vertices, faces
         return
-    if faces.shape[1] == 4:
-        faces = terrain_triangles(faces)
-    yield from partition_triangles(
+    yield from partition_tile(
         vertices, faces, np.zeros(len(faces), dtype=int), {0: "unpaved road", 1: NATIVE_ROAD},
-        {1: footprint}, breaks=(edges.intersection(bounds),),
+        {1: footprint}, breaks=(edges.intersection(bounds),), cache=cache,
     )
 
 

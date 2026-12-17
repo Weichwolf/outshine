@@ -1,4 +1,4 @@
-"""Reuse regional terrain cuts before bank grading and tile stitching."""
+"""Reuse fitted terrain cuts before bank grading, tile stitching and near-field refinement."""
 
 from contextlib import suppress
 from hashlib import sha256
