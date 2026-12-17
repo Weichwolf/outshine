@@ -146,7 +146,10 @@ walls use concrete. The continuous backing owns the water contact.
 Masonry and concrete sit on a jointed splash course. Its vertical
 columns sample film, mineral deposits and moss against the same water
 level as the backing. Cut each course under the coping where the crest
-falls, preserving level joints across terrain subdivisions.
+falls, preserving level joints across terrain subdivisions. The coping
+sheds water toward its bevel. Its block joints belong to the mesh.
+Use the separate lichen and moss fields on the facing so that freshwater
+splash, shelter, aspect and climate can vary growth along one course.
 `water/shore_mesh.py` supplies the actual crest and water elevations to
 `architecture/transport/walk_wall_guards.py`. It checks the exposed drop
 beside a walk, leaves bridge entries open and mounts guards on the water

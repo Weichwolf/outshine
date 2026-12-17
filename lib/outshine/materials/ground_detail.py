@@ -410,7 +410,7 @@ SURFACE_DETAIL = {
     "bank concrete": "concrete",
     "bank timber": "bank timber",
     "bank timber pile": "bank timber pile",
-    "bank coping": "limestone ashlar",
+    "bank coping": "cut limestone",
     "arch sandstone": SANDSTONE_DETAIL,
     "vault brick": "vault brick",
     "tunnel concrete": "concrete",
@@ -1323,6 +1323,7 @@ def ground_detail(name):
         "limestone ashlar": 50,
         "bank timber": 51,
         "bank timber pile": 52,
+        "cut limestone": 53,
     }
     pattern = {
         TREAD_DETAIL: SAND_DETAIL,
@@ -1370,6 +1371,13 @@ def ground_detail(name):
         height = 0.00037 * fibres + 0.00011 * grain
     elif name == "vault brick":
         tint, roughness, height = masonry_bond(rng, fine, 32, 12)
+    elif name == "cut limestone":
+        # Each block already has physical joints. Resolve pores and bedding only.
+        bed = noise(rng, (5, 42))
+        pores = np.maximum(-grain - 1.45, 0)
+        tint = 1 + 0.085 * bed + 0.044 * fine - 0.24 * pores
+        roughness = MINERAL_FINISHES[name].reference_roughness + 0.05 * pores + 0.03 * patches
+        height = 0.00026 * bed + 0.00011 * fine - 0.00084 * pores
     elif name == "limestone ashlar":
         tint, roughness, height = masonry_bond(rng, fine, 8, 4, joint_scale=0.30)
         tint = 0.38 + 0.62 * tint

@@ -30,9 +30,6 @@ COLONIZATION_MATERIALS = frozenset((
 CLAST_SHELTER_M = 3.0
 MOSS_STONE_MOISTURE = 0.70
 SHORE_STONE_SUSCEPTIBILITY = {
-    "bank sandstone": 0.76,
-    "bank sandstone ochre": 0.76,
-    "bank concrete": 0.48,
     "retaining wall": 1.0,
     "bridge limestone": 0.75,
     "arch sandstone": 0.85,
