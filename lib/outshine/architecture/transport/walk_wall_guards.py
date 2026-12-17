@@ -43,6 +43,24 @@ class StairWalkEdge:
     runs: tuple[shapely.LineString, ...]
 
 
+def platform_guard_site(platform, sections):
+    """Keep boarding fronts and stair mouths open on raised platform walks."""
+    drops = []
+    for deck, ground in sections:
+        raised = (deck[..., 2] - ground[..., 2]).max(axis=1) >= RETAINING_GUARD_DROP_M
+        if raised.any():
+            drops.append((deck[raised], ground[raised, :, 2]))
+    if not drops:
+        return None
+    ports = shapely.union_all(
+        [
+            *platform.boarding_edges,
+            *(shapely.LineString(landing.edge) for landing in platform.landings),
+        ]
+    )
+    return WalkGuardSite(platform.footprint, ports, shapely.Polygon(), tuple(drops))
+
+
 def stair_walk_edges(walls, walks):
     """Protect the upper walk only where it shares a fitted stair wall in XYZ."""
     if not walls:
@@ -121,7 +139,9 @@ def _uncovered_runs(edge, protected, minimum=MIN_RUN_M):
             continue
         xy = shapely.get_coordinates(part)
         stations = shapely.line_locate_point(edge, shapely.points(xy))
-        yield shapely.LineString(shapely.line_interpolate_point(edge, stations))
+        run = shapely.LineString(shapely.line_interpolate_point(edge, stations))
+        if run.length >= minimum:
+            yield shapely.remove_repeated_points(run)
 
 
 def draw_walk_wall_guards(meshes, site, occupied, height, *, walls=None):
@@ -137,6 +157,20 @@ def draw_walk_wall_guards(meshes, site, occupied, height, *, walls=None):
     left /= np.maximum(np.linalg.norm(left, axis=1, keepdims=True), 1e-10)
     probe = crest[:, :, :2].mean(axis=1) + 0.5 * RAMP_GUARD_OFFSET_M * left
     left[~shapely.contains_xy(site.footprint, *probe.T)] *= -1
+
+    # A retaining face can continue beneath a neighbouring paved walk.
+    # Check the finished surface along the full run, ignoring overhead decks.
+    def supported(xy, inward, level):
+        outside = xy - RAMP_GUARD_OFFSET_M * inward
+        return abs(level - height(outside)) < RETAINING_GUARD_DROP_M
+
+    raised = (tread[..., 2] - ground[..., 2]).max(axis=1) >= RETAINING_GUARD_DROP_M
+    if raised.any():
+        support = wall_spans(
+            tread[raised], np.repeat(left[raised, None], 2, axis=1), supported
+        )
+        if not support.is_empty:
+            occupied = occupied.union(support.buffer(CONTACT_TOLERANCE_M))
     upper = ground[:, :, 2].mean(axis=1) > tread[:, :, 2].mean(axis=1)
     crest[upper, :, :2] -= RAMP_GUARD_OFFSET_M * left[upper, None]
     left[upper] *= -1
