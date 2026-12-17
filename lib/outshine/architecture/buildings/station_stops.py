@@ -13,6 +13,7 @@ from outshine.architecture.transport.rail_vehicle import (
     CAR_WIDTH_M,
     PIVOT_SPACING_M,
     car_poses,
+    stopped_floor,
 )
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
@@ -30,6 +31,7 @@ class BoardingStop:
     car: shapely.Polygon
     doors: np.ndarray
     landings: np.ndarray
+    suspension_m: tuple[float, float] = (0.0, 0.0)
 
 
 def _spans_door(edges, door, landing, across):
@@ -108,11 +110,15 @@ def boarding_stop(
             for door, landing in zip(doors[i], landings[i], strict=True)
         ):
             continue
+        fitted = stopped_floor(floor[i], levels[i], max_grade=MAXIMUM_RAIL_GRADE)
+        if fitted is None:
+            continue
         station = axis.project(shapely.Point(centres[i]))
         return BoardingStop(
             axis.interpolate(station).coords[0],
             cars[pose[i]],
-            np.c_[doors[i], floor[i]],
+            np.c_[doors[i], fitted],
             np.c_[landings[i], levels[i]],
+            tuple(fitted - floor[i]),
         )
     return None
