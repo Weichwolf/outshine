@@ -22,7 +22,6 @@ WOODLAND_SUPPORTED_SCORE = 0.65
 WOODLAND_CELLS_PER_DEGREE = 1152
 ROOTING_PROBE_M = 140.0
 LANDFORM_PROBE_M = 380.0
-FOOTPRINT_CORNERS = np.array(((0, 0), (1, 0), (0, 1), (1, 1)))
 
 
 class WoodlandSample(NamedTuple):
@@ -137,23 +136,37 @@ class WoodlandHabitat:
         return density
 
     def grid_establishment(self, source, xy):
-        """Interpolate the same geographic grid used by the woodland footprint."""
-        cells = (xy / source.metres + [source.lon, source.lat]) * WOODLAND_CELLS_PER_DEGREE
+        """Interpolate only the contributing vertices of each woodland triangle."""
+        if not len(xy):
+            return np.empty(0)
+        geographic = xy / source.metres + [source.lon, source.lat]
+        cells = geographic * WOODLAND_CELLS_PER_DEGREE
         lower = np.floor(cells).astype(np.int64)
         x, y = (cells - lower).T
-        vertices, inverse = np.unique(
-            (lower[:, None, :] + FOOTPRINT_CORNERS).reshape(-1, 2), axis=0, return_inverse=True,
+        # Each cell splits along SW–NE. The third vertex is SE or NW.
+        weights = np.column_stack((1 - np.maximum(x, y), np.abs(x - y), np.minimum(x, y)))
+        # A stride spanning both latitude endpoints keeps signed longitudes
+        # distinct and preserves lexicographic order without sorting pairs.
+        south = lower[:, 1].min()
+        stride = lower[:, 1].max() - south + 2
+        sw = lower[:, 0] * stride + (lower[:, 1] - south)
+        keys = np.column_stack((sw, sw + np.where(x > y, stride, 1), sw + stride + 1))
+        used = weights > 0
+        vertices, inverse = np.unique(keys[used], return_inverse=True)
+        east, north = np.divmod(vertices, stride)
+        sample = self.sample(
+            (north + south) / WOODLAND_CELLS_PER_DEGREE, east / WOODLAND_CELLS_PER_DEGREE,
         )
-        lon, lat = vertices.T / WOODLAND_CELLS_PER_DEGREE
-        sample = self.sample(lat, lon)
-        weights = np.column_stack((
-            1 - np.maximum(x, y), np.maximum(x - y, 0), np.maximum(y - x, 0), np.minimum(x, y),
-        ))
-        cells = inverse.reshape(-1, 4)
-        score = (weights * sample.score[cells]).sum(axis=1)
-        needles = (weights * sample.conifer_share[cells]).sum(axis=1)
-        longitude, latitude = (xy / source.metres + [source.lon, source.lat]).T
-        return woodland_establishment(score) * woodland_stocking(latitude, longitude, self.seed, needles)
+        indices = np.zeros_like(keys)
+        indices[used] = inverse
+        score = (weights * sample.score[indices]).sum(axis=1)
+        needles = (weights * sample.conifer_share[indices]).sum(axis=1)
+        longitude, latitude = geographic.T
+        density = woodland_establishment(score)
+        active = np.flatnonzero(density)
+        if active.size:
+            density[active] *= woodland_stocking(latitude[active], longitude[active], self.seed, needles[active])
+        return density
 
     def footprint(self, source, reach):
         origin = np.array([source.lon, source.lat])

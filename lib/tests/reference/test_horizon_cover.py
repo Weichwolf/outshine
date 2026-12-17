@@ -75,8 +75,11 @@ from outshine.vegetation.regional_canopy import (
     woodland_visibility,
 )
 from outshine.vegetation.woodland_habitat import (
+    WOODLAND_CELLS_PER_DEGREE,
     WOODLAND_THRESHOLD,
     WoodlandHabitat,
+    WoodlandSample,
+    woodland_establishment,
     woodland_footprint,
 )
 from outshine.weather.climate_normals import ClimateSample
@@ -298,6 +301,36 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertGreater(np.ptp(density[0]), 0.1)
         np.testing.assert_allclose(*density, atol=1e-9)
         np.testing.assert_allclose(*grid_density, atol=1e-9)
+
+    def test_woodland_samples_only_contributing_corners_of_each_triangle(self):
+        habitat = WoodlandHabitat(None, None, 71)
+        scale = WOODLAND_CELLS_PER_DEGREE
+        frame = SimpleNamespace(lon=0., lat=0., metres=np.full(2, scale))
+        xy = np.array([
+            [-1., -1.], [0.5, 0.5], [0.5, 0.5], [2.75, 0.25], [0.25, 2.75], [4., 0.5],
+        ])
+        corners = [
+            (-1, -1), (0, 0), (1, 1), (2, 0), (3, 0), (3, 1),
+            (0, 2), (0, 3), (1, 3), (4, 0), (4, 1),
+        ]
+        scores = dict(zip(corners, (0., .58, .62, .60, .62, .66, .60, .58, .64, .64, .66), strict=True))
+
+        def sample(lat, lon):
+            keys = list(zip(lon * scale, lat * scale, strict=True))
+            self.assertEqual(keys, sorted(corners))
+            return WoodlandSample(np.array([scores[key] for key in keys]), np.zeros_like(lat))
+
+        with (
+            patch.object(WoodlandHabitat, "sample", side_effect=sample) as probes,
+            patch("outshine.vegetation.woodland_habitat.woodland_stocking", return_value=1.) as stock,
+        ):
+            actual = habitat.grid_establishment(frame, xy)
+            self.assertEqual(habitat.grid_establishment(frame, xy[:0]).shape, (0,))
+        probes.assert_called_once()
+        stock.assert_called_once()
+        np.testing.assert_array_equal(stock.call_args.args[0], xy[1:, 1] / scale)
+        expected = woodland_establishment(np.array([0., .60, .60, .625, .60, .65]))
+        np.testing.assert_allclose(actual, expected, atol=1e-14)
 
     def test_establishment_retains_stands_where_heat_water_and_rooting_support_them(self):
         lat, lon = np.meshgrid(np.linspace(43.95, 44.05, 61), np.linspace(10.0, 10.1, 61))
