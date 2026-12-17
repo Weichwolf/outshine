@@ -3,7 +3,7 @@
 import json
 import math
 from dataclasses import replace
-from functools import partial
+from functools import lru_cache, partial
 from importlib.resources import files
 
 import numpy as np
@@ -125,7 +125,9 @@ def broadleaf_foliage_step(plan, scale, distance, eye_above_root, focal, rotatio
     )
 
 
+@lru_cache(maxsize=4)
 def stand_plan(species, form):
+    """Share the four ordinary woodland forms across near and regional detail."""
     if species == BORNEO_TREE:
         return borneo_plan(form)
     if species == GUINEAN_TREE:

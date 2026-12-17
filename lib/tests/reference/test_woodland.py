@@ -62,6 +62,15 @@ from scipy.spatial import cKDTree
 
 
 class WoodlandTest(unittest.TestCase):
+    def test_stand_plans_survive_repeated_requests_across_detail_levels(self):
+        stand_plan.cache_clear()
+        self.addCleanup(stand_plan.cache_clear)
+        forms = {(species, i): stand_plan(species, i) for species in ("oak", "beech") for i in range(2)}
+        self.assertEqual(len(set(forms.values())), 4)
+        for key, plan in forms.items():
+            self.assertIs(stand_plan(*key), plan)
+        self.assertIsNot(avenue_plan(0), forms["oak", 0])
+
     def test_dormant_temperate_broadleaf_retains_the_same_near_wood(self):
         march = datetime(2014, 3, 9, tzinfo=UTC)
         july = datetime(2014, 7, 20, tzinfo=UTC)
