@@ -65,7 +65,7 @@ WAVES = np.array(
 )
 WAVE_STRETCH = (1.0, 7.79)
 WARP_METRES = np.array([0.87, 1.04, 0.72])
-UNWARPED_DETAILS = frozenset((cupressoides.BARK,))
+UNWARPED_DETAILS = frozenset((cupressoides.BARK, "bank timber", "bank timber pile"))
 VARIED_DETAILS = frozenset(
     (
         "soil",

@@ -5,6 +5,7 @@ from itertools import pairwise
 import numpy as np
 import shapely
 
+from outshine.architecture.transport.bank_walls import bank_wall_faces
 from outshine.geometry.mesh_buffers import (
     boundary_edge_mask,
     boundary_edges,
@@ -270,6 +271,7 @@ def shore_walls(meshes, material, source, shore, banks=None, *, dry_banks=None):
         top, level = clip_wall_to_water(top, level)
         vertical_faces(meshes, material, top[~retained], level[~retained])
         retaining_faces(meshes, top[retained], level[retained])
+        bank_wall_faces(meshes, source, body, top[retained], level[retained])
         if revetment.any():
             crests.append((top[revetment], level[revetment] + 0.005))
     return crests

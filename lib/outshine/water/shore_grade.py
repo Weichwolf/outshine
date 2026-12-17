@@ -352,6 +352,15 @@ def paved_revetments(shore, source, decks, paving, ground):
         paved_rise = ground(road) - level
         run = np.linalg.norm(road - xy, axis=1)
         short = (rise >= MINIMUM_RETAINED_RISE_M) & (paved_rise > NATURAL_BANK_GRADE * run)
+        # A sustained steep native slope already carries the walk above
+        # the lake. A flat terrace ending in a drop still needs support.
+        if lake:
+            probe = np.flatnonzero(short & (run >= STEEP_BANK_CONTACT_M))
+            if len(probe):
+                mid = ground((xy[probe] + road[probe]) * 0.5) - level[probe]
+                half = 0.5 * run[probe]
+                cliff = (mid - rise[probe] >= half) & (paved_rise[probe] - mid >= half)
+                short[probe[cliff]] = False
         # Ignore a nearer route across an inlet or on the opposite bank.
         connections = shapely.linestrings(np.stack((xy[short], road[short]), axis=1))
         dry = shapely.length(shapely.intersection(connections, body.footprint)) < 1e-5

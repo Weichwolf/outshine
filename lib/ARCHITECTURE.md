@@ -135,7 +135,14 @@ Recheck affected neighbours before publishing. Report any unmet obligation.
 
 For paved banks in local and detailed regional terrain, `water/shore_grade.py` compares the dry run to the
 fitted rise at permanent lakes, ponds, reservoirs and bridge approaches.
+At uncontrolled permanent still water, preserve a steep bank if both
+halves of the dry run climb at least 1:1 over a total run of 2.5 m or more.
+This samples the terrain profile and cannot identify the underlying rock.
 Where a natural grade cannot fit, the wall tapers along its own shoreline.
+Only retained edges receive a facing from `architecture/transport/bank_walls.py`.
+Low pond walls use timber, moderate still-water walls use sandstone and
+channel walls use steel. Reservoirs, control structures and high lake
+walls use concrete. The continuous backing owns the water contact.
 `water/shore_mesh.py` supplies the actual crest and water elevations to
 `architecture/transport/walk_wall_guards.py`. It checks the exposed drop
 beside a walk, leaves bridge entries open and mounts guards on the water
