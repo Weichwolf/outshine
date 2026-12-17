@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.road_bridges import BridgeGround
+from outshine.architecture.transport.stair_branches import StairApron
 from outshine.architecture.transport.stair_landings import fit_landing, local_landings
 from outshine.architecture.transport.stairs import StairPort
 from outshine.architecture.transport.walk_landings import (
@@ -21,6 +22,28 @@ class WalkLandingTest(unittest.TestCase):
             [box(-3, -1, 0, 1), box(1e-7, -1, 3, 1)], box(-5, -5, 5, 5), {}, {}, {}, ()
         )
         self.assertAlmostEqual(edges.distance(Point(0, 0)), 1)
+
+    def test_paved_apron_continues_soil_margin_but_protects_stair_and_road(self):
+        foot = box(0, -1, 1.5, 1)
+        port = LineString([(0, -1), (0, 1)])
+        stair = box(-2, -1, 0, 1)
+        road = box(4, -3, 6, 3)
+        for finish in ("sidewalk", "paving", "unpaved path"):
+            apron = StairApron(foot, port, 1, 1.5, finish)
+            _, edges, _ = paved_walk_contacts(
+                [box(1.5, -1, 4, 1)],
+                box(-6, -5, 8, 5),
+                {0: foot, 1: stair, 2: road},
+                {0: 0, 1: "stairs", 2: "road"},
+                {0: (apron, finish)},
+                (),
+            )
+            for side in (-1, 1):
+                margin = LineString([(0.5, side), (3, side)])
+                self.assertEqual(edges.covers(margin), finish != "unpaved path")
+            self.assertTrue(edges.disjoint(port))
+            self.assertTrue(edges.disjoint(road))
+            self.assertGreaterEqual(edges.distance(Point(1.5, 0)), 1)
 
     def test_fitted_landing_has_one_continuous_soil_edge_across_its_pieces(self):
         extent = box(-4, -5, 12, 5)
