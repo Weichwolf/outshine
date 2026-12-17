@@ -236,7 +236,9 @@ def surface_bends(
     )
 
 
-def fit_height_adjustment(heights, constraints, limits, cost, free, linear, budget):
+def fit_height_adjustment(
+    heights, constraints, limits, cost, free, linear, budget, *, precision=1e-9
+):
     import clarabel
     from scipy import sparse
 
@@ -253,8 +255,8 @@ def fit_height_adjustment(heights, constraints, limits, cost, free, linear, budg
     settings.max_threads = 1
     settings.max_iter = budget.max_iterations
     settings.time_limit = budget.time_limit_s
-    settings.tol_feas = 1e-9
-    settings.tol_gap_abs = 1e-8
+    settings.tol_feas = precision
+    settings.tol_gap_abs = 10 * precision
     result = clarabel.DefaultSolver(
         sparse.triu(cost[free][:, free], format="csc"),
         linear,

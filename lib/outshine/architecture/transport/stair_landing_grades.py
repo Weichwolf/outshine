@@ -15,7 +15,12 @@ from outshine.terrain.ground_surface import (
 )
 
 from .grade_constraints import CUT_BANK_GRADE, LANDING_CROSSFALL
-from .heights import _gradient_matrix, _gradient_weights, fit_height_adjustment
+from .heights import (
+    GRADE_NORMALIZED_TOLERANCE,
+    _gradient_matrix,
+    _gradient_weights,
+    fit_height_adjustment,
+)
 from .passage_pavement import MAXIMUM_GRADE, MINIMUM_END_CROSSFALL_REACH_M
 from .pavement_junction_fit import JUNCTION_BUDGET
 from .road_grades import SHOULDER_GRADE
@@ -94,7 +99,7 @@ def _height_indices(xy, edges, movable):
     return first[group]
 
 
-def _fit(triangles, tread, walk, axis, width, level, reach, terrace):
+def _fit(triangles, tread, walk, axis, width, level, reach, terrace, extended=False):
     if len(triangles) > JUNCTION_BUDGET.max_faces:
         return
     # The terrain partition nodes neighbouring panels on the same micron grid.
@@ -148,7 +153,8 @@ def _fit(triangles, tread, walk, axis, width, level, reach, terrace):
         panels_xy, np.arange(len(panels_xy)).reshape(-1, 3)
     )
     matrix = _gradient_matrix(faces[valid], weights, len(xy))[:, :-1]
-    limits = np.maximum(abs(matrix @ native), MAXIMUM_GRADE).reshape(-1, 2)
+    original = (matrix @ native).reshape(-1, 2)
+    limits = np.maximum(abs(original), MAXIMUM_GRADE)
     indices = _height_indices(xy, edges, movable)
     if indices is not None:
         movable &= indices == np.arange(len(xy))
@@ -160,7 +166,20 @@ def _fit(triangles, tread, walk, axis, width, level, reach, terrace):
     cost = sparse.eye(len(z), format="csr")
     # Only soil and the cut beneath the flat treads may steepen.
     bank = ~walk[valid]
-    for grade in (SHOULDER_GRADE, CUT_BANK_GRADE) if terrace else (0,):
+    grades = (SHOULDER_GRADE, CUT_BANK_GRADE) if terrace else (0,)
+    linear = np.zeros(len(free))
+    if extended:
+        # Spend the available rise over a longer approach. Let the direction
+        # of the slope change, but reject any steeper outer pavement face.
+        outer = (walk & ~inside)[valid]
+        if not outer.any():
+            return
+        grades = (CUT_BANK_GRADE,)
+        limits[outer, 0] = limits[outer, 0].max()
+        slopes = matrix[np.repeat(outer, 2)]
+        cost += width**2 * (slopes.T @ slopes)
+        linear = width**2 * (slopes.T @ (slopes @ z))[free]
+    for grade in grades:
         if grade:
             limits[bank] = np.maximum(limits[bank], grade)
         fitted = fit_height_adjustment(
@@ -169,9 +188,15 @@ def _fit(triangles, tread, walk, axis, width, level, reach, terrace):
             np.tile(limits.ravel(), 2),
             cost,
             free,
-            np.zeros(len(free)),
+            linear,
             JUNCTION_BUDGET,
+            precision=1e-11 if extended else 1e-9,
         )
+        if fitted is not None and extended:
+            before = np.linalg.norm(original[outer], axis=1)
+            after = np.linalg.norm((slopes @ fitted).reshape(-1, 2), axis=1)
+            if np.any(after > before + GRADE_NORMALIZED_TOLERANCE):
+                return
         if fitted is not None and indices is not None:
             fitted = fitted[indices]
         if fitted is not None and np.max(abs(fitted - native)) <= max_change:
@@ -185,6 +210,7 @@ def fit_landing_grades(partitions, stairs, routes, tops, roads, *, graded):
         return
     # Plain aprons blend the support into the port height. At that height
     # the blend is constant. Turning and profiled aprons own other surfaces.
+    steps = tops
     tops = tops | {
         key: (panel.elevation, material)
         for key, (panel, material) in graded.items()
@@ -195,17 +221,27 @@ def fit_landing_grades(partitions, stairs, routes, tops, roads, *, graded):
     edited = set()
     occupied = []
     for axis, width, level in sites:
-        for terrace in (False, True):
-            reach = width / 2 + (
-                max(width, MINIMUM_END_CROSSFALL_REACH_M) if terrace else width
-            )
+        shoulder = width / 2 + max(width, MINIMUM_END_CROSSFALL_REACH_M)
+        # Run needed to absorb the full allowed cut at the through grade.
+        transition = MAX_CUT_FILL_M / MAXIMUM_GRADE
+        for reach, terrace, extended in (
+            (1.5 * width, False, False),
+            (shoulder, True, False),
+            (transition, True, True),
+        ):
+            if extended and reach <= shoulder:
+                continue
             area = axis.buffer(reach)
             if any(area.intersects(previous) for previous in occupied):
                 break
             rows, triangles, tread, walk = [], [], [], []
             for i, (name, points, faces) in enumerate(parts):
                 target = name in tops and tops[name][0] == level
-                if not target and name not in (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS):
+                if (
+                    not target
+                    and not (extended and name in steps)
+                    and name not in (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
+                ):
                     continue
                 ids = windows.indices(i, points, faces, area.bounds)
                 if len(ids):
@@ -224,6 +260,7 @@ def fit_landing_grades(partitions, stairs, routes, tops, roads, *, graded):
                 level,
                 reach,
                 terrace,
+                extended,
             )
             if result is None:
                 continue
