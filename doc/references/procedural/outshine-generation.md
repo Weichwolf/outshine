@@ -1524,7 +1524,11 @@ The renderer handles moving sun, cloud and tree shadows independently.
 [Canham et al. on understory light](../vegetation/forests/1990-canham-understory-light.pdf)
 · [Tinya et al. on shade-tolerant herbs](https://doi.org/10.1007/s11258-008-9566-z)
 Within walking distance, root short blades and low herbs on the fitted
-surface between taller shoots. Subtract the projected area of resolved
+surface between taller shoots. Near a support edge, test the convex hull
+of each open-ground tuft and its root at the emitted yaw and scale. Keep
+the whole footprint clear of paths and other reservations. Reserve short
+turf at its established size so seasonal curing preserves the roots.
+Subtract the projected area of resolved
 plants from the material's optical depth. For short turf, average the union
 of blade silhouettes over azimuth and interpolate by viewing angle. Use
 the same root density, seasonal area and distance fade as the geometry.

@@ -42,7 +42,7 @@ from outshine.vegetation.open_ground import (
     woodland_herb_geometry_share,
     woodland_herb_root_multipliers,
 )
-from outshine.vegetation.plant_sites import scatter_mesh, tile_sites
+from outshine.vegetation.plant_sites import scatter_mesh, scatter_vertices, tile_sites
 from outshine.vegetation.woodland_herbs import (
     WOODLAND_HERB_REGION,
     woodland_herb_template,
@@ -164,6 +164,28 @@ def open_ground_sites(source, centre, reach, domain, seed, density):
     return tuple(np.concatenate(parts) for parts in zip(*sites, strict=True)) if sites else None
 
 
+def fitted_tufts(domain, xy, turn, scale, vertices, candidates, *, room=None):
+    """Keep the rotated crown and its root strictly inside the planting surface."""
+    radius = np.linalg.norm(vertices[:, :2], axis=1).max()
+    # Sites already lie inside the domain. Only test individual outlines
+    # where the bounding circle reaches a reservation or a support edge.
+    if room is None:
+        near = shapely.dwithin(domain.boundary, shapely.points(xy), radius * scale)
+    else:
+        near = room <= radius * scale
+    indices = np.flatnonzero(near & candidates)
+    if not len(indices):
+        return candidates
+    outline = shapely.MultiPoint(np.vstack((vertices[:, :2], [0., 0.]))).convex_hull
+    footprints = shapely.polygons(scatter_vertices(
+        shapely.get_coordinates(outline), xy[indices], turn[indices], scale[indices],
+    ))
+    shapely.prepare(domain)
+    fitted = candidates.copy()
+    fitted[indices] = shapely.contains_properly(domain, footprints)
+    return fitted
+
+
 def basal_turf_batches(habitat, eye, route, centre, reach, support, exclude, snow_depth_m):
     heights_at, domain = support
     footprint = domain
@@ -192,13 +214,12 @@ def basal_turf_batches(habitat, eye, route, centre, reach, support, exclude, sno
     height = heights_at(xy)
     geometry = basal_tuft()
     vertices, _ = geometry
-    radius = np.linalg.norm(vertices[:, :2], axis=1).max()
     established_scale = 1 + BASAL_TURF_SCALE_SPAN * (marks[:, 1] - 0.5)
     scale = established_scale * np.sqrt(basal_turf_area_fraction(straw_share))
     planted = np.isfinite(height) & (vertices[:, 2].max() * scale > snow_depth_m)
-    planted &= ~shapely.dwithin(domain.boundary, shapely.points(xy), radius * established_scale)
-    anchors = np.column_stack((xy, height - snow_depth_m))
     turn = marks[:, 0] * 2 * np.pi
+    planted = fitted_tufts(domain, xy, turn, established_scale, vertices, planted)
+    anchors = np.column_stack((xy, height - snow_depth_m))
     straw = np.mod(11 * marks[:, 0], 1) < straw_share
     for name, tone in (("grass blades", ~straw), ("steppe straw blades", straw)):
         group = planted & tone
@@ -284,7 +305,7 @@ def grass_batches(
         path_radius = np.linalg.norm(path - centre, axis=1).max()
     reach = OPEN_GROUND_REACH_M + path_radius
     materials = (*GROUND_MATERIALS, "forest floor") if woodland else GROUND_MATERIALS
-    # Each tuft already reserves its full horizontal radius against the route.
+    # Each tuft reserves its own footprint against the route.
     support = rock_support(surfaces, centre, reach, blocked, materials=materials, route_margin_m=0.0)
     if support is None:
         return
@@ -319,7 +340,7 @@ def grass_batches(
     )
     height = heights_at(xy)
     room = shapely.distance(domain.boundary, shapely.points(xy))
-    kept = np.isfinite(height) & (room > 0.10)
+    kept = np.isfinite(height)
     if not kept.any():
         return
     xy, marks, distance, height, room, straw_share, herb_share, abundance, tall_grass = (
@@ -349,8 +370,8 @@ def grass_batches(
             continue
         shape = tuft()
         vertices, _ = shape
-        radius = np.linalg.norm(vertices[:, :2], axis=1).max()
-        fitted = selected & (room > radius * scale) & (vertices[:, 2].max() * scale > snow_depth_m)
+        emerged = selected & (vertices[:, 2].max() * scale > snow_depth_m)
+        fitted = fitted_tufts(domain, xy, turn, scale, vertices, emerged, room=room)
         for name, tone in (("grass blades", ~straw), ("steppe straw blades", straw)):
             group = fitted & tone
             if group.any():
@@ -368,9 +389,8 @@ def grass_batches(
             )
             for name, colour, shape in forms:
                 vertices, _ = shape
-                radius = np.linalg.norm(vertices[:, :2], axis=1).max()
-                group = variant_sites & colour & (room > radius * scale)
-                group &= vertices[:, 2].max() * scale > snow_depth_m
+                group = variant_sites & colour & (vertices[:, 2].max() * scale > snow_depth_m)
+                group = fitted_tufts(domain, xy, turn, scale, vertices, group, room=room)
                 if group.any():
                     yield name, *scatter_mesh(shape, anchors[group], turn[group], scale[group])
     tall_stalks = tall_grass & ~coarse & (np.mod(marks[:, 0] * 19, 1) < 0.16 + 0.26 * straw_share)
@@ -384,9 +404,9 @@ def grass_batches(
         if not group.any():
             continue
         products = meshes()
-        radius = max(np.linalg.norm(vertices[:, :2], axis=1).max() for vertices, _ in products.values())
-        top = max(vertices[:, 2].max() for vertices, _ in products.values())
-        group &= (room > radius * scale) & (top * scale > snow_depth_m)
+        vertices = np.concatenate([points for points, _ in products.values()])
+        group &= vertices[:, 2].max() * scale > snow_depth_m
+        group = fitted_tufts(domain, xy, turn, scale, vertices, group, room=room)
         if group.any():
             for name, shape in products.items():
                 yield name, *scatter_mesh(shape, anchors[group], turn[group], scale[group])
