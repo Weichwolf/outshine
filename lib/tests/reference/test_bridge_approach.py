@@ -10,7 +10,10 @@ from outshine.architecture.transport.bridge_approach import (
 )
 from outshine.architecture.transport.bridge_contacts import bank_cuts
 from outshine.architecture.transport.bridges import WaterCrossing
-from outshine.architecture.transport.tunnel_guards import draw_recessed_walk_guards
+from outshine.architecture.transport.tunnel_guards import (
+    draw_recessed_walk_guards,
+    exposed_wall_crests,
+)
 from outshine.architecture.transport.walk_wall_guards import (
     WalkGuardSite,
     draw_walk_wall_guards,
@@ -145,6 +148,39 @@ class BridgeApproachTest(unittest.TestCase):
         self.assertFalse(
             shapely.intersects(projected, shapely.Polygon(low[:, :2])).any()
         )
+
+    def test_stacked_wall_ends_do_not_invent_a_sloping_rail(self):
+        crest = np.array([[[0.0, 0, 1], [1, 0, 1]], [[1, 0, 2], [2, 0, 2]]])
+        runs = exposed_wall_crests(crest - [0, 0, 1], crest, box(0, 0, 2, 2))
+        self.assertEqual(len(runs), 2)
+        for run in runs:
+            self.assertEqual(np.ptp(np.asarray(run.coords)[:, 2]), 0)
+
+    def test_overlapping_wall_panels_form_one_guard_per_exposed_rim(self):
+        x = np.array([[0, 0.3], [0.300008, 0.6], [0.4, 0.9], [0.9, 1.2], [2, 3]])
+        crest = np.stack((x, np.zeros_like(x), 1 + x * 0.05), axis=2)
+        tread = crest.copy()
+        tread[:, :, 2] -= 1
+        footprint = box(0, 0, 3, 2)
+        for order in (slice(None), slice(None, None, -1)):
+            runs = exposed_wall_crests(tread[order], crest[order], footprint)
+            np.testing.assert_allclose(sorted(shapely.length(runs)), [1, 1.2])
+            meshes = MeshBuffers()
+            draw_recessed_walk_guards(
+                meshes,
+                tread[order],
+                crest[order],
+                footprint,
+                shapely.Polygon(),
+                shapely.Polygon(),
+                lambda xy: 1 + xy[:, 0] * 0.05,
+            )
+            xyz, faces = map(np.asarray, meshes["painted iron"])
+            panels = shapely.polygons(xyz[faces, :2])
+            axis = LineString([(0, -0.07), (3, -0.07)])
+            metal = shapely.union_all(panels[shapely.area(panels) > 0])
+            self.assertTrue(metal.covers(axis.difference(box(1.2, -1, 2, 0))))
+            self.assertFalse(metal.intersects(box(1.21, -1, 1.99, 0)))
 
     def test_recessed_walk_guards_the_high_rim_and_preserves_access(self):
         footprint = box(0, 0, 12, 4)
