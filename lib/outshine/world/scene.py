@@ -3152,6 +3152,8 @@ class SceneView:
         )
 
     def colonized_stone(self, name, vertices, faces, *, detached=False, allow_moss=True, deposit=None):
+        if name == "bank plinth":
+            name = "retaining wall"
         if name not in CRUST_SURFACES or not len(faces):
             yield name, vertices, faces
             return

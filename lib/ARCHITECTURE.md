@@ -143,6 +143,10 @@ Only retained edges receive a facing from `architecture/transport/bank_walls.py`
 Low pond walls use timber, moderate still-water walls use sandstone and
 channel walls use steel. Reservoirs, control structures and high lake
 walls use concrete. The continuous backing owns the water contact.
+Masonry and concrete sit on a jointed splash course. Its vertical
+columns sample film, mineral deposits and moss against the same water
+level as the backing. Cut each course under the coping where the crest
+falls, preserving level joints across terrain subdivisions.
 `water/shore_mesh.py` supplies the actual crest and water elevations to
 `architecture/transport/walk_wall_guards.py`. It checks the exposed drop
 beside a walk, leaves bridge entries open and mounts guards on the water

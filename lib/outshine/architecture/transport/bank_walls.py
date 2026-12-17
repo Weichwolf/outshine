@@ -12,6 +12,18 @@ _FACES = np.array([
     [0, 3, 2], [0, 2, 1], [4, 5, 6], [4, 6, 7],
 ])
 
+_COPING_DEPTH = 0.18
+_COURSE_CLEARANCE = _COPING_DEPTH + 0.01
+
+# Retain connected vertical columns through the film and splash zones.
+_PLINTH_FRACTIONS = np.array([0., 0.12, 0.26, 0.46, 0.69, 1.])
+_RING_OFFSETS = 4 * np.arange(len(_PLINTH_FRACTIONS) - 1)
+_PLINTH_FACES = np.vstack((
+    (_FACES[:6] + _RING_OFFSETS[:, None, None]).reshape(-1, 3),
+    _FACES[6:8],
+    _FACES[8:] + _RING_OFFSETS[-1],
+))
+
 
 def bank_construction(body, rise):
     if body.control is not None or body.water_class == "reservoir":
@@ -37,13 +49,36 @@ def _bays(stations, pitch, gap, phase=0.0):
     return ends[keep], ids[keep].astype(int)
 
 
-def _units(meshes, material, edge, normal, spans, lower, upper, depth):
+def _under_coping(spans, clearance, height):
+    """Cut the course at the full-height break and stop before a feather edge."""
+    if clearance.min() >= height:
+        return spans
+    if clearance.max() < 0.02:
+        return spans[:0]
+    delta = clearance[1] - clearance[0]
+    if clearance.min() < 0.02:
+        end = (0.02 - clearance[0]) / delta
+        spans = np.maximum(spans, end) if delta > 0 else np.minimum(spans, end)
+        spans = spans[spans[:, 1] - spans[:, 0] > 1e-6]
+    if clearance.max() > height:
+        joint = (height - clearance[0]) / delta
+        cut = (spans[:, 0] + 1e-6 < joint) & (joint < spans[:, 1] - 1e-6)
+        if cut.any():
+            spans = np.vstack((spans[~cut], np.minimum(spans[cut], joint), np.maximum(spans[cut], joint)))
+    return spans
+
+
+def _units(meshes, material, edge, normal, spans, lower, upper, depth, *, course=False):
+    if course:
+        spans = _under_coping(spans, edge[:, 2] - _COURSE_CLEARANCE - lower, upper[0] - lower[0])
     if not len(spans):
         return
     start, delta = edge[0], edge[1] - edge[0]
     xy = start[:2] + spans[..., None] * delta[:2]
     base = lower[0] + spans * (lower[1] - lower[0])
     cap = upper[0] + spans * (upper[1] - upper[0])
+    if course:
+        cap = np.minimum(cap, start[2] + spans * delta[2] - _COURSE_CLEARANCE)
     valid = (cap - base).min(axis=1) > 1e-5
     if not valid.any():
         return
@@ -52,8 +87,15 @@ def _units(meshes, material, edge, normal, spans, lower, upper, depth):
     xy[:, 1:3] += depth * normal
     bottom = np.dstack((xy, base[valid][:, [0, 0, 1, 1]]))
     top = np.dstack((xy, cap[valid][:, [0, 0, 1, 1]]))
-    points = np.concatenate((bottom, top), axis=1)
-    faces = _FACES + 8 * np.arange(len(points))[:, None, None]
+    if material == "bank plinth":
+        rise = (top - bottom)[:, None]
+        rings = bottom[:, None] + _PLINTH_FRACTIONS[None, :, None, None] * rise
+        points = rings.reshape(len(top), -1, 3)
+        faces = _PLINTH_FACES
+    else:
+        points = np.concatenate((bottom, top), axis=1)
+        faces = _FACES
+    faces = faces + points.shape[1] * np.arange(len(points))[:, None, None]
     meshes.add(material, points.reshape(-1, 3), faces.reshape(-1, 3))
 
 
@@ -100,12 +142,12 @@ def bank_wall_faces(meshes, source, body, tops, levels):
         top = edge[:, 2]
         spans, _ = _bays(stations, 1.65, 0.012)
         coping = "bank timber" if kind == "timber" else "bank coping"
-        _units(meshes, coping, edge, normal, spans, top - 0.18, top, 0.15)
+        _units(meshes, coping, edge, normal, spans, top - _COPING_DEPTH, top, 0.15)
         if kind == "steel":
             # Recessed pans and projecting flanges of the sheet piles.
             for phase, depth in ((0., 0.115), (0.5, 0.045)):
                 pans, _ = _bays(stations, 0.56, 0.28, phase)
-                _units(meshes, "bank steel", edge, normal, pans, level, top - 0.18, depth)
+                _units(meshes, "bank steel", edge, normal, pans, level, top - _COPING_DEPTH, depth)
             continue
         if kind == "timber":
             _piles(meshes, edge, level, normal, stations)
@@ -114,14 +156,21 @@ def bank_wall_faces(meshes, source, body, tops, levels):
             "concrete": (1.8, 3.2, 0.085),
             "timber": (0.19, 2.88, 0.055),
         }[kind]
-        # Leave the weathered backing visible as a splash plinth.
-        foot = level + (0.0 if kind == "timber" else 0.24)
-        for row in range(max(0, int(np.ceil((top - 0.18 - foot).max() / height)))):
+        foot = level
+        if kind != "timber":
+            # A broad splash course supports the projecting stone or panels.
+            bays, _ = _bays(stations, 1.28, 0.014)
+            foot = level + 0.39
+            _units(meshes, "bank plinth", edge, normal, bays, level, foot, 0.135, course=True)
+        for row in range(max(0, int(np.ceil((top - _COPING_DEPTH - foot).max() / height)))):
             bottom = foot + row * height
-            upper = np.minimum(top - 0.19, bottom + height - 0.014)
+            upper = bottom + height - 0.014
             spans, ids = _bays(stations, pitch, 0.016, (row % 2) * 0.5 if kind == "sandstone" else 0.)
             if kind == "sandstone":
                 warm = (ids * 37 + row * 13) % 11 < 4
-                _units(meshes, "bank sandstone ochre", edge, normal, spans[warm], bottom, upper, depth)
+                _units(
+                    meshes, "bank sandstone ochre", edge, normal, spans[warm],
+                    bottom, upper, depth, course=True,
+                )
                 spans = spans[~warm]
-            _units(meshes, "bank " + kind, edge, normal, spans, bottom, upper, depth)
+            _units(meshes, "bank " + kind, edge, normal, spans, bottom, upper, depth, course=True)
