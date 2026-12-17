@@ -4,7 +4,13 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.geometry.geodesy import axes, ecef, local_metric, metres_at
+from outshine.geometry.geodesy import (
+    axes,
+    ecef,
+    local_metric,
+    metres_at,
+    orthographic_ecef,
+)
 from outshine.geometry.triangle_clip import clip_triangles
 from outshine.materials.canopy_material import (
     canopy_lighting_tile,
@@ -58,6 +64,7 @@ from outshine.vegetation.default_cover import GroundVegetationPrior
 from outshine.vegetation.forest_inventory import ForestStructure
 from outshine.vegetation.landscape_cover import open_ground_optics
 from outshine.vegetation.open_ground import OpenGroundHabitat, OpenGroundSample
+from outshine.vegetation.plant_sites import PATTERN_BATCH, earth_pattern
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.regional_canopy import (
     CrownView,
@@ -73,6 +80,7 @@ from outshine.vegetation.woodland_habitat import (
     woodland_footprint,
 )
 from outshine.weather.climate_normals import ClimateSample
+from pyproj import Proj
 from scipy.ndimage import map_coordinates
 
 
@@ -89,6 +97,47 @@ def woodland_weather(root_zone):
 
 
 class HorizonCoverTest(unittest.TestCase):
+    def test_orthographic_forest_samples_land_on_the_wgs84_surface(self):
+        x, y = np.meshgrid(np.linspace(-100_000, 100_000, 9), np.linspace(-80_000, 80_000, 7))
+        for latitude, longitude in ((0, 179.99), (48, -90), (-82, 4), (90, 36)):
+            with self.subTest(latitude=latitude):
+                projection = Proj(proj="ortho", lat_0=latitude, lon_0=longitude, ellps="WGS84")
+                lon, lat = projection(x, y, inverse=True)
+                np.testing.assert_allclose(
+                    orthographic_ecef(latitude, longitude, x, y), ecef(lat, lon, 0),
+                    rtol=0, atol=1e-7,
+                )
+
+    def test_earth_pattern_interpolates_all_corners_across_batches(self):
+        points = np.random.default_rng(815).uniform(-100, 100, (PATTERN_BATCH + 3, 3))
+        lower = np.floor(points)
+        offset = points - lower
+        weights = offset**2 * (3 - 2 * offset)
+        values = []
+        for corner in np.ndindex(2, 2, 2):
+            weight = np.where(corner, weights, 1 - weights).prod(axis=1)
+            values.append(weight * earth_pattern(lower + corner, -7, 1.0))
+        expected = np.stack(values, axis=1).sum(axis=1)
+        np.testing.assert_array_equal(earth_pattern(points, -7, 1.0), expected)
+
+    def test_material_quartets_retain_channel_order_on_non_square_grids(self):
+        rows = np.array([0, 3, 3, 4])
+        cols = np.array([7, 1, 1, 0])
+        nodes = np.arange(4 * 5 * 8, dtype=np.float32).reshape(4, 5, 8)[:, ::-1]
+        field = TerrainField(nodes, (5, 8))
+        y = (rows[:, None, None] + np.array([0.25, 0.75])[:, None]) * 3 / 5
+        x = (cols[:, None, None] + np.array([0.25, 0.75])) * 4 / 8
+        coords = np.stack(np.broadcast_arrays(y, x))
+        reference = np.stack([
+            map_coordinates(channel, coords, order=1) for channel in nodes.transpose(2, 0, 1)
+        ], axis=-1)
+        all_samples = field.at_subpixels(rows, cols)
+        np.testing.assert_allclose(all_samples, reference, atol=2e-5)
+        selected = np.array([0, 2, 3, 5, 13, 15])
+        np.testing.assert_array_equal(
+            field.selected_subpixels(rows, cols, selected), all_samples.reshape(-1, 8)[selected],
+        )
+
     def test_cover_weights_and_masks_keep_exact_quarter_texels_on_cropped_tiles(self):
         samples = np.arange(256, dtype=np.uint8).reshape(16, 16)
         for values in (samples, samples >= 125):
@@ -439,6 +488,21 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertGreater(support[2], 0)
         self.assertLess(support[2], 1)
         self.assertEqual(support[3], 0)
+
+    def test_rooted_quarters_skip_other_species_and_keep_known_gaps(self):
+        roots = np.array([[1., 1.], [12., -3.]])
+        field = CrownPlan(roots, np.array([20., 32.])).cover(shapely.box(-600, -600, 600, 600))
+        lower, pitch = np.array([-3., -3.]), np.array([12., 12.])
+        rows, cols = np.zeros(3, dtype=int), np.array([0, 37, 80])
+        mask = np.array([[[True, False], [False, True]]] * 3)
+        points = np.array([[[[0., 0.], [6., 0.]], [[0., 6.], [6., 6.]]]])
+        xy = points + np.column_stack((cols * 12., rows * 12.))[:, None, None, :]
+        expected = field.samples(xy)
+        with patch.object(field.plan, "moments", wraps=field.plan.moments) as moments:
+            actual = field.subpixels(rows, cols, lower, pitch, mask=mask)
+        self.assertEqual(len(moments.call_args.args[0]), 4)
+        for values, reference in zip(actual, expected, strict=True):
+            np.testing.assert_allclose(values, np.where(mask, reference, 0))
 
     def test_mean_stand_has_the_same_cover_on_both_sides_of_the_source_limit(self):
         full_depth = ordinary_crown_depth()

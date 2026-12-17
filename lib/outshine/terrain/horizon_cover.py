@@ -11,7 +11,7 @@ from scipy.ndimage import map_coordinates
 from shapely.geometry.base import BaseGeometry
 
 from outshine.colour import V_LUMA
-from outshine.geometry.geodesy import axes, ecef
+from outshine.geometry.geodesy import axes, ecef, orthographic_ecef
 from outshine.materials.canopy_material import WOODLAND_LUMA_SCALE
 from outshine.materials.far_vegetation import (
     BARE_BRANCH_AREA_RATIO,
@@ -75,7 +75,7 @@ from outshine.vegetation.regional_canopy import (
 from outshine.vegetation.woodland_habitat import (
     WOODLAND_THRESHOLD,
     woodland_establishment,
-    woodland_stocking,
+    woodland_stocking_ecef,
 )
 from outshine.vegetation.woodland_sites import WOODLAND_SCALE_SAMPLES
 
@@ -83,7 +83,7 @@ COVER_TILE_ZOOM = 10
 COVER_SIZE = 2048
 REGIONAL_TEXEL_M = 12.0
 REGIONAL_SWARD_TEXEL_M = 2 * REGIONAL_TEXEL_M
-SUBPIXEL_BATCH = 32_768
+SUBPIXEL_BATCH = 4_096
 WOODLAND_STANDS = {
     f"wood with {species}": species
     for species in (*DLR_FORMS.values(), kawakamii.SPECIES, *SCANFI_RECIPES)
@@ -401,8 +401,8 @@ def fill_generated_woodland(codes, source, habitat, lower, upper, spacing, suppo
         )
         east = lower[0] + (forest_cols + 0.5) * pixel_step[0]
         north = lower[1] + (first + forest_rows + 0.5) * pixel_step[1]
-        lon, lat = inverse(east, north, inverse=True)
-        density = woodland_establishment(score[selected]) * woodland_stocking(lat, lon, seed, needle_share)
+        earth = orthographic_ecef(source.lat, source.lon, east, north)
+        density = woodland_establishment(score[selected]) * woodland_stocking_ecef(earth, seed, needle_share)
         stocking[first + forest_rows, forest_cols] = np.rint(255 * density)
     return stocking
 
@@ -470,14 +470,38 @@ class TerrainField:
         """Interpolate at the same four cell centres used by the cover labels."""
         offsets = np.array((0.25, 0.75))
         height, width = np.array(self.nodes.shape[:2]) - 1
-        y = (rows[:, None, None] + offsets[None, :, None]) * (height / self.shape[0])
-        x = (cols[:, None, None] + offsets[None, None, :]) * (width / self.shape[1])
+        y = (rows[:, None] + offsets) * (height / self.shape[0])
+        x = (cols[:, None] + offsets) * (width / self.shape[1])
         row, col = y.astype(int), x.astype(int)
-        dy = (y - row)[..., None].astype(np.float32)
-        dx = (x - col)[..., None].astype(np.float32)
-        south = (1 - dx) * self.nodes[row, col] + dx * self.nodes[row, col + 1]
-        north = (1 - dx) * self.nodes[row + 1, col] + dx * self.nodes[row + 1, col + 1]
-        return (1 - dy) * south + dy * north
+        dy = (y - row).astype(np.float32)[:, :, None, None]
+        dx = (x - col).astype(np.float32)[:, None, :, None]
+        return self._interpolate(row[:, :, None] * (width + 1) + col[:, None, :], dx, dy)
+
+    def selected_subpixels(self, rows, cols, selected):
+        """Interpolate only the quarters that contribute to this material."""
+        pixel = selected // 4
+        height, width = np.array(self.nodes.shape[:2]) - 1
+        y = (rows[pixel] + 0.25 + (selected // 2 % 2) * 0.5) * (height / self.shape[0])
+        x = (cols[pixel] + 0.25 + (selected % 2) * 0.5) * (width / self.shape[1])
+        row, col = y.astype(int), x.astype(int)
+        dy = (y - row).astype(np.float32)[:, None]
+        dx = (x - col).astype(np.float32)[:, None]
+        return self._interpolate(row * (width + 1) + col, dx, dy)
+
+    def _interpolate(self, start, dx, dy):
+        # Reuse linear addresses across all material channels.
+        stride = self.nodes.shape[1]
+        nodes = self.nodes.reshape(-1, self.nodes.shape[-1])
+
+        def horizontal(indices):
+            values = (1 - dx) * nodes.take(indices, axis=0)
+            values += dx * nodes.take(indices + 1, axis=0)
+            return values
+
+        values = horizontal(start)
+        values *= 1 - dy
+        values += dy * horizontal(start + stride)
+        return values
 
 
 def terrain_field(source, sample, lower, upper, shape, texel_m, channels):
@@ -600,12 +624,23 @@ def sampled_woodland(
     floor = np.zeros((len(rows), 4))
     for start in range(0, len(rows), SUBPIXEL_BATCH):
         batch = slice(start, start + SUBPIXEL_BATCH)
-        samples = ground.at_subpixels(rows[batch], cols[batch]).reshape(-1, ground.nodes.shape[-1])
+        if mask[batch].all():
+            selected = slice(None)
+            samples = ground.at_subpixels(rows[batch], cols[batch]).reshape(-1, ground.nodes.shape[-1])
+        else:
+            selected = np.flatnonzero(mask[batch])
+            samples = ground.selected_subpixels(rows[batch], cols[batch], selected)
         response = woodland_floor_optics(
-            samples[:, :4], density[batch].ravel(), visible_substrate(samples, soil), moss_suitability,
+            samples[:, :4], density[batch].ravel()[selected], visible_substrate(samples, soil), moss_suitability,
             sampled_litter=ground.sampled_litter,
-        ).reshape(-1, 2, 2, 4)
-        reflected = (response * gaps[batch, ..., None]).sum(axis=(1, 2))
+        )
+        weighted = response * gaps[batch].ravel()[selected, None]
+        # Keep the original order when reducing the four contributions.
+        reflected = weighted
+        if len(weighted) != mask[batch].size:
+            reflected = np.zeros((mask[batch].size, 4), dtype=weighted.dtype)
+            reflected[selected] = weighted
+        reflected = reflected.reshape(-1, 4, 4).sum(axis=1)
         visible = visible_floor[batch, None]
         np.divide(reflected, visible, out=floor[batch], where=visible > 0)
     return occupied, floor, vertical_coverage
@@ -701,11 +736,13 @@ def regional_vegetation(
                 optics = woodland[code]
                 floor = optics.ground
                 if density is not None and structure is None:
+                    mask = subpixels[rows, :, cols, :] == code
                     canopy, floor, nadir = sampled_woodland(
-                        density[rows, :, cols, :], subpixels[rows, :, cols, :] == code,
+                        density[rows, :, cols, :], mask,
                         optics, transfer, ground=ground, pixels=(rows, cols), soil=soil,
                         moss_suitability=moss_suitability, stocked_depth=stocked_depth, rooted=(
-                            root_field.subpixels(rows, cols, origin, pitch) if root_field is not None else None
+                            root_field.subpixels(rows, cols, origin, pitch, mask=mask)
+                            if root_field is not None else None
                         ),
                         rooted_is_omitted=rooted_omitted is not None,
                         view_path=view_field.at_subpixels(rows, cols)[..., 0] if view_field is not None else None,
@@ -822,11 +859,15 @@ def apply_horizon_closure(
                 floor = optics.ground
             else:
                 row, col = rows[selected], cols[selected]
+                mask = labels[selected] == code
                 occupied, floor, nadir = sampled_woodland(
-                    density[row, :, col, :], labels[selected] == code, optics, 1.0,
+                    density[row, :, col, :], mask, optics, 1.0,
                     ground=ground, pixels=(row, col), soil=soil, moss_suitability=moss_suitability,
                     stocked_depth=stocked_depth,
-                    rooted=rooted_cover.subpixels(row, col, lower, pitch) if rooted_cover is not None else None,
+                    rooted=(
+                        rooted_cover.subpixels(row, col, lower, pitch, mask=mask)
+                        if rooted_cover is not None else None
+                    ),
                     view_path=view_field.at_subpixels(row, col)[..., 0] if view_field is not None else None,
                 )
             difference = optics.crown - optics.ground

@@ -9,6 +9,11 @@ from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.vegetation.site_cache import load_sites, site_slot, store_sites
 from outshine.water.shore_grade import smoothstep
 
+HASH_X = np.uint32(0x9E3779B9)
+HASH_Y = np.uint32(0x85EBCA6B)
+HASH_Z = np.uint32(0xC2B2AE35)
+PATTERN_BATCH = 16_384
+
 
 def _uniform_bits(bits):
     bits = (bits ^ (bits >> 16)) * np.uint32(0x7FEB352D)
@@ -17,26 +22,39 @@ def _uniform_bits(bits):
 
 
 def _earth_cell_rank(x, y, z, seed):
-    return _uniform_bits(
-        x * np.uint32(0x9E3779B9) ^ y * np.uint32(0x85EBCA6B)
-        ^ z * np.uint32(0xC2B2AE35) ^ np.uint32(seed & 0xFFFFFFFF)
-    )
+    return _uniform_bits(x * HASH_X ^ y * HASH_Y ^ z * HASH_Z ^ np.uint32(seed & 0xFFFFFFFF))
 
 
 def earth_pattern(points, seed, spacing):
     """Interpolate a metric field in Earth-centred coordinates."""
-    cells = points / spacing
+    if len(points) <= PATTERN_BATCH:
+        return _pattern_block(points, seed, spacing)
+    result = np.empty(len(points))
+    for first in range(0, len(points), PATTERN_BATCH):
+        batch = slice(first, first + PATTERN_BATCH)
+        result[batch] = _pattern_block(points[batch], seed, spacing)
+    return result
+
+
+def _pattern_block(points, seed, spacing):
+    # Share the cell hashes across corners. Reduce adjacent pairs in the
+    # same order as a contiguous eight-corner sum, without storing all eight.
+    cells = np.ascontiguousarray(points.T) / spacing
     lower = np.floor(cells).astype(np.int64)
-    u, v, w = smoothstep(cells - lower).T
-    x, y, z = lower.astype(np.uint32).T
-    # Share each XY weight across both heights without expanding N x 8 x 3 arrays.
-    values = np.empty((len(points), 2, 2, 2))
-    for i, (cx, wx) in enumerate(((x, 1 - u), (x + 1, u))):
-        for j, (cy, wy) in enumerate(((y, 1 - v), (y + 1, v))):
-            weight = wx * wy
-            values[:, i, j, 0] = weight * (1 - w) * _earth_cell_rank(cx, cy, z, seed)
-            values[:, i, j, 1] = weight * w * _earth_cell_rank(cx, cy, z + 1, seed)
-    return values.reshape(-1, 8).sum(axis=1)
+    u, v, w = smoothstep(cells - lower)
+    x, y, z = lower.astype(np.uint32)
+    hx, hy, hz = x * HASH_X, y * HASH_Y, z * HASH_Z
+    key = np.uint32(seed & 0xFFFFFFFF)
+    low, high = hz ^ key, (hz + HASH_Z) ^ key
+    bottom = 1 - w
+
+    def column(bits, weight):
+        return weight * bottom * _uniform_bits(bits ^ low) + weight * w * _uniform_bits(bits ^ high)
+
+    def plane(bits, weight):
+        return column(bits ^ hy, weight * (1 - v)) + column(bits ^ (hy + HASH_Y), weight * v)
+
+    return plane(hx, 1 - u) + plane(hx + HASH_X, u)
 
 
 def site_rank(source, xy, seed):
@@ -57,14 +75,14 @@ def patch_density(source, xy, seed, *, scale=1.0):
     cells = np.floor(uv).astype(np.int64)
     weight = uv - cells
     weight = weight**2 * (3 - 2 * weight)
-    corners = (cells[:, None, :] + [[0, 0], [1, 0], [0, 1], [1, 1]]).astype(np.uint32)
-    x, y = corners[..., 0], corners[..., 1]
-    bits = (
-        x * np.uint32(0x9E3779B9)
-        ^ y * np.uint32(0x85EBCA6B)
-        ^ np.uint32(seed & 0xFFFFFFFF)
-    )
-    a, b, c, d = _uniform_bits(bits).T
+    x, y = cells.astype(np.uint32).T
+    key = np.uint32(seed & 0xFFFFFFFF)
+    hx, hy = x * HASH_X, y * HASH_Y
+    right = (hx + HASH_X) ^ key
+    hx ^= key
+    top = hy + HASH_Y
+    a, b = _uniform_bits(hx ^ hy), _uniform_bits(right ^ hy)
+    c, d = _uniform_bits(hx ^ top), _uniform_bits(right ^ top)
     u, v = weight.T
     return ((1 - u) * a + u * b) * (1 - v) + ((1 - u) * c + u * d) * v
 

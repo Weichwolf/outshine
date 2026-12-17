@@ -170,11 +170,24 @@ class RootedCrownCover:
         depth[valid], _ = self.plan.moments(points[valid], CROWN_FOOTPRINT_RADIUS_M)
         return depth.reshape(shape), weight.reshape(shape)
 
-    def subpixels(self, rows, cols, lower, pitch):
+    def subpixels(self, rows, cols, lower, pitch, *, mask=None):
         offsets = np.array((0.25, 0.75))
         x = (cols[:, None, None] + offsets[None, None, :]) * pitch[0] + lower[0]
         y = (rows[:, None, None] + offsets[None, :, None]) * pitch[1] + lower[1]
-        return self.samples(np.stack(np.broadcast_arrays(x, y), axis=-1))
+        # Species share a texel, but each quarter belongs to just one species.
+        # Ignore quarters outside the root plan before querying its polygons.
+        west, south, east, north = self.support.coverage.bounds
+        active = ((x >= west) & (x <= east)) & ((y >= south) & (y <= north))
+        if mask is not None:
+            active &= mask
+        if active.all():
+            return self.samples(np.stack(np.broadcast_arrays(x, y), axis=-1))
+        depth = np.zeros(active.shape)
+        support = np.zeros(active.shape, dtype=np.float32)
+        if active.any():
+            x, y = np.broadcast_arrays(x, y)
+            depth[active], support[active] = self.samples(np.column_stack((x[active], y[active])))
+        return depth, support
 
 
 @dataclass(frozen=True)
