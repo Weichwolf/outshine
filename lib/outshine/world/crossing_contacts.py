@@ -20,6 +20,7 @@ from outshine.architecture.transport.crossing_corridor import (
     has_short_observed_approach,
     observed_crossing_approaches,
     plan_crossing_corridor,
+    plan_joint_crossing,
 )
 from outshine.architecture.transport.crossing_forks import fork_crossing_fits
 from outshine.architecture.transport.crossing_grades import (
@@ -375,20 +376,68 @@ def _measure_crossing(crossing, pavement, surfaces):
     )
 
 
-def connect_joint_crossings(candidates, accepted, pavement, surfaces):
-    """Keep fitted station routes first and test remaining spans on final pavement."""
+def install_joint_crossings(
+    candidates,
+    accepted,
+    pavement,
+    routes,
+    meshes,
+    ground_faces,
+    extent,
+    reserved,
+    plinths,
+):
+    """Prefer existing pavement. Regrade only unresolved independent spans."""
+    names = ("road", *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
+    surfaces, raised = grade_surfaces(meshes, ground_faces, names)
     products = list(accepted)
+    pending = []
     for crossing in candidates:
         if any(crossing.footprint.intersects(item.footprint) for item in products):
             continue
         measured = _measure_crossing(crossing, pavement, surfaces)
-        if measured is None or measured.centreline_grade > MAXIMUM_GRADE:
+        if measured is None:
             continue
         route = _approach_passage(measured, (), surfaces)
-        if route is not None:
+        if route is not None and measured.centreline_grade <= MAXIMUM_GRADE:
             products.append(
                 replace(measured, connected_course=shapely.force_2d(route).simplify(0))
             )
+        else:
+            pending.append(measured)
+    if not pending:
+        return tuple(products)
+
+    protected = shapely.union_all(
+        [
+            reserved,
+            plinths.reserved,
+            plinths.water,
+            *(
+                (item.connected_course or item.course).buffer(item.width / 2)
+                for item in products
+            ),
+        ]
+    )
+    edited = set()
+    for crossing in pending:
+        if protected.intersects(crossing.footprint):
+            continue
+        corridor = plan_joint_crossing(crossing, routes, surfaces, extent, protected)
+        if corridor is None or (fit := corridor.fit()) is None:
+            continue
+        trial = _stage_corridor(crossing, pavement, surfaces, corridor, fit)
+        if trial is None:
+            continue
+        product, patch, area = trial
+        revised = surfaces | patch
+        if not plinths.accepts(surfaces, revised, area, meshes, ground_faces):
+            continue
+        products.append(product)
+        surfaces = revised
+        edited.update(patch)
+        protected = protected.union(area)
+    publish_grade_surfaces(meshes, ground_faces, surfaces, raised, edited)
     return tuple(products)
 
 

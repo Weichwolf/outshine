@@ -408,6 +408,29 @@ def crossing_chains(start, crossings, joint_crossings, routes, receivers, buildi
         yield ((i, j, path),), path, None
 
 
+def plan_joint_crossing(crossing, routes, surfaces, extent, reserved):
+    """Grade both road axes and their shared walk with a fixed outer rim."""
+    path = crossing.course
+    corridor = _plan_corridor(
+        path,
+        path.buffer(crossing.width),
+        crossing.width / 2 + PASSAGE_WIDTH_M / 4,
+        crossing.span.centroid,
+        routes,
+        surfaces,
+        extent,
+        reserved,
+    )
+    if corridor is None:
+        return None
+    contacts = {
+        axis.intersection(crossing.span)
+        for axis, *_ in corridor.carriageways
+        if axis.crosses(crossing.span)
+    }
+    return corridor if len(contacts) == 1 + len(crossing.additional_roads) else None
+
+
 def plan_divided_crossing(first, second, path, routes, surfaces, extent, reserved):
     """Fit the refuge, both roads and the landings in a single height field."""
     half_width = max(first.width, second.width) / 2
