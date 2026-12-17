@@ -565,6 +565,79 @@ void main() {
                 resource.release()
             batch.release()
 
+    def test_sky_and_celestial_depth_tiles_do_not_overlap(self):
+        try:
+            from outshine.rendering import glsl
+        except ImportError as error:
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        (width, height), sky_y, tiles = glsl.shadow_atlas_layout()
+        sky_w, sky_h = (n * glsl.SKYLIGHT_TILE for n in glsl.SKYLIGHT_ATLAS_TILES)
+        bounds = [(0, sky_y, sky_w, sky_y + sky_h)]
+        for x, y, side in tiles.values():
+            bounds.append((x, y, x + side, y + side))
+        for i, (left, bottom, right, top) in enumerate(bounds):
+            self.assertTrue(0 <= left < right <= width and 0 <= bottom < top <= height)
+            for x0, y0, x1, y1 in bounds[:i]:
+                self.assertTrue(right <= x0 or top <= y0 or left >= x1 or bottom >= y1)
+
+    def test_mid_range_shadows_blend_both_edges_and_keep_distant_blockers(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx, patch.multiple(
+            glsl, REGIONAL_SHADOW_RESOLUTION=128, LOCAL_SHADOW_RESOLUTION=64,
+            NEAR_SHADOW_RESOLUTION=64, SKYLIGHT_TILE=16,
+        ):
+            world = SimpleNamespace(
+                sun=np.array([0., 0., 1.]), eye=np.zeros(3), look=np.array([0., 1., 0.])
+            )
+            source = glsl.shader(glsl.HERE / "reference.frag")
+            fragment = source[: source.rindex("void main(){")] + """
+void main() {
+    if (shadowPass) discard;
+    // At each transition, .92 lies halfway through the .84 to 1 fade.
+    float x[5] = float[5](0., .92 * 48., 100., .92 * 192., 220.);
+    vec3 p = vec3(x[int(gl_FragCoord.x)], 12., 0.);
+    colour = vec4(celestialVisibility(p, vec3(0., 0., 1.)));
+}
+"""
+            program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+            program["sun"].value = tuple(world.sun)
+            size, _, tiles = glsl.shadow_atlas_layout()
+            atlas = ctx.depth_texture(size)
+            atlas.compare_func = ""
+            depth = ctx.framebuffer(depth_attachment=atlas)
+            depth.use()
+            depth.clear(depth=1)
+            # Populate the production matrices and tile addresses, then supply
+            # controlled blocker depths instead of drawing a particular tree.
+            with patch.object(glsl, "draw_shadow_depth"):
+                glsl.render_shadows(ctx, program, [], world, tiles)
+            quad = ctx.vertex_array(program, [])
+            view = ctx.simple_framebuffer((5, 1), components=1, dtype="f4")
+
+            def block(name, height, span):
+                x, y, side = program[name].value
+                depth.use()
+                depth.clear(depth=0.5 - height / span, viewport=(x, y, side, side))
+                view.use()
+                atlas.use(0)
+                quad.render(vertices=3)
+                return np.frombuffer(view.read(components=1, dtype="f4"), dtype="f4")
+
+            mid = block("midShadowTile", 12, glsl.LOCAL_SHADOW_SPAN[1])
+            np.testing.assert_allclose(mid, [1, 0.5, 0, 0.5, 1], atol=1e-5)
+            # A blocker beyond the shared 512 m sunward plane affects every level.
+            distant = block("regionalShadowTile", 600, glsl.REGIONAL_SHADOW_SPAN[1])
+            np.testing.assert_allclose(distant, 0)
+            for resource in (quad, program, view, depth, atlas):
+                resource.release()
+
     def test_local_celestial_shadows_keep_contact_and_soften_with_distance(self):
         try:
             import moderngl
@@ -611,11 +684,12 @@ void main() {
             program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
             scale = 2 / glsl.NEAR_SHADOW_WIDTH
             projection = np.diag([scale, scale, 1, 1]).astype("f4").tobytes()
-            for name in ("shadowMatrix", "localShadowMatrix", "nearShadowMatrix"):
+            for name in ("shadowMatrix", "midShadowMatrix", "localShadowMatrix", "nearShadowMatrix"):
                 program[name].write(projection)
             program["sun"].value = (0, 0, 1)
             program["regionalShadowSpan"].value = glsl.REGIONAL_SHADOW_SPAN
             program["localShadowSpan"].value = glsl.LOCAL_SHADOW_SPAN
+            program["midShadowWidth"].value = glsl.MID_SHADOW_WIDTH
             program["nearShadowWidth"].value = glsl.NEAR_SHADOW_WIDTH
 
             size = glsl.NEAR_SHADOW_RESOLUTION
@@ -629,6 +703,7 @@ void main() {
             program["shadowDepth"].value = 0
             program["regionalShadowTile"].value = (size, 0, 1)
             program["localShadowTile"].value = (size + 1, 0, 1)
+            program["midShadowTile"].value = (size + 1, 0, 1)
             program["nearShadowTile"].value = (0, 0, size)
 
             view = ctx.simple_framebuffer((2, 1), components=4, dtype="f4")

@@ -234,6 +234,7 @@ HERE = Path(__file__).with_name("shaders")
 REFLECTION_SIZE = (640, 360)
 REGIONAL_SHADOW_SPAN = (4800.0, 18000.0)
 REGIONAL_SHADOW_RESOLUTION = 4096
+MID_SHADOW_WIDTH = 384.0
 LOCAL_SHADOW_SPAN = (96.0, 1024.0)
 LOCAL_SHADOW_RESOLUTION = 2048
 NEAR_SHADOW_WIDTH = 18.0
@@ -885,9 +886,33 @@ def draw_shadow_depth(ctx, prog, casters, projection, tile):
         vao.render(instances=count)
 
 
-def render_shadows(ctx, prog, draws, world, direction=None):
+def shadow_atlas_layout():
+    """Pack sunlight and skylight in a single depth sampler."""
+    side = REGIONAL_SHADOW_RESOLUTION
+    local = LOCAL_SHADOW_RESOLUTION
+    near = NEAR_SHADOW_RESOLUTION
+    sky_width, sky_height = (n * SKYLIGHT_TILE for n in SKYLIGHT_ATLAS_TILES)
+    # The lower row holds the two wide maps. Keep the sky grid intact above it.
+    width = max(2 * side, sky_width + local + near)
+    height = side + max(sky_height, local, near)
+    tiles = {
+        "regionalShadowTile": (0, 0, side),
+        "midShadowTile": (side, 0, side),
+        "localShadowTile": (sky_width, side, local),
+        "nearShadowTile": (sky_width + local, side, near),
+    }
+    return (width, height), side, tiles
+
+
+def render_shadows(ctx, prog, draws, world, tiles, direction=None):
     regional = shadow_projection(world, REGIONAL_SHADOW_SPAN, 1000, direction=direction)
-    local = shadow_projection(world, LOCAL_SHADOW_SPAN, 12, direction=direction)
+    mid = shadow_projection(
+        world, (MID_SHADOW_WIDTH, LOCAL_SHADOW_SPAN[1]), 48,
+        resolution=REGIONAL_SHADOW_RESOLUTION, direction=direction,
+    )
+    local = shadow_projection(
+        world, LOCAL_SHADOW_SPAN, 12, resolution=LOCAL_SHADOW_RESOLUTION, direction=direction
+    )
     near = shadow_projection(
         world,
         (NEAR_SHADOW_WIDTH, LOCAL_SHADOW_SPAN[1]),
@@ -895,36 +920,31 @@ def render_shadows(ctx, prog, draws, world, direction=None):
         resolution=NEAR_SHADOW_RESOLUTION,
         direction=direction,
     )
-    # The two maps share the sunward plane used to test regional casters.
-    near[2] = local[2]
-    regional_side = REGIONAL_SHADOW_RESOLUTION
-    local_side = LOCAL_SHADOW_RESOLUTION
+    # All three detail levels share the plane used to test regional casters.
+    near[2] = mid[2] = local[2]
     passes = (
-        ("shadowMatrix", "regionalShadowTile", regional, (0, 0, regional_side)),
-        ("localShadowMatrix", "localShadowTile", local, (0, regional_side, local_side)),
-        (
-            "nearShadowMatrix",
-            "nearShadowTile",
-            near,
-            (local_side, regional_side, NEAR_SHADOW_RESOLUTION),
-        ),
+        ("shadowMatrix", "regionalShadowTile", regional),
+        ("midShadowMatrix", "midShadowTile", mid),
+        ("localShadowMatrix", "localShadowTile", local),
+        ("nearShadowMatrix", "nearShadowTile", near),
     )
     prog["regionalShadowSpan"].value = REGIONAL_SHADOW_SPAN
     prog["localShadowSpan"].value = LOCAL_SHADOW_SPAN
+    prog["midShadowWidth"].value = MID_SHADOW_WIDTH
     prog["nearShadowWidth"].value = NEAR_SHADOW_WIDTH
-    for matrix, tile_uniform, projection, tile in passes:
+    for matrix, tile_uniform, projection in passes:
         prog[matrix].write(projection.T.astype("f4").tobytes())
-        prog[tile_uniform].value = tile
+        prog[tile_uniform].value = tiles[tile_uniform]
     caster_lists = [
-        shadow_casters(ctx, prog, draws, matrix) for _, _, matrix, _ in passes
+        shadow_casters(ctx, prog, draws, matrix) for _, _, matrix in passes
     ]
     prog["shadowPass"].value = True
     query = ctx.query(time=True)
     with query:
-        for (_, _, matrix, tile), (casters, _) in zip(
+        for (_, tile_uniform, matrix), (casters, _) in zip(
             passes, caster_lists, strict=True
         ):
-            draw_shadow_depth(ctx, prog, casters, matrix, tile)
+            draw_shadow_depth(ctx, prog, casters, matrix, tiles[tile_uniform])
     prog["shadowPass"].value = False
     for _, resources in caster_lists:
         for resource in resources:
@@ -2306,18 +2326,15 @@ def render(
             for n, (v, f) in meshes.items()
         )
     draws = [batch for batch in draws if batch is not None]
-    sky_origin_y = REGIONAL_SHADOW_RESOLUTION + LOCAL_SHADOW_RESOLUTION
-    shadow_height = sky_origin_y + (
-        SKYLIGHT_ATLAS_TILES[1] * SKYLIGHT_TILE if sky_volume is not None else 0
-    )
-    shadow_atlas = ctx.depth_texture((REGIONAL_SHADOW_RESOLUTION, shadow_height))
+    shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout()
+    shadow_atlas = ctx.depth_texture(shadow_size)
     shadow_atlas.compare_func = ""
     shadow_atlas.repeat_x = shadow_atlas.repeat_y = False
     shadow_target = ctx.framebuffer(depth_attachment=shadow_atlas)
     shadow_target.use()
     shadow_target.clear(depth=1)
     shadow_time = render_shadows(
-        ctx, prog, draws, world, moon.direction if shadow_moon else beam
+        ctx, prog, draws, world, shadow_tiles, moon.direction if shadow_moon else beam
     )
     skylight_time = None
     if sky_volume is not None:
