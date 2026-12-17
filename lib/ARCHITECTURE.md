@@ -140,7 +140,10 @@ have lower ties within one continuous dry reach. Keep the original
 profile at fixed contacts, cliffs, narrow inlets and vector tile edges.
 `RoadTerrain` shares the fitted profile with regional terrain. Extend
 the profile across every terrain triangle supporting the paved width,
-then blend into the dry verge. Check grades on the finished pavement.
+then blend into the dry verge. Include departing footways in the fit
+and return them to their existing height before a protected contact.
+An inherited grade can remain steep where the available run is short.
+Check grades on the finished pavement.
 
 For paved banks in local and detailed regional terrain, `water/shore_grade.py` compares the dry run to the
 fitted rise at permanent lakes, ponds, reservoirs and bridge approaches.

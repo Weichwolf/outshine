@@ -1,6 +1,6 @@
 """Fit isolated crests on paved walks beside permanent still water."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -19,7 +19,7 @@ from outshine.water.shore_grade import (
     STEEP_BANK_CONTACT_M,
 )
 
-from .passage_pavement import MAXIMUM_GRADE
+from .passage_pavement import MAXIMUM_GRADE, PROFILE_REACH_M
 from .road_grade_contacts import GRADE_CHANGE_PER_M
 
 
@@ -55,31 +55,71 @@ def _crest_profile(stations, heights):
     return result
 
 
+def _weight(distance, support):
+    return np.clip((SHORE_REACH_M - distance) / (SHORE_REACH_M - support), 0, 1)
+
+
+@dataclass(frozen=True)
+class Departure:
+    line: shapely.LineString
+    start: float
+    end: float
+    support_radius: float
+
+    def levels(self, points):
+        # Distance from both ties stays continuous across a bend where
+        # nearest-point projection can jump from one arm to the other.
+        a, b = shapely.Point(self.line.coords[0]), shapely.Point(self.line.coords[-1])
+        progress = (
+            shapely.distance(points, a) - shapely.distance(points, b)
+        ) / a.distance(b)
+        return self.start + (0.5 + 0.5 * progress) * (self.end - self.start)
+
+    def fit(self, points, elevations, correction, lateral):
+        distance = shapely.distance(points, self.line)
+        np.minimum(lateral, distance, out=lateral)
+        rows = np.flatnonzero(distance < SHORE_REACH_M)
+        if not len(rows):
+            return
+        at = shapely.line_locate_point(self.line, points[rows])
+        depth = elevations[rows] - self.levels(points[rows])
+        depth *= np.minimum(1, (self.line.length - at) / SHORE_REACH_M)
+        change = depth * _weight(distance[rows], self.support_radius)
+        use = np.abs(change) > np.abs(correction[rows])
+        correction[rows[use]] = change[use]
+
+
 @dataclass(frozen=True)
 class Promenade:
     line: shapely.LineString
     stations: np.ndarray
     profile: np.ndarray
     support_radius: float
+    branches: tuple[Departure, ...] = ()
 
     def fit(self, points, elevations, correction):
         distance = shapely.distance(points, self.line)
-        nearby = np.flatnonzero(distance < SHORE_REACH_M)
-        if not len(nearby):
+        rows = np.flatnonzero(distance < SHORE_REACH_M)
+        if not len(rows) and not self.branches:
             return
-        at = shapely.line_locate_point(self.line, points[nearby])
-        level = np.interp(at, self.stations, self.profile)
-        depth = elevations[nearby] - level
+        at = shapely.line_locate_point(self.line, points[rows])
+        depth = elevations[rows] - np.interp(at, self.stations, self.profile)
         along = np.minimum(at, self.stations[-1] - at)
         depth *= np.minimum(1, along / SHORE_REACH_M)
-        # Carry the walk into its verge, then return to native ground.
-        edge = self.support_radius
-        weight = np.clip(
-            (SHORE_REACH_M - distance[nearby]) / (SHORE_REACH_M - edge), 0, 1
-        )
-        change = depth * weight
-        use = np.abs(change) > np.abs(correction[nearby])
-        correction[nearby[use]] = change[use]
+        weight = _weight(distance[rows], self.support_radius)
+        change = np.zeros_like(correction)
+        if self.branches:
+            lateral = np.full_like(distance, SHORE_REACH_M)
+            for branch in self.branches:
+                branch.fit(points, elevations, change, lateral)
+            # In a junction, blend toward the nearer axis while preserving
+            # the central strip of the through route.
+            d = distance[rows] / 2
+            fraction = d**2 / np.maximum(1e-12, d**2 + lateral[rows] ** 2)
+            weight *= 1 - fraction * _weight(lateral[rows], self.support_radius)
+        change[rows] += weight * (depth - change[rows])
+        use = np.abs(change) > np.abs(correction)
+        correction[use] = change[use]
 
 
 def _candidates(features, bounds):
@@ -136,6 +176,8 @@ def _candidates(features, bounds):
                     stations[run],
                     shapely.get_coordinates(points[run]),
                     water,
+                    walks,
+                    fixed,
                 )
 
 
@@ -162,9 +204,54 @@ def _open_bank(water, height, reach, xy, z, cut):
     return False
 
 
+def _connections(plan, walks, fixed, water, height, cell_diagonal):
+    """Tie each departing footway back to its last free section before a fixed contact."""
+    branches = []
+    for path, width in walks:
+        for end in (0, -1):
+            joint = shapely.Point(path.coords[end])
+            if plan.line.distance(joint) > 1e-5:
+                continue
+            at = plan.line.project(joint)
+            if min(at, plan.line.length - at) < SHORE_REACH_M:
+                continue
+            line = path if end == 0 else path.reverse()
+            length = min(line.length, 2 * PROFILE_REACH_M)
+            stations = np.linspace(0, length, int(np.ceil(length)) + 1)
+            points = shapely.line_interpolate_point(line, stations)
+            blocked = fixed.query(points, "dwithin", SHORE_REACH_M)[0]
+            stop = int(blocked.min()) if len(blocked) else len(points)
+            if stop < 2 or stations[stop - 1] < SHORE_REACH_M:
+                return None
+            s = stations[:stop]
+            axis = substring(line, 0, s[-1])
+            support = width + cell_diagonal
+            if (
+                support >= SHORE_REACH_M
+                or axis.is_closed
+                or len(water.query(axis, "intersects"))
+            ):
+                return None
+            tie = np.interp(at, plan.stations, plan.profile)
+            z = height(shapely.get_coordinates(points[:stop]))
+            if (
+                not np.isfinite(z).all()
+                or abs(z[-1] - tie) > NATURAL_BANK_GRADE * s[-1]
+            ):
+                return None
+            branch = Departure(axis, tie, z[-1], support)
+            target = branch.levels(points[:stop])
+            if abs(target - z).max() > NATURAL_BANK_GRADE * (SHORE_REACH_M - width):
+                return None
+            branches.append(branch)
+    return replace(plan, branches=tuple(branches))
+
+
 def promenade_grades(features, bounds, height, *, cell_diagonal):
     """Share the same absolute walk profile with the adjoining bank and paving."""
-    for line, half_width, stations, xy, water in _candidates(features, bounds):
+    for line, half_width, stations, xy, water, walks, fixed in _candidates(
+        features, bounds
+    ):
         z = height(xy)
         if not np.isfinite(z).all():
             continue
@@ -188,9 +275,12 @@ def promenade_grades(features, bounds, height, *, cell_diagonal):
             span = slice(start, stop + 1)
             fitted = z.copy()
             fitted[cut] = profile[cut]
-            yield Promenade(
+            walk = Promenade(
                 substring(line, stations[start], stations[stop]),
                 stations[span] - stations[start],
                 fitted[span],
                 support,
             )
+            connected = _connections(walk, walks, fixed, water, height, cell_diagonal)
+            if connected is not None:
+                yield connected

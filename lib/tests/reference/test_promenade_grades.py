@@ -122,6 +122,42 @@ class PromenadeGradeTest(unittest.TestCase):
             across.append(levels)
         self.assertLess(abs(across[0] - across[-1]).max() / 1.6, 0.025)
 
+    def test_departure_keeps_the_tie_and_returns_to_the_existing_grade(self):
+        axis = shapely.LineString([(2, 0), (42, 0), (62, 0)])
+        tags = {"class": "path", "subclass": "footway"}
+        points = np.c_[np.arange(2.0, 63.0), np.zeros(61)]
+        for line in (axis, axis.reverse()):
+            plans = profiles(extra=(("transportation", line, tags),))
+            (walk,) = plans
+            (departure,) = walk.branches
+            z = fitted(plans, points)
+            self.assertAlmostEqual(z[0], departure.start)
+            self.assertAlmostEqual(z[-1], crest(points)[-1])
+            self.assertLess(np.max(abs(np.diff(z[:40]))), MAXIMUM_GRADE)
+            # A regional batch may include only the continuation of the exit.
+            np.testing.assert_allclose(fitted(plans, points[24:]), z[24:])
+
+    def test_bent_departure_has_no_jump_across_the_inside_corner(self):
+        line = shapely.LineString([(2, 0), (32, 0), (32, 30)])
+        plans = profiles(
+            extra=(("transportation", line, {"class": "path", "subclass": "footway"}),)
+        )
+        (walk,) = plans
+        (departure,) = walk.branches
+        xy = np.array([[29.0, 3.001], [29.0, 2.999]])
+        z = departure.levels(shapely.points(xy))
+        self.assertLess(abs(z[1] - z[0]), 0.002 * MAXIMUM_GRADE)
+
+    def test_no_cut_when_a_short_departure_lacks_a_free_return(self):
+        side = shapely.LineString([(2, 0), (10, 0)])
+        self.assertFalse(
+            profiles(
+                extra=(
+                    ("transportation", side, {"class": "path", "subclass": "footway"}),
+                )
+            )
+        )
+
     def test_other_routes_and_water_bodies_leave_the_crest_in_place(self):
         for changes in (
             {"brunnel": "bridge"},
