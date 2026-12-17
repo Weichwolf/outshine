@@ -4228,6 +4228,7 @@ class SceneView:
             self.local.support.shore,
             self.eye,
             seed,
+            grass=self.ground_vegetation_prior.grass,
             exclusion=self.plant_exclusion,
         )
 
