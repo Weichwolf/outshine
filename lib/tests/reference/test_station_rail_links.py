@@ -1099,6 +1099,12 @@ class StationRailLinkTest(unittest.TestCase):
                 )
                 self.assertAlmostEqual(far - low, rise)
                 self.assertAlmostEqual(across - low, 0 if start else rise)
+                if start:
+                    # No boarding fronts in the gap. A single constant
+                    # grade connects the two surveyed heights.
+                    x = np.linspace(35, start, 21)
+                    z = deck.heights(np.c_[x, np.zeros_like(x)])
+                    np.testing.assert_allclose(z, np.linspace(low, far, len(x)))
 
     def test_island_between_diverging_grades_marks_only_usable_boarding_runs(self):
         extent = shapely.box(-10, -10, 50, 10)

@@ -359,6 +359,20 @@ def _lower_platform_profile(stations, band, target):
     return np.interp(stations, stations[sampled], level[sampled])
 
 
+def _join_boarding_runs(stations, elevation, contact):
+    """Bridge unsampled stretches at constant grade without moving any rail contact."""
+    samples = np.sort(contact)
+    gaps = np.flatnonzero(np.diff(samples) > PROFILE_SPACING_M)
+    if not len(gaps):
+        return stations, elevation
+    left, right = samples[gaps], samples[gaps + 1]
+    inside = np.searchsorted(left, stations) > np.searchsorted(
+        right, stations, side="right"
+    )
+    knots = np.unique(np.r_[stations[~inside], left, right])
+    return knots, np.interp(knots, stations, elevation)
+
+
 def _fit_platform(area, targets, covered, formations):
     xy, target = map(np.concatenate, zip(*targets, strict=True))
     corners = shapely.get_coordinates(area.minimum_rotated_rectangle)
@@ -421,8 +435,9 @@ def _fit_platform(area, targets, covered, formations):
     )
 
     def deck(elevation, crossfall):
+        knots, levels = _join_boarding_runs(stations, elevation, contact)
         platform = SurfacePlatform(
-            area, origin, along, across, stations, elevation, crossfall
+            area, origin, along, across, knots, levels, crossfall
         )
         return replace(
             platform, boarding_edges=tuple(_boarding_edges(platform, targets))
