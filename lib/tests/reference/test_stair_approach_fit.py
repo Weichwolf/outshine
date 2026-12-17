@@ -10,6 +10,7 @@ from outshine.architecture.buildings.entrances import (
     EntryCandidate,
     Frontage,
     _fit_court,
+    _shared_stair_walks,
     frontages,
     pave_entrances,
 )
@@ -140,6 +141,68 @@ class StairApproachFit(unittest.TestCase):
         for edge, elevation in zip(edges, (0.16, 0.24), strict=True):
             np.testing.assert_allclose(surface.height_range(edge), elevation, atol=1e-6)
         np.testing.assert_allclose(surface.height_range(walk.contact), 0, atol=1e-6)
+
+    def test_inside_turn_extends_the_level_stair_contact_only_in_free_space(self):
+        obstacle = shapely.Point(1.55, -0.08).buffer(0.03)
+        candidates = {}
+        fronts = {}
+        for i, x in enumerate((-2.5, 2.5)):
+            toe = np.array([x, 0.0])
+            turn = toe + [0, -WALK_WIDTH_M / 2]
+            tie = np.array([0.0, -4.45])
+            stairs = shapely.box(
+                x - APPROACH_WIDTH_M / 2, 0, x + APPROACH_WIDTH_M / 2, APPROACH_DEPTH_M
+            )
+            landing = shapely.box(
+                x - WALK_WIDTH_M / 2, -WALK_WIDTH_M, x + WALK_WIDTH_M / 2, 0
+            )
+            area = shapely.union_all(
+                [
+                    stairs,
+                    landing,
+                    shapely.LineString([turn, tie]).buffer(
+                        WALK_WIDTH_M / 2, cap_style="flat"
+                    ),
+                ]
+            )
+            candidates[i] = EntryCandidate(
+                1,
+                0,
+                0,
+                toe + [0, APPROACH_DEPTH_M],
+                np.array([1.0, 0.0]),
+                np.array([0.0, -1.0]),
+                area,
+                tie,
+                turn=turn,
+            )
+            fronts[i] = Frontage(
+                0, 0, 0, area, True, stairs=stairs, walk=SimpleNamespace(), risers=3
+            )
+        pavement = {"sidewalk": strip(4, 8, 0, 0)}
+        ground = WallGround({"ground": strip(-4, 4, 0.14, 0)} | pavement)
+        _shared_stair_walks(
+            fronts,
+            candidates,
+            ground,
+            pavement,
+            set(),
+            [SimpleNamespace(bottom=0.45)] * 2,
+            lambda i, flare: not obstacle.intersects(flare),
+        )
+        walk = fronts[0].walk
+
+        self.assertIs(walk, fronts[1].walk)
+        floor = WallGround.from_triangles(walk.mesh.vertices[walk.mesh.triangles])
+        corner = 2.5 - APPROACH_WIDTH_M / 2
+        self.assertTrue(walk.footprint.disjoint(obstacle))
+        self.assertTrue(fronts[0].approach.covers(shapely.Point(-corner, 0)))
+        self.assertAlmostEqual(
+            walk.footprint.distance(shapely.Point(corner, 0)),
+            (APPROACH_WIDTH_M - WALK_WIDTH_M) / 2,
+        )
+        toe = np.column_stack((np.linspace(-2.5, -corner, 21), np.zeros(21)))
+        np.testing.assert_allclose(floor.heights(toe), 0, atol=1e-6)
 
     def test_more_space_beside_rail_is_a_preference_when_both_sides_connect(self):
         homes, _ = self.courtyard()

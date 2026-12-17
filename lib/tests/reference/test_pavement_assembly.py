@@ -44,6 +44,7 @@ from outshine.architecture.transport.pavement_junction_fit import (
     fit_junction_crossing,
 )
 from outshine.architecture.transport.pavement_link_layouts import (
+    _receiver_seats,
     pavement_link_layouts,
     restricted_walk_pavement,
 )
@@ -1452,6 +1453,13 @@ class PavementAssemblyTest(unittest.TestCase):
         checked = samples.reshape(-1, 3, 2)[:, 1, 0]
         self.assertTrue(np.isclose(checked, 1.2).any())
         self.assertTrue(np.isclose(checked, 2.8).any())
+
+    def test_partial_receiving_strip_checks_only_supported_heights(self):
+        strip = shapely.box(-1.5, -0.75, 1.5, 0.75)
+        surface = pavement(*strip.bounds).mesh
+        with np.errstate(invalid="raise"):
+            seats = _receiver_seats(strip, strip, surface, np.zeros(2))
+        self.assertTrue(seats)
 
     def test_inferred_walk_links_use_public_pavement_on_the_same_island(self):
         def triangles(*boxes):
