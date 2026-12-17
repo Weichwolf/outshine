@@ -331,12 +331,25 @@ class OpenGroundHabitat:
         shoot_light, turf_light = grass_light_response(openness)
         tall_light = smoothstep(np.clip((openness - 0.42) / 0.54, 0, 1))
         tall_grass = rooting * tall_capacity * tall_light * (0.30 + 0.66 * patch)
-        abundance = rooting * growth * shoot_light * np.minimum(sward * (0.20 + 1.47 * occupancy), 1)
+        shoots = rooting * growth * shoot_light
+        abundance = shoots * np.minimum(sward * (0.20 + 1.47 * occupancy), 1)
         # Established low foliage can close over the soil before tall shoots fill in.
-        turf = rooting * np.sqrt(growth) * turf_light * (0.22 + 0.78 * occupancy)
-        retained = 1 + 0.32 * np.minimum(shelter, 0)
-        closed_sward = smoothstep(np.clip((rooting * growth * turf_light * retained - 0.72) / 0.26, 0, 1))
+        turf_capacity = rooting * np.sqrt(growth) * turf_light
+        turf = turf_capacity * (0.22 + 0.78 * occupancy)
+        # Root-zone water already accounts for drainage on exposed crests.
+        # Only the fallback without monthly water balance needs a retention estimate.
+        closure = turf_capacity
+        if self.climate is None:
+            retained = 1 + 0.32 * np.minimum(shelter, 0)
+            closure = rooting * growth * turf_light * retained
+        closed_sward = smoothstep(np.clip((closure - 0.72) / 0.26, 0, 1))
         turf = np.maximum(turf, 0.92 * closed_sward)
+        if self.climate is not None:
+            # A continuous sward also carries upright blades. Add grass between
+            # established herbs while preserving their expected root count.
+            filled = np.maximum(abundance, shoots * sward * closed_sward)
+            herbs *= np.divide(abundance, filled, out=np.ones_like(filled), where=filled > 0)
+            abundance = filled
         light = smoothstep(np.clip((openness - 0.04) / 0.20, 0, 1))
         shelter = 1 - smoothstep(np.clip((openness - 0.64) / 0.34, 0, 1))
         emerged = smoothstep(np.clip((0.14 - self.snow_depth_m) / 0.12, 0, 1))

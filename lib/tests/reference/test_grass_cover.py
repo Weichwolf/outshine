@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.geometry.mesh_buffers import SurfaceDraw
 from outshine.terrain.ground_surface import surface_elevations
 from outshine.vegetation import default_cover
 from outshine.vegetation.grass_cover import blades
@@ -21,6 +22,51 @@ from outshine.vegetation.plant_sites import scatter_mesh
 
 
 class GrassCoverTest(unittest.TestCase):
+    def test_regional_grass_uses_the_fitted_surface_across_an_offset_window(self):
+        def strip(start, stop, name="ground"):
+            xy = np.array([[start, -3], [stop, -3], [stop, 3], [start, 3]])
+            return SurfaceDraw(name, np.c_[xy, 0.1 * (xy[:, 0] - 250)], np.array([[0, 1, 2, 3]]))
+
+        eye = np.array([248., 0., 1.7])
+        local = strip(241, 250)
+        surfaces = {"ground": (local.vertices, np.array([[0, 1, 2], [0, 2, 3]]))}
+        draws = [
+            local, strip(250, 254, "regional wood"), strip(254, 256, "sidewalk"),
+            strip(256, 260), strip(260, 261, "regional water"), strip(420, 430),
+        ]
+        regional = default_cover.regional_grass_support(draws, eye, 250, "ground")
+        self.assertEqual(len(regional[1]), 4)
+        self.assertIsNone(default_cover.regional_grass_support(draws, np.zeros(3), 250, "ground"))
+        along = default_cover.regional_grass_support(
+            reversed(draws), np.zeros(3), 250, "ground", np.array([[0., 0.], eye[:2]]),
+        )
+
+        def sample(xy):
+            zero = np.zeros(len(xy))
+            return OpenGroundSample(zero + 1, zero, zero, zero, 0.1 * (xy[:, 0] - 250))
+
+        def sites(source, centre, reach, domain, seed, density):
+            xy = np.c_[[248., 250., 252., 255., 258., 260.5], np.zeros(6)]
+            picked = xy[shapely.contains_xy(domain, *xy.T)]
+            return picked, np.tile([0.51, 0.25, 0.01], (len(picked), 1))
+
+        def grass(extra):
+            habitat = SimpleNamespace(source=None, seed=1, sample=sample)
+            with patch.object(default_cover, "open_ground_sites", side_effect=sites):
+                [(name, vertices, _)] = default_cover.grass_batches(
+                    habitat, surfaces, eye, shapely.Polygon(),
+                    lambda xy: np.zeros(len(xy), dtype=bool), basal_turf=False, regional=extra,
+                )
+            self.assertEqual(name, "grass blades")
+            return vertices
+
+        local_only = grass(None)
+        plants = grass(regional)
+        np.testing.assert_allclose(grass(along), plants)
+        self.assertEqual(len(plants), 4 * len(local_only))
+        for group, east in zip(np.split(plants, 4), (248, 250, 252, 258), strict=True):
+            np.testing.assert_allclose(group, local_only + [east - 248, 0, 0.1 * (east - 248)])
+
     def test_rosettes_keep_all_petiole_roots_and_leaf_tips_across_detail(self):
         for dry in (False, True):
             for variant in range(3):
