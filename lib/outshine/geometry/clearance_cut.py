@@ -118,16 +118,20 @@ class ClearanceCut:
         )
 
     def subtract(self, vertices, faces):
+        return self._subtract(vertices, faces, None)[:2]
+
+    def _subtract(self, vertices, faces, sources):
         vertices, faces = np.asarray(vertices), np.asarray(faces)
         if not len(faces):
-            return vertices, faces
+            return vertices, faces, sources
         contacts = self._contacts(vertices[faces])
         first = next(contacts, None)
         if first is None:
-            return vertices, faces
+            return vertices, faces, sources
         unit = shapely.Polygon(((0, 0), (1, 0), (0, 1)))
         keep = np.ones(len(faces), dtype=bool)
         fragments = []
+        parents = []
         for face, origin, edges, openings in chain((first,), contacts):
             keep[face] = False
             area = unit.difference(
@@ -138,20 +142,39 @@ class ClearanceCut:
                     shapely.constrained_delaunay_triangles(area)
                 )
                 xy = shapely.get_coordinates(triangles_2d).reshape(-1, 4, 2)[:, :3]
+                if sources is not None:
+                    parents.extend([sources[face]] * len(xy))
                 fragments.append(origin + xy.reshape(-1, 2) @ edges)
         if keep.all():
-            return vertices, faces
+            return vertices, faces, sources
         original, kept = np.unique(faces[keep], return_inverse=True)
+        if sources is not None:
+            sources = sources[keep]
         if not fragments:
-            return vertices[original], kept.reshape(-1, 3)
+            return vertices[original], kept.reshape(-1, 3), sources
         # Adjacent prism cuts can leave a sliver on their common edge after
         # rounding in face coordinates. Test new fragments in metres.
         pieces = np.vstack(fragments).reshape(-1, 3, 3)
         sides = pieces - np.roll(pieces, 1, axis=1)
         base = np.linalg.norm(sides, axis=2).max(axis=1)
         twice_area = np.linalg.norm(np.cross(sides[:, 0], sides[:, 1]), axis=1)
-        points = pieces[twice_area > 1e-7 * base].reshape(-1, 3)
+        valid = twice_area > 1e-7 * base
+        if sources is not None:
+            sources = np.concatenate((sources, np.asarray(parents, dtype=int)[valid]))
+        points = pieces[valid].reshape(-1, 3)
         new_faces = np.arange(len(original), len(original) + len(points)).reshape(-1, 3)
-        return np.vstack((vertices[original], points)), np.vstack(
-            (kept.reshape(-1, 3), new_faces)
+        return (
+            np.vstack((vertices[original], points)),
+            np.vstack((kept.reshape(-1, 3), new_faces)),
+            sources,
         )
+
+
+def cut_indexed_surface(vertices, faces, cuts):
+    """Keep descendants contiguous and map old face boundaries to new ones."""
+    vertices, faces = np.asarray(vertices), np.asarray(faces)
+    parents = np.arange(len(faces))
+    for cut in cuts:
+        vertices, faces, parents = cut._subtract(vertices, faces, parents)
+    order = parents.argsort(kind="stable")
+    return vertices, faces[order], parents[order]

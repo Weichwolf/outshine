@@ -58,6 +58,9 @@ from outshine.architecture.buildings.platform_side_stairs import (
     plan_platform_side_stairs,
 )
 from outshine.architecture.buildings.platform_underpass import (
+    CUT_MATERIALS as UNDERPASS_MATERIALS,
+)
+from outshine.architecture.buildings.platform_underpass import (
     access_track_clearance,
     draw_platform_underpass,
     fit_platform_underpass,
@@ -81,6 +84,9 @@ from outshine.architecture.buildings.stoop_lighting import StoopLuminaire
 from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.buildings.walk_shelters import draw_walk_shelters
 from outshine.architecture.covered_access import PassagePlan
+from outshine.architecture.mounted_indoor_routes import (
+    WALK_MATERIALS as INDOOR_WALK_MATERIALS,
+)
 from outshine.architecture.mounted_indoor_routes import (
     draw_mounted_indoor_routes,
     plan_mounted_indoor_routes,
@@ -252,6 +258,7 @@ from outshine.world.parking_drive_repairs import (
     mount_parking_bays,
     parking_drive_repairs,
 )
+from outshine.world.pavement_grade_surfaces import cut_access_surfaces
 from outshine.world.returning_road_repairs import (
     coupled_road_fork_repairs,
     retained_lower_road_benches,
@@ -2794,10 +2801,16 @@ def _assemble(
         excavate_soil(meshes, area)
         clear_paved_approaches(support, area)
     architecture.rejected_bridge_caps = tuple(rejected_bridge_caps)
-    if architecture.indoor_routes:
-        draw_mounted_indoor_routes(
-            meshes, architecture.indoor_routes, mounted_clearances
+
+    def cut_access(materials, cuts):
+        cut_access_surfaces(
+            meshes, materials, cuts, support, unfitted_routes,
+            (*viaduct_surfaces, *road_bridge_surfaces),
         )
+
+    if architecture.indoor_routes:
+        cut_access(INDOOR_WALK_MATERIALS, mounted_clearances)
+        draw_mounted_indoor_routes(meshes, architecture.indoor_routes)
     for plan, connected, circulation in parking_levels:
         draw_parking_stair_access(
             meshes,
@@ -2834,6 +2847,8 @@ def _assemble(
         if underpass is None:
             architecture.omitted_platform_access = access_heads
         else:
+            cuts = tuple(underpass.cuts())
+            cut_access(UNDERPASS_MATERIALS, cuts)
             architecture.platform_underpass = draw_platform_underpass(meshes, underpass)
             support.transport_openings = shapely.union_all(
                 [
@@ -2841,7 +2856,7 @@ def _assemble(
                     *(stair.footprint for stair in underpass.stairs),
                 ]
             )
-            indoor_clearances = (*indoor_clearances, *underpass.cuts())
+            indoor_clearances = (*indoor_clearances, *cuts)
 
     @cache
     def buried_ground():
