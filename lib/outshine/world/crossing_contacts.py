@@ -23,6 +23,7 @@ from outshine.architecture.transport.crossing_corridor import (
     plan_divided_crossing,
     plan_joint_crossing,
     refuge_courses,
+    refuge_links,
     supports_crossing,
 )
 from outshine.architecture.transport.crossing_forks import fork_crossing_fits
@@ -957,27 +958,39 @@ def _drained_ramp_crossing(planner, args, windows, pavement, ramps, plinths, acc
             return None
 
 
-def _fit_refuges(pairs, built, routes, surfaces, pavement, extent, occupied, accepts):
+def _fit_refuges(
+    pairs, built, routes, surfaces, pavement, extent, occupied, accepts, covered_sources
+):
     edited = set()
-    for i, j, path in pairs:
-        first, second = built[i], built[j]
-        if first.connected_course is not None or second.connected_course is not None:
-            continue
-        width = max(PASSAGE_WIDTH_M, min(first.width, second.width) / 2)
 
+    def candidates():
+        for i, j, path in pairs:
+            if built[i].connected_course is None and built[j].connected_course is None:
+                yield (i, j), path
+        yield from refuge_links(built, pairs, routes, covered_sources)
+
+    reserved = occupied
+    for indices, path in candidates():
+        records = [built[i] for i in indices]
+        first, second, *branch = records
+        width = max(PASSAGE_WIDTH_M, min(item.width for item in records) / 2)
         fixed = shapely.union_all(
             [
-                occupied,
+                occupied if branch else reserved,
                 *(
-                    (other.connected_course or other.course).buffer(other.width / 2)
+                    other.grade_reservation
+                    if branch
+                    else (other.connected_course or other.course).buffer(
+                        other.width / 2
+                    )
                     for k, other in enumerate(built)
-                    if k not in (i, j)
+                    if k not in indices
                 ),
             ]
         )
         if fixed.intersects(path):
             continue
-        if not supports_crossing(first, path, surfaces, width, additional=(second,)):
+        if not supports_crossing(first, path, surfaces, width, additional=records[1:]):
             corridor = plan_divided_crossing(
                 first,
                 second,
@@ -988,26 +1001,35 @@ def _fit_refuges(pairs, built, routes, surfaces, pavement, extent, occupied, acc
                 fixed,
                 passage_width=width,
                 include_approaches=True,
+                branch=branch[0] if branch else None,
             )
             if corridor is None or (fit := corridor.fit()) is None:
                 continue
-            patch, a = _stage_crossing(first, pavement, surfaces, fit)
+            patch, measured = _stage_crossing(first, pavement, surfaces, fit)
             revised = surfaces | patch
-            b = _measure_crossing(second, pavement, revised)
+            records = [
+                measured,
+                *(_measure_crossing(item, pavement, revised) for item in records[1:]),
+            ]
             if (
-                a is None
-                or b is None
-                or max(a.centreline_grade, b.centreline_grade) > MAXIMUM_GRADE
-                or not supports_crossing(a, path, revised, width, additional=(b,))
+                any(
+                    item is None or item.centreline_grade > MAXIMUM_GRADE
+                    for item in records
+                )
+                or not supports_crossing(
+                    measured, path, revised, width, additional=records[1:]
+                )
                 or not accepts(surfaces, revised, fit.affected)
             ):
                 continue
             surfaces = revised
             edited.update(patch)
-            occupied = occupied.union(fit.affected)
-            first, second = a, replace(b, profile_change_m=fit.maximum_change_m)
-        built[i] = replace(first, connected_course=path)
-        built[j] = replace(second, connected_course=path)
+            reserved = reserved.union(fit.affected)
+            records = [
+                replace(item, profile_change_m=fit.maximum_change_m) for item in records
+            ]
+        for index, item in zip(indices, records, strict=True):
+            built[index] = replace(item, connected_course=path)
     return surfaces, edited
 
 
@@ -1411,7 +1433,15 @@ def install_crossing_fits(
         edited.update(revised)
     if pairs:
         surfaces, revised = _fit_refuges(
-            pairs, built, routes, surfaces, pavement, extent, occupied, accepts
+            pairs,
+            built,
+            routes,
+            surfaces,
+            pavement,
+            extent,
+            occupied,
+            accepts,
+            covered_sources,
         )
         edited.update(revised)
     publish_grade_surfaces(meshes, ground_faces, surfaces, raised, edited)

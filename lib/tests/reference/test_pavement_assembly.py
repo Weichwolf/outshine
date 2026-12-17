@@ -2648,6 +2648,51 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         self.assertIsNotNone(route)
 
+    def test_refuge_connects_to_a_skew_crossing_on_a_side_branch(self):
+        roads = [
+            (
+                "transportation",
+                shapely.LineString([(-32, y), (32, y)]),
+                {"class": kind, "oneway": 1, "surface": "paved", "id": index},
+            )
+            for index, (y, kind) in enumerate(
+                ((-10, "minor"), (0, "minor"), (12, "primary")), 1
+            )
+        ]
+        walks = [
+            (
+                "transportation",
+                shapely.LineString(points),
+                {
+                    "class": "path",
+                    "subclass": "cycleway",
+                    "foot": "designated",
+                    "id": index,
+                },
+            )
+            for index, points in enumerate(
+                ([(0, -24), (0, 6), (15, 6)], [(0, 6), (0, 7), (5, 17), (6, 24)]), 4
+            )
+        ]
+        source = SimpleNamespace(
+            height=lambda xy: 0.05 * xy[:, 0] - 0.01 * xy[:, 1],
+            features=[*roads, *walks],
+        )
+        world = assemble(source, 30)
+        self.assertEqual(sum(c.marked for c in world.architecture.ground_crosswalks), 2)
+        for start, end in (((0, -13.65), (5, 17)), ((5, 17), (0, -13.65))):
+            trace = world.paved_walk_route(
+                start,
+                end,
+                shapely.box(-3, -16, 9, 20),
+                width=0.9,
+                maximum_grade=0.08,
+                maximum_crossfall=0.02,
+                maximum_traces=8,
+            )
+            self.assertIsNotNone(trace)
+            self.assertTrue(trace.dwithin(shapely.Point(0, 7), 0.01))
+
     def test_unmarked_shared_path_keeps_a_level_strip_across_a_sloping_road(self):
         def height(xy):
             return 0.05 * xy[:, 0] - 0.01 * xy[:, 1]

@@ -30,7 +30,7 @@ from .passage_pavement import (
     PROFILE_REACH_M,
 )
 from .paved_walk_routes import _planned_courses, _planned_lines, find_paved_walk
-from .pavement_crossing_fit import CROSSING_CROSSFALL
+from .pavement_crossing_fit import CORRECTION_REACH_WIDTHS, CROSSING_CROSSFALL
 from .pavement_junction_fit import JUNCTION_BUDGET, _crossing_lattice, _rebuild_crossing
 from .relative_walk_approaches import _clearance_radius
 from .route_class import route_class
@@ -366,6 +366,53 @@ def refuge_courses(crossings, routes, service_walks=()):
                     yield i, j, path
 
 
+def refuge_links(crossings, pairs, routes, covered_sources):
+    """Continue a fitted refuge along a public branch to its next crossing."""
+    reach = MINIMUM_END_CROSSFALL_REACH_M
+    for i, j, path in pairs:
+        first, second = crossings[i], crossings[j]
+        if first.connected_course != path or second.connected_course != path:
+            continue
+        ends = shapely.get_point(path, [0, -1])
+        axis = _observed_footway(first, ends, routes)
+        if axis is None:
+            continue
+        stations = shapely.line_locate_point(axis, ends)
+        for k, other in enumerate(crossings):
+            if (
+                other.marked
+                or other.landings
+                or other.source in covered_sources
+                or not other.course.dwithin(path, reach)
+                or (
+                    other.connected_course is not None
+                    and not other.connected_course.equals(other.course)
+                )
+            ):
+                continue
+            ports = shapely.get_point(other.course, [0, -1])
+            branch = _observed_footway(other, ports, routes)
+            if branch is None or not branch.is_simple or branch == axis:
+                continue
+            for leg in (branch, branch.reverse()):
+                node = shapely.get_point(leg, 0)
+                if not axis.dwithin(node, CONTACT_TOLERANCE_M):
+                    continue
+                turn = axis.project(node)
+                offsets = stations - turn
+                if offsets[0] * offsets[1] <= 0 or min(abs(offsets)) > reach:
+                    continue
+                near, far = sorted(shapely.line_locate_point(leg, ports))
+                if near > reach:
+                    continue
+                before = substring(axis, stations[np.argmax(abs(offsets))], turn)
+                runout = min(reach, CORRECTION_REACH_WIDTHS * other.width)
+                after = substring(leg, 0, min(far + runout, leg.length))
+                line = shapely.LineString([*before.coords, *after.coords[1:]])
+                if line.is_simple:
+                    yield (i, j, k), line.simplify(_ALIGNMENT_MARGIN_M)
+
+
 def divided_crossing_courses(start, crossings, routes, receivers, *, leading=None):
     """Follow a public footway across two carriageways to its next junction."""
     reach = MINIMUM_END_CROSSFALL_REACH_M
@@ -501,8 +548,21 @@ def plan_divided_crossing(
     *,
     passage_width=PASSAGE_WIDTH_M,
     include_approaches=False,
+    branch=None,
 ):
     """Fit the refuge, both roads and the landings in a single height field."""
+    if branch is not None:
+        return _plan_corridor(
+            path,
+            path.buffer(CORRECTION_REACH_WIDTHS * branch.width),
+            branch.width / 2 + PASSAGE_WIDTH_M / 4,
+            branch.span.centroid,
+            routes,
+            surfaces,
+            extent,
+            reserved,
+            passage_width=passage_width,
+        )
     half_width = max(first.width, second.width) / 2
     middle = substring(
         path,
