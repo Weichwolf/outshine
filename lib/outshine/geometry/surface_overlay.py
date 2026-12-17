@@ -2,12 +2,35 @@
 
 import numpy as np
 import shapely
+from scipy.spatial import cKDTree
 
+from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.polygons import polygonal_area
 
 CONTACT_TOLERANCE_M = 2e-6
 FACE_SCAN_BATCH = 65536
 OVERLAY_PAIR_BATCH = 262144
+
+
+def incident_triangles(edges, surfaces):
+    """Find shared XYZ sides in either winding and their incident faces."""
+    if not len(edges):
+        return
+    tree = cKDTree(np.concatenate((edges, edges[:, ::-1])).reshape(-1, 6))
+    xy = edges[:, :, :2].reshape(-1, 2)
+    bounds = (
+        xy.min(axis=0) - CONTACT_TOLERANCE_M,
+        xy.max(axis=0) + CONTACT_TOLERANCE_M,
+    )
+    for points, faces in surfaces:
+        cells = points[faces[scan_window_faces(points, faces, bounds)]]
+        sides = cells[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 6)
+        distance, index = tree.query(
+            sides, p=np.inf, distance_upper_bound=CONTACT_TOLERANCE_M
+        )
+        hit = np.isfinite(distance)
+        if hit.any():
+            yield index[hit] % len(edges), cells[hit.reshape(-1, 3).any(axis=1)]
 
 
 def triangle_weights(triangles, points):

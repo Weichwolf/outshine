@@ -333,6 +333,7 @@ from outshine.terrain.ground_surface import (
     partition_triangles,
     replace_terrain_patch,
     route_area,
+    stair_soil_edges,
     terrain_triangles,
     walk_terrain_edges,
 )
@@ -3998,6 +3999,18 @@ def _fit_ground_contacts(
     support.ground_pavement_faces = {
         name: tuple(parts) for name, parts in ground_pavement.items()
     }
+    if stair_walls:
+        soils = (
+            tuple(map(np.asarray, meshes[name]))
+            for name in SOIL_MATERIALS
+            if name in meshes and len(meshes[name][1])
+        )
+        walks = (ground_mesh(name) for name in PAVED_WALK_MATERIALS)
+        contacts = stair_soil_edges(stair_walls, walks, soils)
+        if contacts is not None:
+            support.walk_terrain_edges = shapely.union_all(
+                [support.walk_terrain_edges, contacts], grid_size=1e-6
+            )
     support.grass_bank = draw_bank_cover(meshes, bank_grades, vegetation)
     wall_ground = WallGround(meshes) if track_wall_ground else None
     walk_guard_sites = []

@@ -118,7 +118,10 @@ def subdivide_walk_margin(draw, sections, edge):
     if panels:
         points = np.column_stack((points, draw.blend[:, 1]))
     fixed = [faces[~ground]]
-    cut = edge.buffer(WALK_DUST_MARGIN_M, quad_segs=4).boundary
+    # Keep contour error within one percent of the blend width.
+    cut = edge.buffer(WALK_DUST_MARGIN_M, quad_segs=4).boundary.simplify(
+        0.01 * WALK_DUST_MARGIN_M
+    )
     for _, samples, triangles in partition_triangles(
         points,
         faces[ground],

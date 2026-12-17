@@ -4,11 +4,10 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
-from scipy.spatial import cKDTree
 
 from outshine.contracts import Mesh
 from outshine.geometry.face_windows import scan_window_faces
-from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, incident_triangles
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 
 from .bridges import GUARD_BAR_WIDTH_M, GUARD_POST_HALF_WIDTH_M, retaining_edge_guards
@@ -44,22 +43,11 @@ def draw_stair_walk_guards(meshes, walls, walks):
     crest = crest[high]
     tread = crest.copy()
     tread[:, :, 2] = heights[high, None]
-    edges = cKDTree(np.concatenate((crest, crest[:, ::-1])).reshape(-1, 6))
-    xy = crest[:, :, :2].reshape(-1, 2)
-    bounds = (xy.min(axis=0), xy.max(axis=0))
     adjacent = []
     matched = np.zeros(len(crest), dtype=bool)
-    for points, faces in walks:
-        cells = points[faces[scan_window_faces(points, faces, bounds)]]
-        sides = cells[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 6)
-        distance, index = edges.query(
-            sides, p=np.inf, distance_upper_bound=CONTACT_TOLERANCE_M
-        )
-        hit = np.isfinite(distance)
-        matched[index[hit] % len(crest)] = True
-        shared = hit.reshape(-1, 3).any(axis=1)
-        if shared.any():
-            adjacent.extend(shapely.polygons(cells[shared, :, :2]))
+    for indices, cells in incident_triangles(crest, walks):
+        matched[indices] = True
+        adjacent.extend(shapely.polygons(cells[:, :, :2]))
     if adjacent:
         pavement = shapely.union_all(adjacent, grid_size=1e-6)
         runs = exposed_wall_crests(tread[matched], crest[matched], pavement)
