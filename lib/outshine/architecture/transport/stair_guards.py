@@ -18,6 +18,7 @@ MIN_RUN_M = 0.42
 COMPACT_POST_WIDTH_M = 0.08
 COMPACT_GUARD_HEIGHT_M = 1.02
 HANDRAIL_HEIGHT_M = 0.96
+HANDRAIL_EXTENSION_M = 0.30
 MAX_GUARD_POST_SPACING_M = 1.7
 MAX_GUARD_INFILL_SPACING_M = 0.17
 
@@ -203,6 +204,7 @@ def _draw_stair_sides(
             if ground is None
             else _drop_stations(stair, side, inward, stations, ground)
         )
+        risers = stations[1:-1][np.diff(stair.heights) != 0]
         for knots in exposed_runs(side, exterior, stations):
             lo, hi = knots[0], knots[-1]
             if hi - lo < MIN_RUN_M:
@@ -210,18 +212,21 @@ def _draw_stair_sides(
             # Keep end caps and rails inside the tread at oblique landings.
             lo = max(lo, END_INSET_M)
             hi = min(hi, stations[-1] - END_INSET_M)
+            if drops is not None:
+                # A terminal tread can include a whole approach or a junction.
+                # Extend the grip past the flight and protect every exposed bay.
+                hazards = np.r_[risers if len(risers) >= 3 else [], drops]
+                hazards = hazards[(hazards >= knots[0]) & (hazards <= knots[-1])]
+                if not len(hazards):
+                    continue
+                lo = max(lo, min(hi - MIN_RUN_M, hazards.min() - HANDRAIL_EXTENSION_M))
+                hi = min(hi, max(lo + MIN_RUN_M, hazards.max() + HANDRAIL_EXTENSION_M))
             if hi - lo >= MIN_RUN_M:
                 knots = [lo, *(k for k in knots[1:-1] if lo < k < hi), hi]
             elif ground is not None:
                 continue
             elif compact:
                 return False
-            if (
-                drops is not None
-                and not np.any((drops >= lo) & (drops <= hi))
-                and np.count_nonzero(np.diff(stair.heights)) < 3
-            ):
-                continue
             draw_guard_run(
                 meshes,
                 knots,

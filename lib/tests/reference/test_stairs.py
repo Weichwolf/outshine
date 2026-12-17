@@ -390,7 +390,10 @@ class StairwayTest(unittest.TestCase):
         short = rail(2, lambda xy: np.where(xy[:, 1] > 0, -1.0, bank(xy)))
         self.assertGreater(short[:, 1].min(), 0)
         level = rail(5, lambda xy: 0.10 * xy[:, 0])
-        self.assertGreater(np.ptp(level[:, 0]), 7.5)
+        # Four 270 mm goings and a grip extension at either end. The
+        # remainder of both level approaches stays clear for transverse paths.
+        self.assertAlmostEqual(level[:, 0].min(), 3.46 - 0.30, delta=0.01)
+        self.assertAlmostEqual(level[:, 0].max(), 4.54 + 0.30, delta=0.01)
         self.assertLess(level[:, 1].min(), 0)
         self.assertGreater(level[:, 1].max(), 0)
         # The cliff only affects the second half of one edge. The handrail
@@ -401,7 +404,9 @@ class StairwayTest(unittest.TestCase):
         )
         self.assertEqual((mixed[:, 1] < 0).sum(), (level[:, 1] < 0).sum())
         self.assertGreater((mixed[:, 1] > 0).sum(), (level[:, 1] > 0).sum())
-        self.assertEqual((mixed[:, 0] < 2).sum(), (level[:, 0] < 2).sum())
+        self.assertGreater(mixed[mixed[:, 1] > 0, 0].max(), 7.8)
+        self.assertLess(mixed[mixed[:, 1] < 0, 0].max(), 5)
+        self.assertGreater(mixed[:, 0].min(), 3)
         missing = rail(5, lambda xy: np.full(len(xy), -np.inf))
         self.assertGreater(len(missing), len(mixed))
 
