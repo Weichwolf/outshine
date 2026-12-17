@@ -1229,6 +1229,21 @@ def _check_retained_bends(features, world, bent, case):
     return result
 
 
+def _direct_strip(world, axis, case, materials=PAVED_WALK_MATERIALS):
+    route = world.paved_walk_route(
+        *axis.coords,
+        axis.buffer(2),
+        width=case["width_m"],
+        maximum_grade=case["maximum_grade"],
+        maximum_crossfall=case["maximum_crossfall"],
+        headroom=case["headroom_m"],
+        maximum_traces=1,
+    )
+    assert route is not None and abs(route.length - axis.length) < 1e-5, case["id"]
+    _check_paved_strip(world, route, case, materials)
+    return round(route.length, 3)
+
+
 def _check_paved_strip(world, trace, case, materials=PAVED_WALK_MATERIALS):
     """Reconstruct the complete strip on the emitted pavement after routing."""
     strip = trace.buffer(case["width_m"] / 2, quad_segs=32)
@@ -1798,25 +1813,19 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         report["hall_concourse"] = _hall_concourse(world, case)
     if "boarding_runs" in case:
         report["boarding"] = _boarding_contacts(world, case)
-    through = ports if case.get("direct") else case.get("through_walk_enu_m")
+    if "landing_walk_enu_m" in case:
+        landing = shapely.LineString(case["landing_walk_enu_m"])
+        report["landing_walk_m"] = _direct_strip(
+            world, landing, case | {"width_m": case["landing_width_m"]}
+        )
+    through = case.get("through_walk_enu_m", ports if case.get("direct") else None)
     if through is not None:
         axis = shapely.LineString(through)
-        direct = world.paved_walk_route(
-            *through,
-            axis.buffer(2),
-            width=case["width_m"],
-            maximum_grade=case["maximum_grade"],
-            maximum_crossfall=case["maximum_crossfall"],
-            headroom=case["headroom_m"],
-            maximum_traces=1,
-        )
-        assert direct is not None and abs(direct.length - axis.length) < 1e-5, report
         materials = PAVED_WALK_MATERIALS
         if case.get("direct"):
             assert crossing is not None and crossing.marked, report
             materials = (*materials, "road")
-        _check_paved_strip(world, direct, case, materials)
-        report["through_walk_m"] = round(direct.length, 3)
+        report["through_walk_m"] = _direct_strip(world, axis, case, materials)
         if "end_ties_m" in case:
             report["including_end_ties"] = _check_end_ties(world, axis, case)
         if "bend_enu_m" in case:

@@ -235,6 +235,7 @@ from outshine.architecture.transport.stair_branches import (
 from outshine.architecture.transport.stair_continuations import stair_continuations
 from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.stair_hall_landings import share_hall_landings
+from outshine.architecture.transport.stair_landing_grades import fit_landing_grades
 from outshine.architecture.transport.stair_landings import LandingPiece, local_landings
 from outshine.architecture.transport.stair_street_returns import connect_street_returns
 from outshine.architecture.transport.stairs import (
@@ -3428,6 +3429,7 @@ def _fit_ground_contacts(
         footprints,
         breaks=breaks,
     )
+    partitions = fit_landing_grades(partitions, ground_stairs, paved, stair_tops, roads["road"])
     hall_paving = {}
     for name, points, faces in _boarding_partitions(partitions, graded):
         if name in {

@@ -158,6 +158,33 @@ class LayeredRoadTests(unittest.TestCase):
         self.assertTrue((area > 0).all())
         self.assertAlmostEqual(area.sum(), 16)
 
+    def test_rounded_cut_endpoint_keeps_its_soil_face(self):
+        # Prague Main. GEOS can split off a second, sub-micron line at the tip.
+        edge = np.array(
+            [
+                [-40.17067572863759, 111.22005078139019],
+                [-31.74356469898316, 129.42801720107673],
+            ]
+        )
+        soil = np.array(
+            [
+                [-29.228294144875846, 129.2216791087474, 0],
+                [-30.366336, 130.632218, 0],
+                [-31.979551, 129.221679, 0],
+            ]
+        )
+        area = shapely.Polygon([*edge, [-44, 129]])
+        road = np.c_[shapely.get_coordinates(area)[:3], np.ones(3)]
+        meshes = MeshBuffers()
+        road_cut_walls(meshes, area, road[None], [(soil, np.array([[0, 1, 2]]))])
+        vertices, faces = map(np.asarray, meshes["retaining wall"])
+        a, b, c = vertices[faces].transpose(1, 0, 2)
+        areas = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
+        self.assertTrue((areas > 1e-6).all())
+        expected = area.boundary.intersection(shapely.Polygon(soil[:, :2])).length
+        self.assertGreater(expected, 0.2)
+        self.assertAlmostEqual(areas.sum(), expected)
+
     def test_steep_fork_keeps_ground_pins_and_mid_edge_contact(self):
         ground = MeshBuffers()
         add_polygon_cap(ground, "road", shapely.box(-2, -2, 1, 2), lambda xy: 0)
