@@ -69,15 +69,19 @@ def patch_density(source, xy, seed, *, scale=1.0):
     return ((1 - u) * a + u * b) * (1 - v) + ((1 - u) * c + u * d) * v
 
 
+def scatter_vertices(vertices, anchors, angles, scales):
+    """Apply the same yaw and uniform scale to XY footprints and XYZ meshes."""
+    x, y = vertices[:, :2].T
+    c, s = np.cos(angles[:, None]), np.sin(angles[:, None])
+    components = [c * x - s * y, s * x + c * y]
+    if vertices.shape[1] == 3:
+        components.append(np.broadcast_to(vertices[:, 2], components[0].shape))
+    return np.stack(components, axis=-1) * scales[:, None, None] + anchors[:, None, :]
+
+
 def scatter_mesh(mesh, anchors, angles, scales):
     vertices, faces = mesh
-    x, y, z = vertices.T
-    c, s = np.cos(angles[:, None]), np.sin(angles[:, None])
-    rotated = np.stack(
-        (c * x - s * y, s * x + c * y, np.broadcast_to(z, (len(anchors), len(z)))),
-        axis=-1,
-    )
-    points = rotated * scales[:, None, None] + anchors[:, None, :]
+    points = scatter_vertices(vertices, anchors, angles, scales)
     offsets = np.arange(len(anchors), dtype=np.int32) * len(vertices)
     return points.reshape(-1, 3), (faces + offsets[:, None, None]).reshape(-1, 3)
 

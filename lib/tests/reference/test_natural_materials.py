@@ -1115,6 +1115,39 @@ class NaturalMaterialsTest(unittest.TestCase):
             (points[:, 0] < -3) | (abs(points[:, 0] - 9) < 0.4) | (abs(points[:, 0] - 1.23) < 0.23)
         ))
 
+    def test_verge_checks_the_rotated_tuft_at_its_established_size(self):
+        # Both roots are closer to the path than the longest blade reaches.
+        # Only the second tuft faces away from the path.
+        xy = np.array([[0.085, 0.], [0.085, 1.]])
+        marks = np.array([[0., 0.5, 0.1], [0.5, 0.5, 0.1]])
+        zero = np.zeros(2)
+        domain = box(0, -2, 2, 2)
+        support = (lambda points: np.zeros(len(points)), domain)
+        for dry in (0., 1.):
+            sample = OpenGroundSample(zero, zero + dry, zero, zero + 0.9, zero)
+            habitat = SimpleNamespace(source=None, seed=7, sample=lambda _, field=sample: field)
+            with patch.object(default_cover, "open_ground_sites", return_value=(xy, marks)):
+                [(_, vertices, faces)] = default_cover.basal_turf_batches(
+                    habitat, np.array([0., 0., 1.7]), None, zero, 17., support,
+                    lambda points: np.zeros(len(points), dtype=bool), 0.,
+                )
+            self.assertEqual(len(vertices), len(basal_tuft()[0]))
+            self.assertTrue((vertices[:, 1] > 0.8).all())
+            self.assertTrue(shapely.contains_properly(domain, shapely.polygons(vertices[faces, :2])).all())
+
+    def test_tuft_footprint_keeps_hidden_reservations_clear(self):
+        # An exclusion can fall between vertices even when the root and tips fit.
+        vertices = np.array([[-0.1, -0.1, 0.], [0.1, -0.1, 0.], [0., 0.1, 0.1]])
+        domain = box(-2, -2, 2, 2).difference(box(0.02, -0.02, 0.03, 0.))
+        xy = np.array([[0., 0.], [1., 0.], [0., 1.]])
+        room = shapely.distance(domain.boundary, shapely.points(xy))
+        for clearance in (None, room):
+            fitted = default_cover.fitted_tufts(
+                domain, xy, np.zeros(3), np.ones(3), vertices,
+                np.array([True, True, False]), room=clearance,
+            )
+            np.testing.assert_array_equal(fitted, [False, True, False])
+
     def test_short_turf_transfers_the_union_of_blade_silhouettes_by_angle(self):
         vertices, faces = basal_tuft()
         leaves = shapely.polygons(vertices[faces, :2])
