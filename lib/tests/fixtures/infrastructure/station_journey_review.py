@@ -38,7 +38,13 @@ def _overlap(world, datum, case, reference):
     strip = shapely.transform(strip, lambda xy: _project(xy, reference, case["at"]))
     mesh = Mesh(*world.ground_pavement("sidewalk"))
     floor, grades = _strip_floor(mesh, strip)
-    assert np.max(np.linalg.norm(grades, axis=1)) <= case["maximum_crossfall"]
+    # This shared run is straight. Project its direction into this window
+    # before checking longitudinal grade and transverse fall on every face.
+    first, last = _project(ends, reference, case["at"])
+    along = (last - first) / np.linalg.norm(last - first)
+    across = along[::-1] * [-1, 1]
+    assert np.max(abs(grades @ along)) <= case["maximum_grade"]
+    assert np.max(abs(grades @ across)) <= case["maximum_crossfall"]
     vertices = floor.reshape(-1, 3).copy()
     vertices[:, :2] = _project(vertices[:, :2], case["at"], reference)
     vertices[:, 2] += datum
