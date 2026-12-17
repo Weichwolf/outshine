@@ -8,6 +8,8 @@
     "joint_roads": [103943950, 351527940],
     "ports_enu_m": [[-130.14187883, -38.94576565], [-124.71742468, -38.66155505]],
     "direct": true,
+    "landing_walk_enu_m": [[-121, -38.46], [-112, -37.99]],
+    "landing_width_m": 1.8,
     "width_m": 0.8,
     "headroom_m": 2.1,
     "maximum_grade": 0.08,

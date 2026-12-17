@@ -1,0 +1,171 @@
+"""Join a through footway to a stair end before emitting the perimeter walls."""
+
+import numpy as np
+import shapely
+from scipy import sparse
+
+from outshine.geometry.face_windows import MeshFaceWindows
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import (
+    PASSAGE_WIDTH_M,
+    PAVED_WALK_MATERIALS,
+    SOIL_MATERIALS,
+    at_grade_width,
+    path_material,
+)
+
+from .grade_constraints import LANDING_CROSSFALL
+from .heights import _gradient_matrix, _gradient_weights, fit_height_adjustment
+from .passage_pavement import MAXIMUM_GRADE
+from .pavement_junction_fit import JUNCTION_BUDGET
+
+
+def _junctions(stairs, routes):
+    ends = [port for stair in stairs for port in stair.ports]
+    if not ends:
+        return
+    points = shapely.points([port.point for port in ends])
+    index = shapely.STRtree(points)
+    for line, tags in routes:
+        if tags.get("subclass") not in {"footway", "pedestrian"}:
+            continue
+        width = at_grade_width(tags)
+        if (
+            not width
+            or width < PASSAGE_WIDTH_M
+            or path_material(tags) not in PAVED_WALK_MATERIALS
+        ):
+            continue
+        parts = shapely.get_parts(line)
+        parts = parts[shapely.get_type_id(parts) == 1]
+        for i, j in index.query(parts, "dwithin", width / 2).T:
+            port = ends[j]
+            span = np.linalg.norm(port.edge[1] - port.edge[0])
+            for leg in shapely.get_segments(parts[i]):
+                if not leg.dwithin(points[j], width / 2):
+                    continue
+                centre = leg.project(points[j])
+                reach = min(centre, leg.length - centre, span + width)
+                if reach < span:
+                    continue
+                segment = shapely.LineString(
+                    leg.interpolate([centre - reach, centre + reach])
+                )
+                if segment.buffer(width / 2).covers(shapely.LineString(port.edge)):
+                    yield segment, width, port.elevation
+
+
+def _fit(triangles, tread, walk, axis, width, level):
+    if len(triangles) > JUNCTION_BUDGET.max_faces:
+        return
+    # The terrain partition nodes neighbouring panels on the same micron grid.
+    xy, inverse = np.unique(
+        triangles[:, :, :2].reshape(-1, 2).round(6), axis=0, return_inverse=True
+    )
+    if len(xy) > JUNCTION_BUDGET.max_vertices:
+        return
+    faces = inverse.reshape(-1, 3)
+    panels = shapely.polygons(xy[faces])
+    pavement = shapely.union_all(panels[tread | walk], grid_size=1e-6)
+    radius = min(width / 2, axis.distance(pavement.boundary))
+    if radius < PASSAGE_WIDTH_M / 2 or not pavement.covers(axis):
+        return
+    strip = axis.buffer(radius)
+    inside = shapely.area(shapely.intersection(panels, strip)) > CONTACT_TOLERANCE_M**2
+    if not (inside & tread).any() or not (inside & walk).any():
+        return
+    native = np.empty(len(xy))
+    native[faces] = triangles[:, :, 2]
+    if np.any(abs(native[faces] - triangles[:, :, 2]) > CONTACT_TOLERANCE_M):
+        return
+    distance = shapely.distance(shapely.points(xy), axis)
+    edge = np.sort(faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1)
+    edges, counts = np.unique(edge, axis=0, return_counts=True)
+    # Leave a width for the transition beyond each side of the path.
+    locked = distance >= width * 1.5
+    locked[edges[counts != 2]] = True
+    if np.any(~(walk | tread) & inside):
+        return
+    seam = np.zeros(len(xy), dtype=bool)
+    seam[faces[tread]] = True
+    seam &= distance < width
+    if not seam.any() or np.any(
+        locked & seam & (abs(native - level) > CONTACT_TOLERANCE_M)
+    ):
+        return
+    z = native.copy()
+    z[seam] = level
+    free = np.flatnonzero(~(locked | seam))
+    if not len(free):
+        return
+    along = np.diff(shapely.get_coordinates(axis), axis=0)[0] / axis.length
+    frame = np.stack([along, along[::-1] * [-1, 1]])
+    valid = shapely.area(panels) > CONTACT_TOLERANCE_M**2
+    weights = frame @ _gradient_weights(xy, faces[valid])
+    matrix = _gradient_matrix(faces[valid], weights, len(xy))[:, :-1]
+    limits = np.maximum(abs(matrix @ native), MAXIMUM_GRADE).reshape(-1, 2)
+    limits[inside[valid]] = np.array([MAXIMUM_GRADE, LANDING_CROSSFALL]) - 1e-5
+    fitted = fit_height_adjustment(
+        z,
+        sparse.vstack([matrix, -matrix]),
+        np.tile(limits.ravel(), 2),
+        sparse.eye(len(z), format="csr"),
+        free,
+        np.zeros(len(free)),
+        JUNCTION_BUDGET,
+    )
+    if fitted is None or np.max(abs(fitted - native)) > width * MAXIMUM_GRADE:
+        return
+    return fitted[faces]
+
+
+def fit_landing_grades(partitions, stairs, routes, tops):
+    sites = list(_junctions(stairs, routes))
+    if not sites:
+        yield from partitions
+        return
+    parts = list(partitions)
+    windows = MeshFaceWindows()
+    edited = set()
+    occupied = []
+    for axis, width, level in sites:
+        area = axis.buffer(width * 1.5)
+        if any(area.intersects(previous) for previous in occupied):
+            continue
+        rows, triangles, tread, walk = [], [], [], []
+        for i, (name, points, faces) in enumerate(parts):
+            target = name in tops and tops[name][0] == level
+            if not target and name not in (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS):
+                continue
+            ids = windows.indices(i, points, faces, area.bounds)
+            if len(ids):
+                rows.append((i, faces[ids]))
+                triangles.append(points[faces[ids]])
+                tread.extend([target] * len(ids))
+                walk.extend([name in PAVED_WALK_MATERIALS] * len(ids))
+        if not triangles:
+            continue
+        result = _fit(
+            np.concatenate(triangles),
+            np.array(tread),
+            np.array(walk),
+            axis,
+            width,
+            level,
+        )
+        if result is None:
+            continue
+        occupied.append(area)
+        start = 0
+        for i, selected in rows:
+            name, points, faces = parts[i]
+            levels = result[start : start + len(selected)]
+            start += len(selected)
+            if np.array_equal(points[selected, 2], levels):
+                continue
+            if i not in edited:
+                points = points.copy()
+                parts[i] = name, points, faces
+                edited.add(i)
+            points[selected, 2] = levels
+    yield from parts

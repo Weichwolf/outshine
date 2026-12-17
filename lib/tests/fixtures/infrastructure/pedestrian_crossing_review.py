@@ -1798,6 +1798,21 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         report["hall_concourse"] = _hall_concourse(world, case)
     if "boarding_runs" in case:
         report["boarding"] = _boarding_contacts(world, case)
+    if "landing_walk_enu_m" in case:
+        landing = shapely.LineString(case["landing_walk_enu_m"])
+        width = case["landing_width_m"]
+        route = world.paved_walk_route(
+            *landing.coords,
+            landing.buffer(width),
+            width=width,
+            maximum_grade=case["maximum_grade"],
+            maximum_crossfall=case["maximum_crossfall"],
+            headroom=case["headroom_m"],
+            maximum_traces=1,
+        )
+        assert route is not None and abs(route.length - landing.length) < 1e-5, report
+        _check_paved_strip(world, route, case | {"width_m": width})
+        report["landing_walk_m"] = round(route.length, 3)
     through = ports if case.get("direct") else case.get("through_walk_enu_m")
     if through is not None:
         axis = shapely.LineString(through)
