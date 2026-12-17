@@ -11,6 +11,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, incident_tria
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 
 from .bridges import GUARD_BAR_WIDTH_M, GUARD_POST_HALF_WIDTH_M, retaining_edge_guards
+from .guard_walls import site_wall_probes, wall_spans
 from .road_grade_contacts import pavement_edge_profile, surface_index
 from .stair_guards import COMPACT_POST_WIDTH_M, END_INSET_M, MIN_RUN_M
 from .tunnel_guards import (
@@ -54,14 +55,28 @@ def draw_stair_walk_guards(meshes, walls, walks):
         retaining_edge_guards(meshes, pavement, runs, infill=True)
 
 
-def draw_walk_wall_guards(meshes, site, occupied, height):
+def draw_walk_wall_guards(meshes, site, occupied, height, *, walls=None):
     occupied = site.occupied.union(occupied)
-    protected = occupied.buffer(_SIDE_GUARD_REACH_M).union(
-        site.ports.buffer(END_INSET_M)
-    )
     tread = np.concatenate([edge for edge, _ in site.sections])
     ground = tread.copy()
     ground[..., 2] = np.concatenate([levels for _, levels in site.sections])
+    if walls is None:
+        walls = site_wall_probes(meshes, (site,))
+    crest = np.maximum(tread, ground)
+    delta = crest[:, 1, :2] - crest[:, 0, :2]
+    left = delta[:, ::-1] * [-1, 1]
+    left /= np.maximum(np.linalg.norm(left, axis=1, keepdims=True), 1e-10)
+    probe = crest[:, :, :2].mean(axis=1) + 0.5 * RAMP_GUARD_OFFSET_M * left
+    left[~shapely.contains_xy(site.footprint, *probe.T)] *= -1
+    upper = ground[:, :, 2].mean(axis=1) > tread[:, :, 2].mean(axis=1)
+    crest[upper, :, :2] -= RAMP_GUARD_OFFSET_M * left[upper, None]
+    left[upper] *= -1
+    spans = wall_spans(crest, np.repeat(left[:, None], 2, axis=1), walls)
+    if not spans.is_empty:
+        occupied = occupied.union(spans.buffer(RAMP_GUARD_OFFSET_M))
+    protected = occupied.buffer(_SIDE_GUARD_REACH_M).union(
+        site.ports.buffer(END_INSET_M)
+    )
     draw_recessed_walk_guards(
         meshes, tread, ground, site.footprint, site.ports, occupied, height
     )

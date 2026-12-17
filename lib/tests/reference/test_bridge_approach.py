@@ -55,6 +55,30 @@ class BridgeApproachTest(unittest.TestCase):
         balusters = post_points[np.isclose(post_points[:, 2], 1.08)]
         self.assertGreater(len(np.unique(balusters[:, 0])), 12)
 
+    def test_walk_guard_keeps_the_open_side_opposite_a_facade(self):
+        low = np.array([[[0, 0, 1], [12, 0, 1]]], dtype=float)
+        high = np.array([[[12, 4, 1], [0, 4, 1]]], dtype=float)
+        empty = shapely.Polygon()
+        site = WalkGuardSite(
+            box(0, 0, 12, 4),
+            empty,
+            empty,
+            ((low, np.zeros((1, 2))), (high, np.full((1, 2), 2.0))),
+        )
+        for y, absent, present in (
+            (-0.04, "bridge metal", "painted iron"),
+            (4.04, "painted iron", "bridge metal"),
+        ):
+            meshes = MeshBuffers()
+            meshes.add(
+                "wall",
+                [(0, y, 0), (12, y, 0), (12, y, 4), (0, y, 4)],
+                [(0, 1, 2), (0, 2, 3)],
+            )
+            draw_walk_wall_guards(meshes, site, empty, lambda xy: np.full(len(xy), 2.0))
+            self.assertNotIn(absent, meshes)
+            self.assertIn(present, meshes)
+
     def test_recessed_guard_checks_the_whole_width_below_a_deck(self):
         footprint = box(0, 0, 12, 4)
         x = np.arange(13)

@@ -76,7 +76,6 @@ from outshine.architecture.transport.bridge_junctions import (
     junction_pavement,
     pave_tram_approaches,
 )
-from outshine.architecture.transport.bridge_passages import CLEARANCE_M
 from outshine.architecture.transport.bridge_seats import (
     fit_bridge_seat,
     seat_ground_mesh,
@@ -234,7 +233,10 @@ from outshine.architecture.transport.stair_branches import (
     receiving_aprons,
 )
 from outshine.architecture.transport.stair_continuations import stair_continuations
-from outshine.architecture.transport.stair_guards import draw_stair_guards
+from outshine.architecture.transport.stair_guards import (
+    StairGuardSite,
+    draw_stair_guards,
+)
 from outshine.architecture.transport.stair_hall_landings import share_hall_landings
 from outshine.architecture.transport.stair_landing_grades import (
     fit_landing_grades,
@@ -4139,20 +4141,15 @@ def _fit_ground_contacts(
     draw_river_landings(meshes, station_decks, ground_stairs)
     draw_stair_risers(meshes, stairs)
     station_stair_ids = {id(stair) for stair in station_stairs}
-    draw_stair_guards(
-        meshes,
-        [stair for stair in stairs if id(stair) not in station_stair_ids],
-        [
+    stair_guard_site = StairGuardSite(
+        tuple(stair for stair in stairs if id(stair) not in station_stair_ids),
+        (
             *landings,
             *(apron for apron in aprons if apron.material != "ground"),
             *access_aprons,
             *architecture.surface_platforms,
-        ],
-        [*passage_ports, *deck_stair_edges],
-        keep_clear=tuple(walk.floor for walk in bridge_walks),
-        headroom=CLEARANCE_M,
-        ground_stairs=ground_stairs,
-        wall_ground=wall_ground,
+        ),
+        (*passage_ports, *deck_stair_edges),
     )
     draw_stair_guards(
         meshes,
@@ -4221,6 +4218,7 @@ def _fit_ground_contacts(
         walk_edges=walk_edges,
         wall_ground=wall_ground,
         walk_guard_sites=tuple(walk_guard_sites),
+        stair_guard_site=stair_guard_site,
         rail_decks=rail_decks,
         rail_deck_switches=rail_deck_switches,
         rail_approaches=rail_approaches,
