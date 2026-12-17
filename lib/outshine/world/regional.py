@@ -116,7 +116,7 @@ from outshine.water.shore_mesh import (
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import clipped_water
 from outshine.world.regional_detail import building_shells
-from outshine.world.regional_partition import partition_tile
+from outshine.world.regional_partition import partition_tile, tile_reservation
 from outshine.world.road_terrain import dem_longitude
 
 
@@ -687,6 +687,7 @@ def tile_surface(
     water = shapely.union_all(list(footprints.values()))
     graded = {}
     salt_route = {}
+    cache = getattr(source, "partition_cache", None)
     protected = shapely.Polygon()
     has_incision = regional_incision is not None and regional_incision.intersects(tile.bounds)
     has_hillslope_relief = natural_terrain_relief and detail
@@ -744,17 +745,18 @@ def tile_surface(
             ]
             if not granite_relief:
                 obstacles = bank_reservations(obstacles, [body.footprint for body in water_plan])
-            protected = shapely.union_all(obstacles, grid_size=1e-6)
+            protected = tile_reservation(obstacles, cache=cache, grid_size=1e-6)
     if has_incision or has_hillslope_relief or rock_face is not None:
         # A parent triangle crossing a reservation must keep the entire
         # fitted plane, even if the feature falls between its grid vertices.
         diagonal = np.hypot(np.diff(xx).max(), np.abs(np.diff(yy)).max())
-        reserve = shapely.union_all((
+        reserve = tile_reservation((
             water, *routes.values(), *buildings,
             *(work.footprint for work, _ in graded.values()),
-        )).buffer(diagonal, quad_segs=2)
+        ), cache=cache, margin=float(diagonal))
+
         def hillslope_displacement(points, gradient):
-            relief = regional_hillslope_relief(source, points, gradient, spacing)
+            relief = regional_hillslope_relief(source, points, gradient, spacing, reserve=reserve)
             return protect_regional_relief(
                 points, relief, tile.bounds, radius, reserve, max(24.0, 2.0 * spacing),
             )
@@ -861,11 +863,11 @@ def tile_surface(
         breaks = shore.breaks(water, seam_band) if detail and seam is not None else []
         if roadside_edges is not None and detail and not routes["road"].is_empty:
             road = routes["road"]
-            reserved = shapely.union_all((
+            reserved = tile_reservation((
                 water, *buildings,
                 *(area for name, area in routes.items() if name != "road"),
                 *(work.footprint for work, _ in graded.values()),
-            ))
+            ), cache=cache)
             pavement, shoulder = roadside_bands(
                 road, neighborhood, reserved, clip=tile.buffer(SHOULDER_WIDTH_M, quad_segs=2)
             )
@@ -874,7 +876,6 @@ def tile_surface(
                 breaks.extend(pavement_margin_breaks(pavement, road))
             if not shoulder.is_empty:
                 breaks.extend(shoulder_breaks(shoulder, neighborhood.difference(reserved), road))
-        cache = getattr(source, "partition_cache", None)
         parts = partition_tile(
             terrain,
             cells,

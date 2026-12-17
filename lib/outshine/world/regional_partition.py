@@ -41,7 +41,10 @@ def _identity(vertices, triangles, base, footprints, breaks, cover_base):
     for values in (vertices, triangles, base):
         digest.update(repr((values.dtype.str, values.shape)).encode())
         digest.update(np.ascontiguousarray(values))
-    shapes = [*footprints.values(), *breaks]
+    return _geometry_key(digest, [*footprints.values(), *breaks])
+
+
+def _geometry_key(digest, shapes):
     digest.update(shapely.get_precision(shapes))
     for data in shapely.to_wkb(shapes, include_srid=True):
         digest.update(len(data).to_bytes(8, "little"))
@@ -73,18 +76,47 @@ def _write(path, key, vertices, parts):
         if points is not vertices:
             arrays[f"v{i}"] = points
         arrays[f"f{i}"] = faces
+    _store(path, key, parts=np.asarray(labels), **arrays)
+
+
+def _store(path, key, **arrays):
     if sum(a.nbytes for a in arrays.values()) > _CACHE_BYTES:
         return
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=path.parent) as directory:
             target = Path(directory) / path.name
-            np.savez(target, key=key, parts=labels, **arrays)
+            np.savez(target, key=key, **arrays)
             if target.stat().st_size <= _CACHE_BYTES:
                 _make_room(path.parent, target.stat().st_size)
                 target.replace(path)
     except OSError:
         pass
+
+
+def tile_reservation(shapes, *, cache, grid_size=None, margin=None):
+    """Reuse the exact dissolved obstacle boundary across view-dependent cuts."""
+    if cache is not None and len(shapes):
+        recipe = ("reservation-v1", shapely.__version__, shapely.geos_version, grid_size, margin)
+        key = _geometry_key(sha256(repr(recipe).encode()), shapes)
+        path = cache / f"{key}.npz"
+        try:
+            with path.open("rb") as stream, np.load(stream, allow_pickle=False) as data:
+                if data["key"].item() == key:
+                    result = shapely.from_wkb(data["boundary"].tobytes())
+                    with suppress(OSError):
+                        utime(path)
+                    return result
+        except (OSError, BadZipFile, ValueError, EOFError, KeyError, TypeError, shapely.errors.GEOSException):
+            pass
+    result = shapely.union_all(shapes, grid_size=grid_size)
+    if margin is not None:
+        result = result.buffer(margin, quad_segs=2)
+    # WKB has no GEOS precision model. Keep snapped results in memory only.
+    if cache is not None and len(shapes) and shapely.get_precision(result) == 0:
+        boundary = shapely.to_wkb(result, include_srid=True)
+        _store(path, key, boundary=np.frombuffer(boundary, dtype=np.uint8))
+    return result
 
 
 def partition_tile(
