@@ -24,6 +24,7 @@ from outshine.architecture.buildings.entrances import (
     _flare_landing,
     _public_frontages,
     _walk_outlines,
+    _walk_reservation,
     door_opening,
     edge_frame,
     frontages,
@@ -439,7 +440,6 @@ class LowFacadeTest(unittest.TestCase):
             turn=np.array([0.0, 2.4]),
             tie=np.array([5.0, 2.4]),
         )
-        landing = shapely.box(-half, 0, half, 1.5)
         area = shapely.union_all(
             [
                 shapely.box(
@@ -449,7 +449,10 @@ class LowFacadeTest(unittest.TestCase):
                 shapely.box(0, 2.4 - half, 4.55, 2.4 + half),
             ]
         )
-        walk, fallback = _walk_outlines(candidate, landing, area)
+        candidate.approach = area.union(shapely.box(4.5, 2, 4.9, 2.0000001))
+        landing, reserved = _walk_reservation(candidate)
+        self.assertTrue(reserved.equals(shapely.set_precision(area, 1e-6)))
+        walk, fallback = _walk_outlines(candidate, landing, reserved)
         self.assertTrue(walk.covers(landing))
         self.assertTrue(
             walk.boundary.covers(shapely.LineString([(4.55, 1.625), (4.55, 3.175)]))
