@@ -63,7 +63,11 @@ from outshine.vegetation.canopy_light import (
 from outshine.vegetation.default_cover import GroundVegetationPrior
 from outshine.vegetation.forest_inventory import ForestStructure
 from outshine.vegetation.landscape_cover import open_ground_optics
-from outshine.vegetation.open_ground import OpenGroundHabitat, OpenGroundSample
+from outshine.vegetation.open_ground import (
+    BANK_INFLUENCE_M,
+    OpenGroundHabitat,
+    OpenGroundSample,
+)
 from outshine.vegetation.plant_sites import PATTERN_BATCH, earth_pattern
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.regional_canopy import (
@@ -638,6 +642,21 @@ class HorizonCoverTest(unittest.TestCase):
                     np.testing.assert_array_equal(
                         meadow.woodland_profile[2, 2, (0, 1, 3)], covered.woodland_profile[2, 2, (0, 1, 3)],
                     )
+
+    def test_bank_distance_matches_filled_water_across_islands_and_remote_batches(self):
+        lake = shapely.box(-500, -500, 500, 500) - shapely.box(-100, -100, 100, 100)
+        inland = lake | shapely.box(800, -50, 850, 50)
+        water = inland | shapely.box(1200, -500, 1800, 500)
+        habitat = OpenGroundHabitat(None, None, water, 7, 4, inland_water=inland)
+        for xy in (
+            np.array([[0., 0.], [10., 0.]]),
+            np.array([[250., 0.], [260., 0.]]),
+            np.array([[1300., 0.], [1400., 0.]]),
+            np.array([[100., 0.], [90., 0.], [501., 502.], [820., 0.], [865., 0.]]),
+            np.empty((0, 2)),
+        ):
+            expected = np.minimum(shapely.distance(inland, shapely.points(xy)), BANK_INFLUENCE_M)
+            np.testing.assert_array_equal(habitat._bank_distance(xy), expected)
 
     def test_procedural_open_cover_reaches_the_horizon_without_mapped_parcels(self):
         source = SimpleNamespace(lat=46, lon=20, datum=100, metres=np.array([77200, 111000]))

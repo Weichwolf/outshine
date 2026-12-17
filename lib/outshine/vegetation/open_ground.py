@@ -9,7 +9,6 @@ import numpy as np
 import shapely
 
 from outshine.geometry.geodesy import ecef, local_metric
-from outshine.geometry.polygons import FootprintIndex
 from outshine.terrain.natural_substrate import NaturalSubstrate
 from outshine.terrain.site import sample_site
 from outshine.vegetation.canopy_light import canopy_litter_cover, grass_light_response
@@ -23,7 +22,7 @@ from outshine.vegetation.woodland_herbs import (
     woodland_herb_mixture,
     woodland_herb_template,
 )
-from outshine.water.shore_grade import smoothstep
+from outshine.water.shore_grade import segment_index, smoothstep
 from outshine.weather.climate_normals import ClimateNormals
 
 OPEN_ROOTS_M2 = 30.0
@@ -246,11 +245,40 @@ class OpenGroundHabitat:
     snow_depth_m: float = 0.0
     inland_water: shapely.Geometry | None = None
     substrate: NaturalSubstrate | None = None
-    _banks: FootprintIndex | None = field(init=False, repr=False, compare=False)
+    _banks: shapely.STRtree | None = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
         water = self.water if self.inland_water is None else self.inland_water
-        object.__setattr__(self, "_banks", None if water.is_empty else FootprintIndex((water,)))
+        banks = None
+        if not water.is_empty:
+            shapely.prepare(water)
+            if isinstance(water, (shapely.Polygon, shapely.MultiPolygon)):
+                banks, _ = segment_index((water.boundary,))
+            else:
+                banks = shapely.STRtree(shapely.get_parts(water))
+        object.__setattr__(self, "_banks", banks)
+
+    def _bank_distance(self, xy):
+        """Distance to filled inland water, with only local shoreline edges in the search."""
+        water = self.water if self.inland_water is None else self.inland_water
+        if not len(xy):
+            return np.empty(0)
+        lower = xy.min(axis=0) - BANK_INFLUENCE_M
+        upper = xy.max(axis=0) + BANK_INFLUENCE_M
+        if not len(self._banks.query(shapely.box(*lower, *upper))):
+            # Without a shoreline crossing the box, the whole batch is on one side.
+            wet = shapely.intersects_xy(water, *xy[0])
+            return np.full(len(xy), 0.0 if wet else BANK_INFLUENCE_M)
+
+        outside = np.flatnonzero(~shapely.intersects_xy(water, *xy.T))
+        distance = np.zeros(len(xy))
+        distance[outside] = BANK_INFLUENCE_M
+        (hits, _), measured = self._banks.query_nearest(
+            shapely.points(xy[outside]), max_distance=BANK_INFLUENCE_M,
+            all_matches=False, return_distance=True,
+        )
+        distance[outside[hits]] = np.minimum(measured, BANK_INFLUENCE_M)
+        return distance
 
     def sample(self, xy):
         origin = self.source.lon, self.source.lat
@@ -283,7 +311,7 @@ class OpenGroundHabitat:
         land = np.isfinite(height) & ~shapely.intersects_xy(self.water, *xy.T)
         bank = np.zeros(len(xy))
         if self._banks is not None:
-            distance = self._banks.capped_distance(shapely.points(xy), BANK_INFLUENCE_M)
+            distance = self._bank_distance(xy)
             bank = 1 - smoothstep(distance / BANK_INFLUENCE_M)
 
         elevation = np.nan_to_num(height) + self.source.datum
