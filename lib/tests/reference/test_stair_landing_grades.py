@@ -9,9 +9,13 @@ from outshine.architecture.transport.stairs import StairPort
 
 class LandingGradesTest(unittest.TestCase):
     def test_transverse_walk_keeps_the_stair_and_surroundings_fixed(self):
-        xy = np.mgrid[-7:8, -4:5].reshape(2, -1).T
+        # Overlaying a skew apron can leave a micron-wide strip in the walk.
+        stations = np.insert(np.arange(-7.0, 8.0), 6, -2 + 1e-6)
+        xy = np.stack(
+            np.meshgrid(stations, np.arange(-4, 5), indexing="ij"), -1
+        ).reshape(-1, 2)
         points = np.c_[xy, np.full(len(xy), 0.035)]
-        cells = np.arange(len(xy)).reshape(15, 9)[:-1, :-1].ravel()
+        cells = np.arange(len(xy)).reshape(len(stations), 9)[:-1, :-1].ravel()
         faces = (cells[:, None] + [0, 9, 10, 10, 1, 0]).reshape(-1, 3)
         x, y = xy[faces].mean(axis=1).T
         top = (abs(x) < 1) & (y > 0) & (y < 3)
@@ -39,6 +43,9 @@ class LandingGradesTest(unittest.TestCase):
             )
 
         ground, pavement, tread = fit(0)
+        strip = pavement[1].reshape(len(stations), 9, 3)[5:7, 3:6]
+        np.testing.assert_array_equal(strip[0, :, 2], strip[1, :, 2])
+        np.testing.assert_allclose(strip[1, :, 0] - strip[0, :, 0], 1e-6)
         shared = np.intersect1d(pavement[2], tread[2])
         for _, vertices, _ in (pavement, tread):
             np.testing.assert_allclose(vertices[shared, 2], 0, atol=1e-8)
