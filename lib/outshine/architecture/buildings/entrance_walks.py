@@ -31,7 +31,7 @@ FIT_BUDGET = HeightBudget(time_limit_s=1, max_vertices=1024, max_faces=2048)
 class EntranceWalk:
     footprint: shapely.Polygon
     mesh: Mesh
-    contact: shapely.LineString
+    contact: shapely.LineString | shapely.MultiLineString
     retaining: tuple
     courses: tuple = ()
 
@@ -148,7 +148,11 @@ def fit_entrance_walk(
     # Clip the original edge once. Intersecting two rounded cuts can split a straight tie.
     contact = pavement.boundary.intersection(area, grid_size=1e-6)
     contact = shapely.line_merge(contact)
-    if contact.geom_type != "LineString" or contact.length < width - tol:
+    # Shared landings can meet the street separately around a strip of soil.
+    ties = shapely.get_parts(contact)
+    if not 1 <= len(ties) <= len(landings) or np.any(
+        shapely.length(ties) < width - tol
+    ):
         return None
     # On an oblique tie the highest point need not have the shortest run.
     # Let the triangle constraints test each rise at its actual position.

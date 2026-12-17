@@ -954,7 +954,7 @@ def _level_stair_contacts(fronts, candidates, forms, ground, pavement):
                 break
 
 
-def _shared_stair_walks(fronts, stoops, ground, pavement):
+def _shared_stair_walks(fronts, stoops, ground, pavement, pending_shared):
     """Give intersecting stair approaches one surface with all riser levels pinned."""
     ids = [i for i in stoops if fronts[i].stairs is not None]
     if ground is None or len(ids) < 2 or not any(fronts[i].walk for i in ids):
@@ -1004,6 +1004,7 @@ def _shared_stair_walks(fronts, stoops, ground, pavement):
             ),
         )
         if walk is not None:
+            pending_shared.difference_update(group)
             for j in group:
                 fronts[j] = replace(fronts[j], walk=walk)
 
@@ -1103,19 +1104,14 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     paths = shapely.STRtree(
         list(shapely.get_parts(destinations.difference(restrictions)))
     )
-    protected = shapely.union_all(
-        [
-            water,
-            restrictions,
-            *(
-                panel
-                for name in ("rail ballast", "tram slab")
-                if name in ground
-                for panel in _surface_areas(ground[name])
-            ),
-        ],
-        grid_size=1e-6,
-    )
+    track_beds = [
+        panel
+        for name in ("rail ballast", "tram slab")
+        if name in ground
+        for panel in _surface_areas(ground[name])
+    ]
+    tracks = shapely.STRtree(track_beds)
+    protected = shapely.union_all([water, restrictions, *track_beds], grid_size=1e-6)
     roads = tuple(
         pavement[name]
         for name in CARRIAGEWAY_MATERIALS
@@ -1192,6 +1188,11 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             key=lambda row: (
                 not row[2].direct,
                 row[2].pave_landing,
+                # Prefer room for a pedestrian beside the track over a shorter tie.
+                bool(tracks)
+                and bool(
+                    tracks.query(row[2].approach, "dwithin", WALK_WIDTH_M / 2).size
+                ),
                 row[2].score,
                 row[0],
                 row[2].side,
@@ -1233,6 +1234,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
 
     rejected = []
     unresolved = []
+    pending_shared = set()
     footways = {name: pavement[name] for name in WALK_MATERIALS if name in pavement}
 
     def attempts():
@@ -1245,9 +1247,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         repaired = []
         routes = None
         for i, tall, candidate in rejected:
-            if i in decided or occupied.query(candidate.approach, "intersects").size:
-                continue
-            if any(candidate.approach.intersects(other) for other in repaired):
+            if i in decided:
                 continue
             if routes is None:
                 routes = WallGround(pavement)
@@ -1383,6 +1383,13 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         ):
             conflicts.add(i)
             continue
+        if repair is not None and sill is None:
+            # A repaired landing may share pavement only with another flight.
+            joined = [j for j in nearby if area.intersects(result[j].approach)]
+            if any(j not in stoops for j in joined):
+                continue
+            if joined:
+                pending_shared.add(i)
         decided.add(i)
         group = forms[i].group
         if group is not None:
@@ -1423,7 +1430,9 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         reserved,
     )
     _level_stair_contacts(result, stoops, forms, wall_ground, pavement)
-    _shared_stair_walks(result, stoops, wall_ground, pavement)
+    _shared_stair_walks(result, stoops, wall_ground, pavement, pending_shared)
+    for i in pending_shared:
+        result.pop(i, None)
     return result
 
 
