@@ -51,7 +51,7 @@ def entrance(bottom, street=None, obstacles=()):
 
 
 class StairApproachFit(unittest.TestCase):
-    def test_courtyard_paths_share_paving_but_leave_neighboring_stairs_free(self):
+    def courtyard(self):
         homes = [
             SimpleNamespace(
                 polygon=shapely.box(*bounds),
@@ -69,6 +69,58 @@ class StairApproachFit(unittest.TestCase):
         ]
         street = shapely.LineString([(-8, -3.75), (8, -3.75)])
         features = [("transportation", street, {"class": "minor", "width": 5})]
+        return homes, features
+
+    def test_shared_court_can_have_two_full_width_street_contacts(self):
+        homes, features = self.courtyard()
+        level, faces = strip(-17, 0.65, 0.12, 0.12)
+        verge, slope = strip(0.65, 1.25, 0.12, 0)
+        terrain = {"ground": (level + verge, faces + (np.array(slope) + 4).tolist())}
+        pavement = {"road": strip(1.25, 6.25, 0, 0)}
+        for pair in (homes[1:], homes[:0:-1]):
+            fronts = frontages(
+                pair,
+                [(), ()],
+                features,
+                shapely.Polygon(),
+                terrain,
+                pavement,
+                WallGround(terrain | pavement),
+            )
+            self.assertEqual(len(fronts), 2)
+            walk = fronts[0].walk
+            self.assertIs(fronts[1].walk, walk)
+            self.assertEqual(len(walk.contact.geoms), 2)
+            for tie in walk.contact.geoms:
+                self.assertGreaterEqual(tie.length, WALK_WIDTH_M)
+
+    def test_more_space_beside_rail_is_a_preference_when_both_sides_connect(self):
+        homes, _ = self.courtyard()
+        house = homes[0]
+        house.polygon = shapely.box(-4, 0, 4, 7)
+        terrain = {"ground": strip(-13, 8, 0, 0)}
+        pavement = {"sidewalk": strip(3, 4, 0, 0), "paving": strip(-12, -10.5, 0, 0)}
+
+        def approach():
+            fronts = frontages(
+                [house],
+                [()],
+                [],
+                shapely.Polygon(),
+                terrain,
+                pavement,
+                WallGround(terrain | pavement),
+            )
+            return fronts[0].approach.centroid.y
+
+        self.assertLess(approach(), 0)
+        terrain["rail ballast"] = strip(4.2, 6, 0, 0)
+        self.assertGreater(approach(), 7)
+        del pavement["paving"]
+        self.assertLess(approach(), 0)
+
+    def test_courtyard_paths_share_paving_but_leave_neighboring_stairs_free(self):
+        homes, features = self.courtyard()
         terrain = {"ground": strip(-17, 1.25, 0, 0)}
         pavement = {"road": strip(1.25, 6.25, 0, 0)}
         for vertices, _ in (terrain["ground"], pavement["road"]):
