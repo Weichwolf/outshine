@@ -120,6 +120,10 @@ def camera_support(anchor, place, eye_height, surfaces):
         if name in surfaces
         for h in support_height(surfaces[name], anchor.xy)
     ]
+    if not hits and support is None and "tram slab" in surfaces:
+        hits = [
+            (h, "tram slab") for h in support_height(surfaces["tram slab"], anchor.xy)
+        ]
     if not hits:
         raise ValueError(f"{place['id']}: no walkable surface under camera")
     z, support = max(hits)

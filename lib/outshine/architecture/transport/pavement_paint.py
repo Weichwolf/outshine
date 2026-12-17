@@ -30,6 +30,13 @@ def draw_projected_paint(meshes, regions, vertices, faces, *, offset_m=0.008):
 
 
 def painted_carriageway(vertices, faces, sections, regions):
+    yield from surface_inlays(
+        vertices, faces, sections, regions, "road", "pavement paint"
+    )
+
+
+def surface_inlays(vertices, faces, sections, regions, base, finish):
+    """Split the finish on the original triangle planes without adding a layer."""
     vertices, faces = np.asarray(vertices), np.asarray(faces)
     ground = np.concatenate([np.arange(part.start, part.stop) for part in sections])
     triangles = vertices[faces[ground]]
@@ -39,7 +46,7 @@ def painted_carriageway(vertices, faces, sections, regions):
     panels = shapely.polygons(xy[near])
     valid = shapely.area(panels) > 0
     if not valid.any():
-        yield "road", vertices, faces
+        yield base, vertices, faces
         return
     panels = panels[valid]
     panel, marking = shapely.STRtree(regions).query(panels, "intersects")
@@ -55,7 +62,7 @@ def painted_carriageway(vertices, faces, sections, regions):
     paint = shapely.intersection(panels[hits], masks)
     covered = shapely.area(paint) > 0
     if not covered.any():
-        yield "road", vertices, faces
+        yield base, vertices, faces
         return
     hits, paint = hits[covered], paint[covered]
     rows = ground[near][valid][hits]
@@ -63,10 +70,10 @@ def painted_carriageway(vertices, faces, sections, regions):
     untouched = np.ones(len(faces), dtype=bool)
     untouched[rows] = False
     if untouched.any():
-        yield "road", vertices, faces[untouched]
+        yield base, vertices, faces[untouched]
     for material, cells in (
-        ("road", shapely.difference(panels[hits], masks[covered])),
-        ("pavement paint", paint),
+        (base, shapely.difference(panels[hits], masks[covered])),
+        (finish, paint),
     ):
         points, indices = project_triangles(cells, source)
         if len(indices):

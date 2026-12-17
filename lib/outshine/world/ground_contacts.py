@@ -163,6 +163,7 @@ from outshine.architecture.transport.rail_crossing_approaches import (
 from outshine.architecture.transport.rail_cut_bores import plan_rail_cut_bores
 from outshine.architecture.transport.rail_deck_splits import deck_splits
 from outshine.architecture.transport.rail_design import default_rail_design
+from outshine.architecture.transport.rail_finish import EmbeddedRailHeads
 from outshine.architecture.transport.rail_gallery import draw_gallery
 from outshine.architecture.transport.rail_itineraries import route_street_tram
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
@@ -3481,6 +3482,11 @@ def _fit_ground_contacts(
             draw_embedded_tram_surface(
                 meshes, name, points, faces, tram[name], open_edges=open_edges
             )
+            if name == "tram rail" and len(faces):
+                end = len(meshes["rail head"][1])
+                support.embedded_rails = EmbeddedRailHeads(
+                    slice(end - len(faces), end), tram[name]
+                )
             continue
         if name in graded:
             earthwork, ground_material = graded[name]

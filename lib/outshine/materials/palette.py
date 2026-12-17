@@ -466,6 +466,9 @@ SURFACES = {
     "rail ballast": ((0.142, 0.13, 0.113), 0.94),
     "rail sleeper": ((0.245, 0.232, 0.208), 0.85),
     "rail head": ((0.51, 0.49, 0.45), 0.25),
+    "rail running band": ((0.48, 0.46, 0.42), 0.34),
+    "rail shoulder": ((0.135, 0.105, 0.085), 0.64),
+    "worn rail": ((0.28, 0.25, 0.22), 0.46),
     "tram slab": ((0.29, 0.28, 0.255), 0.82),
     "tram flangeway": ((0.045, 0.042, 0.037), 0.88),
     **ROOF_SURFACES,
@@ -576,7 +579,15 @@ SURFACES[GRASS_BANK] = SURFACES["grass"]
 SURFACES[CHANNEL_BANK] = SURFACES["ground"]
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
-METALLIC = {"rail head": 1.0, "conductor rail": 1.0, "contact wire": 1.0, "stainless steel": 1.0}
+METALLIC = {
+    "rail running band": 1.0,
+    "rail shoulder": 0.55,
+    "worn rail": 0.75,
+    "rail head": 1.0,
+    "conductor rail": 1.0,
+    "contact wire": 1.0,
+    "stainless steel": 1.0,
+}
 SPECULAR_WEIGHT = {
     name: recipe.specular for name, recipe in PLANT_MATERIALS.items() if recipe.specular != 1.0
 }

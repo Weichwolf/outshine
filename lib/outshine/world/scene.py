@@ -3191,6 +3191,9 @@ class SceneView:
             yield name, vertices, faces
 
     def local_material(self, name, vertices, faces):
+        if name == "rail head" and (rails := self.local.support.embedded_rails):
+            yield from rails.finishes(vertices, faces, self.eye, self.focal)
+            return
         if name == "road" and len(faces) and self.mineral_roads:
             for material, points, indices, weight in mineral_road_draws(
                 self.source,
