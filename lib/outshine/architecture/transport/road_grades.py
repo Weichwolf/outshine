@@ -344,19 +344,24 @@ def _junction_targets(faces, heading, owner, widths, lines):
 def _fit_surface(
     vertices, quads, faces, limits, protected, directions, *, targets=None
 ):
+    xy = vertices[:, :2]
+    prior = _face_gradients(xy, faces, vertices[:, 2])
     constraints = directions
-    if targets is not None and len(targets[0]):
+    if targets is None:
+        needs_fit = np.linalg.norm(prior, axis=1) > limits + 1e-8
+        needs_fit[directions.violations(prior)] = True
+    else:
         joints, slopes = targets
+        needs_fit = np.zeros(len(faces), dtype=bool)
+        needs_fit[joints] = (
+            np.linalg.norm(prior[joints], axis=1) > slopes + GRADE_TOLERANCE
+        )
         constraints = _DirectionalGrades(
             np.r_[directions.faces, joints],
             np.concatenate(
                 (directions.frames, np.eye(2)[None] / slopes[:, None, None])
             ),
         )
-    xy = vertices[:, :2]
-    prior = _face_gradients(xy, faces, vertices[:, 2])
-    needs_fit = np.linalg.norm(prior, axis=1) > limits + 1e-8
-    needs_fit[constraints.violations(prior)] = True
     result = vertices
     if needs_fit.any():
         border = ((xy == xy.min(axis=0)) | (xy == xy.max(axis=0))).any(axis=1)
@@ -413,7 +418,12 @@ def fit_road_grades(vertices, quads, carriageways, protected, *, axes=()):
             )
         ),
     )
+    # Stabilize the required grades first so a softer junction preference
+    # cannot trade an already passable approach for a flatter turn.
+    fitted = _fit_surface(fitted.vertices, quads, faces, limits, protected, directions)
     targets = _junction_targets(axis_faces, heading, owner, widths, lines)
+    if not len(targets[0]):
+        return fitted
     return _fit_surface(
         fitted.vertices, quads, faces, limits, protected, directions, targets=targets
     )
