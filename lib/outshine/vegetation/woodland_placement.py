@@ -7,7 +7,9 @@ import shapely
 
 from outshine.geometry.polygons import individual_polygons
 from outshine.terrain.ground_surface import at_grade_width, route_area
+from outshine.vegetation.site_cache import reuse_stem_mask
 from outshine.vegetation.woodland_prior import (
+    ROOT_MARGIN_M,
     woodland_clearance,
     woodland_route_reservations,
 )
@@ -15,6 +17,10 @@ from outshine.vegetation.woodland_sites import mature_stand
 
 WOODLAND_WATER_SETBACK_M = 0.6
 BUILDING_SETBACK_M = 0.6
+
+
+def _stem_setback(props):
+    return 1.4 if props.get("class") == "path" else 3.5
 
 
 def woodland_surface_reservations(features, *, stems, building_footprints=None):
@@ -30,11 +36,37 @@ def woodland_surface_reservations(features, *, stems, building_footprints=None):
             if not stems and (width := at_grade_width(props)) is not None:
                 yield route_area(geom, width)
                 continue
-            margin = 1.4 if props.get("class") == "path" else 3.5
+            margin = _stem_setback(props)
             yield geom.buffer(margin if geom.geom_type.endswith("LineString") else 0.6)
 
 
-def woodland_stem_filter(woodland, features, openings=None):
+def _building_reservations(features, sites, keep):
+    # Buildings can arrive as very large collections. Query the individual
+    # footprints, including courtyards, before constructing any round offsets.
+    buildings = [geom for layer, geom, _ in features if layer == "building"]
+    if buildings:
+        parts, _ = individual_polygons(buildings)
+        for first in range(0, len(parts), 4096):
+            batch = parts[first:first + 4096]
+            owners, hits = sites.query(batch, predicate="dwithin", distance=BUILDING_SETBACK_M + 1e-8)
+            inside = shapely.intersects(batch[owners], sites.geometries[hits])
+            keep[hits[inside]] = False
+            near = np.unique(owners[keep[hits]])
+            yield from shapely.buffer(batch[near], BUILDING_SETBACK_M, quad_segs=16)
+
+
+def _wide_routes(features):
+    for layer, geom, props in features:
+        if layer != "transportation" or (width := at_grade_width(props)) is None:
+            continue
+        # Only skip a pavement entirely inside the round stem setback.
+        # Leave room for chord error at the joins of its 16-segment quadrants.
+        if geom.geom_type.endswith("LineString") and width / 2 + ROOT_MARGIN_M < 0.99 * _stem_setback(props):
+            continue
+        yield layer, geom, props
+
+
+def woodland_stem_filter(woodland, features, openings=None, *, cache=None):
     features = tuple(features)
 
     def available(xy):
@@ -44,8 +76,9 @@ def woodland_stem_filter(woodland, features, openings=None):
         # Each cohort is queried once. Stream obstacle buffers through its point index.
         sites = shapely.STRtree(shapely.points(xy))
         reservations = chain(
-            woodland_surface_reservations(features, stems=True),
-            woodland_route_reservations(woodland, features),
+            _building_reservations(features, sites, keep),
+            woodland_surface_reservations((f for f in features if f[0] != "building"), stems=True),
+            woodland_route_reservations(woodland, _wide_routes(features)),
             () if openings is None else (openings,),
         )
         while batch := tuple(islice(reservations, 512)):
@@ -53,7 +86,22 @@ def woodland_stem_filter(woodland, features, openings=None):
             keep[occupied] = False
         return keep
 
-    return available
+    if cache is None:
+        return available
+
+    shapes = [woodland]
+    rules = [BUILDING_SETBACK_M, WOODLAND_WATER_SETBACK_M, ROOT_MARGIN_M, openings is not None]
+    if openings is not None:
+        shapes.append(openings)
+    for layer, geom, props in features:
+        if layer == "transportation":
+            rules.append((layer, props.get("brunnel") == "tunnel", _stem_setback(props), at_grade_width(props)))
+        elif layer in ("building", "water"):
+            rules.append(layer)
+        else:
+            continue
+        shapes.append(geom)
+    return lambda xy: reuse_stem_mask(cache, xy, shapes, rules, available)
 
 
 def habitat(
@@ -102,7 +150,9 @@ def regional_woodland(
     ):
         domain = woodland_prior
         if not domain.is_empty:
-            stem_filter = woodland_stem_filter(domain, features, woodland_openings)
+            stem_filter = woodland_stem_filter(
+                domain, features, woodland_openings, cache=getattr(source, "canopy_site_cache", None),
+            )
     else:
         domain = habitat(
             source, features=features, woodland_prior=woodland_prior, woodland_openings=woodland_openings,
