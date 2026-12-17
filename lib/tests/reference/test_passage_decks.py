@@ -149,3 +149,22 @@ class PassageDeckTest(unittest.TestCase):
         self.assertAlmostEqual((rim[:, 0, 1] - rim[:, 1, 1]).sum(), 2, places=5)
         self.assertGreaterEqual(edges.retaining[0][:, :, 0].min(), 3 - 1e-5)
         self.assertLessEqual(edges.fascia[0][:, :, 0].max(), 3 + 1e-5)
+
+    def test_short_overhang_needs_no_piers_within_reach_of_solid_fill(self):
+        ground = patch(-1, 7, -0.5, 0.3)
+        span = deck(ground)
+        self.assertAlmostEqual(span.opening.bounds[2], 1)
+        self.assertEqual(
+            passage_deck_piers(
+                span,
+                plan().footprint,
+                ground,
+                radius_m=0.06,
+                spacing_m=1.5,
+                inset_m=0.16,
+                footing_m=0.2,
+                reach_m=1.25,
+                reserved=shapely.Polygon(),
+            ),
+            (),
+        )
