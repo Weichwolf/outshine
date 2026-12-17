@@ -6,7 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
-from outshine.geometry.polygons import polygons
+from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.geometry.triangle_projection import project_triangles
 from outshine.terrain.ground_surface import cut_terrain
@@ -21,6 +21,7 @@ class PassageDeck:
     opening: shapely.Geometry
     soffit: Mesh
     drainage_floor: Mesh
+    thickness_m: float
 
 
 def passage_deck(plan, ground, *, thickness_m, clearance_m):
@@ -55,7 +56,9 @@ def passage_deck(plan, ground, *, thickness_m, clearance_m):
         for core in polygons(under.buffer(-radius))
         if core.exterior.intersection(mouths).length >= clearance_m
     ]
-    opening = shapely.union_all(usable).buffer(radius).intersection(under)
+    opening = polygonal_area(
+        shapely.union_all(usable).buffer(radius, join_style="mitre").intersection(under)
+    )
     if opening.is_empty:
         return None
     panels = shapely.polygons(triangles[:, :, :2])
@@ -68,7 +71,7 @@ def passage_deck(plan, ground, *, thickness_m, clearance_m):
     )
     path, paving = cut_terrain(floor.vertices, floor.triangles, opening)
     drainage = Mesh(np.vstack((land, path)), np.vstack((soil, paving + len(land))))
-    return PassageDeck(opening, soffit, drainage)
+    return PassageDeck(opening, soffit, drainage, thickness_m)
 
 
 def _post_sites(area, spacing, inset, offset):
@@ -96,41 +99,45 @@ def passage_deck_piers(
         raise ValueError(
             "positive pier dimensions and an inset wider than the radius required"
         )
+    outside = area.boundary.buffer(CONTACT_TOLERANCE_M)
+    piers = []
+    openings = list(polygons(deck.opening))
+    gaps = [
+        part.difference(part.boundary.difference(outside).buffer(reach_m))
+        for part in openings
+    ]
+    missing = shapely.union_all(gaps)
+    if missing.is_empty:
+        return ()
     builder = SupportVolumeBuilder(
         _bearing_surface(ground), _bearing_surface(deck.soffit)
     )
-    outside = area.boundary.buffer(CONTACT_TOLERANCE_M)
-    piers = []
-    missing = deck.opening
-    for phase in (0, 0.5):
+    spans = shapely.STRtree(openings)
+    for phase in (0, 0.5, 0.25, 0.75):
         sites = np.asarray(
             list(_post_sites(area, spacing_m, inset_m, phase)), dtype=object
         )
         feet = shapely.buffer(sites, radius_m, quad_segs=3)
-        eligible = (
-            shapely.covers(deck.opening, feet)
-            & shapely.dwithin(missing, feet, reach_m)
-            & ~shapely.intersects(reserved, feet)
+        eligible = shapely.dwithin(missing, feet, reach_m) & ~shapely.intersects(
+            reserved, feet
         )
-        candidates = feet[eligible]
+        feet = feet[eligible]
+        sites, owners = spans.query(feet, "covered_by")
+        candidates = feet[sites]
         index = shapely.STRtree(candidates)
         taken = np.zeros(len(candidates), bool)
         for i, foot in enumerate(candidates):
             if taken[i]:
                 continue
+            owner = owners[i]
+            if not gaps[owner].dwithin(foot, reach_m):
+                continue
             pier = fit_road_bridge_pier(builder, foot, footing_m, CONTACT_TOLERANCE_M)
             if pier is not None:
+                gaps[owner] = gaps[owner].difference(foot.buffer(reach_m))
                 piers.append(pier)
                 taken[index.query(foot, "intersects")] = True
         reserved = reserved.union(shapely.union_all([p.footprint for p in piers]))
-        gaps = []
-        for opening in polygons(deck.opening):
-            abutment = opening.boundary.difference(outside)
-            contacts = [
-                pier.footprint for pier in piers if opening.covers(pier.footprint)
-            ]
-            supports = shapely.union_all([abutment, *contacts])
-            gaps.append(opening.difference(supports.buffer(reach_m)))
         missing = shapely.union_all(gaps)
         if missing.is_empty:
             return tuple(piers)
