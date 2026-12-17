@@ -984,7 +984,74 @@ def _level_stair_contacts(fronts, candidates, forms, ground, pavement):
                 break
 
 
-def _shared_stair_walks(fronts, stoops, ground, pavement, pending_shared):
+def _stair_course(candidate):
+    end = candidate.point + candidate.normal * candidate.depth
+    turn = candidate.turn
+    if turn is None:
+        return [end, candidate.tie]
+    if (turn - end) @ candidate.normal > 0:
+        return [end, turn, candidate.tie]
+    return [turn, candidate.tie]
+
+
+def _shorter_flights(group, fronts, stoops, forms, ground):
+    """Trade one riser for a higher landing within the same stair footprint."""
+    highest = max(fronts[j].ground for j in group)
+    adjusted = {}
+    for j in group:
+        front, candidate = fronts[j], stoops[j]
+        count = front.risers
+        if not count or count < 3 or _flight_depth(count - 1) != candidate.depth:
+            continue
+        bottom = forms[j].bottom
+        level = front.ground + (bottom - front.ground) / count
+        if level <= highest and _stoop_supported(
+            candidate, bottom, level, ground, count - 1
+        ):
+            adjusted[j] = replace(front, ground=level, risers=count - 1)
+    return adjusted
+
+
+def _fit_court(group, fronts, stoops, forms, ground, routes, area, starts, edges):
+    faces = ground.index.query(area, "intersects")
+    grade = max(
+        MAXIMUM_GRADE, np.linalg.norm(ground.slopes[faces], axis=1).max(initial=0)
+    )
+    courses = shapely.MultiLineString([_stair_course(stoops[j]) for j in group])
+    doorway = shapely.union_all(edges)
+
+    def fit(entries, limit):
+        return fit_entrance_walk(
+            area,
+            starts[0],
+            doorway,
+            entries[group[0]].ground,
+            WALK_WIDTH_M,
+            ground,
+            routes,
+            grade=limit,
+            course=courses,
+            additional_landings=tuple(
+                (part, entries[j].ground)
+                for part, j in zip(starts[1:], group[1:], strict=True)
+            ),
+        )
+
+    walk = fit(fronts, MAXIMUM_GRADE)
+    if walk is None:
+        alternatives = _shorter_flights(group, fronts, stoops, forms, ground)
+        if alternatives:
+            walk = fit(
+                {j: alternatives.get(j, fronts[j]) for j in group}, MAXIMUM_GRADE
+            )
+            if walk is not None:
+                fronts.update(alternatives)
+        if walk is None and grade > MAXIMUM_GRADE:
+            walk = fit(fronts, grade)
+    return walk
+
+
+def _shared_stair_walks(fronts, stoops, ground, pavement, pending_shared, forms):
     """Give intersecting stair approaches one surface with all riser levels pinned."""
     ids = [i for i in stoops if fronts[i].stairs is not None]
     if ground is None or len(ids) < 2 or not any(fronts[i].walk for i in ids):
@@ -1015,23 +1082,8 @@ def _shared_stair_walks(fronts, stoops, ground, pavement, pending_shared):
             continue
         if routes is None:
             routes = WallGround(pavement)
-        faces = ground.index.query(area, "intersects")
-        grade = max(
-            MAXIMUM_GRADE, np.linalg.norm(ground.slopes[faces], axis=1).max(initial=0)
-        )
-        walk = fit_entrance_walk(
-            area,
-            starts[0],
-            shapely.union_all(edges),
-            fronts[i].ground,
-            WALK_WIDTH_M,
-            ground,
-            routes,
-            grade=grade,
-            additional_landings=tuple(
-                (part, fronts[j].ground)
-                for part, j in zip(starts[1:], group[1:], strict=True)
-            ),
+        walk = _fit_court(
+            group, fronts, stoops, forms, ground, routes, area, starts, edges
         )
         if walk is not None:
             pending_shared.difference_update(group)
@@ -1509,7 +1561,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         reserved,
     )
     _level_stair_contacts(result, stoops, forms, wall_ground, pavement)
-    _shared_stair_walks(result, stoops, wall_ground, pavement, pending_shared)
+    _shared_stair_walks(result, stoops, wall_ground, pavement, pending_shared, forms)
     for i in pending_shared:
         result.pop(i, None)
     return result

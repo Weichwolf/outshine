@@ -5,7 +5,11 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.entrances import (
     APPROACH_DEPTH_M,
+    APPROACH_WIDTH_M,
     WALK_WIDTH_M,
+    EntryCandidate,
+    Frontage,
+    _fit_court,
     frontages,
     pave_entrances,
 )
@@ -97,6 +101,45 @@ class StairApproachFit(unittest.TestCase):
             self.assertEqual(len(walk.contact.geoms), 2)
             for tie in walk.contact.geoms:
                 self.assertGreaterEqual(tie.length, WALK_WIDTH_M)
+
+    def test_shared_court_can_trade_a_riser_for_a_flatter_approach(self):
+        level, faces = strip(-4, 5, 0.15, 0.15)
+        verge, slope = strip(5, 6, 0.15, 0)
+        terrain = {"ground": (level + verge, faces + (np.array(slope) + 4).tolist())}
+        pavement = {"sidewalk": strip(6, 9, 0, 0)}
+        ground = WallGround(terrain | pavement)
+        routes = WallGround(pavement)
+        area = shapely.box(-3.5, -6.45, 3.5, 0)
+        forms, fronts, stoops, starts, edges = [], {}, {}, [], []
+        half = APPROACH_WIDTH_M / 2
+        for i, x in enumerate((-2, 2)):
+            foot = 0.24 * i
+            forms.append(SimpleNamespace(bottom=foot + 0.64))
+            fronts[i] = Frontage(0, 0, foot, area, True, risers=4)
+            stoops[i] = EntryCandidate(
+                1,
+                0,
+                0,
+                np.array([x, APPROACH_DEPTH_M]),
+                np.array([1.0, 0.0]),
+                np.array([0.0, -1.0]),
+                area,
+                np.array([x, -6.45]),
+            )
+            starts.append(shapely.box(x - half, -0.08, x + half, 0))
+            edges.append(shapely.LineString([(x - half, 0), (x + half, 0)]))
+        walk = _fit_court(
+            [0, 1], fronts, stoops, forms, ground, routes, area, starts, edges
+        )
+        self.assertIsNotNone(walk)
+        self.assertEqual([f.risers for f in fronts.values()], [3, 4])
+        surface = WallGround.from_triangles(walk.mesh.vertices[walk.mesh.triangles])
+        self.assertLessEqual(
+            np.linalg.norm(surface.slopes, axis=1).max(), MAXIMUM_GRADE + 1e-7
+        )
+        for edge, elevation in zip(edges, (0.16, 0.24), strict=True):
+            np.testing.assert_allclose(surface.height_range(edge), elevation, atol=1e-6)
+        np.testing.assert_allclose(surface.height_range(walk.contact), 0, atol=1e-6)
 
     def test_more_space_beside_rail_is_a_preference_when_both_sides_connect(self):
         homes, _ = self.courtyard()

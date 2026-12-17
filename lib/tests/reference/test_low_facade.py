@@ -546,6 +546,29 @@ class LowFacadeTest(unittest.TestCase):
                     if slope == 0:
                         self.assertLessEqual(abs(grades @ axes[0]).max(), 0.02 + 1e-7)
 
+    def test_parallel_entries_limit_crossfall_without_a_diagonal_between_them(self):
+        def plane(y, slope):
+            xy = np.array([[-4, y], [4, y], [4, 8], [-4, 8]])
+            vertices = np.c_[xy, xy[:, 0] * slope]
+            return WallGround({"ground": (vertices, [[0, 1, 2], [0, 2, 3]])})
+
+        walk = fit_entrance_walk(
+            shapely.box(-2, 0, 2, 6),
+            shapely.box(-2, 0, 0, 1),
+            shapely.LineString([(-2, 0), (2, 0)]),
+            0,
+            2,
+            plane(-2, 0.06),
+            plane(5, 0),
+            course=shapely.MultiLineString([[(x, 0), (x, 5)] for x in (-1, 1)]),
+            additional_landings=((shapely.box(0, 0, 2, 1), 0),),
+        )
+        self.assertIsNotNone(walk)
+        panels = walk.mesh.vertices[walk.mesh.triangles]
+        slopes = WallGround.from_triangles(panels).slopes
+        self.assertLessEqual(abs(slopes[:, 0]).max(), 0.02 + 1e-7)
+        self.assertLessEqual(abs(slopes[:, 1]).max(), MAXIMUM_GRADE + 1e-7)
+
     def test_transverse_grade_turns_with_the_entrance_walk(self):
         def plane(x, slope):
             xy = np.array([[x, -2], [10, -2], [10, 8], [x, 8]])
