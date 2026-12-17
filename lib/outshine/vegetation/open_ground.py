@@ -36,7 +36,7 @@ GRASS_OPTICAL_AREA_M2 = 0.045
 TALL_GRASS_OPTICAL_AREA_M2 = 0.057
 HERB_OPTICAL_AREA_M2 = 0.048
 PROJECTION_COSINES = np.array((0.15, 0.24, 0.37, 0.54, 0.75, 0.90, 1.0))
-BASAL_TURF_ROOTS_M2 = 104.0
+BASAL_TURF_ROOTS_M2 = 520.0
 BASAL_TURF_REACH_M = 17.0
 BASAL_TURF_MAX_DEPTH = 3.75
 BASAL_TURF_SCALE_SPAN = 0.52
@@ -176,9 +176,12 @@ def basal_turf_depth(sample):
 
 
 def basal_turf_geometry_share(distance, snow_depth_m):
-    near = smoothstep(np.clip((BASAL_TURF_REACH_M - distance) / 10, 0, 1))
+    # Use the same ranked roots for placement and optical transfer. Resolve
+    # the dense lower canopy at walking distance and retain a fifth beyond it.
+    near = smoothstep(np.clip((8.0 - distance) / 5.0, 0, 1))
+    middle = smoothstep(np.clip((BASAL_TURF_REACH_M - distance) / 10, 0, 1))
     emerged = smoothstep(np.clip((0.065 - snow_depth_m) / 0.045, 0, 1))
-    return near * emerged
+    return (0.8 * near + 0.2 * middle) * emerged
 
 
 @cache
