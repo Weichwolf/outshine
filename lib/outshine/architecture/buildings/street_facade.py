@@ -49,7 +49,7 @@ from .facade_coverage import FacadeRepeat
 from .facade_layout import WINDOW_RECESS_M
 from .facade_openings import draw_window_sill, opening_parts
 from .interiors.window_views import draw_window_rooms
-from .stoop_guard import draw_stoop_guard
+from .stoop_guard import StoopGuardSite, draw_stoop_guard
 from .storefront import DISPLAY_SILL_M, draw_storefront
 from .sunshades import draw_sunshades
 
@@ -104,7 +104,7 @@ def _stair_finishes(front, bottom):
     yield "portal stone", stone.reshape(-1, 4, 3)
 
 
-def _draw_entrance_floor(meshes, front, a, axis, normal, bottom, lights):
+def _draw_entrance_floor(meshes, front, a, axis, normal, bottom, lights, stoops):
     if front.sill is None:
         for name, panels in _stair_finishes(front, bottom):
             placed(
@@ -117,7 +117,10 @@ def _draw_entrance_floor(meshes, front, a, axis, normal, bottom, lights):
                 normal,
                 bottom,
             )
-        draw_stoop_guard(meshes, front, a, axis, normal, bottom, lights)
+        if stoops is None:
+            draw_stoop_guard(meshes, front, a, axis, normal, bottom, lights)
+        elif front.risers is None or front.risers >= (2 if front.public_entry else 3):
+            stoops.append(StoopGuardSite(front, a, axis, normal, bottom))
     else:
         for section in front.floor:
             if front.upper:
@@ -160,6 +163,7 @@ def draw_low_front(
     lower_footprint=None,
     windows=STANDARD,
     lights=None,
+    stoops=None,
 ):
     width, axis, normal = edge_frame(a, b)
     height = top - bottom
@@ -220,7 +224,7 @@ def draw_low_front(
             glazed_entry=door in rooms,
         ):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
-        _draw_entrance_floor(meshes, front, a, axis, normal, bottom, lights)
+        _draw_entrance_floor(meshes, front, a, axis, normal, bottom, lights, stoops)
 
 
 def _display_bay(entry, windows, u):
@@ -284,6 +288,7 @@ def draw_street_storey(
     footprint=None,
     clearance=None,
     lights=None,
+    stoops=None,
 ):
     if np.linalg.norm(b - a) < 0.01:
         return
@@ -398,7 +403,7 @@ def draw_street_storey(
                 draw_entry_station(
                     meshes, opening, clear, a, axis, normal, bottom, facade_site
                 )
-            _draw_entrance_floor(meshes, entry, a, axis, normal, bottom, lights)
+            _draw_entrance_floor(meshes, entry, a, axis, normal, bottom, lights, stoops)
         elif relief:
             draw_window_sill(meshes, opening, clear, a, axis, normal, bottom)
     portal_clear = clear

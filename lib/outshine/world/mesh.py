@@ -2023,6 +2023,7 @@ def _assemble(
         for floor in architecture.hall_concourses
         for seat in concourse_light_seats(floor)
     ]
+    stoops = []
     retained_floors = []
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         service = building_service.get(form.polygon)
@@ -2070,6 +2071,7 @@ def _assemble(
             if service
             else None,
             lights=building_lights,
+            stoops=stoops,
         )
         if lighting is not None:
             vertices, faces = meshes["bridge deck"]
@@ -2099,15 +2101,17 @@ def _assemble(
     architecture.task_lights = tuple(
         seat for seat in building_lights if isinstance(seat, TaskLight)
     )
-    architecture.stoop_luminaires = tuple(
-        seat for seat in building_lights if isinstance(seat, StoopLuminaire)
-    )
     # Resolve both sides against the emitted facades, including their openings.
     site = fitted.stair_guard_site
-    guard_sites = (*site.stairs, *fitted.walk_guard_sites)
+    guard_sites = (*stoops, *site.stairs, *fitted.walk_guard_sites)
     if fitted.stair_walk_edge is not None:
         guard_sites = (*guard_sites, fitted.stair_walk_edge)
     walls = site_wall_probes(meshes, guard_sites) if guard_sites else None
+    for stoop in stoops:
+        stoop.draw(building_meshes, building_lights, walls)
+    architecture.stoop_luminaires = tuple(
+        seat for seat in building_lights if isinstance(seat, StoopLuminaire)
+    )
     if fitted.stair_walk_edge is not None:
         draw_stair_walk_guards(meshes, fitted.stair_walk_edge, walls)
     if fitted.walk_guard_sites:

@@ -64,8 +64,7 @@ def wall_probes(meshes, bounds):
     return blocks
 
 
-def wall_spans(edges, inward, walls):
-    """Return only spans screened at both probe heights along the tread."""
+def _wall_samples(edges, inward, walls):
     delta = edges[:, 1] - edges[:, 0]
     lengths = np.linalg.norm(delta[:, :2], axis=1)
     counts = np.maximum(1, np.ceil(lengths / EDGE_PROBE_M).astype(int))
@@ -80,7 +79,18 @@ def wall_spans(edges, inward, walls):
     closed = walls(
         points[..., :2].reshape(-1, 2), direction.reshape(-1, 2), points[..., 2].ravel()
     )
-    covered = closed.reshape(-1, 3).all(axis=1)
+    return rows, counts, start, closed.reshape(-1, 3).all(axis=1)
+
+
+def enclosed_side(edges, inward, walls):
+    directions = np.broadcast_to(inward, edges.shape[:2] + (2,))
+    return _wall_samples(edges, directions, walls)[-1].all()
+
+
+def wall_spans(edges, inward, walls):
+    """Return only spans screened at both probe heights along the tread."""
+    rows, counts, start, covered = _wall_samples(edges, inward, walls)
+    delta = edges[:, 1] - edges[:, 0]
     if not covered.any():
         return shapely.Polygon()
     owners = rows[covered]

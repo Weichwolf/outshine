@@ -1,16 +1,19 @@
 """Continuous landing and stair guards seated on the built treads."""
 
+from dataclasses import dataclass
 from itertools import pairwise
 
 import numpy as np
 import shapely
 
+from outshine.architecture.transport.guard_walls import enclosed_side
 from outshine.geometry.mesh_members import rectangular_member
 
 from .entrances import (
     APPROACH_WIDTH_M,
     EXTERIOR_LANDING_M,
     TREAD_DEPTH_M,
+    Frontage,
     entrance_treads,
 )
 from .facade_geometry import members, placed
@@ -66,7 +69,34 @@ def _pickets(treads, outward, rail_drops):
     return points, faces
 
 
-def draw_stoop_guard(meshes, front, a, axis, normal, bottom, lights):
+@dataclass(frozen=True, slots=True)
+class StoopGuardSite:
+    front: Frontage
+    origin: np.ndarray
+    axis: np.ndarray
+    normal: np.ndarray
+    bottom: float
+
+    @property
+    def footprint(self):
+        return (
+            self.front.stairs if self.front.stairs is not None else self.front.approach
+        )
+
+    def draw(self, meshes, lights, walls):
+        draw_stoop_guard(
+            meshes,
+            self.front,
+            self.origin,
+            self.axis,
+            self.normal,
+            self.bottom,
+            lights,
+            walls=walls,
+        )
+
+
+def draw_stoop_guard(meshes, front, a, axis, normal, bottom, lights, *, walls=None):
     treads = tuple(entrance_treads(bottom - front.ground, front.risers))
     if len(treads) < 2 or (len(treads) == 2 and not front.public_entry):
         return
@@ -74,8 +104,23 @@ def draw_stoop_guard(meshes, front, a, axis, normal, bottom, lights):
     outward, rail_drops = np.asarray(list(_rail_seats(treads))).T
     heights = bottom - rail_drops
     transverse = np.r_[axis, 0.0]
+    sides = [-inset, inset]
+    if walls is not None:
+        # Probe at the slab edge, not the inset post. Each tread has its own level.
+        steps = np.asarray(treads)
+        centre = a + front.station * axis
+        edges = np.empty((len(steps), 2, 3))
+        edges[..., :2] = centre + steps[:, :2, None] * normal
+        edges[..., 2] = bottom - steps[:, 2, None]
+        for sign in (-1, 1):
+            offset = np.r_[sign * APPROACH_WIDTH_M / 2 * axis, 0]
+            if enclosed_side(edges + offset, -sign * axis, walls):
+                sides.remove(sign * inset)
+    if not sides:
+        return
+    if len(treads) == 2:
+        sides = sides[-1:]
     bars, faces = _pickets(treads, outward, rail_drops)
-    sides = (inset,) if len(treads) == 2 else (-inset, inset)
     for side in sides:
         centre = a + (front.station + side) * axis
         seats = np.c_[centre + outward[:, None] * normal, heights]
@@ -102,11 +147,15 @@ def draw_stoop_guard(meshes, front, a, axis, normal, bottom, lights):
             rectangular_member(
                 meshes, seat, top, transverse, 0.035, 0.035, "painted iron"
             )
-        if side > 0 and front.public_entry and lights is not None:
+        if side == sides[-1] and front.public_entry and lights is not None:
             target = a + front.station * axis + (treads[-1][1] + 0.23) * normal
             if front.approach.covers(shapely.Point(target)):
                 lights.append(
                     draw_stoop_luminaire(
-                        meshes, seats[-1], transverse, normal, (*target, front.ground)
+                        meshes,
+                        seats[-1],
+                        np.sign(side) * transverse,
+                        normal,
+                        (*target, front.ground),
                     )
                 )
