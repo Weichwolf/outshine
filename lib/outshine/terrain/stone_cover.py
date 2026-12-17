@@ -168,12 +168,26 @@ def _stone_patch(source, vertices, seed, scale, direction):
 def _emerged_stone(source, vertices, water_bodies):
     xy = vertices[:, :2]
     exposed = np.ones(len(xy))
+    if not water_bodies or not len(xy):
+        return exposed
+    # Preserve vertex order for height sampling. Reject distant runs of
+    # masonry or rock before testing individual points against the water.
+    block = 256
+    starts = np.arange(0, len(xy), block)
+    lower = np.minimum.reduceat(xy, starts, axis=0)
+    upper = np.maximum.reduceat(xy, starts, axis=0)
+    boxes = shapely.STRtree(shapely.box(*lower.T, *upper.T))
     for body in water_bodies:
-        overlap = shapely.intersects_xy(body.footprint, *xy.T)
-        if overlap.any():
-            rise = vertices[overlap, 2] - body.heights(source, xy[overlap])
-            exposed[overlap] = np.minimum(
-                exposed[overlap], smoothstep(np.clip(rise / 0.50, 0, 1))
+        hits = boxes.query(body.footprint)
+        if not len(hits):
+            continue
+        candidates = (starts[np.sort(hits), None] + np.arange(block)).ravel()
+        candidates = candidates[candidates < len(xy)]
+        rows = candidates[shapely.intersects_xy(body.footprint, *xy[candidates].T)]
+        if len(rows):
+            rise = vertices[rows, 2] - body.heights(source, xy[rows])
+            exposed[rows] = np.minimum(
+                exposed[rows], smoothstep(np.clip(rise / 0.50, 0, 1))
             )
     return exposed
 

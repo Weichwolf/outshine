@@ -1,8 +1,11 @@
 """Shared procedural abundance and seasonal composition on open terrain."""
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cache
+from hashlib import sha256
+from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
@@ -35,6 +38,7 @@ GRASS_OPTICAL_AREA_M2 = 0.045
 TALL_GRASS_OPTICAL_AREA_M2 = 0.057
 HERB_OPTICAL_AREA_M2 = 0.048
 PROJECTION_COSINES = np.array((0.15, 0.24, 0.37, 0.54, 0.75, 0.90, 1.0))
+PROJECTION_AZIMUTHS = np.arange(8) * (2 * np.pi / 8)
 BASAL_TURF_ROOTS_M2 = 520.0
 BASAL_TURF_REACH_M = 17.0
 BASAL_TURF_MAX_DEPTH = 3.75
@@ -90,10 +94,32 @@ def tall_grass_tuft(coarse):
     return blades["vertices"], blades["faces"]
 
 
+TUFT_TABLE = Path(__file__).with_name("data") / "tuft-projections-1.json"
+
+
+def tuft_projection_key(geometry):
+    """Match only the exact mesh and projection samples used to bake the table."""
+    digest = sha256()
+    for values in (*geometry, PROJECTION_COSINES, PROJECTION_AZIMUTHS):
+        digest.update(repr((values.shape, values.dtype.str)).encode())
+        digest.update(np.ascontiguousarray(values))
+    return digest.hexdigest()
+
+
+@cache
+def _tuft_table():
+    return json.loads(TUFT_TABLE.read_text(encoding="utf-8"))
+
+
 def projected_tuft_area(geometry):
+    baked = _tuft_table().get(tuft_projection_key(geometry))
+    return measure_tuft_area(geometry) if baked is None else baked
+
+
+def measure_tuft_area(geometry):
     """Average the union of leaf silhouettes per projected unit of ground."""
     vertices, faces = geometry
-    azimuth = np.arange(8) * (2 * np.pi / 8)
+    azimuth = PROJECTION_AZIMUTHS
     axes = np.column_stack((np.cos(azimuth), np.sin(azimuth)))
     across = vertices[:, :2] @ axes.T
     along = vertices[:, :2] @ np.column_stack((-axes[:, 1], axes[:, 0])).T
@@ -108,9 +134,9 @@ def projected_tuft_area(geometry):
 
 
 @cache
-def ground_tuft_areas():
+def ground_tuft_areas(project=projected_tuft_area):
     def average(forms):
-        return np.mean([projected_tuft_area(form) for form in forms], axis=0)
+        return np.mean([project(form) for form in forms], axis=0)
 
     def rosettes(detailed):
         # Stature stays fixed, so mix once before interpolating for each ground sample.
@@ -122,10 +148,10 @@ def ground_tuft_areas():
 
     return (
         average(short_tuft(i) for i in range(3)),
-        projected_tuft_area(meadow_tuft(True)[0]),
-        projected_tuft_area(coarse_tuft()),
-        projected_tuft_area(tall_grass_tuft(False)),
-        projected_tuft_area(tall_grass_tuft(True)),
+        project(meadow_tuft(True)[0]),
+        project(coarse_tuft()),
+        project(tall_grass_tuft(False)),
+        project(tall_grass_tuft(True)),
         rosettes(False),
         rosettes(True),
     )

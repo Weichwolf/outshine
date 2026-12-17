@@ -30,6 +30,7 @@ from outshine.terrain.quartzite import (
 )
 from outshine.terrain.sandstone import PENINSULA_SANDSTONE_UNIT, SANDSTONE_RECIPES
 from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
+from outshine.terrain.surface_relief import indexed_boundary_distance
 from outshine.vegetation import cerrado, fynbos, paramo
 from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
 from outshine.vegetation.coastal_scrub import SCRUB_LANDSCAPE_REACH_M, scrub_patch
@@ -421,7 +422,12 @@ def open_ground_landscape(
             selected = xy[eligible]
             near_edge = shapely.intersects_xy(protected.buffer(1.6, quad_segs=2), *selected.T)
             points_at_edge = selected[near_edge]
-            distance = shapely.distance(protected, shapely.points(points_at_edge))
+            # All selected samples lie outside reservations, so the nearest
+            # boundary segment gives the same distance as the filled area.
+            if isinstance(protected, (shapely.Polygon, shapely.MultiPolygon)):
+                distance = indexed_boundary_distance(protected.boundary)(points_at_edge, 1.6)
+            else:
+                distance = shapely.distance(protected, shapely.points(points_at_edge))
             width = 0.8 + 0.7 * patch_density(source, points_at_edge, habitat.seed ^ 0x5A2D, scale=0.8)
             share[near_edge] = smooth_ramp(distance, 0.08, width)
         # Coarse pixels cover natural receiver materials. Retaining the field
