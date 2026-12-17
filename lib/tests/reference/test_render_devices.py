@@ -101,3 +101,42 @@ class RenderDevices(unittest.TestCase):
         ):
             gl_context()
             gl.create_standalone_context.assert_called_once_with(require=410)
+
+    def test_cycles_water_capture_initializes_offscreen_drawing(self):
+        try:
+            import bpy
+            import gpu
+        except ImportError:
+            self.skipTest("Requires Blender")
+        if not hasattr(gpu, "init"):
+            self.skipTest("Requires Blender offscreen GPU initialization")
+
+        import numpy as np
+        from outshine.rendering import blender_transmission
+        from outshine.rendering.water_transmission import ApertureBatch
+
+        # Start without an EEVEE render or an existing drawing context.
+        sides = np.array([[-1, -1], [1, -1], [-1, 1], [1, 1]], dtype="f4")
+        batch = ApertureBatch(
+            clip=np.column_stack((sides, np.zeros(4, "f4"), np.ones(4, "f4"))),
+            light=np.tile(np.array([0.05, 0.05, 0.05, 1], "f4"), (4, 1)),
+            beam=np.tile(np.array([0.16, 0.16, 0.16, 0.8], "f4"), (4, 1)),
+            scatter_and_cover=np.tile(np.array([0.125, 0.125, 0.125, 0], "f4"), (4, 1)),
+            receiver=np.column_stack((sides, np.ones(4, "f4"))),
+            faces=np.array([[0, 1, 2], [2, 1, 3]]),
+            bed=None,
+            caustic_decay=(0.0, 0.0, 0.0),
+        )
+        with patch.object(
+            blender_transmission, "aperture_geometry", return_value=iter([batch])
+        ):
+            image = blender_transmission.capture_transmission(
+                SimpleNamespace(caustics=None), np.ones(3), 1.0, None
+            )
+        try:
+            offset = 4 * (image.size[0] * (image.size[1] // 2) + image.size[0] // 2)
+            np.testing.assert_allclose(
+                image.pixels[offset : offset + 3], 0.335, atol=0.0003
+            )
+        finally:
+            bpy.data.images.remove(image)

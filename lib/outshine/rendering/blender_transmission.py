@@ -54,6 +54,8 @@ def capture_transmission(world, direct_sun, light_scale, detail_image):
     first = next(geometry, None)
     if first is None:
         return None
+    # Cycles compute selection does not initialize Blender offscreen drawing.
+    gpu.init()
     field = world.caustics if np.any(np.asarray(direct_sun) > 0) else None
     pixels = field.pixels if field is not None else np.ones((1, 1), dtype="f2")
     buffer = gpu.types.Buffer("FLOAT", pixels.size, pixels.astype("f4").ravel())
