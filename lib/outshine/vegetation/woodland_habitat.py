@@ -169,12 +169,30 @@ class WoodlandHabitat:
             return shapely.Polygon()
         xy = np.column_stack((lon.ravel(), lat.ravel()))
         xy = (xy - origin) * source.metres
-        width = lon.shape[1]
-        sw = np.arange(lon.size).reshape(lon.shape)[:-1, :-1].ravel()
-        triangles = np.concatenate((
-            np.column_stack((sw, sw + 1, sw + width + 1)),
-            np.column_stack((sw, sw + width + 1, sw + width)),
-        ))
-        vertices, faces = clip_triangles(xy, triangles, score)
-        footprint = shapely.union_all(shapely.polygons(vertices[faces]), grid_size=0.001)
-        return footprint.intersection(extent)
+        return woodland_footprint(xy, score, lon.shape[1]).intersection(extent)
+
+
+def woodland_footprint(xy, score, width):
+    # Collapse runs of fully wooded cells. Only threshold cells need interpolation.
+    inside = (score >= 0).reshape(-1, width)
+    pairs = inside[:, :-1] & inside[:, 1:]
+    full = pairs[:-1] & pairs[1:]
+    transitions = np.diff(full, axis=1, prepend=False, append=False)
+    rows, columns = np.nonzero(transitions)
+    start = rows[::2] * width + columns[::2]
+    end = (rows[::2] + 1) * width + columns[1::2]
+    # Snap both representations once before union to avoid slivers at shared edges.
+    corners = np.rint(xy * 1000) / 1000
+    strips = shapely.box(*corners[start].T, *corners[end].T)
+    pairs = inside[:, :-1] | inside[:, 1:]
+    row, column = np.nonzero((pairs[:-1] | pairs[1:]) & ~full)
+    sw = row * width + column
+    triangles = np.concatenate((
+        np.column_stack((sw, sw + 1, sw + width + 1)),
+        np.column_stack((sw, sw + width + 1, sw + width)),
+    ))
+    vertices, faces = clip_triangles(xy, triangles, score)
+    vertices = np.rint(vertices * 1000) / 1000
+    return shapely.union_all(
+        np.concatenate((strips, shapely.polygons(vertices[faces]))), grid_size=0.001,
+    )
