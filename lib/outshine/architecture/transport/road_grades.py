@@ -20,7 +20,12 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 
-from .grade_constraints import ROAD_CROSSFALL_LIMIT, axial_frames, corridor_faces
+from .grade_constraints import (
+    PAVEMENT_CROSS_SLOPE,
+    ROAD_CROSSFALL_LIMIT,
+    axial_frames,
+    corridor_faces,
+)
 from .heights import HeightBudget, _face_gradients, _gradient_weights, surface_bends
 from .route_class import route_storey
 from .route_tiles import geography
@@ -312,11 +317,46 @@ def _fit_patch(vertices, faces, selected, exterior, prior, limits, directions):
     return None
 
 
-def _fit_surface(vertices, quads, faces, limits, protected, directions):
+def _junction_targets(faces, heading, owner, widths, lines):
+    """Prefer a flatter shared surface as connecting road directions diverge."""
+    # Compare only directions sharing a triangle, including every arm of a fork.
+    # Reversing a source line must not change the angle or the preferred slope.
+    starts = np.r_[0, np.flatnonzero(np.diff(faces)) + 1]
+    ends = np.r_[starts[1:], len(faces)]
+    group = np.repeat(np.arange(len(starts)), ends - starts)
+    preferred = np.full(len(starts), ROAD_CROSSFALL_LIMIT)
+    axes, widths = np.asarray(lines), np.asarray(widths)
+    for step in range(1, (ends - starts).max()):
+        a = np.flatnonzero(
+            (faces[:-step] == faces[step:]) & (owner[:-step] != owner[step:])
+        )
+        b = a + step
+        cosine = np.abs((heading[a] * heading[b]).sum(axis=1))
+        slope = np.maximum(PAVEMENT_CROSS_SLOPE, ROAD_CROSSFALL_LIMIT * cosine)
+        first, second = owner[a], owner[b]
+        reach = np.maximum(widths[first], widths[second]) / 2
+        contact = shapely.dwithin(axes[first], axes[second], reach)
+        np.minimum.at(preferred, group[a[contact]], slope[contact])
+    keep = preferred < ROAD_CROSSFALL_LIMIT - GRADE_TOLERANCE
+    return faces[starts[keep]], preferred[keep]
+
+
+def _fit_surface(
+    vertices, quads, faces, limits, protected, directions, *, targets=None
+):
+    constraints = directions
+    if targets is not None and len(targets[0]):
+        joints, slopes = targets
+        constraints = _DirectionalGrades(
+            np.r_[directions.faces, joints],
+            np.concatenate(
+                (directions.frames, np.eye(2)[None] / slopes[:, None, None])
+            ),
+        )
     xy = vertices[:, :2]
     prior = _face_gradients(xy, faces, vertices[:, 2])
     needs_fit = np.linalg.norm(prior, axis=1) > limits + 1e-8
-    needs_fit[directions.violations(prior)] = True
+    needs_fit[constraints.violations(prior)] = True
     result = vertices
     if needs_fit.any():
         border = ((xy == xy.min(axis=0)) | (xy == xy.max(axis=0))).any(axis=1)
@@ -326,7 +366,7 @@ def _fit_surface(vertices, quads, faces, limits, protected, directions):
             exterior = border.copy()
             exterior[faces[~selected].ravel()] = True
             patch = _fit_patch(
-                vertices, faces, selected, exterior, prior, limits, directions
+                vertices, faces, selected, exterior, prior, limits, constraints
             )
             if patch is not None:
                 if result is vertices:
@@ -373,4 +413,7 @@ def fit_road_grades(vertices, quads, carriageways, protected, *, axes=()):
             )
         ),
     )
-    return _fit_surface(fitted.vertices, quads, faces, limits, protected, directions)
+    targets = _junction_targets(axis_faces, heading, owner, widths, lines)
+    return _fit_surface(
+        fitted.vertices, quads, faces, limits, protected, directions, targets=targets
+    )
