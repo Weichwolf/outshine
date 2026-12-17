@@ -128,6 +128,27 @@ def _reduce_crossfall(mesh, frames, course, width, pins):
     return fit.mesh if fit.mesh is not None else mesh
 
 
+def _ease_steep_court(surface, fit, pins):
+    """Narrow the feasible grade interval without moving either stair or street."""
+    lower = MAXIMUM_GRADE
+    upper = fit.report["maximum_face_grade"]
+    # Five bisections leave at most 1/32 of the original excess grade.
+    for _ in range(5):
+        if upper - lower <= LANDING_CROSSFALL / 4:
+            break
+        grade = (lower + upper) / 2
+        frames = np.broadcast_to(np.eye(2) / grade, (len(surface.triangles), 2, 2))
+        trial = fit_surface_heights(surface, frames, fixed=pins, budget=FIT_BUDGET)
+        if trial.mesh is not None:
+            fit = trial
+            upper = trial.report["maximum_face_grade"]
+        elif trial.report.get("reason") == "infeasible_contacts_or_grade_constraints":
+            lower = grade
+        else:
+            break
+    return fit
+
+
 def fit_entrance_walk(
     area,
     landing,
@@ -146,7 +167,8 @@ def fit_entrance_walk(
     if additional_landings:
         landing = shapely.union_all([part for part, _ in landings])
     area = polygonal_area(area)
-    nearby = walk.index.geometries[walk.index.query(area, "intersects")]
+    # A clipped walk and street edge can be a rounding step apart before snapping.
+    nearby = walk.index.geometries[walk.index.query(area, "dwithin", tol)]
     if not len(nearby):
         return None
     pavement = polygonal_area(shapely.union_all(nearby, grid_size=1e-6))
@@ -248,17 +270,17 @@ def fit_entrance_walk(
     retaining = retaining_surface_contacts(mesh, rim, ground.index, ground.heights)
     if retaining is None or np.any(abs(retaining[0][:, :, 2] - retaining[1]) >= DROP_M):
         return None
+    pins = {i: mesh.vertices[i, 2] for i in contact_levels | landing_pins}
+    adjusted = mesh
+    if additional_landings and grade > MAXIMUM_GRADE:
+        fit = _ease_steep_court(surface, fit, pins)
+        adjusted = fit.mesh
+        cap = max(MAXIMUM_GRADE, fit.report["maximum_face_grade"])
+        frames = np.broadcast_to(np.eye(2) / cap, frames.shape)
     if course is not None:
-        pins = {i: mesh.vertices[i, 2] for i in contact_levels | landing_pins}
-        if additional_landings and grade > MAXIMUM_GRADE:
-            # A crossfall repair must not increase the steepest slope in the court.
-            cap = max(MAXIMUM_GRADE, np.linalg.norm(fitted_ground.slopes, axis=1).max())
-            frames = np.broadcast_to(np.eye(2) / cap, frames.shape)
-        adjusted = _reduce_crossfall(mesh, frames, course, width, pins)
-        if adjusted is not mesh:
-            sides = retaining_surface_contacts(
-                adjusted, rim, ground.index, ground.heights
-            )
-            if sides is not None and np.all(abs(sides[0][:, :, 2] - sides[1]) < DROP_M):
-                mesh, retaining = adjusted, sides
+        adjusted = _reduce_crossfall(adjusted, frames, course, width, pins)
+    if adjusted is not mesh:
+        sides = retaining_surface_contacts(adjusted, rim, ground.index, ground.heights)
+        if sides is not None and np.all(abs(sides[0][:, :, 2] - sides[1]) < DROP_M):
+            mesh, retaining = adjusted, sides
     return EntranceWalk(footprint, mesh, contact, retaining)

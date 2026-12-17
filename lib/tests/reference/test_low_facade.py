@@ -569,6 +569,32 @@ class LowFacadeTest(unittest.TestCase):
         self.assertLessEqual(abs(slopes[:, 0]).max(), 0.02 + 1e-7)
         self.assertLessEqual(abs(slopes[:, 1]).max(), MAXIMUM_GRADE + 1e-7)
 
+    def test_steep_court_uses_the_rise_between_landings_and_street(self):
+        def flat(y, level):
+            vertices = [(-4, y, level), (4, y, level), (4, 8, level), (-4, 8, level)]
+            return WallGround({"ground": (vertices, [[0, 1, 2], [0, 2, 3]])})
+
+        walk = fit_entrance_walk(
+            shapely.box(-2, 0, 2, 6),
+            shapely.box(-2, 0, 0, 1),
+            shapely.LineString([(-2, 0), (2, 0)]),
+            0.4,
+            2,
+            flat(-1, 0.3),
+            flat(5, 0),
+            grade=0.2,
+            course=shapely.MultiLineString([[(x, 0), (x, 5)] for x in (-1, 1)]),
+            additional_landings=((shapely.box(0, 0, 2, 1), 0.4),),
+        )
+        self.assertIsNotNone(walk)
+        surface = WallGround.from_triangles(walk.mesh.vertices[walk.mesh.triangles])
+        # A 40 cm drop in four metres requires at least ten percent.
+        self.assertLessEqual(np.linalg.norm(surface.slopes, axis=1).max(), 0.105001)
+        np.testing.assert_allclose(surface.height_range(walk.contact), 0, atol=1e-6)
+        np.testing.assert_allclose(
+            surface.heights(np.array([[-1, 1], [1, 1]])), 0.4, atol=1e-6
+        )
+
     def test_transverse_grade_turns_with_the_entrance_walk(self):
         def plane(x, slope):
             xy = np.array([[x, -2], [10, -2], [10, 8], [x, 8]])
@@ -616,6 +642,28 @@ class LowFacadeTest(unittest.TestCase):
         self.assertIsNotNone(walk)
         self.assertTrue(walk.footprint.equals(shapely.box(-1, 0, 1, 5)))
         self.assertAlmostEqual(walk.contact.length, 2)
+
+    def test_rounded_street_edge_rejoins_only_when_the_snapped_surfaces_touch(self):
+        def flat(south):
+            vertices = [(-4, south, 0), (4, south, 0), (4, 8, 0), (-4, 8, 0)]
+            return WallGround({"ground": (vertices, [[0, 1, 2], [0, 2, 3]])})
+
+        for gap in (0.4e-6, 1.5e-6, 0.01):
+            with self.subTest(gap=gap):
+                walk = fit_entrance_walk(
+                    shapely.box(-1, 0, 1, 5),
+                    shapely.box(-1, 0, 1, 1),
+                    shapely.LineString([(-1, 0), (1, 0)]),
+                    0,
+                    WALK_WIDTH_M,
+                    flat(0),
+                    flat(5 + gap),
+                )
+                if gap == 0.4e-6:
+                    self.assertIsNotNone(walk)
+                    self.assertAlmostEqual(walk.contact.length, 2)
+                else:
+                    self.assertIsNone(walk)
 
     def test_oblique_walk_closes_both_sides_but_leaves_its_landings_open(self):
         def flat(south):
