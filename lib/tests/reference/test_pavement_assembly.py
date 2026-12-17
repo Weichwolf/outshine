@@ -2620,15 +2620,21 @@ class PavementAssemblyTest(unittest.TestCase):
             shapely.LineString([(0, -18), (0, 18)]),
             {"class": "path", "subclass": "footway", "surface": "paved", "id": 3},
         )
-        for extra in ({}, {"foot": "no"}, {"crossing": "no"}, {"bus": "yes"}):
-            with self.subTest(extra=extra):
+        for grade, extra in (
+            (0, {}),
+            (0.04, {}),
+            (0, {"foot": "no"}),
+            (0, {"crossing": "no"}),
+            (0, {"bus": "yes"}),
+        ):
+            with self.subTest(grade=grade, extra=extra):
                 driveway = (
                     "transportation",
                     shapely.LineString([(-15, -9), (6, 0)]),
                     {"class": "service", "access": "no", "id": 2, **extra},
                 )
                 source = SimpleNamespace(
-                    height=lambda xy: np.zeros(len(xy)),
+                    height=lambda xy, slope=grade: xy[:, 0] * slope,
                     features=[street, driveway, walk],
                 )
                 world = assemble(source, 25)
@@ -2639,7 +2645,10 @@ class PavementAssemblyTest(unittest.TestCase):
                 (crossing,) = crossings
                 self.assertEqual(crossing.road, 1)
                 self.assertFalse(crossing.additional_roads)
-                for y in (-8, 8):
+                if grade:
+                    self.assertGreater(crossing.profile_change_m, 0)
+                reach = crossing.course.length / 2 if grade else 8
+                for y in (-reach, reach):
                     route = world.paved_walk_route(
                         (0, y),
                         (0, -y),

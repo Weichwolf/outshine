@@ -545,6 +545,12 @@ def plan_joint_crossing(crossing, routes, surfaces, extent, reserved):
         for axis, *_ in corridor.carriageways
         if axis.crosses(crossing.span)
     }
+    if crossing.embedded_service_contact is not None:
+        contacts = {
+            point
+            for point in contacts
+            if not point.dwithin(crossing.embedded_service_contact, CONTACT_TOLERANCE_M)
+        }
     return corridor if len(contacts) == 1 + len(crossing.additional_roads) else None
 
 

@@ -47,6 +47,7 @@ class GroundCrosswalk:
     requires_grade_fit: bool = False
     connected_course: shapely.LineString | None = None
     additional_roads: tuple = ()
+    embedded_service_contact: shapely.Point | None = None
 
     @property
     def marked(self):
@@ -351,8 +352,10 @@ def _public_span_contacts(span, axes, tags, contacts):
         ):
             area = route_area(axes[road], at_grade_width(tags[road]))
             if area.buffer(CONTACT_TOLERANCE_M).covers(span):
-                return (road,)
-    return contacts
+                point = axes[service].intersection(span)
+                if point.geom_type == "Point":
+                    return (road,), point
+    return contacts, None
 
 
 def _joint_contacts(span, axes, road_tags, contacts):
@@ -540,8 +543,11 @@ def ground_crosswalks(
             if span.geom_type != "LineString" or span.length < width:
                 continue
             contacts = roads.query(span, "crosses")
+            service_contact = None
             if not linked and len(contacts) == 2:
-                contacts = _public_span_contacts(span, axes, road_tags, contacts)
+                contacts, service_contact = _public_span_contacts(
+                    span, axes, road_tags, contacts
+                )
             if len(contacts) == 2 and include_joint and not linked:
                 contacts = _joint_contacts(span, axes, road_tags, contacts)
                 if not contacts:
@@ -622,5 +628,7 @@ def ground_crosswalks(
                     if pending is None:
                         continue
                     product = pending
+            if service_contact is not None:
+                product = replace(product, embedded_service_contact=service_contact)
             products.append(product)
     return tuple(products)
