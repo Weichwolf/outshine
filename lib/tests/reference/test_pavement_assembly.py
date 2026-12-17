@@ -30,7 +30,7 @@ from outshine.architecture.transport.junction_grade_constraints import (
     junction_grade_constraints,
 )
 from outshine.architecture.transport.passage_approaches import _layouts, _side_links
-from outshine.architecture.transport.passage_side_walks import side_return
+from outshine.architecture.transport.passage_side_walks import _apron, side_return
 from outshine.architecture.transport.paved_walk_routes import (
     find_paved_walk,
     sparse_walk_sites,
@@ -190,6 +190,20 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_skew_walk_join_retains_the_full_width_at_an_off_centre_split(self):
+        profile = np.array([[0.8, -0.9, -0.02], [0.9, 0, 0], [1, 0.9, 0.025]])
+        edge = np.array([[1.8, -0.9], [1.8, 0.9]])
+        floor = _apron(profile, edge, np.array([1, 0]), 1.0)
+        self.assertIsNotNone(floor)
+        v, f = floor.vertices, floor.triangles
+        np.testing.assert_array_equal(v[:3], profile)
+        np.testing.assert_array_equal(v[3:, :2], edge)
+        self.assertEqual(v[3, 2], v[4, 2])
+        self.assertAlmostEqual(shapely.area(shapely.polygons(v[f, :2])).sum(), 1.62)
+        slopes = _face_gradients(v[:, :2], f, v[:, 2])
+        self.assertLessEqual(abs(slopes[:, 0]).max(), 0.08)
+        self.assertLessEqual(abs(slopes[:, 1]).max(), 0.02)
+
     def test_side_return_only_narrows_after_trying_both_sides(self):
         link = shapely.LineString([(0, 0), (10, 0)])
         area = shapely.box(-0.6, -4, 0.6, 4)
@@ -322,6 +336,27 @@ class PavementAssemblyTest(unittest.TestCase):
                     self.assertLess((plan.run_m - 2e-6) * 0.0798, abs(rise))
                 else:
                     self.assertEqual(plan.setback_m, 0)
+
+    def test_return_walk_offsets_the_landing_around_a_neighbouring_walk(self):
+        axis = shapely.LineString([(0, 0), (14, 0)])
+        extent = shapely.box(-10, -10, 20, 10)
+        blocked = shapely.box(-10, -10, 20, -1)
+        levels = (0, 3)
+        (compact,) = return_walks(axis, levels, 1.8, extent, blocked)
+        x = compact.footprint.bounds[0]
+        neighbour = shapely.box(x - 1, 1, x + 0.5, 1.8)
+        self.assertTrue(compact.footprint.intersects(neighbour))
+        (wider,) = return_walks(
+            axis, levels, 1.8, extent, blocked, clear=neighbour.disjoint
+        )
+        self.assertTrue(wider.footprint.disjoint(neighbour))
+        self.assertEqual(wider.run_m, compact.run_m)
+        self.assertEqual(wider.setback_m, compact.setback_m)
+        self.assertGreater(wider.course.length, compact.course.length)
+        self.assertTrue(
+            wider.footprint.covers(wider.course.buffer(0.4, cap_style="flat"))
+        )
+        self.assertEqual(wider.course.boundary, compact.course.boundary)
 
     def test_return_walk_keeps_direct_path_and_reservations(self):
         axis = shapely.LineString([(0, 0), (14, 0)])

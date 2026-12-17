@@ -357,19 +357,19 @@ def service_walk_returns(area, width, routes, surfaces, extent, reserved):
             np.asarray(axis.coords)
         )
         strip = route_area(axis, width)
-        for plan in return_walks(axis, levels, width, extent, reserved):
-            local = _local_surfaces(surfaces, plan.footprint, tuple(surfaces))
-            if _walk_obstruction(local, plan.footprint):
-                continue
-            # Allow only the selected arm to be replaced. Keep all other
-            # paths, including the inside edges of both return landings.
-            extra = plan.footprint.difference(strip.buffer(CONTACT_TOLERANCE_M))
-            if any(
+
+        def clear(footprint, strip=strip):
+            local = _local_surfaces(surfaces, footprint, tuple(surfaces))
+            if _walk_obstruction(local, footprint):
+                return False
+            # Only the selected arm may be replaced.
+            extra = footprint.difference(strip.buffer(CONTACT_TOLERANCE_M))
+            return not any(
                 shapely.intersects(local[k][2], extra).any()
                 for k in PAVED_WALK_MATERIALS
-            ):
-                continue
-            yield plan
+            )
+
+        yield from return_walks(axis, levels, width, extent, reserved, clear=clear)
 
 
 def _linked_forks(routes, axis, node, variants, width, surfaces, reserved):

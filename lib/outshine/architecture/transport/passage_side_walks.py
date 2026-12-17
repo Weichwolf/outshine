@@ -31,13 +31,30 @@ class SideReturn:
     seam: shapely.LineString
 
 
+def _fan_bounds(bounds, count):
+    """Intersect the left prefix, right suffix and closing triangle at each knot."""
+    left, right, closing = np.split(bounds, [count - 1, 2 * (count - 1)])
+    return np.maximum.reduce(
+        (
+            np.r_[-np.inf, np.maximum.accumulate(left)],
+            np.r_[np.maximum.accumulate(right[::-1])[::-1], -np.inf],
+            closing,
+        )
+    )
+
+
 def _apron(profile, edge, along, target):
-    """Intersect the feasible landing heights of all triangles in two fans."""
+    """Find a feasible split of the seam between the two landing corners."""
     count = len(profile)
     i = np.arange(count - 1)
-    pivot = count // 2
-    fans = np.column_stack((i + 1, i, count + (i >= pivot)))
-    faces = np.vstack((fans, [count, count + 1, pivot]))
+    fans = [
+        np.column_stack((i + 1, i, np.full_like(i, corner)))
+        for corner in (count, count + 1)
+    ]
+    closing = np.column_stack(
+        (np.full(count, count), np.full(count, count + 1), np.arange(count))
+    )
+    faces = np.vstack((*fans, closing))
     v = np.vstack((profile, np.c_[edge, np.zeros(2)]))
     axes = np.column_stack((along, along[::-1] * [-1, 1]))
     bias = _face_gradients(v[:, :2], faces, v[:, 2]) @ axes
@@ -46,15 +63,25 @@ def _apron(profile, edge, along, target):
     for a, b, limit in zip(
         gain.T, bias.T, (MAXIMUM_GRADE, CROSSING_CROSSFALL), strict=True
     ):
-        low, high = face_difference_bounds(1, np.zeros(len(a), int), a, b, limit - 1e-7)
-        lo, hi = max(lo, low[0]), min(hi, high[0])
-    if lo > hi:
+        low, high = face_difference_bounds(
+            len(a), np.arange(len(a)), a, b, limit - 1e-7
+        )
+        low[(abs(a) <= 1e-12) & (abs(b) > limit)] = np.inf
+        lo = np.maximum(lo, _fan_bounds(low, count))
+        hi = np.minimum(hi, -_fan_bounds(-high, count))
+    feasible = np.flatnonzero((lo <= hi) & np.isfinite(lo))
+    if not len(feasible):
         return None
-    level = np.clip(target, lo, hi)
-    if np.any(abs(bias + level * gain) > [MAXIMUM_GRADE, CROSSING_CROSSFALL]):
+    pivot = feasible[np.argmin(abs(feasible - count // 2))]
+    level = np.clip(target, lo[pivot], hi[pivot])
+    selected = np.r_[np.where(i < pivot, i, i + count - 1), 2 * (count - 1) + pivot]
+    if np.any(
+        abs(bias[selected] + level * gain[selected])
+        > [MAXIMUM_GRADE, CROSSING_CROSSFALL]
+    ):
         return None
     v[-2:, 2] = level
-    return Mesh(v, faces)
+    return Mesh(v, faces[selected])
 
 
 def _join_apron(apron, pad, across):
