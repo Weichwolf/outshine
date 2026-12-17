@@ -24,7 +24,10 @@ from outshine.architecture.transport.bridges import WaterCrossing, slab
 from outshine.architecture.transport.cycleway_approaches import covered_stairway
 from outshine.architecture.transport.guard_walls import site_wall_probes
 from outshine.architecture.transport.stair_branches import receiving_aprons
-from outshine.architecture.transport.stair_guards import draw_stair_guards
+from outshine.architecture.transport.stair_guards import (
+    draw_enclosed_stair_handrail,
+    draw_stair_guards,
+)
 from outshine.architecture.transport.stair_hall_landings import (
     _common_level,
     share_hall_landings,
@@ -419,6 +422,22 @@ class StairwayTest(unittest.TestCase):
         self.assertLess(bay.max(), 5.4)
         for control in (rail(wall, y=1.5), rail(wall, high=0.4), rail(wall, low=2.4)):
             np.testing.assert_array_equal(control, clear)
+
+    def test_enclosed_shaft_has_grip_and_lamp_posts_without_guard_infill(self):
+        mesh, seats = MeshBuffers(), []
+        edge = np.array([[0., 0.], [2., 0.], [4., 0.]])
+        draw_enclosed_stair_handrail(
+            mesh, edge, np.tile([0., 1.], (3, 1)), edge[:, 0] / 2,
+            inset=0.12, post_spacing=0.95, post_seats=seats,
+        )
+        vertices = np.asarray(mesh["painted iron"][0])
+        above = vertices[:, 2] - vertices[:, 0] / 2
+        self.assertFalse(((above > 0.1) & (above < 0.85)).any())
+        self.assertLess(vertices[:, 0].min(), 0.2)
+        self.assertGreater(vertices[:, 0].max(), 3.8)
+        posts = np.array([seat for seat, _ in seats])
+        self.assertLessEqual(np.diff(posts[:, 0]).max(), 0.95)
+        np.testing.assert_allclose(posts[:, 2], posts[:, 0] / 2)
 
     def test_ground_stairs_separate_the_handrail_from_exposed_bays(self):
         def rail(count, ground):

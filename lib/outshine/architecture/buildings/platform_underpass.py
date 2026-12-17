@@ -16,7 +16,7 @@ from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.road_tunnels import wall_panels
 from outshine.architecture.transport.route_class import route_storey
 from outshine.architecture.transport.route_graph import NON_PUBLIC
-from outshine.architecture.transport.stair_guards import draw_stair_guards
+from outshine.architecture.transport.stair_guards import draw_enclosed_stair_handrail
 from outshine.architecture.transport.stairs import (
     draw_suspended_stair,
     fit_stairway_with_rest,
@@ -403,6 +403,7 @@ def draw_platform_underpass(meshes, plan):
 
 
 def draw_platform_stairs(meshes, stairs, platforms, floor):
+    posts = []
     for stair, platform in zip(stairs, platforms, strict=True):
         draw_suspended_stair(meshes, stair, MARGIN_M)
         guard_profile = np.r_[
@@ -419,6 +420,15 @@ def draw_platform_stairs(meshes, stairs, platforms, floor):
             treads = crests.copy()
             treads[:, :, 2] = stair.heights[:, None]
             wall_panels(meshes, treads, crests, reverse=i == 0)
+            draw_enclosed_stair_handrail(
+                meshes,
+                edge,
+                stair.sections[:, 1 - i] - edge,
+                guard_profile,
+                inset=0.12,
+                post_spacing=PASSAGE_POST_SPACING_M,
+                post_seats=posts if i == 0 else None,
+            )
             draw_retaining_edge_guards(
                 meshes,
                 edge,
@@ -438,19 +448,6 @@ def draw_platform_stairs(meshes, stairs, platforms, floor):
             shapely.Polygon(),
             compact=True,
         )
-    posts = []
-    draw_stair_guards(
-        meshes,
-        stairs,
-        (),
-        tuple(
-            shapely.LineString(port.edge) for stair in stairs for port in stair.ports
-        ),
-        compact=True,
-        inset=0.12,
-        post_seats=posts,
-        post_spacing=PASSAGE_POST_SPACING_M,
-    )
     lights = passage_stair_lights(posts)
     draw_station_luminaires(meshes, lights)
     return lights
