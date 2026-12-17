@@ -7,7 +7,12 @@ from outshine.architecture.transport.passage_decks import (
     passage_deck,
     passage_deck_piers,
 )
+from outshine.architecture.transport.passage_edges import (
+    draw_passage_edges,
+    passage_edges,
+)
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.drainage import added_ponding_depth
 from outshine.terrain.wall_ground import WallGround
 
@@ -21,13 +26,17 @@ def patch(west, east, left, right):
     )
 
 
-def deck(ground):
-    plan = SimpleNamespace(
+def plan():
+    return SimpleNamespace(
+        links=(),
         floor=patch(0, 6, 0, 0),
         footprint=shapely.box(0, 0, 6, 2),
         side_returns=(),
     )
-    return passage_deck(plan, ground, thickness_m=0.1, clearance_m=0.2)
+
+
+def deck(ground):
+    return passage_deck(plan(), ground, thickness_m=0.1, clearance_m=0.2)
 
 
 class PassageDeckTest(unittest.TestCase):
@@ -114,3 +123,29 @@ class PassageDeckTest(unittest.TestCase):
         self.assertAlmostEqual(
             depth(shapely.box(-0.5, -0.1, 0.5, 0.1)), (2 - 0.2) * 0.05
         )
+
+    def test_open_span_has_no_corner_footings_or_curtain_across_the_outlet(self):
+        low = patch(-1, 7, -1, -1)
+        ground = Mesh(low.vertices * [1, 2, 1] - [0, 1, 0], low.triangles)
+        span = deck(ground)
+        self.assertTrue(span.opening.equals(plan().footprint))
+        edges = passage_edges(plan(), span, ground)
+        self.assertEqual(len(edges.abutments[0]), 0)
+        self.assertEqual(len(edges.retaining[0]), 0)
+        meshes = MeshBuffers()
+        draw_passage_edges(meshes, edges)
+        self.assertEqual(set(meshes), {"bridge metal"})
+        vertices, faces = meshes["bridge metal"]
+        self.assertAlmostEqual(np.min(np.asarray(vertices)[faces, 2]), -0.1)
+
+    def test_abutment_faces_the_open_span_at_the_change_to_solid_fill(self):
+        slope = patch(-1, 7, -0.7, 0.1)
+        ground = Mesh(slope.vertices * [1, 2, 1] - [0, 1, 0], slope.triangles)
+        edges = passage_edges(plan(), deck(ground), ground)
+        rim, seat = edges.abutments
+        np.testing.assert_allclose(rim[:, :, 0], 3)
+        np.testing.assert_allclose(rim[:, :, 2], -0.1)
+        np.testing.assert_allclose(seat, -0.3)
+        self.assertAlmostEqual((rim[:, 0, 1] - rim[:, 1, 1]).sum(), 2, places=5)
+        self.assertGreaterEqual(edges.retaining[0][:, :, 0].min(), 3 - 1e-5)
+        self.assertLessEqual(edges.fascia[0][:, :, 0].max(), 3 + 1e-5)

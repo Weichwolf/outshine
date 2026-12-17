@@ -25,6 +25,7 @@ from outshine.architecture.transport.passage_decks import (
     passage_deck,
     passage_deck_piers,
 )
+from outshine.architecture.transport.passage_edges import passage_edges
 from outshine.architecture.transport.paved_walk_routes import (
     _continuous_panels,
     find_paved_walk,
@@ -1066,6 +1067,18 @@ def _passage_discharge(world, plan, pavement, terrain, width):
     clearance = 0.05
     deck = passage_deck(plan, support, thickness_m=0.025, clearance_m=clearance)
     assert deck is not None
+    edges = passage_edges(plan, deck, support)
+    assert edges is not None
+    trim, bottom = edges.fascia
+    wall, toe = edges.abutments
+    assert np.allclose(trim[:, :, 2] - bottom, deck.thickness_m)
+    assert (wall[:, :, 2] - toe).min() >= clearance - CONTACT_TOLERANCE_M
+    perimeter = np.concatenate((trim, wall))[:, :, :2]
+    length = np.linalg.norm(perimeter[:, 1] - perimeter[:, 0], axis=1).sum()
+    assert abs(length - deck.opening.length) <= CONTACT_TOLERANCE_M * len(perimeter), (
+        length,
+        deck.opening.length,
+    )
     xy, top, bottom = surface_overlay(deck.soffit, support, area.envelope)
     gap = face_height(deck.soffit, top, xy) - face_height(support, bottom, xy)
     assert gap.min() >= clearance - CONTACT_TOLERANCE_M
@@ -1127,6 +1140,7 @@ def _passage_discharge(world, plan, pavement, terrain, width):
         peaks.append(round(1000 * added, 2))
     return {
         "piers": len(piers),
+        "opening_perimeter_m": round(float(length), 3),
         "open_m2": round(deck.opening.area, 3),
         "added_ponding_mm": peaks,
     }
