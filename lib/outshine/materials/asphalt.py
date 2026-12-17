@@ -88,3 +88,20 @@ def pavement_paint(asphalt):
     coat[..., 2] = relief + 0.0006 / ASPHALT_SCALE_M[2] * (1 - exposed)
     coat[..., 3] = 1 - age
     return np.clip(coat, 0, 1)
+
+
+ROADSIDE_SPAN_M = 1.92
+
+
+def bake_roadside(noise, fine, grain, patches):
+    """Loose chippings and dark binder fragments in windrows of mineral dust."""
+    pitch = ROADSIDE_SPAN_M / len(fine)
+    fines = np.tanh(0.72 * patches + 0.48 * noise(0.13 / pitch))
+    chips = np.clip(1.7 * (grain + 0.35 * fines + 0.25 * fine - 0.83), 0, 1)
+    binder = np.clip(1.25 * (noise(0.010 / pitch) - 0.96), 0, 1) * (1 - chips)
+    dust = 0.90 + 0.16 * fines + 0.09 * fine
+    tint = dust + (1.53 - dust) * chips + (0.31 - dust) * binder
+    roughness = 0.94 - 0.19 * chips - 0.11 * binder
+    height = 0.00042 * fine + 0.0014 * fines + 0.0056 * chips + 0.0028 * binder
+    coverage = 0.5 + 0.59 * fines + 0.43 * chips - 0.28 * binder
+    return tint, roughness, height, coverage

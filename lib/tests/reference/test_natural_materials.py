@@ -81,6 +81,7 @@ from outshine.terrain.coastal_granite import (
     tidal_weathering,
 )
 from outshine.terrain.exposure import PolygonExposure
+from outshine.terrain.forest_roadside import ROADSIDE_AGGREGATE
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import cube_surface, rock_field
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -2007,6 +2008,17 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertLess(coat[worn, 0].mean(), coat[intact, 0].mean())
         self.assertGreater(coat[worn, 1].mean(), coat[intact, 1].mean())
 
+    def test_roadside_chippings_protrude_through_dust_at_the_blended_edge(self):
+        detail = SURFACE_DETAIL[ROADSIDE_AGGREGATE]
+        tint, roughness, height, coverage = np.moveaxis(ground_detail(detail), -1, 0)
+        chips, binder = tint > 0.72, tint < 0.18
+        dust = (tint > 0.4) & (tint < 0.5)
+        for fragments in (chips, binder):
+            self.assertGreater(fragments.mean(), 0.01)
+            self.assertLess(roughness[fragments].mean(), roughness[dust].mean())
+            self.assertGreater(height[fragments].mean(), height[dust].mean())
+        self.assertGreater(coverage[chips].mean(), coverage[dust].mean())
+
     def test_asphalt_repairs_remain_darker_and_smoother_after_filtering(self):
         detail = SURFACE_DETAIL["road"]
         packed = ground_detail(detail)
@@ -2083,6 +2095,7 @@ class NaturalMaterialsTest(unittest.TestCase):
             ("plaster", np.r_[METRES_PER_DEGREE * [16.373, 48.208], 174.0]),
             ("soil", cipo),
             ("sandy clay loam", cipo),
+            (ROADSIDE_AGGREGATE, cipo),
             ("gravelly soil", [-12930050.17, 3776200.53, 1231.31]),
             ("grass", [15380536.2, 4014154.0, 1633.0]),
             ("leaf litter", [15380536.2, 4014154.0, 1633.0]),

@@ -21,7 +21,12 @@ from outshine.materials.aeolian_sand import (
     WADI_REGOLITH,
     WADI_VALLEY_SAND,
 )
-from outshine.materials.asphalt import bake_asphalt, pavement_paint
+from outshine.materials.asphalt import (
+    ROADSIDE_SPAN_M,
+    bake_asphalt,
+    bake_roadside,
+    pavement_paint,
+)
 from outshine.materials.canopy_material import (
     CANOPY_DETAIL,
     CANOPY_HEIGHT_M,
@@ -268,6 +273,7 @@ DETAIL_SCALES = {
     CYPRESS_LITTER: (CYPRESS_LITTER_SPAN_M, 8.2, 0.009),
     MANGROVE_SEDIMENT: (MANGROVE_DETAIL_SPAN_M, 17.3, 0.010),
     NEEDLE_LITTER: (NEEDLE_LITTER_SPAN_M, 7.3, 0.014),
+    ROADSIDE_AGGREGATE: (ROADSIDE_SPAN_M, 15.0, HEIGHT_SPAN_M),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     GRANITIC_GRUS_SURFACE: (0.94, 9.7, 0.011),
     FINE_GRAVEL: (DETAIL_SPAN_M, 18.7, 0.012),
@@ -520,7 +526,7 @@ SURFACE_DETAIL = {
     BOREAL_MOSS_FLOOR: LEAF_LITTER_DETAIL,
     CYPRESS_LITTER: CYPRESS_LITTER,
     FOREST_ROADSIDE: LEAF_LITTER_DETAIL,
-    ROADSIDE_AGGREGATE: "gravelly soil",
+    ROADSIDE_AGGREGATE: ROADSIDE_AGGREGATE,
     "alpine heath leaves": "leaf",
     "alpine myrtle leaves": "leaf",
     "birch forest floor": "birch forest floor",
@@ -1293,6 +1299,7 @@ def ground_detail(name):
         GLACIATED_GRANITE_SURFACE,
         PALE_QUARTZ_DETAIL,
         BEDROCK_DETAIL,
+        ROADSIDE_AGGREGATE,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1330,6 +1337,8 @@ def ground_detail(name):
         tint = 0.83 + 0.25 * shade + 0.055 * grain
         roughness = 0.84 - 0.055 * shade
         height = 0.12 * sprays + 0.035 * noise(rng, 5)
+    elif name == ROADSIDE_AGGREGATE:
+        tint, roughness, height, macro = bake_roadside(partial(noise, rng), fine, grain, patches)
     elif name == "asphalt":
         tint, roughness, height, macro = bake_asphalt(
             rng, partial(noise, rng), fine, grain, patches
