@@ -44,6 +44,7 @@ from outshine.materials.mangrove_floor import (
     MANGROVE_FLOOR_SURFACES,
     MangroveFloor,
 )
+from outshine.materials.mineral_finishes import PAINT_WHEEL_WEAR
 from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_TRAIL
 from outshine.materials.palette import SECONDARY_GROUND_BLENDS
 from outshine.materials.pavement_rain import PAVEMENT_DRY, rain_surfaces
@@ -2288,7 +2289,7 @@ class SceneView:
                 window_water.append((name, verts, faces))
                 continue
             if (
-                name == "road"
+                name in ("road", "pavement paint")
                 and len(faces)
                 and not self.mineral_roads
                 and self.wheel_polish
@@ -4529,6 +4530,8 @@ class SceneView:
         return excluded
 
     def ground_blend(self, name, vertices):
+        if name == "pavement paint" and self.wheel_polish:
+            return PAINT_WHEEL_WEAR * self.wheel_polish.sample(np.asarray(vertices))
         if name == SHEETED_GRANITE:
             return sheeted_granite_blend(self.source, vertices, self.water_plan, self.canopy_seed)
         if name == COASTAL_GRANITE:

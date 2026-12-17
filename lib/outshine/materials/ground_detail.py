@@ -21,7 +21,7 @@ from outshine.materials.aeolian_sand import (
     WADI_REGOLITH,
     WADI_VALLEY_SAND,
 )
-from outshine.materials.asphalt import bake_asphalt
+from outshine.materials.asphalt import bake_asphalt, pavement_paint
 from outshine.materials.canopy_material import (
     CANOPY_DETAIL,
     CANOPY_HEIGHT_M,
@@ -382,6 +382,7 @@ SIZE = 512
 SURFACE_DETAIL = {
     **{name: recipe.detail for name, recipe in PLANT_MATERIALS.items() if recipe.detail is not None},
     "road": "asphalt",
+    "pavement paint": "pavement paint",
     PAVEMENT_MARGIN: "asphalt",
     OCHRE_PAVEMENT_MARGIN: "asphalt",
     SALT_ROAD: SALT_ROAD,
@@ -1189,6 +1190,8 @@ def weathered_sandstone(rng, fine, grain):
 
 @cache
 def ground_detail(name):
+    if name == "pavement paint":
+        return pavement_paint(ground_detail("asphalt"))
     if name == WALL_RUNOFF:
         return wall_runoff()
     if name == WOODLAND_RELIEF:

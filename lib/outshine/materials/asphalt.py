@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from .mineral_finishes import MINERAL_FINISHES
+from .mineral_finishes import ASPHALT_SCALE_M, MINERAL_FINISHES
 
 
 def _weathered_course(noise, pitch, patches):
@@ -74,3 +74,17 @@ def bake_asphalt(rng, noise, fine, grain, patches):
     height = 0.0012 * stone - 0.0016 * pores + 0.00046 * grain - 0.003 * crack
     height *= 1 + 0.65 * ravel
     return tint, roughness, height, _resurfacing(rng, noise, finish.scale_m[1], patches)
+
+
+def pavement_paint(asphalt):
+    """A thin coating follows the aggregate and wears through on high stones."""
+    grain, roughness, relief, age = np.moveaxis(asphalt, -1, 0)
+    peaks = np.clip((relief - 0.54) * 12 + (age - 0.45) * 1.8, 0, 1)
+    voids = np.clip((0.44 - relief) * 14, 0, 1)
+    exposed = np.maximum(peaks, voids)
+    coat = np.empty_like(asphalt)
+    coat[..., 0] = (0.46 + 0.09 * (grain - 0.5)) * (1 - 0.82 * exposed)
+    coat[..., 1] = 0.69 + (roughness - 0.69) * exposed
+    coat[..., 2] = relief + 0.0006 / ASPHALT_SCALE_M[2] * (1 - exposed)
+    coat[..., 3] = 1 - age
+    return np.clip(coat, 0, 1)
