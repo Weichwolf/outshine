@@ -1,5 +1,6 @@
 """Place low woody growth between the forest floor and mature crowns."""
 
+from dataclasses import replace
 from functools import cache, partial
 
 import numpy as np
@@ -70,10 +71,25 @@ def shrub_plan(sapling, form):
 
 
 @cache
-def prototype(sapling, form):
+def prototype(sapling, form, detailed=False):
     plan = shrub_plan(sapling, form)
+    blade, = plan.blades
+    # Leaves on a shoot share the petiole length, but differ in expansion and curl.
+    plan = replace(plan, blades=(
+        replace(blade, fold=0.14, bend=-0.35, twist=0.18),
+        replace(blade, length=0.84 * blade.length, width=0.81 * blade.width,
+                widest=0.49, bend=0.28, twist=-0.26),
+        replace(blade, length=1.09 * blade.length, width=1.08 * blade.width,
+                widest=0.38, fold=0.10, bend=-0.64, twist=-0.12),
+    ))
+    rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
+    parts = [b.mesh(10, across=2) if detailed else b.mesh(5) for b in plan.blades]
+    leaf = {
+        "vertices": np.stack([part["vertices"] for part in parts])[rows["leaf_variants"]],
+        "faces": parts[0]["faces"],
+    }
     leaves = "sapling leaves" if sapling else "shrub leaves"
-    return shrub_mesh(plan, "shrub wood", leaves)
+    return shrub_mesh(plan, "shrub wood", leaves, leaf_mesh=leaf)
 
 
 def shrub_mesh(
@@ -109,10 +125,10 @@ def shrub_mesh(
     else:
         leaf = plan.blades[0].mesh(blade_segments) if leaf_mesh is None else leaf_mesh
         leaves = (
-            np.einsum("mj,nij->nmi", leaf["vertices"], rows["leaf_frames"])
+            np.einsum("...mj,...ij->...mi", leaf["vertices"], rows["leaf_frames"])
             + rows["leaf_origins"][:, None, :]
         )
-        offsets = np.arange(len(leaves)) * len(leaf["vertices"])
+        offsets = np.arange(len(leaves)) * leaves.shape[1]
         vertices = leaves.reshape(-1, 3)
         faces = (leaf["faces"] + offsets[:, None, None]).reshape(-1, 3)
     meshes.add(foliage, vertices, faces)
@@ -170,13 +186,21 @@ def shrub_batches(
     forms = marks[:, 1] >= 0.5
     scales = 0.66 + 0.75 * np.mod(2 * marks[:, 1], 1)
     headings = 2 * np.pi * np.mod(17 * marks[:, 0], 1)
+    distance = np.linalg.norm(anchors - eye, axis=1)
+    detailed = distance < scales * (6 + 3 * np.mod(13 * marks[:, 0], 1))
     for sapling, form in ((False, False), (False, True), (True, False), (True, True)):
         candidates = (saplings == sapling) & (forms == form) & np.isfinite(elevations)
         if not candidates.any():
             continue
-        products, reach = prototype(sapling, form)
-        group = candidates & (clearance > reach * scales)
-        if group.any():
-            species = "sapling" if sapling else "shrub"
-            poses = np.column_stack((anchors[group], headings[group], scales[group]))
-            yield species, int(form), products, poses
+        # Reserve the full crown even when only the nested coarse mesh is drawn.
+        fine, reach = prototype(sapling, form, True)
+        fitted = candidates & (clearance > reach * scales)
+        if not fitted.any():
+            continue
+        for near in (True, False):
+            group = fitted & (detailed == near)
+            if group.any():
+                species = "sapling" if sapling else "shrub"
+                poses = np.column_stack((anchors[group], headings[group], scales[group]))
+                products = fine if near else prototype(sapling, form)[0]
+                yield species, int(form) + 2 * near, products, poses

@@ -7,10 +7,58 @@ import shapely
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.plants.maireana.pyramidata import FOLIAGE, black_bluebush
 from outshine.vegetation.understory import fern, woodland_cover
-from outshine.vegetation.woodland_shrubs import woodland_shrubs
+from outshine.vegetation.woodland_shrubs import (
+    prototype,
+    shrub_batches,
+    shrub_plan,
+    woodland_shrubs,
+)
 
 
 class WoodlandShrubsTest(unittest.TestCase):
+    def test_shrub_refinement_keeps_the_same_shoots_and_leaf_nodes(self):
+        for sapling in (False, True):
+            for form in (False, True):
+                plan = shrub_plan(sapling, form)
+                rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
+                fine, reach = prototype(sapling, form, True)
+                coarse, reduced = prototype(sapling, form, False)
+                self.assertLessEqual(reduced, reach + 1e-12)
+                for a, b in zip(fine["shrub wood"], coarse["shrub wood"], strict=True):
+                    np.testing.assert_array_equal(a, b)
+                name = "sapling leaves" if sapling else "shrub leaves"
+                leaves = fine[name][0].reshape(len(rows["leaf_ids"]), -1, 3)
+                simple = coarse[name][0].reshape(len(leaves), -1, 3)
+                np.testing.assert_allclose(leaves[:, 2], rows["leaf_nodes"], atol=1e-12)
+                np.testing.assert_allclose(leaves[:, -1], simple[:, -1])
+                np.testing.assert_allclose(leaves[:, 2], simple[:, 1])
+                lengths = np.linalg.norm(leaves[:, -1] - leaves[:, 2], axis=1)
+                self.assertGreater(np.ptp(lengths), 0.015)
+                areas = []
+                for vertices, faces in (fine[name], coarse[name]):
+                    a, b, c = vertices[faces].transpose(1, 0, 2)
+                    areas.append(np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2)
+                self.assertAlmostEqual(areas[1] / areas[0], 1., delta=0.04)
+
+    def test_shrub_at_path_edge_reserves_the_fine_crown_from_both_views(self):
+        _, reach = prototype(False, True, True)
+        _, reduced = prototype(False, True, False)
+        xy = np.array([[reach + 0.01, 0.], [(reach + reduced) / 2, 1.]])
+        marks = np.tile([0.1, 0.5 + (1 - 0.66) / 1.5, 0.], (2, 1))
+        source = SimpleNamespace(lon=0., lat=0., metres=np.array([1e5, 1e5]))
+        with patch("outshine.vegetation.woodland_shrubs.tile_sites", return_value=[(xy, marks)]):
+            views = []
+            for distance in (2., 16.):
+                batch, = shrub_batches(
+                    lambda points: np.zeros(len(points)), source, shapely.box(0, -5, 5, 5),
+                    np.array([distance, 0., 1.7]), 4,
+                )
+                views.append(batch)
+        near, far = views
+        self.assertEqual(len(near[3]), 1)
+        np.testing.assert_array_equal(near[3], far[3])
+        self.assertGreater(len(near[2]["shrub leaves"][1]), len(far[2]["shrub leaves"][1]))
+
     def test_only_the_smaller_fern_fits_beside_a_paved_walk(self):
         ground = np.array([[-5, -5, 0], [5, -5, 0], [5, 5, 0], [-5, 5, 0]])
         mesh = ground, [(0, 1, 2), (0, 2, 3)]
