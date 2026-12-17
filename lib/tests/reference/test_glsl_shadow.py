@@ -411,7 +411,7 @@ void main() {
             fragment = glsl.shader(glsl.HERE / "reference.frag").replace(
                 "#version 410 core", "#version 410 core\n#define OUTSHINE_LOCAL_SKYLIGHT", 1,
             )
-            fragment = fragment[:fragment.index("  if (reflectionCapture &&")] + """
+            fragment = fragment[:fragment.index("  if (glazingPass == 1")] + """
   SkylightVisibility light = skylightVisibility(vec3(0., 0., 1.), vec3(.6, 0., .8), .6);
   colour = vec4(light.diffuse.x, light.specular.x, 0., 1.);
 }
