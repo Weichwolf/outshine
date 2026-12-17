@@ -25,7 +25,7 @@ from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS
+from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS, cut_terrain
 from outshine.terrain.support_products import SupportProducts
 
 if TYPE_CHECKING:
@@ -236,8 +236,34 @@ class LocalGeometry(Mapping):
                 contact.vertices, contact.triangles, bounds
             )
             surfaces.append(vertices[faces])
+        walks = [
+            walk
+            for plan in self.architecture.passage_walks
+            for walk in (plan, *plan.side_returns)
+            if walk.footprint.intersects(window)
+        ]
+        if walks:
+            upper = shapely.union_all(
+                [walk.footprint for walk in walks], grid_size=1e-7
+            )
+            for walk in walks:
+                surfaces.append(walk.floor.vertices[walk.floor.triangles])
+                entries.append(walk.course)
+                # A fitted approach ends at the seam, before the junction
+                # centre. Continue its end tangents through adjoining paving.
+                points = np.asarray(walk.course.coords).copy()
+                ends = points[[0, -1]]
+                tangents = ends - points[[1, -2]]
+                tangents /= np.linalg.norm(tangents, axis=1)[:, None]
+                extension = (
+                    np.asarray([start, finish])[None] - ends[:, None]
+                ) @ tangents[:, :, None]
+                points[[0, -1]] += np.maximum(0, extension.max(axis=1)) * tangents
+                entries.append(shapely.LineString(points))
         for material in (*PAVED_WALK_MATERIALS, "road"):
             vertices, faces = crop_triangles(*self.ground_pavement(material), bounds)
+            if walks and material in PAVED_WALK_MATERIALS:
+                vertices, faces = cut_terrain(vertices, faces, upper)
             surfaces.append(vertices[faces])
         walking = np.concatenate(surfaces[:-1])
         panels = shapely.polygons(walking[:, :, :2])

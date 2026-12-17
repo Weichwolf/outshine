@@ -376,6 +376,7 @@ from outshine.world.crossing_contacts import (
     install_service_walks,
 )
 from outshine.world.geometry_products import GroundContactFit
+from outshine.world.passage_installation import install_passage_approach
 from outshine.world.rail_approach_context import (
     contextual_rail_deck_height,
     plan_contextual_plaza_approaches,
@@ -3746,6 +3747,7 @@ def _fit_ground_contacts(
             covered_sources=covered_walk_sources(paved, rail_decks),
             plinths=plinths,
         )
+    first_walk_wall = len(meshes.get("retaining wall", ((), ()))[1])
     if service_walks:
         protected = shapely.union_all(
             [
@@ -3783,6 +3785,20 @@ def _fit_ground_contacts(
             paved,
             architecture.return_walk_options,
         )
+        installed = []
+        for plan in architecture.passage_approach_options:
+            if install_passage_approach(
+                plan, meshes, ground_pavement, plinths, reserved, first_walk_wall
+            ):
+                installed.append(plan)
+                reserved = shapely.union_all(
+                    [
+                        reserved,
+                        plan.footprint,
+                        *(side.footprint for side in plan.side_returns),
+                    ]
+                )
+        architecture.passage_walks = tuple(installed)
     if rail_decks or joint_crossings:
         occupied = shapely.union_all(
             [
