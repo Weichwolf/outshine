@@ -300,6 +300,7 @@ from outshine.architecture.transport.viaducts import (
 from outshine.architecture.transport.walk_wall_guards import (
     WalkGuardSite,
     draw_bank_guards,
+    platform_guard_site,
     stair_walk_edges,
 )
 from outshine.architecture.transport.water_crossing_sites import fit_water_crossing_site
@@ -3412,6 +3413,7 @@ def _fit_ground_contacts(
         id(passage) for passage in (*fitted_passages, *ride_floors)
     }
     whole_walk_networks = {id(path) for path in lower_walk_networks}
+    walk_guard_sites = []
     recessed_wall_sections = []
     station_rims = platform_rims(
         station.platforms,
@@ -3518,7 +3520,12 @@ def _fit_ground_contacts(
             else:
                 slopes = [slope for slope in bank_grades if slope.borders(earthwork)]
                 rim = partial(bank_rim, slopes=slopes) if slopes else None
-                wall_sections = [] if recessed or id(earthwork) in bank_panels else None
+                collect_walls = (
+                    recessed
+                    or id(earthwork) in bank_panels
+                    or isinstance(earthwork, SurfacePlatform)
+                )
+                wall_sections = [] if collect_walls else None
                 surfaces = earthwork_meshes(
                     points,
                     faces,
@@ -3569,7 +3576,10 @@ def _fit_ground_contacts(
                     meshes.add(material, graded_vertices, indices)
                 if shore.contacts:
                     dry_banks.append(dry_shore_edges(shore, graded_vertices, indices))
-            if wall_sections and id(earthwork) in bank_panels:
+            if wall_sections and isinstance(earthwork, SurfacePlatform):
+                if guard_site := platform_guard_site(earthwork, wall_sections):
+                    walk_guard_sites.append(guard_site)
+            elif wall_sections and id(earthwork) in bank_panels:
                 for tread, ground in wall_sections:
                     runs = exposed_wall_crests(ground, tread, earthwork.footprint)
                     if id(earthwork) in terminal_landings:
@@ -4035,7 +4045,6 @@ def _fit_ground_contacts(
             )
     support.grass_bank = draw_bank_cover(meshes, bank_grades, vegetation)
     wall_ground = WallGround(meshes) if track_wall_ground else None
-    walk_guard_sites = []
     if ramps:
         street_reservations = (
             bodies,
