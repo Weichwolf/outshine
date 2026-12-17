@@ -85,16 +85,53 @@ def vertical_faces(meshes, name, edges, heights):
         meshes.add(name, walls, faces.reshape(-1, 3)[open_ends.ravel()])
 
 
+def compact_mesh(vertices, faces):
+    """Keep referenced vertices in their original index order."""
+    # Bound scratch space for small cuts drawn from a large terrain grid.
+    if len(vertices) > 4 * faces.size:
+        used, inverse = np.unique(faces, return_inverse=True)
+        return vertices[used], inverse.reshape(faces.shape)
+    referenced = np.zeros(len(vertices), dtype=bool)
+    referenced[faces] = True
+    used = np.flatnonzero(referenced)
+    remap = np.empty(len(vertices), dtype=np.intp)
+    remap[used] = np.arange(len(used))
+    return vertices[used], remap[faces]
+
+
+def _ordered_rows(points):
+    """Return the first occurrence and sorted group number for each row."""
+    order = np.lexsort(points.T[::-1])
+    start = np.zeros(len(points), dtype=bool)
+    start[:1] = True
+    for column in points.T:
+        values = column[order]
+        start[1:] |= values[1:] != values[:-1]
+    inverse = np.empty_like(order)
+    inverse[order] = np.cumsum(start) - 1
+    return order[start], inverse
+
+
 def index_triangles(vertices, triangles):
-    """Deduplicate vertices within this triangle batch."""
+    """Deduplicate referenced vertices in lexicographic coordinate order."""
     vertices = np.asarray(vertices)
     width = vertices.shape[1] if vertices.ndim == 2 else 3
-    points = vertices[triangles].reshape(-1, width)
-    visible, indices = np.unique(points, axis=0, return_inverse=True)
-    return visible, indices.reshape(triangles.shape)
+    if len(vertices) < triangles.size:
+        points, faces = compact_mesh(vertices, triangles)
+    else:
+        points, faces = vertices[triangles].reshape(-1, width), None
+    if points.dtype.kind == "f" and not np.isfinite(points).all():
+        # NaN occurrences must keep NumPy's individual corner indices.
+        if faces is not None:
+            points = points[faces].reshape(-1, width)
+        visible, indices = np.unique(points, axis=0, return_inverse=True)
+        return visible, indices.reshape(triangles.shape)
+    first, inverse = _ordered_rows(points)
+    indices = inverse[faces] if faces is not None else inverse.reshape(triangles.shape)
+    return points[first], indices
 
 
 def weld_triangle_corners(corners, tolerance):
     keys = np.rint(corners / tolerance).astype(np.int64)
-    _, first, indices = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+    first, indices = _ordered_rows(keys)
     return corners[first], indices.reshape(-1, 3)
