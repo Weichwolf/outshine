@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.architecture.transport.rail_finish import RUNNING_BAND_M
 from outshine.architecture.transport.rail_itineraries import route_street_tram
 from outshine.architecture.transport.rail_parameters import TRAM_BED_WIDTH_M
@@ -18,6 +19,7 @@ from outshine.architecture.transport.tram_rails import (
     RAIL_HEAD_RISE_M,
     RAIL_HEAD_SPACING_M,
     RAIL_HEAD_WIDTH_M,
+    _turnout_aprons,
     street_tram_surfaces,
 )
 from outshine.architecture.transport.tram_switches import tram_exit_fitter, tram_layout
@@ -238,6 +240,69 @@ class StreetTramTests(unittest.TestCase):
         self.assertTrue(rails.covers(shapely.Point(5, 0.7535)))
         self.assertTrue(slab.covers(shapely.Point(5, 0)))
         self.assertAlmostEqual(slab.intersection(self.road).area, 0)
+
+    def test_aprons_close_a_turnout_notch_but_keep_walks_and_parallel_verges(self):
+        fork = shapely.Polygon(
+            [(0, 0), (10, 0), (10, 4), (6, 4), (5, 2), (4, 4), (0, 4)]
+        )
+        tip = shapely.Point(5, 2.05)
+        apron = _turnout_aprons(fork, ())
+        self.assertTrue(apron.covers(tip))
+        self.assertTrue(apron.covers(fork))
+        self.assertFalse(apron.covers(shapely.Point(5, 3)))
+        self.assertTrue(_turnout_aprons(fork, (tip.buffer(0.1),)).equals(fork))
+        parallel = shapely.box(-10, 0, 10, 2).union(shapely.box(-10, 2.3, 10, 4))
+        self.assertTrue(_turnout_aprons(parallel, ()).equals(parallel))
+
+    def test_crossing_slab_carries_street_paint_without_changing_the_lane(self):
+        source = SimpleNamespace(
+            height=lambda xy: 0.02 * xy[:, 0],
+            street_tram_lines=(self.line,),
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString([(0, -14), (0, 14)]),
+                    {"class": "minor", "surface": "paved"},
+                ),
+            ],
+        )
+        world = assemble(source, 12)
+        road, indices = world.ground_pavement("road")
+        self.assertTrue(
+            shapely.union_all(shapely.polygons(road[indices, :2])).covers(
+                shapely.Point(1, 0)
+            )
+        )
+        world.architecture.ground_road_markings = (shapely.box(-0.08, -6, 0.08, 6),)
+        finishes = {}
+        for name, vertices, faces in world.material_surfaces():
+            if name not in ("road", "tram slab", "pavement paint"):
+                continue
+            points = vertices[faces]
+            np.testing.assert_allclose(points[..., 2], 0.02 * points[..., 0], atol=2e-6)
+            finishes.setdefault(name, []).extend(shapely.polygons(points[..., :2]))
+        slab = shapely.union_all(finishes["tram slab"])
+        paint = shapely.union_all(finishes["pavement paint"])
+        self.assertTrue(slab.covers(shapely.LineString([(0.1, 0), (8, 0)])))
+        self.assertTrue(paint.covers(shapely.Point(0, 0)))
+        self.assertLess(paint.intersection(slab).area, 1e-8)
+        self.assertLess(
+            shapely.union_all(finishes["road"]).intersection(slab).area, 1e-8
+        )
+
+    def test_tram_panel_cannot_repaint_a_deck_above_the_road(self):
+        vertices = np.array([[0, 0, 0], [2, 0, 0], [0, 2, 0]])
+        stacked = np.vstack((vertices + [0, 0, 6], vertices))
+        faces = np.arange(6).reshape(-1, 3)
+        draws = painted_carriageway(
+            stacked,
+            faces,
+            [slice(1, 2)],
+            (shapely.box(0, 0, 0.5, 1),),
+            (shapely.box(-1, -1, 3, 3),),
+        )
+        for name, points, cells in draws:
+            self.assertTrue(np.all(points[cells, 2] == (6 if name == "road" else 0)))
 
     def test_camera_on_tram_slab_preserves_explicit_and_lower_street_support(self):
         source = SimpleNamespace(

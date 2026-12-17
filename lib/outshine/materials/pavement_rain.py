@@ -26,6 +26,7 @@ _PAVEMENT_RAIN = {
     "sidewalk": (0.28, 0.39),
     "paving": (0.20, 0.29),
     "bridge deck": (0.32, 0.42),
+    "tram slab": (0.32, 0.42),
     "pavement paint": (0.22, 0.24),
 }
 _SHELTER_MATERIALS = frozenset({

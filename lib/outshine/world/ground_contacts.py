@@ -3038,17 +3038,25 @@ def _fit_ground_contacts(
     tram = street_tram_surfaces(
         formation or street_axes,
         extent,
-        roads["road"],
+        shapely.Polygon(),
         embedded_rail_blockers,
         viaducts,
         surface,
         indices,
         water_tracks=routes,
         tunnel_footprint=tram_footprint,
+        apron_exclusions=tuple(area for name, area in roads.items() if name != "road"),
         journey=route_street_tram(formation, *tram_route)
         if tram_route is not None
         else None,
     )
+    if tram:
+        # The carriageway owns the grade and access. Only its finish is concrete.
+        bed = tram["tram slab"]
+        support.tram_road_panels = tuple(
+            polygons(bed.intersection(roads["road"], grid_size=1e-6))
+        )
+        tram["tram slab"] = bed.difference(roads["road"], grid_size=1e-6)
     head_cuts = {}
     if graph is not None:
         plazas = pedestrian_plazas(paved)

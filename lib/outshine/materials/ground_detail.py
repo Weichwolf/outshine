@@ -405,6 +405,7 @@ SURFACE_DETAIL = {
     "sidewalk": "sidewalk concrete",
     "rail ballast": "rail ballast",
     "rail sleeper": "concrete",
+    "tram slab": "concrete",
     "stair limestone": "concrete",
     "foundation": "concrete",
     "portal stone": "concrete",

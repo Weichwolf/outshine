@@ -29,7 +29,34 @@ def draw_projected_paint(meshes, regions, vertices, faces, *, offset_m=0.008):
     )
 
 
-def painted_carriageway(vertices, faces, sections, regions):
+def painted_carriageway(vertices, faces, sections, regions, tram_panels=()):
+    if tram_panels:
+        ground = np.zeros(len(faces), dtype=bool)
+        for part in sections:
+            ground[part] = True
+        faces = np.asarray(faces)
+        if not ground.all():
+            yield "road", vertices, faces[~ground]
+        for material, points, cells in surface_inlays(
+            vertices,
+            faces[ground],
+            (slice(0, ground.sum()),),
+            tram_panels,
+            "road",
+            "tram slab",
+        ):
+            if len(regions):
+                yield from surface_inlays(
+                    points,
+                    cells,
+                    (slice(0, len(cells)),),
+                    regions,
+                    material,
+                    "pavement paint",
+                )
+            else:
+                yield material, points, cells
+        return
     yield from surface_inlays(
         vertices, faces, sections, regions, "road", "pavement paint"
     )

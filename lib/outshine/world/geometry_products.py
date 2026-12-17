@@ -89,8 +89,14 @@ class LocalGeometry(Mapping):
         sections = self.support.ground_pavement_faces.get("road")
         markings = self.architecture.ground_road_markings
         for name, (vertices, faces) in self.geometry.items():
-            if name == "road" and sections and markings:
-                yield from painted_carriageway(vertices, faces, sections, markings)
+            if (
+                name == "road"
+                and sections
+                and (markings or self.support.tram_road_panels)
+            ):
+                yield from painted_carriageway(
+                    vertices, faces, sections, markings, self.support.tram_road_panels
+                )
             elif name == "station wall panel":
                 yield from signed_station_walls(vertices, faces, self.architecture)
             else:
