@@ -2944,6 +2944,47 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         self.assertEqual(assemble(source, 25).architecture.ground_crosswalks, ())
 
+    def test_shared_cycleway_can_carry_a_walk_only_where_access_allows(self):
+        path = {"class": "path", "subclass": "cycleway", "surface": "paved"}
+        street = {"class": "minor", "surface": "paved"}
+        shared = {"foot": "designated", "bicycle": "designated"}
+        for access, road, allowed in (
+            (shared, {}, True),
+            ({"foot": "yes"}, {}, True),
+            ({}, {}, False),
+            ({"foot": "no"}, {}, False),
+            (shared | {"crossing": "no"}, {}, False),
+            (shared, {"foot": "no"}, False),
+            (shared, {"class": "motorway"}, False),
+        ):
+            with self.subTest(access=access, road=road):
+                source = SimpleNamespace(
+                    height=lambda xy: np.zeros(len(xy)),
+                    features=[
+                        (
+                            "transportation",
+                            shapely.LineString([(-20, 0), (20, 0)]),
+                            street | road,
+                        ),
+                        (
+                            "transportation",
+                            shapely.LineString([(0, -15), (0, 15)]),
+                            path | access,
+                        ),
+                    ],
+                )
+                world = assemble(source, 20)
+                trace = world.paved_walk_route(
+                    (0, -9),
+                    (0, 9),
+                    shapely.box(-2, -10, 2, 10),
+                    width=0.9,
+                    maximum_grade=0.08,
+                    maximum_crossfall=0.02,
+                )
+                self.assertEqual(trace is not None, allowed)
+                self.assertEqual(bool(world.architecture.ground_crosswalks), allowed)
+
     def test_short_crossing_ends_need_existing_public_sidewalks(self):
         road = shapely.LineString([(-30, 0), (30, 0)])
         walk = shapely.LineString([(0, -3.6), (0, 3.75)])

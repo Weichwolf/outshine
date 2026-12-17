@@ -1,6 +1,7 @@
 import numpy as np
 import shapely
 
+PAVEMENT_CROSS_SLOPE = 0.025
 ROAD_CROSSFALL_LIMIT = 0.08
 LANDING_CROSSFALL = 0.02
 # Component limit for a constrained cut after ordinary shoulders fail.

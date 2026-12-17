@@ -10,6 +10,7 @@ from scipy.ndimage import map_coordinates
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
 
 from .crown_constraints import crown_constraints
+from .grade_constraints import PAVEMENT_CROSS_SLOPE
 from .road_grades import GRADE_LIMITS
 from .route_tiles import WORLD_CELLS
 
@@ -17,7 +18,6 @@ MERCATOR_RADIUS_M = 6378137
 WORLD_METRES = 2 * np.pi * MERCATOR_RADIUS_M
 METRES_PER_CELL = WORLD_METRES / WORLD_CELLS
 EARTHWORK_TAPER_M = 18.0
-PAVEMENT_CROSS_SLOPE = 0.025
 CROSSFALL_ONSET = 0.08
 CROSSFALL_FULL = 0.25
 GRADE_TRANSITION = 0.04

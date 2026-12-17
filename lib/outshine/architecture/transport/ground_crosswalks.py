@@ -20,7 +20,7 @@ from .ground_turn_clearance import ground_turns_clear_landings
 from .passage_pavement import MAXIMUM_GRADE
 from .road_grade_contacts import pavement_contact_profiles, profile_grade
 from .route_class import route_class
-from .route_graph import NON_PUBLIC, ROADS
+from .route_graph import NON_PUBLIC, ROADS, _attributes
 
 MARKED_CROSSWALK_ROADS = {"minor", "secondary", "service", "tertiary"}
 LOCAL_CROSSING_ROADS = {"minor", "service"}
@@ -83,6 +83,10 @@ def _walk_can_cross(tags):
         (
             tags.get("subclass") in {"footway", "pedestrian"}
             or tags.get("footway") == "crossing"
+            or (
+                tags.get("subclass") == "cycleway"
+                and "walk" in _attributes(tags).public_modes
+            )
         )
         and tags.get("foot") not in NON_PUBLIC
         and tags.get("access") not in NON_PUBLIC
@@ -322,11 +326,7 @@ def _joint_contacts(span, axes, road_tags, contacts):
     ordered = []
     for index in contacts:
         tags = road_tags[index]
-        if (
-            route_class(tags) not in MARKED_CROSSWALK_ROADS | {"primary"}
-            or tags.get("access") in NON_PUBLIC
-            or tags.get("foot") in NON_PUBLIC
-        ):
+        if route_class(tags) not in MARKED_CROSSWALK_ROADS | {"primary"}:
             return ()
         point = span.intersection(axes[index])
         if point.geom_type != "Point":
@@ -433,8 +433,6 @@ def ground_crosswalks(
             road = road_tags[contact]
             if (
                 route_class(road) not in LOCAL_CROSSING_ROADS
-                or road.get("foot") in NON_PUBLIC
-                or road.get("access") in NON_PUBLIC
                 or corridor.intersects(connection_reserved)
                 or len(shapely.get_parts(approaches)) != 2
                 or any(crossing.intersects(product.footprint) for product in products)
@@ -501,6 +499,13 @@ def ground_crosswalks(
             elif len(contacts) != 1:
                 continue
             contact, *additional = contacts
+            if any(
+                road_tags[j].get("access") in NON_PUBLIC
+                or "walk" not in _attributes(road_tags[j]).public_modes
+                or road_tags[j].get("crossing") == "no"
+                for j in contacts
+            ):
+                continue
             centre = span.intersection(axes[contact])
             if centre.geom_type != "Point":
                 continue

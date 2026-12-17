@@ -609,6 +609,87 @@ class RoadGradeTest(unittest.TestCase):
         self.assertLessEqual(abs(gradients[:, 0]).max(), limit + 1e-7)
         self.assertLessEqual(abs(gradients[:, 1]).max(), ROAD_CROSSFALL_LIMIT + 1e-7)
 
+    def test_junction_sheds_crossfall_without_flattening_the_whole_approach(self):
+        vertices, quads = lattice(
+            np.arange(-36, 37, 2),
+            np.arange(-36, 37, 2),
+            lambda xy: 0.07 * xy[:, 0],
+        )
+        streets = (
+            shapely.LineString([(-36, 0), (36, 0)]),
+            shapely.LineString([(0, -36), (0, -0.5)]),
+            shapely.LineString([(-20, -20), (0, 0)]),
+        )
+        road = shapely.union_all(shapely.buffer(streets, 3))
+        fitted = []
+        for lines in (streets, tuple(line.reverse() for line in streets[::-1])):
+            fit = fit_road_grades(
+                vertices,
+                quads,
+                {0.12: road},
+                (),
+                axes=tuple((line, 6, 0.12) for line in lines),
+            )
+            self.assertEqual(fit.unresolved_faces, 0)
+            height = indexed_surface_elevations(
+                (fit.vertices, terrain_triangles(quads))
+            )
+            z = height(np.array([[-1, 0], [1, 0], [28, 0], [30, 0]]))
+            self.assertLess(abs(z[1] - z[0]) / 2, 0.026)
+            self.assertAlmostEqual((z[3] - z[2]) / 2, 0.07, places=3)
+            fitted.append(fit.vertices)
+        np.testing.assert_allclose(*fitted, atol=1e-6)
+
+    def test_junction_earthworks_do_not_turn_a_cycleway_into_a_bank(self):
+        vertices, quads = lattice(
+            np.arange(-36, 37, 2),
+            np.arange(-36, 37, 2),
+            lambda xy: 0.07 * xy[:, 0],
+        )
+        streets = (
+            shapely.LineString([(-36, 0), (36, 0)]),
+            shapely.LineString([(0, -36), (0, -0.5)]),
+        )
+        path = shapely.LineString([(-24, -8), (24, -8)])
+        tags = {"class": "path", "subclass": "cycleway", "surface": "paved"}
+        fit = fit_road_grades(
+            vertices,
+            quads,
+            {0.12: shapely.union_all(shapely.buffer(streets, 3))},
+            (),
+            axes=tuple((line, 6, 0.12) for line in streets),
+            features=(("transportation", path, tags),),
+        )
+        self.assertEqual(fit.unresolved_faces, 0)
+        faces = terrain_triangles(quads)
+        panels = shapely.polygons(vertices[faces, :2])
+        grades = np.linalg.norm(
+            _face_gradients(vertices[:, :2], faces, fit.vertices[:, 2]), axis=1
+        )
+        self.assertLessEqual(
+            grades[shapely.intersects(panels, path.buffer(0.9))].max(), 0.08 + 1e-7
+        )
+        self.assertLessEqual(
+            grades[shapely.intersects(panels, shapely.Point(0, 0))].max(), 0.025 + 1e-7
+        )
+
+    def test_disconnected_roads_sharing_coarse_triangles_keep_their_grades(self):
+        vertices, quads = lattice(
+            np.arange(-40, 41, 8), np.arange(-40, 41, 8), lambda xy: 0.07 * xy[:, 0]
+        )
+        roads = (
+            shapely.LineString([(-24, 1), (24, 1)]),
+            shapely.LineString([(0, 7), (0, 24)]),
+        )
+        fit = fit_road_grades(
+            vertices,
+            quads,
+            {0.12: shapely.union_all(shapely.buffer(roads, 2))},
+            (),
+            axes=tuple((line, 4, 0.12) for line in roads),
+        )
+        self.assertIs(fit.vertices, vertices)
+
     def test_lateral_ramp_grade_improves_despite_fixed_cross_street_ends(self):
         vertices, quads = lattice(
             np.arange(-36, 37, 4),
