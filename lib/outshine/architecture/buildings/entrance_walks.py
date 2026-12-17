@@ -146,7 +146,8 @@ def fit_entrance_walk(
     if additional_landings:
         landing = shapely.union_all([part for part, _ in landings])
     area = polygonal_area(area)
-    nearby = walk.index.geometries[walk.index.query(area, "intersects")]
+    # A clipped walk and street edge can be a rounding step apart before snapping.
+    nearby = walk.index.geometries[walk.index.query(area, "dwithin", tol)]
     if not len(nearby):
         return None
     pavement = polygonal_area(shapely.union_all(nearby, grid_size=1e-6))

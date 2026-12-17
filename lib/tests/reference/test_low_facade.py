@@ -617,6 +617,28 @@ class LowFacadeTest(unittest.TestCase):
         self.assertTrue(walk.footprint.equals(shapely.box(-1, 0, 1, 5)))
         self.assertAlmostEqual(walk.contact.length, 2)
 
+    def test_rounded_street_edge_rejoins_only_when_the_snapped_surfaces_touch(self):
+        def flat(south):
+            vertices = [(-4, south, 0), (4, south, 0), (4, 8, 0), (-4, 8, 0)]
+            return WallGround({"ground": (vertices, [[0, 1, 2], [0, 2, 3]])})
+
+        for gap in (0.4e-6, 1.5e-6, 0.01):
+            with self.subTest(gap=gap):
+                walk = fit_entrance_walk(
+                    shapely.box(-1, 0, 1, 5),
+                    shapely.box(-1, 0, 1, 1),
+                    shapely.LineString([(-1, 0), (1, 0)]),
+                    0,
+                    WALK_WIDTH_M,
+                    flat(0),
+                    flat(5 + gap),
+                )
+                if gap == 0.4e-6:
+                    self.assertIsNotNone(walk)
+                    self.assertAlmostEqual(walk.contact.length, 2)
+                else:
+                    self.assertIsNone(walk)
+
     def test_oblique_walk_closes_both_sides_but_leaves_its_landings_open(self):
         def flat(south):
             vertices = [(-10, south, 0), (10, south, 0), (10, 12, 0), (-10, 12, 0)]
