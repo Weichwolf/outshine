@@ -149,6 +149,13 @@ class BridgeApproachTest(unittest.TestCase):
             shapely.intersects(projected, shapely.Polygon(low[:, :2])).any()
         )
 
+    def test_stacked_wall_ends_do_not_invent_a_sloping_rail(self):
+        crest = np.array([[[0.0, 0, 1], [1, 0, 1]], [[1, 0, 2], [2, 0, 2]]])
+        runs = exposed_wall_crests(crest - [0, 0, 1], crest, box(0, 0, 2, 2))
+        self.assertEqual(len(runs), 2)
+        for run in runs:
+            self.assertEqual(np.ptp(np.asarray(run.coords)[:, 2]), 0)
+
     def test_overlapping_wall_panels_form_one_guard_per_exposed_rim(self):
         x = np.array([[0, 0.3], [0.300008, 0.6], [0.4, 0.9], [0.9, 1.2], [2, 3]])
         crest = np.stack((x, np.zeros_like(x), 1 + x * 0.05), axis=2)

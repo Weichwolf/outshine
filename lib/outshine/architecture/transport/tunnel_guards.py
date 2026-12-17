@@ -77,8 +77,6 @@ def _draw_guard_segments(meshes, edge, z, inside, guarded, *, compact):
 
 def _crest_links(segments):
     """Share guard knots across independently clipped, overlapping wall panels."""
-    if len(segments) < 2:
-        return segments
     # A tenth of a millimetre is below the joint scale of the metalwork.
     joint = 0.0001
     points, indices = np.unique(segments.reshape(-1, 3), axis=0, return_inverse=True)
@@ -90,7 +88,7 @@ def _crest_links(segments):
     links = owner[indices.reshape(-1, 2)]
     links = links[links[:, 0] != links[:, 1]]
     if not len(links):
-        return segments[:0]
+        return points, links
     # Split a long panel at the knots of any shorter coincident panels.
     nodes = np.unique(links)
     lines = shapely.linestrings(points[links, :2])
@@ -108,7 +106,35 @@ def _crest_links(segments):
     order = order[near[order]]
     knots = hits[order]
     parts = np.column_stack((knots[:-1], knots[1:]))[np.diff(rows[order]) == 0]
-    return points[np.unique(parts, axis=0)]
+    return points, np.unique(parts, axis=0)
+
+
+def _crest_runs(segments):
+    """Join directed edges only at one-to-one connections in three dimensions."""
+    if len(segments) < 2:
+        return shapely.linestrings(segments)
+    points, links = _crest_links(segments)
+    start, end = links.T
+    through = (np.bincount(start, minlength=len(points)) == 1) & (
+        np.bincount(end, minlength=len(points)) == 1
+    )
+    following = np.empty(len(points), dtype=int)
+    following[start] = np.arange(len(start))
+    used = np.zeros(len(start), dtype=bool)
+    runs = []
+    # Trace open chains from their terminals before closing the remaining rings.
+    for i in np.r_[np.flatnonzero(~through[start]), np.arange(len(start))]:
+        if used[i]:
+            continue
+        chain = [start[i]]
+        while not used[i]:
+            used[i] = True
+            chain.append(end[i])
+            if not through[end[i]]:
+                break
+            i = following[end[i]]
+        runs.append(shapely.LineString(points[chain]))
+    return np.asarray(runs, dtype=object)
 
 
 def exposed_wall_crests(tread, crest, footprint):
@@ -129,10 +155,7 @@ def exposed_wall_crests(tread, crest, footprint):
     inside_left = shapely.contains_xy(footprint, *(centre - right * distance).T)
     inside_right = shapely.contains_xy(footprint, *(centre + right * distance).T)
     crest[inside_right] = crest[inside_right, ::-1]
-    lines = shapely.linestrings(_crest_links(crest[inside_left ^ inside_right]))
-    return shapely.get_parts(
-        shapely.line_merge(shapely.MultiLineString(lines.tolist()), directed=True)
-    )
+    return _crest_runs(crest[inside_left ^ inside_right])
 
 
 def _guard_profile(part, run, height, soffit):
