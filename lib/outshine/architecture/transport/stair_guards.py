@@ -80,7 +80,8 @@ def draw_guard_run(
     # Seat the lighter uprights under the continuous grip on ground stairs.
     post_top = COMPACT_GUARD_HEIGHT_M
     if drops is not None:
-        post_size = 0.045
+        # A recessed light housing needs the full compact post width.
+        post_size = 0.045 if post_seats is None else COMPACT_POST_WIDTH_M
         post_top = HANDRAIL_HEIGHT_M
     posts = np.linspace(
         start + END_INSET_M,
@@ -159,6 +160,27 @@ def draw_guard_run(
                 0.019,
                 "painted iron",
             )
+
+
+def draw_enclosed_stair_handrail(
+    meshes, edge, inward, profile, *, inset, post_spacing, post_seats=None
+):
+    """Provide a continuous grip inside a shaft whose walls already prevent falls."""
+    inward = inward / np.linalg.norm(inward, axis=1, keepdims=True)
+    stations = np.r_[0, np.cumsum(np.linalg.norm(np.diff(edge, axis=0), axis=1))]
+    start, end = END_INSET_M, stations[-1] - END_INSET_M
+    knots = stations[(stations > start) & (stations < end)]
+    draw_guard_run(
+        meshes,
+        np.r_[start, knots, end],
+        np.c_[edge + inset * inward, profile],
+        inward,
+        stations,
+        compact=True,
+        drops=np.empty(0),
+        post_spacing=post_spacing,
+        post_seats=post_seats,
+    )
 
 
 def _open_stair_edges(stair, exterior, walls):
