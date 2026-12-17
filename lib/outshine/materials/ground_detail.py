@@ -290,6 +290,8 @@ DETAIL_SCALES = {
     WALL_WATERLINE_FILM: (0.48, 2.7, 0.0013),
     MOSS_MAT: (0.57, 1.72, 0.012),
     PAHOEHOE_DETAIL: (4.20, 42.9, 0.102),
+    "bank timber": (1.28, 9.0, 0.003),
+    "bank timber pile": (1.28, 9.0, 0.003),
     "vault brick": (2.56, 23.0, 0.007),
     "limestone ashlar": (3.60, 23.0, 0.006),
     BED_MATERIAL: (0.81, 17.9, 0.009),
@@ -402,6 +404,12 @@ SURFACE_DETAIL = {
     "bridge limestone": "limestone ashlar",
     "balustrade limestone": "concrete",
     "retaining wall": "concrete",
+    "bank sandstone": SANDSTONE_DETAIL,
+    "bank sandstone ochre": SANDSTONE_DETAIL,
+    "bank concrete": "concrete",
+    "bank timber": "bank timber",
+    "bank timber pile": "bank timber pile",
+    "bank coping": "limestone ashlar",
     "arch sandstone": SANDSTONE_DETAIL,
     "vault brick": "vault brick",
     "tunnel concrete": "concrete",
@@ -1312,6 +1320,8 @@ def ground_detail(name):
         "vault brick": 48,
         "non-slip steel plate": 49,
         "limestone ashlar": 50,
+        "bank timber": 51,
+        "bank timber pile": 52,
     }
     pattern = {
         TREAD_DETAIL: SAND_DETAIL,
@@ -1351,6 +1361,12 @@ def ground_detail(name):
         tint, roughness, height, macro = salt_road(rng, fine, grain, patches)
     elif name == "stone":
         tint, roughness, height = masonry_bond(rng, fine, 20, 12)
+    elif name in ("bank timber", "bank timber pile"):
+        # The vertical face projects height onto the second texture axis.
+        fibres = noise(rng, (1.3, 25) if name == "bank timber" else (25, 1.3))
+        tint = 1 + 0.15 * fibres + 0.045 * fine + 0.08 * patches
+        roughness = 0.78 - 0.045 * fibres + 0.025 * grain
+        height = 0.00037 * fibres + 0.00011 * grain
     elif name == "vault brick":
         tint, roughness, height = masonry_bond(rng, fine, 32, 12)
     elif name == "limestone ashlar":
