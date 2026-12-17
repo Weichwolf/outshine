@@ -88,8 +88,10 @@ def _fit(triangles, tread, walk, axis, width, level):
     faces = inverse.reshape(-1, 3)
     panels = shapely.polygons(xy[faces])
     pavement = shapely.union_all(panels[tread | walk], grid_size=1e-6)
-    radius = min(width / 2, axis.distance(pavement.boundary))
-    if radius < PASSAGE_WIDTH_M / 2 or not pavement.covers(axis):
+    if (
+        not pavement.covers(axis)
+        or axis.distance(pavement.boundary) < PASSAGE_WIDTH_M / 2
+    ):
         return
     strip = axis.buffer(width / 2)
     inside = (walk | tread) & (
@@ -110,9 +112,10 @@ def _fit(triangles, tread, walk, axis, width, level):
     seam = np.zeros(len(xy), dtype=bool)
     seam[faces[tread]] = True
     seam &= distance < width
-    if not seam.any() or np.any(
-        locked & seam & (abs(native - level) > CONTACT_TOLERANCE_M)
-    ):
+    max_change = width * MAXIMUM_GRADE
+    if not seam.any() or np.max(abs(native[seam] - level)) > max_change:
+        return
+    if np.any(locked & seam & (abs(native - level) > CONTACT_TOLERANCE_M)):
         return
     z = native.copy()
     z[seam] = level
@@ -138,7 +141,7 @@ def _fit(triangles, tread, walk, axis, width, level):
         np.zeros(len(free)),
         JUNCTION_BUDGET,
     )
-    if fitted is None or np.max(abs(fitted - native)) > width * MAXIMUM_GRADE:
+    if fitted is None or np.max(abs(fitted - native)) > max_change:
         return
     return fitted[faces]
 
