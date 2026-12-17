@@ -11,6 +11,7 @@ from outshine.terrain.lattice import lattice
 from outshine.terrain.regional_incision import (
     RegionalIncision,
     bedding_recession,
+    protect_regional_relief,
     regional_channels,
     regional_hillslope_relief,
 )
@@ -65,6 +66,27 @@ class RegionalIncisionTest(unittest.TestCase):
         self.assertGreater(relief[2], 2.0)
         self.assertGreater(relief[4], 2.0)
         self.assertLessEqual(relief.max(), 2.4 + 1e-12)
+
+    def test_flat_samples_and_pinned_contacts_skip_unused_work(self):
+        source = SimpleNamespace(lon=0., lat=0., metres=np.array([111000., 111000.]))
+        xy = np.array([[20., 20.], [30., 30.], [40., 40.]])
+        gradient = np.array([[0., 0.], [0.025, 0.], [0., 0.3]])
+        with patch("outshine.terrain.regional_incision.patch_density", return_value=np.ones(1)) as noise:
+            relief = regional_hillslope_relief(source, xy, gradient, 5.)
+        self.assertGreater(relief[2], 0)
+        np.testing.assert_array_equal(relief[:2], 0)
+        for call in noise.call_args_list:
+            self.assertEqual(call.args[1].shape, (1, 2))
+        with patch("outshine.terrain.regional_incision.indexed_boundary_distance", side_effect=AssertionError):
+            pinned = protect_regional_relief(
+                xy, relief, (0, 0, 60, 60), 5, shapely.box(40, 40, 50, 50), 5,
+            )
+        np.testing.assert_array_equal(pinned, 0)
+        with patch("outshine.terrain.regional_incision.patch_density", side_effect=AssertionError):
+            skipped = regional_hillslope_relief(
+                source, xy, gradient, 5., reserve=shapely.box(40, 40, 50, 50),
+            )
+        np.testing.assert_array_equal(skipped, pinned)
 
     def test_default_hillslope_bands_filter_unresolved_detail_and_follow_world_coordinates(self):
         metres = np.array((77800.0, 111132.0))

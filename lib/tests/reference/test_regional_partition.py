@@ -43,6 +43,31 @@ class RegionalPartitionTest(TestCase):
             np.testing.assert_array_equal(points, vertices, strict=True)
             np.testing.assert_array_equal(faces, indices, strict=True)
 
+    def test_reservations_follow_live_obstacles_margin_and_precision(self):
+        shapes = list(self.areas.values())
+        for options in ({"margin": 2.0}, {"margin": 1.0}, {"grid_size": 1e-6}, {}):
+            expected = regional.tile_reservation(shapes, cache=None, **options)
+            cold = regional.tile_reservation(shapes, cache=self.cache, **options)
+            with patch.object(shapely, "union_all", side_effect=AssertionError):
+                warm = regional.tile_reservation(shapes, cache=self.cache, **options)
+            self.assertEqual(cold.wkb, expected.wkb)
+            self.assertEqual(warm.wkb, expected.wkb)
+        self.assertEqual(len(list(self.cache.glob("*.npz"))), 4)
+        shapes.append(shapely.box(1, 0, 2, 1))
+        changed = regional.tile_reservation(shapes, cache=self.cache)
+        self.assertEqual(changed.area, expected.area + 1)
+
+    def test_reservations_recover_from_truncation_and_preserve_fixed_precision(self):
+        shapes = list(self.areas.values())
+        expected = regional.tile_reservation(shapes, cache=self.cache)
+        (slot,) = self.cache.glob("*.npz")
+        slot.write_bytes(b"broken")
+        self.assertEqual(regional.tile_reservation(shapes, cache=self.cache).wkb, expected.wkb)
+        snapped = shapely.set_precision(shapes, 0.125)
+        for _ in range(2):
+            result = regional.tile_reservation(snapped, cache=self.cache)
+            self.assertEqual(shapely.get_precision(result), 0.125)
+
     def test_warm_view_reuses_cuts_but_binds_live_terrain_and_materials(self):
         self.draw()
         self.vertices = self.vertices.copy()

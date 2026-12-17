@@ -43,20 +43,30 @@ def protect_regional_relief(xy, relief, bounds, local_radius, reserve, fade_m):
     displacement = relief * smoothstep(np.clip(edge / fade_m, 0, 1))
     if not reserve.is_empty:
         active = np.flatnonzero(displacement)
-        points = xy[active]
-        distance = indexed_boundary_distance(reserve.boundary)(points, fade_m)
-        inside = shapely.intersects_xy(reserve, *points.T)
-        contact = smoothstep(np.clip(distance / fade_m, 0, 1))
-        displacement[active] *= np.where(inside, 0.0, contact)
+        if not active.size:
+            return displacement
+        inside = shapely.intersects_xy(reserve, *xy[active].T)
+        displacement[active[inside]] = 0.0
+        outside = active[~inside]
+        if outside.size:
+            distance = indexed_boundary_distance(reserve.boundary)(xy[outside], fade_m)
+            displacement[outside] *= smoothstep(np.clip(distance / fade_m, 0, 1))
     return displacement
 
 
-def regional_hillslope_relief(source, xy, gradient, spacing_m):
+def regional_hillslope_relief(source, xy, gradient, spacing_m, *, reserve=None):
     """Add small slope-aligned relief at wavelengths the grid can resolve."""
     slope = np.linalg.norm(gradient, axis=1)
     strength = smoothstep(np.clip((slope - 0.025) / 0.42, 0, 1))
-    fall_line = gradient / np.maximum(slope[:, None], 0.025)
-    relief = np.zeros(len(xy))
+    active = np.flatnonzero(strength)
+    if active.size and reserve is not None and not reserve.is_empty:
+        active = active[~shapely.intersects_xy(reserve, *xy[active].T)]
+    result = np.zeros(len(xy))
+    if not active.size:
+        return result
+    xy = xy[active]
+    fall_line = gradient[active] / slope[active, None]
+    relief = np.zeros(len(active))
     # patch_density's geographic cells have two different metric side lengths.
     # Use the smaller one for filtering and the downslope sampling distance.
     metres_per_cell = np.min(source.metres / np.array((11600.0, 20000.0)))
@@ -70,7 +80,8 @@ def regional_hillslope_relief(source, xy, gradient, spacing_m):
         middle = patch_density(source, xy, seed, scale=scale)
         end = patch_density(source, xy + offset, seed, scale=scale)
         relief += (0.5 * (broad + end) + middle - 1) * (amplitude * visible)
-    return strength * relief
+    result[active] = strength[active] * relief
+    return result
 
 
 def regional_channels(area, pitch, recipe):
