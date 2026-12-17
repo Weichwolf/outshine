@@ -32,6 +32,19 @@ move and add built features. Preserve water connectivity and the required
 functions of the resulting plan. Weather supplies atmospheric and seasonal
 conditions.
 
+Treat mapped footway axes as evidence of connections. Read access, surface,
+width, incline and crossing tags before choosing an alignment and edge
+treatment. At public forks, fit the turn within the available approach
+length. Preserve clear walking width and physical contacts. An unspecified
+surface alone establishes neither a paved promenade nor a beach.
+
+Regularly compare generated layouts with aerial views across climates and
+continents. Include a contrasting example where the proposed rule should
+stay inactive. Record the source and acquisition date when available.
+Check path widths, turns, setbacks and transitions against the visible use.
+Use ground views to resolve uncertain grades and materials. Keep imagery
+and locations in development evidence only.
+
 Exclude OSM land-cover and general land-use classes from natural substrate,
 vegetation and habitat generation. Use the geometry, finish and use of fitted
 built and water features where they alter support or clearances. Apply the
