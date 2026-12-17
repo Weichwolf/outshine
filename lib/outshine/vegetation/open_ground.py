@@ -68,6 +68,11 @@ def open_ground_geometry_share(distance):
     return smoothstep(np.clip(fade, 0, 1))
 
 
+def forb_detail_share(distance):
+    """Stagger leaf refinement across the near field without changing stature."""
+    return np.clip((12.0 - distance) / 6.0, 0, 1)
+
+
 def open_ground_stature(abundance):
     return 0.82 + 0.48 * abundance
 
@@ -105,16 +110,26 @@ def projected_tuft_area(geometry):
 
 @cache
 def ground_tuft_areas():
-    forms = (
-        tuple(short_tuft(i) for i in range(3)),
-        (meadow_tuft(True)[0],),
-        (coarse_tuft(),),
-        tuple(forb_clump(True, i) for i in range(3)),
-        tuple(forb_clump(False, i) for i in range(3)),
-        (tall_grass_tuft(False),),
-        (tall_grass_tuft(True),),
+    def average(forms):
+        return np.mean([projected_tuft_area(form) for form in forms], axis=0)
+
+    def rosettes(detailed):
+        # Stature stays fixed, so mix once before interpolating for each ground sample.
+        short, tall = (
+            average(forb_clump(stature, i, detailed=detailed) for i in range(3))
+            for stature in (True, False)
+        )
+        return SHORT_TUFT_FRACTION * short + (1 - SHORT_TUFT_FRACTION) * tall
+
+    return (
+        average(short_tuft(i) for i in range(3)),
+        projected_tuft_area(meadow_tuft(True)[0]),
+        projected_tuft_area(coarse_tuft()),
+        projected_tuft_area(tall_grass_tuft(False)),
+        projected_tuft_area(tall_grass_tuft(True)),
+        rosettes(False),
+        rosettes(True),
     )
-    return tuple(np.mean([projected_tuft_area(form) for form in group], axis=0) for group in forms)
 
 
 def unresolved_stem_fractions(distance, view_cosine, tall_grass=0.0):
@@ -124,7 +139,7 @@ def unresolved_stem_fractions(distance, view_cosine, tall_grass=0.0):
     if not active.any():
         return remaining.T
     view = view_cosine[active]
-    short, tall, coarse, short_forb, tall_forb, bunch, coarse_bunch = (
+    short, tall, coarse, bunch, coarse_bunch, forb, near_forb = (
         np.interp(view, PROJECTION_COSINES, area) for area in ground_tuft_areas()
     )
     distance = distance[active]
@@ -136,7 +151,7 @@ def unresolved_stem_fractions(distance, view_cosine, tall_grass=0.0):
     bunch_area = bunch + coarse_share * (coarse_bunch - bunch)
     tall_grass = np.broadcast_to(tall_grass, active.shape)[active]
     grass_area += tall_grass * (bunch_area - grass_area)
-    forb_area = short_share * short_forb + (1 - short_share) * tall_forb
+    forb_area = forb + forb_detail_share(distance) * (near_forb - forb)
     lo, hi = OPEN_GROUND_SCALE
     mean_scale_squared = (lo**2 + lo * hi + hi**2) / 3
     retained = open_ground_geometry_share(distance) * mean_scale_squared

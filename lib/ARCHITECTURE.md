@@ -219,6 +219,10 @@ Vegetation keeps geographic anchors stable. Seasonal state changes visible
 foliage, snow and wetness. View preparation represents the same stand with
 instances, simplified geometry or filtered material cover. It preserves
 joint foliage and substrate visibility when filtering the layers.
+Open-ground rosettes reserve the outline of the detailed plant at every
+distance. Both leaf resolutions share the same petiole roots and tips.
+Flowering stems add to the basal leaves. The filtered layer uses the
+projected silhouettes of the same short and tall forms.
 Sedges and reeds use the nearest solved freshwater level, the climate prior
 and exposed soil clear of routes and revetments. Only still water supports
 the tall reed patches. `vegetation/bank_vegetation.py` selects each form
