@@ -299,7 +299,7 @@ from outshine.architecture.transport.viaducts import (
 )
 from outshine.architecture.transport.walk_wall_guards import (
     WalkGuardSite,
-    draw_bank_guards,
+    bank_walk_edges,
     platform_guard_site,
     stair_walk_edges,
 )
@@ -4188,11 +4188,14 @@ def _fit_ground_contacts(
         cap = body.mesh(source, footprint, bank_stations=rim_stations)
         meshes.add("water", *cap)
         water_stage_walls(meshes, source, cap, contacts)
+    bank_walk_edge = None
     if len(banks):
         crests = shore_walls(meshes, "ground", source, shore, dry_banks=banks)
         if crests:
             walks = roads["sidewalk"].union(roads["paving"])
-            draw_bank_guards(meshes, crests, walks, extent.difference(bodies), crossings)
+            bank_walk_edge = bank_walk_edges(
+                crests, walks, extent.difference(bodies), crossings
+            )
     if routes:
         draw_tram_approaches(meshes, routes, junctions, tram)
         tracks = {}
@@ -4230,7 +4233,9 @@ def _fit_ground_contacts(
         openings=openings,
         walk_edges=walk_edges,
         wall_ground=wall_ground,
-        stair_walk_edge=stair_walk_edge,
+        retained_walk_edges=tuple(
+            edge for edge in (stair_walk_edge, bank_walk_edge) if edge is not None
+        ),
         walk_guard_sites=tuple(walk_guard_sites),
         stair_guard_site=stair_guard_site,
         rail_decks=rail_decks,

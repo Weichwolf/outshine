@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from outshine.architecture.transport.stair_guards import StairGuardSite
     from outshine.architecture.transport.viaducts import Viaduct
     from outshine.architecture.transport.walk_wall_guards import (
-        StairWalkEdge,
+        RetainedWalkEdge,
         WalkGuardSite,
     )
     from outshine.terrain.wall_ground import WallGround
@@ -348,7 +348,7 @@ class GroundContactFit:
     openings: BaseGeometry
     walk_edges: dict[int, list[BaseGeometry]]
     wall_ground: WallGround | None
-    stair_walk_edge: StairWalkEdge | None
+    retained_walk_edges: tuple[RetainedWalkEdge, ...]
     walk_guard_sites: tuple[WalkGuardSite, ...]
     stair_guard_site: StairGuardSite
     rail_decks: Sequence
