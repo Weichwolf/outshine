@@ -169,6 +169,9 @@ uniform vec2 reflectionCurvature0;
 uniform vec2 reflectionCurvature1;
 uniform float reflectionTolerance;
 uniform mat4 shadowMatrix;
+uniform mat4 midShadowMatrix;
+uniform ivec3 midShadowTile;
+uniform float midShadowWidth;
 uniform mat4 localShadowMatrix;
 uniform mat4 nearShadowMatrix;
 uniform ivec3 regionalShadowTile;
@@ -392,6 +395,8 @@ float celestialVisibility(vec3 position, vec3 normal) {
   vec4 worldPoint = vec4(position, 1.);
   vec3 localUV = (localShadowMatrix * worldPoint).xyz * .5 + .5;
   float localWeight = shadowWeight(localUV);
+  vec3 midUV = (midShadowMatrix * worldPoint).xyz * .5 + .5;
+  float midWeight = shadowWeight(midUV);
   // Transmitting leaves can be lit on either side of the receiver plane.
   float facing = dot(normal, shadowMoon ? moonDirection : sun);
   float lightAngle = abs(facing);
@@ -400,20 +405,25 @@ float celestialVisibility(vec3 position, vec3 normal) {
   float regionalVisibility = 1.;
   float outsideVisibility = 1.;
   if (all(greaterThan(regionalUV, vec3(0.))) && all(lessThan(regionalUV, vec3(1.)))) {
-    if (localWeight < 1.) {
+    if (midWeight < 1.) {
       float texel = regionalShadowSpan.x / float(regionalShadowTile.z);
       float bias = (.30 + 1.45 * texel * slope) / regionalShadowSpan.y;
       regionalVisibility = compareShadowDepth(regionalShadowTile,
                                              vec3(regionalUV.xy, regionalUV.z - bias));
     }
-    if (localWeight > 0.) {
+    if (midWeight > 0.) {
       // Keep regional occluders on the sunward side of the local map's near plane.
       float localNear = regionalUV.z - localUV.z * localShadowSpan.y / regionalShadowSpan.y;
       outsideVisibility = compareShadowDepth(regionalShadowTile, vec3(regionalUV.xy, localNear));
     }
   }
-  if (localWeight == 0.)
+  if (midWeight == 0.)
     return regionalVisibility;
+  float midVisibility = localWeight < 1.
+    ? localDepthVisibility(midShadowTile, midUV, vec2(midShadowWidth, localShadowSpan.y),
+                           midShadowMatrix, normal, facing, slope) : 1.;
+  if (localWeight == 0.)
+    return mix(regionalVisibility, midVisibility * outsideVisibility, midWeight);
   vec3 nearUV = (nearShadowMatrix * worldPoint).xyz * .5 + .5;
   float nearWeight = shadowWeight(nearUV);
   float localVisibility = nearWeight < 1.
@@ -425,7 +435,7 @@ float celestialVisibility(vec3 position, vec3 normal) {
                                                 nearSpan, nearShadowMatrix, normal, facing, slope);
     localVisibility = mix(localVisibility, nearVisibility, nearWeight);
   }
-  return mix(regionalVisibility, localVisibility * outsideVisibility, localWeight);
+  return mix(midVisibility, localVisibility, localWeight) * outsideVisibility;
 }
 
 float reflectionLayers() {
