@@ -71,12 +71,16 @@ class StairApproachFit(unittest.TestCase):
         features = [("transportation", street, {"class": "minor", "width": 5})]
         return homes, features
 
-    def test_shared_court_can_have_two_full_width_street_contacts(self):
-        homes, features = self.courtyard()
-        level, faces = strip(-17, 0.65, 0.12, 0.12)
-        verge, slope = strip(0.65, 1.25, 0.12, 0)
+    def steep_verge(self, height=0.12):
+        level, faces = strip(-17, 0.65, height, height)
+        verge, slope = strip(0.65, 1.25, height, 0)
         terrain = {"ground": (level + verge, faces + (np.array(slope) + 4).tolist())}
         pavement = {"road": strip(1.25, 6.25, 0, 0)}
+        return terrain, pavement
+
+    def test_shared_court_can_have_two_full_width_street_contacts(self):
+        homes, features = self.courtyard()
+        terrain, pavement = self.steep_verge()
         for pair in (homes[1:], homes[:0:-1]):
             fronts = frontages(
                 pair,
@@ -125,6 +129,36 @@ class StairApproachFit(unittest.TestCase):
         pavement = {"road": strip(1.25, 6.25, 0, 0)}
         for vertices, _ in (terrain["ground"], pavement["road"]):
             vertices[:] = [(x, y, x * 0.02) for x, y, _ in vertices]
+        self.check_court(homes, features, terrain, pavement)
+
+    def test_street_tie_moves_around_stairs_after_fitting_a_steep_verge(self):
+        for shift in (-0.3, 0, 0.3):
+            homes, features = self.courtyard()
+            homes[0].polygon = shapely.affinity.translate(homes[0].polygon, shift, 0)
+            with self.subTest(shift=shift):
+                self.check_court(homes, features, *self.steep_verge())
+
+    def test_stair_foot_lifts_to_keep_the_lowest_tread_clear(self):
+        homes, features = self.courtyard()
+        terrain, pavement = self.steep_verge(0.16)
+        self.check_court(homes, features, terrain, pavement)
+        fronts = frontages(
+            homes,
+            [()] * 3,
+            features,
+            shapely.Polygon(),
+            terrain,
+            pavement,
+            WallGround(terrain | pavement),
+        )
+        for front in fronts.values():
+            self.assertEqual(front.risers, 3)
+            self.assertAlmostEqual(front.ground, 0.015)
+            self.assertAlmostEqual(
+                front.ground + (0.45 - front.ground) / front.risers, 0.16
+            )
+
+    def check_court(self, homes, features, terrain, pavement):
         for forms in (homes, homes[::-1]):
             fronts = frontages(
                 forms,

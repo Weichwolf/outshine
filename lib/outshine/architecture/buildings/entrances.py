@@ -47,6 +47,7 @@ APPROACH_WALL_GAP_M = 0.02
 WALK_WIDTH_M = 1.55
 PATH_OVERLAP_M = 0.45
 SUPPORT_SAMPLE_M = 0.25
+WALK_TURN_INSET_M = 0.35
 LANDING_DEPTH_M = 0.72
 TREAD_DEPTH_M = 0.30
 APPROACH_DEPTH_M = LANDING_DEPTH_M + 3 * TREAD_DEPTH_M
@@ -470,7 +471,7 @@ def _entry_candidates(
                 # Turn on the lower landing, clear of the stair and its guards.
                 skew = abs((tie - end) @ axis) > WALK_WIDTH_M / 2
                 landing = WALK_WIDTH_M if skew else LANDING_DEPTH_M
-                turn = end + (landing / 2 if skew else -0.35) * normal
+                turn = end + (landing / 2 if skew else -WALK_TURN_INSET_M) * normal
                 access = shapely.LineString([turn, tie])
                 foot = _entry_strip(
                     end, axis, normal, -TREAD_DEPTH_M, landing, WALK_WIDTH_M
@@ -625,11 +626,8 @@ def entrance_treads(rise, count=None):
     )
 
 
-def _stoop_supported(candidate, bottom, landing, ground, count=None):
-    if ground.height_range(candidate.approach) is None:
-        return False
-    skirt = landing - ENTRY_SLAB_DEPTH_M
-    for start, stop, drop in entrance_treads(bottom - landing, count):
+def _tread_footprints(candidate, rise, count):
+    for start, stop, drop in entrance_treads(rise, count):
         footprint = _entry_strip(
             candidate.point,
             candidate.axis,
@@ -638,6 +636,14 @@ def _stoop_supported(candidate, bottom, landing, ground, count=None):
             stop,
             APPROACH_WIDTH_M,
         )
+        yield footprint, drop
+
+
+def _stoop_supported(candidate, bottom, landing, ground, count=None):
+    if ground.height_range(candidate.approach) is None:
+        return False
+    skirt = landing - ENTRY_SLAB_DEPTH_M
+    for footprint, drop in _tread_footprints(candidate, bottom - landing, count):
         level = bottom - drop
         if (
             ground.open_floor(
@@ -891,6 +897,23 @@ def _stair_contact(candidate, approach):
     return area, start, edge
 
 
+def _raised_landing(candidate, bottom, level, ground, count):
+    """Lift the foot only enough to clear soil beneath each equal riser."""
+    for i, (footprint, _) in enumerate(
+        _tread_footprints(candidate, bottom - level, count)
+    ):
+        if not i:
+            continue
+        heights = ground.height_range(footprint)
+        if heights is None:
+            return None
+        # Tread i sits at bottom + (level - bottom) * i / count.
+        level = max(level, bottom + (heights[1] - bottom) * count / i)
+    if level >= bottom or int(np.ceil((bottom - level) / RISER_M)) != count:
+        return None
+    return level
+
+
 def _fit_stair_approach(candidate, bottom, ground, routes):
     """Fit the lower landing to the public path when the raw soil is too steep."""
     target = routes.heights(candidate.tie[None, :])[0]
@@ -904,7 +927,14 @@ def _fit_stair_approach(candidate, bottom, ground, routes):
         return None
     level = max(target, bottom - count * MAX_FITTED_RISER_M)
     if not _stoop_supported(candidate, bottom, level, ground, count):
-        return None
+        lifted = _raised_landing(candidate, bottom, level, ground, count)
+        if (
+            lifted is None
+            or lifted <= level
+            or not _stoop_supported(candidate, bottom, lifted, ground, count)
+        ):
+            return None
+        level = lifted
     contact = _stair_contact(candidate, candidate.approach)
     if contact is None:
         return None
@@ -1058,6 +1088,39 @@ def _street_contacts(transport, carriageways, excluded):
     return shapely.STRtree(shapely.get_parts(streets))
 
 
+def _courtyard_offsets(candidate, stairs):
+    """Aim through the gap between stairs on opposite sides of a court."""
+    if candidate.turn is None:
+        return
+    point, normal, axis = candidate.point, candidate.normal, candidate.axis
+    reach = (candidate.tie - point) @ normal - PATH_OVERLAP_M
+    sides = ([], [])
+    for flight in stairs:
+        xy = shapely.get_coordinates(flight) - point
+        along, across = xy @ normal, xy @ axis
+        if along.min() <= candidate.depth or along.max() >= reach:
+            continue
+        if across.min() > 0:
+            sides[1].append((across.min(), along.min(), along.max()))
+        elif across.max() < 0:
+            sides[0].append((across.max(), along.min(), along.max()))
+    if not all(sides):
+        return
+    left, a, b = max(sides[0])
+    right, c, d = min(sides[1])
+    if right - left < WALK_WIDTH_M or min(b, d) <= max(a, c):
+        return
+    center = (left + right) / 2
+    run = (max(a, c) + min(b, d)) / 2
+    # Project from each possible landing turn through the gap to the street.
+    for shift in (-WALK_TURN_INSET_M, WALK_WIDTH_M / 2):
+        turn = candidate.depth + shift
+        if run > turn:
+            offset = center * (reach - turn) / (run - turn)
+            if abs(offset) <= ENTRY_REACH_M:
+                yield offset
+
+
 def _entrance_cells(area):
     x0, y0, x1, y1 = (floor(v / ENTRY_REACH_M) for v in area.bounds)
     return product(range(x0, x1 + 1), range(y0, y1 + 1))
@@ -1201,7 +1264,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         )
 
     preferred = ranked(matches)
-    conflicts = set()
+    conflicts = {}
 
     def options():
         yield from preferred
@@ -1215,8 +1278,11 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             if not row.approach.intersects(destinations)
         )
 
-        # Move the street tie sideways by half a walk before giving up a door.
-        for i in sorted(conflicts):
+        yield from shifted_options(conflicts)
+
+    def shifted_options(indices):
+        # Retry only the offsets collected during overlap checks.
+        for i in sorted(indices):
             if i in decided:
                 continue
             form = forms[i]
@@ -1224,7 +1290,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             for network in (paths, streets):
                 yield from ranked(
                     (i, tall, row)
-                    for offset in (-WALK_WIDTH_M / 2, WALK_WIDTH_M / 2)
+                    for offset in sorted(conflicts[i])
                     for row in candidates(i, form, tall, network, offset)
                     if row.turn is not None
                     and (network is paths or not row.approach.intersects(destinations))
@@ -1246,8 +1312,15 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         occupied = shapely.STRtree([front.approach for front in result.values()])
         repaired = []
         routes = None
-        for i, tall, candidate in rejected:
-            if i in decided:
+
+        def repair_options():
+            # Rough soil can hide an overlap until the flight depth is established.
+            tried = set(conflicts)
+            yield from rejected
+            yield from shifted_options(conflicts.keys() - tried)
+
+        for i, tall, candidate in repair_options():
+            if i in decided or candidate.direct:
                 continue
             if routes is None:
                 routes = WallGround(pavement)
@@ -1381,7 +1454,13 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             or shapely.relate_pattern(raised, result[j].approach, "T********")
             for j in nearby
         ):
-            conflicts.add(i)
+            offsets = conflicts.setdefault(i, {-WALK_WIDTH_M / 2, WALK_WIDTH_M / 2})
+            if len(nearby) >= 2:
+                offsets.update(
+                    _courtyard_offsets(
+                        candidate, (result[j].stairs for j in nearby if j in stoops)
+                    )
+                )
             continue
         if repair is not None and sill is None:
             # A repaired landing may share pavement only with another flight.

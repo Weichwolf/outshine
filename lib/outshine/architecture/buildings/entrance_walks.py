@@ -201,10 +201,20 @@ def fit_entrance_walk(
     if not np.isfinite(levels).all():
         return None
     contact_levels = dict(zip(on_contact, levels, strict=True))
-    frames = np.broadcast_to(np.eye(2) / grade, (len(surface.triangles), 2, 2))
+    # Use the hillside grade only when the fixed contacts demand it.
+    target = min(grade, MAXIMUM_GRADE) if additional_landings else grade
+    frames = np.broadcast_to(np.eye(2) / target, (len(surface.triangles), 2, 2))
     fit = fit_surface_heights(
         surface, frames, fixed=contact_levels | landing_pins, budget=FIT_BUDGET
     )
+    if (
+        target < grade
+        and fit.report.get("reason") == "infeasible_contacts_or_grade_constraints"
+    ):
+        frames = np.broadcast_to(np.eye(2) / grade, frames.shape)
+        fit = fit_surface_heights(
+            surface, frames, fixed=contact_levels | landing_pins, budget=FIT_BUDGET
+        )
     if (
         fit.mesh is None
         and fit.report.get("reason") == "infeasible_contacts_or_grade_constraints"
