@@ -10,22 +10,8 @@ import shapely
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     ENTRANCE_LIGHT_REACH_M,
 )
-from outshine.architecture.buildings.plinth_grade_contacts import (
-    DRAINAGE_DEPTH_RESOLUTION_M,
-    DRAINAGE_MARGIN_M,
-    DRAINAGE_SAMPLE_LIMIT,
-    DRAINAGE_SAMPLE_M,
-)
 from outshine.architecture.buildings.station_stops import MAXIMUM_BOARDING_ERROR_M
 from outshine.architecture.transport.heights import _face_gradients
-from outshine.architecture.transport.passage_approaches import (
-    passage_retaining_contacts,
-)
-from outshine.architecture.transport.passage_decks import (
-    passage_deck,
-    passage_deck_piers,
-)
-from outshine.architecture.transport.passage_edges import passage_edges
 from outshine.architecture.transport.paved_walk_routes import (
     _continuous_panels,
     find_paved_walk,
@@ -34,7 +20,6 @@ from outshine.architecture.transport.pavement_links import (
     LINK_SPACING_M,
     minimum_tie_length,
 )
-from outshine.architecture.transport.return_walks import return_walk_sides
 from outshine.architecture.transport.road_grade_contacts import (
     intersection_points,
     pavement_edge_profile,
@@ -43,12 +28,6 @@ from outshine.architecture.transport.road_grade_contacts import (
     surface_index,
 )
 from outshine.architecture.transport.stair_guards import HANDRAIL_HEIGHT_M
-from outshine.architecture.transport.stairs import (
-    GROUND_FLIGHT_LIMIT,
-    GROUND_LANDING_M,
-    draw_suspended_stair,
-    fit_stairway_with_rest,
-)
 from outshine.architecture.transport.tram_rails import (
     FLANGEWAY_DEPTH_M,
     FLANGEWAY_WIDTH_M,
@@ -64,15 +43,12 @@ from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.geodesy import metres_at
-from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,
-    face_height,
-    surface_overlay,
+    has_matching_surface,
 )
 from outshine.geometry.triangle_projection import project_triangles
-from outshine.terrain.drainage import added_ponding_depth
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     at_grade_width,
@@ -81,18 +57,13 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.mesh_drainage import floor_drainage
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.crossing_contacts import _crossing_serves_approach
-from shapely.ops import substring
 
 from .grade_certificates import (
     audit_ties,
     elbow_contact_levels,
     elbow_peak_lower_um,
-    endpoint_change_mm,
     perpendicular_floor_bound,
-    pinned_cut_bound,
-    strip_expansion_mm2,
     transverse_run_bound,
-    walk_run_bound,
 )
 from .hall_approach_review import hall_approaches
 from .route_review import HERE, _assemble
@@ -350,12 +321,23 @@ def _check_end_ties(world, axis, case):
     return report
 
 
+def _upper_pavement(world):
+    ground = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
+    v, f = ground.vertices, ground.triangles
+    for plan in world.architecture.passage_walks:
+        for walk in (plan, *plan.side_returns):
+            v, f = cut_terrain(v, f, walk.footprint)
+            f = np.vstack((f, walk.floor.triangles + len(v)))
+            v = np.vstack((v, walk.floor.vertices))
+    return Mesh(v, f)
+
+
 def _pavement_slopes(world, tie, case, *, transition=False, branch=False):
     start, end = np.asarray(tie.coords)
     along = (end - start) / tie.length
     # Allow 0.1 mm at fixed boundaries for translated geodetic windows.
     area = tie.buffer(case["pavement_width_m"] / 2, cap_style="flat").buffer(-1e-4)
-    mesh = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
+    mesh = _upper_pavement(world)
     v, f = mesh.vertices, mesh.triangles
     faces = f[scan_window_faces(v, f, area.bounds)]
     panels = shapely.polygons(v[faces, :2])
@@ -381,7 +363,15 @@ def _pavement_slopes(world, tie, case, *, transition=False, branch=False):
         seam = shapely.LineString(
             start + case["pavement_width_m"] * np.array([[-0.5], [0.5]]) * across
         )
-        profile = pavement_edge_profile(mesh, surface_index(mesh), seam)
+        surface = next(
+            (
+                plan.floor
+                for plan in world.architecture.passage_walks
+                if plan.footprint.buffer(CONTACT_TOLERANCE_M).covers(seam)
+            ),
+            mesh,
+        )
+        profile = pavement_edge_profile(surface, surface_index(surface), seam)
         assert profile is not None
         edges = np.diff(profile.coords, axis=0)
         fixed = float(np.max(abs(edges[:, 2]) / np.linalg.norm(edges[:, :2], axis=1)))
@@ -608,89 +598,6 @@ def _tram_walk(world, case, linked):
     }
 
 
-def _walk_ground(pavement, ground, footprint):
-    triangles = []
-    for surface in (pavement, ground):
-        vertices, faces = surface.vertices, surface.triangles
-        nearby = scan_window_faces(vertices, faces, footprint.buffer(0.1).bounds)
-        triangles.append(vertices[faces[nearby]])
-    points = np.concatenate(triangles).reshape(-1, 3)
-    return Mesh(points, np.arange(len(points)).reshape(-1, 3))
-
-
-def _review_return_walk(world, plan, case):
-    floor = plan.floor
-    v, f = floor.vertices, floor.triangles
-    index = surface_index(floor)
-    assert _continuous_panels(floor, index, np.arange(len(f)), plan.footprint)
-    # Keep both end caps inside the proposed surface. The existing
-    # pavement beyond them has not been fitted to the new landings.
-    inset = case["pavement_width_m"] / 4
-    line = substring(plan.course, inset, plan.course.length - inset)
-    for guide in (line, line.reverse()):
-        route = find_paved_walk(
-            floor,
-            plan.footprint,
-            guide.coords[0],
-            guide.coords[-1],
-            width=case["width_m"],
-            maximum_grade=case["maximum_grade"],
-            maximum_crossfall=case["maximum_crossfall"],
-            maximum_sites=64,
-            maximum_traces=len(guide.coords),
-            verified_guides=(guide,),
-        )
-        assert route is not None and abs(route.length - line.length) < 1e-5
-    # Check the full width, including the portions outside the trace.
-    direction = np.subtract(plan.course.coords[-1], plan.course.coords[0])
-    direction /= np.linalg.norm(direction)
-    slopes = _face_gradients(v[:, :2], f, v[:, 2])
-    grade = float(abs(slopes @ direction).max())
-    assert grade <= case["maximum_grade"]
-    assert abs(slopes @ (direction[::-1] * [-1, 1])).max() < 1e-7
-    finish = WALK_FINISH_ALLOWANCE_M
-    body = ClearanceCut(v[f] + [0, 0, finish], case["headroom_m"] - finish)
-    conflicts = []
-    for name, (vertices, faces) in world.items():
-        if len(faces):
-            near = scan_window_faces(vertices, faces, plan.footprint.bounds)
-            if body.intersects_surface(vertices, faces[near]):
-                conflicts.append(name)
-    ground = Mesh(*world["ground"])
-    xy, ramp, existing = surface_overlay(floor, ground, plan.footprint)
-    change = face_height(floor, ramp, xy) - face_height(ground, existing, xy)
-    pavement = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
-    walls = return_walk_sides(plan, _walk_ground(pavement, ground, plan.footprint))
-    assert walls is not None
-    rim, seat = walls
-    lengths = np.linalg.norm(np.diff(rim[:, :, :2], axis=1), axis=2).sum()
-    np.testing.assert_allclose(
-        lengths + 2 * case["pavement_width_m"], plan.footprint.length, atol=1e-4
-    )
-    offsets = (
-        case["pavement_width_m"] * np.array([[-0.5], [0.5]]) * direction[::-1] * [-1, 1]
-    )
-    steps = [
-        pavement_seam_step(floor, pavement, shapely.LineString(point + offsets))
-        for point in (plan.course.coords[0], plan.course.coords[-1])
-    ]
-    assert None not in steps
-    assert set(conflicts) <= {"ground", "retaining wall", *PAVED_WALK_MATERIALS}
-    return {
-        "end_steps_m": steps,
-        "side_length_m": round(float(lengths), 3),
-        "maximum_wall_m": round(float(abs(rim[:, :, 2] - seat).max()), 3),
-        "course_m": round(plan.course.length, 3),
-        "traced_m": round(line.length, 3),
-        "sloped_run_m": round(plan.run_m, 3),
-        "setback_m": round(plan.setback_m, 3),
-        "maximum_grade": grade,
-        "ground_cut_m": round(float(-change.min(initial=0)), 3),
-        "ground_fill_m": round(float(change.max(initial=0)), 3),
-        "existing_conflicts": sorted(conflicts),
-    }
-
-
 def _passage_path(world, case):
     (passage,) = (
         item
@@ -907,7 +814,7 @@ def _hall_elbow_review(world, hall, surface, case):
 
 
 def _stair_hall_review(world, case, side):
-    """Check the physical opening separately from the unfinished grade fit."""
+    """Check the hall opening across the finished side landing."""
     (hall,) = (
         item
         for item in world.architecture.covered_walks
@@ -915,7 +822,7 @@ def _stair_hall_review(world, case, side):
     )
     path = hall.route
     strip = path.buffer(case["width_m"] / 2, quad_segs=32)
-    surface = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
+    surface = _upper_pavement(world)
     floor, slopes = _strip_floor(surface, strip)
     _check_headroom(world, floor, strip.bounds, case)
     lights = sum(
@@ -933,326 +840,57 @@ def _stair_hall_review(world, case, side):
     }
 
 
-def _side_return_review(world, case, plan, side):
-    (option,) = (item for item in plan.side_returns if item.link == side)
-    patch, main = option.floor, plan.floor
-    step = pavement_seam_step(main, patch, option.seam)
-    assert step is not None and step <= CONTACT_TOLERANCE_M, step
-    joined = Mesh(
-        np.vstack((main.vertices, patch.vertices)),
-        np.vstack((main.triangles, patch.triangles + len(main.vertices))),
-    )
-    path = option.course
-    for direction in (path, path.reverse()):
-        trace = find_paved_walk(
-            joined,
-            path.buffer(case["pavement_width_m"]),
-            direction.coords[0],
-            direction.coords[-1],
-            width=case["width_m"],
-            maximum_grade=case["maximum_grade"],
-            maximum_crossfall=case["maximum_crossfall"],
-            maximum_sites=65536,
-            maximum_traces=len(path.coords),
-            verified_guides=(direction,),
-        )
-        assert trace is not None and abs(trace.length - path.length) < 1e-5
-    # Distinguish new conflicts away from the original walk from the
-    # existing facade crossing that still needs an opening.
-    outside = option.footprint.difference(
-        side.buffer(
-            case["pavement_width_m"] / 2 + CONTACT_TOLERANCE_M, cap_style="square"
-        )
-    )
-    floor, _ = _strip_floor(patch, outside)
-
-    def conflicts(triangles):
-        finish = WALK_FINISH_ALLOWANCE_M
-        body = ClearanceCut(triangles + [0, 0, finish], case["headroom_m"] - finish)
-        return sorted(
-            name
-            for name, (points, faces) in world.items()
-            if len(faces)
-            and body.intersects_surface(
-                points, faces[scan_window_faces(points, faces, option.footprint.bounds)]
-            )
-        )
-
-    extra = conflicts(floor)
-    assert set(extra) <= {"ground"}, extra
-    existing = conflicts(patch.vertices[patch.triangles])
-    assert set(existing) <= {"ground", *PAVED_WALK_MATERIALS}, existing
-    return {
-        "width_m": round(option.width_m, 3),
-        "trace_m": round(path.length, 3),
-        "off_axis_conflicts": extra,
-        "existing_conflicts": existing,
-        "stair_hall": _stair_hall_review(world, case, side),
-    }
-
-
-def _passage_side_trial(world, case, plan, pavement, side):
-    """Keep both gate profiles for the bound. Test a flight between reserved landings."""
-    start, end = np.asarray(side.coords)
-    along = (end - start) / side.length
-    across = along[::-1] * [-1, 1]
-    width = case["pavement_width_m"]
-    offsets = width * np.array([[-0.5], [0.5]]) * across
-    gates = start + offsets, end + offsets
-    assert plan.footprint.covers(shapely.LineString(gates[0]))
-    bound = walk_run_bound(
-        plan.floor,
-        *gates,
-        case["maximum_grade"],
-        case["maximum_crossfall"],
-        last_mesh=pavement,
-    )
-    assert bound and bound["continuous_tread_endpoint_change_mm"] > 0, bound
-
-    extra = strip_expansion_mm2(side, width, case["width_m"], bound["minimum_run_mm"])
-    assert extra > 0
-
-    # Reserve the entire oblique mouth and a landing beyond its farthest corner.
-    lip = []
-    for offset in offsets:
-        edge = shapely.LineString([start + offset, end + offset])
-        point = edge.intersection(plan.footprint.boundary)
-        assert point.geom_type == "Point" and not point.is_empty
-        lip.append(point.coords[0])
-    profile = pavement_edge_profile(
-        plan.floor, surface_index(plan.floor), shapely.LineString(lip)
-    )
-    assert profile is not None
-    z = np.asarray(profile.coords)[:, 2]
-    bottom = float((z.min() + z.max()) / 2)
-    top = WallGround.from_triangles(pavement.vertices[pavement.triangles]).heights(
-        end[None]
-    )[0]
-    toe = ((np.asarray(lip) - start) @ along).max() + GROUND_LANDING_M
-    assert toe < side.length - GROUND_LANDING_M
-    axis = shapely.LineString([start + toe * along, end - GROUND_LANDING_M * along])
-    trial = fit_stairway_with_rest(
-        axis,
-        width,
-        bottom,
-        top,
-        "trial stair",
-        rest_depth=GROUND_LANDING_M,
-        max_risers=GROUND_FLIGHT_LIMIT,
-    )
-    assert trial is not None
-    buffers = MeshBuffers()
-    draw_suspended_stair(buffers, trial, 0.22)
-    buffers.pack()
-    # Test the tread and riser skin against every existing material, including
-    # the old footway. No terrain or building cuts are assumed here.
-    scene = dict(world.items())
-    scene[trial.material] = buffers[trial.material]
-    report = stair_profile(scene, axis, {trial.material})
-    assert report["status"] == "treads and risers verified", report
-    return {
-        "fixed_gates": bound,
-        "step_free_return": _side_return_review(world, case, plan, side),
-        "regular_strip_extra_mm2": extra,
-        "unconnected_flight": report,
-    }
-
-
-def _passage_discharge(world, plan, pavement, terrain, width):
-    """Check the drainage surface with piers below the plate deck."""
-    area = plan.footprint.union(plan.side_returns[0].footprint)
-    support = _walk_ground(
-        pavement, terrain, area.buffer(DRAINAGE_MARGIN_M + DRAINAGE_SAMPLE_M)
-    )
-    clearance = 0.05
-    deck = passage_deck(plan, support, thickness_m=0.025, clearance_m=clearance)
-    assert deck is not None
-    edges = passage_edges(plan, deck, support)
-    assert edges is not None
-    trim, bottom = edges.fascia
-    wall, toe = edges.abutments
-    assert np.allclose(trim[:, :, 2] - bottom, deck.thickness_m)
-    assert (wall[:, :, 2] - toe).min() >= clearance - CONTACT_TOLERANCE_M
-    perimeter = np.concatenate((trim, wall))[:, :, :2]
-    length = np.linalg.norm(perimeter[:, 1] - perimeter[:, 0], axis=1).sum()
-    assert abs(length - deck.opening.length) <= CONTACT_TOLERANCE_M * len(perimeter), (
-        length,
-        deck.opening.length,
-    )
-    xy, top, bottom = surface_overlay(deck.soffit, support, area.envelope)
-    gap = face_height(deck.soffit, top, xy) - face_height(support, bottom, xy)
-    assert gap.min() >= clearance - CONTACT_TOLERANCE_M
-    slab = deck.soffit.vertices[deck.soffit.triangles]
-    assert (
-        abs(shapely.area(shapely.polygons(slab[:, :, :2])).sum() - deck.opening.area)
-        < 1e-4
-    )
-
-    def sampler(mesh):
-        return WallGround.from_triangles(mesh.vertices[mesh.triangles]).heights
-
-    before = sampler(support)
-    after = sampler(deck.drainage_floor)
-    blocked = shapely.union_all(world.architecture.building_footprints)
-    # A roof over the existing side walk is not a ground obstruction.
-    blocked = blocked.difference(plan.links[0].buffer(width / 2))
-    piers = passage_deck_piers(
-        deck,
-        area,
-        support,
-        radius_m=0.06,
-        spacing_m=1.5,
-        inset_m=0.16,
-        footing_m=0.2,
-        reach_m=1.25,
-        reserved=blocked,
-    )
-    assert piers
-    structures = [
-        (v, f[scan_window_faces(v, f, area.bounds)])
-        for name, (v, f) in world.items()
-        if len(f) and name.startswith(("foundation", "wall", "frame", "roof"))
-    ]
-    for pier in piers:
-        base = pier.contact.lower_contact
-        low = pier.foundation.vertices[:, 2].min()
-        high = pier.contact.upper_contact.vertices[:, 2].max()
-        bounds = base.vertices[base.triangles].copy()
-        bounds[:, :, 2] = low
-        volume = ClearanceCut(bounds, high - low)
-        for v, f in structures:
-            local = f[scan_window_faces(v, f, pier.footprint.bounds)]
-            assert not volume.intersects_surface(v, local), pier.footprint.bounds
-    barriers = shapely.union_all([pier.footprint for pier in piers])
-    peaks = []
-    for refinement in (2, 4):
-        added = added_ponding_depth(
-            before,
-            after,
-            area,
-            blocked,
-            pitch_m=DRAINAGE_SAMPLE_M / refinement,
-            margin_m=DRAINAGE_MARGIN_M,
-            max_samples=DRAINAGE_SAMPLE_LIMIT * refinement**2,
-            added_barriers=barriers,
-        )
-        assert added is not None and added <= DRAINAGE_DEPTH_RESOLUTION_M, added
-        peaks.append(round(1000 * added, 2))
-    return {
-        "piers": len(piers),
-        "opening_perimeter_m": round(float(length), 3),
-        "open_m2": round(deck.opening.area, 3),
-        "added_ponding_mm": peaks,
-    }
-
-
 def _passage_approach(world, case, passage):
-    """Test the option on a copy of the pavement, including both real seams."""
-    (plan,) = world.architecture.passage_approach_options
-    (side,) = plan.links
+    """Verify both directions across the actual fork, deck and hall contacts."""
+    (plan,) = world.architecture.passage_walks
+    (side,) = plan.side_returns
+    built = Mesh(*world["sidewalk"])
+    for walk in (plan, side):
+        assert has_matching_surface(
+            walk.floor, built, walk.footprint, CONTACT_TOLERANCE_M
+        )
+    step = pavement_seam_step(plan.floor, side.floor, side.seam)
+    assert step is not None and step <= CONTACT_TOLERANCE_M
     path = plan.course
-    start = np.asarray(case["branch_ends_enu_m"][0])
-    finish = max(
-        passage.route.coords,
-        key=lambda p: np.linalg.norm(np.subtract(p, path.coords[-1])),
-    )
-    guide = shapely.LineString([start, *path.coords[1:-1], finish])
-    pavement = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
     width = case["pavement_width_m"]
-    ports = []
+    ends = []
     for leg, end in ((path.coords[:2], 0), (path.coords[-2:], 1)):
-        axis = np.subtract(*leg)
-        across = axis[::-1] * [-1, 1] / np.linalg.norm(axis)
-        seam = shapely.LineString(leg[end] + width * np.array([[-0.5], [0.5]]) * across)
-        ports.append(seam)
-        step = pavement_seam_step(plan.floor, pavement, seam)
-        assert step is not None and step <= CONTACT_TOLERANCE_M, step
-
-    bounds = guide.buffer(width).bounds
-    vertices, faces = cut_terrain(
-        *crop_triangles(pavement.vertices, pavement.triangles, bounds), plan.footprint
-    )
-    v, f = plan.floor.vertices, plan.floor.triangles
-    gates = shapely.multilinestrings(ports)
+        tangent = np.subtract(*leg)
+        across = tangent[::-1] * [-1, 1] / np.linalg.norm(tangent)
+        ends.append(
+            shapely.LineString(leg[end] + width * np.array([[-0.5], [0.5]]) * across)
+        )
+    ports = shapely.multilinestrings(ends)
     outlets = np.flatnonzero(
-        shapely.dwithin(shapely.points(v[:, :2]), gates, 2 * CONTACT_TOLERANCE_M)
-    )
-    flow = floor_drainage(v, f, outlets)
-    assert not flow.sinks, flow.depth.max()
-    combined = Mesh(np.vstack((vertices, v)), np.vstack((faces, f + len(vertices))))
-    for direction in (guide, guide.reverse()):
-        trace = find_paved_walk(
-            combined,
-            guide.buffer(width),
-            direction.coords[0],
-            direction.coords[-1],
-            width=case["width_m"],
-            maximum_grade=case["maximum_grade"],
-            maximum_crossfall=case["maximum_crossfall"],
-            maximum_sites=65536,
-            maximum_traces=len(guide.coords),
-            verified_guides=(direction,),
+        shapely.dwithin(
+            shapely.points(plan.floor.vertices[:, :2]), ports, 2 * CONTACT_TOLERANCE_M
         )
-        assert trace is not None and abs(trace.length - guide.length) < 1e-5
-
-    anchor = np.asarray(side.coords[:1])
-    old = WallGround.from_triangles(pavement.vertices[pavement.triangles]).heights(
-        anchor
     )
-    proposed = WallGround.from_triangles(v[f]).heights(anchor)
-    assert np.isfinite(old).all() and abs(old[0] - proposed[0]) <= CONTACT_TOLERANCE_M
-    direct = shapely.LineString([*plan.direct.coords[:2], anchor[0]])
-    assert plan.direct.buffer(case["width_m"] / 2).covers(direct)
-    required = endpoint_change_mm(
-        pavement, direct, case["maximum_grade"], case["maximum_crossfall"]
+    assert not floor_drainage(plan.floor.vertices, plan.floor.triangles, outlets).sinks
+    start = case["branch_ends_enu_m"][0]
+    finish = max(
+        passage.route.coords, key=lambda point: path.distance(shapely.Point(point))
     )
-    assert required > 0
-    finish = WALK_FINISH_ALLOWANCE_M
-    body = ClearanceCut(v[f] + [0, 0, finish], case["headroom_m"] - finish)
-    conflicts = [
-        name
-        for name, (points, triangles) in world.items()
-        if len(triangles)
-        and body.intersects_surface(
-            points,
-            triangles[scan_window_faces(points, triangles, plan.footprint.bounds)],
-        )
-    ]
-    assert set(conflicts) <= {"ground", "retaining wall", *PAVED_WALK_MATERIALS}, (
-        conflicts
-    )
-    terrain = Mesh(*world["ground"])
-    (branch,) = plan.side_returns
-    support = _walk_ground(pavement, terrain, plan.footprint.union(branch.footprint))
-    walls = passage_retaining_contacts(plan, support)
-    assert walls is not None
-    rim, seat = walls
-    runs = shapely.linestrings(rim[:, :, :2])
-    length = shapely.length(runs).sum()
-    expected = plan.footprint.length + branch.footprint.length - 2 * branch.seam.length
-    assert abs(length - expected) < 1e-4
-    assert not shapely.intersects(runs, branch.seam).any()
-    for end in (path.coords[0], path.coords[-1]):
-        gate = shapely.dwithin(
-            runs, shapely.Point(end), width / 2 - CONTACT_TOLERANCE_M
-        )
-        assert gate.any() and np.array_equal(rim[gate, :, 2], seat[gate])
-    changes = []
-    for surface in (terrain, pavement):
-        xy, a, b = surface_overlay(plan.floor, surface, plan.footprint)
-        changes.append(face_height(plan.floor, a, xy) - face_height(surface, b, xy))
-    change = np.concatenate(changes)
+    through = shapely.LineString([start, *path.coords[1:-1], finish])
+    for course in (through, side.course):
+        for direction in (course, course.reverse()):
+            trace = world.paved_walk_route(
+                direction.coords[0],
+                direction.coords[-1],
+                course.buffer(case["pavement_width_m"]),
+                width=case["width_m"],
+                maximum_grade=case["maximum_grade"],
+                maximum_crossfall=case["maximum_crossfall"],
+                headroom=case["headroom_m"],
+                maximum_traces=len(course.coords),
+            )
+            assert trace is not None and abs(trace.length - course.length) < 1e-5, (
+                direction
+            )
     return {
-        "side_access": _passage_side_trial(world, case, plan, pavement, side),
-        "deck_trial": _passage_discharge(world, plan, pavement, terrain, width),
-        "floor_sinks": len(flow.sinks),
-        "seated_rim_m": round(float(length), 3),
-        "proposal_m": round(path.length, 3),
-        "joined_trace_m": round(guide.length, 3),
-        "direct_endpoint_change_mm": required,
-        "peak_cut_m": round(float(-change.min()), 3),
-        "peak_fill_m": round(float(change.max()), 3),
-        "existing_conflicts": sorted(conflicts),
+        "through_walk_m": round(through.length, 3),
+        "side_walk_m": round(side.course.length, 3),
+        "hall": _stair_hall_review(world, case, side.link),
     }
 
 
@@ -1265,56 +903,6 @@ def _ground_passage(world, case):
     _branch_sweep(world, case, path, path, (mesh,))
     report["approach"] = _passage_approach(world, case, passage)
     return report
-
-
-def _fork_run_bound(features, world, case):
-    """Follow the unfinished exit to its next mapped vertex."""
-    start = np.asarray(case["branch_ends_enu_m"][0])
-    port = np.asarray(case["fork_ends_enu_m"][1])
-    guide = shapely.LineString([start, port])
-    exits = [
-        segment
-        for layer, line, tags in features
-        if layer == "transportation" and tags.get("id") == case["walk"]
-        for segment in shapely.get_segments(shapely.get_parts(line))
-        if segment.buffer(1e-4).covers(guide)
-        and segment.boundary.dwithin(shapely.Point(start), 1e-4)
-    ]
-    (axis,) = exits
-    along = np.diff(np.asarray(axis.coords), axis=0)[0] / axis.length
-    across = along[::-1] * [-1, 1]
-    offsets = case["pavement_width_m"] * np.array([[-0.5], [0.5]]) * across
-    mesh = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
-    bound = walk_run_bound(
-        mesh,
-        *(point + offsets for point in axis.coords),
-        case["maximum_grade"],
-        case["maximum_crossfall"],
-    )
-    assert bound is not None
-    options = [
-        plan
-        for plan in world.architecture.return_walk_options
-        if plan.course.boundary.hausdorff_distance(axis.boundary) < 1e-4
-    ]
-    if "passage_walk" in case:
-        passage = _passage_path(world, case)
-        turn, fork = sorted(
-            axis.coords, key=lambda pt: passage.ground_axis.distance(shapely.Point(pt))
-        )
-        assert passage.ground_axis.boundary.dwithin(shapely.Point(turn), 1e-4)
-        portal = min(
-            passage.route.coords, key=lambda pt: np.linalg.norm(np.subtract(pt, turn))
-        )
-        for name, points in (("fork", [fork, turn, portal]), ("turn", [turn, portal])):
-            cut = pinned_cut_bound(mesh, points, case["maximum_grade"])
-            assert cut is not None
-            bound[f"minimum_cut_from_{name}_mm"] = cut
-    assert options or not bound["straight_endpoint_change_mm"]
-    bound["return_options"] = [
-        _review_return_walk(world, plan, case) for plan in options
-    ]
-    return bound
 
 
 def _check_retained_bends(features, world, bent, case):
@@ -1359,7 +947,6 @@ def _check_retained_bends(features, world, bent, case):
             result["fork"] = _check_side_arms(
                 world, linked, case, case["fork_ends_enu_m"], case["fork_ports_m"]
             )
-            result["fork"]["side_exit_bound"] = _fork_run_bound(features, world, case)
             if "passage_walk" in case:
                 result["ground_passage"] = _ground_passage(world, case)
             if "tram_walk_m" in case:
