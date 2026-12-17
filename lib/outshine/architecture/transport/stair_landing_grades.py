@@ -16,11 +16,28 @@ from outshine.terrain.ground_surface import (
 
 from .grade_constraints import LANDING_CROSSFALL
 from .heights import _gradient_matrix, _gradient_weights, fit_height_adjustment
-from .passage_pavement import MAXIMUM_GRADE
+from .passage_pavement import MAXIMUM_GRADE, MINIMUM_END_CROSSFALL_REACH_M
 from .pavement_junction_fit import JUNCTION_BUDGET
 
 
-def _junctions(stairs, routes):
+def _approach(leg, centre, reach, width, roads):
+    # Include a nearby kerb in the same fit so that a short inclined strip
+    # cannot remain between a crossing and the flat stair end.
+    ends = []
+    for sign in (-1, 1):
+        stop = np.clip(
+            centre + sign * (reach + MINIMUM_END_CROSSFALL_REACH_M), 0, leg.length
+        )
+        ray = shapely.LineString(leg.interpolate([centre, stop]))
+        contact = ray.intersection(roads)
+        run = reach
+        if not contact.is_empty:
+            run = max(run, contact.distance(leg.interpolate(centre)) - width / 2)
+        ends.append(leg.interpolate(centre + sign * run))
+    return shapely.LineString(ends)
+
+
+def _junctions(stairs, routes, roads):
     ends = [port for stair in stairs for port in stair.ports]
     if not ends:
         return
@@ -52,7 +69,11 @@ def _junctions(stairs, routes):
                     leg.interpolate([centre - reach, centre + reach])
                 )
                 if segment.buffer(width / 2).covers(shapely.LineString(port.edge)):
-                    yield segment, width, port.elevation
+                    yield (
+                        _approach(leg, centre, reach, width, roads),
+                        width,
+                        port.elevation,
+                    )
 
 
 def _fit(triangles, tread, walk, axis, width, level):
@@ -70,8 +91,10 @@ def _fit(triangles, tread, walk, axis, width, level):
     radius = min(width / 2, axis.distance(pavement.boundary))
     if radius < PASSAGE_WIDTH_M / 2 or not pavement.covers(axis):
         return
-    strip = axis.buffer(radius)
-    inside = shapely.area(shapely.intersection(panels, strip)) > CONTACT_TOLERANCE_M**2
+    strip = axis.buffer(width / 2)
+    inside = (walk | tread) & (
+        shapely.area(shapely.intersection(panels, strip)) > CONTACT_TOLERANCE_M**2
+    )
     if not (inside & tread).any() or not (inside & walk).any():
         return
     native = np.empty(len(xy))
@@ -84,8 +107,6 @@ def _fit(triangles, tread, walk, axis, width, level):
     # Leave a width for the transition beyond each side of the path.
     locked = distance >= width * 1.5
     locked[edges[counts != 2]] = True
-    if np.any(~(walk | tread) & inside):
-        return
     seam = np.zeros(len(xy), dtype=bool)
     seam[faces[tread]] = True
     seam &= distance < width
@@ -100,11 +121,14 @@ def _fit(triangles, tread, walk, axis, width, level):
         return
     along = np.diff(shapely.get_coordinates(axis), axis=0)[0] / axis.length
     frame = np.stack([along, along[::-1] * [-1, 1]])
-    valid = shapely.area(panels) > CONTACT_TOLERANCE_M**2
-    weights = frame @ _gradient_weights(xy, faces[valid])
+    valid = shapely.area(shapely.polygons(triangles[:, :, :2])) > CONTACT_TOLERANCE_M**2
+    panels_xy = triangles[valid, :, :2].reshape(-1, 2)
+    weights = frame @ _gradient_weights(
+        panels_xy, np.arange(len(panels_xy)).reshape(-1, 3)
+    )
     matrix = _gradient_matrix(faces[valid], weights, len(xy))[:, :-1]
     limits = np.maximum(abs(matrix @ native), MAXIMUM_GRADE).reshape(-1, 2)
-    limits[inside[valid]] = np.array([MAXIMUM_GRADE, LANDING_CROSSFALL]) - 1e-5
+    limits[inside[valid]] = (MAXIMUM_GRADE - 1e-5, LANDING_CROSSFALL - 0.0002)
     fitted = fit_height_adjustment(
         z,
         sparse.vstack([matrix, -matrix]),
@@ -119,8 +143,8 @@ def _fit(triangles, tread, walk, axis, width, level):
     return fitted[faces]
 
 
-def fit_landing_grades(partitions, stairs, routes, tops):
-    sites = list(_junctions(stairs, routes))
+def fit_landing_grades(partitions, stairs, routes, tops, roads):
+    sites = list(_junctions(stairs, routes, roads))
     if not sites:
         yield from partitions
         return
