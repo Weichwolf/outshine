@@ -9,14 +9,15 @@ CUT_BANK_GRADE = 1.2
 
 
 def corridor_faces(index, lines, widths):
-    points, owners = shapely.get_coordinates(lines, return_index=True)
-    start = np.flatnonzero(owners[:-1] == owners[1:])
+    parts, owners = shapely.get_parts(lines, return_index=True)
+    points, part = shapely.get_coordinates(parts, return_index=True)
+    start = np.flatnonzero(part[:-1] == part[1:])
     segments = points[start[:, None] + [0, 1]]
     directions = segments[:, 1] - segments[:, 0]
     length = np.linalg.norm(directions, axis=1)
     valid = length > 0
     directions = directions[valid] / length[valid, None]
-    owners = owners[start[valid]]
+    owners = owners[part[start[valid]]]
     bed = shapely.buffer(
         shapely.linestrings(segments[valid]),
         np.broadcast_to(widths, (len(lines),))[owners] / 2,
