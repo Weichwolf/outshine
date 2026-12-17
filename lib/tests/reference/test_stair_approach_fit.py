@@ -3,8 +3,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.entrances import APPROACH_DEPTH_M, frontages
+from outshine.architecture.buildings.entrances import (
+    APPROACH_DEPTH_M,
+    WALK_WIDTH_M,
+    frontages,
+    pave_entrances,
+)
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.wall_ground import WallGround
 
 
@@ -65,6 +71,8 @@ class StairApproachFit(unittest.TestCase):
         features = [("transportation", street, {"class": "minor", "width": 5})]
         terrain = {"ground": strip(-17, 1.25, 0, 0)}
         pavement = {"road": strip(1.25, 6.25, 0, 0)}
+        for vertices, _ in (terrain["ground"], pavement["road"]):
+            vertices[:] = [(x, y, x * 0.02) for x, y, _ in vertices]
         for forms in (homes, homes[::-1]):
             fronts = frontages(
                 forms,
@@ -76,7 +84,26 @@ class StairApproachFit(unittest.TestCase):
                 WallGround(terrain | pavement),
             )
             self.assertEqual(len(fronts), 3)
+            walk = fronts[0].walk
+            self.assertIsNotNone(walk)
+            surfaces = MeshBuffers()
+            pave_entrances(surfaces, fronts)
+            self.assertEqual(len(surfaces["paving"][1]), len(walk.mesh.triangles))
+            floor = WallGround(surfaces)
+            self.assertLessEqual(
+                np.linalg.norm(floor.slopes, axis=1).max(), MAXIMUM_GRADE + 1e-6
+            )
             for i, front in fronts.items():
+                self.assertIs(front.walk, walk)
+                end = shapely.get_coordinates(front.stairs)[2:4]
+                axis = end[1] - end[0]
+                samples = end.mean(axis=0) + np.outer(
+                    np.linspace(-0.5, 0.5, 17) * WALK_WIDTH_M,
+                    axis / np.linalg.norm(axis),
+                )
+                np.testing.assert_allclose(
+                    floor.heights(samples), front.ground, atol=1e-5
+                )
                 self.assertAlmostEqual(front.approach.bounds[1], -1.25)
                 for j, other in fronts.items():
                     if i != j:

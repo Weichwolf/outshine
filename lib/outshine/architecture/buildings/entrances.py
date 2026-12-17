@@ -954,6 +954,60 @@ def _level_stair_contacts(fronts, candidates, forms, ground, pavement):
                 break
 
 
+def _shared_stair_walks(fronts, stoops, ground, pavement):
+    """Give intersecting stair approaches one surface with all riser levels pinned."""
+    ids = [i for i in stoops if fronts[i].stairs is not None]
+    if ground is None or len(ids) < 2 or not any(fronts[i].walk for i in ids):
+        return
+    index = shapely.STRtree([fronts[i].approach for i in ids])
+    seen = set()
+    routes = None
+    for k, i in enumerate(ids):
+        if k in seen or fronts[i].walk is None:
+            continue
+        pending = [k]
+        group = []
+        while pending:
+            j = pending.pop()
+            if j in seen:
+                continue
+            seen.add(j)
+            group.append(ids[j])
+            pending.extend(index.query(index.geometries[j], "intersects"))
+        if len(group) < 2:
+            continue
+        contacts = [_stair_contact(stoops[j], fronts[j].approach) for j in group]
+        if None in contacts:
+            continue
+        areas, starts, edges = zip(*contacts, strict=True)
+        area = shapely.union_all(areas, grid_size=1e-6)
+        if area.geom_type != "Polygon":
+            continue
+        if routes is None:
+            routes = WallGround(pavement)
+        faces = ground.index.query(area, "intersects")
+        grade = max(
+            MAXIMUM_GRADE, np.linalg.norm(ground.slopes[faces], axis=1).max(initial=0)
+        )
+        walk = fit_entrance_walk(
+            area,
+            starts[0],
+            shapely.union_all(edges),
+            fronts[i].ground,
+            WALK_WIDTH_M,
+            ground,
+            routes,
+            grade=grade,
+            additional_landings=tuple(
+                (part, fronts[j].ground)
+                for part, j in zip(starts[1:], group[1:], strict=True)
+            ),
+        )
+        if walk is not None:
+            for j in group:
+                fronts[j] = replace(fronts[j], walk=walk)
+
+
 def _public_frontages(footprints, features):
     observations = [
         (
@@ -1369,6 +1423,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         reserved,
     )
     _level_stair_contacts(result, stoops, forms, wall_ground, pavement)
+    _shared_stair_walks(result, stoops, wall_ground, pavement)
     return result
 
 
@@ -1412,8 +1467,10 @@ def pave_entrances(meshes, fronts, *, connections=()):
             if len(faces):
                 used, inverse = np.unique(faces, return_inverse=True)
                 meshes.add(name, points[used], inverse.reshape(-1, 3))
+    emitted = set()
     for front in fronts.values():
-        if front.walk is not None:
+        if front.walk is not None and id(front.walk) not in emitted:
+            emitted.add(id(front.walk))
             mesh = front.walk.mesh
             meshes.add("paving", mesh.vertices, mesh.triangles)
             vertical_faces(meshes, "retaining wall", *front.walk.retaining)
