@@ -478,10 +478,14 @@ def _install_bridge_seats(networks, vertices, faces, extent, protected):
     return tuple(revised), vertices, faces
 
 
+_GROUND_WALK_PARTS = (LandingPiece, StairApron, HallConcourse)
+
+
 def paved_walk_contacts(walks, extent, footprints, names, graded, barriers):
     landings = {
-        label for label, (work, material) in graded.items()
-        if material in PAVED_WALK_MATERIALS and isinstance(work, (LandingPiece, HallConcourse))
+        label
+        for label, (work, material) in graded.items()
+        if material in PAVED_WALK_MATERIALS and isinstance(work, _GROUND_WALK_PARTS)
     }
     walk = shapely.union_all(
         [*walks, *(footprints[i] for i in sorted(landings))], grid_size=1e-6
@@ -3531,7 +3535,8 @@ def _fit_ground_contacts(
                 if isinstance(earthwork, HallConcourse) and material == ground_material:
                     hall_paving.setdefault(id(earthwork), []).append(graded_vertices[indices])
                 if material == ground_material and (
-                    recessed or isinstance(earthwork, (LandingPiece, StairApron, HallConcourse))
+                    recessed
+                    or isinstance(earthwork, _GROUND_WALK_PARTS)
                     or id(earthwork) in bank_panels
                 ):
                     if isinstance(earthwork, LandingPiece) and earthwork.panel_stations is not None:
