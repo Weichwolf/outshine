@@ -133,6 +133,18 @@ Validate the emitted surfaces for the complete use, including swept width,
 longitudinal and transverse grades, drainage and overhead clearance.
 Recheck affected neighbours before publishing. Report any unmet obligation.
 
+Before the bank is fitted, `architecture/transport/promenade_grades.py`
+checks isolated crests on paved footways along permanent still water.
+Both approaches must exceed the walking grade in opposite directions and
+have lower ties within one continuous dry reach. Keep the original
+profile at fixed contacts, cliffs, narrow inlets and vector tile edges.
+`RoadTerrain` shares the fitted profile with regional terrain. Extend
+the profile across every terrain triangle supporting the paved width,
+then blend into the dry verge. Include departing footways in the fit
+and return them to their existing height before a protected contact.
+An inherited grade can remain steep where the available run is short.
+Check grades on the finished pavement.
+
 For paved banks in local and detailed regional terrain, `water/shore_grade.py` compares the dry run to the
 fitted rise at permanent lakes, ponds, reservoirs and bridge approaches.
 At uncontrolled permanent still water, preserve a steep bank if both

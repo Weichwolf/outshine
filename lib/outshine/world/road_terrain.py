@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.architecture.transport.promenade_grades import promenade_grades
 from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
     MAXIMUM_GRADE_CHANGE,
@@ -315,6 +316,7 @@ class RoadTerrain:
         }
         self.tiles = {}
         self.parents = {}
+        self.promenades = {}
         self.tram_curves = {}
         self.raw_grades = {}
         self.edge_profiles = {}
@@ -573,6 +575,34 @@ class RoadTerrain:
         self.grades[tile] = grade
         return grade
 
+    def grade_promenades(self, parent, longitude, latitude, heights):
+        """Share a vector tile's profile across all terrain cells and regional views."""
+        if parent not in self.vectors:
+            return heights
+        project, features, _, _, unproject = self._parent(parent)
+        if parent not in self.promenades:
+            lat, lon = tile_geography([[0, 1], [1, 0]], 1, parent)
+            lower, upper = project(lon, lat)
+
+            def sample(xy):
+                lon, lat = unproject(xy).T
+                return self.source.dem.sample_with_zoom(lat, lon, allow_missing=True)[0]
+
+            cells = CELLS_PER_TILE << (TERRAIN_ZOOM - VECTOR_ZOOM)
+            diagonal = np.linalg.norm(upper - lower) / cells
+            self.promenades[parent] = tuple(
+                promenade_grades(
+                    features, shapely.box(*lower, *upper), sample, cell_diagonal=diagonal
+                )
+            )
+        if not self.promenades[parent]:
+            return heights
+        xy = project(longitude.ravel(), latitude.ravel())
+        correction = np.zeros(len(xy))
+        for walk in self.promenades[parent]:
+            walk.fit(xy, heights.ravel(), correction)
+        return heights - correction.reshape(heights.shape)
+
     def _surface_grades(self, tile):
         _, x, y = tile
         parent = _vector_parent(tile)
@@ -588,6 +618,7 @@ class RoadTerrain:
         if not np.isfinite(heights).all():
             return None
         project, features, index, transport, _ = self._parent(parent)
+        heights = self.grade_promenades(parent, lam, phi, heights)
         axes = project(longitude, latitude)
         bounds = shapely.box(*axes[0], *axes[-1])
         nearby = bounds.buffer(max(ROAD_WIDTH.values()) / 2, quad_segs=1)
