@@ -6,8 +6,8 @@ from .catalog import ROOT
 
 frames = (
     ("Outshine native", ROOT / "doc/images/wien.png"),
-    ("Python / Blender EEVEE", ROOT / "build/shots/places/Wien.png"),
-    ("Python / Outshine GLSL", ROOT / "build/shots/glsl/Wien.png"),
+    ("Python / Blender EEVEE", ROOT / "build/shots/experiments/Wien.png"),
+    ("Python / Outshine GLSL", ROOT / "build/shots/places/Wien.png"),
 )
 if __name__ == "__main__":
     sheet = Image.new("RGB", (960, 3 * (540 + 25)), "#202020")
@@ -19,6 +19,6 @@ if __name__ == "__main__":
             y = row * 565
             draw.text((8, y + 5), name, fill="white")
             sheet.paste(image.resize((960, 540), Image.Resampling.LANCZOS), (0, y + 25))
-    output = ROOT / "build/shots/comparison/Wien.png"
+    output = ROOT / "build/shots/experiments/Wien-comparison.png"
     output.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(output)

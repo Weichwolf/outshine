@@ -1793,7 +1793,8 @@ def upload_scene_surfaces(surface_draws, geometry, *, exterior_entrance_light_le
 def render(world, place, config, args):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    device = configure_gpu(scene, "eevee")
+    if args.engine == "eevee":
+        device = configure_gpu(scene, "eevee")
     configure_daylight(scene)
     # Preserve faint sky irradiance in EEVEE's intermediate light buffers.
     exposure_before_shading = (

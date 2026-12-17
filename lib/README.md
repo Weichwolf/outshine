@@ -29,7 +29,7 @@ process waits for the previous one on the same host and account to exit. Blender
 runs at CPU niceness 10 or higher. Both backends use the Outshine atmosphere for
 the background, surface lighting and reflections. Blender receives a sky map
 exported by GLSL before launch, including in clear daylight. This step uses
-the packaged GLSL shaders and an OpenGL 4.1 context (EGL on headless Linux),
+the packaged GLSL shaders and an OpenGL 4.1 context (EGL first on Linux),
 even when Cycles samples on the CPU. Pass an existing matching sky archive
 with `--sky-dir` to `lib/tests/render_places.py` to skip the export.
 
@@ -37,11 +37,14 @@ with `--sky-dir` to `lib/tests/render_places.py` to skip the export.
 nice -n 10 python -m pip install -e './lib[render,assets,roofs,atlas]'
 nice -n 10 python -m unittest discover -s lib/tests
 nice -n 10 python -m outshine --latitude 48.13737 --longitude 11.57574 --heading 290 \
-  --absolute-height --height 565 --pitch -14 --time 2026-06-21T10:00:00Z --backend blender --output build/shots/Munich.png
+  --absolute-height --height 565 --pitch -14 --time 2026-06-21T10:00:00Z --backend glsl --output build/shots/places/Munich.png
 ```
 
 Use `--backend glsl` for the alternate reference renderer or `--engine cycles`
-for Blender light transport. Use `--cycles-device cpu` to select CPU sampling
+for Blender light transport. Cycles selects an available compute device
+independently of Blender's graphics API. Factory startup uses CUDA on NVIDIA
+and Metal on Apple GPUs. GPU mode fails if no compute device is available.
+Use `--cycles-device cpu` to select CPU sampling
 and denoising for Cycles. Camera height defaults to 1.7 m above the solved
 surface. `--absolute-height` selects a height above sea level. Coordinates use
 the Web Mercator domain of the elevation and OSM providers. Source cache and
@@ -60,7 +63,7 @@ camera, scenario time, weather, seed, renderer, display settings and source
 receipts. Read the entry with Pillow.
 
 ```sh
-nice -n 10 python -c 'from PIL import Image; import sys; print(Image.open(sys.argv[1]).text["Outshine.Render"])' build/shots/Munich.png
+nice -n 10 python -c 'from PIL import Image; import sys; print(Image.open(sys.argv[1]).text["Outshine.Render"])' build/shots/places/Munich.png
 ```
 
 Keep the `.npy.json` receipt next to a scene-linear `.npy` frame to retain
@@ -134,7 +137,7 @@ switches a light off. Use `--exposure` for camera compensation in stops.
 from outshine import Camera, render_png
 
 render_png(Camera(48.13737, 11.57574, 290, -14, 565, above_ground=False),
-           "build/shots/Munich.png", backend="glsl")
+           "build/shots/places/Munich.png", backend="glsl")
 ```
 
 Run the [pinned pedestrian comparisons](tests/fixtures/vienna/) with
@@ -144,7 +147,11 @@ uses the requested position and source snapshot directly.
 
 For a vegetation site, holdout or weather site, pass `--view NAME` once per
 camera to render a subset of its pinned views. Use `--paired` to capture
-GLSL and Blender with a shared sky and display transform.
+GLSL and Blender with a shared sky and display transform. The place renderer
+writes 1280 × 720 PNGs directly under `build/shots/places/` for GLSL,
+`build/shots/showcase/` for Cycles and `build/shots/experiments/` for EEVEE
+and comparisons. Paired PNGs carry the backend in the filename. Use
+`--output` to select a different destination.
 
 Use the smallest fixture that exposes the change. Open the renders and compare
 with dated photos and earlier results. See the

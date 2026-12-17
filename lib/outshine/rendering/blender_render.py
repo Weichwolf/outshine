@@ -7,33 +7,39 @@ from pathlib import Path
 from time import perf_counter
 
 
+def cycles_backend(configured, available):
+    """Use a configured GPU when present and discover one at factory startup."""
+    for backend in (configured, "CUDA", "OPTIX", "HIP", "ONEAPI", "METAL"):
+        if backend not in {"NONE", "CPU"} and backend in available:
+            return backend
+    raise RuntimeError("Cycles found no supported GPU")
+
+
 def configure_gpu(scene, engine):
     import bpy
-    import gpu
 
-    gpu.init()
-    backend = gpu.platform.backend_type_get()
-    renderer = gpu.platform.renderer_get()
-    if sys.platform == "darwin" and backend != "METAL":
-        raise RuntimeError(f"Expected Metal for the reference render, got {backend}")
     if engine == "eevee":
+        import gpu
+
+        gpu.init()
+        backend = gpu.platform.backend_type_get()
+        if sys.platform == "darwin" and backend != "METAL":
+            raise RuntimeError(f"Expected Metal for the reference render, got {backend}")
         scene.render.engine = "BLENDER_EEVEE"
-        return {"backend": backend, "device": renderer}
+        return {"backend": backend, "device": gpu.platform.renderer_get()}
     if engine != "cycles":
         raise ValueError(f"Unknown reference renderer {engine}")
     preferences = bpy.context.preferences.addons["cycles"].preferences
-    if backend == "METAL":
-        preferences.compute_device_type = "METAL"
     preferences.refresh_devices()
+    backend = cycles_backend(
+        preferences.compute_device_type, {device.type for device in preferences.devices}
+    )
+    preferences.compute_device_type = backend
     selected = []
     for device in preferences.devices:
-        device.use = (
-            device.type == preferences.compute_device_type and device.type != "CPU"
-        )
+        device.use = device.type == backend
         if device.use:
             selected.append(device.name)
-    if not selected:
-        raise RuntimeError("Cycles has no configured GPU")
     scene.render.engine = "CYCLES"
     scene.cycles.device = "GPU"
     return {"backend": preferences.compute_device_type, "device": selected}
