@@ -457,6 +457,20 @@ class PlaceHeightTests(unittest.TestCase):
             np.testing.assert_allclose(z, 10 * abscissa + 20 * ordinate, atol=1e-12)
             np.testing.assert_array_equal(zoom, np.ones((5, 5)))
 
+    def test_rectangular_raster_uses_each_neighbour_at_corners_and_sides(self):
+        with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
+            ramp = np.arange(4)[None, :] + 10 * np.arange(3)[:, None]
+            tiles = [
+                stored(root, ramp + 4 * x + 30 * y, (2, x, y), f"dem-{x}-{y}")
+                for x in range(3) for y in range(3)
+            ]
+            x = np.array([4.1, 6., 7.9])
+            y = np.array([3.1, 4.5, 5.9])[:, None]
+            longitude = x * 360 / 16 - 180
+            latitude = np.rad2deg(np.arctan(np.sinh(np.pi * (1 - 2 * y / 12))))
+            heights = Elevation(tiles).sample(latitude, longitude)
+            np.testing.assert_allclose(heights, x - 0.5 + 10 * (y - 0.5), atol=1e-12, rtol=0)
+
     def test_antimeridian_uses_the_opposite_tile_for_the_edge_taps(self):
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
             west = stored(root, ((10, 20), (10, 20)), (1, 0, 1), "west")

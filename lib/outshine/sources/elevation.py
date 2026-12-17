@@ -89,19 +89,23 @@ class Elevation:
     def _tile_heights(self, tile, fraction):
         raster = self.raster(tile)
         height, width = raster.shape
-        pixels = fraction * (width, height) - 0.5
-        clamped = np.clip(pixels, 0, (width - 1, height - 1))
-        base = np.minimum(np.floor(clamped).astype(int), (width - 2, height - 2))
-        u, v = (clamped - base).T
-        x, y = base.T
+        # Keep interpolation on single axes. Only edge samples need paired
+        # pixel coordinates to reach the adjacent rasters.
+        px = fraction[:, 0] * width - 0.5
+        py = fraction[:, 1] * height - 0.5
+        u = np.clip(px, 0, width - 1)
+        v = np.clip(py, 0, height - 1)
+        edge = (px != u) | (py != v)
+        x = np.minimum(u.astype(int), width - 2)
+        y = np.minimum(v.astype(int), height - 2)
+        u -= x
+        v -= y
         result = (1 - v) * ((1 - u) * raster[y, x] + u * raster[y, x + 1]) + v * (
             (1 - u) * raster[y + 1, x] + u * raster[y + 1, x + 1]
         )
-        edge = np.any(pixels != clamped, axis=1)
         if edge.any():
-            result[edge] = self._edge_heights(
-                tile, raster.shape, pixels[edge], result[edge]
-            )
+            pixels = np.column_stack((px[edge], py[edge]))
+            result[edge] = self._edge_heights(tile, raster.shape, pixels, result[edge])
         return result
 
     def _edge_heights(self, tile, shape, pixels, fallback):
@@ -117,14 +121,19 @@ class Elevation:
             corner = np.array((dx, dy))
             cell, pixel = np.divmod(base + corner, size)
             weight = np.prod(np.where(corner, fraction, 1 - fraction), axis=1)
-            for east, south in np.unique(cell, axis=0):
-                neighbor = zoom, (tile_x + int(east)) % side, tile_y + int(south)
+            # Pack the observed offset range, including rounded world edges.
+            low = int(cell[:, 1].min())
+            stride = int(cell[:, 1].max()) - low + 1
+            codes = cell[:, 0] * stride + (cell[:, 1] - low)
+            for code in np.unique(codes):
+                east, row = divmod(int(code), stride)
+                neighbor = zoom, (tile_x + east) % side, tile_y + low + row
                 if neighbor not in self.receipts:
                     continue
                 raster = self.raster(neighbor)
                 if raster.shape != shape:
                     continue
-                hit = (cell[:, 0] == east) & (cell[:, 1] == south)
+                hit = codes == code
                 x, y = pixel[hit].T
                 values[hit] += raster[y, x] * weight[hit]
                 total[hit] += weight[hit]
@@ -187,13 +196,17 @@ class Elevation:
         result = np.full(len(world), np.nan)
         used_zoom = np.full(len(world), -1, dtype=np.int16)
         zooms = sorted({tile[0] for tile in self.receipts}, reverse=True)
+        if not len(world) or not zooms:
+            return result, used_zoom
+        # The first level owns the complete batch. Gather indices only for
+        # samples that need a lower resolution fallback.
+        unresolved = None
         for zoom in zooms:
-            unresolved = np.flatnonzero(~np.isfinite(result))
-            if not len(unresolved):
-                break
             side = 1 << zoom
-            coordinates = world[unresolved] * side
-            coordinates[:, 0] %= side
+            coordinates = (world if unresolved is None else world[unresolved]) * side
+            longitude = coordinates[:, 0]
+            if longitude.min() < 0 or longitude.max() >= side:
+                longitude %= side
             coordinates[:, 1] = np.clip(
                 coordinates[:, 1], 0, np.nextafter(float(side), 0)
             )
@@ -201,9 +214,12 @@ class Elevation:
                 tile = zoom, x, y
                 if tile not in self.receipts:
                     continue
-                indices = unresolved[selected]
+                indices = selected if unresolved is None else unresolved[selected]
                 result[indices] = self._tile_heights(tile, coordinates[selected] - (x, y))
                 used_zoom[indices] = zoom
+            unresolved = np.flatnonzero(~np.isfinite(result))
+            if not len(unresolved):
+                return result, used_zoom
         self._sample_covered_boundaries(world, zooms, result, used_zoom)
         return result, used_zoom
 
