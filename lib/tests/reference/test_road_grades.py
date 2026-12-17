@@ -656,6 +656,34 @@ class RoadGradeTest(unittest.TestCase):
             fitted.append(fit.vertices)
         np.testing.assert_allclose(*fitted, atol=1e-6)
 
+    def test_sidehill_cut_keeps_a_walk_fork_off_the_road_bank(self):
+        vertices, quads = lattice(
+            np.arange(-32, 33, 2),
+            np.arange(-24, 25, 2),
+            lambda xy: 0.35 * np.minimum(xy[:, 1], 6),
+        )
+        axis = shapely.LineString([(-32, 0), (32, 0)])
+        road = axis.buffer(3)
+        path = shapely.MultiLineString(
+            [[(-16, 7), (0, 7)], [(0, 7), (16, 7)], [(0, 7), (0, 17)]]
+        )
+        tags = {"class": "path", "subclass": "footway", "surface": "paved"}
+        args = (vertices, quads, {0.12: road}, ())
+        axes = ((axis, 6, 0.12),)
+        before = fit_road_grades(*args, axes=axes)
+        after = fit_road_grades(
+            *args, axes=axes, features=(("transportation", path, tags),)
+        )
+        faces = terrain_triangles(quads)
+        xy = vertices[:, :2]
+        panels = shapely.polygons(xy[faces])
+        fixed = faces[shapely.intersects(panels, road)]
+        np.testing.assert_array_equal(before.vertices[fixed], after.vertices[fixed])
+        turn = shapely.box(-2, 6.1, 2, 7.9)
+        walk = faces[shapely.intersects(panels, turn)]
+        grades = _face_gradients(xy, walk, after.vertices[:, 2])
+        self.assertLessEqual(np.linalg.norm(grades, axis=1).max(), 0.08 + 1e-7)
+
     def test_junction_earthworks_do_not_turn_a_cycleway_into_a_bank(self):
         vertices, quads = lattice(
             np.arange(-36, 37, 2),

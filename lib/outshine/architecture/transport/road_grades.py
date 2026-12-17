@@ -1,7 +1,7 @@
 """Fit carriageways and shoulders on a single continuous terrain lattice."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import ceil, inf
 
 import numpy as np
@@ -23,10 +23,13 @@ from outshine.terrain.ground_surface import (
 )
 
 from .grade_constraints import (
+    CUT_BANK_GRADE,
     PAVEMENT_CROSS_SLOPE,
     ROAD_CROSSFALL_LIMIT,
     axial_frames,
     corridor_faces,
+    corridor_segments,
+    segment_faces,
 )
 from .heights import HeightBudget, _face_gradients, _gradient_weights, surface_bends
 from .passage_pavement import MAXIMUM_GRADE as WALK_GRADE
@@ -344,7 +347,7 @@ def _junction_targets(faces, heading, owner, widths, lines):
     return faces[starts[keep]], preferred[keep]
 
 
-def _walk_faces(index, features):
+def _walk_contacts(index, features):
     """Keep earthworks off paved paths. Detailed crossfall belongs to the walk fit."""
     paths = [
         (line, width)
@@ -356,9 +359,17 @@ def _walk_faces(index, features):
         and (width := at_grade_width(tags)) is not None
     ]
     if not paths:
-        return np.empty(0, dtype=int)
-    hits, _, _ = corridor_faces(index, *zip(*paths))
-    return np.unique(hits)
+        return np.empty(0, dtype=int), np.empty(0, dtype=int)
+    lines, widths = zip(*paths, strict=True)
+    segments, owners = corridor_segments(lines)
+    hits, _, _ = segment_faces(index, segments, owners, np.asarray(widths))
+    # Count distinct neighbours so repeated or reversed ways cannot make a fork.
+    points, ids = np.unique(segments.reshape(-1, 2), axis=0, return_inverse=True)
+    edges = ids.reshape(-1, 2)
+    edges = np.unique(np.sort(edges[edges[:, 0] != edges[:, 1]], axis=1), axis=0)
+    forks = np.flatnonzero(np.bincount(edges.ravel()) >= 3)
+    _, contacts = index.query(shapely.points(points[forks]), predicate="intersects")
+    return np.unique(hits), contacts
 
 
 def _fit_surface(
@@ -413,11 +424,76 @@ def _fit_surface(
     )
 
 
+def _fit_walk_banks(fitted, prior, faces, limits, walks, forks):
+    """Recover paved shoulders without moving any road, seam or reserved vertex."""
+    vertices = fitted.vertices
+    free = np.zeros(len(vertices), dtype=bool)
+    # Include one ring of incident walk triangles so the first row on each
+    # arm can move with the turn. Leave isolated straight walks untouched.
+    free[faces[forks]] = True
+    paths = faces[walks]
+    free[paths[free[paths].any(axis=1)]] = True
+    free[faces[np.isfinite(limits)]] = False
+    free &= vertices[:, 2] != prior[:, 2]
+    if not free.any():
+        return fitted
+    affected = free[faces].any(axis=1)
+    if affected.sum() > GRADE_BUDGET.max_faces:
+        return fitted
+    nodes, local = np.unique(faces[affected], return_inverse=True)
+    if len(nodes) > GRADE_BUDGET.max_vertices:
+        return fitted
+    local = local.reshape(-1, 3)
+    xy = vertices[nodes, :2]
+    z = vertices[nodes, 2]
+    fixed = ~free[nodes]
+    pavement = np.zeros(len(faces), dtype=bool)
+    pavement[walks] = True
+    pavement = pavement[affected]
+    grades = np.linalg.norm(_face_gradients(xy, local, z), axis=1)
+    if not np.any(grades[pavement] > WALK_GRADE + GRADE_TOLERANCE):
+        return fitted
+    caps = np.maximum(CUT_BANK_GRADE, grades)
+    caps[pavement] = WALK_GRADE
+    # Only existing walk violations can retain slack. No face may get worse
+    # beyond its allowed grade, even where a fixed contact prevents a full fit.
+    heights, _ = solve(
+        local,
+        z,
+        np.eye(2)[None] / caps[:, None, None],
+        _gradient_weights(xy, local),
+        np.flatnonzero(fixed),
+        z[fixed],
+        np.ones(len(nodes)),
+        GRADE_BUDGET,
+        excess_limits=np.maximum(grades / caps - 1, 0),
+    )
+    if heights is None or not np.isfinite(heights).all():
+        return fitted
+    heights[fixed] = z[fixed]
+    slopes = np.linalg.norm(_face_gradients(xy, local, heights), axis=1)
+    if np.any(slopes > np.maximum(caps, grades) + GRADE_TOLERANCE):
+        return fitted
+    result = vertices.copy()
+    result[nodes, 2] = heights
+    return replace(fitted, vertices=result)
+
+
 def fit_road_grades(vertices, quads, carriageways, protected, *, axes=(), features=()):
     """Keep the original XY mesh and pin every exterior and reserved contact."""
     faces = terrain_triangles(quads)
     index = shapely.STRtree(shapely.polygons(vertices[faces, :2]))
     limits = _base_limits(index, carriageways)
+    walks, forks = _walk_contacts(index, features)
+    fitted = _fit_carriageways(
+        vertices, quads, faces, limits, protected, index, axes, walks
+    )
+    if not len(forks) or fitted.vertices is vertices:
+        return fitted
+    return _fit_walk_banks(fitted, vertices, faces, limits, walks, forks)
+
+
+def _fit_carriageways(vertices, quads, faces, limits, protected, index, axes, walks):
     empty = _DirectionalGrades(np.empty(0, dtype=int), np.empty((0, 2, 2)))
     fitted = _fit_surface(vertices, quads, faces, limits, protected, empty)
     if not axes:
@@ -451,5 +527,5 @@ def fit_road_grades(vertices, quads, carriageways, protected, *, axes=(), featur
         limits,
         protected,
         directions,
-        targets=(*targets, _walk_faces(index, features)),
+        targets=(*targets, walks),
     )
