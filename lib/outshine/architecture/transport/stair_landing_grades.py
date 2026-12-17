@@ -14,10 +14,12 @@ from outshine.terrain.ground_surface import (
     path_material,
 )
 
-from .grade_constraints import LANDING_CROSSFALL
+from .grade_constraints import CUT_BANK_GRADE, LANDING_CROSSFALL
 from .heights import _gradient_matrix, _gradient_weights, fit_height_adjustment
 from .passage_pavement import MAXIMUM_GRADE, MINIMUM_END_CROSSFALL_REACH_M
 from .pavement_junction_fit import JUNCTION_BUDGET
+from .road_grades import SHOULDER_GRADE
+from .stair_walk_profile import MAX_CUT_FILL_M
 
 
 def _approach(leg, centre, reach, width, roads):
@@ -76,7 +78,7 @@ def _junctions(stairs, routes, roads):
                     )
 
 
-def _fit(triangles, tread, walk, axis, width, level):
+def _fit(triangles, tread, walk, axis, width, level, reach, terrace):
     if len(triangles) > JUNCTION_BUDGET.max_faces:
         return
     # The terrain partition nodes neighbouring panels on the same micron grid.
@@ -107,12 +109,12 @@ def _fit(triangles, tread, walk, axis, width, level):
     edge = np.sort(faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1)
     edges, counts = np.unique(edge, axis=0, return_counts=True)
     # Leave a width for the transition beyond each side of the path.
-    locked = distance >= width * 1.5
+    locked = distance >= reach
     locked[edges[counts != 2]] = True
     seam = np.zeros(len(xy), dtype=bool)
     seam[faces[tread]] = True
     seam &= distance < width
-    max_change = width * MAXIMUM_GRADE
+    max_change = MAX_CUT_FILL_M if terrace else width * MAXIMUM_GRADE
     if not seam.any() or np.max(abs(native[seam] - level)) > max_change:
         return
     if np.any(locked & seam & (abs(native - level) > CONTACT_TOLERANCE_M)):
@@ -132,18 +134,24 @@ def _fit(triangles, tread, walk, axis, width, level):
     matrix = _gradient_matrix(faces[valid], weights, len(xy))[:, :-1]
     limits = np.maximum(abs(matrix @ native), MAXIMUM_GRADE).reshape(-1, 2)
     limits[inside[valid]] = (MAXIMUM_GRADE - 1e-5, LANDING_CROSSFALL - 0.0002)
-    fitted = fit_height_adjustment(
-        z,
-        sparse.vstack([matrix, -matrix]),
-        np.tile(limits.ravel(), 2),
-        sparse.eye(len(z), format="csr"),
-        free,
-        np.zeros(len(free)),
-        JUNCTION_BUDGET,
-    )
-    if fitted is None or np.max(abs(fitted - native)) > max_change:
-        return
-    return fitted[faces]
+    constraints = sparse.vstack([matrix, -matrix])
+    cost = sparse.eye(len(z), format="csr")
+    # Only soil and the cut beneath the flat treads may steepen.
+    bank = ~(walk | inside)[valid]
+    for grade in (SHOULDER_GRADE, CUT_BANK_GRADE) if terrace else (0,):
+        if grade:
+            limits[bank] = np.maximum(limits[bank], grade)
+        fitted = fit_height_adjustment(
+            z,
+            constraints,
+            np.tile(limits.ravel(), 2),
+            cost,
+            free,
+            np.zeros(len(free)),
+            JUNCTION_BUDGET,
+        )
+        if fitted is not None and np.max(abs(fitted - native)) <= max_change:
+            return fitted[faces]
 
 
 def fit_landing_grades(partitions, stairs, routes, tops, roads):
@@ -156,43 +164,50 @@ def fit_landing_grades(partitions, stairs, routes, tops, roads):
     edited = set()
     occupied = []
     for axis, width, level in sites:
-        area = axis.buffer(width * 1.5)
-        if any(area.intersects(previous) for previous in occupied):
-            continue
-        rows, triangles, tread, walk = [], [], [], []
-        for i, (name, points, faces) in enumerate(parts):
-            target = name in tops and tops[name][0] == level
-            if not target and name not in (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS):
+        for terrace in (False, True):
+            reach = width / 2 + (
+                max(width, MINIMUM_END_CROSSFALL_REACH_M) if terrace else width
+            )
+            area = axis.buffer(reach)
+            if any(area.intersects(previous) for previous in occupied):
+                break
+            rows, triangles, tread, walk = [], [], [], []
+            for i, (name, points, faces) in enumerate(parts):
+                target = name in tops and tops[name][0] == level
+                if not target and name not in (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS):
+                    continue
+                ids = windows.indices(i, points, faces, area.bounds)
+                if len(ids):
+                    rows.append((i, faces[ids]))
+                    triangles.append(points[faces[ids]])
+                    tread.extend([target] * len(ids))
+                    walk.extend([name in PAVED_WALK_MATERIALS] * len(ids))
+            if not any(tread) or not any(walk):
+                break
+            result = _fit(
+                np.concatenate(triangles),
+                np.array(tread),
+                np.array(walk),
+                axis,
+                width,
+                level,
+                reach,
+                terrace,
+            )
+            if result is None:
                 continue
-            ids = windows.indices(i, points, faces, area.bounds)
-            if len(ids):
-                rows.append((i, faces[ids]))
-                triangles.append(points[faces[ids]])
-                tread.extend([target] * len(ids))
-                walk.extend([name in PAVED_WALK_MATERIALS] * len(ids))
-        if not triangles:
-            continue
-        result = _fit(
-            np.concatenate(triangles),
-            np.array(tread),
-            np.array(walk),
-            axis,
-            width,
-            level,
-        )
-        if result is None:
-            continue
-        occupied.append(area)
-        start = 0
-        for i, selected in rows:
-            name, points, faces = parts[i]
-            levels = result[start : start + len(selected)]
-            start += len(selected)
-            if np.array_equal(points[selected, 2], levels):
-                continue
-            if i not in edited:
-                points = points.copy()
-                parts[i] = name, points, faces
-                edited.add(i)
-            points[selected, 2] = levels
+            occupied.append(area)
+            start = 0
+            for i, selected in rows:
+                name, points, faces = parts[i]
+                levels = result[start : start + len(selected)]
+                start += len(selected)
+                if np.array_equal(points[selected, 2], levels):
+                    continue
+                if i not in edited:
+                    points = points.copy()
+                    parts[i] = name, points, faces
+                    edited.add(i)
+                points[selected, 2] = levels
+            break
     yield from parts

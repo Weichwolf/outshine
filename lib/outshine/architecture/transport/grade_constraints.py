@@ -3,6 +3,8 @@ import shapely
 
 ROAD_CROSSFALL_LIMIT = 0.08
 LANDING_CROSSFALL = 0.02
+# Component limit for a constrained cut after ordinary shoulders fail.
+CUT_BANK_GRADE = 1.2
 
 
 def corridor_faces(index, lines, widths):

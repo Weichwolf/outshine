@@ -1770,6 +1770,14 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         _, world = _assemble(case, snapshot, pins, cache, automatic_overpasses=True)
         return _station_exit(world, case)
     source, world = _assemble(case, snapshot, pins, cache)
+    if "landing_walks_enu_m" in case:
+        return {
+            "case": case["id"],
+            "landing_walks_m": [
+                _direct_strip(world, shapely.LineString(ports), case)
+                for ports in case["landing_walks_enu_m"]
+            ],
+        }
     if "platform_footways" in case:
         return _platform_plaza(source, world, case)
     if "sidewalk_enu_m" in case:

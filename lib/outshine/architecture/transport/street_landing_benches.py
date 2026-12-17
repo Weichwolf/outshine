@@ -9,13 +9,11 @@ from shapely.ops import substring
 from outshine.terrain.ground_surface import route_area
 
 from .bridge_junctions import BridgeJunction
-from .grade_constraints import ROAD_CROSSFALL_LIMIT
+from .grade_constraints import CUT_BANK_GRADE, ROAD_CROSSFALL_LIMIT
 from .landing_junction import crossing_turns, junction_fit, turning_pads
 from .road_grades import SHOULDER_GRADE
 from .road_landing_grades import WalkGrade, fit_ground_profile, smooth_landing_shoulders
 
-# Component limit for a constrained cut after ordinary shoulders fail.
-CUT_BANK_GRADE = 1.2
 THROUGH_COSINE = 0.98
 
 
