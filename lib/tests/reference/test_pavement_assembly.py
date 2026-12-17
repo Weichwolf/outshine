@@ -2609,6 +2609,47 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         np.testing.assert_allclose(ground_z(xy), 0, atol=2e-6)
 
+    def test_closed_driveway_inside_public_crossing_adds_no_second_span(self):
+        street = (
+            "transportation",
+            shapely.LineString([(-30, 0), (30, 0)]),
+            {"class": "primary", "oneway": 1, "surface": "paved", "id": 1},
+        )
+        walk = (
+            "transportation",
+            shapely.LineString([(0, -18), (0, 18)]),
+            {"class": "path", "subclass": "footway", "surface": "paved", "id": 3},
+        )
+        for extra in ({}, {"foot": "no"}, {"crossing": "no"}, {"bus": "yes"}):
+            with self.subTest(extra=extra):
+                driveway = (
+                    "transportation",
+                    shapely.LineString([(-15, -9), (6, 0)]),
+                    {"class": "service", "access": "no", "id": 2, **extra},
+                )
+                source = SimpleNamespace(
+                    height=lambda xy: np.zeros(len(xy)),
+                    features=[street, driveway, walk],
+                )
+                world = assemble(source, 25)
+                crossings = world.architecture.ground_crosswalks
+                if extra:
+                    self.assertFalse(crossings)
+                    continue
+                (crossing,) = crossings
+                self.assertEqual(crossing.road, 1)
+                self.assertFalse(crossing.additional_roads)
+                for y in (-8, 8):
+                    route = world.paved_walk_route(
+                        (0, y),
+                        (0, -y),
+                        shapely.box(-3, -9, 3, 9),
+                        width=0.9,
+                        maximum_grade=0.08,
+                        maximum_crossfall=0.02,
+                    )
+                    self.assertIsNotNone(route)
+
     def test_divided_road_keeps_a_continuous_grade_across_the_refuge(self):
         roads = [
             (

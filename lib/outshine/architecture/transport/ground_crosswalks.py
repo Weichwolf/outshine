@@ -8,6 +8,7 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.face_windows import scan_window_faces
+from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.geometry.triangle_projection import height_on_triangles
 from outshine.terrain.ground_surface import (
@@ -19,7 +20,7 @@ from outshine.terrain.ground_surface import (
 from .ground_turn_clearance import ground_turns_clear_landings
 from .passage_pavement import MAXIMUM_GRADE
 from .road_grade_contacts import pavement_contact_profiles, profile_grade
-from .route_class import route_class
+from .route_class import closed_service_road, route_class
 from .route_graph import NON_PUBLIC, ROADS, _attributes
 
 MARKED_CROSSWALK_ROADS = {"minor", "secondary", "service", "tertiary"}
@@ -337,6 +338,23 @@ def _shifted_crossing_courses(course, span, axis, centre, walk_width, road_width
                 yield candidate
 
 
+def _public_span_contacts(span, axes, tags, contacts):
+    # A closed driveway may merge inside a public road. It contributes
+    # no extra walking distance if the road alone spans the entire gap.
+    for service, road in (contacts, contacts[::-1]):
+        access = tags[service]
+        if (
+            closed_service_road(access)
+            and access.get("foot") not in NON_PUBLIC
+            and access.get("crossing") != "no"
+            and _allows_pedestrian_crossing(tags[road])
+        ):
+            area = route_area(axes[road], at_grade_width(tags[road]))
+            if area.buffer(CONTACT_TOLERANCE_M).covers(span):
+                return (road,)
+    return contacts
+
+
 def _joint_contacts(span, axes, road_tags, contacts):
     """Keep distinct public road contacts in walking order across one paved span."""
     if len(contacts) != 2:
@@ -442,7 +460,7 @@ def ground_crosswalks(
         corridor = route_area(course, width)
         if corridor.intersects(reserved):
             return None
-        crossing = corridor.intersection(pavement)
+        crossing = polygonal_area(corridor.intersection(pavement))
         approaches = corridor.difference(pavement)
         if crossing.geom_type != "Polygon" or approaches.area < width**2 / 2:
             return None
@@ -522,6 +540,8 @@ def ground_crosswalks(
             if span.geom_type != "LineString" or span.length < width:
                 continue
             contacts = roads.query(span, "crosses")
+            if not linked and len(contacts) == 2:
+                contacts = _public_span_contacts(span, axes, road_tags, contacts)
             if len(contacts) == 2 and include_joint and not linked:
                 contacts = _joint_contacts(span, axes, road_tags, contacts)
                 if not contacts:
