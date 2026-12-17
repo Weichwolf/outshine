@@ -626,11 +626,8 @@ def entrance_treads(rise, count=None):
     )
 
 
-def _stoop_supported(candidate, bottom, landing, ground, count=None):
-    if ground.height_range(candidate.approach) is None:
-        return False
-    skirt = landing - ENTRY_SLAB_DEPTH_M
-    for start, stop, drop in entrance_treads(bottom - landing, count):
+def _tread_footprints(candidate, rise, count):
+    for start, stop, drop in entrance_treads(rise, count):
         footprint = _entry_strip(
             candidate.point,
             candidate.axis,
@@ -639,6 +636,14 @@ def _stoop_supported(candidate, bottom, landing, ground, count=None):
             stop,
             APPROACH_WIDTH_M,
         )
+        yield footprint, drop
+
+
+def _stoop_supported(candidate, bottom, landing, ground, count=None):
+    if ground.height_range(candidate.approach) is None:
+        return False
+    skirt = landing - ENTRY_SLAB_DEPTH_M
+    for footprint, drop in _tread_footprints(candidate, bottom - landing, count):
         level = bottom - drop
         if (
             ground.open_floor(
@@ -892,6 +897,23 @@ def _stair_contact(candidate, approach):
     return area, start, edge
 
 
+def _raised_landing(candidate, bottom, level, ground, count):
+    """Lift the foot only enough to clear soil beneath each equal riser."""
+    for i, (footprint, _) in enumerate(
+        _tread_footprints(candidate, bottom - level, count)
+    ):
+        if not i:
+            continue
+        heights = ground.height_range(footprint)
+        if heights is None:
+            return None
+        # Tread i sits at bottom + (level - bottom) * i / count.
+        level = max(level, bottom + (heights[1] - bottom) * count / i)
+    if level >= bottom or int(np.ceil((bottom - level) / RISER_M)) != count:
+        return None
+    return level
+
+
 def _fit_stair_approach(candidate, bottom, ground, routes):
     """Fit the lower landing to the public path when the raw soil is too steep."""
     target = routes.heights(candidate.tie[None, :])[0]
@@ -905,7 +927,14 @@ def _fit_stair_approach(candidate, bottom, ground, routes):
         return None
     level = max(target, bottom - count * MAX_FITTED_RISER_M)
     if not _stoop_supported(candidate, bottom, level, ground, count):
-        return None
+        lifted = _raised_landing(candidate, bottom, level, ground, count)
+        if (
+            lifted is None
+            or lifted <= level
+            or not _stoop_supported(candidate, bottom, lifted, ground, count)
+        ):
+            return None
+        level = lifted
     contact = _stair_contact(candidate, candidate.approach)
     if contact is None:
         return None
