@@ -22,6 +22,7 @@ from outshine.materials.needle_litter import NEEDLE_LITTER
 from outshine.materials.posidonia_matte import DEAD_MATTE
 from outshine.materials.salt_crust import SALT_CRUST, SALT_TREAD
 from outshine.terrain.evaporite import EVAPORITE_GROUND
+from outshine.terrain.forest_roadside import ROADSIDE_AGGREGATE
 from outshine.terrain.limestone_glade import LIMESTONE_GLADES
 from outshine.terrain.mapped_scree import SCREE_DETAIL
 from outshine.terrain.mineral_roads import SALT_ROAD
@@ -71,6 +72,7 @@ VARIED_DETAILS = frozenset(
         "sandy clay loam",
         OCHRE_CLAY_LOAM_SURFACE,
         CANOPY_DETAIL,
+        ROADSIDE_AGGREGATE,
         "gravelly soil",
         GRANITIC_GRUS_SURFACE,
         FINE_GRAVEL,
