@@ -3,6 +3,7 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import index_triangles
 from outshine.geometry.polygons import polygonal_area
 from outshine.terrain.ground_surface import (
     partition_triangles,
@@ -129,6 +130,7 @@ def subdivide_walk_margin(draw, sections, edge):
         if samples is points:
             fixed.append(triangles)
             continue
+        samples, triangles = index_triangles(samples, triangles)
         margin = walk_dust_weights(edge, samples)
         if panels:
             margin = np.column_stack((margin, samples[:, 3])).astype("f4")
