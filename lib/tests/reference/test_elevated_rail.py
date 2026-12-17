@@ -24,6 +24,7 @@ from outshine.architecture.transport.covered_footways import (
 from outshine.architecture.transport.crossing_corridor import (
     crossing_link_courses,
     divided_crossing_courses,
+    observed_crossing_approaches,
 )
 from outshine.architecture.transport.deck_clearance import SLAB_DEPTH
 from outshine.architecture.transport.deck_grades import section_deck_edge
@@ -460,6 +461,34 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertFalse(links(axis, tags | {"access": "private"}, arm, [near]))
         self.assertFalse(links(line([(8, 0), (30, 0)]), tags, arm, [near]))
 
+    def test_landing_uses_mapped_node_and_preserves_fitted_cross_slope(self):
+        line = shapely.LineString
+        crossing = SimpleNamespace(source=4, course=line([(10, 0), (15, 0)]), width=2)
+        axis = line([(-20, 0), (30, 0)])
+        tags = {"class": "path", "subclass": "footway", "id": 4}
+        receiver = SimpleNamespace(
+            alignment=line([(23, -40), (23, 40)]),
+            course=line([(23.0001, -40), (23.0001, 40)]),
+        )
+        for route in (axis, axis.reverse()):
+            first, last = observed_crossing_approaches(
+                crossing, [(route, tags)], receiver=receiver
+            )
+            self.assertIsNone(first.receiver)
+            self.assertEqual(
+                last.course.interpolate(-last.width / 2).coords[0], (23, 0)
+            )
+            self.assertLess(last.receiver.length, receiver.course.length)
+            self.assertTrue(receiver.course.covers(last.receiver))
+            self.assertTrue(last.receiver.covers(shapely.Point(23.0001, 0)))
+        for x in (12, 29.5, 31):
+            receiver.alignment = line([(x, -1), (x, 1)])
+            self.assertFalse(
+                observed_crossing_approaches(
+                    crossing, [(axis, tags)], receiver=receiver
+                )
+            )
+
     def test_crossing_alias_requires_same_road_course_and_footprint(self):
         course = shapely.LineString([(10, 0), (15, 0)])
 
@@ -830,14 +859,19 @@ class ElevatedRailTest(unittest.TestCase):
         x = np.linspace(0.1, 6, 11)
         ground = np.c_[x, np.ones(len(x)), np.zeros(len(x))]
         with (
-            patch("outshine.architecture.transport.rail_formation.SURFACE_QUERY_LIMIT", 3),
+            patch(
+                "outshine.architecture.transport.rail_formation.SURFACE_QUERY_LIMIT", 3
+            ),
             patch.object(
-                SurfaceSampler, "partition_heights",
+                SurfaceSampler,
+                "partition_heights",
                 wraps=formation.surface.partition_heights,
             ) as sample,
         ):
             np.testing.assert_allclose(formation.heights(ground), 1 + 0.01 * x)
-        self.assertEqual([len(call.args[0]) for call in sample.call_args_list], [3, 3, 3, 2])
+        self.assertEqual(
+            [len(call.args[0]) for call in sample.call_args_list], [3, 3, 3, 2]
+        )
 
     def test_parallel_tracks_share_ballast_without_losing_sleepers(self):
         extent = shapely.box(-35, -10, 35, 10)

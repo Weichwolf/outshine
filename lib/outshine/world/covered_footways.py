@@ -4,11 +4,13 @@ from collections import defaultdict
 from dataclasses import replace
 
 import shapely
+from shapely.ops import substring
 
 from outshine.architecture.transport.covered_footways import (
     CoveredFootway,
     _fit_course,
     _verified_crossing,
+    _verified_walk,
     covered_spans,
     crossing_courses,
     fit_covered_footway,
@@ -28,6 +30,7 @@ from outshine.architecture.transport.pavement_link_layouts import (
 )
 from outshine.architecture.transport.road_grades import SHOULDER_GRADE
 from outshine.architecture.transport.route_graph import NON_PUBLIC
+from outshine.architecture.transport.walk_approach_grades import PASSAGE_WIDTH_M
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
@@ -138,6 +141,7 @@ def install_covered_footways(
         for span in covered_spans(axis, nearby, width):
             indices = by_source.get(source, ())
             candidates = [crossings[i] for i in indices]
+            alignment = None
             trial = None
             connections = ()
             for crossing, path, approach, fork in crossing_courses(
@@ -180,7 +184,7 @@ def install_covered_footways(
                 trial = result
                 break
             if trial is None:
-                trial = fit_covered_footway(
+                fitted = fit_covered_footway(
                     axis,
                     span,
                     width,
@@ -192,6 +196,8 @@ def install_covered_footways(
                     plinths.drainage_paths,
                     crossings=candidates,
                 )
+                if fitted is not None:
+                    trial, alignment = fitted
             if trial is None:
                 continue
             patch, course, fit, clearance = trial
@@ -206,6 +212,7 @@ def install_covered_footways(
                     clearance,
                     fit.maximum_change_m,
                     connections,
+                    alignment,
                 )
             )
     if forks and len(accepted) > 1:
@@ -235,13 +242,14 @@ def install_covered_footways(
             )
             if result is None:
                 continue
-            linked, updates, patch, area = result
+            linked, updates, patch, area, receiver = result
             accepted[walk_index] = linked
             surfaces.update(patch)
             edited.update(patch)
             for index, record in updates.items():
                 crossings[index] = record
                 reservations[index] = record.connected_course.buffer(record.width / 2)
+            locked = fixed
             fixed = fixed.union(area)
             link = updates[min(updates)]
             start = shapely.get_point(linked.connections[-1], -1)
@@ -249,13 +257,29 @@ def install_covered_footways(
                 start, crossings, joint_crossings, routes, walks, plinths.index
             ):
                 indices = [index for i, j, _ in legs for index in (i, j)]
+                # Only the two adjoining pavement shoulders can move beyond
+                # the turn. Keep the landing, decks and unrelated claims fixed.
+                shared = shapely.Polygon()
+                if receiver is not None:
+                    lead = substring(
+                        path, PASSAGE_WIDTH_M, MINIMUM_END_CROSSFALL_REACH_M
+                    )
+                    shared = lead.buffer(2 * PASSAGE_WIDTH_M, cap_style="flat")
                 protected = shapely.union_all(
                     [
-                        fixed,
-                        *(other.footprint for other in accepted),
+                        locked,
+                        walk.footprint,
+                        area.difference(shared),
                         *(
-                            area
-                            for k, area in enumerate(reservations)
+                            other.footprint.difference(shared)
+                            if other is receiver
+                            else other.footprint
+                            for other in accepted
+                            if other is not linked
+                        ),
+                        *(
+                            mask.difference(shared) if k in updates else mask
+                            for k, mask in enumerate(reservations)
                             if k not in indices
                         ),
                     ]
@@ -287,6 +311,8 @@ def install_covered_footways(
                 )
                 if trial is None:
                     continue
+                if not _receiver_open(receiver, surfaces | trial[2]):
+                    continue
                 accepted[walk_index], products, patch = trial
                 surfaces.update(patch)
                 edited.update(patch)
@@ -313,6 +339,14 @@ def _same_crossing(crossings, item):
         and other.course.hausdorff_distance(item.course) <= CONTACT_TOLERANCE_M
         and other.footprint.hausdorff_distance(item.footprint) <= CONTACT_TOLERANCE_M
     ]
+
+
+def _receiver_open(receiver, surfaces):
+    if receiver is None:
+        return True
+    line = receiver.alignment
+    window = line.buffer(2 * PASSAGE_WIDTH_M)
+    return _verified_walk(line, window, surfaces) is not None
 
 
 def _link_fork(
@@ -343,7 +377,7 @@ def _link_fork(
             transverse,
             item,
             routes,
-            [other.course for other in others],
+            [other.alignment or other.course for other in others],
         )
         if not links:
             continue
@@ -353,14 +387,24 @@ def _link_fork(
             for j in group
         ):
             continue
+        node = shapely.get_point(links[0], -1)
+        receiver = next(
+            (
+                other
+                for other in others
+                if other.alignment is not None
+                and other.alignment.dwithin(node, CONTACT_TOLERANCE_M)
+            ),
+            None,
+        )
         protected = shapely.union_all(
             [
                 fixed,
-                *(other.footprint for other in others),
+                *(other.footprint for other in others if other is not receiver),
                 *(area for j, area in enumerate(reservations) if j not in group),
             ]
         )
-        pair = observed_crossing_approaches(item, routes)
+        pair = observed_crossing_approaches(item, routes, receiver=receiver)
         if not pair:
             continue
         trial = _fit_joint_crossing(
@@ -379,6 +423,8 @@ def _link_fork(
             continue
         product, patch, area, _ = trial
         revised = surfaces | patch
+        if not _receiver_open(receiver, revised):
+            continue
         updates = {}
         for j in group:
             record = _measure_crossing(crossings[j], pavement, revised)
@@ -403,7 +449,7 @@ def _link_fork(
             footprint=walk.footprint.union(area),
             maximum_change_m=max(walk.maximum_change_m, product.profile_change_m),
         )
-        return linked, updates, patch, area
+        return linked, updates, patch, area, receiver
     return None
 
 
