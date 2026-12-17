@@ -20,6 +20,42 @@ from outshine.weather.climate_normals import (
 
 
 class ClimateNormalsTests(unittest.TestCase):
+    def test_crest_drainage_limits_supply_once_and_preserves_dry_openings(self):
+        source = SimpleNamespace(lat=45., lon=0., metres=metres_at(45.), datum=500.)
+        xy = np.zeros((1, 2))
+        infiltration = []
+
+        def observe(supply, *, light=1., steepness=0., cold=False):
+            def sample(lat, lon, month, **kwargs):
+                infiltration.append(kwargs["infiltration"][0])
+                return SimpleNamespace(
+                    warmest_temperature=-6 if cold else 20,
+                    seasonal_temperature=14, growing_temperature=16,
+                    water=SimpleNamespace(
+                        annual_supply=supply, seasonal_supply=0.3, growing_use_mm=240,
+                    ),
+                )
+
+            def crest(points):
+                radius = np.linalg.norm(points, axis=1)
+                return steepness * points[:, 0] - np.minimum(6, (radius / 28)**2)
+
+            return OpenGroundHabitat(
+                source, crest, shapely.Polygon(), 2083, 7, SimpleNamespace(root_zone=sample),
+                canopy_light=lambda points: np.full(len(points), light),
+            ).sample(xy)
+
+        moist = observe(0.5)
+        self.assertLess(infiltration[0], 0.8)
+        self.assertGreater(moist.turf[0], 0.7)
+        self.assertGreater(moist.abundance[0], 0.15)
+        self.assertGreater(moist.straw[0], 0.2)
+        for sparse in (
+            observe(0.15), observe(1., light=0.04), observe(1., steepness=1.25),
+            observe(1., cold=True),
+        ):
+            self.assertEqual(sparse.turf[0], 0.)
+
     def test_substrate_separates_flat_soil_loose_fragments_steep_rock_and_missing_dem(self):
         latitude = np.array([43.0, 43.0, 43.0, 43.0])
         longitude = np.full(4, 180.0)
