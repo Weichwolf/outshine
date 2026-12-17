@@ -139,7 +139,9 @@ Where a natural grade cannot fit, the wall tapers along its own shoreline.
 `water/shore_mesh.py` supplies the actual crest and water elevations to
 `architecture/transport/walk_wall_guards.py`. It checks the exposed drop
 beside a walk, leaves bridge entries open and mounts guards on the water
-side. The 2.5 m walk proximity is a procedural design choice.
+side. The walk shoulder starts at 2.5 m and widens where the exposed
+drop would consume more dry ground at the natural bank grade. Limit it to
+the shore reach and exclude connections across water.
 
 The local shore plan owns retained contacts across the 3 m transition at
 the window boundary. The regional fit continues from those contacts.
