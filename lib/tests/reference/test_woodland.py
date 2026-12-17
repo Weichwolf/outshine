@@ -242,36 +242,29 @@ class WoodlandTest(unittest.TestCase):
         self.assertLess(first_fork.origin[2], 0.26 * plan.axis(()).length)
         self.assertGreater(plan.radii((0,))[0], 0.042)
 
-    def test_conifer_selection_uses_local_elevation_and_mapped_leaf_type(self):
-        xy = np.column_stack((np.arange(6), np.zeros(6)))
+    def test_conifer_selection_follows_climate_at_absolute_root_height(self):
+        xy = np.column_stack((np.arange(4), np.zeros(4)))
         source = SimpleNamespace(
-            lat=47.25,
-            lon=10.1,
-            datum=1400,
-            features=[
-                (
-                    "landcover",
-                    shapely.box(3.5, -1, 4.5, 1),
-                    {"class": "wood", "leaf_type": "broadleaved"},
-                ),
-                (
-                    "landcover",
-                    shapely.box(4.5, -1, 5.5, 1),
-                    {"class": "wood", "leaf_type": "needleleaved"},
-                ),
-            ],
+            lat=47.25, lon=10.1, metres=np.array([75000., 111000.]), datum=1400,
+            features=[("landcover", shapely.box(-1, -1, 5, 1),
+                       {"class": "wood", "leaf_type": "broadleaved"})],
         )
-        heights = np.array([-310, -15, -15, 265, 265, -310])
-        rank = np.array([0.2, 0.2, 0.8, 0.8, 0.2, 0.8])
-        np.testing.assert_array_equal(
-            conifer_sites(source, xy, heights, rank),
-            [False, True, False, True, False, True],
+        heights = np.array([-310., -15., -15., 265.])
+        rank = np.array([0.2, 0.2, 0.8, 0.8])
+        climate = SimpleNamespace(
+            annual_balance=np.ones(4),
+            warmest_temperature=np.array([23., 15., 15., 9.]),
         )
-        source.lat, source.lon = 48.2, 16.4
-        np.testing.assert_array_equal(
-            conifer_sites(source, xy, -1100 * np.ones(6), rank),
-            [False, False, False, False, False, True],
-        )
+        with patch("outshine.vegetation.montane_trees.climate_normals") as normals:
+            sample = normals.return_value.sample
+            sample.return_value = climate
+            for source.lat, source.lon in ((47.25, 10.1), (-40., -71.)):
+                np.testing.assert_array_equal(
+                    conifer_sites(source, xy, heights, rank), [False, True, False, True],
+                )
+                np.testing.assert_array_equal(
+                    sample.call_args.kwargs["elevation_m"], heights + source.datum,
+                )
 
     def test_spruce_keeps_a_conical_crown_in_the_grouped_representation(self):
         for form in (0, 1):

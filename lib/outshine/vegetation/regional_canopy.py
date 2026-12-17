@@ -647,8 +647,7 @@ def rooted_crowns(
         for form in np.unique(forms):
             yield (profile, int(form)), placements[forms == form]
         return
-    features = source.metric_features(receipt, ("landcover",), data)
-    conifers = conifer_sites(source, xy, height, marks[:, 0], features=features)
+    conifers = conifer_sites(source, xy, height, marks[:, 0])
     pines = np.zeros(len(xy), dtype=bool)
     if boreal is not None and profile is None:
         pines, spruces = boreal(xy, marks[:, 0])

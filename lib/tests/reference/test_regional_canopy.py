@@ -146,7 +146,7 @@ class RegionalCanopyTest(unittest.TestCase):
                         np.testing.assert_array_equal(a, b)
 
     def test_crown_anchors_and_templates_stay_fixed_during_an_approach(self):
-        source = SimpleNamespace(lat=0.0, lon=0.0, metres=metres_at(0.0), metric_features=lambda *_: ())
+        source = SimpleNamespace(lat=0.0, lon=0.0, datum=0.0, metres=metres_at(0.0))
         xy = np.array([[2200., 0.], [3500., 0.]])
         marks = np.tile([0.25, 0.4, 1.0], (len(xy), 1))
         vertices = np.array([[1900., -30., 0.], [3800., -30., 0.], [2800., 500., 0.]])
@@ -376,7 +376,11 @@ class RegionalCanopyTest(unittest.TestCase):
         areas = [projected_pixels(row[1][abies.CROWN], 15, 10) for row in batches]
         self.assertEqual(len(set(areas)), 3)
 
-    def test_distant_woodland_keeps_visible_crowns_on_the_same_rooted_support(self):
+    @patch("outshine.vegetation.montane_trees.climate_normals")
+    def test_distant_woodland_keeps_visible_crowns_on_the_same_rooted_support(self, normals):
+        normals.return_value.sample.return_value = SimpleNamespace(
+            annual_balance=1.0, warmest_temperature=22.0,
+        )
         source = SimpleNamespace(
             metres=np.array([73_000, 111_000]), lat=48.60, lon=8.20, datum=1100, features=(),
             metric_features=lambda *args: (),
@@ -1128,15 +1132,19 @@ class RegionalCanopyTest(unittest.TestCase):
         self.assertEqual(len(positions), 4)
         np.testing.assert_array_equal(positions[positions[:, 0] < 40], np.vstack((regular[:1], extra)))
 
-    def test_woodland_distances_share_mature_placements_and_respect_buildings(self):
+    @patch("outshine.vegetation.montane_trees.climate_normals")
+    def test_woodland_distances_share_mature_placements_and_respect_buildings(self, normals):
+        # A warm stand and a cool stand occupy the two support windows.
+        def sample(latitude, longitude, *, elevation_m):
+            return SimpleNamespace(
+                annual_balance=1.0,
+                warmest_temperature=np.where(elevation_m > 305, 10.0, 22.0),
+            )
+
+        normals.return_value.sample.side_effect = sample
         features = (
             ("landcover", shapely.box(0, 0, 44, 20), {"class": "wood"}),
             ("building", shapely.box(15, 7, 17, 9), {}),
-            (
-                "landcover",
-                shapely.box(27, 0, 44, 20),
-                {"class": "wood", "leaf_type": "needleleaved"},
-            ),
         )
         source = SimpleNamespace(
             lat=48,
