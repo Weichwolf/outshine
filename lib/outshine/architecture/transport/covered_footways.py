@@ -54,6 +54,7 @@ class CoveredFootway:
     minimum_clearance_m: float
     maximum_change_m: float
     connections: tuple[shapely.LineString, ...] = ()
+    alignment: shapely.LineString | None = None
 
 
 def _verified_walk(course, pavement, surfaces):
@@ -300,7 +301,7 @@ def fit_covered_footway(
             course, approach, width, decks, surfaces, extent, reserved, accepts, drains
         )
         if trial is not None:
-            return trial
+            return trial, course
     return None
 
 

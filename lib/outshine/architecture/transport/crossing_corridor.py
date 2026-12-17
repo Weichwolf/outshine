@@ -1,6 +1,6 @@
 """Plan a shared grade through a crossing and both receiving walks."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 import numpy as np
@@ -47,6 +47,7 @@ class CrossingApproach:
     course: shapely.LineString
     terminal: shapely.Point
     width: float
+    receiver: shapely.LineString | None = None
 
 
 def _observed_footway(crossing, ends, routes):
@@ -75,7 +76,9 @@ def has_short_observed_approach(crossing, routes):
     return min(stations.min(), axis.length - stations.max()) < reach
 
 
-def observed_crossing_approaches(crossing, routes, *, include_terminals=False):
+def observed_crossing_approaches(
+    crossing, routes, *, include_terminals=False, receiver=None
+):
     ends = shapely.get_point(crossing.course, [0, -1])
     axis = _observed_footway(crossing, ends, routes)
     if axis is None:
@@ -89,10 +92,34 @@ def observed_crossing_approaches(crossing, routes, *, include_terminals=False):
     if include_terminals:
         terminals = np.array([0, axis.length])[:: int(direction)]
         outer = np.where(abs(terminals - stations) <= PROFILE_REACH_M, terminals, outer)
-    return tuple(
-        CrossingApproach(substring(axis, start, stop), port, crossing.width)
-        for start, stop, port in zip(stations, outer, ends, strict=True)
-    )
+    if receiver is not None:
+        # Join at the mapped node. The fitted surface profile can cut a shallow bend.
+        point = axis.intersection(receiver.alignment)
+        if point.geom_type != "Point" or point.is_empty:
+            return ()
+        contact = axis.project(point)
+        if stations.min() <= contact <= stations.max():
+            return ()
+    pair = []
+    for start, stop, port in zip(stations, outer, ends, strict=True):
+        landing = None
+        if receiver is not None and (contact - start) * (stop - start) > 0:
+            # _corridor_path leaves half a width beyond the landing centre.
+            stop = contact + np.sign(stop - start) * crossing.width / 2
+            if not 0 <= stop <= axis.length:
+                return ()
+            course = receiver.course
+            offset = course.project(point)
+            reach = MINIMUM_END_CROSSFALL_REACH_M
+            landing = substring(
+                course, max(0, offset - reach), min(course.length, offset + reach)
+            )
+        pair.append(
+            CrossingApproach(
+                substring(axis, start, stop), port, crossing.width, landing
+            )
+        )
+    return tuple(pair)
 
 
 def crossing_link_courses(turns, transverse, crossing, routes, destinations):
@@ -253,7 +280,7 @@ def plan_crossing_corridor(
             *(item.course.buffer(item.width / 2 + _SHOULDER_M) for item in approaches),
         ]
     )
-    return _plan_corridor(
+    corridor = _plan_corridor(
         path,
         raw,
         spacing,
@@ -264,6 +291,16 @@ def plan_crossing_corridor(
         reserved,
         receiver_reservations,
     )
+    if corridor is None:
+        return None
+    for item in approaches:
+        if not isinstance(item, CrossingApproach) or item.receiver is None:
+            continue
+        radius = _clearance_radius(PASSAGE_WIDTH_M) + _SWEEP_MARGIN_M
+        corridor = replace(
+            corridor, bands=corridor.bands + _bands(item.receiver, radius)
+        )
+    return corridor
 
 
 def _plan_corridor(
