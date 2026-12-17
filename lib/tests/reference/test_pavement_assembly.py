@@ -323,6 +323,27 @@ class PavementAssemblyTest(unittest.TestCase):
                 else:
                     self.assertEqual(plan.setback_m, 0)
 
+    def test_return_walk_offsets_the_landing_around_a_neighbouring_walk(self):
+        axis = shapely.LineString([(0, 0), (14, 0)])
+        extent = shapely.box(-10, -10, 20, 10)
+        blocked = shapely.box(-10, -10, 20, -1)
+        levels = (0, 3)
+        (compact,) = return_walks(axis, levels, 1.8, extent, blocked)
+        x = compact.footprint.bounds[0]
+        neighbour = shapely.box(x - 1, 1, x + 0.5, 1.8)
+        self.assertTrue(compact.footprint.intersects(neighbour))
+        (wider,) = return_walks(
+            axis, levels, 1.8, extent, blocked, clear=neighbour.disjoint
+        )
+        self.assertTrue(wider.footprint.disjoint(neighbour))
+        self.assertEqual(wider.run_m, compact.run_m)
+        self.assertEqual(wider.setback_m, compact.setback_m)
+        self.assertGreater(wider.course.length, compact.course.length)
+        self.assertTrue(
+            wider.footprint.covers(wider.course.buffer(0.4, cap_style="flat"))
+        )
+        self.assertEqual(wider.course.boundary, compact.course.boundary)
+
     def test_return_walk_keeps_direct_path_and_reservations(self):
         axis = shapely.LineString([(0, 0), (14, 0)])
         extent = shapely.box(-10, -10, 20, 10)

@@ -59,7 +59,7 @@ def _floor(origin, frame, panels, *, transverse=()):
     return Mesh(xyz, triangles)
 
 
-def return_walks(axis, levels, width, extent, blocked):
+def return_walks(axis, levels, width, extent, blocked, *, clear=None):
     """Try both sides after the direct alignment has exhausted its run.
 
     The fork supplies the other half of the entrance landing. Keep both
@@ -92,43 +92,57 @@ def return_walks(axis, levels, width, extent, blocked):
 
     along = (end - start) / length
     across = along[::-1] * [-1, 1]
-    for side in (across, -across):
-        frame = np.array([along, side])
-        # Split landing edges at flight rims so there are no hanging nodes.
-        bands = [-h, h, pitch - h, pitch + h, 2 * pitch - h, 2 * pitch + h]
-        panels = [
-            (0, h, -h, h, bottom, bottom),
-            (h, far, -h, h, bottom, first),
-            (near, far, bands[2], bands[3], second, first),
-            (near, exit_start, bands[4], bands[5], second, top),
-        ]
-        for x, y, i, j, z in (
-            (far, far + width, 0, 3, first),
-            (near - width, near, 2, 5, second),
-            (exit_start, length, 0, 5, top),
-        ):
-            panels.extend((x, y, bands[k], bands[k + 1], z, z) for k in range(i, j))
-        floor = _floor(start, frame, panels)
-        footprint = shapely.union_all(
-            shapely.polygons(floor.vertices[floor.triangles, :2])
-        )
-        if not extent.covers(footprint) or blocked.intersects(footprint):
-            continue
-        route = np.array(
-            [
-                [0, 0],
-                [far + h, 0],
-                [far + h, pitch],
-                [near - h, pitch],
-                [near - h, 2 * pitch],
-                [exit_start + h, 2 * pitch],
-                [exit_start + h, 0],
-                [length, 0],
+    # Shift the two returning flights together if the inside landing clips
+    # another path. Only the level connectors lengthen, never the graded runs.
+    for middle in (pitch, pitch + h):
+        last = middle + pitch
+        found = False
+        for side in (across, -across):
+            frame = np.array([along, side])
+            # Split landing edges at flight rims so there are no hanging nodes.
+            bands = [-h, h, middle - h, middle + h, last - h, last + h]
+            panels = [
+                (0, h, -h, h, bottom, bottom),
+                (h, far, -h, h, bottom, first),
+                (near, far, bands[2], bands[3], second, first),
+                (near, exit_start, bands[4], bands[5], second, top),
             ]
-        )
-        yield ReturnWalk(
-            floor, footprint, shapely.LineString(start + route @ frame), run, setback
-        )
+            for x, y, i, j, z in (
+                (far, far + width, 0, 3, first),
+                (near - width, near, 2, 5, second),
+                (exit_start, length, 0, 5, top),
+            ):
+                panels.extend((x, y, bands[k], bands[k + 1], z, z) for k in range(i, j))
+            floor = _floor(start, frame, panels)
+            footprint = shapely.union_all(
+                shapely.polygons(floor.vertices[floor.triangles, :2])
+            )
+            if not extent.covers(footprint) or blocked.intersects(footprint):
+                continue
+            if clear is not None and not clear(footprint):
+                continue
+            found = True
+            route = np.array(
+                [
+                    [0, 0],
+                    [far + h, 0],
+                    [far + h, middle],
+                    [near - h, middle],
+                    [near - h, last],
+                    [exit_start + h, last],
+                    [exit_start + h, 0],
+                    [length, 0],
+                ]
+            )
+            yield ReturnWalk(
+                floor,
+                footprint,
+                shapely.LineString(start + route @ frame),
+                run,
+                setback,
+            )
+        if found:
+            return
 
 
 @dataclass(frozen=True, slots=True)
