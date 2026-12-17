@@ -25,7 +25,11 @@ from outshine.architecture.transport.tunnel_lighting import (
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import add_polygon_cap, vertical_faces
 from outshine.geometry.route_sections import profile_triangles, route_sections
-from outshine.terrain.ground_surface import ROAD_WIDTH, indexed_surface_elevations
+from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
+    SOIL_MATERIALS,
+    indexed_surface_elevations,
+)
 
 from .platform_underpass import HEADROOM_M as LANDING_HEADROOM_M
 from .platform_underpass import WALK_WIDTH_M
@@ -107,6 +111,22 @@ def _outlet(axis, transport):
             if tail.length > WALK_WIDTH_M and tail.intersection(axis).length < 1e-5:
                 options.append(tail)
     return options[0] if len(options) == 1 else None
+
+
+def station_soil(meshes):
+    surfaces = [
+        indexed_surface_elevations(meshes[name])
+        for name in SOIL_MATERIALS
+        if name in meshes and len(meshes[name][1])
+    ]
+
+    def sample(xy):
+        heights = np.full(len(xy), -np.inf)
+        for surface in surfaces:
+            np.maximum(heights, surface(xy), out=heights)
+        return heights
+
+    return sample
 
 
 def _under_roads(transport, axis, stations, sections, ground, exit_z):
@@ -213,7 +233,7 @@ def fit_street_tunnel(plan, foot, transport, meshes, extent, *, crossfall=None):
     entry = plan.walls[[1, 2], [1, 0], :2]
     if not extent.covers(area) or np.max(abs(sections[0] - entry[::-1])) > 2e-6:
         return
-    ground = indexed_surface_elevations(meshes["ground"])
+    ground = station_soil(meshes)
     walk = indexed_surface_elevations(meshes["sidewalk"])
     exit_z = np.maximum(ground(sections[-1]), walk(sections[-1]))
     if not np.isfinite(exit_z).all():
@@ -242,7 +262,7 @@ def fit_street_tunnel(plan, foot, transport, meshes, extent, *, crossfall=None):
         return
     cut = ClearanceCut(tris - [0, 0, 0.10], HEADROOM_M + ROOF_M + 0.10)
     for k, (v, t) in meshes.items():
-        if k != "ground" and cut.intersects_surface(v, t):
+        if k not in SOIL_MATERIALS and cut.intersects_surface(v, t):
             return
     direction = sections[-1].mean(axis=0) - sections[-2].mean(axis=0)
     extension = direction * PORTAL_REACH_M / np.linalg.norm(direction)

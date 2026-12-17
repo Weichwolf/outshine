@@ -17,10 +17,15 @@ from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.mesh_buffers import MeshBuffers, vertical_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.ground_surface import SOIL_MATERIALS
 
 from .platform_underpass import HEADROOM_M, SEARCH_REACH_M, WALK_WIDTH_M
-from .station_tunnel import StreetTunnel, draw_street_tunnel, fit_street_tunnel
+from .station_tunnel import (
+    StreetTunnel,
+    draw_street_tunnel,
+    fit_street_tunnel,
+    station_soil,
+)
 
 AXIS_TOLERANCE_M = 0.25
 ROOF_DEPTH_M = 0.18
@@ -161,7 +166,7 @@ def _clear(plan, platform, meshes):
     )
     interior = ClearanceCut(base[cells], plan.ceiling - bottom)
     for name, (vertices, faces) in meshes.items():
-        if name == "ground" or not len(faces):
+        if name in SOIL_MATERIALS or not len(faces):
             continue
         if name == "bridge deck":
             triangles = np.asarray(vertices)[np.asarray(faces)]
@@ -267,13 +272,11 @@ def _trim_toe_soil(points, faces, foot, ceiling):
 def draw_platform_passages(
     meshes, descents, platforms, transport, extent, *, fit_exit=None
 ):
-    if not descents or "ground" not in meshes:
+    if not descents:
         return ()
     result = []
     for foot, platform, axis in passage_sites(descents, platforms, transport):
-        plan = _layout(
-            foot, axis, platform, indexed_surface_elevations(meshes["ground"])
-        )
+        plan = _layout(foot, axis, platform, station_soil(meshes))
         if (
             plan is None
             or not extent.covers(plan.footprint)
@@ -294,13 +297,18 @@ def draw_platform_passages(
                     revised = fit_exit(plan, foot, transport, meshes, extent)
                     if revised is not None:
                         plan = replace(plan, tunnel=revised)
-        for name in ("bridge deck", "ground"):
-            if name in meshes:
-                meshes[name] = plan.cut.subtract(*meshes[name])
-        meshes["ground"] = _trim_toe_soil(*meshes["ground"], foot, plan.ceiling)
+        if "bridge deck" in meshes:
+            meshes["bridge deck"] = plan.cut.subtract(*meshes["bridge deck"])
+        for name in SOIL_MATERIALS:
+            if name not in meshes or not len(meshes[name][1]):
+                continue
+            soil = plan.cut.subtract(*meshes[name])
+            soil = _trim_toe_soil(*soil, foot, plan.ceiling)
+            if plan.tunnel:
+                soil = plan.tunnel.cut.subtract(*soil)
+                soil = plan.tunnel.portal.subtract(*soil)
+            meshes[name] = soil
         if plan.tunnel:
-            meshes["ground"] = plan.tunnel.cut.subtract(*meshes["ground"])
-            meshes["ground"] = plan.tunnel.portal.subtract(*meshes["ground"])
             passage = MeshBuffers()
             draw_street_tunnel(passage, plan, plan.tunnel)
             passage.pack()
