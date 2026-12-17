@@ -4,10 +4,12 @@ from dataclasses import replace
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 from outshine.architecture.transport.crossing_approaches import (
     _WALK_OPTIONS,
     _bands,
+    _coverage,
     _local_surfaces,
 )
 from outshine.architecture.transport.passage_guards import DROP_M
@@ -16,6 +18,7 @@ from outshine.architecture.transport.paved_walk_routes import find_paved_walk
 from outshine.architecture.transport.pavement_crossing_fit import CROSSING_CROSSFALL
 from outshine.architecture.transport.pavement_junction_fit import (
     _crossing_lattice,
+    _rebuild_crossing,
     _rebuild_seam,
     fit_walk_grades,
 )
@@ -75,13 +78,96 @@ def _strip(start, end, across):
     return shapely.Polygon([start, end, end + depth, start + depth])
 
 
-def fit_stair_turn(front, sidewalk, ground, reserved):
-    walk = front.walk
-    tol = CONTACT_TOLERANCE_M
+def _stair_landing(front):
     stair = shapely.get_coordinates(front.stairs)
     toe = stair[2:4].mean(axis=0)
     forward = toe - stair[:2].mean(axis=0)
     landing = toe + forward / np.linalg.norm(forward) * (WALK_WIDTH_M / 2)
+    return toe, landing
+
+
+def fit_paved_apron(front, course, surfaces, reserved):
+    """Join a paved stair apron and the last sidewalk segment across their seam."""
+    _, landing = _stair_landing(front)
+    node = course.coords[0]
+    arm = shapely.LineString([landing, node])
+    if arm.length < PASSAGE_WIDTH_M or not front.approach.buffer(
+        PASSAGE_WIDTH_M / 2
+    ).covers(arm):
+        return None
+    radius = 2 * PASSAGE_WIDTH_M
+    window = arm.buffer(radius)
+    if reserved.query(window, "intersects").size:
+        return None
+    local = _local_surfaces(surfaces, window, ("sidewalk", "paving", "road"))
+    cover = _coverage(local)
+    pavement = cover["sidewalk"].union(cover["paving"])
+    area = (
+        window.intersection(pavement, grid_size=1e-6)
+        .difference(front.stairs, grid_size=1e-6)
+        .buffer(0)
+    )
+    if (
+        area.geom_type != "Polygon"
+        or area.intersection(cover["road"]).area > CONTACT_TOLERANCE_M**2
+        or not area.buffer(CONTACT_TOLERANCE_M).covers(arm.buffer(_SWEEP_RADIUS_M))
+    ):
+        return None
+    native = np.concatenate(
+        [local[name][0][local[name][1]] for name in ("sidewalk", "paving")]
+    )
+    if _routes_supported(_triangle_mesh(native), area, (arm,)):
+        return None
+    # Continue the incoming grade through the rim of the edit.
+    lead = substring(course, 0, radius + PASSAGE_WIDTH_M)
+    bands = tuple(
+        band
+        for line in (arm, lead)
+        for band in _bands(line, _SWEEP_RADIUS_M, segments=16)
+    )
+    mesh = _crossing_lattice(
+        area,
+        local,
+        (*(r.boundary for r, _ in bands), cover["sidewalk"].boundary),
+        0.24,
+        boundary_noding_m=0.08,
+        origin=np.asarray(node),
+    )
+    if mesh is None:
+        return None
+    fit = _rebuild_crossing(
+        mesh,
+        area,
+        local,
+        (),
+        shapely.Polygon(),
+        bands,
+        (MAXIMUM_GRADE - 1e-5, CROSSING_CROSSFALL - 2e-5),
+        0.12,
+        None,
+        retessellate=True,
+    )
+
+    if fit is None or "road" in fit.surface:
+        return None
+    panels = np.concatenate(
+        [part.vertices[part.triangles] for part in fit.surface.values()]
+    )
+    if _routes_supported(
+        _triangle_mesh(panels), area, (arm, substring(lead, 0, PASSAGE_WIDTH_M))
+    ):
+        return fit
+    return None
+
+
+def _triangle_mesh(triangles):
+    return Mesh(triangles.reshape(-1, 3), np.arange(triangles.size // 3).reshape(-1, 3))
+
+
+def fit_stair_turn(front, sidewalk, ground, reserved):
+    walk = front.walk
+    tol = CONTACT_TOLERANCE_M
+    toe, landing = _stair_landing(front)
     ends = shapely.get_coordinates(walk.contact)[[0, -1]]
     if np.linalg.norm(ends[1] - ends[0]) < PASSAGE_WIDTH_M:
         return None
@@ -127,7 +213,7 @@ def fit_stair_turn(front, sidewalk, ground, reserved):
     bands += _bands(shapely.LineString([toe, landing]), _SWEEP_RADIUS_M)
     native = np.concatenate([v[t] for v, t, _ in local.values()])
     if _routes_supported(
-        Mesh(native.reshape(-1, 3), np.arange(native.size // 3).reshape(-1, 3)),
+        _triangle_mesh(native),
         area,
         courses,
     ):

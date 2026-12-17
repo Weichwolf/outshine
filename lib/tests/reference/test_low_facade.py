@@ -37,7 +37,10 @@ from outshine.architecture.buildings.interiors.entrance_lighting import (
     install_entrance_luminaires,
 )
 from outshine.architecture.buildings.interiors.window_views import draw_window_rooms
-from outshine.architecture.buildings.stair_approaches import fit_stair_turn
+from outshine.architecture.buildings.stair_approaches import (
+    fit_paved_apron,
+    fit_stair_turn,
+)
 from outshine.architecture.buildings.street_facade import (
     draw_low_front,
     entrance_steps,
@@ -689,6 +692,39 @@ class LowFacadeTest(unittest.TestCase):
             side = shapely.LineString([(x, 0), (x + 1.233, 9)])
             self.assertLess(side.difference(sides.buffer(1e-5)).length, 1e-4)
         np.testing.assert_allclose(levels, 0, atol=2e-6)
+
+    def test_paved_apron_regrades_the_seam_and_keeps_the_stair_toe(self):
+        def plane(south, north, slope=0.035):
+            xy = np.array([[-4, south], [4, south], [4, north], [-4, north]])
+            return np.c_[xy, xy[:, 0] * slope], np.array([[0, 1, 2], [0, 2, 3]])
+
+        front = SimpleNamespace(
+            stairs=shapely.Polygon([(-1, -2), (1, -2), (1, 0), (-1, 0)]),
+            approach=shapely.box(-1, 0, 1, 2.98),
+        )
+        surfaces = {
+            "sidewalk": plane(2, 6),
+            "paving": plane(-2, 2),
+            "road": plane(7, 9),
+        }
+        course = shapely.LineString([(0, 3), (5, 3)])
+        empty = shapely.STRtree([])
+        fit = fit_paved_apron(front, course, surfaces, empty)
+        self.assertEqual(set(fit.surface), {"sidewalk", "paving"})
+        ground = WallGround(
+            {k: (m.vertices, m.triangles) for k, m in fit.surface.items()}
+        )
+        np.testing.assert_allclose(
+            ground.heights(np.array([[-0.4, 0], [0.4, 0]])), [-0.014, 0.014], atol=2e-6
+        )
+        for y in np.linspace(1, 3, 21):
+            left, right = ground.heights(np.array([[-0.4, y], [0.4, y]]))
+            self.assertLessEqual(abs(right - left), 0.02 * 0.8)
+        occupied = shapely.STRtree([shapely.Point(0, 2)])
+        self.assertIsNone(fit_paved_apron(front, course, surfaces, occupied))
+        for paving in (plane(-2, 1.9), plane(-2, 2, 0)):
+            flat = surfaces | {"paving": paving, "sidewalk": plane(2, 6, 0)}
+            self.assertIsNone(fit_paved_apron(front, course, flat, empty))
 
     def test_stair_turn_preserves_the_riser_and_respects_reserved_pavement(self):
         def plane(south):
