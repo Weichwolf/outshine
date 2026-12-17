@@ -93,8 +93,11 @@ def _receiver_seats(receiver, centre, pavement, origin):
     ends = points[:, None] + LINK_WIDTH_M * np.array([[-0.5], [0.5]]) * lateral[:, None]
     sample = indexed_surface_elevations((pavement.vertices, pavement.triangles))
     elevations = sample(ends.reshape(-1, 2)).reshape(-1, 2)
-    rise = abs(elevations[:, 1] - elevations[:, 0])
-    possible = ~np.isfinite(rise) | (
+    # Leave incomplete endpoint samples to the exact edge profile below.
+    known = np.isfinite(elevations).all(axis=1)
+    rise = abs(elevations[known, 1] - elevations[known, 0])
+    possible = ~known
+    possible[known] = (
         rise <= LINK_WIDTH_M * CROSSING_CROSSFALL + 2 * CONTACT_TOLERANCE_M
     )
     seams = shapely.linestrings(ends[possible])
