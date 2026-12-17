@@ -32,7 +32,13 @@ class WalkGuardSite:
     sections: tuple[tuple[np.ndarray, np.ndarray], ...]
 
 
-def draw_stair_walk_guards(meshes, walls, walks):
+@dataclass(frozen=True, slots=True)
+class StairWalkEdge:
+    footprint: shapely.Geometry
+    runs: tuple[shapely.LineString, ...]
+
+
+def stair_walk_edges(walls, walks):
     """Protect the upper walk only where it shares a fitted stair wall in XYZ."""
     if not walls:
         return
@@ -52,7 +58,36 @@ def draw_stair_walk_guards(meshes, walls, walks):
     if adjacent:
         pavement = shapely.union_all(adjacent, grid_size=1e-6)
         runs = exposed_wall_crests(tread[matched], crest[matched], pavement)
-        retaining_edge_guards(meshes, pavement, runs, infill=True)
+        if len(runs):
+            return StairWalkEdge(pavement, tuple(runs))
+
+
+def draw_stair_walk_guards(meshes, site, walls):
+    for run in site.runs:
+        xyz = np.asarray(run.coords)
+        delta = np.diff(xyz[:, :2], axis=0)
+        inward = delta[:, ::-1] * [-1, 1]
+        inward /= np.linalg.norm(inward, axis=1, keepdims=True)
+        spans = wall_spans(
+            np.stack((xyz[:-1], xyz[1:]), axis=1),
+            np.repeat(inward[:, None], 2, axis=1),
+            walls,
+        )
+        exposed = (
+            (run,)
+            if spans.is_empty
+            else _uncovered_runs(run, spans.buffer(1e-6), 2 * GUARD_POST_HALF_WIDTH_M)
+        )
+        retaining_edge_guards(meshes, site.footprint, exposed, infill=True)
+
+
+def _uncovered_runs(edge, protected, minimum=MIN_RUN_M):
+    for part in shapely.get_parts(edge.difference(protected)):
+        if part.geom_type != "LineString" or part.length < minimum:
+            continue
+        xy = shapely.get_coordinates(part)
+        stations = shapely.line_locate_point(edge, shapely.points(xy))
+        yield shapely.LineString(shapely.line_interpolate_point(edge, stations))
 
 
 def draw_walk_wall_guards(meshes, site, occupied, height, *, walls=None):
@@ -81,18 +116,8 @@ def draw_walk_wall_guards(meshes, site, occupied, height, *, walls=None):
         meshes, tread, ground, site.footprint, site.ports, occupied, height
     )
     for edge in exposed_wall_crests(ground, tread, site.footprint):
-        runs = []
-        for part in shapely.get_parts(edge.difference(protected)):
-            if part.geom_type != "LineString" or part.length < MIN_RUN_M:
-                continue
-            xy = shapely.get_coordinates(part)
-            stations = shapely.line_locate_point(edge, shapely.points(xy))
-            runs.append(shapely.line_interpolate_point(edge, stations))
         retaining_edge_guards(
-            meshes,
-            site.footprint,
-            (shapely.LineString(points) for points in runs),
-            infill=True,
+            meshes, site.footprint, _uncovered_runs(edge, protected), infill=True
         )
 
 

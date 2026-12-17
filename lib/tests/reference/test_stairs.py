@@ -22,6 +22,7 @@ from outshine.architecture.buildings.indoor_stairs import (
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.architecture.transport.bridges import WaterCrossing, slab
 from outshine.architecture.transport.cycleway_approaches import covered_stairway
+from outshine.architecture.transport.guard_walls import site_wall_probes
 from outshine.architecture.transport.stair_branches import receiving_aprons
 from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.stair_hall_landings import (
@@ -41,7 +42,10 @@ from outshine.architecture.transport.underdeck_paths import (
     join_underdeck_stairs,
     plan_underdeck_path,
 )
-from outshine.architecture.transport.walk_wall_guards import draw_stair_walk_guards
+from outshine.architecture.transport.walk_wall_guards import (
+    draw_stair_walk_guards,
+    stair_walk_edges,
+)
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
@@ -363,9 +367,7 @@ class StairwayTest(unittest.TestCase):
         self.assertAlmostEqual(stair.ports[-1].elevation, 8.7)
 
     def test_guard_opening_depends_only_on_adjoining_landings(self):
-        stair = fit_counted_stairway(
-            LineString([(0, 0), (8, 0)]), 1.8, (0, 1.6), 10
-        )
+        stair = fit_counted_stairway(LineString([(0, 0), (8, 0)]), 1.8, (0, 1.6), 10)
 
         def iron(areas, attached=()):
             mesh = MeshBuffers()
@@ -488,16 +490,38 @@ class StairwayTest(unittest.TestCase):
         edge = points[[1, 0]][None]
         other_level = edge + [0, 0, 4]
         mesh = MeshBuffers()
-        draw_stair_walk_guards(mesh, [(edge, 1), (other_level, 5)], walks)
+        site = stair_walk_edges([(edge, 1), (other_level, 5)], walks)
+        draw_stair_walk_guards(mesh, site, site_wall_probes(mesh, (site,)))
         metal = np.asarray(mesh["bridge metal"][0])
         self.assertLessEqual(metal[:, 1].max(), 1e-6)
         self.assertAlmostEqual(metal[:, 0].min(), 0)
         self.assertAlmostEqual(metal[:, 0].max(), 3)
         self.assertAlmostEqual((metal[:, 2] - 0.1 * metal[:, 0]).max(), 3.05)
 
-        low = MeshBuffers()
-        draw_stair_walk_guards(low, [(edge, 1.9), (other_level, 5)], walks)
-        self.assertNotIn("bridge metal", low)
+        self.assertIsNone(stair_walk_edges([(edge, 1.9), (other_level, 5)], walks))
+
+        def guarded(start, end, top):
+            result = MeshBuffers()
+            result.add(
+                "wall",
+                [
+                    (start, -0.1, 1),
+                    (end, -0.1, 1),
+                    (end, -0.1, top),
+                    (start, -0.1, top),
+                ],
+                [(0, 1, 2), (0, 2, 3)],
+            )
+            draw_stair_walk_guards(result, site, site_wall_probes(result, (site,)))
+            return result
+
+        self.assertNotIn("bridge metal", guarded(0, 3, 4))
+        np.testing.assert_array_equal(guarded(0, 3, 2.4)["bridge metal"][0], metal)
+        exposed = np.asarray(guarded(1, 2, 4)["bridge metal"][0])
+        self.assertTrue(np.all(abs(exposed[:, 0] - 1.5) >= 0.49))
+        self.assertAlmostEqual(exposed[:, 0].min(), 0)
+        self.assertAlmostEqual(exposed[:, 0].max(), 3)
+        self.assertAlmostEqual((exposed[:, 2] - 0.1 * exposed[:, 0]).max(), 3.05)
 
     def test_stair_guards_keep_an_adjacent_walking_corridor_clear(self):
         axis = LineString([(0, 0), (8, 0)])

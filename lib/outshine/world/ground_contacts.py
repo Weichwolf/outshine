@@ -299,7 +299,7 @@ from outshine.architecture.transport.viaducts import (
 )
 from outshine.architecture.transport.walk_wall_guards import (
     WalkGuardSite,
-    draw_stair_walk_guards,
+    stair_walk_edges,
 )
 from outshine.architecture.transport.water_crossing_sites import fit_water_crossing_site
 from outshine.geometry.mesh_buffers import (
@@ -3639,7 +3639,7 @@ def _fit_ground_contacts(
     walk_areas = shapely.union_all([roads[name] for name in PAVED_WALK_MATERIALS])
     road_mesh = ground_mesh("road")
     walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
-    draw_stair_walk_guards(meshes, stair_walls, walk_meshes)
+    stair_walk_edge = stair_walk_edges(stair_walls, walk_meshes)
     soil_meshes = {
         name: tuple(map(np.asarray, meshes[name]))
         for name in SOIL_MATERIALS
@@ -4217,6 +4217,7 @@ def _fit_ground_contacts(
         openings=openings,
         walk_edges=walk_edges,
         wall_ground=wall_ground,
+        stair_walk_edge=stair_walk_edge,
         walk_guard_sites=tuple(walk_guard_sites),
         stair_guard_site=stair_guard_site,
         rail_decks=rail_decks,
