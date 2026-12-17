@@ -14,13 +14,16 @@ from outshine.vegetation.woodland_prior import (
 from outshine.vegetation.woodland_sites import mature_stand
 
 WOODLAND_WATER_SETBACK_M = 0.6
+BUILDING_SETBACK_M = 0.6
 
 
-def woodland_surface_reservations(features, *, stems):
+def woodland_surface_reservations(features, *, stems, building_footprints=None):
+    if building_footprints is not None:
+        yield from shapely.buffer(building_footprints, BUILDING_SETBACK_M, quad_segs=16)
     for layer, geom, props in features:
-        if layer == "building":
+        if layer == "building" and building_footprints is None:
             footprints, _ = individual_polygons(geom)
-            yield from shapely.buffer(footprints, 0.6, quad_segs=16)
+            yield from shapely.buffer(footprints, BUILDING_SETBACK_M, quad_segs=16)
         elif layer == "water":
             yield shapely.make_valid(geom).buffer(WOODLAND_WATER_SETBACK_M)
         elif layer == "transportation" and props.get("brunnel") != "tunnel":
@@ -53,7 +56,15 @@ def woodland_stem_filter(woodland, features, openings=None):
     return available
 
 
-def habitat(source, *, stems=True, features=None, woodland_prior=None, woodland_openings=None):
+def habitat(
+    source,
+    *,
+    stems=True,
+    features=None,
+    woodland_prior=None,
+    woodland_openings=None,
+    building_footprints=None,
+):
     features = tuple(source.features if features is None else features)
     woods = [
         shapely.make_valid(geom)
@@ -64,7 +75,13 @@ def habitat(source, *, stems=True, features=None, woodland_prior=None, woodland_
         woods.insert(0, woodland_prior)
     if not woods:
         return None
-    excluded = list(woodland_surface_reservations(features, stems=stems))
+    excluded = list(
+        woodland_surface_reservations(
+            features,
+            stems=stems,
+            building_footprints=building_footprints,
+        )
+    )
     if woodland_openings is not None:
         excluded.append(woodland_openings)
     domain = shapely.union_all(woods).difference(shapely.union_all(excluded))
