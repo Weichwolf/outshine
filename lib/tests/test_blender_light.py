@@ -1,6 +1,7 @@
 """The agreed Eevee daylight is explicit and does not replace owned local lights."""
 
 import importlib.util
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -98,7 +99,9 @@ class BlenderDaylight(unittest.TestCase):
 
     def test_linear_export_uses_composited_pixels_before_display_exposure(self):
         import bpy
+        from outshine.rendering.blender import apply_daylight_response
         from outshine.rendering.blender_air import save_linear
+        from outshine.rendering.display import daylight_rgb
 
         if not hasattr(self.scene, "compositing_node_group"):
             self.skipTest("Requires Blender's compositor node group API")
@@ -114,6 +117,7 @@ class BlenderDaylight(unittest.TestCase):
         expected = np.empty((16, 16, 3), dtype=np.float32)
         expected[:8] = (0.5, 0.25, 2.0)
         expected[8:] = (0.125, 0.0625, 0.0)
+        expected[12:] = (2**-10, 2**-9, 2**-11)
         rgba = np.ones((16, 16, 4), dtype=np.float32)
         rgba[..., :3] = expected[::-1] * light_scale
         image = bpy.data.images.new("Control", 16, 16, alpha=True, float_buffer=True)
@@ -134,8 +138,36 @@ class BlenderDaylight(unittest.TestCase):
             output = Path(directory) / "control.npy"
             save_linear(self.scene, output, light_scale=light_scale)
             rgb = np.load(output, allow_pickle=False)
+            apply_daylight_response(tree, 1., 0.75)
+            save_linear(self.scene, output, light_scale=light_scale)
+            displayed = np.load(output, allow_pickle=False)
         self.assertEqual(rgb.dtype, np.float32)
         np.testing.assert_array_equal(rgb, expected)
+        np.testing.assert_allclose(displayed, daylight_rgb(expected, 4., 0.75), rtol=0.002)
+
+    def test_linear_replay_keeps_legacy_and_night_views_unchanged(self):
+        from outshine.rendering.blender import display_linear
+        from outshine.rendering.render_metadata import PNG_KEYWORD, record_render
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            paths = []
+            for name, sun in (("legacy", {}), ("night", {"sun_up": -0.1}), ("day", {"sun_up": 0.6})):
+                path = folder / (name + ".npy")
+                np.save(path, np.full((8, 8, 3), 0.002, dtype="f4"))
+                camera = {"exposure_ev": 0.25, **sun}
+                record_render(path, {"resolved": {"camera": camera}}, linear=True)
+                paths.append(path)
+            display_linear(paths, folder)
+            views = []
+            for path in paths:
+                with Image.open(path.with_suffix(".png")) as image:
+                    views.append(np.array(image))
+                    display = json.loads(image.text[PNG_KEYWORD])["display"]
+                    self.assertEqual("daylight_response" in display, path.stem == "day")
+            np.testing.assert_array_equal(views[0], views[1])
+            self.assertTrue((views[2] > views[1]).all())
 
     def test_cycles_clouds_transmit_solar_rays_at_the_receiver(self):
         import bpy

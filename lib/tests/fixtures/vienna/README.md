@@ -188,7 +188,9 @@ build/blender-python/bin/python -m lib.tests.render_places \
 Both renderers can export top-down scene-linear Rec. 709 RGB float32 in an NPY
 file. GLSL averages four supersamples in linear light. Blender includes the
 composited atmosphere and divides out any pre-shading exposure boost. Apply the
-same AgX Medium High Contrast transform to either file to write a 16-bit PNG.
+same daylight response and AgX Medium High Contrast transform to either file
+to write a 16-bit PNG. The response reads `resolved.camera.sun_up` from the
+linear receipt. Earlier files without this field retain the original AgX view.
 Both add +1 EV to the recorded camera compensation. Pass the same sky archive
 to both backends for comparisons of lighting and shading.
 

@@ -67,6 +67,8 @@ def render_parameters(world, place, config, *, renderer, sky_path):
             "receipts": coverage.receipts,
         },
     }
+    if hasattr(world, "sun"):
+        parameters["resolved"]["camera"]["sun_up"] = float(world.sun[2])
     for layer in ("local", "regional"):
         if (terrain := getattr(world, f"{layer}_terrain_projection", None)) is not None:
             parameters["resolved"][f"{layer}_terrain_camera"] = {

@@ -137,7 +137,13 @@ from outshine.rendering.diffuse_bounce import (
     reflection_index,
     street_receivers,
 )
-from outshine.rendering.display import DISPLAY_EXPOSURE_EV, display_parameters
+from outshine.rendering.display import (
+    DAYLIGHT_BANDS,
+    DISPLAY_EXPOSURE_EV,
+    daylight_rgb,
+    daylight_weight,
+    display_parameters,
+)
 from outshine.rendering.lunar import (
     direct_moonlight,
     lunar_irradiance,
@@ -2179,6 +2185,11 @@ def render(world, place, config, args):
         save_linear(scene, image, light_scale=light_scale)
         timing = {"seconds_to_npy": perf_counter() - start}
     else:
+        daylight = daylight_weight(world.sun[2])
+        if daylight:
+            apply_daylight_response(
+                scene.compositing_node_group, world.exposure_ev - exposure_before_shading, daylight,
+            )
         timing = {"seconds_to_png": render_png(scene, image)}
     postprocessing = {"compositor_device": scene.render.compositor_device}
     if args.engine == "cycles":
@@ -2202,7 +2213,7 @@ def render(world, place, config, args):
         sky_path=sky_path,
     )
     if not linear:
-        parameters["display"] = display_parameters(scene.view_settings.exposure)
+        parameters["display"] = display_parameters(scene.view_settings.exposure, daylight=daylight)
     record_render(image, parameters, linear=linear)
     crossing_gaps = Counter(world.local.architecture.level_crossing_gaps.values())
     road_gaps = len(world.local.architecture.road_crossing_gaps)
@@ -2291,6 +2302,20 @@ def render(world, place, config, args):
     )
 
 
+def apply_daylight_response(tree, exposure_ev, daylight):
+    """Apply the display response after atmosphere, leaving linear captures untouched."""
+    output = next(node for node in tree.nodes if node.type == "GROUP_OUTPUT" and node.is_active_output)
+    socket = output.inputs["Image"]
+    colour = socket.links[0].from_socket
+    y = vector(tree, "DOT_PRODUCT", colour, tuple(V_LUMA))
+    y = math_node(tree, "MAXIMUM", y, 0.)
+    scale = 1.
+    for gain, knee in DAYLIGHT_BANDS:
+        denominator = math_node(tree, "MULTIPLY_ADD", y, 2.0**exposure_ev / knee, 1.)
+        scale = math_node(tree, "ADD", scale, math_node(tree, "DIVIDE", daylight * gain, denominator))
+    tree.links.new(vector(tree, "SCALE", colour, scale=scale), socket)
+
+
 def display_linear(paths, output):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -2319,10 +2344,12 @@ def display_linear(paths, output):
             )
         height, width, _ = rgb.shape
         camera = (parameters or {}).get("resolved", {}).get("camera", {})
-        exposure_ev = DISPLAY_EXPOSURE_EV + camera.get("exposure_ev", 0.0)
+        compensation = camera.get("exposure_ev", 0.0)
+        daylight = daylight_weight(camera.get("sun_up", 0.0))
+        exposure_ev = DISPLAY_EXPOSURE_EV + compensation
         scene.view_settings.exposure = exposure_ev
         rgba = np.ones((height, width, 4), dtype="f4")
-        rgba[:, :, :3] = rgb[::-1]
+        rgba[:, :, :3] = daylight_rgb(rgb[::-1], compensation, daylight)
         image = bpy.data.images.new(
             path.stem, width, height, alpha=True, float_buffer=True
         )
@@ -2334,7 +2361,7 @@ def display_linear(paths, output):
         finally:
             bpy.data.images.remove(image)
         if parameters is not None:
-            parameters["display"] = display_parameters(exposure_ev)
+            parameters["display"] = display_parameters(exposure_ev, daylight=daylight)
             write_png_parameters(destination, parameters)
         print(
             json.dumps(
