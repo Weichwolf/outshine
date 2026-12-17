@@ -26,6 +26,7 @@ from outshine.architecture.transport.rail_turnouts import (
 from outshine.architecture.transport.rail_vehicle import (
     car_footprints,
     passenger_clearance,
+    stopped_floor,
 )
 from outshine.architecture.transport.road_tunnels import (
     PREFERRED_CLEARANCE,
@@ -1266,6 +1267,22 @@ class RailVehicleTest(unittest.TestCase):
         reserved = passenger_clearance(platform, (axis,), step=0.1)
         last = passenger_car(axis)[-1]
         self.assertGreaterEqual(last.distance(platform.difference(reserved)), 0.05)
+
+    def test_stopped_car_levels_both_pivots_within_travel_and_pitch(self):
+        nominal = np.array([2.0, 2.0])
+        platform = np.array([1.91, 2.04])
+        np.testing.assert_allclose(
+            stopped_floor(nominal, platform, max_grade=0.03), platform
+        )
+        np.testing.assert_allclose(
+            stopped_floor(nominal, platform, max_grade=0.0), platform.mean()
+        )
+        np.testing.assert_allclose(
+            stopped_floor(nominal, platform, max_grade=0.03, travel=0.05), [1.95, 2.04]
+        )
+        self.assertIsNone(
+            stopped_floor(np.array([2.0, 2.3]), platform, max_grade=0.0, travel=0.05)
+        )
 
     def test_rigid_car_follows_the_chord_between_pivots(self):
         xy = shapely.get_coordinates(

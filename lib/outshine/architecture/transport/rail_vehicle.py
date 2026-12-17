@@ -8,6 +8,24 @@ CAR_LENGTH_M = 20.0
 CAR_WIDTH_M = 2.8
 PIVOT_SPACING_M = 14.0
 CAR_MARGIN_M = 0.05
+# Reference car specification: bidirectional levelling travel at each bogie.
+LEVELLING_TRAVEL_M = 0.10
+
+
+def stopped_floor(nominal, landing, *, max_grade, travel=LEVELLING_TRAVEL_M):
+    """Fit one rigid floor through the two bogies at the door stations."""
+    lower, upper = nominal - travel, nominal + travel
+    target = np.clip(landing, lower, upper)
+    rise = target[1] - target[0]
+    limit = max_grade * PIVOT_SPACING_M
+    if abs(rise) <= limit:
+        return target
+    half = np.copysign(limit / 2, rise)
+    offsets = np.array([-half, half])
+    lo, hi = (lower - offsets).max(), (upper - offsets).min()
+    if lo > hi:
+        return None
+    return np.clip(landing.mean(), lo, hi) + offsets
 
 
 def car_poses(axis, *, length, width, pivot_spacing, step, anchor=None):
