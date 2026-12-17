@@ -168,6 +168,7 @@ from outshine.vegetation.landscape_cover import (
     open_ground_optics,
 )
 from outshine.vegetation.open_ground import (
+    BASAL_TURF_MAX_DEPTH,
     BASAL_TURF_ROOTS_M2,
     BASAL_TURF_SCALE_SPAN,
     LANDFORM_PROBE_M,
@@ -179,6 +180,7 @@ from outshine.vegetation.open_ground import (
     OpenGroundSample,
     basal_tuft,
     basal_turf_area_fraction,
+    basal_turf_geometry_share,
     basal_turf_projected_depth,
     basal_turf_root_fraction,
     open_ground_geometry_share,
@@ -1163,6 +1165,38 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertEqual(fraction[-1], 0)
         np.testing.assert_array_equal(resolved_turf_fraction(distance, cosine, 0.08), 0)
 
+    def test_walking_turf_transfers_the_same_ranked_blades_to_filtered_cover(self):
+        count = 1000
+        zero = np.zeros(count)
+        rank = (np.arange(count) + 0.5) / count
+        xy = np.zeros((count, 2))
+        marks = np.column_stack((rank, zero + 0.5, rank))
+        support = (lambda points: np.zeros(len(points)), box(-1, -1, 1, 1))
+
+        def closed_sward(points):
+            zeros = np.zeros(len(points))
+            return OpenGroundSample(zeros, zeros, zeros, zeros + 1, zeros)
+
+        habitat = SimpleNamespace(source=None, seed=7, sample=closed_sward)
+        distances = np.array([2., 5., 8., 12., 16., 18.])
+        resolved = resolved_turf_fraction(distances, np.ones_like(distances), 0.)
+        depth = basal_turf_projected_depth()[-1]
+        self.assertGreater(1 - np.exp(-depth), 0.45)
+        self.assertLessEqual(basal_turf_projected_depth().max(), BASAL_TURF_MAX_DEPTH)
+        previous = None
+        for distance, fraction in zip(distances, resolved, strict=True):
+            with patch.object(default_cover, "open_ground_sites", return_value=(xy, marks)):
+                batches = list(default_cover.basal_turf_batches(
+                    habitat, np.array([0., 0., distance]), None, np.zeros(2), 17., support,
+                    lambda points: np.zeros(len(points), dtype=bool), 0.,
+                ))
+            points = batches[0][1] if batches else np.empty((0, 3))
+            if previous is not None:
+                np.testing.assert_array_equal(points, previous[:len(points)])
+            previous = points
+            share = len(points) / (count * len(basal_tuft()[0]))
+            self.assertAlmostEqual(share * depth, fraction * BASAL_TURF_MAX_DEPTH, delta=depth / count)
+
     def test_cured_basal_turf_keeps_its_roots_and_reduces_blade_area(self):
         xy = np.array([[-2., 0.], [2., 0.]])
         marks = np.array([[0.17, 0.40, 0.25], [0.36, 0.61, 0.75]])
@@ -1227,6 +1261,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         cell = (x, y) + (np.floor((xy[0] - (x, y)) / pitch) + 0.5) * pitch
         sample = habitat.sample(cell[None, :])
         depth = basal_turf_projected_depth()[0] * basal_turf_root_fraction(sample)
+        depth *= basal_turf_geometry_share(np.linalg.norm(cell), 0.)
         depth *= basal_turf_area_fraction(sample.straw)
         combined = 1 - (1 - alpha(near, xy[0])) * np.exp(-depth[0])
         self.assertAlmostEqual(combined, alpha(buried, xy[0]), places=6)
