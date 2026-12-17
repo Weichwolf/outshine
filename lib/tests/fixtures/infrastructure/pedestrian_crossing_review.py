@@ -66,6 +66,7 @@ from outshine.terrain.ground_surface import (
     at_grade_width,
     cut_terrain,
 )
+from outshine.terrain.mesh_drainage import floor_drainage
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.crossing_contacts import _crossing_serves_approach
 from shapely.ops import substring
@@ -1059,10 +1060,12 @@ def _passage_approach(world, case, passage):
     guide = shapely.LineString([start, *path.coords[1:-1], finish])
     pavement = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
     width = case["pavement_width_m"]
+    ports = []
     for leg, end in ((path.coords[:2], 0), (path.coords[-2:], 1)):
         axis = np.subtract(*leg)
         across = axis[::-1] * [-1, 1] / np.linalg.norm(axis)
         seam = shapely.LineString(leg[end] + width * np.array([[-0.5], [0.5]]) * across)
+        ports.append(seam)
         step = pavement_seam_step(plan.floor, pavement, seam)
         assert step is not None and step <= CONTACT_TOLERANCE_M, step
 
@@ -1071,6 +1074,12 @@ def _passage_approach(world, case, passage):
         *crop_triangles(pavement.vertices, pavement.triangles, bounds), plan.footprint
     )
     v, f = plan.floor.vertices, plan.floor.triangles
+    gates = shapely.multilinestrings(ports)
+    outlets = np.flatnonzero(
+        shapely.dwithin(shapely.points(v[:, :2]), gates, 2 * CONTACT_TOLERANCE_M)
+    )
+    flow = floor_drainage(v, f, outlets)
+    assert not flow.sinks, flow.depth.max()
     combined = Mesh(np.vstack((vertices, v)), np.vstack((faces, f + len(vertices))))
     for direction in (guide, guide.reverse()):
         trace = find_paved_walk(
@@ -1136,6 +1145,7 @@ def _passage_approach(world, case, passage):
     change = np.concatenate(changes)
     return {
         "side_access": _passage_side_trial(world, case, plan, pavement, side),
+        "floor_sinks": len(flow.sinks),
         "seated_rim_m": round(float(length), 3),
         "proposal_m": round(path.length, 3),
         "joined_trace_m": round(guide.length, 3),

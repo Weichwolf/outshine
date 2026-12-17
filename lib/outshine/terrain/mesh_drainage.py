@@ -9,6 +9,7 @@ import numpy as np
 @dataclass(frozen=True, slots=True)
 class FloorDrainage:
     depth: np.ndarray
+    receivers: np.ndarray
     sinks: tuple[tuple[int, ...], ...]
 
 
@@ -31,6 +32,9 @@ def floor_drainage(vertices, faces, outlets):
 
     spill = np.full(len(z), np.inf)
     pending = [(z[i], i) for i in outlets]
+    receivers = np.full(len(z), -1, dtype=int)
+    for _, i in pending:
+        receivers[i] = i
     heapify(pending)
     for height, i in pending:
         spill[i] = height
@@ -39,6 +43,7 @@ def floor_drainage(vertices, faces, outlets):
         for j in neighbours[i]:
             if np.isinf(spill[j]):
                 # The lowest accessible neighbour reaches this vertex first.
+                receivers[j] = i
                 spill[j] = max(level, z[j])
                 heappush(pending, (spill[j], j))
 
@@ -61,4 +66,4 @@ def floor_drainage(vertices, faces, outlets):
                     flat.append(int(j))
         if closed:
             sinks.append(tuple(sorted(flat)))
-    return FloorDrainage(spill - z, tuple(sinks))
+    return FloorDrainage(spill - z, receivers, tuple(sinks))

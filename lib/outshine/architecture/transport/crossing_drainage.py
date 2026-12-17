@@ -2,12 +2,16 @@
 
 import numpy as np
 import shapely
-from scipy.sparse import csr_matrix, vstack
+from scipy.optimize import linprog
+from scipy.sparse import csr_matrix, hstack, vstack
 
 from outshine.geometry.surface_overlay import triangle_weights
+from outshine.terrain.mesh_drainage import floor_drainage
 
 
-def constrain_drainage(mesh, grid, system, rhs, scale, outlets, *, correction_only=False):
+def constrain_drainage(
+    mesh, grid, system, rhs, scale, outlets, *, correction_only=False
+):
     index = shapely.STRtree(grid)
     rows, limits = [], []
     for outlet in outlets:
@@ -34,3 +38,44 @@ def constrain_drainage(mesh, grid, system, rhs, scale, outlets, *, correction_on
         np.concatenate((rhs, *limits)),
         np.r_[scale, np.ones(sum(len(limit) for limit in limits))],
     )
+
+
+def drain_walk(mesh, change, pinned, outlets, system, rhs, limit, options):
+    """Maximize the weakest fall along a spill forest without deepening cuts."""
+    v = mesh.vertices.copy()
+    v[:, 2] += change
+    flood = floor_drainage(v, mesh.triangles, outlets)
+    if not flood.sinks or (flood.receivers < 0).any():
+        return change
+    rows = np.flatnonzero(flood.receivers != np.arange(len(v)))
+    downstream = flood.receivers[rows]
+    # One downstream edge per vertex certifies a route to a real gate.
+    # A fixed uphill contact may make this particular forest infeasible.
+    flow = csr_matrix(
+        (
+            np.tile([-1.0, 1.0], len(rows)),
+            (np.repeat(np.arange(len(rows)), 2), np.c_[rows, downstream].ravel()),
+        ),
+        shape=(len(rows), len(v)),
+    )
+    length = np.linalg.norm(v[rows, :2] - v[downstream, :2], axis=1)
+    free = np.flatnonzero(~pinned)
+    matrix = vstack((system[:, free], flow[:, free]))
+    column = np.r_[np.zeros(len(rhs)), length]
+    z = mesh.vertices[:, 2]
+    fit = linprog(
+        np.r_[np.zeros(len(free)), -1.0],
+        A_ub=hstack((matrix, column[:, None]), format="csc"),
+        b_ub=np.r_[rhs, z[rows] - z[downstream]],
+        bounds=[(-limit, limit)] * len(free) + [(0, None)],
+        method="highs-ipm",
+        options=options,
+    )
+    if not fit.success:
+        return change
+    result = np.zeros_like(change)
+    result[free] = fit.x[:-1]
+    level = z + result
+    if np.any(level[rows] <= level[downstream]):
+        return change
+    return result

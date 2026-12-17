@@ -15,7 +15,10 @@ from outshine.architecture.transport.crossing_corridor import (
     has_short_observed_approach,
     observed_crossing_approaches,
 )
-from outshine.architecture.transport.crossing_drainage import constrain_drainage
+from outshine.architecture.transport.crossing_drainage import (
+    constrain_drainage,
+    drain_walk,
+)
 from outshine.architecture.transport.crossing_grades import walking_grade_bands
 from outshine.architecture.transport.graded_footways import _fit_profile, _fit_walk_lead
 from outshine.architecture.transport.ground_crosswalks import (
@@ -1645,6 +1648,33 @@ class PavementAssemblyTest(unittest.TestCase):
             max_samples=550,
         )
         self.assertEqual(depth, 0.25)
+
+    def test_drain_walk_removes_a_sag_only_when_fixed_gates_allow_it(self):
+        floor = Mesh(
+            np.array(
+                [[0.0, 0.0, 0.0], [1.0, 0.0, 0.03], [1.0, 1.0, 0.01], [0.0, 1.0, 0.04]]
+            ),
+            np.array([[0, 1, 3], [1, 2, 3]]),
+        )
+        fixed = np.array([True, True, False, True])
+        change = np.zeros(4)
+
+        def fit(limit):
+            return drain_walk(
+                floor,
+                change,
+                fixed,
+                [0],
+                eye(4, format="csc"),
+                np.full(4, 0.025),
+                limit,
+                {},
+            )
+
+        corrected = fit(0.03)
+        np.testing.assert_array_equal(corrected[fixed], 0)
+        self.assertAlmostEqual(corrected[2], 0.025)
+        np.testing.assert_array_equal(fit(0.01), change)
 
     def test_drainage_on_a_correction_grid_keeps_the_original_spill_heights(self):
         mesh = Mesh([[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 1, 2]])

@@ -272,6 +272,7 @@ def fit_retained_bend(
         pinned |= at
     if not np.isfinite(heights).all():
         return None
+    outlets = np.flatnonzero(pinned) if side_links else ()
     if side_links:
         for contact in contacts:
             knot = np.linalg.norm(xy - contact, axis=1) <= tol
@@ -293,6 +294,7 @@ def fit_retained_bend(
         strict_ties=full_width and not arms,
         minimize_peak=full_width,
         drainage=drainage,
+        outlets=outlets,
     )
     if correction is None:
         return None

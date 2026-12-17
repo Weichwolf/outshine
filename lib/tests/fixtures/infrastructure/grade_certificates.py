@@ -480,6 +480,7 @@ def audit_ties():
             return None
         strict = options.pop("strict_ties", False)
         options.pop("minimize_peak", False)
+        options.pop("outlets", ())
         drainage = options.pop("drainage", ())
         system, rhs, scale, _ = pavement_junction_fit.junction_grade_constraints(
             mesh,
