@@ -15,7 +15,17 @@ def project(lon, lat):
 
 
 class MotorRoutesTest(unittest.TestCase):
-    def build(self, *, reverse=False, forbidden=False, slope=0, wall=None, gap=False):
+    def build(
+        self,
+        *,
+        reverse=False,
+        forbidden=False,
+        slope=0,
+        wall=None,
+        gap=False,
+        mirror=False,
+        lanes=None,
+    ):
         local = LocalGeometry()
         paths, roads = [], []
         for i, (xy, tags) in enumerate(
@@ -25,6 +35,10 @@ class MotorRoutesTest(unittest.TestCase):
                 ([(15, 0), (30, 0)], {"oneway": 1}),
             )
         ):
+            if mirror:
+                xy = [(x, -y) for x, y in xy]
+            if lanes is not None:
+                tags["lanes"] = lanes[min(i, 1)]
             if reverse:
                 xy = xy[::-1]
                 tags["oneway"] *= -1
@@ -72,6 +86,24 @@ class MotorRoutesTest(unittest.TestCase):
             self.assertTrue(np.isfinite(turn.wheel_heights).all())
             self.assertEqual(turn.wheel_heights.shape[1:], (2, 2))
             self.assertGreater(turn.path.directions[-1, 0], 0.99)
+
+    def test_merge_follows_adjacent_lane_centres_on_both_sides(self):
+        for mirror in (False, True):
+            for lanes in ((2, 2), (1, 2), (2, 1), (1, 1)):
+                with self.subTest(mirror=mirror, lanes=lanes):
+                    routes, (ramp, street, _) = self.build(mirror=mirror, lanes=lanes)
+                    target, turn = routes.turns[ramp]
+                    self.assertEqual(target, street)
+                    for k, edge, count in ((0, ramp, lanes[0]), (-1, street, lanes[1])):
+                        a, b = project(*np.array([geography(n.point) for n in edge]).T)
+                        along = (b - a) / np.linalg.norm(b - a)
+                        left = along[::-1] * [-1, 1]
+                        signed = (turn.path.centres[k] - a) @ left
+                        expected = (1 if mirror else -1) * (1.625 if count == 2 else 0)
+                        self.assertAlmostEqual(signed, expected)
+                        np.testing.assert_allclose(
+                            turn.path.directions[k], along, atol=1e-7
+                        )
 
     def test_turn_requires_direction_continuous_pavement_and_clearance(self):
         for options in (
