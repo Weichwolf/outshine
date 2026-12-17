@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -26,7 +27,7 @@ from outshine.terrain.regional_tessellation import (
     minimum_angle,
     refine_regional_triangles,
 )
-from outshine.water.shore_grade import ShoreProtection
+from outshine.water.shore_grade import join_revetments, paved_revetments, shore_grade
 from outshine.water.water_surface import WaterBody
 from outshine.world.regional import TerrainSeam, regional_tile_grid, tile_surface
 from outshine.world.scene import SurfaceDraw, subdivide_ground_draw
@@ -515,7 +516,9 @@ class RegionalTessellationTest(unittest.TestCase):
                 },
             }],
         }
-        local_shore = ShoreProtection(shapely.box(5.1, 235, 6.9, 250))
+        local_shore = shore_grade(
+            (water,), shapely.box(-250, -250, 250, 250), shapely.box(5.1, 235, 6.9, 250)
+        )
         with patch(
             "outshine.world.regional.tile_rect",
             return_value=np.array([[-20., 270.], [20., 240.]]),
@@ -539,6 +542,85 @@ class RegionalTessellationTest(unittest.TestCase):
             self.assertTrue(np.isfinite(land).all() and np.isfinite(paved).all())
             np.testing.assert_allclose(land, paved, rtol=0, atol=2e-6)
         self.assertLess(height("regional soil", [[2., 257.]])[0], 2.9)
+
+    def test_retained_walk_and_wall_share_the_local_crest_and_ease_into_regional_heights(self):
+        source = SimpleNamespace(lat=0., lon=0., datum=0., metres=np.full(2, 111_000.0))
+        dem = SimpleNamespace(sample=lambda lat, lon: np.full(len(lat), 3.0))
+        vertices, _ = lattice([-250, 0, 250], [-250, 0, 250], np.full(9, 4.0))
+        seam = TerrainSeam(vertices, 250, ())
+        water = WaterBody(shapely.box(-30, 230, 0, 290), 0.0, water_class="pond")
+        sidewalk = {
+            "extent": 100,
+            "features": [{
+                "geometry": {"type": "LineString", "coordinates": [(55, 0), (55, 100)]},
+                "properties": {
+                    "class": "path", "subclass": "footway", "surface": "asphalt", "width": "1.8",
+                },
+            }],
+        }
+        local = shapely.box(-250, -250, 250, 250)
+        paving = shapely.box(1.1, 235, 2.9, 250)
+        shore = shore_grade((water,), local, paving)
+        walls = paved_revetments(shore, source, (), paving, seam.height)
+        shore = replace(shore, revetments=walls)
+        with patch(
+            "outshine.world.regional.tile_rect",
+            return_value=np.array([[-20., 270.], [20., 240.]]),
+        ):
+            products, _ = tile_surface(
+                source, {"tile": (14, 10, 10)}, dem, 250, 250,
+                {"transportation": sidewalk}, (), (), seam,
+                water_plan=(water,), local_shore=shore,
+            )
+
+        def points(material):
+            return np.concatenate([
+                v[np.unique(f)] for name, v, f in products if name == material
+            ])
+
+        wall = points("retaining wall")
+        np.testing.assert_allclose(wall[:, 0], 0)
+        self.assertAlmostEqual(wall[:, 1].min(), 250)
+        self.assertAlmostEqual(wall[:, 1].max(), 270)
+        self.assertLessEqual(points("bridge metal")[:, 0].max(), 0)
+        rim = points("regional soil")
+        rim = np.unique(rim[rim[:, 0] == 0], axis=0)
+        self.assertGreater(len(rim), 10)
+        level = water.heights(source, rim[:, :2])
+        for (_, y, z), stage in zip(rim, level, strict=True):
+            column = wall[wall[:, 1] == y, 2]
+            self.assertAlmostEqual(column.max(), z)
+            self.assertAlmostEqual(column.min(), stage - 0.005)
+        for x, vertices in ((0, rim), (1.1, points("sidewalk")), (2.9, points("sidewalk"))):
+            section = np.unique(vertices[np.isclose(vertices[:, 0], x), 1:], axis=0)
+            y, z = section.T
+            self.assertAlmostEqual(y[0], 250)
+            self.assertAlmostEqual(z[0], 4)
+            self.assertAlmostEqual(z[-1], 3, delta=0.01)
+            self.assertTrue((abs(np.diff(z)) <= 0.12 * np.diff(y) + 1e-6).all())
+
+        # An adjacent tile can start inside the blend without touching the local box.
+        with patch(
+            "outshine.world.regional.tile_rect",
+            return_value=np.array([[-20., 270.], [20., 255.]]),
+        ):
+            products, _ = tile_surface(
+                source, {"tile": (14, 10, 10)}, dem, 250, 250,
+                {"transportation": sidewalk}, (), (), seam,
+                water_plan=(water,), local_shore=shore,
+            )
+        adjacent = points("retaining wall")
+        crest = adjacent[adjacent[:, 1] == 255, 2].max()
+        self.assertAlmostEqual(crest, np.interp(255, rim[:, 1], rim[:, 2]), delta=0.002)
+
+    def test_regional_wall_start_cannot_lift_a_natural_local_contact(self):
+        local = shapely.box(-250, -250, 250, 250)
+        water = WaterBody(shapely.box(-30, 230, 0, 290), 0., water_class="pond")
+        shore = shore_grade((water,), local, shapely.Polygon())
+        wall = shapely.LineString([(0, 240), (0, 280)])
+        regional = replace(shore, revetments=join_revetments(wall, shore, local))
+        feet = shapely.points([(0, 250), (0, 251.5), (0, 253)])
+        np.testing.assert_allclose(regional.revetment_distance(feet), [3., 1.5, 0.])
 
     def test_adjacent_tiles_use_an_intermediate_grid_when_two_levels_apart(self):
         def tile_bounds(_source, tile):

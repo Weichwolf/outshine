@@ -359,6 +359,20 @@ def paved_revetments(shore, source, decks, paving, ground):
     return shapely.line_merge(shapely.union_all(result)) if result else None
 
 
+def join_revetments(regional, local_shore, local):
+    """Keep both ends of a taper crossing the local boundary on the same profile."""
+    # A regional wall starting just outside the window would otherwise lift
+    # the local water contact by up to its entire height.
+    overlap = local.buffer(REVETMENT_TRANSITION_M)
+    parts = []
+    if local_shore.revetments is not None:
+        parts.append(local_shore.revetments.intersection(overlap))
+    if regional is not None:
+        parts.append(regional.difference(overlap))
+    walls = shapely.line_merge(shapely.union_all(parts, grid_size=1e-6))
+    return None if walls.is_empty else walls
+
+
 def shore_grade(bodies, extent, protected, *, neighbor=None, retaining_height=None):
     protection = ShoreProtection(protected)
     neighborhood = extent.buffer(SHORE_REACH_M + 1.0, quad_segs=2)
