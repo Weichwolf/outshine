@@ -11,7 +11,11 @@ from outshine.vegetation.default_cover import ground_codes
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.vegetation.plant_sites import plant_windows, tile_sites
 from outshine.vegetation.woodland_habitat import woodland_establishment
-from outshine.vegetation.woodland_placement import habitat, woodland_stem_filter
+from outshine.vegetation.woodland_placement import (
+    habitat,
+    woodland_stem_filter,
+    woodland_surface_reservations,
+)
 from outshine.vegetation.woodland_prior import (
     atlas_woodland,
     boreal_conifers,
@@ -19,6 +23,7 @@ from outshine.vegetation.woodland_prior import (
     mapped_woodland_openings,
     standalone_woodland,
     unmapped_woodland,
+    woodland_route_reservations,
 )
 from outshine.vegetation.woodland_sites import (
     DenseCanopy,
@@ -147,6 +152,26 @@ class WoodlandSitesTest(unittest.TestCase):
         np.testing.assert_array_equal(available(points), shapely.contains_xy(domain, *points.T))
         np.testing.assert_array_equal(available(points[-3:]), [False, False, True])
         self.assertEqual(available(points[:0]).size, 0)
+
+    def test_stem_setback_keeps_exact_grouped_junction_and_building_edges(self):
+        woods = shapely.box(-100, -100, 100, 100)
+        junction = shapely.MultiLineString([
+            [(-20, 2), (0, 0), (4, -10)], [(-9, 6), (2, -1), (14, 3)],
+        ])
+        house = shapely.box(20, -5, 30, 5)
+        for width in (1., 1.6, 8.):
+            features = [
+                ("transportation", junction, {"class": "path", "width": width}),
+                ("building", house, {}),
+            ]
+            offsets = [
+                *woodland_surface_reservations(features, stems=True),
+                *woodland_route_reservations(woods, features),
+            ]
+            edge = shapely.get_coordinates(shapely.union_all(offsets).boundary)
+            xy = np.vstack((edge, edge + 1e-7, edge - 1e-7, [[25., 0.], [0., 0.]]))
+            expected = ~np.logical_or.reduce([shapely.intersects_xy(g, *xy.T) for g in offsets])
+            np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
 
     def test_grouped_buildings_reserve_overlaps_but_keep_real_courtyards(self):
         woods = shapely.box(-25, -20, 25, 20)

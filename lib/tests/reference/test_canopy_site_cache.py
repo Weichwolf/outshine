@@ -7,8 +7,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
+import shapely
 from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.vegetation.plant_sites import tile_sites
+from outshine.vegetation.woodland_placement import woodland_stem_filter
 
 
 class CanopySiteCacheTest(unittest.TestCase):
@@ -32,6 +34,34 @@ class CanopySiteCacheTest(unittest.TestCase):
             cache=cache,
         )
         return np.concatenate([np.column_stack(pair) for pair in batches])
+
+    def test_stem_mask_reuses_only_matching_candidates_and_clearance_rules(self):
+        woods = shapely.box(-40, -40, 40, 40)
+        path = shapely.LineString([(-20, 0), (20, 0)])
+        house = shapely.box(-10, 8, 10, 12)
+        opening = shapely.box(5, 15, 10, 20)
+        xy = np.array([[0., 0.], [0., 2.], [0., 4.8], [0., 10.], [6., 18.]])
+
+        def choose(*, points=xy, width=1., kind="path", structure=None, footprint=house, gap=opening):
+            features = [
+                ("transportation", path, {"width": width, "class": kind, "brunnel": structure}),
+                ("building", footprint, {}),
+            ]
+            return woodland_stem_filter(woods, features, gap, cache=self.cache)(points)
+
+        mask = [False, True, True, False, False]
+        np.testing.assert_array_equal(choose(), mask)
+        with patch("outshine.vegetation.woodland_placement.shapely.STRtree", side_effect=AssertionError):
+            np.testing.assert_array_equal(choose(points=xy.copy()), mask)
+        (slot,) = self.cache.iterdir()
+        slot.write_bytes(slot.read_bytes()[:40])
+        np.testing.assert_array_equal(choose(), mask)
+        np.testing.assert_array_equal(choose(points=xy[::-1]), mask[::-1])
+        self.assertFalse(choose(width=10.)[2])
+        self.assertFalse(choose(kind="minor")[1])
+        self.assertTrue(choose(structure="tunnel")[0])
+        self.assertTrue(choose(footprint=shapely.box(-10, 22, 10, 25))[3])
+        self.assertTrue(choose(gap=None)[4])
 
     def test_moving_camera_reprojects_and_clips_reused_tile(self):
         first = self.draw(cache=self.cache)

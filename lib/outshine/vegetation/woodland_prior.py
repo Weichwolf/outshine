@@ -12,6 +12,7 @@ from outshine.terrain.land_cover import COVER_LAYERS, cover_material
 from outshine.vegetation.plants.picea.abies import TAXON_ID as SPRUCE_TAXON
 from outshine.vegetation.plants.pinus.sylvestris import TAXON_ID as PINE_TAXON
 
+ROOT_MARGIN_M = 0.6
 TREE_COVER = 10
 LOW_COVER_CODES = (20, 30)
 OPENING_CORNER_M = 1.5
@@ -212,7 +213,7 @@ def boreal_conifers(atlas, source, footprint, xy, rank):
     return pine, spruce
 
 
-def woodland_route_reservations(woodland, features, margin=0.6):
+def woodland_route_reservations(woodland, features, margin=ROOT_MARGIN_M):
     shapely.prepare(woodland)
     return (
         route_area(geometry, width).buffer(margin, quad_segs=2)
@@ -223,7 +224,7 @@ def woodland_route_reservations(woodland, features, margin=0.6):
     )
 
 
-def woodland_clearance(woodland, features, margin=0.6):
+def woodland_clearance(woodland, features, margin=ROOT_MARGIN_M):
     """Reserve the full at-grade route and a root margin in woodland."""
     return woodland.difference(
         shapely.union_all(list(woodland_route_reservations(woodland, features, margin)))
