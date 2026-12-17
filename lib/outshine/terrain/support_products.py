@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from shapely.geometry.base import BaseGeometry
 
     from outshine.architecture.transport.ground_lane_markings import TrafficCourse
+    from outshine.architecture.transport.rail_finish import EmbeddedRailHeads
     from outshine.architecture.transport.stair_landings import LandingPiece
     from outshine.contracts import Mesh
     from outshine.terrain.bank_cover import GrassBank
@@ -68,6 +69,7 @@ class SupportProducts:
     suspended_route_decks: tuple[SuspendedRouteDeck, ...] = ()
     raised_pavement_faces: dict[str, slice] = field(default_factory=dict)
     ground_pavement_faces: dict[str, tuple[slice, ...]] = field(default_factory=dict)
+    embedded_rails: EmbeddedRailHeads | None = None
     rail_walk_contacts: tuple[Mesh, ...] = ()
     rail_walk_guides: tuple[BaseGeometry, ...] = ()
     bank_boundary: tuple = ()

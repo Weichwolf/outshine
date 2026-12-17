@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.rail_finish import RUNNING_BAND_M
 from outshine.architecture.transport.rail_itineraries import route_street_tram
 from outshine.architecture.transport.rail_parameters import TRAM_BED_WIDTH_M
 from outshine.architecture.transport.rail_plaza_tracks import plaza_switch_surfaces
@@ -14,6 +15,7 @@ from outshine.architecture.transport.route_graph import RouteNode, route_graph
 from outshine.architecture.transport.tram_curves import CHORD_ERROR_M, MINIMUM_RADIUS_M
 from outshine.architecture.transport.tram_rails import (
     FLANGEWAY_WIDTH_M,
+    RAIL_HEAD_RISE_M,
     RAIL_HEAD_SPACING_M,
     RAIL_HEAD_WIDTH_M,
     street_tram_surfaces,
@@ -21,6 +23,8 @@ from outshine.architecture.transport.tram_rails import (
 from outshine.architecture.transport.tram_switches import tram_exit_fitter, tram_layout
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.lattice import lattice
+from outshine.world.mesh import assemble
+from outshine.world.scene import SceneView
 
 
 class StreetTramTests(unittest.TestCase):
@@ -233,6 +237,46 @@ class StreetTramTests(unittest.TestCase):
         self.assertTrue(rails.covers(shapely.Point(5, 0.7535)))
         self.assertTrue(slab.covers(shapely.Point(5, 0)))
         self.assertAlmostEqual(slab.intersection(self.road).area, 0)
+
+    def test_embedded_rail_polish_keeps_the_sloped_track_across_asphalt(self):
+        road = shapely.LineString([(0, -14), (0, 14)])
+        source = SimpleNamespace(
+            height=lambda xy: 0.02 * xy[:, 0],
+            street_tram_lines=(self.line,),
+            features=[("transportation", road, {"class": "minor", "surface": "paved"})],
+        )
+        world = assemble(source, 12)
+        vertices, faces = world["rail head"]
+        for height in (2, 30, 50):
+            view = SimpleNamespace(local=world, eye=np.array([0, 0, height]), focal=500)
+            areas = {}
+            for name, points, cells in SceneView.local_material(
+                view, "rail head", vertices, faces
+            ):
+                if name == "rail head":
+                    continue
+                triangles = points[cells]
+                np.testing.assert_allclose(
+                    triangles[:, :, 2],
+                    RAIL_HEAD_RISE_M + 0.02 * triangles[:, :, 0],
+                    atol=2e-6,
+                )
+                areas.setdefault(name, []).extend(shapely.polygons(triangles[:, :, :2]))
+            panels = [p for layer in areas.values() for p in layer]
+            footprint = world.support.embedded_rails.footprint
+            self.assertAlmostEqual(sum(shapely.area(panels)), footprint.area, places=5)
+            self.assertLess(
+                shapely.union_all(panels).symmetric_difference(footprint).area, 1e-5
+            )
+            if height == 2:
+                band = shapely.union_all(areas["rail running band"])
+                for x in (0, 6):
+                    cross = shapely.LineString([(x, -2), (x, 2)])
+                    self.assertAlmostEqual(
+                        band.intersection(cross).length, 2 * RUNNING_BAND_M
+                    )
+            if height == 50:
+                self.assertEqual(set(areas), {"worn rail"})
 
     def test_tram_uses_lower_viaduct_space_only_with_clearance(self):
         footprint = shapely.box(-2, -5, 2, 5)
