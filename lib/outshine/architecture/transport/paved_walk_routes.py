@@ -194,7 +194,15 @@ def _planned_courses(lines, centre, ends, width):
         projected = shapely.get_coordinates(section)
         direct = np.vstack((ends[:1], projected[1:-1], ends[1:]))
         connected = np.vstack((ends[:1], projected, ends[1:]))
-        for points in (direct, connected):
+        options = [direct, connected]
+        # A bend inside an end cap can make the last few millimetres
+        # perpendicular to the walk. Also try joining the approach directly.
+        if len(direct) > 3:
+            low = 2 if np.linalg.norm(direct[1] - ends[0]) < width / 2 else 1
+            high = -2 if np.linalg.norm(direct[-2] - ends[1]) < width / 2 else -1
+            if low != 1 or high != -1:
+                options.append(np.vstack((ends[:1], direct[low:high], ends[1:])))
+        for points in options:
             distinct = np.r_[
                 True,
                 np.linalg.norm(np.diff(points, axis=0), axis=1) > CONTACT_TOLERANCE_M,
