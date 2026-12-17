@@ -1,6 +1,7 @@
 """Fit isolated crests on paved walks beside permanent still water."""
 
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 import numpy as np
 import shapely
@@ -97,7 +98,25 @@ class Promenade:
     support_radius: float
     branches: tuple[Departure, ...] = ()
 
-    def fit(self, points, elevations, correction):
+    @cached_property
+    def bounds(self):
+        boxes = np.array([self.line.bounds, *(b.line.bounds for b in self.branches)])
+        return (
+            boxes[:, :2].min(axis=0) - SHORE_REACH_M,
+            boxes[:, 2:].max(axis=0) + SHORE_REACH_M,
+        )
+
+    def fit(self, xy, elevations, correction):
+        # Most of a terrain tile lies outside the influence of a single walk.
+        (west, south), (east, north) = self.bounds
+        x, y = xy.T
+        indices = np.flatnonzero(
+            (x >= west) & (x <= east) & (y >= south) & (y <= north)
+        )
+        if not len(indices):
+            return
+        points = shapely.points(xy[indices])
+        elevations = elevations[indices]
         distance = shapely.distance(points, self.line)
         rows = np.flatnonzero(distance < SHORE_REACH_M)
         if not len(rows) and not self.branches:
@@ -107,7 +126,7 @@ class Promenade:
         along = np.minimum(at, self.stations[-1] - at)
         depth *= np.minimum(1, along / SHORE_REACH_M)
         weight = _weight(distance[rows], self.support_radius)
-        change = np.zeros_like(correction)
+        change = np.zeros(len(indices), dtype=correction.dtype)
         if self.branches:
             lateral = np.full_like(distance, SHORE_REACH_M)
             for branch in self.branches:
@@ -118,8 +137,8 @@ class Promenade:
             fraction = d**2 / np.maximum(1e-12, d**2 + lateral[rows] ** 2)
             weight *= 1 - fraction * _weight(lateral[rows], self.support_radius)
         change[rows] += weight * (depth - change[rows])
-        use = np.abs(change) > np.abs(correction)
-        correction[use] = change[use]
+        use = np.abs(change) > np.abs(correction[indices])
+        correction[indices[use]] = change[use]
 
 
 def _candidates(features, bounds):

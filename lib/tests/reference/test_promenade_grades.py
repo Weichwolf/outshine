@@ -2,6 +2,7 @@
 
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -48,7 +49,7 @@ def fitted(plans, xy):
     z = crest(xy)
     corrections = np.zeros(len(z))
     for plan in plans:
-        plan.fit(shapely.points(xy), z, corrections)
+        plan.fit(xy, z, corrections)
     return z - corrections
 
 
@@ -72,6 +73,18 @@ class PromenadeGradeTest(unittest.TestCase):
             [fitted(plans, part) for part in np.array_split(points, 3)]
         )
         np.testing.assert_array_equal(pieces, z)
+
+    def test_distant_samples_skip_geometry_and_preserve_other_corrections(self):
+        (walk,) = profiles()
+        xy = np.array([[300.0, 0.0], [2.0, 0.0], [-300.0, 0.0], [2.0, 1.0]])
+        correction = np.array([1.0, 0.0, 2.0, 10.0])
+        with patch.object(shapely, "points", wraps=shapely.points) as points:
+            walk.fit(xy[::2], crest(xy[::2]), correction[::2])
+            points.assert_not_called()
+            walk.fit(xy, crest(xy), correction)
+            np.testing.assert_array_equal(points.call_args.args[0], xy[1::2])
+        self.assertGreater(correction[1], 3.0)
+        np.testing.assert_array_equal(correction[[0, 2, 3]], [1.0, 2.0, 10.0])
 
     def test_adjacent_terrain_tiles_share_the_regional_walk_surface(self):
         parent = (14, 8192, 8192)
@@ -111,7 +124,7 @@ class PromenadeGradeTest(unittest.TestCase):
         xy = vertices[:, :2] @ rotation
         z = crest(xy) + 0.3 * (xy[:, 0] - 2)
         correction = np.zeros_like(z)
-        plans[0].fit(shapely.points(xy), z, correction)
+        plans[0].fit(xy, z, correction)
         vertices[:, 2] = z - correction
         y = np.arange(-20.0, 20.0, 0.25)
         across = []

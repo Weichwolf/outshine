@@ -597,10 +597,10 @@ class RoadTerrain:
             )
         if not self.promenades[parent]:
             return heights
-        points = shapely.points(project(longitude.ravel(), latitude.ravel()))
-        correction = np.zeros(len(points))
+        xy = project(longitude.ravel(), latitude.ravel())
+        correction = np.zeros(len(xy))
         for walk in self.promenades[parent]:
-            walk.fit(points, heights.ravel(), correction)
+            walk.fit(xy, heights.ravel(), correction)
         return heights - correction.reshape(heights.shape)
 
     def _surface_grades(self, tile):
