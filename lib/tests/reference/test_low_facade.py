@@ -1158,7 +1158,8 @@ class LowFacadeTest(unittest.TestCase):
         meshes = MeshBuffers()
         for material, mesh in surfaces.items():
             meshes.add(material, *mesh)
-        self.assertTrue(pave_entrances(meshes, fronts))
+        excavation, _ = pave_entrances(meshes, fronts)
+        self.assertFalse(excavation.is_empty)
         seam = np.c_[np.linspace(-0.77, 0.77, 11), np.full(11, -10.0)]
         np.testing.assert_allclose(
             surface_elevations(meshes["paving"], seam), 0, atol=2e-6
@@ -1351,7 +1352,8 @@ class LowFacadeTest(unittest.TestCase):
         self.assertTrue(any(section.excavated for section in with_cut.floor))
         surfaces = MeshBuffers()
         surfaces.add("ground", *raised_soil)
-        self.assertTrue(pave_entrances(surfaces, {0: with_cut}))
+        excavation, _ = pave_entrances(surfaces, {0: with_cut})
+        self.assertFalse(excavation.is_empty)
         self.assertFalse(
             np.isfinite(surface_elevations(surfaces["ground"], [[0, 0.05]])[0])
         )

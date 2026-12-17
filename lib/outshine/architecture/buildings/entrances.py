@@ -1653,9 +1653,9 @@ def pave_entrances(meshes, fronts, *, connections=()):
             ),
         ]
     )
-    if not approaches and excavation.is_empty:
-        return False
     paving = shapely.union_all(approaches)
+    if paving.is_empty and excavation.is_empty:
+        return excavation, paving
     for material in SOIL_MATERIALS:
         if material not in meshes:
             continue
@@ -1690,4 +1690,4 @@ def pave_entrances(meshes, fronts, *, connections=()):
                     ENTRY_SLAB_DEPTH_M,
                     pedestrian=section.footprint,
                 )
-    return not excavation.is_empty
+    return excavation, paving

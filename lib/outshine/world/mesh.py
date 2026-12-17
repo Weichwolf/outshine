@@ -2001,7 +2001,7 @@ def _assemble(
     for canopy in architecture.entrance_canopies.values():
         draw_entrance_canopy(meshes, canopy)
     approach_start = len(meshes.get("paving", ((), ()))[1])
-    excavated = pave_entrances(
+    excavation, paving = pave_entrances(
         meshes,
         architecture.building_entrances,
         connections=(
@@ -2015,7 +2015,12 @@ def _assemble(
             *support.ground_pavement_faces.get("paving", ()),
             slice(approach_start, approach_stop),
         )
-    if grade_paved_aprons(meshes, support, architecture) or excavated:
+        # New paving replaces the soil that used to meet the walk here.
+        if support.walk_terrain_edges is not None:
+            support.walk_terrain_edges = support.walk_terrain_edges.difference(
+                paving.union(excavation)
+            )
+    if grade_paved_aprons(meshes, support, architecture) or not excavation.is_empty:
         wall_ground = WallGround(meshes)
     stair_sites = shapely.STRtree([s.footprint for s in fitted.ground_stairs])
     facade_obstacles = shapely.STRtree(footprints)
