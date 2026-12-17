@@ -1771,13 +1771,22 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         return _station_exit(world, case)
     source, world = _assemble(case, snapshot, pins, cache)
     if "landing_walks_enu_m" in case:
-        return {
+        report = {
             "case": case["id"],
             "landing_walks_m": [
                 _direct_strip(world, shapely.LineString(ports), case)
                 for ports in case["landing_walks_enu_m"]
             ],
         }
+        if "landing_turn_enu_m" in case:
+            turn = shapely.LineString(case["landing_turn_enu_m"])
+            strip = turn.buffer(case["turn_width_m"] / 2, quad_segs=32)
+            floor, gradients = _paved_floor(world, strip, PAVED_WALK_MATERIALS)
+            _check_headroom(world, floor, strip.bounds, case)
+            grade = float(np.linalg.norm(gradients, axis=1).max())
+            assert grade <= case["maximum_grade"], (case["id"], grade)
+            report["turn_peak_grade"] = round(grade, 4)
+        return report
     if "platform_footways" in case:
         return _platform_plaza(source, world, case)
     if "sidewalk_enu_m" in case:

@@ -1,5 +1,6 @@
 """Fit mapped flights and flat landings before cutting them into terrain."""
 
+import math
 from collections import defaultdict, deque
 from dataclasses import dataclass
 
@@ -350,6 +351,30 @@ def _longest_flight(stair):
     return np.diff(np.r_[0, rests, len(cuts)]).max()
 
 
+def _level_end_turns(stair, line, width, height, crossings):
+    if len(line.coords) < 3 or not any(port.point in crossings for port in stair.ports):
+        return stair
+    points = np.asarray(line.coords)
+    lengths = np.linalg.norm(np.diff(points, axis=0), axis=1)
+    rest = np.zeros(len(lengths), dtype=bool)
+    for end in (0, -1):
+        port = stair.ports[end]
+        if lengths[end] >= GROUND_LANDING_M or port.point not in crossings:
+            continue
+        seam = shapely.LineString(port.edge)
+        rest[end] = any(walk.covers(seam) for walk in crossings[port.point])
+    if not rest.any():
+        return stair
+    # Keep a shared short turn flat and redistribute its risers along the flight.
+    result = flight_sections(points, lengths, width, height(points), rest=rest)
+    if result is None:
+        return stair
+    joined = stairway_from_treads(points, *result, stair.material)
+    if joined is None or _longest_flight(joined) > GROUND_FLIGHT_LIMIT:
+        return stair
+    return joined
+
+
 def _ground_stairway(line, width, height, material):
     stair = fit_stairway(line, width, height, material)
     if stair is None or _longest_flight(stair) <= GROUND_FLIGHT_LIMIT:
@@ -382,7 +407,7 @@ def station_rail_space(canopies, halls):
     return shapely.union_all([item.rail_space for item in (*canopies, *halls)])
 
 
-def receiving_walks(features, ports, replaced=(), *, include_crossings=True):
+def receiving_walks(features, ports, replaced=(), *, crossing_ports=None):
     """Match direct walk ends first, then candidate pavements spanning a port."""
     points = list(ports)
     index = shapely.STRtree(shapely.points(points))
@@ -417,7 +442,7 @@ def receiving_walks(features, ports, replaced=(), *, include_crossings=True):
                     path_material(tags),
                     np.subtract(coords[1], point),
                 )
-            elif include_crossings:
+            elif crossing_ports is None or point in crossing_ports:
                 crossings.append((point, line, width, tags))
     # Prefer an explicit topological connection over a crossing pavement.
     for point, line, width, tags in crossings:
@@ -479,10 +504,21 @@ def ground_flights(features, domain, height, carried):
         return
     ports = {pt for line, _ in flights for pt in (line.coords[0], line.coords[-1])}
     contacts = defaultdict(list)
+    short_turns = {
+        a
+        for line, _ in flights
+        if len(line.coords) > 2
+        for a, b in (line.coords[:2], line.coords[-1:-3:-1])
+        if math.dist(a, b) < GROUND_LANDING_M
+    }
+    crossings = defaultdict(list)
     for point, walk, _, direction in receiving_walks(
-        features, ports, include_crossings=False
+        features, ports, crossing_ports=short_turns
     ):
-        contacts[point].append((walk, direction))
+        if direction is None:
+            crossings[point].append(walk)
+        else:
+            contacts[point].append((walk, direction))
     for line, tags in sorted(flights, key=lambda row: -row[0].length):
         axis = shapely.normalize(shapely.set_precision(line, 1e-6))
         if axis in carried:
@@ -494,7 +530,10 @@ def ground_flights(features, domain, height, carried):
         grade = _turn_height(line, width, height, contacts)
         stair = _ground_stairway(line, width, grade, material)
         if stair is None and grade is not height:
-            stair = _ground_stairway(line, width, height, material)
+            grade = height
+            stair = _ground_stairway(line, width, grade, material)
+        if stair is not None:
+            stair = _level_end_turns(stair, line, width, grade, crossings)
         fitted_width = width
         if stair is None and len(line.coords) > 2 and width >= COMPACT_STAIR_WIDTH_M:
             if "width" not in tags:

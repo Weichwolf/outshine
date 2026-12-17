@@ -95,6 +95,28 @@ class StairwayTest(unittest.TestCase):
                 rests = np.flatnonzero(np.diff(stations) >= 1.5) + 1
                 self.assertEqual(np.diff(np.r_[0, rests, len(cuts)]).tolist(), expected)
 
+    def test_crossing_walk_keeps_a_short_terminal_turn_level(self):
+        steps = LineString([(0, 0), (1.4, 0), (1.4, 8)])
+        crossing = (
+            "transportation",
+            LineString([(-0.5, -5), (-0.5, 5)]),
+            {"class": "path", "subclass": "footway"},
+        )
+        for line in (steps, steps.reverse()):
+            feature = ("transportation", line, {"class": "path", "subclass": "steps"})
+            (stair,), _ = local_stairways(
+                [feature, crossing],
+                box(-6, -6, 10, 10),
+                shapely.Polygon(),
+                lambda xy: np.where(xy[:, 0] == 0, 1.6, 1.15 - xy[:, 1] * 1.15 / 8),
+                carried=set(),
+                rail_space=shapely.Polygon(),
+            )
+            cuts = np.flatnonzero(np.diff(stair.heights)) + 1
+            self.assertEqual(len(cuts), 10)
+            self.assertTrue(np.all(stair.sections[cuts, :, 1] > 0.9))
+            self.assertEqual(sorted(p.elevation for p in stair.ports), [0, 1.6])
+
     def test_adjacent_ground_flights_keep_the_widest_centred_treads(self):
         def fit(gap, widths, reverse=False):
             features = []
