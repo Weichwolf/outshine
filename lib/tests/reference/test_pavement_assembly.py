@@ -18,7 +18,10 @@ from outshine.architecture.transport.crossing_corridor import (
 from outshine.architecture.transport.crossing_drainage import constrain_drainage
 from outshine.architecture.transport.crossing_grades import walking_grade_bands
 from outshine.architecture.transport.graded_footways import _fit_profile, _fit_walk_lead
-from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
+from outshine.architecture.transport.ground_crosswalks import (
+    GroundCrosswalk,
+    ground_crosswalks,
+)
 from outshine.architecture.transport.heights import (
     _face_gradients,
     _gradient_weights,
@@ -1125,6 +1128,34 @@ class PavementAssemblyTest(unittest.TestCase):
             rows, [{"status": "seam grade exceeded", "knots_m": list(steep.coords[:2])}]
         )
 
+    def test_walk_arm_meets_fitted_crossing_between_regular_rows(self):
+        _, surfaces = self._hillside_walk(14, 0.15)
+        surfaces["road"] = surfaces["paving"]
+        node, end = np.array([[0.0, 0.0], [12.0, 0.0]])
+        start = 4.875
+        line = shapely.LineString([(start, 0), end])
+        span = shapely.LineString([(7, 0), (10, 0)])
+        crossing = GroundCrosswalk(
+            1,
+            2,
+            line,
+            span,
+            1.8,
+            span.buffer(0.9),
+            line,
+            "mapped",
+            (),
+            connected_course=line,
+        )
+        for path in (line, line.reverse()):
+            fitted = replace(crossing, connected_course=path)
+            leg, _ = service_walks._clear_arm(
+                node, end, 1.8, surfaces, fitted.walk_reservation
+            )
+            self.assertAlmostEqual(leg.length, start, places=5)
+            self.assertTrue(leg.disjoint(fitted.walk_reservation))
+            self.assertTrue(leg.intersects(fitted.grade_reservation))
+
     def test_arm_extends_only_over_unusable_pavement_and_keeps_its_tie(self):
         _, surfaces = self._hillside_walk(14, 0.15)
         surfaces["road"] = surfaces["paving"]
@@ -1740,11 +1771,13 @@ class PavementAssemblyTest(unittest.TestCase):
         angle = 1.57
         c, s = np.cos(angle), np.sin(angle)
         rotation = np.array([[c, -s], [s, c]])
-        ends = np.array([[-2., 0.], [2., 0.]]) @ rotation.T
+        ends = np.array([[-2.0, 0.0], [2.0, 0.0]]) @ rotation.T
         panels = (pavement(-3, -1, 3, 0.25).mesh, pavement(-3, 0.25001, 3, 1).mesh)
         vertices = np.vstack([panel.vertices for panel in panels])
         vertices[:, :2] = vertices[:, :2] @ rotation.T
-        faces = np.vstack((panels[0].triangles, panels[1].triangles + len(panels[0].vertices)))
+        faces = np.vstack(
+            (panels[0].triangles, panels[1].triangles + len(panels[0].vertices))
+        )
         for width, supported in ((0.4, True), (0.8, False)):
             with self.subTest(width=width):
                 route = find_paved_walk(
