@@ -10,11 +10,18 @@ import shapely
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     ENTRANCE_LIGHT_REACH_M,
 )
+from outshine.architecture.buildings.plinth_grade_contacts import (
+    DRAINAGE_DEPTH_RESOLUTION_M,
+    DRAINAGE_MARGIN_M,
+    DRAINAGE_SAMPLE_LIMIT,
+    DRAINAGE_SAMPLE_M,
+)
 from outshine.architecture.buildings.station_stops import MAXIMUM_BOARDING_ERROR_M
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.passage_approaches import (
     passage_retaining_contacts,
 )
+from outshine.architecture.transport.passage_decks import passage_deck
 from outshine.architecture.transport.paved_walk_routes import (
     _continuous_panels,
     find_paved_walk,
@@ -61,6 +68,7 @@ from outshine.geometry.surface_overlay import (
     surface_overlay,
 )
 from outshine.geometry.triangle_projection import project_triangles
+from outshine.terrain.drainage import added_ponding_depth
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     at_grade_width,
@@ -1047,6 +1055,46 @@ def _passage_side_trial(world, case, plan, pavement, side):
     }
 
 
+def _passage_discharge(world, plan, pavement, terrain):
+    """Compare a plate deck with solid fill before placing any supports."""
+    area = plan.footprint.union(plan.side_returns[0].footprint)
+    support = _walk_ground(
+        pavement, terrain, area.buffer(DRAINAGE_MARGIN_M + DRAINAGE_SAMPLE_M)
+    )
+    clearance = 0.05
+    deck = passage_deck(plan, support, thickness_m=0.025, clearance_m=clearance)
+    assert deck is not None
+    xy, top, bottom = surface_overlay(deck.soffit, support, area.envelope)
+    gap = face_height(deck.soffit, top, xy) - face_height(support, bottom, xy)
+    assert gap.min() >= clearance - CONTACT_TOLERANCE_M
+    slab = deck.soffit.vertices[deck.soffit.triangles]
+    assert (
+        abs(shapely.area(shapely.polygons(slab[:, :, :2])).sum() - deck.opening.area)
+        < 1e-4
+    )
+
+    def sampler(mesh):
+        return WallGround.from_triangles(mesh.vertices[mesh.triangles]).heights
+
+    before = sampler(support)
+    after = sampler(deck.drainage_floor)
+    blocked = shapely.union_all(world.architecture.building_footprints)
+    peaks = []
+    for refinement in (2, 4):
+        added = added_ponding_depth(
+            before,
+            after,
+            area,
+            blocked,
+            pitch_m=DRAINAGE_SAMPLE_M / refinement,
+            margin_m=DRAINAGE_MARGIN_M,
+            max_samples=DRAINAGE_SAMPLE_LIMIT * refinement**2,
+        )
+        assert added is not None and added <= DRAINAGE_DEPTH_RESOLUTION_M, added
+        peaks.append(round(1000 * added, 2))
+    return {"open_m2": round(deck.opening.area, 3), "added_ponding_mm": peaks}
+
+
 def _passage_approach(world, case, passage):
     """Test the option on a copy of the pavement, including both real seams."""
     (plan,) = world.architecture.passage_approach_options
@@ -1145,6 +1193,7 @@ def _passage_approach(world, case, passage):
     change = np.concatenate(changes)
     return {
         "side_access": _passage_side_trial(world, case, plan, pavement, side),
+        "unsupported_deck_trial": _passage_discharge(world, plan, pavement, terrain),
         "floor_sinks": len(flow.sinks),
         "seated_rim_m": round(float(length), 3),
         "proposal_m": round(path.length, 3),
