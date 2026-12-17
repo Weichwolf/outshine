@@ -248,12 +248,16 @@ def road_cut_walls(meshes, area, roads, soil):
         face, edge = index.query(panels, "intersects")
         keep = shapely.area(panels[face]) > CONTACT_TOLERANCE_M**2
         face, edge = face[keep], edge[keep]
-        shared = shapely.intersection(lines[edge], panels[face])
+        shared, owner = shapely.get_parts(
+            shapely.intersection(lines[edge], panels[face]), return_index=True
+        )
         valid = shapely.length(shared) > CONTACT_TOLERANCE_M
         if not valid.any():
             continue
-        ends = shapely.get_coordinates(shared[valid]).reshape(-1, 2, 2)
-        upper = edges[edge[valid]]
+        ends = shapely.get_coordinates(shapely.get_point(shared[valid, None], [0, -1]))
+        ends = ends.reshape(-1, 2, 2)
+        source = owner[valid]
+        upper = edges[edge[source]]
         delta = upper[:, 1] - upper[:, 0]
         length = np.sum(delta[:, :2] ** 2, axis=1)
         u = (
@@ -261,5 +265,5 @@ def road_cut_walls(meshes, area, roads, soil):
             / length[:, None]
         )
         rim = upper[:, :1] + u[:, :, None] * delta[:, None, :]
-        z = height_on_triangles(ends, xyz[nearby][face[valid]])
+        z = height_on_triangles(ends, xyz[nearby][face[source]])
         vertical_faces(meshes, "retaining wall", *_retaining_panels(rim, z))
