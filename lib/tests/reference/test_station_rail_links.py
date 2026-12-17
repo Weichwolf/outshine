@@ -1075,6 +1075,37 @@ class StationRailLinkTest(unittest.TestCase):
         self.assertFalse(seated(2 * RAIL_CONTACT_TOLERANCE_M))
         self.assertFalse(seated(0, fork))
 
+    def test_island_only_tilts_across_the_walk_when_opposite_tracks_need_it(self):
+        half = 5 - BALLAST_WIDTH / 2
+        island = shapely.box(0, -half, 80, half)
+        extent = shapely.box(-10, -10, 90, 10)
+
+        def bed(start, end, y, level):
+            axis = shapely.LineString([(start, y), (end, y)])
+            return SimpleNamespace(
+                footprint=axis.buffer(BALLAST_WIDTH / 2, cap_style="flat"),
+                running_axes=(axis,),
+                surface=SimpleNamespace(
+                    partition_heights=lambda xy: np.full(len(xy), level)
+                ),
+            )
+
+        for start in (45, 0):
+            for rise in (-0.06, 0.06):
+                beds = (bed(0, 35, -5, 0), bed(start, 80, 5, rise))
+                (deck,) = plan_surface_platforms(island, (), (), beds, extent)
+                low, across, far = deck.heights(
+                    np.array([[15, -half], [15, half], [60, half]])
+                )
+                self.assertAlmostEqual(far - low, rise)
+                self.assertAlmostEqual(across - low, 0 if start else rise)
+                if start:
+                    # No boarding fronts in the gap. A single constant
+                    # grade connects the two surveyed heights.
+                    x = np.linspace(35, start, 21)
+                    z = deck.heights(np.c_[x, np.zeros_like(x)])
+                    np.testing.assert_allclose(z, np.linspace(low, far, len(x)))
+
     def test_island_between_diverging_grades_marks_only_usable_boarding_runs(self):
         extent = shapely.box(-10, -10, 50, 10)
 
