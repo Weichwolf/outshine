@@ -69,6 +69,7 @@ class SupportProducts:
     suspended_route_decks: tuple[SuspendedRouteDeck, ...] = ()
     raised_pavement_faces: dict[str, slice] = field(default_factory=dict)
     ground_pavement_faces: dict[str, tuple[slice, ...]] = field(default_factory=dict)
+    tram_road_panels: tuple[BaseGeometry, ...] = ()
     embedded_rails: EmbeddedRailHeads | None = None
     rail_walk_contacts: tuple[Mesh, ...] = ()
     rail_walk_guides: tuple[BaseGeometry, ...] = ()

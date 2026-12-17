@@ -274,6 +274,20 @@ def _water_bridge_joins(tracks, obstacles, context):
                     yield part
 
 
+def _turnout_aprons(bed, protected):
+    """Round compact notches at diverging track edges, keeping long medians."""
+    margin = (TRAM_BED_WIDTH_M - RAIL_HEAD_SPACING_M - RAIL_HEAD_WIDTH_M) / 2
+    closed = bed.buffer(margin, quad_segs=4).buffer(-margin, quad_segs=4)
+    pieces = shapely.get_parts(closed.difference(bed, grid_size=1e-6))
+    area = shapely.area(pieces)
+    pieces = pieces[(area > TOLERANCE_M**2) & (area < TRAM_BED_WIDTH_M**2)]
+    pieces = pieces[shapely.length(pieces) < 4 * TRAM_BED_WIDTH_M]
+    pieces = pieces[~shapely.is_empty(shapely.buffer(pieces, -TOLERANCE_M))]
+    for obstacle in protected:
+        pieces = pieces[~shapely.intersects(pieces, obstacle)]
+    return bed.union(shapely.union_all(pieces), grid_size=1e-6) if len(pieces) else bed
+
+
 def street_tram_surfaces(
     tram,
     extent,
@@ -287,6 +301,7 @@ def street_tram_surfaces(
     centre_space=None,
     tunnel_footprint=None,
     journey=None,
+    apron_exclusions=None,
 ):
     lines = tram.axes if isinstance(tram, TrackLayout) else tram
     has_turnouts = isinstance(tram, TrackLayout) and tram.turnouts
@@ -327,14 +342,17 @@ def street_tram_surfaces(
         return {}
     grooves = _switch_grooves(tram, positions, usable, joined) if has_turnouts else None
     routes.extend(list(_track_joins(routes)))
-    bed = clip_route_areas(
-        shapely.buffer(routes, half, cap_style="flat", join_style="round"), domain
-    )
+    strips = shapely.buffer(routes, half, cap_style="flat", join_style="round")
+    formation = shapely.union_all(strips)
     if tunnel_footprint is not None:
-        bed = bed.difference(tunnel_footprint, grid_size=1e-6)
+        domain = domain.difference(tunnel_footprint, grid_size=1e-6)
+    bed = clip_route_areas([formation], domain)
     rail, flangeway = tram_rail_regions(
         routes, bed, switch_grooves=grooves, running_path=path
     )
+    if apron_exclusions is not None:
+        concrete = _turnout_aprons(formation, apron_exclusions)
+        bed = clip_route_areas([concrete], domain)
     slab = bed.difference(pavement, grid_size=1e-6)
     return {"tram rail": rail, "tram flangeway": flangeway, "tram slab": slab}
 
