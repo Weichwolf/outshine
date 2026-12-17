@@ -649,8 +649,11 @@ def tile_surface(
 
     def terrain_height_at(points):
         lon, lat = (points / source.metres + [source.lon, source.lat]).T
+        elevation = dem.sample(lat.clip(-85, 85), lon)
+        if roads := getattr(source, "road_terrain", None):
+            elevation = roads.grade_promenades(tuple(tile_id), lon, lat, elevation)
         return (
-            dem.sample(lat.clip(-85, 85), lon) - source.datum
+            elevation - source.datum
             - (points * points).sum(axis=1) / (2 * 6371000.0)
         )
 
