@@ -354,9 +354,9 @@ from outshine.water.water_surface import (
 )
 from outshine.world.covered_footways import install_covered_footways
 from outshine.world.crossing_contacts import (
-    connect_joint_crossings,
     install_crossing_fits,
     install_ground_passages,
+    install_joint_crossings,
     install_service_walks,
 )
 from outshine.world.geometry_products import GroundContactFit
@@ -3662,7 +3662,7 @@ def _fit_ground_contacts(
         for passage in form.passages
         if passage.ground_axis is not None
     ]
-    if architecture.ground_crosswalks or rail_decks or service_walks or passages:
+    if observed_crossings or rail_decks or service_walks or passages:
         plinths = PlinthGradeContacts(
             building_forms, structures, source.features, bodies
         )
@@ -3733,7 +3733,7 @@ def _fit_ground_contacts(
             paved,
             architecture.return_walk_options,
         )
-    if rail_decks:
+    if rail_decks or joint_crossings:
         occupied = shapely.union_all(
             [
                 cuts,
@@ -3749,6 +3749,7 @@ def _fit_ground_contacts(
                 *(walk.footprint for walk in architecture.relative_walk_approaches),
             ]
         )
+    if rail_decks:
         (architecture.covered_footways, architecture.ground_crosswalks) = (
             install_covered_footways(
                 paved,
@@ -3763,24 +3764,31 @@ def _fit_ground_contacts(
                 joint_crossings=joint_crossings,
             )
         )
-    if (
-        joint_crossings
-        or architecture.ground_crosswalks
-        or architecture.covered_footways
-        or passages
-    ):
-        road_mesh = ground_mesh("road")
-        walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
     if joint_crossings:
-        architecture.ground_crosswalks = connect_joint_crossings(
+        protected = shapely.union_all(
+            [
+                occupied,
+                crossing_reservations,
+                *(pier for deck in rail_decks for pier in deck.supports),
+                *(walk.footprint for walk in architecture.covered_footways),
+                *(walk.footprint for walk in architecture.return_walk_options),
+                *(walk.footprint for walk in architecture.passage_approach_options),
+            ]
+        )
+        architecture.ground_crosswalks = install_joint_crossings(
             joint_crossings,
             architecture.ground_crosswalks,
             roads["road"],
-            {
-                "road": road_mesh,
-                **dict(zip(PAVED_WALK_MATERIALS, walk_meshes, strict=True)),
-            },
+            paved,
+            meshes,
+            ground_pavement,
+            extent,
+            protected,
+            plinths,
         )
+    if architecture.ground_crosswalks or architecture.covered_footways or passages:
+        road_mesh = ground_mesh("road")
+        walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
     architecture.relative_walk_ramps = tuple(floor for floor, _ in ramps)
     for _, walls in ramps:
         for edges, heights in walls:

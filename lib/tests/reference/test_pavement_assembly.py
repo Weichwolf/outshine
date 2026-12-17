@@ -75,6 +75,7 @@ from outshine.architecture.transport.road_grade_contacts import (
     profile_grade,
     surface_index,
 )
+from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.service_walks import (
     _blocked_reach,
     _direct_walk,
@@ -3082,13 +3083,31 @@ class PavementAssemblyTest(unittest.TestCase):
                 maximum_grade=0.08,
                 maximum_crossfall=0.02,
             )
-            return world.architecture.ground_crosswalks, route
+            return world, route
 
-        (crossing,), route = build(0.01)
+        world, route = build(0.01)
+        (crossing,) = world.architecture.ground_crosswalks
+        self.assertEqual(crossing.profile_change_m, 0)
         self.assertEqual((crossing.road, *crossing.additional_roads), (1, 2))
         self.assertTrue(crossing.stripes())
         self.assertAlmostEqual(route.length, 18)
-        self.assertEqual(build(0.03), ((), None))
+
+        world, route = build(0.03)
+        (crossing,) = world.architecture.ground_crosswalks
+        self.assertGreater(crossing.profile_change_m, 0)
+        self.assertIsNotNone(route)
+        height = indexed_surface_elevations(world.ground_pavement("road"))
+        x = np.linspace(-6, 6, 121)
+        for y, kind in ((-2, "primary"), (2, "minor")):
+            z = height(np.column_stack((x, np.full_like(x, y))))
+            np.testing.assert_allclose(z[[0, -1]], 0.03 * x[[0, -1]])
+            self.assertLessEqual(
+                np.max(abs(np.diff(z) / np.diff(x))), GRADE_LIMITS[kind]
+            )
+
+        world, route = build(0.12)
+        self.assertFalse(world.architecture.ground_crosswalks)
+        self.assertIsNone(route)
 
     def test_walk_uses_clear_headroom_and_detours_around_thin_walls(self):
         floor = pavement(-6, -3, 6, 3)
