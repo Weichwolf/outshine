@@ -25,6 +25,7 @@ class MotorRoutesTest(unittest.TestCase):
         gap=False,
         mirror=False,
         lanes=None,
+        barrier=False,
     ):
         local = LocalGeometry()
         paths, roads = [], []
@@ -69,6 +70,10 @@ class MotorRoutesTest(unittest.TestCase):
             local.geometry.add(
                 "wall", [[0, -10, wall], [0, 10, wall], [0, 0, wall + 4]], [[0, 1, 2]]
             )
+        if barrier:
+            local.geometry.add(
+                "wall", [[3.5, -1.6, 0], [8, -1.6, 0], [3.5, -1.6, 4]], [[0, 1, 2]]
+            )
         local.geometry.pack()
         source = SimpleNamespace(transport_graph=graph, metric=project)
         edges = tuple(graph.connections("motor"))
@@ -104,6 +109,12 @@ class MotorRoutesTest(unittest.TestCase):
                         np.testing.assert_allclose(
                             turn.path.directions[k], along, atol=1e-7
                         )
+
+    def test_barrier_on_the_merge_lane_cannot_be_bypassed_on_the_divider(self):
+        routes, edges = self.build(barrier=True, lanes=(1, 1))
+        self.assertTrue(routes.successors(edges[0]))
+        routes, edges = self.build(barrier=True, lanes=(2, 2))
+        self.assertFalse(routes.successors(edges[0]))
 
     def test_turn_requires_direction_continuous_pavement_and_clearance(self):
         for options in (
