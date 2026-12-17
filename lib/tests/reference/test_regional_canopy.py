@@ -321,6 +321,40 @@ class RegionalCanopyTest(unittest.TestCase):
         np.testing.assert_array_equal(species, [abies.SPECIES] * 4)
         np.testing.assert_allclose(scale, [0.93 * 26 / abies.HEIGHTS_M[1], 1.425, 1.425, 1.425])
 
+    def test_offset_view_resolves_nearby_regional_spruce_on_the_same_roots(self):
+        source = SimpleNamespace(
+            metres=metres_at(48), lat=48, lon=8, datum=1000, features=(),
+            metric_features=lambda *_: (),
+        )
+        xy = np.array([[350., 0.], [410., 0.], [630., 0.]])
+        marks = np.tile([0.15, 0.2, 1.0], (3, 1))
+        ground = [(np.array([[300, -5, 3], [640, -5, 3], [640, 5, 3], [300, 5, 3]]),
+                   np.array([[0, 1, 2, 3]]))]
+
+        def observe(eye):
+            view = CrownView(np.array(eye), lambda xy: np.full(len(xy), 3.0))
+            with patch("outshine.vegetation.regional_canopy.conifer_sites",
+                       return_value=np.ones(3, dtype=bool)):
+                return dict(rooted_crowns(
+                    source, {}, {}, ground, 720, 12, (xy, marks), (300, -5, 640, 5),
+                    distant_woodland=True, crown_view=view,
+                ))
+
+        near = observe((335, 0, 5))
+        distant = observe((335, 0, 300))
+        species = abies.SPECIES
+        self.assertEqual(set(distant), {(species, 1)})
+        np.testing.assert_array_equal(near[species, 1, 16], distant[species, 1][:1])
+        np.testing.assert_array_equal(near[species, 1, 32], distant[species, 1][1:2])
+        np.testing.assert_array_equal(near[species, 1], distant[species, 1][2:])
+        for _, meshes, positions in crown_batches(near.items()):
+            if positions[0, 0] < 630:
+                self.assertIn(abies.BARK, meshes)
+                self.assertIn(abies.FOLIAGE, meshes)
+                self.assertNotIn(abies.CROWN, meshes)
+            else:
+                self.assertIn(abies.CROWN, meshes)
+
     def test_distant_norway_spruce_retains_whorls_and_varies_the_crown(self):
         anchors = np.array([[0, 0, 0, 0.1, 1], [20, 0, 0, 2.0, 1], [40, 0, 0, 5.6, 1]])
         batches = list(crown_batches([((abies.SPECIES, 1, "compact"), anchors)]))

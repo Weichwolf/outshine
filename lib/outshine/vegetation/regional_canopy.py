@@ -51,7 +51,11 @@ from outshine.vegetation.mangroves import (
     MANGROVE_PROFILE,
     mangrove_crown,
 )
-from outshine.vegetation.montane_trees import conifer_sites, needle_sprays
+from outshine.vegetation.montane_trees import (
+    SPRAY_WIDTH_M,
+    conifer_sites,
+    needle_sprays,
+)
 from outshine.vegetation.mountain_birch import ROOT_SINK_M
 from outshine.vegetation.needle_sprays import coastal_crown_sprays, tiered_conifer_crown
 from outshine.vegetation.plant_sites import patch_density, site_rank
@@ -653,6 +657,25 @@ def rooted_crowns(
     conifers &= ~(pines | cedars | andean)
 
     def batches(species, form, selected):
+        if species == abies.SPECIES and crown_view is not None:
+            # A camera near the local boundary can stand beside a regional
+            # tree. Resolve individual sprays while they span a pixel.
+            ids = np.flatnonzero(selected)
+            sizes = scale[ids]
+            horizontal = np.linalg.norm(xy[ids] - crown_view.eye[:2], axis=1)
+            eye_z = crown_view.eye[2] - height[ids]
+            middle = 0.5 * abies.HEIGHTS_M[form] * sizes
+            close = np.hypot(horizontal, eye_z - middle) <= SPRAY_WIDTH_M * sizes * focal
+            if close.any():
+                steps = np.array([
+                    abies.foliage_step(form, sizes[i], horizontal[i], eye_z[i], focal)
+                    for i in np.flatnonzero(close)
+                ])
+                resolved = ids[close]
+                for step in np.unique(steps):
+                    yield (species, form, int(step)), placements[resolved[steps == step]]
+                selected = selected.copy()
+                selected[resolved] = False
         simple = selected & compact
         detailed = selected & ~compact
         if species in WOODLAND_BROADLEAF_FORMS and distant_woodland and crown_view is not None:
@@ -753,6 +776,13 @@ def crown_batches(sites, *, deciduous_leaf_area=1.0):
     for key, placements in sites:
         groups.setdefault(key, []).append(placements)
     for (species, form, *detail), placements in groups.items():
+        if species == abies.SPECIES and detail and isinstance(detail[0], int):
+            yield (
+                f"Regional {species} {form} with needle groups of {detail[0]}",
+                geometry(abies.spruce_plan(form), detail[0], has_stem=True, species=species),
+                np.concatenate(placements),
+            )
+            continue
         if detail and isinstance(detail[0], int):
             yield (
                 f"Regional {species} {form} with leaf groups of {detail[0]}",
