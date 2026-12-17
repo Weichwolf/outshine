@@ -460,7 +460,17 @@ def _clear_arm(
     direction = (end - node) / distance
     reach = min(3 * width, distance - width / 2)
     runs = np.arange(reach, width, -spacing)
-    if extend is not None:
+    if extend is None:
+        # A regular step can miss the start of a fitted crossing by almost
+        # one row. Try its fixed edge before retreating down the approach.
+        strip = route_area(shapely.LineString([node, node + reach * direction]), width)
+        overlap = strip.intersection(reserved)
+        if not overlap.is_empty:
+            stations = (shapely.get_coordinates(overlap) - node) @ direction
+            stop = stations.min() - CONTACT_TOLERANCE_M
+            if stop > width:
+                runs = np.r_[stop, runs[runs < stop]]
+    else:
         original, walk = extend
         if original.length < 3 * width - CONTACT_TOLERANCE_M:
             return extend

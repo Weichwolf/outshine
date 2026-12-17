@@ -3752,7 +3752,7 @@ def _fit_ground_contacts(
                 crossing_reservations,
                 *(floor.footprint for floor, _ in ramps),
                 *(walk.footprint for walk in architecture.relative_walk_approaches),
-                *(item.grade_reservation for item in architecture.ground_crosswalks),
+                *(item.walk_reservation for item in architecture.ground_crosswalks),
             ]
         )
         architecture.return_walk_options = install_service_walks(
