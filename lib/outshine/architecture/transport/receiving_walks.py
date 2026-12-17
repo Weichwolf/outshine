@@ -46,6 +46,7 @@ class ReceivingWalkLayout:
     seam: shapely.LineString
     retained: shapely.LineString
     width: float
+    branch: shapely.LineString | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +54,24 @@ class ReceivingWalkFit:
     layout: ReceivingWalkLayout
     floor: Mesh
     walls: tuple
+
+
+def _receiving_strips(receiving, section):
+    """Measure usable width across pavement seams before selecting a centre."""
+    spans = []
+    for part in shapely.get_parts(receiving.intersection(section)):
+        if part.geom_type == "LineString" and not part.is_empty:
+            ends = shapely.get_point(part, [0, -1])
+            spans.append(sorted(shapely.line_locate_point(section, ends)))
+    merged = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1] + CONTACT_TOLERANCE_M:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    for start, end in merged:
+        if end - start > PASSAGE_WIDTH_M:
+            yield section.interpolate((start + end) / 2).coords[0]
 
 
 def _receiving_ports(origin, receiving, routes, width, reach):
@@ -82,22 +101,27 @@ def _receiving_ports(origin, receiving, routes, width, reach):
                 section = shapely.LineString(
                     position + np.array([[-1], [1]]) * width * lateral
                 )
-                for strip in shapely.get_parts(receiving.intersection(section)):
-                    if (
-                        strip.geom_type == "LineString"
-                        and strip.length > PASSAGE_WIDTH_M
-                    ):
-                        goal = np.array(
-                            strip.interpolate(0.5, normalized=True).coords[0]
+                for goal in _receiving_strips(receiving, section):
+                    candidates.append(
+                        (
+                            float(np.linalg.norm(np.subtract(goal, origin.coords[0]))),
+                            goal,
+                            unit,
+                            line.length - target if direction > 0 else target,
                         )
-                        candidates.append(
-                            (
-                                float(np.linalg.norm(goal - origin.coords[0])),
-                                tuple(goal),
-                                unit,
-                            )
-                        )
-    return sorted(candidates, key=lambda row: row[:2])
+                    )
+    # Prefer the longer continuation when the exits are equally close.
+    if not candidates:
+        return []
+    nearest = min(row[0] for row in candidates)
+    candidates.sort(
+        key=lambda row: (
+            round((row[0] - nearest) / (2 * CONTACT_TOLERANCE_M)),
+            -row[3],
+            row[1],
+        ),
+    )
+    return [row[:3] for row in candidates]
 
 
 def _receiving_turn(toe, direction, goal, forward, width):
@@ -206,6 +230,32 @@ def receiving_walk_layouts(floor, routes, walks, occupied, reverse, *, previous=
                     yield ReceivingWalkLayout(axis, area, seat, tail, width)
 
 
+def receiving_fork(layout, walks, occupied):
+    """Continue the receiving pavement across the turn while it stays clear."""
+    turn, goal = np.asarray(layout.axis.coords[-2:])
+    direction = turn - goal
+    length = np.linalg.norm(direction)
+    if length < PASSAGE_WIDTH_M:
+        return None
+    direction /= length
+    incoming = shapely.LineString(layout.axis.coords[:-1])
+    clearance = _clearance_radius(PASSAGE_WIDTH_M)
+    available = walks.buffer(CONTACT_TOLERANCE_M)
+    for depth in (4, 3, 2, 1):
+        reach = depth * _RECEIVING_REACH * layout.width
+        branch = shapely.LineString([turn, turn + reach * direction])
+        if not branch.intersection(incoming).equals(shapely.Point(turn)):
+            continue
+        if not available.covers(branch.buffer(clearance)):
+            continue
+        panel = branch.buffer(layout.width / 2, quad_segs=ROUND_SEGMENTS)
+        if panel.intersects(occupied):
+            continue
+        area = layout.footprint.union(panel, grid_size=1e-6)
+        return replace(layout, footprint=area, branch=branch)
+    return None
+
+
 def fit_receiving_floor(layout, ramp, ground, retained_walks):
     axis, area, seam = layout.axis, layout.footprint, layout.seam
     native = ramp.surface.mesh
@@ -234,16 +284,27 @@ def fit_receiving_floor(layout, ramp, ground, retained_walks):
     directions = np.diff(xy, axis=0)
     directions /= np.linalg.norm(directions, axis=1)[:, None]
     legs = shapely.linestrings(np.stack((xy[:-1], xy[1:]), axis=1))
+    if layout.branch is not None:
+        branch = local(layout.branch)
+        legs = np.append(legs, branch)
+        directions = np.vstack(
+            (directions, np.diff(branch.coords, axis=0) / branch.length)
+        )
     sweeps = shapely.buffer(
         legs, _clearance_radius(PASSAGE_WIDTH_M) + 0.015, quad_segs=ROUND_SEGMENTS
     )
     # A coarse triangle can couple incompatible slopes across a turn.
-    # Refine once before shortening the route, keeping all limits fixed.
+    # At a fork also try four cells across the shared landing.
     origin = xy[0]
     breaks = (seam, *supports, *shapely.boundary(sweeps))
-    for spacing in (0.3 * layout.width, 0.15 * layout.width):
+    pitches = (0.3, 0.25, 0.15) if layout.branch is not None else (0.3, 0.15)
+    for pitch in pitches:
         lattice = patch_mesh(
-            area, lambda xy: np.zeros(len(xy)), origin, spacing, breaks=breaks
+            area,
+            lambda xy: np.zeros(len(xy)),
+            origin,
+            pitch * layout.width,
+            breaks=breaks,
         )
         if not 0 < len(lattice.vertices) <= JUNCTION_BUDGET.max_vertices:
             return None
@@ -283,6 +344,8 @@ def fit_receiving_floor(layout, ramp, ground, retained_walks):
             MAXIMUM_GRADE - 0.0002,
             CROSSING_CROSSFALL - 0.0002,
             surface_grade=SHOULDER_GRADE,
+            # Bound diagonal falls in the verge between the three arms.
+            surface_frames=2 if layout.branch is not None else 1,
         )
         if dz is not None:
             return Mesh(np.c_[world, prior + dz], mesh.triangles)
@@ -352,6 +415,15 @@ def stage_receiving_walk(layout, ramp, ground, walks, surfaces, *, previous=None
         is None
     ):
         return None
+    if layout.branch is not None:
+        arm = replace(
+            layout,
+            axis=shapely.LineString(
+                [*layout.axis.coords[:-1], layout.branch.coords[-1]]
+            ),
+        )
+        if _approach_walk(arm, assembled) is None:
+            return None
     bounds = area.buffer(layout.width).bounds
     panels = []
     for name, mesh in surfaces.items():
@@ -420,6 +492,7 @@ def join_receiving_ramp(ramp, walls, fit, extent, reverse):
         breaks=shapely.boundary(shapely.polygons(mesh.vertices[mesh.triangles, :2])),
         joined_edge=opening,
         side_openings=(),
+        receiving_branch=layout.branch,
     )
     outside = extent.difference(layout.footprint.buffer(CONTACT_TOLERANCE_M))
     retained = []

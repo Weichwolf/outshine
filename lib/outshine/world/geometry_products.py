@@ -347,9 +347,11 @@ class LocalGeometry(Mapping):
                     if approach.footprint.intersects(window)
                 ),
                 *(
-                    floor.route.line
+                    guide
                     for floor in self.architecture.relative_walk_ramps
                     if floor.footprint.intersects(window)
+                    for guide in (floor.route.line, floor.receiving_branch)
+                    if guide is not None
                 ),
             ),
         )

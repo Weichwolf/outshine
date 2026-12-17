@@ -1742,8 +1742,10 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
     if (minimum := case.get("minimum_connected_walk_m")) is not None:
         connected = (report["crossing"] or {}).get("connected_trace_m")
         assert connected is not None and connected >= minimum, report
-    window = shapely.union_all(guides).buffer(5 * case["width_m"])
     retained = case.get("retained_port_enu_m")
+    if retained is not None:
+        guides.append(shapely.LineString([retained, ports[-1]]))
+    window = shapely.union_all(guides).buffer(5 * case["width_m"])
     report.update(_route_traces(world, ports, window, case, retained=retained))
     if retained is not None:
         for key, pair in (
