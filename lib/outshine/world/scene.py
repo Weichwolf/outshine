@@ -2284,7 +2284,16 @@ class SceneView:
             ))
         gravel = self.mineral_roads.get(PALE_GRAVEL)
         window_water = []
-        for name, verts, faces in self.local.material_surfaces():
+        markings = self.local.architecture.ground_road_markings
+        if markings and self.wheel_polish:
+            markings = self.wheel_polish.worn_markings(
+                markings,
+                lambda xy: patch_density(
+                    self.source, xy, self.canopy_seed ^ 0xD137, scale=0.01
+                ),
+                focal=self.focal,
+            )
+        for name, verts, faces in self.local.material_surfaces(markings=markings):
             if name == "water":
                 window_water.append((name, verts, faces))
                 continue

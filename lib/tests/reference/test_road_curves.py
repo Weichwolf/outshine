@@ -9,6 +9,7 @@ from outshine.architecture.transport.ground_lane_markings import (
     WheelPolish,
     ground_lane_markings,
 )
+from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.architecture.transport.road_curves import fit_road_curves
 from outshine.terrain.ground_surface import at_grade_routes
 from outshine.world.scene import SceneView
@@ -76,6 +77,39 @@ class RoadCurveTest(unittest.TestCase):
             np.testing.assert_array_equal(
                 wear, WheelPolish(traffic * 2, ground, np.zeros(3)).sample(points)
             )
+
+    def test_crossing_paint_chips_only_along_nearby_traffic_paths(self):
+        axis = shapely.LineString([(-60, 0), (60, 0)])
+        street = shapely.box(-60, -3.5, 60, 3.5)
+        course = TrafficCourse(axis, street, 7, 2)
+        road = np.column_stack((shapely.get_coordinates(street)[:4], np.zeros(4)))
+        ground = road, np.array([[0, 1, 2], [0, 2, 3]])
+        bar = shapely.box(-0.22, -3.4, 0.22, 3.4)
+        far = shapely.box(42, -3.4, 42.44, 3.4)
+        marks = (bar, far)
+        polish = WheelPolish([course], ground, np.zeros(3))
+        self.assertIs(polish.worn_markings(marks, lambda xy: 1, focal=1600), marks)
+        worn, distant = polish.worn_markings(marks, lambda xy: 0, focal=1600)
+        self.assertIs(distant, far)
+        wide = WheelPolish([course], ground, np.array([15, 0, 1.7]))
+        self.assertIs(wide.worn_markings(marks, lambda xy: 0, focal=200), marks)
+        self.assertTrue(worn.is_valid and bar.covers(worn))
+        self.assertTrue(worn.covers(bar.buffer(-PAINT_WIDTH_M / 4)))
+        self.assertTrue(worn.covers(shapely.Point(0.215, 0)))
+        self.assertFalse(worn.covers(shapely.Point(0.215, 0.97)))
+        moved = WheelPolish([course], ground, np.array([2, 4, 1.7]))
+        self.assertTrue(
+            moved.worn_markings(marks, lambda xy: 0, focal=1600)[0].equals(worn)
+        )
+        draws = painted_carriageway(*ground, [slice(0, 2)], (worn, distant))
+        surfaces = {}
+        for name, vertices, faces in draws:
+            surfaces.setdefault(name, []).extend(shapely.polygons(vertices[faces, :2]))
+        paint = shapely.union_all(surfaces["pavement paint"])
+        asphalt = shapely.union_all(surfaces["road"])
+        self.assertLess(paint.intersection(asphalt).area, 1e-8)
+        self.assertLess(street.symmetric_difference(paint.union(asphalt)).area, 1e-8)
+        self.assertTrue(asphalt.covers(shapely.Point(0.215, 0.97)))
 
     def test_wheel_paths_spread_only_on_intersecting_courses(self):
         def course(a, b):

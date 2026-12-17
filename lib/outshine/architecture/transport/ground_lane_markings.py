@@ -16,6 +16,7 @@ from outshine.terrain.ground_surface import (
 
 from .bridge_lane_layout import (
     MINIMUM_LANE_WIDTH_M,
+    PAINT_WIDTH_M,
     TWO_WAY_MARKED_CLASSES,
     allows_lane_markings,
     lane_divider_paint,
@@ -110,9 +111,46 @@ class WheelPolish:
 
     def sample(self, vertices):
         xy = vertices[:, :2]
+        wear = self._pressure(xy)
+        ids = np.flatnonzero(wear)
+        dz = vertices[ids, 2] - self.height(xy[ids])
+        wear[ids[~np.isfinite(dz) | (np.abs(dz) > CONTACT_TOLERANCE_M)]] = 0
+        return wear
+
+    def worn_markings(self, markings, adhesion, *, focal):
+        """Chip the perimeter of ground paint where tyre paths cross weak binder."""
+        if not markings:
+            return markings
+        radius = PAINT_WIDTH_M / 4
+        distance = shapely.distance(markings, shapely.Point(self.eye))
+        # Keep chips finer than half a pixel out of the triangle overlay.
+        tolerance = np.maximum(0.002, 0.5 * distance / focal)
+        nearby = np.flatnonzero((distance < self.reach) & (tolerance < radius))
+        if not len(nearby):
+            return markings
+        paint = np.asarray(markings, dtype=object).copy()
+        edges = shapely.segmentize(shapely.boundary(paint[nearby]), radius)
+        xy, owner = shapely.get_coordinates(edges, return_index=True)
+        depth = radius * self._pressure(xy) * np.clip(1.5 - 2 * adhesion(xy), 0, 1)
+        active = depth > tolerance[nearby[owner]]
+        if not active.any():
+            return markings
+        # A diamond suffices when the chord error is below the same tolerance.
+        shallow = depth * (1 - np.sqrt(0.5)) <= tolerance[nearby[owner]]
+        chips = np.empty(len(depth), dtype=object)
+        for mask, segments in ((active & shallow, 1), (active & ~shallow, 2)):
+            chips[mask] = shapely.buffer(
+                shapely.points(xy[mask]), depth[mask], quad_segs=segments
+            )
+        rows, starts = np.unique(owner[active], return_index=True)
+        for row, pieces in zip(nearby[rows], np.split(chips[active], starts[1:])):
+            paint[row] = paint[row].difference(shapely.union_all(pieces))
+        return tuple(paint)
+
+    def _pressure(self, xy):
         distance = np.linalg.norm(xy - self.eye, axis=1)
         indices = np.flatnonzero(distance < self.reach)
-        wear = np.zeros(len(vertices), dtype="f4")
+        wear = np.zeros(len(xy), dtype="f4")
         if not len(indices):
             return wear
         points = shapely.points(xy[indices])
@@ -160,9 +198,6 @@ class WheelPolish:
             )
             pressure = 0.62 * np.exp(-0.5 * (across / 0.38) ** 2)
             np.maximum.at(wear, indices[p], pressure * fade)
-        ids = np.flatnonzero(wear)
-        dz = vertices[ids, 2] - self.height(xy[ids])
-        wear[ids[np.abs(dz) > CONTACT_TOLERANCE_M]] = 0
         wear *= np.clip((self.reach - distance) / (self.reach - self.full_detail), 0, 1)
         return wear
 
