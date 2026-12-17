@@ -129,8 +129,12 @@ def fit_entrance_walk(
     *,
     grade=MAXIMUM_GRADE,
     course=None,
+    additional_landings=(),
 ):
     tol = CONTACT_TOLERANCE_M
+    landings = ((landing, level), *additional_landings)
+    if additional_landings:
+        landing = shapely.union_all([part for part, _ in landings])
     area = polygonal_area(area)
     nearby = walk.index.geometries[walk.index.query(area, "intersects")]
     if not len(nearby):
@@ -160,10 +164,13 @@ def fit_entrance_walk(
         nonlocal supported
         z = ground.heights(xy)
         missing = ~np.isfinite(z)
-        supported = bool(
-            shapely.dwithin(shapely.points(xy[missing]), landing, tol).all()
-        )
-        z[missing] = level
+        if missing.any():
+            sites = shapely.points(xy[missing])
+            supported = bool(shapely.dwithin(sites, landing, tol).all())
+            levels = np.full(len(sites), level, dtype=float)
+            for part, elevation in additional_landings:
+                levels[shapely.dwithin(sites, part, tol)] = elevation
+            z[missing] = levels
         return z
 
     surface = patch_mesh(
@@ -175,15 +182,21 @@ def fit_entrance_walk(
     if not len(surface.triangles):
         return None
     points = shapely.points(surface.vertices[:, :2])
-    on_landing = np.flatnonzero(shapely.dwithin(points, landing, tol))
+    landing_pins = {}
+    for part, elevation in landings:
+        on_landing = np.flatnonzero(shapely.dwithin(points, part, tol))
+        if len(on_landing) < 3 or any(
+            abs(landing_pins.get(i, elevation) - elevation) > tol for i in on_landing
+        ):
+            return None
+        landing_pins.update(dict.fromkeys(on_landing, elevation))
     on_contact = np.flatnonzero(shapely.dwithin(points, contact, tol))
-    if len(on_landing) < 3 or len(on_contact) < 2:
+    if len(on_contact) < 2:
         return None
     levels = walk.heights(surface.vertices[on_contact, :2])
     if not np.isfinite(levels).all():
         return None
     contact_levels = dict(zip(on_contact, levels, strict=True))
-    landing_pins = dict.fromkeys(on_landing, level)
     frames = np.broadcast_to(np.eye(2) / grade, (len(surface.triangles), 2, 2))
     fit = fit_surface_heights(
         surface, frames, fixed=contact_levels | landing_pins, budget=FIT_BUDGET

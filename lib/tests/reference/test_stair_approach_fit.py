@@ -3,8 +3,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.entrances import APPROACH_DEPTH_M, frontages
+from outshine.architecture.buildings.entrances import (
+    APPROACH_DEPTH_M,
+    WALK_WIDTH_M,
+    frontages,
+    pave_entrances,
+)
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.wall_ground import WallGround
 
 
@@ -15,7 +21,7 @@ def strip(near, far, high, low):
     )
 
 
-def entrance(bottom, street=None):
+def entrance(bottom, street=None, obstacles=()):
     house = SimpleNamespace(
         polygon=shapely.box(-4, 0, 4, 7),
         foundation=SimpleNamespace(apron_m=0),
@@ -28,7 +34,7 @@ def entrance(bottom, street=None):
     verge, slope = strip(APPROACH_DEPTH_M, 2.55, 0.14, 0)
     terrain = {"ground": (deck + verge, faces + (np.array(slope) + 4).tolist())}
     path = {"sidewalk": strip(2.55, 4.55, 0, 0)}
-    features = []
+    features = list(obstacles)
     if street:
         path = {"road": strip(2.55, 6.55, 0, 0)}
         axis = shapely.LineString([(-8, -4.55), (8, -4.55)])
@@ -45,6 +51,77 @@ def entrance(bottom, street=None):
 
 
 class StairApproachFit(unittest.TestCase):
+    def test_courtyard_paths_share_paving_but_leave_neighboring_stairs_free(self):
+        homes = [
+            SimpleNamespace(
+                polygon=shapely.box(*bounds),
+                foundation=SimpleNamespace(apron_m=0),
+                bottom=0.45,
+                top=4.45,
+                passages=(),
+                group=None,
+            )
+            for bounds in (
+                (-0.55, 8.5, 4.55, 16),
+                (2.9, -1, 12, 7.4),
+                (-12, -1, -2.45, 7.4),
+            )
+        ]
+        street = shapely.LineString([(-8, -3.75), (8, -3.75)])
+        features = [("transportation", street, {"class": "minor", "width": 5})]
+        terrain = {"ground": strip(-17, 1.25, 0, 0)}
+        pavement = {"road": strip(1.25, 6.25, 0, 0)}
+        for vertices, _ in (terrain["ground"], pavement["road"]):
+            vertices[:] = [(x, y, x * 0.02) for x, y, _ in vertices]
+        for forms in (homes, homes[::-1]):
+            fronts = frontages(
+                forms,
+                [()] * 3,
+                features,
+                shapely.Polygon(),
+                terrain,
+                pavement,
+                WallGround(terrain | pavement),
+            )
+            self.assertEqual(len(fronts), 3)
+            walk = fronts[0].walk
+            self.assertIsNotNone(walk)
+            surfaces = MeshBuffers()
+            pave_entrances(surfaces, fronts)
+            self.assertEqual(len(surfaces["paving"][1]), len(walk.mesh.triangles))
+            floor = WallGround(surfaces)
+            self.assertLessEqual(
+                np.linalg.norm(floor.slopes, axis=1).max(), MAXIMUM_GRADE + 1e-6
+            )
+            for i, front in fronts.items():
+                self.assertIs(front.walk, walk)
+                end = shapely.get_coordinates(front.stairs)[2:4]
+                axis = end[1] - end[0]
+                samples = end.mean(axis=0) + np.outer(
+                    np.linspace(-0.5, 0.5, 17) * WALK_WIDTH_M,
+                    axis / np.linalg.norm(axis),
+                )
+                np.testing.assert_allclose(
+                    floor.heights(samples), front.ground, atol=1e-5
+                )
+                self.assertAlmostEqual(front.approach.bounds[1], -1.25)
+                for j, other in fronts.items():
+                    if i != j:
+                        self.assertTrue(front.approach.disjoint(other.stairs))
+
+    def test_public_approach_cannot_cross_restricted_paths_at_grade(self):
+        segment = shapely.LineString([(-8, -1), (8, -1)])
+        for tags in ({"subclass": "steps"}, {"access": "private"}, {"foot": "no"}):
+            blocked = {"class": "path", "width": 1, **tags}
+            for street in (None, {"class": "minor"}):
+                self.assertFalse(
+                    entrance(0.70, street, [("transportation", segment, blocked)])
+                )
+                tunnel = blocked | {"brunnel": "tunnel"}
+                self.assertTrue(
+                    entrance(0.70, street, [("transportation", segment, tunnel)])
+                )
+
     def test_fit_a_short_steep_verge_to_the_existing_path(self):
         front = entrance(0.70)[0]
         self.assertEqual(front.risers, 4)
