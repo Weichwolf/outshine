@@ -21,6 +21,47 @@ def flat_water(footprint, height):
 
 
 class WaterReflectionTests(TestCase):
+    def test_reflection_clip_preserves_the_first_visible_normal(self):
+        try:
+            from outshine.rendering import glsl
+            from outshine.rendering.image import gl_context
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx:
+            vertex = glsl.SCREEN.replace(
+                "out vec2 ndc;",
+                "out vec2 ndc; out vec3 point,eyeOffset; uniform vec3 eye;",
+            ).replace(
+                "gl_Position=vec4(ndc,0.,1.);",
+                "gl_Position=vec4(ndc,0.,1.); point=vec3(ndc,0.); eyeOffset=point-eye;",
+            )
+            # Read the normal instead of lighting it. The clip plane splits
+            # the first 2x2 derivative group between rows zero and one.
+            fragment = glsl.shader(glsl.HERE / "reference.frag")
+            fragment = fragment[:fragment.index("colour=vec4(opacity*light,opacity);")]
+            fragment += "colour=vec4(geometricNormal,1.); } }"
+            program = ctx.program(vertex_shader=vertex, fragment_shader=fragment)
+            quad = ctx.vertex_array(program, [])
+            target = ctx.simple_framebuffer((4, 4), components=4, dtype="f4")
+            try:
+                program["eye"].value = (0, 0, 1)
+                program["reflectionCapture"].value = True
+                program["reflectionClip"].value = (0, 1, 0, 0.25)
+                target.use()
+                target.clear()
+                quad.render(vertices=3)
+                pixels = np.frombuffer(target.read(components=4, dtype="f4"), dtype="f4")
+                expected = np.zeros((4, 4, 4))
+                expected[1:, :, 2:] = 1
+                np.testing.assert_allclose(pixels.reshape(4, 4, 4), expected)
+            finally:
+                target.release()
+                quad.release()
+                program.release()
+
     def test_high_viewpoint_retains_the_distant_lake_receiver(self):
         frame = LocalMetricFrame(37.18, 9.71, 0.0, (88775.0, 110984.0))
         lake = WaterBody(box(-2800, 700, 2800, 5900), 0.0, water_class="lake")

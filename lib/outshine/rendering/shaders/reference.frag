@@ -648,8 +648,9 @@ void main(){
     gl_FragDepth=gl_FragCoord.z;
     return;
   }
-  if (reflectionCapture && dot(reflectionClip,vec4(point,1.))<0.) discard;
+  bool clipped = reflectionCapture && dot(reflectionClip,vec4(point,1.)) < 0.;
   if (glazingPass == 1 || glazingPass == 3) {
+    if (clipped) discard;
     if (glazingPass == 3) colour = vec4(surface.rgb, 1.);
     gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
     return;
@@ -660,6 +661,7 @@ void main(){
   if(dot(n,view)<0.) n=-n;
   vec3 geometricNormal=n;
   if (glazingPass == 2) {
+    if (clipped) discard;
     float faceReflectance = dielectricFresnel(dot(n, view), glassIor);
     float reflectance = paneReflectance(faceReflectance);
     vec3 ray = reflect(-view, n);
@@ -1098,6 +1100,8 @@ void main(){
 #endif
   gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
   if (reflectionCapture) {
+    // Clipped neighbours still supply derivatives for face normals and relief.
+    if (clipped) discard;
     float opacity = 1.;
     if (!submergedView && swash > 0.) {
       // Let rays continue past the wet receiver in its own planar capture.
