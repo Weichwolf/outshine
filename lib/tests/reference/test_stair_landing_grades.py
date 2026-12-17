@@ -3,11 +3,30 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.stair_landing_grades import fit_landing_grades
+from outshine.architecture.transport.stair_landing_grades import (
+    fit_landing_grades,
+    landing_grade_breaks,
+    landing_junctions,
+)
 from outshine.architecture.transport.stairs import StairPort
 
 
 class LandingGradesTest(unittest.TestCase):
+    def test_grade_samples_follow_walk_width_and_skip_remote_contours(self):
+        for width in (1.8, 3.2):
+            axis = shapely.LineString([(-2, 0), (2, 0)])
+            walks = shapely.union_all(
+                [shapely.box(-20, y - width / 2, 20, y + width / 2) for y in (0, 100)]
+            )
+            sides = shapely.MultiLineString(
+                [[(-20, y), (20, y)] for y in (-width / 2, width / 2, 100 + width / 2)]
+            )
+            samples = list(landing_grade_breaks([(axis, width, 0)], walks, sides))
+            self.assertEqual(len(samples), 2)
+            np.testing.assert_allclose(
+                abs(shapely.get_coordinates(samples)[:, 1]), width / 4
+            )
+
     def test_transverse_walk_keeps_the_stair_and_surroundings_fixed(self):
         # Overlaying a skew apron can leave a micron-wide strip in the walk.
         stations = np.insert(np.arange(-7.0, 8.0), 6, -2 + 1e-6)
@@ -34,10 +53,8 @@ class LandingGradesTest(unittest.TestCase):
             return list(
                 fit_landing_grades(
                     iter(parts),
-                    stairs,
-                    [(path, tags)],
+                    list(landing_junctions(stairs, [(path, tags)], shapely.Polygon())),
                     {1: (level, "sidewalk")},
-                    shapely.Polygon(),
                     graded={},
                 )
             )
