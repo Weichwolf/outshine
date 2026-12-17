@@ -94,7 +94,7 @@ def return_walks(axis, levels, width, extent, blocked, *, clear=None):
     across = along[::-1] * [-1, 1]
     # Shift the two returning flights together if the inside landing clips
     # another path. Only the level connectors lengthen, never the graded runs.
-    for middle in (pitch, pitch + h):
+    for middle in (pitch, pitch + h, pitch + 0.75 * width):
         last = middle + pitch
         found = False
         for side in (across, -across):

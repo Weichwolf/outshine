@@ -364,6 +364,19 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         self.assertEqual(wider.course.boundary, compact.course.boundary)
 
+        # A wider neighbouring path reaches just into the shifted landing.
+        path = shapely.box(x - 1, 1, x + 0.5, 2.15)
+        self.assertTrue(wider.footprint.intersects(path))
+        (offset,) = return_walks(
+            axis, levels, 1.8, extent, blocked, clear=path.disjoint
+        )
+        self.assertTrue(offset.footprint.disjoint(path))
+        self.assertEqual(offset.run_m, compact.run_m)
+        self.assertEqual(offset.course.boundary, compact.course.boundary)
+        self.assertTrue(
+            offset.footprint.covers(offset.course.buffer(0.4, cap_style="flat"))
+        )
+
     def test_return_walk_keeps_direct_path_and_reservations(self):
         axis = shapely.LineString([(0, 0), (14, 0)])
         extent = shapely.box(-10, -10, 20, 10)
