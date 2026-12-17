@@ -1,5 +1,17 @@
 [
   {
+    "id": "wellington-cable-car-apron",
+    "at": [-41.28619242, 174.76913297],
+    "radius_m": 148,
+    "landing_walks_enu_m": [
+      [[82.983470160, -110.253353292], [89.820586406, -112.510306169]]
+    ],
+    "width_m": 1.5,
+    "headroom_m": 2.1,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02
+  },
+  {
     "id": "valparaiso-cordillera-landing-walks",
     "at": [-33.04045326, -71.62816208],
     "radius_m": 148,
