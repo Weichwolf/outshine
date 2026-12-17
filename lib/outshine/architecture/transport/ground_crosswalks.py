@@ -456,6 +456,7 @@ def ground_crosswalks(
         *,
         shifted=False,
         additional=(),
+        service_contact=None,
     ):
         ends = shapely.get_point(course, [0, -1])
         if not course.is_simple or shapely.intersects(pavement, ends).any():
@@ -513,7 +514,10 @@ def ground_crosswalks(
                     if shifted
                     else approaches
                 )
-                warning = _warning_pavers(course, width, threshold, pavement)
+                # A driveway can run along both sides of the approach.
+                # Only the transverse street edge defines the warning strip.
+                curb = crossing if service_contact is not None else pavement
+                warning = _warning_pavers(course, width, threshold, curb)
         product = GroundCrosswalk(
             source,
             ground_route_source(axes[contact], road_tags[contact]),
@@ -525,6 +529,7 @@ def ground_crosswalks(
             markings,
             warning,
             landings,
+            embedded_service_contact=service_contact,
             additional_roads=tuple(
                 ground_route_source(axes[i], road_tags[i]) for i in additional
             ),
@@ -577,6 +582,7 @@ def ground_crosswalks(
                         contact,
                         linked,
                         additional=additional,
+                        service_contact=service_contact,
                     )
                 )
                 is None
@@ -628,7 +634,5 @@ def ground_crosswalks(
                     if pending is None:
                         continue
                     product = pending
-            if service_contact is not None:
-                product = replace(product, embedded_service_contact=service_contact)
             products.append(product)
     return tuple(products)

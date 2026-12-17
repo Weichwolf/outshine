@@ -2645,6 +2645,9 @@ class PavementAssemblyTest(unittest.TestCase):
                 (crossing,) = crossings
                 self.assertEqual(crossing.road, 1)
                 self.assertFalse(crossing.additional_roads)
+                self.assertEqual(len(crossing.warning_pavers), 2)
+                for band in crossing.warning_pavers:
+                    self.assertAlmostEqual(band.area, 0.45 * crossing.width)
                 if grade:
                     self.assertGreater(crossing.profile_change_m, 0)
                 reach = crossing.course.length / 2 if grade else 8
