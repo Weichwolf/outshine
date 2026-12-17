@@ -10,6 +10,7 @@ import sys
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from itertools import count
 from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -185,12 +186,35 @@ def render_png(
 def gl_context():
     import moderngl
 
-    options = (
-        {"backend": "egl"}
-        if sys.platform.startswith("linux") and not os.environ.get("DISPLAY")
-        else {}
-    )
-    return moderngl.create_standalone_context(require=410, **options)
+    create = moderngl.create_standalone_context
+    if not sys.platform.startswith("linux"):
+        return create(require=410)
+
+    # A desktop session can expose only software GL on a machine with EGL GPUs.
+    software = ("llvmpipe", "softpipe", "swrast", "software rasterizer")
+    if "GLCONTEXT_DEVICE_INDEX" in os.environ:
+        return create(require=410, backend="egl")
+    fallback = False
+    for index in count():
+        try:
+            context = create(require=410, backend="egl", device_index=index)
+        except Exception:
+            if not fallback and not os.environ.get("DISPLAY"):
+                raise
+            break
+        renderer = context.info["GL_RENDERER"].lower()
+        if not any(driver in renderer for driver in software):
+            return context
+        context.release()
+        fallback = True
+
+    if os.environ.get("DISPLAY"):
+        try:
+            return create(require=410)
+        except Exception:
+            if not fallback:
+                raise
+    return create(require=410, backend="egl")
 
 
 def blender_run(expression, request, binary=None):

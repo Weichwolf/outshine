@@ -29,7 +29,7 @@ process waits for the previous one on the same host and account to exit. Blender
 runs at CPU niceness 10 or higher. Both backends use the Outshine atmosphere for
 the background, surface lighting and reflections. Blender receives a sky map
 exported by GLSL before launch, including in clear daylight. This step uses
-the packaged GLSL shaders and an OpenGL 4.1 context (EGL on headless Linux),
+the packaged GLSL shaders and an OpenGL 4.1 context (EGL first on Linux),
 even when Cycles samples on the CPU. Pass an existing matching sky archive
 with `--sky-dir` to `lib/tests/render_places.py` to skip the export.
 
@@ -41,7 +41,10 @@ nice -n 10 python -m outshine --latitude 48.13737 --longitude 11.57574 --heading
 ```
 
 Use `--backend glsl` for the alternate reference renderer or `--engine cycles`
-for Blender light transport. Use `--cycles-device cpu` to select CPU sampling
+for Blender light transport. Cycles selects an available compute device
+independently of Blender's graphics API. Factory startup uses CUDA on NVIDIA
+and Metal on Apple GPUs. GPU mode fails if no compute device is available.
+Use `--cycles-device cpu` to select CPU sampling
 and denoising for Cycles. Camera height defaults to 1.7 m above the solved
 surface. `--absolute-height` selects a height above sea level. Coordinates use
 the Web Mercator domain of the elevation and OSM providers. Source cache and
