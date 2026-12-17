@@ -69,6 +69,22 @@ class PlantTests(unittest.TestCase):
         self.assertEqual(empty["leaf_frames"].shape, (0, 3, 3))
         self.assertEqual(empty["leaf_ids"].dtype, np.uint64)
 
+    def test_full_table_serves_sparse_queries_without_retaining_duplicate_groups(self):
+        plan = plant()
+        expected = plant().leaves((1,), 100)
+        tables = plan.tables(100, 100)
+        self.assertFalse(plan._leaves)
+        with patch.object(Shoot, "detail", side_effect=AssertionError("repeated shoot")):
+            self.assertIsNone(plan.leaves((1,), 0))
+            actual = plan.leaves((1,), 100)
+        self.assertEqual(set(actual), set(expected))
+        for name, values in actual.items():
+            np.testing.assert_array_equal(values, expected[name], strict=True)
+            self.assertTrue(np.shares_memory(values, tables["leaf_" + name]))
+            with self.assertRaises(ValueError):
+                values.setflags(write=True)
+        self.assertFalse(plan._leaves)
+
     def test_complete_ids_variants_and_independent_trunk_anchors(self):
         plan = plant()
         summary = plan.summary()

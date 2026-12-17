@@ -4,23 +4,35 @@ from types import MappingProxyType
 
 import numpy as np
 
-from .plan_arrays import immutable_array
+from .plan_arrays import detail_budget, immutable_array
 
 
 def canonical_tables(plan):
-    detail = plan.expand(sum(plan.axis_counts), sum(plan.leaf_counts))
-    axes = detail["axes"]
+    detail_budget(sum(plan.axis_counts))
+    count = detail_budget(sum(plan.leaf_counts))
+    axes = tuple(plan.axis(path) for path in plan.paths())
     paths = np.full((len(axes), 7), -1, dtype=np.int16)
     parents = np.full(len(axes), -1, dtype=np.int64)
-    leaves, owners = [], []
+    leaves = {
+        "ids": np.empty(count, dtype=np.uint64),
+        "variants": np.empty(count, dtype=np.uint8),
+        "origins": np.empty((count, 3)),
+        "nodes": np.empty((count, 3)),
+        "frames": np.empty((count, 3, 3)),
+        "stem_parameter": np.empty(count),
+    }
+    owners = np.empty(count, dtype=np.uint64)
     for row, axis in enumerate(axes):
         paths[row, : len(axis.path)] = axis.path
         if axis.path:
             parents[row] = plan.axis(axis.path[:-1]).id
-        group = plan.leaves(axis.path, sum(plan.leaf_counts))
+        group = plan.leaves(axis.path, count, retain=False)
         if group is not None:
-            leaves.append(group)
-            owners.extend([axis.id] * len(group["ids"]))
+            first = int(group["ids"][0])
+            rows = slice(first, first + len(group["ids"]))
+            owners[rows] = axis.id
+            for name, column in leaves.items():
+                column[rows] = group[name]
     result = {
         "axis_ids": np.array([axis.id for axis in axes], dtype=np.uint64),
         "axis_parent_ids": parents,
@@ -31,25 +43,13 @@ def canonical_tables(plan):
         "axis_bends": np.array([axis.bend for axis in axes]),
         "axis_parent_parameters": np.array([axis.parent_parameter for axis in axes]),
         "axis_radii": np.array([plan.radii(axis.path) for axis in axes]),
-        "leaf_axis_ids": np.array(owners, dtype=np.uint64),
+        "leaf_axis_ids": owners,
     }
     if any(axis.tip_bend is not None for axis in axes):
         result["axis_tip_bends"] = np.array(
             [axis.bend if axis.tip_bend is None else axis.tip_bend for axis in axes]
         )
-    for name, shape, dtype in (
-        ("ids", (0,), np.uint64),
-        ("variants", (0,), np.uint8),
-        ("origins", (0, 3), np.float64),
-        ("nodes", (0, 3), np.float64),
-        ("frames", (0, 3, 3), np.float64),
-        ("stem_parameter", (0,), np.float64),
-    ):
-        result["leaf_" + name] = (
-            np.concatenate([group[name] for group in leaves])
-            if leaves
-            else np.empty(shape, dtype=dtype)
-        )
+    result.update({"leaf_" + name: values for name, values in leaves.items()})
     return MappingProxyType(
         {key: immutable_array(value) for key, value in result.items()}
     )

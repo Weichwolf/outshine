@@ -410,7 +410,7 @@ class PlantPlan:
     def radius_limits(self):
         return radius_limits(self.levels)
 
-    def leaves(self, path, max_leaves):
+    def leaves(self, path, max_leaves, *, retain=True):
         ordinal, depth = self.ordinal(path), len(path)
         detail_budget(max_leaves)
         level, slot = self.levels[depth], path[-1] if path else 0
@@ -419,13 +419,20 @@ class PlantPlan:
             return None
         if path in self._leaves:
             return self._leaves[path]
+        first = sum(self.leaf_counts[:depth]) + self.leaf_prefix(depth, ordinal)
+        # A complete table already owns these rows in canonical path order.
+        if (tables := vars(self).get("_tables")) is not None:
+            return MappingProxyType({
+                key[5:]: values[first:first + count]
+                for key, values in tables.items()
+                if key.startswith("leaf_") and key != "leaf_axis_ids"
+            })
         axis = self.axis(path)
         seed = (self.seed ^ ((axis.id + 1) * 0x9E3779B97F4A7C15)) % 2**64
         shoot = level.shoot(
             slot, seed, axis.bend, self.blades[0], tuple(axis.frame.T @ UP)
         )
         local = shoot.detail(count)
-        first = sum(self.leaf_counts[:depth]) + self.leaf_prefix(depth, ordinal)
         ids = np.arange(first, first + count, dtype=np.uint64)
         result = {
             "ids": ids,
@@ -438,10 +445,10 @@ class PlantPlan:
             "frames": np.einsum("ij,njk->nik", axis.frame, local["frames"]),
             "stem_parameter": local["stem_parameter"],
         }
-        self._leaves[path] = MappingProxyType(
-            {key: immutable_array(v) for key, v in result.items()}
-        )
-        return self._leaves[path]
+        group = MappingProxyType({key: immutable_array(v) for key, v in result.items()})
+        if retain:
+            self._leaves[path] = group
+        return group
 
     def expand(self, max_axes, max_leaves):
         detail_budget(max_axes)
