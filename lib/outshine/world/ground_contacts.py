@@ -299,6 +299,7 @@ from outshine.architecture.transport.viaducts import (
 )
 from outshine.architecture.transport.walk_wall_guards import (
     WalkGuardSite,
+    draw_bank_guards,
     stair_walk_edges,
 )
 from outshine.architecture.transport.water_crossing_sites import fit_water_crossing_site
@@ -351,7 +352,7 @@ from outshine.terrain.open_trails import paired_trails, trail_shoulders
 from outshine.terrain.salt_tracks import salt_road_wear
 from outshine.terrain.support_products import DeckFaces, SupportProducts
 from outshine.terrain.wall_ground import WallGround
-from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
+from outshine.water.shore_grade import SHORE_REACH_M, paved_revetments, shore_grade
 from outshine.water.shore_mesh import (
     dry_shore_edges,
     shore_walls,
@@ -3155,12 +3156,12 @@ def _fit_ground_contacts(
             grid_size=1e-6,
         )
     shore = shore_grade(water_plan, extent, protected)
-    if crossings and shore.contacts:
+    if shore.contacts:
         paving = shapely.union_all(
             [roads[name] for name in ("road", "paving", "sidewalk")]
         )
-        revetments = bridge_revetments(
-            shore, source, crossings, paving, bridge_ground().heights
+        revetments = paved_revetments(
+            shore, source, crossings, paving, bridge_ground().heights if crossings else height
         )
         shore = replace(shore, revetments=revetments)
     support.shore = shore
@@ -4179,7 +4180,10 @@ def _fit_ground_contacts(
         meshes.add("water", *cap)
         water_stage_walls(meshes, source, cap, contacts)
     if len(banks):
-        shore_walls(meshes, "ground", source, shore, dry_banks=banks)
+        crests = shore_walls(meshes, "ground", source, shore, dry_banks=banks)
+        if crests:
+            walks = roads["sidewalk"].union(roads["paving"])
+            draw_bank_guards(meshes, crests, walks, extent.difference(bodies), crossings)
     if routes:
         draw_tram_approaches(meshes, routes, junctions, tram)
         tracks = {}

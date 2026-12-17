@@ -11,6 +11,7 @@ from outshine.architecture.transport.bridge_passages import (
     water_clearance,
 )
 from outshine.architecture.transport.bridges import WaterCrossing
+from outshine.architecture.transport.walk_wall_guards import draw_bank_guards
 from outshine.architecture.transport.water_span import WaterBridgeProfile, WaterSpan
 from outshine.contracts import Mesh
 from outshine.geometry.geodesy import local_geography, local_metric, metres_at
@@ -34,7 +35,12 @@ from outshine.water.optics import (
 from outshine.water.river_control import RiverControl, RiverProfile, control_surfaces
 from outshine.water.river_crossings import fit_river_crossings
 from outshine.water.sediment_relief import SedimentRelief
-from outshine.water.shore_grade import SHORE_REACH_M, bank_reservations, shore_grade
+from outshine.water.shore_grade import (
+    SHORE_REACH_M,
+    bank_reservations,
+    paved_revetments,
+    shore_grade,
+)
 from outshine.water.shore_mesh import (
     shore_walls,
     water_stage_contacts,
@@ -824,6 +830,99 @@ class WaterSurfaceTests(TestCase):
         )
         for a, b in zip(original, refined, strict=True):
             np.testing.assert_array_equal(a, b)
+
+    def test_paved_pond_bank_retains_only_the_short_dry_section(self):
+        water = box(-12, -80, 12, 80)
+        walk = {"class": "path", "subclass": "footway"}
+        source = SimpleNamespace(
+            features=[
+                ("water", water, {"class": "pond"}),
+                ("transportation", box(13.5, -24, 16, 24), walk),
+                ("transportation", box(-24, -24, -22, 24), walk),
+            ],
+            lat=0.0, lon=0.0, metres=np.full(2, 111000.0), datum=0.0,
+            height=lambda xy: np.full(len(xy), 3.5),
+        )
+        body = WaterBody(water, 0.0, water_class="pond")
+        scene = assemble(source, 40, water_plan=[body])
+        guard = np.asarray(scene["bridge metal"][0])
+        self.assertLessEqual(guard[:, 0].max(), 12 + 1e-6)
+        self.assertGreater(guard[:, 0].min(), 11.9)
+        self.assertGreater(guard[:, 2].max(), 4.5)
+        self.assertAlmostEqual(max(support_height(scene["sidewalk"], (14, 0))), 3.5)
+        self.assertAlmostEqual(max(support_height(scene["ground"], (12.2, 0))), 3.5)
+        self.assertLess(max(support_height(scene["ground"], (-12.2, 0))), 0.05)
+        vertices, faces = scene["retaining wall"]
+        triangles = np.asarray(vertices)[faces]
+        np.testing.assert_allclose(triangles[..., 0], 12)
+        self.assertLessEqual(triangles[..., 2].min(), 0)
+        self.assertAlmostEqual(triangles[..., 2].max(), 3.5)
+        self.assertTrue((np.abs(triangles[..., 1]) < 37).all())
+        self.assertGreater(np.abs(triangles[..., 1]).max(), 24)
+        a, b, c = triangles.transpose(1, 0, 2)
+        self.assertTrue((np.linalg.norm(np.cross(b - a, c - a), axis=1) > 0).all())
+
+    def test_paved_revetments_require_a_dry_connection_and_permanent_water(self):
+        source = SimpleNamespace(lon=0., lat=0., metres=metres_at(0.), datum=0.)
+        lake = WaterBody(box(-2, -50, 2, 50), 0., water_class="lake")
+        paving = box(3, -12, 5, 12)
+
+        def retained(body, elevation):
+            shore = shore_grade((body,), box(-25, -25, 25, 25), paving)
+            return paved_revetments(
+                shore, source, (), paving, lambda xy: np.full(len(xy), elevation)
+            )
+
+        # Both shores are close enough for the grade test, only one is on dry land.
+        wall = retained(lake, 4.0)
+        self.assertEqual(wall.bounds[0], 2)
+        self.assertIsNone(retained(lake, 0.2))
+        self.assertIsNone(retained(replace(lake, intermittent=True), 4.0))
+        self.assertIsNone(retained(replace(lake, water_class="river"), 4.0))
+        self.assertIsNone(retained(replace(lake, water_class="ocean"), 4.0))
+
+    def test_retaining_taper_follows_the_bank_without_lifting_the_other_side(self):
+        source = SimpleNamespace(lon=0., lat=0., metres=metres_at(0.), datum=0.)
+        water = WaterBody(box(-0.5, -50, 0.5, 50), 0., water_class="lake")
+        paving = box(1.5, -12, 4, 12)
+        shore = shore_grade((water,), box(-25, -25, 25, 25), paving)
+        wall = paved_revetments(shore, source, (), paving, lambda xy: np.full(len(xy), 4.0))
+        shore = replace(shore, revetments=wall)
+        end = wall.bounds[3]
+        samples = np.array([
+            [0.5, 0, 4], [-0.5, 0, 4], [0.5, end + 1.5, 4], [0.5, end + 3, 4]
+        ])
+        level = water.heights(source, samples[:, :2])
+        expected = level + (4 - level) * np.array([1, 0, 0.5, 0])
+        np.testing.assert_allclose(shore.heights(source, samples), expected, atol=1e-9)
+        edges = samples[:, None, :] + np.array([[0, -0.1, 0], [0, 0.1, 0]])
+        np.testing.assert_array_equal(shore.revetment_edges(edges), [True, False, True, False])
+
+    def test_walk_guard_uses_exposed_drop_and_leaves_bridge_access_open(self):
+        walk = box(1, -10, 3, 10)
+        land = box(0, -10, 10, 10)
+        deck = SimpleNamespace(footprint=box(-5, -1, 5, 1))
+        edges = np.array([
+            [[0, -8, 2], [0, -4, 2]],
+            [[0, -4, 2], [0, -2, 2]],
+            [[0, -2, 2], [0, 2, 2]],
+            [[0, 2, 2], [0, 5, 2]],
+            [[0, 5, 2], [0, 8, 2]],
+        ], dtype=float)
+        level = np.zeros((5, 2))
+        level[-1] = 1.7
+        meshes = MeshBuffers()
+        draw_bank_guards(meshes, [(edges, level)], walk, land, [deck])
+        xyz = np.asarray(meshes["bridge metal"][0])
+        self.assertTrue((xyz[:, 0] <= 0).all())
+        self.assertTrue((np.abs(xyz[:, 1]) > 1).all())
+        self.assertLessEqual(xyz[:, 1].max(), 5.01)
+        self.assertTrue((xyz[:, 1] > 3).any())
+        self.assertTrue((xyz[:, 1] < -3).any())
+        for far, shallow in ((walk, level + 1.8), (box(6, -10, 8, 10), level)):
+            meshes = MeshBuffers()
+            draw_bank_guards(meshes, [(edges, shallow)], far, land, [])
+            self.assertNotIn("bridge metal", meshes)
 
     def test_narrow_bridge_bank_uses_a_retaining_face_below_the_paved_walk(self):
         water = box(-12, -80, 12, 80)

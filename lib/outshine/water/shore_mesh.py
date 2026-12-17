@@ -255,6 +255,7 @@ def dry_shore_edges(shore, vertices, faces):
 
 
 def shore_walls(meshes, material, source, shore, banks=None, *, dry_banks=None):
+    crests = []
     for body, contact, nearby in shore.bank_candidates(banks if dry_banks is None else dry_banks):
         top = boundary_edges(nearby, contact)
         if not len(top):
@@ -264,10 +265,14 @@ def shore_walls(meshes, material, source, shore, banks=None, *, dry_banks=None):
         level = body.heights(source, top[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
         exposed = (top[:, :, 2] > level + 0.005).any(axis=1)
         top, level = top[exposed], level[exposed] - 0.005
-        retained = retained_wall_edges(body, source, top) | shore.revetment_edges(top)
+        revetment = shore.revetment_edges(top)
+        retained = retained_wall_edges(body, source, top) | revetment
         top, level = clip_wall_to_water(top, level)
         vertical_faces(meshes, material, top[~retained], level[~retained])
         retaining_faces(meshes, top[retained], level[retained])
+        if revetment.any():
+            crests.append((top[revetment], level[revetment] + 0.005))
+    return crests
 
 
 def clip_wall_to_water(top, level):
