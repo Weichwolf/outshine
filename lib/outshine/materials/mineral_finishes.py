@@ -17,6 +17,7 @@ class ConcreteJoint(NamedTuple):
 
 ASPHALT_SCALE_M = (2.56, 23.0, 0.024)
 ASPHALT_POLISH = (0.27, 0.17)
+PAINT_WHEEL_WEAR = 0.54
 WALK_JOINT = ConcreteJoint(0.008, 0.67, 0.94, 0.002)
 
 
