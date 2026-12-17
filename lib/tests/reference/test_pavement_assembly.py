@@ -30,7 +30,7 @@ from outshine.architecture.transport.junction_grade_constraints import (
     junction_grade_constraints,
 )
 from outshine.architecture.transport.passage_approaches import _layouts, _side_links
-from outshine.architecture.transport.passage_side_walks import side_return
+from outshine.architecture.transport.passage_side_walks import _apron, side_return
 from outshine.architecture.transport.paved_walk_routes import (
     find_paved_walk,
     sparse_walk_sites,
@@ -190,6 +190,20 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_skew_walk_join_retains_the_full_width_at_an_off_centre_split(self):
+        profile = np.array([[0.8, -0.9, -0.02], [0.9, 0, 0], [1, 0.9, 0.025]])
+        edge = np.array([[1.8, -0.9], [1.8, 0.9]])
+        floor = _apron(profile, edge, np.array([1, 0]), 1.0)
+        self.assertIsNotNone(floor)
+        v, f = floor.vertices, floor.triangles
+        np.testing.assert_array_equal(v[:3], profile)
+        np.testing.assert_array_equal(v[3:, :2], edge)
+        self.assertEqual(v[3, 2], v[4, 2])
+        self.assertAlmostEqual(shapely.area(shapely.polygons(v[f, :2])).sum(), 1.62)
+        slopes = _face_gradients(v[:, :2], f, v[:, 2])
+        self.assertLessEqual(abs(slopes[:, 0]).max(), 0.08)
+        self.assertLessEqual(abs(slopes[:, 1]).max(), 0.02)
+
     def test_side_return_only_narrows_after_trying_both_sides(self):
         link = shapely.LineString([(0, 0), (10, 0)])
         area = shapely.box(-0.6, -4, 0.6, 4)
