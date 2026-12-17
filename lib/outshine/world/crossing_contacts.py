@@ -375,6 +375,23 @@ def _measure_crossing(crossing, pavement, surfaces):
     )
 
 
+def connect_joint_crossings(candidates, accepted, pavement, surfaces):
+    """Keep fitted station routes first and test remaining spans on final pavement."""
+    products = list(accepted)
+    for crossing in candidates:
+        if any(crossing.footprint.intersects(item.footprint) for item in products):
+            continue
+        measured = _measure_crossing(crossing, pavement, surfaces)
+        if measured is None or measured.centreline_grade > MAXIMUM_GRADE:
+            continue
+        route = _approach_passage(measured, (), surfaces)
+        if route is not None:
+            products.append(
+                replace(measured, connected_course=shapely.force_2d(route).simplify(0))
+            )
+    return tuple(products)
+
+
 def _stage_crossing(crossing, pavement, surfaces, fit):
     staged = {
         name: replace_terrain_patch(

@@ -168,7 +168,7 @@ class WheelPolish:
 
 
 def ground_lane_markings(
-    routes, pavement, reserved, widths, replacements, *, traffic=None
+    routes, pavement, reserved, widths, replacements, *, traffic=None, crosswalks=None
 ):
     if pavement.is_empty:
         return ()
@@ -242,4 +242,9 @@ def ground_lane_markings(
                     shapely.union_all(course_paint).intersection(available)
                 )
             )
+    # Drop the whole dash at a crossing. Clipping it leaves spurs on the bars.
+    if crosswalks is not None and not crosswalks.is_empty:
+        shapely.prepare(crosswalks)
+        paint = np.asarray(paint, dtype=object)
+        paint = paint[shapely.disjoint(crosswalks, paint)]
     return tuple(part for part in paint if part.geom_type == "Polygon")
