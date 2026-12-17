@@ -146,7 +146,7 @@ class RegionalCanopyTest(unittest.TestCase):
                         np.testing.assert_array_equal(a, b)
 
     def test_crown_anchors_and_templates_stay_fixed_during_an_approach(self):
-        source = SimpleNamespace(lat=0.0, lon=0.0, metres=metres_at(0.0), metric_features=lambda *_: ())
+        source = SimpleNamespace(lat=0.0, lon=0.0, datum=0.0, metres=metres_at(0.0))
         xy = np.array([[2200., 0.], [3500., 0.]])
         marks = np.tile([0.25, 0.4, 1.0], (len(xy), 1))
         vertices = np.array([[1900., -30., 0.], [3800., -30., 0.], [2800., 500., 0.]])
@@ -321,6 +321,40 @@ class RegionalCanopyTest(unittest.TestCase):
         np.testing.assert_array_equal(species, [abies.SPECIES] * 4)
         np.testing.assert_allclose(scale, [0.93 * 26 / abies.HEIGHTS_M[1], 1.425, 1.425, 1.425])
 
+    def test_offset_view_resolves_nearby_regional_spruce_on_the_same_roots(self):
+        source = SimpleNamespace(
+            metres=metres_at(48), lat=48, lon=8, datum=1000, features=(),
+            metric_features=lambda *_: (),
+        )
+        xy = np.array([[350., 0.], [410., 0.], [630., 0.]])
+        marks = np.tile([0.15, 0.2, 1.0], (3, 1))
+        ground = [(np.array([[300, -5, 3], [640, -5, 3], [640, 5, 3], [300, 5, 3]]),
+                   np.array([[0, 1, 2, 3]]))]
+
+        def observe(eye):
+            view = CrownView(np.array(eye), lambda xy: np.full(len(xy), 3.0))
+            with patch("outshine.vegetation.regional_canopy.conifer_sites",
+                       return_value=np.ones(3, dtype=bool)):
+                return dict(rooted_crowns(
+                    source, {}, {}, ground, 720, 12, (xy, marks), (300, -5, 640, 5),
+                    distant_woodland=True, crown_view=view,
+                ))
+
+        near = observe((335, 0, 5))
+        distant = observe((335, 0, 300))
+        species = abies.SPECIES
+        self.assertEqual(set(distant), {(species, 1)})
+        np.testing.assert_array_equal(near[species, 1, 16], distant[species, 1][:1])
+        np.testing.assert_array_equal(near[species, 1, 32], distant[species, 1][1:2])
+        np.testing.assert_array_equal(near[species, 1], distant[species, 1][2:])
+        for _, meshes, positions in crown_batches(near.items()):
+            if positions[0, 0] < 630:
+                self.assertIn(abies.BARK, meshes)
+                self.assertIn(abies.FOLIAGE, meshes)
+                self.assertNotIn(abies.CROWN, meshes)
+            else:
+                self.assertIn(abies.CROWN, meshes)
+
     def test_distant_norway_spruce_retains_whorls_and_varies_the_crown(self):
         anchors = np.array([[0, 0, 0, 0.1, 1], [20, 0, 0, 2.0, 1], [40, 0, 0, 5.6, 1]])
         batches = list(crown_batches([((abies.SPECIES, 1, "compact"), anchors)]))
@@ -342,7 +376,11 @@ class RegionalCanopyTest(unittest.TestCase):
         areas = [projected_pixels(row[1][abies.CROWN], 15, 10) for row in batches]
         self.assertEqual(len(set(areas)), 3)
 
-    def test_distant_woodland_keeps_visible_crowns_on_the_same_rooted_support(self):
+    @patch("outshine.vegetation.montane_trees.climate_normals")
+    def test_distant_woodland_keeps_visible_crowns_on_the_same_rooted_support(self, normals):
+        normals.return_value.sample.return_value = SimpleNamespace(
+            annual_balance=1.0, warmest_temperature=22.0,
+        )
         source = SimpleNamespace(
             metres=np.array([73_000, 111_000]), lat=48.60, lon=8.20, datum=1100, features=(),
             metric_features=lambda *args: (),
@@ -1094,15 +1132,19 @@ class RegionalCanopyTest(unittest.TestCase):
         self.assertEqual(len(positions), 4)
         np.testing.assert_array_equal(positions[positions[:, 0] < 40], np.vstack((regular[:1], extra)))
 
-    def test_woodland_distances_share_mature_placements_and_respect_buildings(self):
+    @patch("outshine.vegetation.montane_trees.climate_normals")
+    def test_woodland_distances_share_mature_placements_and_respect_buildings(self, normals):
+        # A warm stand and a cool stand occupy the two support windows.
+        def sample(latitude, longitude, *, elevation_m):
+            return SimpleNamespace(
+                annual_balance=1.0,
+                warmest_temperature=np.where(elevation_m > 305, 10.0, 22.0),
+            )
+
+        normals.return_value.sample.side_effect = sample
         features = (
             ("landcover", shapely.box(0, 0, 44, 20), {"class": "wood"}),
             ("building", shapely.box(15, 7, 17, 9), {}),
-            (
-                "landcover",
-                shapely.box(27, 0, 44, 20),
-                {"class": "wood", "leaf_type": "needleleaved"},
-            ),
         )
         source = SimpleNamespace(
             lat=48,

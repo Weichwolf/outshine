@@ -1,7 +1,6 @@
 """Montane woodland composition and grouped spruce needle sprays."""
 
 import numpy as np
-import shapely
 
 from outshine.vegetation.woodland_habitat import conifer_share
 from outshine.weather.climate_normals import climate_normals
@@ -9,28 +8,13 @@ from outshine.weather.climate_normals import climate_normals
 SPRAY_WIDTH_M = 0.156
 
 
-def conifer_sites(source, xy, relative_height, rank, *, features=None):
-    if not getattr(source, "development_land_cover", True):
-        longitude, latitude = (xy / source.metres + [source.lon, source.lat]).T
-        climate = climate_normals().sample(
-            latitude, longitude, elevation_m=relative_height + source.datum,
-        )
-        return rank < conifer_share(climate)
-    share = np.zeros(len(xy))
-    if 43.5 <= source.lat <= 49.5 and 5 <= source.lon <= 17:
-        # A montane fallback for untyped forest in the central European reference.
-        fraction = np.clip((relative_height + source.datum - 1200) / 370, 0, 1)
-        share = fraction**2 * (3 - 2 * fraction)
-    leaf_types = {"broadleaved": 0.0, "mixed": 0.5, "needleleaved": 1.0}
-    for layer, shape, tags in source.features if features is None else features:
-        leaf_type = tags.get("leaf_type")
-        if (
-            layer == "landcover"
-            and tags.get("class") == "wood"
-            and leaf_type in leaf_types
-        ):
-            share[shapely.contains_xy(shape, *xy.T)] = leaf_types[leaf_type]
-    return rank < share
+def conifer_sites(source, xy, relative_height, rank):
+    """Use one climate and elevation model for local and regional stands."""
+    longitude, latitude = (xy / source.metres + [source.lon, source.lat]).T
+    climate = climate_normals().sample(
+        latitude, longitude, elevation_m=relative_height + source.datum,
+    )
+    return rank < conifer_share(climate)
 
 
 def needle_sprays(plant, step, *, spray_width=SPRAY_WIDTH_M, cross_width=0.83):

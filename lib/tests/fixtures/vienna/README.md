@@ -356,9 +356,9 @@ crowns. [Fleck, mature beech and oak crowns](https://epub.uni-bayreuth.de/id/epr
 [Chianucci et al., leaf inclination data](https://doi.org/10.17632/4rmc7r8zvy.2)
 
 Koerbersee-TreeLine and Koerbersee-TreeLine-Oblique extend the comparison to a
-mapped alpine trail. Where the provider includes `leaf_type`, that value guides
-stand composition. In the central European reference, the spruce share for
-untyped forest rises with DEM elevation from 1,200 to 1,570 m. The two spruce
+mapped alpine trail. Sample climate at the elevation of each root to estimate
+the conifer share. Check whether shade, open slopes and the distribution of
+warm and cool sites agree with the dated field reference. The two spruce
 forms use whorled branches, tapered crowns and grouped needle sprays sampled
 along curved twigs. At distance, the parent twigs represent finer shoots. The
 solved soil supplies the root heights and the mapped margins guide planting.
