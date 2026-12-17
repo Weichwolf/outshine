@@ -1454,7 +1454,7 @@ class SceneView:
             exclusion=shapely.union_all((
                 occupied,
                 *(body.footprint for body in self.water_plan),
-                *(geometry for layer, geometry, _ in self.source.features if layer == "building"),
+                *self.local.architecture.building_footprints,
             )),
         )
         if self.ledge_slabs is not None:
@@ -1506,7 +1506,7 @@ class SceneView:
             protected = shapely.union_all((
                 scree_exclusion, self.sand_area, shore.protection.footprint,
                 *(body.footprint for body in self.water_plan),
-                *(geometry for layer, geometry, _ in self.source.features if layer == "building"),
+                *self.local.architecture.building_footprints,
             ))
             self.scree = inferred_scree_field(
                 self.natural_substrate, self.source, self.local,
@@ -3653,6 +3653,7 @@ class SceneView:
     def woodland_canopy_domain(self):
         return habitat(
             self.source, stems=False, woodland_prior=self.woodland_prior,
+            building_footprints=self.local.architecture.building_footprints,
             woodland_openings=self.woodland_openings,
         )
 
@@ -4023,7 +4024,7 @@ class SceneView:
         )
         if routes is not None:
             reserves.append(mesh_footprint(routes))
-        reserves.extend(geometry for layer, geometry, _ in self.source.features if layer == "building")
+        reserves.extend(self.local.architecture.building_footprints)
         protected = shapely.union_all(reserves)
         for material, field in fields:
             if field is not None:
@@ -4295,9 +4296,7 @@ class SceneView:
             geometry for geometry in (self.plant_exclusion, self.sand_footprint, self.salt_footprint)
             if geometry is not None
         )
-        masks.extend(
-            geometry for layer, geometry, _ in self.source.features if layer == "building"
-        )
+        masks.extend(self.local.architecture.building_footprints)
         return shapely.union_all(masks)
 
     @cached_property

@@ -52,6 +52,29 @@ class WoodlandSitesTest(unittest.TestCase):
                 [True, True, False, False],
             )
 
+    def test_local_cover_follows_moved_and_omitted_buildings(self):
+        source = SimpleNamespace(features=[("building", shapely.box(-4, -1, -2, 1), {})])
+        prior = shapely.box(-10, -10, 10, 10)
+        regional = habitat(source, stems=False, woodland_prior=prior)
+        self.assertFalse(shapely.contains_xy(regional, -3, 0))
+        for footprints in ((), (shapely.box(2, -1, 4, 1),)):
+            scene = SceneView.__new__(SceneView)
+            scene.source = source
+            scene.woodland_prior = prior
+            scene.woodland_openings = None
+            scene.local = SimpleNamespace(
+                architecture=SimpleNamespace(building_footprints=footprints)
+            )
+            scene.water_plan = ()
+            scene.plant_exclusion = scene.sand_footprint = scene.salt_footprint = None
+            domain = scene.woodland_canopy_domain
+            self.assertTrue(shapely.contains_xy(domain, -3, 0))
+            self.assertEqual(shapely.contains_xy(domain, 1.7, 0), not footprints)
+            self.assertTrue(shapely.contains_xy(domain, 1, 0))
+            masks = scene.default_cover_exclusion
+            self.assertFalse(shapely.contains_xy(masks, -3, 0))
+            self.assertEqual(shapely.contains_xy(masks, 3, 0), bool(footprints))
+
     def test_ground_entrance_reserves_the_fitted_walk_but_not_an_upper_entry(self):
         scene = SceneView.__new__(SceneView)
         walk = SimpleNamespace(footprint=shapely.box(-1, -4, 1, 0))
