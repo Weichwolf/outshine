@@ -1,0 +1,116 @@
+import unittest
+from types import SimpleNamespace
+
+import numpy as np
+import shapely
+from outshine.architecture.transport.passage_decks import (
+    passage_deck,
+    passage_deck_piers,
+)
+from outshine.contracts import Mesh
+from outshine.terrain.drainage import added_ponding_depth
+from outshine.terrain.wall_ground import WallGround
+
+
+def patch(west, east, left, right):
+    return Mesh(
+        np.array(
+            [[west, 0, left], [east, 0, right], [east, 2, right], [west, 2, left]]
+        ),
+        np.array([[0, 1, 2], [0, 2, 3]]),
+    )
+
+
+def deck(ground):
+    plan = SimpleNamespace(
+        floor=patch(0, 6, 0, 0),
+        footprint=shapely.box(0, 0, 6, 2),
+        side_returns=(),
+    )
+    return passage_deck(plan, ground, thickness_m=0.1, clearance_m=0.2)
+
+
+class PassageDeckTest(unittest.TestCase):
+    def test_sloping_bank_retains_only_the_lower_drainage_surface_under_the_span(self):
+        result = deck(patch(-1, 7, -0.7, 0.1))
+        np.testing.assert_allclose(result.opening.bounds, (0, 0, 3, 2), atol=1e-6)
+        soffit = result.soffit
+        panels = soffit.vertices[soffit.triangles]
+        np.testing.assert_allclose(panels[:, :, 2], -0.1)
+        normals = np.cross(panels[:, 1] - panels[:, 0], panels[:, 2] - panels[:, 0])
+        self.assertTrue((normals[:, 2] < 0).all())
+        surface = result.drainage_floor
+        ground = WallGround.from_triangles(surface.vertices[surface.triangles])
+        np.testing.assert_allclose(
+            ground.heights(np.array([[1, 1], [5, 1], [6.5, 1]])), [-0.5, 0, 0.05]
+        )
+
+    def test_sealed_depression_and_narrow_crack_are_not_outlets(self):
+        bowl = Mesh(
+            np.vstack((patch(0, 6, 0, 0).vertices, [3, 1, -1])),
+            np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]]),
+        )
+        self.assertIsNone(deck(bowl))
+        self.assertIsNone(deck(patch(0, 6, -0.301, 0)))
+
+    def test_upper_support_wins_when_pavement_overlaps_soil(self):
+        low = patch(-1, 7, -1, -1)
+        high = patch(2, 4, 0, 0)
+        result = deck(
+            Mesh(
+                np.vstack((low.vertices, high.vertices)),
+                np.vstack((low.triangles, high.triangles + 4)),
+            )
+        )
+        self.assertTrue(result.opening.disjoint(shapely.box(2.01, 0, 3.99, 2)))
+        self.assertEqual(len(shapely.get_parts(result.opening)), 2)
+
+    def test_piers_seat_on_both_surfaces_and_respect_reservations(self):
+        ground = patch(-1, 7, -1, -1)
+        span = deck(ground)
+        area = shapely.box(0, 0, 6, 2)
+
+        def fit(reserved):
+            return passage_deck_piers(
+                span,
+                area,
+                ground,
+                radius_m=0.06,
+                spacing_m=1.5,
+                inset_m=0.16,
+                footing_m=0.2,
+                reach_m=1.25,
+                reserved=reserved,
+            )
+
+        piers = fit(shapely.Polygon())
+        self.assertTrue(piers)
+        for i, pier in enumerate(piers):
+            np.testing.assert_allclose(pier.contact.lower_contact.vertices[:, 2], -1)
+            np.testing.assert_allclose(pier.contact.upper_contact.vertices[:, 2], -0.1)
+            self.assertTrue(
+                all(pier.footprint.disjoint(other.footprint) for other in piers[:i])
+            )
+        self.assertIsNone(fit(area))
+
+    def test_new_barrier_cannot_hide_the_original_flow_path(self):
+        def valley(xy):
+            return np.abs(xy[:, 0]) + 0.05 * xy[:, 1]
+
+        def depth(barrier):
+            return added_ponding_depth(
+                valley,
+                valley,
+                shapely.box(-1, -1, 1, 1),
+                shapely.Polygon(),
+                pitch_m=0.1,
+                margin_m=1,
+                max_samples=10000,
+                added_barriers=barrier,
+            )
+
+        self.assertEqual(depth(None), 0)
+        # Water spills upstream at y=2, above the first free row at y=0.2.
+        self.assertAlmostEqual(
+            depth(shapely.box(-0.5, -0.1, 0.5, 0.1)), (2 - 0.2) * 0.05
+        )
