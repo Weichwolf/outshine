@@ -96,13 +96,23 @@ def rooted_crown_horizon(height, centre, pitch, direction):
             cols.start + col_offset:cols.stop + col_offset,
         ]
 
+    def horizontal(r, col, x):
+        if x == 0:
+            return window(r, col)
+        if x == 1:
+            return window(r, col + 1)
+        return (1 - x) * window(r, col) + x * window(r, col + 1)
+
     for step in CANOPY_RAY_STEPS:
         col_sample, row_sample = step * direction
         col, row = np.floor((col_sample, row_sample)).astype(int)
         x, y = float(col_sample - col), float(row_sample - row)
-        near = (1 - x) * window(row, col) + x * window(row, col + 1)
-        far = (1 - x) * window(row + 1, col) + x * window(row + 1, col + 1)
-        raised = (1 - y) * near + y * far
+        if y == 0:
+            raised = horizontal(row, col, x)
+        elif y == 1:
+            raised = horizontal(row + 1, col, x)
+        else:
+            raised = (1 - y) * horizontal(row, col, x) + y * horizontal(row + 1, col, x)
         np.maximum(horizon, (raised - receiver) / (step * pitch), out=horizon)
     return horizon
 
@@ -134,6 +144,26 @@ def canopy_lighting_tile(packed_height, beam):
     return np.stack((sun, sky, packed_height, np.ones_like(height)), axis=-1, dtype=np.float32)
 
 
+def _receiver_tiles(envelope, subdivisions):
+    # Crop at whole texel boundaries. Each receiver still gets the full
+    # height halo so crowns outside the tile can cast shadows.
+    rows, cols = envelope.shape
+    for top in range(0, rows, ROOTED_SHADOW_TILE):
+        for left in range(0, cols, ROOTED_SHADOW_TILE):
+            weight = envelope.grid_weights(
+                slice(top, min(top + ROOTED_SHADOW_TILE, rows)),
+                slice(left, min(left + ROOTED_SHADOW_TILE, cols)),
+                subdivisions,
+            )
+            if not weight.any():
+                continue
+            ys, xs = (np.flatnonzero(weight.any(axis=i)) for i in (1, 0))
+            y0, y1 = ys[0] // subdivisions, ys[-1] // subdivisions + 1
+            x0, x1 = xs[0] // subdivisions, xs[-1] // subdivisions + 1
+            weight = weight[y0 * subdivisions:y1 * subdivisions, x0 * subdivisions:x1 * subdivisions]
+            yield np.s_[top + y0:top + y1, left + x0:left + x1], weight
+
+
 def rooted_lighting(envelope, beam, side_ratio):
     """Share each tile of subpixel support between crown and ground light."""
     shadows = _floor_shadows(envelope, beam, side_ratio)
@@ -145,31 +175,26 @@ def rooted_lighting(envelope, beam, side_ratio):
     pad = halo * subdivisions
     result = np.zeros((rows, cols, 4), dtype=np.float32)
     floor = np.zeros_like(result) if shadows is not None else None
-    for row in range(0, rows, ROOTED_SHADOW_TILE):
-        bottom = min(row + ROOTED_SHADOW_TILE, rows)
-        for col in range(0, cols, ROOTED_SHADOW_TILE):
-            right = min(col + ROOTED_SHADOW_TILE, cols)
-            tile = np.s_[row:bottom, col:right]
-            weight = envelope.weights(envelope.points(*tile, subdivisions))
-            if not weight.any():
-                continue
-            if shadows is not None:
-                shadows.write(floor[tile], weight, envelope.transform[:2], col, row)
-            height = envelope.height_grid(
-                slice(row - halo, bottom + halo),
-                slice(col - halo, right + halo),
-                subdivisions,
-            )
-            centre = np.s_[pad:height.shape[0] - pad, pad:height.shape[1] - pad]
-            horizon = partial(rooted_crown_horizon, height, centre, pitch)
-            sun, sky = canopy_visibility(height[centre], beam, horizon)
-            subpixels = np.stack(
-                (sun * weight, sky * weight, height[centre] * (weight / CANOPY_LIGHT_HEIGHT_M), weight),
-                axis=-1,
-            )
-            result[tile] = subpixels.reshape(
-                bottom - row, subdivisions, right - col, subdivisions, 4,
-            ).mean(axis=(1, 3))
+    for tile, weight in _receiver_tiles(envelope, subdivisions):
+        row, bottom = tile[0].start, tile[0].stop
+        col, right = tile[1].start, tile[1].stop
+        if shadows is not None:
+            shadows.write(floor[tile], weight, envelope.transform[:2], col, row)
+        height = envelope.height_grid(
+            slice(row - halo, bottom + halo),
+            slice(col - halo, right + halo),
+            subdivisions,
+        )
+        centre = np.s_[pad:height.shape[0] - pad, pad:height.shape[1] - pad]
+        horizon = partial(rooted_crown_horizon, height, centre, pitch)
+        sun, sky = canopy_visibility(height[centre], beam, horizon)
+        subpixels = np.stack(
+            (sun * weight, sky * weight, height[centre] * (weight / CANOPY_LIGHT_HEIGHT_M), weight),
+            axis=-1,
+        )
+        result[tile] = subpixels.reshape(
+            bottom - row, subdivisions, right - col, subdivisions, 4,
+        ).mean(axis=(1, 3))
     return result, floor
 
 
