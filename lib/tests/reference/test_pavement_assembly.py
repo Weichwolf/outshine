@@ -2609,6 +2609,45 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         np.testing.assert_allclose(ground_z(xy), 0, atol=2e-6)
 
+    def test_divided_road_keeps_a_continuous_grade_across_the_refuge(self):
+        roads = [
+            (
+                "transportation",
+                shapely.LineString([(-30, y), (30, y)]),
+                {"class": "minor", "oneway": 1, "surface": "paved", "id": index},
+            )
+            for index, y in enumerate((-5, 5), 1)
+        ]
+        walk = (
+            "transportation",
+            shapely.LineString([(0, -18), (0, 18)]),
+            {"class": "path", "subclass": "cycleway", "foot": "designated", "id": 3},
+        )
+        service = (
+            "transportation",
+            shapely.LineString([(-30, -12.25), (30, -12.25)]),
+            {"class": "service", "access": "no", "surface": "paved", "id": 4},
+        )
+        source = SimpleNamespace(
+            height=lambda xy: 0.05 * xy[:, 0] - 0.01 * xy[:, 1],
+            features=[*roads, walk, service],
+        )
+        world = assemble(source, 25)
+        first, second = world.architecture.ground_crosswalks
+        refuge = shapely.Point(0, 0).buffer(0.45)
+        for crossing in (first, second):
+            self.assertFalse(crossing.footprint.intersects(refuge))
+            self.assertTrue(crossing.grade_reservation.covers(refuge))
+        route = world.paved_walk_route(
+            (0, -15.75),
+            second.course.coords[-1],
+            shapely.box(-3, -17, 3, 11),
+            width=0.9,
+            maximum_grade=0.08,
+            maximum_crossfall=0.02,
+        )
+        self.assertIsNotNone(route)
+
     def test_unmarked_shared_path_keeps_a_level_strip_across_a_sloping_road(self):
         def height(xy):
             return 0.05 * xy[:, 0] - 0.01 * xy[:, 1]
@@ -2996,6 +3035,9 @@ class PavementAssemblyTest(unittest.TestCase):
             (shared | {"crossing": "no"}, {}, False),
             (shared, {"foot": "no"}, False),
             (shared, {"class": "motorway"}, False),
+            (shared, {"class": "busway"}, True),
+            (shared, {"class": "busway", "foot": "no"}, False),
+            (shared, {"class": "busway", "crossing": "no"}, False),
         ):
             with self.subTest(access=access, road=road):
                 source = SimpleNamespace(

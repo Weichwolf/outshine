@@ -1,6 +1,7 @@
 """Plan a shared grade through a crossing and both receiving walks."""
 
 from dataclasses import dataclass
+from itertools import pairwise
 
 import numpy as np
 import shapely
@@ -167,19 +168,23 @@ class CrossingCorridor:
         )
 
     def joins(self, crossing, surfaces):
-        guide = (self.path,)
-        surface, domain = _walk_surface(crossing, guide, surfaces)
-        return (
-            find_paved_walk(
-                surface,
-                domain,
-                self.path.coords[0],
-                self.path.coords[-1],
-                guides=guide,
-                **(_WALK_OPTIONS | {"width": self.passage_width}),
-            )
-            is not None
+        return supports_crossing(crossing, self.path, surfaces, self.passage_width)
+
+
+def supports_crossing(crossing, path, surfaces, width, *, additional=()):
+    surface, domain = _walk_surface(crossing, (path,), surfaces, additional=additional)
+    return (
+        find_paved_walk(
+            surface,
+            domain,
+            path.coords[0],
+            path.coords[-1],
+            guides=(path,),
+            allow_detours=not additional,
+            **(_WALK_OPTIONS | {"width": width}),
         )
+        is not None
+    )
 
 
 def _corridor_path(crossing, approaches, surfaces, keep_landing_ports):
@@ -313,6 +318,54 @@ def _plan_corridor(
     return CrossingCorridor(path, area, mesh, local, carriageways, bands, passage_width)
 
 
+def refuge_courses(crossings, routes, service_walks=()):
+    """Pair adjacent marked spans on one continuous public path."""
+    groups = {}
+    for index, item in enumerate(crossings):
+        if item.marked and item.connected_course is None and not item.landings:
+            groups.setdefault(item.source, []).append(index)
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        spans = {}
+        for index in group:
+            item = crossings[index]
+            ends = shapely.get_point(item.course, [0, -1])
+            axis = _observed_footway(item, ends, routes)
+            if axis is None or not axis.is_simple:
+                continue
+            near, far = sorted(shapely.line_locate_point(axis, ends))
+            spans.setdefault(axis, []).append((near, far, index))
+        for axis, stations in spans.items():
+            for (start, inner, i), (outer, stop, j) in pairwise(sorted(stations)):
+                first, second = crossings[i], crossings[j]
+                if first.road == second.road or not (
+                    0 < outer - inner <= MINIMUM_END_CROSSFALL_REACH_M
+                ):
+                    continue
+                # A service access sharing an end cap cannot be graded independently.
+                reach = min(first.width, second.width) / 2
+                low, high = start, stop
+                for walk, _ in service_walks:
+                    ends = shapely.get_point(walk, [0, -1])
+                    if not shapely.dwithin(axis, ends, CONTACT_TOLERANCE_M).all():
+                        continue
+                    left, right = sorted(shapely.line_locate_point(axis, ends))
+                    if not (abs(right - start) <= reach or abs(left - stop) <= reach):
+                        continue
+                    if (
+                        substring(axis, left, right)
+                        .buffer(CONTACT_TOLERANCE_M)
+                        .covers(walk)
+                    ):
+                        low, high = min(low, left), max(high, right)
+                path = substring(axis, low, high).simplify(CONTACT_TOLERANCE_M)
+                if path.buffer(CONTACT_TOLERANCE_M).covers(
+                    first.course.union(second.course)
+                ):
+                    yield i, j, path
+
+
 def divided_crossing_courses(start, crossings, routes, receivers, *, leading=None):
     """Follow a public footway across two carriageways to its next junction."""
     reach = MINIMUM_END_CROSSFALL_REACH_M
@@ -437,7 +490,18 @@ def plan_joint_crossing(crossing, routes, surfaces, extent, reserved):
     return corridor if len(contacts) == 1 + len(crossing.additional_roads) else None
 
 
-def plan_divided_crossing(first, second, path, routes, surfaces, extent, reserved):
+def plan_divided_crossing(
+    first,
+    second,
+    path,
+    routes,
+    surfaces,
+    extent,
+    reserved,
+    *,
+    passage_width=PASSAGE_WIDTH_M,
+    include_approaches=False,
+):
     """Fit the refuge, both roads and the landings in a single height field."""
     half_width = max(first.width, second.width) / 2
     middle = substring(
@@ -445,6 +509,8 @@ def plan_divided_crossing(first, second, path, routes, surfaces, extent, reserve
         min(path.project(point) for point in shapely.get_point(first.course, [0, -1])),
         max(path.project(point) for point in shapely.get_point(second.course, [0, -1])),
     )
+    if include_approaches:
+        middle = path
     raw = middle.buffer(4 * PASSAGE_WIDTH_M).union(
         path.buffer(half_width + _SHOULDER_M)
     )
@@ -457,4 +523,5 @@ def plan_divided_crossing(first, second, path, routes, surfaces, extent, reserve
         surfaces,
         extent,
         reserved,
+        passage_width=passage_width,
     )
