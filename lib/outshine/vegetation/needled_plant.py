@@ -198,11 +198,15 @@ class NeedledPlant:
 
         return area_summary(self, unit_areas_m2)
 
-    def windows(self, max_axes, max_windows, *, nominal_span_m=0.08, max_groups=64):
-        """Return owned readonly ranges/frames, without placing individual needles."""
+    def windows(
+        self, max_axes, max_windows, *, nominal_span_m=0.08, max_groups=64, order=None
+    ):
+        """Select needle windows by branch order within the full plant budget."""
         from .needle_windows import window_tables
 
-        return window_tables(self, max_axes, max_windows, nominal_span_m, max_groups)
+        return window_tables(
+            self, max_axes, max_windows, nominal_span_m, max_groups, order=order
+        )
 
     @cached_property
     def _tables(self):

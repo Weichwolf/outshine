@@ -77,14 +77,21 @@ def foliage_mesh(plant, step):
 
 
 @cache
-def regional_crown(variant, compact):
-    """Fit crossed foliage lobes to the spatial groups of actual needle sprays."""
+def _regional_sprays():
+    """All crown variants group the same mature tree's needle sprays."""
     sprays, _ = needle_sprays(spruce_plan(1), 32)
     sprays = sprays.reshape(-1, 8, 3)
     centres = sprays.mean(axis=1)
     azimuth = np.arctan2(centres[:, 1], centres[:, 0])
     height = centres[:, 2]
     fraction = (height - height.min()) / np.ptp(height)
+    return sprays, azimuth, fraction
+
+
+@cache
+def regional_crown(variant, compact):
+    """Fit crossed foliage lobes to the spatial groups of actual needle sprays."""
+    sprays, azimuth, fraction = _regional_sprays()
     tiers, sectors = (6, 3) if compact else (9, 4)
     row = np.minimum((fraction * tiers).astype(int), tiers - 1)
     phase = (row + 0.67 * variant) * 0.38

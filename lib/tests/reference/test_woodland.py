@@ -70,7 +70,8 @@ class WoodlandTest(unittest.TestCase):
         self.assertEqual(deciduous_leaf_fraction(-43.5, july, 8), 1)
         self.assertEqual(deciduous_leaf_fraction(38.75, march, 13), 1)
         plant = stand_plan("oak", 1)
-        dormant = geometry(plant, 4, has_stem=True, species="oak", leaf_area_ratio=0)
+        with patch.object(PlantPlan, "tables", side_effect=AssertionError("dormant leaves")):
+            dormant = geometry(plant, 4, has_stem=True, species="oak", leaf_area_ratio=0)
         summer = geometry(plant, 4, has_stem=True, species="oak")
         self.assertEqual(set(dormant), {"oak bark"})
         self.assertIn("foliage", summer)
@@ -265,6 +266,14 @@ class WoodlandTest(unittest.TestCase):
                 np.testing.assert_array_equal(
                     sample.call_args.kwargs["elevation_m"], heights + source.datum,
                 )
+
+    def test_distant_spruce_skips_the_unrepresented_side_shoots(self):
+        plant = abies.spruce_plan(0)
+        with patch.object(PlantPlan, "tables", side_effect=AssertionError("complete plant")):
+            parts = geometry(plant, 32, has_stem=True, species=abies.SPECIES)
+        self.assertIn(abies.BARK, parts)
+        self.assertIn(abies.FOLIAGE, parts)
+        self.assertEqual(max(map(len, plant.wood._axes)), 2)
 
     def test_spruce_keeps_a_conical_crown_in_the_grouped_representation(self):
         for form in (0, 1):

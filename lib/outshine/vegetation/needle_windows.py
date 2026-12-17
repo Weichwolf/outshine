@@ -76,12 +76,20 @@ def _axis_window_values(axis, pattern, needles, capacity, seed, first):
     }
 
 
-def window_tables(plant, max_axes, max_windows, nominal_span_m=0.08, max_groups=64):
+def window_tables(
+    plant, max_axes, max_windows, nominal_span_m=0.08, max_groups=64, *, order=None
+):
     detail_budget(max_axes)
     detail_budget(max_windows)
     summary = window_summary(plant, nominal_span_m, max_groups)
     if summary["axes"] > max_axes or summary["windows"] > max_windows:
         return None
+    if order is not None and (
+        type(order) is not int
+        or not 0 <= order < len(plant.patterns)
+        or not plant.needle_counts[order]
+    ):
+        raise ValueError("a needle-bearing branch order is required")
     columns = {
         key: []
         for key in (
@@ -96,8 +104,8 @@ def window_tables(plant, max_axes, max_windows, nominal_span_m=0.08, max_groups=
             "capacities",
         )
     }
-    for path in plant.wood.paths():
-        depth, ordinal = len(path), plant.wood.ordinal(path)
+    for path in plant.wood.paths(order=order):
+        depth = len(path)
         slot = path[-1] if path else 0
         needles = plant.slot_counts[depth][slot]
         if not needles:
@@ -105,7 +113,7 @@ def window_tables(plant, max_axes, max_windows, nominal_span_m=0.08, max_groups=
         pattern, axis = plant.patterns[depth], plant.wood.axis(path)
         capacity = summary["groups_per_window"][depth] * pattern.group_size
         first = sum(plant.needle_counts[:depth]) + repeated_prefix(
-            plant.slot_counts[depth], ordinal
+            plant.slot_counts[depth], plant.wood.ordinal(path)
         )
         values = _axis_window_values(
             axis, pattern, needles, capacity, plant.wood.seed, first
