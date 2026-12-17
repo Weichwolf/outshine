@@ -1239,7 +1239,11 @@ class StationRailLinkTest(unittest.TestCase):
                 ),
             ),
         )
-        world = assemble(source, 40)
+        with np.errstate(divide="raise", invalid="raise"):
+            world = assemble(source, 40)
+        metal = world["bridge metal"][0]
+        self.assertTrue(np.isfinite(metal).all())
+        self.assertGreater(np.ptp(metal[:, 0]), 50)
         rail_head = indexed_surface_elevations(world["rail head"])
         x = np.linspace(-27, 27, 217)
         for side in (-1, 1):

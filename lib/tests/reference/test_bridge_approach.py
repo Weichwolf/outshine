@@ -14,6 +14,7 @@ from outshine.architecture.transport.tunnel_guards import draw_recessed_walk_gua
 from outshine.architecture.transport.walk_wall_guards import (
     WalkGuardSite,
     draw_walk_wall_guards,
+    platform_guard_site,
 )
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -78,6 +79,37 @@ class BridgeApproachTest(unittest.TestCase):
             draw_walk_wall_guards(meshes, site, empty, lambda xy: np.full(len(xy), 2.0))
             self.assertNotIn(absent, meshes)
             self.assertIn(present, meshes)
+
+    def test_platform_guard_leaves_boarding_stairs_walls_and_supported_walks_clear(
+        self,
+    ):
+        platform = SimpleNamespace(
+            footprint=box(0, 0, 20, 3),
+            boarding_edges=(LineString([(8, 0), (12, 0)]),),
+            landings=(SimpleNamespace(edge=np.array([[5, 0], [6, 0]])),),
+        )
+        deck = np.array([[[0, 0, 2.0], [20, 0, 2.0]]])
+        self.assertIsNone(platform_guard_site(platform, [(deck, deck - [0, 0, 0.2])]))
+        site = platform_guard_site(platform, [(deck, deck - [0, 0, 2])])
+        meshes = MeshBuffers()
+        meshes.add(
+            "wall",
+            [(0, -0.1, 0), (3, -0.1, 0), (3, -0.1, 4), (0, -0.1, 4)],
+            [(0, 1, 2), (0, 2, 3)],
+        )
+
+        def adjacent(xy):
+            x = xy[:, 0]
+            return np.where((14 <= x) & (x <= 17), 2, 0)
+
+        draw_walk_wall_guards(meshes, site, shapely.Polygon(), adjacent)
+        points, faces = map(np.asarray, meshes["bridge metal"])
+        self.assertLessEqual(points[:, 1].max(), 1e-6)
+        segments = points[faces, 0]
+        for x in (1, 5.5, 10, 15):
+            self.assertFalse(((segments.min(1) < x) & (segments.max(1) > x)).any())
+        for x in (4, 7, 13, 18):
+            self.assertTrue(((segments.min(1) < x) & (segments.max(1) > x)).any())
 
     def test_recessed_guard_checks_the_whole_width_below_a_deck(self):
         footprint = box(0, 0, 12, 4)
