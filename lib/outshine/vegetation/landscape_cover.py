@@ -61,16 +61,14 @@ from outshine.vegetation.observed_low import (
 )
 from outshine.vegetation.open_cover import mesh_footprint, planting_surface
 from outshine.vegetation.open_ground import (
-    BASAL_TURF_MAX_DEPTH,
     GRASS_OPTICAL_AREA_M2,
     HERB_OPTICAL_AREA_M2,
     OPEN_GROUND_SOIL_SUPPORTS,
     OPEN_ROOTS_M2,
     basal_turf_depth,
-    basal_turf_geometry_share,
-    basal_turf_projected_depth,
     grass_optical_area,
     open_ground_stature,
+    resolved_turf_fraction,
     unresolved_stem_fractions,
     woodland_herb_geometry_share,
     woodland_herb_projected_depth,
@@ -358,7 +356,7 @@ def _open_ground_optics(
     stems = OPEN_ROOTS_M2 * optical_area * sample.abundance
     stems *= open_ground_stature(sample.abundance)**2
     turf = basal_turf_depth(sample)
-    turf *= 1 - resolved_turf * basal_turf_projected_depth() / BASAL_TURF_MAX_DEPTH
+    turf *= 1 - resolved_turf
     leaf_depth = woodland_herb_projected_depth()
     leaf_colour = np.asarray(SURFACES[FORB_LEAVES][0])
     if sample.woodland_herb_mix is not None:
@@ -434,7 +432,7 @@ def open_ground_landscape(
         if horizon_blend:
             radius = np.max(np.abs(selected), axis=1)
             share = 1 - smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M)
-        resolved_turf = basal_turf_geometry_share(distance, snow_depth_m)
+        resolved_turf = resolved_turf_fraction(distance, view_cosine, snow_depth_m)
         resolved_herbs = woodland_herb_geometry_share(distance)
         if track_regrowth is not None:
             # Track foliage enters through material coverage. The placement

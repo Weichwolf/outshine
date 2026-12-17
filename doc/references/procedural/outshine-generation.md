@@ -1524,8 +1524,11 @@ The renderer handles moving sun, cloud and tree shadows independently.
 [Canham et al. on understory light](../vegetation/forests/1990-canham-understory-light.pdf)
 · [Tinya et al. on shade-tolerant herbs](https://doi.org/10.1007/s11258-008-9566-z)
 Within walking distance, root short blades and low herbs on the fitted
-surface between taller shoots. Transfer the expected normal-incidence
-projected area of resolved plants out of the material's optical depth.
+surface between taller shoots. Subtract the projected area of resolved
+plants from the material's optical depth. For short turf, average the union
+of blade silhouettes over azimuth and interpolate by viewing angle. Use
+the same root density, seasonal area and distance fade as the geometry.
+Low herbs use the normal-incidence estimate.
 Use the resolved soil finish under meadow, grass and scrub supports in
 the procedural path. Visible plant colours enter through cover and
 geometry, and gaps retain the same substrate across the horizon blend.

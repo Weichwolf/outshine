@@ -168,21 +168,29 @@ def basal_turf_geometry_share(distance, snow_depth_m):
 
 @cache
 def basal_tuft():
+    # Negative curvature continues the outward lean in the blade frame.
     blades = graminoid_tuft_mesh(
-        0x81C6, 5, 2, length_m=(0.065, 0.128), width_m=(0.0035, 0.007),
-        lean_rad=(0.30, 0.83), bend_rad=(0.65, 1.45),
+        0x81C6, 10, 2, length_m=(0.065, 0.128), width_m=(0.004, 0.009),
+        lean_rad=(0.18, 0.63), bend_rad=(-1.35, -0.55),
     )
     return blades["vertices"], blades["faces"]
 
 
 @cache
 def basal_turf_projected_depth():
-    """Expected normal-incidence depth for the fully established short tufts."""
-    vertices, faces = basal_tuft()
-    a, b, c = vertices[faces].transpose(1, 0, 2)
-    area = 0.5 * np.abs(np.cross(b - a, c - a)[:, 2]).sum()
+    """Depth of fully established turf at each sampled viewing angle."""
+    area = np.asarray(projected_tuft_area(basal_tuft()))
     mean_area_scale = 1 + BASAL_TURF_SCALE_SPAN**2 / 12
     return BASAL_TURF_ROOTS_M2 * area * mean_area_scale
+
+
+def resolved_turf_fraction(distance, view_cosine, snow_depth_m):
+    resolved = basal_turf_geometry_share(distance, snow_depth_m)
+    active = resolved > 0
+    if active.any():
+        depth = np.interp(view_cosine[active], PROJECTION_COSINES, basal_turf_projected_depth())
+        resolved[active] *= np.minimum(1, depth / BASAL_TURF_MAX_DEPTH)
+    return resolved
 
 
 def woodland_herb_geometry_share(distance):
