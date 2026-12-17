@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.polygons import mesh_footprint
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     SOIL_MATERIALS,
@@ -13,7 +14,7 @@ from outshine.terrain.ground_surface import (
     ground_heights,
     indexed_surface_elevations,
 )
-from outshine.vegetation.open_cover import mesh_footprint, planting_surface
+from outshine.vegetation.open_cover import planting_surface
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.plants.vachellia.erioloba import (
     BARK,

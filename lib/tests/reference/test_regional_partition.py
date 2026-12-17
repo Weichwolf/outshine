@@ -5,10 +5,32 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.geometry import partition_cache
 from outshine.world import regional_partition as regional
 
 
 class RegionalPartitionTest(TestCase):
+    def test_mesh_footprints_follow_projected_faces_but_not_heights_or_indices(self):
+        from outshine.geometry.polygons import mesh_footprint
+
+        faces = np.array([[0, 1, 4], [0, 4, 3], [0, 4, 3], [1, 1, 2]])
+        mesh = self.vertices, faces
+        expected = mesh_footprint(mesh)
+        self.assertEqual(expected.area, 1.)
+        self.assertEqual(mesh_footprint(mesh, cache=self.cache).wkb, expected.wkb)
+        self.vertices[:, 2] += 0.5
+        reindexed = self.vertices[::-1], len(self.vertices) - 1 - faces
+        with patch.object(shapely, "union_all", side_effect=AssertionError):
+            self.assertEqual(mesh_footprint(reindexed, cache=self.cache).wkb, expected.wkb)
+        self.vertices[4, 0] += 0.1
+        shifted = mesh_footprint(mesh, cache=self.cache)
+        self.assertEqual(shifted.wkb, mesh_footprint(mesh).wkb)
+        self.assertNotEqual(shifted.area, expected.area)
+        faces[0, 1] = 2
+        changed = mesh_footprint(mesh, cache=self.cache)
+        self.assertEqual(changed.wkb, mesh_footprint(mesh).wkb)
+        self.assertNotEqual(changed.area, shifted.area)
+
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -107,7 +129,7 @@ class RegionalPartitionTest(TestCase):
         self.draw()
         (original,) = self.cache.glob("*.npz")
         budget = original.stat().st_size * 2
-        with patch.object(regional, "_CACHE_BYTES", budget):
+        with patch.object(partition_cache, "_CACHE_BYTES", budget):
             self.vertices[:, 2] += 1
             self.draw()
             (other,) = set(self.cache.glob("*.npz")) - {original}
@@ -124,6 +146,6 @@ class RegionalPartitionTest(TestCase):
             )
 
     def test_oversized_partitions_still_render_without_writing(self):
-        with patch.object(regional, "_CACHE_BYTES", 1):
+        with patch.object(partition_cache, "_CACHE_BYTES", 1):
             self.check_parts(self.draw(), self.draw(cached=False))
         self.assertFalse(list(self.cache.iterdir()))

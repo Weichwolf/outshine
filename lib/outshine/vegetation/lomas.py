@@ -7,6 +7,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from scipy.spatial.transform import Rotation
 
+from outshine.geometry.polygons import mesh_footprint
 from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 
 from .axis_surface import axis_mesh
@@ -18,7 +19,7 @@ from .landscape_cover import (
     raster_window,
     smooth_ramp,
 )
-from .open_cover import mesh_footprint, planting_surface, rooted_open_sites
+from .open_cover import planting_surface, rooted_open_sites
 from .plant_sites import patch_density, scatter_mesh, tile_sites
 
 LOMAS_COMMUNITY = "PE:central-lomas-herbs"

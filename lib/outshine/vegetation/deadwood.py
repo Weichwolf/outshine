@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.polygons import mesh_footprint
 from outshine.materials.deadwood import FRACTURE_WOOD, REMNANT_BARK, WEATHERED_WOOD
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
@@ -14,7 +15,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.vegetation import AxisLevel, PlantPlan
 from outshine.vegetation.fallen_wood import fitted_log
-from outshine.vegetation.open_cover import mesh_footprint, planting_surface
+from outshine.vegetation.open_cover import planting_surface
 from outshine.vegetation.plant_sites import tile_sites
 from outshine.vegetation.woodland_sites import spaced_sites
 from outshine.vegetation.woodland_stem import (

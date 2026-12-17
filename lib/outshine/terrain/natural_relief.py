@@ -219,6 +219,7 @@ def resample_fitted_ground(local, source, radius, *, granite=None, substrate=Non
     refined = refine_surface_reliefs(
         meshes, centre, displacement, reach_m=radius, step_m=None, clearance_m=0,
         reserve=reserve, exclusion=exclusion, retain_coarse=True,
+        footprint_cache=getattr(source, "partition_cache", None),
         coarse_error_m=SOURCE_RELIEF_ERROR_M, coarse_levels=levels,
     )
     return {
@@ -408,6 +409,7 @@ def natural_surface_reliefs(
         taper=taper,
         retain_coarse=recipe.retain_coarse,
         coarse_contacts=coarse_contacts,
+        footprint_cache=getattr(source, "partition_cache", None),
         coarse_error_m=recipe.coarse_error_m,
         coarse_levels=recipe.coarse_levels,
         lod_residual_m=recipe.lod_residual_m,

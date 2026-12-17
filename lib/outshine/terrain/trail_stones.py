@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import mesh_footprint
 from outshine.terrain.rock_support import RockField, rock_field_mesh, rock_support
 from outshine.terrain.sandstone_talus import (
     SOIL_SUPPORT,
@@ -13,7 +14,7 @@ from outshine.terrain.sandstone_talus import (
     unobstructed_blocks,
 )
 from outshine.terrain.stone_cover import CLAST_SHELTER_M, clast_stone_weights
-from outshine.vegetation.open_cover import mesh_footprint, planting_surface
+from outshine.vegetation.open_cover import planting_surface
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 
 VOLCANIC_VERGE = "weathered volcanic"

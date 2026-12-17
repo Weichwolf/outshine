@@ -6,6 +6,7 @@ from hashlib import blake2s
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import mesh_footprint
 from outshine.terrain.concretions import carved_concretion
 from outshine.terrain.granodiorite import cube_surface
 from outshine.terrain.ground_surface import (
@@ -16,7 +17,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.rock_support import rock_field_mesh
 from outshine.terrain.sandstone_talus import SOIL_SUPPORT
 from outshine.vegetation.atlas import CoastalBoulder
-from outshine.vegetation.open_cover import mesh_footprint, planting_surface
+from outshine.vegetation.open_cover import planting_surface
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.woodland_sites import spaced_sites, stem_reservations
 from outshine.water.shore_grade import smoothstep

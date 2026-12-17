@@ -5,8 +5,8 @@ from functools import partial
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import mesh_footprint
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.vegetation.open_cover import mesh_footprint
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.tube_topology import InvalidTubeSurface
 from outshine.vegetation.woodland_stem import stem_shell

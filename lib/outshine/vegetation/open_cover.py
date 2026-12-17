@@ -5,7 +5,7 @@ from functools import cache, cached_property
 import numpy as np
 import shapely
 
-from outshine.geometry.polygons import polygons
+from outshine.geometry.polygons import mesh_footprint, polygons
 from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.sources.habitat_grid import CELLS_PER_DEGREE
 from outshine.terrain.ground_surface import ROUTE_MATERIALS, surface_elevations
@@ -36,7 +36,6 @@ from outshine.vegetation.plants.sporobolus import airoides
 
 OPEN_COVER = {"grass", "meadow", "scrub"}
 OPEN_SURFACES = ("ground", "grass", "meadow", CHANNEL_BANK)
-MESH_FOOTPRINT_GRID_M = 1e-6
 REACH_M = 95.0
 SAVANNA = 1
 TUSSOCK = 2
@@ -486,19 +485,6 @@ def planting_surface(surfaces, centre, materials=OPEN_SURFACES, *, reach=REACH_M
         return None
     vertices = np.concatenate(parts)
     return vertices, np.arange(len(vertices), dtype=np.int32).reshape(-1, 3)
-
-
-def mesh_footprint(mesh):
-    vertices, faces = mesh
-    polygons = shapely.polygons(vertices[faces][..., :2])
-    # Remove round-off gaps between adjacent triangles before measuring clearance.
-    panels = polygons[shapely.area(polygons) > 1e-10]
-    try:
-        return shapely.union_all(panels, grid_size=MESH_FOOTPRINT_GRID_M)
-    except shapely.errors.GEOSException:
-        # Narrow grade cuts can collapse while the fixed-precision union nodes
-        # its edges. Resolve the topology first, then snap the outer rings.
-        return shapely.set_precision(shapely.union_all(panels), MESH_FOOTPRINT_GRID_M)
 
 
 def apply_track_regrowth(tracks, source, xy, density, eligible, seed):

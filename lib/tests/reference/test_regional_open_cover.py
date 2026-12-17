@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.geometry.polygons import mesh_footprint
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.native_tracks import native_tracks
 from outshine.vegetation import borneo_understory, cerrado, paramo
@@ -28,7 +29,6 @@ from outshine.vegetation.open_cover import (
     RegionalOpenCover,
     apply_track_regrowth,
     cerrado_turf,
-    mesh_footprint,
     steppe_turf,
 )
 from outshine.vegetation.plant_sites import scatter_mesh
