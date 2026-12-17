@@ -34,6 +34,7 @@ class LandingGradesTest(unittest.TestCase):
                     [(path, tags)],
                     {1: (level, "sidewalk")},
                     shapely.Polygon(),
+                    graded={},
                 )
             )
 

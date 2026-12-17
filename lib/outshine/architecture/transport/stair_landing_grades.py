@@ -19,6 +19,7 @@ from .heights import _gradient_matrix, _gradient_weights, fit_height_adjustment
 from .passage_pavement import MAXIMUM_GRADE, MINIMUM_END_CROSSFALL_REACH_M
 from .pavement_junction_fit import JUNCTION_BUDGET
 from .road_grades import SHOULDER_GRADE
+from .stair_branches import StairApron
 from .stair_walk_profile import MAX_CUT_FILL_M
 
 
@@ -133,11 +134,12 @@ def _fit(triangles, tread, walk, axis, width, level, reach, terrace):
     )
     matrix = _gradient_matrix(faces[valid], weights, len(xy))[:, :-1]
     limits = np.maximum(abs(matrix @ native), MAXIMUM_GRADE).reshape(-1, 2)
-    limits[inside[valid]] = (MAXIMUM_GRADE - 1e-5, LANDING_CROSSFALL - 0.0002)
+    # Treads publish their own flat floor. Their buried support can slope.
+    limits[(inside & walk)[valid]] = (MAXIMUM_GRADE - 1e-5, LANDING_CROSSFALL - 0.0002)
     constraints = sparse.vstack([matrix, -matrix])
     cost = sparse.eye(len(z), format="csr")
     # Only soil and the cut beneath the flat treads may steepen.
-    bank = ~(walk | inside)[valid]
+    bank = ~walk[valid]
     for grade in (SHOULDER_GRADE, CUT_BANK_GRADE) if terrace else (0,):
         if grade:
             limits[bank] = np.maximum(limits[bank], grade)
@@ -154,11 +156,18 @@ def _fit(triangles, tread, walk, axis, width, level, reach, terrace):
             return fitted[faces]
 
 
-def fit_landing_grades(partitions, stairs, routes, tops, roads):
+def fit_landing_grades(partitions, stairs, routes, tops, roads, *, graded):
     sites = list(_junctions(stairs, routes, roads))
     if not sites:
         yield from partitions
         return
+    # Plain aprons blend the support into the port height. At that height
+    # the blend is constant. Turning and profiled aprons own other surfaces.
+    tops = tops | {
+        key: (panel.elevation, material)
+        for key, (panel, material) in graded.items()
+        if type(panel) is StairApron and material in PAVED_WALK_MATERIALS
+    }
     parts = list(partitions)
     windows = MeshFaceWindows()
     edited = set()
