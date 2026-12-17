@@ -454,7 +454,7 @@ SURFACES = {
     SALT_ROAD: ((0.24, 0.218, 0.178), 0.91),
     PALE_GRAVEL: ((0.64, 0.577, 0.467), 0.91),
     LOOSE_GRAVEL: ((0.46, 0.376, 0.270), 0.92),
-    "pavement paint": ((0.62, 0.61, 0.55), 0.77),
+    "pavement paint": ((0.52, 0.51, 0.46), 0.69),
     "crossing tactile": ((0.54, 0.41, 0.115), 0.78),
     "platform warning": ((0.65, 0.47, 0.065), 0.81),
     "rail buffer": ((0.55, 0.075, 0.05), 0.56),
@@ -654,6 +654,7 @@ GROUND_BLENDS = {
         name: TRAIL_BLEND_TARGETS[material]
         for (_, material), name in DUNE_TRAIL_SHOULDERS.items()
     },
+    "pavement paint": "road",
     "sidewalk": "ground",
     "paving": "ground",
     "unpaved road": "ground",

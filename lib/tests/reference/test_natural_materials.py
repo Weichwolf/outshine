@@ -1993,6 +1993,20 @@ class NaturalMaterialsTest(unittest.TestCase):
                 atol=2e-8,
             )
 
+    def test_paint_follows_the_road_and_exposes_stone_where_worn(self):
+        paint = SURFACE_DETAIL["pavement paint"]
+        road = SURFACE_DETAIL[GROUND_BLENDS["pavement paint"]]
+        self.assertEqual(detail_scale(paint), detail_scale(road))
+        coat, base = ground_detail(paint), ground_detail(road)
+        film = (coat[..., 2] - base[..., 2]) * detail_scale(road)[2]
+        self.assertGreaterEqual(film.min(), 0)
+        self.assertLessEqual(film.max(), 0.000601)
+        worn, intact = film < 0.0001, film > 0.00059
+        self.assertGreater(worn.mean(), 0.01)
+        self.assertGreater(intact.mean(), 0.5)
+        self.assertLess(coat[worn, 0].mean(), coat[intact, 0].mean())
+        self.assertGreater(coat[worn, 1].mean(), coat[intact, 1].mean())
+
     def test_asphalt_repairs_remain_darker_and_smoother_after_filtering(self):
         detail = SURFACE_DETAIL["road"]
         packed = ground_detail(detail)

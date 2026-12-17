@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -10,6 +11,7 @@ from outshine.architecture.transport.ground_lane_markings import (
 )
 from outshine.architecture.transport.road_curves import fit_road_curves
 from outshine.terrain.ground_surface import at_grade_routes
+from outshine.world.scene import SceneView
 
 
 class RoadCurveTest(unittest.TestCase):
@@ -63,7 +65,12 @@ class RoadCurveTest(unittest.TestCase):
                 [(line, self.tags)], street, street, {axis: 7.0}, (), traffic=traffic
             )
             self.assertFalse(paint)
-            wear = WheelPolish(traffic, ground, np.zeros(3)).sample(points)
+            polish = WheelPolish(traffic, ground, np.zeros(3))
+            wear = polish.sample(points)
+            view = SimpleNamespace(wheel_polish=polish)
+            exposed = SceneView.ground_blend(view, "pavement paint", points)
+            self.assertTrue(np.all((exposed[:4] > 0.2) & (exposed[:4] < 1)))
+            self.assertTrue((exposed[4:] < 0.02).all())
             np.testing.assert_allclose(wear[:4], 1)
             self.assertTrue((wear[4:] < 0.02).all())
             np.testing.assert_array_equal(

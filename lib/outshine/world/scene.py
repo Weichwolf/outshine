@@ -2288,7 +2288,7 @@ class SceneView:
                 window_water.append((name, verts, faces))
                 continue
             if (
-                name == "road"
+                name in ("road", "pavement paint")
                 and len(faces)
                 and not self.mineral_roads
                 and self.wheel_polish
@@ -4529,6 +4529,8 @@ class SceneView:
         return excluded
 
     def ground_blend(self, name, vertices):
+        if name == "pavement paint" and self.wheel_polish:
+            return 0.54 * self.wheel_polish.sample(np.asarray(vertices))
         if name == SHEETED_GRANITE:
             return sheeted_granite_blend(self.source, vertices, self.water_plan, self.canopy_seed)
         if name == COASTAL_GRANITE:
