@@ -190,7 +190,10 @@ instances, simplified geometry or filtered material cover. It preserves
 joint foliage and substrate visibility when filtering the layers.
 Sedges and reeds use the nearest solved freshwater level, the climate prior
 and exposed soil clear of routes and revetments. Only still water supports
-the tall reed patches.
+the tall reed patches. `vegetation/bank_vegetation.py` selects each form
+at its geographic root. `vegetation/bank_graminoids.py` supplies meshes in
+root-local metres and a clearance radius covering both detail levels. A
+change in detail keeps the reed roots, blade attachments and tips fixed.
 Local woody batches respect the clearance above emitted bridge pavement.
 They keep their world anchors and retain geometry below or beside the traffic volume.
 [Surface and vegetation methods](../doc/references/procedural/outshine-generation.md#surface-and-vegetation-layers)
