@@ -673,6 +673,23 @@ class PavementAssemblyTest(unittest.TestCase):
                 len(_receiving_ports(origin, receiving, routes, 1.8, 4)), count
             )
 
+    def test_receiver_centres_the_full_width_across_a_rounding_seam(self):
+        origin = shapely.Point(0, 0)
+        line = shapely.LineString([(0, 0), (8, 0)])
+        routes = ((line, {"class": "path", "subclass": "footway"}),)
+
+        def ports(gap):
+            pavement = shapely.MultiPolygon(
+                [shapely.box(0, -0.9, 8, 0), shapely.box(0, gap, 8, 0.9)]
+            )
+            return [
+                goal
+                for _, goal, _ in _receiving_ports(origin, pavement, routes, 1.8, 4)
+            ]
+
+        np.testing.assert_allclose(ports(0.5e-6), [(4, 0)], atol=1e-12)
+        np.testing.assert_allclose(sorted(ports(0.02)), [(4, -0.45), (4, 0.46)])
+
     def test_public_walk_groups_closed_services_only_on_the_same_leg(self):
         path = shapely.MultiLineString([[(0, -25), (0, 25)], [(2, 30), (2, 40)]])
         footway = {"class": "path", "subclass": "footway"}

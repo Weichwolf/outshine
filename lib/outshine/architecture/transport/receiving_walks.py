@@ -55,6 +55,24 @@ class ReceivingWalkFit:
     walls: tuple
 
 
+def _receiving_strips(receiving, section):
+    """Measure usable width across pavement seams before selecting a centre."""
+    spans = []
+    for part in shapely.get_parts(receiving.intersection(section)):
+        if part.geom_type == "LineString" and not part.is_empty:
+            ends = shapely.get_point(part, [0, -1])
+            spans.append(sorted(shapely.line_locate_point(section, ends)))
+    merged = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1] + CONTACT_TOLERANCE_M:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    for start, end in merged:
+        if end - start > PASSAGE_WIDTH_M:
+            yield section.interpolate((start + end) / 2).coords[0]
+
+
 def _receiving_ports(origin, receiving, routes, width, reach):
     candidates = []
     for axis, tags in routes:
@@ -82,21 +100,14 @@ def _receiving_ports(origin, receiving, routes, width, reach):
                 section = shapely.LineString(
                     position + np.array([[-1], [1]]) * width * lateral
                 )
-                for strip in shapely.get_parts(receiving.intersection(section)):
-                    if (
-                        strip.geom_type == "LineString"
-                        and strip.length > PASSAGE_WIDTH_M
-                    ):
-                        goal = np.array(
-                            strip.interpolate(0.5, normalized=True).coords[0]
+                for goal in _receiving_strips(receiving, section):
+                    candidates.append(
+                        (
+                            float(np.linalg.norm(np.subtract(goal, origin.coords[0]))),
+                            goal,
+                            unit,
                         )
-                        candidates.append(
-                            (
-                                float(np.linalg.norm(goal - origin.coords[0])),
-                                tuple(goal),
-                                unit,
-                            )
-                        )
+                    )
     return sorted(candidates, key=lambda row: row[:2])
 
 
