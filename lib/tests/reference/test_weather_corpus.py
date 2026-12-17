@@ -243,10 +243,16 @@ class WeatherCorpusTest(unittest.TestCase):
 
     def test_render_driver_replays_weather_fixture_through_either_backend(self):
         site = "ec-cajas-laguna-toreadora"
-        for backend in ("blender", "glsl"):
-            args = ["render_places", "--weather-site", site, "--backend", backend]
+        for backend, engine, folder in (
+            ("blender", "eevee", "experiments"),
+            ("blender", "cycles", "showcase"),
+            ("glsl", "eevee", "places"),
+        ):
+            args = [
+                "render_places", "--weather-site", site, "--backend", backend, "--engine", engine,
+            ]
             with (
-                self.subTest(backend=backend),
+                self.subTest(backend=backend, engine=engine),
                 patch("sys.argv", args),
                 patch.object(render_places, "render_scene") as render,
             ):
@@ -254,6 +260,7 @@ class WeatherCorpusTest(unittest.TestCase):
             render.assert_called_once()
             view, config, output = render.call_args.args
             self.assertEqual(output.name, "Toreadora-Stand.png")
+            self.assertEqual(output.parent, render_places.ROOT / "build/shots" / folder)
             self.assertEqual(view["utc"], config["utc"])
             self.assertEqual(view["weather"], "overcast")
             self.assertEqual(

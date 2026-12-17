@@ -80,7 +80,7 @@ def render_pairs(views, output, *, engine, blender, sky_dir, **options):
     if display_sources:
         blender_run(
             "from outshine.rendering.blender import display_request; display_request()",
-            [display_sources, str(output / "agx")],
+            [display_sources, str(output)],
             blender,
         )
 
@@ -233,15 +233,12 @@ def main():
             (view, view_config | {"vegetation_atlas": atlas})
             for view, view_config in views
         ]
-    default = (
-        "paired"
-        if args.paired
-        else "glsl-agx"
-        if args.display_linear
-        else "glsl"
-        if args.backend == "glsl"
-        else "places"
-    )
+    if args.paired or args.display_linear or args.linear or args.export_sky:
+        default = "experiments"
+    elif args.backend == "glsl":
+        default = "places"
+    else:
+        default = "showcase" if args.engine == "cycles" else "experiments"
     output = args.output or ROOT / "build/shots" / default
     if args.paired:
         render_pairs(
