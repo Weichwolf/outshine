@@ -6,7 +6,7 @@ from scipy.ndimage import gaussian_filter
 
 from outshine.vegetation.meadow import MEADOW_CANDIDATES_M2, coarse_tuft, meadow_tuft
 from outshine.vegetation.observed_low import forb_clump
-from outshine.vegetation.open_ground import OPEN_ROOTS_M2
+from outshine.vegetation.open_ground import OPEN_ROOTS_M2, SHORT_TUFT_FRACTION
 from outshine.vegetation.plant_sites import scatter_mesh
 
 MEADOW_TILE_M = 5.12
@@ -29,12 +29,23 @@ def sward_shadow_tile(sun, size=512):
     scales = rng.uniform(0.62, 1.30, count)
     slope = np.asarray(sun[:2]) / max(sun[2], 0.12)
     channels = []
-    for shape in (coarse_tuft(), forb_clump(True, 0)):
-        vertices, faces = scatter_mesh(shape, anchors, angles, scales)
-        points = vertices[:, :2] - vertices[:, 2, None] * slope
+    short = rng.random(count) < SHORT_TUFT_FRACTION
+    variants = rng.integers(3, size=count)
+    herbs = [
+        (forb_clump(stature, variant), (short == stature) & (variants == variant))
+        for stature in (True, False) for variant in range(3)
+    ]
+    for forms in ([(coarse_tuft(), slice(None))], herbs):
+        projected = []
+        for shape, roots_in_form in forms:
+            vertices, faces = scatter_mesh(
+                shape, anchors[roots_in_form], angles[roots_in_form], scales[roots_in_form],
+            )
+            points = vertices[:, :2] - vertices[:, 2, None] * slope
+            projected.append(points[faces])
         # Keep the projected triangles in the same planar coordinates as the
         # sward material and wrap shadows that cross the texture boundary.
-        triangles = (points[:, [1, 0]] * [-1, 1])[faces] * (raster_size / MEADOW_TILE_M)
+        triangles = np.concatenate(projected)[..., [1, 0]] * [-1, 1] * (raster_size / MEADOW_TILE_M)
         triangles -= raster_size * np.floor(triangles.mean(axis=1, keepdims=True) / raster_size)
         lower, upper = triangles.min(axis=1), triangles.max(axis=1)
         canvas = Image.new("L", (raster_size, raster_size))

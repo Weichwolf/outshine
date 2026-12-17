@@ -5,15 +5,74 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
+import shapely
 from outshine.terrain.ground_surface import surface_elevations
+from outshine.vegetation import default_cover
 from outshine.vegetation.grass_cover import blades
 from outshine.vegetation.grass_season import STRAW_BLADES
 from outshine.vegetation.meadow import meadow_cover, meadow_tuft, short_tuft
-from outshine.vegetation.open_ground import basal_tuft, tall_grass_tuft
+from outshine.vegetation.observed_low import FORB_LEAVES, forb_clump
+from outshine.vegetation.open_ground import (
+    OpenGroundSample,
+    basal_tuft,
+    tall_grass_tuft,
+)
 from outshine.vegetation.plant_sites import scatter_mesh
 
 
 class GrassCoverTest(unittest.TestCase):
+    def test_rosettes_keep_all_petiole_roots_and_leaf_tips_across_detail(self):
+        for dry in (False, True):
+            for variant in range(3):
+                for short in (False, True):
+                    near, far = (
+                        forb_clump(short, variant, dry_ground=dry, detailed=detail)[0]
+                        for detail in (True, False)
+                    )
+                    # One petiole row, blade rows, and a single tip.
+                    fine = near.reshape(-1, 46, 3)
+                    coarse = far.reshape(-1, 16, 3)
+                    np.testing.assert_allclose(fine[:, 2, :2], 0., atol=1e-12)
+                    self.assertTrue((fine[:, 2, 2] < 0).all())
+                    self.assertTrue((fine[:, -1, 2] > 0).all())
+                    np.testing.assert_allclose(fine[:, [2, -1]], coarse[:, [1, -1]])
+                    self.assertTrue((fine[:, 7, 2] > fine[:, 2, 2]).all())
+                    # Coarse vertices stay inside the same reserved footprint.
+                    self.assertTrue(shapely.MultiPoint(near[:, :2]).convex_hull.covers(
+                        shapely.MultiPoint(far[:, :2])
+                    ))
+
+    def test_bloom_keeps_its_rosette_and_cannot_escape_a_path_reservation(self):
+        sites = np.array([[0., 0.], [1.995, 0.]])
+        marks = np.tile([0.61, 0.36, 0.001], (2, 1))
+        ones, zero = np.ones(2), np.zeros(2)
+        habitat = SimpleNamespace(
+            source=None, seed=1,
+            sample=lambda xy: OpenGroundSample(ones, zero, ones, zero, zero),
+        )
+        support = (lambda xy: np.zeros(len(xy)), shapely.box(-4., -4., 2., 4.))
+
+        def draw(distance):
+            with (
+                patch.object(default_cover, "rock_support", return_value=support),
+                patch.object(default_cover, "open_ground_sites", return_value=(sites, marks)),
+            ):
+                return {name: vertices for name, vertices, _ in default_cover.grass_batches(
+                    habitat, {}, np.array([0., distance, 1.7]), shapely.Polygon(),
+                    lambda xy: np.zeros(len(xy), dtype=bool), basal_turf=False,
+                )}
+
+        near, middle, far = (draw(distance) for distance in (2., 13., 26.))
+        self.assertIn("meadow purple flowers", near)
+        self.assertIn("meadow purple flowers", middle)
+        self.assertNotIn("meadow purple flowers", far)
+        self.assertLess(max(points[:, 0].max() for points in near.values()), 0.5)
+        np.testing.assert_allclose(middle[FORB_LEAVES], far[FORB_LEAVES])
+        np.testing.assert_allclose(
+            near[FORB_LEAVES].reshape(10, 46, 3)[:, -1],
+            far[FORB_LEAVES].reshape(10, 16, 3)[:, -1],
+        )
+
     def test_open_grass_bends_outward_from_the_initial_lean(self):
         # Each folded cross section has a centre crease and two margins.
         # Only the tip is a single vertex.
