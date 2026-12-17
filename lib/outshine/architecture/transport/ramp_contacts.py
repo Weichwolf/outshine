@@ -16,6 +16,11 @@ class RampExit:
     junction: shapely.Point
     street: shapely.LineString
     domain: tuple
+    lane_offsets: tuple[float, float]
+
+
+def _outer_lane(course):
+    return 0.5 * course.width * (1 - 1 / course.lanes)
 
 
 def connect_ramp_courses(courses, domains, ramps, pavement):
@@ -66,7 +71,13 @@ def connect_ramp_courses(courses, domains, ramps, pavement):
             contact = host.footprint.intersection(strip).intersection(pavement)
             exit_contact = ramp.exit_contact
             if ramp.directions == ((1,) if end == -1 else (-1,)):
-                exit_contact = RampExit(tip, node, host.axis, domains[i])
+                exit_contact = RampExit(
+                    tip,
+                    node,
+                    host.axis,
+                    domains[i],
+                    (_outer_lane(ramp), _outer_lane(host)),
+                )
             courses[i] = replace(
                 ramp,
                 axis=axis,

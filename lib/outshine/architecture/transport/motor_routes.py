@@ -11,14 +11,13 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
 
 from .grade_constraints import ROAD_CROSSFALL_LIMIT
-from .ground_turn_clearance import TURN_RADII_M
+from .ground_turn_clearance import lane_turns
 from .road_grades import GRADE_LIMITS, GRADE_TOLERANCE
 from .route_tiles import geography
 from .service_maneuver import (
     HALF_TRACK_M,
     WHEELBASE_M,
     ServiceManeuver,
-    fit_service_turn,
 )
 
 
@@ -55,7 +54,7 @@ def _supported(path, ground, grade, clear):
     return MotorTurn(path, z)
 
 
-def _fit(start, pivot, end, ground, grade, clear):
+def _fit(start, pivot, end, offsets, ground, grade, clear):
     approach = np.linalg.norm(pivot - start)
     departure = np.linalg.norm(end - pivot)
     if min(approach, departure) <= CONTACT_TOLERANCE_M:
@@ -64,11 +63,12 @@ def _fit(start, pivot, end, ground, grade, clear):
     outward = (end - pivot) / departure
     if forward @ outward <= 0:
         return None
-    for radius in TURN_RADII_M[::-1]:
-        turn = fit_service_turn(forward, outward, pivot, end, radius)
-        if turn is None or (turn.centres[0] - start) @ forward < 0:
-            continue
-        arc = ServiceManeuver(turn.centres[:-1], turn.directions[:-1], radius)
+    # A forward merge uses the adjoining side of both carriageways.
+    side = np.sign(forward[0] * outward[1] - forward[1] * outward[0])
+    for turn in lane_turns(
+        pivot, (-forward, approach), (outward, departure), side * np.asarray(offsets)
+    ):
+        arc = ServiceManeuver(turn.centres[:-1], turn.directions[:-1], turn.radius_m)
         if len(arc.centres) < 2:
             continue
         if result := _supported(arc, ground, grade, clear):
@@ -152,7 +152,15 @@ class MotorRoutes:
             pivot = np.array(exits[i].junction.coords[0])
             turns = {}
             for edge, end, limit in streets[i]:
-                if turn := _fit(start, pivot, end, ground, min(grade, limit), clear):
+                if turn := _fit(
+                    start,
+                    pivot,
+                    end,
+                    exits[i].lane_offsets,
+                    ground,
+                    min(grade, limit),
+                    clear,
+                ):
                     turns[edge] = turn
             if len(turns) == 1:
                 self.turns[entry] = turns.popitem()

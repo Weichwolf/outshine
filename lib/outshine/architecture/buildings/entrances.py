@@ -17,6 +17,7 @@ from outshine.architecture.transport.bridges import slab
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.route_graph import NON_PUBLIC
 from outshine.geometry.mesh_buffers import vertical_faces
+from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
@@ -753,6 +754,19 @@ def _walk_options(stoops, fronts, forms, occupants, ranked):
             yield i, candidate
 
 
+def _walk_reservation(candidate):
+    landing = _entry_strip(
+        candidate.point,
+        candidate.axis,
+        candidate.normal,
+        0,
+        EXTERIOR_LANDING_M,
+        WALK_WIDTH_M,
+    )
+    # Snapping a clipped street tie may collapse slivers into dangling lines.
+    return landing, polygonal_area(candidate.approach.union(landing, grid_size=1e-6))
+
+
 def _walk_outlines(candidate, landing, area):
     """Sweep the walk first. Keep the wider apron for constrained grade fits."""
     if candidate.turn is not None:
@@ -820,9 +834,7 @@ def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
             continue
         front = fronts[i]
         bottom = forms[i].bottom
-        point, axis, normal = candidate.point, candidate.axis, candidate.normal
-        landing = _entry_strip(point, axis, normal, 0, EXTERIOR_LANDING_M, WALK_WIDTH_M)
-        area = candidate.approach.union(landing, grid_size=1e-6)
+        landing, area = _walk_reservation(candidate)
         if reserved.intersects(area) or any(
             area.intersects(other) for other in relocated
         ):
@@ -1167,15 +1179,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         for i, tall, candidate in unresolved:
             if i in decided:
                 continue
-            landing = _entry_strip(
-                candidate.point,
-                candidate.axis,
-                candidate.normal,
-                0,
-                EXTERIOR_LANDING_M,
-                WALK_WIDTH_M,
-            )
-            area = candidate.approach.union(landing, grid_size=1e-6)
+            landing, area = _walk_reservation(candidate)
             if (
                 occupied.query(area, "intersects").size
                 or any(area.intersects(other) for other in repaired)
