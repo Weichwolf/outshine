@@ -228,12 +228,4 @@ def return_walk_sides(plan, ground):
     if openings.sum() != 2:
         return None
     index = shapely.STRtree(shapely.polygons(ground.vertices[ground.triangles, :2]))
-    # A seam can need exterior knots on one edge and exact knots on
-    # the next. Each edge must pass the same exterior height test.
-    sides = []
-    for edge in edges[~openings]:
-        seated = retaining_ground_contacts(edge[None], ground, index)
-        if seated is None:
-            return None
-        sides.append(seated)
-    return tuple(np.concatenate(parts) for parts in zip(*sides, strict=True))
+    return retaining_ground_contacts(edges[~openings], ground, index)
