@@ -6,12 +6,13 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.terrain.ground_surface import SOIL_MATERIALS, surface_elevations
+from outshine.terrain.rock_support import rock_support
 from outshine.vegetation import Blade, Shoot
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
+from outshine.water.connected_water import OPEN_CHANNEL, STILL_WATER
 
 BANK_REACH_M = 40.0
 WET_MARGIN_M = 5.5
@@ -80,39 +81,46 @@ def reed():
     }
 
 
-def bank_habitat(source, shore, window):
-    natural, wetland, managed = [], [], []
-    for layer, shape, tags in source.features:
-        if layer != "landcover" or not shape.intersects(window):
-            continue
-        cover, kind = tags.get("class"), tags.get("subclass")
-        if cover == "wetland":
-            wetland.append(shapely.make_valid(shape))
-        elif cover == "wood" or (cover == "grass" and kind in {"grass", "meadow"}):
-            natural.append(shapely.make_valid(shape))
-        elif cover in {"grass", "sand"}:
-            managed.append(shapely.make_valid(shape))
-    mapped_wetland = shapely.union_all(wetland)
-    habitat = shapely.union_all(natural).difference(shapely.union_all(managed))
-    water = shapely.union_all([body.footprint for body in shore.bodies])
-    open_ground = habitat.union(mapped_wetland).intersection(window)
-    return open_ground.difference(
-        water.union(shore.protection.footprint)
-    ), mapped_wetland
+def freshwater(body):
+    return (
+        body.water_class in STILL_WATER | OPEN_CHANNEL
+        and not body.intermittent
+        and body.control is None
+    )
 
 
-def bank_plants(surfaces, source, shore, eye, seed, *, exclusion=None):
-    if not shore.contacts:
+def bank_plants(surfaces, source, shore, eye, seed, *, grass, exclusion=None):
+    if not shore.contacts or grass <= 0:
         return
     centre = eye[:2]
-    window = shapely.Point(centre).buffer(BANK_REACH_M + 2)
-    domain, mapped_wetland = bank_habitat(source, shore, window)
-    if exclusion is not None:
-        domain = domain.difference(exclusion)
-    if domain.is_empty:
+    index, owners = shore.coast_segments
+    nearby = index.query(
+        shapely.Point(centre), predicate="dwithin", distance=BANK_REACH_M + WET_MARGIN_M
+    )
+    if not any(freshwater(shore.bodies[i]) for i in np.unique(owners[nearby])):
         return
+    reserved = shapely.union_all(
+        [
+            shore.protection.footprint,
+            exclusion,
+            shore.revetments,
+            *(body.footprint for body in shore.bodies),
+        ]
+    )
+    support = rock_support(surfaces, centre, BANK_REACH_M + 2, reserved)
+    if support is None:
+        return
+    height_at, domain = support
     sites = list(
-        tile_sites(source, centre, BANK_REACH_M, seed ^ 589, density=6.8, cell_size=4)
+        tile_sites(
+            source,
+            centre,
+            BANK_REACH_M,
+            seed ^ 589,
+            density=6.8,
+            cell_size=4,
+            footprint=domain,
+        )
     )
     if not sites:
         return
@@ -120,7 +128,6 @@ def bank_plants(surfaces, source, shore, eye, seed, *, exclusion=None):
     marks = np.concatenate([values for _, values in sites])
     allowed = shapely.contains_xy(domain, *xy.T)
     xy, marks = xy[allowed], marks[allowed]
-    index, owners = shore.coast_segments
     matches, near_water = index.query_nearest(
         shapely.points(xy),
         max_distance=WET_MARGIN_M,
@@ -131,33 +138,29 @@ def bank_plants(surfaces, source, shore, eye, seed, *, exclusion=None):
     if not len(points):
         return
     xy, marks = xy[points], marks[points]
-    wetland = shapely.contains_xy(mapped_wetland, *xy.T)
     lake = np.zeros(len(xy), dtype=bool)
-    level = np.empty(len(xy))
+    level = np.full(len(xy), np.nan)
     body_ids = owners[contacts]
     for i in np.unique(body_ids):
         use = body_ids == i
         body = shore.bodies[i]
+        if not freshwater(body):
+            continue
         level[use] = body.heights(source, xy[use])
-        lake[use] = body.water_class == "lake" and body.control is None
-    height = np.full(len(xy), -np.inf)
-    for name in SOIL_MATERIALS:
-        if name in surfaces:
-            np.maximum(height, surface_elevations(surfaces[name], xy), out=height)
+        lake[use] = body.water_class in STILL_WATER
+    height = height_at(xy)
     above_water = height - level
     anchors = np.column_stack((xy, height - 0.014))
     patches = patch_density(source, xy, seed ^ 7831)
     fade = np.clip((BANK_REACH_M - np.linalg.norm(xy - centre, axis=1)) / 12, 0, 1)
+    moisture = np.clip(1 - (near_water / WET_MARGIN_M) ** 2, 0, 1)
+    moisture *= np.clip(1 - (above_water / 0.92) ** 2, 0, 1)
     active = (
         (above_water >= 0.012)
-        & (above_water < 0.92)
-        & (marks[:, 2] < fade * (0.24 + 0.67 * patches))
+        & (above_water < 0.1 + 0.5 * near_water)
+        & (marks[:, 2] < fade * grass * moisture * (0.24 + 0.67 * patches))
     )
-    tall = (
-        (wetland | (lake & (patches > 0.54)))
-        & (near_water < 2.8)
-        & (above_water < 0.61)
-    )
+    tall = lake & (patches > 0.54) & (near_water < 2.8) & (above_water < 0.61)
     angles = 2 * np.pi * marks[:, 0]
     scales = 0.62 + 0.75 * marks[:, 1] + 0.17 * patches
     clearance = shapely.distance(domain.boundary, shapely.points(xy))
