@@ -530,9 +530,17 @@ class NaturalMaterialsTest(unittest.TestCase):
         fall = wall_runoff_drop(vertices, faces)
         np.testing.assert_allclose(fall, [0, 0, 3, 4] * 2 + [RUNOFF_DROP_M] * 3)
         np.testing.assert_array_equal(fall, wall_runoff_drop(vertices + [9, -12, -7], faces))
+
+    def test_wall_runoff_thins_into_isolated_trickles_below_the_crest(self):
         texture = ground_detail(WALL_RUNOFF)[..., 0]
         self.assertGreater(texture[0].max(), 0.50)
         self.assertGreater(np.ptp(texture[0]), 0.40)
+        drop = (np.arange(len(texture)) + 0.5) * RUNOFF_DROP_M / len(texture)
+        lip = texture[drop < 0.25]
+        lower = texture[(drop >= 1.75) & (drop < 2.25)]
+        self.assertLess(lower.mean(), 0.25 * lip.mean())
+        self.assertLess(np.mean(lower > 0.20), 0.05)
+        self.assertGreater(lower.max(), 0.20)
         np.testing.assert_array_equal(texture[-10:], 0)
 
     def test_retaining_wall_finishes_follow_the_fitted_waterline(self):

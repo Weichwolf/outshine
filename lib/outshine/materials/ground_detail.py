@@ -966,7 +966,7 @@ def wall_runoff():
     stain = np.zeros((SIZE, SIZE))
     for _ in range(38):
         centre = rng.uniform(0, RUNOFF_WIDTH_M)
-        width = rng.uniform(0.034, 0.34)
+        width = rng.uniform(0.045, 0.21)
         length = rng.uniform(0.25, 4.4)
         darkness = rng.uniform(0.15, 0.88)
         wander = rng.uniform(0.008, 0.075) * np.sin(drop * 1.8 + rng.uniform(0, 6.28))
@@ -975,7 +975,11 @@ def wall_runoff():
         taper = width * np.clip(1.1 - 0.67 * drop / length, 0.30, 1)
         reach = np.clip((length - drop) / (0.16 + 0.26 * length), 0, 1)
         stroke = np.exp(-((offset / taper) ** 2))
-        stain = np.maximum(stain, darkness * reach * stroke)
+        # Broad wet patches at the lip narrow into isolated trickles.
+        # Short runs lose their sediment sooner than sustained flows.
+        wash = np.exp(-2.6 * drop / length)
+        channel = stroke ** 5 * np.exp(-1.4 * drop / length)
+        stain = np.maximum(stain, darkness * reach * (0.68 * stroke * wash + 0.32 * channel))
     grain = np.clip(0.88 + 0.15 * noise(rng, (15, 2.2)), 0.45, 1)
     return np.repeat((stain * grain).astype("f4")[..., None], 4, axis=-1)
 
