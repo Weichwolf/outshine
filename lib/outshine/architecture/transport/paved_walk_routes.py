@@ -450,10 +450,11 @@ def find_paved_walk(
     radius = width / (2 * np.cos(np.pi / (4 * segments_per_quadrant)))
     index = surface_index(surface)
     usable = shapely.area(index.geometries) > CONTACT_TOLERANCE_M**2
-    panels = index.geometries[usable]
-    coverage = domain.intersection(shapely.union_all(panels)).buffer(
-        CONTACT_TOLERANCE_M
-    )
+    # Near-coincident rotated corners can drop entire panels during union.
+    # Round only the footprint overlay, keeping the sampled 3D mesh intact.
+    corners = surface.vertices[surface.triangles, :2][usable]
+    pavement = shapely.union_all(shapely.polygons(np.round(corners, 9)))
+    coverage = domain.intersection(pavement).buffer(CONTACT_TOLERANCE_M)
     centre = coverage.buffer(-radius, quad_segs=segments_per_quadrant)
     if centre.is_empty or not shapely.covers(centre, shapely.points(ends)).all():
         return None

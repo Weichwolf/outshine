@@ -8,11 +8,16 @@ import shapely
 from outshine.architecture.transport.bank_walls import bank_wall_faces
 from outshine.geometry.geodesy import metres_at
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.materials.ground_detail import ground_detail
+from outshine.materials.ground_detail import SURFACE_DETAIL, ground_detail
 from outshine.materials.palette import SURFACES
-from outshine.terrain.stone_cover import retaining_wall_wash, wall_runoff_drop
+from outshine.terrain.stone_cover import (
+    DAMP_STONE_SURFACES,
+    retaining_wall_wash,
+    wall_runoff_drop,
+)
 from outshine.water.shore_grade import paved_revetments, shore_grade
 from outshine.water.water_surface import WaterBody
+from outshine.world.scene import SceneView
 
 
 class BankWallTests(TestCase):
@@ -110,6 +115,42 @@ class BankWallTests(TestCase):
             self.assertEqual(whole.keys(), split.keys())
             for name in whole:
                 self.assertAlmostEqual(whole[name], split[name], places=6)
+
+    def test_coping_drains_outward_to_a_bevel_and_keeps_the_dry_crest(self):
+        points, faces = self.draw("lake", 2.)["bank coping"]
+        a, b, c = points[faces].transpose(1, 0, 2)
+        normal = np.cross(b - a, c - a)
+        upper = normal[normal[:, 2] > 0]
+        slope = -upper[:, 0] / upper[:, 2]
+        self.assertTrue((slope > 0).all())
+        self.assertAlmostEqual(slope.max(), 1.)
+        self.assertTrue(0.02 < slope.min() < 0.03)
+        self.assertTrue((points[points[:, 2] == 2., 0] == 0).all())
+        self.assertEqual(SURFACE_DETAIL["bank coping"], "cut limestone")
+        self.assertTrue(np.isfinite(ground_detail("cut limestone")).all())
+
+    def test_facing_resolves_moss_separately_from_lichen(self):
+        scene = SceneView.__new__(SceneView)
+        scene.source = self.source
+        scene.stone_woodland_edge = scene.stone_trail_edge = None
+        scene.substrate_blends = {}
+        scene.canopy_seed = 18
+        for kind, name in (("lake", "bank sandstone"), ("reservoir", "bank concrete")):
+            scene.water_plan = (WaterBody(self.water, 0., water_class=kind),)
+            shore = shore_grade(scene.water_plan, shapely.box(-15, -15, 15, 15), shapely.Polygon())
+            scene.local = SimpleNamespace(support=SimpleNamespace(shore=shore))
+            vertices, faces = self.draw(kind, 3.5)[name]
+            scene.ground_vegetation_prior = SimpleNamespace(stone_moisture=0.84)
+            (material, points, _), = scene.colonized_stone(name, vertices, faces)
+            self.assertEqual(material, DAMP_STONE_SURFACES[name])
+            lichen, moss = scene.substrate_blends[id(points)].T
+            self.assertGreater(lichen.max(), 0.)
+            self.assertGreater(moss[points[:, 2] < 1].mean(), moss[points[:, 2] > 3].mean())
+            self.assertGreater(np.ptp(moss[points[:, 2] < 0.4]), 0.)
+            scene.ground_vegetation_prior.stone_moisture = 0.54
+            (_, points, _), = scene.colonized_stone(name, vertices, faces)
+            dry = scene.substrate_blends[id(points)]
+            self.assertGreater(moss.mean(), dry[:, 1].mean() if dry.ndim == 2 else 0.)
 
     def test_grain_follows_the_axis_of_each_timber(self):
         for material, along in (("bank timber", 1), ("bank timber pile", 0)):
