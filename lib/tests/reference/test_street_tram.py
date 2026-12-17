@@ -25,6 +25,7 @@ from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.lattice import lattice
 from outshine.world.mesh import assemble
 from outshine.world.scene import SceneView
+from outshine.world.view import CameraAnchor, camera_support
 
 
 class StreetTramTests(unittest.TestCase):
@@ -237,6 +238,25 @@ class StreetTramTests(unittest.TestCase):
         self.assertTrue(rails.covers(shapely.Point(5, 0.7535)))
         self.assertTrue(slab.covers(shapely.Point(5, 0)))
         self.assertAlmostEqual(slab.intersection(self.road).area, 0)
+
+    def test_camera_on_tram_slab_preserves_explicit_and_lower_street_support(self):
+        source = SimpleNamespace(
+            height=lambda xy: 0.02 * xy[:, 0],
+            street_tram_lines=(self.line,),
+            features=[],
+        )
+        world = assemble(source, 12)
+        anchor = CameraAnchor((5, 0), 0, False, None)
+        height, material = camera_support(anchor, {}, 1.7, world)
+        self.assertEqual(material, "tram slab")
+        self.assertAlmostEqual(height, 1.8)
+        with self.assertRaisesRegex(ValueError, "no walkable surface"):
+            camera_support(anchor, {"id": "view", "support": "road"}, 1.7, world)
+        v, f = world["tram slab"]
+        below = {"road": (v - [0, 0, 6], f), "tram slab": (v, f)}
+        height, material = camera_support(anchor, {}, 1.7, below)
+        self.assertEqual(material, "road")
+        self.assertAlmostEqual(height, -4.2)
 
     def test_embedded_rail_polish_keeps_the_sloped_track_across_asphalt(self):
         road = shapely.LineString([(0, -14), (0, 14)])
