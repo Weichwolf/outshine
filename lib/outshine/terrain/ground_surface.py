@@ -8,7 +8,11 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 
-from outshine.architecture.transport.footway_joins import footway_joins, public_footway
+from outshine.architecture.transport.footway_joins import (
+    footway_joins,
+    footway_turns,
+    public_footway,
+)
 from outshine.architecture.transport.roadside_walks import fit_roadside_walks
 from outshine.architecture.transport.route_class import (
     NON_PUBLIC,
@@ -316,7 +320,7 @@ def _road_transitions(routes):
         yield material, section.convex_hull
 
 
-def _paved_walk_joins(paths, nodes, footprints, eligible):
+def _paved_walk_joins(paths, nodes, footprints, eligible, domain):
     """Round shared bends within the narrowest arm, leaving road crossings to their solver."""
     centres, radii, finishes = [], [], []
     for point, neighbours in nodes.items():
@@ -343,6 +347,9 @@ def _paved_walk_joins(paths, nodes, footprints, eligible):
         if centres
         else []
     )
+    for turn in footway_turns(paths, nodes, eligible, domain.bounds):
+        finishes.append("sidewalk")
+        joins.append(turn)
     for join in footway_joins(paths, nodes, eligible):
         finishes.append("sidewalk")
         joins.append(join)
@@ -756,7 +763,7 @@ def at_grade_routes(
         nodes = _route_nodes(paths)
     for material, footprint in _path_footprints(paths, nodes, carriageways, restricted):
         footprints[material].append(footprint)
-    for material, join in _paved_walk_joins(paths, nodes, footprints, eligible):
+    for material, join in _paved_walk_joins(paths, nodes, footprints, eligible, domain):
         footprints[material].append(join)
     roads, paths, paving, unpaved, unpaved_roads = (
         clip_route_areas(footprints[name], domain) for name in ROUTE_MATERIALS

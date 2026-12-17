@@ -104,3 +104,68 @@ class FootwayJoinTest(unittest.TestCase):
                 shapely.Point(0.25, 0)
             )
         )
+
+    def test_public_turns_match_for_split_and_continuous_through_paths(self):
+        through = shapely.LineString([(-8, 0), (0, 0), (8, 0)])
+        branch = shapely.LineString([(0, 0), (0, 8)])
+        tags = self.tags | {"surface": "paved", "width": 2}
+        walk = at_grade_routes([(through, tags), (branch, tags)], self.domain)[
+            "sidewalk"
+        ]
+        self.assertTrue(walk.covers(shapely.box(-8, -1, 8, 1)))
+        self.assertTrue(walk.covers(shapely.box(-1, 0, 1, 8)))
+        for side in (-1, 1):
+            self.assertTrue(walk.contains(shapely.Point(side * 1.4, 1.4)))
+            self.assertFalse(walk.contains(shapely.Point(side * 1.6, 1.6)))
+            self.assertFalse(walk.contains(shapely.Point(side * 1.4, -1.4)))
+        split = [
+            (branch.reverse(), tags),
+            (shapely.LineString([(8, 0), (0, 0)]), tags),
+            (shapely.LineString([(0, 0), (-8, 0)]), tags),
+        ]
+        other = at_grade_routes(split, self.domain)["sidewalk"]
+        self.assertLess(walk.symmetric_difference(other).area, 1e-9)
+
+    def test_turns_respect_foot_access_material_cuts_and_short_arms(self):
+        through = shapely.LineString([(-8, 0), (0, 0), (8, 0)])
+        branch = shapely.LineString([(0, 0), (0, 8)])
+        corner = shapely.Point(1.15, 1.15)
+        for attrs in (
+            {"foot": "no"},
+            {"access": "private"},
+            {"subclass": "steps"},
+            {"footway": "crossing"},
+            {"surface": "fine_gravel"},
+        ):
+            with self.subTest(attrs=attrs):
+                routes = [(through, self.tags), (branch, self.tags | attrs)]
+                self.assertFalse(
+                    at_grade_routes(routes, self.domain)["sidewalk"].covers(corner)
+                )
+        short = shapely.LineString([(0, 0), (0, 2)])
+        routes = [(through, self.tags), (short, self.tags)]
+        self.assertFalse(
+            at_grade_routes(routes, self.domain)["sidewalk"].covers(corner)
+        )
+        routes = [(through, self.tags), (branch, self.tags)]
+        cuts = {(None, branch): shapely.box(-1, 0, 1, 1)}
+        self.assertFalse(
+            at_grade_routes(routes, self.domain, walk_cuts=cuts)["sidewalk"].covers(
+                corner
+            )
+        )
+
+    def test_crossroads_keep_square_corners_and_turns_survive_window_clipping(self):
+        through = shapely.LineString([(-8, 0), (0, 0), (8, 0)])
+        north = shapely.LineString([(0, 0), (0, 8)])
+        south = shapely.LineString([(0, 0), (0, -8)])
+        routes = [(through, self.tags), (north, self.tags)]
+        whole = at_grade_routes(routes, self.domain)["sidewalk"]
+        window = shapely.box(1, 1, 5, 5)
+        cropped = at_grade_routes(routes, window)["sidewalk"]
+        self.assertGreater(cropped.area, 0)
+        self.assertLess(
+            cropped.symmetric_difference(whole.intersection(window)).area, 1e-9
+        )
+        cross = at_grade_routes([*routes, (south, self.tags)], self.domain)["sidewalk"]
+        self.assertTrue(cross.intersection(window).is_empty)
