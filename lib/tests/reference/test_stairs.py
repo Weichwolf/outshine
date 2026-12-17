@@ -389,6 +389,35 @@ class StairwayTest(unittest.TestCase):
             rail, iron([*remote, opening], [LineString([(2, 20), (8, 20)])])
         )
 
+    def test_stair_edge_guard_ends_at_solid_walls_and_returns_in_open_bays(self):
+        stair = fit_counted_stairway(LineString([(0, 0), (8, 0)]), 1.8, (0, 1.6), 10)
+
+        def rail(runs, *, y=0.94, low=-1, high=3, material="retaining wall"):
+            mesh = MeshBuffers()
+            for a, b in runs:
+                mesh.add(
+                    material,
+                    [(a, y, low), (b, y, low), (b, y, high), (a, y, high)],
+                    [(0, 1, 2), (0, 2, 3)],
+                )
+            draw_stair_guards(mesh, [stair], [])
+            return np.asarray(mesh["painted iron"][0])
+
+        clear = rail([])
+        wall = [(0, 8)]
+        for finish in ("wall", "retaining wall", "sidewalk"):
+            guarded = rail(wall, material=finish)
+            np.testing.assert_array_equal(guarded, clear[clear[:, 1] < 0])
+        partial = rail([(0, 3), (5, 8)])
+        bay = partial[partial[:, 1] > 0, 0]
+        self.assertGreater(len(bay), 0)
+        self.assertLessEqual(bay.min(), 3.1)
+        self.assertGreaterEqual(bay.max(), 4.9)
+        self.assertGreater(bay.min(), 2.6)
+        self.assertLess(bay.max(), 5.4)
+        for control in (rail(wall, y=1.5), rail(wall, high=0.4), rail(wall, low=2.4)):
+            np.testing.assert_array_equal(control, clear)
+
     def test_ground_stairs_separate_the_handrail_from_exposed_bays(self):
         def rail(count, ground):
             stair = fit_counted_stairway(

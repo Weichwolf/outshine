@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from shapely.geometry.base import BaseGeometry
 
     from outshine.architecture.transport.road_bridge_networks import RoadBridgeNetwork
+    from outshine.architecture.transport.stair_guards import StairGuardSite
     from outshine.architecture.transport.viaducts import Viaduct
     from outshine.architecture.transport.walk_wall_guards import WalkGuardSite
     from outshine.terrain.wall_ground import WallGround
@@ -345,6 +346,7 @@ class GroundContactFit:
     walk_edges: dict[int, list[BaseGeometry]]
     wall_ground: WallGround | None
     walk_guard_sites: tuple[WalkGuardSite, ...]
+    stair_guard_site: StairGuardSite
     rail_decks: Sequence
     rail_deck_switches: Mapping
     rail_approaches: Mapping

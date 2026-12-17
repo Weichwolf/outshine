@@ -13,7 +13,8 @@ from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
 )
 
-from .stair_guards import EDGE_DROP_M, EDGE_PROBE_M, MIN_RUN_M, draw_guard_run
+from .guard_walls import EDGE_PROBE_M, local_faces, wall_probes
+from .stair_guards import EDGE_DROP_M, MIN_RUN_M, draw_guard_run
 
 DROP_M = EDGE_DROP_M
 PROBE_M = EDGE_PROBE_M
@@ -21,23 +22,12 @@ INTERVAL_M = 0.35
 SLOT_REACH_M = 2.0
 OPENING_CLEARANCE_M = 0.05
 FASCIA_INSET_M = 0.012
-WALL_MATERIALS = ("wall", "street base", "foundation", "retaining wall", "glass")
-
-
-def _local_faces(mesh, bounds):
-    vertices, faces = map(np.asarray, mesh)
-    xy = vertices[faces, :2]
-    lower, upper = bounds
-    inside = (xy.max(axis=1) >= lower).all(axis=1) & (xy.min(axis=1) <= upper).all(
-        axis=1
-    )
-    return vertices, faces[inside]
 
 
 def _surrounding_height(meshes, bounds):
     soil, routes = (
         [
-            indexed_surface_elevations(_local_faces(meshes[m], bounds))
+            indexed_surface_elevations(local_faces(meshes[m], bounds))
             for m in names
             if m in meshes and len(meshes[m][1])
         ]
@@ -50,45 +40,6 @@ def _surrounding_height(meshes, bounds):
         return np.maximum.reduce(candidates)
 
     return height
-
-
-def _wall_probes(meshes, bounds):
-    parts = [np.empty((0, 3, 3))]
-    for name, mesh in meshes.items():
-        if name.startswith(WALL_MATERIALS) and len(mesh[1]):
-            vertices, faces = _local_faces(mesh, bounds)
-            parts.append(vertices[faces])
-    walls = np.concatenate(parts)
-    xy = walls[:, :, :2]
-    spans = shapely.box(*np.c_[xy.min(axis=1), xy.max(axis=1)].T)
-    index = shapely.STRtree(spans)
-
-    def blocks(edge, inward, level):
-        start = edge + 0.03 * inward
-        delta = -PROBE_M * inward
-        end = start + delta
-        rays = shapely.box(*np.c_[np.minimum(start, end), np.maximum(start, end)].T)
-        rows, faces = index.query(rays)
-        direction = np.c_[delta[rows], np.zeros(len(rows))]
-        base, middle, corner = walls[faces].transpose(1, 0, 2)
-        u, v = middle - base, corner - base
-        cross = np.cross(direction, v)
-        det = np.einsum("ij,ij->i", u, cross)
-        inv = np.divide(1.0, det, out=np.zeros_like(det), where=abs(det) > 1e-10)
-        wall = np.ones(len(edge), dtype=bool)
-        for height in (0.22, 0.85):
-            up = np.c_[start[rows], level[rows] + height] - base
-            across = np.cross(up, u)
-            a = np.einsum("ij,ij->i", up, cross) * inv
-            b = np.einsum("ij,ij->i", direction, across) * inv
-            t = np.einsum("ij,ij->i", v, across) * inv
-            hit = (inv != 0) & (a >= 0) & (b >= 0) & (a + b <= 1) & (t >= 0) & (t <= 1)
-            solid = np.zeros(len(edge), dtype=bool)
-            solid[rows[hit]] = True
-            wall &= solid
-        return wall
-
-    return blocks
 
 
 def _guard_open_side(meshes, height, edge, directions, openings, extent, ground, walls):
@@ -135,7 +86,7 @@ def draw_passage_guards(meshes, passages, extent):
             [PROBE_M],
         ]
         ground = _surrounding_height(meshes, bounds)
-        walls = _wall_probes(meshes, bounds)
+        walls = wall_probes(meshes, bounds)
         sections = floor.route.sections
         sides = sections.transpose(1, 0, 2)
         rim = floor.footprint.boundary.buffer(CONTACT_TOLERANCE_M)
@@ -216,7 +167,7 @@ def _boarding_track(meshes, platform, opening, bounds):
     # level even when only a short length has fitted door contacts.
     if "rail head" not in meshes or not len(meshes["rail head"][1]):
         return False
-    vertices, faces = _local_faces(meshes["rail head"], bounds)
+    vertices, faces = local_faces(meshes["rail head"], bounds)
     heads = vertices[faces]
     hits = shapely.intersects_xy(opening, *heads[:, :, :2].mean(axis=1).T)
     if not hits.any():
@@ -245,7 +196,7 @@ def draw_platform_opening_guards(meshes, platforms, extent):
             if _boarding_track(meshes, platform, opening, bounds):
                 continue
             ground = _surrounding_height(meshes, bounds)
-            walls = _wall_probes(meshes, bounds)
+            walls = wall_probes(meshes, bounds)
             for edge, directions in _rim_sections(ring):
                 keep_open = openings
                 if slot is not None:

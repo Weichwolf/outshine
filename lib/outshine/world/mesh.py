@@ -105,6 +105,7 @@ from outshine.architecture.transport.bridge_caps import (
     RoadCapJoints,
     road_cut_walls,
 )
+from outshine.architecture.transport.bridge_passages import CLEARANCE_M
 from outshine.architecture.transport.bridgehead_fit import (
     bridgehead_deck_limit,
     draw_bridgehead,
@@ -136,6 +137,7 @@ from outshine.architecture.transport.funicular import (
     funicular_clearance,
     plan_funiculars,
 )
+from outshine.architecture.transport.guard_walls import site_wall_probes
 from outshine.architecture.transport.lift_footbridge_geometry import (
     draw_station_footbridge,
 )
@@ -177,6 +179,7 @@ from outshine.architecture.transport.stacked_bridge_feeders import (
     draw_water_bridge_feeder,
     fit_stacked_bridges,
 )
+from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.stairs import ground_flights
 from outshine.architecture.transport.station_footbridges import plan_station_footbridges
 from outshine.architecture.transport.station_lighting import (
@@ -2010,33 +2013,6 @@ def _assemble(
             *support.ground_pavement_faces.get("paving", ()),
             slice(approach_start, approach_stop),
         )
-    if fitted.walk_guard_sites:
-        access = (
-            *(area for front in fronts.values() for area in front.access_areas()),
-            *(service.approach for service in architecture.service_access),
-            *(
-                area
-                for plan in architecture.parking_stair_access
-                for area in (
-                    plan.lower.footprint,
-                    plan.stair.footprint,
-                    plan.gallery.footprint,
-                )
-            ),
-            *(canopy.footprint for canopy in architecture.entrance_canopies.values()),
-            *(
-                area
-                for drive in planned_parking_drives
-                for area in (drive.connection.road.footprint, drive.landing)
-            ),
-        )
-        for guard_site in fitted.walk_guard_sites:
-            margin = guard_site.footprint.buffer(RECESSED_GUARD_REACH_M)
-            occupied = shapely.union_all(
-                [margin.intersection(area) for area in access if area.intersects(margin)]
-            )
-            guard_ground = wall_ground or WallGround.cropped(meshes, margin.bounds)
-            draw_walk_wall_guards(meshes, guard_site, occupied, guard_ground.heights)
     stair_sites = shapely.STRtree([s.footprint for s in fitted.ground_stairs])
     facade_obstacles = shapely.STRtree(footprints)
     building_lights = [
@@ -2122,6 +2098,54 @@ def _assemble(
     )
     architecture.stoop_luminaires = tuple(
         seat for seat in building_lights if isinstance(seat, StoopLuminaire)
+    )
+    # Resolve both sides against the emitted facades, including their openings.
+    site = fitted.stair_guard_site
+    guard_sites = (*site.stairs, *fitted.walk_guard_sites)
+    walls = site_wall_probes(meshes, guard_sites) if guard_sites else None
+    if fitted.walk_guard_sites:
+        access = (
+            *(area for front in fronts.values() for area in front.access_areas()),
+            *(service.approach for service in architecture.service_access),
+            *(
+                area
+                for plan in architecture.parking_stair_access
+                for area in (
+                    plan.lower.footprint,
+                    plan.stair.footprint,
+                    plan.gallery.footprint,
+                )
+            ),
+            *(canopy.footprint for canopy in architecture.entrance_canopies.values()),
+            *(
+                area
+                for drive in planned_parking_drives
+                for area in (drive.connection.road.footprint, drive.landing)
+            ),
+        )
+        for guard_site in fitted.walk_guard_sites:
+            margin = guard_site.footprint.buffer(RECESSED_GUARD_REACH_M)
+            occupied = shapely.union_all(
+                [
+                    margin.intersection(area)
+                    for area in access
+                    if area.intersects(margin)
+                ]
+            )
+            guard_ground = wall_ground or WallGround.cropped(meshes, margin.bounds)
+            draw_walk_wall_guards(
+                meshes, guard_site, occupied, guard_ground.heights, walls=walls
+            )
+    draw_stair_guards(
+        meshes,
+        site.stairs,
+        site.landings,
+        site.attached,
+        keep_clear=tuple(walk.floor for walk in bridge_walks),
+        headroom=CLEARANCE_M,
+        ground_stairs=fitted.ground_stairs,
+        wall_ground=wall_ground,
+        walls=walls,
     )
     for tower in towers.values():
         if extent.intersects(tower.outline):

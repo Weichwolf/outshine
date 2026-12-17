@@ -1,5 +1,6 @@
 """Stone coping, square piers and open iron guards on exposed stair sides."""
 
+from dataclasses import dataclass
 from itertools import pairwise
 from types import SimpleNamespace
 
@@ -11,8 +12,9 @@ from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_members import rectangular_member
 from outshine.terrain.wall_ground import WallGround
 
+from .guard_walls import EDGE_PROBE_M, site_wall_probes, wall_spans
+
 EDGE_DROP_M = 0.55
-EDGE_PROBE_M = 0.20
 END_INSET_M = 0.13
 MIN_RUN_M = 0.42
 COMPACT_POST_WIDTH_M = 0.08
@@ -21,6 +23,13 @@ HANDRAIL_HEIGHT_M = 0.96
 HANDRAIL_EXTENSION_M = 0.30
 MAX_GUARD_POST_SPACING_M = 1.7
 MAX_GUARD_INFILL_SPACING_M = 0.17
+
+
+@dataclass(frozen=True, slots=True)
+class StairGuardSite:
+    stairs: tuple
+    landings: tuple
+    attached: tuple
 
 
 def exposed_runs(side, exterior, stations):
@@ -151,6 +160,20 @@ def draw_guard_run(
             )
 
 
+def _open_stair_edges(stair, exterior, walls):
+    """Keep exposed edges on either side, including gaps in a partial wall."""
+    sides = stair.sections.transpose(1, 0, 2)
+    for side, other in zip(sides, sides[::-1], strict=True):
+        edges = np.empty((len(stair.heights), 2, 3))
+        edges[:, :, :2] = np.stack((side[:-1], side[1:]), axis=1)
+        edges[:, :, 2] = stair.heights[:, None]
+        inward = other - side
+        spans = wall_spans(edges, np.stack((inward[:-1], inward[1:]), axis=1), walls)
+        if not spans.is_empty:
+            exterior = exterior.difference(spans.buffer(4e-6))
+    return exterior
+
+
 def _drop_stations(stair, side, inward, stations, ground):
     # Evaluate the actual tread level, including the high side of each riser.
     lengths = np.diff(stations)
@@ -272,6 +295,7 @@ def draw_stair_guards(
     post_spacing=MAX_GUARD_POST_SPACING_M,
     ground_stairs=(),
     wall_ground=None,
+    walls=None,
 ):
     if not stairs:
         return
@@ -279,6 +303,8 @@ def draw_stair_guards(
     contacts = shapely.STRtree(attached)
     clearances = shapely.STRtree([floor.footprint for floor in keep_clear])
     grounded = {id(stair) for stair in ground_stairs}
+    if walls is None:
+        walls = site_wall_probes(meshes, stairs)
     for stair in stairs:
         on_ground = id(stair) in grounded
         if not on_ground and abs(stair.heights[-1] - stair.heights[0]) < 0.50:
@@ -292,6 +318,7 @@ def draw_stair_guards(
         if len(edges):
             joins = shapely.union_all(contacts.geometries[np.sort(edges)])
             exterior = exterior.difference(joins.buffer(2e-6))
+        exterior = _open_stair_edges(stair, exterior, walls)
         nearby = clearances.query(stair.footprint.buffer(0.1), "intersects")
         if not len(nearby):
             ground = None
