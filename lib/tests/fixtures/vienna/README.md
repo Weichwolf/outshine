@@ -530,7 +530,7 @@ The outer height field still quantizes roofs.
 
 The native Wien capture is a historical diagnostic comparison. Visual acceptance uses the
 twelve pedestrian cameras. Compare the historical view in
-`build/shots/places/Wien.png` (Blender) and `build/shots/glsl/Wien.png` (standalone GPU).
+`build/shots/experiments/Wien.png` (Blender EEVEE) and `build/shots/places/Wien.png` (standalone GPU).
 Both consume the same camera, source products, material values, sun direction and tree
 instances. GLSL uses Outshine's metal/rough BRDF and atmospheric lookup kernels. Aerial
 perspective uses the ratio of transmittance at the eye and surface along each ray,
@@ -573,6 +573,6 @@ build/blender-python/bin/python -m lib.tests.render_places --backend glsl --plac
 build/blender-python/bin/python -m lib.tests.fixtures.vienna.compare_wien
 ```
 
-The comparison writes all three views at the same scale to `build/shots/comparison/Wien.png`.
+The comparison writes all three views at the same scale to `build/shots/experiments/Wien-comparison.png`.
 Check the bridgehead and approaches, riverbanks, city silhouette and mountain ridge before
 judging material and lighting differences. Vegetation stays enabled in both generated views.

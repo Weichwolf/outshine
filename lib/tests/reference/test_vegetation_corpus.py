@@ -474,7 +474,7 @@ class VegetationCorpusTest(unittest.TestCase):
                     self.assertEqual(call.args[2], frame)
                     frames.append(str(frame))
             blender.assert_called_once()
-            self.assertEqual(blender.call_args.args[1], [frames, str(output / "agx")])
+            self.assertEqual(blender.call_args.args[1], [frames, str(output)])
 
     def test_cli_replays_only_selected_walk_samples(self):
         args = [
