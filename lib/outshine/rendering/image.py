@@ -194,27 +194,31 @@ def gl_context():
     software = ("llvmpipe", "softpipe", "swrast", "software rasterizer")
     if "GLCONTEXT_DEVICE_INDEX" in os.environ:
         return create(require=410, backend="egl")
-    fallback = False
+    software_index = None
     for index in count():
         try:
             context = create(require=410, backend="egl", device_index=index)
-        except Exception:
-            if not fallback and not os.environ.get("DISPLAY"):
+        except Exception as error:
+            # glcontext reports both inaccessible devices and end of enumeration
+            # as Exception. Only initialization failure identifies a present device.
+            if str(error).startswith("eglInitialize failed"):
+                continue
+            if software_index is None and not os.environ.get("DISPLAY"):
                 raise
             break
         renderer = context.info["GL_RENDERER"].lower()
         if not any(driver in renderer for driver in software):
             return context
         context.release()
-        fallback = True
+        software_index = index
 
     if os.environ.get("DISPLAY"):
         try:
             return create(require=410)
         except Exception:
-            if not fallback:
+            if software_index is None:
                 raise
-    return create(require=410, backend="egl")
+    return create(require=410, backend="egl", device_index=software_index)
 
 
 def blender_run(expression, request, binary=None):

@@ -68,6 +68,31 @@ class RenderDevices(unittest.TestCase):
             self.assertIs(gl_context(), gpu)
             gl.create_standalone_context.assert_called_with(require=410)
 
+    def test_headless_linux_skips_unavailable_devices_and_retains_software_fallback(
+        self,
+    ):
+        gl = Mock()
+        cpu = Mock(info={"GL_RENDERER": "llvmpipe"})
+        gpu = Mock(info={"GL_RENDERER": "GPU"})
+        unavailable = RuntimeError("eglInitialize failed (0x3001)")
+        with (
+            patch.dict("sys.modules", {"moderngl": gl}),
+            patch("sys.platform", "linux"),
+            patch.dict("os.environ", {}, clear=True),
+        ):
+            gl.create_standalone_context.side_effect = [unavailable, gpu]
+            self.assertIs(gl_context(), gpu)
+            gl.create_standalone_context.side_effect = [
+                unavailable,
+                cpu,
+                RuntimeError(),
+                cpu,
+            ]
+            self.assertIs(gl_context(), cpu)
+            gl.create_standalone_context.assert_called_with(
+                require=410, backend="egl", device_index=1
+            )
+
     def test_macos_uses_native_opengl_context(self):
         gl = Mock()
         with (
