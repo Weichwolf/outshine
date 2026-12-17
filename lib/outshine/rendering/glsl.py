@@ -102,9 +102,11 @@ from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering import portal_irradiance
 from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.display import (
+    DAYLIGHT_BANDS,
     DISPLAY_EXPOSURE_EV,
     DISPLAY_LUT,
     DISPLAY_LUT_SIDE,
+    daylight_weight,
     display_parameters,
 )
 from outshine.rendering.lunar import (
@@ -1614,7 +1616,7 @@ out vec4 fragColor;
         image.release()
 
 
-def save_view(ctx, target, path, *, linear, exposure_ev):
+def save_view(ctx, target, path, *, linear, exposure_ev, daylight=0.0):
     path.parent.mkdir(parents=True, exist_ok=True)
     width, height = target.size
     if linear:
@@ -1637,6 +1639,10 @@ def save_view(ctx, target, path, *, linear, exposure_ev):
         program["sceneColour"].value = 0
         program["displayLut"].value = 1
         program["exposure"].value = 2.0**exposure_ev
+        program["luma"].value = tuple(V_LUMA)
+        program["daylightBands"].value = tuple(
+            value for gain, knee in DAYLIGHT_BANDS for value in (daylight * gain, knee)
+        )
         quad.render(moderngl.TRIANGLES, vertices=3)
         image = Image.frombytes("RGB", display.size, display.read(components=3, alignment=1))
         profile = PngInfo()
@@ -2465,7 +2471,8 @@ def render(
     atlas_layout.release()
     if sun_map_texture is not None:
         sun_map_texture.release()
-    save_view(ctx, target, Path(output), linear=linear, exposure_ev=world.exposure_ev)
+    response = daylight_weight(world.sun[2])
+    save_view(ctx, target, Path(output), linear=linear, exposure_ev=world.exposure_ev, daylight=response)
     target.release()
     scene_depth.release()
     scene_colour.release()
@@ -2489,7 +2496,7 @@ def render(
     )
     if not linear:
         parameters["display"] = display_parameters(
-            world.exposure_ev + DISPLAY_EXPOSURE_EV, lookup=True
+            world.exposure_ev + DISPLAY_EXPOSURE_EV, lookup=True, daylight=response
         )
     record_render(output, parameters, linear=linear)
     print(

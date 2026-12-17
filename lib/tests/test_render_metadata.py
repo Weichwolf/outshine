@@ -103,6 +103,7 @@ class RenderMetadataTest(TestCase):
                 fov=48.0,
                 clip_near_m=0.0075,
                 exposure_ev=0.25,
+                sun=np.array([0., 0.8, 0.6]),
                 weather="clear",
                 weather_state=None,
                 regional_terrain_projection=SimpleNamespace(
@@ -133,6 +134,7 @@ class RenderMetadataTest(TestCase):
             self.assertIs(decoded["resolved"]["natural_terrain_relief"], True)
             self.assertIs(decoded["resolved"]["regional_ground_transitions"], True)
             self.assertEqual(decoded["resolved"]["camera"]["absolute_eye_m"], 105)
+            self.assertEqual(decoded["resolved"]["camera"]["sun_up"], 0.6)
             self.assertEqual(decoded["resolved"]["camera"]["clip_near_m"], 0.0075)
             self.assertAlmostEqual(decoded["resolved"]["camera"]["latitude"], 19.9999)
             self.assertAlmostEqual(decoded["resolved"]["camera"]["longitude"], 30.0002)

@@ -672,6 +672,15 @@ state. They evaluate their own lighting and visibility passes and share the
 sky and display contracts. The PNG records the resolved camera, source
 receipts and render metadata.
 
+The daylight display response in `rendering/display.py` follows reconstruction
+and atmospheric composition. It uses camera-compensated Rec. 709 luminance
+to scale RGB together before AgX. Its strength varies smoothly with solar
+elevation from zero at the horizon to full strength at twelve degrees.
+The response is independent of frame statistics so that moving the camera
+does not change the tone of a stationary surface. Linear exports retain the
+original radiance and record the upward component of the sun direction for
+display replay. Older exports without this value keep their original look.
+
 The GLSL spotlight atlas uses the shared vertex transform with a depth-only
 fragment shader. The pass borrows position, index and instance buffers from
 the colour draws. Its temporary vertex arrays and filtered instance lists
