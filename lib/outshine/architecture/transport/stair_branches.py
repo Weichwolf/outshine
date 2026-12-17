@@ -202,6 +202,11 @@ def receiving_aprons(features, stairs, domain, blocked, joined, replaced, *, hei
             )
         else:
             wing = edge.buffer(reach).intersection(walk, grid_size=1e-6)
+            if direction is not None:
+                # Taper the exposed corner between the full stair seam and
+                # the outgoing pavement, retaining their entire overlap.
+                overlap = cap.intersection(walk, grid_size=1e-6)
+                cap = shapely.convex_hull(shapely.GeometryCollection([edge, overlap]))
         # Both clipping the walk and snapping its union with the cap can
         # leave linework. Only the paved area belongs in the stair cut.
         paved = cap.union(polygonal_area(wing), grid_size=1e-6)

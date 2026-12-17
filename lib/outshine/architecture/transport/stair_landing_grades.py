@@ -79,6 +79,21 @@ def _junctions(stairs, routes, roads):
                     )
 
 
+def _height_indices(xy, edges, movable):
+    # Resolve sub-contact edges with one unknown height. Keep the original
+    # triangle coordinates for every slope bound and leave all pins intact.
+    short = edges[movable[edges].all(axis=1)]
+    short = short[
+        np.linalg.norm(xy[short[:, 0]] - xy[short[:, 1]], axis=1) <= CONTACT_TOLERANCE_M
+    ]
+    if not len(short):
+        return None
+    graph = sparse.coo_matrix((np.ones(len(short)), short.T), shape=(len(xy), len(xy)))
+    _, group = sparse.csgraph.connected_components(graph, directed=False)
+    _, first = np.unique(group, return_index=True)
+    return first[group]
+
+
 def _fit(triangles, tread, walk, axis, width, level, reach, terrace):
     if len(triangles) > JUNCTION_BUDGET.max_faces:
         return
@@ -122,8 +137,8 @@ def _fit(triangles, tread, walk, axis, width, level, reach, terrace):
         return
     z = native.copy()
     z[seam] = level
-    free = np.flatnonzero(~(locked | seam))
-    if not len(free):
+    movable = ~(locked | seam)
+    if not movable.any():
         return
     along = np.diff(shapely.get_coordinates(axis), axis=0)[0] / axis.length
     frame = np.stack([along, along[::-1] * [-1, 1]])
@@ -134,6 +149,11 @@ def _fit(triangles, tread, walk, axis, width, level, reach, terrace):
     )
     matrix = _gradient_matrix(faces[valid], weights, len(xy))[:, :-1]
     limits = np.maximum(abs(matrix @ native), MAXIMUM_GRADE).reshape(-1, 2)
+    indices = _height_indices(xy, edges, movable)
+    if indices is not None:
+        movable &= indices == np.arange(len(xy))
+        matrix = _gradient_matrix(indices[faces[valid]], weights, len(xy))[:, :-1]
+    free = np.flatnonzero(movable)
     # Treads publish their own flat floor. Their buried support can slope.
     limits[(inside & walk)[valid]] = (MAXIMUM_GRADE - 1e-5, LANDING_CROSSFALL - 0.0002)
     constraints = sparse.vstack([matrix, -matrix])
@@ -152,6 +172,8 @@ def _fit(triangles, tread, walk, axis, width, level, reach, terrace):
             np.zeros(len(free)),
             JUNCTION_BUDGET,
         )
+        if fitted is not None and indices is not None:
+            fitted = fitted[indices]
         if fitted is not None and np.max(abs(fitted - native)) <= max_change:
             return fitted[faces]
 
