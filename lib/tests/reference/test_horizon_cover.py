@@ -16,9 +16,13 @@ from outshine.geometry.geodesy import (
 )
 from outshine.geometry.triangle_clip import clip_triangles
 from outshine.materials.canopy_material import (
+    CANOPY_RAY_STEPS,
+    ROOTED_SHADOW_SUBDIVISIONS,
+    _receiver_mean,
     canopy_lighting_tile,
     canopy_ray_path,
     canopy_transfer_texture,
+    rooted_crown_horizon,
     rooted_lighting,
     toksvig_alpha_squared,
 )
@@ -114,6 +118,41 @@ def woodland_weather(root_zone):
 
 
 class HorizonCoverTest(unittest.TestCase):
+    def test_crown_receivers_match_interleaved_and_floor_reductions(self):
+        rng = np.random.default_rng(697)
+        for rows, cols in ((13, 5), (1, 9), (6, 1), (1, 1)):
+            shape = rows, 2, cols, 2
+            for dtype in (np.float32, np.float64):
+                planes = [rng.random(shape, dtype=dtype)]
+                planes.extend(rng.random(shape, dtype=np.float32) for _ in range(3))
+                rgba = np.stack(planes, axis=-1)
+                expected = rgba.mean(axis=(1, 3))
+                for i, plane in enumerate(planes):
+                    np.testing.assert_array_equal(
+                        _receiver_mean(plane, rgba_dtype=rgba.dtype), expected[..., i], strict=True,
+                    )
+                    np.testing.assert_array_equal(
+                        _receiver_mean(plane), plane.mean(axis=(1, 3)), strict=True,
+                    )
+
+    def test_crown_horizon_matches_independent_bilinear_samples(self):
+        height = np.random.default_rng(933).random((180, 195), dtype=np.float32)
+        centre = np.s_[75:99, 80:127]
+        rows, cols = np.mgrid[centre]
+        for ray in ((0., 1.), (-1., 0.), (.6, -.8), (-.8, -.6), (-1.e-20, 1.)):
+            expected = np.zeros_like(height[centre])
+            for step in CANOPY_RAY_STEPS:
+                dx, dy = np.asarray(ray) * ROOTED_SHADOW_SUBDIVISIONS * step
+                col, row = int(np.floor(dx)), int(np.floor(dy))
+                x, y = float(dx - col), float(dy - row)
+                r, c = rows + row, cols + col
+                a = (1 - x) * height[r, c] + x * height[r, c + 1]
+                b = (1 - x) * height[r + 1, c] + x * height[r + 1, c + 1]
+                slope = ((1 - y) * a + y * b - height[centre]) / (step * 6.)
+                expected = np.maximum(expected, slope)
+            actual = rooted_crown_horizon(height, centre, 6., ray)
+            np.testing.assert_array_equal(actual, expected, strict=True)
+
     def test_orthographic_forest_samples_land_on_the_wgs84_surface(self):
         x, y = np.meshgrid(np.linspace(-100_000, 100_000, 9), np.linspace(-80_000, 80_000, 7))
         for latitude, longitude in ((0, 179.99), (48, -90), (-82, 4), (90, 36)):
