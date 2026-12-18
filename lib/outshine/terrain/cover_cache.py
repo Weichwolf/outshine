@@ -74,3 +74,43 @@ def update_projection(source, key, paths, stands, pixels, profile, paint):
         stands = changed
     paint(stands)
     store_partition(path, key, **arrays)
+
+
+def regional_projection(source, key, paths, ranges, near, omitted, roots, origin, pitch, radius):
+    """Keep the last regional woodland sums and identify receivers to repaint."""
+    path = source.cover_cache / f"{key}.npz"
+    inputs = {"nodes": paths.nodes, "ranges": ranges[near], "omitted": omitted}
+    shape = paths.shape
+    fields = [(name, a.shape, a.dtype) for name, a in inputs.items()]
+    fields.extend((
+        ("alpha", shape, np.float32),
+        ("optical", (*shape, 4), np.float32),
+        ("profile", (*shape, 4), np.float32),
+    ))
+    saved = _read(path, key, fields)
+
+    def save(alpha, optical, profile):
+        store_partition(path, key, **inputs, alpha=alpha, optical=optical, profile=profile)
+
+    if saved is None:
+        return None, None, save
+    nodes, previous, fractions, *sums = saved
+    changed = paths.changed_cells(nodes)
+    changed[near] |= inputs["ranges"] != previous
+    # A geometry handover can change optical depth at every receiver under
+    # the crown kernel, including quarters in neighbouring texels.
+    moved = roots[fractions != omitted]
+    if len(moved):
+        if len(moved) > changed.size // 4:
+            return None, None, save
+        cells = np.floor((moved - origin) / pitch).astype(int)
+        dx, dy = np.ceil(radius / pitch).astype(int)
+        height, width = shape
+        for x in range(-dx, dx + 1):
+            cols = np.clip(cells[:, 0] + x, 0, width - 1)
+            for y in range(-dy, dy + 1):
+                rows = np.clip(cells[:, 1] + y, 0, height - 1)
+                changed[rows, cols] = True
+    for field in sums:
+        field[changed] = 0
+    return sums, changed, save if changed.any() else None
