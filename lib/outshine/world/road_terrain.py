@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.architecture.transport.grade_constraints import corridor_faces
 from outshine.architecture.transport.promenade_grades import promenade_grades
 from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
@@ -511,9 +512,6 @@ class RoadTerrain:
             for n, _, t in local
         ):
             return None
-        a, b = self._initial_grade(first), self._initial_grade(second)
-        if a is None or b is None or not (a.street_adjusted or b.street_adjusted):
-            return None
         stride = WORLD_CELLS >> TERRAIN_ZOOM
         x, y = first[1] * stride, second[2] * stride
         west = x + stride * (1 if axis == 0 else 3) // 4
@@ -526,15 +524,30 @@ class RoadTerrain:
         roads = tuple(
             carriageway_axes(graph.paths, project, shapely.box(*axes[0], *axes[-1]))
         )
+        if not roads:
+            return None
+        # A seam fit needs a rail bed touching a focused face. Check the
+        # complete cell bounds before solving either neighbouring tile.
+        vertices, quads = lattice(axes[:, 0], axes[:, 1], np.zeros(len(axes) ** 2))
+        focus = abs(
+            vertices[quads, 1 - axis].mean(axis=1) - axes[q, 1 - axis]
+        ) <= 4 * max(ROAD_WIDTH.values())
+        points = vertices[quads[focus].ravel(), :2]
+        if not len(points):
+            return None
+        bounds = shapely.box(*points.min(axis=0), *points.max(axis=0))
+        hits, _, _ = corridor_faces(shapely.STRtree([bounds]), tracks, TRAM_BED_WIDTH_M)
+        if not len(hits):
+            return None
+        a, b = self._initial_grade(first), self._initial_grade(second)
+        if a is None or b is None or not (a.street_adjusted or b.street_adjusted):
+            return None
         height = (
             strip(a.height[:, middle], b.height[:, middle])
             if axis == 0
             else strip(a.height[middle].T, b.height[middle].T).T
         )
-        vertices, quads = lattice(axes[:, 0], axes[:, 1], height)
-        focus = abs(
-            vertices[quads, 1 - axis].mean(axis=1) - axes[q, 1 - axis]
-        ) <= 4 * max(ROAD_WIDTH.values())
+        vertices[:, 2] = height.ravel()
         water = [g for n, g, _ in local if n == "water"]
         fitted = street_datum(
             vertices, quads, tracks, roads, water, features=local, seam=focus
