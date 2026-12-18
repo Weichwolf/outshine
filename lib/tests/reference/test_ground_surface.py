@@ -112,10 +112,11 @@ from outshine.terrain.window_join import (
     split_candidates,
 )
 from outshine.vegetation.woodland import woodland_surface
-from outshine.water.shore_grade import shore_grade
+from outshine.water.shore_grade import CONTACT_TOLERANCE_M, shore_grade
 from outshine.water.shore_mesh import dry_shore_edges, join_water_window
 from outshine.water.water_surface import WaterBody
 from outshine.world.geometry_products import LocalGeometry
+from outshine.world.ground_contacts import _grade_terrain
 from outshine.world.mesh import assemble
 from outshine.world.regional import (
     REGIONAL_CODES,
@@ -2248,6 +2249,40 @@ class GroundSurfaceTest(unittest.TestCase):
             a = support_height(meshes["grass"], (east, 0)).max()
             b = support_height(meshes["ground"], (east, 0)).max()
             self.assertAlmostEqual(a, b, places=6)
+
+    def test_shared_soil_corners_keep_distinct_levels_and_panel_order(self):
+        water = WaterBody(box(-20, -20, 20, 0), 0.)
+        shore = shore_grade((water,), box(-25, -25, 25, 25), box(-1, 1, 1, 5))
+        source = SimpleNamespace(lon=0., lat=0., datum=0., metres=np.full(2, 111000.))
+        corners = np.array([[0., 2., 8.], [3., 6., 1.], [0., 2., 3.], [12., 8., 2.]])
+        order = np.random.default_rng(403).integers(0, len(corners), size=4096)
+        expected = corners[order]
+        expected[:, 2] += 0.25
+        expected = shore.deform(source, expected)
+        stamps = SimpleNamespace(heights=lambda points: points[:, 2] + 0.25)
+        with patch.object(stamps, "heights", wraps=stamps.heights) as heights:
+            actual = _grade_terrain(shore, source, corners[order], stamps)
+        self.assertEqual(len(heights.call_args.args[0]), len(corners))
+        np.testing.assert_array_equal(actual, expected, strict=True)
+
+    def test_dry_edge_grid_keeps_exact_contact_order_with_repeated_faces(self):
+        water = WaterBody(box(-100, -100, 100, 0) - box(-3, -15, 3, -5), 0.)
+        shore = shore_grade((water,), box(-150, -150, 150, 150), Polygon())
+        tol = CONTACT_TOLERANCE_M
+        offsets = np.array([0., -5., tol, -tol, 1.01 * tol, 10., -15., 120.])
+        xyz = np.array([[-1., 0., 1.], [1., 0., 2.], [0., 0.5, 3.]])
+        vertices = np.tile(xyz, (len(offsets), 1))
+        vertices[:, 1] += np.repeat(offsets, 3)
+        faces = np.tile(np.arange(len(vertices)).reshape(-1, 3), (150, 1))
+        faces[::7] = faces[::7, ::-1]
+        triangles = vertices[faces]
+        upward = triangles[:, 0, 1] == triangles[:, 1, 1]
+        sides = triangles[upward][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2, 3)
+        expected = sides[shapely.dwithin(
+            shapely.points(sides[:, :, :2].mean(axis=1)), water.footprint.boundary, tol
+        )]
+        self.assertGreater(len(expected), 0)
+        np.testing.assert_array_equal(dry_shore_edges(shore, vertices, faces), expected)
 
     def test_local_water_rim_uses_the_partitioned_bank_edges(self):
         water = WaterBody(Polygon([(-30, -30), (-2.3, -30), (4.7, 30), (-30, 30)]), 0.0)

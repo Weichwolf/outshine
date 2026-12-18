@@ -150,15 +150,13 @@ class ShoreGrade:
         dry = extent.difference(wet, grid_size=1e-6)
         return shapely.intersection(contours, dry, grid_size=1e-6).tolist()
 
-    @cached_property
-    def _bank_grid(self):
-        """Mark all cells touched by the reach of any shoreline segment."""
+    def _segment_grid(self, pad, spacing, resolution):
+        """Mark all cells touched by expanded shoreline segment bounds."""
         index, _ = self.coast_segments
         bounds = shapely.bounds(index.geometries)
-        pad = SHORE_REACH_M + CONTACT_TOLERANCE_M
         lower, upper = bounds[:, :2] - pad, bounds[:, 2:] + pad
         origin = lower.min(axis=0)
-        pitch = np.maximum(SHORE_REACH_M, (upper.max(axis=0) - origin) / 128)
+        pitch = np.maximum(spacing, (upper.max(axis=0) - origin) / resolution)
         left, bottom = np.floor((lower - origin) / pitch).astype(int).T
         right, top = np.floor((upper - origin) / pitch).astype(int).T + 1
         # Difference array keeps long diagonal segments bounded in cost.
@@ -167,8 +165,20 @@ class ShoreGrade:
             np.add.at(delta, (x, y), sign)
         return origin, pitch, delta.cumsum(axis=0).cumsum(axis=1) > 0
 
+    @cached_property
+    def _bank_grid(self):
+        return self._segment_grid(SHORE_REACH_M + CONTACT_TOLERANCE_M, SHORE_REACH_M, 128)
+
+    @cached_property
+    def _contact_grid(self):
+        return self._segment_grid(2 * CONTACT_TOLERANCE_M, 1., 512)
+
     def _bank_rows(self, xy):
-        origin, pitch, cells = self._bank_grid
+        return self._grid_rows(xy, self._bank_grid)
+
+    @staticmethod
+    def _grid_rows(xy, grid):
+        origin, pitch, cells = grid
         # The last row and column are empty sentinels beyond the shore.
         x, y = np.floor((xy - origin) / pitch).astype(int).T
         return np.flatnonzero(cells[x.clip(-1, len(cells) - 1), y.clip(-1, cells.shape[1] - 1)])
@@ -272,25 +282,30 @@ class ShoreGrade:
             return ground
         return np.column_stack((ground[:, :2], self.heights(source, ground)))
 
-    def _bank_contacts(self, banks):
+    def _bank_contacts(self, xy):
         index, owners = self.coast_segments
-        midpoints = shapely.points(banks[:, :, :2].mean(axis=1))
+        selected = None
+        if len(index) and len(xy) >= 1024:
+            selected = self._grid_rows(xy, self._contact_grid)
+            xy = xy[selected]
         hits, segments = index.query(
-            midpoints, predicate="dwithin", distance=CONTACT_TOLERANCE_M
+            shapely.points(xy), predicate="dwithin", distance=CONTACT_TOLERANCE_M
         )
+        if selected is not None:
+            hits = selected[hits]
         return hits, owners[segments]
 
-    def shoreline_edges(self, banks):
-        if not self.contacts or not len(banks):
-            return banks[:0]
-        hits, _ = self._bank_contacts(banks)
-        return banks[np.unique(hits)]
+    def shoreline_indices(self, midpoints):
+        if not self.contacts or not len(midpoints):
+            return np.empty(0, dtype=np.intp)
+        hits, _ = self._bank_contacts(midpoints)
+        return np.unique(hits)
 
     def bank_candidates(self, banks):
         """Visit each nearby body once, preserving source body and edge order."""
         if not self.contacts or not len(banks):
             return
-        hits, owners = self._bank_contacts(banks)
+        hits, owners = self._bank_contacts(banks[:, :, :2].mean(axis=1))
         pairs = np.unique(owners * len(banks) + hits)
         bodies, edges = np.divmod(pairs, len(banks))
         groups = np.unique(bodies, return_index=True, return_counts=True)
