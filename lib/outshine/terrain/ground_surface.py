@@ -1049,6 +1049,33 @@ def _crossing_faces(xy, edges):
     return crossing, areas[hits]
 
 
+def _cut_boundaries(vertices, faces, source):
+    """Trim repeated edge runs without rotating or splitting triangle rings."""
+    if len(faces) < 512 or len(vertices) > 3_000_000_000 or faces.min() < 0:
+        return shapely.boundary(source)
+    faces = faces.astype(np.int64, copy=False)
+    end = faces[:, [1, 2, 0]]
+    keys = np.minimum(faces, end) * len(vertices) + np.maximum(faces, end)
+    _, first = np.unique(keys, return_index=True)
+    if len(first) > 0.9 * keys.size:
+        return shapely.boundary(source)
+
+    # Keep the first occurrence in its original direction. Remove only
+    # prefixes and suffixes so GEOS visits the remaining edges in order.
+    keep = np.zeros(keys.size, dtype=bool)
+    keep[first] = True
+    mask = keep.reshape(-1, 3) @ np.array([1, 2, 4], dtype=np.uint8)
+    closed = (mask == 7) | (mask == 5)  # A duplicate middle edge stays.
+    lines = np.empty(len(faces), dtype=object)
+    lines[closed] = shapely.boundary(source[closed])
+    for code, corners in (
+        (1, [0, 1]), (2, [1, 2]), (4, [2, 0]), (3, [0, 1, 2]), (6, [1, 2, 0]),
+    ):
+        rows = np.flatnonzero(mask == code)
+        lines[rows] = shapely.linestrings(vertices[faces[rows][:, corners], :2])
+    return lines[mask != 0]
+
+
 def partition_triangles(
     vertices, triangles, base, names, footprints, *, breaks=(), cover_base=None
 ):
@@ -1075,7 +1102,8 @@ def partition_triangles(
 
     # A micron grid makes coincident edges stable during GEOS noding.
     grid = 1e-6
-    border = shapely.union_all(np.r_[shapely.boundary(source), edges], grid_size=grid)
+    rings = _cut_boundaries(vertices, triangles[crossing], source)
+    border = shapely.union_all(np.r_[rings, edges], grid_size=grid)
     cells = shapely.get_parts(shapely.polygonize([border]))
     samples = shapely.point_on_surface(cells)
     cell, parent = shapely.STRtree(source).query(samples, predicate="within")
