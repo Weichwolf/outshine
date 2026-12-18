@@ -4491,7 +4491,7 @@ class SceneView:
             woodland_herb_exclusion=self.woodland_understory_exclusion,
             snow_depth_m=self.weather_state.snow_depth_m if self.weather_state is not None else 0.0,
             inland_water=inland_water,
-            substrate=self.natural_substrate,
+            substrate=self.natural_substrate, field_elevation=self.habitat_elevation,
         )
 
     @cached_property
