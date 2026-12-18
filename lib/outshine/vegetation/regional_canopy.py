@@ -133,6 +133,7 @@ class CrownView:
     eye: np.ndarray
     ground_height: Callable[[np.ndarray], np.ndarray]
     habitat_height: Callable[[np.ndarray], np.ndarray] | None = None
+    habitat_key: tuple | None = None
 
     def distance(self, xy):
         """Slant range to the representative crown centre in the local frame."""
@@ -141,14 +142,17 @@ class CrownView:
         vertical = np.where(np.isfinite(crown_z), crown_z - self.eye[2], 0.)
         return np.hypot(horizontal, vertical)
 
-    def ground_path(self, xy, probe, side_ratio):
+    def ground_path(self, xy, probe, side_ratio, *, middle=None):
         """Project each upright crown over the locally sloping ground."""
         to_eye = self.eye[:2] - xy
         horizontal = np.linalg.norm(to_eye, axis=1)
         along = to_eye / np.maximum(horizontal[:, None], 1.e-9)
         step = along * probe
         height = self.habitat_height if self.habitat_height is not None else self.ground_height
-        middle, forward, back = height(np.concatenate((xy, xy + step, xy - step))).reshape(3, -1)
+        if middle is None:
+            middle, forward, back = height(np.concatenate((xy, xy + step, xy - step))).reshape(3, -1)
+        else:
+            forward, back = height(np.concatenate((xy + step, xy - step))).reshape(2, -1)
         grade = np.where(np.isfinite(forward) & np.isfinite(back), (forward - back) / (2 * probe), 0.)
         vertical = self.eye[2] - middle
         length = np.maximum(1.e-9, np.hypot(horizontal, vertical))

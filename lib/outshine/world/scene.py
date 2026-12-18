@@ -3377,10 +3377,18 @@ class SceneView:
 
     @cached_property
     def crown_view(self):
+        dem = self.habitat_elevation
+        key = None
+        if dem.detail is None and getattr(self.source, "cover_cache", None) is not None:
+            key = (
+                self.source.datum, tuple(self.source.metres),
+                tuple(sorted((tile, row["sha256"]) for tile, row in dem.receipts.items())),
+            )
         return CrownView(
             self.eye,
             partial(regional_ground_height, self.source, self.transport.dem),
-            lambda xy: regional_ground_height(self.source, self.habitat_elevation, xy),
+            lambda xy: regional_ground_height(self.source, dem, xy),
+            habitat_key=key,
         )
 
     @cached_property

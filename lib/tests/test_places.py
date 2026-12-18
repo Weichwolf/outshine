@@ -471,6 +471,23 @@ class PlaceHeightTests(unittest.TestCase):
             heights = Elevation(tiles).sample(latitude, longitude)
             np.testing.assert_allclose(heights, x - 0.5 + 10 * (y - 0.5), atol=1e-12, rtol=0)
 
+    def test_edge_taps_share_reads_and_ignore_mismatched_neighbours(self):
+        with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
+            centre = stored(root, np.full((3, 4), 10), (2, 1, 1), "centre")
+            east = stored(root, np.full((3, 4), 30), (2, 2, 1), "east")
+            south = stored(root, np.full((4, 4), 90), (2, 1, 2), "south")
+            dem = Elevation([centre, east, south])
+            # At the corner, both the mismatched southern grid and the
+            # absent diagonal are excluded before normalizing the weights.
+            pixels = np.array([[3.5, 2.5], [3.25, 1.25], [1.5, 2.25]])
+            with patch.object(dem, "raster", wraps=dem.raster) as raster:
+                values = dem._edge_heights((2, 1, 1), (3, 4), pixels, np.zeros(3))
+            np.testing.assert_array_equal(values, (20, 15, 10))
+            self.assertCountEqual(
+                [call.args[0] for call in raster.call_args_list],
+                [(2, 1, 1), (2, 2, 1), (2, 1, 2)],
+            )
+
     def test_antimeridian_uses_the_opposite_tile_for_the_edge_taps(self):
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
             west = stored(root, ((10, 20), (10, 20)), (1, 0, 1), "west")

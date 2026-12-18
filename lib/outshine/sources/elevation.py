@@ -112,32 +112,27 @@ class Elevation:
         zoom, tile_x, tile_y = tile
         side = 1 << zoom
         height, width = shape
-        size = np.array((width, height))
+        # Group all four taps together so each contributing raster is
+        # visited once, even across the antimeridian or a diagonal seam.
         base = np.floor(pixels).astype(int)
-        fraction = pixels - base
-        values = np.zeros(len(base))
-        total = np.zeros(len(base))
-        for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
-            corner = np.array((dx, dy))
-            cell, pixel = np.divmod(base + corner, size)
-            weight = np.prod(np.where(corner, fraction, 1 - fraction), axis=1)
-            # Pack the observed offset range, including rounded world edges.
-            low = int(cell[:, 1].min())
-            stride = int(cell[:, 1].max()) - low + 1
-            codes = cell[:, 0] * stride + (cell[:, 1] - low)
-            for code in np.unique(codes):
-                east, row = divmod(int(code), stride)
-                neighbor = zoom, (tile_x + east) % side, tile_y + low + row
-                if neighbor not in self.receipts:
-                    continue
-                raster = self.raster(neighbor)
-                if raster.shape != shape:
-                    continue
-                hit = codes == code
-                x, y = pixel[hit].T
-                values[hit] += raster[y, x] * weight[hit]
-                total[hit] += weight[hit]
-        return np.divide(values, total, out=fallback, where=total > 0)
+        u, v = (pixels - base).T
+        weights = np.array(((1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v))
+        x, y = base.T
+        east, cols = np.divmod(np.array((x, x + 1, x, x + 1)), width)
+        south, rows = np.divmod(np.array((y, y, y + 1, y + 1)), height)
+        # A half-pixel halo reaches at most one tile in each direction.
+        codes = (east + 1) * 3 + (south + 1)
+        values = np.zeros_like(weights)
+        for code in np.unique(codes):
+            dx, dy = divmod(int(code), 3)
+            neighbor = zoom, (tile_x + dx - 1) % side, tile_y + dy - 1
+            hit = codes == code
+            if neighbor in self.receipts and (raster := self.raster(neighbor)).shape == shape:
+                values[hit] = raster[rows[hit], cols[hit]]
+            else:
+                weights[hit] = 0
+        total = weights.sum(axis=0)
+        return np.divide((values * weights).sum(axis=0), total, out=fallback, where=total > 0)
 
     def _sample_covered_boundaries(self, world, zooms, result, used_zoom):
         for zoom in zooms:

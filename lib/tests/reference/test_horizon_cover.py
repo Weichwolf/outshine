@@ -217,6 +217,41 @@ class HorizonCoverTest(unittest.TestCase):
             self.assertFalse(np.array_equal(fresh, moved))
             np.testing.assert_array_equal(draw(cache), fresh)
 
+    def test_moving_woodland_view_reuses_only_stationary_height_probes(self):
+        counts = []
+
+        def heights(xy):
+            counts.append(len(xy))
+            return 0.03 * xy[:, 0] + 0.04 * xy[:, 1]
+
+        source = SimpleNamespace(lat=0., lon=0., metric=lambda lon, lat: np.column_stack((lon, lat)) * 110000)
+        eye = np.array([10., 0., 600.])
+        view = CrownView(eye, heights, heights, ("first",))
+        mask = np.zeros((303, 77), dtype=bool)
+        mask[:, :36] = True
+        mask[-1, -1] = True
+
+        def draw(camera):
+            counts.clear()
+            field = horizon_cover.woodland_view_field(
+                source, camera, np.zeros(2), np.array([7700., 30300.]), mask, 1.2,
+            )
+            return field.nodes, sum(counts)
+
+        with TemporaryDirectory() as directory:
+            source.cover_cache = Path(directory)
+            first, full = draw(view)
+            moved = replace(view, eye=eye + [1000., 20., 80.])
+            reused, work = draw(moved)
+            fresh, count = draw(replace(moved, habitat_key=None))
+            self.assertFalse(np.array_equal(first, fresh))
+            np.testing.assert_array_equal(reused, fresh)
+            self.assertEqual(full, count)
+            self.assertEqual(3 * work, 2 * full)
+            changed, count = draw(replace(moved, habitat_key=("second",)))
+            np.testing.assert_array_equal(changed, fresh)
+            self.assertEqual(count, full)
+
     def test_sparse_view_probes_preserve_every_occupied_quarter(self):
         source = SimpleNamespace(lat=0., lon=0., metric=lambda lon, lat: np.column_stack((lon, lat)))
         counts = []
