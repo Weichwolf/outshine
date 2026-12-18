@@ -3640,7 +3640,12 @@ def _fit_ground_contacts(
                 station_earthworks.append(
                     EarthworkFaces.record(name, terrain, triangles)
                 )
-            add_ground_surface(name, terrain, triangles)
+            # Soil partitions already own compact arrays. Keep them packed through
+            # grade fitting instead of expanding each vertex and face into a list.
+            if name in SOIL_MATERIALS and name not in meshes:
+                meshes[name] = terrain, triangles
+            else:
+                add_ground_surface(name, terrain, triangles)
             if shore.contacts:
                 dry_banks.append(dry_shore_edges(shore, terrain, triangles))
 
@@ -3656,6 +3661,11 @@ def _fit_ground_contacts(
         for name, points, triangles in crossing.fixed_products:
             if name in ROUTE_MATERIALS:
                 add_ground_surface(name, points, triangles)
+
+    # The main pavement batches are complete. Share the buffers across access,
+    # crossing and foundation queries. MeshBuffers.add handles later additions.
+    for material in ground_pavement:
+        meshes[material] = tuple(map(np.asarray, meshes[material]))
 
     def ground_mesh(material):
         if material not in ground_pavement:
