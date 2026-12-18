@@ -17,6 +17,7 @@ CROWN_ENVELOPE_TEXEL_M = 6.0
 CROWN_FOOTPRINT_RADIUS_M = sqrt(8 * (9.0**2 + 12.0**2 / 3))
 CROWN_ENVELOPE_RADIUS_M = sqrt(8 * (3.0**2 + CROWN_ENVELOPE_TEXEL_M**2 / 6))
 CROWN_QUERY_BATCH = 8192
+RECEIVER_BATCH = 4096
 GRID_BATCH_SAMPLES = 1024**2 // np.dtype(float).itemsize
 
 
@@ -36,13 +37,16 @@ class CrownPlan:
         lower, upper = self.roots.mins - radius, self.roots.maxes + radius
         nearby = np.flatnonzero(np.all((points >= lower) & (points <= upper), axis=1))
         normalization = 3 / (pi * radius**2)
-        for start in range(0, len(nearby), CROWN_QUERY_BATCH):
-            rows = nearby[start:start + CROWN_QUERY_BATCH]
-            pairs = cKDTree(points[rows]).sparse_distance_matrix(self.roots, radius, output_type="coo_matrix")
-            weight = self.area[pairs.col] * normalization * (1 - (pairs.data / radius)**2)**2
-            depth[rows] = np.bincount(pairs.row, weights=weight, minlength=len(rows))
+        for start in range(0, len(nearby), RECEIVER_BATCH):
+            rows = nearby[start:start + RECEIVER_BATCH]
+            # Query each receiver tree just once, without building a sparse matrix.
+            receivers = cKDTree(points[rows], balanced_tree=False)
+            pairs = receivers.sparse_distance_matrix(self.roots, radius, output_type="ndarray")
+            root = pairs["j"]
+            weight = self.area[root] * normalization * (1 - (pairs["v"] / radius)**2)**2
+            depth[rows] = np.bincount(pairs["i"], weights=weight, minlength=len(rows))
             if area_height is not None:
-                area_height[rows] = np.bincount(pairs.row, weights=weight * height[pairs.col], minlength=len(rows))
+                area_height[rows] = np.bincount(pairs["i"], weights=weight * height[root], minlength=len(rows))
         return depth, area_height
 
     def grid_moments(self, origin, first, size, pitch, radius, *, height=None, metric=None):
@@ -172,12 +176,20 @@ class RootedCrownCover:
         return depth.reshape(shape), weight.reshape(shape)
 
     def subpixels(self, rows, cols, lower, pitch, *, mask=None):
+        # Entire horizon strips can lie beyond the stand, even where the
+        # coarse habitat still carries woodland of the same species.
+        west, south, east, north = self.support.coverage.bounds
+        if len(rows) and pitch[1] > 0 and (
+            (rows.min() + 0.25) * pitch[1] + lower[1] > north
+            or (rows.max() + 0.75) * pitch[1] + lower[1] < south
+        ):
+            shape = (len(rows), 2, 2)
+            return np.zeros(shape), np.zeros(shape, dtype=np.float32)
         offsets = np.array((0.25, 0.75))
         x = (cols[:, None, None] + offsets[None, None, :]) * pitch[0] + lower[0]
         y = (rows[:, None, None] + offsets[None, :, None]) * pitch[1] + lower[1]
         # Species share a texel, but each quarter belongs to just one species.
         # Ignore quarters outside the root plan before querying its polygons.
-        west, south, east, north = self.support.coverage.bounds
         active = ((x >= west) & (x <= east)) & ((y >= south) & (y <= north))
         if mask is not None:
             active &= mask

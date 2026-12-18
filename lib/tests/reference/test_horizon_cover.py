@@ -597,6 +597,55 @@ class HorizonCoverTest(unittest.TestCase):
         for values, reference in zip(actual, expected, strict=True):
             np.testing.assert_allclose(values, np.where(mask, reference, 0))
 
+    def test_mixed_quarters_only_project_their_own_species_across_batches(self):
+        # Exercise every nonempty combination of the four quarters.
+        mask = (np.arange(1, 16)[:, None] & (1 << np.arange(4))).reshape(-1, 2, 2) > 0
+        rng = np.random.default_rng(104)
+        stocking = rng.integers(0, 256, size=mask.shape, dtype=np.uint8)
+        transfer = np.linspace(.25, .97, len(mask))
+        depth = rng.random(mask.shape)
+        support = rng.random(mask.shape, dtype=np.float32)
+        view = rng.uniform(1, 4, mask.shape)
+        optics = WoodlandOptics(.8, np.ones(4), np.zeros(4), .7)
+        field = TerrainField(rng.random((6, 4, 4)), (5, 3))
+        pixels = np.unravel_index(np.arange(len(mask)), field.shape)
+        soil = np.array([.2, .1, .05, .75])
+        density = stocking / np.float32(255)
+        residual = (1 - support) * (density * .4 * transfer[:, None, None]) + support * depth
+        vertical = -np.expm1(-residual * optics.area_ratio)
+        gap = np.where(mask, 1 + np.expm1(-residual * optics.area_ratio * view), 0)
+        visible = gap.sum(axis=(1, 2))
+        count = mask.sum(axis=(1, 2))
+        samples = field.at_subpixels(*pixels).reshape(-1, 4)
+        floor = woodland_floor_optics(samples, density.ravel(), soil, .3).reshape(*mask.shape, 4)
+        expected = (
+            1 - visible / count,
+            (floor * gap[..., None]).sum(axis=(1, 2)) / visible[:, None],
+            np.where(mask, vertical, 0).sum(axis=(1, 2)) / count,
+        )
+        # The other species' quarters would overflow if projected.
+        view[~mask] = -1e20
+        with patch("outshine.terrain.horizon_cover.SUBPIXEL_BATCH", 4), np.errstate(over="raise"):
+            actual = sampled_woodland(
+                stocking, mask, optics, transfer, ground=field, pixels=pixels, soil=soil,
+                moss_suitability=.3, rooted=(depth, support), rooted_is_omitted=True,
+                stocked_depth=.4, view_path=view,
+            )
+        for result, reference in zip(actual, expected, strict=True):
+            np.testing.assert_array_equal(result, reference)
+
+    def test_single_precision_coverage_keeps_the_original_quarter_sum(self):
+        stocking = np.arange(32, dtype=np.uint8).reshape(8, 2, 2)
+        mask = stocking % 3 != 0
+        optics = WoodlandOptics(.8, np.ones(4), np.zeros(4), .75)
+        transfer = np.linspace(.1, .9, 8, dtype=np.float32)
+        density = stocking / np.float32(255)
+        canopy = -np.expm1(-density * .5 * transfer[:, None, None] * optics.area_ratio)
+        expected = 1 - np.where(mask, 1 - canopy, 0).sum(axis=(1, 2)) / mask.sum(axis=(1, 2))
+        covered, _, nadir = sampled_woodland(stocking, mask, optics, transfer, stocked_depth=.5)
+        np.testing.assert_array_equal(covered, expected)
+        np.testing.assert_array_equal(nadir, expected)
+
     def test_mean_stand_has_the_same_cover_on_both_sides_of_the_source_limit(self):
         full_depth = ordinary_crown_depth()
         stocking = np.full((3, 2, 2), 160, dtype=np.uint8)
