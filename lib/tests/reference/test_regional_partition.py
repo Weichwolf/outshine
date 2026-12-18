@@ -249,6 +249,26 @@ class RegionalPartitionTest(TestCase):
             warm = regional.tile_reservation(shapes, cache=self.cache, margin=2)
             self.assertEqual(warm.wkb, result.wkb)
 
+    def test_connected_streets_keep_open_courtyards_and_separate_inner_lots(self):
+        x, y = np.indices((16, 16)).reshape(2, -1) * 12.0
+        yards = shapely.box(x + 1, y + 1, x + 11, y + 11)
+        yards[0] = shapely.box(1, 1, 3, 11)
+        streets = shapely.box(0, 0, 192, 192).difference(shapely.coverage_union_all(yards))
+        lots = shapely.box(x + 5, y + 5, x + 6, y + 6)
+        obstacles = shapely.union_all([streets, *lots[1:]])
+        margin = 1.6
+        # The number of isolated lots alone underestimates the street margins.
+        self.assertLess(8 * len(obstacles.geoms) * margin**2, 192**2)
+        expected = obstacles.buffer(margin, quad_segs=2)
+        with patch.object(shapely, "buffer", wraps=shapely.buffer) as buffer:
+            result = regional._reservation_margin(obstacles, margin)
+            self.assertTrue(any(call.args[1] == -margin for call in buffer.call_args_list))
+        self.assertTrue(result.is_valid)
+        self.assertLess(result.symmetric_difference(expected).area, 1e-8)
+        self.assertTrue(result.contains(shapely.Point(2, 6)))
+        self.assertTrue(result.contains(shapely.Point(17.5, 17.5)))
+        self.assertFalse(result.contains(shapely.Point(21, 21)))
+
     def test_sparse_or_fixed_grid_margins_keep_the_single_buffer(self):
         x = 4 * np.arange(256)
         shapes = shapely.box(x, 0, x + 1, 1)

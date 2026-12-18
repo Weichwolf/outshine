@@ -129,6 +129,25 @@ def clipped_routes(routes, tile, *, cache):
     return shapely.get_parts(cached_layout(cache, recipe, inputs, clip))
 
 
+def _buffer_components(parts, margin):
+    # Inside a polygon, each gap shrinks independently. Avoid noding all
+    # courtyard offsets together with the street perimeter and other lots.
+    perforated = shapely.get_num_interior_rings(parts) >= 32
+    expanded = shapely.buffer(parts[~perforated], margin, quad_segs=2)
+    if not perforated.any():
+        return shapely.union_all(expanded)
+    pieces = list(expanded)
+    for area in parts[perforated]:
+        rings = shapely.get_rings(area)
+        outer = shapely.Polygon(rings[0]).buffer(margin, quad_segs=2)
+        gaps = shapely.buffer(shapely.polygons(rings[1:]), -margin, quad_segs=2)
+        # Eroding disjoint holes cannot introduce overlaps.
+        if not shapely.is_empty(gaps).all():
+            outer = outer.difference(shapely.coverage_union_all(gaps))
+        pieces.append(outer)
+    return shapely.union_all(pieces)
+
+
 def _reservation_margin(obstacles, margin):
     # A positive buffer distributes over union. In dense tiles, noding all
     # offset curves together generates many crossings inside the final area.
@@ -136,9 +155,10 @@ def _reservation_margin(obstacles, margin):
     count = shapely.get_num_geometries(obstacles)
     if margin > 0 and count >= 256 and shapely.get_precision(obstacles) == 0:
         x0, y0, x1, y1 = obstacles.bounds
-        if 8 * count * margin**2 >= (x1 - x0) * (y1 - y0):
-            parts = shapely.get_parts(obstacles)
-            return shapely.union_all(shapely.buffer(parts, margin, quad_segs=2))
+        # Long connected road networks can have few components. Estimate
+        # offset overlap from both end caps and strips along the boundaries.
+        if 8 * count * margin**2 + 2 * margin * obstacles.length >= (x1 - x0) * (y1 - y0):
+            return _buffer_components(shapely.get_parts(obstacles), margin)
     return obstacles.buffer(margin, quad_segs=2)
 
 
@@ -152,7 +172,7 @@ def tile_reservation(shapes, *, cache, grid_size=None, margin=None, areas_only=F
 
     recipe = ("reservation-v1", shapely.__version__, shapely.geos_version, grid_size, margin)
     if margin is not None and margin > 0:
-        recipe += ("component-buffers-v1",)
+        recipe += ("component-buffers-v2",)
     if areas_only:
         recipe += ("areas",)
     return cached_layout(cache, recipe, shapes, dissolve)
