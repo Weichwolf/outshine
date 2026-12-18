@@ -2613,6 +2613,8 @@ def _assemble(
                 paved = shapely.union_all([deck.pavement for deck in decks])
                 geometry = geometry.difference(paved.buffer(DECK_END_SNAP_M))
             clipped = geometry.intersection(extent)
+            if clipped.is_empty:
+                continue
             if (
                 kind == "pier"
                 and not level

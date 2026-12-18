@@ -3714,7 +3714,8 @@ def _fit_ground_contacts(
     ]
     if observed_crossings or rail_decks or service_walks or passages:
         plinths = PlinthGradeContacts(
-            building_forms, structures, source.features, bodies
+            building_forms, structures, source.features, bodies,
+            cache=getattr(source, "partition_cache", None),
         )
         crossing_reservations = shapely.union_all(
             [

@@ -72,6 +72,7 @@ from outshine.architecture.transport.water_span import (
     fit_connected_span,
     solve_water_span,
 )
+from outshine.geometry.mesh_buffers import cap_coordinates
 from outshine.geometry.mesh_members import circular_sweep, rectangular_member
 from outshine.geometry.polygons import polygons
 from outshine.terrain.ground_surface import (
@@ -118,10 +119,7 @@ def unclaimed_bridge_outline(outline, fitted_deck, carried_rails):
 
 def cap_mesh(polygon, height, sections=None):
     pieces = polygon if sections is None else shapely.intersection(polygon, sections)
-    triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(pieces))
-    xy = np.array(
-        [p.exterior.coords[:3] for p in shapely.orient_polygons(triangles)]
-    ).reshape(-1, 2)
+    xy = cap_coordinates(pieces)
     return np.column_stack((xy, height(xy))), np.arange(len(xy)).reshape(-1, 3)
 
 

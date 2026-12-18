@@ -56,13 +56,17 @@ def _append_rows(rows, added):
     return np.concatenate((rows, added))
 
 
+def cap_coordinates(polygon):
+    """Read counterclockwise triangle rings in bulk, dropping each closing point."""
+    triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(polygon))
+    rings = shapely.get_coordinates(shapely.orient_polygons(triangles))
+    return rings.reshape(-1, 4, 2)[:, :3].reshape(-1, 2)
+
+
 def add_polygon_cap(meshes, name, polygon, elevation, *, underside=False):
-    triangles = shapely.orient_polygons(
-        shapely.get_parts(shapely.constrained_delaunay_triangles(polygon))
-    )
-    if not len(triangles):
+    xy = cap_coordinates(polygon)
+    if not len(xy):
         return
-    xy = np.array([t.exterior.coords[:3] for t in triangles]).reshape(-1, 2)
     z = np.broadcast_to(elevation(xy), len(xy))
     faces = np.arange(len(xy)).reshape(-1, 3)
     meshes.add(name, np.column_stack((xy, z)), faces[:, ::-1] if underside else faces)
