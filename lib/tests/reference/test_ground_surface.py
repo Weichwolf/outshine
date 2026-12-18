@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw
+from outshine.geometry.segment_crossings import crossing_mask
 from outshine.materials.aeolian_sand import (
     SAND_DETAIL,
     SAND_PROFILES,
@@ -46,6 +47,7 @@ from outshine.terrain.ground_surface import (
     MEADOW_MARGIN_M,
     ROAD_WIDTH,
     TRAIL_SHOULDER_M,
+    _crossing_faces,
     _label_centres,
     at_grade_routes,
     carriageway_footprint,
@@ -212,6 +214,43 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(len(builds), 1)
         self.assertEqual(len(list(scene.take_surface_draws())), 3)
         self.assertEqual(len(builds), 2)
+
+    def test_segment_contacts_keep_boundary_hits_winding_and_face_order(self):
+        x, y = np.indices((97, 89)).reshape(2, -1)
+        xy = np.column_stack((x, y))[:, None, :] + np.array([[0., 0.], [1., 0.], [0., 1.]])
+        xy[::2] = xy[::2, ::-1]
+        rng = np.random.default_rng(25)
+        lines = rng.uniform(3, 85, (512, 1, 2)) + rng.uniform(-2, 2, (512, 2, 2))
+        lines[:5] = [
+            [(0, 0), (0, 1)], [(0, 1), (1, 0)], [(97, 88), (98, 88)],
+            [(0, np.nextafter(1., 0.)), (1, 0)], [(0, np.nextafter(1., 2.)), (1, 0)],
+        ]
+        segments = shapely.linestrings(lines)
+        areas = shapely.polygons(xy)
+        _, rows = shapely.STRtree(areas).query(segments, predicate="intersects")
+        expected = np.zeros(len(xy), dtype=bool)
+        expected[rows] = True
+        np.testing.assert_array_equal(crossing_mask(xy, lines, segments), expected)
+        actual, source = _crossing_faces(xy, shapely.multilinestrings(segments))
+        np.testing.assert_array_equal(actual, expected)
+        np.testing.assert_array_equal(shapely.to_wkb(source), shapely.to_wkb(areas[expected]))
+
+    def test_scattered_face_blocks_fall_back_to_the_triangle_index(self):
+        xy = np.tile(np.array([[[0., 0.], [1., 0.], [0., 1.]]]), (8193, 1, 1))
+        xy[::2] += 100
+        lines = np.array([[[2., i], [3., i]] for i in range(2, 200)])
+        lines[0] = [[0., 0.], [1., 0.]]
+        segments = shapely.linestrings(lines)
+        self.assertIsNone(crossing_mask(xy, lines, segments))
+        actual, _ = _crossing_faces(xy, shapely.multilinestrings(segments))
+        np.testing.assert_array_equal(actual, np.arange(len(xy)) % 2 == 1)
+
+    def test_segment_contacts_resolve_one_ulp_on_either_side_of_a_diagonal(self):
+        xy = np.array([[[0., 0.], [1., 0.], [0., 1.]]])
+        for y, expected in ((np.nextafter(0.5, 0.), True), (0.5, True), (np.nextafter(0.5, 1.), False)):
+            lines = np.array([[[0.5, y], [1., 1.]]])
+            hits = crossing_mask(xy, lines, shapely.linestrings(lines))
+            self.assertEqual(hits.tolist(), [expected])
 
     def test_sparse_bank_preserves_paving_and_cuts_the_last_strip(self):
         x = np.arange(258)
