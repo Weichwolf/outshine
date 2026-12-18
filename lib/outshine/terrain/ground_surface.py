@@ -856,9 +856,12 @@ def indexed_surface_elevations(mesh):
 
 
 def surface_elevations(mesh, xy):
-    if not len(mesh[1]):
+    vertices, triangles = mesh
+    if not len(triangles) or not len(xy):
         return np.full(len(xy), -np.inf)
-    return indexed_surface_elevations(mesh)(xy)
+    if len(triangles) >= 4096 and np.isfinite(xy).all():
+        triangles = _ground_candidates(vertices, np.asarray(triangles), xy)
+    return indexed_surface_elevations((vertices, triangles))(xy)
 
 
 def excavate_soil(meshes, area):
@@ -959,8 +962,6 @@ def ground_heights(meshes, xy):
         if len(faces):
             faces = np.asarray(faces)
             triangles = terrain_triangles(faces) if faces.shape[1] == 4 else faces
-            if len(triangles) >= 4096 and np.isfinite(xy).all():
-                triangles = _ground_candidates(vertices, triangles, xy)
             height = np.maximum(height, surface_elevations((vertices, triangles), xy))
     return height
 

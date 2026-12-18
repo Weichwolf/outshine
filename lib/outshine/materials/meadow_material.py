@@ -54,8 +54,8 @@ def sward_shadow_tile(sun, size=512):
             for y in (-raster_size, 0, raster_size):
                 shift = np.array((x, y))
                 active = ((upper + shift >= 0) & (lower + shift < raster_size)).all(axis=1)
-                for triangle in triangles[active] + shift:
-                    paint.polygon(tuple(map(tuple, triangle)), fill=255)
+                for triangle in (triangles[active] + shift).reshape(-1, 6):
+                    paint.polygon(triangle.tolist(), fill=255)
         filtered = canvas.resize((size, size), Image.Resampling.BOX)
         channels.append(np.asarray(filtered, dtype=np.float32) / 255)
     return np.stack((*channels, np.zeros_like(channels[0]), np.ones_like(channels[0])), axis=-1)
@@ -93,8 +93,9 @@ def canopy_tile(rng, size):
     paint = ImageDraw.Draw(canvas)
     order = np.argsort(height, kind="stable")
     shade = np.clip(1 + height * 253 / 0.65, 1, 254).astype(np.uint8)
+    texels = texels.reshape(-1, 6)
     for i in order:
-        paint.polygon(tuple(map(tuple, texels[i])), fill=int(shade[i]))
+        paint.polygon(texels[i].tolist(), fill=int(shade[i]))
     pixels = np.asarray(canvas, dtype=np.float32)
     return gaussian_filter(
         pixels > 0, 0.65, mode="wrap", output=np.float32

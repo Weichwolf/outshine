@@ -56,6 +56,7 @@ from outshine.terrain.ground_surface import (
     partition_ground,
     partition_triangles,
     stair_soil_edges,
+    surface_elevations,
     surface_labels,
 )
 from outshine.terrain.land_cover import cover_material
@@ -155,7 +156,9 @@ class GroundSurfaceTest(unittest.TestCase):
         triangles = faces[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
         reference = indexed_surface_elevations((vertices, triangles))
         for xy in (probes, probes[1:2], probes[:0]):
-            np.testing.assert_array_equal(ground_heights([mesh], xy), reference(xy))
+            expected = reference(xy)
+            np.testing.assert_array_equal(ground_heights([mesh], xy), expected)
+            np.testing.assert_array_equal(surface_elevations((vertices, triangles), xy), expected)
         self.assertEqual(ground_heights([mesh], probes)[1], 100)
 
     def test_roundoff_seam_requires_two_matching_sides_below_ceiling(self):

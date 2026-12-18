@@ -65,9 +65,8 @@ class GroundCoverPlan:
         return np.random.Generator(np.random.PCG64(int.from_bytes(digest, "little")))
 
     def _batch(self, cells):
-        # NumPy switches Poisson algorithms at a mean of ten. Tiny queries
-        # cost less as individual streams than setting up a vector per draw.
-        return len(cells) >= 256 and self.density_m2 * self.cell_m**2 < 10
+        # Tiny queries cost less as individual streams.
+        return len(cells) >= 256
 
     def _region(self, lower, upper, max_cells):
         lower, upper = np.asarray(lower, float), np.asarray(upper, float)
@@ -103,8 +102,10 @@ class GroundCoverPlan:
         mean = self.density_m2 * self.cell_m**2
         if not self.density_m2:
             counts = np.zeros(len(cells), np.int64)
-        elif self._batch(cells):
+        elif self._batch(cells) and mean < 10:
             counts = _cell_streams.counts(self._prefix, cells, mean)
+        elif self._batch(cells):
+            counts = _cell_streams.dense_counts(self._prefix, cells, mean)
         else:
             counts = np.fromiter(
                 (self._random(cell, b"count").poisson(mean) for cell in cells),
@@ -130,7 +131,10 @@ class GroundCoverPlan:
         if not total:
             return {"ids": ids, "xy": np.empty((0, 2)), "marks": np.empty((0, 3))}
         if self._batch(cells):
-            draws = _cell_streams.site_draws(self._prefix, cells, counts)
+            if self.density_m2 * self.cell_m**2 < 10:
+                draws = _cell_streams.site_draws(self._prefix, cells, counts)
+            else:
+                draws = _cell_streams.dense_site_draws(self._prefix, cells, counts)
             ids[:, :2] = np.repeat(cells, counts, axis=0)
             ids[:, 2] = np.arange(total) - np.repeat(counts.cumsum() - counts, counts)
             xy = ids[:, :2] * self.cell_m + draws[:, :2] * self.cell_m
