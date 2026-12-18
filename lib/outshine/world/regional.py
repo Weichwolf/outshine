@@ -776,7 +776,9 @@ def tile_surface(
             ]
             if not granite_relief:
                 obstacles = bank_reservations(obstacles, [body.footprint for body in water_plan])
-            protected = tile_reservation(obstacles, cache=cache, grid_size=1e-6)
+            protected = tile_reservation(
+                obstacles, cache=cache, grid_size=1e-6, areas_only=not granite_relief,
+            )
     if has_incision or has_hillslope_relief or rock_face is not None:
         # A parent triangle crossing a reservation must keep the entire
         # fitted plane, even if the feature falls between its grid vertices.

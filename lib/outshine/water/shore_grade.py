@@ -7,7 +7,7 @@ from functools import cached_property
 import numpy as np
 import shapely
 
-from outshine.geometry.polygons import polygons
+from outshine.geometry.polygons import polygonal_area
 
 from .channel_shore import ChannelShore
 from .connected_water import STILL_WATER
@@ -79,9 +79,7 @@ class ShoreProtection:
     footprint: shapely.Geometry
 
     def __post_init__(self):
-        if self.footprint.geom_type not in ("Polygon", "MultiPolygon"):
-            areas = shapely.union_all(tuple(polygons(self.footprint)))
-            object.__setattr__(self, "footprint", areas)
+        object.__setattr__(self, "footprint", polygonal_area(self.footprint))
 
     @cached_property
     def index(self):
@@ -137,14 +135,42 @@ class ShoreGrade:
         dry = extent.difference(wet, grid_size=1e-6)
         return shapely.intersection(contours, dry, grid_size=1e-6).tolist()
 
+    @cached_property
+    def _bank_grid(self):
+        """Mark all cells touched by the reach of any shoreline segment."""
+        index, _ = self.coast_segments
+        bounds = shapely.bounds(index.geometries)
+        pad = SHORE_REACH_M + CONTACT_TOLERANCE_M
+        lower, upper = bounds[:, :2] - pad, bounds[:, 2:] + pad
+        origin = lower.min(axis=0)
+        pitch = np.maximum(SHORE_REACH_M, (upper.max(axis=0) - origin) / 128)
+        left, bottom = np.floor((lower - origin) / pitch).astype(int).T
+        right, top = np.floor((upper - origin) / pitch).astype(int).T + 1
+        # Difference array keeps long diagonal segments bounded in cost.
+        delta = np.zeros((right.max() + 1, top.max() + 1), dtype=int)
+        for x, y, sign in ((left, bottom, 1), (left, top, -1), (right, bottom, -1), (right, top, 1)):
+            np.add.at(delta, (x, y), sign)
+        return origin, pitch, delta.cumsum(axis=0).cumsum(axis=1) > 0
+
+    def _bank_rows(self, xy):
+        origin, pitch, cells = self._bank_grid
+        # The last row and column are empty sentinels beyond the shore.
+        x, y = np.floor((xy - origin) / pitch).astype(int).T
+        return np.flatnonzero(cells[x.clip(-1, len(cells) - 1), y.clip(-1, cells.shape[1] - 1)])
+
     def heights(self, source, ground):
         if not len(ground) or not self.contacts:
             return ground[:, 2]
-        points = shapely.points(ground[:, :2])
         index, owners = self.coast_segments
+        if not len(index):
+            return ground[:, 2].astype(float)
+        candidates = self._bank_rows(ground[:, :2]) if len(ground) >= 1024 else np.arange(len(ground))
+        points = shapely.points(ground[candidates, :2])
         indices, distances = index.query_nearest(
             points, max_distance=SHORE_REACH_M, return_distance=True
         )
+        if not len(distances):
+            return ground[:, 2].astype(float)
         body_numbers = owners[indices[1]]
         order = np.lexsort((body_numbers, distances, indices[0]))
         _, first = np.unique(indices[0, order], return_index=True)
@@ -154,6 +180,7 @@ class ShoreGrade:
         distance = np.maximum(distances - CONTACT_TOLERANCE_M, 0)
         influence = 1 - smoothstep(distance / SHORE_REACH_M)
         bank_points = points[vertices]
+        vertices = candidates[vertices]
         xy = ground[vertices, :2]
         blended_rows, nearest_weight, peer_stage = self.channel_shore.levels(
             source, bank_points, xy, bodies, distances, SHORE_REACH_M,

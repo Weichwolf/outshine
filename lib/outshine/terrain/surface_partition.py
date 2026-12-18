@@ -9,6 +9,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.partition_cache import cached_boundary, store_partition
+from outshine.geometry.polygons import polygonal_area
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     at_grade_routes,
@@ -111,13 +112,17 @@ def route_footprints(group, nw, se, domain, focal, *, sand_area=None, cache=None
     return dict(zip(ROUTE_MATERIALS, parts, strict=True))
 
 
-def tile_reservation(shapes, *, cache, grid_size=None, margin=None):
+def tile_reservation(shapes, *, cache, grid_size=None, margin=None, areas_only=False):
     """Reuse the exact dissolved obstacle boundary across view-dependent cuts."""
     def dissolve():
         result = shapely.union_all(shapes, grid_size=grid_size)
-        return result if margin is None else result.buffer(margin, quad_segs=2)
+        if margin is not None:
+            result = result.buffer(margin, quad_segs=2)
+        return polygonal_area(result) if areas_only else result
 
     recipe = ("reservation-v1", shapely.__version__, shapely.geos_version, grid_size, margin)
+    if areas_only:
+        recipe += ("areas",)
     return cached_layout(cache, recipe, shapes, dissolve)
 
 
