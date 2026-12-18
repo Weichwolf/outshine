@@ -251,8 +251,13 @@ def dry_shore_edges(shore, vertices, faces):
     a, b, c = triangles[:, :, :2].transpose(1, 0, 2)
     u, v = b - a, c - a
     up = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0] > 1e-12
-    sides = triangles[up][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2, 3)
-    return shore.shoreline_edges(sides)
+    # The contact predicate only uses XY midpoints. Expand full XYZ sides
+    # after filtering, preserving face order, winding and repeated edges.
+    xy = triangles[up, :, :2]
+    midpoints = (xy + xy[:, [1, 2, 0]]) * 0.5
+    hits = shore.shoreline_indices(midpoints.reshape(-1, 2))
+    rows, sides = np.divmod(hits, 3)
+    return triangles[np.flatnonzero(up)[rows, None], np.asarray(TRIANGLE_EDGES)[sides]]
 
 
 def shore_walls(meshes, material, source, shore, banks=None, *, dry_banks=None):

@@ -307,6 +307,7 @@ from outshine.architecture.transport.water_crossing_sites import fit_water_cross
 from outshine.geometry.mesh_buffers import (
     MeshBuffers,
     boundary_edges,
+    ordered_rows,
     vertical_faces,
 )
 from outshine.geometry.mesh_crop import crop_triangles
@@ -529,6 +530,20 @@ def _boarding_partitions(parts, graded):
     for name, batches in pending.items():
         points = np.concatenate(batches).reshape(-1, 3)
         yield name, points, np.arange(len(points)).reshape(-1, 3)
+
+
+def _grade_terrain(shore, source, terrain, stamps):
+    """Evaluate shared cut corners once without welding the original panels."""
+    if stamps is None and not shore.contacts:
+        return terrain
+    inverse = None
+    if len(terrain) >= 1024:
+        first, inverse = ordered_rows(terrain)
+        terrain = terrain[first]
+    if stamps is not None:
+        terrain[:, 2] = stamps.heights(terrain)
+    terrain = shore.deform(source, terrain)
+    return terrain if inverse is None else terrain[inverse]
 
 
 def fit_ground_contacts(
@@ -3612,9 +3627,7 @@ def _fit_ground_contacts(
             used, inverse = np.unique(faces, return_inverse=True)
             terrain = points[used]
             if name in SOIL_MATERIALS:
-                if building_stamps is not None:
-                    terrain[:, 2] = building_stamps.heights(terrain)
-                terrain = shore.deform(source, terrain)
+                terrain = _grade_terrain(shore, source, terrain, building_stamps)
             if name == "unpaved path" and support.paired_trails:
                 terrain[:, 2] += np.minimum.reduce(
                     [
