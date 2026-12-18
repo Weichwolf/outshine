@@ -138,6 +138,7 @@ class LocalScene:
         self.road_cache = self._cache / "derived" / "road-terrain"
         self.partition_cache = self._cache / "derived" / "regional-partitions"
         self.regional_cache = self._cache / "derived" / "regional-meshes"
+        self.relief_cache = self._cache / "derived" / "fitted-relief"
         self.cover_cache = self._cache / "derived" / "terrain-cover"
         self.canopy_site_cache = self._cache / "derived" / "canopy-sites"
         self._route_window_options = {

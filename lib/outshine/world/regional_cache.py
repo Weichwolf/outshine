@@ -1,10 +1,7 @@
 """Reuse finished regional meshes after live view refinement and seam fitting."""
 
 import json
-from contextlib import suppress
 from hashlib import sha256
-from os import utime
-from zipfile import BadZipFile
 
 import numpy as np
 import scipy
@@ -14,7 +11,6 @@ from outshine.architecture.transport.bridge_approach import BridgeApproach
 from outshine.architecture.transport.bridge_contacts import BankCut
 from outshine.architecture.transport.endpoint_grades import EndpointTransition
 from outshine.architecture.transport.water_span import WaterSpan
-from outshine.geometry.partition_cache import store_partition
 from outshine.sources.elevation import Elevation
 from outshine.water.axis_channels import ChannelProfile
 from outshine.water.connected_water import InletProfile
@@ -119,31 +115,3 @@ def surface_key(
             digest.update(len(data).to_bytes(8, "little"))
             digest.update(data)
     return digest.hexdigest()
-
-
-def read_surface(directory, key):
-    path = directory / f"{key}.npz"
-    try:
-        with np.load(path, allow_pickle=False) as saved:
-            if saved["key"].item() != key:
-                return None
-            names = [
-                name if scalar else str(name)
-                for name, scalar in zip(saved["names"], saved["numpy_names"], strict=True)
-            ]
-            products = [(name, saved[f"v{i}"], saved[f"f{i}"]) for i, name in enumerate(names)]
-            with suppress(OSError):
-                utime(path)
-            return products
-    except (OSError, BadZipFile, ValueError, EOFError, KeyError, TypeError):
-        return None
-
-
-def store_surface(directory, key, products):
-    arrays = {}
-    for i, (_, vertices, faces) in enumerate(products):
-        arrays[f"v{i}"] = vertices
-        arrays[f"f{i}"] = faces
-    names = np.asarray([name for name, _, _ in products])
-    numpy_names = np.asarray([isinstance(name, np.str_) for name, _, _ in products])
-    store_partition(directory / f"{key}.npz", key, names=names, numpy_names=numpy_names, **arrays)

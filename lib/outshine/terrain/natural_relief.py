@@ -6,13 +6,15 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import index_triangles
+from outshine.geometry.mesh_cache import read_surface, store_surface
 from outshine.materials.detail_coordinates import DetailFrame
-from outshine.sources.elevation import ElevationDetail
+from outshine.sources.elevation import Elevation, ElevationDetail
 from outshine.terrain.bedrock_face import (
     ROCK_FACE_CONTACT_M,
     rock_face_exposure,
     rock_face_recess,
 )
+from outshine.terrain.cover_cache import cover_key
 from outshine.terrain.exposure import TerrainExposure, land_cell_window
 from outshine.terrain.ground_surface import ROUTE_MATERIALS
 from outshine.terrain.lattice import axes, terrain_grid, terrain_height
@@ -125,6 +127,34 @@ def bedrock_exposure(source, radius, substrate):
     return TerrainExposure(weight, lower, pitch) if weight.any() else None
 
 
+def _relief_key(source, radius, meshes, lattice, reserve, exclusion, levels, exposures):
+    """Bind the fitted supports and sampled fields used by the displacement solver."""
+    dem = getattr(source, "dem", None)
+    if type(dem) is not Elevation or dem.detail is not None or getattr(source, "terrain_detail", None) is not None:
+        return None
+    if any(field is not None and type(field) is not TerrainExposure for field in exposures):
+        return None
+    # Revise when changing displacement, boundary handling or subdivision.
+    recipe = (
+        "fitted-relief-v1", radius, levels, SOURCE_RELIEF_ERROR_M, SOURCE_RELIEF_CONTACT_M,
+        tuple(source.metres), source.datum, tuple(meshes), reserve is not None,
+        tuple((tile, row["sha256"]) for tile, row in dem.receipts.items()),
+        tuple(field is not None for field in exposures),
+        None if exclusion is None else shapely.get_precision(exclusion),
+    )
+    inputs = [lattice]
+    for mesh in meshes.values():
+        inputs.extend(mesh)
+    if reserve is not None:
+        inputs.extend(reserve)
+    if exclusion is not None:
+        inputs.append(np.frombuffer(exclusion.wkb, dtype=np.uint8))
+    for field in exposures:
+        if field is not None:
+            inputs.extend((field.weights, field.centre, field.pitch))
+    return cover_key(source, recipe, inputs)
+
+
 def resample_fitted_ground(local, source, radius, *, granite=None, substrate=None):
     """Recover DEM relief between fitted vertices while retaining the contact fit."""
     meshes = {name: local[name] for name in FITTED_GROUND_SURFACES if name in local}
@@ -177,6 +207,18 @@ def resample_fitted_ground(local, source, radius, *, granite=None, substrate=Non
     if roughness is not None or bedrock is not None:
         levels = max(levels, 3)
 
+    directory = getattr(source, "relief_cache", None)
+    key = None
+    if directory is not None:
+        key = _relief_key(
+            source, radius, meshes, lattice, reserve, exclusion, levels,
+            (roughness, bedrock, face, granite),
+        )
+    if key is not None:
+        cached = read_surface(directory, key)
+        if cached is not None and [name for name, _, _ in cached] == list(meshes):
+            return {name: (v, f) for name, v, f in cached}
+
     def displacement(points, contact_distance, _sample):
         xy = points[:, :2]
         clearance = contact_distance(xy, ROCK_FACE_CONTACT_M if face is not None else SOURCE_RELIEF_CONTACT_M)
@@ -222,10 +264,13 @@ def resample_fitted_ground(local, source, radius, *, granite=None, substrate=Non
         footprint_cache=getattr(source, "partition_cache", None),
         coarse_error_m=SOURCE_RELIEF_ERROR_M, coarse_levels=levels,
     )
-    return {
+    result = {
         name: mesh if mesh is meshes[name] else index_triangles(*mesh)
         for name, mesh in refined.items()
     }
+    if key is not None:
+        store_surface(directory, key, [(name, *mesh) for name, mesh in result.items()])
+    return result
 
 
 def relief_contacts(local, centre, reach, materials, maximum_rise, *, exclusion=None, ground=None):

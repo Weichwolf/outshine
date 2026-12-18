@@ -1,3 +1,5 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
@@ -6,6 +8,7 @@ import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.triangulation import improve_terrain_diagonals, minimum_angle
+from outshine.sources.elevation import Elevation
 from outshine.terrain import surface_relief
 from outshine.terrain.basalt_relief import MAX_RELIEF_M, basalt_bank_relief
 from outshine.terrain.ground_surface import (
@@ -58,6 +61,42 @@ class NaturalReliefTest(TestCase):
         )
         self.ground = plane(-13, -14, 13, 14)
         self.path = plane(-0.85, -14, 0.85, 14)
+
+    def test_relief_reuse_requires_unchanged_supports_contacts_and_elevation(self):
+        with TemporaryDirectory() as directory:
+            source = self.source
+            source.relief_cache = Path(directory)
+            source.dem = Elevation([])
+            source.covered_height = lambda xy: 0.14 * xy[:, 0]
+            protection = SimpleNamespace(footprint=shapely.box(10, 10, 12, 12))
+            local = LocalGeometry(
+                geometry=MeshBuffers(ground=self.ground),
+                support=SupportProducts(
+                    terrain_lattice=self.ground[0][[0, 1, 3, 2]],
+                    shore=SimpleNamespace(protection=protection),
+                ),
+            )
+            def solve():
+                return resample_fitted_ground(local, source, 16)["ground"]
+
+            with patch("outshine.terrain.natural_relief.refine_surface_reliefs",
+                       wraps=refine_surface_reliefs) as refine:
+                for cold, warm in zip(solve(), solve(), strict=True):
+                    np.testing.assert_array_equal(cold, warm, strict=True)
+                self.assertEqual(refine.call_count, 1)
+                local.geometry["unpaved path"] = self.path
+                solve()
+                protection.footprint = shapely.box(6, 6, 8, 8)
+                solve()
+                self.ground[0][0, 2] += 0.01
+                solve()
+                source.dem.receipts[(12, 0, 0)] = {"sha256": "changed"}
+                solve()
+                self.assertEqual(refine.call_count, 5)
+                source.dem.detail = object()
+                solve()
+                solve()
+                self.assertEqual(refine.call_count, 7)
 
     def test_default_recovers_source_curvature_across_materials_and_pins_contacts(self):
         def source_height(xy):
