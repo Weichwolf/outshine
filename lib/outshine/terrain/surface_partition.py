@@ -129,15 +129,30 @@ def clipped_routes(routes, tile, *, cache):
     return shapely.get_parts(cached_layout(cache, recipe, inputs, clip))
 
 
+def _reservation_margin(obstacles, margin):
+    # A positive buffer distributes over union. In dense tiles, noding all
+    # offset curves together generates many crossings inside the final area.
+    # Let the cascaded union discard interior edges as it merges neighbours.
+    count = shapely.get_num_geometries(obstacles)
+    if margin > 0 and count >= 256 and shapely.get_precision(obstacles) == 0:
+        x0, y0, x1, y1 = obstacles.bounds
+        if 8 * count * margin**2 >= (x1 - x0) * (y1 - y0):
+            parts = shapely.get_parts(obstacles)
+            return shapely.union_all(shapely.buffer(parts, margin, quad_segs=2))
+    return obstacles.buffer(margin, quad_segs=2)
+
+
 def tile_reservation(shapes, *, cache, grid_size=None, margin=None, areas_only=False):
     """Reuse the exact dissolved obstacle boundary across view-dependent cuts."""
     def dissolve():
         result = shapely.union_all(shapes, grid_size=grid_size)
         if margin is not None:
-            result = result.buffer(margin, quad_segs=2)
+            result = _reservation_margin(result, margin)
         return polygonal_area(result) if areas_only else result
 
     recipe = ("reservation-v1", shapely.__version__, shapely.geos_version, grid_size, margin)
+    if margin is not None and margin > 0:
+        recipe += ("component-buffers-v1",)
     if areas_only:
         recipe += ("areas",)
     return cached_layout(cache, recipe, shapes, dissolve)

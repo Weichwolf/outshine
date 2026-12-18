@@ -227,6 +227,41 @@ class RegionalPartitionTest(TestCase):
         changed = regional.tile_reservation(shapes, cache=self.cache)
         self.assertEqual(changed.area, expected.area + 1)
 
+    def test_dense_margins_preserve_clearances_and_unreserved_gaps(self):
+        x, y = np.indices((18, 18)).reshape(2, -1) * 3.0
+        keep = (x < 18) | (x > 33) | (y < 18) | (y > 33)
+        lots = shapely.box(x[keep], y[keep], x[keep] + 1, y[keep] + 1)
+        banks = shapely.linestrings(np.stack((
+            np.column_stack((x, y)), np.column_stack((x + 1, y + 0.5)),
+        ), axis=1))[keep]
+        probes = np.random.default_rng(11).uniform(-3, 55, (4096, 2))
+        for shapes in (lots, banks):
+            expected = shapely.union_all(shapes).buffer(2, quad_segs=2)
+            with patch.object(shapely, "buffer", wraps=shapely.buffer) as buffer:
+                result = regional.tile_reservation(shapes, cache=self.cache, margin=2)
+                self.assertEqual(len(buffer.call_args.args[0]), len(shapes))
+            self.assertTrue(result.is_valid)
+            self.assertFalse(result.intersects(shapely.Point(25, 25)))
+            self.assertLess(result.symmetric_difference(expected).area, 1e-8)
+            np.testing.assert_array_equal(
+                shapely.intersects_xy(result, *probes.T), shapely.intersects_xy(expected, *probes.T),
+            )
+            warm = regional.tile_reservation(shapes, cache=self.cache, margin=2)
+            self.assertEqual(warm.wkb, result.wkb)
+
+    def test_sparse_or_fixed_grid_margins_keep_the_single_buffer(self):
+        x = 4 * np.arange(256)
+        shapes = shapely.box(x, 0, x + 1, 1)
+        for areas, margin in (
+            (shapes, 0.125),
+            (shapely.set_precision(shapes, 0.125), 3.0),
+            (shapes, -0.25),
+        ):
+            expected = shapely.union_all(areas).buffer(margin, quad_segs=2)
+            result = regional.tile_reservation(areas, cache=None, margin=margin)
+            self.assertEqual(result.wkb, expected.wkb)
+            self.assertEqual(shapely.get_precision(result), shapely.get_precision(expected))
+
     def test_reservations_recover_from_truncation_and_preserve_fixed_precision(self):
         shapes = list(self.areas.values())
         expected = regional.tile_reservation(shapes, cache=self.cache)
