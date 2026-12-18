@@ -10,11 +10,11 @@ import shapely
 from outshine.architecture.transport.bridge_approach import BridgeApproach
 from outshine.architecture.transport.endpoint_grades import EndpointTransition
 from outshine.architecture.transport.water_span import WaterSpan
+from outshine.geometry.mesh_cache import read_surface, store_surface
 from outshine.sources.elevation import Elevation
 from outshine.water.river_control import RiverControl, RiverProfile
 from outshine.water.water_surface import WaterBody
 from outshine.world import regional
-from outshine.world.regional_cache import read_surface, store_surface
 
 
 class RegionalCacheTest(unittest.TestCase):
@@ -223,6 +223,22 @@ class RegionalCacheTest(unittest.TestCase):
         self.dem.detail = object()
         with patch.object(regional, "read_surface", side_effect=AssertionError):
             self.draw()
+
+    def test_packed_parts_keep_order_types_and_separate_indices(self):
+        vertices = np.arange(24, dtype=np.float32).reshape(4, 6)[:, ::2]
+        mesh = [
+            ("wall", vertices, np.arange(4, dtype=np.int32).reshape(1, 4)),
+            ("roof", vertices.astype(float), np.empty((0, 3), dtype=int)),
+            ("wall", vertices, np.array([[0, 2, 1]], dtype=np.int32)),
+        ]
+        store_surface(self.cache, "parts", mesh)
+        warm = read_surface(self.cache, "parts")
+        for expected, actual in zip(mesh, warm, strict=True):
+            self.assertEqual(actual[0], expected[0])
+            for a, b in zip(expected[1:], actual[1:], strict=True):
+                np.testing.assert_array_equal(a, b, strict=True)
+        warm[0][1][:] = 0
+        np.testing.assert_array_equal(warm[2][1], vertices)
 
     def test_truncated_or_mismatched_mesh_is_a_miss(self):
         mesh = [("soil", np.eye(3), np.array([[0, 1, 2]]))]

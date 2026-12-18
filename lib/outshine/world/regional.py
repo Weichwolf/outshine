@@ -35,6 +35,7 @@ from outshine.geometry.mesh_buffers import (
     compact_mesh,
     index_triangles,
 )
+from outshine.geometry.mesh_cache import read_surface, store_surface
 from outshine.sources.elevation import Elevation
 from outshine.sources.tiles import (
     acquire,
@@ -134,7 +135,7 @@ from outshine.water.shore_mesh import (
 )
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import clipped_water
-from outshine.world.regional_cache import read_surface, store_surface, surface_key
+from outshine.world.regional_cache import surface_key
 from outshine.world.regional_detail import building_shells
 from outshine.world.road_terrain import dem_longitude
 
