@@ -8,7 +8,6 @@ import numpy as np
 import shapely
 from PIL import Image
 from pyproj import Proj
-from scipy.ndimage import map_coordinates
 from shapely.geometry.base import BaseGeometry
 
 from outshine.colour import V_LUMA
@@ -391,50 +390,72 @@ def fill_generated_woodland(codes, source, habitat, lower, upper, spacing, suppo
     return stocking
 
 
+def _habitat_axis(length, nodes):
+    """Linear samples at quarter-texel centres with nearest edge extension."""
+    coordinate = (np.arange(length) + 0.5) * nodes / length - 0.5
+    first = np.floor(coordinate).astype(int)
+    weight = 1 - (coordinate - first)
+    return first.clip(0, nodes - 1), (first + 1).clip(0, nodes - 1), weight, 1 - weight
+
+
+def _habitat_strip(field, horizontal, vertical, batch):
+    # Weight each habitat row before expanding it across the image. Accumulate
+    # the four corners in the same order as linear map_coordinates.
+    left, right, west, east = horizontal
+    low, high, south, north = vertical
+    row = field[low[batch]] * south[batch, None]
+    values = row.take(left, axis=1) * west
+    values += row.take(right, axis=1) * east
+    row = field[high[batch]] * north[batch, None]
+    values += row.take(left, axis=1) * west
+    values += row.take(right, axis=1) * east
+    return values.astype(field.dtype, copy=False)
+
+
 def _woodland_pixels(codes, source, woodland, lower, upper, spacing, support, seed):
     grid = woodland.score.shape[::-1]
     height, width = codes.shape
     stocking = np.zeros(codes.shape, dtype=np.uint8)
     subpixel_rank = np.array(((0.125, 0.625), (0.875, 0.375)))
     pixel_step = (upper - lower) / (width, height)
-    # The sample lattice is separable. Keep coordinates and edge ranks on
-    # their axes until a pixel needs a habitat or footprint query.
     x = np.arange(width) + 0.5
     y = np.arange(height) + 0.5
     east = lower[0] + x * pixel_step[0]
     north = lower[1] + y * pixel_step[1]
-    u = x * grid[0] / width - 0.5
-    v = y * grid[1] / height - 0.5
+    horizontal = _habitat_axis(width, grid[0])
+    vertical = _habitat_axis(height, grid[1])
+    strip = 16
     if support is not None:
         shapely.prepare(support.footprint)
-        rank = subpixel_rank[np.arange(width) % 2].T * spacing
-    for first in range(0, height, 128):
-        rows, cols = np.nonzero(codes[first:first + 128] == 0)
-        if not len(rows):
+        # The support transition ranks quarters by column then row, while
+        # the species mix below uses row then column.
+        edge_rank = np.tile(subpixel_rank[np.arange(width) % 2].T, (strip // 2, 1)) * spacing
+    for first in range(0, height, strip):
+        batch = slice(first, first + strip)
+        labels = codes[batch]
+        missing = labels == 0
+        if not missing.any():
             continue
-        rows += first
-        score = map_coordinates(woodland.score, (v[rows], u[cols]), order=1, mode="nearest")
+        score = _habitat_strip(woodland.score, horizontal, vertical, batch)
         selected = score >= WOODLAND_THRESHOLD
-        if support is not None:
-            # Within one coarse sample of the edge, transfer to the wide-area
-            # field at subpixel scale. A gap inside the resolved area is known.
-            boundary = support.reach_m - np.maximum(np.abs(east[cols]), np.abs(north[rows]))
-            resolved = boundary > rank[rows % 2, cols]
+        if support is not None and np.any(np.abs(north[batch]) < support.reach_m):
+            boundary = support.reach_m - np.maximum(np.abs(east), np.abs(north[batch, None]))
+            resolved = missing & (boundary > edge_rank[:len(labels)])
             if resolved.any():
-                selected[resolved] = shapely.intersects_xy(
-                    support.footprint, east[cols[resolved]], north[rows[resolved]],
-                )
-        rows, cols = rows[selected], cols[selected]
+                r, c = np.nonzero(resolved)
+                selected[r, c] = shapely.intersects_xy(support.footprint, east[c], north[first + r])
+        selected &= missing
+        rows, cols = np.nonzero(selected)
         if not len(rows):
             continue
-        needle_share = map_coordinates(woodland.conifer_share, (v[rows], u[cols]), order=1, mode="nearest")
+        needle_share = _habitat_strip(woodland.conifer_share, horizontal, vertical, batch)[selected]
         needle = needle_share > subpixel_rank[rows % 2, cols % 2]
-        codes[rows, cols] = np.where(
+        labels[rows, cols] = np.where(
             needle, COVER_CODES["wood with evergreen conifer"], COVER_CODES["wood with broadleaf"],
         )
-        earth = orthographic_ecef(source.lat, source.lon, east[cols], north[rows])
+        earth = orthographic_ecef(source.lat, source.lon, east[cols], north[first + rows])
         density = woodland_establishment(score[selected]) * woodland_stocking_ecef(earth, seed, needle_share)
-        stocking[rows, cols] = np.rint(255 * density)
+        stocking[first + rows, cols] = np.rint(255 * density)
     return stocking
 
 
