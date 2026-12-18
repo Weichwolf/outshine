@@ -749,8 +749,11 @@ class LocalScene:
     def metric(self, longitude, latitude):
         return local_metric(longitude, latitude, (self.lon, self.lat), self.metres)
 
-    def vector_layers(self, receipt, *, layers=LOCAL_LAYERS):
-        data = decode_vector(receipt, layers=layers)
+    def vector_layers(self, receipt, *, layers=LOCAL_LAYERS, water_controls_only=False):
+        filters = {"landuse": is_water_control}
+        if water_controls_only:
+            filters["poi"] = is_water_control
+        data = decode_vector(receipt, layers=layers, filters=filters)
         data = {name: layer for name, layer in data.items() if name != "landcover"}
         landuse = data.pop("landuse", None)
         if landuse is not None:
@@ -830,6 +833,10 @@ class LocalScene:
                 lat, lon = tile_geography(points, extent, tile)
                 return project(lon, lat)
 
+            # Amortize the geographic projection across a bounded group of
+            # features, keeping multipart geometry and source ordering intact.
+            geometries, properties = [], []
+
             for feature in layer["features"]:
                 tags = feature["properties"]
                 if ids is not None and tags.get("id", feature.get("id")) not in ids:
@@ -845,7 +852,6 @@ class LocalScene:
                     continue
                 if select is not None and not select(name, tags):
                     continue
-                geom = shapely.transform(shape(feature["geometry"]), local)
                 preserves_id = name in {
                     "building",
                     "transportation",
@@ -858,4 +864,16 @@ class LocalScene:
                     and feature.get("id")
                 ):
                     tags = tags | {"id": feature["id"]}
-                yield name, geom, tags
+                geometries.append(shape(feature["geometry"]))
+                properties.append(tags)
+                if len(geometries) == 256:
+                    yield from _projected_batch(name, geometries, properties, local)
+                    geometries.clear()
+                    properties.clear()
+            if geometries:
+                yield from _projected_batch(name, geometries, properties, local)
+
+
+def _projected_batch(name, geometries, properties, local):
+    for geometry, tags in zip(shapely.transform(geometries, local), properties, strict=True):
+        yield name, geometry, tags

@@ -165,7 +165,7 @@ def reference_water(
         for url, row in sorted(receipts.items()):
             data = transport.nearby.get(url)
             if data is None:
-                data = source.vector_layers(row, layers=layers)
+                data = source.vector_layers(row, layers=layers, water_controls_only=True)
             if "waterway" in data:
                 waterway_tiles[tuple(row["tile"])] = data["waterway"]
             nw, se = tile_rect(source, row["tile"])
