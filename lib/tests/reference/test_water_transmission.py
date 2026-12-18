@@ -690,20 +690,27 @@ void main() {
     def test_receiver_blocks_preserve_light_and_alpha_channels(self):
         count = 16389
         rng = np.random.default_rng(721)
-        points = rng.random((count, 3))
-        opacity, cosine, depth, distance = rng.random((4, count))
+        points = rng.random((2 * count, 3))
+        screen = rng.normal(size=points.shape)
+        opacity, blend, distance = rng.random((3, len(points)))
+        rows = np.arange(0, len(points), 2)
+        cosine = rng.random(count)
         direct = (.8, .7, .65)
         batch = _pack_aperture(
-            BED_MATERIAL, np.zeros((count, 4)), points, np.empty((0, 3), int), cosine,
-            None, opacity, depth, distance, level=0., sun_up=.6, direct_sun=direct,
-            optics=DEFAULT_OPTICS, decay=(0., 0., 0.),
+            MICRITE_BED, screen, points, np.empty((0, 3), int), cosine,
+            blend, opacity, distance, level=.75, sun_up=.6, direct_sun=direct,
+            optics=DEFAULT_OPTICS, decay=(0., 0., 0.), rows=rows,
         )
-        light, beam, veil = transmitted_light(depth, distance, .6, direct, DEFAULT_OPTICS, 1.)
+        depth = np.maximum(0, .75 - points[rows, 2])
+        x, y, forward = screen[rows].T
+        z = 1 - 2 / (1 + distance[rows] / 2)
+        light, beam, veil = transmitted_light(depth, distance[rows], .6, direct, DEFAULT_OPTICS, 1.)
         for actual, expected in (
-            (batch.light, np.column_stack((light, opacity))),
+            (batch.clip, np.column_stack((x, y, z * forward, forward))),
+            (batch.light, np.column_stack((light, opacity[rows]))),
             (batch.beam, np.column_stack((beam, cosine))),
-            (batch.scatter_and_cover, np.column_stack((veil, np.zeros(count)))),
-            (batch.receiver, np.column_stack((points[:, :2], depth))),
+            (batch.scatter_and_cover, np.column_stack((veil, blend[rows]))),
+            (batch.receiver, np.column_stack((points[rows, :2], depth))),
         ):
             np.testing.assert_array_equal(actual, expected.astype("f4"), strict=True)
 

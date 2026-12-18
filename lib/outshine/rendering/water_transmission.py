@@ -482,7 +482,8 @@ def _sandy_film_aperture(world, swash, bed, basis, sun_inside, capture_range, pa
     if mesh is None:
         return None
     vertices, faces = mesh
-    screen_x, screen_y, forward = ((vertices - world.eye) @ basis.T).T
+    screen = (vertices - world.eye) @ basis.T
+    screen_x, screen_y, forward = screen.T
     radius = np.linalg.norm(vertices[:, :2] - world.eye[:2], axis=1)
     opacity = 1 - smoothstep(np.clip((radius - full_reach) / (reach - full_reach), 0, 1))
     visible = (forward > 0.05) & (opacity > 0)
@@ -492,41 +493,63 @@ def _sandy_film_aperture(world, swash, bed, basis, sun_inside, capture_range, pa
     # Continue the same sand with a negligible water path on the landward side.
     # Submerged receivers retain priority where the projections overlap.
     order = 0.995 + 0.004 * np.minimum(radius / reach, 1)
-    clip = np.column_stack((screen_x, screen_y, order * forward, forward)).astype("f4")
     cosine = np.maximum(0, vertex_normals(vertices, faces) @ sun_inside)
     zero = np.zeros(len(vertices))
     return pack(
-        sand, clip, vertices, selected, cosine, np.ones(len(vertices)), opacity, zero, zero,
+        sand, screen, vertices, selected, cosine, np.ones(len(vertices)), opacity, zero,
+        film_order=order,
     )
 
 
 def _pack_aperture(
-    name, clip, vertices, faces, cosine, blend, opacity, depth, distance,
-    *, level, sun_up, direct_sun, optics, decay,
+    name, screen, vertices, faces, cosine, blend, opacity, distance,
+    *, level, sun_up, direct_sun, optics, decay, rows=None, film_order=None,
 ):
+    """Gather only referenced receivers, directly into the upload streams."""
     appearance = bed_appearance(name, level, blend is not None)
     reflectance = 1.0 if appearance is not None else surface_properties(name)[1]
-    count = len(vertices)
-    light = np.empty((count, 4), dtype="f4")
-    sunlight = np.empty_like(light)
-    veil = np.empty_like(light)
+    count = len(vertices) if rows is None else len(rows)
+    clip = np.empty((count, 4), dtype="f4")
+    light = np.empty_like(clip)
+    sunlight = np.empty_like(clip)
+    veil = np.empty_like(clip)
+    receiver = np.empty((count, 3), dtype="f4")
     # Keep the double-precision optical intermediates local to one block.
     for first in range(0, count, RAY_BLOCK):
         batch = slice(first, first + RAY_BLOCK)
+        if rows is None:
+            source = batch
+            points, projected = vertices[batch], screen[batch]
+        else:
+            source = rows[batch]
+            points = np.take(vertices, source, axis=0)
+            projected = np.take(screen, source, axis=0)
+        lengths = distance[source]
+        if film_order is None:
+            depth = np.maximum(0, level - points[:, 2])
+            z = 1 - 2 / (1 + lengths / 2)
+        else:
+            depth = np.zeros_like(lengths)
+            z = film_order[source]
+        forward = projected[:, 2]
+        clip[batch, 0] = projected[:, 0]
+        clip[batch, 1] = projected[:, 1]
+        clip[batch, 2] = z * forward
+        clip[batch, 3] = forward
+        receiver[batch, 0] = points[:, 0]
+        receiver[batch, 1] = points[:, 1]
+        receiver[batch, 2] = depth
         diffuse, beam, scatter = transmitted_light(
-            depth[batch], distance[batch], sun_up, direct_sun, optics, reflectance,
+            depth, lengths, sun_up, direct_sun, optics, reflectance,
         )
         if appearance is None:
             beam *= cosine[batch, None]
         light[batch, :3] = diffuse
         sunlight[batch, :3] = beam
         veil[batch, :3] = scatter
-    light[:, 3] = opacity
-    sunlight[:, 3] = cosine
-    veil[:, 3] = 0 if blend is None else blend
-    receiver = np.empty((count, 3), dtype="f4")
-    receiver[:, :2] = vertices[:, :2]
-    receiver[:, 2] = depth
+        light[batch, 3] = opacity[source]
+        sunlight[batch, 3] = cosine[batch]
+        veil[batch, 3] = 0 if blend is None else blend[source]
     return ApertureBatch(clip, light, sunlight, veil, receiver, faces, appearance, decay)
 
 
@@ -634,17 +657,7 @@ def aperture_geometry(world, direct_sun):
             index = np.empty(len(vertices), dtype=np.int32)
             index[rows] = np.arange(len(rows), dtype=np.int32)
             faces = index[selected]
-            vertices = np.take(vertices, rows, axis=0)
-            distance, opacity = distance[rows], opacity[rows]
-            if blend is not None:
-                blend = blend[rows]
-            screen_x, screen_y, forward = np.take(screen, rows, axis=0).T
-            z = 1 - 2 / (1 + distance / 2)
-            clip = np.column_stack((screen_x, screen_y, z * forward, forward)).astype(
-                "f4"
-            )
-            depth = np.maximum(0, level - vertices[:, 2])
-            yield pack(name, clip, vertices, faces, cosine, blend, opacity, depth, distance)
+            yield pack(name, screen, vertices, faces, cosine, blend, opacity, distance, rows=rows)
 
 
 def transmitted_light(depth, distance, sun_up, direct_sun, optics, reflectance):

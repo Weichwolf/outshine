@@ -10,6 +10,10 @@ class WaterPathTest(TestCase):
         for dtype in (np.float32, np.float64):
             length = np.linspace(0, 6, 16389, dtype=dtype)
             target = np.linspace(6, 0, len(length), dtype=dtype)
+            # Exercise the integral limit on surface paths and the first
+            # samples outside it, with unequal coefficients across RGB.
+            length[:4] = (0, 1e-7, 2e-4, 5e-4)
+            target[:4] = (0, 1e-7, 1e-4, 0)
             for origin in (0, 3.5):
                 expected = water_path_terms(length, np.full(len(length), origin), target, optics)
                 actual = water_path_terms(length, origin, target, optics)
