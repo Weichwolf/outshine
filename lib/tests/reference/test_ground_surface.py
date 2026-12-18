@@ -48,6 +48,7 @@ from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     TRAIL_SHOULDER_M,
     _crossing_faces,
+    _cut_boundaries,
     _label_centres,
     at_grade_routes,
     carriageway_footprint,
@@ -251,6 +252,24 @@ class GroundSurfaceTest(unittest.TestCase):
             lines = np.array([[[0.5, y], [1., 1.]]])
             hits = crossing_mask(xy, lines, shapely.linestrings(lines))
             self.assertEqual(hits.tolist(), [expected])
+
+    def test_shared_cut_edges_keep_snapped_line_and_polygon_order(self):
+        rng = np.random.default_rng(3491)
+        x, y = np.meshgrid(np.arange(35), np.arange(21))
+        xy = np.column_stack((x.ravel(), y.ravel())) + rng.uniform(-1e-6, 1e-6, (x.size, 2))
+        vertices = np.column_stack((xy, np.sin(xy[:, 0])))
+        starts = np.arange(x.size, dtype=np.int32).reshape(x.shape)[:-1, :-1]
+        faces = (starts[..., None] + [0, 1, 36, 0, 36, 35]).reshape(-1, 3).astype(np.int32)
+        rng.shuffle(faces)
+        faces[::3] = faces[::3, ::-1]
+        source = shapely.polygons(vertices[faces, :2])
+        cuts = shapely.linestrings([[[0., 0.], [34., 20.]], [[0., 7.], [31., 7.]]])
+        rings = _cut_boundaries(vertices, faces, source)
+        self.assertLess(shapely.get_num_coordinates(rings).sum(), 4 * len(faces))
+        expected = shapely.union_all(np.r_[shapely.boundary(source), cuts], grid_size=1e-6)
+        actual = shapely.union_all(np.r_[rings, cuts], grid_size=1e-6)
+        self.assertEqual(actual, expected)
+        self.assertEqual(shapely.polygonize([actual]), shapely.polygonize([expected]))
 
     def test_sparse_bank_preserves_paving_and_cuts_the_last_strip(self):
         x = np.arange(258)
