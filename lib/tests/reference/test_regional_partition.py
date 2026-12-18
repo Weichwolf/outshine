@@ -143,6 +143,24 @@ class RegionalPartitionTest(TestCase):
         with patch.object(regional, "partition_triangles", side_effect=AssertionError):
             self.check_parts(self.draw(), expected)
 
+    def test_track_contours_follow_the_footprint_axis_and_tyres(self):
+        area = shapely.box(-4, -2, 4, 2)
+        axis = shapely.LineString([(-4, 0), (4, 0)])
+        tyre = shapely.LineString([(-4, 0.7), (4, 0.7)])
+        tracks = NativeTracks(area, tyre, axis)
+        expected = tracks.partition_edges().wkb
+        self.assertEqual(tracks.partition_edges(cache=self.cache).wkb, expected)
+        with patch.object(NativeTracks, "breaks", side_effect=AssertionError):
+            self.assertEqual(tracks.partition_edges(cache=self.cache).wkb, expected)
+        for changed in (
+            NativeTracks(area.buffer(1), tyre, axis),
+            NativeTracks(area, tyre.offset_curve(0.3), axis),
+            NativeTracks(area, tyre, axis.offset_curve(-0.1)),
+        ):
+            result = changed.partition_edges(cache=self.cache).wkb
+            self.assertNotEqual(result, expected)
+            self.assertEqual(result, changed.partition_edges().wkb)
+
     def test_track_cuts_reuse_fitted_planes_until_the_wheel_path_moves(self):
         def draw(y, cache):
             axis = shapely.LineString([(0., y), (2., y)])

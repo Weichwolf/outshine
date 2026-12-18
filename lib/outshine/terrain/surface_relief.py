@@ -38,6 +38,18 @@ def indexed_boundary_distance(boundary):
 
     def distance(xy, reach, *, project=False):
         points = shapely.points(xy)
+        if not project and 0 < reach <= 1:
+            # Narrow wear bands usually hit just one or two segments. Reduce
+            # exact distances locally without a nearest search per vertex.
+            # Bound the number of pairs even for coincident segments.
+            batch = max(1, min(8192, (1 << 22) // max(1, len(index))))
+            clearance = np.full(len(points), np.inf)
+            for first in range(0, len(points), batch):
+                part = points[first:first + batch]
+                hits, segments = index.query(part, predicate="dwithin", distance=reach)
+                gaps = shapely.distance(part[hits], index.geometries[segments])
+                np.minimum.at(clearance[first:first + batch], hits, gaps)
+            return clearance
         rows, distances = index.query_nearest(
             points,
             max_distance=reach,

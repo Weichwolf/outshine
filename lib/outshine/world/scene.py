@@ -169,7 +169,6 @@ from outshine.terrain.native_tracks import (
     DRY_TREAD_MATERIALS,
     NATIVE_ROAD,
     NATIVE_SOIL_ROADS,
-    TRACK_SHOULDER_M,
     native_track_surfaces,
     native_tracks,
 )
@@ -3745,8 +3744,7 @@ class SceneView:
 
     def procedural_road_draws(self, surfaces, tracks):
         cache = getattr(self.source, "partition_cache", None)
-        inner = tracks.footprint.buffer(-TRACK_SHOULDER_M, quad_segs=2).boundary
-        edges = shapely.union_all((*tracks.breaks(), inner))
+        edges = tracks.partition_edges(cache=cache)
         distances = (
             indexed_boundary_distance(tracks.tyres), indexed_boundary_distance(tracks.footprint.boundary),
         )

@@ -18,7 +18,7 @@ from .ground_surface import (
     path_material,
     route_area,
 )
-from .surface_partition import partition_tile
+from .surface_partition import cached_layout, partition_tile
 
 NATIVE_SURFACES = {"unpaved", "ground", "dirt", "earth", "sand"}
 NATIVE_ROAD = "native wheel track"
@@ -87,6 +87,17 @@ class NativeTracks:
                 for width in widths
             ),
         )
+
+    def partition_edges(self, *, cache=None):
+        """Node wheel wear and shoulder contours once across fitted road meshes."""
+        widths = (TYRE_CORE_M, TYRE_MARGIN_M)
+
+        def build():
+            inner = self.footprint.buffer(-TRACK_SHOULDER_M, quad_segs=2).boundary
+            return shapely.union_all((*self.breaks(widths), inner))
+
+        recipe = ("track-edges-v1", shapely.__version__, shapely.geos_version, widths, TRACK_SHOULDER_M)
+        return cached_layout(cache, recipe, (self.footprint, self.tyres, self.axis), build)
 
     def wear(self, vertices, margin=TYRE_MARGIN_M):
         if self.tyres.is_empty:
