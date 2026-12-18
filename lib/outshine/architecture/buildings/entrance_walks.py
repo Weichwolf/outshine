@@ -1,3 +1,4 @@
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 import numpy as np
@@ -25,6 +26,16 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.wall_ground import WallGround
 
 FIT_BUDGET = HeightBudget(time_limit_s=1, max_vertices=1024, max_faces=2048)
+walk_timeout = ContextVar("walk_timeout", default=None)
+
+
+def _fit_heights(*args, **kwargs):
+    fit = fit_surface_heights(*args, **kwargs)
+    if walk_timeout.get() is not None and (
+        fit.report.get("solver_status") == "MaxTime" or fit.report.get("reason") == "time_budget_exhausted"
+    ):
+        walk_timeout.set(True)
+    return fit
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,14 +99,14 @@ def _reduce_crossfall(mesh, frames, course, width, pins):
     limits = np.full(len(previous), LANDING_CROSSFALL)
     if np.all(previous <= limits):
         return mesh
-    fit = fit_surface_heights(
+    fit = _fit_heights(
         mesh, frames, fixed=pins, budget=FIT_BUDGET, ceiling=(rows, limits)
     )
     if fit.report.get("reason") == "infeasible_contacts_or_grade_constraints":
         # A sloping public edge can force excess crossfall. Smooth the free
         # interior without making any transverse violation worse.
         flat = Mesh(np.c_[xy, np.full(len(xy), np.mean(list(pins.values())))], faces)
-        fit = fit_surface_heights(
+        fit = _fit_heights(
             flat,
             frames,
             fixed=pins,
@@ -114,7 +125,7 @@ def _reduce_crossfall(mesh, frames, course, width, pins):
             * width**2
             / (area.sum() / len(xy))
         )
-        refined = fit_surface_heights(
+        refined = _fit_heights(
             base,
             frames,
             fixed=pins,
@@ -138,7 +149,7 @@ def _ease_steep_court(surface, fit, pins):
             break
         grade = (lower + upper) / 2
         frames = np.broadcast_to(np.eye(2) / grade, (len(surface.triangles), 2, 2))
-        trial = fit_surface_heights(surface, frames, fixed=pins, budget=FIT_BUDGET)
+        trial = _fit_heights(surface, frames, fixed=pins, budget=FIT_BUDGET)
         if trial.mesh is not None:
             fit = trial
             upper = trial.report["maximum_face_grade"]
@@ -234,7 +245,7 @@ def fit_entrance_walk(
         return None
     contact_levels = dict(zip(on_contact, levels, strict=True))
     frames = np.broadcast_to(np.eye(2) / grade, (len(surface.triangles), 2, 2))
-    fit = fit_surface_heights(
+    fit = _fit_heights(
         surface, frames, fixed=contact_levels | landing_pins, budget=FIT_BUDGET
     )
     if (
@@ -247,7 +258,7 @@ def fit_entrance_walk(
             for corner, height in contact_levels.items()
             if corner not in landing_pins
         }
-        fit = fit_surface_heights(
+        fit = _fit_heights(
             surface, frames, fixed=landing_pins, ranges=ranges, budget=FIT_BUDGET
         )
     mesh = fit.mesh
