@@ -121,7 +121,16 @@ def water_path_terms(distance, eye_depth, hit_depth, optics):
         distance = distance[..., None]
     optical_length = distance * extinction
     transmission = np.exp(-optical_length)
-    incident = np.exp(-hit_depth * diffuse)
+    attenuation = hit_depth * diffuse
+    incident = np.exp(-attenuation)
+    if planes and eye_depth == 0:
+        # Surface rays start at unit intensity. Reuse the optical depths
+        # and take the limiting square root only for near-zero paths.
+        delta = optical_length + attenuation
+        end = transmission * incident
+        mean = (1 - end) / np.maximum(delta, 1e-4)
+        np.sqrt(end, out=mean, where=delta < 1e-4)
+        return transmission.T, incident.T, (optical_length * mean).T
     start = np.exp(-eye_depth * diffuse)
     end = transmission * incident
     delta = np.abs(optical_length + (hit_depth - eye_depth) * diffuse)
