@@ -1,7 +1,7 @@
 """Potential woodland from weather and terrain on the ordinary render path."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import NamedTuple
 
 import numpy as np
@@ -10,6 +10,7 @@ import shapely
 from outshine.geometry.geodesy import ecef
 from outshine.geometry.triangle_clip import clip_triangles
 from outshine.sources.elevation import Elevation
+from outshine.terrain.cover_cache import cached_cover
 from outshine.terrain.natural_substrate import NaturalSubstrate
 from outshine.terrain.site import sample_site
 from outshine.vegetation.plant_sites import earth_pattern
@@ -63,12 +64,53 @@ class WoodlandHabitat:
     seed: int
     water_at: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None
     substrate: NaturalSubstrate | None = None
+    field_source: object | None = field(default=None, repr=False, compare=False)
+
+    def _field_recipe(self):
+        # Custom terrain detail has no stable replay contract. Revise the
+        # recipe when changing site probes, climate response or plant rules.
+        if (
+            getattr(self.field_source, "cover_cache", None) is None
+            or self.elevation.detail is not None
+            or self.substrate is None or self.substrate.elevation is not self.elevation
+        ):
+            return None
+        return (
+            "woodland-potential-v1", self.seed, self.substrate.seed,
+            ROOTING_PROBE_M, LANDFORM_PROBE_M,
+            self.climate.digest, self.climate.surface_digest,
+            sorted((tile, row["sha256"]) for tile, row in self.elevation.receipts.items()),
+        )
 
     def sample(self, latitude, longitude):
         latitude, longitude = np.broadcast_arrays(latitude, longitude)
         shape = latitude.shape
         lat = latitude.ravel()
         lon = (longitude.ravel() + 180) % 360 - 180
+        recipe = self._field_recipe() if len(lat) >= 4096 else None
+
+        def build():
+            # Bound the monthly water balance and terrain probes independently
+            # of the number of visible stems or the horizon grid resolution.
+            result = np.empty((2, len(lat)))
+            for first in range(0, len(lat), 16384):
+                batch = slice(first, first + 16384)
+                result[:, batch] = self._potential(lat[batch], lon[batch])
+            return result
+
+        if recipe is None:
+            score, needles = build()
+        else:
+            score, needles = cached_cover(
+                self.field_source, recipe, (lat, lon), (2, len(lat)), np.float64, build,
+            )
+        # Water follows the current fitted shore, even on a habitat cache hit.
+        if self.water_at is not None:
+            wet = self.water_at(lat, lon)
+            score[wet] = needles[wet] = 0
+        return WoodlandSample(score.reshape(shape), needles.reshape(shape))
+
+    def _potential(self, lat, lon):
         def height_at(lat, lon):
             return self.elevation.sample_with_zoom(lat, lon, allow_missing=True)[0]
 
@@ -118,20 +160,18 @@ class WoodlandHabitat:
         support = smoothstep(np.clip((capacity - 0.68) / 0.30, 0, 1))
         score = np.maximum(capacity * variation, WOODLAND_SUPPORTED_SCORE * support)
         land = np.isfinite(height)
-        if self.water_at is not None:
-            land &= ~self.water_at(lat, lon)
         climate = self.climate.sample(lat, lon, elevation_m=height)
         needles = np.where(land, conifer_share(climate), 0)
-        return WoodlandSample(np.where(land, score, 0).reshape(shape), needles.reshape(shape))
+        return np.where(land, score, 0), needles
 
     def establishment(self, source, xy):
-        density = np.empty(len(xy))
+        lon, lat = (xy / source.metres + [source.lon, source.lat]).T
+        sample = self.sample(lat, lon)
+        density = woodland_establishment(sample.score)
         for start in range(0, len(xy), 16384):
             batch = slice(start, start + 16384)
-            lon, lat = (xy[batch] / source.metres + [source.lon, source.lat]).T
-            sample = self.sample(lat, lon)
-            density[batch] = woodland_establishment(sample.score) * woodland_stocking(
-                lat, lon, self.seed, sample.conifer_share,
+            density[batch] *= woodland_stocking(
+                lat[batch], lon[batch], self.seed, sample.conifer_share[batch],
             )
         return density
 
