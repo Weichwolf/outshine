@@ -3,14 +3,20 @@
 import numpy as np
 from scipy.spatial import cKDTree
 
+from .template_cache import cached_fork
+
 
 def joined_wood(stem, scaffolds, position, rotation, scale, stem_radius):
-    from manifold3d import Error, Manifold, Mesh64, OpType
-
     c, s = np.cos(rotation), np.sin(rotation)
     frame = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
     parts = [(stem["vertices"] - position, stem["faces"])]
     parts.extend((vertices @ frame.T * scale, faces) for vertices, faces in scaffolds)
+    return cached_fork(parts, position, scale, stem_radius, _join)
+
+
+def _join(parts, position, scale, stem_radius):
+    from manifold3d import Error, Manifold, Mesh64, OpType
+
     solids = [
         Manifold(
             Mesh64(

@@ -1,9 +1,10 @@
-"""Bounded storage of unplaced woodland meshes shared across reference views."""
+"""Bounded storage of woodland meshes shared across reference views."""
 
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
-from functools import wraps
+from functools import cache, wraps
 from hashlib import sha256
+from importlib.metadata import PackageNotFoundError, version
 from os import utime
 from pathlib import Path
 from zipfile import BadZipFile
@@ -78,6 +79,37 @@ def template_meshes(family, parameters, build):
             arrays[f"blend{i}"] = np.asarray(meshes.surface_blends[name])
     store_partition(path, key, materials=np.asarray(list(meshes), dtype=str), **arrays)
     return meshes
+
+
+@cache
+def _manifold_version():
+    try:
+        return version("manifold3d")
+    except PackageNotFoundError:
+        return None
+
+
+def cached_fork(parts, position, scale, stem_radius, join):
+    """Only reuse the union after fitting the trunk and transforming every limb."""
+    if _directory.get() is None or _manifold_version() is None:
+        return join(parts, position, scale, stem_radius)
+    digest = sha256()
+
+    def include(values):
+        array = np.ascontiguousarray(values)
+        digest.update(repr((array.dtype.str, array.shape)).encode())
+        digest.update(array)
+
+    for value in (position, scale, stem_radius):
+        include(value)
+    for vertices, faces in parts:
+        include(vertices)
+        include(faces)
+    meshes = template_meshes(
+        "rooted-fork-v1", (_manifold_version(), digest.hexdigest()),
+        lambda: {"bark": join(parts, position, scale, stem_radius)},
+    )
+    return meshes["bark"]
 
 
 def cached_template(build):

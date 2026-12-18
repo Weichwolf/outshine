@@ -10,7 +10,12 @@ import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
-from outshine.geometry.mesh_buffers import MeshBuffers, combine_meshes
+from outshine.geometry.mesh_buffers import (
+    MeshBuffers,
+    combine_meshes,
+    index_triangles,
+    ordered_rows,
+)
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.terrain.lattice import terrain_grid, terrain_height
@@ -509,20 +514,21 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
 
 def woodland_surface(surfaces):
     parts = [
-        np.asarray(vertices)[np.asarray(faces, dtype=int)]
+        (np.asarray(vertices), np.asarray(faces, dtype=int))
         for name, (vertices, faces) in surfaces.items()
         if name in SOIL_MATERIALS and len(faces)
     ]
     if not parts:
         return None
-    triangles = np.concatenate(parts)
-    area = np.linalg.det(triangles[:, 1:, :2] - triangles[:, :1, :2])
-    triangles = triangles[abs(area) > 1e-12]
-    if not len(triangles):
+    vertices, faces = combine_meshes(parts)
+    xy = vertices[faces, :2]
+    area = np.linalg.det(xy[:, 1:] - xy[:, :1])
+    faces = faces[abs(area) > 1e-12]
+    if not len(faces):
         return None
-    vertices, indices = np.unique(triangles.reshape(-1, 3), axis=0, return_inverse=True)
-    faces = indices.reshape(-1, 3)
-    _, first = np.unique(np.sort(faces, axis=1), axis=0, return_index=True)
+    # Weld referenced soil vertices once, preserving the first face at seams.
+    vertices, faces = index_triangles(vertices, faces)
+    first, _ = ordered_rows(np.sort(faces, axis=1))
     faces = faces[np.sort(first)]
     return SurfaceSampler(
         Mesh(vertices, faces),
@@ -530,6 +536,23 @@ def woodland_surface(surfaces):
         height_tolerance_m=3e-6,
         max_faces=len(faces),
     )
+
+
+class _StemParts:
+    """Collect fitted stems and their attachments in material and emission order."""
+
+    def __init__(self):
+        self.parts = {}
+        self.surface_blends = {}
+
+    def add(self, name, vertices, faces):
+        # Manifold returns unsigned indices. Use signed offsets throughout the join.
+        self.parts.setdefault(name, []).append((np.asarray(vertices, float), np.asarray(faces, int)))
+
+    def meshes(self):
+        result = MeshBuffers((name, combine_meshes(parts)) for name, parts in self.parts.items())
+        result.surface_blends = self.surface_blends
+        return result
 
 
 def tree_batches(
@@ -613,7 +636,7 @@ def tree_batches(
     templates = {}
     plans = {}
     scaffolds = {}
-    stems = MeshBuffers()
+    stems = _StemParts()
     terrain, _ = terrain_grid(source, radius)
     sampler = woodland_surface(soil) if soil is not None else None
 
@@ -894,5 +917,5 @@ def tree_batches(
             meshes,
             np.asarray(placements),
         )
-    if stems:
-        yield "rooted stems", None, stems, np.array([[0, 0, 0, 0, 1]])
+    if stems.parts:
+        yield "rooted stems", None, stems.meshes(), np.array([[0, 0, 0, 0, 1]])
