@@ -1015,6 +1015,31 @@ class GroundSurfaceTest(unittest.TestCase):
                 np.minimum(distance(xy, reach), reach), np.minimum(expected, reach),
             )
 
+    def test_clearance_uses_exact_edges_for_diagonal_and_overlapping_envelopes(self):
+        diagonal = [(0, 0), (40, 40)]
+        xy = np.random.default_rng(811).uniform(0, 40, (16000, 2))
+        xy[:3] = [[10, 0], [30, 5], [40.5, 40]]
+        for copies in (1, 32):
+            boundary = shapely.MultiLineString([diagonal] * copies + [[(0, -1), (40, -1)]])
+            distance = indexed_boundary_distance(boundary)
+            expected = shapely.distance(boundary, shapely.points(xy))
+            for reach in (0.5, 1.0, 24.0, None):
+                wanted = expected if reach is None else np.where(expected <= reach, expected, np.inf)
+                np.testing.assert_array_equal(distance(xy, reach), wanted)
+
+    def test_repeated_corner_projections_keep_ties_misses_and_original_order(self):
+        edge = shapely.MultiLineString([[(-4, 0), (4, 0)], [(0, -4), (0, 4)]])
+        distance = indexed_boundary_distance(edge)
+        xy = np.array([[4.5, 0], [9, 9], [1, 1], [-1, 1], [0, 0], [5, 0], [11, -5]])
+        copies = 320
+        for reach in (0.1, 1.0, None):
+            rows, gaps, anchors = distance(xy, reach, project=True)
+            actual = distance(np.tile(xy, (copies, 1)), reach, project=True)
+            expected = (rows + np.arange(copies)[:, None] * len(xy)).ravel()
+            np.testing.assert_array_equal(actual[0], expected)
+            np.testing.assert_array_equal(actual[1], np.tile(gaps, copies))
+            np.testing.assert_array_equal(actual[2], np.tile(anchors, (copies, 1)))
+
     def test_narrow_distance_matches_nearest_at_ties_limits_and_batch_edges(self):
         boundary = shapely.MultiLineString([
             [(-1, 0), (1, 0)], [(0, -1), (0, 1)], [(1, 0), (-1, 0)],
