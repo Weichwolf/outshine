@@ -653,6 +653,11 @@ def fit_water_bridge_feeders(
             if shared_feeders is not None and not paths.is_empty
             else ()
         )
+        if not roads and not walks:
+            revised.append(crossing)
+            continue
+        if isinstance(occupied, tuple):
+            occupied = shapely.union_all(occupied)
         packed = _fit_packed_carriageways(
             source,
             crossing,

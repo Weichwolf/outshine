@@ -89,11 +89,9 @@ def fit_water_crossing_site(
             crossings,
             vertices,
             quads,
-            shapely.union_all(
-                [
-                    *(body.footprint for body in water_plan),
-                    *(deck.footprint for deck in (*crossings, *viaducts)),
-                ]
+            (
+                *(body.footprint for body in water_plan),
+                *(deck.footprint for deck in (*crossings, *viaducts)),
             ),
             building_volumes=building_volumes,
             ground_reservations=shapely.union_all(
@@ -124,7 +122,7 @@ def fit_water_crossing_site(
         crossings,
         vertices,
         quads,
-        shapely.union_all([body.footprint for body in water_plan]),
+        tuple(body.footprint for body in water_plan),
         shapely.union_all([bodies, *(p.footprint for p in (*junctions, *feeders))]),
     )
     feeders = (*feeders, *fork_feeders)

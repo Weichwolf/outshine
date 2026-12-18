@@ -1455,11 +1455,11 @@ class SceneView:
         occupied = shapely.union_all(exclusions) if exclusions else None
         self.ledge_slabs = ledge_slabs(
             self.source, self.local, np.asarray(xy), self.canopy_seed,
-            exclusion=shapely.union_all((
+            exclusion=(
                 occupied,
                 *(body.footprint for body in self.water_plan),
                 *self.local.architecture.building_footprints,
-            )),
+            ),
         )
         if self.ledge_slabs is not None:
             exclusions.append(self.ledge_slabs.footprints)
@@ -1467,7 +1467,7 @@ class SceneView:
         self.granite_corestones = granite_corestones(
             atlas, self.source, self.local, np.asarray(xy), self.canopy_seed,
             exclusion=shapely.union_all((occupied, *(body.footprint for body in self.water_plan))),
-        )
+        ) if atlas is not None else None
         if self.granite_corestones is not None:
             exclusions.append(self.granite_corestones.footprints)
             occupied = shapely.union_all(exclusions)
@@ -1507,11 +1507,11 @@ class SceneView:
         if self.moraine_deposit is not None:
             scree_exclusion = shapely.union_all((occupied, self.moraine_deposit.footprint))
         if self.natural_substrate is not None:
-            protected = shapely.union_all((
+            protected = (
                 scree_exclusion, self.sand_area, shore.protection.footprint,
                 *(body.footprint for body in self.water_plan),
                 *self.local.architecture.building_footprints,
-            ))
+            )
             self.scree = inferred_scree_field(
                 self.natural_substrate, self.source, self.local,
                 np.array([*xy, anchor.provisional_height]), self.focal, self.canopy_seed,

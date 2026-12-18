@@ -150,6 +150,7 @@ class RegionalTransport:
     water: shapely.Geometry
     bridges: MeshBuffers = field(default_factory=MeshBuffers)
     surface_layers: dict = field(default_factory=dict)
+    water_layers: dict = field(default_factory=dict)
 
     def build_bridges(self, source, water_plan):
         if not self.crossings:
@@ -1186,7 +1187,11 @@ def stand_sources(source, transport, reach, dry_pan=None, *, complete_tiles=Fals
             if development:
                 data = decode_vector(receipt, layers=layers)
             else:
-                data = decode_vector(receipt, layers=layers, filters={"landuse": is_water_control})
+                water = transport.water_layers.pop((receipt["url"], receipt["sha256"]), None)
+                if water is None:
+                    data = decode_vector(receipt, layers=layers, filters={"landuse": is_water_control})
+                else:
+                    data = water | decode_vector(receipt, layers=("building", "transportation"))
                 # Retain only the raw layers needed for the subsequent surface pass.
                 transport.surface_layers[receipt["sha256"]] = {
                     name: data[name] for name in SURFACE_LAYERS if name in data

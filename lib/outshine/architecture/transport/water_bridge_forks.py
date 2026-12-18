@@ -387,6 +387,8 @@ def fit_water_bridge_forks(source, crossings, vertices, quads, water, reserved):
             if deck is None:
                 continue
             stem = replace(main, axis=substring(main.axis, 0, reach).reverse())
+            if isinstance(water, tuple):
+                water = shapely.union_all(water)
             try:
                 fitted = _fit_fork(
                     source,

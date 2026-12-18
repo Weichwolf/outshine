@@ -203,6 +203,36 @@ class RegionalSourcesTest(unittest.TestCase):
         self.assertEqual([item["properties"] for item in local], tags)
         self.assertEqual(water, local[1:])
 
+    def test_stands_only_reuse_water_layers_from_the_same_tile_and_payload(self):
+        receipt = {"tile": (14, 8192, 8192), "url": "tile", "kind": "vector", "sha256": "a"}
+        seen = []
+
+        def features(row, names, data):
+            seen.append(data)
+            return ()
+
+        source = SimpleNamespace(development_land_cover=False, receipts=(), metric_features=features)
+        transport = regional.RegionalTransport([receipt], None, {}, [], [], set(), Polygon())
+        control = {"landuse": {"features": [{"properties": {"class": "dam"}}]}}
+        original = control | {"water": {"features": []}, "waterway": {"features": []}}
+        transport.water_layers["tile", "a"] = original
+        built = {"building": {"features": []}}
+        with (
+            patch.object(regional, "tile_rect", return_value=np.array([[0., 0.], [50., -50.]])),
+            patch.object(regional, "decode_vector", return_value=built) as decode,
+        ):
+            regional.stand_sources(source, transport, 100)
+            decode.assert_called_once_with(receipt, layers=("building", "transportation"))
+            self.assertEqual(seen[-1], original | built)
+            self.assertEqual(transport.surface_layers["a"], control | built)
+            self.assertFalse(transport.water_layers)
+            for url, digest in (("other", "a"), ("tile", "changed")):
+                transport.water_layers["tile", "a"] = original
+                receipt.update(url=url, sha256=digest)
+                regional.stand_sources(source, transport, 100)
+                self.assertIn("waterway", decode.call_args.kwargs["layers"])
+                self.assertEqual(seen[-1], built)
+
     def test_distant_mesh_consumes_matching_stand_layers_once_and_reloads_changed_bytes(self):
         receipt = {"tile": (14, 8192, 8192), "url": "tile", "kind": "vector", "sha256": "first"}
         source = SimpleNamespace(

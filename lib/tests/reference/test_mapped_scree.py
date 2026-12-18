@@ -262,6 +262,18 @@ class MappedScreeTests(unittest.TestCase):
         self.assertGreater(exposed.max(), 0.35)
         self.assertTrue(near.field.footprints.disjoint(wet.union(protected)))
 
+    def test_rock_clearance_uses_only_overlapping_reservations(self):
+        terrain = {"ground": plane(-12, -12, 12, 12)}
+        centre = np.zeros(2)
+        areas = (
+            None, shapely.box(100, 80, 130, 90), shapely.box(-2, -2, 2, 2),
+            shapely.box(1, 1, 4, 4), shapely.box(11, 2, 15, 5),
+        )
+        _, expected = rock_support(terrain, centre, 18., shapely.union_all(areas))
+        _, actual = rock_support(terrain, centre, 18., areas)
+        self.assertTrue(actual.equals(expected))
+        self.assertIsNone(rock_support(terrain, centre, 18., (shapely.box(-20, -20, 20, 20),)))
+
     def test_sparse_support_keeps_crossing_faces_and_route_clearance_at_cell_edges(self):
         sites = np.array([[-8., -8.], [24., 12.]])
         patches = [plane(-30, -30, 30, 30), plane(14, -27, 16, -25)]
