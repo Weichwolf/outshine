@@ -30,12 +30,10 @@ from outshine.architecture.buildings.entrance_canopies import (
     draw_entrance_canopy,
     plan_entrance_canopies,
 )
-from outshine.architecture.buildings.entrances import (
-    frontages,
-    pave_entrances,
-)
+from outshine.architecture.buildings.entrances import pave_entrances
 from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.buildings.facade_site import facade_site
+from outshine.architecture.buildings.frontage_cache import fitted_frontages
 from outshine.architecture.buildings.gable_windows import draw_gable_window
 from outshine.architecture.buildings.garage import fit_garage
 from outshine.architecture.buildings.hillside import fit_hillside_storeys
@@ -1962,7 +1960,7 @@ def _assemble(
         footprints,
         [form.volumes(eave) for form, eave in zip(envelope_forms, eaves, strict=True)],
     )
-    fronts = frontages(
+    fronts = fitted_frontages(
         forms, neighbours, source.features, bodies, meshes, pavement, wall_ground,
         cache=getattr(source, "partition_cache", None),
     )

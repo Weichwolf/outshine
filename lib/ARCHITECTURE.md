@@ -183,6 +183,10 @@ the running envelope clear between stops.
 [Boarding bridge checks](../doc/references/transport/site-feasibility.md#temporary-boarding-bridge)
 
 A building entrance and its approach share a threshold, landing and support.
+Fit neighbouring entrances together because they compete for space and may
+share one paved court. Reuse this plan across cameras while the buildings,
+observed uses, barriers and fitted support surfaces agree. Select facade
+detail and draw connections for the current view.
 For ground stairs, distinguish a continuous handrail from infill protecting
 an open edge. Check the adjoining surface independently on both sides of
 each tread. A long climb can follow a bank and a short flight can border
