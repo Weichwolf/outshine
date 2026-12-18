@@ -1,6 +1,7 @@
 """Build absolute terrain heights in world tiles before selecting a view."""
 
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 import shapely
@@ -51,6 +52,7 @@ from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
 from outshine.terrain.lattice import lattice, lattice_height
 
 from .crown_surface import CrownPatch, CrownSurface
+from .road_patch_cache import cached_patch, patch_inputs
 
 TERRAIN_ZOOM = 16
 VECTOR_ZOOM = 14
@@ -799,9 +801,19 @@ class RoadTerrain:
         target, constraints = self._crossfall(tile, latitude, heights)
         return (longitude, latitude, CrownPatch(heights, target, constraints))
 
+    @cached_property
+    def _patch_inputs(self):
+        return patch_inputs(self.source, self.vectors)
+
     def _patch(self, tile):
         if tile not in self.prepared:
-            self.prepared[tile] = self._prepare_tile(tile)
+            directory = getattr(self.source, "road_cache", None)
+            if directory is None or self._patch_inputs is None:
+                self.prepared[tile] = self._prepare_tile(tile)
+            else:
+                self.prepared[tile] = cached_patch(
+                    directory, self._patch_inputs, tile, _geography(tile), self._prepare_tile,
+                )
         data = self.prepared[tile]
         return data[2] if data is not None else None
 

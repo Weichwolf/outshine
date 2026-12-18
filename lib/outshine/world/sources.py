@@ -134,6 +134,7 @@ class LocalScene:
         self.dry_intermittent_ids = frozenset(map(str, dry_intermittent_ids))
         self._radius = radius
         self._snapshot, self._cache, self._pins = snapshot, Path(cache), pins
+        self.road_cache = self._cache / "derived" / "road-terrain"
         self.partition_cache = self._cache / "derived" / "regional-partitions"
         self.cover_cache = self._cache / "derived" / "terrain-cover"
         self.canopy_site_cache = self._cache / "derived" / "canopy-sites"
