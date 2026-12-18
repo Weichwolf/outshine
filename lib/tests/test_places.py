@@ -425,6 +425,38 @@ class PlaceHeightTests(unittest.TestCase):
                 elevation.sample(latitude[::-1], longitude[::-1]), height[::-1]
             )
 
+    def test_batched_height_levels_keep_order_and_refresh_receipts(self):
+        with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
+            coarse = stored(root, np.full((2, 2), -5))
+            tiles = [
+                stored(root, np.full((2, 3), i), (4, i, 8), f"fine-{i}")
+                for i in range(14)
+            ]
+            dem = Elevation([coarse, *tiles[:4]])
+            cells = np.resize([3, 0, 13, 7, 15, 2, 1], (257, 257))
+            longitude = (cells + .5) * 360 / 16 - 180
+            latitude = np.rad2deg(np.arctan(np.sinh(-np.pi / 16)))
+            for count in (4, 14):
+                if count == 14:
+                    for row in tiles[4:]:
+                        dem.receipts[tuple(row["tile"])] = row
+                height, zoom = dem.sample_with_zoom(latitude, longitude)
+                np.testing.assert_array_equal(height, np.where(cells < count, cells, -5))
+                np.testing.assert_array_equal(zoom, np.where(cells < count, 4, 0))
+
+    def test_last_block_keeps_boundary_recovery_and_missing_counts(self):
+        with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
+            west = stored(root, ((4, 8), (4, 8)), (1, 0, 0))
+            dem = Elevation([west])
+            longitude = np.full(65_540, -45.)
+            longitude[[0, -2]] = 1.
+            longitude[-1] = 0.
+            height, zoom = dem.sample_with_zoom(45., longitude, allow_missing=True)
+            np.testing.assert_array_equal(height[[0, -2, -1]], [np.nan, np.nan, 8.])
+            np.testing.assert_array_equal(zoom[[0, -2, -1]], [-1, -1, 1])
+            with self.assertRaisesRegex(ValueError, "does not cover 2 requested samples"):
+                dem.sample(45., longitude)
+
     def test_high_zoom_tiles_with_same_low_bits_keep_interleaved_samples(self):
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
             zoom = 22

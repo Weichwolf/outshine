@@ -67,10 +67,10 @@ class EsriElevation(Elevation):
         }
         self._rasters = reconcile_elevation_nodes(nodes)
 
-    def _tile_heights(self, tile, fraction):
+    def _tile_heights(self, tile, east, south):
         heights = self.raster(tile)
         intervals = len(heights) - 1
-        pixels = np.clip(intervals * fraction, 0, intervals)
+        pixels = np.clip(intervals * np.column_stack((east, south)), 0, intervals)
         base = np.minimum(np.floor(pixels).astype(int), intervals - 1)
         x, y = base.T
         u, v = (pixels - base).T
