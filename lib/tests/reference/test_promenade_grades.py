@@ -7,9 +7,13 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
-from outshine.architecture.transport.promenade_grades import promenade_grades
+from outshine.architecture.transport.promenade_grades import (
+    _candidates,
+    promenade_grades,
+)
 from outshine.sources.tiles import tile_geography
 from outshine.terrain.lattice import lattice, terrain_height
+from outshine.water.shore_grade import SHORE_REACH_M, STEEP_BANK_CONTACT_M
 from outshine.world.road_terrain import RoadTerrain
 
 
@@ -54,6 +58,23 @@ def fitted(plans, xy):
 
 
 class PromenadeGradeTest(unittest.TestCase):
+    def test_obstacles_keep_their_stations_on_a_walk_partly_beside_water(self):
+        line = shapely.LineString([(2, -120), (2, 120)])
+        lake = shapely.box(-50, -40, 0, 60)
+        buildings = shapely.MultiPolygon([shapely.box(8, 0, 12, 5), shapely.box(8, 85, 12, 90)])
+        features = [
+            ("water", lake, {"class": "lake"}),
+            ("building", buildings, {}),
+            ("transportation", line, {"class": "path", "subclass": "footway", "surface": "paved"}),
+        ]
+        runs = list(_candidates(features, shapely.box(-150, -150, 150, 150)))
+        self.assertEqual(len(runs), 2)
+        stations = np.arange(241)
+        points = shapely.line_interpolate_point(line, stations)
+        near = shapely.dwithin(lake, points, runs[0][1] + STEEP_BANK_CONTACT_M)
+        clear = ~shapely.dwithin(buildings, points, SHORE_REACH_M)
+        np.testing.assert_array_equal(np.concatenate([r[2] for r in runs]), stations[near & clear])
+
     def test_paired_ties_round_the_excess_on_the_walk_and_its_bank(self):
         plans = profiles()
         self.assertEqual(len(plans), 1)

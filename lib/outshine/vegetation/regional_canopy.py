@@ -466,6 +466,26 @@ def ordinary_crown_depth():
     return ordinary_crown_area() * mean_size_squared * accepted_density
 
 
+class StandRows:
+    """Group a stand by tile row, preserving the original order of its sites."""
+
+    def __init__(self, xy, marks):
+        self.xy = xy
+        self.marks = marks
+        self.rows = {}
+
+    def select(self, bounds):
+        (west, south), (east, north) = np.asarray(bounds, dtype=float).reshape(2, 2)
+        key = south, north
+        if key not in self.rows:
+            y = self.xy[:, 1]
+            self.rows[key] = np.flatnonzero((y >= south) & (y < north))
+        row = self.rows[key]
+        x = self.xy[row, 0]
+        owned = row[(x >= west) & (x < east)]
+        return self.xy[owned], self.marks[owned]
+
+
 def rooted_crowns(
     source,
     receipt,
@@ -489,10 +509,11 @@ def rooted_crowns(
     distant_woodland=False,
     crown_view=None,
 ):
-    xy, marks = stand
-    lo, hi = np.asarray(bounds).reshape(2, 2)
-    owned = np.all((xy >= lo) & (xy < hi), axis=1)
-    xy, marks = xy[owned], marks[owned]
+    if not isinstance(stand, StandRows):
+        stand = StandRows(*stand)
+    xy, marks = stand.select(bounds)
+    if not len(xy):
+        return
     cedars = (
         redcedar(xy, marks[:, 0])
         if redcedar is not None and profile is None
