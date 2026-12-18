@@ -106,7 +106,11 @@ from outshine.terrain.volcanic import (
     PAHOEHOE_GROUND,
     VOLCANIC_SURFACES,
 )
-from outshine.terrain.window_join import join_ground_window
+from outshine.terrain.window_join import (
+    join_ground_window,
+    snap_stations,
+    split_candidates,
+)
 from outshine.vegetation.woodland import woodland_surface
 from outshine.water.shore_grade import shore_grade
 from outshine.water.shore_mesh import dry_shore_edges, join_water_window
@@ -242,6 +246,27 @@ class GroundSurfaceTest(unittest.TestCase):
             near = cut[np.max(abs(cut - corner), axis=2) < 1e-5]
             self.assertGreater(len(near), 0)
             np.testing.assert_array_equal(near, np.broadcast_to(corner, near.shape))
+
+    def test_rim_candidates_preserve_face_order_across_opposite_sides(self):
+        side = (0, 0., 0., 6.)
+        vertices = np.array([[0., i, 0.] for i in range(7)])
+        stations = {side: (vertices[[0, 2, 4, 6]], vertices[[0, 1, 3, 5, 6]])}
+        edges = [
+            (side, True, 7, 0, 6, 4),
+            (side, False, 5, 2, 1, 3),
+            (side, True, 6, 0, 0, 2),
+            (side, False, 8, 1, 5, 6),
+        ]
+        cuts = list(split_candidates(vertices, edges, stations))
+        self.assertEqual([edge for edge, _ in cuts], edges[:3])
+        np.testing.assert_array_equal(np.vstack([points for _, points in cuts]), vertices[[5, 2, 1]])
+
+    def test_rim_snap_respects_height_and_breaks_ties_at_stacked_stations(self):
+        reference = np.array([[0., 1., 0.], [0., 2., 0.], [0., 3., 1.], [0., 3., 2.]])
+        points = np.array([[0., 1.000001, 0.], [0., 2., 1.], [0., 3., 1.99999], [0., 4., 0.]])
+        expected = points.copy()
+        expected[[0, 2]] = reference[[0, 3]]
+        np.testing.assert_array_equal(snap_stations(points, reference, 1), expected)
 
     def test_regional_tiles_share_the_new_cut_stations_on_a_fitted_plane(self):
         x = 1284.46838927

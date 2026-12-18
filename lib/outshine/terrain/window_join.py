@@ -17,14 +17,16 @@ def boundary_edges(vertices, faces, boundaries):
         on_side = (abs(distance) <= STATION_TOLERANCE_M) & (
             (along >= low - STATION_TOLERANCE_M) & (along <= high + STATION_TOLERANCE_M)
         )
-        if on_side.sum() < 2:
+        if np.count_nonzero(on_side) < 2:
             continue
         for slot, (a, b) in enumerate(TRIANGLE_EDGES):
-            first, last, opposite = faces[:, [a, b, (slot + 2) % 3]].T
-            on_edge = on_side[first] & on_side[last]
-            on_edge &= abs(along[first] - along[last]) > STATION_TOLERANCE_M
-            on_edge &= abs(distance[opposite]) > STATION_TOLERANCE_M
-            for row in np.flatnonzero(on_edge):
+            first, last, opposite = faces[:, a], faces[:, b], faces[:, (slot + 2) % 3]
+            rows = np.flatnonzero(on_side[first] & on_side[last])
+            if not len(rows):
+                continue
+            on_edge = abs(along[first[rows]] - along[last[rows]]) > STATION_TOLERANCE_M
+            on_edge &= abs(distance[opposite[rows]]) > STATION_TOLERANCE_M
+            for row in rows[on_edge]:
                 reference = distance[opposite[row]] * reference_sign > 0
                 yield (axis, side, low, high), bool(reference), row, slot, first[row], last[row]
 
@@ -40,7 +42,12 @@ def snap_stations(points, reference, along):
     stations = reference[:, along]
     lo = np.searchsorted(stations, points[:, along] - STATION_TOLERANCE_M)
     hi = np.searchsorted(stations, points[:, along] + STATION_TOLERANCE_M, side="right")
-    for row in np.flatnonzero(hi > lo):
+    # Only stacked or nearly coincident stations need the tie breaker.
+    single = np.flatnonzero(hi == lo + 1)
+    matches = reference[lo[single]]
+    compatible = abs(matches[:, 2] - points[single, 2]) <= HEIGHT_TOLERANCE_M
+    result[single[compatible]] = matches[compatible]
+    for row in np.flatnonzero(hi > lo + 1):
         nearby = reference[lo[row]:hi[row]]
         compatible = abs(nearby[:, 2] - points[row, 2]) <= HEIGHT_TOLERANCE_M
         choices = nearby[compatible]
@@ -88,6 +95,26 @@ def align_draw_vertices(vertices, borders, stations, fitted_rims):
     return result
 
 
+def split_candidates(vertices, edges, stations):
+    """Search a whole side together, then emit in the original triangle order."""
+    groups = {}
+    for index, (side, preferred, _, _, first, last) in enumerate(edges):
+        groups.setdefault((side, preferred), []).append((index, first, last))
+    candidates = []
+    for (side, preferred), group in groups.items():
+        along = 1 - side[0]
+        opposite = stations[side][int(preferred)]
+        indices, first, last = np.asarray(group).T
+        start, end = vertices[first, along], vertices[last, along]
+        low, high = np.minimum(start, end), np.maximum(start, end)
+        lo = np.searchsorted(opposite[:, along], low + STATION_TOLERANCE_M, side="right")
+        hi = np.searchsorted(opposite[:, along], high - STATION_TOLERANCE_M)
+        for i in np.flatnonzero(hi > lo):
+            candidates.append((indices[i], opposite[lo[i]:hi[i]]))
+    for index, points in sorted(candidates):
+        yield edges[index], points
+
+
 def split_draw(draw, faces, edges, borders, stations, fitted_rims):
     splits = {}
     original = np.asarray(draw.vertices)
@@ -96,20 +123,12 @@ def split_draw(draw, faces, edges, borders, stations, fitted_rims):
         for side, reference, *_ in edges if not reference and side in fitted_rims
     }
     vertices = align_draw_vertices(original, borders, stations, fitted_sides)
-    for side, reference_side, row, slot, first, last in edges:
-        axis = side[0]
-        along = 1 - axis
-        reference, neighbor = stations[side]
+    for edge, points in split_candidates(vertices, edges, stations):
+        side, reference_side, row, slot, first, last = edge
+        along = 1 - side[0]
         endpoints = vertices[[first, last]]
         fit = not reference_side and side in fitted_sides
-        opposite = neighbor if reference_side else reference
         start, end = endpoints[:, along]
-        low, high = sorted((start, end))
-        if high - low <= STATION_TOLERANCE_M:
-            continue
-        lo = np.searchsorted(opposite[:, along], low + STATION_TOLERANCE_M, side="right")
-        hi = np.searchsorted(opposite[:, along], high - STATION_TOLERANCE_M)
-        points = opposite[lo:hi]
         fraction = (points[:, along] - start) / (end - start)
         height = endpoints[0, 2] + fraction * (endpoints[1, 2] - endpoints[0, 2])
         if not fit:

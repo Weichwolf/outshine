@@ -634,6 +634,14 @@ class NaturalMaterialsTest(unittest.TestCase):
         expected[255:260] = 0.5
         expected[260:] = 0.
         np.testing.assert_array_equal(_emerged_stone(None, vertices, bodies), expected)
+        scene = object.__new__(SceneView)
+        distant = SimpleNamespace(footprint=box(0, 1, 516, 2))
+        scene.water_plan = (bodies[1], distant, bodies[0])
+        local = scene.stone_waters(vertices)
+        self.assertEqual(local, bodies[::-1])
+        np.testing.assert_array_equal(_emerged_stone(None, vertices, local), expected)
+        self.assertEqual(scene.stone_waters(vertices[:255]), ())
+        self.assertEqual(scene.stone_waters(vertices[255:256]), bodies[:1])
 
     def test_default_lichen_shares_stone_and_wall_coverage_above_water(self):
         source = SimpleNamespace(
