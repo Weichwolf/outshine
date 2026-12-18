@@ -1,9 +1,10 @@
 """Tileable PBR detail shared by the reference renderers, in metre units."""
 
-from functools import cache, partial
+from functools import cache, lru_cache, partial
 
 import numpy as np
-from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.fft import fft, irfft2, rfft2
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates
 
 from outshine.materials.aeolian_sand import (
     BEACH_DETAIL,
@@ -661,8 +662,27 @@ SURFACE_DETAIL.update(
 )
 
 
+@lru_cache(maxsize=128)
+def _wrap_response(size, sigma):
+    # Transform the same truncated, periodic kernel, including overlapping tails.
+    impulse = np.zeros(size)
+    impulse[0] = 1
+    if sigma > 1e-15:
+        impulse = gaussian_filter1d(impulse, sigma, mode="wrap")
+    return fft(impulse, workers=1).real.copy()
+
+
 def noise(rng, scale):
-    signal = gaussian_filter(rng.standard_normal((SIZE, SIZE)), scale, mode="wrap")
+    signal = rng.standard_normal((SIZE, SIZE))
+    sy, sx = (scale, scale) if np.isscalar(scale) else scale
+    # Short kernels cost less than a transform pair on the 512-square tiles.
+    if sy + sx < 6:
+        signal = gaussian_filter(signal, scale, mode="wrap")
+    else:
+        spectrum = rfft2(signal, workers=1)
+        spectrum *= _wrap_response(SIZE, sy)[:, None]
+        spectrum *= _wrap_response(SIZE, sx)[:spectrum.shape[1]]
+        signal = irfft2(spectrum, s=signal.shape, overwrite_x=True, workers=1)
     return np.clip(signal / signal.std(), -3, 3)
 
 
