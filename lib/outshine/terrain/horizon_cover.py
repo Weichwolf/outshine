@@ -649,60 +649,67 @@ def woodland_view_field(source, view, lower, upper, shape, side_ratio, occupied)
     return terrain_field(source, sample, lower, upper, shape, 2 * probe, 1).scalar_sampler(occupied)
 
 
+def _quarter_sum(values, pixel, selected, count):
+    # The selected quarters are in row-major order. Sum in that order, using
+    # the original precision for fields narrower than bincount's doubles.
+    if values.dtype == np.float64:
+        return np.bincount(pixel, weights=values, minlength=count)
+    quarters = np.zeros(4 * count, dtype=values.dtype)
+    quarters[selected] = values
+    return quarters.reshape(count, 4).sum(axis=1)
+
+
 def sampled_woodland(
     stocking, mask, optics, unresolved, *, ground=None, pixels=None, soil=None, moss_suitability=0.0,
     rooted=None, rooted_is_omitted=False, stocked_depth=None, view_path=None,
 ):
-    """Project canopy and the underlying response before averaging the footprint."""
-    density = stocking / np.float32(255)
-    unresolved = np.asarray(unresolved)[..., None, None]
-    if stocked_depth is None:
-        nadir = canopy = unresolved_canopy_cover(optics.closure, density * unresolved * optics.area_ratio)
-    else:
-        residual = density * stocked_depth * unresolved
-        if rooted is not None:
-            actual, support = rooted
-            if not rooted_is_omitted:
-                actual = actual * unresolved
-            residual = (1 - support) * residual + support * actual
-        residual = residual * optics.area_ratio
-        nadir = canopy = -np.expm1(-residual)
-        if view_path is not None:
-            canopy = -np.expm1(-residual * view_path)
-    gaps = np.where(mask, 1 - canopy, 0)
-    visible_floor = gaps.sum(axis=(1, 2))
-    cells = mask.sum(axis=(1, 2))
-    occupied = 1 - visible_floor / cells
-    vertical_coverage = np.where(mask, nadir, 0).sum(axis=(1, 2)) / cells if view_path is not None else occupied
-    if ground is None:
-        return occupied, optics.ground, vertical_coverage
-    rows, cols = pixels
-    floor = np.zeros((len(rows), 4))
-    for start in range(0, len(rows), SUBPIXEL_BATCH):
+    """Project only the quarters belonging to this species, in bounded batches."""
+    unresolved = np.asarray(unresolved).reshape(-1)
+    occupied = np.empty(len(mask))
+    vertical = occupied if view_path is None else np.empty_like(occupied)
+    floor = optics.ground if ground is None else np.zeros((len(mask), 4))
+    if view_path is not None:
+        view_path = np.broadcast_to(view_path, mask.shape)
+    for start in range(0, len(mask), SUBPIXEL_BATCH):
         batch = slice(start, start + SUBPIXEL_BATCH)
-        if mask[batch].all():
-            selected = slice(None)
-            samples = ground.at_subpixels(rows[batch], cols[batch]).reshape(-1, ground.nodes.shape[-1])
+        count = len(mask[batch])
+        selected = np.flatnonzero(mask[batch])
+        pixel = selected // 4
+        density = stocking[batch].ravel()[selected] / np.float32(255)
+        transfer = unresolved if unresolved.size == 1 else unresolved[batch][pixel]
+        if stocked_depth is None:
+            nadir = canopy = unresolved_canopy_cover(optics.closure, density * transfer * optics.area_ratio)
         else:
-            selected = np.flatnonzero(mask[batch])
-            samples = ground.selected_subpixels(rows[batch], cols[batch], selected)
+            residual = density * stocked_depth * transfer
+            if rooted is not None:
+                actual, support = (field[batch].ravel()[selected] for field in rooted)
+                if not rooted_is_omitted:
+                    actual = actual * transfer
+                residual = (1 - support) * residual + support * actual
+            residual = residual * optics.area_ratio
+            nadir = canopy = -np.expm1(-residual)
+            if view_path is not None:
+                canopy = -np.expm1(-residual * view_path[batch].ravel()[selected])
+        gaps = 1 - canopy
+        visible = _quarter_sum(gaps, pixel, selected, count)
+        cells = np.bincount(pixel, minlength=count)
+        occupied[batch] = 1 - visible / cells
+        if view_path is not None:
+            vertical[batch] = _quarter_sum(nadir, pixel, selected, count) / cells
+        if ground is None:
+            continue
+
+        rows, cols = pixels
+        samples = ground.selected_subpixels(rows[batch], cols[batch], selected)
         response = woodland_floor_optics(
-            samples[:, :4], density[batch].ravel()[selected], visible_substrate(samples, soil), moss_suitability,
+            samples[:, :4], density, visible_substrate(samples, soil), moss_suitability,
             sampled_litter=ground.sampled_litter,
         )
-        weighted = response * gaps[batch].ravel()[selected, None]
-        # Keep the original order when reducing the four contributions.
-        reflected = weighted
-        if len(weighted) != mask[batch].size:
-            reflected = np.zeros((mask[batch].size, 4), dtype=weighted.dtype)
-            reflected[selected] = weighted
-        quarters = reflected.reshape(-1, 4, 4)
-        reflected = quarters[:, 0] + quarters[:, 1]
-        reflected += quarters[:, 2]
-        reflected += quarters[:, 3]
-        visible = visible_floor[batch, None]
-        np.divide(reflected, visible, out=floor[batch], where=visible > 0)
-    return occupied, floor, vertical_coverage
+        weighted = response * gaps[:, None]
+        for channel in range(4):
+            reflected = _quarter_sum(weighted[:, channel], pixel, selected, count)
+            np.divide(reflected, visible, out=floor[batch, channel], where=visible > 0)
+    return occupied, floor, vertical
 
 
 def regional_vegetation(
