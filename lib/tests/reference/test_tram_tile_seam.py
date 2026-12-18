@@ -75,7 +75,18 @@ class TramTileSeamTest(unittest.TestCase):
             with self.subTest(vertical=vertical):
                 self.check_midpoint_profile(vertical)
 
-    def check_midpoint_profile(self, vertical):
+    def test_parallel_tracks_request_grades_only_if_the_bed_reaches_a_seam_cell(self):
+        # The last focused cell ends 48 vector units from this seam. One
+        # more unit is within the bed half-width, two are outside it.
+        for vertical in (False, True):
+            for offset in (49, 50):
+                with self.subTest(vertical=vertical, offset=offset):
+                    terrain, first, second, _ = self.midpoint_terrain(vertical, offset)
+                    terrain._edge_profile(first, second, int(not vertical))
+                    expected = {first, second} if offset == 49 else set()
+                    self.assertEqual(set(terrain.raw_grades), expected)
+
+    def midpoint_terrain(self, vertical, offset=None):
         parent = (14, 8192, 8191)
         first = (16, 4 * parent[1] + 1, 4 * parent[2] + 2)
         if vertical:
@@ -88,7 +99,10 @@ class TramTileSeamTest(unittest.TestCase):
         for i, tags in enumerate(
             ({"class": "transit", "subclass": "tram"}, {"class": "service"})
         ):
-            axis = [(d, 10 * i) for d in (-400, 400)]
+            axis = (
+                [(d, 10 * i) for d in (-400, 400)]
+                if offset is None else [(offset + 10 * i, d) for d in (-200, 200)]
+            )
             points = [
                 (centre[0] + y, centre[1] + x)
                 if vertical
@@ -131,6 +145,10 @@ class TramTileSeamTest(unittest.TestCase):
             return TerrainTile(longitude, latitude, height, key == first)
 
         terrain._surface_grades = grade
+        return terrain, first, second, project
+
+    def check_midpoint_profile(self, vertical):
+        terrain, first, second, project = self.midpoint_terrain(vertical)
         after, before = (terrain._grade_tile(key) for key in (second, first))
         a, b = (item.height if vertical else item.height.T for item in (before, after))
         np.testing.assert_array_equal(a[-1], b[0])
