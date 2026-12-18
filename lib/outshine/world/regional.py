@@ -110,6 +110,7 @@ from outshine.vegetation.river_park_trees import riverside_verges, verge_tree_si
 from outshine.vegetation.sparse_canopy import regional_sparse_crowns
 from outshine.vegetation.wood_pasture import WOOD_PASTURE_PROFILE, pasture_sites
 from outshine.vegetation.woodland_placement import habitat, regional_woodland
+from outshine.water.connected_water import is_water_control
 from outshine.water.shore_grade import (
     SHORE_QUERY_M,
     SHORE_REACH_M,
@@ -141,6 +142,7 @@ class RegionalTransport:
     elevated: set
     water: shapely.Geometry
     bridges: MeshBuffers = field(default_factory=MeshBuffers)
+    surface_layers: dict = field(default_factory=dict)
 
     def build_bridges(self, source, water_plan):
         if not self.crossings:
@@ -1066,7 +1068,7 @@ def regional_transport(
         if row["kind"] != "vector":
             return
         nw, se = tile_rect(source, row["tile"])
-        data = nearby[row["url"]] = source.vector_layers(row)
+        data = nearby[row["url"]] = source.vector_layers(row, water_controls_only=True)
         for name in ("water", "transportation"):
             group = data.get(name)
             if not group:
@@ -1157,6 +1159,9 @@ def regional_transport(
     )
 
 
+SURFACE_LAYERS = ("building", "transportation", "landuse")
+
+
 def stand_sources(source, transport, reach, dry_pan=None, *, complete_tiles=False):
     extent = box(-reach, -reach, reach, reach)
     if dry_pan is not None and dry_pan.standing_dead:
@@ -1167,7 +1172,9 @@ def stand_sources(source, transport, reach, dry_pan=None, *, complete_tiles=Fals
         for row in (*source.receipts, *transport.receipts)
         if row["kind"] == "vector" and not row.get("missing")
     }
-    layers = (*COVER_LAYERS, "building", "water", "waterway", "transportation")
+    development = getattr(source, "development_land_cover", True)
+    cover = COVER_LAYERS if development else ("landuse",)
+    layers = (*cover, "building", "water", "waterway", "transportation")
     receipts, features = [], []
     coverage = []
     for tile, receipt in sources.items():
@@ -1179,7 +1186,14 @@ def stand_sources(source, transport, reach, dry_pan=None, *, complete_tiles=Fals
         receipts.append(receipt)
         data = transport.nearby.get(receipt["url"])
         if data is None:
-            data = decode_vector(receipt, layers=layers)
+            if development:
+                data = decode_vector(receipt, layers=layers)
+            else:
+                data = decode_vector(receipt, layers=layers, filters={"landuse": is_water_control})
+                # Retain only the raw layers needed for the subsequent surface pass.
+                transport.surface_layers[receipt["sha256"]] = {
+                    name: data[name] for name in SURFACE_LAYERS if name in data
+                }
         features.extend(
             (layer, geometry, tags)
             for layer, geometry, tags in source.metric_features(receipt, layers, data)
@@ -1365,10 +1379,12 @@ def regional_meshes(
             nearby = transport.nearby.get(receipt["url"])
             data = nearby
             if data is None:
-                data = (
-                    decode_vector(receipt) if getattr(source, "development_land_cover", True)
-                    else source.vector_layers(receipt)
-                )
+                if getattr(source, "development_land_cover", True):
+                    data = decode_vector(receipt)
+                else:
+                    data = transport.surface_layers.pop(receipt["sha256"], None)
+                    if data is None:
+                        data = source.vector_layers(receipt, layers=SURFACE_LAYERS)
             products, tile = tile_surface(
                 source,
                 receipt,

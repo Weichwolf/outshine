@@ -1,3 +1,4 @@
+import importlib.util
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -147,6 +148,85 @@ class RegionalSourcesTest(unittest.TestCase):
         self.assertNotIn(back, [tile for role, tile, _ in view if role == "vector"])
         self.assertIn(back, [tile for role, tile, _ in canopy if role == "vector"])
         self.assertEqual(pinned, view)
+
+    @unittest.skipUnless(importlib.util.find_spec("mapbox_vector_tile"), "places extra required")
+    def test_regional_water_keeps_controls_and_local_access_keeps_every_poi(self):
+        import mapbox_vector_tile
+
+        source = LocalScene.__new__(LocalScene)
+        source.dry_intermittent_ids = frozenset()
+        tags = [{"class": "shop"}, {"lock": True}, {"barrier": "dam"}, {"waterway": "weir"}]
+        data = mapbox_vector_tile.encode({
+            "name": "poi",
+            "features": [
+                {"id": i, "properties": props, "geometry": {"type": "Point", "coordinates": [i, 23]}}
+                for i, props in enumerate(tags)
+            ],
+        })
+        with patch("outshine.sources.tiles.receipt_bytes", return_value=data):
+            row = {"kind": "vector"}
+            local = source.vector_layers(row)["poi"]["features"]
+            water = source.vector_layers(row, water_controls_only=True)["poi"]["features"]
+        self.assertEqual([item["properties"] for item in local], tags)
+        self.assertEqual(water, local[1:])
+
+    def test_distant_mesh_consumes_matching_stand_layers_once_and_reloads_changed_bytes(self):
+        receipt = {"tile": (14, 8192, 8192), "url": "tile", "kind": "vector", "sha256": "first"}
+        source = SimpleNamespace(
+            development_land_cover=False, receipts=(), metric_features=lambda *_: (),
+        )
+        transport = regional.RegionalTransport([receipt], None, {}, [], [], set(), Polygon())
+        first = {"building": {"features": []}, "water": {"features": []}}
+        changed = {"transportation": {"features": []}}
+        tile = box(0, -50, 50, 0)
+
+        def draw():
+            list(regional.regional_meshes(source, transport, 100, 10, (), seed=7))
+
+        with (
+            patch.object(regional, "tile_rect", return_value=np.array([[0., 0.], [50., -50.]])),
+            patch.object(regional, "decode_vector", return_value=first) as decode,
+            patch.object(regional, "tile_surface", return_value=([], tile)) as surface,
+            patch.object(regional, "join_regional_tiles", return_value=[]),
+            patch.object(source, "vector_layers", create=True, return_value=changed) as reload,
+        ):
+            regional.stand_sources(source, transport, 100)
+            self.assertNotIn("landcover", decode.call_args.kwargs["layers"])
+            draw()
+            reload.assert_not_called()
+            self.assertEqual(surface.call_args.args[5], {"building": first["building"]})
+            self.assertFalse(transport.surface_layers)
+            regional.stand_sources(source, transport, 100)
+            receipt["sha256"] = "second"
+            draw()
+            reload.assert_called_once_with(receipt, layers=regional.SURFACE_LAYERS)
+            self.assertIs(surface.call_args.args[5], changed)
+
+    def test_batched_projection_preserves_multipart_ids_and_layer_extents(self):
+        source = LocalScene.__new__(LocalScene)
+        source.lat, source.lon = 0., 179.999
+        source.metres = metres_at(source.lat)
+        source.dry_intermittent_ids = frozenset()
+        receipt = {"tile": (14, 16383, 8191)}
+        multi = MultiLineString([[(3000, 4), (4100, 9)], [(4100, 9), (4200, 11)]])
+        roads = [
+            {"geometry": mapping(multi), "properties": {"rank": i}, "id": i + 1}
+            for i in range(513)
+        ]
+        data = {
+            "transportation": {"features": roads, "extent": 4096},
+            "building": {"features": [{"geometry": mapping(box(2, 3, 31, 67)), "properties": {}}], "extent": 256},
+        }
+        with patch.object(source, "metric", wraps=source.metric) as project:
+            actual = list(source.metric_features(receipt, tuple(data), data))
+            self.assertEqual(project.call_count, 4)
+        self.assertEqual([tags["id"] for _, _, tags in actual[:-1]], list(range(1, 514)))
+        self.assertTrue(all("id" not in road["properties"] for road in roads))
+        for i, name in ((0, "transportation"), (256, "transportation"), (512, "transportation"), (513, "building")):
+            layer = data[name]
+            single = {name: layer | {"features": [layer["features"][i if i < 513 else 0]]}}
+            expected, = source.metric_features(receipt, (name,), single)
+            self.assertEqual(actual[i], expected)
 
     def test_ordinary_natural_cover_ignores_mapped_land_classes(self):
         scene = LocalScene.__new__(LocalScene)

@@ -335,19 +335,38 @@ def receipt_bytes(receipt, *, max_bytes=16 * 1024**2):
     return data
 
 
-def decode_vector(receipt, *, layers=None):
+def decode_vector(receipt, *, layers=None, filters=None):
     import mapbox_vector_tile
 
     if receipt["kind"] != "vector":
         raise ValueError("vector source receipt required")
     data = receipt_bytes(receipt)
     options = {"y_coord_down": True}
-    if layers is None:
+    if layers is None and not filters:
         return mapbox_vector_tile.decode(data, default_options=options)
     decoder = mapbox_vector_tile.decoder.TileData(data, default_options=options)
-    selected = decoder.tile.layers
-    names = set(layers)
-    for index in reversed(range(len(selected))):
-        if selected[index].name not in names:
-            del selected[index]
-    return decoder.get_message()
+    names = None if layers is None else set(layers)
+    return {
+        layer.name: _vector_layer(decoder, layer, (filters or {}).get(layer.name))
+        for layer in decoder.tile.layers if names is None or layer.name in names
+    }
+
+
+def _vector_layer(decoder, layer, select):
+    """Resolve the shared tag table once and reject unwanted geometry before expansion."""
+    keys = tuple(layer.keys)
+    values = tuple(map(decoder.parse_value, layer.values))
+    features = []
+    for feature in layer.features:
+        tags = iter(feature.tags)
+        properties = {keys[key]: values[value] for key, value in zip(tags, tags, strict=True)}
+        if select is not None and not select(properties):
+            continue
+        geometry = decoder.parse_geometry(feature.geometry, feature.type, layer.extent, True, None)
+        features.append({
+            "geometry": geometry, "properties": properties, "id": feature.id, "type": "Feature",
+        })
+    return {
+        "extent": layer.extent, "version": layer.version, "features": features,
+        "type": "FeatureCollection",
+    }

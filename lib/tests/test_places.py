@@ -566,6 +566,34 @@ class PlaceSourceTests(unittest.TestCase):
     @unittest.skipUnless(
         importlib.util.find_spec("mapbox_vector_tile"), "places extra required"
     )
+    def test_vector_selection_keeps_feature_order_attributes_and_checked_bytes(self):
+        import mapbox_vector_tile
+
+        features = [
+            {
+                "id": 20 + i,
+                "properties": {"keep": i != 1, "level": -4, "rise": 2.75, "note": "common"},
+                "geometry": {"type": "LineString", "coordinates": [[i, 12], [8, 9]]},
+            }
+            for i in range(3)
+        ]
+        data = mapbox_vector_tile.encode({"name": "test", "features": features})
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "source.pbf"
+            path.write_bytes(data)
+            receipt = {"kind": "vector", "path": path, "sha256": hashlib.sha256(data).hexdigest()}
+            original = decode_vector(receipt)
+            self.assertEqual(decode_vector(receipt, layers=("test",)), original)
+            selected = decode_vector(receipt, filters={"test": lambda tags: tags["keep"]})
+            self.assertEqual(selected["test"]["features"], original["test"]["features"][::2])
+            self.assertEqual(decode_vector(receipt, filters={"test": lambda _: False})["test"]["features"], [])
+            path.write_bytes(data + b"changed")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                decode_vector(receipt, filters={"test": lambda _: False})
+
+    @unittest.skipUnless(
+        importlib.util.find_spec("mapbox_vector_tile"), "places extra required"
+    )
     def test_mvt_decode_keeps_every_layer_properties_and_source_ids(self):
         import mapbox_vector_tile
 
