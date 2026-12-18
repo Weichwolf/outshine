@@ -1,5 +1,6 @@
 """Find a width- and grade-constrained trace on emitted pavement."""
 
+from functools import cached_property
 from itertools import combinations, pairwise
 
 import numpy as np
@@ -9,6 +10,7 @@ from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 from shapely.ops import substring
 
+from outshine.geometry.mesh_buffers import ordered_rows
 from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,
     _pair_batches,
@@ -22,6 +24,15 @@ from .road_grade_contacts import pavement_edge_profile, surface_index
 
 def _continuous_panels(surface, index, faces, swept):
     panels = index.geometries[faces]
+    # In a valid coverage, panels meet only at shared vertices or along
+    # complete edges. Height differences are linear along each such edge.
+    if shapely.coverage_is_valid(panels):
+        xyz = surface.vertices[surface.triangles[faces]].reshape(-1, 3)
+        first, inverse = ordered_rows(xyz[:, :2])
+        # Comparing every copy to one representative at half tolerance
+        # also bounds the gap between any two non-representative copies.
+        if np.all(abs(xyz[:, 2] - xyz[first[inverse], 2]) <= CONTACT_TOLERANCE_M / 2):
+            return True
     for left, right in _pair_batches(panels, panels):
         unique = left < right
         left, right = left[unique], right[unique]
@@ -407,6 +418,37 @@ def _search_grid(
     return None, remaining
 
 
+class PavedWalkSurface:
+    """Share the plan and slopes across route trials on one immutable mesh."""
+
+    def __init__(self, mesh):
+        self.mesh = mesh
+
+    @cached_property
+    def index(self):
+        return surface_index(self.mesh)
+
+    @cached_property
+    def usable(self):
+        return shapely.area(self.index.geometries) > CONTACT_TOLERANCE_M**2
+
+    @cached_property
+    def footprint(self):
+        # Round only the footprint overlay. Near-coincident rotated corners
+        # can drop whole panels during union.
+        corners = self.mesh.vertices[self.mesh.triangles[self.usable], :2]
+        return shapely.union_all(shapely.polygons(np.round(corners, 9)))
+
+    @cached_property
+    def gradients(self):
+        vertices = self.mesh.vertices
+        slopes = np.zeros((len(self.usable), 2))
+        slopes[self.usable] = _face_gradients(
+            vertices[:, :2], self.mesh.triangles[self.usable], vertices[:, 2]
+        )
+        return slopes
+
+
 def find_paved_walk(
     surface,
     domain,
@@ -442,19 +484,16 @@ def find_paved_walk(
         raise ValueError(
             "finite walk endpoints, dimensions and positive work limits required"
         )
+    support = surface if isinstance(surface, PavedWalkSurface) else PavedWalkSurface(surface)
+    surface = support.mesh
     if not len(surface.triangles) or domain.is_empty:
         return None
     if np.linalg.norm(ends[1] - ends[0]) <= CONTACT_TOLERANCE_M:
         return None
     segments_per_quadrant = 16
     radius = width / (2 * np.cos(np.pi / (4 * segments_per_quadrant)))
-    index = surface_index(surface)
-    usable = shapely.area(index.geometries) > CONTACT_TOLERANCE_M**2
-    # Near-coincident rotated corners can drop entire panels during union.
-    # Round only the footprint overlay, keeping the sampled 3D mesh intact.
-    corners = surface.vertices[surface.triangles, :2][usable]
-    pavement = shapely.union_all(shapely.polygons(np.round(corners, 9)))
-    coverage = domain.intersection(pavement).buffer(CONTACT_TOLERANCE_M)
+    index, usable = support.index, support.usable
+    coverage = domain.intersection(support.footprint).buffer(CONTACT_TOLERANCE_M)
     centre = coverage.buffer(-radius, quad_segs=segments_per_quadrant)
     if centre.is_empty or not shapely.covers(centre, shapely.points(ends)).all():
         return None
@@ -462,11 +501,7 @@ def find_paved_walk(
     gradients = None
     if maximum_crossfall is not None:
         grade_limits = np.array([maximum_grade, maximum_crossfall]) + 1e-7
-        vertices = surface.vertices
-        gradients = np.zeros((len(usable), 2))
-        gradients[usable] = _face_gradients(
-            vertices[:, :2], surface.triangles[usable], vertices[:, 2]
-        )
+        gradients = support.gradients
         caps = shapely.buffer(shapely.points(ends), width / 2)
         cap, face = index.query(caps, "intersects")
         steep = usable[face] & (

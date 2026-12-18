@@ -18,7 +18,7 @@ from outshine.terrain.ground_surface import (
 )
 
 from .passage_pavement import MINIMUM_END_CROSSFALL_REACH_M
-from .paved_walk_routes import find_paved_walk, sparse_walk_sites
+from .paved_walk_routes import PavedWalkSurface, find_paved_walk, sparse_walk_sites
 from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .pavement_junction_fit import JUNCTION_BUDGET
 from .relative_walk_approaches import ROUND_SEGMENTS, _clearance_radius
@@ -244,10 +244,10 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied):
     support = _surface_mesh(
         [cropped[name] for name in (*SOIL_MATERIALS, *PAVED_WALK_MATERIALS)]
     )
-    flat = Mesh(
+    flat = PavedWalkSurface(Mesh(
         np.c_[support.vertices[:, :2], np.zeros(len(support.vertices))],
         support.triangles,
-    )
+    ))
 
     def link_layouts(
         origin, opposite, approach, region, target, seats, *, reshape_landing=False

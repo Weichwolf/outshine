@@ -38,6 +38,8 @@ from outshine.architecture.transport.junction_grade_constraints import (
 from outshine.architecture.transport.passage_approaches import _layouts, _side_links
 from outshine.architecture.transport.passage_side_walks import _apron, side_return
 from outshine.architecture.transport.paved_walk_routes import (
+    PavedWalkSurface,
+    _continuous_panels,
     find_paved_walk,
     sparse_walk_sites,
 )
@@ -2346,6 +2348,44 @@ class PavementAssemblyTest(unittest.TestCase):
             seam = np.linspace(edge[0], edge[1], 9)
             np.testing.assert_allclose(walk_height(seam), height(seam), atol=2e-6)
         self.assertFalse(np.isfinite(walk_height(np.array([[-13.75, 0.0]]))).any())
+
+    def test_walk_panel_continuity_requires_matching_seams_and_no_overlap(self):
+        def continuous(second, swept):
+            vertices = [(0, 0, 0), (4, 0, 0), (0, 4, .4), *second]
+            mesh = Mesh(vertices, [[0, 1, 2], [3, 4, 5]])
+            return _continuous_panels(mesh, surface_index(mesh), np.arange(2), swept)
+
+        full = shapely.box(-5, -5, 5, 5)
+        shared = [(4, 0, 0), (0, 0, 0), (0, -4, -.1)]
+        with patch("outshine.architecture.transport.paved_walk_routes._pair_batches", side_effect=AssertionError):
+            self.assertTrue(continuous(shared, full))
+        raised = [(4, 0, .01), *shared[1:]]
+        self.assertFalse(continuous(raised, full))
+        self.assertTrue(continuous(raised, shapely.box(-1, -1, .0001, 1)))
+        # A T-junction or an interior overlap can have no repeated XY coordinates.
+        self.assertFalse(continuous([(2, 0, .1), (1, -2, .1), (3, -2, .1)], full))
+        self.assertFalse(continuous([(1, 1, .4), (2, 1, .4), (1, 2, .4)], full))
+
+    def test_reused_walk_surface_keeps_route_limits_and_domains_independent(self):
+        mesh = Mesh(
+            [[-4, -2, 0], [4, -2, 0], [4, 2, .2], [-4, 2, .2]],
+            [[0, 1, 2], [2, 3, 0]],
+        )
+        support = PavedWalkSurface(mesh)
+        domain = shapely.box(-4, -2, 4, 2)
+
+        def route(area, crossfall):
+            return find_paved_walk(
+                support, area, (-2, 0), (2, 0), width=1, maximum_grade=.01,
+                maximum_crossfall=crossfall, maximum_sites=100, maximum_traces=1,
+            )
+
+        first = route(domain, .06)
+        self.assertIsNotNone(first)
+        with patch("outshine.architecture.transport.paved_walk_routes.surface_index", side_effect=AssertionError):
+            self.assertIsNone(route(domain, .02))
+            self.assertIsNone(route(domain.difference(shapely.box(-1, -2, 1, 2)), .06))
+            self.assertEqual(route(domain, .06), first)
 
     def test_paved_walk_takes_a_supported_detour_under_a_grade_limit(self):
         foot = {"class": "path", "subclass": "footway", "surface": "paved"}
