@@ -11,6 +11,7 @@ from outshine.terrain.ground_surface import surface_elevations
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.plant_sites import tile_sites
+from outshine.vegetation.template_cache import template_meshes
 from outshine.vegetation.woodland_leaves import grouped_blades
 from outshine.vegetation.woodland_sites import woodland_footholds
 
@@ -82,14 +83,26 @@ def prototype(sapling, form, detailed=False):
         replace(blade, length=1.09 * blade.length, width=1.08 * blade.width,
                 widest=0.38, fold=0.10, bend=-0.64, twist=-0.12),
     ))
+    leaves = "sapling leaves" if sapling else "shrub leaves"
+    meshes = template_meshes(
+        "woodland-shrub-v1", (plan.identity, leaves, detailed),
+        partial(_prototype_meshes, plan, leaves, detailed),
+    )
+    return meshes, _reach(meshes)
+
+
+def _reach(meshes):
+    return max(np.linalg.norm(v[:, :2], axis=1).max() for v, _ in meshes.values())
+
+
+def _prototype_meshes(plan, leaves, detailed):
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
     parts = [b.mesh(10, across=2) if detailed else b.mesh(5) for b in plan.blades]
     leaf = {
         "vertices": np.stack([part["vertices"] for part in parts])[rows["leaf_variants"]],
         "faces": parts[0]["faces"],
     }
-    leaves = "sapling leaves" if sapling else "shrub leaves"
-    return shrub_mesh(plan, "shrub wood", leaves, leaf_mesh=leaf)
+    return shrub_mesh(plan, "shrub wood", leaves, leaf_mesh=leaf)[0]
 
 
 def shrub_mesh(
@@ -133,8 +146,7 @@ def shrub_mesh(
         faces = (leaf["faces"] + offsets[:, None, None]).reshape(-1, 3)
     meshes.add(foliage, vertices, faces)
     products = {name: tuple(map(np.asarray, mesh)) for name, mesh in meshes.items()}
-    reach = max(np.linalg.norm(v[:, :2], axis=1).max() for v, _ in products.values())
-    return products, reach
+    return products, _reach(products)
 
 
 def woodland_shrubs(mesh, source, domain, eye, seed, *, exclude=None, sapling_exclude=None):

@@ -38,7 +38,7 @@ def indexed_boundary_distance(boundary):
 
     def distance(xy, reach, *, project=False):
         points = shapely.points(xy)
-        if not project and 0 < reach <= 1:
+        if not project and reach is not None and 0 < reach <= 1:
             # Narrow wear bands usually hit just one or two segments. Reduce
             # exact distances locally without a nearest search per vertex.
             # Bound the number of pairs even for coincident segments.

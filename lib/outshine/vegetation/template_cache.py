@@ -55,40 +55,47 @@ def _read(path, key):
     return meshes
 
 
+def template_meshes(family, parameters, build):
+    """Reuse unplaced geometry by versioned recipe, preserving material order."""
+    directory = _directory.get()
+    if directory is None:
+        return build()
+    recipe = (family, np.__version__, scipy.__version__, *parameters)
+    key = sha256(repr(recipe).encode()).hexdigest()
+    path = directory / f"{key}.npz"
+    try:
+        meshes = _read(path, key)
+        if meshes is not None:
+            return meshes
+    except (OSError, BadZipFile, ValueError, EOFError, KeyError, TypeError):
+        pass
+    meshes = build()
+    arrays = {}
+    for i, (name, (points, faces)) in enumerate(meshes.items()):
+        arrays[f"points{i}"] = np.asarray(points)
+        arrays[f"faces{i}"] = np.asarray(faces)
+        if name in getattr(meshes, "surface_blends", {}):
+            arrays[f"blend{i}"] = np.asarray(meshes.surface_blends[name])
+    store_partition(path, key, materials=np.asarray(list(meshes), dtype=str), **arrays)
+    return meshes
+
+
 def cached_template(build):
     """Store only template geometry. Root contacts and placements stay live."""
     defaults = build.__kwdefaults__ or {}
 
     @wraps(build)
     def geometry(plant, step, **options):
-        directory = _directory.get()
-        if directory is None:
+        if _directory.get() is None:
             return build(plant, step, **options)
         # Revise when changing mesh generation outside the versioned plant recipe.
         parameters = defaults | options
         # Stand arrays supply NumPy integer season indices, regional draws use the default.
         if isinstance(parameters.get("season"), np.integer):
             parameters["season"] = int(parameters["season"])
-        recipe = (
-            "tree-mesh-v1", np.__version__, scipy.__version__, plant.identity,
-            step, sorted(parameters.items()),
+        return template_meshes(
+            "tree-mesh-v1", (plant.identity, step, sorted(parameters.items())),
+            lambda: build(plant, step, **options),
         )
-        key = sha256(repr(recipe).encode()).hexdigest()
-        path = directory / f"{key}.npz"
-        try:
-            meshes = _read(path, key)
-            if meshes is not None:
-                return meshes
-        except (OSError, BadZipFile, ValueError, EOFError, KeyError, TypeError):
-            pass
-        meshes = build(plant, step, **options)
-        arrays = {}
-        for i, (name, (points, faces)) in enumerate(meshes.items()):
-            arrays[f"points{i}"] = np.asarray(points)
-            arrays[f"faces{i}"] = np.asarray(faces)
-            if name in meshes.surface_blends:
-                arrays[f"blend{i}"] = np.asarray(meshes.surface_blends[name])
-        store_partition(path, key, materials=np.asarray(list(meshes), dtype=str), **arrays)
-        return meshes
 
     return geometry

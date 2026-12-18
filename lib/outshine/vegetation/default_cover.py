@@ -10,6 +10,7 @@ from outshine.sources.tiles import covering_tiles
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.land_cover import COVER_PRIORITY, cover_material
 from outshine.terrain.rock_support import rock_support
+from outshine.terrain.surface_relief import indexed_boundary_distance
 from outshine.vegetation.atlas import DESERT_BIOME
 from outshine.vegetation.meadow import (
     coarse_tuft,
@@ -40,6 +41,7 @@ from outshine.vegetation.open_ground import (
     forb_detail_share,
     open_ground_geometry_share,
     open_ground_stature,
+    sample_ground_field,
     tall_grass_tuft,
     woodland_herb_geometry_share,
     woodland_herb_root_multipliers,
@@ -205,7 +207,7 @@ def basal_turf_batches(habitat, eye, route, centre, reach, support, exclude, sno
     xy, marks = xy[possible], marks[possible]
     if not len(xy):
         return
-    sample = habitat.sample(xy)
+    sample = sample_ground_field(habitat, xy)
     distance = open_ground_distance(xy, sample.elevation, eye, route)
     density = basal_turf_root_fraction(sample)
     kept = marks[:, 2] < density * basal_turf_geometry_share(distance, snow_depth_m)
@@ -259,7 +261,7 @@ def woodland_herb_batches(habitat, eye, route, centre, reach, support, exclude):
     xy, marks, supplemental = xy[possible], marks[possible], supplemental[possible]
     if not len(xy):
         return
-    sample = habitat.sample(xy)
+    sample = sample_ground_field(habitat, xy)
     distance = open_ground_distance(xy, sample.elevation, eye, route)
     planted = marks[:, 2] < sample.woodland_herbs * woodland_herb_geometry_share(distance)
     form = np.zeros(len(xy), dtype=int)
@@ -367,7 +369,7 @@ def grass_batches(
     xy, marks = xy[possible], marks[possible]
     if not len(xy):
         return
-    sample = habitat.sample(xy)
+    sample = sample_ground_field(habitat, xy)
     abundance, straw_share, herb_share = sample.abundance, sample.straw, sample.herbs
     tall_grass = np.broadcast_to(sample.tall_grass, abundance.shape)
     distance = open_ground_distance(xy, sample.elevation, eye, route)
@@ -379,7 +381,7 @@ def grass_batches(
         values[kept] for values in (xy, marks, distance, straw_share, herb_share, abundance, tall_grass)
     )
     height = heights_at(xy)
-    room = shapely.distance(domain.boundary, shapely.points(xy))
+    room = indexed_boundary_distance(domain.boundary)(xy, None)
     kept = np.isfinite(height)
     if not kept.any():
         return

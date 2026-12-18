@@ -1,6 +1,6 @@
 """Generic bank plants in root-local metres with shared clearance across views."""
 
-from functools import cache
+from functools import cache, partial
 
 import numpy as np
 from scipy.spatial.transform import Rotation
@@ -10,6 +10,7 @@ from outshine.vegetation import Blade, Shoot
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
+from outshine.vegetation.template_cache import template_meshes
 
 REED_FORMS = 12
 
@@ -101,8 +102,10 @@ def reed(form=0, detailed=True):
 
 @cache
 def bank_form(form):
+    build = sedge if form < 0 else partial(reed, form)
     levels = tuple(
-        sedge(detail) if form < 0 else reed(form, detail) for detail in (True, False)
+        template_meshes("bank-graminoid-v1", (int(form), detail), partial(build, detail))
+        for detail in (True, False)
     )
     radius = max(
         np.linalg.norm(v[:, :2], axis=1).max()
