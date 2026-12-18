@@ -24,6 +24,46 @@ from outshine.vegetation.woodland_placement import woodland_stem_filter
 
 
 class CanopySiteCacheTest(unittest.TestCase):
+    def test_rooted_fork_depends_on_fitted_trunk_and_every_limb(self):
+        from outshine.vegetation import woodland_fork
+
+        position = np.array([2., -1., 0.])
+        triangles = np.array([[0, 1, 2]], dtype=np.uint64)
+        stem = {"vertices": np.eye(3), "faces": triangles}
+        limb = np.eye(3)
+        parts = [(limb, triangles)]
+
+        def union(inputs, origin, scale, radius):
+            return inputs[0][0] + inputs[1][0] + origin, inputs[0][1]
+
+        def tree(angle=.1, scale=1., radius=.2):
+            return woodland_fork.joined_wood(stem, parts, position, angle, scale, radius)
+
+        with (
+            woodland_templates(self.cache),
+            patch("outshine.vegetation.template_cache._manifold_version", return_value="test"),
+            patch.object(woodland_fork, "_join", side_effect=union) as join,
+        ):
+            expected = tree()
+            for first, saved in zip(expected, tree(), strict=True):
+                np.testing.assert_array_equal(first, saved, strict=True)
+            join.assert_called_once()
+            path, = (self.cache / "derived" / "woodland-templates").glob("*.npz")
+            path.write_bytes(b"incomplete")
+            tree()
+            stem["vertices"][0, 2] += .01
+            tree()
+            limb[2, 2] += .05
+            tree()
+            tree(angle=.2)
+            tree(scale=.9)
+            tree(radius=.15)
+            position[1] += .05
+            tree()
+            parts[0] = limb, triangles[:, ::-1]
+            tree()
+            self.assertEqual(join.call_count, 9)
+
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)

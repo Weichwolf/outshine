@@ -10,6 +10,7 @@ import numpy as np
 import shapely
 
 from ..contracts import Mesh
+from .mesh_buffers import ordered_rows
 
 SURFACE_FACE_LIMIT = 65536
 SURFACE_QUERY_LIMIT = 65536
@@ -83,7 +84,8 @@ class SurfaceSampler:
             raise ValueError(
                 "height surfaces cannot have degenerate or vertical XY projections"
             )
-        if len(np.unique(np.sort(self.mesh.triangles, axis=1), axis=0)) != len(p):
+        first, _ = ordered_rows(np.sort(self.mesh.triangles, axis=1))
+        if len(first) != len(p):
             raise ValueError("duplicate projected faces are ambiguous")
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
             gradient = -normal[:, :2] / normal[:, 2:3]

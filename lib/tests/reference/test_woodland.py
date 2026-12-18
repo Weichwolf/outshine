@@ -35,6 +35,7 @@ from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.regional_canopy import broadleaf_crown, crown_template
 from outshine.vegetation.trunk_climbers import bole_contact, climbing_bole
 from outshine.vegetation.woodland import (
+    _StemParts,
     avenue_plan,
     crown_leaf_frames,
     foliage_step,
@@ -63,6 +64,20 @@ from scipy.spatial import cKDTree
 
 
 class WoodlandTest(unittest.TestCase):
+    def test_packed_stems_keep_unsigned_forks_and_signed_root_offsets(self):
+        stems = _StemParts()
+        points = np.eye(3)
+        stems.add("bark", points, np.array([[0, 1, 2]], dtype=np.uint64))
+        stems.add("moss", points, np.array([[2, 1, 0]]))
+        stems.add("bark", points + 1, np.array([[2, 0, 1]]))
+        stems.surface_blends["bark"] = [0.] * 3 + [1.] * 3
+        meshes = stems.meshes()
+        self.assertEqual(list(meshes), ["bark", "moss"])
+        self.assertEqual(meshes.surface_blends["bark"], [0.] * 3 + [1.] * 3)
+        vertices, faces = meshes["bark"]
+        np.testing.assert_array_equal(vertices, np.vstack((points, points + 1)))
+        np.testing.assert_array_equal(faces, np.array([[0, 1, 2], [5, 3, 4]]), strict=True)
+
     def test_detailed_twigs_keep_path_order_and_local_indices_across_batches(self):
         plan = stand_plan("oak", 0)
         tree = geometry(plan, 1, has_stem=False, species="oak", leaf_area_ratio=0)
@@ -412,6 +427,8 @@ class WoodlandTest(unittest.TestCase):
                 "water": ([[0, 0, 3], [2, 0, 3], [2, 2, 3]], [[0, 1, 2]]),
             }
         )
+        np.testing.assert_array_equal(surface.mesh.vertices, np.asarray(vertices)[[0, 3, 1, 2]])
+        np.testing.assert_array_equal(surface.mesh.triangles, [[0, 2, 3], [0, 3, 1]])
         z = surface.sample([[1.5, 0.5], [1, 1], [0.5, 1.5]]).points_enu_m[:, 2]
         np.testing.assert_allclose(z, 1.0)
 
