@@ -8,8 +8,13 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.vegetation.canopy_light import CanopyLight
+from outshine.vegetation.canopy_light import CanopyLight, StandGroundLight
 from outshine.vegetation.ground_cover import GroundCoverPlan
+from outshine.vegetation.open_ground import (
+    OpenGroundHabitat,
+    OpenGroundSample,
+    sample_ground_field,
+)
 from outshine.vegetation.plant_sites import tile_sites
 from outshine.vegetation.woodland_placement import woodland_stem_filter
 
@@ -35,6 +40,58 @@ class CanopySiteCacheTest(unittest.TestCase):
             cache=cache,
         )
         return np.concatenate([np.column_stack(pair) for pair in batches])
+
+    def ground_habitat(self, *, height_id="a", detail=None, climate_id="a", root_x=0., **options):
+        source = SimpleNamespace(
+            lon=0., lat=0., metres=np.array([111319.49, 111132.]), cover_cache=self.cache, datum=10.,
+        )
+        elevation = SimpleNamespace(detail=detail, receipts={(1, 0, 0): {"sha256": height_id}})
+        trees = CanopyLight(((np.array([[root_x, 0.]]), 3., 9., 1.8),), cache=self.cache)
+        light = StandGroundLight(trees, shapely.box(-500, -500, 500, 500), lambda xy: np.ones(len(xy)), .5)
+        params = {
+            "source": source, "height_at": None, "water": shapely.Polygon(), "seed": 5,
+            "season_month": 6., "climate": SimpleNamespace(digest=climate_id, surface_digest="b"),
+            "canopy_light": light, "inland_water": shapely.Polygon(), "field_elevation": elevation,
+            "substrate": SimpleNamespace(seed=5, elevation=elevation),
+        }
+        return OpenGroundHabitat(**(params | options))
+
+    def test_ground_fields_replay_all_channels_only_at_matching_samples(self):
+        xy = np.array([[0., 0.], [5., 6.], [7., 2.]])
+        values = np.arange(30.).reshape(10, 3)
+        for mix in (None, np.eye(3)):
+            habitat = self.ground_habitat(seed=5 if mix is None else 6)
+            sample = OpenGroundSample(*values[:6], mix, values[6:8].T, *values[8:])
+            with patch.object(OpenGroundHabitat, "sample", return_value=sample) as draw:
+                first = sample_ground_field(habitat, xy)
+                second = sample_ground_field(habitat, xy.copy())
+                self.assertEqual(draw.call_count, 1)
+                sample_ground_field(habitat, xy[::-1])
+                self.assertEqual(draw.call_count, 2)
+            for expected, built, loaded in zip(sample, first, second, strict=True):
+                if expected is None:
+                    self.assertIsNone(built)
+                    self.assertIsNone(loaded)
+                else:
+                    np.testing.assert_array_equal(expected, built, strict=True)
+                    np.testing.assert_array_equal(expected, loaded, strict=True)
+
+    def test_ground_fields_track_world_inputs_and_skip_custom_callbacks(self):
+        key = self.ground_habitat().field_key
+        self.assertIsNotNone(key)
+        self.assertEqual(self.ground_habitat().field_key, key)
+        for change in (
+            {"height_id": "b"}, {"climate_id": "b"}, {"season_month": 7.}, {"snow_depth_m": .1},
+            {"water": shapely.box(0., 0., 5., 5.)}, {"inland_water": shapely.box(0., 1., 5., 5.)},
+            {"root_x": 3.}, {"seed": 6},
+        ):
+            with self.subTest(change=change):
+                self.assertNotEqual(key, self.ground_habitat(**change).field_key)
+        for change in (
+            {"detail": object()}, {"woodland_herb_exclusion": lambda xy: True},
+            {"field_elevation": None}, {"canopy_light": None},
+        ):
+            self.assertIsNone(self.ground_habitat(**change).field_key)
 
     def test_ground_light_reuses_only_matching_stands_and_receivers(self):
         roots = np.array([[0., 0.], [8., 2.]])

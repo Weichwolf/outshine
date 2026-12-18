@@ -61,6 +61,7 @@ from outshine.vegetation.landscape_cover import (
     open_ground_optics,
     smooth_ramp,
 )
+from outshine.vegetation.open_ground import sample_ground_field
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.regional_canopy import (
@@ -582,7 +583,7 @@ def open_ground_field(habitat, lower, upper, shape, texel_m, *, regional=False, 
     def sample(xy):
         radius = np.max(np.abs(xy), axis=1)
         share = smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M) if regional else 1.0
-        ground = habitat.sample(xy)
+        ground = sample_ground_field(habitat, xy)
         cover = open_ground_optics(ground, share=share)
         if mineral_optics is None:
             return cover

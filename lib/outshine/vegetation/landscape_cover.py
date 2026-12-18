@@ -71,6 +71,7 @@ from outshine.vegetation.open_ground import (
     grass_optical_area,
     open_ground_stature,
     resolved_turf_fraction,
+    sample_ground_field,
     unresolved_stem_fractions,
     woodland_herb_geometry_share,
     woodland_herb_projected_depth,
@@ -433,7 +434,7 @@ def open_ground_landscape(
         # Coarse pixels cover natural receiver materials. Retaining the field
         # across subpixel reservations avoids painting broad bare margins.
         selected = xy[eligible]
-        sample = habitat.sample(selected)
+        sample = sample_ground_field(habitat, selected)
         distance = open_ground_distance(selected, sample.elevation, eye, route)
         rise = np.where(np.isfinite(sample.elevation), np.abs(sample.elevation - eye[2]), 0)
         sightline = np.hypot(np.linalg.norm(selected - eye[:2], axis=1), rise)

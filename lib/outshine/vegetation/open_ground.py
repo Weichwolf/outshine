@@ -12,9 +12,16 @@ import numpy as np
 import shapely
 
 from outshine.geometry.geodesy import ecef, local_metric
+from outshine.sources.elevation import Elevation
+from outshine.terrain.cover_cache import cached_cover, cover_key
 from outshine.terrain.natural_substrate import NaturalSubstrate
 from outshine.terrain.site import sample_site
-from outshine.vegetation.canopy_light import canopy_litter_cover, grass_light_response
+from outshine.vegetation.canopy_light import (
+    STAND_LIGHT_BLEND_M,
+    StandGroundLight,
+    canopy_litter_cover,
+    grass_light_response,
+)
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.grass_season import sward_response
 from outshine.vegetation.meadow import coarse_tuft, meadow_tuft, short_tuft
@@ -64,6 +71,57 @@ class OpenGroundSample(NamedTuple):
     minerals: np.ndarray | None = None
     tall_grass: np.ndarray | float = 0.0
     litter: np.ndarray | None = None
+
+
+def _ground_field_key(habitat, elevation):
+    """Identify ordinary scene inputs before sampling the view-independent plant field."""
+    source = habitat.source
+    light = habitat.canopy_light
+    # Custom height detail and exclusion functions have no replay contract.
+    if (
+        getattr(source, "cover_cache", None) is None or elevation.detail is not None
+        or habitat.woodland_herb_exclusion is not None or habitat.climate is None
+        or habitat.substrate is None or habitat.substrate.elevation is not elevation
+        or habitat.inland_water is None or not isinstance(light, StandGroundLight)
+        or light.crowns.cache is None
+    ):
+        return None
+    # Revise when changing terrain probes, stand establishment or plant response.
+    recipe = (
+        "ground-habitat-v1", tuple(source.metres), source.datum,
+        sorted((tile, row["sha256"]) for tile, row in elevation.receipts.items()),
+        habitat.climate.digest, habitat.climate.surface_digest, habitat.seed, habitat.substrate.seed,
+        habitat.season_month, habitat.snow_depth_m, SLOPE_PROBE_M, LANDFORM_PROBE_M, BANK_INFLUENCE_M,
+        light.crowns.stand_key.hexdigest(), light.stocked_transmission, STAND_LIGHT_BLEND_M,
+    )
+    boundaries = (habitat.water, habitat.inland_water, light.coverage)
+    return cover_key(source, recipe, (np.frombuffer(area.wkb, dtype=np.uint8) for area in boundaries))
+
+
+def sample_ground_field(habitat, xy):
+    """Share exact plant samples between views, leaving optical transfer to the camera."""
+    key = getattr(habitat, "field_key", None)
+    if key is None or not len(xy):
+        return habitat.sample(xy)
+    forms = len(WOODLAND_HERB_FORMS)
+
+    def build():
+        sample = habitat.sample(xy)
+        mix = sample.woodland_herb_mix
+        # A real mixture sums to one. Zero columns retain the generic fallback.
+        if mix is None:
+            mix = np.zeros((len(xy), forms))
+        return np.column_stack((
+            sample.abundance, sample.straw, sample.herbs, sample.turf, sample.elevation,
+            sample.woodland_herbs, sample.tall_grass, sample.litter, sample.minerals, mix,
+        ))
+
+    field = cached_cover(habitat.source, key, (xy,), (len(xy), 10 + forms), np.float64, build)
+    mix = field[:, 10:]
+    return OpenGroundSample(
+        *field[:, :6].T, np.ascontiguousarray(mix) if mix.any() else None,
+        np.ascontiguousarray(field[:, 8:10]), field[:, 6], field[:, 7],
+    )
 
 
 def open_ground_geometry_share(distance):
@@ -271,6 +329,8 @@ class OpenGroundHabitat:
     snow_depth_m: float = 0.0
     inland_water: shapely.Geometry | None = None
     substrate: NaturalSubstrate | None = None
+    field_elevation: Elevation | None = field(default=None, repr=False, compare=False)
+    field_key: str | None = field(init=False, default=None, repr=False, compare=False)
     _banks: shapely.STRtree | None = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
@@ -283,6 +343,8 @@ class OpenGroundHabitat:
             else:
                 banks = shapely.STRtree(shapely.get_parts(water))
         object.__setattr__(self, "_banks", banks)
+        if self.field_elevation is not None:
+            object.__setattr__(self, "field_key", _ground_field_key(self, self.field_elevation))
 
     def _bank_distance(self, xy):
         """Distance to filled inland water, with only local shoreline edges in the search."""
