@@ -799,12 +799,6 @@ def metric_at_grade_features(group, nw, se):
     )
 
 
-def route_footprints(group, nw, se, domain, focal, *, sand_area=None):
-    return at_grade_routes(
-        metric_at_grade_features(group, nw, se), domain, focal=focal, sand_area=sand_area,
-    )
-
-
 def indexed_surface_elevations(mesh):
     vertices, faces = mesh
     triangles = np.asarray(vertices)[np.asarray(faces)]

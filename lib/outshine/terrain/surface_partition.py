@@ -9,7 +9,13 @@ import numpy as np
 import shapely
 
 from outshine.geometry.partition_cache import cached_boundary, store_partition
-from outshine.terrain.ground_surface import partition_triangles, terrain_triangles
+from outshine.terrain.ground_surface import (
+    ROUTE_MATERIALS,
+    at_grade_routes,
+    metric_at_grade_features,
+    partition_triangles,
+    terrain_triangles,
+)
 
 
 def _identity(vertices, triangles, base, footprints, breaks, cover_base):
@@ -60,6 +66,43 @@ def _write(path, key, vertices, parts):
             arrays[f"v{i}"] = points
         arrays[f"f{i}"] = faces
     store_partition(path, key, parts=np.asarray(labels), **arrays)
+
+
+def repaired_footprints(buildings, *, cache):
+    """Keep source order and individual parts when reusing repaired obstacles."""
+    if cache is None or not len(buildings):
+        return shapely.make_valid(buildings)
+    recipe = ("obstacles-v1", shapely.__version__, shapely.geos_version)
+    key = _geometry_key(sha256(repr(recipe).encode()), buildings)
+    repaired = cached_boundary(
+        cache, key, lambda: shapely.GeometryCollection(shapely.make_valid(buildings)),
+    )
+    return shapely.get_parts(repaired)
+
+
+def route_footprints(group, nw, se, domain, focal, *, sand_area=None, cache=None):
+    """Reuse the on-grade layout only for identical projected ways and tags."""
+    features = list(metric_at_grade_features(group, nw, se))
+
+    def fit():
+        return at_grade_routes(features, domain, focal=focal, sand_area=sand_area)
+
+    if cache is None or not features:
+        return fit()
+    recipe = ("routes-v1", shapely.__version__, shapely.geos_version, np.__version__, focal, ROUTE_MATERIALS)
+    digest = sha256(repr(recipe).encode())
+    digest.update(repr([props for _, props in features]).encode())
+    shapes = [domain, *(geometry for geometry, _ in features)]
+    if sand_area is not None:
+        shapes.append(sand_area)
+    key = _geometry_key(digest, shapes)
+
+    def build():
+        routes = fit()
+        return shapely.GeometryCollection([routes[name] for name in ROUTE_MATERIALS])
+
+    parts = shapely.get_parts(cached_boundary(cache, key, build))
+    return dict(zip(ROUTE_MATERIALS, parts, strict=True))
 
 
 def tile_reservation(shapes, *, cache, grid_size=None, margin=None):

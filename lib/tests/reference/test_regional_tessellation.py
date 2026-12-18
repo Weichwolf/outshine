@@ -29,7 +29,12 @@ from outshine.terrain.regional_tessellation import (
 )
 from outshine.water.shore_grade import join_revetments, paved_revetments, shore_grade
 from outshine.water.water_surface import WaterBody
-from outshine.world.regional import TerrainSeam, regional_tile_grid, tile_surface
+from outshine.world.regional import (
+    TerrainSeam,
+    _tile_water,
+    regional_tile_grid,
+    tile_surface,
+)
 from outshine.world.scene import SurfaceDraw, subdivide_ground_draw
 from outshine.world.view import Projection, direction
 
@@ -455,6 +460,23 @@ class RegionalTessellationTest(unittest.TestCase):
         for (name, expected), (actual, triangles) in zip(reference, wrapped, strict=True):
             self.assertEqual(name, actual)
             np.testing.assert_allclose(triangles, expected, rtol=0, atol=1e-7)
+
+    def test_tile_water_keeps_neighbouring_shores_and_plan_order(self):
+        tile = shapely.box(0, 0, 100, 100)
+        bodies = [
+            WaterBody(shapely.box(114, 5, 120, 8), 1.),
+            WaterBody(shapely.box(-200, 10, -110, 15), 3.),
+            WaterBody(shapely.box(-10, -5, 12, 4), 2.),
+        ]
+        index = shapely.STRtree([body.footprint for body in bodies])
+        selected = _tile_water(bodies, index, tile)
+        self.assertEqual(selected, (bodies[0], bodies[2]))
+        expected = shore_grade(bodies, tile, shapely.Polygon())
+        actual = shore_grade(selected, tile, shapely.Polygon())
+        self.assertEqual(actual.bodies, expected.bodies)
+        with patch.object(shapely, "union_all", side_effect=AssertionError):
+            self.assertEqual(actual.breaks(shapely.Polygon(), shapely.Polygon()), [])
+        np.testing.assert_array_equal(shapely.to_wkb(actual.contacts), shapely.to_wkb(expected.contacts))
 
     def test_regional_water_reuses_terrain_edges_and_keeps_each_basin_level(self):
         source = SimpleNamespace(lat=48., lon=16., datum=150., metres=np.array([74000., 111200.]))

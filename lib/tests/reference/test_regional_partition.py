@@ -66,6 +66,48 @@ class RegionalPartitionTest(TestCase):
             np.testing.assert_array_equal(points, vertices, strict=True)
             np.testing.assert_array_equal(faces, indices, strict=True)
 
+    def test_repaired_obstacles_preserve_order_holes_and_changed_footprints(self):
+        bow = shapely.Polygon([(0, 0), (2, 2), (2, 0), (0, 2)])
+        ring = shapely.box(-5, -5, 5, 5) - shapely.box(-3, -3, 3, 3)
+        parts = np.array([bow, ring, shapely.Polygon()])
+        expected = shapely.to_wkb(shapely.make_valid(parts))
+
+        def draw():
+            return shapely.to_wkb(regional.repaired_footprints(parts, cache=self.cache))
+
+        np.testing.assert_array_equal(draw(), expected)
+        with patch.object(shapely, "make_valid", side_effect=AssertionError):
+            np.testing.assert_array_equal(draw(), expected)
+        parts[0] = shapely.box(0, 0, 1, 1)
+        np.testing.assert_array_equal(draw(), shapely.to_wkb(shapely.make_valid(parts)))
+
+    def test_route_layout_reuses_only_matching_tags_limits_and_projection(self):
+        way = {
+            "properties": {"class": "track", "surface": "dirt"},
+            "geometry": {"type": "LineString", "coordinates": [(0, 50), (100, 50)]},
+        }
+        group = {"extent": 100, "features": [way]}
+        bounds = shapely.box(-1, -1, 101, 101)
+
+        def draw(focal=100., domain=bounds, cache=self.cache):
+            parts = regional.route_footprints(
+                group, np.array([0., 100.]), np.array([100., 0.]), domain, focal, cache=cache,
+            )
+            return {name: shape.wkb for name, shape in parts.items()}
+
+        expected = draw(cache=None)
+        self.assertEqual(draw(), expected)
+        with patch.object(regional, "at_grade_routes", side_effect=AssertionError):
+            self.assertEqual(draw(), expected)
+        for options in ({"focal": 0.1}, {"domain": shapely.box(0, 0, 25, 100)}):
+            self.assertEqual(draw(**options), draw(cache=None, **options))
+            self.assertNotEqual(draw(**options), expected)
+        way["properties"]["surface"] = "asphalt"
+        self.assertEqual(draw(), draw(cache=None))
+        self.assertNotEqual(draw(), expected)
+        way["geometry"]["coordinates"][0] = (0, 25)
+        self.assertEqual(draw(), draw(cache=None))
+
     def test_reservations_follow_live_obstacles_margin_and_precision(self):
         shapes = list(self.areas.values())
         for options in ({"margin": 2.0}, {"margin": 1.0}, {"grid_size": 1e-6}, {}):

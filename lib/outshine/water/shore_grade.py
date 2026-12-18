@@ -13,6 +13,7 @@ from .channel_shore import ChannelShore
 from .connected_water import STILL_WATER
 
 SHORE_REACH_M = 14.0
+SHORE_QUERY_M = SHORE_REACH_M + 1.0
 CONTACT_TOLERANCE_M = 2e-6
 RETAINING_SETBACK_M = 9.0
 REVETMENT_TRANSITION_M = 3.0
@@ -128,7 +129,7 @@ class ShoreGrade:
         return ChannelShore(self.bodies, self.coast_segments)
 
     def breaks(self, wet, extent):
-        if not self.contacts:
+        if not self.contacts or extent.is_empty:
             return []
         shore = shapely.union_all(self.contacts)
         offsets = (0.8, STEEP_BANK_CONTACT_M, 6.0, SHORE_REACH_M)
@@ -384,7 +385,7 @@ def join_revetments(regional, local_shore, local):
 
 def shore_grade(bodies, extent, protected, *, neighbor=None, retaining_height=None):
     protection = ShoreProtection(protected)
-    neighborhood = extent.buffer(SHORE_REACH_M + 1.0, quad_segs=2)
+    neighborhood = extent.buffer(SHORE_QUERY_M, quad_segs=2)
     nearby = tuple(b for b in bodies if b.footprint.intersects(neighborhood))
     if not nearby:
         return ShoreGrade((), (), protection)
