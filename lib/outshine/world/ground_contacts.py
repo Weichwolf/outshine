@@ -3758,6 +3758,7 @@ def _fit_ground_contacts(
             ground_pavement,
             extent,
             crossing_reservations,
+            cache=getattr(source, "partition_cache", None),
             approaches=architecture.relative_walk_approaches,
             ramps=ramps,
             ramp_approaches=ramp_approaches,

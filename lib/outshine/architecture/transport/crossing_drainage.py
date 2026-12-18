@@ -2,11 +2,12 @@
 
 import numpy as np
 import shapely
-from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, hstack, vstack
 
 from outshine.geometry.surface_overlay import triangle_weights
 from outshine.terrain.mesh_drainage import floor_drainage
+
+from .heights import grade_linprog as linprog
 
 
 def constrain_drainage(

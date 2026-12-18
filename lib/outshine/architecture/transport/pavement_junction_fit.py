@@ -5,7 +5,6 @@ from time import monotonic
 
 import numpy as np
 import shapely
-from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 
 from outshine.contracts import Mesh
@@ -30,8 +29,10 @@ from .heights import (
     _face_gradients,
     _gradient_weights,
     fit_height_adjustment,
+    record_fit_timeout,
     surface_bends,
 )
+from .heights import grade_linprog as linprog
 from .junction_grade_constraints import (
     GradeSubdivision,
     junction_grade_constraints,
@@ -179,7 +180,10 @@ def _solve(
     if ((directions @ result - rhs) / scale).max() > 1e-7:
         return None
     active = np.flatnonzero(abs(result) > CONTACT_TOLERANCE_M)
-    if not len(active) or monotonic() >= deadline:
+    if not len(active):
+        return result
+    if monotonic() >= deadline:
+        record_fit_timeout()
         return result
 
     xy, faces = mesh.vertices[:, :2], mesh.triangles
@@ -199,6 +203,7 @@ def _solve(
     ]
     remaining = deadline - monotonic()
     if remaining <= 0:
+        record_fit_timeout()
         return result
     smooth = fit_height_adjustment(
         result,

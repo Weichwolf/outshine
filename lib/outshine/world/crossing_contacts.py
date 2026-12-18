@@ -33,6 +33,7 @@ from outshine.architecture.transport.crossing_grades import (
 )
 from outshine.architecture.transport.ground_crosswalks import remeasure_crosswalk
 from outshine.architecture.transport.ground_passage_grades import passage_grades
+from outshine.architecture.transport.heights import fit_timeout
 from outshine.architecture.transport.passage_approaches import passage_approaches
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.paved_walk_routes import find_paved_walk
@@ -93,6 +94,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.wall_ground import WallGround
 
+from .crossing_cache import crossing_key, read_crossings, store_crossings
 from .pavement_grade_surfaces import grade_surfaces, publish_grade_surfaces
 
 
@@ -1061,12 +1063,48 @@ def install_crossing_fits(
     service_walks=(),
     covered_sources=frozenset(),
     plinths=None,
+    cache=None,
 ):
     if not crossings:
         return crossings, ramps, approaches
-    approaches = list(approaches)
     names = (*CARRIAGEWAY_MATERIALS, *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
     surfaces, raised = grade_surfaces(meshes, ground_faces, names)
+    key = None
+    if cache is not None and not (ramps or approaches or ramp_approaches or service_walks):
+        key = crossing_key(
+            crossings, routes, pavement, surfaces, meshes, ground_faces,
+            extent, reserved, covered_sources, plinths,
+        )
+    if key is not None:
+        path = cache / f"{key}.npz"
+        saved = read_crossings(path, key, crossings, names)
+        if saved is not None:
+            built, edits = saved
+            publish_grade_surfaces(meshes, ground_faces, edits, raised, edits)
+            return built, ramps, ()
+        walls = len(meshes.get("retaining wall", ((), ()))[1])
+        token = fit_timeout.set(False)
+    try:
+        result, edits = _fit_crossings(
+            crossings, routes, pavement, meshes, ground_faces, extent, reserved, surfaces,
+            list(approaches), ramps, ramp_approaches, service_walks, covered_sources, plinths,
+        )
+        if (
+            key is not None and not fit_timeout.get()
+            and len(meshes.get("retaining wall", ((), ()))[1]) == walls
+        ):
+            store_crossings(path, key, crossings, result[0], edits)
+    finally:
+        if key is not None:
+            fit_timeout.reset(token)
+    publish_grade_surfaces(meshes, ground_faces, edits, raised, edits)
+    return result
+
+
+def _fit_crossings(
+    crossings, routes, pavement, meshes, ground_faces, extent, reserved, surfaces,
+    approaches, ramps, ramp_approaches, service_walks, covered_sources, plinths,
+):
     built = []
     edited = set()
     windows = MeshFaceWindows()
@@ -1457,8 +1495,8 @@ def install_crossing_fits(
             covered_sources,
         )
         edited.update(revised)
-    publish_grade_surfaces(meshes, ground_faces, surfaces, raised, edited)
-    return tuple(built), ramps, tuple(approaches)
+    edits = {name: surfaces[name] for name in sorted(edited)}
+    return (tuple(built), ramps, tuple(approaches)), edits
 
 
 def install_service_walks(
