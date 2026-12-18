@@ -2800,7 +2800,18 @@ class BridgeJunctionTest(unittest.TestCase):
                         ("transportation", LineString([(20.3, 0), (120, 0)]), tags),
                     ],
                 )
-                mesh = assemble(source, 150, crossings=[crossing])
+                # The bank and deck use the same metal. Bound the deck
+                # separately and check the entire opening after both draws.
+                deck_metal = []
+
+                def draw(meshes, *args, vertices=deck_metal, **kwargs):
+                    start = len(meshes.get("bridge metal", ((), ()))[0])
+                    result = draw_water_crossings(meshes, *args, **kwargs)
+                    vertices.extend(meshes["bridge metal"][0][start:])
+                    return result
+
+                with patch("outshine.world.mesh.draw_water_crossings", draw):
+                    mesh = assemble(source, 150, crossings=[crossing])
                 width = half_width - 0.1
                 for edge, sign in ((-20.0, -1), (20.0 + half_width, 1)):
                     surface = deck_material if sign < 0 else approach_material
@@ -2816,8 +2827,11 @@ class BridgeJunctionTest(unittest.TestCase):
                 fallback = "sidewalk" if tags["class"] == "path" else "road"
                 far = support_height(mesh[fallback], (80, 35))
                 self.assertGreater(far.size, 0)
-                rails, _ = mesh["bridge metal"]
-                self.assertLess(np.asarray(rails)[:, 0].max(), 20.05)
+                self.assertLess(np.asarray(deck_metal)[:, 0].max(), 20.05)
+                rails, faces = mesh["bridge metal"]
+                metal = shapely.convex_hull(shapely.multipoints(rails[faces, :2]))
+                opening = box(20.0, -width, 20.3, width)
+                self.assertFalse(shapely.intersects(metal, opening).any())
 
     def test_unfitted_road_bridge_does_not_join_the_road_below(self):
         crossing = LineString([(0, -24), (0, 24)])
