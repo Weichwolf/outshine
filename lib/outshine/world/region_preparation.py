@@ -166,6 +166,11 @@ def reference_water(
             data = transport.nearby.get(url)
             if data is None:
                 data = source.vector_layers(row, layers=layers, water_controls_only=True)
+                if not getattr(source, "development_land_cover", True):
+                    # Stand placement consumes the same water and control features.
+                    transport.water_layers[url, row["sha256"]] = {
+                        name: layer for name, layer in data.items() if name != "poi"
+                    }
             if "waterway" in data:
                 waterway_tiles[tuple(row["tile"])] = data["waterway"]
             nw, se = tile_rect(source, row["tile"])

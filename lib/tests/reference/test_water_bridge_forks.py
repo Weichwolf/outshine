@@ -164,7 +164,7 @@ class WaterBridgeForkTest(unittest.TestCase):
             np.arange(-65, 66, 5), np.arange(-185, 121, 5), height
         )
         (kept,), (feeder,), banks = fit_water_bridge_forks(
-            source, (crossing,), vertices, quads, water, shapely.Polygon()
+            source, (crossing,), vertices, quads, (water,), shapely.Polygon()
         )
         self.assertLess(kept.footprint.area, crossing.footprint.area)
         self.assertTrue(banks)

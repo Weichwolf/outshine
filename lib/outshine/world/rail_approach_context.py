@@ -209,11 +209,14 @@ def plan_contextual_water_decks(
     context = getattr(source, "viaduct_context", ())
     if not context:
         return ()
+    reach = MAXIMUM_BANK_REACH_M + SUPPORT_SPACING
+    search = extent.buffer(MAXIMUM_ARCH_M + 2 * reach, join_style="mitre")
+    groups = deck_groups(context, search, None, allow_wet=True)
+    if not groups:
+        return ()
     water = shapely.union_all([body.footprint for body in bodies])
     if water.is_empty:
         return ()
-    reach = MAXIMUM_BANK_REACH_M + SUPPORT_SPACING
-    search = extent.buffer(MAXIMUM_ARCH_M + 2 * reach, join_style="mitre")
     covered = shapely.union_all(
         [deck.footprint for deck in visible_decks if deck.arch is not None]
     )
@@ -221,7 +224,7 @@ def plan_contextual_water_decks(
         [reserved, *(deck.superstructure for deck in visible_decks)]
     )
     decks = []
-    for _, _, group, _, _ in deck_groups(context, search, water, allow_wet=True):
+    for _, _, group, _, _ in groups:
         workspace = _water_span_workspace(group, water, extent)
         if workspace.is_empty or all(
             covered.covers(line.intersection(water)) for line in group

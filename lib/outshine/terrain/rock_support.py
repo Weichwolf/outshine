@@ -74,6 +74,11 @@ def rock_support(
         if route_margin_m:
             reserved = reserved.buffer(route_margin_m)
         clearance = clearance.difference(reserved)
+    if isinstance(exclusion, tuple):
+        # A candidate field only needs reservations touching its solved support.
+        index = shapely.STRtree(exclusion)
+        nearby = np.sort(index.query(clearance))
+        exclusion = shapely.union_all(index.geometries[nearby]) if len(nearby) else None
     if exclusion is not None:
         clearance = clearance.difference(exclusion)
     if clearance.is_empty:
