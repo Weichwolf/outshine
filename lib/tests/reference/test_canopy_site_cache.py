@@ -245,6 +245,46 @@ class CanopySiteCacheTest(unittest.TestCase):
         ):
             self.assertIsNone(self.ground_habitat(**change).field_key)
 
+    def test_repeated_corners_share_only_exact_horizontal_positions(self):
+        xy = np.array([[2., 1.], [0., 3.], [2., 1.], [2., 4.], [2., 1.], [0., 3.]])
+        xy[4, 0] = np.nextafter(2., 3.)
+        source = SimpleNamespace(metres=np.ones(2), lon=0., lat=0.)
+        probes = []
+
+        def minerals(lat, lon):
+            probes.append(len(lat))
+            return np.column_stack((lat, lon)) / 8
+
+        def light(points):
+            probes.append(len(points))
+            return points[:, 0] / 4
+
+        habitat = SimpleNamespace(field_key=None, canopy_light=light)
+        weights = surface_weights(source, xy, SimpleNamespace(sample=minerals), habitat)
+        self.assertEqual(probes, [4, 4])
+        expected = np.column_stack((xy[:, ::-1] / 8, 1 - (xy[:, 0] / 4)**2))
+        np.testing.assert_array_equal(weights, expected.astype("f4"), strict=True)
+        weights[0] = 0
+        np.testing.assert_array_equal(weights[2], expected[2])
+
+    def test_receiver_splits_preserve_each_crowns_contribution_order(self):
+        from scipy.spatial import cKDTree
+
+        rng = np.random.default_rng(48)
+        crowns = rng.normal(size=(320, 2)) * 25
+        light = CanopyLight(((crowns, 3., rng.uniform(4, 11, len(crowns)), 1.8),))
+        receivers = rng.normal(size=(4113, 2)) * 18
+        receivers[:1200, 0] = 2.
+        receivers[1600:2200] = receivers[0]
+        receivers[-1] = [1e5, 0.]
+
+        def median_split(points, **options):
+            return cKDTree(points)
+
+        with patch("outshine.vegetation.canopy_light.cKDTree", median_split):
+            reference = light(receivers)
+        np.testing.assert_array_equal(light(receivers), reference, strict=True)
+
     def test_ground_light_reuses_only_matching_stands_and_receivers(self):
         roots = np.array([[0., 0.], [8., 2.]])
         points = np.array([[0., 1.], [5., 3.], [12., 6.]])

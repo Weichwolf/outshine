@@ -12,6 +12,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.geodesy import ecef, local_metric
+from outshine.geometry.mesh_buffers import ordered_rows
 from outshine.sources.elevation import Elevation
 from outshine.terrain.cover_cache import cached_cover, cover_key
 from outshine.terrain.natural_substrate import NaturalSubstrate
@@ -134,10 +135,19 @@ def surface_weights(source, xy, substrate, habitat=None):
         weights = np.empty(shape, dtype=np.float32)
         for start in range(0, len(xy), 16_384):
             batch = slice(start, start + 16_384)
-            lon, lat = (xy[batch] / source.metres + [source.lon, source.lat]).T
-            weights[batch, :2] = substrate.sample(lat, lon)
+            # Cut triangles repeat horizontal corners. Probe each position
+            # once, then restore draw order before fitting the shoulders.
+            points = xy[batch]
+            first, inverse = ordered_rows(points)
+            if len(first) < len(points):
+                points = points[first]
+            else:
+                inverse = slice(None)
+            lon, lat = (points / source.metres + [source.lon, source.lat]).T
+            weights[batch, :2] = substrate.sample(lat, lon)[inverse]
             if habitat is not None:
-                weights[batch, 2] = canopy_litter_cover(habitat.canopy_light(xy[batch]))
+                litter = canopy_litter_cover(habitat.canopy_light(points))
+                weights[batch, 2] = litter[inverse]
         return weights
 
     if (
