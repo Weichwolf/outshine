@@ -17,7 +17,8 @@ from outshine.terrain.wall_ground import WallGround
 
 from .building_envelope import building_neighbours
 from .building_foundations import SINK_M
-from .entrances import STREET_STOREY_M, frontages
+from .entrances import STREET_STOREY_M
+from .frontage_cache import fitted_frontages
 
 DRAINAGE_SAMPLE_M = 0.20
 DRAINAGE_MARGIN_M = 4.0
@@ -26,7 +27,8 @@ DRAINAGE_DEPTH_RESOLUTION_M = MAXIMUM_GRADE * DRAINAGE_SAMPLE_M / np.sqrt(2)
 
 
 class PlinthGradeContacts:
-    def __init__(self, forms, structures, features, water):
+    def __init__(self, forms, structures, features, water, *, cache=None):
+        self._cache = cache
         self.forms = forms
         self.features = features
         self.water = water
@@ -161,13 +163,15 @@ class PlinthGradeContacts:
             if name in meshes and len(meshes[name][1])
         }
         water = self.water.intersection(window)
-        before_fronts = frontages(
-            forms, neighbours, self.features, water, old | rails, old, old_ground
+        before_fronts = fitted_frontages(
+            forms, neighbours, self.features, water, old | rails, old, old_ground,
+            cache=self._cache,
         )
         if not before_fronts:
             return True
-        after_fronts = frontages(
-            forms, neighbours, self.features, water, new | rails, new, new_ground
+        after_fronts = fitted_frontages(
+            forms, neighbours, self.features, water, new | rails, new, new_ground,
+            cache=self._cache,
         )
         return all(
             (proposed := after_fronts.get(i)) is not None

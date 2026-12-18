@@ -9,7 +9,11 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings import entrance_walks, frontage_cache
+from outshine.architecture.buildings import (
+    entrance_walks,
+    frontage_cache,
+    plinth_grade_contacts,
+)
 from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.building_form import BuildingForm
 from outshine.architecture.buildings.building_foundations import BuildingFoundation
@@ -41,6 +45,26 @@ class FrontageCacheTest(unittest.TestCase):
 
     def build(self):
         return frontage_cache.fitted_frontages(**self.args, cache=self.directory)
+
+    def test_grading_reuses_only_unchanged_entrance_supports(self):
+        contacts = plinth_grade_contacts.PlinthGradeContacts(
+            [self.form], [self.form.polygon], [], self.args["water"], cache=self.directory,
+        )
+        surfaces = self.args["ground"] | self.args["pavement"]
+        area = shapely.box(-1, -8, 1, -7)
+        with (
+            patch.object(frontage_cache, "frontages", wraps=frontage_cache.frontages) as fit,
+            patch.object(plinth_grade_contacts, "added_ponding_depth", return_value=0) as drainage,
+        ):
+            self.assertTrue(contacts.accepts(surfaces, surfaces, area, {}, {}))
+            self.assertEqual(fit.call_count, 1)
+            points, faces = surfaces["sidewalk"]
+            raised = surfaces | {"sidewalk": (points + [0, 0, .01], faces)}
+            contacts.accepts(surfaces, raised, area, {}, {})
+            self.assertEqual(fit.call_count, 2)
+            drainage.return_value = 1
+            self.assertFalse(contacts.accepts(surfaces, surfaces, area, {}, {}))
+            self.assertEqual(drainage.call_count, 3)
 
     def test_fitted_ramp_is_reusable_and_corrupt_record_is_rebuilt(self):
         original = self.build()
