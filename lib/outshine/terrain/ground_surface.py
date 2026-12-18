@@ -26,6 +26,7 @@ from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.sources.vector_geometry import metric_tile_features
 
 PASSAGE_WIDTH_M = 0.80
+MAX_SEAM_PROBE_M = 1e-9
 BUS_LANE_WIDTH_M = 3.4
 ROAD_WIDTH = {
     "motorway": 7.5,
@@ -832,7 +833,7 @@ def indexed_surface_elevations(mesh):
         # opposite sides. Never extend an isolated edge across a void.
         points = np.asarray(xy[missing], dtype=float)
         scale = np.maximum(1.0, np.max(np.abs(points), axis=1))
-        radius = np.minimum(64 * np.spacing(scale), 1e-9)
+        radius = np.minimum(64 * np.spacing(scale), MAX_SEAM_PROBE_M)
         near, _ = index.query(shapely.points(points), "dwithin", distance=radius)
         possible = np.flatnonzero(np.bincount(near) >= 2)
         if not len(possible):
@@ -927,12 +928,43 @@ def terrain_triangles(quads):
     return quads[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
 
 
+def _ground_candidates(vertices, triangles, xy):
+    """Discard triangle boxes that cannot contain a sample or its seam probes."""
+    # A summed-area table gives constant-time box queries even for long faces.
+    # Resolution only affects the cost of the subsequent exact triangle test.
+    side = int(np.clip(4 * np.sqrt(len(xy)), 32, 1024))
+    xy = np.asarray(xy, dtype=float)
+    lower = xy.min(axis=0)
+    scale = side / np.maximum(xy.max(axis=0) - lower, 1e-6)
+
+    def cell(points):
+        return np.clip((points - lower) * scale, 0, side).astype(np.intp).T
+
+    occupied = np.zeros((side + 2, side + 2), dtype=np.int32)
+    occupied[tuple(cell(xy) + 1)] = 1
+    occupied.cumsum(axis=0, out=occupied)
+    occupied.cumsum(axis=1, out=occupied)
+    a, b, c = np.asarray(vertices, dtype=float)[triangles.T, :2]
+    west, south = cell(np.minimum(np.minimum(a, b), c) - MAX_SEAM_PROBE_M)
+    east, north = cell(np.maximum(np.maximum(a, b), c) + MAX_SEAM_PROBE_M) + 1
+    count = (
+        occupied[east, north] - occupied[west, north]
+        - occupied[east, south] + occupied[west, south]
+    )
+    return triangles[count > 0]
+
+
 def ground_heights(meshes, xy):
     height = np.full(len(xy), -np.inf)
+    if not len(xy):
+        return height
+    xy = np.asarray(xy)
     for vertices, faces in meshes:
         if len(faces):
             faces = np.asarray(faces)
             triangles = terrain_triangles(faces) if faces.shape[1] == 4 else faces
+            if len(triangles) >= 4096 and np.isfinite(xy).all():
+                triangles = _ground_candidates(vertices, triangles, xy)
             height = np.maximum(height, surface_elevations((vertices, triangles), xy))
     return height
 

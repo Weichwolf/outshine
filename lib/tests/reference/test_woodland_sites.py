@@ -310,10 +310,15 @@ class WoodlandSitesTest(unittest.TestCase):
         options = {"density": 0.20, "cell_size": 16}
         reference = list(tile_sites(source, np.zeros(2), 85, 1729, **options))
         candidates = np.concatenate([np.column_stack(pair) for pair in reference])
-        for wood in (woodland, fragmented):
+        overlapping = shapely.MultiPolygon((woodland, shapely.box(-41, -12, 0, 22)))
+        for wood in (woodland, fragmented, overlapping):
             with self.subTest(geometry=wood.geom_type):
                 selected = tile_sites(source, np.zeros(2), 3400, 1729, footprint=wood, **options)
-                expected = candidates[shapely.contains_xy(wood, *candidates[:, :2].T)]
+                inside = np.logical_or.reduce([
+                    shapely.contains_xy(part, *candidates[:, :2].T)
+                    for part in shapely.get_parts(wood)
+                ])
+                expected = candidates[inside]
                 actual = np.concatenate([np.column_stack(pair) for pair in selected])
                 self.assertGreater(len(actual), 500)
                 np.testing.assert_array_equal(

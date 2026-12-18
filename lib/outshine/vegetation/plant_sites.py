@@ -165,10 +165,14 @@ def tile_sites(
     anchor = np.array([source.lon, source.lat])
     lower = anchor + (centre - radius) / source.metres
     upper = anchor + (centre + radius) / source.metres
-    component_index = (
-        shapely.STRtree(shapely.get_parts(footprint))
-        if footprint is not None and footprint.geom_type == "MultiPolygon" else None
-    )
+    component_index = None
+    if isinstance(footprint, shapely.MultiPolygon):
+        # A prepared point-in-area query shares the ring index across batches.
+        # Overlapping components still require independent interior tests.
+        if shapely.is_valid(footprint):
+            shapely.prepare(footprint)
+        else:
+            component_index = shapely.STRtree(shapely.get_parts(footprint))
     if tiles is None:
         receipts = source.receipts if receipts is None else receipts
         tiles = (receipt["tile"] for receipt in receipts if receipt["kind"] == "vector")
@@ -205,6 +209,6 @@ def tile_sites(
                     keep[:] = False
                     keep[candidates[matches]] = True
                 elif footprint is not None:
-                    keep &= shapely.contains_xy(footprint, *xy.T)
+                    shapely.contains_xy(footprint, *xy.T, out=keep, where=keep)
                 if keep.any():
                     yield xy[keep], marks[keep]
