@@ -2,6 +2,7 @@
 
 import time
 from collections.abc import Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from math import isfinite
 from types import MappingProxyType
@@ -11,6 +12,22 @@ import numpy as np
 from outshine.contracts import Mesh
 
 GRADE_NORMALIZED_TOLERANCE = 1e-7
+fit_timeout = ContextVar("fit_timeout", default=None)
+
+
+def record_fit_timeout():
+    if fit_timeout.get() is not None:
+        fit_timeout.set(True)
+
+
+def grade_linprog(*args, **kwargs):
+    """Do not persist a fallback selected after a limited linear solve."""
+    from scipy.optimize import linprog
+
+    result = linprog(*args, **kwargs)
+    if result.status == 1:
+        record_fit_timeout()
+    return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,6 +282,8 @@ def fit_height_adjustment(
         [clarabel.NonnegativeConeT(matrix.shape[0])],
         settings,
     ).solve()
+    if str(result.status) == "MaxTime":
+        record_fit_timeout()
     delta = np.asarray(result.x)
     if delta.shape != free.shape or not np.isfinite(delta).all():
         return None
@@ -412,6 +431,8 @@ def _conic_fit(
         settings,
     )
     solution = solver.solve()
+    if str(solution.status) == "MaxTime":
+        record_fit_timeout()
     heights = None
     if str(solution.status) in ("Solved", "AlmostSolved", "MaxTime", "MaxIterations"):
         values = np.asarray(solution.x)
