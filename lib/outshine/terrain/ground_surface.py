@@ -22,6 +22,7 @@ from outshine.architecture.transport.route_class import (
 )
 from outshine.geometry import triangle_projection
 from outshine.geometry.face_windows import scan_window_faces
+from outshine.geometry.segment_crossings import crossing_mask
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, incident_triangles
 from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.sources.vector_geometry import metric_tile_features
@@ -1017,7 +1018,8 @@ def partition_ground(vertices, quads, base, names, footprints, *, breaks=()):
 def _crossing_faces(xy, edges):
     coords, owner = shapely.get_coordinates(shapely.get_parts(edges), return_index=True)
     start = np.flatnonzero(owner[:-1] == owner[1:])
-    segments = shapely.linestrings(coords[start[:, None] + [0, 1]])
+    lines = coords[start[:, None] + [0, 1]]
+    segments = shapely.linestrings(lines)
     # Sparse boundaries can reject whole blocks before we construct triangle polygons.
     block_size = 64
     candidates = slice(None)
@@ -1031,7 +1033,14 @@ def _crossing_faces(xy, edges):
         active = np.zeros(len(blocks), dtype=bool)
         active[touched] = True
         candidates = np.flatnonzero(np.repeat(active, block_size)[: len(xy)])
-    areas = shapely.polygons(xy[candidates])
+    selected = xy[candidates]
+    if len(selected) >= 8192 and 0 < len(lines) <= len(selected) // 3 and xy.dtype == np.float64:
+        hits = crossing_mask(selected, lines, segments)
+        if hits is not None:
+            crossing = np.zeros(len(xy), dtype=bool)
+            crossing[candidates] = hits
+            return crossing, shapely.polygons(selected[hits])
+    areas = shapely.polygons(selected)
     _, touched = shapely.STRtree(areas).query(segments, predicate="intersects")
     hits = np.zeros(len(areas), dtype=bool)
     hits[touched] = True
