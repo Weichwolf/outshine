@@ -99,7 +99,7 @@ def compact_mesh(vertices, faces):
     return vertices[used], remap[faces]
 
 
-def _ordered_rows(points):
+def ordered_rows(points):
     """Return the first occurrence and sorted group number for each row."""
     order = np.lexsort(points.T[::-1])
     start = np.zeros(len(points), dtype=bool)
@@ -126,12 +126,12 @@ def index_triangles(vertices, triangles):
             points = points[faces].reshape(-1, width)
         visible, indices = np.unique(points, axis=0, return_inverse=True)
         return visible, indices.reshape(triangles.shape)
-    first, inverse = _ordered_rows(points)
+    first, inverse = ordered_rows(points)
     indices = inverse[faces] if faces is not None else inverse.reshape(triangles.shape)
     return points[first], indices
 
 
 def weld_triangle_corners(corners, tolerance):
     keys = np.rint(corners / tolerance).astype(np.int64)
-    first, indices = _ordered_rows(keys)
+    first, indices = ordered_rows(keys)
     return corners[first], indices.reshape(-1, 3)

@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from .mesh_buffers import ordered_rows
+
 
 def vertex_normals(vertices, triangles, *, used=None, area_floor=1e-15):
     if used is not None:
@@ -33,6 +35,6 @@ def welded_vertex_normals(meshes, *, tolerance):
     ])
     # Merge only positions. The callers keep their original geometry and indices.
     keys = np.rint(vertices / tolerance).astype(np.int64)
-    _, first, index = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+    first, index = ordered_rows(keys)
     normals = vertex_normals(vertices[first], index[triangles])
     return np.split(normals[index].astype("f4"), offsets[1:-1])

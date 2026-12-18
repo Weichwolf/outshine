@@ -13,6 +13,7 @@ from shapely.geometry.base import BaseGeometry
 
 from outshine.colour import V_LUMA
 from outshine.geometry.geodesy import axes, ecef, orthographic_ecef
+from outshine.geometry.mesh_buffers import ordered_rows
 from outshine.materials.canopy_material import WOODLAND_LUMA_SCALE
 from outshine.materials.far_vegetation import (
     BARE_BRANCH_AREA_RATIO,
@@ -260,7 +261,8 @@ def distant_cover(
 
     def project(xy):
         # Ring closure needs bit-identical coordinates even across vectorized tails.
-        points, inverse = np.unique(xy, axis=0, return_inverse=True)
+        first, inverse = ordered_rows(xy)
+        points = xy[first]
         lon, lat = (points / source.metres + [source.lon, source.lat]).T
         lon = np.where(lon > 180, lon - 360, np.where(lon < -180, lon + 360, lon))
         projected = (ecef(lat, lon, source.datum) - anchor) @ horizontal

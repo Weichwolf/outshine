@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.fords import submerged_ford_surfaces
-from outshine.geometry.mesh_buffers import index_triangles
+from outshine.geometry.mesh_buffers import index_triangles, ordered_rows
 from outshine.geometry.normals import vertex_normals
 from outshine.geometry.triangle_clip import clip_triangles
 from outshine.geometry.triangle_projection import project_triangles
@@ -177,6 +177,18 @@ def transmission_axes(look, focal):
 
 def flat_aperture(eye, level, vertices):
     """Return the Snell entry point and in-water distance for each submerged vertex."""
+    # Keep all eight iterations on a small working set for dense rock fields.
+    if len(vertices) <= 16384:
+        return _flat_aperture(eye, level, vertices)
+    batches = (
+        _flat_aperture(eye, level, vertices[i:i + 16384])
+        for i in range(0, len(vertices), 16384)
+    )
+    entries, distances = zip(*batches, strict=True)
+    return np.concatenate(entries), np.concatenate(distances)
+
+
+def _flat_aperture(eye, level, vertices):
     offset = vertices[:, :2] - eye[:2]
     radius = np.linalg.norm(offset, axis=1)
     air = eye[2] - level
@@ -199,25 +211,54 @@ def flat_aperture(eye, level, vertices):
     return aperture, np.hypot(radius - entry_radius, depth)
 
 
-def subdivide(triangles):
-    a, b, c = triangles.transpose(1, 0, 2)
-    ab, bc, ca = (a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5
-    return np.concatenate(
-        [
-            np.stack(corners, axis=1)
-            for corners in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))
-        ]
-    )
+def _refined_bed(triangles, levels):
+    """Evaluate each distinct midpoint once per source face, including its cover."""
+    points = list(triangles.transpose(1, 0, 2))
+    faces = [(0, 1, 2)]
+    edges = {}
+
+    def midpoint(i, j):
+        key = min(i, j), max(i, j)
+        if key not in edges:
+            edges[key] = len(points)
+            points.append((points[i] + points[j]) * 0.5)
+        return edges[key]
+
+    for _ in range(levels):
+        children = ([], [], [], [])
+        for a, b, c in faces:
+            ab, bc, ca = midpoint(a, b), midpoint(b, c), midpoint(c, a)
+            children[0].append((a, ab, ca))
+            children[1].append((ab, b, bc))
+            children[2].append((ca, bc, c))
+            children[3].append((ab, bc, ca))
+        faces = list(chain.from_iterable(children))
+
+    # Preserve child, source face, corner order when coincident bed positions
+    # carry different material weights. The first occurrence owns the blend.
+    flat = np.concatenate(points)
+    first, inverse = ordered_rows(flat[:, :3])
+    count = len(triangles)
+    corners = np.asarray(faces)[:, None, :] * count + np.arange(count)[None, :, None]
+    panels = inverse[corners.reshape(-1, 3)]
+    if flat.shape[1] > 3:
+        source = np.full(len(first), panels.size, dtype=np.intp)
+        np.minimum.at(source, panels.ravel(), np.arange(panels.size))
+        first = corners.ravel()[source]
+    return flat[first], panels
 
 
 def aperture_faces(faces, screen_x, screen_y, forward, visible):
-    faces = faces[visible[faces].any(axis=1)]
+    # Reject only faces whose three corners share an exclusion. A triangle
+    # crossing the frame can have all its vertices outside on different sides.
     margin = forward + 1e-4 * np.maximum(1, np.abs(forward))
+    outside = (~visible).astype(np.uint8)
     for coordinate in (screen_x, screen_y):
-        inside = (coordinate[faces] <= margin[faces]).any(axis=1)
-        inside &= (-coordinate[faces] <= margin[faces]).any(axis=1)
-        faces = faces[inside]
-    return faces
+        outside <<= 2
+        outside |= (coordinate > margin).astype(np.uint8)
+        outside |= ((-coordinate > margin).astype(np.uint8) << 1)
+    a, b, c = faces.T
+    return faces[(outside[a] & outside[b] & outside[c]) == 0]
 
 
 def _clip_vertical_receivers(triangles, footprint):
@@ -273,19 +314,15 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
     if len(close):
         material, blend = world.aquatic.bed_material(vertices)
         payload = vertices if blend is None else np.column_stack((vertices, blend))
-        triangles = payload[close]
-        triangles = subdivide(triangles)
-        if material not in REEF_BED_MATERIALS:
-            triangles = subdivide(triangles)
-        if material not in (OUTCROP_BED_MATERIAL, SHINGLE_BED, *REEF_BED_MATERIALS):
-            triangles = subdivide(triangles)
-        points = triangles.reshape(-1, payload.shape[1])
-        vertices, rows, faces = np.unique(
-            points[:, :3], axis=0, return_index=True, return_inverse=True
-        )
-        faces = faces.reshape(-1, 3)
+        levels = 3
+        if material in REEF_BED_MATERIALS:
+            levels = 1
+        elif material in (OUTCROP_BED_MATERIAL, SHINGLE_BED):
+            levels = 2
+        points, faces = _refined_bed(payload[close], levels)
+        vertices = points[:, :3]
         normals = vertex_normals(vertices, faces)
-        blend = None if blend is None else points[rows, 3]
+        blend = None if blend is None else points[:, 3]
         yield material, vertices, faces, np.maximum(0, normals @ sun_inside), blend
 
     for field in world.aquatic.bed_rock_geometry.get(id(body), ()):
@@ -535,30 +572,24 @@ def aperture_geometry(world, direct_sun):
             visible = (forward > 0.05) & (opacity > 0)
             if not visible.any():
                 continue
+            selected = aperture_faces(faces, screen_x, screen_y, forward, visible)
+            if not len(selected):
+                continue
+            used = np.zeros(len(vertices), dtype=bool)
+            used[selected] = True
             if cosine is None:
-                selected = aperture_faces(faces, screen_x, screen_y, forward, visible)
-                if not len(selected):
-                    continue
-                used = np.zeros(len(vertices), dtype=bool)
-                used[selected] = True
                 normals = vertex_normals(vertices, faces, used=used)
                 cosine = 0.7 * np.abs(normals @ sun_inside) + 0.12
-                index = np.cumsum(used, dtype=np.int32) - 1
-                faces = index[selected]
-                vertices, distance, opacity = (
-                    vertices[used],
-                    distance[used],
-                    opacity[used],
-                )
-                if blend is not None:
-                    blend = blend[used]
-                screen_x, screen_y, forward = (
-                    screen_x[used],
-                    screen_y[used],
-                    forward[used],
-                )
             else:
-                faces = faces[np.any(visible[faces], axis=1)]
+                # Keep the original anchor for material detail and caustics.
+                used[0] = True
+                cosine = cosine[used]
+            index = np.cumsum(used, dtype=np.int32) - 1
+            faces = index[selected]
+            vertices, distance, opacity = vertices[used], distance[used], opacity[used]
+            if blend is not None:
+                blend = blend[used]
+            screen_x, screen_y, forward = screen_x[used], screen_y[used], forward[used]
             z = 1 - 2 / (1 + distance / 2)
             clip = np.column_stack((screen_x, screen_y, z * forward, forward)).astype(
                 "f4"
