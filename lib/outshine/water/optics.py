@@ -105,10 +105,21 @@ def caustic_decay(optics, refracted_sun_up):
 
 def water_path_terms(distance, eye_depth, hit_depth, optics):
     """Return view transmission, incident light and integrated veil in RGB."""
-    eye_depth = np.maximum(0, np.asarray(eye_depth))[..., None]
-    hit_depth = np.maximum(0, np.asarray(hit_depth))[..., None]
-    optical_length = np.maximum(0, np.asarray(distance))[..., None] * optics.extinction
+    eye_depth = np.maximum(0, np.asarray(eye_depth))
+    hit_depth = np.maximum(0, np.asarray(hit_depth))
+    distance = np.maximum(0, np.asarray(distance))
     diffuse = np.asarray(optics.diffuse_extinction)
+    extinction = np.asarray(optics.extinction)
+    # Process long ray batches in contiguous colour planes. The transposed
+    # views below preserve the trailing RGB axis without interleaving copies.
+    planes = distance.ndim == hit_depth.ndim == 1 and eye_depth.ndim == 0
+    if planes:
+        extinction, diffuse = extinction[:, None], diffuse[:, None]
+    else:
+        eye_depth = eye_depth[..., None]
+        hit_depth = hit_depth[..., None]
+        distance = distance[..., None]
+    optical_length = distance * extinction
     transmission = np.exp(-optical_length)
     incident = np.exp(-hit_depth * diffuse)
     start = np.exp(-eye_depth * diffuse)
@@ -121,4 +132,7 @@ def water_path_terms(distance, eye_depth, hit_depth, optics):
         np.sqrt(start * end),
         np.abs(start - end) / np.maximum(delta, 1e-4),
     )
-    return transmission, incident, optical_length * mean
+    veil = optical_length * mean
+    if planes:
+        return transmission.T, incident.T, veil.T
+    return transmission, incident, veil

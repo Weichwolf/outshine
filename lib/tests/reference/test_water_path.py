@@ -5,6 +5,17 @@ from outshine.water.optics import WaterOptics, optics_profiles, water_path_terms
 
 
 class WaterPathTest(TestCase):
+    def test_colour_planes_match_each_ray_with_a_shared_eye_depth(self):
+        optics = WaterOptics((.21, .30, .40), (.1, .1, .1), (.21, .45, .09))
+        for dtype in (np.float32, np.float64):
+            length = np.linspace(0, 6, 16389, dtype=dtype)
+            target = np.linspace(6, 0, len(length), dtype=dtype)
+            for origin in (0, 3.5):
+                expected = water_path_terms(length, np.full(len(length), origin), target, optics)
+                actual = water_path_terms(length, origin, target, optics)
+                for a, b in zip(actual, expected, strict=True):
+                    np.testing.assert_array_equal(a, b, strict=True)
+
     def test_view_beam_and_diffuse_depth_have_independent_coefficients(self):
         optics = optics_profiles(
             [
