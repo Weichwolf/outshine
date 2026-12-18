@@ -17,10 +17,11 @@ from outshine.rendering.water_transmission import (
     ApertureBatch,
     _clip_rock_footprint,
     _clip_submerged,
+    _flat_aperture,
+    _refined_bed,
     aperture_faces,
     aperture_geometry,
     flat_aperture,
-    subdivide,
     transmitted_light,
     vertex_normals,
 )
@@ -54,6 +55,17 @@ from outshine.water.water_bed import shallow_still_water_weight
 from outshine.water.water_surface import WaterBody
 from outshine.world.view import direction
 from shapely import Point, box, intersects_xy, polygons, union_all
+
+
+def subdivide(triangles):
+    a, b, c = triangles.transpose(1, 0, 2)
+    ab, bc, ca = (a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5
+    return np.concatenate(
+        [
+            np.stack(corners, axis=1)
+            for corners in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))
+        ]
+    )
 
 
 class WaterTransmissionTest(TestCase):
@@ -589,6 +601,17 @@ void main() {
         np.testing.assert_allclose(areas.sum(axis=0), [1 / 24, 1 / 6, -1 / 6])
         np.testing.assert_allclose(points[:, 3], 0.2 * (points[:, 0] + 2))
 
+    def test_aperture_masks_match_individual_clip_planes_and_visibility(self):
+        rng = np.random.default_rng(47)
+        x, y, forward = rng.uniform(-2, 2, (3, 250))
+        visible = forward > 0.05
+        triangles = rng.integers(len(x), size=(1000, 3))
+        keep = visible[triangles].any(axis=1)
+        margin = forward + 1e-4 * np.maximum(1, np.abs(forward))
+        for axis in (x, -x, y, -y):
+            keep &= (axis[triangles] <= margin[triangles]).any(axis=1)
+        np.testing.assert_array_equal(aperture_faces(triangles, x, y, forward, visible), triangles[keep])
+
     def test_aperture_keeps_a_crossing_face_and_uses_neighbouring_normals(self):
         triangles = np.array([[0, 1, 2], [1, 3, 4], [3, 4, 5]])
         x = np.array([-2.0, 2.0, 0.0, 2.1, 2.3, 2.5])
@@ -628,9 +651,33 @@ void main() {
             entry + length[:, None] * direction, points, atol=2e-5, rtol=0
         )
 
+    def test_refinement_retains_first_blend_and_face_order_across_shared_edges(self):
+        rng = np.random.default_rng(19)
+        for dtype in (np.float32, np.float64):
+            triangles = rng.normal(size=(13, 3, 4)).astype(dtype)
+            triangles[1, :2, :3] = triangles[0, 2:0:-1, :3]
+            triangles[3, :, :3] = triangles[0, ::-1, :3]
+            expanded = triangles
+            for levels in (1, 2, 3):
+                expanded = subdivide(expanded)
+                points = expanded.reshape(-1, 4)
+                _, first, inverse = np.unique(points[:, :3], axis=0, return_index=True, return_inverse=True)
+                for width in (3, 4):
+                    actual, faces = _refined_bed(triangles[:, :, :width], levels)
+                    np.testing.assert_array_equal(actual, points[first, :width], strict=True)
+                    np.testing.assert_array_equal(faces, inverse.reshape(-1, 3))
+
+    def test_batched_water_entries_keep_all_samples(self):
+        eye = np.array([0., 0., 2.])
+        vertices = np.random.default_rng(93).uniform(-30, 0, (32771, 3))
+        expected = _flat_aperture(eye, 0., vertices)
+        for actual, full in zip(flat_aperture(eye, 0., vertices), expected, strict=True):
+            np.testing.assert_array_equal(actual, full)
+
     def test_subdivision_tiles_the_same_bed_plane_with_consistent_winding(self):
         original = np.array([[[0.0, 0.0, -0.5], [4.0, 0.0, -1.0], [1.0, 3.0, -1.3]]])
-        patches = subdivide(subdivide(original))
+        vertices, faces = _refined_bed(original, 2)
+        patches = vertices[faces]
         a, b, c = patches.transpose(1, 0, 2)
         normal = np.cross(
             original[0, 1] - original[0, 0], original[0, 2] - original[0, 0]
