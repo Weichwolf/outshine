@@ -21,6 +21,7 @@ from outshine.architecture.transport.route_class import (
     route_storey,
 )
 from outshine.geometry import triangle_projection
+from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, incident_triangles
 from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.sources.vector_geometry import metric_tile_features
@@ -871,13 +872,8 @@ def excavate_soil(meshes, area):
 def cut_terrain(vertices, faces, area):
     if area.is_empty or not len(faces):
         return vertices, faces
-    xy = vertices[faces, :2]
-    west, south, east, north = area.bounds
-    nearby = np.flatnonzero(
-        np.all(xy.max(axis=1) >= [west, south], axis=1)
-        & np.all(xy.min(axis=1) <= [east, north], axis=1)
-    )
-    cells = shapely.polygons(xy[nearby])
+    nearby = scan_window_faces(vertices, faces, area.bounds)
+    cells = shapely.polygons(vertices[faces[nearby], :2])
     touched = shapely.intersects(area, cells)
     if not touched.any():
         return vertices, faces

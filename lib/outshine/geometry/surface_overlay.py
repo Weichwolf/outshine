@@ -44,19 +44,12 @@ def triangle_weights(triangles, points):
 
 def _local_panels(surface, lower, upper):
     xy = surface.vertices[:, :2]
-    panels, indices = [], []
-    for start in range(0, len(surface.triangles), FACE_SCAN_BATCH):
-        triangles = xy[surface.triangles[start : start + FACE_SCAN_BATCH]]
-        overlap = (triangles.max(axis=1) >= lower).all(axis=1) & (
-            triangles.min(axis=1) <= upper
-        ).all(axis=1)
-        selected = np.flatnonzero(overlap)
-        if len(selected):
-            panels.append(shapely.polygons(triangles[selected]))
-            indices.append(start + selected)
-    if panels:
-        return np.concatenate(panels), np.concatenate(indices)
-    return np.empty(0, dtype=object), np.empty(0, dtype=int)
+    selected = scan_window_faces(xy, surface.triangles, (lower, upper))
+    panels = np.empty(len(selected), dtype=object)
+    for start in range(0, len(selected), FACE_SCAN_BATCH):
+        batch = slice(start, start + FACE_SCAN_BATCH)
+        panels[batch] = shapely.polygons(xy[surface.triangles[selected[batch]]])
+    return panels, selected
 
 
 def _pair_batches(first, second):
