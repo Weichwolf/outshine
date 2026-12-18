@@ -20,6 +20,27 @@ from outshine.weather.climate_normals import (
 
 
 class ClimateNormalsTests(unittest.TestCase):
+    def test_root_blocks_preserve_monthly_reductions_across_cell_and_season_boundaries(self):
+        normals = climate_normals()
+        rng = np.random.default_rng(3491)
+        count = 3 * 4096 + 1
+        latitude = rng.uniform(-89, 89, count)
+        longitude = rng.uniform(179, 181, count)
+        # The first block shares four corners, but has distinct interpolation weights.
+        latitude[:4096] = rng.uniform(0.1, 0.4, 4096)
+        longitude[:4096] = rng.uniform(179.5, 179.9, 4096)
+        capacity = rng.uniform(25, 300, count)
+        elevation = rng.uniform(0, 4500, count)
+        runon = rng.uniform(0, 2, count)
+        for month in (1.0, 7.5):
+            expected = normals._root_batch(month, latitude, longitude, capacity, elevation, 1, 1, runon)
+            actual = normals.root_zone(
+                latitude, longitude, month, capacity_mm=capacity, elevation_m=elevation, runon_mm_day=runon,
+            )
+            np.testing.assert_array_equal(actual.water, expected.water)
+            np.testing.assert_array_equal(actual[:2], expected[:2])
+            np.testing.assert_array_equal(actual[3:], expected[3:])
+
     def test_crest_drainage_limits_supply_once_and_preserves_dry_openings(self):
         source = SimpleNamespace(lat=45., lon=0., metres=metres_at(45.), datum=500.)
         xy = np.zeros((1, 2))
