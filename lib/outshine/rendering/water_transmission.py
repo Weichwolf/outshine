@@ -201,23 +201,28 @@ def _flat_aperture(eye, level, vertices):
     tangent = np.maximum(0, (radius - depth / np.sqrt(index_sq - 1)) / air)
     # The equation is increasing and concave, so Newton steps from below converge
     # toward the solution without overshooting it.
-    def step(t, depth, radius):
+    def step(t, depth, radius, weighted_depth):
         divisor = np.sqrt(index_sq + (index_sq - 1) * t**2)
         residual = (air + depth / divisor) * t - radius
-        return t - residual / (air + depth * index_sq / divisor**3)
+        return t - residual / (air + weighted_depth / divisor**3)
 
+    weighted_depth = depth * index_sq
     for _ in range(3):
-        tangent = step(tangent, depth, radius)
-    fourth = step(tangent, depth, radius)
-    fifth = step(fourth, depth, radius)
+        tangent = step(tangent, depth, radius, weighted_depth)
+    fourth = step(tangent, depth, radius, weighted_depth)
+    fifth = step(fourth, depth, radius, weighted_depth)
     # Exact repeats include two-cycles caused by rounding. If t5 == t3,
     # then t8 == t4. Only the other rays need the final three iterations.
     pending = np.flatnonzero(fifth != tangent)
     if len(pending):
         t, d, r = fifth[pending], depth[pending], radius[pending]
-        for _ in range(3):
-            t = step(t, d, r)
-        fourth[pending] = t
+        sixth = step(t, d, r, weighted_depth[pending])
+        # A two-cycle first detected at step six already gives step eight.
+        remaining = np.flatnonzero(sixth != fourth[pending])
+        if len(remaining):
+            rows = pending[remaining]
+            d, r, w = depth[rows], radius[rows], weighted_depth[rows]
+            fourth[rows] = step(step(sixth[remaining], d, r, w), d, r, w)
     tangent = fourth
     entry_radius = air * tangent
     fraction = entry_radius / np.maximum(radius, 1e-12)
