@@ -7,6 +7,8 @@ from numbers import Real
 
 import numpy as np
 
+from . import _cell_streams
+
 
 @dataclass(frozen=True)
 class GroundCoverPlan:
@@ -54,11 +56,18 @@ class GroundCoverPlan:
             json.dumps(self.recipe(), sort_keys=True).encode()
         ).hexdigest()
 
+    @property
+    def _prefix(self):
+        return b"outshine-cover-1\0" + self.seed.to_bytes(8, "little")
+
     def _random(self, cell, purpose):
-        prefix = b"outshine-cover-1\0" + self.seed.to_bytes(8, "little")
-        key = prefix + np.asarray(cell, dtype="<i8").tobytes() + purpose
-        seed = int.from_bytes(hashlib.blake2b(key, digest_size=16).digest(), "little")
-        return np.random.Generator(np.random.PCG64(seed))
+        digest = _cell_streams.cell_digest(self._prefix, np.asarray(cell, dtype="<i8"), purpose)
+        return np.random.Generator(np.random.PCG64(int.from_bytes(digest, "little")))
+
+    def _batch(self, cells):
+        # NumPy switches Poisson algorithms at a mean of ten. Tiny queries
+        # cost less as individual streams than setting up a vector per draw.
+        return len(cells) >= 256 and self.density_m2 * self.cell_m**2 < 10
 
     def _region(self, lower, upper, max_cells):
         lower, upper = np.asarray(lower, float), np.asarray(upper, float)
@@ -91,20 +100,17 @@ class GroundCoverPlan:
         if region is None:
             return None
         lower, upper, cells = region
-        counts = (
-            np.fromiter(
-                (
-                    self._random(cell, b"count").poisson(
-                        self.density_m2 * self.cell_m**2
-                    )
-                    for cell in cells
-                ),
+        mean = self.density_m2 * self.cell_m**2
+        if not self.density_m2:
+            counts = np.zeros(len(cells), np.int64)
+        elif self._batch(cells):
+            counts = _cell_streams.counts(self._prefix, cells, mean)
+        else:
+            counts = np.fromiter(
+                (self._random(cell, b"count").poisson(mean) for cell in cells),
                 dtype=np.int64,
                 count=len(cells),
             )
-            if self.density_m2
-            else np.zeros(len(cells), np.int64)
-        )
         return {
             "cells": cells,
             "counts": counts,
@@ -119,19 +125,29 @@ class GroundCoverPlan:
         if summary is None or summary["candidate_roots"] > max_sites:
             return None
         total = summary["candidate_roots"]
-        xy = np.empty((total, 2))
+        cells, counts = summary["cells"], summary["counts"]
         ids = np.empty((total, 3), np.int64)
-        marks = np.empty((total, 3))
         if not total:
-            return {"ids": ids, "xy": xy, "marks": marks}
-        begin = 0
-        for cell, count in zip(summary["cells"], summary["counts"], strict=True):
-            end = begin + int(count)
-            u = self._random(cell, b"sites").random((count, 5))
-            xy[begin:end] = cell * self.cell_m + u[:, :2] * self.cell_m
-            ids[begin:end, :2] = cell
-            ids[begin:end, 2] = np.arange(count)
-            marks[begin:end] = u[:, 2:]
-            begin = end
+            return {"ids": ids, "xy": np.empty((0, 2)), "marks": np.empty((0, 3))}
+        if self._batch(cells):
+            draws = _cell_streams.site_draws(self._prefix, cells, counts)
+            ids[:, :2] = np.repeat(cells, counts, axis=0)
+            ids[:, 2] = np.arange(total) - np.repeat(counts.cumsum() - counts, counts)
+            xy = ids[:, :2] * self.cell_m + draws[:, :2] * self.cell_m
+            marks = draws[:, 2:]
+        else:
+            xy = np.empty((total, 2))
+            marks = np.empty((total, 3))
+            begin = 0
+            for cell, count in zip(cells, counts, strict=True):
+                if not count:
+                    continue
+                end = begin + int(count)
+                u = self._random(cell, b"sites").random((count, 5))
+                xy[begin:end] = cell * self.cell_m + u[:, :2] * self.cell_m
+                ids[begin:end, :2] = cell
+                ids[begin:end, 2] = np.arange(count)
+                marks[begin:end] = u[:, 2:]
+                begin = end
         selected = np.all((xy >= lower) & (xy < upper), axis=1)
         return {"ids": ids[selected], "xy": xy[selected], "marks": marks[selected]}
