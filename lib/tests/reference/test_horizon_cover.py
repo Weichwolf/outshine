@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -433,6 +434,53 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertEqual(set(np.unique(first[:, 68:])), {
             COVER_CODES["wood with evergreen conifer"], COVER_CODES["wood with broadleaf"],
         })
+
+    def test_woodland_potential_rechecks_water_and_binds_environment(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        source = SimpleNamespace(lat=45., lon=10., cover_cache=Path(directory.name))
+        dem = SimpleNamespace(detail=None, receipts={(5, 2, 3): {"sha256": "first"}})
+        climate = SimpleNamespace(digest="climate", surface_digest="surface")
+        substrate = SimpleNamespace(elevation=dem, seed=4)
+        wet = np.zeros(16512, dtype=bool)
+        habitat = WoodlandHabitat(
+            dem, climate, 31, lambda lat, lon: wet, substrate, field_source=source,
+        )
+        lat = np.linspace(44., 46., len(wet)).reshape(-1, 128)
+        lon = np.full_like(lat, 10.)
+
+        def potential(y, x):
+            return y / 50, x / 20
+
+        with patch.object(WoodlandHabitat, "_potential", side_effect=potential) as probes:
+            wet[0] = True
+            initial = habitat.sample(lat, lon)
+            self.assertEqual(probes.call_count, 2)
+            self.assertEqual(initial.score[0, 0], 0)
+            wet[0], wet[-1] = False, True
+            replay = habitat.sample(lat, lon)
+            self.assertEqual(probes.call_count, 2)
+            for values, expected in zip(replay, potential(lat, lon), strict=True):
+                expected.flat[-1] = 0
+                np.testing.assert_array_equal(values, expected)
+            for change in (
+                lambda: dem.receipts[(5, 2, 3)].update(sha256="second"),
+                lambda: setattr(climate, "digest", "new climate"),
+                lambda: setattr(climate, "surface_digest", "new surface"),
+                lambda: setattr(substrate, "seed", 5),
+                lambda: lon.fill(11.),
+            ):
+                change()
+                probes.reset_mock()
+                habitat.sample(lat, lon)
+                self.assertTrue(probes.called)
+            probes.reset_mock()
+            replace(habitat, seed=32).sample(lat, lon)
+            self.assertTrue(probes.called)
+            dem.detail = object()
+            probes.reset_mock()
+            habitat.sample(lat, lon)
+            self.assertTrue(probes.called)
 
     def test_woodland_field_tracks_weather_and_periodic_longitude(self):
         heights = SimpleNamespace(

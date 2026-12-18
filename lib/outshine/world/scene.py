@@ -1114,7 +1114,7 @@ class SceneView:
 
             self.woodland_habitat = WoodlandHabitat(
                 self.habitat_elevation, climate_normals(), self.canopy_seed, water_at=water_at,
-                substrate=self.natural_substrate,
+                substrate=self.natural_substrate, field_source=self.source,
             )
             self.woodland_prior = self.woodland_habitat.footprint(self.source, self.stand_sources.reach)
         self.woodland_openings = None if openings.is_empty else openings
