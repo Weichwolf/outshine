@@ -3,9 +3,27 @@ import unittest
 import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers, cap_coordinates
+from outshine.geometry.normals import vertex_normals
 
 
 class MeshBufferTests(unittest.TestCase):
+    def test_shared_normals_keep_component_sums_in_corner_order(self):
+        rng = np.random.default_rng(249)
+        faces = rng.integers(0, 50, (150, 3))
+        used = np.arange(51) % 2 == 0
+        for dtype in (np.float32, np.float64):
+            vertices = rng.normal(size=(51, 3)).astype(dtype)
+            a, b, c = vertices[faces].transpose(1, 0, 2)
+            area = np.cross(b - a, c - a)
+            expected = np.zeros_like(vertices)
+            for corner in faces.T:
+                np.add.at(expected, corner, area)
+            expected /= np.maximum(1e-15, np.linalg.norm(expected, axis=1, keepdims=True))
+            np.testing.assert_array_equal(vertex_normals(vertices, faces), expected, strict=True)
+            np.testing.assert_array_equal(
+                vertex_normals(vertices, faces, used=used), expected[used], strict=True,
+            )
+
     def test_cap_keeps_triangle_order_across_sections_and_holes(self):
         empty = shapely.Polygon()
         self.assertEqual(cap_coordinates(empty).shape, (0, 2))

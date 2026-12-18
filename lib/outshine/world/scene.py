@@ -3128,6 +3128,18 @@ class SceneView:
         trail = self.local.support.trail_litter_edges
         return indexed_boundary_distance(trail) if trail is not None and not trail.is_empty else None
 
+    @cached_property
+    def stone_water_index(self):
+        return shapely.STRtree([body.footprint for body in self.water_plan])
+
+    def stone_waters(self, points):
+        """Limit detailed exposure tests to water overlapping this draw's bounds."""
+        if not self.water_plan or not len(points):
+            return ()
+        xy = points[:, :2]
+        bounds = shapely.box(*xy.min(axis=0), *xy.max(axis=0))
+        return tuple(self.water_plan[i] for i in np.sort(self.stone_water_index.query(bounds)))
+
     def stone_moss_on(self, name, points, faces, *, detached, wet_margin=None):
         moisture = self.ground_vegetation_prior.stone_moisture
         contact = self.local.support.shore
@@ -3149,7 +3161,7 @@ class SceneView:
         if self.stone_trail_edge is not None:
             disturbance = smooth_ramp(self.stone_trail_edge(xy, 0.60), 0.07, 0.60)
         return stone_moss_weights(
-            self.source, points, np.asarray(faces), self.water_plan,
+            self.source, points, np.asarray(faces), self.stone_waters(points),
             min(1.0, 1.36 * CRUST_SUSCEPTIBILITY[name]), self.canopy_seed, moisture,
             shelter=shelter, wet_margin=wet_margin, soil_contact=soil_contact,
             disturbance=disturbance,
@@ -3173,7 +3185,7 @@ class SceneView:
         moisture = self.ground_vegetation_prior.stone_moisture
         susceptibility = CRUST_SUSCEPTIBILITY[name]
         weights = stone_cover_weights(
-            self.source, points, faces, self.water_plan, susceptibility, self.canopy_seed, moisture
+            self.source, points, faces, self.stone_waters(points), susceptibility, self.canopy_seed, moisture
         )
         material = CRUST_SURFACES[name]
         if name != "retaining wall" and name in SHORE_STONE_SURFACES and contact.contacts:

@@ -15,11 +15,15 @@ def vertex_normals(vertices, triangles, *, used=None, area_floor=1e-15):
     a, b, c = vertices[triangles].transpose((1, 0, 2))
     area = np.cross(b - a, c - a)
     for corner in triangles.T:
-        if used is None:
-            np.add.at(normals, corner, area)
-        else:
+        if used is not None:
             nearby = used[corner]
-            np.add.at(normals, index[corner[nearby]], area[nearby])
+            corner = index[corner[nearby]]
+            contribution = area[nearby]
+        else:
+            contribution = area
+        # One-dimensional scatter retains the face order of each component.
+        for component, values in zip(normals.T, contribution.T, strict=True):
+            np.add.at(component, corner, values)
     return normals / np.maximum(
         area_floor, np.linalg.norm(normals, axis=1, keepdims=True)
     )
