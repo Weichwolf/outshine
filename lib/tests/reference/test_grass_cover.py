@@ -22,6 +22,29 @@ from outshine.vegetation.plant_sites import scatter_mesh
 
 
 class GrassCoverTest(unittest.TestCase):
+    def test_large_tufts_still_respect_edges_beyond_the_clearance_band(self):
+        # Both roots have more than a metre of clearance. The second
+        # plant's overhanging leaves would still cross the edge.
+        roots = np.array([[0., 0.], [3.75, 0.]])
+        marks = np.tile([0., 0.25, 0.01], (2, 1))
+        tuft = np.array([[0., 0., 0.], [2., 0., 1.], [0., 0.1, 1.]]), np.array([[0, 1, 2]])
+        support = (lambda xy: np.zeros(len(xy)), shapely.box(-5, -5, 5, 5))
+        zero = np.zeros(2)
+        sample = OpenGroundSample(zero + 1, zero, zero, zero, zero)
+        habitat = SimpleNamespace(source=None, seed=1, sample=lambda xy: sample)
+        with (
+            patch.object(default_cover, "rock_support", return_value=support),
+            patch.object(default_cover, "open_ground_sites", return_value=(roots, marks)),
+            patch.object(default_cover, "short_tuft", return_value=tuft),
+        ):
+            [(name, vertices, _)] = default_cover.grass_batches(
+                habitat, {}, np.zeros(3), shapely.Polygon(),
+                lambda xy: np.zeros(len(xy), dtype=bool), basal_turf=False,
+            )
+        self.assertEqual(name, "grass blades")
+        self.assertEqual(len(vertices), 3)
+        np.testing.assert_array_equal(vertices[0], np.zeros(3))
+
     def test_regional_grass_uses_the_fitted_surface_across_an_offset_window(self):
         def strip(start, stop, name="ground"):
             xy = np.array([[start, -3], [stop, -3], [stop, 3], [start, 3]])

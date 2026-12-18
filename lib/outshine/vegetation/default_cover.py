@@ -381,13 +381,16 @@ def grass_batches(
         values[kept] for values in (xy, marks, distance, straw_share, herb_share, abundance, tall_grass)
     )
     height = heights_at(xy)
-    room = indexed_boundary_distance(domain.boundary)(xy, None)
     kept = np.isfinite(height)
     if not kept.any():
         return
-    xy, marks, distance, height, room, straw_share, herb_share, abundance, tall_grass = (
-        values[kept] for values in (xy, marks, distance, height, room, straw_share, herb_share, abundance, tall_grass)
+    xy, marks, distance, height, straw_share, herb_share, abundance, tall_grass = (
+        values[kept] for values in (xy, marks, distance, height, straw_share, herb_share, abundance, tall_grass)
     )
+    # A lower bound suffices to accept small crowns. Larger crowns still
+    # receive the full rotated footprint test, even outside the query band.
+    reach = 1.0
+    room = np.minimum(indexed_boundary_distance(domain.boundary)(xy, reach), reach)
     variants = np.floor(marks[:, 1] * 3).astype(int)
     lo, hi = OPEN_GROUND_SCALE
     scale = lo + (hi - lo) * np.mod(marks[:, 0] * 11, 1)

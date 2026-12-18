@@ -1,9 +1,15 @@
 """Refine solved terrain while pinning its contacts and exclusion boundaries."""
 
+from functools import lru_cache
+
 import numpy as np
 import shapely
 
-from outshine.geometry.mesh_buffers import index_triangles, weld_triangle_corners
+from outshine.geometry.mesh_buffers import (
+    index_triangles,
+    ordered_rows,
+    weld_triangle_corners,
+)
 from outshine.geometry.polygons import mesh_footprint
 from outshine.geometry.triangulation import (
     improve_terrain_diagonals,
@@ -36,35 +42,66 @@ MIN_PROJECTED_EDGE_M = 0.08
 def indexed_boundary_distance(boundary):
     index, _ = segment_index((boundary,))
 
+    @lru_cache(maxsize=1)
+    def band(reach):
+        # Round outwards so the envelope includes points at the search limit.
+        bounds = shapely.bounds(index.geometries)
+        bounds[:, :2] = np.nextafter(bounds[:, :2] - reach, -np.inf)
+        bounds[:, 2:] = np.nextafter(bounds[:, 2:] + reach, np.inf)
+        return shapely.STRtree(shapely.box(*bounds.T))
+
+    def clearance(xy, reach):
+        result = np.full(len(xy), np.inf)
+        first = 0
+        # A second tree only pays for itself with enough sample positions.
+        if reach is not None and 0 < reach < np.inf and len(xy) >= max(128, len(index) // 4):
+            # Expand edge envelopes once. Only original edges determine distance.
+            search = band(reach)
+            batch = max(1, min(8192, (1 << 21) // max(1, len(index))))
+            while first < len(xy):
+                points = shapely.points(xy[first:first + batch])
+                hits, segments = search.query(points)
+                # Dense overlaps make enumerating every pair more expensive
+                # than walking the tree to the nearest segment.
+                if len(hits) > 16 * len(points):
+                    break
+                gaps = shapely.distance(points[hits], index.geometries[segments])
+                np.minimum.at(result[first:first + batch], hits, gaps)
+                first += len(points)
+            result[result > reach] = np.inf
+        if first < len(xy):
+            (hits, _), gaps = index.query_nearest(
+                shapely.points(xy[first:]), max_distance=reach, all_matches=False, return_distance=True,
+            )
+            result[first + hits] = gaps
+        return result
+
     def distance(xy, reach, *, project=False):
+        # Triangle corners and stacked surfaces frequently share horizontal positions.
+        inverse = None
+        if len(xy) >= 1024:
+            xy = np.asarray(xy)
+            first, inverse = ordered_rows(xy)
+            xy = xy[first]
+        if not project:
+            gaps = clearance(xy, reach)
+            return gaps if inverse is None else gaps[inverse]
+
         points = shapely.points(xy)
-        if not project and reach is not None and 0 < reach <= 1:
-            # Narrow wear bands usually hit just one or two segments. Reduce
-            # exact distances locally without a nearest search per vertex.
-            # Bound the number of pairs even for coincident segments.
-            batch = max(1, min(8192, (1 << 22) // max(1, len(index))))
-            clearance = np.full(len(points), np.inf)
-            for first in range(0, len(points), batch):
-                part = points[first:first + batch]
-                hits, segments = index.query(part, predicate="dwithin", distance=reach)
-                gaps = shapely.distance(part[hits], index.geometries[segments])
-                np.minimum.at(clearance[first:first + batch], hits, gaps)
-            return clearance
-        rows, distances = index.query_nearest(
-            points,
-            max_distance=reach,
-            all_matches=False,
-            return_distance=True,
+        (hits, segments), gaps = index.query_nearest(
+            points, max_distance=reach, all_matches=False, return_distance=True,
         )
-        if project:
-            hits, segments = rows
-            edges = index.geometries[segments]
-            along = shapely.line_locate_point(edges, points[hits])
-            anchors = shapely.line_interpolate_point(edges, along)
-            return hits, distances, shapely.get_coordinates(anchors)
-        clearance = np.full(len(xy), np.inf)
-        clearance[rows[0]] = distances
-        return clearance
+        edges = index.geometries[segments]
+        along = shapely.line_locate_point(edges, points[hits])
+        anchors = shapely.get_coordinates(shapely.line_interpolate_point(edges, along))
+        if inverse is None:
+            return hits, gaps, anchors
+        # Restore original order and multiplicity, excluding out-of-range rows.
+        rows = np.full(len(xy), -1, dtype=np.intp)
+        rows[hits] = np.arange(len(hits))
+        rows = rows[inverse]
+        hits = np.flatnonzero(rows >= 0)
+        return hits, gaps[rows[hits]], anchors[rows[hits]]
 
     return distance
 
