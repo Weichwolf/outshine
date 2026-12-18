@@ -61,7 +61,7 @@ def _walk_surface(meshes):
     surfaces = [
         indexed_surface_elevations(meshes[name])
         for name in WALK_MATERIALS
-        if name in meshes and meshes[name][1]
+        if name in meshes and len(meshes[name][1])
     ]
     if not surfaces:
         return lambda xy: np.full(len(xy), -np.inf)

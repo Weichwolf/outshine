@@ -404,7 +404,7 @@ def plan_service_access(
     source, extent, routes, forms, excluded, placed, meshes, road_area, obstacles
 ):
     graph = getattr(source, "transport_graph", None)
-    if graph is None or not forms or not meshes.get("road", ((), ()))[1]:
+    if graph is None or not forms or not len(meshes.get("road", ((), ()))[1]):
         return ()
     road = connections = None
     protected_surfaces = ()
@@ -472,7 +472,7 @@ def _retaining_edges(meshes, points, faces, plan):
 def draw_service_access(meshes, plans):
     cuts = {i: plan.approach.union(plan.bay) for i, plan in enumerate(plans, 1)}
     for material in ("road", *SOIL_MATERIALS):
-        if material not in meshes or not meshes[material][1]:
+        if material not in meshes or not len(meshes[material][1]):
             continue
         vertices, triangles = map(np.asarray, meshes.pop(material))
         for label, points, faces in partition_triangles(

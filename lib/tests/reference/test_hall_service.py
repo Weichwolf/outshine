@@ -61,8 +61,14 @@ class HallServiceTest(unittest.TestCase):
         low = posts[posts[:, 2] < 2.8]
         self.assertFalse(shapely.contains_xy(plan.bay.buffer(3), *low[:, :2].T).any())
         loading = MeshBuffers()
+        loading.add("road", *road)
+        packed = MeshBuffers(road=tuple(map(np.asarray, road)))
+        draw_service_access(packed, [plan])
+        packed.pack()
         draw_service_access(loading, [plan])
         loading.pack()
+        for expected, actual in zip(loading["road"], packed["road"], strict=True):
+            np.testing.assert_array_equal(expected, actual, strict=True)
         leaf, faces = loading["painted bridge steel"]
         self.assertGreater(leaf[:, 1].min(), plan.bay.bounds[3])
         self.assertFalse(cut.intersects_surface(leaf, faces))
