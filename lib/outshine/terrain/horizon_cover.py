@@ -30,7 +30,7 @@ from outshine.materials.far_vegetation import (
 from outshine.materials.palette import SURFACES
 from outshine.sources.tiles import acquire, covering_tiles, decode_vector
 from outshine.sources.vector_geometry import tile_rect
-from outshine.terrain.cover_cache import cached_cover
+from outshine.terrain.cover_cache import cached_cover, cover_key, update_projection
 from outshine.terrain.horizon import HORIZON_RANGE_M, view_sector
 from outshine.terrain.land_cover import (
     COVER_LAYERS,
@@ -547,6 +547,15 @@ class TerrainField:
         nodes[1:] |= nodes[:-1]
         return nodes
 
+    def changed_cells(self, previous):
+        """Find texels whose quarter samples can see a changed bilinear corner."""
+        changed = self.nodes[..., 0] != previous[..., 0]
+        pairs = changed[:, :-1] | changed[:, 1:]
+        cells = pairs[:-1] | pairs[1:]
+        for axis, (base, _) in enumerate(self._axes):
+            cells = cells.take(base[::2], axis=axis) | cells.take(base[1::2], axis=axis)
+        return cells
+
     def at_subpixels(self, rows, cols):
         """Interpolate at the same four cell centres used by the cover labels."""
         (row, dy), (col, dx) = self._axes
@@ -732,8 +741,7 @@ def woodland_view_field(source, view, lower, upper, occupied, side_ratio):
     count = np.count_nonzero(occupied)
     # Bilinear footprints overlap heavily on nearly continuous stands.
     mask = occupied if count < 0.9 * occupied.size else None
-    field = terrain_field(source, sample, lower, upper, shape, 2 * probe, 1, occupied=mask)
-    return field.scalar_sampler(count)
+    return terrain_field(source, sample, lower, upper, shape, 2 * probe, 1, occupied=mask)
 
 
 def _quarter_sum(values, pixel, selected, count):
@@ -782,9 +790,12 @@ def sampled_woodland(
         gaps = 1 - canopy
         visible = _quarter_sum(gaps, pixel, selected, count)
         cells = np.bincount(pixel, minlength=count)
-        occupied[batch] = 1 - visible / cells
+        # Dense strips may include a texel belonging entirely to another
+        # species. Its zero area must contribute neither crown nor floor.
+        divisor = np.maximum(cells, 1)
+        occupied[batch] = (cells > 0) - visible / divisor
         if view_path is not None:
-            vertical[batch] = _quarter_sum(nadir, pixel, selected, count) / cells
+            vertical[batch] = _quarter_sum(nadir, pixel, selected, count) / divisor
         if ground is None:
             continue
 
@@ -876,7 +887,7 @@ def regional_vegetation(
         if density is not None and structure is None and occupied.any():
             view_field = woodland_view_field(
                 source, crown_view, origin, lower + stop * pitch, occupied, crown_side_ratio,
-            )
+            ).scalar_sampler(np.count_nonzero(occupied))
         rows, cols = np.nonzero(occupied & (distance < woodland_crown_reach(focal)))
         if len(rows):
             xy = np.column_stack((x[cols], y[rows]))
@@ -1006,24 +1017,70 @@ def pack_crown_profile(profile):
     return np.rint(255 * np.clip(encoded, 0, 1)).astype(np.uint8)
 
 
+def _projection_key(
+    source, pixels, codes, lower, upper, woodland, stands, stocking, ground, soil,
+    moss_suitability, rooted, stocked_depth,
+):
+    """Identify the stationary inputs of the generated horizon closure."""
+    # Bump when changing floor optics, interpolation or the closure equations.
+    recipe = (
+        "horizon-closure-v1", ground.sampled_litter, CROWN_FOOTPRINT_RADIUS_M,
+        STAND_LIGHT_BLEND_M, WOODLAND_LUMA_SCALE, tuple(woodland), rooted is not None,
+    )
+    inputs = [
+        lower, upper, pixels, codes, stands, stocking, ground.nodes, soil,
+        moss_suitability, stocked_depth, V_LUMA,
+    ]
+    for optics in woodland.values():
+        inputs.extend(optics)
+    if rooted is not None:
+        inputs.extend((
+            rooted.plan.roots.data, rooted.plan.area,
+            shapely.get_precision(rooted.support.coverage),
+            np.frombuffer(rooted.support.coverage.wkb, dtype=np.uint8),
+        ))
+    return cover_key(source, recipe, inputs)
+
+
 def apply_horizon_closure(
     pixels, profile, codes, lower, upper, source, woodland, stands, *, structure, stocking, ground, soil,
     moss_suitability, rooted_cover=None, stocked_depth=None, crown_view=None, crown_side_ratio=1.0,
 ):
     """Apply local stand closure to the material-only horizon."""
+    paths = None
+    if stocking is not None and crown_view is not None and structure is None:
+        paths = woodland_view_field(source, crown_view, lower, upper, stands, crown_side_ratio)
+
+    def paint(active):
+        _paint_closure(
+            pixels, profile, codes, lower, upper, source, woodland, active, structure,
+            stocking, ground, soil, moss_suitability, rooted_cover, stocked_depth, paths,
+        )
+
+    if (
+        paths is None or getattr(source, "cover_cache", None) is None
+        or ground is None or stocked_depth is None
+    ):
+        paint(stands)
+        return
+    key = _projection_key(
+        source, pixels, codes, lower, upper, woodland, stands, stocking, ground, soil,
+        moss_suitability, rooted_cover, stocked_depth,
+    )
+    update_projection(source, key, paths, stands, pixels, profile, paint)
+
+
+def _paint_closure(
+    pixels, profile, codes, lower, upper, source, woodland, stands, structure,
+    stocking, ground, soil, moss_suitability, rooted_cover, stocked_depth, view_grid,
+):
     height, width = pixels.shape[:2]
     pitch = (upper - lower) / (width, height)
     subpixels = codes.reshape(height, 2, width, 2)
     density = stocking.reshape(subpixels.shape) if stocking is not None else None
-    read_ground = (
-        ground.woodland_sampler(np.count_nonzero(stands))
-        if ground is not None and structure is None else None
-    )
-    view_field = None
-    if density is not None and crown_view is not None and structure is None:
-        view_field = woodland_view_field(
-            source, crown_view, lower, upper, stands, crown_side_ratio,
-        )
+    count = np.count_nonzero(stands)
+    read_ground = ground.woodland_sampler(count) if ground is not None and structure is None else None
+    view_field = view_grid.scalar_sampler(count) if view_grid is not None else None
     # Keep the shared quarters and the two RGBA accumulators in short strips.
     batches = atlas_indices(stands, strip=8) if structure is None else atlas_cells(stands, source, lower, upper)
     for rows, cols, *geography in batches:
@@ -1048,7 +1105,12 @@ def apply_horizon_closure(
                 continue
             match = labels == code
             fraction = subpixel_mean(match[:, :, None, :])[:, 0]
-            selected = slice(None) if fraction.all() else np.flatnonzero(fraction)
+            # Gather sparse species only. On dense mixed stands a few empty
+            # texels cost less than copying almost every quartet and both
+            # accumulators for each species.
+            used = np.count_nonzero(fraction)
+            dense = used == len(rows) or (structure is None and used * 5 >= len(rows) * 4)
+            selected = slice(None) if dense else np.flatnonzero(fraction)
             if structure is not None:
                 closure = structure.closure(lon[selected], lat[selected], optics.closure)
                 nadir = occupied = optics.effective_closure(closure)
