@@ -7,6 +7,8 @@ from zipfile import BadZipFile
 
 import numpy as np
 import shapely
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
 
 from outshine.geometry.partition_cache import cached_boundary, store_partition
 from outshine.geometry.polygons import polygonal_area
@@ -77,13 +79,60 @@ def cached_layout(cache, recipe, shapes, build):
     return cached_boundary(cache, key, build)
 
 
+def _repair_building_group(group):
+    """Keep all touching rings together when repairing a tiled MultiPolygon."""
+    if group.is_valid:
+        return group
+    parts = shapely.get_parts(group)
+    if shapely.get_precision(group) or not shapely.is_valid(parts).all():
+        return shapely.make_valid(group)
+    index = shapely.STRtree(parts)
+    links = []
+    # Bound pair storage even for pathological stacks of coincident outlines.
+    budget = 16 * len(parts)
+    for start in range(0, len(parts), 64):
+        pairs = index.query(parts[start:start + 64], predicate="intersects")
+        budget -= pairs.shape[1]
+        if budget < 0:
+            return shapely.make_valid(group)
+        pairs[0] += start
+        links.append(pairs)
+    rows, cols = np.concatenate(links, axis=1)
+    graph = csr_matrix((np.ones(len(rows), bool), (rows, cols)), shape=(len(parts), len(parts)))
+    count, labels = connected_components(graph, directed=False)
+    if count == 1:
+        return shapely.make_valid(group)
+    # Isolated valid buildings need no overlay. Keep collapsed lines from
+    # the other components because they also reserve ground at the bank.
+    shared = np.bincount(labels)[labels] > 1
+    order = np.flatnonzero(shared)
+    if not len(order):
+        return shapely.make_valid(group)
+    order = order[np.argsort(labels[order], kind="stable")]
+    indices = np.r_[0, np.cumsum(np.diff(labels[order]) != 0)]
+    clusters = shapely.multipolygons(parts[order], indices=indices)
+    return shapely.geometrycollections(np.r_[parts[~shared], shapely.make_valid(clusters)])
+
+
+def _repair_buildings(buildings):
+    buildings = np.asarray(buildings, dtype=object)
+    grouped = (shapely.get_type_id(buildings) == shapely.GeometryType.MULTIPOLYGON) & (
+        shapely.get_num_geometries(buildings) >= 64
+    )
+    repaired = np.empty_like(buildings)
+    repaired[~grouped] = shapely.make_valid(buildings[~grouped])
+    for i in np.flatnonzero(grouped):
+        repaired[i] = _repair_building_group(buildings[i])
+    return repaired
+
+
 def repaired_footprints(buildings, *, cache):
     """Keep source order and individual parts when reusing repaired obstacles."""
     if cache is None or not len(buildings):
-        return shapely.make_valid(buildings)
-    recipe = ("obstacles-v1", shapely.__version__, shapely.geos_version)
+        return _repair_buildings(buildings)
+    recipe = ("obstacles-v2", shapely.__version__, shapely.geos_version)
     repaired = cached_layout(
-        cache, recipe, buildings, lambda: shapely.GeometryCollection(shapely.make_valid(buildings)),
+        cache, recipe, buildings, lambda: shapely.GeometryCollection(_repair_buildings(buildings)),
     )
     return shapely.get_parts(repaired)
 
