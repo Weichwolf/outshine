@@ -8,6 +8,7 @@ from PIL import Image
 from .tiles import MERCATOR_LATITUDE_LIMIT, mercator_samples, receipt_bytes, tile_tuple
 
 DETAIL_FEATHER_FRACTION = 1 / 32
+SAMPLE_BLOCK = 65_536
 
 
 def decode_terrarium(data):
@@ -46,12 +47,21 @@ def decode_terrarium(data):
     return np.frombuffer(height.tobytes(), dtype=np.float64).reshape(height.shape)
 
 
-def _tile_groups(coordinates, side):
-    """Group in-range samples once instead of scanning the whole batch for each tile."""
-    cells = coordinates.astype(np.int64)
-    keys = cells[:, 0] * side + cells[:, 1]
+def _tile_groups(east, south, side, tiles):
+    """Match small tile sets directly and sort larger ones by tile key."""
+    keys = east.astype(np.int64)
+    keys *= side
+    keys += south.astype(np.int64)
     if np.all(keys == keys[0]):
         yield divmod(int(keys[0]), side), slice(None)
+        return
+    if len(tiles) <= 12:
+        # Local pyramids often supply only a few cells per level. Leave
+        # missing cells for the coarser resolution without sorting them.
+        for x, y in tiles:
+            rows = np.flatnonzero(keys == x * side + y)
+            if len(rows):
+                yield (x, y), rows
         return
     order = np.argsort(keys, kind="stable")
     ordered = keys[order]
@@ -86,13 +96,13 @@ class Elevation:
             self._rasters[tile] = decode_terrarium(receipt_bytes(self.receipts[tile]))
         return self._rasters[tile]
 
-    def _tile_heights(self, tile, fraction):
+    def _tile_heights(self, tile, east, south):
         raster = self.raster(tile)
         height, width = raster.shape
         # Keep interpolation on single axes. Only edge samples need paired
         # pixel coordinates to reach the adjacent rasters.
-        px = fraction[:, 0] * width - 0.5
-        py = fraction[:, 1] * height - 0.5
+        px = east * width - 0.5
+        py = south * height - 0.5
         u = np.clip(px, 0, width - 1)
         v = np.clip(py, 0, height - 1)
         edge = (px != u) | (py != v)
@@ -100,8 +110,10 @@ class Elevation:
         y = np.minimum(v.astype(int), height - 2)
         u -= x
         v -= y
-        result = (1 - v) * ((1 - u) * raster[y, x] + u * raster[y, x + 1]) + v * (
-            (1 - u) * raster[y + 1, x] + u * raster[y + 1, x + 1]
+        origin = y * width + x
+        west = 1 - u
+        result = (1 - v) * (west * raster.take(origin) + u * raster.take(origin + 1)) + v * (
+            west * raster.take(origin + width) + u * raster.take(origin + width + 1)
         )
         if edge.any():
             pixels = np.column_stack((px[edge], py[edge]))
@@ -159,7 +171,7 @@ class Elevation:
                     if tile in self.receipts:
                         selected = positions[groups == i]
                         result[pending[selected]] = self._tile_heights(
-                            tile, xy[selected] - cell
+                            tile, *(xy[selected] - cell).T
                         )
                         used_zoom[pending[selected]] = zoom
 
@@ -177,46 +189,67 @@ class Elevation:
             )
         shape = latitude.shape
         latitude, longitude = latitude.ravel(), longitude.ravel()
-        world = mercator_samples(latitude, longitude)
-        result, used_zoom = self._sample_world(world)
         if self.detail is not None:
+            # A detail provider may need the entire query for blending.
+            world = mercator_samples(latitude, longitude)
+            result, used_zoom = self._sample_world(world)
             self.detail.blend(world, result, used_zoom)
+        else:
+            result = np.full(len(latitude), np.nan)
+            used_zoom = np.full(len(latitude), -1, dtype=np.int16)
+            levels = self._levels()
+            for first in range(0, len(latitude), SAMPLE_BLOCK):
+                batch = slice(first, first + SAMPLE_BLOCK)
+                world = mercator_samples(latitude[batch], longitude[batch])
+                self._fill_world(world, levels, result[batch], used_zoom[batch])
         if not allow_missing and not np.isfinite(result).all():
             raise ValueError(
                 f"DEM does not cover {int(np.count_nonzero(~np.isfinite(result)))} requested samples"
             )
         return result.reshape(shape), used_zoom.reshape(shape)
 
+    def _levels(self):
+        # Receipts can grow as a route enters new tiles. Snapshot them
+        # once per query, including when it spans several sample blocks.
+        levels = {}
+        for z, x, y in self.receipts:
+            levels.setdefault(z, []).append((x, y))
+        return sorted(levels.items(), reverse=True)
+
     def _sample_world(self, world):
         result = np.full(len(world), np.nan)
         used_zoom = np.full(len(world), -1, dtype=np.int16)
-        zooms = sorted({tile[0] for tile in self.receipts}, reverse=True)
-        if not len(world) or not zooms:
-            return result, used_zoom
+        self._fill_world(world, self._levels(), result, used_zoom)
+        return result, used_zoom
+
+    def _fill_world(self, world, levels, result, used_zoom):
+        if not len(world) or not levels:
+            return
         # The first level owns the complete batch. Gather indices only for
         # samples that need a lower resolution fallback.
         unresolved = None
-        for zoom in zooms:
+        for zoom, tiles in levels:
             side = 1 << zoom
-            coordinates = (world if unresolved is None else world[unresolved]) * side
-            longitude = coordinates[:, 0]
-            if longitude.min() < 0 or longitude.max() >= side:
-                longitude %= side
-            coordinates[:, 1] = np.clip(
-                coordinates[:, 1], 0, np.nextafter(float(side), 0)
-            )
-            for (x, y), selected in _tile_groups(coordinates, side):
+            if unresolved is None:
+                east, south = (axis * side for axis in world.T)
+            else:
+                east, south = (axis[unresolved] * side for axis in world.T)
+            if east.min() < 0 or east.max() >= side:
+                east %= side
+            south.clip(0, np.nextafter(float(side), 0), out=south)
+            for (x, y), selected in _tile_groups(east, south, side, tiles):
                 tile = zoom, x, y
                 if tile not in self.receipts:
                     continue
                 indices = selected if unresolved is None else unresolved[selected]
-                result[indices] = self._tile_heights(tile, coordinates[selected] - (x, y))
+                result[indices] = self._tile_heights(
+                    tile, east[selected] - np.int64(x), south[selected] - np.int64(y)
+                )
                 used_zoom[indices] = zoom
             unresolved = np.flatnonzero(~np.isfinite(result))
             if not len(unresolved):
-                return result, used_zoom
-        self._sample_covered_boundaries(world, zooms, result, used_zoom)
-        return result, used_zoom
+                return
+        self._sample_covered_boundaries(world, (z for z, _ in levels), result, used_zoom)
 
     def sample(self, latitude, longitude):
         return self.sample_with_zoom(latitude, longitude)[0]
