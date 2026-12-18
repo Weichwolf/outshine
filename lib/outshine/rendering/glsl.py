@@ -1639,18 +1639,21 @@ out vec4 fragColor;
             parameters.write(data.tobytes())
         program["bedMode"].value = mode
         attributes = (
-            batch.clip, batch.light, batch.beam, batch.scatter_and_cover, receivers
+            ("aperture", batch.clip), ("light", batch.light), ("beam", batch.beam),
+            ("veil", batch.scatter_and_cover), ("bedPoint", receivers),
         )
-        vertices = ctx.buffer(np.column_stack(attributes).tobytes())
-        indices = ctx.buffer(batch.faces.astype("i4").tobytes())
-        array = ctx.vertex_array(
-            program,
-            [(vertices, "4f 4f 4f 4f 3f", "aperture", "light", "beam", "veil", "bedPoint")],
-            indices,
-        )
-        array.render(moderngl.TRIANGLES)
-        for buffer in (array, vertices, indices):
-            buffer.release()
+        # Upload the existing float32 streams without interleaving a second mesh.
+        with ExitStack() as resources:
+            content = []
+            for name, values in attributes:
+                buffer = ctx.buffer(np.ascontiguousarray(values, dtype="f4"))
+                resources.callback(buffer.release)
+                content.append((buffer, f"{values.shape[1]}f", name))
+            indices = ctx.buffer(np.ascontiguousarray(batch.faces, dtype="i4"))
+            resources.callback(indices.release)
+            array = ctx.vertex_array(program, content, indices)
+            resources.callback(array.release)
+            array.render(moderngl.TRIANGLES)
     for resource in (capture, depth, program, parameters, fallback):
         resource.release()
     if caustics is not None:

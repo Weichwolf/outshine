@@ -199,10 +199,24 @@ def _flat_aperture(eye, level, vertices):
     tangent = np.maximum(0, (radius - depth / np.sqrt(index_sq - 1)) / air)
     # The equation is increasing and concave, so Newton steps from below converge
     # toward the solution without overshooting it.
-    for _ in range(8):
-        divisor = np.sqrt(index_sq + (index_sq - 1) * tangent**2)
-        residual = (air + depth / divisor) * tangent - radius
-        tangent -= residual / (air + depth * index_sq / divisor**3)
+    def step(t, depth, radius):
+        divisor = np.sqrt(index_sq + (index_sq - 1) * t**2)
+        residual = (air + depth / divisor) * t - radius
+        return t - residual / (air + depth * index_sq / divisor**3)
+
+    for _ in range(3):
+        tangent = step(tangent, depth, radius)
+    fourth = step(tangent, depth, radius)
+    fifth = step(fourth, depth, radius)
+    # Exact repeats include two-cycles caused by rounding. If t5 == t3,
+    # then t8 == t4. Only the other rays need the final three iterations.
+    pending = np.flatnonzero(fifth != tangent)
+    if len(pending):
+        t, d, r = fifth[pending], depth[pending], radius[pending]
+        for _ in range(3):
+            t = step(t, d, r)
+        fourth[pending] = t
+    tangent = fourth
     entry_radius = air * tangent
     fraction = entry_radius / np.maximum(radius, 1e-12)
     aperture = np.column_stack(
@@ -466,22 +480,28 @@ def _pack_aperture(
 ):
     appearance = bed_appearance(name, level, blend is not None)
     reflectance = 1.0 if appearance is not None else surface_properties(name)[1]
-    diffuse, beam, scatter = transmitted_light(
-        depth, distance, sun_up, direct_sun, optics, reflectance,
-    )
-    if appearance is None:
-        beam *= cosine[:, None]
-    cover = np.zeros_like(opacity) if blend is None else blend
-    return ApertureBatch(
-        clip,
-        np.column_stack((diffuse, opacity)).astype("f4"),
-        np.column_stack((beam, cosine)).astype("f4"),
-        np.column_stack((scatter, cover)).astype("f4"),
-        np.column_stack((vertices[:, :2], depth)).astype("f4"),
-        faces,
-        appearance,
-        decay,
-    )
+    count = len(vertices)
+    light = np.empty((count, 4), dtype="f4")
+    sunlight = np.empty_like(light)
+    veil = np.empty_like(light)
+    # Keep the double-precision optical intermediates local to one block.
+    for first in range(0, count, 16_384):
+        batch = slice(first, first + 16_384)
+        diffuse, beam, scatter = transmitted_light(
+            depth[batch], distance[batch], sun_up, direct_sun, optics, reflectance,
+        )
+        if appearance is None:
+            beam *= cosine[batch, None]
+        light[batch, :3] = diffuse
+        sunlight[batch, :3] = beam
+        veil[batch, :3] = scatter
+    light[:, 3] = opacity
+    sunlight[:, 3] = cosine
+    veil[:, 3] = 0 if blend is None else blend
+    receiver = np.empty((count, 3), dtype="f4")
+    receiver[:, :2] = vertices[:, :2]
+    receiver[:, 2] = depth
+    return ApertureBatch(clip, light, sunlight, veil, receiver, faces, appearance, decay)
 
 
 def aperture_geometry(world, direct_sun):

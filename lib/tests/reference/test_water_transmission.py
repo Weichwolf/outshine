@@ -18,6 +18,7 @@ from outshine.rendering.water_transmission import (
     _clip_rock_footprint,
     _clip_submerged,
     _flat_aperture,
+    _pack_aperture,
     _refined_bed,
     aperture_faces,
     aperture_geometry,
@@ -666,6 +667,44 @@ void main() {
                     actual, faces = _refined_bed(triangles[:, :, :width], levels)
                     np.testing.assert_array_equal(actual, points[first, :width], strict=True)
                     np.testing.assert_array_equal(faces, inverse.reshape(-1, 3))
+
+    def test_stable_and_grazing_rays_match_eight_newton_steps(self):
+        rng = np.random.default_rng(283)
+        points = rng.uniform((-25., -25., -4.), (25., 25., 0.), (16389, 3))
+        points[:32, :2] *= .01
+        radius = np.linalg.norm(points[:, :2], axis=1)
+        depth = -points[:, 2]
+        n2 = WATER_IOR**2
+        for air in (.011, .16, 1.7, 10.):
+            tangent = np.maximum(0, (radius - depth / np.sqrt(n2 - 1)) / air)
+            for _ in range(8):
+                divisor = np.sqrt(n2 + (n2 - 1) * tangent**2)
+                residual = (air + depth / divisor) * tangent - radius
+                tangent -= residual / (air + depth * n2 / divisor**3)
+            entry, distance = flat_aperture(np.array([0., 0., air]), 0., points)
+            expected = (air * tangent / radius)[:, None] * points[:, :2]
+            np.testing.assert_array_equal(entry[:, :2], expected)
+            np.testing.assert_array_equal(distance, np.hypot(radius - air * tangent, depth))
+
+    def test_receiver_blocks_preserve_light_and_alpha_channels(self):
+        count = 16389
+        rng = np.random.default_rng(721)
+        points = rng.random((count, 3))
+        opacity, cosine, depth, distance = rng.random((4, count))
+        direct = (.8, .7, .65)
+        batch = _pack_aperture(
+            BED_MATERIAL, np.zeros((count, 4)), points, np.empty((0, 3), int), cosine,
+            None, opacity, depth, distance, level=0., sun_up=.6, direct_sun=direct,
+            optics=DEFAULT_OPTICS, decay=(0., 0., 0.),
+        )
+        light, beam, veil = transmitted_light(depth, distance, .6, direct, DEFAULT_OPTICS, 1.)
+        for actual, expected in (
+            (batch.light, np.column_stack((light, opacity))),
+            (batch.beam, np.column_stack((beam, cosine))),
+            (batch.scatter_and_cover, np.column_stack((veil, np.zeros(count)))),
+            (batch.receiver, np.column_stack((points[:, :2], depth))),
+        ):
+            np.testing.assert_array_equal(actual, expected.astype("f4"), strict=True)
 
     def test_batched_water_entries_keep_all_samples(self):
         eye = np.array([0., 0., 2.])
