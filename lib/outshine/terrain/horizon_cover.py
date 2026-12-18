@@ -43,6 +43,7 @@ from outshine.terrain.land_cover import (
 from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.terrain.natural_substrate import SUBSTRATE_MINERALS
 from outshine.vegetation.canopy_footprint import (
+    CROWN_FOOTPRINT_RADIUS_M,
     CrownEnvelope,
     CrownFloor,
     CrownPlan,
@@ -536,12 +537,35 @@ class TerrainField:
         cells = paths.reshape(height, 2, width, 2)
         return lambda rows, cols: cells[rows, :, cols, :]
 
+    def woodland_sampler(self, occupied):
+        """Share horizontal interpolation when several quarters use each row."""
+        width = self.shape[1]
+        nodes = self.nodes
+        if occupied < 2 * width * len(nodes):
+            return self.selected_subpixels
+        (row, dy), (col, dx) = self._axes
+        stride = 2 * width
+        strips = np.empty((len(nodes), stride, nodes.shape[-1]), dtype=np.result_type(nodes, dx))
+        for first in range(0, len(nodes), 16):
+            batch = slice(first, first + 16)
+            strips[batch] = (1 - dx[:, None]) * nodes[batch].take(col, axis=1)
+            strips[batch] += dx[:, None] * nodes[batch].take(col + 1, axis=1)
+        samples = strips.reshape(-1, nodes.shape[-1])
+
+        def read(rows, cols, selected):
+            y, x = _quarter_coordinates(rows, cols, selected)
+            address = row[y] * stride + x
+            weight = dy[y, None]
+            values = (1 - weight) * samples.take(address, axis=0)
+            values += weight * samples.take(address + stride, axis=0)
+            return values
+
+        return read
+
     def selected_subpixels(self, rows, cols, selected):
         """Interpolate only the quarters that contribute to this material."""
         (row, dy), (col, dx) = self._axes
-        pixel = selected // 4
-        y = 2 * rows[pixel] + (selected // 2 % 2)
-        x = 2 * cols[pixel] + (selected % 2)
+        y, x = _quarter_coordinates(rows, cols, selected)
         return self._interpolate(row[y] * self.nodes.shape[1] + col[x], dx[x, None], dy[y, None])
 
     def _interpolate(self, start, dx, dy):
@@ -558,6 +582,11 @@ class TerrainField:
         values *= 1 - dy
         values += dy * horizontal(start + stride)
         return values
+
+
+def _quarter_coordinates(rows, cols, selected):
+    pixel, quarter = selected >> 2, selected & 3
+    return 2 * rows[pixel] + (quarter >> 1), 2 * cols[pixel] + (quarter & 1)
 
 
 def terrain_field(source, sample, lower, upper, shape, texel_m, channels):
@@ -605,6 +634,8 @@ def visible_substrate(ground, soil):
         return soil
     gap = 1 - ground[..., 3, None]
     visible = ground[..., 4:]
+    if visible.dtype == np.asarray(soil).dtype and (gap > 1e-6).all():
+        return visible / gap
     return np.divide(visible, gap, out=np.broadcast_to(soil, visible.shape).copy(), where=gap > 1e-6)
 
 
@@ -616,6 +647,16 @@ def subpixel_mean(values):
     total += values[:, 1, :, 1]
     total *= 0.25
     return total
+
+
+def _woodland_cells(subpixels, woodland):
+    """Test all four corners without a strided reduction over the full atlas."""
+    lookup = np.zeros(256, dtype=bool)
+    lookup[list(woodland)] = True
+    return (
+        lookup[subpixels[:, 0, :, 0]] | lookup[subpixels[:, 0, :, 1]]
+        | lookup[subpixels[:, 1, :, 0]] | lookup[subpixels[:, 1, :, 1]]
+    )
 
 
 def open_ground_pixels(field, mask):
@@ -661,13 +702,15 @@ def _quarter_sum(values, pixel, selected, count):
 
 def sampled_woodland(
     stocking, mask, optics, unresolved, *, ground=None, pixels=None, soil=None, moss_suitability=0.0,
-    rooted=None, rooted_is_omitted=False, stocked_depth=None, view_path=None,
+    rooted=None, rooted_is_omitted=False, stocked_depth=None, view_path=None, read_ground=None,
 ):
     """Project only the quarters belonging to this species, in bounded batches."""
     unresolved = np.asarray(unresolved).reshape(-1)
     occupied = np.empty(len(mask))
     vertical = occupied if view_path is None else np.empty_like(occupied)
     floor = optics.ground if ground is None else np.zeros((len(mask), 4))
+    if ground is not None and read_ground is None:
+        read_ground = ground.selected_subpixels
     if view_path is not None:
         view_path = np.broadcast_to(view_path, mask.shape)
     for start in range(0, len(mask), SUBPIXEL_BATCH):
@@ -700,7 +743,7 @@ def sampled_woodland(
             continue
 
         rows, cols = pixels
-        samples = ground.selected_subpixels(rows[batch], cols[batch], selected)
+        samples = read_ground(rows[batch], cols[batch], selected)
         response = woodland_floor_optics(
             samples[:, :4], density, visible_substrate(samples, soil), moss_suitability,
             sampled_litter=ground.sampled_litter,
@@ -710,6 +753,37 @@ def sampled_woodland(
             reflected = _quarter_sum(weighted[:, channel], pixel, selected, count)
             np.divide(reflected, visible, out=floor[batch, channel], where=visible > 0)
     return occupied, floor, vertical
+
+
+def _rooted_sampler(field, origin, pitch, shape, occupied):
+    """Scatter crowns once for dense woodland at the regional sampling pitch."""
+    def sparse(rows, cols, mask):
+        return field.subpixels(rows, cols, origin, pitch, mask=mask)
+
+    h, w = shape
+    step = pitch[0] / 2
+    if pitch[0] != pitch[1] or step < REGIONAL_TEXEL_M / 2 or occupied < h * w:
+        return sparse
+    size = np.array([2 * w, 2 * h])
+    depth, _ = field.plan.grid_moments(origin, np.zeros(2, dtype=int), size, step, CROWN_FOOTPRINT_RADIUS_M)
+    samples = depth.reshape(h, 2, w, 2)
+    support = np.zeros((2 * h, 2 * w), dtype=np.float32)
+    x, y = [offset + (np.arange(n) + 0.5) * step for offset, n in zip(origin, size, strict=True)]
+    west, south, east, north = field.support.coverage.bounds
+    ix = np.flatnonzero((x >= west) & (x <= east))
+    iy = np.flatnonzero((y >= south) & (y <= north))
+    for start in range(0, len(iy), 64):
+        rows = iy[start:start + 64]
+        xy = np.stack(np.meshgrid(x[ix], y[rows]), axis=-1)
+        support[np.ix_(rows, ix)] = field.support.weights(xy.reshape(-1, 2)).reshape(len(rows), len(ix))
+    weights = support.reshape(h, 2, w, 2)
+
+    def dense(rows, cols, mask):
+        # The consumer selects owned quarters and blends by support. Keep the
+        # full four samples here so neighbouring species can use the same grid.
+        return samples[rows, :, cols, :], weights[rows, :, cols, :]
+
+    return dense
 
 
 def regional_vegetation(
@@ -760,7 +834,7 @@ def regional_vegetation(
     view_field = None
     crown_distance = distance
     if crown_view is not None and woodland:
-        occupied = np.isin(patch, tuple(woodland)).reshape(subpixels.shape).any(axis=(1, 3))
+        occupied = _woodland_cells(subpixels, woodland)
         if density is not None and structure is None and occupied.any():
             view_field = woodland_view_field(
                 source, crown_view, origin, lower + stop * pitch, (h, w), crown_side_ratio,
@@ -774,7 +848,14 @@ def regional_vegetation(
                 xy = source.metric(lon, lat)
             crown_distance = distance.copy()
             crown_distance[rows, cols] = crown_view.distance(xy)
-    root_field = rooted_omitted if rooted_omitted is not None else rooted_cover
+    read_roots = read_ground = None
+    if density is not None and structure is None:
+        quarters = sum(present[code] for code in woodland)
+        root_field = rooted_omitted if rooted_omitted is not None else rooted_cover
+        if root_field is not None:
+            read_roots = _rooted_sampler(root_field, origin, pitch, (h, w), quarters)
+        if ground is not None:
+            read_ground = ground.woodland_sampler(quarters)
     for code in VEGETATION_CODES:
         if not present[code]:
             continue
@@ -808,10 +889,10 @@ def regional_vegetation(
                         density[rows, :, cols, :], mask,
                         optics, transfer, ground=ground, pixels=(rows, cols), soil=soil,
                         moss_suitability=moss_suitability, stocked_depth=stocked_depth, rooted=(
-                            root_field.subpixels(rows, cols, origin, pitch, mask=mask)
-                            if root_field is not None else None
+                            read_roots(rows, cols, mask) if read_roots is not None else None
                         ),
                         rooted_is_omitted=rooted_omitted is not None,
+                        read_ground=read_ground,
                         view_path=view_field(rows, cols) if view_field is not None else None,
                     )
                 else:
@@ -897,7 +978,11 @@ def apply_horizon_closure(
     pitch = (upper - lower) / (width, height)
     subpixels = codes.reshape(height, 2, width, 2)
     density = stocking.reshape(subpixels.shape) if stocking is not None else None
-    stands = np.isin(codes, tuple(woodland)).reshape(subpixels.shape).any(axis=(1, 3))
+    stands = _woodland_cells(subpixels, woodland)
+    read_ground = (
+        ground.woodland_sampler(np.count_nonzero(stands))
+        if ground is not None and structure is None else None
+    )
     view_field = None
     if density is not None and crown_view is not None and structure is None:
         view_field = woodland_view_field(
@@ -919,20 +1004,20 @@ def apply_horizon_closure(
         for code, optics in woodland.items():
             if not present[code]:
                 continue
-            fraction = (labels == code).mean(axis=(1, 2))
-            if not (selected := fraction > 0).any():
-                continue
+            match = labels == code
+            fraction = subpixel_mean(match[:, :, None, :])[:, 0]
+            selected = slice(None) if fraction.all() else np.flatnonzero(fraction)
             if structure is not None:
                 closure = structure.closure(lon[selected], lat[selected], optics.closure)
                 nadir = occupied = optics.effective_closure(closure)
                 floor = optics.ground
             else:
                 row, col = rows[selected], cols[selected]
-                mask = labels[selected] == code
+                mask = match[selected]
                 occupied, floor, nadir = sampled_woodland(
                     density[row, :, col, :], mask, optics, 1.0,
                     ground=ground, pixels=(row, col), soil=soil, moss_suitability=moss_suitability,
-                    stocked_depth=stocked_depth,
+                    stocked_depth=stocked_depth, read_ground=read_ground,
                     rooted=(
                         rooted_cover.subpixels(row, col, lower, pitch, mask=mask)
                         if rooted_cover is not None else None

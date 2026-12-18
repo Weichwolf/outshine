@@ -38,6 +38,8 @@ from outshine.terrain.horizon_cover import (
     COVER_MATERIALS,
     TerrainField,
     WoodlandSupport,
+    _rooted_sampler,
+    _woodland_cells,
     crown_floor,
     fill_atlas_cover,
     open_ground_field,
@@ -158,6 +160,26 @@ class HorizonCoverTest(unittest.TestCase):
             read = field.scalar_sampler(occupied)
             np.testing.assert_array_equal(read(rows, cols), expected, strict=True)
             np.testing.assert_array_equal(read(rows[::-3], cols[::-3]), expected[::-3], strict=True)
+
+    def test_dense_and_sparse_forest_floors_keep_selected_quarters_in_order(self):
+        rng = np.random.default_rng(38)
+        rows = np.array([0, 99, 70, 31, 0, 70])
+        cols = np.array([48, 0, 12, 28, 48, 12])
+        selected = np.array([0, 1, 3, 5, 8, 9, 11, 14, 16, 22, 23])
+        for channels, dtype in ((8, np.float32), (4, np.float64)):
+            nodes = rng.random((19, 12, channels), dtype=dtype)[:, ::-1]
+            field = TerrainField(nodes, (100, 49))
+            expected = field.at_subpixels(rows, cols).reshape(-1, channels)[selected]
+            for count in (1, 4900):
+                read = field.woodland_sampler(count)
+                np.testing.assert_array_equal(read(rows, cols, selected), expected, strict=True)
+
+    def test_forest_cell_occupancy_includes_every_corner_on_cropped_grids(self):
+        codes = np.arange(16 * 16, dtype=np.uint8).reshape(16, 16)
+        subpixels = codes[:, 2:-2].reshape(8, 2, 6, 2)
+        for woodland in ({}, {2: None, 7: None, 83: None, 255: None}):
+            expected = np.isin(subpixels, tuple(woodland)).any(axis=(1, 3))
+            np.testing.assert_array_equal(_woodland_cells(subpixels, woodland), expected)
 
     def test_cover_weights_and_masks_keep_exact_quarter_texels_on_cropped_tiles(self):
         samples = np.arange(256, dtype=np.uint8).reshape(16, 16)
@@ -596,6 +618,32 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertEqual(len(moments.call_args.args[0]), 4)
         for values, reference in zip(actual, expected, strict=True):
             np.testing.assert_allclose(values, np.where(mask, reference, 0))
+
+    def test_dense_crown_grid_matches_point_queries_at_holes_and_edges(self):
+        rng = np.random.default_rng(395)
+        roots = rng.uniform(-350, 350, (1400, 2))
+        plan = CrownPlan(roots, rng.uniform(10, 80, len(roots)))
+        coverage = shapely.box(-260, -410, 460, 410).difference(shapely.box(45, -33, 90, 93))
+        field = plan.cover(coverage)
+        origin = np.array([-316.2, -286.3])
+        shape = 52, 64
+        rows, cols = np.indices(shape).reshape(2, -1)
+        mask = rng.random((len(rows), 2, 2)) > .25
+        for step, count, dense in (
+            ((12., 12.), mask.sum(), True),
+            ((13.6, 13.6), mask.sum(), True),
+            ((12., 12.), 2, False),
+            ((12., 15.), mask.sum(), False),
+            ((2., 2.), mask.sum(), False),
+        ):
+            pitch = np.array(step)
+            with patch.object(plan, "grid_moments", wraps=plan.grid_moments) as scatter:
+                read = _rooted_sampler(field, origin, pitch, shape, count)
+                depth, weight = read(rows, cols, mask)
+                self.assertEqual(scatter.call_count, int(dense))
+            expected, support = field.subpixels(rows, cols, origin, pitch, mask=mask)
+            np.testing.assert_array_equal(weight[mask], support[mask])
+            np.testing.assert_allclose((depth * weight)[mask], (expected * support)[mask], atol=1e-12, rtol=1e-12)
 
     def test_mixed_quarters_only_project_their_own_species_across_batches(self):
         # Exercise every nonempty combination of the four quarters.
