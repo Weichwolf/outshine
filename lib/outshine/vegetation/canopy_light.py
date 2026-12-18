@@ -91,7 +91,10 @@ class CanopyLight:
             nearby = np.flatnonzero(((xy >= lower) & (xy <= upper)).all(axis=1))
             for start in range(0, len(nearby), 2048):
                 rows = nearby[start:start + 2048]
-                pairs = cKDTree(xy[rows]).sparse_distance_matrix(trees, reach, output_type="ndarray")
+                # Each receiver tree serves just one query. Split its bounds
+                # at sliding midpoints, keeping the crown traversal unchanged.
+                receivers = cKDTree(xy[rows], balanced_tree=False, compact_nodes=False)
+                pairs = receivers.sparse_distance_matrix(trees, reach, output_type="ndarray")
                 offset = pairs["v"] / height[pairs["j"]]
                 # Projected solid angle and receiver cosine both decay off-axis.
                 depth = crown_light_depth(offset, overhead[pairs["j"]])
