@@ -52,18 +52,25 @@ def bake_canopy(rng, size, noise):
     angle = rng.uniform(0, 2 * np.pi, len(stand))
     height = rng.uniform(0.64, 1.03, len(stand)) + 0.12 * stand
     crown = np.zeros((size, size), dtype=np.float32)
-    for (y, x), r, a, c, s, h in zip(
-        centres, radius, aspect, np.cos(angle), np.sin(angle), height, strict=True,
-    ):
-        rows = np.arange(int(np.floor(y - r)), int(np.ceil(y + r)))
-        cols = np.arange(int(np.floor(x - r)), int(np.ceil(x + r)))
-        dy, dx = (rows + 0.5 - y)[:, None], (cols + 0.5 - x)[None, :]
+    # Group by the pixel radius so each batch visits a tight square. Outside
+    # the original floor/ceil window the elliptical support is exactly zero.
+    extent = np.ceil(radius).astype(int)
+    for reach in np.unique(extent):
+        selected = extent == reach
+        y, x = centres[selected].T[:, :, None, None]
+        r = radius[selected, None, None]
+        a = aspect[selected, None, None]
+        yaw = angle[selected, None, None]
+        c, s = np.cos(yaw), np.sin(yaw)
+        offsets = np.arange(-reach, reach + 1)
+        rows = y.astype(int) + offsets[:, None]
+        cols = x.astype(int) + offsets
+        dy, dx = rows + 0.5 - y, cols + 0.5 - x
         across = (c * dx + s * dy) / r
         along = (c * dy - s * dx) / (r * a)
         support = np.maximum(1 - across**2 - along**2, 0)
-        lobe = h * support**2 * (3 - 2 * support)
-        cell = np.ix_(rows % size, cols % size)
-        crown[cell] = np.maximum(crown[cell], lobe)
+        lobe = height[selected, None, None] * support**2 * (3 - 2 * support)
+        np.maximum.at(crown, (rows % size, cols % size), lobe)
 
     filtered = gaussian_filter(crown, 0.60, mode="wrap")
     closure = np.clip(2.8 * filtered, 0, 1)
