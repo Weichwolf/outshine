@@ -126,6 +126,7 @@ from outshine.water.shore_mesh import (
 )
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import clipped_water
+from outshine.world.regional_cache import read_surface, store_surface, surface_key
 from outshine.world.regional_detail import building_shells
 from outshine.world.road_terrain import dem_longitude
 
@@ -887,6 +888,8 @@ def tile_surface(
         terrain, cells, labels = seam.join(terrain, cells, labels, radius)
     if near_bank is not None and local_shore.revetments is not None:
         seam.blend_retained_banks(terrain, radius, local_shore.revetments, terrain_height_at)
+    mesh_cache = getattr(source, "regional_cache", None)
+    mesh_key = None
     if detail or tile_water:
         shore_parts = MeshBuffers()
         crests = []
@@ -909,6 +912,20 @@ def tile_surface(
                 breaks.extend(pavement_margin_breaks(pavement, road))
             if not shoulder.is_empty:
                 breaks.extend(shoulder_breaks(shoulder, neighborhood.difference(reserved), road))
+        # Fitted terrain already includes the current view, local seam and
+        # elevation data. Keep the inter-tile join and crown placement live.
+        if (
+            mesh_cache is not None and detail and not graded and not salt_route
+            and not granite_relief and sandstone_cliffs is None
+        ):
+            mesh_key = surface_key(
+                source, dem, tile_id, radius, focal, data.get("building"), terrain, cells, labels,
+                footprints, bank_cover, breaks, shore, tile_water, stage_contacts, routes, crossings,
+            )
+            if mesh_key is not None:
+                cached = read_surface(mesh_cache, mesh_key)
+                if cached is not None:
+                    return cached, tile
         parts = partition_tile(
             terrain,
             cells,
@@ -1016,6 +1033,8 @@ def tile_surface(
                 tile_id=tile_id,
             )
         )
+    if mesh_key is not None:
+        store_surface(mesh_cache, mesh_key, products)
     return products, tile
 
 
