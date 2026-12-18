@@ -96,11 +96,10 @@ from outshine.terrain.forest_roadside import (
     PAVEMENT_MARGIN,
     PAVEMENT_MARGIN_M,
     SHOULDER_WIDTH_M,
+    WalkMargin,
     pavement_margin_weights,
     shoulder_weights,
     subdivide_open_shoulder,
-    subdivide_walk_margin,
-    walk_dust_weights,
 )
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granite_corestones import granite_corestones
@@ -691,6 +690,14 @@ def prepare_view(place, config):
     projection = Projection.from_camera(place, config)
     region = prepare_region(place, config, projection.fov_deg, projection.focal_pixels)
     return SceneView(region, projection, place, config)
+
+
+def _walk_margin(view):
+    edge = view.local.support.walk_terrain_edges
+    margin = getattr(view, "_walk_margin", None)
+    if margin is None or margin.edge is not edge:
+        margin = view._walk_margin = WalkMargin(edge)
+    return margin
 
 
 class SceneView:
@@ -2095,6 +2102,7 @@ class SceneView:
         )
 
     def surface_draws(self, *, crown_sites):
+        cache = getattr(getattr(self, "source", None), "partition_cache", None)
         floodplain_floor = self.floodplain_forest is not None and self.herbaceous_wetland is not None
         ground = self.soil_surfaces.get("ground", "ground")
         road_edge = (
@@ -2161,14 +2169,14 @@ class SceneView:
                 and (sections := self.local.support.ground_pavement_faces.get(name))
             ):
                 draws.extend(
-                    subdivide_walk_margin(
-                        draw, sections, self.local.support.walk_terrain_edges
-                    )
+                    _walk_margin(self).subdivide(draw, sections, cache=cache)
                 )
             elif name == "ground" and blend is None and road_edge is not None:
                 draws.extend(
                     draw._replace(vertices=points, faces=triangles)
-                    for points, triangles in subdivide_open_shoulder(verts, faces, road_edge)
+                    for points, triangles in subdivide_open_shoulder(
+                        verts, faces, road_edge, cache=cache
+                    )
                 )
             else:
                 draws.append(draw)
@@ -4743,9 +4751,7 @@ class SceneView:
                 return None
             ground = np.unique(faces)
             weights = np.zeros(len(points), dtype="f4")
-            weights[ground] = walk_dust_weights(
-                self.local.support.walk_terrain_edges, points[ground]
-            )
+            weights[ground] = _walk_margin(self).weights(points[ground])
             return weights
         if name == "meadow" and self.local.support.meadow_woodland_edges is not None:
             return margin_weights(
