@@ -1220,6 +1220,78 @@ class HorizonCoverTest(unittest.TestCase):
              [COVER_CODES["water"], COVER_CODES["grass"]]],
         )
 
+    def test_regional_woodland_refreshes_changed_crowns_paths_and_ranges(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        cache = Path(directory.name)
+        rng = np.random.default_rng(80)
+        shape = (21, 29)
+        paths = TerrainField(np.ones((6, 8, 1), dtype=np.float32), shape)
+        ground = TerrainField(rng.random((8, 9, 4), dtype=np.float32), shape)
+        wood = COVER_CODES["wood"]
+        other = COVER_CODES["wood with broadleaf"]
+        codes = np.tile(np.array([[wood, other], [wood, 0]], dtype=np.uint8), shape)
+        stocking = rng.integers(50, 255, size=codes.shape, dtype=np.uint8)
+        palette = np.full((256, 4), 90, dtype=np.uint8)
+        woodland = {
+            code: WoodlandOptics(.7, rng.random(4), rng.random(4), ratio)
+            for code, ratio in ((wood, .6), (other, 1.))
+        }
+        origin = np.array([2000., 100.])
+        pitch = np.full(2, 12.)
+        roots = origin + [[124., 111.], [229., 185.]]
+        cover = CrownPlan(roots, np.array([600., 850.])).cover(shapely.box(2050, 150, 2300, 320))
+        fractions = np.array([1., 0.], dtype=np.float32)
+        ranges = np.full(shape, 6000.)
+
+        def draw(directory):
+            source = SimpleNamespace(
+                lat=0., lon=0., cover_cache=directory,
+                metric=lambda lon, lat: np.column_stack((lon, lat)),
+            )
+            view = SimpleNamespace(distance=lambda xy: ranges.ravel())
+            with (
+                patch.object(horizon_cover, "woodland_view_field", return_value=paths),
+                patch.object(horizon_cover, "open_ground_field", return_value=ground),
+            ):
+                result = regional_vegetation(
+                    codes, palette, np.ones(shape), origin, pitch, 880,
+                    woodland=woodland, source=source, crown_view=view, stocking=stocking,
+                    open_ground=object(), rooted_cover=cover, omitted_fraction=fractions,
+                    stocked_depth=.75,
+                )
+            return result.pixels, result.roughness, result.woodland_profile
+
+        def compare():
+            actual = draw(cache)
+            for first, second in zip(actual, draw(None), strict=True):
+                np.testing.assert_array_equal(first, second, strict=True)
+            return actual
+
+        initial = compare()
+        with patch.object(horizon_cover, "sampled_woodland", side_effect=AssertionError):
+            replay = draw(cache)
+        for first, second in zip(initial, replay, strict=True):
+            np.testing.assert_array_equal(first, second)
+        fractions[:] = [0., .75]
+        with patch.object(horizon_cover, "sampled_woodland", wraps=sampled_woodland) as sample:
+            moved = draw(cache)
+            self.assertLess(len(sample.call_args.args[0]), np.prod(shape))
+        self.assertFalse(np.array_equal(moved[0], initial[0]))
+        compare()
+        paths.nodes[2, 3] = 3.
+        tilted = compare()
+        self.assertFalse(np.array_equal(tilted[0], moved[0]))
+        ranges[2:4, 3:7] = 300.
+        self.assertFalse(np.array_equal(compare()[0], tilted[0]))
+        (record,) = cache.glob("*.npz")
+        record.write_bytes(b"broken")
+        compare()
+        stocking[:] = 0
+        compare()
+        ground.nodes[:] *= .4
+        compare()
+
     def test_regional_cover_transfers_each_class_before_combining_optics(self):
         codes = np.zeros((16, 16), dtype=np.uint8)
         wood, scrub = COVER_CODES["wood"], COVER_CODES["scrub"]

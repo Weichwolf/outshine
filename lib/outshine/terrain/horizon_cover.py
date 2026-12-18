@@ -30,7 +30,12 @@ from outshine.materials.far_vegetation import (
 from outshine.materials.palette import SURFACES
 from outshine.sources.tiles import acquire, covering_tiles, decode_vector
 from outshine.sources.vector_geometry import tile_rect
-from outshine.terrain.cover_cache import cached_cover, cover_key, update_projection
+from outshine.terrain.cover_cache import (
+    cached_cover,
+    cover_key,
+    regional_projection,
+    update_projection,
+)
 from outshine.terrain.horizon import HORIZON_RANGE_M, view_sector
 from outshine.terrain.land_cover import (
     COVER_LAYERS,
@@ -292,7 +297,7 @@ def distant_cover(
     )
     if woodland_openings is not None:
         woodland_openings = shapely.make_valid(shapely.transform(woodland_openings, project))
-    rooted_cover = rooted_omitted = crown_envelope = None
+    rooted_cover = omitted_fraction = crown_envelope = None
     if woodland_support is not None:
         footprint = shapely.make_valid(shapely.transform(woodland_support.footprint, project))
         if woodland_support.stand is not None and woodland_support.coverage is not None:
@@ -303,13 +308,13 @@ def distant_cover(
                 area = ordinary_crown_area() * scale**2
                 plan = CrownPlan(roots, area)
                 rooted_cover = plan.cover(coverage)
-                omitted = None
                 if crown_sites is not None and forest_structure is None and crown_view is not None:
-                    omitted = omitted_crown_roots(xy, crown_sites).astype(np.float32)
+                    omitted_fraction = omitted_crown_roots(xy, crown_sites).astype(np.float32)
                     # Detailed trees inside the local window use a separate geometry path.
                     local = np.max(np.abs(xy), axis=1) < local_crown_radius
-                    omitted[local] = estimated_crown_omission(xy[local], scale[local], crown_view, focal)
-                    rooted_omitted = rooted_cover.weighted(omitted)
+                    omitted_fraction[local] = estimated_crown_omission(
+                        xy[local], scale[local], crown_view, focal,
+                    )
                 lit_area = coverage.intersection(
                     view_sector(place, focal, regional_reach(focal)).buffer(STAND_LIGHT_BLEND_M),
                 )
@@ -318,7 +323,7 @@ def distant_cover(
                     if crown_view is not None and forest_structure is None:
                         floor = crown_floor(
                             xy, scale, area, crown_view, focal, source.lat, deciduous_leaf_area,
-                            omitted=omitted,
+                            omitted=omitted_fraction,
                         )
                     crown_envelope = plan.envelope(ordinary_crown_height() * scale, lit_area, floor=floor)
         woodland_support = replace(woodland_support, footprint=footprint)
@@ -339,7 +344,7 @@ def distant_cover(
         woodland_support=woodland_support,
         crown_view=crown_view,
         rooted_cover=rooted_cover,
-        rooted_omitted=rooted_omitted,
+        omitted_fraction=omitted_fraction,
         sparse_woodland=sparse_woodland,
     )
     return replace(cover, receipts=tuple(receipts), crown_envelope=crown_envelope)
@@ -812,6 +817,10 @@ def sampled_woodland(
     return occupied, floor, vertical
 
 
+def _dense_roots(pitch, shape, occupied):
+    return pitch[0] == pitch[1] and pitch[0] >= REGIONAL_TEXEL_M and occupied >= shape[0] * shape[1]
+
+
 def _rooted_sampler(field, origin, pitch, shape, occupied):
     """Scatter crowns once for dense woodland at the regional sampling pitch."""
     def sparse(rows, cols, mask):
@@ -819,7 +828,7 @@ def _rooted_sampler(field, origin, pitch, shape, occupied):
 
     h, w = shape
     step = pitch[0] / 2
-    if pitch[0] != pitch[1] or step < REGIONAL_TEXEL_M / 2 or occupied < h * w:
+    if not _dense_roots(pitch, shape, occupied):
         return sparse
     size = np.array([2 * w, 2 * h])
     depth, _ = field.plan.grid_moments(origin, np.zeros(2, dtype=int), size, step, CROWN_FOOTPRINT_RADIUS_M)
@@ -838,7 +847,7 @@ def _rooted_sampler(field, origin, pitch, shape, occupied):
 def regional_vegetation(
     codes, palette, contrast, lower, pitch, focal, *, woodland, sparse_cover=0.0,
     source=None, structure=None, open_ground=None, crown_view=None, stocking=None,
-    moss_suitability=0.0, sparse_woodland=None, rooted_cover=None, rooted_omitted=None,
+    moss_suitability=0.0, sparse_woodland=None, rooted_cover=None, omitted_fraction=None,
     stocked_depth=None, crown_side_ratio=1.0,
 ):
     size = np.array(contrast.shape[::-1])
@@ -860,9 +869,6 @@ def regional_vegetation(
     patch = codes[2 * start[1]:2 * stop[1], 2 * start[0]:2 * stop[0]]
     h, w = distance.shape
     subpixels = patch.reshape(h, 2, w, 2)
-    alpha = np.zeros(distance.shape, dtype=np.float32)
-    woodland_profile = np.zeros((*distance.shape, 4), dtype=np.float32)
-    optical = np.zeros((*distance.shape, 4), dtype=np.float32)
     present = np.bincount(patch.ravel(), minlength=256)
     density = (
         stocking[2 * start[1]:2 * stop[1], 2 * start[0]:2 * stop[0]].reshape(subpixels.shape)
@@ -880,15 +886,16 @@ def regional_vegetation(
         Proj(proj="ortho", lon_0=source.lon, lat_0=source.lat, ellps="WGS84")
         if source is not None and (structure is not None or crown_view is not None) else None
     )
-    view_field = None
+    paths = view_field = None
     crown_distance = distance
     if crown_view is not None and woodland:
         occupied = _woodland_cells(subpixels, woodland)
         if density is not None and structure is None and occupied.any():
-            view_field = woodland_view_field(
+            paths = woodland_view_field(
                 source, crown_view, origin, lower + stop * pitch, occupied, crown_side_ratio,
-            ).scalar_sampler(np.count_nonzero(occupied))
-        rows, cols = np.nonzero(occupied & (distance < woodland_crown_reach(focal)))
+            )
+        near_crowns = occupied & (distance < woodland_crown_reach(focal))
+        rows, cols = np.nonzero(near_crowns)
         if len(rows):
             xy = np.column_stack((x[cols], y[rows]))
             if inverse is not None:
@@ -897,21 +904,51 @@ def regional_vegetation(
             crown_distance = distance.copy()
             crown_distance[rows, cols] = crown_view.distance(xy)
     read_roots = read_ground = None
-    if density is not None and structure is None:
-        quarters = sum(present[code] for code in woodland)
-        root_field = rooted_omitted if rooted_omitted is not None else rooted_cover
-        if root_field is not None:
+    sums = changed = save = None
+    quarters = sum(present[code] for code in woodland)
+    if (
+        paths is not None and ground is not None and rooted_cover is not None and omitted_fraction is not None
+        and getattr(source, "cover_cache", None) is not None and stocked_depth is not None
+        and _dense_roots(pitch, (h, w), quarters)
+        and all(code in woodland and code in CANOPY_CODES for code in VEGETATION_CODES if present[code])
+    ):
+        # Only the regular scatter preserves summation order outside a
+        # changed root's footprint. Sparse tree queries repaint in full.
+        key = _projection_key(
+            source, (origin, pitch, distance), patch, woodland, occupied, density, ground, soil,
+            moss_suitability, rooted_cover, stocked_depth, regional_focal=focal,
+        )
+        sums, changed, save = regional_projection(
+            source, key, paths, crown_distance, near_crowns, omitted_fraction, rooted_cover.plan.roots.data,
+            origin, pitch, CROWN_FOOTPRINT_RADIUS_M,
+        )
+    if sums is None:
+        alpha = np.zeros(distance.shape, dtype=np.float32)
+        woodland_profile = np.zeros((*distance.shape, 4), dtype=np.float32)
+        optical = np.zeros((*distance.shape, 4), dtype=np.float32)
+    else:
+        alpha, optical, woodland_profile = sums
+    repaint = changed is None or changed.any()
+    if repaint and density is not None and structure is None:
+        if paths is not None:
+            view_field = paths.scalar_sampler(np.count_nonzero(occupied))
+        if rooted_cover is not None:
+            root_field = rooted_cover if omitted_fraction is None else rooted_cover.weighted(omitted_fraction)
             read_roots = _rooted_sampler(root_field, origin, pitch, (h, w), quarters)
         if ground is not None:
             read_ground = ground.woodland_sampler(quarters)
     for code in VEGETATION_CODES:
-        if not present[code]:
+        if not repaint or not present[code]:
             continue
         transfer = sparse if code == SPARSE_CODE else low
         fraction = subpixel_mean(subpixels == code)
         if code in CANOPY_CODES:
             species = CANOPY_CODES[code]
+            if changed is not None:
+                fraction[~changed] = 0
             rows, cols = np.nonzero(fraction)
+            if not len(rows):
+                continue
             use_crown_view = code in woodland and crown_view is not None
             source_range = distance[rows, cols]
             view_range = crown_distance[rows, cols] if use_crown_view else source_range
@@ -925,9 +962,14 @@ def regional_vegetation(
                     view_range, focal, species, sizes=sizes, coverage_distance=source_range,
                 )
             else:
-                transfer = unresolved_woodland_share(
-                    view_range, focal, species, coverage_distance=source_range,
-                )
+                # Beyond the geometry limit the source fade is exactly zero
+                # for every crown size. All foliage belongs to the raster.
+                near = source_range < woodland_crown_reach(focal)
+                transfer = np.ones(len(rows))
+                if near.any():
+                    transfer[near] = unresolved_woodland_share(
+                        view_range[near], focal, species, coverage_distance=source_range[near],
+                    )
             if code in woodland:
                 optics = woodland[code]
                 floor = optics.ground
@@ -939,7 +981,7 @@ def regional_vegetation(
                         moss_suitability=moss_suitability, stocked_depth=stocked_depth, rooted=(
                             read_roots(rows, cols, mask) if read_roots is not None else None
                         ),
-                        rooted_is_omitted=rooted_omitted is not None,
+                        rooted_is_omitted=omitted_fraction is not None,
                         read_ground=read_ground,
                         view_path=view_field(rows, cols) if view_field is not None else None,
                     )
@@ -966,6 +1008,8 @@ def regional_vegetation(
             weight = fraction * transfer
         alpha += weight
         optical += weight[..., None] * palette[code]
+    if save is not None:
+        save(alpha, optical, woodland_profile)
     if ground is not None and present[0]:
         sward, _ = open_ground_pixels(ground, subpixels == 0)
         amount = sward[..., 3]
@@ -1018,17 +1062,19 @@ def pack_crown_profile(profile):
 
 
 def _projection_key(
-    source, pixels, codes, lower, upper, woodland, stands, stocking, ground, soil,
-    moss_suitability, rooted, stocked_depth,
+    source, grid, codes, woodland, stands, stocking, ground, soil,
+    moss_suitability, rooted, stocked_depth, *, regional_focal=None,
 ):
-    """Identify the stationary inputs of the generated horizon closure."""
+    """Identify the stationary inputs of a generated woodland projection."""
     # Bump when changing floor optics, interpolation or the closure equations.
     recipe = (
         "horizon-closure-v1", ground.sampled_litter, CROWN_FOOTPRINT_RADIUS_M,
         STAND_LIGHT_BLEND_M, WOODLAND_LUMA_SCALE, tuple(woodland), rooted is not None,
     )
+    if regional_focal is not None:
+        recipe += ("regional-woodland-v1", regional_focal)
     inputs = [
-        lower, upper, pixels, codes, stands, stocking, ground.nodes, soil,
+        *grid, codes, stands, stocking, ground.nodes, soil,
         moss_suitability, stocked_depth, V_LUMA,
     ]
     for optics in woodland.values():
@@ -1064,7 +1110,7 @@ def apply_horizon_closure(
         paint(stands)
         return
     key = _projection_key(
-        source, pixels, codes, lower, upper, woodland, stands, stocking, ground, soil,
+        source, (lower, upper, pixels), codes, woodland, stands, stocking, ground, soil,
         moss_suitability, rooted_cover, stocked_depth,
     )
     update_projection(source, key, paths, stands, pixels, profile, paint)
@@ -1250,7 +1296,7 @@ def rasterize_cover(
     vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
     regional_texel_m=None, deciduous_leaf_area=1.0, open_ground=None, ground_material="ground",
     woodland_habitat=None, woodland_support=None, crown_view=None, sparse_woodland=None, rooted_cover=None,
-    rooted_omitted=None,
+    omitted_fraction=None,
 ):
     lower, upper = np.asarray(bounds).reshape(2, 2)
     scale = 1.0 / (upper - lower)
@@ -1404,7 +1450,7 @@ def rasterize_cover(
             crown_view=crown_view, stocking=stocking,
             moss_suitability=vegetation_prior.moss,
             sparse_woodland=sparse_woodland, rooted_cover=rooted_cover, stocked_depth=stocked_depth,
-            rooted_omitted=rooted_omitted,
+            omitted_fraction=omitted_fraction,
             crown_side_ratio=crown_side_ratio,
         )
     return HorizonCover(
