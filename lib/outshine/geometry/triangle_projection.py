@@ -13,10 +13,11 @@ def height_on_triangles(xy, xyz):
 
 
 def _triangulate(cells):
-    triangles, owner = shapely.get_parts(
-        shapely.constrained_delaunay_triangles(cells), return_index=True
-    )
-    xy = shapely.get_coordinates(shapely.orient_polygons(triangles)).reshape(-1, 4, 2)
+    # Read the nested coordinates directly. Exploding the collections would
+    # construct a separate GEOS polygon for every triangle before orienting it.
+    groups = shapely.constrained_delaunay_triangles(cells)
+    owner = np.repeat(np.arange(len(cells)), shapely.get_num_geometries(groups))
+    xy = shapely.get_coordinates(shapely.orient_polygons(groups)).reshape(-1, 4, 2)
     return xy[:, :3], owner
 
 
@@ -97,12 +98,14 @@ def project_triangles(cells, ground, *, corner_tolerance=0.0):
     if corner_tolerance:
         # GEOS rounds cut cells. Keep parent corners identical to the uncut
         # triangles that still use the original coordinates and heights.
-        close = (abs(xy[:, :, None, :] - xyz[:, None, :, :2]) <= corner_tolerance).all(
-            axis=-1
-        )
-        triangle, corner = np.nonzero(close.sum(axis=2) == 1)
-        vertices[triangle, corner] = xyz[
-            triangle, close[triangle, corner].argmax(axis=1)
+        x, y = xy[..., 0], xy[..., 1]
+        matches = [
+            (abs(x - xyz[:, i, None, 0]) <= corner_tolerance)
+            & (abs(y - xyz[:, i, None, 1]) <= corner_tolerance)
+            for i in range(3)
         ]
+        unique = sum(matches) == 1
+        for i, match in enumerate(matches):
+            np.copyto(vertices, xyz[:, i, None], where=(unique & match)[..., None])
     vertices = vertices.reshape(-1, xyz.shape[2])
     return vertices, np.arange(len(vertices)).reshape(-1, 3)

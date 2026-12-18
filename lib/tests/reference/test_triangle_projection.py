@@ -9,6 +9,26 @@ from outshine.geometry.triangle_projection import project_triangles
 
 
 class TriangleProjection(unittest.TestCase):
+    def test_nested_triangle_order_matches_individually_oriented_parts(self):
+        # A contact contributes no triangles. The two islands share a parent
+        # and the thin polygon must keep its orientation and first corner.
+        islands = shapely.MultiPolygon(
+            [shapely.box(0, 0, 1, 1), shapely.box(2, 2, 3, 3)]
+        )
+        thin = shapely.Polygon([(0, 0), (1, 1), (2, 2 + 1e-15)])
+        cells = [islands, shapely.Point(0, 0), thin, shapely.reverse(thin)]
+        ground = np.tile([[0., 0., 0.], [8., 0., 0.], [0., 8., 0.]], (4, 1, 1))
+        ground[:, :, 2] = np.arange(len(cells))[:, None]
+        triangles, owner = shapely.get_parts(
+            shapely.constrained_delaunay_triangles(cells), return_index=True
+        )
+        expected = shapely.get_coordinates(shapely.orient_polygons(triangles))
+        vertices, faces = project_triangles(cells, ground)
+        np.testing.assert_array_equal(
+            vertices[faces, :2], expected.reshape(-1, 4, 2)[:, :3]
+        )
+        np.testing.assert_array_equal(vertices[:, 2], np.repeat(owner, 3))
+
     def test_split_cells_and_holes_keep_their_parent_across_empty_contacts(self):
         # Coincident footprints on different storeys carry different attributes.
         xy = np.array([[0, 0], [10, 0], [0, 10]], dtype=float)
