@@ -72,6 +72,42 @@ class CoverChecks(unittest.TestCase):
             self.assertLess(abs(column.mean() - 0.5), 6 / np.sqrt(12 * len(column)))
             self.assertTrue(np.all((column >= 0) & (column < 1)))
 
+    def test_batched_cells_replay_numpy_streams_in_the_same_order(self):
+        for seed, density, width in (
+            (0, 0.00001, 1.0),
+            (2**64 - 1, 0.012, 16),
+            (718, 0.36, 0.5),
+            (302, np.nextafter(10., 0.), 1.0),
+        ):
+            plan = GroundCoverPlan(seed, density, width)
+            bounds = np.array([[-8.125, -15.25], [16.5, 13.5]]) * width
+            with self.subTest(seed=seed):
+                with patch.object(GroundCoverPlan, "_batch", return_value=False):
+                    expected_counts = plan.summary(*bounds)["counts"]
+                    expected = plan.sites(*bounds)
+                with patch.object(GroundCoverPlan, "_random", side_effect=AssertionError):
+                    np.testing.assert_array_equal(plan.summary(*bounds)["counts"], expected_counts)
+                    actual = plan.sites(*bounds)
+                for key in expected:
+                    np.testing.assert_array_equal(actual[key], expected[key], strict=True)
+
+    def test_small_queries_agree_with_batched_cells_across_partial_edges(self):
+        plan = GroundCoverPlan(780, 0.012, 16)
+        whole = plan.sites((-155., -165.), (162., 129.))
+        pieces = [
+            plan.sites((left, -165.), (right, 129.))
+            for left, right in ((-155., -21.5), (-21.5, 162.))
+        ]
+        joined = ordered({k: np.concatenate([part[k] for part in pieces]) for k in whole})
+        for key, value in ordered(whole).items():
+            np.testing.assert_array_equal(value, joined[key])
+
+    def test_batched_query_checks_budget_before_drawing_sites(self):
+        with patch("outshine.vegetation._cell_streams.site_draws", side_effect=AssertionError):
+            self.assertIsNone(GroundCoverPlan(5, 2).sites((0, 0), (16, 16), max_sites=1))
+        with patch("outshine.vegetation._cell_streams.counts", side_effect=AssertionError):
+            self.assertIsNotNone(GroundCoverPlan(5, 10).sites((0, 0), (16, 16)))
+
     def test_bad_numeric_inputs_and_zero_density(self):
         for args in (
             (-1, 10),
