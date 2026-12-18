@@ -148,6 +148,17 @@ class HorizonCoverTest(unittest.TestCase):
             field.selected_subpixels(rows, cols, selected), all_samples.reshape(-1, 8)[selected],
         )
 
+    def test_dense_and_sparse_view_paths_match_on_rectangular_grid(self):
+        rng = np.random.default_rng(573)
+        nodes = rng.random((34, 25, 1), dtype=np.float32)
+        field = TerrainField(nodes, (133, 99))
+        rows, cols = np.indices(field.shape).reshape(2, -1)
+        expected = field.at_subpixels(rows, cols)[..., 0]
+        for occupied in (3, len(rows)):
+            read = field.scalar_sampler(occupied)
+            np.testing.assert_array_equal(read(rows, cols), expected, strict=True)
+            np.testing.assert_array_equal(read(rows[::-3], cols[::-3]), expected[::-3], strict=True)
+
     def test_cover_weights_and_masks_keep_exact_quarter_texels_on_cropped_tiles(self):
         samples = np.arange(256, dtype=np.uint8).reshape(16, 16)
         for values in (samples, samples >= 125):
