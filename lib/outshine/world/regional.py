@@ -30,6 +30,7 @@ from outshine.architecture.transport.walk_wall_guards import draw_bank_guards
 from outshine.geometry.mesh_buffers import (
     MeshBuffers,
     SurfaceDraw,
+    cap_coordinates,
     combine_meshes,
     compact_mesh,
     index_triangles,
@@ -1528,12 +1529,9 @@ def beyond_region(vertices, faces, domain):
     extra = []
     for i in border:
         clipped = footprint[i].difference(domain)
-        triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(clipped))
-        if not len(triangles):
+        xy = cap_coordinates(clipped)
+        if not len(xy):
             continue
-        xy = np.asarray(
-            [g.exterior.coords[:3] for g in shapely.orient_polygons(triangles)]
-        ).reshape(-1, 2)
         xyz = vertices[faces[i]]
         normal = np.cross(xyz[1] - xyz[0], xyz[2] - xyz[0])
         if abs(normal[2]) < 1e-12:
