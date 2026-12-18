@@ -813,16 +813,8 @@ def _rooted_sampler(field, origin, pitch, shape, occupied):
     size = np.array([2 * w, 2 * h])
     depth, _ = field.plan.grid_moments(origin, np.zeros(2, dtype=int), size, step, CROWN_FOOTPRINT_RADIUS_M)
     samples = depth.reshape(h, 2, w, 2)
-    support = np.zeros((2 * h, 2 * w), dtype=np.float32)
     x, y = [offset + (np.arange(n) + 0.5) * step for offset, n in zip(origin, size, strict=True)]
-    west, south, east, north = field.support.coverage.bounds
-    ix = np.flatnonzero((x >= west) & (x <= east))
-    iy = np.flatnonzero((y >= south) & (y <= north))
-    for start in range(0, len(iy), 64):
-        rows = iy[start:start + 64]
-        xy = np.stack(np.meshgrid(x[ix], y[rows]), axis=-1)
-        support[np.ix_(rows, ix)] = field.support.weights(xy.reshape(-1, 2)).reshape(len(rows), len(ix))
-    weights = support.reshape(h, 2, w, 2)
+    weights = field.support.grid_weights(x, y).reshape(h, 2, w, 2)
 
     def dense(rows, cols, mask):
         # The consumer selects owned quarters and blends by support. Keep the

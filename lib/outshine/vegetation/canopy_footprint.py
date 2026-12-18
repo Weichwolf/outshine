@@ -100,24 +100,23 @@ class CrownPlan:
                     (dx * metric[0, 0] + dy * metric[1, 0])**2
                     + (dx * metric[0, 1] + dy * metric[1, 1])**2
                 )
-            inside = (
-                (distance_squared < radius**2)
-                & (x >= 0)
-                & (x < size[0])
-                & (y[:, :, None] >= 0)
-                & (y[:, :, None] < size[1])
-            )
-            i, j, k = np.nonzero(inside)
-            pixel = y[i, j] * size[0] + np.broadcast_to(x, inside.shape)[i, j, k]
-            root = candidates[batch][i]
-            weight = (
-                self.area[root]
-                * normalization
-                * (1 - distance_squared[inside] / radius**2) ** 2
-            )
-            np.add.at(depth, pixel, weight)
+            # Accumulate in root order. Broadcasting a root's area and height
+            # avoids gathering both and three indices for every covered pixel.
+            pixel = y[:, :, None] * size[0] + x
+            weight = np.maximum(1 - distance_squared / radius**2, 0)
+            weight *= weight
+            root = candidates[batch]
+            weight *= (self.area[root] * normalization)[:, None, None]
             if height is not None:
-                np.add.at(area_height, pixel, weight * height[root])
+                moment = weight * height[root, None, None]
+            if x.min() < 0 or x.max() >= size[0] or y.min() < 0 or y.max() >= size[1]:
+                valid = (x >= 0) & (x < size[0]) & (y[:, :, None] >= 0) & (y[:, :, None] < size[1])
+                pixel, weight = pixel[valid], weight[valid]
+                if height is not None:
+                    moment = moment[valid]
+            np.add.at(depth, pixel.ravel(), weight.ravel())
+            if height is not None:
+                np.add.at(area_height, pixel.ravel(), moment.ravel())
         return depth, area_height
 
     def cover(self, coverage):
@@ -151,6 +150,26 @@ class CrownSupport:
         result = covered.astype(np.float32)
         distance = shapely.distance(self.boundary, shapely.points(points[fringe]))
         result[fringe] = smoothstep(np.clip(distance / STAND_LIGHT_BLEND_M, 0, 1))
+        return result
+
+    def grid_weights(self, x, y):
+        """Classify regular receiver blocks before measuring the boundary fringe."""
+        result = np.zeros((len(y), len(x)), dtype=np.float32)
+        block = 64
+        for row in range(0, len(y), block):
+            ys = y[row:row + block]
+            for col in range(0, len(x), block):
+                xs = x[col:col + block]
+                tile = result[row:row + block, col:col + block]
+                if len(xs) > 1 and len(ys) > 1:
+                    box = shapely.box(xs[0], ys[0], xs[-1], ys[-1])
+                    if self.interior.covers(box):
+                        tile[:] = 1
+                        continue
+                    if self.coverage.disjoint(box):
+                        continue
+                xy = np.stack(np.meshgrid(xs, ys), axis=-1)
+                tile[:] = self.weights(xy.reshape(-1, 2)).reshape(tile.shape)
         return result
 
 
@@ -232,7 +251,7 @@ class CrownEnvelope:
             return np.ones((len(y), len(x)), dtype=np.float32)
 
         def build():
-            return self.weights(np.stack(np.meshgrid(x, y), axis=-1))
+            return self.support.grid_weights(x, y)
 
         if getattr(source, "cover_cache", None) is None:
             return build()
