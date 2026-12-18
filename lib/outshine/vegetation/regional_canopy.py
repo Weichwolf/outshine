@@ -11,6 +11,7 @@ from scipy.spatial import ConvexHull
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.canopy_material import CANOPY_VIEW_MIN_COSINE, canopy_ray_path
 from outshine.materials.far_vegetation import CROWN_BY_WOOD_SPECIES
+from outshine.terrain.cover_cache import root_heights
 from outshine.terrain.ground_surface import ground_heights
 from outshine.vegetation import floodplain_forest as floodplain
 from outshine.vegetation.axis_surface import axis_mesh
@@ -637,8 +638,8 @@ def rooted_crowns(
     andean, forms = andean[keep], forms[keep]
     surveyed = surveyed[keep]
     compact = compact[keep]
+    height = root_heights(source, forest, xy, keep, ground_heights)
     xy, marks, scale = xy[keep], marks[keep], scale[keep]
-    height = ground_heights(forest, xy)
     keep = np.isfinite(height)
     if not keep.any():
         return
