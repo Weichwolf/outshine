@@ -104,7 +104,9 @@ def geographically_spaced_sites(source, xy, rank, spacing):
     lon, lat = (xy / source.metres + [source.lon, source.lat]).T
     lon = (lon + 180) % 360 - 180
     earth = ecef(lat, lon, 0)
-    first, second = cKDTree(earth).query_pairs(spacing, output_type="ndarray").T
+    # Midpoint splits avoid sorting the entire stand for a single pair query.
+    tree = cKDTree(earth, balanced_tree=False, compact_nodes=False)
+    first, second = tree.query_pairs(spacing, output_type="ndarray").T
     ordered = (lon[first] < lon[second]) | (
         (lon[first] == lon[second]) & (lat[first] <= lat[second])
     )

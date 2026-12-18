@@ -33,6 +33,7 @@ from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
     WOODLAND_WIDTH_M,
     CrownView,
+    StandRows,
     broadleaf_crown,
     compact_woodland_crown,
     crown_batches,
@@ -74,6 +75,22 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_tile_rows_preserve_order_and_own_shared_edges_once(self):
+        xy = np.array([[0, 0], [-1, 0], [0, -1], [0, 0], [-1, -1], [1, 1]], dtype=float)
+        marks = np.arange(18).reshape(6, 3)
+        rows = StandRows(xy, marks)
+        for bounds, members in (
+            ((0, 0, 1, 1), [0, 3]),
+            ((-1, 0, 0, 1), [1]),
+            ((-1, -1, 0, 0), [4]),
+            ((0, -1, 1, 0), [2]),
+            ((1, 0, 2, 1), []),
+            ((-1, -1, 1, 1), [0, 1, 2, 3, 4]),
+        ):
+            points, selected = rows.select(bounds)
+            np.testing.assert_array_equal(points, xy[members])
+            np.testing.assert_array_equal(selected, marks[members])
+
     @patch("outshine.vegetation.woodland_sites.tile_sites", return_value=())
     def test_primary_branches_fit_between_facades_and_rail_corridors(self, _sites):
         extent = shapely.box(0, -40, 400, 40)

@@ -112,7 +112,11 @@ from outshine.vegetation.mountain_birch import birch_sites
 from outshine.vegetation.plants.betula.pubescens import BIRCH_PROFILE
 from outshine.vegetation.plants.sequoia.sempervirens import REDWOOD_PROFILE
 from outshine.vegetation.redwood import redwood_sites
-from outshine.vegetation.regional_canopy import rooted_crowns, woodland_crown_reach
+from outshine.vegetation.regional_canopy import (
+    StandRows,
+    rooted_crowns,
+    woodland_crown_reach,
+)
 from outshine.vegetation.river_park_trees import riverside_verges, verge_tree_sites
 from outshine.vegetation.sparse_canopy import regional_sparse_crowns
 from outshine.vegetation.wood_pasture import WOOD_PASTURE_PROFILE, pasture_sites
@@ -1372,11 +1376,12 @@ def regional_meshes(
     stage_contacts = water_stage_contacts(water_plan)
     water_index = shapely.STRtree([body.footprint for body in water_plan])
     sparse_regional = []
+    stand_rows = {}
     sparse_eye = crown_view.eye if crown_view is not None else np.r_[eye_xy, 0]
     if crown_sites is not None:
         for taxon, xy, marks in sparse_stands:
             outside = np.max(abs(xy), axis=1) >= radius
-            sparse_regional.append((taxon, xy[outside], marks[outside]))
+            sparse_regional.append((taxon, StandRows(xy[outside], marks[outside])))
     for receipt in transport.receipts:
         if receipt["kind"] == "vector":
             nearby = transport.nearby.get(receipt["url"])
@@ -1422,11 +1427,10 @@ def regional_meshes(
                 for stack in coastal_stacks:
                     products = stack.replace(products, domain)
             if sparse_regional:
-                low, high = np.asarray(tile.bounds).reshape(2, 2)
-                for taxon, xy, marks in sparse_regional:
-                    owned = np.all((xy >= low) & (xy < high), axis=1)
+                for taxon, rows in sparse_regional:
+                    xy, marks = rows.select(tile.bounds)
                     crown_sites.extend(regional_sparse_crowns(
-                        taxon, xy[owned], marks[owned], products, focal, sparse_eye,
+                        taxon, xy, marks, products, focal, sparse_eye,
                         view_path=sparse_view_path,
                     ))
             if crown_sites is not None and stands.camelthorns:
@@ -1471,6 +1475,8 @@ def regional_meshes(
                     ]
                     if not ground:
                         continue
+                    if id(sites) not in stand_rows:
+                        stand_rows[id(sites)] = StandRows(*sites)
                     for key, placements in rooted_crowns(
                         source,
                         receipt,
@@ -1478,7 +1484,7 @@ def regional_meshes(
                         ground,
                         focal,
                         seed,
-                        sites,
+                        stand_rows[id(sites)],
                         tile.bounds,
                         profile=profile,
                         redcedar=redcedar,

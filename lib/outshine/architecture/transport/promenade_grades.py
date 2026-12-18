@@ -154,7 +154,7 @@ def _candidates(features, bounds):
     walks, obstacles = [], []
     for name, shape, tags in features:
         if name == "building":
-            obstacles.append(shape)
+            obstacles.append((shape, None))
         elif name == "transportation":
             width = at_grade_width(tags)
             if (
@@ -171,23 +171,36 @@ def _candidates(features, bounds):
                     if line.geom_type == "LineString"
                 )
             else:
-                obstacles.append(shape.buffer(width / 2) if width else shape)
+                obstacles.append((shape, width))
     if not walks:
         return
     water = shapely.STRtree(lakes)
-    fixed = shapely.STRtree([bounds.boundary, *obstacles])
+    fixed = None
     for line, half_width in walks:
         reach = half_width + STEEP_BANK_CONTACT_M
         if not len(water.query(line, "dwithin", reach)):
             continue
         stations = np.linspace(0, line.length, int(np.ceil(line.length)) + 1)
         points = shapely.line_interpolate_point(line, stations)
-        eligible = shapely.contains(bounds, points)
-        eligible[fixed.query(points, "dwithin", SHORE_REACH_M)[0]] = False
         beside = np.zeros(len(points), dtype=bool)
         beside[water.query(points, "dwithin", reach)[0]] = True
         beside[water.query(points, "intersects")[0]] = False
-        for run in _runs(beside & eligible):
+        beside &= shapely.contains(bounds, points)
+        # A long walk can touch a lake for just a few metres. Only those
+        # stations need clearance from buildings and other transport.
+        near = np.flatnonzero(beside)
+        if len(near) < 3:
+            continue
+        if fixed is None:
+            # Only station membership matters. Index each disconnected
+            # obstacle separately so its envelope excludes distant stations.
+            fixed = shapely.STRtree(shapely.get_parts([
+                bounds.boundary,
+                *(shape.buffer(width / 2) if width else shape for shape, width in obstacles),
+            ]))
+        blocked, _ = fixed.query(points[near], "dwithin", SHORE_REACH_M)
+        beside[near[blocked]] = False
+        for run in _runs(beside):
             if run.stop - run.start >= 3:
                 yield (
                     line,
