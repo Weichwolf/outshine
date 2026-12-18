@@ -29,6 +29,7 @@ from outshine.materials.far_vegetation import (
 from outshine.materials.palette import SURFACES
 from outshine.sources.tiles import acquire, covering_tiles, decode_vector
 from outshine.sources.vector_geometry import tile_rect
+from outshine.terrain.cover_cache import cached_cover
 from outshine.terrain.horizon import HORIZON_RANGE_M, view_sector
 from outshine.terrain.land_cover import (
     COVER_LAYERS,
@@ -73,6 +74,7 @@ from outshine.vegetation.regional_canopy import (
     woodland_visibility,
 )
 from outshine.vegetation.woodland_habitat import (
+    WOODLAND_CLOSED_SCORE,
     WOODLAND_THRESHOLD,
     woodland_establishment,
     woodland_stocking_ecef,
@@ -363,47 +365,71 @@ def fill_generated_woodland(codes, source, habitat, lower, upper, spacing, suppo
     inverse = Proj(proj="ortho", lon_0=source.lon, lat_0=source.lat, ellps="WGS84")
     lon, lat = inverse(*np.meshgrid(x, y), inverse=True)
     woodland = habitat.sample(lat, lon)
+    if getattr(source, "cover_cache", None) is None:
+        return _woodland_pixels(codes, source, woodland, lower, upper, spacing, support, seed)
+
+    recipe = (
+        "woodland-v1", spacing, seed, WOODLAND_THRESHOLD, WOODLAND_CLOSED_SCORE,
+        COVER_CODES["wood with evergreen conifer"], COVER_CODES["wood with broadleaf"],
+        support.reach_m if support is not None else None,
+    )
+    inputs = [lower, upper, codes, woodland.score, woodland.conifer_share]
+    if support is not None:
+        inputs.append(np.frombuffer(support.footprint.wkb, dtype=np.uint8))
+
+    def build():
+        stocking = _woodland_pixels(codes, source, woodland, lower, upper, spacing, support, seed)
+        return np.stack((codes, stocking))
+
+    labels, stocking = cached_cover(source, recipe, inputs, (2, *codes.shape), np.uint8, build)
+    codes[:] = labels
+    return stocking
+
+
+def _woodland_pixels(codes, source, woodland, lower, upper, spacing, support, seed):
+    grid = woodland.score.shape[::-1]
     height, width = codes.shape
     stocking = np.zeros(codes.shape, dtype=np.uint8)
     subpixel_rank = np.array(((0.125, 0.625), (0.875, 0.375)))
     pixel_step = (upper - lower) / (width, height)
+    # The sample lattice is separable. Keep coordinates and edge ranks on
+    # their axes until a pixel needs a habitat or footprint query.
+    x = np.arange(width) + 0.5
+    y = np.arange(height) + 0.5
+    east = lower[0] + x * pixel_step[0]
+    north = lower[1] + y * pixel_step[1]
+    u = x * grid[0] / width - 0.5
+    v = y * grid[1] / height - 0.5
     if support is not None:
         shapely.prepare(support.footprint)
+        rank = subpixel_rank[np.arange(width) % 2].T * spacing
     for first in range(0, height, 128):
-        tile = codes[first:first + 128]
-        rows, cols = np.nonzero(tile == 0)
+        rows, cols = np.nonzero(codes[first:first + 128] == 0)
         if not len(rows):
             continue
-        coords = np.stack((
-            (rows + first + 0.5) * grid[1] / height - 0.5,
-            (cols + 0.5) * grid[0] / width - 0.5,
-        ))
-        score = map_coordinates(woodland.score, coords, order=1, mode="nearest")
+        rows += first
+        score = map_coordinates(woodland.score, (v[rows], u[cols]), order=1, mode="nearest")
         selected = score >= WOODLAND_THRESHOLD
         if support is not None:
-            east = lower[0] + (cols + 0.5) * pixel_step[0]
-            north = lower[1] + (rows + first + 0.5) * pixel_step[1]
-            boundary = support.reach_m - np.maximum(np.abs(east), np.abs(north))
             # Within one coarse sample of the edge, transfer to the wide-area
             # field at subpixel scale. A gap inside the resolved area is known.
-            rank = subpixel_rank[cols % 2, (rows + first) % 2]
-            resolved = boundary > rank * spacing
-            selected[resolved] = shapely.intersects_xy(
-                support.footprint, east[resolved], north[resolved],
-            )
-        forest_rows, forest_cols = rows[selected], cols[selected]
-        if not len(forest_rows):
+            boundary = support.reach_m - np.maximum(np.abs(east[cols]), np.abs(north[rows]))
+            resolved = boundary > rank[rows % 2, cols]
+            if resolved.any():
+                selected[resolved] = shapely.intersects_xy(
+                    support.footprint, east[cols[resolved]], north[rows[resolved]],
+                )
+        rows, cols = rows[selected], cols[selected]
+        if not len(rows):
             continue
-        needle_share = map_coordinates(woodland.conifer_share, coords[:, selected], order=1, mode="nearest")
-        needle = needle_share > subpixel_rank[(forest_rows + first) % 2, forest_cols % 2]
-        tile[forest_rows, forest_cols] = np.where(
+        needle_share = map_coordinates(woodland.conifer_share, (v[rows], u[cols]), order=1, mode="nearest")
+        needle = needle_share > subpixel_rank[rows % 2, cols % 2]
+        codes[rows, cols] = np.where(
             needle, COVER_CODES["wood with evergreen conifer"], COVER_CODES["wood with broadleaf"],
         )
-        east = lower[0] + (forest_cols + 0.5) * pixel_step[0]
-        north = lower[1] + (first + forest_rows + 0.5) * pixel_step[1]
-        earth = orthographic_ecef(source.lat, source.lon, east, north)
+        earth = orthographic_ecef(source.lat, source.lon, east[cols], north[rows])
         density = woodland_establishment(score[selected]) * woodland_stocking_ecef(earth, seed, needle_share)
-        stocking[first + forest_rows, forest_cols] = np.rint(255 * density)
+        stocking[rows, cols] = np.rint(255 * density)
     return stocking
 
 
@@ -954,6 +980,14 @@ def vegetation_contrast(codes, source, lower, pitch, seed, sparse_cover):
     weights = np.zeros(256, dtype=np.uint8)
     weights[list(VEGETATION_CODES)] = 255
     weights[SPARSE_CODE] = round(255 * sparse_cover)
+    shape = tuple(n // 2 for n in codes.shape)
+    return cached_cover(
+        source, ("contrast-v1", seed), (source.metres, lower, pitch, codes, weights),
+        shape, np.float32, lambda: _contrast_pixels(codes, source, lower, pitch, seed, weights),
+    )
+
+
+def _contrast_pixels(codes, source, lower, pitch, seed, weights):
     width, height = np.array(codes.shape[::-1]) // 2
     density = subpixel_mean(weights[codes].reshape(height, 2, width, 2)) / 255
     contrast = np.ones_like(density)
