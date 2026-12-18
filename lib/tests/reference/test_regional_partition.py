@@ -141,6 +141,17 @@ class RegionalPartitionTest(TestCase):
         way["geometry"]["coordinates"][0] = (0, 25)
         self.assertEqual(draw(), draw(cache=None))
 
+    def test_bank_protection_caches_only_areas_independently_of_line_reservations(self):
+        shapes = [shapely.box(0, 0, 5, 5), shapely.LineString([(2, 2), (8, 8)])]
+        full = regional.tile_reservation(shapes, cache=self.cache)
+        self.assertEqual(full.geom_type, "GeometryCollection")
+        area = regional.tile_reservation(shapes, cache=self.cache, areas_only=True)
+        self.assertTrue(area.equals(shapes[0]))
+        with patch.object(shapely, "union_all", side_effect=AssertionError):
+            warm = regional.tile_reservation(shapes, cache=self.cache, areas_only=True)
+            self.assertEqual(warm.wkb, area.wkb)
+            self.assertEqual(regional.tile_reservation(shapes, cache=self.cache).wkb, full.wkb)
+
     def test_reservations_follow_live_obstacles_margin_and_precision(self):
         shapes = list(self.areas.values())
         for options in ({"margin": 2.0}, {"margin": 1.0}, {"grid_size": 1e-6}, {}):

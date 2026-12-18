@@ -29,7 +29,7 @@ from outshine.water.water_surface import WaterBody
 from outshine.world.sand_deposits import regional_sand, sand_deposit
 from outshine.world.scene import SceneView
 from shapely import union_all
-from shapely.geometry import Point, box
+from shapely.geometry import Point, Polygon, box
 
 
 def weights_at(appearance, xy, channels=slice(0, 3)):
@@ -43,6 +43,24 @@ def weights_at(appearance, xy, channels=slice(0, 3)):
 
 
 class ShoreSubstrateTest(unittest.TestCase):
+    def test_bank_grid_matches_full_search_at_islands_and_reach_limits(self):
+        lake = Polygon([(-6000, 0), (200, 0), (200, -260), (-5450, -180)])
+        water = WaterBody(lake.difference(box(-75, -75, -25, -25)), 0, water_class="lake")
+        grade = shore_grade((water,), box(-7000, -400, 400, 400), box(6, -1, 11, 2))
+        source = SimpleNamespace(lon=0., lat=0., datum=0., metres=np.array([111000, 111000]))
+        xy = np.random.default_rng(82).uniform([-7200, -500], [900, 500], (6000, 2))
+        xy[:8] = [(0, 14), (0, 14.000001), (0, 13.999999), (9, 1),
+                  (-6000, 0), (214, -100), (-50, -26), (-50, -50)]
+        ground = np.column_stack((xy, np.full(len(xy), 5.)))
+        expected = np.concatenate([grade.heights(source, part) for part in np.array_split(ground, 12)])
+        candidates = grade._bank_rows(xy)
+        self.assertLess(len(candidates), len(xy) // 2)
+        self.assertTrue({0, 2, 3, 4, 5, 6}.issubset(candidates))
+        self.assertLess(expected[6], 5.)
+        np.testing.assert_array_equal(grade.heights(source, ground), expected)
+        ground[:, 1] += 10000
+        np.testing.assert_array_equal(grade.heights(source, ground), ground[:, 2])
+
     def test_unmapped_soil_dampness_fades_with_distance_and_height(self):
         water = WaterBody(box(-30, -30, 30, 0), 0, water_class="lake", source_id="lake")
         civil = box(6, -1, 11, 2)
