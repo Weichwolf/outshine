@@ -124,6 +124,30 @@ def sample_ground_field(habitat, xy):
     )
 
 
+def surface_weights(source, xy, substrate, habitat=None):
+    """Sample mineral and litter fractions before adding fitted road shoulders."""
+    shape = (len(xy), 3 if habitat is not None else 2)
+    if substrate is None:
+        return np.zeros(shape, dtype=np.float32)
+
+    def build():
+        weights = np.empty(shape, dtype=np.float32)
+        for start in range(0, len(xy), 16_384):
+            batch = slice(start, start + 16_384)
+            lon, lat = (xy[batch] / source.metres + [source.lon, source.lat]).T
+            weights[batch, :2] = substrate.sample(lat, lon)
+            if habitat is not None:
+                weights[batch, 2] = canopy_litter_cover(habitat.canopy_light(xy[batch]))
+        return weights
+
+    if (
+        habitat is None or habitat.field_key is None or len(xy) < 2048
+        or habitat.source is not source or habitat.substrate is not substrate
+    ):
+        return build()
+    return cached_cover(source, ("surface-weights-v1", habitat.field_key), (xy,), shape, np.float32, build)
+
+
 def open_ground_geometry_share(distance):
     fade = (OPEN_GROUND_REACH_M - distance) / (OPEN_GROUND_REACH_M - FULL_GEOMETRY_REACH_M)
     return smoothstep(np.clip(fade, 0, 1))

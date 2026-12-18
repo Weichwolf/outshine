@@ -14,6 +14,7 @@ from outshine.vegetation.open_ground import (
     OpenGroundHabitat,
     OpenGroundSample,
     sample_ground_field,
+    surface_weights,
 )
 from outshine.vegetation.plant_sites import tile_sites
 from outshine.vegetation.woodland_placement import woodland_stem_filter
@@ -75,6 +76,32 @@ class CanopySiteCacheTest(unittest.TestCase):
                 else:
                     np.testing.assert_array_equal(expected, built, strict=True)
                     np.testing.assert_array_equal(expected, loaded, strict=True)
+
+    def test_surface_weights_follow_receivers_and_keep_shoulder_edits_local(self):
+        xy = np.arange(2 * 4096, dtype=np.float32).reshape(-1, 2) / 100
+        habitat = self.ground_habitat()
+        mineral = np.tile([.2, .3], (len(xy), 1))
+
+        def draw(field, points):
+            return surface_weights(field.source, points, field.substrate, field)
+
+        with (
+            patch.object(StandGroundLight, "__call__", return_value=np.full(len(xy), .4)) as light,
+            patch.object(habitat.substrate, "sample", create=True, return_value=mineral) as sample,
+        ):
+            first = draw(habitat, xy)
+            np.testing.assert_array_equal(first, np.tile(np.float32([.2, .3, .84]), (len(xy), 1)))
+            expected = first.copy()
+            first[:, 1] = 1
+            np.testing.assert_array_equal(draw(habitat, xy.copy()), expected, strict=True)
+            self.assertEqual((sample.call_count, light.call_count), (1, 1))
+            draw(habitat, xy[::-1])
+            self.assertEqual((sample.call_count, light.call_count), (2, 2))
+            for change in ({"root_x": 1.}, {"height_id": "b"}, {"detail": object()}):
+                field = self.ground_habitat(**change)
+                field.substrate.sample = sample
+                draw(field, xy)
+            self.assertEqual((sample.call_count, light.call_count), (5, 5))
 
     def test_ground_fields_track_world_inputs_and_skip_custom_callbacks(self):
         key = self.ground_habitat().field_key

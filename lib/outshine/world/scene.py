@@ -324,7 +324,6 @@ from outshine.vegetation.camelthorn import camelthorn_batches
 from outshine.vegetation.canopy_light import (
     CanopyLight,
     StandGroundLight,
-    canopy_litter_cover,
     mean_canopy_transmission,
 )
 from outshine.vegetation.canopy_survey import surveyed_regrowth
@@ -445,7 +444,11 @@ from outshine.vegetation.open_cover import (
     planting_surface,
     steppe_turf,
 )
-from outshine.vegetation.open_ground import OPEN_GROUND_SOIL_SUPPORTS, OpenGroundHabitat
+from outshine.vegetation.open_ground import (
+    OPEN_GROUND_SOIL_SUPPORTS,
+    OpenGroundHabitat,
+    surface_weights,
+)
 from outshine.vegetation.pacific_ferns import sword_fern_batches, sword_fern_habitat
 from outshine.vegetation.peatland import Peatland
 from outshine.vegetation.periphyton import ALGAL_FILAMENTS, lake_rock_filaments
@@ -2244,14 +2247,9 @@ class SceneView:
                 shoulder = shoulder_weights(distance, self.roadside_exposure(anchors))
         if substrate is None and shoulder is None:
             return draw
-        weights = np.zeros((len(xy), 3 if shared_floor else 2), dtype="f4")
-        if substrate is not None:
-            for start in range(0, len(xy), 16_384):
-                batch = slice(start, start + 16_384)
-                lon, lat = (xy[batch] / self.source.metres + [self.source.lon, self.source.lat]).T
-                weights[batch, :2] = substrate.sample(lat, lon)
-                if shared_floor:
-                    weights[batch, 2] = canopy_litter_cover(self.canopy_ground_light(xy[batch]))
+        weights = surface_weights(
+            self.source, xy, substrate, self.open_ground_habitat if shared_floor else None,
+        )
         if shoulder is not None:
             weights[nearby, :2] *= 1 - shoulder[:, None]
             weights[nearby, 1] += shoulder
