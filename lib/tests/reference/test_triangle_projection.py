@@ -1,6 +1,7 @@
 """A split surface must retain the affine fields of its own parent face."""
 
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -39,6 +40,44 @@ class TriangleProjection(unittest.TestCase):
         vertices, faces = project_triangles(cells, np.zeros((2, 3, 6)))
         self.assertEqual(vertices.shape, (0, 6))
         self.assertEqual(faces.shape, (0, 3))
+
+    def test_large_mixed_batch_matches_constrained_triangulation_and_parent_order(self):
+        # Both diagonals, ambiguous circles, reversed winding and non-polygon
+        # contacts occur alongside cells with holes in the same batch.
+        triangle = shapely.Polygon([(0, 0), (0, 2), (2, 0)])
+        shapes = [
+            triangle,
+            shapely.Polygon([(0, 0), (0, 1), (2, 2), (2, 0)]),
+            shapely.LineString([(0, 0), (0, 1), (2, 1), (2, 0)]),
+            shapely.Polygon([(0, 0), (0, 2), (2, 1), (2, 0)]),
+            shapely.Polygon([(0, 0), (0, 2), (2, 2 + 1e-12), (2, 0)]),
+            shapely.Polygon([(0, 0), (0, 3), (1, .5), (3, 0)]),
+            shapely.reverse(triangle),
+            shapely.box(0, 0, 3, 3) - shapely.box(1, 1, 2, 2),
+            shapely.GeometryCollection([triangle, shapely.Point(3, 3)]),
+            shapely.box(0, 0, 2, 2),
+        ]
+        cells = shapes * 16
+        # Each cell belongs to a different level even when projections coincide.
+        ground = np.tile([[0., 0., 1., 0.], [8., 0., 5., 0.], [0., 8., 3., 0.]], (len(cells), 1, 1))
+        ground[:, :, 3] = np.arange(len(cells))[:, None]
+        expected = np.concatenate([
+            project_triangles([cell], face[None])[0]
+            for cell, face in zip(cells, ground, strict=True)
+        ])
+        vertices, faces = project_triangles(cells, ground)
+        np.testing.assert_array_equal(vertices, expected)
+        np.testing.assert_array_equal(faces.ravel(), np.arange(len(expected)))
+
+    def test_large_simple_mesh_skips_general_triangulation(self):
+        triangles = [shapely.Polygon([(0, 0), (0, 2), (2, 0)])] * 128
+        quads = [shapely.Polygon([(0, 0), (0, 1), (2, 2), (2, 0)])] * 128
+        ground = np.tile([[0., 0., 1.], [8., 0., 5.], [0., 8., 3.]], (128, 1, 1))
+        with patch.object(shapely, "constrained_delaunay_triangles", wraps=shapely.constrained_delaunay_triangles) as cdt:
+            for cells, count in ((triangles, 128), (quads, 256)):
+                _, faces = project_triangles(cells, ground)
+                self.assertEqual(len(faces), count)
+            self.assertFalse(any(len(call.args[0]) for call in cdt.call_args_list))
 
     def test_snap_restores_all_fields_only_at_a_unique_parent_corner(self):
         source = np.array([[[0, 0, 7, 0], [1, 0, 8, 1], [0, 1, 9, 2]]], dtype=float)
