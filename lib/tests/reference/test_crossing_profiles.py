@@ -14,7 +14,7 @@ from outshine.architecture.transport.rail_ballast import overpass_ballast_limits
 from outshine.architecture.transport.rail_profiles import ballast_profile
 from outshine.contracts import Mesh
 from outshine.geometry import surface_overlay as overlay
-from outshine.geometry.face_windows import MeshFaceWindows
+from outshine.geometry.face_windows import MeshFaceWindows, scan_window_faces
 from outshine.geometry.route_sections import route_sections
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 
@@ -36,6 +36,29 @@ def profile(axis, width, grade, change, *, pin_all=False, open_start=False):
 
 
 class CrossingProfilesTest(unittest.TestCase):
+    def test_window_scan_matches_closed_face_bounds(self):
+        vertices = np.array(
+            [(-2, 0), (2, 0), (0, 2), (1, 1), (2, 2), (np.nan, 0), (0, -2)]
+        )
+        triangles = np.array(
+            [[0, 1, 2], [1, 3, 4], [1, 4, 1], [0, 5, 1], [0, 1, -1]]
+        )
+        for points, faces in (
+            (vertices, triangles[::-1]),
+            (np.tile(vertices, (20, 1)), triangles),
+            (vertices, np.array([[0, 1, 2, 3], [1, 4, 4, 1]])),
+            (vertices, triangles[:0]),
+        ):
+            corners = points[faces]
+            for bounds in ((-1, -1, 1, 1), (0, 0, 0, 0), (3, 3, 4, 4)):
+                expected = (corners.max(axis=1) >= bounds[:2]) & (
+                    corners.min(axis=1) <= bounds[2:]
+                )
+                np.testing.assert_array_equal(
+                    scan_window_faces(points, faces, bounds),
+                    np.flatnonzero(expected.all(axis=1)),
+                )
+
     def test_crossing_windows_follow_replaced_meshes_and_preserve_face_order(self):
         x, y = np.meshgrid(np.arange(20.0), np.arange(20.0))
         vertices = np.c_[x.ravel(), y.ravel(), (0.01 * x + 0.02 * y).ravel()]

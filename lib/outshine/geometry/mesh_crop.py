@@ -4,6 +4,8 @@ from itertools import pairwise
 
 import numpy as np
 
+INVALID_XY = 1 << 4
+
 
 def _clip_edge(polygon, axis, edge, sign):
     output = []
@@ -26,25 +28,25 @@ def _clip_edge(polygon, axis, edge, sign):
     return output
 
 
-def crop_triangles(vertices, faces, bounds):
-    if not len(faces):
-        return vertices[:0], faces
-    lower, upper = np.asarray(bounds).reshape(2, 2)
+def window_codes(vertices, lower, upper):
+    """Encode the four separating half-planes and invalid XY coordinates."""
     x, y = vertices[:, :2].T
-    invalid = 1 << 4
     codes = (~(x >= lower[0])).astype(np.uint8)
     codes |= (~(x <= upper[0])).astype(np.uint8) << 1
     codes |= (~(y >= lower[1])).astype(np.uint8) << 2
     codes |= (~(y <= upper[1])).astype(np.uint8) << 3
-    codes |= (np.isnan(x) | np.isnan(y)).astype(np.uint8) * invalid
-    face_codes = codes[faces]
-    combined = np.bitwise_or.reduce(face_codes, axis=1)
+    codes |= (np.isnan(x) | np.isnan(y)).astype(np.uint8) * INVALID_XY
+    return codes
+
+
+def crop_triangles(vertices, faces, bounds):
+    if not len(faces):
+        return vertices[:0], faces
+    lower, upper = np.asarray(bounds).reshape(2, 2)
+    a, b, c = window_codes(vertices, lower, upper)[faces.T]
+    combined = a | b | c
     inside = combined == 0
-    touches = (
-        (combined < invalid)
-        & ~inside
-        & (np.bitwise_and.reduce(face_codes, axis=1) == 0)
-    )
+    touches = (combined < INVALID_XY) & ~inside & ((a & b & c) == 0)
     clipped = []
     for polygon in vertices[faces[touches]]:
         for axis, edge, sign in (

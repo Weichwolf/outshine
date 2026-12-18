@@ -5,13 +5,20 @@ from weakref import ref
 import numpy as np
 import shapely
 
-from .mesh_crop import crop_triangles
+from .mesh_crop import INVALID_XY, crop_triangles, window_codes
 
 FACES_PER_BLOCK = 256
 
 
 def scan_window_faces(vertices, faces, bounds):
     lower, upper = np.asarray(bounds).reshape(2, 2)
+    faces = np.asarray(faces)
+    if not len(faces):
+        return np.empty(0, dtype=np.intp)
+    # For sparse subsets, gather corners only for the referenced faces.
+    if faces.shape[1] == 3 and len(vertices) <= 12 * len(faces):
+        a, b, c = window_codes(vertices, lower, upper)[faces.T]
+        return np.flatnonzero(((a & b & c) == 0) & ((a | b | c) < INVALID_XY))
     corners = vertices[faces, :2]
     return np.flatnonzero(
         ((corners.max(axis=1) >= lower) & (corners.min(axis=1) <= upper)).all(axis=1)
@@ -34,9 +41,14 @@ def box_faces(vertices, faces, low, high):
 
 class FaceWindows:
     def __init__(self, vertices, faces):
-        corners = vertices[faces, :2]
-        self.low = corners.min(axis=1)
-        self.high = corners.max(axis=1)
+        # Reduce over contiguous face streams instead of short XY rows.
+        self.low = np.empty((len(faces), 2), dtype=vertices.dtype)
+        self.high = np.empty_like(self.low)
+        indices = np.ascontiguousarray(faces.T)
+        for axis in range(2):
+            values = vertices[:, axis][indices]
+            self.low[:, axis] = values.min(axis=0)
+            self.high[:, axis] = values.max(axis=0)
         middle = (self.low + self.high) * 0.5
         bands = max(1, int(np.sqrt(len(faces) / FACES_PER_BLOCK)))
         east = middle[:, 0] - middle[:, 0].min(initial=np.inf)
