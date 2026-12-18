@@ -10,7 +10,7 @@ import numpy as np
 import shapely
 from PIL import Image, ImageDraw
 from scipy.interpolate import RegularGridInterpolator
-from shapely.geometry import box, shape
+from shapely.geometry import box
 
 from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.transport.bridge_approach import (
@@ -41,7 +41,11 @@ from outshine.sources.tiles import (
     decode_vector,
     tile_source,
 )
-from outshine.sources.vector_geometry import metric_polygons, tile_rect
+from outshine.sources.vector_geometry import (
+    metric_polygons,
+    metric_tile_features,
+    tile_rect,
+)
 from outshine.terrain.bedrock_face import (
     ROCK_FACE_CONTACT_M,
     rock_face_exposure,
@@ -1067,6 +1071,7 @@ def regional_transport(
             group = data.get(name)
             if not group:
                 continue
+            selected = []
             for f in group["features"]:
                 props = f["properties"]
                 if (
@@ -1081,12 +1086,11 @@ def regional_transport(
                     )
                 ):
                     continue
-                geom = shapely.transform(
-                    shape(f["geometry"]),
-                    lambda xy, scale=group["extent"], origin=nw, delta=se - nw: (
-                        origin + xy / scale * delta
-                    ),
-                )
+                selected.append(f)
+            if not selected:
+                continue
+            for geom, f in metric_tile_features(selected, group["extent"], nw, se):
+                props = f["properties"]
                 if name == "water":
                     water_shapes.append(shapely.make_valid(geom))
                 else:

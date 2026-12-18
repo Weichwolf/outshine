@@ -6,7 +6,6 @@ from math import isfinite
 
 import numpy as np
 import shapely
-from shapely.geometry import shape
 
 from outshine.architecture.transport.footway_joins import (
     footway_joins,
@@ -24,6 +23,7 @@ from outshine.architecture.transport.route_class import (
 from outshine.geometry import triangle_projection
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, incident_triangles
 from outshine.materials.channel_bank import CHANNEL_BANK
+from outshine.sources.vector_geometry import metric_tile_features
 
 PASSAGE_WIDTH_M = 0.80
 BUS_LANE_WIDTH_M = 3.4
@@ -786,17 +786,13 @@ def at_grade_routes(
 
 
 def metric_at_grade_features(group, nw, se):
-    return (
-        (
-            shapely.transform(
-                shape(feature["geometry"]),
-                lambda xy: nw + xy / group["extent"] * (se - nw),
-            ),
-            feature["properties"],
-        )
-        for feature in group.get("features", ())
+    selected = [
+        feature for feature in group.get("features", ())
         if at_grade_width(feature["properties"]) is not None
-    )
+    ]
+    if selected:
+        for geom, feature in metric_tile_features(selected, group["extent"], nw, se):
+            yield geom, feature["properties"]
 
 
 def indexed_surface_elevations(mesh):

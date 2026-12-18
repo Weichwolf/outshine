@@ -3,9 +3,9 @@
 from collections import defaultdict
 
 import shapely
-from shapely.geometry import shape
 from shapely.ops import substring
 
+from outshine.sources.vector_geometry import tile_shapes
 from outshine.terrain.ground_surface import at_grade_width
 
 from .access_selection import AccessOmission, building_index, tile_cell_metres
@@ -126,7 +126,7 @@ def select_driveway_bypasses(data, tile):
     if not driveways:
         return data, ()
     parts, owners = shapely.get_parts(
-        [shape(row["geometry"]) for row in features], return_index=True
+        tile_shapes([row["geometry"] for row in features]), return_index=True
     )
     roads = tuple(_road_parts(features, parts, owners))
     if not roads:

@@ -9,6 +9,7 @@ from shapely.geometry import shape
 
 from outshine.geometry.geodesy import metres_at
 from outshine.sources.tiles import tile_geography
+from outshine.sources.vector_geometry import tile_shapes
 from outshine.terrain.ground_surface import GroundRouteReplacement, at_grade_width
 
 
@@ -67,7 +68,7 @@ def _tile_geometry(layer, extent):
     if layer and layer["features"]:
         scale = extent / layer["extent"]
         return shapely.transform(
-            [shape(f["geometry"]) for f in layer["features"]], lambda xy: xy * scale
+            tile_shapes([f["geometry"] for f in layer["features"]]), lambda xy: xy * scale
         )
     return ()
 

@@ -4,18 +4,51 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
+import shapely
 from outshine.geometry.geodesy import metres_at
 from outshine.sources.tiles import covering_tiles, tile_geography
+from outshine.sources.vector_geometry import metric_tile_features, tile_shapes
 from outshine.vegetation.canopy_light import CanopyLight, StandGroundLight
 from outshine.vegetation.landscape_cover import open_ground_optics
 from outshine.vegetation.open_ground import OpenGroundHabitat
 from outshine.world import regional
 from outshine.world.rail_tunnel_elevation import load_elevation_samples
 from outshine.world.sources import LocalScene
-from shapely.geometry import LineString, MultiLineString, Polygon, box, mapping
+from shapely.geometry import LineString, MultiLineString, Polygon, box, mapping, shape
 
 
 class RegionalSourcesTest(unittest.TestCase):
+    def test_mixed_tile_shapes_keep_holes_open_rings_and_part_order(self):
+        shell = [(0, 0), (70, 0), (70, 70), (0, 70)]
+        hole = [(1, 1), (1, 6), (6, 6), (1, 1)]
+        second = [(110, 10), (150, 10), (120, 50)]
+        raw = [
+            {"type": "MultiPolygon", "coordinates": [[shell, hole], [second]]},
+            {"type": "LineString", "coordinates": shell},
+            {"type": "Polygon", "coordinates": [second]},
+            {"type": "MultiLineString", "coordinates": [second, shell]},
+            {"type": "Point", "coordinates": (-1, 3)},
+            {"type": "Polygon", "coordinates": [shell, hole]},
+            {"type": "MultiPolygon", "coordinates": [[second], [shell, hole]]},
+        ]
+        expected = [shape(item).wkb for item in raw]
+        self.assertEqual(shapely.to_wkb(tile_shapes(raw)).tolist(), expected)
+        for empty in ({"type": "Polygon", "coordinates": []}, {"type": "Polygon", "coordinates": [[]]}):
+            actual = tile_shapes([empty, *raw])
+            self.assertEqual(shapely.to_wkb(actual).tolist(), [shape(empty).wkb, *expected])
+
+    def test_tile_projection_keeps_original_feature_identity_across_batches(self):
+        features = [
+            {"geometry": mapping(LineString([(i, 15), (i + 2, 0)])), "properties": {}}
+            for i in range(513)
+        ]
+        nw, se = np.array([-1.2, 51.7]), np.array([2.5, 7.1])
+        actual = list(metric_tile_features(features, 512, nw, se))
+        for (line, original), feature in zip(actual, features, strict=True):
+            self.assertIs(original, feature)
+            expected = shapely.transform(shape(feature["geometry"]), lambda xy: nw + xy / 512 * (se - nw))
+            self.assertEqual(line.wkb, expected.wkb)
+
     def test_building_foundations_see_both_fragments_from_either_side_of_a_tile_edge(
         self,
     ):

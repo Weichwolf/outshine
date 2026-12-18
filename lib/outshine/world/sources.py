@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
-from shapely.geometry import box, shape
+from shapely.geometry import box
 
 from outshine.architecture.buildings.building_footprints import (
     building_footprint_omission,
@@ -74,6 +74,7 @@ from outshine.sources.tiles import (
     tile_geography,
     tile_source,
 )
+from outshine.sources.vector_geometry import tile_shapes
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width, route_area
 from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.water.connected_water import (
@@ -864,7 +865,7 @@ class LocalScene:
                     and feature.get("id")
                 ):
                     tags = tags | {"id": feature["id"]}
-                geometries.append(shape(feature["geometry"]))
+                geometries.append(feature["geometry"])
                 properties.append(tags)
                 if len(geometries) == 256:
                     yield from _projected_batch(name, geometries, properties, local)
@@ -875,5 +876,5 @@ class LocalScene:
 
 
 def _projected_batch(name, geometries, properties, local):
-    for geometry, tags in zip(shapely.transform(geometries, local), properties, strict=True):
+    for geometry, tags in zip(shapely.transform(tile_shapes(geometries), local), properties, strict=True):
         yield name, geometry, tags
