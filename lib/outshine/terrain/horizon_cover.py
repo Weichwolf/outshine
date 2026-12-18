@@ -346,9 +346,9 @@ def distant_cover(
     return replace(cover, receipts=tuple(receipts), crown_envelope=crown_envelope)
 
 
-def atlas_indices(mask):
-    for first in range(0, len(mask), 96):
-        rows, cols = np.nonzero(mask[first:first + 96])
+def atlas_indices(mask, strip=96):
+    for first in range(0, len(mask), strip):
+        rows, cols = np.nonzero(mask[first:first + strip])
         if len(rows):
             yield rows + first, cols
 
@@ -507,6 +507,25 @@ class TerrainField:
 
         return axis(self.shape[0], self.nodes.shape[0]), axis(self.shape[1], self.nodes.shape[1])
 
+    def required_nodes(self, occupied):
+        """Find the bilinear corners used by any quarter of an occupied texel."""
+        cells = occupied
+        for axis, (base, _) in enumerate(self._axes):
+            # The grid never exceeds the texel count. Each quarter therefore
+            # visits every cell in order, with possibly different run lengths.
+            if self.nodes.shape[axis] == self.shape[axis] + 1:
+                continue
+            runs = []
+            for offset in (0, 1):
+                starts = np.flatnonzero(np.diff(base[offset::2], prepend=-1))
+                runs.append(np.logical_or.reduceat(cells, starts, axis=axis))
+            cells = runs[0] | runs[1]
+        nodes = np.zeros(self.nodes.shape[:2], dtype=bool)
+        nodes[:-1, :-1] = cells
+        nodes[:-1, 1:] |= cells
+        nodes[1:] |= nodes[:-1]
+        return nodes
+
     def at_subpixels(self, rows, cols):
         """Interpolate at the same four cell centres used by the cover labels."""
         (row, dy), (col, dx) = self._axes
@@ -589,15 +608,16 @@ def _quarter_coordinates(rows, cols, selected):
     return 2 * rows[pixel] + (quarter >> 1), 2 * cols[pixel] + (quarter & 1)
 
 
-def terrain_field(source, sample, lower, upper, shape, texel_m, channels):
+def terrain_field(source, sample, lower, upper, shape, texel_m, channels, *, occupied=None):
     height, width = shape
     grid = np.clip(np.ceil((upper - lower) / texel_m).astype(int), 1, (width, height))
     step = (upper - lower) / grid
     sampled = np.zeros((grid[1] + 1, grid[0] + 1, channels), dtype=np.float32)
-    enabled = np.ones(sampled.shape[:2], dtype=bool)
+    field = TerrainField(sampled, shape)
+    enabled = np.ones(sampled.shape[:2], dtype=bool) if occupied is None else field.required_nodes(occupied)
     for rows, cols, lat, lon in atlas_cells(enabled, source, lower - 0.5 * step, upper + 0.5 * step):
         sampled[rows, cols] = sample(source.metric(lon, lat))
-    return TerrainField(sampled, shape)
+    return field
 
 
 def open_ground_field(habitat, lower, upper, shape, texel_m, *, regional=False, soil=None):
@@ -680,14 +700,19 @@ def sparse_woodland_pixels(source, sparse_woodland, subpixels, lower, upper, tex
     return optics * eligible[..., None]
 
 
-def woodland_view_field(source, view, lower, upper, shape, side_ratio, occupied):
+def woodland_view_field(source, view, lower, upper, occupied, side_ratio):
+    shape = occupied.shape
     pitch = (upper - lower) / shape[::-1]
     probe = max(2 * CROWN_HEIGHT_M, max(pitch))
 
     def sample(xy):
         return view.ground_path(xy, probe, side_ratio)[:, None]
 
-    return terrain_field(source, sample, lower, upper, shape, 2 * probe, 1).scalar_sampler(occupied)
+    count = np.count_nonzero(occupied)
+    # Bilinear footprints overlap heavily on nearly continuous stands.
+    mask = occupied if count < 0.9 * occupied.size else None
+    field = terrain_field(source, sample, lower, upper, shape, 2 * probe, 1, occupied=mask)
+    return field.scalar_sampler(count)
 
 
 def _quarter_sum(values, pixel, selected, count):
@@ -837,8 +862,7 @@ def regional_vegetation(
         occupied = _woodland_cells(subpixels, woodland)
         if density is not None and structure is None and occupied.any():
             view_field = woodland_view_field(
-                source, crown_view, origin, lower + stop * pitch, (h, w), crown_side_ratio,
-                np.count_nonzero(occupied),
+                source, crown_view, origin, lower + stop * pitch, occupied, crown_side_ratio,
             )
         rows, cols = np.nonzero(occupied & (distance < woodland_crown_reach(focal)))
         if len(rows):
@@ -970,7 +994,7 @@ def pack_crown_profile(profile):
 
 
 def apply_horizon_closure(
-    pixels, profile, codes, lower, upper, source, woodland, *, structure, stocking, ground, soil,
+    pixels, profile, codes, lower, upper, source, woodland, stands, *, structure, stocking, ground, soil,
     moss_suitability, rooted_cover=None, stocked_depth=None, crown_view=None, crown_side_ratio=1.0,
 ):
     """Apply local stand closure to the material-only horizon."""
@@ -978,7 +1002,6 @@ def apply_horizon_closure(
     pitch = (upper - lower) / (width, height)
     subpixels = codes.reshape(height, 2, width, 2)
     density = stocking.reshape(subpixels.shape) if stocking is not None else None
-    stands = _woodland_cells(subpixels, woodland)
     read_ground = (
         ground.woodland_sampler(np.count_nonzero(stands))
         if ground is not None and structure is None else None
@@ -986,9 +1009,10 @@ def apply_horizon_closure(
     view_field = None
     if density is not None and crown_view is not None and structure is None:
         view_field = woodland_view_field(
-            source, crown_view, lower, upper, (height, width), crown_side_ratio, np.count_nonzero(stands),
+            source, crown_view, lower, upper, stands, crown_side_ratio,
         )
-    batches = atlas_indices(stands) if structure is None else atlas_cells(stands, source, lower, upper)
+    # Keep the shared quarters and the two RGBA accumulators in short strips.
+    batches = atlas_indices(stands, strip=8) if structure is None else atlas_cells(stands, source, lower, upper)
     for rows, cols, *geography in batches:
         if structure is not None:
             lat, lon = geography
@@ -997,6 +1021,11 @@ def apply_horizon_closure(
             if not used.any():
                 continue
             rows, cols, lat, lon = (field[used] for field in (rows, cols, lat, lon))
+        else:
+            # A mixed pixel uses the same four densities and sight lines for
+            # every species. Gather each quartet once before selecting rows.
+            densities = density[rows, :, cols, :]
+            paths = view_field(rows, cols) if view_field is not None else None
         labels = subpixels[rows, :, cols, :]
         delta = np.zeros((len(rows), 4))
         projected = np.zeros((len(rows), 4))
@@ -1015,14 +1044,14 @@ def apply_horizon_closure(
                 row, col = rows[selected], cols[selected]
                 mask = match[selected]
                 occupied, floor, nadir = sampled_woodland(
-                    density[row, :, col, :], mask, optics, 1.0,
+                    densities[selected], mask, optics, 1.0,
                     ground=ground, pixels=(row, col), soil=soil, moss_suitability=moss_suitability,
                     stocked_depth=stocked_depth, read_ground=read_ground,
                     rooted=(
                         rooted_cover.subpixels(row, col, lower, pitch, mask=mask)
                         if rooted_cover is not None else None
                     ),
-                    view_path=view_field(row, col) if view_field is not None else None,
+                    view_path=paths[selected] if paths is not None else None,
                 )
             difference = optics.crown - optics.ground
             old = optics.ground + optics.effective_closure(optics.closure) * difference
@@ -1233,18 +1262,24 @@ def rasterize_cover(
             pixels[:] = np.rint(np.clip(pixels + 255 * difference, 0, 255))
     woodland_profile = None
     if woodland:
-        profiles = np.zeros((256, 4), dtype=np.uint8)
-        for code, optics in woodland.items():
-            occupied = optics.effective_closure(optics.closure)
-            profiles[code] = pack_crown_profile(crown_profile(occupied, 1 - occupied, optics))
-        if np.isin(codes, tuple(woodland)).any():
-            woodland_profile = np.stack([
-                np.asarray(values.point(channel.tolist()).resize((size, size), Image.Resampling.BOX))
-                for channel in profiles.T
-            ], axis=-1)
+        stands = _woodland_cells(codes.reshape(size, 2, size, 2), woodland)
+        if stands.any():
+            if stocking is not None and forest_structure is None:
+                # Generated closure overwrites every wooded cell. Inventory
+                # closure below only overwrites cells inside its own bounds.
+                woodland_profile = np.zeros_like(pixels)
+            else:
+                profiles = np.zeros((256, 4), dtype=np.uint8)
+                for code, optics in woodland.items():
+                    occupied = optics.effective_closure(optics.closure)
+                    profiles[code] = pack_crown_profile(crown_profile(occupied, 1 - occupied, optics))
+                woodland_profile = np.stack([
+                    np.asarray(values.point(channel.tolist()).resize((size, size), Image.Resampling.BOX))
+                    for channel in profiles.T
+                ], axis=-1)
             if forest_structure is not None or stocking is not None:
                 apply_horizon_closure(
-                    pixels, woodland_profile, codes, lower, upper, source, woodland,
+                    pixels, woodland_profile, codes, lower, upper, source, woodland, stands,
                     structure=forest_structure, stocking=stocking, ground=ground, soil=soil,
                     moss_suitability=vegetation_prior.moss, rooted_cover=rooted_cover, stocked_depth=stocked_depth,
                     crown_view=crown_view, crown_side_ratio=crown_side_ratio,
