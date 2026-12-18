@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from outshine.geometry.mesh_crop import INVALID_XY, window_codes
 from outshine.geometry.triangulation import minimum_angle, split_edges
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.water.shore_grade import smoothstep
@@ -65,15 +66,16 @@ class TerrainProjection:
 def shared_longest_edges(vertices, faces, eligible):
     """Find interior longest-edge pairs so every split has two conforming parents."""
     rows = np.flatnonzero(eligible)
-    candidates = faces[rows][:, EDGES]
-    xy = vertices[candidates, :2]
-    length2 = ((xy[:, :, 1] - xy[:, :, 0]) ** 2).sum(axis=2)
+    corners = faces[rows]
+    xy = vertices[corners, :2]
+    length2 = ((xy - np.roll(xy, -1, axis=1)) ** 2).sum(axis=2)
     columns = length2.argmax(axis=1)
-    edges = np.sort(candidates[np.arange(len(rows)), columns], axis=1)
+    edges = np.sort(np.take_along_axis(corners, EDGES[columns], axis=1), axis=1)
     keys = edges[:, 0].astype(np.int64) * len(vertices) + edges[:, 1]
     order = np.argsort(keys, kind="stable")
-    _, starts, counts = np.unique(keys[order], return_index=True, return_counts=True)
-    pairs = order[starts[counts == 2, None] + np.arange(2)]
+    ordered = keys[order]
+    starts = np.flatnonzero(np.r_[True, ordered[1:] != ordered[:-1], True])
+    pairs = order[starts[:-1][np.diff(starts) == 2, None] + np.arange(2)]
     return edges[pairs[:, 0]], rows[pairs], columns[pairs]
 
 
@@ -148,23 +150,36 @@ def outer_edge_error(vertices, triangles, columns, pending, surface_height, view
     return error[pending_edges].max(axis=1)
 
 
-def refine_regional_triangles(vertices, faces, labels, eligible, surface_height, view):
+def refine_regional_triangles(
+    vertices, faces, labels, eligible, surface_height, view, *, movable=None,
+):
     """Refine fitted terrain using projected spacing and height residuals."""
     budget = EXTRA_FACES_PER_TILE // 2
     for level in range(BISECTION_LEVELS):
         screen, depth = view.pixels(vertices)
-        projected = screen[faces]
-        # Leave a margin for features that cross the image boundary.
+        # Classify each vertex once. Reject faces behind the near plane or
+        # entirely beyond any one side of the padded reference frame.
         margin = 1.25 * REFERENCE_HALF_FRAME
-        around_view = ((projected.min(axis=1) <= margin) & (
-            projected.max(axis=1) >= -margin
-        )).all(axis=1)
-        visible = eligible & around_view & (depth[faces] > 0.05).all(axis=1)
+        codes = window_codes(screen, -margin, margin)
+        codes[~(depth > 0.05)] = INVALID_XY
+        a, b, c = codes[faces.T]
+        visible = eligible & ((a & b & c) == 0) & ((a | b | c) < INVALID_XY)
+        if not visible.any():
+            break
+        if level == 0 and movable is not None:
+            # A split requires two visible parents. Only their candidate
+            # vertices need the exact route, bank and seam exclusion tests.
+            used = np.zeros(len(vertices), dtype=bool)
+            used[faces[visible]] = True
+            allowed = np.zeros_like(used)
+            allowed[used] = movable(vertices[used, :2])
+            eligible = visible & allowed[faces].all(axis=1)
+            visible = eligible
         edges, parents, columns = shared_longest_edges(vertices, faces, visible)
         if not len(edges):
             break
 
-        pixel_edges = projected[parents]
+        pixel_edges = screen[faces[parents]]
         spans = np.linalg.norm(pixel_edges - np.roll(pixel_edges, 1, axis=2), axis=-1)
         span_score = spans.max(axis=(1, 2)) / EDGE_TARGET_PX
         original = vertices[edges].mean(axis=1)
