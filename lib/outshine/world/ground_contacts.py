@@ -335,7 +335,6 @@ from outshine.terrain.ground_surface import (
     at_grade_width,
     carriageway_footprint,
     cut_terrain,
-    partition_triangles,
     replace_terrain_patch,
     route_area,
     stair_soil_edges,
@@ -352,6 +351,7 @@ from outshine.terrain.native_tracks import (
 from outshine.terrain.open_trails import paired_trails, trail_shoulders
 from outshine.terrain.salt_tracks import salt_road_wear
 from outshine.terrain.support_products import DeckFaces, SupportProducts
+from outshine.terrain.surface_partition import partition_tile
 from outshine.terrain.wall_ground import WallGround
 from outshine.water.shore_grade import SHORE_REACH_M, paved_revetments, shore_grade
 from outshine.water.shore_mesh import (
@@ -3449,13 +3449,14 @@ def _fit_ground_contacts(
         floor = passage.surface.mesh
         add_ground_surface(passage.route.material, floor.vertices, floor.triangles)
 
-    partitions = partition_triangles(
+    partitions = partition_tile(
         surface,
         indices,
         np.zeros(len(indices), dtype=int),
         names,
         footprints,
         breaks=breaks,
+        cache=getattr(source, "partition_cache", None),
     )
     partitions = fit_landing_grades(
         partitions, landing_sites, stair_tops, graded=graded
