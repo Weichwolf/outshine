@@ -102,29 +102,24 @@ def rooted_crown_horizon(height, centre, pitch, direction):
     horizon = np.zeros_like(receiver)
     direction = np.asarray(direction) * ROOTED_SHADOW_SUBDIVISIONS
 
-    def window(row_offset, col_offset):
-        return height[
-            rows.start + row_offset:rows.stop + row_offset,
-            cols.start + col_offset:cols.stop + col_offset,
-        ]
-
-    def horizontal(r, col, x):
-        if x == 0:
-            return window(r, col)
-        if x == 1:
-            return window(r, col + 1)
-        return (1 - x) * window(r, col) + x * window(r, col + 1)
+    def window(span, offset):
+        return height[span, cols.start + offset:cols.stop + offset]
 
     for step in CANOPY_RAY_STEPS:
         col_sample, row_sample = step * direction
         col, row = np.floor((col_sample, row_sample)).astype(int)
         x, y = float(col_sample - col), float(row_sample - row)
-        if y == 0:
-            raised = horizontal(row, col, x)
-        elif y == 1:
-            raised = horizontal(row + 1, col, x)
+        # Neighbouring receivers share the horizontal interpolation of one
+        # row. Include the extra row only for a fractional vertical offset.
+        if y == 1:
+            row, y = row + 1, 0.
+        span = slice(rows.start + row, rows.stop + row + (y != 0))
+        if x == 0 or x == 1:
+            raised = window(span, col + int(x))
         else:
-            raised = (1 - y) * horizontal(row, col, x) + y * horizontal(row + 1, col, x)
+            raised = (1 - x) * window(span, col) + x * window(span, col + 1)
+        if y:
+            raised = (1 - y) * raised[:-1] + y * raised[1:]
         np.maximum(horizon, (raised - receiver) / (step * pitch), out=horizon)
     return horizon
 
@@ -206,6 +201,22 @@ def _crown_sky(envelope, tile, pitch, source, key):
     return field[:split].reshape(padded), centre, field[split:].reshape(shape)
 
 
+def _receiver_mean(values, *, rgba_dtype=None):
+    """Average four receivers in the same order as the original NumPy reduction."""
+    if values.shape[1] != 2 or values.shape[3] != 2 or values.shape[2] == 1:
+        return values.mean(axis=(1, 3), dtype=rgba_dtype)
+    # Single-channel rows are contiguous and reduced in pairs. Interleaved
+    # crown channels accumulate the four corners in sequence instead.
+    total = np.add(values[:, 0, :, 0], values[:, 0, :, 1], dtype=rgba_dtype)
+    if rgba_dtype is None:
+        total += values[:, 1, :, 0] + values[:, 1, :, 1]
+    else:
+        total += values[:, 1, :, 0]
+        total += values[:, 1, :, 1]
+    total *= 0.25
+    return total
+
+
 def rooted_lighting(envelope, beam, side_ratio, *, source=None):
     """Reuse the diffuse sky while projecting the current beam and omitted trees afresh."""
     shadows = _floor_shadows(envelope, beam, side_ratio)
@@ -229,13 +240,12 @@ def rooted_lighting(envelope, beam, side_ratio, *, source=None):
         height, centre, sky = _crown_sky(envelope, tile, pitch, source, key)
         horizon = partial(rooted_crown_horizon, height, centre, pitch)
         sun = _sun_visibility(height[centre], beam, horizon)
-        subpixels = np.stack(
-            (sun * weight, sky * weight, height[centre] * (weight / CANOPY_LIGHT_HEIGHT_M), weight),
-            axis=-1,
-        )
-        result[tile] = subpixels.reshape(
-            bottom - row, subdivisions, right - col, subdivisions, 4,
-        ).mean(axis=(1, 3))
+        channels = sun * weight, sky * weight, height[centre] * (weight / CANOPY_LIGHT_HEIGHT_M), weight
+        shape = bottom - row, subdivisions, right - col, subdivisions
+        # Match the promoted precision and row-major accumulation of stacked RGBA.
+        dtype = np.result_type(*channels)
+        for channel, values in enumerate(channels):
+            result[tile][..., channel] = _receiver_mean(values.reshape(shape), rgba_dtype=dtype)
     return result, floor
 
 
@@ -266,8 +276,8 @@ class _FloorShadows:
         weight = weight * self.support
         loss = (-np.expm1(-depth.reshape(weight.shape)) * weight).astype(weight.dtype)
         shape = rows, subdivisions, cols, subdivisions
-        tile[..., 0] = loss.reshape(shape).mean(axis=(1, 3))
-        tile[..., 3] = weight.reshape(shape).mean(axis=(1, 3))
+        tile[..., 0] = _receiver_mean(loss.reshape(shape))
+        tile[..., 3] = _receiver_mean(weight.reshape(shape))
 
 
 def _floor_shadows(envelope, beam, side_ratio):
