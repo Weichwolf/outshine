@@ -9,9 +9,10 @@ from outshine.terrain.inferred_scree import CLAST_BANDS, inferred_scree_field
 from outshine.terrain.lava_blocks import basalt_bank_field, lava_block_field, lava_sites
 from outshine.terrain.mapped_scree import SCREE_MARGIN_M, mapped_scree, scree_field
 from outshine.terrain.moraine import MORAINE_CLAST, MORAINE_PROFILE, mapped_moraine
-from outshine.terrain.rock_support import rock_support
+from outshine.terrain.rock_support import _site_windows, rock_support
 from outshine.terrain.shingle import mapped_shingle, shingle_cobbles
 from outshine.terrain.volcanic import BASALT_BANK_FORM, BASALT_FORM, BLOCK_LAVA_FORM
+from outshine.vegetation.open_cover import planting_surface
 from outshine.water.shore_grade import ShoreGrade, ShoreProtection
 from shapely.affinity import translate
 
@@ -73,7 +74,8 @@ class MappedScreeTests(unittest.TestCase):
     def test_inferred_scree_leaves_unfragmented_support_clear(self):
         soil = SimpleNamespace(sample=lambda lat, lon: np.zeros((len(lat), 2)))
         surfaces = {"ground": plane(-10, -10, 10, 10)}
-        self.assertIsNone(inferred_scree_field(soil, self.source, surfaces, np.array([0., 0., 2.]), 800, 7))
+        with patch("outshine.terrain.inferred_scree.rock_support", side_effect=AssertionError):
+            self.assertIsNone(inferred_scree_field(soil, self.source, surfaces, np.array([0., 0., 2.]), 800, 7))
 
     def test_unresolved_clast_handoff_changes_relief_without_moving_the_block(self):
         vertices, faces = plane(-10, -10, 10, 10)
@@ -87,7 +89,7 @@ class MappedScreeTests(unittest.TestCase):
         radius = low * (high / low) ** (mark[0, 1] ** 1.4)
         distance = np.linalg.norm(np.r_[point[0], point[0] @ grade] - eye)
 
-        def candidates(source, substrate, centre, seed, band, clearance):
+        def candidates(source, substrate, centre, seed, band):
             if band == CLAST_BANDS[-1]:
                 yield point, mark
 
@@ -259,6 +261,39 @@ class MappedScreeTests(unittest.TestCase):
         self.assertTrue(np.all(exposed[:16] < 0.0))
         self.assertGreater(exposed.max(), 0.35)
         self.assertTrue(near.field.footprints.disjoint(wet.union(protected)))
+
+    def test_sparse_support_keeps_crossing_faces_and_route_clearance_at_cell_edges(self):
+        sites = np.array([[-8., -8.], [24., 12.]])
+        patches = [plane(-30, -30, 30, 30), plane(14, -27, 16, -25)]
+        vertices = np.concatenate([v for v, _ in patches])
+        faces = np.concatenate([np.array(f) + 4 * i for i, (_, f) in enumerate(patches)])
+        support = _site_windows(sites, 4.)((vertices, faces))
+        np.testing.assert_array_equal(support[1], faces[:2])
+        surfaces = {
+            "ground": (vertices, faces),
+            "sidewalk": plane(-4.1, -40, -3, 40),
+        }
+        centre = np.zeros(2)
+        full = rock_support(surfaces, centre, 40., None)
+        sparse = rock_support(surfaces, centre, 40., None, sites=sites, site_radius_m=3.7)
+        probes = np.vstack([sites, sites + (3.7, 0), sites - (0, 3.7)])
+        np.testing.assert_array_equal(sparse[0](probes), full[0](probes))
+        np.testing.assert_array_equal(
+            shapely.contains_xy(sparse[1], *probes.T), shapely.contains_xy(full[1], *probes.T),
+        )
+        self.assertFalse(shapely.contains_xy(sparse[1], -4.3, -8.))
+
+    def test_planting_surface_keeps_closed_bounds_and_face_order(self):
+        rng = np.random.default_rng(581)
+        vertices = rng.uniform(-25., 25., (700, 3))
+        faces = rng.integers(0, len(vertices), (400, 3))
+        vertices[:3] = [(-9, 5, 0), (-16, 10, 1), (-16, 2, 3)]
+        faces[0] = [0, 1, 2]
+        xy = vertices[faces, :2]
+        keep = ((xy.max(axis=1) >= -9) & (xy.min(axis=1) <= 9)).all(axis=1)
+        selected, indices = planting_surface({"ground": (vertices, faces)}, np.zeros(2), ("ground",), reach=8.)
+        np.testing.assert_array_equal(selected[indices], vertices[faces[keep]])
+        np.testing.assert_array_equal(selected[:3], vertices[:3])
 
     def test_rock_support_closes_rounding_seams_without_relaxing_clearance(self):
         west, west_faces = plane(-4, -4, 0.2e-6, 4)
