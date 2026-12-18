@@ -38,6 +38,7 @@ from outshine.materials.ground_detail import (
     detail_response,
     detail_scale,
     ground_detail,
+    noise,
     surface_detail_scale,
     sward_tint,
 )
@@ -244,6 +245,18 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_tile_noise_matches_wrapped_discrete_gaussian(self):
+        for scale in (0.65, 12, (46, 29), (0, 97)):
+            with self.subTest(scale=scale):
+                rng = np.random.default_rng(53)
+                reference = np.random.default_rng(53)
+                actual = noise(rng, scale)
+                field = reference.standard_normal(actual.shape)
+                filtered = gaussian_filter(field, scale, mode="wrap")
+                expected = np.clip(filtered / filtered.std(), -3, 3)
+                np.testing.assert_allclose(actual, expected, atol=1e-12, rtol=0)
+                self.assertEqual(rng.random(), reference.random())
+
     def test_neutral_bedrock_retains_metre_scale_detail_when_filtered(self):
         self.assertEqual(SURFACE_DETAIL["bare rock"], BEDROCK_DETAIL)
         self.assertNotEqual(SURFACE_DETAIL["granodiorite rock"], BEDROCK_DETAIL)
