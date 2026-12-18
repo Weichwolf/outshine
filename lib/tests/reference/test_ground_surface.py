@@ -46,6 +46,7 @@ from outshine.terrain.ground_surface import (
     MEADOW_MARGIN_M,
     ROAD_WIDTH,
     TRAIL_SHOULDER_M,
+    _label_centres,
     at_grade_routes,
     carriageway_footprint,
     dirt_road_weights,
@@ -1426,6 +1427,21 @@ class GroundSurfaceTest(unittest.TestCase):
         np.testing.assert_allclose(
             grass_bank.weights(remeshed), np.r_[weights[face], weights[face].mean()]
         )
+
+    def test_centre_blocks_preserve_priority_holes_edges_and_partial_last_block(self):
+        x, y = np.meshgrid(np.arange(43), np.arange(25))
+        xy = np.column_stack((x.ravel(), y.ravel())).astype(float)
+        base = np.where(xy[:, 0] == 8, 1, 0)
+        patch = box(1, 1, 18, 21).difference(box(4, 4, 9, 9))
+        paving = shapely.MultiPolygon((patch, box(39, 19, 45, 29)))
+        footprints = {3: paving, 2: box(6, 3, 25, 20), 4: shapely.Polygon()}
+        for mask in (None, 0):
+            expected = surface_labels(shapely.points(xy), base, footprints, cover_base=mask)
+            actual = _label_centres(xy, base, footprints, mask)
+            np.testing.assert_array_equal(actual, expected, strict=True)
+        # Broad overlaps trigger the point index after some lower-priority writes.
+        stacked = {i: box(-1, -1, 50, 50) for i in range(2, 14)}
+        np.testing.assert_array_equal(_label_centres(xy, base, stacked, 0), np.where(base, 1, 2))
 
     def test_terrain_material_priority_keeps_polygon_boundaries_outside(self):
         paving = shapely.MultiPolygon((box(0, 0, 4, 4), box(8, 0, 10, 2)))

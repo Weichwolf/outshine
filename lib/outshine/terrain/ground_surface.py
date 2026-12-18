@@ -923,6 +923,43 @@ def surface_labels(points, base, footprints, *, cover_base=None):
     return labels
 
 
+def _label_centres(xy, base, footprints, cover_base):
+    """Index runs of nearby triangle centres instead of individual points."""
+    if not len(xy) or not footprints:
+        return base
+    width = 32
+    parts, owners = shapely.get_parts(tuple(footprints.values()), return_index=True)
+    if len(xy) < 1024 or len(parts) * width > len(xy):
+        return surface_labels(shapely.points(xy), base, footprints, cover_base=cover_base)
+
+    starts = np.arange(0, len(xy), width)
+    low = np.minimum.reduceat(xy, starts, axis=0)
+    high = np.maximum.reduceat(xy, starts, axis=0)
+    blocks = shapely.STRtree(shapely.box(*low.T, *high.T))
+    keys = tuple(footprints)
+    offsets = np.arange(width)
+    labels = base.copy()
+    # Unordered meshes can give blocks very wide envelopes. Bound the
+    # extra scans before switching to the individual point index.
+    remaining = 8 * len(starts)
+    # Write the highest priority footprint last. Test eligibility against
+    # the original material even where several footprints overlap.
+    for part, owner in zip(parts[::-1], owners[::-1], strict=True):
+        hits = blocks.query(part)
+        if not len(hits):
+            continue
+        remaining -= len(hits)
+        if remaining < 0:
+            return surface_labels(shapely.points(xy), base, footprints, cover_base=cover_base)
+        rows = (starts[hits, None] + offsets).ravel()
+        rows = rows[rows < len(xy)]
+        if cover_base is not None:
+            rows = rows[base[rows] == cover_base]
+        inside = shapely.contains_xy(part, xy[rows, 0], xy[rows, 1])
+        labels[rows[inside]] = keys[owner]
+    return labels
+
+
 def terrain_triangles(quads):
     return quads[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
 
@@ -1021,9 +1058,7 @@ def partition_triangles(
             inside &= fixed == cover_base
         fixed[inside] = label
     else:
-        fixed = surface_labels(
-            shapely.points(centres), fixed, footprints, cover_base=cover_base,
-        )
+        fixed = _label_centres(centres, fixed, footprints, cover_base)
     for label in np.unique(fixed):
         yield names[label], vertices, fixed_faces[fixed == label]
     if not crossing.any():
@@ -1032,7 +1067,7 @@ def partition_triangles(
     # A micron grid makes coincident edges stable during GEOS noding.
     grid = 1e-6
     border = shapely.union_all(np.r_[shapely.boundary(source), edges], grid_size=grid)
-    cells = shapely.get_parts(shapely.polygonize(shapely.get_parts(border)))
+    cells = shapely.get_parts(shapely.polygonize([border]))
     samples = shapely.point_on_surface(cells)
     cell, parent = shapely.STRtree(source).query(samples, predicate="within")
     labels = surface_labels(
