@@ -37,6 +37,14 @@ def _dissolve(xy):
         return shapely.set_precision(shapely.union_all(panels), MESH_FOOTPRINT_GRID_M)
 
 
+def simple_parts(geometries):
+    """Split nested collections for spatial queries, retaining holes and lines."""
+    parts = shapely.get_parts(geometries)
+    while np.any(shapely.get_type_id(parts) >= shapely.GeometryType.MULTIPOINT):
+        parts = shapely.get_parts(parts)
+    return parts
+
+
 def individual_polygons(geometries):
     """Repair each footprint independently, preserving holes and source ownership."""
     parts, owners = shapely.get_parts(geometries, return_index=True)

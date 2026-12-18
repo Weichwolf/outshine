@@ -7,7 +7,7 @@ from functools import cached_property
 import numpy as np
 import shapely
 
-from outshine.geometry.polygons import polygonal_area
+from outshine.geometry.polygons import polygonal_area, simple_parts
 
 from .channel_shore import ChannelShore
 from .connected_water import STILL_WATER
@@ -66,7 +66,9 @@ def surveyed_bank_profile(sample, points, rim, confidence):
 
 def bank_reservations(obstacles, water):
     """Keep whole obstacles within one bank reach plus one protection reach."""
-    parts = shapely.get_parts(obstacles)
+    # Repaired tile features can wrap thousands of buildings in a single
+    # MultiPolygon inside a GeometryCollection. Index each building separately.
+    parts = simple_parts(obstacles)
     index = shapely.STRtree(parts)
     _, hits = index.query(
         water, predicate="dwithin", distance=2 * SHORE_REACH_M + CONTACT_TOLERANCE_M

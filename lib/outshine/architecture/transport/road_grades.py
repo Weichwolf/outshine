@@ -9,6 +9,7 @@ import shapely
 from scipy.ndimage import binary_dilation, label
 from shapely.ops import substring
 
+from outshine.geometry.polygons import simple_parts
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     ROAD_WIDTH,
@@ -183,11 +184,7 @@ def _base_limits(index, carriageways):
 
 
 def _reserved_cells(vertices, quads, protected):
-    parts = shapely.get_parts(protected)
-    nested = shapely.get_type_id(parts) >= shapely.GeometryType.MULTIPOINT
-    while nested.any():
-        parts = np.r_[parts[~nested], shapely.get_parts(parts[nested])]
-        nested = shapely.get_type_id(parts) >= shapely.GeometryType.MULTIPOINT
+    parts = simple_parts(protected)
     if not len(parts):
         return np.zeros(len(quads), dtype=bool)
     kind = shapely.get_type_id(parts)

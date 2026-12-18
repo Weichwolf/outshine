@@ -1165,7 +1165,11 @@ class WaterSurfaceTests(TestCase):
         paving = box(1.2 * reach, -2, 3 * reach, 2)
         inland = box(4 * reach, -2, 5 * reach, 2)
         roads = shapely.MultiPolygon([paving, inland])
-        selected = bank_reservations([roads], [body.footprint])
+        repair = shapely.GeometryCollection([
+            shapely.GeometryCollection([roads, shapely.Point(6 * reach, 0)]),
+            shapely.LineString([(5 * reach, 0), (6 * reach, 0)]),
+        ])
+        selected = bank_reservations([repair], [body.footprint])
         self.assertEqual(list(selected), [paving])
         extent = box(-20, -15, 6 * reach, 15)
         x = np.linspace(0, reach, 101)
