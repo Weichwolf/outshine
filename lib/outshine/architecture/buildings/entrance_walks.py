@@ -10,6 +10,7 @@ from outshine.architecture.transport.grade_constraints import (
     corridor_faces,
 )
 from outshine.architecture.transport.heights import (
+    GRADE_NORMALIZED_TOLERANCE,
     HeightBudget,
     _gradient_matrix,
     _gradient_weights,
@@ -160,6 +161,34 @@ def _ease_steep_court(surface, fit, pins):
     return fit
 
 
+def _exceeds_walk_grade(surface, pins, grade):
+    """Prove infeasibility only along paths of actual mesh edges."""
+    # On each triangle the height change along an edge cannot exceed
+    # its horizontal length times the allowed gradient norm.
+    xy = surface.vertices[:, :2]
+    faces = surface.triangles
+    a, b = faces.ravel(), faces[:, [1, 2, 0]].ravel()
+    run = np.linalg.norm(xy[a] - xy[b], axis=1)
+    rise = run * abs(grade) * (1 + GRADE_NORMALIZED_TOLERANCE)
+    ids = np.fromiter(pins, dtype=np.intp)
+    levels = np.fromiter(pins.values(), dtype=float)
+    upper = np.full(len(xy), np.inf)
+    upper[ids] = levels
+    # Each pass extends the upper bounds by one edge in either direction.
+    # A partial search can miss a conflict, so leave undecided cases to the fit.
+    for _ in range(16):
+        previous = upper.copy()
+        np.minimum.at(upper, a, previous[b] + rise)
+        np.minimum.at(upper, b, previous[a] + rise)
+        # Cover the retry's quarter-tolerance motion and solver residuals
+        # at both endpoints, even when both are public path contacts.
+        if np.any(upper[ids] < levels - CONTACT_TOLERANCE_M):
+            return True
+        if np.array_equal(upper, previous):
+            break
+    return False
+
+
 def fit_entrance_walk(
     area,
     landing,
@@ -244,10 +273,11 @@ def fit_entrance_walk(
     if not np.isfinite(levels).all():
         return None
     contact_levels = dict(zip(on_contact, levels, strict=True))
+    pins = contact_levels | landing_pins
+    if _exceeds_walk_grade(surface, pins, grade):
+        return None
     frames = np.broadcast_to(np.eye(2) / grade, (len(surface.triangles), 2, 2))
-    fit = _fit_heights(
-        surface, frames, fixed=contact_levels | landing_pins, budget=FIT_BUDGET
-    )
+    fit = _fit_heights(surface, frames, fixed=pins, budget=FIT_BUDGET)
     if (
         fit.mesh is None
         and fit.report.get("reason") == "infeasible_contacts_or_grade_constraints"
