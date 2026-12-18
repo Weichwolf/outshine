@@ -42,6 +42,7 @@ from outshine.materials.cypress_litter import (
     CYPRESS_LITTER_SPAN_M,
     bake_cypress_litter,
 )
+from outshine.materials.detail_cache import material_tile
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
 from outshine.materials.evaporite_mat import (
     EVAPORITE_MAT,
@@ -735,7 +736,8 @@ def masonry_bond(rng, grain, rows_per_tile, columns_per_tile, *, joint_scale=1.0
 
 
 def beech_scars(rng):
-    y, x = np.indices((SIZE, SIZE), dtype=np.float32)
+    axis = np.arange(SIZE, dtype=np.float32)
+    x, y = axis[None, :], axis[:, None]
     scars = np.zeros((SIZE, SIZE), dtype=np.float32)
     centres = rng.uniform(0, SIZE, (30, 2))
     dimensions = rng.uniform((4, 1.3), (17, 3.1), centres.shape)
@@ -991,12 +993,13 @@ def wall_runoff():
     """Bake irregular, gravity-aligned mineral streaks fading below the crest."""
     rng = np.random.default_rng(0x5CB721)
     x = (np.arange(SIZE)[None, :] + 0.5) * RUNOFF_WIDTH_M / SIZE
-    drop = (np.arange(SIZE)[:, None] + 0.5) * RUNOFF_DROP_M / SIZE
+    rows = (np.arange(SIZE)[:, None] + 0.5) * RUNOFF_DROP_M / SIZE
     stain = np.zeros((SIZE, SIZE))
     for _ in range(38):
         centre = rng.uniform(0, RUNOFF_WIDTH_M)
         width = rng.uniform(0.045, 0.21)
         length = rng.uniform(0.25, 4.4)
+        drop = rows[:np.searchsorted(rows[:, 0], length)]
         darkness = rng.uniform(0.15, 0.88)
         wander = rng.uniform(0.008, 0.075) * np.sin(drop * 1.8 + rng.uniform(0, 6.28))
         offset = (x - centre + wander + RUNOFF_WIDTH_M / 2) % RUNOFF_WIDTH_M
@@ -1008,7 +1011,8 @@ def wall_runoff():
         # Short runs lose their sediment sooner than sustained flows.
         wash = np.exp(-2.6 * drop / length)
         channel = stroke ** 5 * np.exp(-1.4 * drop / length)
-        stain = np.maximum(stain, darkness * reach * (0.68 * stroke * wash + 0.32 * channel))
+        band = stain[:len(drop)]
+        np.maximum(band, darkness * reach * (0.68 * stroke * wash + 0.32 * channel), out=band)
     grain = np.clip(0.88 + 0.15 * noise(rng, (15, 2.2)), 0.45, 1)
     return np.repeat((stain * grain).astype("f4")[..., None], 4, axis=-1)
 
@@ -1230,6 +1234,14 @@ def weathered_sandstone(rng, fine, grain):
 
 @cache
 def ground_detail(name):
+    return material_tile(name, _detail_side(name), _bake_detail)
+
+
+def _detail_side(name):
+    return SIZE // 2 if name in ("leaf", "beech bark", CROWN_DETAIL) else SIZE
+
+
+def _bake_detail(name):
     if name == "pavement paint":
         return pavement_paint(ground_detail("asphalt"))
     if name == WALL_RUNOFF:
@@ -1823,7 +1835,7 @@ def ground_detail(name):
         ),
         axis=-1,
     ).astype("f4")
-    if name in ("leaf", "beech bark", CROWN_DETAIL):
+    if _detail_side(name) != SIZE:
         half = SIZE // 2
         return pixels.reshape(half, 2, half, 2, 4).mean(axis=(1, 3))
     return pixels

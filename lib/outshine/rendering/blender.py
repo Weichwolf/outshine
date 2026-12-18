@@ -2374,6 +2374,7 @@ def display_linear(paths, output):
 
 
 def render_request():
+    from outshine.materials.detail_cache import material_tiles
     from outshine.vegetation.template_cache import woodland_templates
     from outshine.world.scene import prepare_view
 
@@ -2381,7 +2382,8 @@ def render_request():
         Path(sys.argv[sys.argv.index("--") + 1]).read_text()
     )
     world = prepare_view(place, config)
-    with woodland_templates(config.get("source_cache")):
+    cache = config.get("source_cache")
+    with woodland_templates(cache), material_tiles(cache):
         render(world, place, config, SimpleNamespace(**options))
 
 
