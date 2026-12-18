@@ -6,7 +6,12 @@ from functools import partial
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
-from outshine.vegetation.canopy_footprint import CROWN_ENVELOPE_TEXEL_M, CrownPlan
+from outshine.terrain.cover_cache import cached_cover, cover_key
+from outshine.vegetation.canopy_footprint import (
+    CROWN_ENVELOPE_RADIUS_M,
+    CROWN_ENVELOPE_TEXEL_M,
+    CrownPlan,
+)
 from outshine.water.shore_grade import smoothstep
 
 CANOPY_DETAIL = "regional canopy"
@@ -117,13 +122,17 @@ def rooted_crown_horizon(height, centre, pitch, direction):
     return horizon
 
 
-def canopy_visibility(receiver, beam, horizon):
+def _sky_visibility(receiver, horizon):
     sky = np.zeros_like(receiver)
     for angle in np.arange(8) * (np.pi / 4):
         slope = horizon((np.cos(angle), np.sin(angle)))
         # Integral of cosine-weighted sky above the local horizon angle.
         sky += 1 / (1 + slope**2)
     sky /= 8
+    return sky
+
+
+def _sun_visibility(receiver, beam, horizon):
     sun = np.ones_like(receiver)
     horizontal = np.linalg.norm(beam[:2])
     if horizontal > 1e-6 and beam[2] > 0:
@@ -131,7 +140,7 @@ def canopy_visibility(receiver, beam, horizon):
         edge = np.clip(0.5 + 5 * (beam[2] / horizontal - slope), 0, 1)
         # Leave some transmission through the foliage represented by the envelope.
         sun = 0.16 + 0.84 * edge**2 * (3 - 2 * edge)
-    return sun, sky
+    return sun
 
 
 def canopy_lighting_tile(packed_height, beam):
@@ -140,11 +149,12 @@ def canopy_lighting_tile(packed_height, beam):
     # The periodic material tile has axes -north and east.
     oriented = (-beam[1], beam[0], beam[2])
     horizon = partial(periodic_crown_horizon, height, CANOPY_TILE_M / len(height))
-    sun, sky = canopy_visibility(height, oriented, horizon)
+    sky = _sky_visibility(height, horizon)
+    sun = _sun_visibility(height, oriented, horizon)
     return np.stack((sun, sky, packed_height, np.ones_like(height)), axis=-1, dtype=np.float32)
 
 
-def _receiver_tiles(envelope, subdivisions):
+def _receiver_tiles(envelope, subdivisions, source):
     # Crop at whole texel boundaries. Each receiver still gets the full
     # height halo so crowns outside the tile can cast shadows.
     rows, cols = envelope.shape
@@ -153,7 +163,7 @@ def _receiver_tiles(envelope, subdivisions):
             weight = envelope.grid_weights(
                 slice(top, min(top + ROOTED_SHADOW_TILE, rows)),
                 slice(left, min(left + ROOTED_SHADOW_TILE, cols)),
-                subdivisions,
+                subdivisions, source=source,
             )
             if not weight.any():
                 continue
@@ -164,30 +174,54 @@ def _receiver_tiles(envelope, subdivisions):
             yield np.s_[top + y0:top + y1, left + x0:left + x1], weight
 
 
-def rooted_lighting(envelope, beam, side_ratio):
-    """Share each tile of subpixel support between crown and ground light."""
+def _crown_sky(envelope, tile, pitch, source, key):
+    """Store the height halo for direct rays and diffuse visibility for receivers only."""
+    subdivisions = ROOTED_SHADOW_SUBDIVISIONS
+    halo = CANOPY_RAY_STEPS[-1] + 1
+    pad = halo * subdivisions
+    rows, cols = tile
+    shape = ((rows.stop - rows.start) * subdivisions, (cols.stop - cols.start) * subdivisions)
+    padded = tuple(n + 2 * pad for n in shape)
+    centre = np.s_[pad:padded[0] - pad, pad:padded[1] - pad]
+
+    def build():
+        height = envelope.height_grid(
+            slice(rows.start - halo, rows.stop + halo),
+            slice(cols.start - halo, cols.stop + halo),
+            subdivisions,
+        )
+        horizon = partial(rooted_crown_horizon, height, centre, pitch)
+        sky = _sky_visibility(height[centre], horizon)
+        return np.concatenate((height.ravel(), sky.ravel()))
+
+    split = padded[0] * padded[1]
+    field = cached_cover(source, (key, tile), (), (split + shape[0] * shape[1],), np.float32, build)
+    return field[:split].reshape(padded), centre, field[split:].reshape(shape)
+
+
+def rooted_lighting(envelope, beam, side_ratio, *, source=None):
+    """Reuse the diffuse sky while projecting the current beam and omitted trees afresh."""
     shadows = _floor_shadows(envelope, beam, side_ratio)
     rows, cols = envelope.shape
     pitch = 1 / (cols * envelope.transform[2])
     subdivisions = ROOTED_SHADOW_SUBDIVISIONS
-    # Include the full ray reach and the neighbour needed for interpolation.
-    halo = CANOPY_RAY_STEPS[-1] + 1
-    pad = halo * subdivisions
+    key = None
+    if getattr(source, "cover_cache", None) is not None:
+        recipe = (
+            "crown-sky-v1", envelope.transform, pitch, CROWN_ENVELOPE_TEXEL_M,
+            CROWN_ENVELOPE_RADIUS_M, subdivisions, CANOPY_RAY_STEPS,
+        )
+        key = cover_key(source, recipe, (envelope.plan.roots.data, envelope.plan.area, envelope.crown_height))
     result = np.zeros((rows, cols, 4), dtype=np.float32)
     floor = np.zeros_like(result) if shadows is not None else None
-    for tile, weight in _receiver_tiles(envelope, subdivisions):
+    for tile, weight in _receiver_tiles(envelope, subdivisions, source):
         row, bottom = tile[0].start, tile[0].stop
         col, right = tile[1].start, tile[1].stop
         if shadows is not None:
             shadows.write(floor[tile], weight, envelope.transform[:2], col, row)
-        height = envelope.height_grid(
-            slice(row - halo, bottom + halo),
-            slice(col - halo, right + halo),
-            subdivisions,
-        )
-        centre = np.s_[pad:height.shape[0] - pad, pad:height.shape[1] - pad]
+        height, centre, sky = _crown_sky(envelope, tile, pitch, source, key)
         horizon = partial(rooted_crown_horizon, height, centre, pitch)
-        sun, sky = canopy_visibility(height[centre], beam, horizon)
+        sun = _sun_visibility(height[centre], beam, horizon)
         subpixels = np.stack(
             (sun * weight, sky * weight, height[centre] * (weight / CANOPY_LIGHT_HEIGHT_M), weight),
             axis=-1,

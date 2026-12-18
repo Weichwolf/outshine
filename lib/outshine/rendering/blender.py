@@ -1909,7 +1909,9 @@ def render(world, place, config, args):
         rooted_light = None
         floor_light = None
         if (envelope := horizon.crown_envelope) is not None:
-            pixels, floor = rooted_lighting(envelope, beam, horizon.crown_side_ratio)
+            pixels, floor = rooted_lighting(
+                envelope, beam, horizon.crown_side_ratio, source=world.source,
+            )
             rooted_light = envelope.transform, cover_image("Rooted crown light", SimpleNamespace(pixels=pixels))
             if floor is not None:
                 floor_light = envelope.transform, cover_image(
