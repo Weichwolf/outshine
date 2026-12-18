@@ -129,6 +129,30 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_sparse_ground_queries_keep_seam_probes_long_faces_and_stacked_supports(self):
+        x, y = np.meshgrid(np.arange(66), np.arange(66))
+        vertices = np.column_stack((x.ravel(), y.ravel(), (x + y).ravel())).astype(float)
+        cells = np.arange(x.size).reshape(x.shape)[:-1, :-1].ravel()
+        cells = cells[~np.isin(cells % 66, [31, 32])]
+        faces = cells[:, None] + [0, 1, 67, 66]
+        gap = 4 * np.spacing(32.0)
+        panels = [
+            (0, 32 - gap, 100), (32 + gap, 64, 100), (0, 16, 80),
+        ]
+        extra = np.vstack([
+            np.c_[shapely.get_coordinates(shapely.box(lo, 0, hi, 40))[:-1], np.full(4, z)]
+            for lo, hi, z in panels
+        ])
+        faces = np.vstack((faces, len(vertices) + np.arange(len(extra)).reshape(-1, 4)))
+        vertices = np.vstack((vertices, extra))
+        probes = np.array([[0, 0], [32, 23], [44, 51], [64, 64], [32, 23], [12, -1]])
+        mesh = vertices, faces
+        triangles = faces[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
+        reference = indexed_surface_elevations((vertices, triangles))
+        for xy in (probes, probes[1:2], probes[:0]):
+            np.testing.assert_array_equal(ground_heights([mesh], xy), reference(xy))
+        self.assertEqual(ground_heights([mesh], probes)[1], 100)
+
     def test_roundoff_seam_requires_two_matching_sides_below_ceiling(self):
         def panel(lo, hi, z):
             xy = shapely.get_coordinates(shapely.box(lo, -1, hi, 1))[:-1]
