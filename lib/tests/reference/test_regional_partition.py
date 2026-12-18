@@ -155,6 +155,37 @@ class RegionalPartitionTest(TestCase):
         parts[0] = shapely.box(0, 0, 1, 1)
         np.testing.assert_array_equal(draw(), shapely.to_wkb(shapely.make_valid(parts)))
 
+    def test_disconnected_buildings_repair_only_touching_groups(self):
+        isolated = [shapely.box(i, 10, i + 1, 11) for i in range(0, 200, 2)]
+        # Straddle a query batch with a transitive chain and keep a second
+        # group and an island inside a courtyard independent of that chain.
+        lots = [
+            *isolated[:63], shapely.box(0, 0, 1, 1), shapely.box(1, 0, 2, 1),
+            shapely.box(2, 0, 3, 1), *isolated[63:],
+            shapely.box(5, 0, 7, 1), shapely.box(7, 0, 8, 1),
+            shapely.box(10, 0, 16, 6) - shapely.box(11, 1, 15, 5), shapely.box(12, 2, 13, 3),
+        ]
+        group = shapely.MultiPolygon(lots)
+        expected = shapely.make_valid(group)
+        with patch.object(shapely, "make_valid", wraps=shapely.make_valid) as repair:
+            actual, = regional.repaired_footprints([group], cache=self.cache)
+            sizes = shapely.get_num_geometries(repair.call_args.args[0])
+            self.assertEqual(sorted(sizes), [2, 3])
+        self.assertTrue(actual.equals(expected))
+        self.assertTrue(actual.is_valid)
+        self.assertEqual(actual.wkb, regional.repaired_footprints([group], cache=self.cache)[0].wkb)
+        self.assertEqual(actual.wkb, regional.repaired_footprints([group], cache=None)[0].wkb)
+
+    def test_dense_or_self_crossing_building_parts_keep_the_whole_repair(self):
+        box = shapely.box(0, 0, 2, 2)
+        bow = shapely.Polygon([(0, 0), (2, 2), (2, 0), (0, 2)])
+        buildings = [
+            shapely.MultiPolygon([box] * 64),
+            shapely.MultiPolygon([bow, *(shapely.box(i, 4, i + 1, 5) for i in range(64))]),
+        ]
+        actual = regional.repaired_footprints(buildings, cache=None)
+        np.testing.assert_array_equal(shapely.to_wkb(actual), shapely.to_wkb(shapely.make_valid(buildings)))
+
     def test_route_layout_reuses_only_matching_tags_limits_and_projection(self):
         way = {
             "properties": {"class": "track", "surface": "dirt"},
