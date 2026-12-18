@@ -84,3 +84,31 @@ def reuse_stem_mask(directory, xy, shapes, rules, generate):
     result = generate(xy)
     _store(path, key=key, mask=np.packbits(result))
     return result
+
+
+def reuse_ground_light(directory, stand_key, points, generate):
+    """Reuse exact receiver batches across surfaces and overlapping views."""
+    size = len(points) * np.dtype(float).itemsize
+    if size > _SLOT_BYTES or not size:
+        return generate(points)
+    digest = stand_key.copy()
+    digest.update(repr((points.dtype.str, points.shape)).encode())
+    digest.update(np.ascontiguousarray(points))
+    key = digest.hexdigest()
+    # Separate the common 16k surface batches from larger habitat fields.
+    # Both pools are bounded to 256 MiB each. Collisions only cause a rebuild.
+    small = size <= 128 * 1024
+    slots = 2048 if small else 64
+    slot = int(key[:8], 16) % slots
+    path = Path(directory) / f"light-{slots}-{slot}.npz"
+    try:
+        with path.open("rb") as stream, np.load(stream, allow_pickle=False) as data:
+            if data["key"].item() == key:
+                values = data["light"]
+                if values.dtype == np.float64 and values.shape == (len(points),):
+                    return values
+    except (OSError, ValueError, KeyError, EOFError, BadZipFile, TypeError):
+        pass
+    result = generate(points)
+    _store(path, key=key, light=result)
+    return result

@@ -4525,7 +4525,10 @@ class SceneView:
             variant, scale = redwood_forms(marks), marks[:, 2]
             height = REDWOOD_HEIGHT * (1 + np.asarray(REDWOOD_CROWN_BASE)) / 2
             crowns.append((xy, np.asarray(REDWOOD_CROWN_REACH)[variant] * scale, height[variant] * scale, 2.4))
-        resolved = CanopyLight(crowns, frame=self.source if self.woodland_habitat is not None else None)
+        resolved = CanopyLight(
+            crowns, frame=self.source if self.woodland_habitat is not None else None,
+            cache=getattr(self.source, "canopy_site_cache", None),
+        )
         if self.woodland_habitat is None:
             return resolved
         coverage = self.stand_sources.extent if self.stand_sources.receipts else shapely.Polygon()
