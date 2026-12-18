@@ -68,14 +68,20 @@ def _write(path, key, vertices, parts):
     store_partition(path, key, parts=np.asarray(labels), **arrays)
 
 
+def cached_layout(cache, recipe, shapes, build):
+    if cache is None or not len(shapes):
+        return build()
+    key = _geometry_key(sha256(repr(recipe).encode()), shapes)
+    return cached_boundary(cache, key, build)
+
+
 def repaired_footprints(buildings, *, cache):
     """Keep source order and individual parts when reusing repaired obstacles."""
     if cache is None or not len(buildings):
         return shapely.make_valid(buildings)
     recipe = ("obstacles-v1", shapely.__version__, shapely.geos_version)
-    key = _geometry_key(sha256(repr(recipe).encode()), buildings)
-    repaired = cached_boundary(
-        cache, key, lambda: shapely.GeometryCollection(shapely.make_valid(buildings)),
+    repaired = cached_layout(
+        cache, recipe, buildings, lambda: shapely.GeometryCollection(shapely.make_valid(buildings)),
     )
     return shapely.get_parts(repaired)
 
@@ -111,11 +117,8 @@ def tile_reservation(shapes, *, cache, grid_size=None, margin=None):
         result = shapely.union_all(shapes, grid_size=grid_size)
         return result if margin is None else result.buffer(margin, quad_segs=2)
 
-    if cache is None or not len(shapes):
-        return dissolve()
     recipe = ("reservation-v1", shapely.__version__, shapely.geos_version, grid_size, margin)
-    key = _geometry_key(sha256(repr(recipe).encode()), shapes)
-    return cached_boundary(cache, key, dissolve)
+    return cached_layout(cache, recipe, shapes, dissolve)
 
 
 def partition_tile(

@@ -954,6 +954,19 @@ class GroundSurfaceTest(unittest.TestCase):
             recentered.pavement_blend(edge_points - [*shift, 0.0]), edge_weights, atol=2e-6,
         )
 
+    def test_narrow_distance_matches_nearest_at_ties_limits_and_batch_edges(self):
+        boundary = shapely.MultiLineString([
+            [(-1, 0), (1, 0)], [(0, -1), (0, 1)], [(1, 0), (-1, 0)],
+        ])
+        xy = np.tile([[0, 0], [0.25, 0.25], [1.5, 0], [1.50001, 0], [0.3, -0.1]], (1700, 1))
+        distance = indexed_boundary_distance(boundary)
+        expected = shapely.distance(boundary, shapely.points(xy))
+        expected[expected > 0.5] = np.inf
+        np.testing.assert_array_equal(distance(xy, 0.5), expected)
+        np.testing.assert_array_equal(distance(xy[:0], 0.5), expected[:0])
+        empty = indexed_boundary_distance(shapely.LineString())
+        self.assertTrue(np.isinf(empty(xy, 0.5)).all())
+
     def test_aggregate_fades_from_one_anchor_across_both_sides_of_the_edge(self):
         view = object.__new__(SceneView)
         view.roadside_exposure = lambda xy: np.clip(xy[:, 0] + xy[:, 1] * 5, 0, 1)
