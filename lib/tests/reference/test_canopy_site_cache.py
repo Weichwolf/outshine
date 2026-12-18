@@ -9,6 +9,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.vegetation import bank_graminoids, woodland_shrubs
 from outshine.vegetation.canopy_light import CanopyLight, StandGroundLight
 from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.vegetation.open_ground import (
@@ -27,6 +28,39 @@ class CanopySiteCacheTest(unittest.TestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.cache = Path(directory.name)
+
+    def test_bank_and_shrub_templates_keep_detail_materials_and_clearance(self):
+        bank = bank_graminoids.bank_form
+        shrub = woodland_shrubs.prototype
+
+        def variants():
+            for form in (-1, 0, 1):
+                levels, radius = bank(form)
+                for meshes in levels:
+                    yield meshes, radius
+            for sapling in (True, False):
+                for detail in (True, False):
+                    yield shrub(sapling, False, detail)
+
+        for fn in (bank, shrub):
+            fn.cache_clear()
+            self.addCleanup(fn.cache_clear)
+        with woodland_templates(self.cache):
+            original = list(variants())
+            bank.cache_clear()
+            shrub.cache_clear()
+            with (
+                patch.object(bank_graminoids, "reed", side_effect=AssertionError),
+                patch.object(bank_graminoids, "sedge", side_effect=AssertionError),
+                patch.object(woodland_shrubs, "shrub_mesh", side_effect=AssertionError),
+            ):
+                restored = list(variants())
+        for (first, reach), (second, radius) in zip(original, restored, strict=True):
+            self.assertEqual(reach, radius)
+            self.assertEqual(list(first), list(second))
+            for material, mesh in first.items():
+                for a, b in zip(mesh, second[material], strict=True):
+                    np.testing.assert_array_equal(a, b, strict=True)
 
     def test_tree_templates_replay_independent_arrays_for_one_recipe_and_detail(self):
         builds = []

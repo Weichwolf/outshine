@@ -978,6 +978,18 @@ class GroundSurfaceTest(unittest.TestCase):
             recentered.pavement_blend(edge_points - [*shift, 0.0]), edge_weights, atol=2e-6,
         )
 
+    def test_indexed_plant_clearance_includes_holes_and_disjoint_patches(self):
+        ring = shapely.box(-30, -30, 30, 30).difference(shapely.Point(0, 0).buffer(5))
+        boundary = ring.union(shapely.box(40, 0, 45, 12)).boundary
+        xy = np.random.default_rng(19).uniform(-50, 50, (1024, 2))
+        distance = indexed_boundary_distance(boundary)
+        expected = shapely.distance(boundary, shapely.points(xy))
+        np.testing.assert_array_equal(distance(xy, None), expected)
+        for reach in (4.8, 8.0):
+            np.testing.assert_array_equal(
+                np.minimum(distance(xy, reach), reach), np.minimum(expected, reach),
+            )
+
     def test_narrow_distance_matches_nearest_at_ties_limits_and_batch_edges(self):
         boundary = shapely.MultiLineString([
             [(-1, 0), (1, 0)], [(0, -1), (0, 1)], [(1, 0), (-1, 0)],

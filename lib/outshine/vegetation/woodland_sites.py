@@ -10,6 +10,7 @@ from scipy.spatial import cKDTree
 from outshine.geometry.geodesy import ecef
 from outshine.geometry.polygons import polygonal_area
 from outshine.terrain.ground_surface import at_grade_width, route_area
+from outshine.terrain.surface_relief import indexed_boundary_distance
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 
 RECRUIT_CANDIDATES_PER_M2 = 0.08
@@ -150,7 +151,7 @@ def cohort_sites(
         return xy, marks
     patch = patch_density(source, xy, seed ^ 0x69DF, scale=9.0)
     selection = patch_density(source, xy, seed ^ 0x2F71, scale=0.125)
-    edge = shapely.distance(shapely.points(xy), domain.boundary)
+    edge = indexed_boundary_distance(domain.boundary)(xy, EDGE_REGENERATION_M)
     interior = np.minimum(1, edge / EDGE_REGENERATION_M)
     keep = selection < (0.48 + 0.46 * patch) * (0.42 + 0.58 * interior)
     marks[:, 2] = 0.68 + marks[:, 2] * 0.74
@@ -219,7 +220,7 @@ def stem_spacing(source, xy, domain, seed, polylepis, dense_canopy=None):
     if not selected.any():
         return spacing
     sites = xy[selected]
-    depth = shapely.distance(shapely.points(sites), domain.boundary)
+    depth = indexed_boundary_distance(domain.boundary)(sites, POLYLEPIS_INTERIOR_DEPTH_M)
     interior = np.clip(depth / POLYLEPIS_INTERIOR_DEPTH_M, 0, 1)
     interior = interior**2 * (3 - 2 * interior)
     neighbourhood = patch_density(source, sites, seed ^ 0x1F47, scale=1.5)
