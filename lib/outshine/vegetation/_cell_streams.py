@@ -53,7 +53,7 @@ def _advance(high, low, inc_high, inc_low):
     return high, low
 
 
-def _streams(prefix, cells, purpose):
+def _states(prefix, cells, purpose):
     data = b"".join(
         cell_digest(prefix, cell, purpose) for cell in np.asarray(cells, dtype="<i8")
     )
@@ -64,6 +64,11 @@ def _streams(prefix, cells, purpose):
     low += inc_low
     high += inc_high + (low < inc_low)
     high, low = _advance(high, low, inc_high, inc_low)
+    return high, low, inc_high, inc_low
+
+
+def _streams(prefix, cells, purpose):
+    high, low, inc_high, inc_low = _states(prefix, cells, purpose)
     # PCG64 steps before output. Rotate the high/low xor by the top six bits.
     while True:
         high, low = _advance(high, low, inc_high, inc_low)
@@ -96,3 +101,32 @@ def site_draws(prefix, cells, n):
         for k in range(5):
             out[ix, k] = next(stream)[rows]
     return out
+
+
+def _dense_streams(prefix, cells, purpose):
+    """Reseed one local generator for each cell. Consume it before advancing."""
+    rng = np.random.Generator(np.random.PCG64(0))
+    state = rng.bit_generator.state
+    words = state["state"]
+    columns = _states(prefix, cells, purpose)
+    for high, low, inc_high, inc_low in zip(*columns, strict=True):
+        words["state"] = (int(high) << 64) | int(low)
+        words["inc"] = (int(inc_high) << 64) | int(inc_low)
+        rng.bit_generator.state = state
+        yield rng
+
+
+def dense_counts(prefix, cells, mean):
+    # NumPy switches Poisson algorithms at ten. Keep its rejection sampler.
+    streams = _dense_streams(prefix, cells, b"count")
+    return np.fromiter((rng.poisson(mean) for rng in streams), np.int64, len(cells))
+
+
+def dense_site_draws(prefix, cells, counts):
+    draws = np.empty((counts.sum(), 5))
+    streams = _dense_streams(prefix, cells, b"sites")
+    begin = 0
+    for rng, end in zip(streams, counts.cumsum(), strict=True):
+        rng.random(out=draws[begin:end])
+        begin = end
+    return draws

@@ -78,6 +78,8 @@ class CoverChecks(unittest.TestCase):
             (2**64 - 1, 0.012, 16),
             (718, 0.36, 0.5),
             (302, np.nextafter(10., 0.), 1.0),
+            (303, 10., 1.0),
+            (2**64 - 1, 8.5, 3.0),
         ):
             plan = GroundCoverPlan(seed, density, width)
             bounds = np.array([[-8.125, -15.25], [16.5, 13.5]]) * width
