@@ -59,7 +59,6 @@ from outshine.terrain.ground_surface import (
     clip_route_areas,
     indexed_surface_elevations,
     metric_at_grade_features,
-    route_footprints,
     terrain_triangles,
 )
 from outshine.terrain.horizon import view_sector
@@ -87,7 +86,12 @@ from outshine.terrain.regional_tessellation import (
     stitch_tile_edges,
 )
 from outshine.terrain.salt_tracks import salt_road_wear
-from outshine.terrain.surface_partition import partition_tile, tile_reservation
+from outshine.terrain.surface_partition import (
+    partition_tile,
+    repaired_footprints,
+    route_footprints,
+    tile_reservation,
+)
 from outshine.terrain.window_join import join_ground_boundaries
 from outshine.vegetation.camelthorn import (
     CamelthornStand,
@@ -107,6 +111,7 @@ from outshine.vegetation.sparse_canopy import regional_sparse_crowns
 from outshine.vegetation.wood_pasture import WOOD_PASTURE_PROFILE, pasture_sites
 from outshine.vegetation.woodland_placement import habitat, regional_woodland
 from outshine.water.shore_grade import (
+    SHORE_QUERY_M,
     SHORE_REACH_M,
     bank_reservations,
     join_revetments,
@@ -591,6 +596,15 @@ class TerrainSeam:
         )
 
 
+def _tile_water(bodies, index, tile):
+    """Keep the plan order and the full shore grading halo across tile seams."""
+    if index is None:
+        return bodies
+    west, south, east, north = tile.bounds
+    bounds = box(west - SHORE_QUERY_M, south - SHORE_QUERY_M, east + SHORE_QUERY_M, north + SHORE_QUERY_M)
+    return tuple(bodies[i] for i in np.sort(index.query(bounds)))
+
+
 def tile_surface(
     source,
     receipt,
@@ -604,6 +618,7 @@ def tile_surface(
     crossings=(),
     *,
     water_plan,
+    water_index=None,
     stage_contacts=None,
     local_shore=None,
     woodland_prior=None,
@@ -695,7 +710,8 @@ def tile_surface(
     outside = (abs(xc)[None, :] >= radius) | (abs(yc)[:, None] >= radius)
     products = []
     names = (*REGIONAL_LAND, *ROUTE_MATERIALS)
-    tile_water = dict(enumerate(clipped_water(water_plan, tile.difference(local)), len(names)))
+    nearby_water = _tile_water(water_plan, water_index, tile)
+    tile_water = dict(enumerate(clipped_water(nearby_water, tile.difference(local)), len(names)))
     if stage_contacts is None:
         stage_contacts = water_stage_contacts(water_plan)
     footprints = {i: footprint for i, (_, footprint) in tile_water.items()}
@@ -714,13 +730,13 @@ def tile_surface(
     needs_reservations = detail or has_incision or rock_face is not None
     neighborhood = tile.buffer(SHORE_REACH_M, quad_segs=2) if needs_reservations else tile
     routes = route_footprints(
-        data.get("transportation", {}), nw, se, neighborhood, focal, sand_area=sand_area,
+        data.get("transportation", {}), nw, se, neighborhood, focal, sand_area=sand_area, cache=cache,
     ) if needs_reservations else {}
-    shore_contacts = detail and any(body.footprint.intersects(neighborhood) for body in water_plan)
+    shore_contacts = detail and any(body.footprint.intersects(neighborhood) for body in nearby_water)
     buildings = ()
     if shore_contacts or has_incision or has_hillslope_relief or granite_relief or rock_face is not None:
         buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
-        buildings = shapely.make_valid(buildings)
+        buildings = repaired_footprints(buildings, cache=cache)
     if detail:
         adjoining = [a for a in approaches if tile.intersects(a.footprint)]
         earthworks = [(a, "road") for a in adjoining] + [
@@ -804,7 +820,7 @@ def tile_surface(
         return dem.sample(lat, lon) - source.datum
 
     shore = shore_grade(
-        water_plan,
+        nearby_water,
         tile,
         protected,
         neighbor=near_bank,
@@ -858,7 +874,7 @@ def tile_surface(
         movable = (edge > 1e-6) & (np.abs(points).max(axis=1) > radius + 1e-6)
         movable &= ~shapely.intersects_xy(reserve, *points.T)
         if shore.contacts:
-            bank = shapely.union_all(shore.contacts).buffer(SHORE_REACH_M + diagonal, quad_segs=2)
+            bank = tile_reservation(shore.contacts, cache=cache, margin=float(SHORE_REACH_M + diagonal))
             movable &= ~shapely.intersects_xy(bank, *points.T)
         eligible = movable[cells].all(axis=1)
         eligible &= np.isin(labels, [REGIONAL_CODES[name] for name in REGIONAL_GROUND])
@@ -1316,6 +1332,7 @@ def regional_meshes(
     tiles = []
     terrain_focal = focal if terrain_projection is None else terrain_projection.focal
     stage_contacts = water_stage_contacts(water_plan)
+    water_index = shapely.STRtree([body.footprint for body in water_plan])
     sparse_regional = []
     sparse_eye = crown_view.eye if crown_view is not None else np.r_[eye_xy, 0]
     if crown_sites is not None:
@@ -1344,6 +1361,7 @@ def regional_meshes(
                 transport.crossings,
                 water_plan=water_plan,
                 stage_contacts=stage_contacts,
+                water_index=water_index,
                 local_shore=local_shore,
                 woodland_prior=woodland_prior,
                 woodland_openings=woodland_openings,
