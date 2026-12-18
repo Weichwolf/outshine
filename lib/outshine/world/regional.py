@@ -30,6 +30,7 @@ from outshine.architecture.transport.walk_wall_guards import draw_bank_guards
 from outshine.geometry.mesh_buffers import (
     MeshBuffers,
     SurfaceDraw,
+    combine_meshes,
     compact_mesh,
     index_triangles,
 )
@@ -181,15 +182,6 @@ class StandSources:
     features: list
 
 
-def _combine_meshes(parts):
-    vertices, triangles = zip(*parts, strict=True)
-    offsets = np.cumsum([0, *(len(chunk) for chunk in vertices[:-1])])
-    faces = np.concatenate(
-        [f + offset for f, offset in zip(triangles, offsets, strict=True)]
-    )
-    return np.concatenate(vertices), faces
-
-
 def partition_bank_cover(parts, names, cover, *, cache=None):
     """Node land-cover cuts on fitted banks and their at-grade route edges together."""
     natural = REGIONAL_CODES["regional soil"]
@@ -198,7 +190,7 @@ def partition_bank_cover(parts, names, cover, *, cache=None):
     meshes = [
         compact_mesh(v, f) if len(v) > f.size else (v, f) for _, v, f in parts
     ]
-    vertices, faces = index_triangles(*_combine_meshes(meshes))
+    vertices, faces = index_triangles(*combine_meshes(meshes))
     base = np.concatenate([
         np.full(len(faces), natural if name in REGIONAL_GROUND else by_name[name], dtype=int)
         for name, _, faces in parts
@@ -1505,7 +1497,7 @@ def regional_meshes(
         yield tile_products, tile
     parcel_meshes = []
     for name, parts in parcels.items():
-        parcel_meshes.append((name, *_combine_meshes(parts)))
+        parcel_meshes.append((name, *combine_meshes(parts)))
     yield parcel_meshes, shapely.Polygon()
     yield [(n, *mesh) for n, mesh in transport.bridges.items()], shapely.Polygon()
 

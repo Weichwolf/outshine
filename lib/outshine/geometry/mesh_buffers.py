@@ -38,6 +38,16 @@ class MeshBuffers(dict):
             self[name] = np.asarray(vertices), np.asarray(faces)
 
 
+def combine_meshes(parts):
+    """Join indexed pieces in source order without expanding their rows into lists."""
+    vertices, triangles = zip(*parts, strict=True)
+    offsets = np.cumsum([0, *(len(chunk) for chunk in vertices[:-1])])
+    faces = np.concatenate(
+        [f + offset for f, offset in zip(triangles, offsets, strict=True)]
+    )
+    return np.concatenate(vertices), faces
+
+
 def _append_rows(rows, added):
     if not len(added):
         return rows

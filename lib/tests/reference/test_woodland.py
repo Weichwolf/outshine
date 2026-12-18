@@ -16,6 +16,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.lattice import lattice, terrain_grid, terrain_height
 from outshine.vegetation import PlantPlan
+from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.bole_epiphytes import bole_rosettes
 from outshine.vegetation.borneo_trees import BORNEO_TREE
 from outshine.vegetation.curve_frame import arc_frame
@@ -62,6 +63,29 @@ from scipy.spatial import cKDTree
 
 
 class WoodlandTest(unittest.TestCase):
+    def test_detailed_twigs_keep_path_order_and_local_indices_across_batches(self):
+        plan = stand_plan("oak", 0)
+        tree = geometry(plan, 1, has_stem=False, species="oak", leaf_area_ratio=0)
+        vertices, faces = tree["oak bark"]
+        self.assertIsInstance(vertices, np.ndarray)
+        self.assertEqual(faces.dtype, np.dtype(int))
+        start = first = 0
+        for depth in range(2, len(plan.levels)):
+            rings, sides = (4, 6) if depth == 2 else (3, 4)
+            paths = list(plan.paths(order=depth))
+            for i, path in enumerate(paths):
+                if i % 128 in (0, 127) or i == len(paths) - 1:
+                    axis = plan.axis(path)
+                    part = axis_mesh(axis.length, axis.bend, *plan.radii(path), rings, sides)
+                    world = part["vertices"] @ axis.frame.T + axis.origin
+                    expected = lean_tree(plan, world, oak=True)
+                    np.testing.assert_array_equal(vertices[start:start + len(expected)], expected)
+                    indices = part["faces"] + start
+                    np.testing.assert_array_equal(faces[first:first + len(indices)], indices)
+                start += (rings + 1) * sides + 2
+                first += 2 * (rings + 1) * sides
+        self.assertEqual((len(vertices), len(faces)), (start, first))
+
     def test_stand_plans_survive_repeated_requests_across_detail_levels(self):
         stand_plan.cache_clear()
         self.addCleanup(stand_plan.cache_clear)
