@@ -56,6 +56,20 @@ class RegionalCacheTest(unittest.TestCase):
                 water_plan=(self.water,),
             )[0]
 
+    def test_distant_building_rings_keep_holes_and_fractional_pixel_edges(self):
+        shell = shapely.box(-3, 2, 10, 12).difference(shapely.box(3, 5, 7, 8))
+        wings = shapely.MultiPolygon([shell, shapely.box(13, 2, 18, 7)])
+        data = {"building": {"extent": 20, "features": [{
+            "properties": {"render_height": 6.5},
+            "geometry": shapely.geometry.mapping(wings),
+        }]}}
+        _, roofs = regional.class_fields(data, 12, set(), False)
+        expected = np.zeros((12, 12))
+        expected[1:8, :7] = 6.5
+        expected[3:5, 1:5] = 0
+        expected[1:5, 7:11] = 6.5
+        np.testing.assert_array_equal(roofs, expected)
+
     def test_distant_water_tile_uses_the_current_raster_roof_heights(self):
         tags = {"render_height": 5}
         self.data["building"] = {

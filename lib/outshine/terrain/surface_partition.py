@@ -13,6 +13,7 @@ from outshine.geometry.polygons import polygonal_area
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     at_grade_routes,
+    clip_route_areas,
     metric_at_grade_features,
     partition_triangles,
     terrain_triangles,
@@ -110,6 +111,22 @@ def route_footprints(group, nw, se, domain, focal, *, sand_area=None, cache=None
 
     parts = shapely.get_parts(cached_boundary(cache, key, build))
     return dict(zip(ROUTE_MATERIALS, parts, strict=True))
+
+
+def clipped_routes(routes, tile, *, cache):
+    """Share tile cuts while the projected routes and clipping extent agree."""
+    surfaces = [routes[name] for name in ROUTE_MATERIALS]
+    inputs = [tile, *surfaces]
+    # A collection can report floating precision even when its members
+    # carry fixed grids that WKB would discard.
+    if cache is not None and np.any(shapely.get_precision(inputs)):
+        cache = None
+
+    def clip():
+        return shapely.GeometryCollection([clip_route_areas((area,), tile) for area in surfaces])
+
+    recipe = ("route-cuts-v1", shapely.__version__, shapely.geos_version, ROUTE_MATERIALS)
+    return shapely.get_parts(cached_layout(cache, recipe, inputs, clip))
 
 
 def tile_reservation(shapes, *, cache, grid_size=None, margin=None, areas_only=False):

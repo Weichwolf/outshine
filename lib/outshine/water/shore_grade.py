@@ -64,16 +64,29 @@ def surveyed_bank_profile(sample, points, rim, confidence):
     return rim_height, grade
 
 
-def bank_reservations(obstacles, water):
-    """Keep whole obstacles within one bank reach plus one protection reach."""
+def _near_bank(obstacles, water, reach):
     # Repaired tile features can wrap thousands of buildings in a single
     # MultiPolygon inside a GeometryCollection. Index each building separately.
     parts = simple_parts(obstacles)
     index = shapely.STRtree(parts)
     _, hits = index.query(
-        water, predicate="dwithin", distance=2 * SHORE_REACH_M + CONTACT_TOLERANCE_M
+        water, predicate="dwithin", distance=reach + CONTACT_TOLERANCE_M
     )
     return parts[np.unique(hits)]
+
+
+def bank_reservations(obstacles, water):
+    """Keep whole obstacles within one bank reach plus one protection reach."""
+    return _near_bank(obstacles, water, 2 * SHORE_REACH_M)
+
+
+def bank_paving(routes, contacts):
+    """Keep complete paving parts within the revetment search radius.
+
+    Clipping the parts would introduce artificial nearest edges.
+    """
+    surfaces = [routes[name] for name in ("road", "paving", "sidewalk")]
+    return shapely.union_all(_near_bank(surfaces, contacts, SHORE_REACH_M))
 
 
 @dataclass(frozen=True)

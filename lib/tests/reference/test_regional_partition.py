@@ -141,6 +141,26 @@ class RegionalPartitionTest(TestCase):
         way["geometry"]["coordinates"][0] = (0, 25)
         self.assertEqual(draw(), draw(cache=None))
 
+    def test_route_cuts_keep_empty_materials_and_follow_the_tile_and_layout(self):
+        routes = dict.fromkeys(regional.ROUTE_MATERIALS, shapely.Polygon())
+        tile = shapely.box(0, 0, 10, 10)
+        routes["sidewalk"] = shapely.box(-2, 2, 12, 3)
+
+        def cuts(bounds):
+            parts = regional.clipped_routes(routes, bounds, cache=self.cache)
+            return dict(zip(regional.ROUTE_MATERIALS, parts, strict=True))
+
+        self.assertTrue(cuts(tile)["sidewalk"].equals(shapely.box(0, 2, 10, 3)))
+        with patch.object(regional, "clip_route_areas", side_effect=AssertionError):
+            self.assertTrue(cuts(tile)["road"].is_empty)
+        routes["road"] = shapely.box(-2, 0, 12, 2)
+        self.assertEqual(cuts(tile)["road"].area, 20)
+        self.assertEqual(cuts(shapely.box(0, 0, 5, 5))["road"].area, 10)
+        routes["road"] = shapely.set_precision(routes["road"], 0.25)
+        for _ in range(2):
+            fixed = cuts(shapely.set_precision(tile, 0.25))
+            self.assertEqual(shapely.get_precision(fixed["road"]), 0.25)
+
     def test_bank_protection_caches_only_areas_independently_of_line_reservations(self):
         shapes = [shapely.box(0, 0, 5, 5), shapely.LineString([(2, 2), (8, 8)])]
         full = regional.tile_reservation(shapes, cache=self.cache)

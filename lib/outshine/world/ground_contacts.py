@@ -353,7 +353,12 @@ from outshine.terrain.salt_tracks import salt_road_wear
 from outshine.terrain.support_products import DeckFaces, SupportProducts
 from outshine.terrain.surface_partition import partition_tile
 from outshine.terrain.wall_ground import WallGround
-from outshine.water.shore_grade import SHORE_REACH_M, paved_revetments, shore_grade
+from outshine.water.shore_grade import (
+    SHORE_REACH_M,
+    bank_paving,
+    paved_revetments,
+    shore_grade,
+)
 from outshine.water.shore_mesh import (
     dry_shore_edges,
     shore_walls,
@@ -3159,9 +3164,7 @@ def _fit_ground_contacts(
         )
     shore = shore_grade(water_plan, extent, protected)
     if shore.contacts:
-        paving = shapely.union_all(
-            [roads[name] for name in ("road", "paving", "sidewalk")]
-        )
+        paving = bank_paving(roads, shore.contacts)
         revetments = paved_revetments(
             shore, source, crossings, paving, bridge_ground().heights if crossings else height
         )

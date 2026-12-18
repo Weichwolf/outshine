@@ -15,7 +15,12 @@ from outshine.terrain.stone_cover import (
     retaining_wall_wash,
     wall_runoff_drop,
 )
-from outshine.water.shore_grade import paved_revetments, shore_grade
+from outshine.water.shore_grade import (
+    SHORE_REACH_M,
+    bank_paving,
+    paved_revetments,
+    shore_grade,
+)
 from outshine.water.water_surface import WaterBody
 from outshine.world.scene import SceneView
 
@@ -172,6 +177,25 @@ class BankWallTests(TestCase):
                     np.testing.assert_allclose(
                         stations(shifted[name][0] + [0., 10., 0.]), stations(points), atol=1e-5,
                     )
+
+    def test_bank_paving_keeps_whole_near_parts_and_the_exact_search_limit(self):
+        body = WaterBody(self.water, 0., water_class="lake")
+        walk = shapely.box(4, -100, 7, 100)
+        far = shapely.box(60, -5, 90, 5)
+        limit = shapely.box(SHORE_REACH_M, -5, 30, 5)
+        routes = {
+            "road": shapely.MultiPolygon([walk, far]),
+            "paving": limit, "sidewalk": shapely.Polygon(),
+        }
+        full = shapely.union_all(list(routes.values()))
+        shore = shore_grade((body,), shapely.box(-12, -15, 12, 15), full)
+        nearby = bank_paving(routes, shore.contacts)
+        self.assertTrue(nearby.equals(walk.union(limit)))
+
+        def walls(paving):
+            return paved_revetments(shore, self.source, (), paving, lambda xy: np.full(len(xy), 7.))
+
+        self.assertTrue(walls(full).equals_exact(walls(nearby), 0))
 
     def test_sustained_cliff_below_a_walk_stays_natural(self):
         body = WaterBody(self.water, 0., water_class="lake")

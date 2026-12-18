@@ -62,7 +62,6 @@ from outshine.terrain.forest_roadside import (
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     ROUTE_MATERIALS,
-    clip_route_areas,
     indexed_surface_elevations,
     metric_at_grade_features,
     terrain_triangles,
@@ -93,6 +92,7 @@ from outshine.terrain.regional_tessellation import (
 )
 from outshine.terrain.salt_tracks import salt_road_wear
 from outshine.terrain.surface_partition import (
+    clipped_routes,
     partition_tile,
     repaired_footprints,
     route_footprints,
@@ -120,6 +120,7 @@ from outshine.water.connected_water import is_water_control
 from outshine.water.shore_grade import (
     SHORE_QUERY_M,
     SHORE_REACH_M,
+    bank_paving,
     bank_reservations,
     join_revetments,
     paved_revetments,
@@ -454,16 +455,18 @@ def paint(image, feature, extent, value, *, preserve_holes=False):
     draw = ImageDraw.Draw(image)
     factor = image.width / extent
     for poly in polygons:
-        rings = [
-            (np.asarray(ring) * factor).astype(int) for ring in poly if len(ring) >= 3
-        ]
+        rings = [ring for ring in poly if len(ring) >= 3]
         if not rings:
             continue
         if preserve_holes:
-            paint_cover(image, rings[0], rings[1:], value)
+            scaled = [(np.asarray(ring) * factor).astype(int) for ring in rings]
+            paint_cover(image, scaled[0], scaled[1:], value)
         else:
+            # Pillow accepts flat coordinates. Avoid a NumPy array and a
+            # second conversion to Python tuples for every small building.
             for i, ring in enumerate(rings):
-                draw.polygon([tuple(p) for p in ring], fill=value if i == 0 else 0)
+                pixels = [int(v * factor) for point in ring for v in point]
+                draw.polygon(pixels, fill=value if i == 0 else 0)
 
 
 def class_fields(data, size, elevated, detail, *, raster_cover=True, procedural_open=False):
@@ -749,12 +752,7 @@ def tile_surface(
         footprints.update(
             {i: work.footprint.intersection(tile) for i, (work, _) in graded.items()}
         )
-        footprints.update(
-            {
-                i: clip_route_areas((routes[name],), tile)
-                for i, name in enumerate(ROUTE_MATERIALS, len(REGIONAL_LAND))
-            }
-        )
+        footprints.update(enumerate(clipped_routes(routes, tile, cache=cache), len(REGIONAL_LAND)))
         if salt_area is not None and salt_area.intersects(tile):
             native_code = names.index("unpaved road")
             native = footprints[native_code]
@@ -829,7 +827,7 @@ def tile_surface(
         retaining_height=retaining_height,
     )
     if detail and shore.contacts:
-        paving = shapely.union_all([routes[name] for name in ("road", "paving", "sidewalk")])
+        paving = bank_paving(routes, shore.contacts)
         walls = paved_revetments(shore, source, crossings, paving, terrain_height_at)
         if near_bank is not None:
             walls = join_revetments(walls, local_shore, local)
