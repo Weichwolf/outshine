@@ -348,9 +348,11 @@ def render_scene(
                 gc.collect()
         sky_dir = Path(sky_dir).resolve() if sky_dir is not None else None
         if backend == "glsl":
+            from outshine.vegetation.template_cache import woodland_templates
+
             from .glsl import render
 
-            with gl_context() as ctx:
+            with gl_context() as ctx, woodland_templates(config.get("source_cache")):
                 render(
                     ctx,
                     view,
