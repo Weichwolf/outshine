@@ -6,7 +6,7 @@ import numpy as np
 import shapely
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
 from outshine.terrain.natural_substrate import NaturalSubstrate
-from outshine.terrain.site import sample_site
+from outshine.terrain.site import sample_grade, sample_shelter, sample_site
 from outshine.vegetation.open_ground import OpenGroundHabitat
 from outshine.vegetation.woodland_habitat import WoodlandHabitat, woodland_establishment
 from outshine.weather.climate_normals import (
@@ -57,24 +57,46 @@ class ClimateNormalsTests(unittest.TestCase):
             self.assertEqual(sparse.turf[0], 0.)
 
     def test_substrate_separates_flat_soil_loose_fragments_steep_rock_and_missing_dem(self):
-        latitude = np.array([43.0, 43.0, 43.0, 43.0])
+        latitude = np.arange(43., 47.)
         longitude = np.full(4, 180.0)
-        east = metres_at(43.0)[0]
+        east = metres_at(latitude)[0]
+        probes = []
         grades = np.array([0.0, 0.57, 1.75, 0.0])
 
         def heights(lat, lon, *, allow_missing):
-            x = (lon % 360 - 180) * east
-            values = 750 + grades[:, None] * x
-            values[-1] = np.nan
+            probes.append(lat.shape)
+            row = np.rint(lat - latitude[0]).astype(int)
+            x = (lon % 360 - 180) * east[row]
+            values = 750 + grades[row] * x
+            values[row == 3] = np.nan
             return values, None
 
         model = NaturalSubstrate(SimpleNamespace(sample_with_zoom=heights), 2083)
         sample = model.sample(latitude, longitude)
+        self.assertEqual(probes, [(4, 5), (1, 4)])
+        probes.clear()
+        np.testing.assert_array_equal(model.sample(latitude[:1], longitude[:1]), 0)
+        self.assertEqual(probes, [(1, 5)])
         np.testing.assert_array_equal(sample, model.sample(latitude, longitude - 360))
         np.testing.assert_array_equal(sample[[0, 3]], 0)
         self.assertGreater(sample[1, 1], sample[1, 0])
         np.testing.assert_array_equal(sample[2], [1, 0])
         self.assertTrue((sample.sum(axis=1) <= 1).all())
+
+    def test_staged_slope_and_shelter_match_joint_probes_at_tile_edges(self):
+        latitude = np.array([0.0, 69.0, -58.0, 85.0511, -85.0511])
+        longitude = np.array([179.9999, -179.9999, 10., 20., 30.])
+
+        def heights(lat, lon):
+            return np.where(lon < -179.999, np.nan, 50 * np.sin(lat) + np.cos(lon))
+
+        site = sample_site(heights, latitude, longitude, 22., landform_m=95.)
+        height, grade, hollow = sample_grade(heights, latitude, longitude, 22.)
+        shelter = sample_shelter(heights, latitude, longitude, height, 95.)
+        np.testing.assert_array_equal(height, site.height)
+        np.testing.assert_array_equal(grade, site.grade)
+        np.testing.assert_array_equal(hollow, site.hollow_m)
+        np.testing.assert_array_equal(shelter, site.shelter_m)
 
     def test_site_slope_uses_metres_and_retains_the_derivative_at_a_dem_edge(self):
         latitude = np.array([0.0, 69.0, -58.0, 85.0511, -85.0511])
