@@ -23,15 +23,52 @@ class RockField:
     face_offsets: tuple[int, ...] = ()
 
 
+def _site_windows(sites, margin):
+    """Index occupied cells so a triangle spanning several sites is kept once."""
+    # A full cell on each side covers every probe, footprint and route buffer.
+    pitch = max(4.0, margin, np.ptp(sites, axis=0).max() / 256)
+    cells = np.floor(sites / pitch).astype(int)
+    origin = cells.min(axis=0)
+    cells -= origin
+    shape = cells.max(axis=0) + 2
+    counts = np.zeros(shape, dtype=int)
+    counts[tuple((cells + 1).T)] = 1
+    prefix = counts.cumsum(axis=0).cumsum(axis=1)
+
+    def nearby(mesh):
+        if mesh is None:
+            return None
+        vertices, faces = mesh
+        xy = vertices[faces, :2]
+        a, b, c = xy.transpose(1, 0, 2)
+        low = np.minimum(np.minimum(a, b), c)
+        high = np.maximum(np.maximum(a, b), c)
+        left, bottom = np.clip(np.floor(low / pitch).astype(int) - origin - 1, 0, shape - 1).T
+        right, top = np.clip(np.floor(high / pitch).astype(int) - origin + 2, 0, shape - 1).T
+        occupied = prefix[right, top] - prefix[right, bottom] - prefix[left, top] + prefix[left, bottom]
+        selected = faces[occupied > 0]
+        return (vertices, selected) if len(selected) else None
+
+    return nearby
+
+
 def rock_support(
     surfaces, centre, reach, exclusion, *, materials=SOIL_MATERIALS, route_margin_m=0.28,
+    sites=None, site_radius_m=0.0,
 ):
+    if sites is not None and not len(sites):
+        return None
+    nearby = None if sites is None else _site_windows(sites, site_radius_m + route_margin_m)
     ground = planting_surface(surfaces, centre, materials, reach=reach)
+    if nearby is not None:
+        ground = nearby(ground)
     if ground is None:
         return None
     # Allow for rounding on both sides of a projected triangle seam.
     clearance = mesh_footprint(ground).buffer(2 * MESH_FOOTPRINT_GRID_M, quad_segs=2)
     routes = planting_surface(surfaces, centre, ROUTE_MATERIALS, reach=reach)
+    if nearby is not None:
+        routes = nearby(routes)
     if routes is not None:
         reserved = mesh_footprint(routes)
         if route_margin_m:

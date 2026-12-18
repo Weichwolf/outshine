@@ -5,6 +5,7 @@ from functools import cache, cached_property
 import numpy as np
 import shapely
 
+from outshine.geometry.face_windows import box_faces
 from outshine.geometry.polygons import mesh_footprint, polygons
 from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.sources.habitat_grid import CELLS_PER_DEGREE
@@ -477,10 +478,15 @@ def planting_surface(surfaces, centre, materials=OPEN_SURFACES, *, reach=REACH_M
             vertices, faces = surfaces[material]
             if not len(faces):
                 continue
-            triangles = np.asarray(vertices)[np.asarray(faces)]
-            keep = np.all(triangles[..., :2].max(axis=1) >= centre - reach - 1, axis=1)
-            keep &= np.all(triangles[..., :2].min(axis=1) <= centre + reach + 1, axis=1)
-            parts.append(triangles[keep].reshape(-1, 3))
+            vertices, faces = np.asarray(vertices), np.asarray(faces)
+            low, high = centre - reach - 1, centre + reach + 1
+            if faces.shape[1] == 3:
+                selected = box_faces(vertices, faces, (*low, -np.inf), (*high, np.inf))
+            else:
+                xy = vertices[faces, :2]
+                keep = np.all(xy.max(axis=1) >= low, axis=1) & np.all(xy.min(axis=1) <= high, axis=1)
+                selected = faces[keep]
+            parts.append(vertices[selected].reshape(-1, 3))
     if not parts or not any(len(part) for part in parts):
         return None
     vertices = np.concatenate(parts)

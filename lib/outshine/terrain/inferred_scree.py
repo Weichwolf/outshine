@@ -39,19 +39,15 @@ CLAST_BANDS = (
 )
 
 
-def inferred_clast_candidates(source, substrate, centre, seed, band, clearance):
+def inferred_clast_candidates(source, substrate, centre, seed, band):
     """Thin one stable set of sites by the inferred fraction of loose fragments."""
     reach = band.reach_m + HALO_M
     tiles = covering_tiles(source.lat, source.lon, reach + np.linalg.norm(centre), SCATTER_ZOOM)
     origin = np.array((source.lon, source.lat))
     for xy, marks in tile_sites(
         source, centre, reach, seed ^ band.salt,
-        density=band.density_m2, cell_size=band.cell_m, footprint=clearance, tiles=tiles,
+        density=band.density_m2, cell_size=band.cell_m, tiles=tiles,
     ):
-        valid = shapely.intersects_xy(clearance, *xy.T)
-        xy, marks = xy[valid], marks[valid]
-        if not len(xy):
-            continue
         lon, lat = (origin + xy / source.metres).T
         fragments = substrate.sample(lat, lon)[:, 1]
         earth = ecef(lat, (lon + 180) % 360 - 180, 0)
@@ -64,14 +60,29 @@ def inferred_clast_candidates(source, substrate, centre, seed, band, clearance):
 
 def inferred_scree_field(substrate, source, surfaces, eye, focal, seed, *, exclusion=None):
     reach = CLAST_BANDS[0].reach_m + 2 * HALO_M
-    support = rock_support(surfaces, eye[:2], reach, exclusion, materials=SOIL_SUPPORT)
+    # Thin the same geographic streams before dissolving any terrain.
+    candidates = [
+        list(inferred_clast_candidates(source, substrate, eye[:2], seed, band))
+        for band in CLAST_BANDS
+    ]
+    sites = [xy for batches in candidates for xy, _ in batches]
+    if not sites:
+        return None
+    support = rock_support(
+        surfaces, eye[:2], reach, exclusion, materials=SOIL_SUPPORT,
+        sites=np.concatenate(sites), site_radius_m=HALO_M,
+    )
     if support is None:
         return None
     height_at, clearance = support
     shapely.prepare(clearance)
     meshes, outlines, blocks, fades, bands = [], [], [], [], []
     for index, band in enumerate(CLAST_BANDS):
-        for xy, marks in inferred_clast_candidates(source, substrate, eye[:2], seed, band, clearance):
+        for xy, marks in candidates[index]:
+            inside = shapely.contains_xy(clearance, *xy.T)
+            if not inside.any():
+                continue
+            xy, marks = xy[inside], marks[inside]
             small, large = band.radius_m
             radius = small * (large / small) ** (marks[:, 1] ** 1.4)
             step = np.maximum(0.18, radius)

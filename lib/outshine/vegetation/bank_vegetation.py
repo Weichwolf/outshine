@@ -35,18 +35,6 @@ def bank_plants(surfaces, source, shore, eye, seed, *, grass, exclusion=None):
     )
     if not any(freshwater(shore.bodies[i]) for i in np.unique(owners[nearby])):
         return
-    reserved = shapely.union_all(
-        [
-            shore.protection.footprint,
-            exclusion,
-            shore.revetments,
-            *(body.footprint for body in shore.bodies),
-        ]
-    )
-    support = rock_support(surfaces, centre, BANK_REACH_M + 2, reserved)
-    if support is None:
-        return
-    height_at, domain = support
     # Only sample the narrow strip along actual water contacts.
     strip = shapely.union_all(index.geometries[nearby]).buffer(WET_MARGIN_M + 0.2)
     sites = list(
@@ -64,6 +52,20 @@ def bank_plants(surfaces, source, shore, eye, seed, *, grass, exclusion=None):
         return
     xy = np.concatenate([points for points, _ in sites])
     marks = np.concatenate([values for _, values in sites])
+    reserved = shapely.union_all(
+        [
+            shore.protection.footprint,
+            exclusion,
+            shore.revetments,
+            *(body.footprint for body in shore.bodies),
+        ]
+    )
+    support = rock_support(
+        surfaces, centre, BANK_REACH_M + 2, reserved, sites=xy, site_radius_m=2.0,
+    )
+    if support is None:
+        return
+    height_at, domain = support
     shapely.prepare(domain)
     allowed = shapely.contains_xy(domain, *xy.T)
     xy, marks = xy[allowed], marks[allowed]
