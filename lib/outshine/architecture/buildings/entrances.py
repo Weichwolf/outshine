@@ -1,6 +1,7 @@
 """Choose accessible entrances and fit their connections to solved terrain."""
 
 from dataclasses import dataclass, replace
+from hashlib import sha256
 from itertools import count as integers
 from itertools import pairwise, product, takewhile
 from math import floor
@@ -18,6 +19,7 @@ from outshine.architecture.transport.bridges import slab
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.route_graph import NON_PUBLIC
 from outshine.geometry.mesh_buffers import vertical_faces
+from outshine.geometry.partition_cache import cached_boundary
 from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
@@ -525,12 +527,36 @@ def _entry_candidates(
     return candidates
 
 
-def _surface_areas(mesh):
-    if not len(mesh[1]):
-        return []
-    vertices, faces = map(np.asarray, mesh)
-    panels = shapely.polygons(vertices[faces, :2])
+def _projected_faces(meshes):
+    for points, faces in meshes:
+        if len(faces):
+            yield np.asarray(points)[np.asarray(faces), :2]
+
+
+def _surface_areas(xy):
+    panels = shapely.polygons(xy)
     return panels[shapely.area(panels) > CONTACT_TOLERANCE_M**2]
+
+
+def _pavement_area(meshes, *, cache, grid_size=None):
+    """Reuse only the projected destination. Stair and sill fits use live heights."""
+    batches = tuple(_projected_faces(meshes))
+    if not batches:
+        return shapely.GeometryCollection()
+
+    def dissolve():
+        return shapely.union_all(
+            np.concatenate([_surface_areas(xy) for xy in batches]), grid_size=grid_size,
+        )
+
+    if cache is None:
+        return dissolve()
+    recipe = ("entry-pavement-v1", shapely.__version__, shapely.geos_version, CONTACT_TOLERANCE_M, grid_size)
+    digest = sha256(repr(recipe).encode())
+    for xy in batches:
+        digest.update(repr((xy.shape, xy.dtype.str)).encode())
+        digest.update(np.ascontiguousarray(xy))
+    return cached_boundary(cache, digest.hexdigest(), dissolve)
 
 
 def _entry_ground(candidate, support):
@@ -1230,7 +1256,7 @@ def _entrance_cells(area):
     return product(range(x0, x1 + 1), range(y0, y1 + 1))
 
 
-def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=None):
+def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=None, *, cache=None):
     eligible = []
     for index, (form, _) in enumerate(zip(forms, neighbours, strict=True)):
         if not form.foundation or any(
@@ -1265,18 +1291,12 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         ]
     )
     walkways = tuple(pavement[name] for name in WALK_MATERIALS if name in pavement)
-    destinations = shapely.union_all(
-        [panel for mesh in walkways for panel in _surface_areas(mesh)]
-    )
+    destinations = _pavement_area(walkways, cache=cache)
     paths = shapely.STRtree(
         list(shapely.get_parts(destinations.difference(restrictions)))
     )
-    track_beds = [
-        panel
-        for name in ("rail ballast", "tram slab")
-        if name in ground
-        for panel in _surface_areas(ground[name])
-    ]
+    rails = (ground[name] for name in ("rail ballast", "tram slab") if name in ground)
+    track_beds = [panel for xy in _projected_faces(rails) for panel in _surface_areas(xy)]
     tracks = shapely.STRtree(track_beds)
     protected = shapely.union_all([water, restrictions, *track_beds], grid_size=1e-6)
     roads = tuple(
@@ -1284,9 +1304,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         for name in CARRIAGEWAY_MATERIALS
         if name in pavement and len(pavement[name][1])
     )
-    carriageways = shapely.union_all(
-        [panel for mesh in roads for panel in _surface_areas(mesh)], grid_size=1e-6
-    )
+    carriageways = _pavement_area(roads, cache=cache, grid_size=1e-6)
     reserved = protected.union(carriageways, grid_size=1e-6)
     shapely.prepare(reserved)
     streets = _street_contacts(transport, carriageways, protected)

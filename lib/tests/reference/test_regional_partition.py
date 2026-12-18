@@ -66,6 +66,39 @@ class RegionalPartitionTest(TestCase):
             np.testing.assert_array_equal(points, vertices, strict=True)
             np.testing.assert_array_equal(faces, indices, strict=True)
 
+    def test_entrance_destinations_reuse_only_the_same_projected_pavement(self):
+        from outshine.architecture.buildings.entrances import _pavement_area
+
+        # Include a repeated panel, a collapsed triangle and a nonconforming edge.
+        self.vertices = np.vstack((self.vertices, [1., .5, 1.5]))
+        triangles = np.array([[1, 2, 5], [1, 5, 6], [6, 5, 4], [1, 2, 5], [1, 1, 2]])
+        meshes = [(self.vertices, self.quads[:1]), (self.vertices, triangles)]
+        self.vertices[2, 0] += 0.0000004
+        exact = _pavement_area(meshes, cache=None)
+        self.assertEqual(_pavement_area(meshes, cache=self.cache).wkb, exact.wkb)
+        self.vertices[:, 2] *= 3
+        with patch.object(shapely, "union_all", side_effect=AssertionError):
+            self.assertEqual(_pavement_area(meshes, cache=self.cache).wkb, exact.wkb)
+        snapped = _pavement_area(meshes, cache=self.cache, grid_size=1e-6)
+        self.assertNotEqual(snapped.area, exact.area)
+        self.assertEqual(snapped.wkb, _pavement_area(meshes, cache=None, grid_size=1e-6).wkb)
+        self.vertices[2, 0] += 1
+        changed = _pavement_area(meshes, cache=self.cache)
+        self.assertNotEqual(changed.area, exact.area)
+        self.assertEqual(changed.wkb, _pavement_area(meshes, cache=None).wkb)
+        self.assertTrue(_pavement_area([((), ())], cache=self.cache).is_empty)
+
+    def test_local_cuts_keep_negative_labels_and_refit_changed_landing_breaks(self):
+        self.names[-1] = "tunnel opening"
+        self.areas[-1] = shapely.box(1.25, 0, 2, 1)
+        for offset in (0.6, 0.8):
+            breaks = [shapely.LineString([(0, offset), (2, offset)])]
+            expected = self.draw(cached=False, breaks=breaks)
+            self.check_parts(self.draw(breaks=breaks), expected)
+            with patch.object(regional, "partition_triangles", side_effect=AssertionError):
+                self.check_parts(self.draw(breaks=breaks), expected)
+            self.assertIn("tunnel opening", [name for name, _, _ in expected])
+
     def test_repaired_obstacles_preserve_order_holes_and_changed_footprints(self):
         bow = shapely.Polygon([(0, 0), (2, 2), (2, 0), (0, 2)])
         ring = shapely.box(-5, -5, 5, 5) - shapely.box(-3, -3, 3, 3)

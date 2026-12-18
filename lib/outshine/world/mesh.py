@@ -1963,7 +1963,8 @@ def _assemble(
         [form.volumes(eave) for form, eave in zip(envelope_forms, eaves, strict=True)],
     )
     fronts = frontages(
-        forms, neighbours, source.features, bodies, meshes, pavement, wall_ground
+        forms, neighbours, source.features, bodies, meshes, pavement, wall_ground,
+        cache=getattr(source, "partition_cache", None),
     )
     for index, footprint in enumerate(footprints):
         front = fronts.get(index)

@@ -1,6 +1,8 @@
 import unittest
 from dataclasses import replace
 from itertools import pairwise
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 import numpy as np
@@ -1607,14 +1609,16 @@ class LowFacadeTest(unittest.TestCase):
             )
         }
         self.assertFalse(frontages([model], [[]], path, shapely.Polygon(), ground, {}))
-        self.assertFalse(
-            frontages(
-                [model], [[]], path, shapely.box(-10, -6, 10, -3), ground, walkways
+        with TemporaryDirectory() as directory:
+            cache = Path(directory)
+            self.assertFalse(
+                frontages(
+                    [model], [[]], path, shapely.box(-10, -6, 10, -3), ground, walkways, cache=cache,
+                )
             )
-        )
-        (front,) = frontages(
-            [model], [[]], path, shapely.Polygon(), ground, walkways
-        ).values()
+            (front,) = frontages(
+                [model], [[]], path, shapely.Polygon(), ground, walkways, cache=cache,
+            ).values()
         reverse = SimpleNamespace(
             **(vars(model) | {"polygon": shapely.reverse(polygon)})
         )
