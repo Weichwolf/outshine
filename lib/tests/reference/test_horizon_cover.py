@@ -355,6 +355,44 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertEqual(len(evaluated), 9)
         self.assertEqual(len(set(evaluated)), 9)
 
+    def test_ground_nodes_reuse_exact_optics_until_inputs_change(self):
+        source = SimpleNamespace(lat=0., lon=0., metric=lambda lon, lat: np.column_stack((lon, lat)) * 110000)
+        calls = []
+
+        def sample(xy):
+            calls.append(len(xy))
+            zero = np.zeros(len(xy))
+            plants = (xy[:, 0] > 0).astype(float)
+            return OpenGroundSample(plants, zero, zero, plants, zero, minerals=np.zeros((len(xy), 2)))
+
+        habitat = SimpleNamespace(source=source, sample=sample)
+        soil = np.array([0.3, 0.2, 0.1, 0.7])
+        args = habitat, np.full(2, -500.), np.full(2, 500.), (107, 9), 8.
+        expected = open_ground_field(*args, soil=soil)
+        with TemporaryDirectory() as directory:
+            source.cover_cache = Path(directory)
+            habitat.field_key = "initial"
+            calls.clear()
+            first = open_ground_field(*args, soil=soil)
+            self.assertGreater(len(calls), 1)
+            calls.clear()
+            repeat = open_ground_field(*args, soil=soil)
+            self.assertFalse(calls)
+            for field in (first, repeat):
+                np.testing.assert_array_equal(field.nodes, expected.nodes, strict=True)
+            (record,) = source.cover_cache.glob("*.npz")
+            record.write_bytes(b"broken")
+            np.testing.assert_array_equal(open_ground_field(*args, soil=soil).nodes, expected.nodes)
+            self.assertTrue(calls)
+            changed = open_ground_field(*args, soil=soil * 0.5)
+            self.assertFalse(np.array_equal(changed.nodes, expected.nodes))
+            regional = open_ground_field(*args, soil=soil, regional=True)
+            self.assertFalse(np.array_equal(regional.nodes, expected.nodes))
+            calls.clear()
+            habitat.field_key = "updated"
+            open_ground_field(*args, soil=soil)
+            self.assertTrue(calls)
+
     def test_filter_preserves_the_substrate_visible_through_openings(self):
         source = SimpleNamespace(lat=0., lon=0.)
         source.metric = lambda lon, lat: local_metric(lon, lat, (0., 0.), np.array([111319.49, 111132.]))
