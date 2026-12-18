@@ -40,6 +40,37 @@ from outshine.world.view import Projection, direction
 
 
 class RegionalTessellationTest(unittest.TestCase):
+    def test_refinement_checks_the_whole_padded_frame_and_near_plane(self):
+        view = TerrainProjection(np.zeros(3), np.eye(3), 1.)
+        # Edges on the padded frame count. A face spanning the frame can
+        # have every corner outside. A single near-plane corner vetoes it.
+        xyz = np.array([
+            [-800., 0., 1.], [-801., -1., 1.], [-801., 1., 1.],
+            [801., 0., 1.], [0., 451., 1.], [0., -451., 1.],
+            [-802., 0., 1.], [0., 0., .05], [0., 450., 1.],
+        ])
+        faces = np.array([[0, 1, 2], [1, 3, 4], [1, 2, 6], [0, 3, 7], [0, 5, 8]])
+        eligible = np.array([True, True, True, True, False])
+        probes = []
+
+        def movable(points):
+            probes.append(points)
+            return np.ones(len(points), dtype=bool)
+
+        labels = np.zeros(len(faces), dtype=int)
+        refine_regional_triangles(
+            xyz, faces, labels, eligible, lambda xy: np.ones(len(xy)), view,
+            movable=movable,
+        )
+        # Only the first two faces qualify. They share one vertex.
+        self.assertEqual(len(probes), 1)
+        np.testing.assert_array_equal(probes[0], xyz[:5, :2])
+        refine_regional_triangles(
+            xyz, faces[2:], labels[2:], eligible[2:], lambda xy: np.ones(len(xy)), view,
+            movable=movable,
+        )
+        self.assertEqual(len(probes), 1)
+
     def test_rock_face_field_matches_between_geographic_windows(self):
         points = np.random.default_rng(2699).uniform(-60, 60, (768, 2))
         origin = np.array([179.9998, 59.1])

@@ -874,18 +874,21 @@ def tile_surface(
                 height += regional_incision.displacement(points, tile.bounds, radius, reserve)
             return height
 
-        limits = np.array(tile.bounds).reshape(2, 2)
-        points = terrain[:, :2]
-        edge = np.minimum(points - limits[0], limits[1] - points).min(axis=1)
-        movable = (edge > 1e-6) & (np.abs(points).max(axis=1) > radius + 1e-6)
-        movable &= ~shapely.intersects_xy(reserve, *points.T)
-        if shore.contacts:
-            bank = tile_reservation(shore.contacts, cache=cache, margin=float(SHORE_REACH_M + diagonal))
-            movable &= ~shapely.intersects_xy(bank, *points.T)
-        eligible = movable[cells].all(axis=1)
-        eligible &= np.isin(labels, [REGIONAL_CODES[name] for name in REGIONAL_GROUND])
+        def movable(points):
+            limits = np.array(tile.bounds).reshape(2, 2)
+            edge = np.minimum(points - limits[0], limits[1] - points).min(axis=1)
+            allowed = (edge > 1e-6) & (np.abs(points).max(axis=1) > radius + 1e-6)
+            allowed &= ~shapely.intersects_xy(reserve, *points.T)
+            if shore.contacts:
+                bank = tile_reservation(
+                    shore.contacts, cache=cache, margin=float(SHORE_REACH_M + diagonal),
+                )
+                allowed &= ~shapely.intersects_xy(bank, *points.T)
+            return allowed
+
+        eligible = np.isin(labels, [REGIONAL_CODES[name] for name in REGIONAL_GROUND])
         terrain, cells, labels = refine_regional_triangles(
-            terrain, cells, labels, eligible, refined_height, terrain_projection,
+            terrain, cells, labels, eligible, refined_height, terrain_projection, movable=movable,
         )
     if use_seam:
         terrain, cells, labels = seam.join(terrain, cells, labels, radius)
