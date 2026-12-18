@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 import numpy as np
 import shapely
@@ -492,27 +493,53 @@ class TerrainField:
             for channel in np.moveaxis(cells, 2, 0)
         ], axis=2)
 
+    @cached_property
+    def _axes(self):
+        """Share quarter-texel addresses and weights across every species and batch."""
+        def axis(size, nodes):
+            position = (np.arange(size * 2) + 0.5) * 0.5 * ((nodes - 1) / size)
+            base = position.astype(int)
+            return base, (position - base).astype(np.float32)
+
+        return axis(self.shape[0], self.nodes.shape[0]), axis(self.shape[1], self.nodes.shape[1])
+
     def at_subpixels(self, rows, cols):
         """Interpolate at the same four cell centres used by the cover labels."""
-        offsets = np.array((0.25, 0.75))
-        height, width = np.array(self.nodes.shape[:2]) - 1
-        y = (rows[:, None] + offsets) * (height / self.shape[0])
-        x = (cols[:, None] + offsets) * (width / self.shape[1])
-        row, col = y.astype(int), x.astype(int)
-        dy = (y - row).astype(np.float32)[:, :, None, None]
-        dx = (x - col).astype(np.float32)[:, None, :, None]
-        return self._interpolate(row[:, :, None] * (width + 1) + col[:, None, :], dx, dy)
+        (row, dy), (col, dx) = self._axes
+        y = row.reshape(-1, 2)[rows, :, None]
+        x = col.reshape(-1, 2)[cols, None, :]
+        return self._interpolate(
+            y * self.nodes.shape[1] + x,
+            dx.reshape(-1, 2)[cols, None, :, None],
+            dy.reshape(-1, 2)[rows, :, None, None],
+        )
+
+    def scalar_sampler(self, occupied):
+        """Share a dense view-path raster across species, or gather sparse cells on demand."""
+        height, width = self.shape
+        if occupied * 4 < height * width:
+            return lambda rows, cols: self.at_subpixels(rows, cols)[..., 0]
+
+        (row, dy), (col, dx) = self._axes
+        nodes = self.nodes[..., 0]
+        horizontal = (1 - dx) * nodes.take(col, axis=1)
+        horizontal += dx * nodes.take(col + 1, axis=1)
+        paths = np.empty((2 * height, 2 * width), dtype=horizontal.dtype)
+        for first in range(0, len(row), 128):
+            batch = slice(first, first + 128)
+            weight = dy[batch, None]
+            paths[batch] = (1 - weight) * horizontal[row[batch]]
+            paths[batch] += weight * horizontal[row[batch] + 1]
+        cells = paths.reshape(height, 2, width, 2)
+        return lambda rows, cols: cells[rows, :, cols, :]
 
     def selected_subpixels(self, rows, cols, selected):
         """Interpolate only the quarters that contribute to this material."""
+        (row, dy), (col, dx) = self._axes
         pixel = selected // 4
-        height, width = np.array(self.nodes.shape[:2]) - 1
-        y = (rows[pixel] + 0.25 + (selected // 2 % 2) * 0.5) * (height / self.shape[0])
-        x = (cols[pixel] + 0.25 + (selected % 2) * 0.5) * (width / self.shape[1])
-        row, col = y.astype(int), x.astype(int)
-        dy = (y - row).astype(np.float32)[:, None]
-        dx = (x - col).astype(np.float32)[:, None]
-        return self._interpolate(row * (width + 1) + col, dx, dy)
+        y = 2 * rows[pixel] + (selected // 2 % 2)
+        x = 2 * cols[pixel] + (selected % 2)
+        return self._interpolate(row[y] * self.nodes.shape[1] + col[x], dx[x, None], dy[y, None])
 
     def _interpolate(self, start, dx, dy):
         # Reuse linear addresses across all material channels.
@@ -609,14 +636,14 @@ def sparse_woodland_pixels(source, sparse_woodland, subpixels, lower, upper, tex
     return optics * eligible[..., None]
 
 
-def woodland_view_field(source, view, lower, upper, shape, side_ratio):
+def woodland_view_field(source, view, lower, upper, shape, side_ratio, occupied):
     pitch = (upper - lower) / shape[::-1]
     probe = max(2 * CROWN_HEIGHT_M, max(pitch))
 
     def sample(xy):
         return view.ground_path(xy, probe, side_ratio)[:, None]
 
-    return terrain_field(source, sample, lower, upper, shape, 2 * probe, 1)
+    return terrain_field(source, sample, lower, upper, shape, 2 * probe, 1).scalar_sampler(occupied)
 
 
 def sampled_woodland(
@@ -666,7 +693,10 @@ def sampled_woodland(
         if len(weighted) != mask[batch].size:
             reflected = np.zeros((mask[batch].size, 4), dtype=weighted.dtype)
             reflected[selected] = weighted
-        reflected = reflected.reshape(-1, 4, 4).sum(axis=1)
+        quarters = reflected.reshape(-1, 4, 4)
+        reflected = quarters[:, 0] + quarters[:, 1]
+        reflected += quarters[:, 2]
+        reflected += quarters[:, 3]
         visible = visible_floor[batch, None]
         np.divide(reflected, visible, out=floor[batch], where=visible > 0)
     return occupied, floor, vertical_coverage
@@ -718,13 +748,14 @@ def regional_vegetation(
         if source is not None and (structure is not None or crown_view is not None) else None
     )
     view_field = None
-    if density is not None and crown_view is not None and structure is None and any(present[code] for code in woodland):
-        view_field = woodland_view_field(
-            source, crown_view, origin, lower + stop * pitch, (h, w), crown_side_ratio,
-        )
     crown_distance = distance
     if crown_view is not None and woodland:
         occupied = np.isin(patch, tuple(woodland)).reshape(subpixels.shape).any(axis=(1, 3))
+        if density is not None and structure is None and occupied.any():
+            view_field = woodland_view_field(
+                source, crown_view, origin, lower + stop * pitch, (h, w), crown_side_ratio,
+                np.count_nonzero(occupied),
+            )
         rows, cols = np.nonzero(occupied & (distance < woodland_crown_reach(focal)))
         if len(rows):
             xy = np.column_stack((x[cols], y[rows]))
@@ -771,7 +802,7 @@ def regional_vegetation(
                             if root_field is not None else None
                         ),
                         rooted_is_omitted=rooted_omitted is not None,
-                        view_path=view_field.at_subpixels(rows, cols)[..., 0] if view_field is not None else None,
+                        view_path=view_field(rows, cols) if view_field is not None else None,
                     )
                 else:
                     closure = optics.closure if structure is None else structure.closure(lon, lat, optics.closure)
@@ -859,7 +890,9 @@ def apply_horizon_closure(
     stands = np.isin(codes, tuple(woodland)).reshape(subpixels.shape).any(axis=(1, 3))
     view_field = None
     if density is not None and crown_view is not None and structure is None:
-        view_field = woodland_view_field(source, crown_view, lower, upper, (height, width), crown_side_ratio)
+        view_field = woodland_view_field(
+            source, crown_view, lower, upper, (height, width), crown_side_ratio, np.count_nonzero(stands),
+        )
     batches = atlas_indices(stands) if structure is None else atlas_cells(stands, source, lower, upper)
     for rows, cols, *geography in batches:
         if structure is not None:
@@ -894,7 +927,7 @@ def apply_horizon_closure(
                         rooted_cover.subpixels(row, col, lower, pitch, mask=mask)
                         if rooted_cover is not None else None
                     ),
-                    view_path=view_field.at_subpixels(row, col)[..., 0] if view_field is not None else None,
+                    view_path=view_field(row, col) if view_field is not None else None,
                 )
             difference = optics.crown - optics.ground
             old = optics.ground + optics.effective_closure(optics.closure) * difference

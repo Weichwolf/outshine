@@ -160,22 +160,26 @@ def woodland_floor_optics(sward, establishment, soil, moss_suitability, *, sampl
     """Layer filtered shrubs, grass and herbs, moss and the graded substrate."""
     soil = np.asarray(soil).copy()
     soil[..., 3] **= 4
-    base = soil
-    if not sampled_litter:
-        litter_rgb, litter_r = SURFACES["forest floor"]
-        litter = np.array((*litter_rgb, litter_r**4))
-        base = soil + establishment[:, None] * (litter - soil)
     _, shrub_prior, _, moss_prior = FAR_LAYER_COVER["wood"]
     moss_rgb, moss_r = SURFACES[MOSS_MAT]
     moss = np.array((*moss_rgb, moss_r**4))
     moss_cover = establishment * moss_prior * (0.5 + moss_suitability)
-    base += moss_cover[:, None] * (moss - base)
-    floor = base * (1 - sward[:, 3, None])
-    floor[:, :3] += sward[:, :3]
-    floor[:, 3] += sward[:, 3] * SURFACES["grass blades"][1]**4
     leaves, shrub_r = SURFACES["shrub leaves"]
     shrub = np.array((*np.multiply(leaves, 0.70), shrub_r**4))
-    return floor + (establishment * shrub_prior)[:, None] * (shrub - floor)
+    shrub_cover = establishment * shrub_prior
+    litter_rgb, litter_r = SURFACES["forest floor"]
+    litter = np.array((*litter_rgb, litter_r**4))
+    gap = 1 - sward[:, 3]
+    channels = []
+    for i in range(4):
+        base = soil[..., i]
+        if not sampled_litter:
+            base = base + establishment * (litter[i] - base)
+        base += moss_cover * (moss[i] - base)
+        floor = base * gap
+        floor += sward[:, i] if i < 3 else sward[:, 3] * SURFACES["grass blades"][1]**4
+        channels.append(floor + shrub_cover * (shrub[i] - floor))
+    return np.column_stack(channels)
 
 
 def unresolved_canopy_cover(closure, unresolved):
