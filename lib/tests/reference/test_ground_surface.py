@@ -37,9 +37,9 @@ from outshine.terrain.forest_roadside import (
     SHOULDER_WIDTH_M,
     WALK_DUST_FRACTION,
     WALK_DUST_MARGIN_M,
+    WalkMargin,
     junction_margins,
     roadside_contacts,
-    subdivide_walk_margin,
 )
 from outshine.terrain.ground_surface import (
     DIRT_ROAD_SHOULDER_M,
@@ -1746,7 +1746,7 @@ class GroundSurfaceTest(unittest.TestCase):
         draw = SurfaceDraw("sidewalk", vertices, faces, fields)
         for width in (0.18, 0.72):
             with patch("outshine.terrain.forest_roadside.WALK_DUST_MARGIN_M", width):
-                cut, bridge = subdivide_walk_margin(draw, (slice(0, 1),), edge)
+                cut, bridge = WalkMargin(edge).subdivide(draw, (slice(0, 1),))
             np.testing.assert_array_equal(bridge.faces, faces[1:])
             x, y, z = cut.vertices.T
             np.testing.assert_allclose(z, 1 + 0.05 * x - 0.1 * y)

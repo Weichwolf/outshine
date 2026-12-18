@@ -1,15 +1,17 @@
 """Mineral shoulders at natural contacts of solved at-grade pavement."""
 
+from functools import cached_property
+
 import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import index_triangles
 from outshine.geometry.polygons import polygonal_area
 from outshine.terrain.ground_surface import (
-    partition_triangles,
     shared_edges,
     terrain_triangles,
 )
+from outshine.terrain.surface_partition import partition_tile
 from outshine.terrain.surface_relief import indexed_boundary_distance
 
 FOREST_ROADSIDE = "forest roadside"
@@ -100,49 +102,59 @@ def pavement_margin_breaks(edges, road):
     )
 
 
-def walk_dust_weights(edge, points):
-    gap = indexed_boundary_distance(edge)(points[:, :2], WALK_DUST_MARGIN_M)
-    return (WALK_DUST_FRACTION * np.maximum(0, 1 - gap / WALK_DUST_MARGIN_M)).astype(
-        "f4"
-    )
+class WalkMargin:
+    """Share the fitted walk boundary across pavement materials in one view."""
 
+    def __init__(self, edge):
+        self.edge = edge
+        self.distance = indexed_boundary_distance(edge)
 
-def subdivide_walk_margin(draw, sections, edge):
-    """Cut the finish on its solved planes, retaining the concrete panel stations."""
-    faces = np.asarray(draw.faces)
-    ground = np.zeros(len(faces), dtype=bool)
-    for part in sections:
-        ground[part] = True
-    points = np.asarray(draw.vertices)
-    panels = draw.blend.ndim == 2
-    if panels:
-        points = np.column_stack((points, draw.blend[:, 1]))
-    fixed = [faces[~ground]]
-    # Keep contour error within one percent of the blend width.
-    cut = edge.buffer(WALK_DUST_MARGIN_M, quad_segs=4).boundary.simplify(
-        0.01 * WALK_DUST_MARGIN_M
-    )
-    for _, samples, triangles in partition_triangles(
-        points,
-        faces[ground],
-        np.zeros(ground.sum(), dtype=int),
-        (draw.material,),
-        {},
-        breaks=(cut,),
-    ):
-        if samples is points:
-            fixed.append(triangles)
-            continue
-        samples, triangles = index_triangles(samples, triangles)
-        margin = walk_dust_weights(edge, samples)
+    @cached_property
+    def cut(self):
+        # Keep contour error within one percent of the blend width.
+        return self.edge.buffer(WALK_DUST_MARGIN_M, quad_segs=4).boundary.simplify(
+            0.01 * WALK_DUST_MARGIN_M
+        )
+
+    def weights(self, points):
+        gap = self.distance(points[:, :2], WALK_DUST_MARGIN_M)
+        return (
+            WALK_DUST_FRACTION * np.maximum(0, 1 - gap / WALK_DUST_MARGIN_M)
+        ).astype("f4")
+
+    def subdivide(self, draw, sections, *, cache=None):
+        """Cut the finish on its solved planes, retaining the concrete panel stations."""
+        faces = np.asarray(draw.faces)
+        ground = np.zeros(len(faces), dtype=bool)
+        for part in sections:
+            ground[part] = True
+        points = np.asarray(draw.vertices)
+        panels = draw.blend.ndim == 2
         if panels:
-            margin = np.column_stack((margin, samples[:, 3])).astype("f4")
-        yield draw._replace(vertices=samples[:, :3], faces=triangles, blend=margin)
-    if any(map(len, fixed)):
-        yield draw._replace(faces=np.concatenate(fixed))
+            points = np.column_stack((points, draw.blend[:, 1]))
+        fixed = [faces[~ground]]
+        for _, samples, triangles in partition_tile(
+            points,
+            faces[ground],
+            np.zeros(ground.sum(), dtype=int),
+            (draw.material,),
+            {},
+            breaks=(self.cut,),
+            cache=cache,
+        ):
+            if samples is points:
+                fixed.append(triangles)
+                continue
+            samples, triangles = index_triangles(samples, triangles)
+            margin = self.weights(samples)
+            if panels:
+                margin = np.column_stack((margin, samples[:, 3])).astype("f4")
+            yield draw._replace(vertices=samples[:, :3], faces=triangles, blend=margin)
+        if any(map(len, fixed)):
+            yield draw._replace(faces=np.concatenate(fixed))
 
 
-def subdivide_open_shoulder(vertices, faces, edge):
+def subdivide_open_shoulder(vertices, faces, edge, *, cache=None):
     vertices, faces = np.asarray(vertices), np.asarray(faces, dtype=int)
     if not len(faces):
         yield vertices, faces
@@ -161,16 +173,17 @@ def subdivide_open_shoulder(vertices, faces, edge):
         yield vertices, faces
         return
     fixed = faces[~nearby]
-    cuts = (
+    cuts = tuple(
         edge.buffer(width, quad_segs=4).boundary for width in (0.64, SHOULDER_WIDTH_M)
     )
-    for _, points, triangles in partition_triangles(
+    for _, points, triangles in partition_tile(
         vertices,
         faces[nearby],
         np.zeros(nearby.sum(), dtype=int),
         ("ground",),
         {},
         breaks=cuts,
+        cache=cache,
     ):
         if points is vertices:
             fixed = np.vstack((fixed, triangles))

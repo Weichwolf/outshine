@@ -6,11 +6,52 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry import partition_cache
+from outshine.geometry.mesh_buffers import SurfaceDraw
 from outshine.terrain import surface_partition as regional
+from outshine.terrain.forest_roadside import WalkMargin, subdivide_open_shoulder
 from outshine.terrain.native_tracks import NativeTracks, native_track_surfaces
 
 
 class RegionalPartitionTest(TestCase):
+    def test_walk_cuts_follow_fitted_heights_panel_stations_and_soil_edges(self):
+        faces = np.array([[0, 1, 4], [0, 4, 3], [1, 2, 5]])
+        blend = np.column_stack((np.zeros(6), self.vertices[:, 0]))
+        draw = SurfaceDraw("sidewalk", self.vertices, faces, blend)
+
+        def finish(cache):
+            margin = WalkMargin(shapely.LineString([(-1, y), (3, y)]))
+            return list(margin.subdivide(draw, (slice(0, 2),), cache=cache))
+
+        for y, height, station in ((0, 1, 1), (0, 2, 1), (0, 2, 3), (0.2, 2, 3)):
+            self.vertices[0, 2] = height
+            blend[0, 1] = station
+            reference = finish(None)
+            fresh = finish(self.cache)
+            with patch.object(regional, "partition_triangles", side_effect=AssertionError):
+                warm = finish(self.cache)
+            for result in (fresh, warm):
+                self.assertIs(result[-1].vertices, draw.vertices)
+                for actual, expected in zip(result, reference, strict=True):
+                    np.testing.assert_array_equal(actual.vertices, expected.vertices)
+                    np.testing.assert_array_equal(actual.faces, expected.faces)
+                    np.testing.assert_array_equal(actual.blend, expected.blend)
+
+    def test_shoulder_reuses_both_cuts_with_live_uncut_vertices(self):
+        edge = shapely.LineString([(-0.5, -1), (-0.5, 2)])
+
+        def finish(cache):
+            return list(subdivide_open_shoulder(self.vertices, self.quads, edge, cache=cache))
+
+        reference = finish(None)
+        finish(self.cache)
+        self.vertices = self.vertices.copy()
+        with patch.object(regional, "partition_triangles", side_effect=AssertionError):
+            warm = finish(self.cache)
+        self.assertIs(warm[-1][0], self.vertices)
+        for actual, expected in zip(warm, reference, strict=True):
+            np.testing.assert_array_equal(actual[0], expected[0])
+            np.testing.assert_array_equal(actual[1], expected[1])
+
     def test_mesh_footprints_follow_projected_faces_but_not_heights_or_indices(self):
         from outshine.geometry.polygons import mesh_footprint
 
