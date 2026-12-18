@@ -34,6 +34,7 @@ from outshine.materials.far_vegetation import (
 )
 from outshine.materials.palette import SURFACES
 from outshine.materials.salt_crust import SALT_CRUST
+from outshine.terrain import horizon_cover
 from outshine.terrain.horizon_cover import (
     COVER_CODES,
     COVER_MATERIALS,
@@ -150,6 +151,71 @@ class HorizonCoverTest(unittest.TestCase):
                         j = int((col + .25 + .5 * x) * grid[1] / shape[1])
                         expected[i:i + 2, j:j + 2] = True
                 np.testing.assert_array_equal(field.required_nodes(occupied), expected)
+
+    def test_changed_sight_lines_reach_all_dependent_quarters(self):
+        rng = np.random.default_rng(421)
+        shape = (13, 17)
+        for grid in ((1, 1), (3, 11), (12, 16), (13, 8), shape):
+            nodes = np.zeros((grid[0] + 1, grid[1] + 1, 1), dtype=np.float32)
+            previous = nodes.copy()
+            nodes[rng.random(nodes.shape) < .15] = 1
+            field = TerrainField(nodes, shape)
+            expected = np.zeros(shape, dtype=bool)
+            for row, col in np.ndindex(shape):
+                for y, x in np.ndindex(2, 2):
+                    i = int((row + .25 + .5 * y) * grid[0] / shape[0])
+                    j = int((col + .25 + .5 * x) * grid[1] / shape[1])
+                    expected[row, col] |= nodes[i:i + 2, j:j + 2].any()
+            np.testing.assert_array_equal(field.changed_cells(previous), expected)
+
+    def test_mixed_horizon_updates_only_changed_sight_lines(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        cache = Path(directory.name)
+        rng = np.random.default_rng(684)
+        shape = (29, 47)
+        paths = TerrainField(np.ones((8, 14, 1), dtype=np.float32), shape)
+        ground = TerrainField(rng.random((5, 6, 4), dtype=np.float32), shape)
+        codes = np.tile(np.array([[1, 2], [2, 1]], dtype=np.uint8), shape)
+        codes[::12] = 1
+        codes[1::12] = 1
+        codes[:4, :4] = 0
+        stocking = rng.integers(0, 256, size=codes.shape, dtype=np.uint8)
+        woodland = {
+            code: WoodlandOptics(.7, rng.random(4), rng.random(4), ratio)
+            for code, ratio in ((1, .6), (2, 1.))
+        }
+        stands = _woodland_cells(codes.reshape(shape[0], 2, shape[1], 2), woodland)
+
+        def draw(directory):
+            source = SimpleNamespace(lat=0., lon=0., cover_cache=directory)
+            pixels = np.full((*shape, 4), 80, dtype=np.uint8)
+            profile = np.zeros_like(pixels)
+            with patch.object(horizon_cover, "woodland_view_field", return_value=paths):
+                horizon_cover.apply_horizon_closure(
+                    pixels, profile, codes, np.zeros(2), np.ones(2), source, woodland, stands,
+                    structure=None, stocking=stocking, ground=ground, soil=np.full(4, .4),
+                    moss_suitability=.3, stocked_depth=.7, crown_view=object(),
+                )
+            return pixels, profile
+
+        with np.errstate(invalid="raise", divide="raise"):
+            original = draw(cache)
+            with patch.object(horizon_cover, "_paint_closure", side_effect=AssertionError):
+                np.testing.assert_array_equal(draw(cache), original)
+            paths.nodes[3, 7] = 4
+            with patch.object(horizon_cover, "_paint_closure", wraps=horizon_cover._paint_closure) as paint:
+                moved = draw(cache)
+                self.assertLess(paint.call_args.args[7].sum(), stands.sum())
+            self.assertFalse(np.array_equal(moved, original))
+            np.testing.assert_array_equal(moved, draw(None))
+            (record,) = cache.glob("*.npz")
+            record.write_bytes(b"broken")
+            np.testing.assert_array_equal(draw(cache), moved)
+            stocking[:] = 0
+            fresh = draw(None)
+            self.assertFalse(np.array_equal(fresh, moved))
+            np.testing.assert_array_equal(draw(cache), fresh)
 
     def test_sparse_view_probes_preserve_every_occupied_quarter(self):
         source = SimpleNamespace(lat=0., lon=0., metric=lambda lon, lat: np.column_stack((lon, lat)))
