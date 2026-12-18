@@ -48,6 +48,7 @@ from outshine.terrain.horizon_cover import (
     regional_vegetation,
     sampled_woodland,
     subpixel_mean,
+    terrain_field,
     vegetation_contrast,
 )
 from outshine.terrain.land_cover import cover_material
@@ -131,6 +132,44 @@ class HorizonCoverTest(unittest.TestCase):
             values.append(weight * earth_pattern(lower + corner, -7, 1.0))
         expected = np.stack(values, axis=1).sum(axis=1)
         np.testing.assert_array_equal(earth_pattern(points, -7, 1.0), expected)
+
+    def test_view_nodes_cover_exactly_the_four_quarter_interpolations(self):
+        rng = np.random.default_rng(438)
+        shape = (13, 17)
+        for grid in ((1, 1), (3, 11), (12, 16), (13, 8), shape):
+            field = TerrainField(np.zeros((grid[0] + 1, grid[1] + 1, 1)), shape)
+            for density in (0., .05, .55, 1.):
+                occupied = rng.random(shape) < density
+                expected = np.zeros(field.nodes.shape[:2], dtype=bool)
+                for row, col in zip(*np.nonzero(occupied)):
+                    for y, x in np.ndindex(2, 2):
+                        i = int((row + .25 + .5 * y) * grid[0] / shape[0])
+                        j = int((col + .25 + .5 * x) * grid[1] / shape[1])
+                        expected[i:i + 2, j:j + 2] = True
+                np.testing.assert_array_equal(field.required_nodes(occupied), expected)
+
+    def test_sparse_view_probes_preserve_every_occupied_quarter(self):
+        source = SimpleNamespace(lat=0., lon=0., metric=lambda lon, lat: np.column_stack((lon, lat)))
+        counts = []
+
+        def sample(xy):
+            counts.append(len(xy))
+            return (xy[:, :1] - 2 * xy[:, 1:])
+
+        args = source, sample, np.zeros(2), np.array([890., 660.]), (19, 23), 57., 1
+        full = terrain_field(*args)
+        full_count = sum(counts)
+        for width in (1, 8):
+            counts.clear()
+            occupied = np.zeros(full.shape, dtype=bool)
+            occupied[:, :width] = True
+            occupied[-1, -1] = True
+            sparse = terrain_field(*args, occupied=occupied)
+            self.assertLess(sum(counts), full_count)
+            rows, cols = np.nonzero(occupied)
+            np.testing.assert_array_equal(
+                sparse.scalar_sampler(len(rows))(rows, cols), full.at_subpixels(rows, cols)[..., 0],
+            )
 
     def test_material_quartets_retain_channel_order_on_non_square_grids(self):
         rows = np.array([0, 3, 3, 4])
