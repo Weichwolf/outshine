@@ -756,9 +756,9 @@ def upload(
         faces = terrain_triangles(faces)
     vertices = np.asarray(vertices, dtype="f4")
     placements = np.asarray(placements, dtype="f4")
-    points = ctx.buffer(vertices.tobytes())
-    idx = ctx.buffer(faces.tobytes())
-    instances = ctx.buffer(placements.tobytes())
+    points = ctx.buffer(np.ascontiguousarray(vertices))
+    idx = ctx.buffer(np.ascontiguousarray(faces))
+    instances = ctx.buffer(np.ascontiguousarray(placements))
     content = [
         (points, "3f", "position"),
         (instances, "4f 1f /i", "offsetAngle", "scale"),
@@ -766,7 +766,7 @@ def upload(
     buffers = []
     if ground_blend is not None:
         ground_blend = np.asarray(ground_blend, dtype="f4")
-        blend = ctx.buffer(ground_blend.tobytes())
+        blend = ctx.buffer(np.ascontiguousarray(ground_blend))
         layout = "1f" if ground_blend.ndim == 1 else f"{ground_blend.shape[1]}f"
         content.append((blend, layout, "groundBlend"))
         buffers.append(blend)
@@ -793,11 +793,13 @@ def upload(
             vertices, faces, area_floor=np.finfo(vertices.dtype).tiny
         )
     if shading_normals is not None:
-        shaded = ctx.buffer(np.asarray(shading_normals, dtype="f4").tobytes())
+        shaded = ctx.buffer(np.ascontiguousarray(shading_normals, dtype="f4"))
         content.append((shaded, "3f", "vertexNormal"))
         buffers.append(shaded)
     vao = ctx.vertex_array(program, content, idx)
-    bounds = world_caster_bounds(vertices, placements) if len(placements) > 1 else None
+    # Large single meshes can also miss the whole shadow volume.
+    bounded = len(placements) > 1 or len(faces) >= 1024
+    bounds = world_caster_bounds(vertices, placements) if bounded else None
     return DrawBatch(
         name,
         vao,
@@ -873,7 +875,7 @@ def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
             continue
         vao = batch.vao
         if count != len(batch.placements):
-            instances = ctx.buffer(batch.placements[keep].tobytes())
+            instances = ctx.buffer(batch.placements[keep])
             vao = shadow_vao(ctx, prog, batch, instances)
             filtered.extend((vao, instances))
         casters.append((count, vao))
@@ -1070,6 +1072,45 @@ def render_spotlight_shadows(ctx, prog, draws, world, views=()):
     return data, atlas
 
 
+def skylight_candidates(centre, span, centres, half_axes):
+    """Conservative union of all rotated skylight clip volumes."""
+    width, depth = span
+    # Shadow projections snap the transverse centre by up to half a texel.
+    # Include that shift and the clip tolerance used by shadow_caster_mask.
+    half = width * (0.50005 + 0.5 / SKYLIGHT_TILE)
+    radius = sqrt(2 * half**2 + (0.50005 * depth)**2)
+    # A box projects by at most the sum of its half-axis lengths on each
+    # light axis. The diagonal bounds all three independent plane tests.
+    reach = np.linalg.norm(half_axes, axis=2).sum(axis=1)
+    offset = centres - centre
+    return np.einsum("ij,ij->i", offset, offset) <= (radius + sqrt(3) * reach + 1e-3)**2
+
+
+def skylight_batches(ctx, prog, draws, centre, span, resources):
+    """Compact distant instances once for all sky directions, retaining draw order."""
+    for batch in draws:
+        if not casts_opaque_shadow(batch):
+            continue
+        if batch.bounds is None:
+            yield batch
+            continue
+        keep = skylight_candidates(centre, span, *batch.bounds)
+        if not keep.any():
+            continue
+        if keep.all():
+            yield batch
+            continue
+        placements = batch.placements[keep]
+        instances = ctx.buffer(placements)
+        resources.callback(instances.release)
+        vao = shadow_vao(ctx, prog, batch, instances)
+        resources.callback(vao.release)
+        yield replace(
+            batch, vao=vao, instances=instances, placements=placements,
+            bounds=tuple(values[keep] for values in batch.bounds),
+        )
+
+
 def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume):
     columns, rows = SKYLIGHT_ATLAS_TILES
     count = columns * rows
@@ -1099,24 +1140,28 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume):
             _, colour, _ = surface_properties(batch.name)
             transmission = float(np.clip(diffuse_transmission * np.dot(colour, V_LUMA), 0, 1))
         by_transmission.setdefault(transmission, []).append(batch)
-    prog["shadowPass"].value = True
-    query = ctx.query(time=True)
-    with query:
-        for i, (matrix, direction) in enumerate(zip(projections, directions, strict=True)):
-            tile = (
-                i % columns * SKYLIGHT_TILE,
-                origin_y + i // columns * SKYLIGHT_TILE,
-                SKYLIGHT_TILE,
-            )
-            translation = np.rint(matrix[:2, 3] * (0.5 * SKYLIGHT_TILE)).astype(int)
-            prog["skylightSampleOffset"].value = tuple(translation + tile[:2])
-            prog["skylightSampleDirection"].value = tuple(direction)
-            for transmission, batches in by_transmission.items():
-                casters, resources = shadow_casters(ctx, prog, batches, matrix)
-                prog["skylightShadowTransmission"].value = transmission
-                draw_shadow_depth(ctx, prog, casters, matrix, tile)
-                for resource in resources:
-                    resource.release()
+    with ExitStack() as shared:
+        centre = volume.centre + volume.forward_offset * world.look
+        for transmission, batches in by_transmission.items():
+            by_transmission[transmission] = list(skylight_batches(ctx, prog, batches, centre, volume.span, shared))
+        prog["shadowPass"].value = True
+        query = ctx.query(time=True)
+        with query:
+            for i, (matrix, direction) in enumerate(zip(projections, directions, strict=True)):
+                tile = (
+                    i % columns * SKYLIGHT_TILE,
+                    origin_y + i // columns * SKYLIGHT_TILE,
+                    SKYLIGHT_TILE,
+                )
+                translation = np.rint(matrix[:2, 3] * (0.5 * SKYLIGHT_TILE)).astype(int)
+                prog["skylightSampleOffset"].value = tuple(translation + tile[:2])
+                prog["skylightSampleDirection"].value = tuple(direction)
+                for transmission, batches in by_transmission.items():
+                    casters, resources = shadow_casters(ctx, prog, batches, matrix)
+                    prog["skylightShadowTransmission"].value = transmission
+                    draw_shadow_depth(ctx, prog, casters, matrix, tile)
+                    for resource in resources:
+                        resource.release()
     prog["skylightShadowTransmission"].value = 0.0
     prog["shadowPass"].value = False
     prog["skylightShadowTile"].value = (0, origin_y, SKYLIGHT_TILE)

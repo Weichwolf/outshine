@@ -1,5 +1,6 @@
 import re
 import unittest
+from contextlib import ExitStack
 from math import pi, tan
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -516,6 +517,31 @@ void main() {
             observed.reshape(12, 30).mean(axis=1), expected.reshape(12, 30).mean(axis=1), atol=0.025
         )
 
+    def test_skylight_candidates_include_every_snapped_direction(self):
+        try:
+            from outshine.rendering import glsl
+        except ImportError as error:
+            self.skipTest(f"GLSL unavailable: {error}")
+
+        rng = np.random.default_rng(234)
+        centre = np.array([13.156, -81.28, 93.1])
+        world = SimpleNamespace(eye=centre, look=np.array([1., 0., 0.]))
+        sites = rng.uniform(-350, 350, (4096, 5))
+        sites[:, :3] += centre
+        sites[:, 4] = rng.uniform(.1, 4, len(sites))
+        vertices = np.float32([[-2, -3, -1], [5, 2, 14]])
+        bounds = glsl.world_caster_bounds(vertices, sites.astype("f4"))
+        for span in (glsl.SKYLIGHT_SHADOW_SPAN, (160., 400.)):
+            keep = glsl.skylight_candidates(centre, span, *bounds)
+            self.assertFalse(keep.all())
+            for direction in rng.normal(size=(64, 3)):
+                matrix = glsl.shadow_projection(
+                    world, span, 0, resolution=glsl.SKYLIGHT_TILE,
+                    direction=direction / np.linalg.norm(direction),
+                )
+                visible = glsl.shadow_caster_mask(matrix, *bounds)
+                self.assertFalse(np.any(visible & ~keep))
+
     def test_shadow_caster_culling_preserves_clipped_depth(self):
         try:
             import moderngl
@@ -537,6 +563,7 @@ void main() {
                 (0, -1.4, 0.2, pi / 2, 0.5),
                 (4, 0, 0, 0, 1),
                 (0, 0, 3, 0, 1),
+                (100, 0, 0, 0, 1),
             ]
             batch = glsl.upload(
                 ctx,
@@ -563,6 +590,19 @@ void main() {
             self.assertEqual(texture.read(), before)
             for resource in (target, texture, *resources):
                 resource.release()
+            with ExitStack() as shared:
+                compact, = glsl.skylight_batches(ctx, program, [batch], np.zeros(3), (16, 32), shared)
+                np.testing.assert_array_equal(compact.placements, batch.placements[:-1])
+                self.assertEqual(compact.instances.read(), batch.placements[:-1].tobytes())
+                for original, subset in zip(batch.bounds, compact.bounds, strict=True):
+                    np.testing.assert_array_equal(subset, original[:-1])
+                vertices = np.float32([[0, 0, 0, 1], [2, 0, 0, 1], [0, .8, 0, 1]])[:, :3]
+                faces = np.broadcast_to(np.int32([0, 1, 2]), (1024, 3))
+                distant = glsl.upload(ctx, program, "wall", vertices, faces, placements[-1:])
+                shared.callback(distant.release)
+                self.assertEqual(distant.points.read(), vertices.tobytes())
+                self.assertEqual(distant.indices.read(), faces.tobytes())
+                self.assertEqual(glsl.shadow_casters(ctx, program, [distant], projection), ([], []))
             batch.release()
 
     def test_sky_and_celestial_depth_tiles_do_not_overlap(self):
