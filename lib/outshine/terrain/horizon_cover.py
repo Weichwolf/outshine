@@ -65,9 +65,9 @@ from outshine.vegetation.landscape_cover import (
     OPEN_GROUND_REGIONAL_BLEND_M,
     LandscapeCover,
     open_ground_optics,
+    open_ground_optics_recipe,
     smooth_ramp,
 )
-from outshine.vegetation.open_ground import sample_ground_field
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.regional_canopy import (
@@ -654,11 +654,20 @@ def _terrain_grid(lower, upper, shape, texel_m, channels, occupied):
     return field, enabled, (lower - 0.5 * step, upper + 0.5 * step)
 
 
-def terrain_field(source, sample, lower, upper, shape, texel_m, channels, *, occupied=None):
+def terrain_field(source, sample, lower, upper, shape, texel_m, channels, *, occupied=None, recipe=None):
     field, enabled, bounds = _terrain_grid(lower, upper, shape, texel_m, channels, occupied)
-    for rows, cols, lat, lon in atlas_cells(enabled, source, *bounds):
-        field.nodes[rows, cols] = sample(source.metric(lon, lat))
-    return field
+
+    def build():
+        for rows, cols, lat, lon in atlas_cells(enabled, source, *bounds):
+            field.nodes[rows, cols] = sample(source.metric(lon, lat))
+        return field.nodes
+
+    if recipe is None:
+        build()
+        return field
+    key = (recipe, pyproj.__version__, pyproj.proj_version_str)
+    nodes = cached_cover(source, key, (*bounds, enabled), field.nodes.shape, field.nodes.dtype, build)
+    return replace(field, nodes=nodes)
 
 
 def _crown_receivers(source, view, enabled, bounds):
@@ -696,7 +705,7 @@ def open_ground_field(habitat, lower, upper, shape, texel_m, *, regional=False, 
     def sample(xy):
         radius = np.max(np.abs(xy), axis=1)
         share = smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M) if regional else 1.0
-        ground = sample_ground_field(habitat, xy)
+        ground = habitat.sample(xy)
         cover = open_ground_optics(ground, share=share)
         if mineral_optics is None:
             return cover
@@ -709,7 +718,18 @@ def open_ground_field(habitat, lower, upper, shape, texel_m, *, regional=False, 
         return np.column_stack((cover, exposed))
 
     channels = 8 if mineral_optics is not None else 4
-    field = terrain_field(habitat.source, sample, lower, upper, shape, texel_m, channels)
+    # This grid only feeds filtered terrain. Keep its exact float32 nodes
+    # instead of retaining all plant attributes for every sampling strip.
+    recipe = None
+    if getattr(habitat, "field_key", None) is not None:
+        recipe = (
+            "ground-nodes-v1", habitat.field_key, open_ground_optics_recipe(),
+            OPEN_GROUND_REGIONAL_BLEND_M if regional else None,
+            tuple(soil_optics) if soil is not None else None,
+            tuple(map(tuple, mineral_optics)) if mineral_optics is not None else None,
+            tuple(litter_optics) if sampled_litter else None,
+        )
+    field = terrain_field(habitat.source, sample, lower, upper, shape, texel_m, channels, recipe=recipe)
     return replace(field, sampled_litter=sampled_litter)
 
 

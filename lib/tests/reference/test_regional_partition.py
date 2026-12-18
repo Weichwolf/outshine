@@ -285,6 +285,25 @@ class RegionalPartitionTest(TestCase):
                 sum(p.stat().st_size for p in self.cache.glob("*.npz")), budget
             )
 
+    def test_replacing_a_record_only_needs_space_for_its_growth(self):
+        from os import utime
+
+        first, second = self.cache / "first.npz", self.cache / "second.npz"
+        field = np.arange(128)
+        partition_cache.store_partition(first, "first", field=field)
+        partition_cache.store_partition(second, "second", field=field)
+        utime(first, (1, 1))
+        utime(second, (2, 2))
+        budget = first.stat().st_size + second.stat().st_size
+        with patch.object(partition_cache, "_CACHE_BYTES", budget):
+            partition_cache.store_partition(second, "second", field=field + 1)
+            self.assertTrue(first.exists())
+            with np.load(second, allow_pickle=False) as data:
+                np.testing.assert_array_equal(data["field"], field + 1)
+            partition_cache.store_partition(second, "second", field=np.arange(129))
+            self.assertFalse(first.exists())
+            self.assertLessEqual(second.stat().st_size, budget)
+
     def test_oversized_partitions_still_render_without_writing(self):
         with patch.object(partition_cache, "_CACHE_BYTES", 1):
             self.check_parts(self.draw(), self.draw(cached=False))

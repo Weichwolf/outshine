@@ -12,10 +12,13 @@ import shapely
 _CACHE_BYTES = 1 << 30
 
 
-def _make_room(directory, incoming):
+def _make_room(destination, incoming):
     sizes = []
     remaining = _CACHE_BYTES - incoming
-    for path in directory.glob("*.npz"):
+    for path in destination.parent.glob("*.npz"):
+        # Atomic replacement releases the previous record at this path.
+        if path == destination:
+            continue
         info = path.stat()
         remaining -= info.st_size
         sizes.append((info.st_mtime_ns, path, info.st_size))
@@ -35,7 +38,7 @@ def store_partition(path, key, **arrays):
             target = Path(directory) / path.name
             np.savez(target, key=key, **arrays)
             if target.stat().st_size <= _CACHE_BYTES:
-                _make_room(path.parent, target.stat().st_size)
+                _make_room(path, target.stat().st_size)
                 target.replace(path)
     except OSError:
         pass
