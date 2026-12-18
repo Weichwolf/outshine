@@ -7,9 +7,42 @@ from outshine.architecture.transport.bridge_caps import (
     RoadCapJoints,
     road_cut_walls,
 )
+from outshine.architecture.transport.bridges import _guard_posts, slab
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
+from outshine.geometry.polygons import polygons
 from outshine.terrain.forest_roadside import clear_paved_approaches
 from outshine.terrain.support_products import SupportProducts
+
+
+class GuardPostTests(unittest.TestCase):
+    def test_sloping_posts_preserve_caps_sides_and_clipped_seats_in_order(self):
+        positions = np.column_stack((np.arange(9.), np.zeros(9)))
+        along = np.array([1., 0.])
+        half = 0.036
+        pavement = shapely.union_all([
+            shapely.box(1.99, -0.06, 2.01, 0.01),
+            shapely.box(3., -0.02, 3.1, 0.01),
+            shapely.box(3.9, -0.06, 4.1, 0.01),
+            shapely.box(5.99, -0.025, 6.01, -0.01),
+        ])
+
+        def height(xy):
+            return 3. + xy[:, 0] * 0.1 - xy[:, 1] * 0.05
+
+        for side in (False, True):
+            expected, actual = MeshBuffers(), MeshBuffers()
+            for x, y in positions:
+                if side:
+                    seat = shapely.Polygon([
+                        (x - half, y), (x + half, y), (x + half, y - half), (x - half, y - half),
+                    ]).difference(pavement)
+                else:
+                    seat = shapely.box(x - half, y - half, x + half, y + half)
+                for base in polygons(seat):
+                    slab(expected, "bridge metal", base, lambda xy: height(xy) + 1.05, 1.21)
+            _guard_posts(actual, pavement, positions, along, height, side, 1.21, half=half)
+            for got, want in zip(actual["bridge metal"], expected["bridge metal"], strict=True):
+                np.testing.assert_array_equal(got, want)
 
 
 class RoadCapJointTests(unittest.TestCase):

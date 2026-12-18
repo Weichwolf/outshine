@@ -338,26 +338,51 @@ def _guard_bars(meshes, polygon, start, end, height, side_mounted):
             )
 
 
-def _guard_post(
-    meshes,
-    polygon,
-    position,
-    along,
-    height,
-    side_mounted,
-    depth,
-    *,
-    half=GUARD_POST_HALF_WIDTH_M,
+def _quad_posts(meshes, bases, height, depth):
+    """Emit the same caps and closed side rings as slab, in post order."""
+    count = len(bases)
+    caps = cap_coordinates(bases)
+    if len(caps) != 6 * count:
+        # A clipped ring can retain a repeated or collinear point.
+        for base in bases:
+            slab(meshes, "bridge metal", base, lambda xy: height(xy) + 1.05, depth)
+        return
+    caps = caps.reshape(count, 6, 2)
+    rings = shapely.get_coordinates(bases).reshape(count, 5, 2)
+    xy = np.concatenate((caps, rings), axis=1).reshape(-1, 2)
+    top = np.column_stack((xy, height(xy) + 1.05)).reshape(count, 11, 3)
+    bottom = top - [0, 0, depth]
+    vertices = np.concatenate((top[:, :6], bottom[:, :6], top[:, 6:], bottom[:, 6:]), axis=1)
+    sides = np.arange(4)[:, None] + [12, 17, 13, 13, 17, 18]
+    faces = np.r_[np.arange(6), [8, 7, 6, 11, 10, 9], sides.ravel()]
+    indices = np.arange(count)[:, None] * 22 + faces
+    meshes.add("bridge metal", vertices.reshape(-1, 3), indices.reshape(-1, 3))
+
+
+def _guard_posts(
+    meshes, polygon, positions, along, height, side_mounted, depth, *, half=GUARD_POST_HALF_WIDTH_M,
 ):
-    x, y = position
+    if not len(positions):
+        return
     if side_mounted:
-        seat = position + np.array([[-half], [half]]) * along
+        seat = positions[:, None] + np.array([[-half], [half]]) * along
         outer = seat + half * np.array([along[1], -along[0]])
-        post = shapely.Polygon(np.vstack((seat, outer[::-1]))).difference(polygon)
+        posts = shapely.polygons(np.concatenate((seat, outer[:, ::-1]), axis=1))
+        posts = shapely.difference(posts, polygon)
     else:
-        post = shapely.box(x - half, y - half, x + half, y + half)
-    for base in polygons(post):
-        slab(meshes, "bridge metal", base, lambda xy: height(xy) + 1.05, depth)
+        x, y = positions.T
+        posts = shapely.box(x - half, y - half, x + half, y + half)
+    # Retain the full clipped polygon path for notches, split seats and holes.
+    quads = shapely.get_type_id(posts) == shapely.GeometryType.POLYGON
+    quads &= shapely.get_num_coordinates(posts) == 5
+    first = 0
+    for stop in np.append(np.flatnonzero(~quads), len(posts)):
+        if stop > first:
+            _quad_posts(meshes, shapely.orient_polygons(posts[first:stop]), height, depth)
+        if stop < len(posts):
+            for base in polygons(posts[stop]):
+                slab(meshes, "bridge metal", base, lambda xy: height(xy) + 1.05, depth)
+        first = stop + 1
 
 
 def retaining_edge_guards(meshes, pavement, runs, *, infill=False):
@@ -391,9 +416,15 @@ def retaining_edge_guards(meshes, pavement, runs, *, infill=False):
             members.append((balusters, 0.97, 0.010))
         for positions, depth, width in members:
             owners = np.searchsorted(stations[1:], positions)
-            for distance, i in zip(positions, owners, strict=True):
-                xy = xyz[i, :2] + (distance - stations[i]) * tangent[i]
-                _guard_post(
+            # Keep a common grade for each consecutive group on a straight segment.
+            boundaries = np.flatnonzero(np.diff(owners)) + 1
+            for first, stop in pairwise(np.r_[0, boundaries, len(owners)]):
+                if first == stop:
+                    continue
+                i = owners[first]
+                offsets = positions[first:stop] - stations[i]
+                xy = xyz[i, :2] + offsets[:, None] * tangent[i]
+                _guard_posts(
                     meshes,
                     pavement,
                     xy,
@@ -456,15 +487,17 @@ def edge_guards(
         start, end = a + inset, b + inset
         _guard_bars(meshes, polygon, start, end, height, side_mounted)
         divisions = max(1, int(np.ceil(length / GUARD_POST_SPACING_M)))
-        for x, y in np.linspace(start, end, divisions + 1):
-            if join_corners:
-                if (x, y) in posts:
-                    continue
-                posts.add((x, y))
-            depth = 1.21 if side_mounted else 1.15 if steps is not None else 1.05
-            _guard_post(
-                meshes, polygon, np.array([x, y]), along, height, side_mounted, depth
-            )
+        positions = np.linspace(start, end, divisions + 1)
+        if join_corners:
+            unique = []
+            for xy in positions:
+                key = tuple(xy)
+                if key not in posts:
+                    unique.append(xy)
+                    posts.add(key)
+            positions = np.asarray(unique)
+        depth = 1.21 if side_mounted else 1.15 if steps is not None else 1.05
+        _guard_posts(meshes, polygon, positions, along, height, side_mounted, depth)
 
 
 def edge_girders(meshes, polygon, span, openings, *, width=0.18):
