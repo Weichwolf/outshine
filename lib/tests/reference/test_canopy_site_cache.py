@@ -9,6 +9,8 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.terrain.cover_cache import root_heights
+from outshine.terrain.ground_surface import ground_heights
 from outshine.vegetation import bank_graminoids, woodland_shrubs
 from outshine.vegetation.canopy_light import CanopyLight, StandGroundLight
 from outshine.vegetation.ground_cover import GroundCoverPlan
@@ -24,6 +26,31 @@ from outshine.vegetation.woodland_placement import woodland_stem_filter
 
 
 class CanopySiteCacheTest(unittest.TestCase):
+    def test_visible_roots_reuse_heights_and_voids_only_on_unchanged_ground(self):
+        source = SimpleNamespace(cover_cache=self.cache, lon=0., lat=0.)
+        vertices = np.array([[0., 0., 1.], [2., 0., 3.], [0., 2., 5.], [2., 2., 7.]])
+        faces = np.array([[0, 1, 2]])
+        sites = np.array([[.5, .5], [1.5, 1.5], [0., 1.]])
+        probes = []
+
+        def sample(meshes, xy):
+            probes.append(xy)
+            return ground_heights(meshes, xy)
+
+        def roots(mask=(True, True, True)):
+            return root_heights(source, [(vertices, faces)], sites, np.array(mask), sample)
+
+        np.testing.assert_array_equal(roots((True, True, False)), [2.5, -np.inf])
+        np.testing.assert_array_equal(roots((False, True, True)), [-np.inf, 3.])
+        np.testing.assert_array_equal(roots(), [2.5, -np.inf, 3.])
+        np.testing.assert_array_equal(np.vstack(probes), sites)
+        sites[:2] = sites[1::-1].copy()
+        np.testing.assert_array_equal(roots(), [-np.inf, 2.5, 3.])
+        vertices[:, 2] += 1
+        np.testing.assert_array_equal(roots(), [-np.inf, 3.5, 4.])
+        faces[0] = [1, 3, 2]
+        np.testing.assert_array_equal(roots(), [6.5, -np.inf, -np.inf])
+
     def test_rooted_fork_depends_on_fitted_trunk_and_every_limb(self):
         from outshine.vegetation import woodland_fork
 

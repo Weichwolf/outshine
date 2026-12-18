@@ -967,6 +967,11 @@ def terrain_triangles(quads):
 
 def _ground_candidates(vertices, triangles, xy):
     """Discard triangle boxes that cannot contain a sample or its seam probes."""
+    if len(xy) == 1:
+        # A single newly visible root has no extent for a sample grid.
+        point = np.asarray(xy[0], dtype=float)
+        bounds = point - MAX_SEAM_PROBE_M, point + MAX_SEAM_PROBE_M
+        return triangles[scan_window_faces(np.asarray(vertices), triangles, bounds)]
     # A summed-area table gives constant-time box queries even for long faces.
     # Resolution only affects the cost of the subsequent exact triangle test.
     side = int(np.clip(4 * np.sqrt(len(xy)), 32, 1024))

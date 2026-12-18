@@ -149,3 +149,24 @@ def regional_projection(source, key, paths, ranges, near, omitted, roots, origin
     for field in sums:
         field[changed] = 0
     return sums, changed, (depth, weights, dirty), save if changed.any() else None
+
+
+def root_heights(source, meshes, xy, visible, sample):
+    """Keep support for a stand while its visible subset changes with the eye."""
+    directory = getattr(source, "cover_cache", None)
+    if directory is None:
+        return sample(meshes, xy[visible])
+    # Bind every candidate in stand order, including currently hidden trees.
+    # A change to any supporting vertex or face invalidates this stand.
+    meshes = tuple(meshes)
+    inputs = (xy, *(field for mesh in meshes for field in mesh))
+    key = cover_key(source, "root-heights-v1", inputs)
+    path = directory / f"{key}.npz"
+    saved = _read(path, key, [("height", (len(xy),), np.float64)])
+    # -inf is a sampled void. Only NaN denotes a site not yet visited.
+    height = saved[0] if saved is not None else np.full(len(xy), np.nan)
+    missing = visible & np.isnan(height)
+    if missing.any():
+        height[missing] = sample(meshes, xy[missing])
+        store_partition(path, key, height=height)
+    return height[visible]
