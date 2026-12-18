@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 
 import numpy as np
+import pyproj
 import shapely
 from PIL import Image
 from pyproj import Proj
@@ -643,16 +644,44 @@ def _quarter_coordinates(rows, cols, selected):
     return 2 * rows[pixel] + (quarter >> 1), 2 * cols[pixel] + (quarter & 1)
 
 
-def terrain_field(source, sample, lower, upper, shape, texel_m, channels, *, occupied=None):
+def _terrain_grid(lower, upper, shape, texel_m, channels, occupied):
     height, width = shape
     grid = np.clip(np.ceil((upper - lower) / texel_m).astype(int), 1, (width, height))
     step = (upper - lower) / grid
     sampled = np.zeros((grid[1] + 1, grid[0] + 1, channels), dtype=np.float32)
     field = TerrainField(sampled, shape)
     enabled = np.ones(sampled.shape[:2], dtype=bool) if occupied is None else field.required_nodes(occupied)
-    for rows, cols, lat, lon in atlas_cells(enabled, source, lower - 0.5 * step, upper + 0.5 * step):
-        sampled[rows, cols] = sample(source.metric(lon, lat))
+    return field, enabled, (lower - 0.5 * step, upper + 0.5 * step)
+
+
+def terrain_field(source, sample, lower, upper, shape, texel_m, channels, *, occupied=None):
+    field, enabled, bounds = _terrain_grid(lower, upper, shape, texel_m, channels, occupied)
+    for rows, cols, lat, lon in atlas_cells(enabled, source, *bounds):
+        field.nodes[rows, cols] = sample(source.metric(lon, lat))
     return field
+
+
+def _crown_receivers(source, view, enabled, bounds):
+    """Reuse stationary metric positions and heights across moving sight lines."""
+    recipe = ("crown-receivers-v1", pyproj.__version__, pyproj.proj_version_str, view.habitat_key)
+    shape = (np.count_nonzero(enabled), 3)
+
+    def build():
+        points = np.empty(shape)
+        start = 0
+        for _, _, lat, lon in atlas_cells(enabled, source, *bounds):
+            xy = source.metric(lon, lat)
+            block = points[start:start + len(xy)]
+            block[:, :2] = xy
+            block[:, 2] = view.habitat_height(xy)
+            start += len(xy)
+        return points
+
+    points = cached_cover(source, recipe, (*bounds, enabled), shape, np.float64, build)
+    start = 0
+    for rows, cols in atlas_indices(enabled):
+        yield rows, cols, points[start:start + len(rows)]
+        start += len(rows)
 
 
 def open_ground_field(habitat, lower, upper, shape, texel_m, *, regional=False, soil=None):
@@ -746,7 +775,12 @@ def woodland_view_field(source, view, lower, upper, occupied, side_ratio):
     count = np.count_nonzero(occupied)
     # Bilinear footprints overlap heavily on nearly continuous stands.
     mask = occupied if count < 0.9 * occupied.size else None
-    return terrain_field(source, sample, lower, upper, shape, 2 * probe, 1, occupied=mask)
+    if getattr(view, "habitat_key", None) is None or view.habitat_height is None:
+        return terrain_field(source, sample, lower, upper, shape, 2 * probe, 1, occupied=mask)
+    field, enabled, bounds = _terrain_grid(lower, upper, shape, 2 * probe, 1, mask)
+    for rows, cols, xyz in _crown_receivers(source, view, enabled, bounds):
+        field.nodes[rows, cols, 0] = view.ground_path(xyz[:, :2], probe, side_ratio, middle=xyz[:, 2])
+    return field
 
 
 def _quarter_sum(values, pixel, selected, count):
