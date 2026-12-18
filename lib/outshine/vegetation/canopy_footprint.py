@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from scipy.spatial import cKDTree
 
+from outshine.terrain.cover_cache import cached_cover
 from outshine.vegetation.canopy_light import STAND_LIGHT_BLEND_M
 from outshine.water.shore_grade import smoothstep
 
@@ -209,7 +210,7 @@ class CrownEnvelope:
     def points(self, rows, cols, subdivisions):
         return np.stack(np.meshgrid(*self._axes(rows, cols, subdivisions)), axis=-1)
 
-    def grid_weights(self, rows, cols, subdivisions):
+    def grid_weights(self, rows, cols, subdivisions, *, source=None):
         """Resolve whole tiles before testing individual support samples."""
         x, y = self._axes(rows, cols, subdivisions)
         bounds = shapely.box(x[0], y[0], x[-1], y[-1])
@@ -217,7 +218,17 @@ class CrownEnvelope:
             return np.zeros((len(y), len(x)), dtype=np.float32)
         if self.support.interior.covers(bounds):
             return np.ones((len(y), len(x)), dtype=np.float32)
-        return self.weights(np.stack(np.meshgrid(x, y), axis=-1))
+
+        def build():
+            return self.weights(np.stack(np.meshgrid(x, y), axis=-1))
+
+        if getattr(source, "cover_cache", None) is None:
+            return build()
+        return cached_cover(
+            source, ("crown-support-v1", STAND_LIGHT_BLEND_M),
+            (x, y, np.frombuffer(self.support.coverage.wkb, dtype=np.uint8)),
+            (len(y), len(x)), np.float32, build,
+        )
 
     def height_grid(self, rows, cols, subdivisions):
         """Distribute each nearby crown to the grid samples inside its support."""

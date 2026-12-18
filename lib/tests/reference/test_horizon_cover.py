@@ -1127,6 +1127,53 @@ class HorizonCoverTest(unittest.TestCase):
             else:
                 np.testing.assert_array_equal(envelope.grid_weights(tile, tile, 2), expected)
 
+    def test_rooted_light_reuses_the_crowns_but_updates_ground_shadows(self):
+        roots = np.array([[3., 3.], [9., 15.]])
+        plan = CrownPlan(roots, np.array([62., 85.]))
+        height = np.array([14., 18.])
+        bounds = shapely.box(-120., -120., 120., 120.)
+        first = plan.envelope(height, bounds, floor=CrownFloor(plan.area, np.zeros_like(roots)))
+        moved = plan.envelope(height, bounds, floor=CrownFloor(np.array([0., 85.]), roots / 100))
+        beam = (0.72, 0.42, 0.16)
+        sun = (-0.72, 0.42, 0.16)
+        expected = rooted_lighting(moved, sun, 1.6)
+        with TemporaryDirectory() as directory:
+            source = SimpleNamespace(lat=0., lon=0., cover_cache=Path(directory))
+            initial = rooted_lighting(first, beam, 1.4, source=source)
+            with (
+                patch.object(type(moved), "height_grid", side_effect=AssertionError),
+                patch.object(moved.support, "weights", side_effect=AssertionError),
+            ):
+                actual = rooted_lighting(moved, sun, 1.6, source=source)
+            np.testing.assert_array_equal(actual, expected)
+            np.testing.assert_array_equal(initial[0][..., 1:], actual[0][..., 1:])
+            self.assertFalse(np.array_equal(initial[0][..., 0], actual[0][..., 0]))
+            self.assertFalse(np.array_equal(initial[1], actual[1]))
+
+    def test_rooted_light_tracks_beam_crown_inputs_and_support_holes(self):
+        roots = np.array([[3., 3.], [9., 15.]])
+        area = np.array([62., 85.])
+        height = np.array([14., 18.])
+        bounds = shapely.box(-120., -120., 120., 120.)
+        beam = (0.9, 0., 0.1)
+        with TemporaryDirectory() as directory:
+            source = SimpleNamespace(lat=0., lon=0., cover_cache=Path(directory))
+
+            def draw(xy=roots, areas=area, heights=height, coverage=bounds, sun=beam):
+                envelope = CrownPlan(xy, areas).envelope(heights, coverage)
+                actual, floor = rooted_lighting(envelope, sun, 1.4, source=source)
+                self.assertIsNone(floor)
+                np.testing.assert_array_equal(actual, rooted_lighting(envelope, sun, 1.4)[0])
+                return actual
+
+            initial = draw()
+            for change in (
+                {"xy": roots + 3.}, {"areas": area / 2}, {"heights": height + 4.},
+                {"coverage": bounds - shapely.box(-6., -6., 6., 6.)}, {"sun": (-0.9, 0., 0.1)},
+            ):
+                with self.subTest(change=change):
+                    self.assertFalse(np.array_equal(initial, draw(**change)))
+
     def test_rooted_light_halo_keeps_tile_seams_continuous(self):
         roots = np.array([[3., 3.], [110., 125.], [230., 163.], [240., 180.]])
         plan = CrownPlan(roots, np.array([62., 85., 88., 97.]))

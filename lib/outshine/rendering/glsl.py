@@ -2208,7 +2208,9 @@ def render(
             transfer.shape[1::-1], 4, transfer.tobytes(), dtype="f4"
         )
         if envelope is not None:
-            rooted, floor = rooted_lighting(envelope, forest_beam, horizon_cover.crown_side_ratio)
+            rooted, floor = rooted_lighting(
+                envelope, forest_beam, horizon_cover.crown_side_ratio, source=world.source,
+            )
             texture = ctx.texture(rooted.shape[1::-1], 4, rooted.tobytes(), dtype="f4")
             texture.build_mipmaps()
             cover_maps[SurfaceMap.ROOTED_CANOPY_LIGHT] = texture
