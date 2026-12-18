@@ -15,7 +15,11 @@ from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.transport.ground_lane_markings import WheelPolish
 from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M
 from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw, index_triangles
-from outshine.geometry.normals import vertex_normals, welded_vertex_normals
+from outshine.geometry.normals import (
+    face_vectors,
+    vertex_normals,
+    welded_vertex_normals,
+)
 from outshine.geometry.polygons import mesh_footprint
 from outshine.geometry.triangulation import refine_near_surface
 from outshine.materials.aeolian_sand import (
@@ -662,8 +666,7 @@ def shade_continuous_ground(draws, materials, *, steep_rock=()):
         faces = np.asarray(draw.faces, dtype=int)
         if faces.shape[1] == 4:
             faces = terrain_triangles(faces)
-        a, b, c = vertices[faces].transpose(1, 0, 2)
-        area = np.cross(b - a, c - a)
+        area = face_vectors(vertices, faces)
         limit = 0.08 if material in steep_rock else 0.5
         gentle = area[:, 2] > limit * np.linalg.norm(area, axis=1)
         if gentle.any():

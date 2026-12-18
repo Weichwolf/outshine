@@ -5,6 +5,26 @@ import numpy as np
 from .mesh_buffers import ordered_rows
 
 
+def face_vectors(vertices, triangles):
+    """Return twice the oriented triangle areas, in original face order."""
+    block = 8192
+    if len(triangles) <= block:
+        a, b, c = vertices[triangles].transpose(1, 0, 2)
+        return np.cross(b - a, c - a)
+
+    # Gather one block of each corner at a time. Reuse the private corner
+    # arrays for edge vectors and avoid copying strided vertices per block.
+    vertices = np.ascontiguousarray(vertices)
+    area = np.empty((len(triangles), 3), dtype=vertices.dtype)
+    for start in range(0, len(triangles), block):
+        rows = slice(start, start + block)
+        a, b, c = np.take(vertices, triangles[rows].T, axis=0)
+        b -= a
+        c -= a
+        area[rows] = np.cross(b, c)
+    return area
+
+
 def vertex_normals(vertices, triangles, *, used=None, area_floor=1e-15):
     if used is not None:
         triangles = triangles[used[triangles].any(axis=1)]
@@ -12,8 +32,7 @@ def vertex_normals(vertices, triangles, *, used=None, area_floor=1e-15):
         normals = np.zeros((np.count_nonzero(used), 3), dtype=vertices.dtype)
     else:
         normals = np.zeros_like(vertices)
-    a, b, c = vertices[triangles].transpose((1, 0, 2))
-    area = np.cross(b - a, c - a)
+    area = face_vectors(vertices, triangles)
     for corner in triangles.T:
         if used is not None:
             nearby = used[corner]

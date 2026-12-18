@@ -3,10 +3,22 @@ import unittest
 import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers, cap_coordinates
-from outshine.geometry.normals import vertex_normals
+from outshine.geometry.normals import face_vectors, vertex_normals
 
 
 class MeshBufferTests(unittest.TestCase):
+    def test_face_vectors_keep_strided_bed_positions_and_partial_blocks(self):
+        rng = np.random.default_rng(345)
+        faces = rng.integers(0, 5000, (16385, 3), dtype=np.int32)
+        for dtype in (np.float32, np.float64):
+            bed = rng.normal(size=(5000, 4)).astype(dtype)
+            original = bed.copy()
+            vertices = bed[:, :3]
+            a, b, c = vertices[faces].transpose(1, 0, 2)
+            expected = np.cross(b - a, c - a)
+            np.testing.assert_array_equal(face_vectors(vertices, faces), expected, strict=True)
+            np.testing.assert_array_equal(bed, original, strict=True)
+
     def test_shared_normals_keep_component_sums_in_corner_order(self):
         rng = np.random.default_rng(249)
         faces = rng.integers(0, 50, (150, 3))
