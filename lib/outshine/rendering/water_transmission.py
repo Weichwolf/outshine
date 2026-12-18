@@ -49,6 +49,7 @@ from outshine.water.water_bed import (
 )
 
 CAPTURE_SIZE = (1280, 720)
+RAY_BLOCK = 16384
 CAPTURE_RANGE_M = 26.0
 WARP_SCALE = 0.38
 MAX_WARP_UV = 0.012
@@ -178,19 +179,20 @@ def transmission_axes(look, focal):
 def flat_aperture(eye, level, vertices):
     """Return the Snell entry point and in-water distance for each submerged vertex."""
     # Keep all eight iterations on a small working set for dense rock fields.
-    if len(vertices) <= 16384:
+    if len(vertices) <= RAY_BLOCK:
         return _flat_aperture(eye, level, vertices)
     batches = (
-        _flat_aperture(eye, level, vertices[i:i + 16384])
-        for i in range(0, len(vertices), 16384)
+        _flat_aperture(eye, level, vertices[i:i + RAY_BLOCK])
+        for i in range(0, len(vertices), RAY_BLOCK)
     )
     entries, distances = zip(*batches, strict=True)
     return np.concatenate(entries), np.concatenate(distances)
 
 
 def _flat_aperture(eye, level, vertices):
-    offset = vertices[:, :2] - eye[:2]
-    radius = np.linalg.norm(offset, axis=1)
+    x = vertices[:, 0] - eye[0]
+    y = vertices[:, 1] - eye[1]
+    radius = np.sqrt(x * x + y * y)
     air = eye[2] - level
     depth = np.maximum(0, level - vertices[:, 2])
     index_sq = WATER_IOR**2
@@ -219,10 +221,29 @@ def _flat_aperture(eye, level, vertices):
     tangent = fourth
     entry_radius = air * tangent
     fraction = entry_radius / np.maximum(radius, 1e-12)
-    aperture = np.column_stack(
-        (eye[:2] + fraction[:, None] * offset, np.full(len(offset), level))
-    )
+    aperture = np.column_stack((eye[0] + fraction * x, eye[1] + fraction * y, np.full(len(x), level)))
     return aperture, np.hypot(radius - entry_radius, depth)
+
+
+def _project_aperture(eye, level, vertices, basis):
+    """Project each block while its water entries are still in memory."""
+    count = len(vertices)
+    screen = np.empty((count, 3))
+    radius = np.empty(count)
+    distance = np.empty(count)
+    for first in range(0, count, RAY_BLOCK):
+        block = slice(first, first + RAY_BLOCK)
+        aperture, lengths = _flat_aperture(eye, level, vertices[block])
+        distance[block] = lengths
+        delta = aperture - eye
+        # Keep matrix multiplication rounding for a single trailing row.
+        if first and len(delta) == 1:
+            screen[block] = (delta.repeat(2, axis=0) @ basis.T)[:1]
+        else:
+            screen[block] = delta @ basis.T
+        x, y = delta[:, :2].T
+        radius[block] = np.sqrt(x * x + y * y)
+    return screen, radius, distance
 
 
 def _refined_bed(triangles, levels):
@@ -485,8 +506,8 @@ def _pack_aperture(
     sunlight = np.empty_like(light)
     veil = np.empty_like(light)
     # Keep the double-precision optical intermediates local to one block.
-    for first in range(0, count, 16_384):
-        batch = slice(first, first + 16_384)
+    for first in range(0, count, RAY_BLOCK):
+        batch = slice(first, first + RAY_BLOCK)
         diffuse, beam, scatter = transmitted_light(
             depth[batch], distance[batch], sun_up, direct_sun, optics, reflectance,
         )
@@ -570,9 +591,8 @@ def aperture_geometry(world, direct_sun):
                 _transmission_meshes(world, level, ford) for ford in fords
             ),
         ):
-            aperture, distance = flat_aperture(world.eye, level, vertices)
-            screen_x, screen_y, forward = ((aperture - world.eye) @ basis.T).T
-            radius = np.linalg.norm(aperture[:, :2] - world.eye[:2], axis=1)
+            screen, radius, distance = _project_aperture(world.eye, level, vertices, basis)
+            screen_x, screen_y, forward = screen.T
             opacity = 1 - smoothstep(np.clip((radius - full_reach) / (reach - full_reach), 0, 1))
             if lagoon is not None:
                 observed = lagoon.coverage(world.frame, vertices[:, :2])
@@ -600,16 +620,20 @@ def aperture_geometry(world, direct_sun):
             if cosine is None:
                 normals = vertex_normals(vertices, faces, used=used)
                 cosine = 0.7 * np.abs(normals @ sun_inside) + 0.12
+                rows = np.flatnonzero(used)
             else:
                 # Keep the original anchor for material detail and caustics.
                 used[0] = True
-                cosine = cosine[used]
-            index = np.cumsum(used, dtype=np.int32) - 1
+                rows = np.flatnonzero(used)
+                cosine = cosine[rows]
+            index = np.empty(len(vertices), dtype=np.int32)
+            index[rows] = np.arange(len(rows), dtype=np.int32)
             faces = index[selected]
-            vertices, distance, opacity = vertices[used], distance[used], opacity[used]
+            vertices = np.take(vertices, rows, axis=0)
+            distance, opacity = distance[rows], opacity[rows]
             if blend is not None:
-                blend = blend[used]
-            screen_x, screen_y, forward = screen_x[used], screen_y[used], forward[used]
+                blend = blend[rows]
+            screen_x, screen_y, forward = np.take(screen, rows, axis=0).T
             z = 1 - 2 / (1 + distance / 2)
             clip = np.column_stack((screen_x, screen_y, z * forward, forward)).astype(
                 "f4"

@@ -594,6 +594,33 @@ class PlaceSourceTests(unittest.TestCase):
     @unittest.skipUnless(
         importlib.util.find_spec("mapbox_vector_tile"), "places extra required"
     )
+    def test_selected_paths_keep_delta_cursor_holes_and_multipart_order(self):
+        import mapbox_vector_tile
+
+        geometries = [
+            "MULTILINESTRING ((3 7, -8 4, 12 12), (-3 8, 5 6))",
+            (
+                "MULTIPOLYGON (((0 0, 12 0, 12 12, 0 12, 0 0), (1 1, 1 5, 5 5, 5 1, 1 1)), "
+                "((20 0, 30 0, 20 10, 20 0)))"
+            ),
+            "MULTIPOINT ((5 7), (9 4))",
+        ]
+        features = [
+            {"id": i + 1, "properties": {"part": i}, "geometry": geometry}
+            for i, geometry in enumerate(geometries)
+        ]
+        data = mapbox_vector_tile.encode({"name": "test", "features": features})
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "source.pbf"
+            path.write_bytes(data)
+            receipt = {"kind": "vector", "path": path, "sha256": hashlib.sha256(data).hexdigest()}
+            expected = decode_vector(receipt)
+            self.assertEqual(len(expected["test"]["features"]), 3)
+            self.assertEqual(decode_vector(receipt, layers=("test",)), expected)
+
+    @unittest.skipUnless(
+        importlib.util.find_spec("mapbox_vector_tile"), "places extra required"
+    )
     def test_mvt_decode_keeps_every_layer_properties_and_source_ids(self):
         import mapbox_vector_tile
 
