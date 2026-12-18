@@ -51,6 +51,17 @@ def axis_mesh(
     )
 
 
+def axis_mesh_batch(dimensions, segments, sides):
+    """Build tapered axes with shared sampling and independent curvature."""
+    for length, bend, base, tip in dimensions:
+        if not np.isfinite(tip) or not np.isfinite(base) or min(base, tip) <= 0:
+            raise ValueError("positive finite tube radii required")
+        validate_axis(length, bend, max(base, tip), segments, sides)
+    length, bend, base, tip = np.asarray(dimensions, dtype=float).T[..., None]
+    radius = base + (tip - base) * np.linspace(0, 1, segments + 1)
+    return tube_mesh(length, bend, radius, tip - base, sides)
+
+
 def profiled_axis_mesh(
     length, bend, radius_scale, profile, segments=24, sides=8, *, bark=False
 ):
@@ -71,20 +82,19 @@ def profiled_axis_mesh(
 def tube_mesh(length, bend, radius, slope, sides, *, bark=False, tip_bend=None):
     if type(bark) is not bool:
         raise ValueError("explicit boolean bark-field request required")
-    segments = len(radius) - 1
-    t = np.linspace(0, 1, segments + 1)
+    t = np.broadcast_to(np.linspace(0, 1, radius.shape[-1]), radius.shape)
     angle = np.arange(sides) * 2 * np.pi / sides
     centre, tangent, lateral, normal = arc_frame(length, bend, 0, t, tip_bend=tip_bend)
     radial = (
-        np.cos(angle)[None, :, None] * lateral[:, None, :]
-        + np.sin(angle)[None, :, None] * normal[:, None, :]
+        np.cos(angle)[None, :, None] * lateral[..., None, :]
+        + np.sin(angle)[None, :, None] * normal[..., None, :]
     )
-    surface = centre[:, None, :] + radius[:, None, None] * radial
+    surface = centre[..., None, :] + radius[..., None, None] * radial
     curvature = bend if tip_bend is None else bend + (tip_bend - bend) * t
-    axial = length - (curvature * radius)[:, None] * np.sin(angle)[None, :]
+    axial = np.asarray(length)[..., None] - (curvature * radius)[..., None] * np.sin(angle)[None, :]
     normals = (
-        axial[:, :, None] * radial
-        - np.broadcast_to(slope, t.shape)[:, None, None] * tangent[:, None, :]
+        axial[..., None] * radial
+        - np.broadcast_to(slope, t.shape)[..., None, None] * tangent[..., None, :]
     )
     normals /= np.linalg.norm(normals, axis=-1, keepdims=True)
     mesh = close_rings(surface, normals, centre, tangent)

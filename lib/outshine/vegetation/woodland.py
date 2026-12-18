@@ -10,13 +10,13 @@ import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
-from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.mesh_buffers import MeshBuffers, combine_meshes
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.vegetation import PlantPlan
 from outshine.vegetation import floodplain_forest as floodplain
-from outshine.vegetation.axis_surface import axis_mesh
+from outshine.vegetation.axis_surface import axis_mesh_batch
 from outshine.vegetation.bole_epiphytes import bole_rosettes
 from outshine.vegetation.borneo_trees import (
     BORNEO_HEIGHTS,
@@ -338,6 +338,16 @@ def scaffold_parts(plan, step, species):
         yield lean_tree(plan, vertices, oak=species == "oak"), part["faces"]
 
 
+def _twig_batch(plan, axes, dimensions, rings, sides, oak):
+    part = axis_mesh_batch(dimensions, rings, sides)
+    frames = np.stack([axis.frame.T for axis in axes])
+    origins = np.stack([axis.origin for axis in axes])
+    vertices = part["vertices"] @ frames + origins[:, None, :]
+    offsets = np.arange(len(axes)) * vertices.shape[1]
+    faces = part["faces"] + offsets[:, None, None]
+    return lean_tree(plan, vertices.reshape(-1, 3), oak=oak), faces.reshape(-1, 3)
+
+
 def twig_parts(plan, step, species):
     """Expand only the branch orders represented at this scale."""
     keep_forks = step == COARSE_LEAF_STEP and species in CONIFER_RECIPES
@@ -345,6 +355,8 @@ def twig_parts(plan, step, species):
         return
     stop = len(plan.levels) if step <= 1 else min(3, len(plan.levels))
     for depth in range(2, stop):
+        axes, dimensions = [], []
+        topology = None
         for path in plan.paths(order=depth):
             radii = plan.radii(path)
             if keep_forks and radii[0] < 0.004:
@@ -360,9 +372,14 @@ def twig_parts(plan, step, species):
                 rings, sides = 4, 6
             if species in CONIFER_RECIPES and depth == 2:
                 rings = curved_branch_segments(axis.length, axis.bend, radii[1], rings, step)
-            part = axis_mesh(axis.length, axis.bend, *radii, rings, sides)
-            vertices = part["vertices"] @ axis.frame.T + axis.origin
-            yield lean_tree(plan, vertices, oak=species == "oak"), part["faces"]
+            if axes and (topology != (rings, sides) or len(axes) == 128):
+                yield _twig_batch(plan, axes, dimensions, *topology, species == "oak")
+                axes, dimensions = [], []
+            topology = rings, sides
+            axes.append(axis)
+            dimensions.append((axis.length, axis.bend, *radii))
+        if axes:
+            yield _twig_batch(plan, axes, dimensions, *topology, species == "oak")
 
 
 def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
@@ -372,6 +389,7 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
     meshes = MeshBuffers()
     bark = f"{species} bark"
     oak = species == "oak"
+    wood = []
     if has_stem:
         part = template_stem(
             plan,
@@ -381,22 +399,23 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
                 or species == GUINEAN_TREE and plan.levels[0].length >= GUINEAN_HEIGHTS_M[2]
             ),
         )
-        meshes.add(bark, part["vertices"], part["faces"])
+        wood.append((part["vertices"], part["faces"]))
     if has_stem or conifer:
-        for vertices, faces in scaffold_parts(plan, step, species):
-            meshes.add(bark, vertices, faces)
-    for vertices, faces in twig_parts(plan, step, species):
-        meshes.add(bark, vertices, faces)
+        wood.extend(scaffold_parts(plan, step, species))
+    wood.extend(twig_parts(plan, step, species))
+    if wood:
+        meshes[bark] = combine_meshes(wood)
+        del wood
     if conifer:
         if species == sylvestris.SPECIES:
             meshes.surface_blends[bark] = sylvestris.bark_transition(
                 meshes[bark][0], plan.levels[0].length,
             )
         if step >= DISTANT_LEAF_STEP and (recipe := SCANFI_RECIPES.get(species)) is not None:
-            meshes.add(recipe.CROWN, *tiered_conifer_crown(recipe, plant))
+            meshes[recipe.CROWN] = tiered_conifer_crown(recipe, plant)
         else:
             vertices, faces = NEEDLE_SPRAYS[species](plant, step)
-            meshes.add(f"{species} foliage", lean_tree(plan, vertices, oak=False), faces)
+            meshes[f"{species} foliage"] = lean_tree(plan, vertices, oak=False), np.asarray(faces, dtype=int)
         return meshes
     compound = COMPOUND_LEAVES.get(species)
     is_polylepis = species == reticulata.SPECIES
@@ -443,11 +462,12 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
             centres=centres,
             split_normals=ordinary and step == 128,
         )
-        meshes.add(foliage, lean_tree(plan, vertices, oak=oak), faces)
+        meshes[foliage] = lean_tree(plan, vertices, oak=oak), faces.astype(int, copy=False)
         return meshes
 
     selected, size, origins = represented_leaves(rows, areas, step)
     frames = frames[selected]
+    leaves = []
     for variant, blade in enumerate(plan.blades):
         where = variants[selected] == variant
         if not where.any():
@@ -479,11 +499,9 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
             part["faces"]
             + (len(part["vertices"]) * np.arange(len(verts)))[:, None, None]
         )
-        meshes.add(
-            foliage,
-            lean_tree(plan, verts.reshape(-1, 3), oak=oak),
-            faces.reshape(-1, 3),
-        )
+        leaves.append((lean_tree(plan, verts.reshape(-1, 3), oak=oak), faces.reshape(-1, 3)))
+    if leaves:
+        meshes[foliage] = combine_meshes(leaves)
     return meshes
 
 

@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import numpy as np
 from outshine.vegetation import AxisLevel, Blade, PlantPlan, Shoot
-from outshine.vegetation.axis_surface import axis_mesh
+from outshine.vegetation.axis_surface import axis_mesh, axis_mesh_batch
 from outshine.vegetation.shoot_plan import normal_frame
 
 
@@ -33,6 +33,25 @@ def plant(seed=17):
 
 
 class PlantTests(unittest.TestCase):
+    def test_tubes_share_indices_but_preserve_each_surface_and_cap_normal(self):
+        dimensions = [
+            (1.3, -0.8, 0.05, 0.02),
+            (0.6, 0, 0.01, 0.01),
+            (2.2, 1.1, 0.02, 0.03),
+        ]
+        batch = axis_mesh_batch(dimensions, 4, 6)
+        for i, axis in enumerate(dimensions):
+            single = axis_mesh(*axis, 4, 6)
+            np.testing.assert_array_equal(batch["faces"], single["faces"])
+            for name in ("vertices", "normals"):
+                np.testing.assert_array_equal(batch[name][i], single[name])
+
+    def test_invalid_tube_cannot_hide_in_a_batch(self):
+        valid = (1.0, 0.2, 0.05, 0.01)
+        for invalid in ((1, 0, 0, 0.01), (1, np.nan, 0.1, 0.1), (1, 2, 0.5, 0.1)):
+            with self.subTest(axis=invalid), self.assertRaises(ValueError):
+                axis_mesh_batch([valid, invalid], 4, 6)
+
     def test_four_leaf_whorls_survive_the_plant_recipe_round_trip(self):
         baseline = plant()
         root, tips = baseline.levels
