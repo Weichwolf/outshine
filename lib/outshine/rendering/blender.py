@@ -2374,13 +2374,15 @@ def display_linear(paths, output):
 
 
 def render_request():
+    from outshine.vegetation.template_cache import woodland_templates
     from outshine.world.scene import prepare_view
 
     place, config, options = json.loads(
         Path(sys.argv[sys.argv.index("--") + 1]).read_text()
     )
     world = prepare_view(place, config)
-    render(world, place, config, SimpleNamespace(**options))
+    with woodland_templates(config.get("source_cache")):
+        render(world, place, config, SimpleNamespace(**options))
 
 
 def display_request():

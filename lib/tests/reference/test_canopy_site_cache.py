@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.canopy_light import CanopyLight, StandGroundLight
 from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.vegetation.open_ground import (
@@ -17,6 +18,7 @@ from outshine.vegetation.open_ground import (
     surface_weights,
 )
 from outshine.vegetation.plant_sites import tile_sites
+from outshine.vegetation.template_cache import cached_template, woodland_templates
 from outshine.vegetation.woodland_placement import woodland_stem_filter
 
 
@@ -25,6 +27,55 @@ class CanopySiteCacheTest(unittest.TestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.cache = Path(directory.name)
+
+    def test_tree_templates_replay_independent_arrays_for_one_recipe_and_detail(self):
+        builds = []
+
+        @cached_template
+        def generate(plant, step, *, season=1, **options):
+            builds.append(step)
+            meshes = MeshBuffers()
+            meshes["bark"] = np.eye(3), np.int32([[0, 1, 2]])
+            meshes["needles"] = np.eye(3, dtype="f4"), np.array([[2, 1, 0]])
+            meshes.surface_blends["bark"] = np.float32([.125, .5, .75])
+            return meshes
+
+        tree = SimpleNamespace(identity="a")
+        settings = {"species": "spruce", "has_stem": True, "leaf_area_ratio": .75, "season": np.int8(1)}
+        with woodland_templates(self.cache):
+            first = generate(tree, 4, **settings)
+            first["bark"][0][:] = 0
+            first.surface_blends["bark"][:] = 0
+            second = generate(tree, 4, species="spruce", has_stem=True, leaf_area_ratio=.75)
+            self.assertEqual(builds, [4])
+            self.assertEqual(list(second), ["bark", "needles"])
+            np.testing.assert_array_equal(second["bark"][0], np.eye(3), strict=True)
+            np.testing.assert_array_equal(second["needles"][1], np.array([[2, 1, 0]]), strict=True)
+            np.testing.assert_array_equal(
+                second.surface_blends["bark"], np.float32([.125, .5, .75]), strict=True,
+            )
+            path = next(self.cache.rglob("*.npz"))
+            with np.load(path, allow_pickle=False) as archive:
+                invalid = dict(archive)
+            invalid["faces0"][0, 0] = 3
+            np.savez(path, **invalid)
+            repaired = generate(tree, 4, **settings)
+            np.testing.assert_array_equal(repaired["bark"][1], [[0, 1, 2]])
+            self.assertEqual(builds, [4, 4])
+            builds.clear()
+            path.write_bytes(b"partial")
+            generate(tree, 4, **settings)
+            generate(tree, 8, **settings)
+            generate(SimpleNamespace(identity="b"), 4, **settings)
+            for change in ({"has_stem": False}, {"species": "pine"}, {"leaf_area_ratio": .5}, {"season": 2}):
+                generate(tree, 4, **(settings | change))
+            self.assertEqual(len(builds), 7)
+            with woodland_templates(None):
+                generate(tree, 4, **settings)
+            generate(tree, 4, **settings)
+            self.assertEqual(len(builds), 8)
+        generate(tree, 4, **settings)
+        self.assertEqual(len(builds), 9)
 
     def draw(self, *, cache=None, seed=23, lon=0.00275, radius=450, density=0.002):
         source = SimpleNamespace(

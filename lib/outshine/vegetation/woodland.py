@@ -58,6 +58,7 @@ from outshine.vegetation.plants.picea import abies, mariana, rubens
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.populus import tremuloides
+from outshine.vegetation.template_cache import cached_template
 from outshine.vegetation.trunk_climbers import climbing_bole
 from outshine.vegetation.woodland_fork import joined_wood
 from outshine.vegetation.woodland_leaves import (
@@ -382,6 +383,7 @@ def twig_parts(plan, step, species):
             yield _twig_batch(plan, axes, dimensions, *topology, species == "oak")
 
 
+@cached_template
 def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
     conifer = species in CONIFERS
     plan = plant.wood if conifer else plant
