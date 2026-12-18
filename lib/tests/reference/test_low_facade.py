@@ -4,6 +4,7 @@ from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -13,7 +14,10 @@ from outshine.architecture.buildings.entrance_canopies import (
     fit_entrance_canopy,
     plan_entrance_canopies,
 )
-from outshine.architecture.buildings.entrance_walks import fit_entrance_walk
+from outshine.architecture.buildings.entrance_walks import (
+    _exceeds_walk_grade,
+    fit_entrance_walk,
+)
 from outshine.architecture.buildings.entrances import (
     APPROACH_DEPTH_M,
     APPROACH_WIDTH_M,
@@ -49,6 +53,7 @@ from outshine.architecture.buildings.street_facade import (
 )
 from outshine.architecture.transport.bus_platforms import PEDESTRIAN_HEADROOM_M
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
+from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.normals import vertex_normals
@@ -466,6 +471,35 @@ class LowFacadeTest(unittest.TestCase):
             fallback.area - walk.area,
             (APPROACH_WIDTH_M - WALK_WIDTH_M) * APPROACH_DEPTH_M,
         )
+
+    def test_grade_bounds_follow_connected_edges_and_allow_contact_motion(self):
+        mesh = Mesh(
+            np.array([
+                [0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [2, 0, 0],
+                [2.1, 0, 0], [3, 0, 0], [3, 1, 0],
+            ]),
+            np.array([[0, 1, 2], [1, 3, 2], [1, 4, 3], [5, 6, 7]]),
+        )
+        rise = 2 * MAXIMUM_GRADE
+        for start, end in ((0, 4), (4, 0)):
+            pins = {start: 0., end: rise + 1e-6, 5: 10.}
+            self.assertFalse(_exceeds_walk_grade(mesh, pins, MAXIMUM_GRADE))
+            pins[end] = rise + 0.01
+            self.assertTrue(_exceeds_walk_grade(mesh, pins, MAXIMUM_GRADE))
+
+    def test_impossible_entrance_rise_skips_both_height_solves(self):
+        def plane(south, height):
+            points = [(-2, south, height), (2, south, height), (2, 8, height), (-2, 8, height)]
+            return WallGround({"ground": (points, [[0, 1, 2], [0, 2, 3]])})
+
+        with patch("outshine.architecture.buildings.entrance_walks._fit_heights", side_effect=AssertionError):
+            walk = fit_entrance_walk(
+                shapely.box(-1, 0, 1, 6),
+                shapely.box(-1, 0, 1, 1),
+                shapely.LineString([(-1, 0), (1, 0)]),
+                0, WALK_WIDTH_M, plane(-2, 0), plane(4, 1),
+            )
+        self.assertIsNone(walk)
 
     def test_entrance_grade_follows_the_run_to_each_side_of_a_skew_path(self):
         for angle, skew in ((0, 0.5), (6, 0), (9, -0.25), (22, 0.5)):
