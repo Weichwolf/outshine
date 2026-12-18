@@ -64,24 +64,28 @@ def soil_water_balance(precipitation, demand, temperature, capacity_mm, month, *
     total_melt = melt_capacity.sum(axis=0)
     snow = np.where(snowfall.sum(axis=0) >= total_melt, total_melt, 0.0)
     liquid = precipitation - snowfall + runon_mm_day * days
-    melt = np.empty_like(liquid)
-    for _ in range(2):
-        for i in range(12):
-            snow += snowfall[i]
-            melt[i] = np.minimum(snow, melt_capacity[i])
-            snow -= melt[i]
-    liquid += melt
+    # The first year only sets the carryover. No monthly outputs are
+    # consumed until the snow and soil stores reach their periodic state.
+    for i in range(12):
+        snow += snowfall[i]
+        snow -= np.minimum(snow, melt_capacity[i])
+    for i in range(12):
+        snow += snowfall[i]
+        melt = np.minimum(snow, melt_capacity[i])
+        liquid[i] += melt
+        snow -= melt
 
     net = (liquid - demand).sum(axis=0)
     # The annual update is a clamped translation. One year of spin-up
     # from the bound in the direction of net flow gives a periodic store.
     store = np.where(net >= 0, capacity_mm, 0.0)
+    for supply, potential in zip(liquid, demand, strict=True):
+        store = np.clip(store + supply - potential, 0.0, capacity_mm)
     unmet = np.empty_like(liquid)
-    for _ in range(2):
-        for i, (supply, potential) in enumerate(zip(liquid, demand, strict=True)):
-            balance = store + supply - potential
-            unmet[i] = np.maximum(-balance, 0.0)
-            store = np.clip(balance, 0.0, capacity_mm)
+    for i, (supply, potential) in enumerate(zip(liquid, demand, strict=True)):
+        balance = store + supply - potential
+        unmet[i] = np.maximum(-balance, 0.0)
+        store = np.clip(balance, 0.0, capacity_mm)
     deficit = (unmet * activity).sum(axis=0)
     growing_demand = (demand * activity).sum(axis=0)
     fraction = deficit / np.maximum(growing_demand, 1.0)
@@ -102,6 +106,10 @@ def _weather_grid_sample(grid, latitude, longitude):
     east = (x + 1) % GRID_SHAPE[2]
     north = np.minimum(y + 1, GRID_SHAPE[1] - 1)
     x %= GRID_SHAPE[2]
+    # Many local probes share one weather cell. Broadcast its four
+    # corners while retaining each probe's own interpolation weights.
+    if x.ndim == y.ndim == 1 and x.size == y.size >= 512 and x.min() == x.max() and y.min() == y.max():
+        x, y, east, north = x[0], y[0], east[0], north[0]
     lower = grid[y, x] * (1 - u) + grid[y, east] * u
     upper = grid[north, x] * (1 - u) + grid[north, east] * u
     return lower * (1 - v) + upper * v
@@ -140,6 +148,30 @@ class ClimateNormals:
         elevation_m=np.nan, infiltration=1, exposure=1, runon_mm_day=0,
     ):
         """Apply the same monthly weather model to shallow and deep rooting zones."""
+        fields = latitude, longitude, capacity_mm, elevation_m, infiltration, exposure, runon_mm_day
+        # Bound the working set of the monthly fields. Merge a short tail
+        # into the last block to keep the same NumPy reduction order.
+        block = 4096
+        if np.ndim(latitude) != 1 or len(latitude) < 2 * block or any(np.ndim(f) > 1 for f in fields):
+            return self._root_batch(month, *fields)
+        arrays = np.broadcast_arrays(*fields)
+        count = len(latitude)
+        parts = []
+        for start in range(0, count - block + 1, block):
+            stop = count if count - start < 2 * block else start + block
+            parts.append(self._root_batch(month, *(field[start:stop] for field in arrays)))
+        water = zip(*(part.water for part in parts), strict=True)
+        return RootZoneClimate(
+            np.concatenate([part.warmest_temperature for part in parts]),
+            np.concatenate([part.seasonal_temperature for part in parts]),
+            SoilWater(*(np.concatenate(field) for field in water)),
+            np.concatenate([part.thermal_days for part in parts]),
+            np.concatenate([part.growing_temperature for part in parts]),
+        )
+
+    def _root_batch(
+        self, month, latitude, longitude, capacity_mm, elevation_m, infiltration, exposure, runon_mm_day,
+    ):
         rates = _weather_grid_sample(self.rates, latitude, longitude)
         rain, demand, temperature = np.moveaxis(rates, (-1, -2), (0, 1))
         local_temperature = temperature + self.temperature_offset(latitude, longitude, elevation_m)
