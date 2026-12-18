@@ -875,24 +875,47 @@ def _dense_roots(pitch, shape, occupied):
     return pitch[0] == pitch[1] and pitch[0] >= REGIONAL_TEXEL_M and occupied >= shape[0] * shape[1]
 
 
-def _rooted_sampler(field, origin, pitch, shape, occupied):
+def _root_grid(field, origin, pitch, shape, omitted=None, previous=None):
+    """Rebuild only crown kernels that can reach changed receiver quarters."""
+    h, w = shape
+    step = pitch[0] / 2
+    size = np.array([2 * w, 2 * h])
+    radius = CROWN_FOOTPRINT_RADIUS_M
+    if previous is None:
+        x, y = [offset + (np.arange(n) + 0.5) * step for offset, n in zip(origin, size, strict=True)]
+        weights = field.support.grid_weights(x, y).reshape(h, 2, w, 2)
+    else:
+        depth, weights, dirty = previous
+        rows, cols = np.nonzero(dirty)
+        if not len(rows):
+            return depth, weights
+        # Re-sum every contributing neighbour in original root order. Subtracting
+        # old kernels would accumulate rounding differences across camera steps.
+        low = origin + np.array([cols.min(), rows.min()]) * pitch - radius
+        high = origin + np.array([cols.max() + 1, rows.max() + 1]) * pitch + radius
+        x, y = field.plan.roots.data.T
+        nearby = (x >= low[0]) & (x <= high[0]) & (y >= low[1]) & (y <= high[1])
+        omitted = np.where(nearby, omitted, 0)
+    if omitted is not None:
+        field = field.weighted(omitted)
+    values, _ = field.plan.grid_moments(origin, np.zeros(2, dtype=int), size, step, radius)
+    samples = values.reshape(h, 2, w, 2)
+    if previous is None:
+        return samples, weights
+    depth[rows, :, cols, :] = samples[rows, :, cols, :]
+    return depth, weights
+
+
+def _rooted_sampler(field, origin, pitch, shape, occupied, *, grid=None):
     """Scatter crowns once for dense woodland at the regional sampling pitch."""
     def sparse(rows, cols, mask):
         return field.subpixels(rows, cols, origin, pitch, mask=mask)
 
-    h, w = shape
-    step = pitch[0] / 2
     if not _dense_roots(pitch, shape, occupied):
         return sparse
-    size = np.array([2 * w, 2 * h])
-    depth, _ = field.plan.grid_moments(origin, np.zeros(2, dtype=int), size, step, CROWN_FOOTPRINT_RADIUS_M)
-    samples = depth.reshape(h, 2, w, 2)
-    x, y = [offset + (np.arange(n) + 0.5) * step for offset, n in zip(origin, size, strict=True)]
-    weights = field.support.grid_weights(x, y).reshape(h, 2, w, 2)
+    samples, weights = grid if grid is not None else _root_grid(field, origin, pitch, shape)
 
     def dense(rows, cols, mask):
-        # The consumer selects owned quarters and blends by support. Keep the
-        # full four samples here so neighbouring species can use the same grid.
         return samples[rows, :, cols, :], weights[rows, :, cols, :]
 
     return dense
@@ -958,7 +981,7 @@ def regional_vegetation(
             crown_distance = distance.copy()
             crown_distance[rows, cols] = crown_view.distance(xy)
     read_roots = read_ground = None
-    sums = changed = save = None
+    sums = changed = previous = save = None
     quarters = sum(present[code] for code in woodland)
     if (
         paths is not None and ground is not None and rooted_cover is not None and omitted_fraction is not None
@@ -972,7 +995,7 @@ def regional_vegetation(
             source, (origin, pitch, distance), patch, woodland, occupied, density, ground, soil,
             moss_suitability, rooted_cover, stocked_depth, regional_focal=focal,
         )
-        sums, changed, save = regional_projection(
+        sums, changed, previous, save = regional_projection(
             source, key, paths, crown_distance, near_crowns, omitted_fraction, rooted_cover.plan.roots.data,
             origin, pitch, CROWN_FOOTPRINT_RADIUS_M,
         )
@@ -982,13 +1005,18 @@ def regional_vegetation(
         optical = np.zeros((*distance.shape, 4), dtype=np.float32)
     else:
         alpha, optical, woodland_profile = sums
+    grid = None
     repaint = changed is None or changed.any()
     if repaint and density is not None and structure is None:
         if paths is not None:
             view_field = paths.scalar_sampler(np.count_nonzero(occupied))
         if rooted_cover is not None:
-            root_field = rooted_cover if omitted_fraction is None else rooted_cover.weighted(omitted_fraction)
-            read_roots = _rooted_sampler(root_field, origin, pitch, (h, w), quarters)
+            root_field = rooted_cover
+            if save is not None:
+                grid = _root_grid(rooted_cover, origin, pitch, (h, w), omitted_fraction, previous)
+            elif omitted_fraction is not None:
+                root_field = rooted_cover.weighted(omitted_fraction)
+            read_roots = _rooted_sampler(root_field, origin, pitch, (h, w), quarters, grid=grid)
         if ground is not None:
             read_ground = ground.woodland_sampler(quarters)
     for code in VEGETATION_CODES:
@@ -1063,7 +1091,7 @@ def regional_vegetation(
         alpha += weight
         optical += weight[..., None] * palette[code]
     if save is not None:
-        save(alpha, optical, woodland_profile)
+        save(alpha, optical, woodland_profile, grid)
     if ground is not None and present[0]:
         sward, _ = open_ground_pixels(ground, subpixels == 0)
         amount = sward[..., 3]

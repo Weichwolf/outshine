@@ -34,7 +34,7 @@ from outshine.materials.far_vegetation import (
 )
 from outshine.materials.palette import SURFACES
 from outshine.materials.salt_crust import SALT_CRUST
-from outshine.terrain import horizon_cover
+from outshine.terrain import cover_cache, horizon_cover
 from outshine.terrain.horizon_cover import (
     COVER_CODES,
     COVER_MATERIALS,
@@ -1293,6 +1293,46 @@ class HorizonCoverTest(unittest.TestCase):
              [COVER_CODES["water"], COVER_CODES["grass"]]],
         )
 
+    def test_empty_crown_spans_preserve_both_quarter_fields(self):
+        for shape in ((3, 7), (8, 12)):
+            h, w = shape
+            depth = np.zeros((h, 2, w, 2))
+            weights = np.zeros_like(depth, dtype=np.float32)
+            for filled in (False, True):
+                if filled:
+                    depth[0, 0, 0, 0] = np.nextafter(1., 2.)
+                    weights[-1, 1, -1, 1] = 0.25
+                record = cover_cache._pack_roots(depth, weights)
+                self.assertLess(record["depth"].size, depth.size)
+                actual = tuple(cover_cache._unpack_roots(record, shape))
+                np.testing.assert_array_equal(actual[0], depth, strict=True)
+                np.testing.assert_array_equal(actual[1], weights, strict=True)
+                record["active"] = record["active"][:-1]
+                with self.assertRaises(ValueError):
+                    tuple(cover_cache._unpack_roots(record, shape))
+
+    def test_crown_refresh_preserves_neighbour_order_at_grid_edges_and_holes(self):
+        rng = np.random.default_rng(419)
+        origin = np.array([12.31, -504.21])
+        pitch = np.full(2, 12.)
+        shape = (38, 51)
+        roots = origin + rng.uniform([-30, -30], [650, 490], size=(5000, 2))
+        roots[:3] = origin + [[-3, 8], [240, 240], [614, 449]]
+        coverage = shapely.box(-50, -600, 700, 10) - shapely.box(225, -310, 265, -260)
+        field = CrownPlan(roots, rng.uniform(10., 80., len(roots))).cover(coverage)
+        fractions = rng.random(len(roots), dtype=np.float32)
+        grid = horizon_cover._root_grid(field, origin, pitch, shape, fractions)
+        for index in (0, 1, 2, 1):
+            fractions[index] = 0 if fractions[index] else 1
+            x, y = np.floor((roots[index] - origin) / pitch).astype(int)
+            rows, cols = np.indices(shape)
+            dirty = (abs(rows - y) <= 3) & (abs(cols - x) <= 3)
+            with patch.object(field.support, "grid_weights", side_effect=AssertionError):
+                grid = horizon_cover._root_grid(field, origin, pitch, shape, fractions, (*grid, dirty))
+            full = horizon_cover._root_grid(field, origin, pitch, shape, fractions)
+            for actual, expected in zip(grid, full, strict=True):
+                np.testing.assert_array_equal(actual, expected, strict=True)
+
     def test_regional_woodland_refreshes_changed_crowns_paths_and_ranges(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -1353,7 +1393,9 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertFalse(np.array_equal(moved[0], initial[0]))
         compare()
         paths.nodes[2, 3] = 3.
-        tilted = compare()
+        with patch.object(CrownPlan, "grid_moments", side_effect=AssertionError):
+            tilted = draw(cache)
+        compare()
         self.assertFalse(np.array_equal(tilted[0], moved[0]))
         ranges[2:4, 3:7] = 300.
         self.assertFalse(np.array_equal(compare()[0], tilted[0]))

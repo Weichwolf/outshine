@@ -2,6 +2,7 @@
 
 from contextlib import suppress
 from hashlib import sha256
+from math import gcd
 from os import utime
 from zipfile import BadZipFile
 
@@ -23,7 +24,34 @@ def cover_key(source, recipe, inputs):
     return digest.hexdigest()
 
 
-def _read(path, key, fields):
+def _pack_roots(depth, weights):
+    """Omit empty spans of the quarter grid without quantizing either field."""
+    width = gcd(64, depth.size)
+    active = ((depth != 0) | (weights != 0)).reshape(-1, width).any(axis=1)
+    return {
+        "active": active,
+        "depth": depth.reshape(-1, width)[active],
+        "weights": weights.reshape(-1, width)[active],
+    }
+
+
+def _unpack_roots(data, shape):
+    size = 4 * shape[0] * shape[1]
+    width = gcd(64, size)
+    active = data["active"]
+    if active.dtype != np.bool_ or active.shape != (size // width,):
+        raise ValueError("invalid crown grid mask")
+    count = np.count_nonzero(active)
+    for name, dtype in (("depth", np.float64), ("weights", np.float32)):
+        spans = data[name]
+        if spans.dtype != dtype or spans.shape != (count, width):
+            raise ValueError("invalid crown grid spans")
+        field = np.zeros((len(active), width), dtype=dtype)
+        field[active] = spans
+        yield field.reshape(shape[0], 2, shape[1], 2)
+
+
+def _read(path, key, fields, *, root_shape=None):
     try:
         with path.open("rb") as stream, np.load(stream, allow_pickle=False) as data:
             if data["key"].item() != key:
@@ -34,6 +62,8 @@ def _read(path, key, fields):
                 if field.shape != shape or field.dtype != dtype:
                     return None
                 result.append(field)
+            if root_shape is not None:
+                result.extend(_unpack_roots(data, root_shape))
             with suppress(OSError):
                 utime(path)
             return result
@@ -87,22 +117,26 @@ def regional_projection(source, key, paths, ranges, near, omitted, roots, origin
         ("optical", (*shape, 4), np.float32),
         ("profile", (*shape, 4), np.float32),
     ))
-    saved = _read(path, key, fields)
+    saved = _read(path, key, fields, root_shape=shape)
 
-    def save(alpha, optical, profile):
-        store_partition(path, key, **inputs, alpha=alpha, optical=optical, profile=profile)
+    def save(alpha, optical, profile, grid):
+        store_partition(
+            path, key, **inputs, alpha=alpha, optical=optical, profile=profile,
+            **_pack_roots(*grid),
+        )
 
     if saved is None:
-        return None, None, save
-    nodes, previous, fractions, *sums = saved
+        return None, None, None, save
+    nodes, previous, fractions, *sums, depth, weights = saved
     changed = paths.changed_cells(nodes)
     changed[near] |= inputs["ranges"] != previous
     # A geometry handover can change optical depth at every receiver under
     # the crown kernel, including quarters in neighbouring texels.
+    dirty = np.zeros(shape, dtype=bool)
     moved = roots[fractions != omitted]
     if len(moved):
         if len(moved) > changed.size // 4:
-            return None, None, save
+            return None, None, None, save
         cells = np.floor((moved - origin) / pitch).astype(int)
         dx, dy = np.ceil(radius / pitch).astype(int)
         height, width = shape
@@ -110,7 +144,8 @@ def regional_projection(source, key, paths, ranges, near, omitted, roots, origin
             cols = np.clip(cells[:, 0] + x, 0, width - 1)
             for y in range(-dy, dy + 1):
                 rows = np.clip(cells[:, 1] + y, 0, height - 1)
-                changed[rows, cols] = True
+                dirty[rows, cols] = True
+        changed |= dirty
     for field in sums:
         field[changed] = 0
-    return sums, changed, save if changed.any() else None
+    return sums, changed, (depth, weights, dirty), save if changed.any() else None
