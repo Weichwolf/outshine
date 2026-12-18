@@ -38,6 +38,8 @@ from outshine.terrain.horizon_cover import (
     COVER_MATERIALS,
     TerrainField,
     WoodlandSupport,
+    _habitat_axis,
+    _habitat_strip,
     _rooted_sampler,
     _woodland_cells,
     crown_floor,
@@ -301,6 +303,45 @@ class HorizonCoverTest(unittest.TestCase):
         sampled = (soil_input + np.r_[shaded[:3], shaded[3]**0.25]) / 2
         expected = woodland_floor_optics(np.zeros((1, 4)), np.ones(1), sampled[None], 0., sampled_litter=True)
         np.testing.assert_allclose(floor[:, :3], expected[:, :3])
+
+    def test_habitat_strips_match_linear_samples_at_edges_and_across_strips(self):
+        rng = np.random.default_rng(113)
+        for height, width in ((35, 68), (7, 12)):
+            for dtype in (np.float32, np.float64):
+                field = rng.random((12, 23)).astype(dtype)
+                y, x = [
+                    (np.arange(size) + 0.5) * nodes / size - 0.5
+                    for size, nodes in zip((height, width), field.shape, strict=True)
+                ]
+                expected = map_coordinates(
+                    field, np.meshgrid(y, x, indexing="ij"), order=1, mode="nearest",
+                )
+                vertical = _habitat_axis(height, len(field))
+                horizontal = _habitat_axis(width, field.shape[1])
+                actual = np.vstack([
+                    _habitat_strip(field, horizontal, vertical, slice(i, i + 16))
+                    for i in range(0, height, 16)
+                ])
+                np.testing.assert_array_equal(actual, expected, strict=True)
+
+    def test_edge_and_species_ranks_keep_their_distinct_quarter_order(self):
+        source = SimpleNamespace(lat=45, lon=10)
+        habitat = SimpleNamespace(sample=lambda lat, lon: WoodlandSample(
+            np.full_like(lat, 0.9), np.full_like(lat, 0.75),
+        ))
+        codes, _ = rasterize_samples(
+            [], np.full(2, -800.), np.full(2, 800.), (20, 20), source=source, atlas=None,
+            woodland_stands=(), woodland_openings=None, woodland_habitat=habitat,
+            woodland_support=WoodlandSupport(shapely.Polygon(), 800),
+        )
+        row, col = np.indices(codes.shape)
+        edge = 800 - np.maximum(abs(col - 19.5), abs(row - 19.5)) * 40
+        resolved = edge > np.array([[40, 280], [200, 120]])[row % 2, col % 2]
+        broadleaf = (row % 2 == 1) & (col % 2 == 0)
+        expected = np.where(
+            broadleaf, COVER_CODES["wood with broadleaf"], COVER_CODES["wood with evergreen conifer"],
+        )
+        np.testing.assert_array_equal(codes, np.where(resolved, 0, expected))
 
     def test_both_cover_maps_preserve_openings_in_the_rooted_woodland_footprint(self):
         source = SimpleNamespace(lat=45, lon=-85)
