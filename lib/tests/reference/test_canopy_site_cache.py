@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.vegetation.canopy_light import CanopyLight
 from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.vegetation.plant_sites import tile_sites
 from outshine.vegetation.woodland_placement import woodland_stem_filter
@@ -34,6 +35,30 @@ class CanopySiteCacheTest(unittest.TestCase):
             cache=cache,
         )
         return np.concatenate([np.column_stack(pair) for pair in batches])
+
+    def test_ground_light_reuses_only_matching_stands_and_receivers(self):
+        roots = np.array([[0., 0.], [8., 2.]])
+        points = np.array([[0., 1.], [5., 3.], [12., 6.]])
+
+        def light(*, height=9., depth=1.8, cache=self.cache):
+            return CanopyLight(((roots, 3., height, depth),), cache=cache)
+
+        expected = light(cache=None)(points)
+        original = light()
+        np.testing.assert_array_equal(original(points), expected)
+        with patch.object(CanopyLight, "_transmission", side_effect=AssertionError):
+            np.testing.assert_array_equal(light()(points.copy()), expected)
+        (slot,) = self.cache.iterdir()
+        slot.write_bytes(b"incomplete")
+        np.testing.assert_array_equal(light()(points), expected)
+        np.testing.assert_array_equal(light()(points[::-1]), expected[::-1])
+        for change in ({"height": 5.}, {"depth": 0.9}):
+            refreshed = light(**change)(points)
+            np.testing.assert_array_equal(refreshed, light(cache=None, **change)(points))
+            self.assertFalse(np.array_equal(refreshed, expected))
+        roots[0, 0] += 2.
+        np.testing.assert_array_equal(light()(points), light(cache=None)(points))
+        np.testing.assert_array_equal(original(points), expected)
 
     def test_stem_mask_reuses_only_matching_candidates_and_clearance_rules(self):
         woods = shapely.box(-40, -40, 40, 40)

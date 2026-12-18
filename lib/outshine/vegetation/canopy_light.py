@@ -1,10 +1,14 @@
 """Growing-season light available below the generated crowns."""
 
+from hashlib import sha256
+
 import numpy as np
+import scipy
 import shapely
 from scipy.spatial import cKDTree
 
 from outshine.geometry.geodesy import ecef
+from outshine.vegetation.site_cache import reuse_ground_light
 from outshine.water.shore_grade import smoothstep
 
 CROWN_LIGHT_RADIUS = 3.0
@@ -41,7 +45,7 @@ def mean_canopy_transmission(density, radius, height, leaf_depth):
 class CanopyLight:
     """Approximate hemispherical irradiance with bounded crown contributions."""
 
-    def __init__(self, crowns, *, frame=None):
+    def __init__(self, crowns, *, frame=None, cache=None):
         self.frame = frame
         self.stands = []
         for xy, radius, height, leaf_depth in crowns:
@@ -52,7 +56,16 @@ class CanopyLight:
             )
             height = np.maximum(height, 0.5)
             overhead = leaf_depth * radius**2 / (radius**2 + height**2)
-            self.stands.append((cKDTree(self.metric_positions(xy)), height, overhead))
+            trees = cKDTree(self.metric_positions(xy), copy_data=cache is not None and frame is None)
+            self.stands.append((trees, height, overhead))
+        self.cache = cache
+        if cache is not None:
+            recipe = ("ground-light-v1", CROWN_LIGHT_RADIUS, np.__version__, scipy.__version__)
+            self.stand_key = sha256(repr(recipe).encode())
+            for trees, height, overhead in self.stands:
+                for values in (trees.data, height, overhead):
+                    self.stand_key.update(repr((values.dtype.str, values.shape)).encode())
+                    self.stand_key.update(np.ascontiguousarray(values))
 
     def metric_positions(self, xy):
         if self.frame is None:
@@ -66,6 +79,11 @@ class CanopyLight:
 
     def __call__(self, xy):
         xy = self.metric_positions(xy)
+        if self.cache is not None and self.stands:
+            return reuse_ground_light(self.cache, self.stand_key, xy, self._transmission)
+        return self._transmission(xy)
+
+    def _transmission(self, xy):
         optical_depth = np.zeros(len(xy))
         for trees, height, overhead in self.stands:
             reach = CROWN_LIGHT_RADIUS * height.max()
@@ -73,11 +91,11 @@ class CanopyLight:
             nearby = np.flatnonzero(((xy >= lower) & (xy <= upper)).all(axis=1))
             for start in range(0, len(nearby), 2048):
                 rows = nearby[start:start + 2048]
-                pairs = cKDTree(xy[rows]).sparse_distance_matrix(trees, reach, output_type="coo_matrix")
-                offset = pairs.data / height[pairs.col]
+                pairs = cKDTree(xy[rows]).sparse_distance_matrix(trees, reach, output_type="ndarray")
+                offset = pairs["v"] / height[pairs["j"]]
                 # Projected solid angle and receiver cosine both decay off-axis.
-                depth = crown_light_depth(offset, overhead[pairs.col])
-                optical_depth[rows] += np.bincount(pairs.row, weights=depth, minlength=len(rows))
+                depth = crown_light_depth(offset, overhead[pairs["j"]])
+                optical_depth[rows] += np.bincount(pairs["i"], weights=depth, minlength=len(rows))
         return np.exp(-optical_depth)
 
 
