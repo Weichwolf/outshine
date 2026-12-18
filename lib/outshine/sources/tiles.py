@@ -352,6 +352,54 @@ def decode_vector(receipt, *, layers=None, filters=None):
     }
 
 
+def _tile_path(commands, kind):
+    """Expand standard MVT lines and closed rings in downward tile coordinates."""
+    if kind not in (2, 3) or not commands:
+        return None
+    x = y = 0
+    parts = []
+    exterior = None
+    words = iter(commands)
+    for move in words:
+        if move != 9:  # MoveTo(1)
+            return None
+        dx, dy, line = next(words), next(words), next(words)
+        if line & 7 != 2 or line < 8:
+            return None
+        x += (dx >> 1) ^ -(dx & 1)
+        y += (dy >> 1) ^ -(dy & 1)
+        points = [[x, y]]
+        area = 0
+        for _ in range(line >> 3):
+            dx, dy = next(words), next(words)
+            dx = (dx >> 1) ^ -(dx & 1)
+            dy = (dy >> 1) ^ -(dy & 1)
+            if kind == 3:
+                area += x * dy - y * dx
+            x += dx
+            y += dy
+            points.append([x, y])
+        if kind == 2:
+            parts.append(points)
+        else:
+            if next(words) != 15:  # ClosePath(1) leaves the cursor at the last encoded vertex.
+                return None
+            if points[-1] != points[0]:
+                area += x * points[0][1] - y * points[0][0]
+                points.append(points[0])
+            if not area:
+                continue
+            if exterior is None:
+                exterior = area > 0
+            if (area > 0) == exterior:
+                parts.append([])
+            parts[-1].append(points)
+    name = "Polygon" if kind == 3 else "LineString"
+    if len(parts) == 1:
+        return {"type": name, "coordinates": parts[0]}
+    return {"type": "Multi" + name, "coordinates": parts}
+
+
 def _vector_layer(decoder, layer, select):
     """Resolve the shared tag table once and reject unwanted geometry before expansion."""
     keys = tuple(layer.keys)
@@ -362,7 +410,12 @@ def _vector_layer(decoder, layer, select):
         properties = {keys[key]: values[value] for key, value in zip(tags, tags, strict=True)}
         if select is not None and not select(properties):
             continue
-        geometry = decoder.parse_geometry(feature.geometry, feature.type, layer.extent, True, None)
+        try:
+            geometry = _tile_path(feature.geometry, feature.type)
+        except StopIteration:
+            geometry = None
+        if geometry is None:
+            geometry = decoder.parse_geometry(feature.geometry, feature.type, layer.extent, True, None)
         features.append({
             "geometry": geometry, "properties": properties, "id": feature.id, "type": "Feature",
         })

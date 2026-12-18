@@ -19,6 +19,7 @@ from outshine.rendering.water_transmission import (
     _clip_submerged,
     _flat_aperture,
     _pack_aperture,
+    _project_aperture,
     _refined_bed,
     aperture_faces,
     aperture_geometry,
@@ -712,6 +713,18 @@ void main() {
         expected = _flat_aperture(eye, 0., vertices)
         for actual, full in zip(flat_aperture(eye, 0., vertices), expected, strict=True):
             np.testing.assert_array_equal(actual, full)
+
+    def test_projected_water_entries_preserve_a_single_trailing_ray(self):
+        rng = np.random.default_rng(510)
+        eye = np.array([2.8, 6., 2.3])
+        basis = rng.random((3, 3))
+        for dtype in (np.float32, np.float64):
+            vertices = rng.uniform([-24, -13, -5], [24, 20, 0.4], (16385, 3)).astype(dtype)
+            entries, distance = flat_aperture(eye, 0.15, vertices)
+            screen, radius, lengths = _project_aperture(eye, 0.15, vertices, basis)
+            np.testing.assert_array_equal(screen, (entries - eye) @ basis.T)
+            np.testing.assert_array_equal(radius, np.linalg.norm(entries[:, :2] - eye[:2], axis=1))
+            np.testing.assert_array_equal(lengths, distance)
 
     def test_subdivision_tiles_the_same_bed_plane_with_consistent_winding(self):
         original = np.array([[[0.0, 0.0, -0.5], [4.0, 0.0, -1.0], [1.0, 3.0, -1.3]]])
