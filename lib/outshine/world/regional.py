@@ -909,12 +909,14 @@ def tile_surface(
         # Fitted terrain already includes the current view, local seam and
         # elevation data. Keep the inter-tile join and crown placement live.
         if (
-            mesh_cache is not None and detail and not graded and not salt_route
+            mesh_cache is not None and not salt_route
             and not granite_relief and sandstone_cliffs is None
         ):
             mesh_key = surface_key(
-                source, dem, tile_id, radius, focal, data.get("building"), terrain, cells, labels,
+                source, dem, tile_id, radius, focal, data.get("building") if detail else None,
+                terrain, cells, labels,
                 footprints, bank_cover, breaks, shore, tile_water, stage_contacts, routes, crossings,
+                graded=graded, raster=() if detail else (height, ground, faces, outside),
             )
             if mesh_key is not None:
                 cached = read_surface(mesh_cache, mesh_key)
