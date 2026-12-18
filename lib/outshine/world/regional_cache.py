@@ -10,27 +10,32 @@ import numpy as np
 import scipy
 import shapely
 
+from outshine.architecture.transport.bridge_approach import BridgeApproach
+from outshine.architecture.transport.bridge_contacts import BankCut
+from outshine.architecture.transport.endpoint_grades import EndpointTransition
+from outshine.architecture.transport.water_span import WaterSpan
 from outshine.geometry.partition_cache import store_partition
 from outshine.sources.elevation import Elevation
 from outshine.water.axis_channels import ChannelProfile
 from outshine.water.connected_water import InletProfile
-from outshine.water.river_control import RiverProfile
+from outshine.water.river_control import RiverControl, RiverProfile
 
 
 def surface_key(
     source, dem, tile_id, radius, focal, buildings, terrain, cells, labels, footprints,
     bank_cover, breaks, shore, tile_water, stage_contacts, routes, crossings,
+    *, graded, raster,
 ):
     """Bind only inputs consumed after the current terrain was triangulated."""
     if type(dem) is not Elevation or dem.detail is not None or getattr(source, "surveyed_bank_weight", None):
         return None
     # Bump for changes to partitions, shoreline fitting or building construction.
     recipe = (
-        "regional-mesh-v1", np.__version__, scipy.__version__, shapely.__version__, shapely.geos_version,
+        "regional-mesh-v2", np.__version__, scipy.__version__, shapely.__version__, shapely.geos_version,
         source.lon, source.lat, source.datum, tuple(source.metres), tuple(tile_id), radius, focal,
         tuple((tile, row["sha256"]) for tile, row in dem.receipts.items()),
         tuple(footprints), tuple(bank_cover), len(breaks), tuple(tile_water), len(shore.contacts),
-        shore.neighbor is not None,
+        shore.neighbor is not None, tuple(graded), bool(raster),
     )
     digest = sha256(repr(recipe).encode())
     try:
@@ -42,12 +47,31 @@ def surface_key(
         digest.update(repr((values.dtype.str, values.shape)).encode())
         digest.update(np.ascontiguousarray(values))
 
-    for field in (terrain, cells, labels):
+    # Distant roofs and walls use the original grid before stitching and refinement.
+    for field in (terrain, cells, labels, *raster):
         array(field)
     shapes = [
         *footprints.values(), *bank_cover.values(), *breaks, *shore.contacts,
-        shore.protection.footprint, shore.revetments, routes["sidewalk"], routes["paving"],
+        shore.protection.footprint, shore.revetments, routes.get("sidewalk"), routes.get("paving"),
     ]
+    for work, material in graded.values():
+        if type(work) is BankCut:
+            span = work.deck
+            digest.update(repr(("cut", material, work.depth)).encode())
+        elif type(work) is BridgeApproach and type(work.profile) is EndpointTransition:
+            span = work.span
+            digest.update(repr(("approach", material)).encode())
+            shapes.append(work.mouth_edge)
+            for field in (work.origin, work.direction, work.profile.breaks, work.profile.coefficients):
+                array(field)
+        else:
+            return None
+        if type(span) is not WaterSpan:
+            return None
+        shapes.append(work.retaining_edge)
+        array(span.origin)
+        array(span.direction)
+        digest.update(repr((span.elevation, span.grade, span.crown)).encode())
     if shore.neighbor is not None:
         protection, seam = shore.neighbor
         shapes.extend((protection.footprint, seam))
@@ -61,8 +85,15 @@ def surface_key(
             shapes.append(rim)
     for body in bodies:
         profile = body.profile
-        if body.control is not None:
-            return None
+        control = body.control
+        digest.update(repr(control is not None).encode())
+        if control is not None:
+            if type(control) is not RiverControl:
+                return None
+            digest.update(repr((control.upstream_m, control.retaining_limits_m)).encode())
+            if control.retaining_limits_m is not None:
+                # The retaining taper depends on the gate and downstream direction.
+                array(np.stack(control.section_frame(source)))
         digest.update(repr((body.level, body.water_class, type(profile).__name__)).encode())
         if profile is None:
             continue

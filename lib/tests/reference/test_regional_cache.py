@@ -7,8 +7,11 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.bridge_approach import BridgeApproach
+from outshine.architecture.transport.endpoint_grades import EndpointTransition
+from outshine.architecture.transport.water_span import WaterSpan
 from outshine.sources.elevation import Elevation
-from outshine.water.river_control import RiverProfile
+from outshine.water.river_control import RiverControl, RiverProfile
 from outshine.water.water_surface import WaterBody
 from outshine.world import regional
 from outshine.world.regional_cache import read_surface, store_surface
@@ -31,7 +34,7 @@ class RegionalCacheTest(unittest.TestCase):
         self.water = WaterBody(shapely.box(74, 198, 103, 302), 0, water_class="pond")
         self.data = {}
 
-    def draw(self):
+    def draw(self, *, focal=720, approaches=(), crossings=()):
         with (
             patch.object(
                 regional,
@@ -44,13 +47,78 @@ class RegionalCacheTest(unittest.TestCase):
                 self.source,
                 {"tile": (14, 0, 0)},
                 self.dem,
-                720,
+                focal,
                 20,
                 self.data,
                 (),
-                (),
+                approaches,
+                crossings=crossings,
                 water_plan=(self.water,),
             )[0]
+
+    def test_distant_water_tile_uses_the_current_raster_roof_heights(self):
+        tags = {"render_height": 5}
+        self.data["building"] = {
+            "extent": 100,
+            "features": [{
+                "properties": tags,
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[(10, 10), (40, 10), (40, 50), (10, 10)]],
+                },
+            }],
+        }
+
+        def roof():
+            return next(v[:, 2] for name, v, _ in self.draw(focal=60) if name == "regional roofs")
+
+        first = roof()
+        with patch.object(regional, "partition_tile", side_effect=AssertionError):
+            np.testing.assert_array_equal(roof(), first)
+        tags["render_height"] += 3
+        np.testing.assert_allclose(roof(), first + 3)
+
+    def test_gate_section_and_retaining_profile_invalidate_still_reach(self):
+        profile = RiverProfile(
+            np.zeros(2), self.source.metres, shapely.LineString([(80, 200), (80, 300)]),
+            np.array([0.0, 100.0]), np.array([0.0, -1.0]),
+        )
+        section = np.array([[74, 245], [95, 245]]) / self.source.metres
+        control = RiverControl(("river", "1"), section, 3.0, 0.0, profile, retaining_limits_m=(-10, 10))
+        self.water = replace(self.water, control=control)
+        self.draw()
+        with patch.object(regional, "partition_tile", side_effect=AssertionError):
+            self.draw()
+        for changed in (
+            replace(control, upstream_m=4.0),
+            replace(control, retaining_limits_m=(-20, 20)),
+            replace(control, section=section + [0, 0.0001]),
+            replace(control, profile=replace(profile, axis=profile.axis.reverse())),
+        ):
+            self.water = replace(self.water, control=changed)
+            self.draw()
+        self.assertEqual(len(list(self.cache.glob("*.npz"))), 5)
+
+    def test_excavation_depth_and_approach_curve_invalidate_bridge_tile(self):
+        span = WaterSpan(np.array([20.0, 250.0]), np.array([1.0, 0.0]), 20, 1.0, 0.0)
+        crossing = SimpleNamespace(footprint=shapely.box(0, 245, 20, 255), span=span, thickness=0.2)
+        profile = EndpointTransition([0, 40], [[1, 0, 0, 0]], 0, 0, 1, 1)
+        approach = BridgeApproach(
+            shapely.box(20, 245, 60, 255), shapely.LineString([(20, 245), (20, 255)]),
+            crossing.footprint, span.origin, span.direction, span, profile,
+        )
+
+        def build(work):
+            return self.draw(approaches=(work,), crossings=(crossing,))
+
+        build(approach)
+        with patch.object(regional, "partition_tile", side_effect=AssertionError):
+            build(approach)
+        crossing.thickness += 0.1
+        build(approach)
+        raised = replace(profile, coefficients=[[1.5, 0, 0, 0]])
+        build(replace(approach, profile=raised))
+        self.assertEqual(len(list(self.cache.glob("*.npz"))), 3)
 
     def test_live_stage_and_terrain_replace_only_changed_geometry(self):
         original = self.draw()
