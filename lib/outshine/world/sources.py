@@ -135,6 +135,7 @@ class LocalScene:
         self._radius = radius
         self._snapshot, self._cache, self._pins = snapshot, Path(cache), pins
         self.partition_cache = self._cache / "derived" / "regional-partitions"
+        self.cover_cache = self._cache / "derived" / "terrain-cover"
         self.canopy_site_cache = self._cache / "derived" / "canopy-sites"
         self._route_window_options = {
             "detail_tiles": detail_tiles,

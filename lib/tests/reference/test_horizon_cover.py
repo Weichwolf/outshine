@@ -1,4 +1,6 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -44,6 +46,7 @@ from outshine.terrain.horizon_cover import (
     regional_vegetation,
     sampled_woodland,
     subpixel_mean,
+    vegetation_contrast,
 )
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
@@ -251,6 +254,48 @@ class HorizonCoverTest(unittest.TestCase):
                 np.testing.assert_array_equal(codes[188:202, 188:202], COVER_CODES["water"])
                 self.assertEqual(set(np.unique(codes[140:148, 125:133])), {conifer, broadleaf})
                 self.assertEqual(set(np.unique(codes[280:288, 280:288])), {conifer, broadleaf})
+
+    def test_woodland_rasters_reuse_only_matching_habitat_and_geometry(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        cache = Path(directory.name)
+        source = SimpleNamespace(lat=45., lon=10., metres=np.array([78800., 111132.]))
+        lower, upper = np.array([[-1600., -800.], [1600., 800.]])
+        woods = shapely.box(-600, -600, 600, 600)
+        opening = shapely.box(-100, -400, 100, 400)
+
+        def draw(*, score=0.9, conifer=0.4, stand=woods, seed=5, water=(), directory=cache):
+            source.cover_cache = directory
+            habitat = SimpleNamespace(sample=lambda lat, lon: WoodlandSample(
+                np.full_like(lat, score), np.full_like(lat, conifer),
+            ))
+            return rasterize_samples(
+                water, lower, upper, (120, 75), source=source, atlas=None,
+                woodland_stands=(), woodland_openings=None, woodland_habitat=habitat,
+                woodland_support=WoodlandSupport(stand, 600), seed=seed,
+            )
+
+        expected = draw(directory=None)
+        np.testing.assert_array_equal(draw(), expected)
+        with patch("outshine.terrain.horizon_cover._woodland_pixels", side_effect=AssertionError):
+            np.testing.assert_array_equal(draw(), expected)
+        (slot,) = cache.glob("*.npz")
+        slot.write_bytes(b"broken")
+        np.testing.assert_array_equal(draw(), expected)
+        for change in (
+            {"score": 0.3}, {"conifer": 1.}, {"stand": woods - opening},
+            {"seed": 41}, {"water": [(COVER_CODES["water"], opening)]},
+        ):
+            updated = draw(**change)
+            np.testing.assert_array_equal(updated, draw(directory=None, **change))
+            self.assertFalse(np.array_equal(updated, expected))
+
+        source.cover_cache = cache
+        codes, _ = expected
+        contrast = vegetation_contrast(codes, source, lower, 10., 5, 0.)
+        with patch("outshine.terrain.horizon_cover.patch_density", side_effect=AssertionError):
+            np.testing.assert_array_equal(vegetation_contrast(codes, source, lower, 10., 5, 0.), contrast)
+        self.assertFalse(np.array_equal(vegetation_contrast(codes, source, lower, 11., 5, 0.), contrast))
 
     def test_generated_woodland_respects_water_and_ignores_mapped_cover(self):
         source = SimpleNamespace(lat=45, lon=-85)
