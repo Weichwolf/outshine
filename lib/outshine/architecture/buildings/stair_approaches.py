@@ -14,7 +14,10 @@ from outshine.architecture.transport.crossing_approaches import (
 )
 from outshine.architecture.transport.passage_guards import DROP_M
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
-from outshine.architecture.transport.paved_walk_routes import find_paved_walk
+from outshine.architecture.transport.paved_walk_routes import (
+    PavedWalkSurface,
+    find_paved_walk,
+)
 from outshine.architecture.transport.pavement_crossing_fit import CROSSING_CROSSFALL
 from outshine.architecture.transport.pavement_junction_fit import (
     _crossing_lattice,
@@ -39,9 +42,10 @@ _SWEEP_RADIUS_M = PASSAGE_WIDTH_M / 2 + 0.004
 
 
 def _routes_supported(mesh, area, courses):
+    support = PavedWalkSurface(mesh)
     return all(
         find_paved_walk(
-            mesh,
+            support,
             area,
             line.coords[0],
             line.coords[-1],
