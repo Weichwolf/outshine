@@ -21,9 +21,22 @@ class TerrainSite(NamedTuple):
 
 def _probe_heights(height_at, latitude, longitude, offsets):
     east, north = metres_at(latitude)
-    lat = latitude[:, None] + offsets[:, 1] / north[:, None]
-    lon = longitude[:, None] + offsets[:, 0] / east[:, None]
-    lon = np.maximum((lon + 180) % 360 - 180, np.nextafter(-180.0, 0.0))
+
+    def wrap(values):
+        return np.maximum((values + 180) % 360 - 180, np.nextafter(-180.0, 0.0))
+
+    if len(latitude) >= 1024 and latitude.dtype == longitude.dtype == np.float64:
+        # Cardinal neighbours move along one axis. Wrap the unchanged
+        # longitude just once for the centre and both north/south pairs.
+        lat = np.empty((len(latitude), len(offsets)))
+        lon = np.empty_like(lat)
+        centre = wrap(longitude)
+        for col, (dx, dy) in enumerate(offsets):
+            lat[:, col] = latitude + dy / north if dy else latitude
+            lon[:, col] = wrap(longitude + dx / east) if dx else centre
+    else:
+        lat = latitude[:, None] + offsets[:, 1] / north[:, None]
+        lon = wrap(longitude[:, None] + offsets[:, 0] / east[:, None])
     limit = np.nextafter(MERCATOR_LATITUDE_LIMIT, 0.0)
     return np.where(np.abs(lat) <= limit, height_at(np.clip(lat, -limit, limit), lon), np.nan)
 

@@ -119,6 +119,22 @@ class ClimateNormalsTests(unittest.TestCase):
         np.testing.assert_array_equal(hollow, site.hollow_m)
         np.testing.assert_array_equal(shelter, site.shelter_m)
 
+    def test_large_probe_batches_keep_wrapped_and_clipped_coordinates(self):
+        latitude = np.resize([85.0511, -85.0511, 41.7, -2.], 2048)
+        longitude = np.resize([-179.99999, 179.99999, -180., 360., 0.], 2048)
+        calls = []
+
+        def heights(lat, lon):
+            calls.append((lat, lon))
+            return lat + lon
+
+        sample_site(heights, latitude, longitude, 7., landform_m=76.)
+        expected = calls.pop()
+        for i in range(0, len(latitude), 512):
+            sample_site(heights, latitude[i:i + 512], longitude[i:i + 512], 7., landform_m=76.)
+        for axis in range(2):
+            np.testing.assert_array_equal(np.vstack([pair[axis] for pair in calls]), expected[axis])
+
     def test_site_slope_uses_metres_and_retains_the_derivative_at_a_dem_edge(self):
         latitude = np.array([0.0, 69.0, -58.0, 85.0511, -85.0511])
         longitude = np.full(latitude.shape, 180.0)

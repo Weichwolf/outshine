@@ -54,13 +54,35 @@ def tile_geography(points, extent, tile):
     return latitude, longitude
 
 
-def mercator_samples(latitude, longitude):
-    return np.column_stack(
-        (
-            (longitude + 180) / 360,
-            (1 - np.arcsinh(np.tan(np.deg2rad(latitude))) / np.pi) / 2,
-        )
-    )
+def _mercator_y(latitude):
+    return (1 - np.arcsinh(np.tan(np.deg2rad(latitude))) / np.pi) / 2
+
+
+def _probe_rows(rows):
+    """Reuse identical latitudes in narrow batches of terrain probes."""
+    first = rows[:, 0]
+    # Regular grids can repeat entire rows. The prefix only chooses a
+    # strategy. Compare every column before sharing projected coordinates.
+    if np.count_nonzero(np.diff(first[:128])) < 32:
+        changes = np.flatnonzero(np.any(rows[1:] != rows[:-1], axis=1)) + 1
+        starts = np.r_[0, changes]
+        return np.repeat(_mercator_y(rows[starts]), np.diff(np.r_[starts, len(rows)]), axis=0)
+    # East and west probes share their centre's latitude even on irregular terrain.
+    if np.count_nonzero(rows[0] == first[0]) > 1:
+        projected = np.empty_like(rows)
+        centre = _mercator_y(first)
+        for values, column in zip(rows.T, projected.T, strict=True):
+            column[:] = centre if np.array_equal(values, first) else _mercator_y(values)
+        return projected
+    return _mercator_y(rows)
+
+
+def mercator_samples(latitude, longitude, *, row_width=1):
+    if row_width > 1 and len(latitude) >= 4096 and latitude.dtype == np.float64:
+        south = _probe_rows(latitude.reshape(-1, row_width)).ravel()
+    else:
+        south = _mercator_y(latitude)
+    return np.column_stack(((longitude + 180) / 360, south))
 
 
 def covering_tiles(
