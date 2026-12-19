@@ -6,7 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.cut_cells import crossing_cells
-from outshine.geometry.cut_nodes import cut_nodes
+from outshine.geometry.cut_nodes import _grid_edges, cut_nodes
 
 
 class CutNodesTest(unittest.TestCase):
@@ -40,6 +40,26 @@ class CutNodesTest(unittest.TestCase):
         for _ in range(12):
             lines = shapely.linestrings(rng.uniform(-10, 10, (32, 2, 2)))
             self.check_paths(lines[:-1], lines[-1])
+
+    def test_nonuniform_grid_keeps_opposite_diagonals_and_spanning_edges_in_query(self):
+        # Adjacent coordinates have unequal spacing. The positive diagonal
+        # crosses the negative one and the long edge crosses a cell boundary.
+        lines = np.array([
+            [(0, 3), (2, 0)], [(2, 3), (2, 0)], [(5, 3), (2, 3)],
+            [(0, 0), (2, 3)], [(0, 3), (5, 0)], [(5, 0), (2, 3)],
+        ], dtype=float)
+        np.testing.assert_array_equal(
+            _grid_edges(lines[:, 0], lines[:, 1], 5),
+            [True, True, True, False, False, False],
+        )
+        self.check_paths(shapely.linestrings(lines[:-1]), shapely.LineString(lines[-1]))
+
+    def test_grid_without_external_cuts_keeps_shared_edges_once(self):
+        rings = shapely.linestrings([
+            [(0, 0), (3, 0), (0, 2), (0, 0)],
+            [(3, 2), (0, 2), (3, 0), (3, 2)],
+        ])
+        self.check_paths(rings, shapely.LineString())
 
     def test_large_mesh_with_footprint(self):
         offsets = np.indices((46, 46)).reshape(2, -1).T

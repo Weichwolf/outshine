@@ -1158,7 +1158,20 @@ def _split_crossings(ground, materials, footprints, cover_base, source, rings, e
     labels = surface_labels(
         samples[cell], materials[parent], footprints, cover_base=cover_base,
     )
-    for label, rows in grouped_rows(labels):
-        yield label, *triangle_projection.project_triangles(
-            cells[cell[rows]], ground[parent[rows]], corner_tolerance=0.500001 * grid,
+    # Keep large surfaces streaming. Small islands and individual basins
+    # share one triangulation and projection pass in material order.
+    order = np.argsort(labels, kind="stable")
+    keys = labels[order]
+    ends = np.r_[np.flatnonzero(keys[:-1] != keys[1:]) + 1, len(keys)]
+    start = group = 0
+    while start < len(keys):
+        last = np.searchsorted(ends, start + 8192)
+        stops = ends[group:last + 1]
+        rows = order[start:stops[-1]]
+        meshes = triangle_projection.project_groups(
+            cells[cell[rows]], ground[parent[rows]], np.diff(np.r_[start, stops]),
+            corner_tolerance=0.500001 * grid,
         )
+        for stop, mesh in zip(stops, meshes, strict=True):
+            yield keys[stop - 1], *mesh
+        start, group = stops[-1], last + 1

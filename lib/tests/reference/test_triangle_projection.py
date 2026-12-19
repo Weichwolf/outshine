@@ -5,10 +5,27 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.geometry.triangle_projection import project_triangles
+from outshine.geometry.triangle_projection import project_groups, project_triangles
 
 
 class TriangleProjection(unittest.TestCase):
+    def test_group_projection_matches_separate_meshes_including_empty_contacts(self):
+        triangle = shapely.Polygon([(1e-8, 0), (0, 1), (1, 0)])
+        line = shapely.LineString([(0, 0), (2, 0)])
+        islands = shapely.MultiPolygon([shapely.box(0, 0, 1, 1), shapely.box(2, 2, 3, 3)])
+        groups = [[triangle] * 127, [line], [islands, triangle], [line, line]]
+        cells = [cell for group in groups for cell in group]
+        ground = np.tile([[0., 0., 1., 0.], [8., 0., 5., 0.], [0., 8., 3., 0.]], (len(cells), 1, 1))
+        ground[:, :, 3] = np.arange(len(cells))[:, None]
+        meshes = project_groups(cells, ground, [len(g) for g in groups], corner_tolerance=1e-7)
+        start = 0
+        for group, (vertices, faces) in zip(groups, meshes, strict=True):
+            end = start + len(group)
+            expected = project_triangles(group, ground[start:end], corner_tolerance=1e-7)
+            np.testing.assert_array_equal(vertices, expected[0])
+            np.testing.assert_array_equal(faces, expected[1])
+            start = end
+
     def test_nested_triangle_order_matches_individually_oriented_parts(self):
         # A contact contributes no triangles. The two islands share a parent
         # and the thin polygon must keep its orientation and first corner.

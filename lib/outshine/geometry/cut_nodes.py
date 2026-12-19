@@ -14,13 +14,35 @@ def _same(a, b):
     return (a[:, 0] == b[:, 0]) & (a[:, 1] == b[:, 1])
 
 
-def _crossings(index, a, b, scale):
-    pairs = bounded_pairs(index, index.geometries, 1 << 22)
+def _grid_edges(a, b, count):
+    """Identify a planar subset of terrain segments, even on a nonuniform grid."""
+    # Only consecutive coordinates can bound a cell. Keep just one diagonal
+    # direction so two selected segments can meet only at ends or coincide.
+    steps = []
+    for start, end in zip(a.T, b.T, strict=True):
+        _, rank = np.unique(np.concatenate((start[:count], end[:count])), return_inverse=True)
+        steps.append(rank[count:] - rank[:count])
+    dx, dy = steps
+    grid = np.zeros(len(a), dtype=bool)
+    grid[:count] = (abs(dx) <= 1) & (abs(dy) <= 1) & (dx * dy <= 0)
+    return grid
+
+
+def _crossings(index, a, b, scale, terrain_count):
+    grid = _grid_edges(a, b, terrain_count)
+    queries = np.flatnonzero(~grid)
+    if not len(queries):
+        return np.empty((0, 2))
+    # Every other segment still queries the full index, including grid edges.
+    pairs = bounded_pairs(index, index.geometries[queries], 1 << 22)
     if pairs is None:
         return None
     i, j = pairs
-    once = i < j
+    i = queries[i]
+    once = (i < j) | grid[j]
+    # Retain the original operand order for intersections near rounding ties.
     i, j = i[once], j[once]
+    i, j = np.minimum(i, j), np.maximum(i, j)
     # Endpoints already contribute their grid squares, including collinear overlaps.
     # Gather individual axes instead of copying two-column rows for every comparison.
     ax, ay = a.T
@@ -139,7 +161,8 @@ def _paths(pixels, nodes, owner, start, end, direction, edge, point):
 def cut_nodes(rings, edges, grid):
     """Return ordered XY paths and sizes, or defer exceptional cuts to GEOS."""
     lines = np.concatenate((rings, shapely.get_parts(edges)))
-    lines = lines[shapely.get_num_coordinates(lines) >= 2]
+    keep = shapely.get_num_coordinates(lines) >= 2
+    lines = lines[keep]
     if not len(lines) or not np.all(shapely.get_type_id(lines) == shapely.GeometryType.LINESTRING):
         return None
     xy, owner = shapely.get_coordinates(lines, return_index=True)
@@ -156,7 +179,8 @@ def cut_nodes(rings, edges, grid):
         if np.any(_same(*ends)) or not np.array_equal(ends, np.rint(ends * scale) / scale):
             return None
     index = shapely.STRtree(shapely.linestrings(np.stack((a, b), axis=1)))
-    crossings = _crossings(index, a, b, scale)
+    terrain_count = np.searchsorted(owner[rows], np.count_nonzero(keep[:len(rings)]))
+    crossings = _crossings(index, a, b, scale, terrain_count)
     if crossings is None:
         return None
     pixels, vertex, nodes = _pixels(xy, crossings, scale)

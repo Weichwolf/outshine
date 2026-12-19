@@ -90,6 +90,22 @@ def project_triangles(cells, ground, *, corner_tolerance=0.0):
     and any additional affine fields from the same parent. Faces wind
     counterclockwise in XY, independently of the source winding.
     """
+    vertices, _ = _project(cells, ground, corner_tolerance)
+    return vertices, np.arange(len(vertices)).reshape(-1, 3)
+
+
+def project_groups(cells, ground, counts, *, corner_tolerance=0.0):
+    """Lift consecutive cell groups together, with independent face indices."""
+    vertices, owner = _project(cells, ground, corner_tolerance)
+    # A polygon can emit several triangles or none. Use the source rows
+    # rather than the number of triangles to preserve empty groups.
+    start = 0
+    for end in 3 * np.searchsorted(owner, np.cumsum(counts)):
+        yield vertices[start:end], np.arange(end - start).reshape(-1, 3)
+        start = end
+
+
+def _project(cells, ground, corner_tolerance):
     xy, owner = _cell_triangles(cells)
     fields = ground.shape[2]
     vertices = np.empty((len(owner), 3, fields), dtype=np.result_type(xy, ground))
@@ -97,8 +113,7 @@ def project_triangles(cells, ground, *, corner_tolerance=0.0):
     for start in range(0, len(owner), 8192):
         batch = slice(start, start + 8192)
         _lift(vertices[batch], xy[batch], ground[owner[batch]], corner_tolerance)
-    vertices = vertices.reshape(-1, fields)
-    return vertices, np.arange(len(vertices)).reshape(-1, 3)
+    return vertices.reshape(-1, fields), owner
 
 
 def _lift(vertices, xy, xyz, tolerance):
