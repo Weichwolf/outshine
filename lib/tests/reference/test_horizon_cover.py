@@ -1046,6 +1046,22 @@ class HorizonCoverTest(unittest.TestCase):
                 self.assertEqual(profile[50, 49, 0], 0)    # Known gap inside the stand.
                 self.assertGreater(profile[50, 93, 0], 40)  # Habitat field beyond root coverage.
 
+    def test_woodland_channels_resolve_partial_and_closed_sward_before_roughness(self):
+        soil = np.array([.16, .10, .06, .8])
+        rock = np.array([.34, .30, .27, .9])
+        density = np.array([.25, .5, .75], dtype=np.float32)
+        for dtype in (np.float32, np.float64):
+            sward = np.zeros((3, 4), dtype=dtype)
+            sward[:, 3] = [0, .75, 1 - 5e-7]
+            samples = np.column_stack((sward, (1 - sward[:, 3:]) * rock.astype(dtype)))
+            samples.flags.writeable = False
+            resolved = np.vstack((rock.astype(dtype), rock.astype(dtype), soil))
+            for litter in (False, True):
+                with self.subTest(dtype=dtype, litter=litter), np.errstate(divide="raise", invalid="raise"):
+                    expected = woodland_floor_optics(sward, density, resolved, .3, sampled_litter=litter)
+                    actual = woodland_floor_optics(samples, density, soil, .3, sampled_litter=litter)
+                    np.testing.assert_array_equal(actual, expected)
+
     def test_woodland_floors_keep_grass_and_minerals_in_their_own_canopy_gaps(self):
         soil = np.array([0.16, 0.10, 0.06, 0.8])
         rock = np.array([0.34, 0.30, 0.27, 0.9])
