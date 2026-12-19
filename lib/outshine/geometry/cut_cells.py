@@ -40,16 +40,36 @@ def _successors(points, vectors, node):
     return successor, node, points[heads[left]]
 
 
-def _rings(xy, start, paths, sizes):
+def _faces(xy, start, paths, sizes):
     """Expand each directed line without duplicating the next line's start."""
     if sizes.max() == 1:
-        return shapely.linearrings(xy[start[paths]])
-    counts = sizes.sum(axis=1)
-    lengths = sizes.ravel()
-    offset = np.arange(counts.sum()) - np.repeat(lengths.cumsum() - lengths, lengths)
-    edges = np.repeat(paths.ravel(), lengths)
-    coords = start[edges] + (1 - 2 * (edges % 2)) * offset
-    return shapely.linearrings(xy[coords], indices=np.repeat(np.arange(len(counts)), counts))
+        coords = xy[start[paths.ravel()]]
+        offsets = np.arange(len(paths) + 1) * paths.shape[1]
+    else:
+        lengths = sizes.ravel()
+        offsets = np.r_[0, sizes.sum(axis=1).cumsum()]
+        offset = np.arange(offsets[-1]) - np.repeat(lengths.cumsum() - lengths, lengths)
+        edges = np.repeat(paths.ravel(), lengths)
+        coords = xy[start[edges] + (1 - 2 * (edges % 2)) * offset]
+    faces = shapely.from_ragged_array(
+        shapely.GeometryType.POLYGON, coords, (offsets, np.arange(len(offsets))),
+    )
+    # The line graph is noded and these walks visit each vertex once.
+    # Classify simple rings by signed area. Defer narrow or cancelling
+    # cases to the robust orientation predicate.
+    x, y = coords.T
+    ends = offsets[1:] - 1
+    cross = x * np.roll(y, -1) - y * np.roll(x, -1)
+    starts = offsets[:-1]
+    cross[ends] = x[ends] * y[starts] - y[ends] * x[starts]
+    area = np.add.reduceat(cross, starts)
+    shell = area < 0
+    count = np.diff(offsets)
+    error = 8 * np.finfo(float).eps * np.max(abs(coords))**2 * count**2
+    uncertain = ~(abs(area) > error)
+    if uncertain.any():
+        shell[uncertain] = ~shapely.is_ccw(shapely.get_exterior_ring(faces[uncertain]))
+    return faces, shell
 
 
 def _short_faces(xy, start, lengths, successor, node):
@@ -58,14 +78,26 @@ def _short_faces(xy, start, lengths, successor, node):
     ids = np.arange(len(start))
     polygons = np.empty(len(ids), dtype=object)
     owner = np.full(len(ids), -1, dtype=np.intp)
-    paths = ids[successor > ids, None]
-    for _ in range(7):
-        following = successor[paths[:, -1]]
-        keep = following > paths[:, 0]
-        paths = np.column_stack((paths[keep], following[keep]))
-        closed = paths[successor[paths[:, -1]] == paths[:, 0]]
-        if not len(closed):
+    # Successors permute the directed edges. Only a local minimum can
+    # start a shell, even if a walk eventually revisits a vertex.
+    first = successor > ids
+    first[successor] &= ids > successor
+    heads = np.flatnonzero(first)
+    paths = np.empty((8, len(heads)), dtype=np.intp)
+    paths[0] = heads
+    active = np.arange(len(heads))
+    for step in range(1, len(paths)):
+        if not len(active):
+            break
+        edge = successor[paths[step - 1, active]]
+        paths[step, active] = edge
+        following = successor[edge]
+        origin = heads[active]
+        complete = active[following == origin]
+        active = active[following > origin]
+        if not len(complete):
             continue
+        closed = paths[:step + 1, complete].T
         # Repeated nodes can separate an inner cycle or a dangling edge.
         distinct = np.all(np.diff(np.sort(node[closed], axis=1), axis=1) > 0, axis=1)
         # A bent open line traversed in both directions has enough corners
@@ -77,10 +109,9 @@ def _short_faces(xy, start, lengths, successor, node):
         if not simple.any():
             continue
         closed = closed[simple]
-        rings = _rings(xy, start, closed, sizes[simple])
-        shell = ~shapely.is_ccw(rings)
+        faces, shell = _faces(xy, start, closed, sizes[simple])
         closed = closed[shell]
-        polygons[closed[:, 0]] = shapely.polygons(rings[shell])
+        polygons[closed[:, 0]] = faces[shell]
         owner[closed] = closed[:, :1]
     return polygons, owner
 
