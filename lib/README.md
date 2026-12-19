@@ -14,6 +14,9 @@ and comparison. [World input boundary](ARCHITECTURE.md#world-inputs)
 Install the optional `bathymetry` extra alongside `render` to load surveyed
 GeoTIFFs for coastal references such as Weedon Island.
 Install `elevation` for the pinned Vicmap DEM in the Gariwerd reference.
+The `render` extra includes imagecodecs for lossless terrain cover caching.
+Without Blosc, the reference reads and writes plain arrays and rebuilds
+compressed entries on demand.
 
 | Path | Contents |
 |---|---|
