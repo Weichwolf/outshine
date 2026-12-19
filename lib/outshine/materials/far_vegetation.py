@@ -157,9 +157,13 @@ def filtered_litter_optics():
 
 
 def woodland_floor_optics(sward, establishment, soil, moss_suitability, *, sampled_litter=False):
+    channels = woodland_floor_channels(sward, establishment, soil, moss_suitability, sampled_litter=sampled_litter)
+    return np.column_stack(tuple(channels))
+
+
+def woodland_floor_channels(sward, establishment, soil, moss_suitability, *, sampled_litter=False):
     """Layer filtered shrubs, grass and herbs, moss and the graded substrate."""
-    soil = np.asarray(soil).copy()
-    soil[..., 3] **= 4
+    soil = np.asarray(soil)
     _, shrub_prior, _, moss_prior = FAR_LAYER_COVER["wood"]
     moss_rgb, moss_r = SURFACES[MOSS_MAT]
     moss = np.array((*moss_rgb, moss_r**4))
@@ -170,16 +174,25 @@ def woodland_floor_optics(sward, establishment, soil, moss_suitability, *, sampl
     litter_rgb, litter_r = SURFACES["forest floor"]
     litter = np.array((*litter_rgb, litter_r**4))
     gap = 1 - sward[:, 3]
-    channels = []
+    # The optional substrate channels are premultiplied by the sward gap.
+    # Resolve one channel at a time so the caller can reduce it immediately.
+    visible = gap > 1e-6 if sward.shape[1] == 8 else None
+    full = visible is not None and sward.dtype == soil.dtype and visible.all()
     for i in range(4):
-        base = soil[..., i]
+        if full:
+            base = sward[:, 4 + i] / gap
+        else:
+            base = np.broadcast_to(soil[..., i], gap.shape).copy()
+            if visible is not None:
+                np.divide(sward[:, 4 + i], gap, out=base, where=visible)
+        if i == 3:
+            base **= 4
         if not sampled_litter:
             base = base + establishment * (litter[i] - base)
         base += moss_cover * (moss[i] - base)
         floor = base * gap
         floor += sward[:, i] if i < 3 else sward[:, 3] * SURFACES["grass blades"][1]**4
-        channels.append(floor + shrub_cover * (shrub[i] - floor))
-    return np.column_stack(channels)
+        yield floor + shrub_cover * (shrub[i] - floor)
 
 
 def unresolved_canopy_cover(closure, unresolved):

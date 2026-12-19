@@ -25,7 +25,7 @@ from outshine.materials.far_vegetation import (
     needle_fraction,
     unresolved_canopy_cover,
     vegetation_fractions,
-    woodland_floor_optics,
+    woodland_floor_channels,
     woodland_optics,
 )
 from outshine.materials.palette import SURFACES
@@ -733,16 +733,6 @@ def open_ground_field(habitat, lower, upper, shape, texel_m, *, regional=False, 
     return replace(field, sampled_litter=sampled_litter)
 
 
-def visible_substrate(ground, soil):
-    if ground.shape[-1] == 4:
-        return soil
-    gap = 1 - ground[..., 3, None]
-    visible = ground[..., 4:]
-    if visible.dtype == np.asarray(soil).dtype and (gap > 1e-6).all():
-        return visible / gap
-    return np.divide(visible, gap, out=np.broadcast_to(soil, visible.shape).copy(), where=gap > 1e-6)
-
-
 def subpixel_mean(values):
     """Average four byte or mask samples per texel without reducing strided axes."""
     total = values[:, 0, :, 0].astype(np.float32)
@@ -860,13 +850,12 @@ def sampled_woodland(
 
         rows, cols = pixels
         samples = read_ground(rows[batch], cols[batch], selected)
-        response = woodland_floor_optics(
-            samples[:, :4], density, visible_substrate(samples, soil), moss_suitability,
+        response = woodland_floor_channels(
+            samples, density, soil, moss_suitability,
             sampled_litter=ground.sampled_litter,
         )
-        weighted = response * gaps[:, None]
-        for channel in range(4):
-            reflected = _quarter_sum(weighted[:, channel], pixel, selected, count)
+        for channel, values in enumerate(response):
+            reflected = _quarter_sum(values * gaps, pixel, selected, count)
             np.divide(reflected, visible, out=floor[batch, channel], where=visible > 0)
     return occupied, floor, vertical
 
