@@ -179,6 +179,16 @@ class HorizonCoverTest(unittest.TestCase):
         expected = np.stack(values, axis=1).sum(axis=1)
         np.testing.assert_array_equal(earth_pattern(points, -7, 1.0), expected)
 
+    def test_earth_pattern_shares_corners_without_sharing_weights(self):
+        rng = np.random.default_rng(777)
+        cells = rng.integers(-200, 200, size=(600, 3))
+        points = np.repeat(cells, 17, axis=0) + rng.random((10200, 3))
+        points[::17] = cells
+        # Interleave the same points to force independent corner evaluations.
+        order = np.arange(len(points)).reshape(-1, 17).T.ravel()
+        expected = earth_pattern(points[order], -19, 1.0)
+        np.testing.assert_array_equal(earth_pattern(points, -19, 1.0)[order], expected)
+
     def test_view_nodes_cover_exactly_the_four_quarter_interpolations(self):
         rng = np.random.default_rng(438)
         shape = (13, 17)
