@@ -81,6 +81,7 @@ from outshine.vegetation.open_ground import (
     BANK_INFLUENCE_M,
     OpenGroundHabitat,
     OpenGroundSample,
+    _dense_bank_distances,
 )
 from outshine.vegetation.plant_sites import PATTERN_BATCH, earth_pattern
 from outshine.vegetation.plants.picea import abies
@@ -1146,6 +1147,27 @@ class HorizonCoverTest(unittest.TestCase):
         ):
             expected = np.minimum(shapely.distance(inland, shapely.points(xy)), BANK_INFLUENCE_M)
             np.testing.assert_array_equal(habitat._bank_distance(xy), expected)
+
+    def test_dense_bank_search_keeps_competing_edges_islands_and_range_limit(self):
+        lake = shapely.box(-120, -120, 120, 120) - shapely.box(-46, -46, 46, 46)
+        inland = lake | shapely.box(128, 10, 135, 16)
+        habitat = OpenGroundHabitat(None, None, inland, 7, 4)
+        rng = np.random.default_rng(7)
+        xy = rng.uniform([-50, -50], [175, 50], size=(24000, 2))
+        xy[:6] = [[124, 12], [125, 12], [169, 12], [170, 12], [46, 0], [0, 0]]
+        dry = xy[~shapely.intersects_xy(inland, *xy.T)]
+        expected = np.minimum(shapely.distance(inland, shapely.points(dry)), BANK_INFLUENCE_M)
+        np.testing.assert_array_equal(_dense_bank_distances(habitat._banks, dry), expected)
+        expected = np.minimum(shapely.distance(inland, shapely.points(xy)), BANK_INFLUENCE_M)
+        np.testing.assert_array_equal(habitat._bank_distance(xy), expected)
+
+    def test_dense_bank_search_defers_crowded_edges_and_sparse_points(self):
+        edges = shapely.linestrings([[[0, 0], [0, 40]]] * 32)
+        index = shapely.STRtree(edges)
+        xy = np.tile([[1., 1.], [1., 20.]], (2048, 1))
+        self.assertIsNone(_dense_bank_distances(index, xy))
+        xy[-1] = 10000
+        self.assertIsNone(_dense_bank_distances(index, xy))
 
     def test_procedural_open_cover_reaches_the_horizon_without_mapped_parcels(self):
         source = SimpleNamespace(lat=46, lon=20, datum=100, metres=np.array([77200, 111000]))
