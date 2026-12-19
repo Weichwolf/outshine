@@ -84,8 +84,10 @@ from outshine.terrain.regional_cover import (
     regional_cover_footprints,
 )
 from outshine.terrain.regional_incision import (
+    ReliefObstacles,
     protect_regional_relief,
     regional_hillslope_relief,
+    reserved_points,
 )
 from outshine.terrain.regional_tessellation import (
     refine_regional_triangles,
@@ -795,6 +797,9 @@ def tile_surface(
 
         @lru_cache(maxsize=1)
         def reservation():
+            indexed = ReliefObstacles.build(obstacles, diagonal, source=source)
+            if indexed is not None:
+                return indexed
             return tile_reservation(obstacles, cache=cache, margin=float(diagonal))
 
         def hillslope_displacement(points, gradient):
@@ -894,7 +899,7 @@ def tile_surface(
             edge = np.minimum(points - limits[0], limits[1] - points).min(axis=1)
             allowed = (edge > 1e-6) & (np.abs(points).max(axis=1) > radius + 1e-6)
             # Refinement can move vertices between exposed rock samples.
-            allowed &= ~shapely.intersects_xy(reservation(), *points.T)
+            allowed &= ~reserved_points(reservation(), points)
             if shore.contacts:
                 bank = tile_reservation(
                     shore.contacts, cache=cache, margin=float(SHORE_REACH_M + diagonal),

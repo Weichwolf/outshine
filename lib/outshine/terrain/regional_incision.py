@@ -1,15 +1,97 @@
 """Inferred hillslope structure on fitted regional terrain."""
 
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 import shapely
 from scipy.ndimage import distance_transform_edt, gaussian_filter
+from scipy.spatial import cKDTree
 
+from outshine.geometry.polygons import simple_parts
+from outshine.terrain.cover_cache import cached_cover, cover_key
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.surface_relief import indexed_boundary_distance
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import smoothstep
+
+
+class ReliefObstacles:
+    """Conservative distance to a tile's obstacles without dissolving or buffering them."""
+
+    @classmethod
+    def build(cls, shapes, margin, *, source=None):
+        pitch = margin / 4
+        # Bound densification for very long outlines crossing a small tile.
+        count = shapely.get_num_coordinates(shapes).sum()
+        if count < 512 or margin <= 0 or count + shapely.length(shapes).sum() / pitch > 1_000_000:
+            return None
+        return cls(shapes, margin, pitch, source)
+
+    def __init__(self, shapes, margin, pitch, source):
+        self.margin = margin
+        self.pitch = pitch
+        self.shapes = shapes
+        self.source = source
+
+    @cached_property
+    def key(self):
+        # All sample sets on this tile share the same obstacle revision.
+        geometry = shapely.to_wkb(shapely.GeometryCollection(self.shapes))
+        return cover_key(
+            self.source, ("relief-clearance-v1", self.margin, self.pitch),
+            (np.frombuffer(geometry, dtype=np.uint8), shapely.get_precision(self.shapes)),
+        )
+
+    @cached_property
+    def parts(self):
+        return simple_parts(self.shapes)
+
+    @cached_property
+    def samples(self):
+        return cKDTree(shapely.get_coordinates(shapely.segmentize(self.parts, self.pitch)))
+
+    @cached_property
+    def areas(self):
+        parts = self.parts
+        areas = shapely.STRtree(parts[shapely.get_type_id(parts) == shapely.GeometryType.POLYGON])
+        shapely.prepare(areas.geometries)
+        return areas
+
+    def clearance(self, xy, fade):
+        if len(xy) < 512 or getattr(self.source, "cover_cache", None) is None:
+            return self._clearance(xy, fade)
+        return cached_cover(
+            self.source, (self.key, fade), (xy,), (len(xy),), np.float64,
+            lambda: self._clearance(xy, fade),
+        )
+
+    def _clearance(self, xy, fade):
+        half_pitch = self.pitch / 2
+        # At a closest point in a segment interior the offset is perpendicular.
+        # The nearest sample along that segment is at most half a pitch away.
+        # Endpoints are sampled exactly. Subtract the worst squared error to
+        # keep every point within one grid diagonal fixed, including corners.
+        limit = np.hypot(self.margin + fade, half_pitch)
+        distance = self.samples.query(xy, distance_upper_bound=np.nextafter(limit, np.inf))[0]
+        gap = np.sqrt(np.maximum(0, distance**2 - half_pitch**2)) - self.margin
+        gap[distance <= np.hypot(self.margin, half_pitch)] = 0
+        # A point deep inside a polygon can be far from all its edges.
+        remaining = np.flatnonzero(gap > 0)
+        batch = max(1, (1 << 21) // max(1, len(self.areas)))
+        for start in range(0, len(remaining), batch):
+            rows = remaining[start:start + batch]
+            hits, owners = self.areas.query(shapely.points(xy[rows]))
+            ids = rows[hits]
+            inside = shapely.intersects_xy(self.areas.geometries[owners], *xy[ids].T)
+            gap[ids[inside]] = 0
+        return gap
+
+
+def reserved_points(reserve, xy):
+    if isinstance(reserve, ReliefObstacles):
+        return reserve.clearance(xy, 0) <= 0
+    return shapely.intersects_xy(reserve, *xy.T)
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +123,12 @@ def protect_regional_relief(xy, relief, bounds, local_radius, reserve, fade_m):
     local_distance = np.abs(xy).max(axis=-1) - local_radius
     edge = np.minimum(tile_distance, local_distance)
     displacement = relief * smoothstep(np.clip(edge / fade_m, 0, 1))
-    if not reserve.is_empty:
+    if isinstance(reserve, ReliefObstacles):
+        active = np.flatnonzero(displacement)
+        if active.size:
+            gap = reserve.clearance(xy[active], fade_m)
+            displacement[active] *= smoothstep(np.clip(gap / fade_m, 0, 1))
+    elif not reserve.is_empty:
         active = np.flatnonzero(displacement)
         if not active.size:
             return displacement
@@ -59,8 +146,8 @@ def regional_hillslope_relief(source, xy, gradient, spacing_m, *, reserve=None):
     slope = np.linalg.norm(gradient, axis=1)
     strength = smoothstep(np.clip((slope - 0.025) / 0.42, 0, 1))
     active = np.flatnonzero(strength)
-    if active.size and reserve is not None and not reserve.is_empty:
-        active = active[~shapely.intersects_xy(reserve, *xy[active].T)]
+    if active.size and reserve is not None:
+        active = active[~reserved_points(reserve, xy[active])]
     result = np.zeros(len(xy))
     if not active.size:
         return result
