@@ -1,0 +1,132 @@
+"""Recover small faces in a fully noded planar line network."""
+
+import numpy as np
+import shapely
+
+
+def _successors(points, vectors):
+    # Each input line has two directions, numbered 2*i and 2*i+1. At the
+    # destination take the next ray counterclockwise from the reversed edge.
+    x, y = points.T
+    angle = np.arctan2(vectors[:, 1] + 0., vectors[:, 0])
+    order = np.lexsort((angle, y, x))
+    x, y = x[order], y[order]
+    last = np.r_[(x[:-1] != x[1:]) | (y[:-1] != y[1:]), True]
+    first = np.roll(last, 1)
+    # Leave ambiguous ray order and collapsed segments to robust GEOS predicates.
+    if np.any((np.diff(angle[order]) < 1e-12) & ~last[:-1]) or np.any(~vectors.any(axis=1)):
+        return None
+    successor = np.empty_like(order)
+    successor[order[:-1] ^ 1] = order[1:]
+    successor[order[last] ^ 1] = order[first]
+    node = np.empty_like(order)
+    node[order] = np.cumsum(first)
+
+    # Every disconnected component has a leftmost endpoint. Compare the far
+    # endpoints, since a line can turn before reaching its next graph node.
+    left = np.minimum.reduceat(points[order ^ 1, 0], np.flatnonzero(first)) >= x[first]
+    return successor, node, points[order[first][left]]
+
+
+def _rings(xy, start, paths, sizes):
+    """Expand each directed line without duplicating the next line's start."""
+    if sizes.max() == 1:
+        return shapely.linearrings(xy[start[paths]])
+    counts = sizes.sum(axis=1)
+    lengths = sizes.ravel()
+    offset = np.arange(counts.sum()) - np.repeat(lengths.cumsum() - lengths, lengths)
+    edges = np.repeat(paths.ravel(), lengths)
+    coords = start[edges] + (1 - 2 * (edges % 2)) * offset
+    return shapely.linearrings(xy[coords], indices=np.repeat(np.arange(len(counts)), counts))
+
+
+def _short_faces(xy, start, lengths, successor, node):
+    # GEOS emits shells in the order of their first directed edge. Discard
+    # walks once they reach an earlier edge or revisit the start.
+    ids = np.arange(len(start))
+    polygons = np.empty(len(ids), dtype=object)
+    owner = np.full(len(ids), -1, dtype=np.intp)
+    paths = ids[successor > ids, None]
+    for _ in range(7):
+        following = successor[paths[:, -1]]
+        keep = following > paths[:, 0]
+        paths = np.column_stack((paths[keep], following[keep]))
+        closed = paths[successor[paths[:, -1]] == paths[:, 0]]
+        if not len(closed):
+            continue
+        # Repeated nodes can separate an inner cycle or a dangling edge.
+        distinct = np.all(np.diff(np.sort(node[closed], axis=1), axis=1) > 0, axis=1)
+        sizes = lengths[closed]
+        simple = distinct & (sizes.sum(axis=1) >= 3)
+        if not simple.any():
+            continue
+        closed = closed[simple]
+        rings = _rings(xy, start, closed, sizes[simple])
+        shell = ~shapely.is_ccw(rings)
+        closed = closed[shell]
+        polygons[closed[:, 0]] = shapely.polygons(rings[shell])
+        owner[closed] = closed[:, :1]
+    return polygons, owner
+
+
+def _shell_edges(cells, edges, points, targets):
+    """Match the first segment of each remaining shell in its original direction."""
+    rings = shapely.get_exterior_ring(cells)
+    first = shapely.get_coordinates(shapely.get_point(rings, 0))
+    second = shapely.get_coordinates(shapely.get_point(rings, 1))
+    a = np.concatenate((points[edges], first))
+    b = np.concatenate((targets[edges], second))
+    # Stable sorting puts each shell immediately after its unique source ray.
+    order = np.lexsort((b[:, 1], b[:, 0], a[:, 1], a[:, 0]))
+    slots = np.flatnonzero(order >= len(edges))
+    match = np.empty(len(cells), dtype=np.intp)
+    match[order[slots] - len(edges)] = order[slots - 1]
+    if (match >= len(edges)).any() or not np.array_equal(a[match], first) or not np.array_equal(b[match], second):
+        return None
+    return edges[match]
+
+
+def _batched_cells(border):
+    lines = shapely.get_parts(border)
+    sizes = shapely.get_num_coordinates(lines)
+    xy = shapely.get_coordinates(border)
+    last = sizes.cumsum() - 1
+    # Collapsed cuts can contribute isolated points alongside the lines.
+    take = sizes >= 2
+    lines = lines[take]
+    if not len(lines) or not np.all(shapely.get_type_id(lines) == shapely.GeometryType.LINESTRING):
+        return None
+    start = np.column_stack(((last - sizes + 1)[take], last[take])).ravel()
+    points = xy[start]
+    targets = xy[start + np.tile([1, -1], len(lines))]
+    graph = _successors(points, targets - points)
+    if graph is None:
+        return None
+    successor, node, minima = graph
+    polygons, owner = _short_faces(xy, start, np.repeat(sizes[take] - 1, 2), successor, node)
+    active = owner == np.arange(len(owner))
+    heads = np.flatnonzero(active)
+    # A disconnected island inside a short shell needs GEOS hole assignment.
+    rows, _ = shapely.STRtree(shapely.points(minima)).query(polygons[heads], predicate="contains")
+    active[heads[rows]] = False
+    fast = (owner >= 0) & active[owner]
+    # Removing only edges shared by two completed faces preserves every
+    # remaining face. Ignore the new perimeters around groups of fast faces.
+    keep = ~fast.reshape(-1, 2).all(axis=1)
+    cells = shapely.get_parts(shapely.polygonize(lines[keep]))
+    edges = _shell_edges(cells, np.flatnonzero(np.repeat(keep, 2)), points, targets)
+    if edges is None:
+        return None
+    slow = ~fast[edges]
+    polygons[edges[slow]] = cells[slow]
+    active[edges[slow]] = True
+    return polygons[active]
+
+
+def cut_cells(border):
+    """Polygonize a noded XY union, retaining the reference shell and corner order."""
+    if shapely.get_num_geometries(border) >= 32768:
+        cells = _batched_cells(border)
+        if cells is not None:
+            return cells
+    return shapely.get_parts(shapely.polygonize([border]))
