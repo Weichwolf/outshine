@@ -47,9 +47,12 @@ from outshine.terrain.ground_surface import (
     MEADOW_MARGIN_M,
     ROAD_WIDTH,
     TRAIL_SHOULDER_M,
+    _crossing_cuts,
     _crossing_faces,
     _cut_boundaries,
     _label_centres,
+    _route_nodes,
+    _walk_crossing,
     at_grade_routes,
     carriageway_footprint,
     dirt_road_weights,
@@ -2646,6 +2649,27 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(len(support_height(meshes["grass"], (0, 1))), 0)
         self.assertAlmostEqual(support_height(meshes["road"], (0, 1)).max(), 0.08)
         self.assertAlmostEqual(support_height(meshes["ground"], (0, 7)).max(), 0.56)
+
+    def test_batched_walk_cuts_keep_split_arms_and_source_order(self):
+        axes = (LineString([(-10, 0), (1600, 0)]),)
+        areas = (box(-10, -3, 1600, 3),)
+        walks = [LineString([(3 * i, -6), (3 * i, 6)]) for i in range(512)]
+        walks.extend([
+            LineString([(1540, -6), (1540, 1)]),
+            LineString([(1540, 1), (1540, 6)]),
+            LineString([(1540, 1), (1545, 1)]),
+            LineString([(1550, -6), (1550, 6), (1555, 6), (1555, 1)]),
+        ])
+        widths = 1.2 + np.arange(len(walks)) % 4 * 0.2
+        paths = [("sidewalk", line, width, None) for line, width in zip(walks, widths, strict=True)]
+        nodes = _route_nodes(paths)
+        expected = [
+            (arm, cut.wkb)
+            for i in range(len(walks)) if walks[i].intersects(axes[0])
+            for arm, cut in _walk_crossing(paths, nodes, i, axes[0], areas[0])
+        ]
+        cuts = _crossing_cuts(paths, nodes, np.asarray(walks), widths, axes, areas)
+        self.assertEqual([(arm, cut.wkb) for arm, cut in cuts], expected)
 
     def test_oblique_crossing_trims_the_whole_walk_but_keeps_a_separate_parallel_leg(self):
         road = LineString([(-20, 0), (20, 0)])

@@ -469,29 +469,56 @@ def _walk_crossing(paths, nodes, path, axis, area):
                         pending.append((other, shapely.Point(end)))
 
 
+def _crossing_cuts(paths, nodes, lines, widths, axes, areas):
+    index = shapely.STRtree(axes)
+    walks, roads = index.query(lines, predicate="intersects")
+    areas = np.asarray(areas)
+    for start in range(0, len(walks), 512):
+        path = walks[start:start + 512]
+        road = roads[start:start + 512]
+        segments = shapely.intersection(lines[path], areas[road])
+        # A single clipped line with no shared endpoints cannot continue
+        # into another arm. Trace split crossings and junctions individually.
+        simple = shapely.get_type_id(segments) == shapely.GeometryType.LINESTRING
+        simple &= ~shapely.is_empty(segments)
+        rows = np.flatnonzero(simple)
+        for end in (0, -1):
+            xy = shapely.get_coordinates(shapely.get_point(segments[rows], end))
+            for i, (x, y) in zip(rows, xy.tolist(), strict=True):
+                if len(nodes.get((x, y), ())) >= 2:
+                    simple[i] = False
+        active = simple & shapely.intersects(segments, index.geometries[road])
+        strips = shapely.buffer(segments[active], widths[path[active]] / 2, cap_style="square", quad_segs=2)
+        cuts = np.empty(len(path), dtype=object)
+        cuts[active] = shapely.intersection(strips, areas[road[active]])
+        for i, (walk, lane) in enumerate(zip(path, road, strict=True)):
+            if active[i]:
+                yield walk, cuts[i]
+            elif not simple[i]:
+                yield from _walk_crossing(paths, nodes, walk, axes[lane], areas[lane])
+
+
 def _path_footprints(paths, nodes, carriageways, restricted):
     if not paths:
         return
+    lines = np.asarray([line for _, line, _, _ in paths])
+    widths = np.asarray([width for _, _, width, _ in paths], dtype=float)
     cutouts = {}
     if carriageways:
-        axes, road_areas = zip(*carriageways, strict=True)
-        index = shapely.STRtree(axes)
-        pairs = index.query([line for _, line, _, _ in paths], predicate="intersects")
-        for path, road in pairs.T:
-            for arm, cut in _walk_crossing(
-                paths, nodes, path, axes[road], road_areas[road]
-            ):
-                cutouts.setdefault(arm, []).append(cut)
+        axes, areas = zip(*carriageways, strict=True)
+        for arm, cut in _crossing_cuts(paths, nodes, lines, widths, axes, areas):
+            cutouts.setdefault(arm, []).append(cut)
     _terminal_cuts(paths, nodes, carriageways, restricted, cutouts)
-    for index, (material, line, width, blocked) in enumerate(paths):
-        footprint = route_area(line, width)
+    strips = route_strips(lines, widths)
+    for index, (_, _, _, blocked) in enumerate(paths):
         if blocked is not None:
-            footprint = footprint.difference(blocked, grid_size=1e-6)
-        if index in cutouts:
-            footprint = footprint.difference(
-                shapely.union_all(cutouts[index], grid_size=1e-6), grid_size=1e-6
-            )
-        yield material, footprint
+            strips[index] = strips[index].difference(blocked, grid_size=1e-6)
+    if cutouts:
+        rows = np.asarray(list(cutouts))
+        cuts = [shapely.union_all(parts, grid_size=1e-6) for parts in cutouts.values()]
+        strips[rows] = shapely.difference(strips[rows], cuts, grid_size=1e-6)
+    for (material, *_), strip in zip(paths, strips, strict=True):
+        yield material, strip
 
 
 def _closed_service_omissions(services, carriageways, paths):
@@ -603,7 +630,8 @@ def ground_route_parts(carried_road_axes=None, carried_routes=()):
 
 def _merged_surfaces(axes, width):
     merged = shapely.line_merge(shapely.MultiLineString(axes))
-    return [(axis, route_area(axis, width)) for axis in shapely.get_parts(merged)]
+    parts = shapely.get_parts(merged)
+    return list(zip(parts, route_strips(parts, width), strict=True))
 
 
 def _plaza_surfaces(plazas, streets):
