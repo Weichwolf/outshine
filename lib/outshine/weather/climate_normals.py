@@ -1,5 +1,6 @@
 """Continuous weather normals for persistent habitat and seasonal plant appearance."""
 
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import cache
 from hashlib import sha256
@@ -22,6 +23,9 @@ SURFACE_HEIGHT_PATH = CLIMATE_NORMALS_PATH.with_name("merra2-surface-height-v1.n
 GRID_SHAPE = (12, 361, 576)
 MONTH_DAYS = np.array((31, 28.25, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31))
 TEMPERATURE_LAPSE_C_M = 0.0055
+
+
+root_zone_kernel = ContextVar("root_zone_kernel", default=None)
 
 
 class ClimateSample(NamedTuple):
@@ -97,9 +101,14 @@ def soil_water_balance(precipitation, demand, temperature, capacity_mm, month, *
     return SoilWater(deficit, fraction, annual_supply, seasonal_supply, growing_demand - deficit)
 
 
-def _weather_grid_sample(grid, latitude, longitude):
+def weather_coordinates(latitude, longitude):
     lon = (np.asarray(longitude) + 180) % 360 / 0.625
     lat = (np.clip(latitude, -90, 90) + 90) / 0.5
+    return lon, lat
+
+
+def _weather_grid_sample(grid, latitude, longitude):
+    lon, lat = weather_coordinates(latitude, longitude)
     x, y = np.floor(lon).astype(int), np.floor(lat).astype(int)
     expand = (Ellipsis,) + (None,) * (grid.ndim - 2)
     u, v = (lon - x)[expand], (lat - y)[expand]
@@ -149,6 +158,13 @@ class ClimateNormals:
     ):
         """Apply the same monthly weather model to shallow and deep rooting zones."""
         fields = latitude, longitude, capacity_mm, elevation_m, infiltration, exposure, runon_mm_day
+        kernel = root_zone_kernel.get()
+        if kernel is not None and np.ndim(latitude) == 1 and len(latitude) >= 1024 and all(
+            np.ndim(f) <= 1 and np.asarray(f).dtype in (np.float64, np.int64) for f in fields
+        ):
+            values = kernel(self, _month_phase(month), np.broadcast_arrays(*fields))
+            if values is not None:
+                return RootZoneClimate(values[0], values[1], SoilWater(*values[2:7]), values[7], values[8])
         # Bound the working set of the monthly fields. Merge a short tail
         # into the last block to keep the same NumPy reduction order.
         block = 4096

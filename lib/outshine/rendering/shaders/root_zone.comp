@@ -1,0 +1,115 @@
+#version 430
+// One receiver per invocation. Match ClimateNormals._root_batch, including
+// the first year that establishes periodic snow and soil water storage.
+layout(local_size_x = 128) in;
+layout(std430, binding = 0) readonly buffer Weather { float rates[]; };
+layout(std430, binding = 1) readonly buffer Surface { float heights[]; };
+layout(std430, binding = 2) readonly buffer Sites { double sites[]; };
+layout(std430, binding = 3) writeonly buffer Output { double fields[]; };
+uniform int count;
+uniform ivec2 dims, months;
+uniform double fraction, lapse;
+uniform double days[12];
+
+double interpolate(dvec4 values, dvec2 w) {
+    precise double lower = values.x * (1.0lf - w.x) + values.y * w.x;
+    precise double upper = values.z * (1.0lf - w.x) + values.w * w.x;
+    precise double value = lower * (1.0lf - w.y) + upper * w.y;
+    return value;
+}
+
+double weather(ivec4 index, dvec2 w) {
+    return interpolate(dvec4(rates[index.x], rates[index.y], rates[index.z], rates[index.w]), w);
+}
+
+// Some GL 4.1 drivers narrow dynamically indexed local double arrays.
+// Preserve the two words of each monthly value across the seasonal passes.
+uvec2 saveMonth(double value) { return unpackDouble2x32(value); }
+double readMonth(uvec2 words) { return packDouble2x32(words); }
+
+// Match the pairwise reduction of NumPy's contiguous month axis.
+double annual(uvec2 a[12]) {
+    precise double first = (readMonth(a[0]) + readMonth(a[1])) + (readMonth(a[2]) + readMonth(a[3]));
+    precise double next = (readMonth(a[4]) + readMonth(a[5])) + (readMonth(a[6]) + readMonth(a[7]));
+    precise double total = first + next;
+    for (int j = 8; j < 12; ++j) total += readMonth(a[j]);
+    return total;
+}
+
+double seasonal(uvec2 a[12]) {
+    precise double value = (1.0lf - fraction) * readMonth(a[months.x]) + fraction * readMonth(a[months.y]);
+    return value;
+}
+
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= count) return;
+    dvec2 pos = dvec2(sites[i], sites[i + count]);
+    ivec2 cell = ivec2(floor(pos));
+    dvec2 w = pos - dvec2(cell);
+    int east = (cell.x + 1) % dims.x, north = min(cell.y + 1, dims.y - 1);
+    ivec4 k = ivec4(cell.x % dims.x, east, cell.x % dims.x, east)
+            + ivec4(cell.y, cell.y, north, north) * dims.x;
+    precise double height = interpolate(dvec4(heights[k.x], heights[k.y], heights[k.z], heights[k.w]), w);
+    double capacity = sites[i + 2 * count], elevation = sites[i + 3 * count];
+    double infiltration = sites[i + 4 * count], exposure = sites[i + 5 * count], runon = sites[i + 6 * count];
+    precise double offset = isnan(elevation) || isinf(elevation) ? 0.0lf : lapse * (height - elevation);
+    uvec2 temp[12], warm[12], heat[12], activity[12], demand[12], need[12];
+    uvec2 snowfall[12], melt[12], liquid[12], net[12], unmet[12], deficit[12];
+    double peak = -1.0e6lf;
+    for (int j = 0; j < 12; ++j) {
+        ivec4 index = k * 36 + j * 3;
+        precise double rain = weather(index, w) * infiltration * days[j];
+        precise double baseline = weather(index + 2, w);
+        precise double t = baseline + offset;
+        precise double warmDays = days[j] * clamp((t - 0.9lf) / 5.5lf, 0.0lf, 1.0lf);
+        precise double growth = clamp((t - 3.0lf) / 9.0lf, 0.0lf, 1.0lf);
+        precise double scale = max(t + 17.8lf, 0.0lf) / max(baseline + 17.8lf, 1.0lf);
+        precise double use = weather(index + 1, w) * scale * exposure * days[j] * (0.45lf + 0.55lf * growth);
+        precise double frozen = rain * clamp((2.0lf - t) / 4.0lf, 0.0lf, 1.0lf);
+        precise double supply = rain - frozen + runon * days[j];
+        peak = max(peak, t);
+        temp[j] = saveMonth(t);
+        warm[j] = saveMonth(warmDays);
+        heat[j] = saveMonth(t * warmDays);
+        activity[j] = saveMonth(growth);
+        demand[j] = saveMonth(use);
+        need[j] = saveMonth(use * growth);
+        snowfall[j] = saveMonth(frozen);
+        melt[j] = saveMonth(2.0lf * max(t, 0.0lf) * days[j]);
+        liquid[j] = saveMonth(supply);
+    }
+    double total = annual(melt);
+    precise double snow = annual(snowfall) >= total ? total : 0.0lf;
+    for (int j = 0; j < 12; ++j) {
+        snow += readMonth(snowfall[j]);
+        snow -= min(snow, readMonth(melt[j]));
+    }
+    for (int j = 0; j < 12; ++j) {
+        snow += readMonth(snowfall[j]);
+        double released = min(snow, readMonth(melt[j]));
+        liquid[j] = saveMonth(readMonth(liquid[j]) + released);
+        snow -= released;
+        net[j] = saveMonth(readMonth(liquid[j]) - readMonth(demand[j]));
+    }
+    precise double store = annual(net) >= 0.0lf ? capacity : 0.0lf;
+    for (int j = 0; j < 12; ++j) {
+        store = clamp(store + readMonth(liquid[j]) - readMonth(demand[j]), 0.0lf, capacity);
+    }
+    for (int j = 0; j < 12; ++j) {
+        precise double balance = store + readMonth(liquid[j]) - readMonth(demand[j]);
+        unmet[j] = saveMonth(max(-balance, 0.0lf));
+        store = clamp(balance, 0.0lf, capacity);
+        deficit[j] = saveMonth(readMonth(unmet[j]) * readMonth(activity[j]));
+    }
+    double loss = annual(deficit), potential = annual(need), thermal = annual(warm);
+    fields[i] = peak;
+    fields[i + count] = seasonal(temp);
+    fields[i + 2 * count] = loss;
+    fields[i + 3 * count] = loss / max(potential, 1.0lf);
+    fields[i + 4 * count] = 1.0lf - annual(unmet) / max(annual(demand), 1.0lf);
+    fields[i + 5 * count] = 1.0lf - seasonal(unmet) / max(seasonal(demand), 1.0lf);
+    fields[i + 6 * count] = potential - loss;
+    fields[i + 7 * count] = thermal;
+    fields[i + 8 * count] = annual(heat) / max(thermal, 1.0lf);
+}
