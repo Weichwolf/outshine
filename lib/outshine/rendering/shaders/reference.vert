@@ -6,6 +6,7 @@ in float runoffDrop;
 in vec4 offsetAngle;
 in float scale;
 uniform mat4 viewProjection;
+uniform bool worldDetail;
 uniform vec3 eye;
 out vec3 point;
 out vec3 eyeOffset;
@@ -17,7 +18,8 @@ out float wallDrop;
 flat out vec2 rotation;
 void main(){
   float c=cos(offsetAngle.w),s=sin(offsetAngle.w);
-  rotation=vec2(c,s);
+  // Ground-cover detail stays aligned with the world as on expanded meshes.
+  rotation=worldDetail ? vec2(1.,0.) : vec2(c,s);
   vec3 p=position*scale;
   point=vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z)+offsetAngle.xyz;
   eyeOffset=point-eye;

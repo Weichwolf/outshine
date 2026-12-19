@@ -672,6 +672,7 @@ class DrawBatch:
     vertex_buffers: tuple[moderngl.Buffer, ...]
     pavement_response: tuple[float, float] = PAVEMENT_DRY
     has_support_normals: bool = False
+    world_detail: bool = False
 
     def release(self):
         self.vao.release()
@@ -748,6 +749,7 @@ def upload(
     ground_blend=None,
     pavement_response=PAVEMENT_DRY,
     shading_normals=None,
+    world_detail=False,
 ):
     faces = np.asarray(faces, dtype="i4")
     if not faces.size:
@@ -811,6 +813,7 @@ def upload(
         tuple(buffers),
         pavement_response,
         has_support_normals,
+        world_detail,
     )
 
 
@@ -1094,6 +1097,14 @@ def skylight_batches(ctx, prog, draws, centre, span, resources):
         if batch.bounds is None:
             yield batch
             continue
+        # A box with its centre inside the inscribed sphere intersects every
+        # sky projection, even after the transverse half-texel snap.
+        width, depth = span
+        radius = 0.5 * min(width * (1 - 1 / SKYLIGHT_TILE), depth)
+        offset = batch.bounds[0] - centre
+        if (np.einsum("ij,ij->i", offset, offset) <= radius**2).all():
+            yield replace(batch, bounds=None)
+            continue
         keep = skylight_candidates(centre, span, *batch.bounds)
         if not keep.any():
             continue
@@ -1236,6 +1247,7 @@ def draw_surfaces(
         if capture and water:
             continue
         prog["hasSupportNormals"].value = batch.has_support_normals
+        prog["worldDetail"].value = batch.world_detail
         base, rgb, rough = surface_properties(name)
         prog["hasGroundTransition"].value = transition is not None and base in transition[2]
         prog["hasHabitatCover"].value = habitat is not None and base in habitat[2]
@@ -2382,9 +2394,7 @@ def render(
     pane = None
     best = MIN_SCREEN_FRACTION
     draws = []
-    for n, v, f, blend, rain, normals in chain(
-        world.take_surface_draws(), world.understory_draws()
-    ):
+    for n, v, f, blend, rain, normals in world.take_surface_draws():
         if world.submerged is None and n in (WINDOW_GLAZING, "glass"):
             score, candidate = pane_candidate(v, f, world.eye, m)
             if score > best:
@@ -2402,6 +2412,8 @@ def render(
                 shading_normals=normals,
             )
         )
+    for name, vertices, faces, placements in world.understory_batches():
+        draws.append(upload(ctx, prog, name, vertices, faces, placements, world_detail=True))
     skylight_foliage = {}
     for _, _, meshes, plants in world.woody_plants(config["seed"], skylight=sky_volume is not None):
         grouped = getattr(meshes, "skylight_foliage", None) if sky_volume is not None else None

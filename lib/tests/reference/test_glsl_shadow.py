@@ -592,6 +592,9 @@ void main() {
                 resource.release()
             with ExitStack() as shared:
                 compact, = glsl.skylight_batches(ctx, program, [batch], np.zeros(3), (16, 32), shared)
+                near, = glsl.skylight_batches(ctx, program, [compact], np.zeros(3), (16, 32), shared)
+                self.assertIsNone(near.bounds)
+                self.assertIs(near.vao, compact.vao)
                 np.testing.assert_array_equal(compact.placements, batch.placements[:-1])
                 self.assertEqual(compact.instances.read(), batch.placements[:-1].tobytes())
                 for original, subset in zip(batch.bounds, compact.bounds, strict=True):

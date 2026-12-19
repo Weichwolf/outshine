@@ -2273,6 +2273,18 @@ class SceneView:
         for name, verts, faces in self.grass_and_understory(self.canopy_seed):
             yield SurfaceDraw(name, verts, faces, None, PAVEMENT_DRY)
 
+    def understory_batches(self):
+        """Yield plant meshes with XYZ anchors, yaw in radians and uniform scale."""
+        def placements(mesh, anchors, yaw, scale):
+            return *mesh, np.column_stack((anchors, yaw, scale))
+
+        identity = np.array([[0., 0., 0., 0., 1.]])
+        for batch in self.grass_and_understory(self.canopy_seed, scatter=placements):
+            if len(batch) == 3:
+                yield *batch, identity
+            else:
+                yield batch
+
     def walkable_overlays(self, name):
         if name != "unpaved path":
             return ()
@@ -4082,7 +4094,7 @@ class SceneView:
             meshes.add(BANK_MOSS, mats.vertices, mats.faces)
         return meshes
 
-    def grass_and_understory(self, seed):
+    def grass_and_understory(self, seed, *, scatter=None):
         ferns = MeshBuffers()
         for frond in self.rock_fern_growth(seed):
             ferns.add(ROCK_FERN, frond.vertices, frond.faces)
@@ -4101,7 +4113,7 @@ class SceneView:
             self.default_cover_exclusion, self.procedural_grass_exclusion,
             snow_depth_m=snow_depth,
             detail_path=self.vegetation_detail_path,
-            basal_turf=shared_grass, woodland=shared_grass, regional=self.regional_grass,
+            basal_turf=shared_grass, woodland=shared_grass, regional=self.regional_grass, scatter=scatter,
         )
         if "grass" in self.local and (bank := self.local.support.grass_bank) is not None:
             def bank_density(xy):

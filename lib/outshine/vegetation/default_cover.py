@@ -190,7 +190,8 @@ def fitted_tufts(domain, xy, turn, scale, vertices, candidates, *, room=None):
     return fitted
 
 
-def basal_turf_batches(habitat, eye, route, centre, reach, support, exclude, snow_depth_m):
+def basal_turf_batches(habitat, eye, route, centre, reach, support, exclude, snow_depth_m, *, scatter=None):
+    scatter = scatter or scatter_mesh
     heights_at, domain = support
     footprint = domain
     if route is not None:
@@ -228,10 +229,11 @@ def basal_turf_batches(habitat, eye, route, centre, reach, support, exclude, sno
     for name, tone in (("grass blades", ~straw), ("steppe straw blades", straw)):
         group = planted & tone
         if group.any():
-            yield name, *scatter_mesh(geometry, anchors[group], turn[group], scale[group])
+            yield name, *scatter(geometry, anchors[group], turn[group], scale[group])
 
 
-def woodland_herb_batches(habitat, eye, route, centre, reach, support, exclude):
+def woodland_herb_batches(habitat, eye, route, centre, reach, support, exclude, *, scatter=None):
+    scatter = scatter or scatter_mesh
     heights_at, domain = support
     footprint = domain
     if route is not None:
@@ -293,7 +295,7 @@ def woodland_herb_batches(habitat, eye, route, centre, reach, support, exclude):
             anchors = np.column_stack((xy[selected], height[selected] - 0.009))
             yaw = 2 * np.pi * marks[selected, 0]
             for material, geometry in parts.items():
-                yield material, *scatter_mesh(geometry, anchors, yaw, scale[selected])
+                yield material, *scatter(geometry, anchors, yaw, scale[selected])
 
 
 def regional_grass_support(draws, eye, local_radius, ground, detail_path=None):
@@ -331,8 +333,10 @@ def regional_grass_support(draws, eye, local_radius, ground, detail_path=None):
 
 def grass_batches(
     habitat, surfaces, eye, blocked, exclude, *, snow_depth_m=0.0, detail_path=None, basal_turf=True,
-    woodland=False, regional=None,
+    woodland=False, regional=None, scatter=None,
 ):
+    """Fit each plant once, then emit either expanded meshes or template placements."""
+    scatter = scatter or scatter_mesh
     source = habitat.source
     centre, path_radius = eye[:2], 0.0
     route = ground_detail_route(detail_path)
@@ -355,10 +359,12 @@ def grass_batches(
     if basal_turf and basal_turf_geometry_share(0.0, snow_depth_m) > 0:
         yield from basal_turf_batches(
             habitat, eye, route, centre, BASAL_TURF_REACH_M + path_radius, support, exclude, snow_depth_m,
+            scatter=scatter,
         )
     if woodland and habitat.canopy_light is not None and habitat.snow_depth_m < 0.14:
         yield from woodland_herb_batches(
             habitat, eye, route, centre, WOODLAND_HERB_REACH_M + path_radius, support, exclude,
+            scatter=scatter,
         )
     sites = open_ground_sites(source, centre, reach, domain, habitat.seed ^ 0xC773, OPEN_ROOTS_M2)
     if sites is None:
@@ -422,7 +428,7 @@ def grass_batches(
         for name, tone in (("grass blades", ~straw), ("steppe straw blades", straw)):
             group = fitted & tone
             if group.any():
-                yield name, *scatter_mesh(shape, anchors[group], turn[group], scale[group])
+                yield name, *scatter(shape, anchors[group], turn[group], scale[group])
     detailed_grass = ~(herbs | coarse | tall_grass)
     for short_form in (True, False):
         stature = short == short_form
@@ -438,7 +444,7 @@ def grass_batches(
                 group = variant_sites & colour & (vertices[:, 2].max() * scale > snow_depth_m)
                 group = fitted_tufts(domain, xy, turn, scale, vertices, group, room=room)
                 if group.any():
-                    yield name, *scatter_mesh(shape, anchors[group], turn[group], scale[group])
+                    yield name, *scatter(shape, anchors[group], turn[group], scale[group])
             rosettes = variant_sites & herbs
             if not rosettes.any():
                 continue
@@ -452,7 +458,7 @@ def grass_batches(
                 group = fitted & (detailed_herbs == detailed)
                 if group.any():
                     shape = fine if detailed else forb_clump(short_form, int(variant))
-                    yield FORB_LEAVES, *scatter_mesh(shape, anchors[group], turn[group], scale[group])
+                    yield FORB_LEAVES, *scatter(shape, anchors[group], turn[group], scale[group])
     tall_stalks = tall_grass & ~coarse & (np.mod(marks[:, 0] * 19, 1) < 0.16 + 0.26 * straw_share)
     seasonal_shapes = (
         (stalks, flowering_stalk),
@@ -469,4 +475,4 @@ def grass_batches(
         group = fitted_tufts(domain, xy, turn, scale, vertices, group, room=room)
         if group.any():
             for name, shape in products.items():
-                yield name, *scatter_mesh(shape, anchors[group], turn[group], scale[group])
+                yield name, *scatter(shape, anchors[group], turn[group], scale[group])
