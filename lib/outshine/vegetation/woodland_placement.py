@@ -56,7 +56,7 @@ def _building_reservations(features, sites, keep):
 
 
 def _stem_reservations(woodland, features):
-    """Batch offsets without splitting grouped junctions before buffering."""
+    """Test round offsets separately and preserve the fitted pavement at junctions."""
     shapely.prepare(woodland)
     obstacles = (
         (layer, geom, props) for layer, geom, props in features
@@ -73,7 +73,12 @@ def _stem_reservations(woodland, features):
         kinds = shapely.get_type_id(axes)
         linear = (kinds == shapely.GeometryType.LINESTRING) | (kinds == shapely.GeometryType.MULTILINESTRING)
         setbacks = np.where(linear, [_stem_setback(tags) for _, tags in roads], PAVED_AREA_SETBACK_M)
-        yield shapely.buffer(axes, setbacks, quad_segs=16)
+        # Round setbacks distribute over the member lines. Combine hits in
+        # the site mask instead of dissolving the offsets into one polygon.
+        parts, owners = shapely.get_parts(axes[linear], return_index=True)
+        yield shapely.buffer(parts, setbacks[linear][owners], quad_segs=16)
+        if not linear.all():
+            yield shapely.buffer(axes[~linear], PAVED_AREA_SETBACK_M, quad_segs=16)
 
         # Skip pavement entirely inside the round stem setback, allowing
         # for chord error at the joins of its 16-segment quadrants.
@@ -83,7 +88,9 @@ def _stem_reservations(woodland, features):
         wide = shapely.dwithin(woodland, axes, reach, where=wide, out=np.zeros_like(wide))
         strips = wide & linear
         if strips.any():
-            yield shapely.buffer(route_strips(axes[strips], widths[strips]), ROOT_MARGIN_M, quad_segs=2)
+            # Fit the flat ends and junctions together before the round offset.
+            pavement = route_strips(axes[strips], widths[strips])
+            yield shapely.buffer(shapely.get_parts(pavement), ROOT_MARGIN_M, quad_segs=2)
         areas = wide & ~linear
         if areas.any():
             yield shapely.buffer(shapely.make_valid(axes[areas]), ROOT_MARGIN_M, quad_segs=2)
