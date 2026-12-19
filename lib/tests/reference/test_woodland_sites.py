@@ -215,6 +215,39 @@ class WoodlandSitesTest(unittest.TestCase):
         expected[occupied] = False
         np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
 
+    def test_dense_stems_keep_round_chords_and_flat_pavement_ends(self):
+        woods = shapely.box(-100, -100, 100, 100)
+        hairpin = shapely.LineString([(-40, 0), (0, 0), (-38, 1), (-12, 5)])
+        path = shapely.LineString([(15, -2), (28, 8)])
+        house = shapely.box(15, 12, 23, 18)
+        features = [
+            ("transportation", hairpin, {"class": "primary", "width": 20}),
+            ("transportation", path, {"class": "path", "width": 1}),
+            ("building", house, {}),
+        ]
+        offsets = [
+            *woodland_surface_reservations(features, stems=True),
+            *woodland_route_reservations(woods, features),
+        ]
+        edge = shapely.get_coordinates(offsets)
+        grid = np.mgrid[-45:35:.25, -15:25:.25].reshape(2, -1).T
+        xy = np.vstack((grid, edge, edge + 1e-8, edge - 1e-8))
+        expected = ~np.logical_or.reduce([shapely.intersects_xy(g, *xy.T) for g in offsets])
+        clear = woodland_stem_filter(woods, features)
+        np.testing.assert_array_equal(clear(xy), expected)
+        with patch("outshine.vegetation.woodland_placement.bounded_pairs", return_value=None) as dense:
+            np.testing.assert_array_equal(clear(xy[:1000]), expected[:1000])
+            dense.assert_called_once()
+
+    def test_quantized_path_uses_snapped_setback(self):
+        woods = shapely.box(-50, -50, 50, 50)
+        path = shapely.set_precision(shapely.LineString([(-5, 0), (5, 0)]), 1.)
+        features = [("transportation", path, {"class": "path", "width": 1})]
+        xy = np.array([(0, 1.1), (0, .9), (5.9, 1), (6.1, 0)])
+        reserved = shapely.buffer(path, 1.4, quad_segs=16)
+        expected = ~shapely.intersects_xy(reserved, *xy.T)
+        np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
+
     def test_grouped_buildings_reserve_overlaps_but_keep_real_courtyards(self):
         woods = shapely.box(-25, -20, 25, 20)
         courtyard = shapely.box(-20, -8, -4, 8).difference(shapely.box(-16, -4, -8, 4))
