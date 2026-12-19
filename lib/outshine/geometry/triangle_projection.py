@@ -22,23 +22,25 @@ def _triangulate(cells):
 
 
 def _cross(a, b):
-    return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+    return a[0] * b[1] - a[1] * b[0]
 
 
 def _simple_quads(q):
     """Choose the Delaunay diagonal only for unambiguous convex clockwise rings."""
-    edges = np.roll(q, -1, axis=1) - q
-    scale = (edges**2).sum(axis=2).max(axis=1)
-    turns = _cross(edges, np.roll(edges, -1, axis=1))
-    convex = turns.max(axis=1) < -1e-10 * scale
+    # Keep each axis contiguous across the batch for the repeated predicates.
+    a, b, c, d = q.transpose(1, 2, 0).copy()
+
+    def squared(v):
+        return v[0] ** 2 + v[1] ** 2
+
+    edges = (b - a, c - b, d - c, a - d)
+    scale = np.maximum.reduce([squared(edge) for edge in edges])
+    turns = [_cross(edges[i - 1], edge) for i, edge in enumerate(edges)]
+    convex = np.maximum.reduce(turns) < -1e-10 * scale
     # Incircle determinant relative to the last vertex. Leave nearly cyclic
     # rings to GEOS so ties keep the reference diagonal and triangle order.
-    a, b, c = (q[:, i] - q[:, 3] for i in range(3))
-    circle = (
-        (a**2).sum(axis=1) * _cross(b, c)
-        + (b**2).sum(axis=1) * _cross(c, a)
-        + (c**2).sum(axis=1) * _cross(a, b)
-    )
+    a, b, c = a - d, b - d, c - d
+    circle = squared(a) * _cross(b, c) + squared(b) * _cross(c, a) + squared(c) * _cross(a, b)
     return convex & (abs(circle) > 1e-10 * scale**2), circle > 0
 
 
@@ -55,7 +57,8 @@ def _cell_triangles(cells):
         return _triangulate(cells)
 
     t = shapely.get_coordinates(cells[triangles]).reshape(-1, 4, 2)[:, :3]
-    clockwise = _cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]) < 0
+    a, b, c = t.transpose(1, 2, 0)
+    clockwise = _cross(b - a, c - a) < 0
     triangles = triangles[clockwise]
     q = shapely.get_coordinates(cells[quads]).reshape(-1, 5, 2)[:, :4]
     simple, first = _simple_quads(q)
@@ -88,24 +91,36 @@ def project_triangles(cells, ground, *, corner_tolerance=0.0):
     counterclockwise in XY, independently of the source winding.
     """
     xy, owner = _cell_triangles(cells)
-    xyz = ground[owner]
-    heights = [height_on_triangles(xy, xyz[..., :3])]
-    heights.extend(
-        height_on_triangles(xy, xyz[..., [0, 1, field]])
-        for field in range(3, xyz.shape[2])
-    )
-    vertices = np.dstack((xy, *heights))
-    if corner_tolerance:
-        # GEOS rounds cut cells. Keep parent corners identical to the uncut
-        # triangles that still use the original coordinates and heights.
-        x, y = xy[..., 0], xy[..., 1]
+    fields = ground.shape[2]
+    vertices = np.empty((len(owner), 3, fields), dtype=np.result_type(xy, ground))
+    # Bound temporary plane and snap arrays independently of the tile size.
+    for start in range(0, len(owner), 8192):
+        batch = slice(start, start + 8192)
+        _lift(vertices[batch], xy[batch], ground[owner[batch]], corner_tolerance)
+    vertices = vertices.reshape(-1, fields)
+    return vertices, np.arange(len(vertices)).reshape(-1, 3)
+
+
+def _lift(vertices, xy, xyz, tolerance):
+    # Share the planar offsets and denominator across all affine fields.
+    a, b, c = xyz.transpose(1, 2, 0).copy()
+    u, v = b - a, c - a
+    x, y = xy.transpose(2, 1, 0).copy()
+    dx, dy = x - a[0], y - a[1]
+    nz = _cross(u, v)
+    vertices[..., :2] = xy
+    for field in range(2, len(a)):
+        nx = u[1] * v[field] - u[field] * v[1]
+        ny = u[field] * v[0] - u[0] * v[field]
+        vertices[..., field] = (a[field] + (-(dx * nx + dy * ny) / nz)).T
+
+    if tolerance:
+        # Restore a rounded corner only when exactly one source corner fits.
         matches = [
-            (abs(x - xyz[:, i, None, 0]) <= corner_tolerance)
-            & (abs(y - xyz[:, i, None, 1]) <= corner_tolerance)
-            for i in range(3)
+            (abs(x - point[0]) <= tolerance) & (abs(y - point[1]) <= tolerance)
+            for point in (a, b, c)
         ]
         unique = sum(matches) == 1
         for i, match in enumerate(matches):
-            np.copyto(vertices, xyz[:, i, None], where=(unique & match)[..., None])
-    vertices = vertices.reshape(-1, xyz.shape[2])
-    return vertices, np.arange(len(vertices)).reshape(-1, 3)
+            corner, row = np.nonzero(unique & match)
+            vertices[row, corner] = xyz[row, i]
