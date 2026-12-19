@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import io
+import json
 import tempfile
 import unittest
 from dataclasses import replace
@@ -666,6 +667,15 @@ class PlaceSourceTests(unittest.TestCase):
             expected = decode_vector(receipt)
             self.assertEqual(len(expected["test"]["features"]), 3)
             self.assertEqual(decode_vector(receipt, layers=("test",)), expected)
+            compact = decode_vector(receipt, layers=("test",), compact_paths=True)
+            self.assertEqual(json.dumps(compact), json.dumps(expected))
+            lines, polygons, _ = compact["test"]["features"]
+            for path in (
+                *lines["geometry"]["coordinates"],
+                *polygons["geometry"]["coordinates"][0],
+            ):
+                self.assertIsInstance(path, tuple)
+                self.assertTrue(all(isinstance(point, tuple) for point in path))
 
     @unittest.skipUnless(
         importlib.util.find_spec("mapbox_vector_tile"), "places extra required"

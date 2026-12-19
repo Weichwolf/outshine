@@ -755,7 +755,7 @@ class LocalScene:
         filters = {"landuse": is_water_control}
         if water_controls_only:
             filters["poi"] = is_water_control
-        data = decode_vector(receipt, layers=layers, filters=filters)
+        data = decode_vector(receipt, layers=layers, filters=filters, compact_paths=True)
         data = {name: layer for name, layer in data.items() if name != "landcover"}
         landuse = data.pop("landuse", None)
         if landuse is not None:
