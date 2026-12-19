@@ -262,6 +262,31 @@ Prepared products depend on geographic scope, input and recipe revisions,
 seed and product resolution. Caches belong to the stages that own those
 products. View-dependent resources have their own lifetime.
 
+### Realtime reuse
+
+The reference emits one image per request. Design the work behind it for
+successive views of a persistent world. Keep these boundaries portable.
+
+| Owner | Reusable result | What changes on a camera step |
+|---|---|---|
+| Domain generators | Indexed regional data, fitted contacts and stable instance identities | Prepare missing coverage or detail. Rebuild dependents of changed inputs. |
+| World assembly | Spatial bounds and available levels of detail | Combine demand from visible surfaces, shadows, reflections, transmission and filter footprints before decoding or constructing detail. Retain valid coarse coverage. |
+| Rendering | Resident buffers and textures keyed by product revision | Update changed ranges, select visible batches and refresh view-dependent lighting and history. |
+
+Keep world identities independent of camera origin and graphics API.
+Express batch inputs, outputs, units and dependencies as data. A native
+worker or GPU pass must be able to consume the same spatial partition and
+selection rules without recreating a Python object graph. Keep physical
+contacts available independently of visual detail.
+
+Eliminate redundant work before accelerating a kernel. Compare bounded CPU
+batches with compute shaders for dense parallel stages such as cover fields,
+mip generation and instance compaction. Keep GPU results resident for later
+passes where possible. Retain a CPU reference for validation and unsupported
+backends. Measure preparation, transfers, barriers, readback and drawing
+together. Check fresh, repeated and moved cameras for changed work, peak
+memory, stable contacts and image quality under [#3491](https://github.com/Weichwolf/outshine/issues/3491).
+
 ## Reference execution path
 
 Today `world/scene.py` also evaluates habitat, exclusion and material rules.

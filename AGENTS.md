@@ -76,6 +76,11 @@ backlog acceptance independent of specific hardware models and budgets.
 Record the actual configuration with performance measurements. Use EEVEE as
 a realtime comparison backend where appropriate.
 
+Design Python stages for [realtime reuse](lib/ARCHITECTURE.md#realtime-reuse).
+Prioritize removing work and moving fewer bytes across complete views.
+Use compute shaders where measured gains survive transfers and synchronization.
+Verify both scene quality and cost through the normal camera entry point.
+
 ## Visual acceptance
 
 - **Shape and function.** Accept readable terrain and building silhouettes,
