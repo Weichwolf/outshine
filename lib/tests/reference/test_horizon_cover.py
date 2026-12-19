@@ -516,6 +516,20 @@ class HorizonCoverTest(unittest.TestCase):
                 ])
                 np.testing.assert_array_equal(actual, expected, strict=True)
 
+    def test_support_strips_include_holes_horizontal_edges_and_the_last_partial_strip(self):
+        east = np.arange(-20., 21.)
+        north = np.arange(-16., 19.)
+        ground = shapely.box(-17, -15, 14, 16) - shapely.box(-11, -8, 9, 8)
+        ground = ground.union(shapely.Polygon([(15, -16), (19, 18), (20, 14)]))
+        check = horizon_cover._support_columns(ground, east, north, 16)
+        occupied = shapely.intersects_xy(ground, east, north[:, None])
+        for first in range(0, len(north), 16):
+            shared = ~check[first // 16]
+            self.assertTrue(shared.any())
+            self.assertTrue((occupied[first:first + 16, shared] == occupied[first, shared]).all())
+        self.assertTrue(check[1, east == -11].item())
+        self.assertTrue(check[2, east == 0].item())
+
     def test_water_mask_preserves_species_and_stocking_across_strip_densities(self):
         source = SimpleNamespace(lat=45, lon=10)
         habitat = WoodlandSample(

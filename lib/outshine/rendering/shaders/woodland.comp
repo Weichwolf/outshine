@@ -1,0 +1,80 @@
+#version 430
+// Match _habitat_strip, orthographic_ecef and woodland_stocking_ecef.
+// Keep double precision through the two Earth-centred fields and round once.
+layout(local_size_x = 16, local_size_y = 8) in;
+layout(std430, binding = 0) readonly buffer Habitat { dvec2 habitat[]; };
+layout(std430, binding = 1) readonly buffer Axes { dvec4 axis[]; };
+layout(std430, binding = 2) writeonly buffer Output { uint pixels[]; };
+uniform ivec2 dims;
+uniform int stride;
+uniform uint seed;
+uniform dvec2 thresholds;
+uniform dvec3 origin, east, north, up;
+uniform dvec4 metric;
+
+double rank(uint bits) {
+    bits = (bits ^ (bits >> 16)) * 0x7feb352du;
+    bits = (bits ^ (bits >> 15)) * 0x846ca68bu;
+    return double(bits ^ (bits >> 16)) / 4294967296.0lf;
+}
+
+double column(uint key, uvec2 z, double weight, double w) {
+    precise double value = weight * (1.0lf - w) * rank(key ^ z.x) + weight * w * rank(key ^ z.y);
+    return value;
+}
+
+double pattern(dvec3 point, double spacing, uint key) {
+    const uvec3 stepHash = uvec3(0x9e3779b9u, 0x85ebca6bu, 0xc2b2ae35u);
+    precise dvec3 cell = point / spacing;
+    uvec3 lo = uvec3(ivec3(floor(cell))) * stepHash;
+    uvec3 hi = lo + stepHash;
+    precise dvec3 t = cell - floor(cell);
+    precise dvec3 w = t * t * (3.0lf - 2.0lf * t);
+    uvec2 z = uvec2(lo.z, hi.z) ^ key;
+    precise double left = column(lo.x ^ lo.y, z, (1.0lf - w.x) * (1.0lf - w.y), w.z)
+                        + column(lo.x ^ hi.y, z, (1.0lf - w.x) * w.y, w.z);
+    precise double right = column(hi.x ^ lo.y, z, w.x * (1.0lf - w.y), w.z)
+                         + column(hi.x ^ hi.y, z, w.x * w.y, w.z);
+    return left + right;
+}
+
+double ramp(double value) {
+    double t = clamp(value, 0.0lf, 1.0lf);
+    precise double result = t * t * (3.0lf - 2.0lf * t);
+    return result;
+}
+
+uint sampleWoodland(ivec2 p) {
+    dvec4 x = axis[p.x], y = axis[dims.x + p.y];
+    ivec2 col = ivec2(x.xy), row = ivec2(y.xy) * stride;
+    precise dvec2 site = habitat[row.x + col.x] * y.z * x.z
+                       + habitat[row.x + col.y] * y.z * (1.0lf - x.z)
+                       + habitat[row.y + col.x] * (1.0lf - y.z) * x.z
+                       + habitat[row.y + col.y] * (1.0lf - y.z) * (1.0lf - x.z);
+    const double ranks[4] = double[4](0.125lf, 0.625lf, 0.875lf, 0.375lf);
+    bool needle = site.y > ranks[(p.y & 1) * 2 + (p.x & 1)];
+    uint density = 0u;
+    if (site.x > thresholds.x) {
+        precise double b = metric.y + metric.z * (origin.z + north.z * y.w);
+        precise double c = x.w * x.w + y.w * y.w * metric.w;
+        precise double z = -c / (b + sqrt(b * b - metric.x * c));
+        precise dvec3 earth = origin + east * x.w + north * y.w + up * z;
+        precise double mixValue = 0.70lf * pattern(earth, 82.0lf, seed ^ 0x5a32u)
+                                + 0.30lf * pattern(earth, 210.0lf, seed ^ 0xa43du);
+        precise double thinning = ramp((mixValue - 0.47lf) / 0.25lf);
+        precise double stocking = 1.0lf - (0.48lf + 0.38lf * site.y) * thinning;
+        precise double established = ramp((site.x - thresholds.x) / (thresholds.y - thresholds.x));
+        density = uint(roundEven(255.0lf * (established * stocking)));
+    }
+    // Keep the species decision even below threshold for fitted support overrides.
+    return uint(site.x >= thresholds.x) | (uint(needle) << 1) | (density << 8);
+}
+
+void main() {
+    // Two 16-bit samples per storage word. Pad only the last column of odd rows.
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy) * ivec2(2, 1);
+    if (any(greaterThanEqual(p, dims))) return;
+    uint pair = sampleWoodland(p);
+    if (p.x + 1 < dims.x) pair |= sampleWoodland(p + ivec2(1, 0)) << 16;
+    pixels[p.y * ((dims.x + 1) / 2) + p.x / 2] = pair;
+}

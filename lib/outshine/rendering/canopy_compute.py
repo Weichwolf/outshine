@@ -1,4 +1,4 @@
-"""Evaluate growing-season light in the current offscreen GL context."""
+"""Evaluate woodland density and growing-season light in the current offscreen GL context."""
 
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
@@ -6,7 +6,13 @@ from pathlib import Path
 import moderngl
 import numpy as np
 
+from outshine.geometry.geodesy import ECCENTRICITY_SQUARED, axes, ecef
+from outshine.terrain.horizon_cover import woodland_pixels_kernel
 from outshine.vegetation.canopy_light import CROWN_LIGHT_RADIUS, canopy_depth_kernel
+from outshine.vegetation.woodland_habitat import (
+    WOODLAND_CLOSED_SCORE,
+    WOODLAND_THRESHOLD,
+)
 
 # OpenGL 4.3 guarantees 128 MiB per storage block. One dvec4 per position.
 MAX_POINTS = (128 << 20) // 32
@@ -51,7 +57,7 @@ def _grid(stand):
     return uniforms, (offsets, crowns, np.asarray(stand.overhead[order], dtype=np.float64))
 
 
-class CanopyDepth:
+class CanopyCompute:
     revision = "canopy-grid-v1"
 
     def __init__(self, ctx, resources):
@@ -59,6 +65,53 @@ class CanopyDepth:
         self.resources = resources
         self.grids = {}
         self.program = None
+        self.woodland = None
+
+    def _program(self, name):
+        source = (Path(__file__).with_name("shaders") / name).read_text()
+        if self.ctx.version_code < 430:
+            extensions = "\n".join(f"#extension {name} : require" for name in COMPUTE_EXTENSIONS)
+            source = source.replace("#version 430", f"#version 410\n{extensions}")
+        program = self.ctx.compute_shader(source)
+        self.resources.callback(program.release)
+        return program
+
+    def woodland_pixels(self, source, habitat, horizontal, vertical, x, y, seed):
+        """Upload the small habitat grid and two axes instead of one ECEF vector per pixel."""
+        width, height = len(x), len(y)
+        size = width * height
+        words = (width + 1) // 2
+        if (
+            size < 65_536 or words * height > 8 * MAX_POINTS or habitat.score.size > 2 * MAX_POINTS
+            or max(width, height) > 8 * 65_535 or not np.little_endian
+            or habitat.score.dtype != np.float64 or habitat.conifer_share.dtype != np.float64
+        ):
+            return None
+        if self.woodland is None:
+            self.woodland = self._program("woodland.comp")
+        program = self.woodland
+        east, north, up = axes(source.lat, source.lon)
+        origin = ecef(source.lat, source.lon, 0)
+        stretch = ECCENTRICITY_SQUARED / (1 - ECCENTRICITY_SQUARED)
+        program["metric"].value = (
+            1 + stretch * up[2]**2, origin @ up, stretch * up[2], 1 + stretch * north[2]**2,
+        )
+        for name, vector in (("east", east), ("north", north), ("up", up), ("origin", origin)):
+            program[name].value = tuple(vector)
+        program["dims"].value = width, height
+        program["stride"].value = habitat.score.shape[1]
+        program["thresholds"].value = WOODLAND_THRESHOLD, WOODLAND_CLOSED_SCORE
+        program["seed"].value = int(seed) & 0xffffffff
+        grid = np.stack((habitat.score, habitat.conifer_share), axis=-1)
+        samples = np.vstack((np.column_stack((*horizontal[:3], x)), np.column_stack((*vertical[:3], y))))
+        with ExitStack() as batch:
+            self._buffer(batch, data=np.ascontiguousarray(grid)).bind_to_storage_buffer(0)
+            self._buffer(batch, data=samples).bind_to_storage_buffer(1)
+            result = self._buffer(batch, reserve=4 * words * height)
+            result.bind_to_storage_buffer(2)
+            program.run((words + 15) // 16, (height + 7) // 8)
+            self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+            return np.frombuffer(result.read(), dtype=np.uint8).reshape(height, 2 * words, 2)[:, :width]
 
     def _buffer(self, resources, **kwargs):
         buffer = self.ctx.buffer(**kwargs)
@@ -81,13 +134,7 @@ class CanopyDepth:
         if grid is None:
             return None
         if self.program is None:
-            shader = Path(__file__).with_name("shaders") / "canopy_light.comp"
-            source = shader.read_text()
-            if self.ctx.version_code < 430:
-                extensions = "\n".join(f"#extension {name} : require" for name in COMPUTE_EXTENSIONS)
-                source = source.replace("#version 430", f"#version 410\n{extensions}")
-            self.program = self.ctx.compute_shader(source)
-            self.resources.callback(self.program.release)
+            self.program = self._program("canopy_light.comp")
             self.program["radius"].value = CROWN_LIGHT_RADIUS
         uniforms, buffers = grid
         for name, value in uniforms.items():
@@ -111,6 +158,9 @@ def canopy_compute(ctx):
         yield
         return
     with ExitStack() as resources:
-        token = canopy_depth_kernel.set(CanopyDepth(ctx, resources))
+        compute = CanopyCompute(ctx, resources)
+        pixels = woodland_pixels_kernel.set(compute.woodland_pixels)
+        resources.callback(woodland_pixels_kernel.reset, pixels)
+        token = canopy_depth_kernel.set(compute)
         resources.callback(canopy_depth_kernel.reset, token)
         yield

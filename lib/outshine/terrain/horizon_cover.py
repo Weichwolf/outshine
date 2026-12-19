@@ -1,6 +1,7 @@
 """Bake filtered vegetation and terrain into shared geodetic cover maps."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from functools import cached_property
 
@@ -89,6 +90,8 @@ from outshine.vegetation.woodland_habitat import (
     woodland_stocking_ecef,
 )
 from outshine.vegetation.woodland_sites import WOODLAND_SCALE_SAMPLES
+
+woodland_pixels_kernel = ContextVar("woodland_pixels_kernel", default=None)
 
 COVER_TILE_ZOOM = 10
 COVER_SIZE = 2048
@@ -379,7 +382,8 @@ def fill_generated_woodland(codes, source, habitat, lower, upper, spacing, suppo
         return _woodland_pixels(codes, source, woodland, lower, upper, spacing, support, seed)
 
     recipe = (
-        "woodland-v1", spacing, seed, WOODLAND_THRESHOLD, WOODLAND_CLOSED_SCORE,
+        "woodland-v1" if woodland_pixels_kernel.get() is None else "woodland-compute-v1",
+        spacing, seed, WOODLAND_THRESHOLD, WOODLAND_CLOSED_SCORE,
         COVER_CODES["wood with evergreen conifer"], COVER_CODES["wood with broadleaf"],
         support.reach_m if support is not None else None,
     )
@@ -418,6 +422,25 @@ def _habitat_strip(field, horizontal, vertical, batch):
     return values.astype(field.dtype, copy=False)
 
 
+def _support_columns(footprint, east, north, strip):
+    """Mark vertical sample runs that might cross a fitted boundary."""
+    if footprint.geom_type not in ("Polygon", "MultiPolygon"):
+        return None
+    xy, ring = shapely.get_coordinates(shapely.get_parts(footprint.boundary), return_index=True)
+    # Include both endpoints, since a sample on the boundary also counts.
+    edges = ring[:-1] == ring[1:]
+    a, b = xy[:-1][edges], xy[1:][edges]
+    low, high = np.minimum(a, b), np.maximum(a, b)
+    left = np.searchsorted(east, low[:, 0])
+    right = np.searchsorted(east, high[:, 0], side="right")
+    bottom = np.searchsorted(north, low[:, 1]) // strip
+    top = np.searchsorted(north, high[:, 1], side="right") // strip + 1
+    delta = np.zeros((len(north) // strip + 2, len(east) + 1), dtype=np.int32)
+    for rows, cols, sign in ((bottom, left, 1), (bottom, right, -1), (top, left, -1), (top, right, 1)):
+        np.add.at(delta, (rows, cols), sign)
+    return delta.cumsum(axis=0).cumsum(axis=1)[:, :-1] > 0
+
+
 def _woodland_pixels(codes, source, woodland, lower, upper, spacing, support, seed):
     grid = woodland.score.shape[::-1]
     height, width = codes.shape
@@ -430,10 +453,16 @@ def _woodland_pixels(codes, source, woodland, lower, upper, spacing, support, se
     north = lower[1] + y * pixel_step[1]
     horizontal = _habitat_axis(width, grid[0])
     vertical = _habitat_axis(height, grid[1])
+    kernel = woodland_pixels_kernel.get()
+    pixels = None if kernel is None else kernel(
+        source, woodland, horizontal, vertical, east, north, seed,
+    )
+    species = np.array([COVER_CODES["wood with broadleaf"], COVER_CODES["wood with evergreen conifer"]], dtype=np.uint8)
     strip = 16
     species_rank = np.tile(subpixel_rank[:, np.arange(width) % 2], (strip // 2, 1))
     if support is not None:
         shapely.prepare(support.footprint)
+        crossings = _support_columns(support.footprint, east, north, strip)
         # The support transition ranks quarters by column then row, while
         # the species mix below uses row then column.
         edge_rank = np.tile(subpixel_rank[np.arange(width) % 2].T, (strip // 2, 1)) * spacing
@@ -443,25 +472,38 @@ def _woodland_pixels(codes, source, woodland, lower, upper, spacing, support, se
         missing = labels == 0
         if not missing.any():
             continue
-        score = _habitat_strip(woodland.score, horizontal, vertical, batch)
-        selected = score >= WOODLAND_THRESHOLD
+        if pixels is None:
+            score = _habitat_strip(woodland.score, horizontal, vertical, batch)
+            selected = score >= WOODLAND_THRESHOLD
+        else:
+            selected = (pixels[batch, :, 0] & 1) != 0
         if support is not None and np.any(np.abs(north[batch]) < support.reach_m):
             boundary = support.reach_m - np.maximum(np.abs(east), np.abs(north[batch, None]))
             resolved = missing & (boundary > edge_rank[:len(labels)])
             if resolved.any():
+                if crossings is not None:
+                    # One hit classifies the whole column unless a boundary
+                    # can pass between its first and last sample.
+                    check = crossings[first // strip]
+                    same = resolved.any(axis=0) & ~check
+                    inside = shapely.intersects_xy(support.footprint, east[same], north[first])
+                    selected[:, same] = np.where(resolved[:, same], inside, selected[:, same])
+                    resolved &= check
                 r, c = np.nonzero(resolved)
                 selected[r, c] = shapely.intersects_xy(support.footprint, east[c], north[first + r])
         selected &= missing
+        if pixels is not None:
+            # The packed bytes carry the habitat decision, species and stocking.
+            np.copyto(labels, species[pixels[batch, :, 0] >> 1], where=selected)
+            np.copyto(stocking[batch], pixels[batch, :, 1], where=selected)
+            continue
         count = np.count_nonzero(selected)
         if not count:
             continue
         share = _habitat_strip(woodland.conifer_share, horizontal, vertical, batch)
         ranks = species_rank[:len(labels)]
         needle_share = share[selected]
-        labels[selected] = np.where(
-            needle_share > ranks[selected],
-            COVER_CODES["wood with evergreen conifer"], COVER_CODES["wood with broadleaf"],
-        )
+        labels[selected] = np.where(needle_share > ranks[selected], species[1], species[0])
         # Dense strips share projected axes. Gather only wooded points for the
         # stocking pattern, and avoid projecting whole strips for sparse stands.
         if count >= 0.9 * selected.size:
