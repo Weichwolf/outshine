@@ -1,0 +1,157 @@
+"""Snap-round noded terrain and footprint lines on a common XY grid."""
+
+import numpy as np
+import shapely
+
+from outshine.geometry.segment_crossings import bounded_pairs
+
+
+def _cross(a, b):
+    return a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+
+
+def _same(a, b):
+    return (a[:, 0] == b[:, 0]) & (a[:, 1] == b[:, 1])
+
+
+def _crossings(index, a, b, scale):
+    pairs = bounded_pairs(index, index.geometries, 1 << 22)
+    if pairs is None:
+        return None
+    i, j = pairs
+    once = i < j
+    i, j = i[once], j[once]
+    # Endpoints already contribute their grid squares, including collinear overlaps.
+    shared = _same(a[i], a[j]) | _same(a[i], b[j]) | _same(b[i], a[j]) | _same(b[i], b[j])
+    i, j = i[~shared], j[~shared]
+    direction = b - a
+    u, v, gap = direction[i], direction[j], a[j] - a[i]
+    det = _cross(u, v)
+    t, s = _cross(gap, v), _cross(gap, u)
+    inside = (t * det > 0) & (s * det > 0) & (abs(t) < abs(det)) & (abs(s) < abs(det))
+    # Use the robust line intersection for ill-conditioned angles and
+    # intersections close to a rounding boundary.
+    magnitude = np.hypot(*u.T) * np.hypot(*v.T)
+    near = abs(det) <= 1e-7 * magnitude
+    limit = abs(det) + 1e-12 * np.maximum(1., magnitude)
+    uncertain = near & (abs(t) <= limit) & (abs(s) <= limit)
+    rows = np.flatnonzero(inside & ~near)
+    xy = a[i[rows]] + u[rows] * (t[rows] / det[rows])[:, None]
+    boundary = np.any(abs(np.remainder(xy * scale, 1) - 0.5) < 1e-5, axis=1)
+    uncertain[rows[boundary]] = True
+    if not uncertain.any():
+        return xy
+    lines = index.geometries
+    hits = shapely.intersection(lines[i[uncertain]], lines[j[uncertain]])
+    points = shapely.get_coordinates(hits[shapely.get_type_id(hits) == shapely.GeometryType.POINT])
+    return np.concatenate((xy[~boundary], points))
+
+
+def _pixels(xy, crossings, scale):
+    # A vertex belongs to exactly one half-open square. Keep distinct XY
+    # pairs without packing potentially large world coordinates into integers.
+    coords = np.floor(np.concatenate((xy, crossings)) * scale + 0.5)
+    x, y = coords.T
+    order = np.lexsort((y, x))
+    first = np.r_[True, (np.diff(x[order]) != 0) | (np.diff(y[order]) != 0)]
+    inverse = np.empty_like(order)
+    inverse[order] = first.cumsum() - 1
+    nodes = np.bincount(inverse) > 1
+    nodes[inverse[len(xy):]] = True
+    return coords[order[first]], inverse[:len(xy)], nodes
+
+
+def _contacts(index, a, b, pixels, start, end, scale):
+    # Round the query envelope outward. Test each original segment against
+    # the square in grid coordinates before routing it through the centre.
+    boxes = shapely.box(*((pixels - 0.50001) / scale).T, *((pixels + 0.50001) / scale).T)
+    pairs = bounded_pairs(index, boxes, 1 << 22)
+    if pairs is None:
+        return None
+    point, edge = pairs
+    interior = (point != start[edge]) & (point != end[edge])
+    edge, point = edge[interior], point[interior]
+    x, y = (a[edge] * scale - pixels[point]).T
+    u, v = (b[edge] * scale - pixels[point]).T
+    dx, dy = u - x, v - y
+    # The only separating axis left after the box test is the segment normal.
+    det = abs(dx * y - dy * x)
+    reach = 0.5 * (abs(dx) + abs(dy))
+    error = 64 * np.finfo(float).eps * (abs(dx * y) + abs(dy * x) + reach)
+    if np.any(abs(det - reach) <= error):
+        return None
+    hit = (
+        (det < reach) & (np.minimum(x, u) < 0.5) & (np.minimum(y, v) < 0.5)
+        & (np.maximum(x, u) >= -0.5) & (np.maximum(y, v) >= -0.5)
+    )
+    return edge[hit], point[hit]
+
+
+def _paths(pixels, nodes, owner, start, end, direction, edge, point):
+    nodes[point] = True
+    # Traverse each segment from its original start. Keep turns inside a
+    # line until the first shared vertex, crossing or collapsed U-turn.
+    along = ((pixels[point] - pixels[start[edge]]) * direction[edge]).sum(axis=1)
+    order = np.lexsort((along, edge))
+    counts = np.bincount(edge, minlength=len(start)) + 1
+    first = counts.cumsum() - counts
+    rows = np.repeat(np.arange(len(start)), counts)
+    origins = np.empty(len(rows), dtype=np.intp)
+    origins[first] = start
+    origins[np.arange(len(rows)) != first[rows]] = point[order]
+    targets = np.roll(origins, -1)
+    targets[counts.cumsum() - 1] = end
+    valid = origins != targets
+    origins, targets, groups = origins[valid], targets[valid], owner[rows[valid]]
+    if not len(origins):
+        return None
+    same = groups[:-1] == groups[1:]
+    nodes[targets[:-1][same & (origins[:-1] == targets[1:])]] = True
+    first = np.flatnonzero(nodes[origins] | np.r_[True, ~same])
+    last = np.r_[first[1:], len(origins)] - 1
+
+    # Duplicate runs have shared vertices at both ends of every segment.
+    # As in the overlay, keep only the first direction of each such edge.
+    single = first == last
+    a, b = origins[first[single]], targets[last[single]]
+    key = np.minimum(a, b) * len(pixels) + np.maximum(a, b)
+    _, unique = np.unique(key, return_index=True)
+    keep = ~single
+    keep[np.flatnonzero(single)[unique]] = True
+    first, last = first[keep], last[keep]
+    sizes = last - first + 2
+    ends = sizes.cumsum() - 1
+    slots = np.arange(sizes.sum()) - np.repeat(ends + 1 - sizes - first, sizes)
+    slots[ends] = 0
+    indices = origins[slots]
+    indices[ends] = targets[last]
+    return pixels[indices], sizes
+
+
+def cut_nodes(rings, edges, grid):
+    """Return ordered XY paths and sizes, or defer exceptional cuts to GEOS."""
+    lines = np.concatenate((rings, shapely.get_parts(edges)))
+    lines = lines[shapely.get_num_coordinates(lines) >= 2]
+    if not len(lines) or not np.all(shapely.get_type_id(lines) == shapely.GeometryType.LINESTRING):
+        return None
+    xy, owner = shapely.get_coordinates(lines, return_index=True)
+    scale = 1 / grid
+    if len(xy) > 500000 or not np.isfinite(xy).all() or np.max(abs(xy)) * scale > 1e10:
+        return None
+    rows = np.flatnonzero(owner[:-1] == owner[1:])
+    a, b = xy[rows], xy[rows + 1]
+    # Already clipped terrain can contain sub-grid slivers with competing
+    # snap choices. Use full overlay on those meshes.
+    tiny = np.max(abs(b - a), axis=1) < 2 * grid
+    if np.any(tiny & (owner[rows] < len(rings))):
+        return None
+    index = shapely.STRtree(shapely.linestrings(np.stack((a, b), axis=1)))
+    crossings = _crossings(index, a, b, scale)
+    if crossings is None:
+        return None
+    pixels, vertex, nodes = _pixels(xy, crossings, scale)
+    start, end = vertex[rows], vertex[rows + 1]
+    hits = _contacts(index, a, b, pixels, start, end, scale)
+    if hits is None:
+        return None
+    return _paths(pixels / scale, nodes, owner[rows], start, end, b - a, *hits)

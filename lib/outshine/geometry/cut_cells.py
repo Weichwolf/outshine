@@ -3,6 +3,8 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.cut_nodes import cut_nodes
+
 
 def _successors(points, vectors):
     # Each input line has two directions, numbered 2*i and 2*i+1. At the
@@ -88,22 +90,23 @@ def _shell_edges(cells, edges, points, targets):
 
 def _batched_cells(border):
     lines = shapely.get_parts(border)
-    sizes = shapely.get_num_coordinates(lines)
-    xy = shapely.get_coordinates(border)
-    last = sizes.cumsum() - 1
     # Collapsed cuts can contribute isolated points alongside the lines.
-    take = sizes >= 2
-    lines = lines[take]
+    lines = lines[shapely.get_num_coordinates(lines) >= 2]
     if not len(lines) or not np.all(shapely.get_type_id(lines) == shapely.GeometryType.LINESTRING):
         return None
-    start = np.column_stack(((last - sizes + 1)[take], last[take])).ravel()
+    return _line_cells(shapely.get_coordinates(lines), shapely.get_num_coordinates(lines), lines)
+
+
+def _line_cells(xy, sizes, lines=None):
+    last = sizes.cumsum() - 1
+    start = np.column_stack((last - sizes + 1, last)).ravel()
     points = xy[start]
-    targets = xy[start + np.tile([1, -1], len(lines))]
+    targets = xy[start + np.tile([1, -1], len(sizes))]
     graph = _successors(points, targets - points)
     if graph is None:
         return None
     successor, node, minima = graph
-    polygons, owner = _short_faces(xy, start, np.repeat(sizes[take] - 1, 2), successor, node)
+    polygons, owner = _short_faces(xy, start, np.repeat(sizes - 1, 2), successor, node)
     active = owner == np.arange(len(owner))
     heads = np.flatnonzero(active)
     # A disconnected island inside a short shell needs GEOS hole assignment.
@@ -113,7 +116,12 @@ def _batched_cells(border):
     # Removing only edges shared by two completed faces preserves every
     # remaining face. Ignore the new perimeters around groups of fast faces.
     keep = ~fast.reshape(-1, 2).all(axis=1)
-    cells = shapely.get_parts(shapely.polygonize(lines[keep]))
+    if lines is None:
+        indices = np.repeat(np.arange(keep.sum()), sizes[keep])
+        residual = shapely.linestrings(xy[np.repeat(keep, sizes)], indices=indices)
+    else:
+        residual = lines[keep]
+    cells = shapely.get_parts(shapely.polygonize(residual))
     edges = _shell_edges(cells, np.flatnonzero(np.repeat(keep, 2)), points, targets)
     if edges is None:
         return None
@@ -130,3 +138,14 @@ def cut_cells(border):
         if cells is not None:
             return cells
     return shapely.get_parts(shapely.polygonize([border]))
+
+
+def crossing_cells(rings, edges, grid):
+    """Split terrain at footprint edges, preserving GEOS traversal order."""
+    if len(rings) >= 4096:
+        paths = cut_nodes(rings, edges, grid)
+        if paths is not None:
+            cells = _line_cells(*paths)
+            if cells is not None:
+                return cells
+    return cut_cells(shapely.union_all(np.r_[rings, edges], grid_size=grid))

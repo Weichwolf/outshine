@@ -21,7 +21,7 @@ from outshine.architecture.transport.route_class import (
     route_storey,
 )
 from outshine.geometry import triangle_projection
-from outshine.geometry.cut_cells import cut_cells
+from outshine.geometry.cut_cells import crossing_cells
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.segment_crossings import crossing_mask, triangle_parents
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, incident_triangles
@@ -1121,10 +1121,9 @@ def partition_triangles(
 
 
 def _split_crossings(ground, materials, footprints, cover_base, source, rings, edges):
-    # A micron grid makes coincident edges stable during GEOS noding.
+    # A micron grid makes coincident edges stable during noding.
     grid = 1e-6
-    border = shapely.union_all(np.r_[rings, edges], grid_size=grid)
-    cells = cut_cells(border)
+    cells = crossing_cells(rings, edges, grid)
     samples = shapely.point_on_surface(cells)
     cell, parent = triangle_parents(ground, source, samples)
     labels = surface_labels(
