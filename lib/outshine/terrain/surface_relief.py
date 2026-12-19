@@ -11,6 +11,7 @@ from outshine.geometry.mesh_buffers import (
     weld_triangle_corners,
 )
 from outshine.geometry.polygons import mesh_footprint, polygonal_area
+from outshine.geometry.segment_crossings import bounded_pairs, segment_distance
 from outshine.geometry.triangulation import (
     improve_terrain_diagonals,
     split_edges,
@@ -50,30 +51,40 @@ def indexed_boundary_distance(boundary):
         bounds[:, 2:] = np.nextafter(bounds[:, 2:] + reach, np.inf)
         return shapely.STRtree(shapely.box(*bounds.T))
 
+    @lru_cache(maxsize=1)
+    def endpoints():
+        return shapely.get_coordinates(index.geometries).reshape(-1, 2, 2).transpose(1, 2, 0).copy()
+
     def clearance(xy, reach):
         result = np.full(len(xy), np.inf)
-        first = 0
         # A second tree only pays for itself with enough sample positions.
+        search = None
         if reach is not None and 0 < reach < np.inf and len(xy) >= max(128, len(index) // 4):
-            # Expand edge envelopes once. Only original edges determine distance.
             search = band(reach)
-            batch = max(1, min(8192, (1 << 21) // max(1, len(index))))
-            while first < len(xy):
-                points = shapely.points(xy[first:first + batch])
-                hits, segments = search.query(points)
-                # Dense overlaps make enumerating every pair more expensive
-                # than walking the tree to the nearest segment.
-                if len(hits) > 16 * len(points):
-                    break
-                gaps = shapely.distance(points[hits], index.geometries[segments])
-                np.minimum.at(result[first:first + batch], hits, gaps)
-                first += len(points)
+        for first in range(0, len(xy), 8192):
+            batch = xy[first:first + 8192]
+            points = shapely.points(batch)
+            # A cluster of overlapping envelopes should only switch its
+            # own batch to nearest-neighbour traversal.
+            pairs = bounded_pairs(search, points, 16 * len(points)) if search is not None else None
+            if pairs is None:
+                (hits, _), gaps = index.query_nearest(
+                    points, max_distance=reach, all_matches=False, return_distance=True,
+                )
+                result[first + hits] = gaps
+            else:
+                hits, segments = pairs
+                if len(hits) < 256:
+                    gaps = shapely.distance(points[hits], index.geometries[segments])
+                else:
+                    (x0, y0), (x1, y1) = endpoints()
+                    x, y = np.asarray(batch, dtype=float)[:, :2].T
+                    gaps = segment_distance(
+                        x[hits], y[hits], x0[segments], y0[segments], x1[segments], y1[segments],
+                    )
+                np.minimum.at(result[first:first + len(points)], hits, gaps)
+        if search is not None:
             result[result > reach] = np.inf
-        if first < len(xy):
-            (hits, _), gaps = index.query_nearest(
-                shapely.points(xy[first:]), max_distance=reach, all_matches=False, return_distance=True,
-            )
-            result[first + hits] = gaps
         return result
 
     def distance(xy, reach, *, project=False):

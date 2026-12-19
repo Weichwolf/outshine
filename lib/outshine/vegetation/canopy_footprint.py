@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from scipy.spatial import cKDTree
 
+from outshine.geometry.segment_crossings import segment_distance
 from outshine.terrain.cover_cache import cached_cover
 from outshine.vegetation.canopy_light import STAND_LIGHT_BLEND_M
 from outshine.water.shore_grade import smoothstep
@@ -162,18 +163,7 @@ class CrownSupport:
             return shapely.distance(self.boundary, shapely.points(points))
         distance = np.full(len(x), STAND_LIGHT_BLEND_M)
         for (x0, y0), (x1, y1) in zip(a[near], b[near], strict=True):
-            dx, dy = x1 - x0, y1 - y0
-            length2 = dx * dx + dy * dy
-            u, v = x - x0, y - y0
-            if length2 == 0:
-                d = np.sqrt(u * u + v * v)
-            else:
-                t = (u * dx + v * dy) / length2
-                d = abs((v * dx - u * dy) / length2) * sqrt(length2)
-                before, after = t <= 0, t >= 1
-                d[before] = np.sqrt(u[before]**2 + v[before]**2)
-                d[after] = np.sqrt((x[after] - x1)**2 + (y[after] - y1)**2)
-            np.minimum(distance, d, out=distance)
+            np.minimum(distance, segment_distance(x, y, x0, y0, x1, y1), out=distance)
         return distance
 
     def weights(self, points):

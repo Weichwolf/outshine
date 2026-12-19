@@ -8,7 +8,11 @@ import numpy as np
 import shapely
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw
-from outshine.geometry.segment_crossings import crossing_mask, triangle_parents
+from outshine.geometry.segment_crossings import (
+    crossing_mask,
+    segment_distance,
+    triangle_parents,
+)
 from outshine.materials.aeolian_sand import (
     SAND_DETAIL,
     SAND_PROFILES,
@@ -1132,6 +1136,30 @@ class GroundSurfaceTest(unittest.TestCase):
             for reach in (0.5, 1.0, 24.0, None):
                 wanted = expected if reach is None else np.where(expected <= reach, expected, np.inf)
                 np.testing.assert_array_equal(distance(xy, reach), wanted)
+
+    def test_clearance_resumes_sparse_queries_after_an_overlapping_block(self):
+        dense = [[(-10., 0.), (-5., 0.)]] * 24
+        sparse = [[(1., 0.), (5., 1.)], [(6., 0.), (6., 0.)]]
+        boundary = shapely.MultiLineString(dense + sparse)
+        x = np.r_[np.linspace(-10., -5., 8192), np.linspace(.5, 7., 2048)]
+        xy = np.column_stack((x, .25 * np.sin(x)))
+        expected = shapely.distance(shapely.points(xy), boundary)
+        expected[expected > .75] = np.inf
+        with patch("outshine.terrain.surface_relief.segment_distance", wraps=segment_distance) as project:
+            actual = indexed_boundary_distance(boundary)(xy, .75)
+        project.assert_called_once()
+        self.assertTrue(np.all(project.call_args.args[0] > 0))
+        np.testing.assert_array_equal(actual, expected)
+
+    def test_segment_distance_matches_original_edges_and_endpoints(self):
+        rng = np.random.default_rng(925)
+        a, b, xy = rng.uniform(-4000., 4000., (3, 4096, 2))
+        b[:128] = a[:128]
+        xy[128:256] = a[128:256]
+        xy[256:384] = b[256:384]
+        edges = shapely.linestrings(np.stack((a, b), axis=1))
+        expected = shapely.distance(shapely.points(xy), edges)
+        np.testing.assert_array_equal(segment_distance(*xy.T, *a.T, *b.T), expected)
 
     def test_repeated_corner_projections_keep_ties_misses_and_original_order(self):
         edge = shapely.MultiLineString([[(-4, 0), (4, 0)], [(0, -4), (0, 4)]])

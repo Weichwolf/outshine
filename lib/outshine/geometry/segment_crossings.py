@@ -4,6 +4,19 @@ import numpy as np
 import shapely
 
 
+def segment_distance(x, y, x0, y0, x1, y1):
+    """Match the segment projection, including clamped and coincident endpoints."""
+    dx, dy = x1 - x0, y1 - y0
+    u, v = x - x0, y - y0
+    length2 = dx * dx + dy * dy
+    safe = np.where(length2 == 0, 1., length2)
+    t = (u * dx + v * dy) / safe
+    normal = abs((v * dx - u * dy) / safe) * np.sqrt(safe)
+    start = np.sqrt(u * u + v * v)
+    end = np.sqrt((x - x1)**2 + (y - y1)**2)
+    return np.where(t <= 0, start, np.where(t >= 1, end, normal))
+
+
 def _contacts(triangles, lines, tolerance):
     # A separating axis is normal to a triangle edge or to the segment.
     # Classify only strict signs. Defer uncertain contacts to GEOS.
