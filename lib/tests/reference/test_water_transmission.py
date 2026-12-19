@@ -603,6 +603,30 @@ void main() {
         np.testing.assert_allclose(areas.sum(axis=0), [1 / 24, 1 / 6, -1 / 6])
         np.testing.assert_allclose(points[:, 3], 0.2 * (points[:, 0] + 2))
 
+    def test_receiver_prepass_keeps_visible_faces_in_draw_order_at_capture_resolution(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001 - glcontext may raise a plain Exception.
+            self.skipTest(f"GLSL context unavailable: {error}")
+        # The second triangle occludes the first, ties the third, and
+        # covers part of the fourth. The fifth misses every sample.
+        triangle = np.array([[-.9, -.9, .5, 1], [0, -.9, .5, 1], [-.9, .9, .5, 1]], "f4")
+        front = triangle.copy()
+        front[:, 2] = 0
+        partial = triangle.copy()
+        partial[:, 0] += .25
+        tiny = triangle.copy()
+        tiny[:, :2] *= 1e-5
+        clip = np.vstack((triangle, front, front, partial, tiny))
+        faces = np.arange(len(clip)).reshape(-1, 3)
+        with context as ctx:
+            actual = glsl._visible_receivers(ctx, clip, faces)
+            np.testing.assert_array_equal(actual, faces[[1, 3]])
+            # An empty capture still supplies the transparent transmission map.
+            np.testing.assert_array_equal(glsl._visible_receivers(ctx, clip, faces[-1:]), faces[-1:])
+
     def test_aperture_masks_match_individual_clip_planes_and_visibility(self):
         rng = np.random.default_rng(47)
         x, y, forward = rng.uniform(-2, 2, (3, 250))
