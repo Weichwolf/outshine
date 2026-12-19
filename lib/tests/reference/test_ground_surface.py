@@ -8,7 +8,7 @@ import numpy as np
 import shapely
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw
-from outshine.geometry.segment_crossings import crossing_mask
+from outshine.geometry.segment_crossings import crossing_mask, triangle_parents
 from outshine.materials.aeolian_sand import (
     SAND_DETAIL,
     SAND_PROFILES,
@@ -269,6 +269,29 @@ class GroundSurfaceTest(unittest.TestCase):
             lines = np.array([[[0.5, y], [1., 1.]]])
             hits = crossing_mask(xy, lines, shapely.linestrings(lines))
             self.assertEqual(hits.tolist(), [expected])
+
+    def test_cell_parents_keep_strict_contacts_and_order_across_batches(self):
+        triangle = np.array([[0., 0.], [1., 0.], [0., 1.]])
+        faces = np.array([triangle, triangle[::-1], 1 - triangle, triangle[[0, 0, 1]]])
+        xy = np.random.default_rng(3491).uniform(-.25, 1.25, (16400, 2))
+        xy[-6:] = [
+            [0., 0.], [.5, 0.], [.5, .5], [.5, np.nextafter(.5, 0.)],
+            [.5, np.nextafter(.5, 1.)], [.25, .25],
+        ]
+        samples = shapely.points(xy)
+        source = shapely.polygons(faces)
+        expected = shapely.STRtree(source).query(samples, predicate="within")
+        np.testing.assert_array_equal(triangle_parents(faces, source, samples), expected)
+
+    def test_dense_cell_overlap_falls_back_without_losing_previous_matches(self):
+        faces = np.repeat([[[0., 0.], [1., 0.], [0., 1.]]], 12, axis=0)
+        faces[0] += 2
+        xy = np.full((16500, 2), 2.25)
+        xy[16384:] = .25
+        samples = shapely.points(xy)
+        source = shapely.polygons(faces)
+        expected = shapely.STRtree(source).query(samples, predicate="within")
+        np.testing.assert_array_equal(triangle_parents(faces, source, samples), expected)
 
     def test_shared_cut_edges_keep_snapped_line_and_polygon_order(self):
         rng = np.random.default_rng(3491)

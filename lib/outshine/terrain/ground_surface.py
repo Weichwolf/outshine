@@ -22,7 +22,7 @@ from outshine.architecture.transport.route_class import (
 )
 from outshine.geometry import triangle_projection
 from outshine.geometry.face_windows import scan_window_faces
-from outshine.geometry.segment_crossings import crossing_mask
+from outshine.geometry.segment_crossings import crossing_mask, triangle_parents
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, incident_triangles
 from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.sources.vector_geometry import metric_tile_features
@@ -1120,7 +1120,7 @@ def _split_crossings(ground, materials, footprints, cover_base, source, rings, e
     border = shapely.union_all(np.r_[rings, edges], grid_size=grid)
     cells = shapely.get_parts(shapely.polygonize([border]))
     samples = shapely.point_on_surface(cells)
-    cell, parent = shapely.STRtree(source).query(samples, predicate="within")
+    cell, parent = triangle_parents(ground, source, samples)
     labels = surface_labels(
         samples[cell], materials[parent], footprints, cover_base=cover_base,
     )
