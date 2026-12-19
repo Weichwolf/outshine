@@ -88,6 +88,34 @@ class RegionalPartitionTest(TestCase):
             np.testing.assert_array_equal(actual[0], expected[0])
             np.testing.assert_array_equal(actual[1], expected[1])
 
+    def test_projected_outline_preserves_holes_overlaps_and_split_edges(self):
+        from outshine.geometry.polygons import projected_union
+
+        x, y = np.meshgrid(np.arange(25), np.arange(25))
+        corners = np.stack((x, y), axis=-1)
+        quads = np.stack((
+            corners[:-1, :-1], corners[:-1, 1:], corners[1:, 1:], corners[1:, :-1],
+        ), axis=2)
+        keep = np.ones((24, 24), dtype=bool)
+        keep[5:15, 5:15] = False
+        xy = quads[keep][:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3, 2)
+        xy[::3] = xy[::3, ::-1]
+        extra = [
+            [[3, 3], [7, 7], [3, 7]],  # Crosses the hole boundary.
+            [[9, 9], [10, 9], [10, 10]],  # Island within the hole.
+            [[24, 1], [24, 12], [27, 4]],  # Meets eleven unit edges.
+            [[1, 1], [2, 1], [1, 2]],  # Nested in the existing surface.
+        ]
+        triangles = np.concatenate((xy, xy[:100], extra)).astype(float)
+        panels = shapely.polygons(triangles)
+        for grid in (None, 1e-6):
+            expected = shapely.union_all(panels, grid_size=grid)
+            with patch.object(shapely, "union_all", side_effect=AssertionError):
+                result = projected_union(panels, grid)
+            self.assertTrue(result.is_valid)
+            self.assertTrue(result.equals(expected))
+            self.assertEqual(shapely.get_precision(result), 0.)
+
     def test_mesh_footprints_follow_projected_faces_but_not_heights_or_indices(self):
         from outshine.geometry.polygons import mesh_footprint
 

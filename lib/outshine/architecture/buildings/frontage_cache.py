@@ -28,7 +28,7 @@ def _key(forms, neighbours, features, water, ground, pavement, wall_ground):
         return None
     # Bump when the entrance, stair or walk fitting rules change.
     recipe = (
-        "frontages-v1", np.__version__, scipy.__version__, shapely.__version__,
+        "frontages-v2", np.__version__, scipy.__version__, shapely.__version__,
         shapely.geos_version, solver, FIT_BUDGET, wall_ground is not None,
     )
     digest = sha256(repr(recipe).encode())

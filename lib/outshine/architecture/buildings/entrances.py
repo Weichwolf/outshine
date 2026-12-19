@@ -20,7 +20,7 @@ from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.route_graph import NON_PUBLIC
 from outshine.geometry.mesh_buffers import vertical_faces
 from outshine.geometry.partition_cache import cached_boundary
-from outshine.geometry.polygons import polygonal_area
+from outshine.geometry.polygons import polygonal_area, projected_union
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
@@ -545,13 +545,13 @@ def _pavement_area(meshes, *, cache, grid_size=None):
         return shapely.GeometryCollection()
 
     def dissolve():
-        return shapely.union_all(
+        return projected_union(
             np.concatenate([_surface_areas(xy) for xy in batches]), grid_size=grid_size,
         )
 
     if cache is None:
         return dissolve()
-    recipe = ("entry-pavement-v1", shapely.__version__, shapely.geos_version, CONTACT_TOLERANCE_M, grid_size)
+    recipe = ("entry-pavement-v2", shapely.__version__, shapely.geos_version, CONTACT_TOLERANCE_M, grid_size)
     digest = sha256(repr(recipe).encode())
     for xy in batches:
         digest.update(repr((xy.shape, xy.dtype.str)).encode())
