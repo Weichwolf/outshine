@@ -80,6 +80,10 @@ Design Python stages for [realtime reuse](lib/ARCHITECTURE.md#realtime-reuse).
 Prioritize removing work and moving fewer bytes across complete views.
 Use compute shaders where measured gains survive transfers and synchronization.
 Verify both scene quality and cost through the normal camera entry point.
+Reduce geometry before generation according to its projected contribution.
+Pixel identity is diagnostic. Accept small visual differences when a measured
+speedup justifies them after inspection in stills and motion. Preserve usable
+connections, support, coverage and temporal stability.
 
 ## Visual acceptance
 

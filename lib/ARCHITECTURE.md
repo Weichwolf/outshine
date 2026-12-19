@@ -279,6 +279,14 @@ worker or GPU pass must be able to consume the same spatial partition and
 selection rules without recreating a Python object graph. Keep physical
 contacts available independently of visual detail.
 
+Choose representation before mesh construction. Use projected size, silhouette
+error and parallax to choose detailed geometry, clusters, impostors or filtered
+coverage. Keep the highest detail where the viewer can resolve it. Track
+generated, uploaded and submitted triangles and bytes by layer and pass.
+Compare the cost with visible coverage and indirect contributions. Inspect
+transitions during movement. Small image differences can be worth a measured
+speedup. Record the visible trade-off and preserve functional geometry.
+
 Eliminate redundant work before accelerating a kernel. Compare bounded CPU
 batches with compute shaders for dense parallel stages such as cover fields,
 mip generation and instance compaction. Keep GPU results resident for later
