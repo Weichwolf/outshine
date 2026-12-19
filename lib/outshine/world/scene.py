@@ -120,7 +120,11 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M, view_sector
-from outshine.terrain.horizon_cover import WoodlandSupport, distant_cover
+from outshine.terrain.horizon_cover import (
+    WoodlandSupport,
+    cover_receipts,
+    distant_cover,
+)
 from outshine.terrain.inferred_scree import inferred_scree_field
 from outshine.terrain.jointed_granite import granite_grus_apron, jointed_granite
 from outshine.terrain.land_cover import (
@@ -754,7 +758,7 @@ class SceneView:
         self.far = region.far
         self.faces = region.faces
         self.skyline = region.skyline
-        self.terrain_cover_sources = region.terrain_cover_sources
+        self._cover_place = place
         self.transport = region.transport
         self.gravel_trails = region.gravel_trails
         self.rocky_trails = region.rocky_trails
@@ -3415,7 +3419,14 @@ class SceneView:
         )
 
     @cached_property
+    def terrain_cover_receipts(self):
+        return cover_receipts(*self.region.terrain_cover_sources)
+
+    @cached_property
     def terrain_cover(self):
+        return self.build_terrain_cover(include_horizon=True)
+
+    def build_terrain_cover(self, *, include_horizon):
         sparse_woodland = None
         if self.sparse_tree_profiles:
             sparse_woodland = partial(
@@ -3431,7 +3442,8 @@ class SceneView:
                     self.woodland_prior, sources.reach, sources.extent, self.stands.woodland,
                 )
         return distant_cover(
-            *self.terrain_cover_sources,
+            self.source, self._cover_place, self.focal, self.terrain_cover_receipts,
+            include_horizon=include_horizon,
             sand_material=self.sand.sand if self.sand else None,
             sand_footprint=self.sand_footprint,
             sand_vegetation=self.sand_vegetation,
@@ -3694,7 +3706,7 @@ class SceneView:
                 climate_normals().receipt,
                 climate_normals().surface_receipt,
                 *self.transport.receipts,
-                *self.terrain_cover.receipts,
+                *self.terrain_cover_receipts,
             ),
         )
 

@@ -148,13 +148,14 @@ for code, name in {
 
 @dataclass(frozen=True)
 class HorizonCover:
-    pixels: np.ndarray
+    pixels: np.ndarray | None
     transform: tuple[float, float, float, float]
     receipts: tuple[dict, ...] = ()
     regional: LandscapeCover | None = None
     woodland_profile: np.ndarray | None = None
     crown_side_ratio: float = 1.0
     crown_envelope: CrownEnvelope | None = None
+    reserved_size: int | None = None
 
 
 @dataclass(frozen=True)
@@ -230,14 +231,28 @@ def crown_floor(xy, scale, area, view, focal, latitude, leaf_area, *, omitted=No
     return CrownFloor(unresolved, grade)
 
 
+def cover_receipts(source, place, snapshot, focal, cache, pins):
+    """Resolve the source manifest independently of the requested texture layers."""
+    specs = list(cover_source_specs(source, place, snapshot, focal))
+    if pins is not None:
+        for _, _, url in specs:
+            if url not in pins:
+                raise ValueError(f"Unpinned horizon land cover source: {url}")
+    with ThreadPoolExecutor(max_workers=6) as workers:
+        receipts = list(workers.map(lambda row: acquire(row, cache, fetch=True), specs))
+    for receipt in receipts:
+        if pins is not None and pins[receipt["url"]] != receipt["sha256"]:
+            raise ValueError(f"Changed horizon land cover source: {receipt['url']}")
+    return tuple(receipts)
+
+
 def distant_cover(
     source,
     place,
-    snapshot,
     focal,
-    cache,
-    pins,
+    receipts,
     *,
+    include_horizon=True,
     sand_material=None,
     sand_footprint=None,
     sand_vegetation=None,
@@ -259,13 +274,6 @@ def distant_cover(
     crown_sites=None,
     local_crown_radius=0.0,
 ):
-    specs = list(cover_source_specs(source, place, snapshot, focal))
-    if pins is not None:
-        for _, _, url in specs:
-            if url not in pins:
-                raise ValueError(f"Unpinned horizon land cover source: {url}")
-    with ThreadPoolExecutor(max_workers=6) as workers:
-        receipts = list(workers.map(lambda row: acquire(row, cache, fetch=True), specs))
     anchor = ecef(source.lat, source.lon, source.datum)
     horizontal = axes(source.lat, source.lon)[:2].T
 
@@ -280,8 +288,6 @@ def distant_cover(
 
     footprints = []
     for receipt in receipts:
-        if pins is not None and pins[receipt["url"]] != receipt["sha256"]:
-            raise ValueError(f"Changed horizon land cover source: {receipt['url']}")
         footprints.extend(tile_cover(source, receipt, project))
     if sand_footprint is not None:
         sand_footprint = shapely.make_valid(shapely.transform(sand_footprint, project))
@@ -334,6 +340,7 @@ def distant_cover(
     cover = rasterize_cover(
         footprints,
         view_sector(place, focal, HORIZON_RANGE_M).bounds,
+        include_horizon=include_horizon,
         sand_material=sand_material,
         sand_footprint=sand_footprint,
         mineral_footprints=mineral_footprints,
@@ -1413,75 +1420,11 @@ def regional_grid(lower, upper, focal, texel_m):
     return first * step, stop * step, stop - first
 
 
-def rasterize_cover(
-    footprints, bounds, size=COVER_SIZE, *, sand_material=None, sand_footprint=None,
-    mineral_footprints=(), woodland_stands=(), woodland_openings=None, source=None, atlas=None,
-    vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
-    regional_texel_m=None, deciduous_leaf_area=1.0, open_ground=None, ground_material="ground",
-    woodland_habitat=None, woodland_support=None, crown_view=None, sparse_woodland=None, rooted_cover=None,
-    omitted_fraction=None,
+def _horizon_pixels(
+    source, lower, upper, size, codes, stocking, palette, woodland, forest_structure, open_ground,
+    vegetation_prior, rooted_cover, stocked_depth, crown_view, crown_side_ratio, sparse_woodland, contrast,
 ):
-    lower, upper = np.asarray(bounds).reshape(2, 2)
-    scale = 1.0 / (upper - lower)
-    surfaces = COVER_MATERIALS.copy()
-    if open_ground is not None:
-        surfaces["distant terrain"] = SURFACES[ground_material]
-    if sand_footprint is not None:
-        footprints = [*footprints, (len(COVER_MATERIALS), sand_footprint)]
-    if sand_material is not None:
-        surfaces[sand_material if sand_footprint is not None else "sand"] = SURFACES[sand_material]
-    if mineral_footprints:
-        footprints = list(footprints)
-        for material, footprint in mineral_footprints:
-            footprints.append((len(surfaces), footprint))
-            surfaces[material] = SURFACES[material]
-    raster_options = {
-        "source": source,
-        "atlas": atlas,
-        "procedural_open": open_ground is not None,
-        "woodland_stands": woodland_stands if vegetation_prior is not None else (),
-        "woodland_openings": woodland_openings if vegetation_prior is not None else None,
-        "woodland_habitat": woodland_habitat,
-        "woodland_support": woodland_support,
-        "seed": seed,
-    }
-    codes, stocking = rasterize_samples(footprints, lower, upper, (size, size), **raster_options)
-    stocked_depth = ordinary_crown_depth() if stocking is not None else None
-    crown_side_ratio = 1.0
-    crown_normal_lengths = None
-    if stocking is not None and forest_structure is None:
-        overhead, side = ordinary_crown_projection()
-        crown_side_ratio = side / overhead
-        crown_normal_lengths = ordinary_crown_normal_lengths()
     values = Image.fromarray(codes)
-    palette = np.zeros((256, 4), dtype=np.uint8)
-    woodland = {}
-    if vegetation_prior is not None:
-        vegetation_straw = vegetation_prior.straw if straw is None else straw
-        for name in FAR_LAYER_COVER:
-            if name == "wood":
-                continue
-            substrate = SURFACES["forest floor"] if name == "mangrove" else surfaces[name]
-            surfaces[name] = filtered_vegetation_surface(
-                name, substrate, vegetation_prior, vegetation_straw, source.lat,
-            )
-        woodland = {
-            COVER_CODES[name]: woodland_optics(
-                vegetation_prior, vegetation_straw, source.lat, species,
-                deciduous_leaf_area=deciduous_leaf_area,
-                crown_normal_lengths=(
-                    crown_normal_lengths if species in (None, "broadleaf", "evergreen conifer") else None
-                ),
-            )
-            for name, species in {"wood": None, **WOODLAND_STANDS}.items()
-        }
-        for name in ("wood", *WOODLAND_STANDS):
-            optics = woodland[COVER_CODES[name]]
-            closure = optics.effective_closure(optics.closure)
-            material = (1 - closure) * optics.ground + closure * optics.crown
-            surfaces[name] = material[:3], material[3]**0.25
-    for code, (colour, roughness) in enumerate(surfaces.values()):
-        palette[code] = np.rint(np.asarray((*colour, roughness)) * 255)
     # Filter material channels independently. The fourth channel is roughness.
     channels = [
         values.point(channel.tolist()).resize((size, size), Image.Resampling.BOX)
@@ -1529,14 +1472,7 @@ def rasterize_cover(
                     crown_view=crown_view, crown_side_ratio=crown_side_ratio,
                 )
             woodland_profile[[0, -1], :] = woodland_profile[:, [0, -1]] = 0
-    contrast = None
-    sparse_cover = 0.0
-    pitch = (upper - lower) / size
-    if vegetation_prior is not None:
-        amount = vegetation_fractions(SPARSE_VEGETATION, vegetation_prior)[:-1].sum()
-        # The 8-bit cover map cannot represent exactly ten percent.
-        sparse_cover = min(round(255 * amount), int(255 * SPARSE_COVER_LIMIT)) / 255
-        contrast = vegetation_contrast(codes, source, lower, pitch, seed, sparse_cover)
+    if contrast is not None:
         pixels[..., :3] = np.rint(pixels[..., :3] * contrast[..., None])
         if woodland_profile is not None:
             scaled = woodland_profile[..., 1:3] * contrast[..., None]
@@ -1550,14 +1486,103 @@ def rasterize_cover(
             woodland_profile[:] = np.rint(woodland_profile * (1 - crowns[..., 4:]))
     pixels[[0, -1], :, :] = palette[0]
     pixels[:, [0, -1], :] = palette[0]
+    return pixels, woodland_profile
+
+
+def rasterize_cover(
+    footprints, bounds, size=COVER_SIZE, *, include_horizon=True, sand_material=None, sand_footprint=None,
+    mineral_footprints=(), woodland_stands=(), woodland_openings=None, source=None, atlas=None,
+    vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
+    regional_texel_m=None, deciduous_leaf_area=1.0, open_ground=None, ground_material="ground",
+    woodland_habitat=None, woodland_support=None, crown_view=None, sparse_woodland=None, rooted_cover=None,
+    omitted_fraction=None,
+):
+    lower, upper = np.asarray(bounds).reshape(2, 2)
+    scale = 1.0 / (upper - lower)
+    surfaces = COVER_MATERIALS.copy()
+    if open_ground is not None:
+        surfaces["distant terrain"] = SURFACES[ground_material]
+    if sand_footprint is not None:
+        footprints = [*footprints, (len(COVER_MATERIALS), sand_footprint)]
+    if sand_material is not None:
+        surfaces[sand_material if sand_footprint is not None else "sand"] = SURFACES[sand_material]
+    if mineral_footprints:
+        footprints = list(footprints)
+        for material, footprint in mineral_footprints:
+            footprints.append((len(surfaces), footprint))
+            surfaces[material] = SURFACES[material]
+    raster_options = {
+        "source": source,
+        "atlas": atlas,
+        "procedural_open": open_ground is not None,
+        "woodland_stands": woodland_stands if vegetation_prior is not None else (),
+        "woodland_openings": woodland_openings if vegetation_prior is not None else None,
+        "woodland_habitat": woodland_habitat,
+        "woodland_support": woodland_support,
+        "seed": seed,
+    }
+    grid = None
+    if vegetation_prior is not None and focal is not None and regional_texel_m is not None:
+        grid = regional_grid(lower, upper, focal, regional_texel_m)
+    stocked_depth = ordinary_crown_depth() if woodland_habitat is not None else None
+    crown_side_ratio = 1.0
+    crown_normal_lengths = None
+    if woodland_habitat is not None and forest_structure is None:
+        overhead, side = ordinary_crown_projection()
+        crown_side_ratio = side / overhead
+        crown_normal_lengths = ordinary_crown_normal_lengths()
+    palette = np.zeros((256, 4), dtype=np.uint8)
+    woodland = {}
+    if vegetation_prior is not None:
+        vegetation_straw = vegetation_prior.straw if straw is None else straw
+        for name in FAR_LAYER_COVER:
+            if name == "wood":
+                continue
+            substrate = SURFACES["forest floor"] if name == "mangrove" else surfaces[name]
+            surfaces[name] = filtered_vegetation_surface(
+                name, substrate, vegetation_prior, vegetation_straw, source.lat,
+            )
+        woodland = {
+            COVER_CODES[name]: woodland_optics(
+                vegetation_prior, vegetation_straw, source.lat, species,
+                deciduous_leaf_area=deciduous_leaf_area,
+                crown_normal_lengths=(
+                    crown_normal_lengths if species in (None, "broadleaf", "evergreen conifer") else None
+                ),
+            )
+            for name, species in {"wood": None, **WOODLAND_STANDS}.items()
+        }
+        for name in ("wood", *WOODLAND_STANDS):
+            optics = woodland[COVER_CODES[name]]
+            closure = optics.effective_closure(optics.closure)
+            material = (1 - closure) * optics.ground + closure * optics.crown
+            surfaces[name] = material[:3], material[3]**0.25
+    for code, (colour, roughness) in enumerate(surfaces.values()):
+        palette[code] = np.rint(np.asarray((*colour, roughness)) * 255)
+    sparse_cover = 0.0
+    if vegetation_prior is not None:
+        amount = vegetation_fractions(SPARSE_VEGETATION, vegetation_prior)[:-1].sum()
+        # The 8-bit cover map cannot represent exactly ten percent.
+        sparse_cover = min(round(255 * amount), int(255 * SPARSE_COVER_LIMIT)) / 255
+
+    def samples():
+        codes, stocking = rasterize_samples(footprints, lower, upper, (size, size), **raster_options)
+        contrast = None
+        if vegetation_prior is not None:
+            contrast = vegetation_contrast(codes, source, lower, (upper - lower) / size, seed, sparse_cover)
+        return codes, stocking, contrast
+
+    # Without a separate regional grid both layers need the same samples.
+    shared = samples() if grid is None else None
     regional = None
-    if contrast is not None and focal is not None:
+    if vegetation_prior is not None and focal is not None:
         # The regional surface retains its own substrate under the sparse plants.
         foliage, roughness = filtered_vegetation_surface(
             SPARSE_VEGETATION, None, vegetation_prior, vegetation_straw, source.lat,
         )
-        palette[SPARSE_CODE] = np.rint(np.asarray((*foliage, roughness)) * 255)
-        if regional_texel_m is not None and (grid := regional_grid(lower, upper, focal, regional_texel_m)):
+        regional_palette = palette.copy()
+        regional_palette[SPARSE_CODE] = np.rint(np.asarray((*foliage, roughness)) * 255)
+        if grid is not None:
             lower_regional, upper_regional, regional_size = grid
             pitch = (upper_regional - lower_regional) / regional_size
             codes, stocking = rasterize_samples(
@@ -1567,8 +1592,10 @@ def rasterize_cover(
             contrast = vegetation_contrast(codes, source, lower_regional, pitch, seed, sparse_cover)
         else:
             lower_regional = lower
+            pitch = (upper - lower) / size
+            codes, stocking, contrast = shared
         regional = regional_vegetation(
-            codes, palette, contrast, lower_regional, pitch, focal, sparse_cover=sparse_cover,
+            codes, regional_palette, contrast, lower_regional, pitch, focal, sparse_cover=sparse_cover,
             source=source, structure=forest_structure, woodland=woodland, open_ground=open_ground,
             crown_view=crown_view, stocking=stocking,
             moss_suitability=vegetation_prior.moss,
@@ -1576,6 +1603,17 @@ def rasterize_cover(
             omitted_fraction=omitted_fraction,
             crown_side_ratio=crown_side_ratio,
         )
+    # A regional canopy profile ensures that canopy lighting stays enabled
+    # regardless of the distant stand mask. Preserve atlas slots and UVs.
+    if not include_horizon and shared is None and regional is not None and regional.woodland_profile is not None:
+        return HorizonCover(
+            None, (*lower, *scale), regional=regional, crown_side_ratio=crown_side_ratio, reserved_size=size,
+        )
+    codes, stocking, contrast = shared if shared is not None else samples()
+    pixels, woodland_profile = _horizon_pixels(
+        source, lower, upper, size, codes, stocking, palette, woodland, forest_structure, open_ground,
+        vegetation_prior, rooted_cover, stocked_depth, crown_view, crown_side_ratio, sparse_woodland, contrast,
+    )
     return HorizonCover(
         pixels, (*lower, *scale), regional=regional, woodland_profile=woodland_profile,
         crown_side_ratio=crown_side_ratio,

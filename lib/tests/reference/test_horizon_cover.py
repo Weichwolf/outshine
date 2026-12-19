@@ -1372,6 +1372,36 @@ class HorizonCoverTest(unittest.TestCase):
             self.assertEqual(result[10, 10], names["woodland opening"])
             self.assertEqual(result[10, 5], names["wood with Scots pine"])
 
+    def test_occluded_horizon_keeps_independent_regional_optics(self):
+        source = SimpleNamespace(lat=0., lon=0., metres=np.array([111319.49, 111132.]))
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+
+        def sample(lat, lon):
+            return SimpleNamespace(score=np.full_like(lat, 0.8), conifer_share=np.zeros_like(lat))
+
+        args = {
+            "footprints": [], "bounds": (6000, -600, 9000, 600), "size": 64, "source": source,
+            "vegetation_prior": prior, "focal": 300, "woodland_habitat": SimpleNamespace(sample=sample),
+        }
+        full = rasterize_cover(**args, regional_texel_m=20)
+        with patch.object(horizon_cover, "_horizon_pixels", side_effect=AssertionError), patch.object(
+            horizon_cover, "rasterize_samples", wraps=rasterize_samples,
+        ) as samples:
+            clipped = rasterize_cover(**args, regional_texel_m=20, include_horizon=False)
+            self.assertEqual(samples.call_count, 1)
+            self.assertTrue(samples.call_args.kwargs["subpixels"])
+        self.assertTrue(full.pixels.any())
+        self.assertIsNone(clipped.pixels)
+        self.assertEqual(full.pixels.shape[:2], (clipped.reserved_size,) * 2)
+        self.assertEqual(full.crown_side_ratio, clipped.crown_side_ratio)
+        for name in ("pixels", "roughness", "woodland_profile", "transform"):
+            np.testing.assert_array_equal(getattr(full.regional, name), getattr(clipped.regional, name))
+
+        # Without an independent regional grid the same samples supply both layers.
+        shared = rasterize_cover(**args, include_horizon=False)
+        np.testing.assert_array_equal(shared.pixels, full.pixels)
+        np.testing.assert_array_equal(shared.woodland_profile, full.woodland_profile)
+
     def test_regional_grid_retains_narrow_clearings_in_the_crown_transition(self):
         source = SimpleNamespace(lat=48.6, lon=8.2, metres=np.array([73000, 111000]))
         prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
