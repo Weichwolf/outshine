@@ -13,6 +13,42 @@ from outshine.terrain.native_tracks import NativeTracks, native_track_surfaces
 
 
 class RegionalPartitionTest(TestCase):
+    def test_adaptive_cuts_survive_refinement_and_renumbering_away_from_edges(self):
+        self.draw(adaptive=True)
+        # Split the uncut quad, shift all old vertex IDs and change one
+        # uncut height. Cut parents and their ordered edge runs stay intact.
+        self.vertices = np.vstack(([[1.5, 0, 2], [1.5, 1, 3]], self.vertices))
+        self.vertices[4, 2] += 1
+        self.quads = np.array([[2, 3, 6, 5], [3, 0, 1, 6], [0, 4, 7, 1]])
+        self.labels = np.array([0, 0, 5])
+        self.names[5] = "paving"
+        expected = self.draw(cached=False)
+        with patch.object(shapely, "polygonize", side_effect=AssertionError):
+            actual = self.draw(adaptive=True)
+        self.check_parts(actual, expected)
+        self.assertEqual(len(list(self.cache.glob("*.npz"))), 1)
+
+    def test_adaptive_cuts_follow_parent_fields_edges_and_material_priority(self):
+        def compare(**options):
+            expected = self.draw(cached=False, **options)
+            with patch.object(shapely, "polygonize", wraps=shapely.polygonize) as split:
+                self.check_parts(self.draw(adaptive=True, **options), expected)
+                self.check_parts(self.draw(adaptive=True, **options), expected)
+                split.assert_called_once()
+
+        compare()
+        self.vertices[0, 2] += .25
+        compare()
+        self.labels[0] = 5
+        compare()
+        self.areas = dict(reversed(self.areas.items()))
+        compare()
+        compare(cover_base=0)
+        compare(breaks=[shapely.LineString([(0, .4), (.3, .4)])])
+        for path in self.cache.glob("*.npz"):
+            path.write_bytes(b"incomplete")
+        compare()
+
     def test_walk_cuts_follow_fitted_heights_panel_stations_and_soil_edges(self):
         faces = np.array([[0, 1, 4], [0, 4, 3], [1, 2, 5]])
         blend = np.column_stack((np.zeros(6), self.vertices[:, 0]))
