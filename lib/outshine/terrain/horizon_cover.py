@@ -95,7 +95,9 @@ woodland_pixels_kernel = ContextVar("woodland_pixels_kernel", default=None)
 
 COVER_TILE_ZOOM = 10
 COVER_SIZE = 2048
+REGIONAL_MATERIALS = frozenset(("regional wood", "ground", "grass", "meadow", "scrub", "wetland"))
 REGIONAL_TEXEL_M = 12.0
+REGIONAL_MIP_SPAN = 64
 REGIONAL_SWARD_TEXEL_M = 2 * REGIONAL_TEXEL_M
 SUBPIXEL_BATCH = 4_096
 WOODLAND_STANDS = {
@@ -252,7 +254,7 @@ def distant_cover(
     focal,
     receipts,
     *,
-    include_horizon=True,
+    include_horizon=True, regional_radius=None,
     sand_material=None,
     sand_footprint=None,
     sand_vegetation=None,
@@ -340,7 +342,7 @@ def distant_cover(
     cover = rasterize_cover(
         footprints,
         view_sector(place, focal, HORIZON_RANGE_M).bounds,
-        include_horizon=include_horizon,
+        include_horizon=include_horizon, regional_radius=regional_radius,
         sand_material=sand_material,
         sand_footprint=sand_footprint,
         mineral_footprints=mineral_footprints,
@@ -752,7 +754,7 @@ def _crown_receivers(source, view, enabled, bounds):
         start += len(rows)
 
 
-def open_ground_field(habitat, lower, upper, shape, texel_m, *, regional=False, soil=None):
+def open_ground_field(habitat, lower, upper, shape, texel_m, *, regional=False, soil=None, occupied=None):
     """Sample shade-dependent plants and the mineral response visible through them."""
     mineral_optics = None
     if soil is not None:
@@ -788,7 +790,7 @@ def open_ground_field(habitat, lower, upper, shape, texel_m, *, regional=False, 
             tuple(map(tuple, mineral_optics)) if mineral_optics is not None else None,
             tuple(litter_optics) if sampled_litter else None,
         )
-    field = terrain_field(habitat.source, sample, lower, upper, shape, texel_m, channels, recipe=recipe)
+    field = terrain_field(habitat.source, sample, lower, upper, shape, texel_m, channels, recipe=recipe, occupied=occupied)
     return replace(field, sampled_litter=sampled_litter)
 
 
@@ -973,7 +975,7 @@ def regional_vegetation(
     codes, palette, contrast, lower, pitch, focal, *, woodland, sparse_cover=0.0,
     source=None, structure=None, open_ground=None, crown_view=None, stocking=None,
     moss_suitability=0.0, sparse_woodland=None, rooted_cover=None, omitted_fraction=None,
-    stocked_depth=None, crown_side_ratio=1.0,
+    stocked_depth=None, crown_side_ratio=1.0, radius=None,
 ):
     size = np.array(contrast.shape[::-1])
     reach = regional_reach(focal)
@@ -988,6 +990,16 @@ def regional_vegetation(
         for origin, a, b, step in zip(lower, start, stop, pitch, strict=True)
     ]
     distance = np.hypot(x[None, :], y[:, None])
+    active = None
+    if radius is not None:
+        # UVs clamp to the nearest edge even for points outside the sector.
+        # Four coarse texels cover bilinear taps, odd mip sizes and the
+        # underlying terrain interpolation stencil.
+        axes = [
+            np.abs(axis) <= max(radius, np.abs(axis).min()) + 4 * REGIONAL_MIP_SPAN * step
+            for axis, step in zip((x, y), pitch, strict=True)
+        ]
+        active = axes[1][:, None] & axes[0][None, :]
     texel = max(pitch)
     low = (1 - ground_geometry_share(distance)) * smooth_ramp(distance, 3 * texel, 6 * texel)
     sparse = low * sparse_cover
@@ -1004,7 +1016,7 @@ def regional_vegetation(
     if open_ground is not None and (present[0] or density is not None):
         ground = open_ground_field(
             open_ground, origin, lower + stop * pitch,
-            (h, w), REGIONAL_SWARD_TEXEL_M, regional=True,
+            (h, w), REGIONAL_SWARD_TEXEL_M, regional=True, occupied=active,
             soil=soil if getattr(open_ground, "substrate", None) is not None else None,
         )
     inverse = (
@@ -1015,6 +1027,8 @@ def regional_vegetation(
     crown_distance = distance
     if crown_view is not None and woodland:
         occupied = _woodland_cells(subpixels, woodland)
+        if active is not None:
+            occupied &= active
         if density is not None and structure is None and occupied.any():
             paths = woodland_view_field(
                 source, crown_view, origin, lower + stop * pitch, occupied, crown_side_ratio,
@@ -1072,6 +1086,8 @@ def regional_vegetation(
             continue
         transfer = sparse if code == SPARSE_CODE else low
         fraction = subpixel_mean(subpixels == code)
+        if active is not None:
+            fraction[~active] = 0
         if code in CANOPY_CODES:
             species = CANOPY_CODES[code]
             if changed is not None:
@@ -1164,7 +1180,7 @@ def regional_vegetation(
     rgba = np.rint(optical).astype(np.uint8)
     roughness = rgba[..., 3].copy()
     rgba[..., 3] = np.rint(alpha * 255)
-    materials = frozenset(("regional wood", "ground", "grass", "meadow", "scrub", "wetland"))
+    materials = REGIONAL_MATERIALS
     if stocking is not None and ground is not None:
         materials |= {NATIVE_ROAD}
     return LandscapeCover(
@@ -1490,7 +1506,8 @@ def _horizon_pixels(
 
 
 def rasterize_cover(
-    footprints, bounds, size=COVER_SIZE, *, include_horizon=True, sand_material=None, sand_footprint=None,
+    footprints, bounds, size=COVER_SIZE, *, include_horizon=True, regional_radius=None,
+    sand_material=None, sand_footprint=None,
     mineral_footprints=(), woodland_stands=(), woodland_openings=None, source=None, atlas=None,
     vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
     regional_texel_m=None, deciduous_leaf_area=1.0, open_ground=None, ground_material="ground",
@@ -1594,15 +1611,22 @@ def rasterize_cover(
             lower_regional = lower
             pitch = (upper - lower) / size
             codes, stocking, contrast = shared
-        regional = regional_vegetation(
-            codes, regional_palette, contrast, lower_regional, pitch, focal, sparse_cover=sparse_cover,
-            source=source, structure=forest_structure, woodland=woodland, open_ground=open_ground,
-            crown_view=crown_view, stocking=stocking,
-            moss_suitability=vegetation_prior.moss,
-            sparse_woodland=sparse_woodland, rooted_cover=rooted_cover, stocked_depth=stocked_depth,
-            omitted_fraction=omitted_fraction,
-            crown_side_ratio=crown_side_ratio,
-        )
+
+        def project(radius):
+            return regional_vegetation(
+                codes, regional_palette, contrast, lower_regional, pitch, focal, sparse_cover=sparse_cover,
+                source=source, structure=forest_structure, woodland=woodland, open_ground=open_ground,
+                crown_view=crown_view, stocking=stocking,
+                moss_suitability=vegetation_prior.moss,
+                sparse_woodland=sparse_woodland, rooted_cover=rooted_cover, stocked_depth=stocked_depth,
+                omitted_fraction=omitted_fraction,
+                crown_side_ratio=crown_side_ratio, radius=radius,
+            )
+
+        regional = project(regional_radius if grid is not None else None)
+        # A missing profile can change global lighting and atlas allocation.
+        if grid is not None and regional_radius is not None and (regional is None or regional.woodland_profile is None):
+            regional = project(None)
     # A regional canopy profile ensures that canopy lighting stays enabled
     # regardless of the distant stand mask. Preserve atlas slots and UVs.
     if not include_horizon and shared is None and regional is not None and regional.woodland_profile is not None:

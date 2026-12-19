@@ -39,19 +39,38 @@ class HorizonVisibilityTest(unittest.TestCase):
             mirror = ReflectionPlane(0., np.array([0., -1., 0.]), 0.)
 
             def panel(name, y, *, x=0., width=2.):
-                points = [(x + u * width, y, v) for u, v in ((-1, -2), (1, -2), (1, 2), (-1, 2))]
+                height = max(2., abs(y) * .4)
+                points = [(x + u * width, y, v * height) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
                 batch = glsl.upload(ctx, program, name, points, [(0, 1, 2, 3)], [(0, 0, 0, 0, 1)])
                 stack.callback(batch.release)
                 return batch
 
-            def visible(*batches, wide=None, reverse=None, mirrors=()):
-                result = glsl.horizon_visible(ctx, program, target, batches, camera, wide, reverse, mirrors, None)
+            def demand(*batches, wide=None, reverse=None, mirrors=()):
+                result = glsl.cover_demand(
+                    ctx, program, target, batches, camera, wide, reverse, mirrors, None, view.eye,
+                )
+                self.assertEqual(program["regionalLimits"].value, (0., 0.))
                 self.assertEqual(ctx.error, "GL_NO_ERROR")
                 self.assertIs(ctx.fbo, target)
                 self.assertFalse(program["reflectionCapture"].value)
                 self.assertEqual(program["glazingPass"].value, 0)
                 return result
 
+            def visible(*args, **kwargs):
+                return demand(*args, **kwargs)[0]
+
+            near = panel("ground", 2.)
+            far = panel("ground", 2000., width=1500.)
+            self.assertIsNotNone(demand(near, far)[1])
+            self.assertIsNone(demand(far)[1])
+            self.assertIsNone(demand(near, panel("grass", -2000., width=1500.), reverse=rear)[1])
+            # Every point is inside the receiver square. A coarse projection
+            # still needs distant texels for the mip filter.
+            local = panel("ground", 900., width=1000.)
+            self.assertIsNotNone(demand(local)[1])
+            coarse = camera.copy()
+            coarse[0] /= 25
+            self.assertIsNone(demand(local, wide=coarse)[1])
             distant = panel("distant terrain", 5.)
             self.assertTrue(visible(distant))
             self.assertFalse(visible(distant, panel("ground", 2.)))
