@@ -31,12 +31,12 @@ def normal_frame(direction, hint):
     direction = direction / length
     hint = np.broadcast_to(hint, direction.shape)
     lateral = cross3(direction, hint)
-    fallback = np.eye(3)[np.argmin(np.abs(direction), axis=-1)]
-    fallback = cross3(direction, fallback)
-    lateral = np.where(
-        np.linalg.norm(lateral, axis=-1, keepdims=True) < 1e-8, fallback, lateral
-    )
-    lateral /= np.linalg.norm(lateral, axis=-1, keepdims=True)
+    length = np.linalg.norm(lateral, axis=-1, keepdims=True)
+    if np.any(length < 1e-8):
+        fallback = np.eye(3)[np.argmin(np.abs(direction), axis=-1)]
+        lateral = np.where(length < 1e-8, cross3(direction, fallback), lateral)
+        length = np.linalg.norm(lateral, axis=-1, keepdims=True)
+    lateral /= length
     normal = cross3(lateral, direction)
     return np.stack((lateral, direction, normal), axis=-1)
 
@@ -149,37 +149,43 @@ class Shoot:
         detail_budget(max_leaves)
         return self._placements if self.count <= max_leaves else None
 
-    @cached_property
-    def _placements(self):
+    def _place_batch(self, bends, seeds, hints):
+        """Place shoots sharing a slot, with one independent phase per axis."""
         groups = np.repeat(np.arange(self.groups), self.per_group)
         member = np.tile(np.arange(self.per_group), self.groups)
         t = self.last - groups * self.internode / self.length
-        centre, tangent, lateral, normal = arc_frame(self.length, self.bend, 0, t)
+        t = np.broadcast_to(t, (len(seeds), len(t)))
+        centre, tangent, lateral, normal = arc_frame(self.length, bends[:, None], 0, t)
         increment = {"distichous": np.pi, "opposite": 0, "decussate": np.pi / 2}.get(
             self.arrangement, np.pi * (3 - np.sqrt(5))
         )
-        phase = np.random.default_rng(self.seed).uniform(-np.pi, np.pi)
-        angle = phase + groups * increment + member * 2 * np.pi / self.per_group
-        radial = np.cos(angle)[:, None] * lateral + np.sin(angle)[:, None] * normal
+        phase = np.array([np.random.default_rng(seed).uniform(-np.pi, np.pi) for seed in seeds])
+        angle = phase[:, None] + groups * increment + member * 2 * np.pi / self.per_group
+        radial = np.cos(angle)[..., None] * lateral + np.sin(angle)[..., None] * normal
         direction = np.cos(self.leaf_angle) * tangent + np.sin(self.leaf_angle) * radial
         if self.normal_alignment:
-            hint = np.asarray(self.normal_hint, dtype=float)
-            hint /= np.linalg.norm(hint)
+            # Keep the scalar dot product used for an individual shoot.
+            hint = np.array([h / np.linalg.norm(h) for h in hints])[:, None, :]
             direction -= (
                 self.normal_alignment
                 * np.sum(direction * hint, axis=-1, keepdims=True)
                 * hint
             )
             direction /= np.linalg.norm(direction, axis=-1, keepdims=True)
-        frames = normal_frame(
-            direction, tangent if self.normal_hint is None else self.normal_hint
-        )
+        reference = tangent if hints is None else np.broadcast_to(hints[:, None, :], tangent.shape)
+        frames = normal_frame(direction.reshape(-1, 3), reference.reshape(-1, 3))
         origins = centre + self.blade.petiole * direction
+        return centre, origins, frames.reshape(*t.shape, 3, 3), t
+
+    @cached_property
+    def _placements(self):
+        hints = None if self.normal_hint is None else np.array([self.normal_hint], dtype=float)
+        centre, origins, frames, t = self._place_batch(np.array([self.bend]), [self.seed], hints)
         result = {
             "ids": np.arange(self.count, dtype=np.int32),
-            "nodes": centre,
-            "origins": origins,
-            "frames": frames,
-            "stem_parameter": t,
+            "nodes": centre[0],
+            "origins": origins[0],
+            "frames": frames[0],
+            "stem_parameter": t[0],
         }
         return MappingProxyType({key: immutable_array(v) for key, v in result.items()})
