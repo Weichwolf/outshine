@@ -1,9 +1,12 @@
 """Snap-round noded terrain and footprint lines on a common XY grid."""
 
+from contextlib import nullcontext
+from functools import lru_cache
+
 import numpy as np
 import shapely
 
-from outshine.geometry.segment_crossings import bounded_pairs
+from outshine.geometry.segment_crossings import bounded_pairs, segment_grid
 
 
 def _cross(a, b):
@@ -28,13 +31,13 @@ def _grid_edges(a, b, count):
     return grid
 
 
-def _crossings(index, a, b, scale, terrain_count):
+def _crossings(query, a, b, scale, terrain_count):
     grid = _grid_edges(a, b, terrain_count)
     queries = np.flatnonzero(~grid)
     if not len(queries):
         return np.empty((0, 2))
     # Every other segment still queries the full index, including grid edges.
-    pairs = bounded_pairs(index, index.geometries[queries], 1 << 22)
+    pairs = query(queries)
     if pairs is None:
         return None
     i, j = pairs
@@ -69,8 +72,11 @@ def _crossings(index, a, b, scale, terrain_count):
     uncertain[rows[boundary]] = True
     if not uncertain.any():
         return xy
-    lines = index.geometries
-    hits = shapely.intersection(lines[i[uncertain]], lines[j[uncertain]])
+
+    def lines(rows):
+        return shapely.linestrings(np.stack((a[rows], b[rows]), axis=1))
+
+    hits = shapely.intersection(lines(i[uncertain]), lines(j[uncertain]))
     points = shapely.get_coordinates(hits[shapely.get_type_id(hits) == shapely.GeometryType.POINT])
     return np.concatenate((xy[~boundary], points))
 
@@ -89,12 +95,12 @@ def _pixels(xy, crossings, scale):
     return coords[order[first]], inverse[:len(xy)], nodes
 
 
-def _contacts(index, a, b, pixels, start, end, scale):
+def _contacts(query, a, b, pixels, start, end, scale):
     # Round the query envelope outward. Test each original segment against
     # the square in grid coordinates before routing it through the centre.
     # The index tests only envelopes, so two opposite corners suffice.
-    boxes = shapely.linestrings(np.stack((pixels - 0.50001, pixels + 0.50001), axis=1) / scale)
-    pairs = bounded_pairs(index, boxes, 1 << 22)
+    boxes = np.column_stack((pixels - 0.50001, pixels + 0.50001)) / scale
+    pairs = query(boxes, start, end)
     if pairs is None:
         return None
     point, edge = pairs
@@ -178,14 +184,32 @@ def cut_nodes(rings, edges, grid):
         ends = np.stack((a[tiny], b[tiny]))
         if np.any(_same(*ends)) or not np.array_equal(ends, np.rint(ends * scale) / scale):
             return None
-    index = shapely.STRtree(shapely.linestrings(np.stack((a, b), axis=1)))
     terrain_count = np.searchsorted(owner[rows], np.count_nonzero(keep[:len(rings)]))
-    crossings = _crossings(index, a, b, scale, terrain_count)
-    if crossings is None:
-        return None
-    pixels, vertex, nodes = _pixels(xy, crossings, scale)
-    start, end = vertex[rows], vertex[rows + 1]
-    hits = _contacts(index, a, b, pixels, start, end, scale)
-    if hits is None:
-        return None
-    return _paths(pixels / scale, nodes, owner[rows], start, end, b - a, *hits)
+    build_grid = segment_grid.get()
+    segments = None
+    if build_grid is not None and len(a) >= 8192:
+        segments = np.column_stack((a, b))
+
+    @lru_cache(maxsize=1)
+    def tree():
+        return shapely.STRtree(shapely.linestrings(np.stack((a, b), axis=1)))
+
+    def query(rows, *ends):
+        if search is not None and len(rows):
+            pairs = search(segments[rows] if rows.ndim == 1 else rows, *ends)
+            if pairs is not None:
+                return pairs
+        index = tree()
+        boxes = index.geometries[rows] if rows.ndim == 1 else shapely.linestrings(rows.reshape(-1, 2, 2))
+        return bounded_pairs(index, boxes, 1 << 22)
+
+    with build_grid(segments) if segments is not None else nullcontext() as search:
+        crossings = _crossings(query, a, b, scale, terrain_count)
+        if crossings is None:
+            return None
+        pixels, vertex, nodes = _pixels(xy, crossings, scale)
+        start, end = vertex[rows], vertex[rows + 1]
+        hits = _contacts(query, a, b, pixels, start, end, scale)
+        if hits is None:
+            return None
+        return _paths(pixels / scale, nodes, owner[rows], start, end, b - a, *hits)

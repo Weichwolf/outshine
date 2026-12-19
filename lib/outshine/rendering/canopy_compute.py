@@ -1,7 +1,6 @@
 """Evaluate plant water, woodland density and growing-season light in the current offscreen GL context."""
 
 from contextlib import ExitStack, contextmanager
-from pathlib import Path
 
 import moderngl
 import numpy as np
@@ -12,6 +11,7 @@ from outshine.materials.canopy_material import (
     ROOTED_SHADOW_SUBDIVISIONS,
     crown_sky_kernel,
 )
+from outshine.rendering.compute import compute_program, supports_compute
 from outshine.terrain.horizon_cover import woodland_pixels_kernel
 from outshine.vegetation.canopy_light import CROWN_LIGHT_RADIUS, canopy_depth_kernel
 from outshine.vegetation.woodland_habitat import (
@@ -28,13 +28,6 @@ from outshine.weather.climate_normals import (
 
 # OpenGL 4.3 guarantees 128 MiB per storage block. One dvec4 per position.
 MAX_POINTS = (128 << 20) // 32
-COMPUTE_EXTENSIONS = ("GL_ARB_compute_shader", "GL_ARB_shader_storage_buffer_object", "GL_ARB_shading_language_420pack")
-
-
-def supports_compute(ctx):
-    # A 4.1 reference context may expose compute and SSBOs via extensions.
-    version = getattr(ctx, "version_code", 0)
-    return version >= 430 or (version >= 410 and set(COMPUTE_EXTENSIONS).issubset(getattr(ctx, "extensions", ())))
 
 
 def _positions(xyz):
@@ -98,13 +91,7 @@ class CanopyCompute:
         self.sky = None
 
     def _program(self, name):
-        source = (Path(__file__).with_name("shaders") / name).read_text()
-        if self.ctx.version_code < 430:
-            extensions = "\n".join(f"#extension {name} : require" for name in COMPUTE_EXTENSIONS)
-            source = source.replace("#version 430", f"#version 410\n{extensions}")
-        program = self.ctx.compute_shader(source)
-        self.resources.callback(program.release)
-        return program
+        return compute_program(self.ctx, self.resources, name)
 
     def crown_sky(self, height, pad, pitch):
         """Integrate the sky above a rooted crown tile, including its height halo."""

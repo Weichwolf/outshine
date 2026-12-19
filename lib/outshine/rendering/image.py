@@ -353,9 +353,13 @@ def render_scene(
 
             from .canopy_compute import canopy_compute
             from .glsl import render
+            from .segment_compute import segment_compute
 
             cache = config.get("source_cache")
-            with gl_context() as ctx, woodland_templates(cache), material_tiles(cache), canopy_compute(ctx):
+            with (
+                gl_context() as ctx, woodland_templates(cache), material_tiles(cache),
+                canopy_compute(ctx), segment_compute(ctx),
+            ):
                 render(
                     ctx,
                     view,
