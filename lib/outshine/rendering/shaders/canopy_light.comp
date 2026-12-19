@@ -1,0 +1,42 @@
+#version 430
+layout(local_size_x = 128) in;
+layout(std430, binding = 0) readonly buffer Cells { int offsets[]; };
+layout(std430, binding = 1) readonly buffer Trees { dvec4 crowns[]; };
+layout(std430, binding = 2) readonly buffer Depth { double overhead[]; };
+layout(std430, binding = 3) readonly buffer Points { dvec4 receivers[]; };
+layout(std430, binding = 4) writeonly buffer Output { double depth[]; };
+uniform double radius;
+uniform double reach;
+uniform double pitch;
+uniform ivec2 dims;
+uniform ivec2 axes;
+uniform dvec2 origin;
+
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= receivers.length()) return;
+    dvec3 p = receivers[i].xyz;
+    // Each candidate row is a contiguous range in the resident crown buffer.
+    dvec2 cell = dvec2(p[axes.x], p[axes.y]) - origin;
+    ivec2 lo = ivec2(clamp(floor((cell - reach) / pitch), dvec2(0), dvec2(dims)));
+    ivec2 end = ivec2(clamp(floor((cell + reach) / pitch) + 1.0lf, dvec2(0), dvec2(dims)));
+    precise double total = 0.0lf;
+    for (int y = lo.y; y < end.y; ++y) {
+        int first = offsets[dims.x * y + lo.x];
+        int stop = offsets[dims.x * y + end.x];
+        for (int j = first; j < stop; ++j) {
+            dvec4 tree = crowns[j];
+            precise dvec3 v = p - tree.xyz;
+            precise double d2 = v.x * v.x + v.y * v.y + v.z * v.z;
+            double r = radius * tree.w;
+            if (d2 > r * r) continue;
+            // Same solid angle, receiver cosine and edge taper as crown_light_depth.
+            precise double offset = sqrt(d2) / tree.w;
+            precise double t = clamp(2.0lf * (radius - offset), 0.0lf, 1.0lf);
+            precise double edge = t * t * (3.0lf - 2.0lf * t);
+            precise double divisor = 1.0lf + offset * offset;
+            total += overhead[j] * edge / (divisor * divisor);
+        }
+    }
+    depth[i] = total;
+}

@@ -235,6 +235,19 @@ Vegetation keeps geographic anchors stable. Seasonal state changes visible
 foliage, snow and wetness. View preparation represents the same stand with
 instances, simplified geometry or filtered material cover. It preserves
 joint foliage and substrate visibility when filtering the layers.
+
+For growing-season light, each stand supplies finite float64 positions
+in local XY or Earth-centred XYZ metres. Receivers use the same frame.
+Each crown has a height of at least 0.5 m and nonnegative overhead optical
+depth. The kernel sums contributions within three crown heights and returns
+one float64 optical depth per receiver in input order. Apply exponential
+attenuation once after accumulating all stands. The GLSL path retains
+the spatial index and crown data across batches in one view. It packs
+XYZ and height in four doubles, padding local Z with zero. Cache identity
+includes the ordered inputs and kernel revision because reduction order
+affects rounding. [Replay tests](tests/reference/test_canopy_compute.py)
+cover both frames, grid boundaries and the CPU fallback.
+
 Open-ground rosettes reserve the outline of the detailed plant at every
 distance. Both leaf resolutions share the same petiole roots and tips.
 Flowering stems add to the basal leaves. The filtered layer uses the

@@ -351,10 +351,11 @@ def render_scene(
             from outshine.materials.detail_cache import material_tiles
             from outshine.vegetation.template_cache import woodland_templates
 
+            from .canopy_compute import canopy_compute
             from .glsl import render
 
             cache = config.get("source_cache")
-            with gl_context() as ctx, woodland_templates(cache), material_tiles(cache):
+            with gl_context() as ctx, woodland_templates(cache), material_tiles(cache), canopy_compute(ctx):
                 render(
                     ctx,
                     view,
