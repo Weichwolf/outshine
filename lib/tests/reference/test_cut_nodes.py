@@ -1,0 +1,49 @@
+"""Compare ordered snap-rounded paths and cells with the fixed-grid overlay."""
+
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+import shapely
+from outshine.geometry.cut_cells import crossing_cells
+from outshine.geometry.cut_nodes import cut_nodes
+
+
+class CutNodesTest(unittest.TestCase):
+    def check_paths(self, rings, edges):
+        paths = cut_nodes(rings, edges, 1e-6)
+        self.assertIsNotNone(paths)
+        xy, sizes = paths
+        lines = shapely.get_parts(shapely.union_all(np.r_[rings, edges], grid_size=1e-6))
+        lines = lines[shapely.get_num_coordinates(lines) > 1]
+        np.testing.assert_array_equal(sizes, shapely.get_num_coordinates(lines))
+        np.testing.assert_array_equal(xy, shapely.get_coordinates(lines))
+
+    def test_crossings_with_turns_and_reversed_overlaps(self):
+        rings = shapely.linestrings([
+            [(-3, 0), (3, 0)], [(2, 0), (-1, 0)], [(0, -3), (0, 2)],
+        ])
+        edges = shapely.LineString([(-3, 1), (-1, 0.0000002), (1, -1), (2, 1)])
+        self.check_paths(rings, edges)
+
+    def test_random_intersections(self):
+        rng = np.random.default_rng(35)
+        for _ in range(12):
+            lines = shapely.linestrings(rng.uniform(-10, 10, (32, 2, 2)))
+            self.check_paths(lines[:-1], lines[-1])
+
+    def test_large_mesh_with_footprint(self):
+        offsets = np.indices((46, 46)).reshape(2, -1).T
+        triangles = np.array([[[0, 0], [1, 0], [0, 1], [0, 0]], [[1, 1], [0, 1], [1, 0], [1, 1]]])
+        rings = shapely.linestrings((offsets[:, None, None] + triangles).reshape(-1, 4, 2))
+        edges = shapely.box(1.32, 2.27, 37.55, 39.91).boundary
+        border = shapely.union_all(np.r_[rings, edges], grid_size=1e-6)
+        reference = shapely.get_parts(shapely.polygonize([border]))
+        with patch.object(shapely, "union_all", side_effect=AssertionError):
+            cells = crossing_cells(rings, edges, 1e-6)
+        np.testing.assert_array_equal(shapely.to_wkb(cells), shapely.to_wkb(reference))
+
+    def test_sub_grid_slivers_and_ambiguous_corners_defer_to_overlay(self):
+        edge = shapely.LineString([(0, 0), (0, 1)])
+        for line in [[(1, 0), (1.0000001, 0)], [(-1, 0.0000005), (1, 0.0000005)]]:
+            self.assertIsNone(cut_nodes(shapely.linestrings([line]), edge, 1e-6))

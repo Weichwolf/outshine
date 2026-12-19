@@ -37,7 +37,7 @@ def _contacts(triangles, lines, tolerance):
     return inside
 
 
-def _bounded_pairs(index, blocks, budget, *, predicate=None):
+def bounded_pairs(index, blocks, budget, *, predicate=None):
     # Scattered triangles can give every block a tile-wide envelope.
     # Limit even the first query before falling back to the face index.
     batch = max(1, (1 << 21) // max(1, len(index)))
@@ -68,7 +68,7 @@ def triangle_parents(ground, source, samples):
     matches = []
     for start in range(0, len(samples), 16384):
         cells = samples[start:start + 16384]
-        pairs = _bounded_pairs(tree, cells, 8 * len(cells))
+        pairs = bounded_pairs(tree, cells, 8 * len(cells))
         if pairs is None:
             rest = tree.query(samples[start:], predicate="within")
             rest[0] += start
@@ -103,7 +103,7 @@ def crossing_mask(xy, lines, segments):
     low = np.column_stack([np.minimum.reduceat(axis, starts) for axis in flat.T])
     high = np.column_stack([np.maximum.reduceat(axis, starts) for axis in flat.T])
     blocks = shapely.box(*low.T, *high.T)
-    pairs = _bounded_pairs(shapely.STRtree(segments), blocks, 2 * len(xy), predicate="intersects")
+    pairs = bounded_pairs(shapely.STRtree(segments), blocks, 2 * len(xy), predicate="intersects")
     if pairs is None:
         return None
     block, segment = pairs
