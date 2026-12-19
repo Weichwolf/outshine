@@ -70,20 +70,14 @@ references render one PNG per geodetic camera and use tests and fixtures
 in `lib/tests/`. Choose the smallest scene that exposes the change.
 [Python module and interface contract](lib/ARCHITECTURE.md)
 
-Prioritize the Python/GLSL library and its accepted views. Start the C++
-implementation once the Python reference is complete. Keep project and
-backlog acceptance independent of specific hardware models and budgets.
-Record the actual configuration with performance measurements. Use EEVEE as
-a realtime comparison backend where appropriate.
-
-Design Python stages for [realtime reuse](lib/ARCHITECTURE.md#realtime-reuse).
-Prioritize removing work and moving fewer bytes across complete views.
-Use compute shaders where measured gains survive transfers and synchronization.
-Verify both scene quality and cost through the normal camera entry point.
-Reduce geometry before generation according to its projected contribution.
-Pixel identity is diagnostic. Accept small visual differences when a measured
-speedup justifies them after inspection in stills and motion. Preserve usable
-connections, support, coverage and temporal stability.
+Make the current scenes efficient before adding visual detail. Follow the
+[target architecture](lib/ARCHITECTURE.md#realtime-reuse) in Python. Use
+[#3491](https://github.com/Weichwolf/outshine/issues/3491) to rank complete
+scene costs and [#3999](https://github.com/Weichwolf/outshine/issues/3999)
+to remove repeated work. Fix functional and visual regressions immediately.
+Accept small visual changes for measured gains after inspecting stills and
+motion. Preserve usable connections, support, coverage and stability.
+Start C++ after Python acceptance.
 
 ## Visual acceptance
 
@@ -130,10 +124,9 @@ connections, support, coverage and temporal stability.
 
 ## Work and acceptance
 
-- I choose the next [issue](https://github.com/Weichwolf/outshine/issues) by
-  visual impact and dependencies. Issues state the outcome, priority and
-  acceptance criteria. [Product goal #1974](https://github.com/Weichwolf/outshine/issues/1974) ·
-  [Roadmap #1972](https://github.com/Weichwolf/outshine/issues/1972)
+- I follow the [roadmap](https://github.com/Weichwolf/outshine/issues/1972)
+  toward the [product goal](https://github.com/Weichwolf/outshine/issues/1974).
+  I keep one issue per outcome and put experiments in its comments or PRs.
 - I write repository content and issues in English.
 - I keep one active implementation package and one branch per host, named
   `hostname/issueid_issuename`. I commit and push small complete changes and
