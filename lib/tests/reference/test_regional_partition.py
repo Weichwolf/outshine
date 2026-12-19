@@ -1,6 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase
+from unittest import TestCase, skipIf
 from unittest.mock import patch
 
 import numpy as np
@@ -334,6 +334,44 @@ class RegionalPartitionTest(TestCase):
             )
             warm = regional.tile_reservation(shapes, cache=self.cache, margin=2)
             self.assertEqual(warm.wkb, result.wkb)
+
+    @skipIf(shapely.geos_version < (3, 12, 0), "requires GEOS disjoint subset union")
+    def test_separate_obstacle_groups_keep_holes_lines_and_overlapping_margins(self):
+        x, y = np.indices((24, 24)).reshape(2, -1) * 10.
+        lots = shapely.box(x, y, x + 4, y + 4)
+        court = shapely.box(-30, 0, -10, 20).difference(shapely.box(-26, 4, -14, 16))
+        line = shapely.LineString([(0, -12), (20, -12)])
+        shapes = [
+            shapely.GeometryCollection([shapely.multipolygons(lots), line]),
+            shapely.box(3, 1, 7, 3), court,
+        ]
+        expected = regional._reservation_margin(shapely.union_all(shapes), 2.)
+        with patch.object(shapely, "disjoint_subset_union_all", wraps=shapely.disjoint_subset_union_all) as union:
+            actual = regional.tile_reservation(shapes, cache=self.cache, margin=2.)
+            union.assert_called_once()
+        self.assertTrue(actual.is_valid)
+        self.assertTrue(actual.covers(line))
+        self.assertTrue(actual.covers(shapely.Point(8.5, 2)))
+        self.assertFalse(actual.intersects(shapely.Point(-20, 10)))
+        self.assertLess(actual.symmetric_difference(expected).area, 1e-8)
+        probes = np.random.default_rng(93).uniform(-32, 245, (8000, 2))
+        np.testing.assert_array_equal(
+            shapely.intersects_xy(actual, *probes.T), shapely.intersects_xy(expected, *probes.T),
+        )
+        with patch.object(regional, "_margin_obstacles", side_effect=AssertionError):
+            warm = regional.tile_reservation(shapes, cache=self.cache, margin=2.)
+            self.assertEqual(warm.wkb, actual.wkb)
+
+    def test_dense_stacks_and_nested_fixed_precision_keep_the_general_union(self):
+        stack = [shapely.box(0, 0, 3, 4)] * 520
+        x = np.arange(520) * 9.
+        fixed = shapely.set_precision(shapely.box(x, 0, x + 4, 3), 0.25)
+        with patch.object(shapely, "disjoint_subset_union_all", side_effect=AssertionError):
+            for shapes in (stack, [shapely.GeometryCollection(fixed)]):
+                expected = shapely.union_all(shapes)
+                actual = regional._margin_obstacles(shapes)
+                self.assertEqual(actual.wkb, expected.wkb)
+                self.assertEqual(shapely.get_precision(actual), shapely.get_precision(expected))
 
     def test_connected_streets_keep_open_courtyards_and_separate_inner_lots(self):
         x, y = np.indices((16, 16)).reshape(2, -1) * 12.0
