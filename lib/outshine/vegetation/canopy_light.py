@@ -1,5 +1,8 @@
 """Growing-season light available below the generated crowns."""
 
+from contextvars import ContextVar
+from dataclasses import dataclass
+from functools import cached_property
 from hashlib import sha256
 
 import numpy as np
@@ -42,6 +45,23 @@ def mean_canopy_transmission(density, radius, height, leaf_depth):
     return np.exp(-density * effective_area)
 
 
+# A renderer can supply an optical depth kernel for the duration of a view.
+canopy_depth_kernel = ContextVar("canopy_depth_kernel", default=None)
+
+
+@dataclass(eq=False)
+class CrownLightStand:
+    """Metric XY or ECEF positions in metres, height in metres and dimensionless overhead depth."""
+
+    positions: np.ndarray
+    height: np.ndarray
+    overhead: np.ndarray
+
+    @cached_property
+    def tree(self):
+        return cKDTree(self.positions)
+
+
 class CanopyLight:
     """Approximate hemispherical irradiance with bounded crown contributions."""
 
@@ -56,16 +76,28 @@ class CanopyLight:
             )
             height = np.maximum(height, 0.5)
             overhead = leaf_depth * radius**2 / (radius**2 + height**2)
-            trees = cKDTree(self.metric_positions(xy), copy_data=cache is not None and frame is None)
-            self.stands.append((trees, height, overhead))
+            positions = np.ascontiguousarray(self.metric_positions(xy), dtype=np.float64)
+            if cache is not None and frame is None:
+                positions = positions.copy()
+            self.stands.append(CrownLightStand(positions, height, overhead))
         self.cache = cache
         if cache is not None:
             recipe = ("ground-light-v1", CROWN_LIGHT_RADIUS, np.__version__, scipy.__version__)
-            self.stand_key = sha256(repr(recipe).encode())
-            for trees, height, overhead in self.stands:
-                for values in (trees.data, height, overhead):
-                    self.stand_key.update(repr((values.dtype.str, values.shape)).encode())
-                    self.stand_key.update(np.ascontiguousarray(values))
+            self._stand_key = sha256(repr(recipe).encode())
+            for stand in self.stands:
+                for values in (stand.positions, stand.height, stand.overhead):
+                    self._stand_key.update(repr((values.dtype.str, values.shape)).encode())
+                    self._stand_key.update(np.ascontiguousarray(values))
+
+    @property
+    def stand_key(self):
+        # The same stand can be queried inside and outside a render. A
+        # different summation order can change the last bits of transmission.
+        key = self._stand_key.copy()
+        kernel = canopy_depth_kernel.get()
+        if kernel is not None:
+            key.update(kernel.revision.encode())
+        return key
 
     def metric_positions(self, xy):
         if self.frame is None:
@@ -75,7 +107,7 @@ class CanopyLight:
 
     @property
     def reach(self):
-        return CROWN_LIGHT_RADIUS * max((h.max() for _, h, _ in self.stands), default=0.)
+        return CROWN_LIGHT_RADIUS * max((stand.height.max() for stand in self.stands), default=0.)
 
     def __call__(self, xy):
         xy = self.metric_positions(xy)
@@ -85,7 +117,14 @@ class CanopyLight:
 
     def _transmission(self, xy):
         optical_depth = np.zeros(len(xy))
-        for trees, height, overhead in self.stands:
+        kernel = canopy_depth_kernel.get()
+        for stand in self.stands:
+            if kernel is not None:
+                contribution = kernel(stand, xy)
+                if contribution is not None:
+                    optical_depth += contribution
+                    continue
+            trees, height, overhead = stand.tree, stand.height, stand.overhead
             reach = CROWN_LIGHT_RADIUS * height.max()
             lower, upper = trees.mins - reach, trees.maxes + reach
             nearby = np.flatnonzero(((xy >= lower) & (xy <= upper)).all(axis=1))
