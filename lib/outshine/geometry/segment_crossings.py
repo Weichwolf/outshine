@@ -1,4 +1,4 @@
-"""Find terrain triangles intersecting line segments, including boundary contacts."""
+"""Find segment contacts and strict point containment on terrain triangles."""
 
 import numpy as np
 import shapely
@@ -37,20 +37,62 @@ def _contacts(triangles, lines, tolerance):
     return inside
 
 
-def _block_pairs(blocks, segments, budget):
+def _bounded_pairs(index, blocks, budget, *, predicate=None):
     # Scattered triangles can give every block a tile-wide envelope.
     # Limit even the first query before falling back to the face index.
-    index = shapely.STRtree(segments)
-    batch = max(1, (1 << 21) // len(segments))
+    batch = max(1, (1 << 21) // max(1, len(index)))
     pairs = []
     for first in range(0, len(blocks), batch):
-        rows = index.query(blocks[first:first + batch], predicate="intersects")
+        rows = index.query(blocks[first:first + batch], predicate=predicate)
         budget -= rows.shape[1]
         if budget < 0:
             return None
         rows[0] += first
         pairs.append(rows)
     return np.concatenate(pairs, axis=1)
+
+
+def triangle_parents(ground, source, samples):
+    """Match polygonized cells to all strictly containing faces in tree order."""
+    tree = shapely.STRtree(source)
+    if len(samples) < 512 or len(tree) == 0 or ground.dtype != np.float64:
+        return tree.query(samples, predicate="within")
+
+    # Bound even a batch whose triangle envelopes all overlap. Use the
+    # tree's predicate directly when a dense overlap defeats the filter.
+    coords = ground[:, :, :2].transpose(1, 2, 0).copy()
+    tolerance = 64 * np.finfo(float).eps * max(1., abs(coords).max())**2
+    points = shapely.get_coordinates(samples).T.copy()
+    if points.shape[1] != len(samples):
+        return tree.query(samples, predicate="within")
+    matches = []
+    for start in range(0, len(samples), 16384):
+        cells = samples[start:start + 16384]
+        pairs = _bounded_pairs(tree, cells, 8 * len(cells))
+        if pairs is None:
+            rest = tree.query(samples[start:], predicate="within")
+            rest[0] += start
+            matches.append(rest)
+            break
+        rows, faces = pairs
+        rows += start
+        x, y = points[:, rows]
+        a, b, c = [(vx[faces] - x, vy[faces] - y) for vx, vy in coords]
+
+        def side(p, q):
+            return p[0] * q[1] - p[1] * q[0]
+
+        # Uniform signs work for either winding. Resolve cancellation,
+        # degenerate faces and exact edge contacts with the original test.
+        u, v, w = side(a, b), side(b, c), side(c, a)
+        low = np.minimum(np.minimum(u, v), w)
+        high = np.maximum(np.maximum(u, v), w)
+        inside = (low > tolerance) | (high < -tolerance)
+        uncertain = ~(inside | ((low < -tolerance) & (high > tolerance)))
+        if uncertain.any():
+            inside[uncertain] = shapely.within(samples[rows[uncertain]], source[faces[uncertain]])
+        matches.append((rows[inside], faces[inside]))
+    return np.concatenate(matches, axis=1)
 
 
 def crossing_mask(xy, lines, segments):
@@ -61,7 +103,7 @@ def crossing_mask(xy, lines, segments):
     low = np.column_stack([np.minimum.reduceat(axis, starts) for axis in flat.T])
     high = np.column_stack([np.maximum.reduceat(axis, starts) for axis in flat.T])
     blocks = shapely.box(*low.T, *high.T)
-    pairs = _block_pairs(blocks, segments, 2 * len(xy))
+    pairs = _bounded_pairs(shapely.STRtree(segments), blocks, 2 * len(xy), predicate="intersects")
     if pairs is None:
         return None
     block, segment = pairs
