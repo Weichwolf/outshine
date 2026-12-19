@@ -1,4 +1,4 @@
-"""Evaluate woodland density and growing-season light in the current offscreen GL context."""
+"""Evaluate plant water, woodland density and growing-season light in the current offscreen GL context."""
 
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
@@ -12,6 +12,13 @@ from outshine.vegetation.canopy_light import CROWN_LIGHT_RADIUS, canopy_depth_ke
 from outshine.vegetation.woodland_habitat import (
     WOODLAND_CLOSED_SCORE,
     WOODLAND_THRESHOLD,
+)
+from outshine.weather.climate_normals import (
+    MONTH_DAYS,
+    TEMPERATURE_LAPSE_C_M,
+    climate_normals,
+    root_zone_kernel,
+    weather_coordinates,
 )
 
 # OpenGL 4.3 guarantees 128 MiB per storage block. One dvec4 per position.
@@ -66,6 +73,7 @@ class CanopyCompute:
         self.grids = {}
         self.program = None
         self.woodland = None
+        self.weather = None
 
     def _program(self, name):
         source = (Path(__file__).with_name("shaders") / name).read_text()
@@ -75,6 +83,43 @@ class CanopyCompute:
         program = self.ctx.compute_shader(source)
         self.resources.callback(program.release)
         return program
+
+    def root_zone(self, climate, phase, fields):
+        """Keep monthly weather resident across terrain and vegetation batches."""
+        count = len(fields[0])
+        # Nine binary64 channels must fit in one storage block. Keep
+        # unsupported weather providers and exceptional inputs on the CPU.
+        if count > (128 << 20) // (9 * 8) or climate is not climate_normals():
+            return None
+        if any(not np.isfinite(a).all() for i, a in enumerate(fields) if i != 3) or np.any(fields[2] < 0):
+            return None
+        if self.weather is None:
+            program = self._program("root_zone.comp")
+            program["days"].value = tuple(MONTH_DAYS)
+            program["dims"].value = climate.surface_height.shape[::-1]
+            program["lapse"].value = TEMPERATURE_LAPSE_C_M
+            self.weather = (
+                program, self._buffer(self.resources, data=climate.rates),
+                self._buffer(self.resources, data=climate.surface_height.astype(np.float32)),
+            )
+        program, rates, surface = self.weather
+        program["months"].value = phase[:2]
+        program["fraction"].value = phase[2]
+        program["count"].value = count
+        inputs = np.empty((7, count))
+        inputs[:2] = weather_coordinates(*fields[:2])
+        inputs[2:] = fields[2:]
+        rates.bind_to_storage_buffer(0)
+        surface.bind_to_storage_buffer(1)
+        with ExitStack() as batch:
+            self._buffer(batch, data=inputs).bind_to_storage_buffer(2)
+            result = self._buffer(batch, reserve=9 * 8 * count)
+            result.bind_to_storage_buffer(3)
+            program.run((count + 127) // 128)
+            self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+            output = np.empty((9, count))
+            result.read_into(output)
+            return output
 
     def woodland_pixels(self, source, habitat, horizontal, vertical, x, y, seed):
         """Upload the small habitat grid and two axes instead of one ECEF vector per pixel."""
@@ -159,6 +204,8 @@ def canopy_compute(ctx):
         return
     with ExitStack() as resources:
         compute = CanopyCompute(ctx, resources)
+        climate = root_zone_kernel.set(compute.root_zone)
+        resources.callback(root_zone_kernel.reset, climate)
         pixels = woodland_pixels_kernel.set(compute.woodland_pixels)
         resources.callback(woodland_pixels_kernel.reset, pixels)
         token = canopy_depth_kernel.set(compute)

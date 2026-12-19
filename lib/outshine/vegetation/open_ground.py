@@ -34,7 +34,7 @@ from outshine.vegetation.woodland_herbs import (
     woodland_herb_template,
 )
 from outshine.water.shore_grade import segment_index, smoothstep
-from outshine.weather.climate_normals import ClimateNormals
+from outshine.weather.climate_normals import ClimateNormals, root_zone_kernel
 
 OPEN_ROOTS_M2 = 30.0
 OPEN_GROUND_REACH_M = 80.0
@@ -89,7 +89,8 @@ def _ground_field_key(habitat, elevation):
         return None
     # Revise when changing terrain probes, stand establishment or plant response.
     recipe = (
-        "ground-habitat-v1", tuple(source.metres), source.datum,
+        "ground-habitat-v1" if root_zone_kernel.get() is None else "ground-habitat-compute-v1",
+        tuple(source.metres), source.datum,
         sorted((tile, row["sha256"]) for tile, row in elevation.receipts.items()),
         habitat.climate.digest, habitat.climate.surface_digest, habitat.seed, habitat.substrate.seed,
         habitat.season_month, habitat.snow_depth_m, SLOPE_PROBE_M, LANDFORM_PROBE_M, BANK_INFLUENCE_M,

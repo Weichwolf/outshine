@@ -17,6 +17,11 @@ from outshine.terrain.horizon_cover import (
 )
 from outshine.vegetation.canopy_light import CanopyLight, canopy_depth_kernel
 from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD, WoodlandSample
+from outshine.weather.climate_normals import (
+    ClimateNormals,
+    climate_normals,
+    root_zone_kernel,
+)
 
 
 class CanopyComputeTest(unittest.TestCase):
@@ -43,6 +48,48 @@ class CanopyComputeTest(unittest.TestCase):
         with self.compute(SimpleNamespace(version_code=410)):
             self.assertIsNone(canopy_depth_kernel.get())
             self.assertIsNone(woodland_pixels_kernel.get())
+            self.assertIsNone(root_zone_kernel.get())
+
+    def test_root_zone_matches_monthly_water_and_temperature_across_seasons(self):
+        ctx = self.context()
+        normals = climate_normals()
+        rng = np.random.default_rng(301)
+        size = 16_385
+        latitude = rng.uniform(-90., 90., size)
+        longitude = rng.uniform(-190., 190., size)
+        latitude[:4] = [-90., 90., 0., 3.5]
+        longitude[:4] = [-180., 180., 179.9999, -179.9999]
+        elevation = rng.uniform(-250., 5400., size)
+        elevation[::17] = np.nan
+        inputs = {
+            "capacity_mm": rng.uniform(0., 335., size), "elevation_m": elevation,
+            "infiltration": rng.uniform(.6, 1.4, size), "exposure": rng.uniform(.6, 1.4, size),
+            "runon_mm_day": rng.uniform(0., 1.1, size),
+        }
+        months = (1., 7.5, 12.8)
+        references = [normals.root_zone(latitude, longitude, month, **inputs) for month in months]
+        with self.compute(ctx), patch.object(ClimateNormals, "_root_batch", side_effect=AssertionError):
+            for month, expected in zip(months, references, strict=True):
+                actual = normals.root_zone(latitude, longitude, month, **inputs)
+                for got, want in zip(actual, expected, strict=True):
+                    np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-11)
+        self.assertIsNone(root_zone_kernel.get())
+
+    def test_root_zone_keeps_cpu_contract_for_small_or_nonfinite_queries(self):
+        ctx = self.context()
+        normals = climate_normals()
+        points = np.linspace(-45., 45., 1025)
+        infiltration = np.ones(len(points))
+        infiltration[17] = np.nan
+        for positions, field in ((points[:10], 1.), (points, infiltration), (points.astype("f4"), 1.)):
+            args = positions, positions, 1.
+            expected = normals.root_zone(*args, capacity_mm=90., infiltration=field)
+            with self.compute(ctx), patch(
+                "outshine.rendering.canopy_compute.CanopyCompute._program", side_effect=AssertionError,
+            ):
+                actual = normals.root_zone(*args, capacity_mm=90., infiltration=field)
+            for got, want in zip(actual, expected, strict=True):
+                np.testing.assert_array_equal(got, want)
 
     def test_woodland_pixels_match_cpu_across_projection_and_support_boundaries(self):
         ctx = self.context()

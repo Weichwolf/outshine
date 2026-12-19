@@ -15,7 +15,11 @@ from outshine.terrain.natural_substrate import NaturalSubstrate
 from outshine.terrain.site import sample_site
 from outshine.vegetation.plant_sites import earth_pattern
 from outshine.water.shore_grade import smoothstep
-from outshine.weather.climate_normals import ClimateNormals, ClimateSample
+from outshine.weather.climate_normals import (
+    ClimateNormals,
+    ClimateSample,
+    root_zone_kernel,
+)
 
 WOODLAND_THRESHOLD = 0.56
 WOODLAND_CLOSED_SCORE = 0.68
@@ -76,7 +80,8 @@ class WoodlandHabitat:
         ):
             return None
         return (
-            "woodland-potential-v1", self.seed, self.substrate.seed,
+            "woodland-potential-v1" if root_zone_kernel.get() is None else "woodland-potential-compute-v1",
+            self.seed, self.substrate.seed,
             ROOTING_PROBE_M, LANDFORM_PROBE_M,
             self.climate.digest, self.climate.surface_digest,
             sorted((tile, row["sha256"]) for tile, row in self.elevation.receipts.items()),
