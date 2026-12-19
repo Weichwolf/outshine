@@ -1,6 +1,7 @@
 """Replay crown irradiance in local and Earth-centred metric frames."""
 
 import unittest
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -8,6 +9,13 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.materials.canopy_material import (
+    CANOPY_RAY_STEPS,
+    ROOTED_SHADOW_SUBDIVISIONS,
+    _sky_visibility,
+    crown_sky_kernel,
+    rooted_crown_horizon,
+)
 from outshine.rendering.image import gl_context
 from outshine.terrain.horizon_cover import (
     COVER_CODES,
@@ -49,6 +57,30 @@ class CanopyComputeTest(unittest.TestCase):
             self.assertIsNone(canopy_depth_kernel.get())
             self.assertIsNone(woodland_pixels_kernel.get())
             self.assertIsNone(root_zone_kernel.get())
+            self.assertIsNone(crown_sky_kernel.get())
+
+    def test_rooted_sky_matches_height_halo_and_partial_tiles(self):
+        ctx = self.context()
+        rng = np.random.default_rng(91)
+        pad = (CANOPY_RAY_STEPS[-1] + 1) * ROOTED_SHADOW_SUBDIVISIONS
+        with self.compute(ctx):
+            kernel = crown_sky_kernel.get()
+            for rows, cols in ((512, 512), (81, 179), (64, 64)):
+                pitch = np.float64(6.)
+                tile = np.s_[pad:-pad, pad:-pad]
+                height = rng.uniform(0., 24., (rows + 2 * pad, cols + 2 * pad)).astype(np.float32)
+                if rows == 64:
+                    # All occluders are outside the receiver block.
+                    height[tile] = 0.
+                expected = _sky_visibility(height[tile], partial(rooted_crown_horizon, height, tile, pitch))
+                actual = kernel(height, pad, pitch)
+                self.assertEqual(actual.dtype, np.float32)
+                np.testing.assert_allclose(actual, expected, rtol=0., atol=4e-7)
+            self.assertIsNone(kernel(height.astype(float), pad, pitch))
+            self.assertIsNone(kernel(height, pad - 2, pitch))
+            self.assertIsNone(kernel(height[:-1], pad, pitch))
+        self.assertIsNone(crown_sky_kernel.get())
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_root_zone_matches_monthly_water_and_temperature_across_seasons(self):
         ctx = self.context()

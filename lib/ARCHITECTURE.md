@@ -248,6 +248,14 @@ includes the ordered inputs and kernel revision because reduction order
 affects rounding. [Replay tests](tests/reference/test_canopy_compute.py)
 cover both frames, grid boundaries and the CPU fallback.
 
+For diffuse crown lighting, each tile supplies float32 heights in metres,
+including the outer rows and columns needed by all eight sky rays. The
+compute shader retains the ray offsets and interpolation weights for a
+view. It returns one visibility value per interior receiver, in row order.
+The CPU handles small tiles and contexts without compute support. Separate
+cache revisions allow for driver rounding. Direct sunlight still uses
+the current beam and the same height field.
+
 Open-ground rosettes reserve the outline of the detailed plant at every
 distance. Both leaf resolutions share the same petiole roots and tips.
 Flowering stems add to the basal leaves. The filtered layer uses the

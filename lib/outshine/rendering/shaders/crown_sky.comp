@@ -1,0 +1,38 @@
+#version 430
+layout(local_size_x=16, local_size_y=8) in;
+layout(std430, binding=0) readonly buffer Canopy { float heights[]; };
+layout(std430, binding=1) writeonly buffer Diffuse { float sky[]; };
+
+struct RaySample {
+    vec4 weights;
+    ivec2 offset;
+    double stepCells;
+};
+layout(std430, binding=2) readonly buffer Rays { RaySample rays[]; };
+uniform ivec2 dims;
+uniform int pad, steps;
+uniform double pitch;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, dims))) return;
+    int stride = dims.x + 2 * pad;
+    int base = (p.y + pad) * stride + p.x + pad;
+    float height = heights[base];
+    precise float total = 0.;
+    for (int i = 0; i < 8; ++i) {
+        precise float horizon = 0.;
+        for (int j = 0; j < steps; ++j) {
+            RaySample ray = rays[i * steps + j];
+            int k = base + ray.offset.y * stride + ray.offset.x;
+            vec4 w = ray.weights;
+            precise float a = w.x * heights[k] + w.y * heights[k + 1];
+            precise float b = w.x * heights[k + stride] + w.y * heights[k + stride + 1];
+            precise float rise = (w.z * a + w.w * b) - height;
+            horizon = max(horizon, float(double(rise) / (ray.stepCells * pitch)));
+        }
+        precise float divisor = 1. + horizon * horizon;
+        total += float(1.0lf / double(divisor));
+    }
+    sky[p.y * dims.x + p.x] = total * 0.125;
+}
