@@ -42,6 +42,15 @@ class CutCellsTest(unittest.TestCase):
         self.check_network(lines)
         self.check_network([shapely.reverse(line) for line in reversed(lines)])
 
+    def test_bent_dangle_cannot_close_a_face_but_two_arcs_can(self):
+        cells = self.check_network([
+            shapely.LineString([(0, 0), (1, 1), (2, 0)]),
+            shapely.LineString([(4, 0), (5, 1), (6, 0)]),
+            shapely.LineString([(4, 0), (5, -1), (6, 0)]),
+        ])
+        self.assertEqual(len(cells), 1)
+        self.assertEqual(cells[0].area, 2)
+
     def test_crossed_and_disconnected_networks(self):
         rng = np.random.default_rng(27)
         for _ in range(5):

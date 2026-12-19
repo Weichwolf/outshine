@@ -58,6 +58,10 @@ def _short_faces(xy, start, lengths, successor, node):
             continue
         # Repeated nodes can separate an inner cycle or a dangling edge.
         distinct = np.all(np.diff(np.sort(node[closed], axis=1), axis=1) > 0, axis=1)
+        # A bent open line traversed in both directions has enough corners
+        # to form a ring but encloses no face. Two different arcs can.
+        if closed.shape[1] == 2:
+            distinct &= (closed[:, 0] ^ 1) != closed[:, 1]
         sizes = lengths[closed]
         simple = distinct & (sizes.sum(axis=1) >= 3)
         if not simple.any():
@@ -142,7 +146,7 @@ def cut_cells(border):
 
 def crossing_cells(rings, edges, grid):
     """Split terrain at footprint edges, preserving GEOS traversal order."""
-    if len(rings) >= 4096:
+    if len(rings) >= 1024:
         paths = cut_nodes(rings, edges, grid)
         if paths is not None:
             cells = _line_cells(*paths)
