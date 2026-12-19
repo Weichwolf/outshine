@@ -1,5 +1,6 @@
 """Partition terrain along vector shorelines, roads and paths."""
 
+from contextlib import suppress
 from dataclasses import dataclass
 from itertools import pairwise
 from math import isfinite
@@ -194,10 +195,21 @@ def carriageway_material(props):
     return "unpaved road" if carriageway_surface(props) in UNPAVED_SURFACES else "road"
 
 
-def clip_route_areas(areas, domain, *, grid_size=None):
-    clipped = shapely.union_all(areas, grid_size=grid_size).intersection(
-        domain, grid_size=grid_size
-    )
+def clip_route_areas(areas, domain, *, grid_size=None, regional=False):
+    # Regional tiles contain many disconnected street networks. Keep
+    # precision-controlled overlays on their original union path.
+    if regional and len(areas) >= 64 and grid_size is None and shapely.geos_version >= (3, 12, 0):
+        shapes = np.asarray(areas, dtype=object)
+        if not shapely.get_precision(shapes).any():
+            with suppress(shapely.errors.GEOSException):
+                return clip_route_surface(shapely.disjoint_subset_union_all(shapes), domain)
+    surface = shapely.union_all(areas, grid_size=grid_size)
+    return clip_route_surface(surface, domain, grid_size=grid_size)
+
+
+def clip_route_surface(surface, domain, *, grid_size=None):
+    """Clip an already dissolved material, discarding point and line contacts."""
+    clipped = surface.intersection(domain, grid_size=grid_size)
     if clipped.geom_type in ("Polygon", "MultiPolygon"):
         return clipped
     parts = shapely.get_parts(clipped)
@@ -804,7 +816,8 @@ def at_grade_routes(
     for material, join in _paved_walk_joins(paths, nodes, footprints, eligible, domain):
         footprints[material].append(join)
     roads, paths, paving, unpaved, unpaved_roads = (
-        clip_route_areas(footprints[name], domain) for name in ROUTE_MATERIALS
+        clip_route_areas(footprints[name], domain, regional=focal is not None)
+        for name in ROUTE_MATERIALS
     )
     if walk_exclusion is not None:
         paths = paths.difference(walk_exclusion)

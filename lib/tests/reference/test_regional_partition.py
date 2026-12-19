@@ -9,6 +9,7 @@ from outshine.geometry import partition_cache
 from outshine.geometry.mesh_buffers import SurfaceDraw
 from outshine.terrain import surface_partition as regional
 from outshine.terrain.forest_roadside import WalkMargin, subdivide_open_shoulder
+from outshine.terrain.ground_surface import clip_route_areas
 from outshine.terrain.native_tracks import NativeTracks, native_track_surfaces
 
 
@@ -277,6 +278,38 @@ class RegionalPartitionTest(TestCase):
         way["geometry"]["coordinates"][0] = (0, 25)
         self.assertEqual(draw(), draw(cache=None))
 
+    def test_disconnected_route_groups_keep_overlaps_holes_and_edge_contacts(self):
+        groups = [
+            shape for x in range(0, 320, 10)
+            for shape in (
+                shapely.box(x, 0, x + 7, 7).difference(shapely.box(x + 1, 1, x + 3, 3)),
+                shapely.box(x + 5, 4, x + 8, 9),
+            )
+        ]
+        domain = shapely.box(1.5, -1, 310, 8)
+        expected = clip_route_areas(groups, domain)
+        actual = clip_route_areas(groups, domain, regional=True)
+        self.assertTrue(actual.equals(expected))
+        self.assertTrue(actual.is_valid)
+        self.assertTrue(actual.geom_type.endswith("Polygon"))
+        fixed = shapely.set_precision(groups, 0.5)
+        with patch.object(shapely, "disjoint_subset_union_all", side_effect=AssertionError):
+            for shapes, grid in ((fixed, None), (groups, .25)):
+                reference = clip_route_areas(shapes, domain, grid_size=grid)
+                result = clip_route_areas(shapes, domain, grid_size=grid, regional=True)
+                self.assertEqual(reference.wkb, result.wkb)
+
+    def test_dissolved_route_tile_cut_skips_union_and_drops_isolated_touch(self):
+        tile = shapely.box(0, 0, 10, 10)
+        routes = dict.fromkeys(regional.ROUTE_MATERIALS, shapely.Polygon())
+        routes["road"] = shapely.MultiPolygon([shapely.box(-2, 1, 6, 3), shapely.box(8, 6, 12, 7)])
+        with patch.object(shapely, "union_all", side_effect=AssertionError):
+            result = regional.clipped_routes(routes, tile, cache=None)
+        self.assertEqual(result[regional.ROUTE_MATERIALS.index("road")].area, 14)
+        routes["road"] = shapely.MultiPolygon([shapely.box(-2, 1, 6, 3), shapely.box(10, 6, 12, 7)])
+        result = regional.clipped_routes(routes, tile, cache=None)
+        self.assertTrue(result[regional.ROUTE_MATERIALS.index("road")].equals(shapely.box(0, 1, 6, 3)))
+
     def test_route_cuts_keep_empty_materials_and_follow_the_tile_and_layout(self):
         routes = dict.fromkeys(regional.ROUTE_MATERIALS, shapely.Polygon())
         tile = shapely.box(0, 0, 10, 10)
@@ -287,7 +320,7 @@ class RegionalPartitionTest(TestCase):
             return dict(zip(regional.ROUTE_MATERIALS, parts, strict=True))
 
         self.assertTrue(cuts(tile)["sidewalk"].equals(shapely.box(0, 2, 10, 3)))
-        with patch.object(regional, "clip_route_areas", side_effect=AssertionError):
+        with patch.object(regional, "clip_route_surface", side_effect=AssertionError):
             self.assertTrue(cuts(tile)["road"].is_empty)
         routes["road"] = shapely.box(-2, 0, 12, 2)
         self.assertEqual(cuts(tile)["road"].area, 20)
