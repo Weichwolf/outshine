@@ -12,7 +12,7 @@ from outshine.water.shore_grade import smoothstep
 HASH_X = np.uint32(0x9E3779B9)
 HASH_Y = np.uint32(0x85EBCA6B)
 HASH_Z = np.uint32(0xC2B2AE35)
-PATTERN_BATCH = 16_384
+PATTERN_BATCH = 8_192
 
 
 def _uniform_bits(bits):
@@ -40,16 +40,30 @@ def _pattern_block(points, seed, spacing):
     # Share the cell hashes across corners. Reduce adjacent pairs in the
     # same order as a contiguous eight-corner sum, without storing all eight.
     cells = np.ascontiguousarray(points.T) / spacing
-    lower = np.floor(cells).astype(np.int64)
-    u, v, w = smoothstep(cells - lower)
-    x, y, z = lower.astype(np.uint32)
+    lower = np.floor(cells)
+    u, v, w = smoothstep(np.subtract(cells, lower, dtype=np.result_type(cells, np.int64)))
+    # A scan line often visits the same cell many times. Hash the eight
+    # corners once per run, keeping each point's interpolation weights.
+    runs = None
+    if len(points) >= 1024:
+        a, b, c = lower
+        changed = np.zeros(len(points), dtype=bool)
+        changed[1:] = (a[1:] != a[:-1]) | (b[1:] != b[:-1]) | (c[1:] != c[:-1])
+        if np.count_nonzero(changed) < len(points) // 3:
+            runs = np.cumsum(changed)
+            changed[0] = True
+            lower = lower[:, np.flatnonzero(changed)]
+    x, y, z = lower.astype(np.int64, copy=False).astype(np.uint32)
     hx, hy, hz = x * HASH_X, y * HASH_Y, z * HASH_Z
     key = np.uint32(seed & 0xFFFFFFFF)
     low, high = hz ^ key, (hz + HASH_Z) ^ key
     bottom = 1 - w
 
     def column(bits, weight):
-        return weight * bottom * _uniform_bits(bits ^ low) + weight * w * _uniform_bits(bits ^ high)
+        left, right = _uniform_bits(bits ^ low), _uniform_bits(bits ^ high)
+        if runs is not None:
+            left, right = left[runs], right[runs]
+        return weight * bottom * left + weight * w * right
 
     def plane(bits, weight):
         return column(bits ^ hy, weight * (1 - v)) + column(bits ^ (hy + HASH_Y), weight * v)
