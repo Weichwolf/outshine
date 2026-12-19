@@ -172,7 +172,12 @@ from outshine.rendering.water_transmission import (
     transmission_axes,
 )
 from outshine.terrain.ground_surface import terrain_triangles
-from outshine.terrain.native_tracks import NATIVE_SOIL_ROADS
+from outshine.terrain.horizon_cover import (
+    REGIONAL_MATERIALS,
+    REGIONAL_MIP_SPAN,
+    REGIONAL_TEXEL_M,
+)
+from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_SOIL_ROADS
 from outshine.terrain.natural_substrate import SUBSTRATE_SURFACES
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
@@ -1487,18 +1492,24 @@ def filter_pane_reflection(atlas, height, focal):
     return float(level)
 
 
-def horizon_visible(ctx, prog, target, draws, camera, wide, rear, mirrors, pane):
-    """Require the full horizon if any colour pass can see a distant terrain sample."""
-    horizon, solid = [], []
+def cover_demand(ctx, prog, target, draws, camera, wide, rear, mirrors, pane, eye):
+    """Return horizon visibility and a conservative regional receiver radius in metres."""
+    horizon, solid, regional = [], [], []
+    radius = 1024.
+    # Stay strictly below the mip boundary (the atlas samples both levels).
+    footprint = .98 * REGIONAL_MIP_SPAN * REGIONAL_TEXEL_M
     for batch in draws:
         if batch is None or batch.name == WINDOW_GLAZING:
             continue
-        if surface_properties(batch.name)[0] == "distant terrain":
+        base = surface_properties(batch.name)[0]
+        if base in REGIONAL_MATERIALS or base == NATIVE_ROAD:
+            regional.append(batch)
+        if base == "distant terrain":
             horizon.append(batch)
         else:
             solid.append(batch)
-    if not horizon:
-        return False
+    if not horizon and not regional:
+        return False, None
 
     views = [(camera, None, target.size)]
     for matrix in (wide, rear):
@@ -1535,9 +1546,21 @@ def horizon_visible(ctx, prog, target, draws, camera, wide, rear, mirrors, pane)
                     for batch in horizon:
                         batch.vao.render(instances=len(batch.placements))
                 if query.samples:
-                    return True
-        return False
+                    return True, None
+                if regional and radius is not None:
+                    if plane is not None:
+                        prog["eye"].value = tuple((plane.mirror() @ np.r_[eye, 1.])[:3])
+                    prog["regionalLimits"].value = radius, footprint
+                    with ctx.query(samples=True) as outside:
+                        for batch in regional:
+                            batch.vao.render(instances=len(batch.placements))
+                    prog["regionalLimits"].value = 0., 0.
+                    if outside.samples:
+                        radius = None
+        return False, radius if regional else None
     finally:
+        prog["eye"].value = tuple(eye)
+        prog["regionalLimits"].value = 0., 0.
         target.use()
         layout.release()
         ctx.depth_func = "<"
@@ -2318,10 +2341,12 @@ def render(
     # A portal can add an upward probe after readback. Wet receivers may
     # discard reflection fragments based on the shore texture itself.
     shore = world.shore_appearance
-    include_horizon = bool(portal_weight or (mirrors and shore is not None and shore.has_film)) or horizon_visible(
-        ctx, prog, target, draws, m, wide if capture_wide else None, rear_view, mirrors, pane,
-    )
-    horizon_cover = world.build_terrain_cover(include_horizon=include_horizon)
+    include_horizon, regional_radius = True, None
+    if not (portal_weight or (mirrors and shore is not None and shore.has_film)):
+        include_horizon, regional_radius = cover_demand(
+            ctx, prog, target, draws, m, wide if capture_wide else None, rear_view, mirrors, pane, world.eye,
+        )
+    horizon_cover = world.build_terrain_cover(include_horizon=include_horizon, regional_radius=regional_radius)
     reserved = horizon_cover.reserved_size
     terrain_maps = {
         HORIZON_COVER: cover_texture(ctx, horizon_cover) if reserved is None

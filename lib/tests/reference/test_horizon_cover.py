@@ -1563,6 +1563,49 @@ class HorizonCoverTest(unittest.TestCase):
         ground.nodes[:] *= .4
         compare()
 
+    def test_bounded_regional_cover_preserves_the_grid_and_filtered_interior(self):
+        shape = (17, 1101)
+        source = SimpleNamespace(lat=0., lon=0., metric=lambda lon, lat: np.column_stack((lon, lat)))
+        calls = []
+
+        def sample(xy):
+            calls.append(len(xy))
+            cover = .5 + .4 * np.sin(xy[:, 0] * 2000)
+            zero = np.zeros_like(cover)
+            return OpenGroundSample(cover, zero, zero, cover, zero)
+
+        habitat = SimpleNamespace(source=source, sample=sample, field_key="test")
+        wood = COVER_CODES["wood"]
+        codes = np.tile(np.array([[wood, 0], [0, 0]], dtype=np.uint8), shape)
+        optics = np.array([.12, .15, .09, .4])
+
+        def draw(radius):
+            return regional_vegetation(
+                codes, np.full((256, 4), 80, dtype=np.uint8), np.ones(shape),
+                np.array([-6600., -96.]), np.full(2, 12.), 880,
+                woodland={wood: WoodlandOptics(.6, optics, optics, 1.)},
+                open_ground=habitat, radius=radius,
+            )
+
+        with TemporaryDirectory() as directory:
+            source.cover_cache = Path(directory)
+            bounded = draw(1024.)
+            count = sum(calls)
+            self.assertGreater(count, 0)
+            calls.clear()
+            draw(1024.)
+            self.assertFalse(calls)
+            full = draw(None)
+            self.assertGreater(sum(calls), count)
+        self.assertEqual(full.transform, bounded.transform)
+        for channel in ("pixels", "roughness", "woodland_profile"):
+            expected = getattr(full, channel)
+            actual = getattr(bounded, channel)
+            self.assertEqual(expected.shape, actual.shape)
+            np.testing.assert_array_equal(expected[:, 300:800], actual[:, 300:800])
+            self.assertTrue(expected[:, 10].any())
+            self.assertFalse(actual[:, 10].any())
+
     def test_regional_cover_transfers_each_class_before_combining_optics(self):
         codes = np.zeros((16, 16), dtype=np.uint8)
         wood, scrub = COVER_CODES["wood"], COVER_CODES["scrub"]

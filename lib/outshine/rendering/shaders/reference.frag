@@ -65,6 +65,7 @@ uniform float overlayFadeM;
 uniform bool hasShoreSubstrate;
 uniform bool hasShoreDampness;
 uniform bool hasDistantVegetation;
+uniform vec2 regionalLimits;
 uniform vec4 distantVegetationTransform;
 uniform bool hasCanopyLight;
 uniform bool hasRootedCanopyLight;
@@ -660,6 +661,11 @@ void main(){
   }
   bool clipped = reflectionCapture && dot(reflectionClip,vec4(point,1.)) < 0.;
   if (glazingPass == 1 || glazingPass == 3) {
+    if (regionalLimits.x > 0.) {
+      vec2 dx=dFdx(eyeOffset.xy), dy=dFdy(eyeOffset.xy);
+      if (all(lessThanEqual(abs(point.xy),vec2(regionalLimits.x))) &&
+          max(length(dx),length(dy)) <= regionalLimits.y) discard;
+    }
     if (clipped) discard;
     if (glazingPass == 3) colour = vec4(surface.rgb, 1.);
     gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
