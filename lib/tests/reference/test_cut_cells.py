@@ -51,6 +51,25 @@ class CutCellsTest(unittest.TestCase):
         self.assertEqual(len(cells), 1)
         self.assertEqual(cells[0].area, 2)
 
+    def test_tiny_shell_far_from_origin_uses_robust_orientation(self):
+        corners = np.array([[0., 0.], [.0003, 0.], [.0003, .0001], [0., .0001]])
+        corners += [8000., -9000.]
+        segments = shapely.linestrings(np.stack((corners, np.roll(corners, 1, axis=0)), axis=1))
+        with patch.object(shapely, "is_ccw", wraps=shapely.is_ccw) as orientation:
+            cells = self.check_network(segments)
+        self.assertTrue(orientation.called)
+        self.assertEqual(len(cells), 1)
+
+    def test_interleaved_cycles_across_the_eight_edge_limit(self):
+        lines = []
+        for size in (8, 9):
+            angle = np.arange(size) * (2 * np.pi / size)
+            xy = np.column_stack((np.cos(angle) + 4 * size, np.sin(angle)))
+            lines.extend(shapely.linestrings(np.stack((xy, np.roll(xy, 1, axis=0)), axis=1)))
+        order = np.random.default_rng(91).permutation(len(lines))
+        cells = self.check_network([lines[i] if i % 2 else shapely.reverse(lines[i]) for i in order])
+        self.assertEqual(len(cells), 2)
+
     def test_crossed_and_disconnected_networks(self):
         rng = np.random.default_rng(27)
         for _ in range(5):
