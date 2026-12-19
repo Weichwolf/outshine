@@ -920,6 +920,17 @@ def tile_surface(
     if detail or tile_water:
         shore_parts = MeshBuffers()
         crests = []
+        wet_edges, patch_ends = [], []
+
+        def flush_banks():
+            if wet_edges:
+                edges = wet_edges[0] if len(wet_edges) == 1 else np.concatenate(wet_edges)
+                crests.extend(shore_walls(
+                    shore_parts, "regional soil", source, shore, edges, patch_ends=patch_ends,
+                ))
+                wet_edges.clear()
+                patch_ends.clear()
+
         banks = []
         seam_band = local.boundary.buffer(SHORE_REACH_M, quad_segs=2)
         seam_band = seam_band.intersection(tile.difference(local))
@@ -979,11 +990,17 @@ def tile_surface(
                     surface = cap_mesh(patch, partial(body.heights, source))
                 else:
                     edges = vertices[triangles[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
-                    crests.extend(shore_walls(shore_parts, "regional soil", source, shore, edges))
+                    wet_edges.append(edges)
+                    patch_ends.append((patch_ends[-1] if patch_ends else 0) + len(edges))
                     xy, faces_at_water = compact_mesh(vertices[:, :2], triangles)
                     surface = np.column_stack((xy, body.heights(source, xy))), faces_at_water
                 products.append(("regional water", *surface))
-                water_stage_walls(shore_parts, source, surface, stage_contacts.get(id(body), ()))
+                stages = stage_contacts.get(id(body), ())
+                # Bound the edge working set and preserve material order at stage walls.
+                if stages or (patch_ends and patch_ends[-1] >= 65536):
+                    flush_banks()
+                if stages:
+                    water_stage_walls(shore_parts, source, surface, stages)
             elif shore.contacts and name in REGIONAL_GROUND:
                 points, triangles = compact_mesh(vertices, triangles)
                 fitted = shore.deform(source, points)
@@ -995,6 +1012,7 @@ def tile_surface(
                 banks.append((name, vertices, triangles))
             else:
                 products.append((name, vertices, triangles))
+        flush_banks()
         if banks:
             products.extend(partition_bank_cover(
                 banks, names, bank_cover, cache=cache, adaptive=adaptive,

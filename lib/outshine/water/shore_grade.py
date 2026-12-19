@@ -7,11 +7,17 @@ from functools import cached_property
 import numpy as np
 import shapely
 
-from outshine.geometry.mesh_buffers import grouped_rows, ordered_rows
+from outshine.geometry.geodesy import local_geography
+from outshine.geometry.mesh_buffers import (
+    boundary_edge_mask,
+    grouped_rows,
+    ordered_rows,
+)
 from outshine.geometry.polygons import polygonal_area, simple_parts
 
 from .channel_shore import ChannelShore
 from .connected_water import STILL_WATER
+from .geodetic import local_points
 
 SHORE_REACH_M = 14.0
 SHORE_QUERY_M = SHORE_REACH_M + 1.0
@@ -210,6 +216,25 @@ class ShoreGrade:
             chosen = hits[vertices]
         return vertices, points[rows[chosen]], segments[chosen], distances[chosen]
 
+    @cached_property
+    def _stages(self):
+        return (
+            np.array([body.level for body in self.bodies], dtype=float),
+            np.array([body.profile is not None for body in self.bodies]),
+        )
+
+    def water_heights(self, source, xy, owners):
+        """Project all stages together, sampling each variable profile separately."""
+        origin = source.lon, source.lat
+        lonlat = local_geography(xy, origin, source.metres)
+        levels, profiled = self._stages
+        stage = levels[owners]
+        rows = np.flatnonzero(profiled[owners])
+        for i, group in grouped_rows(owners[rows]):
+            use = rows[group]
+            stage[use] = self.bodies[i].level_at(lonlat[use])
+        return local_points(origin, lonlat, stage + source.datum)[:, 2] - source.datum
+
     def heights(self, source, ground):
         if not len(ground) or not self.contacts:
             return ground[:, 2]
@@ -256,13 +281,15 @@ class ShoreGrade:
             if sample := getattr(source, "covered_height", None):
                 rim_height, bank_grade = surveyed_bank_profile(sample, xy, rim_xy, confidence)
         heights = ground[:, 2].astype(float)
+        level = stage_weight * self.water_heights(source, xy, bodies) + stage_offset
+        rise = heights[vertices] - level
+        if confidence is None:
+            heights[vertices] -= pullback * influence * rise
+            if not any(body.control is not None for body in self.bodies):
+                return heights
         for i, uses in grouped_rows(bodies):
             rows = vertices[uses]
             body = self.bodies[i]
-            level = body.heights(source, ground[rows, :2])
-            level = stage_weight[uses] * level + stage_offset[uses]
-            influence_i = influence[uses]
-            rise = heights[rows] - level
             if confidence is not None:
                 rim_rise = None
                 grade_i = None
@@ -270,9 +297,9 @@ class ShoreGrade:
                     rim_rise = rim_height[uses] - body.heights(source, rim_xy[uses])
                     grade_i = bank_grade[uses]
                 influence_i = surveyed_influence(
-                    distance[uses], influence_i, rise, confidence[uses], rim_rise, grade_i,
+                    distance[uses], influence[uses], rise[uses], confidence[uses], rim_rise, grade_i,
                 )
-            heights[rows] -= pullback[uses] * influence_i * rise
+                heights[rows] -= pullback[uses] * influence_i * rise[uses]
             if body.control is None or body.control.retaining_limits_m is None:
                 continue
             segments = index.geometries[segment_ids[uses]]
@@ -318,16 +345,19 @@ class ShoreGrade:
         hits, _ = self._bank_contacts(midpoints)
         return np.unique(hits)
 
-    def bank_candidates(self, banks):
-        """Visit each nearby body once, preserving source body and edge order."""
-        if not self.contacts or not len(banks):
-            return
+    def bank_edges(self, banks, patch_ends=None):
+        """Match whole edges in patch, body and input edge order."""
         hits, owners = self._bank_contacts(banks[:, :, :2].mean(axis=1))
         pairs = np.unique(owners * len(banks) + hits)
         bodies, edges = np.divmod(pairs, len(banks))
-        groups = np.unique(bodies, return_index=True, return_counts=True)
-        for body, first, count in zip(*groups, strict=True):
-            yield self.bodies[body], self.contacts[body], banks[edges[first:first + count]]
+        contacts = np.asarray(self.contacts, dtype=object)
+        whole = boundary_edge_mask(banks[edges], contacts[bodies])
+        bodies, edges = bodies[whole], edges[whole]
+        if patch_ends is None:
+            return bodies, np.zeros_like(bodies), banks[edges]
+        patches = np.searchsorted(patch_ends, edges, side="right")
+        order = np.argsort(patches, kind="stable")
+        return bodies[order], patches[order], banks[edges[order]]
 
     @cached_property
     def revetment_ends(self):
