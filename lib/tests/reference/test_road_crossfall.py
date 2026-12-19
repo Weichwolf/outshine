@@ -11,6 +11,8 @@ from outshine.architecture.transport.road_crossfall import (
     METRES_PER_CELL,
     WORLD_METRES,
     MercatorTile,
+    _road_owners,
+    _support_weight,
     geodetic,
     grade_crossfall,
 )
@@ -54,6 +56,37 @@ class RoadCrossfallTest(unittest.TestCase):
             tile, latitude, raw, graph, self.height, reserved, absent
         )
         return xy.reshape(*self.shape, 2) - self.origin, raw, crown
+
+    def test_grid_owners_match_nearest_with_ties_and_dense_diagonals(self):
+        xy, _ = self.tile.grid((19, 23))
+        start, end = xy[0], xy[-1]
+        centre = xy[9 * 23 + 11]
+        segments = np.array([
+            [start, end], [end, start],
+            [centre + (-30, 0), centre + (30, 0)],
+            [start + (0, 16), start + (10, 16)],
+        ])
+        for lines in (segments, np.tile(segments, (18, 1, 1)), segments + 1000):
+            tree = shapely.STRtree(shapely.linestrings(lines))
+            actual, owners = _road_owners(xy, 23, lines, tree, 16.)
+            (rows, ways), distances = tree.query_nearest(
+                shapely.points(xy), max_distance=16., return_distance=True,
+            )
+            expected = np.full(len(xy), len(lines))
+            within = distances <= 16.
+            np.minimum.at(expected, rows[within], ways[within])
+            keep = np.flatnonzero(expected < len(lines))
+            np.testing.assert_array_equal(actual, keep)
+            np.testing.assert_array_equal(owners, expected[keep])
+
+    def test_combined_support_keeps_nearest_node_or_reserved_footprint(self):
+        xy, _ = self.tile.grid((91, 105))
+        nodes = xy[::211]
+        obstacles = [shapely.box(*xy[100], *xy[2000])]
+        scale = np.linspace(0.6, 0.8, len(xy))
+        expected = _support_weight(xy, scale, 3., [*obstacles, *shapely.points(nodes)], 10., 18.)
+        actual = _support_weight(xy, scale, 3., obstacles, 10., 18., nodes)
+        np.testing.assert_array_equal(actual, expected)
 
     def test_shared_seam_keeps_crown_and_longitudinal_grade(self):
         graph = RouteGraph((self.road((-120, 0), (0, 0), (120, 0)),), (), (), (), ())

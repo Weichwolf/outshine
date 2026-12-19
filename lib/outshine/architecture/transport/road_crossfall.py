@@ -6,7 +6,9 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 from scipy.ndimage import map_coordinates
+from scipy.spatial import cKDTree
 
+from outshine.geometry.segment_crossings import segment_distance
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
 
 from .crown_constraints import crown_constraints
@@ -120,14 +122,18 @@ def _smooth(weight):
     return weight * weight * (3 - 2 * weight)
 
 
-def _support_weight(xy, scale, diagonal, geometries, margin, taper):
-    if not len(geometries):
-        return 1.0
-    points = shapely.points(xy)
-    tree = shapely.STRtree(geometries)
-    nearest = tree.geometries[tree.nearest(points)]
-    distance = shapely.distance(points, nearest) * scale
-    return _smooth((distance - diagonal * scale - margin) / taper)
+def _support_weight(xy, scale, diagonal, geometries, margin, taper, nodes=()):
+    distance = np.full(len(xy), np.inf)
+    if len(nodes):
+        distance, _ = cKDTree(nodes).query(xy)
+    if len(geometries):
+        # Contacts already inside a node exclusion cannot regain any weight.
+        active = distance * scale - diagonal * scale > margin
+        points = shapely.points(xy[active])
+        tree = shapely.STRtree(geometries)
+        nearest = tree.geometries[tree.nearest(points)]
+        distance[active] = np.minimum(distance[active], shapely.distance(points, nearest))
+    return _smooth((distance * scale - diagonal * scale - margin) / taper)
 
 
 def _axis_height(xy, vertex, anchor, scale, solved, raw):
@@ -142,6 +148,41 @@ def _axis_height(xy, vertex, anchor, scale, solved, raw):
     return raw + weight * (fitted - raw)
 
 
+def _road_owners(xy, columns, segments, index, reach):
+    """Visit only grid rectangles within reach, breaking ties by sorted road key."""
+    east = xy[:columns, 0]
+    north = -xy[::columns, 1]
+    low = np.nextafter(segments.min(axis=1) - reach, -np.inf)
+    high = np.nextafter(segments.max(axis=1) + reach, np.inf)
+    left = east.searchsorted(low[:, 0])
+    top = north.searchsorted(-high[:, 1])
+    width = east.searchsorted(high[:, 0], side="right") - left
+    height = north.searchsorted(-low[:, 1], side="right") - top
+    counts = width * height
+    # Many long diagonals can cover the same tile. Bound temporary pair storage.
+    if counts.sum() > min(16 * len(xy), 1 << 20):
+        vertex, owner = index.query_nearest(shapely.points(xy), max_distance=reach)
+        order = np.lexsort((owner, vertex))
+        unique = order[np.r_[True, np.diff(vertex[order]) != 0]] if len(order) else order
+        return vertex[unique], owner[unique]
+
+    owner = np.repeat(np.arange(len(counts)), counts)
+    offset = np.arange(len(owner)) - (counts.cumsum() - counts)[owner]
+    row, column = np.divmod(offset, width[owner])
+    vertex = (top[owner] + row) * columns + left[owner] + column
+    (x0, y0), (x1, y1) = segments.transpose(1, 2, 0)
+    distance = segment_distance(
+        xy[vertex, 0], xy[vertex, 1], x0[owner], y0[owner], x1[owner], y1[owner],
+    )
+    best = np.full(len(xy), np.inf)
+    np.minimum.at(best, vertex, distance)
+    nearest = distance == best[vertex]
+    selected = np.full(len(xy), len(counts))
+    np.minimum.at(selected, vertex[nearest], owner[nearest])
+    active = np.flatnonzero(best <= reach)
+    return active, selected[active]
+
+
 def grade_crossfall(tile, latitude, solved, graph, elevation, reserved=(), absent=()):
     edges, junctions, bends, approaches = _road_layout(graph)
     if not edges:
@@ -154,12 +195,9 @@ def grade_crossfall(tile, latitude, solved, graph, elevation, reserved=(), absen
     xy, diagonal = tile.grid(solved.shape)
     scale = np.repeat(np.cos(np.deg2rad(latitude)), solved.shape[1])
     reach = diagonal + (EARTHWORK_TAPER_M + widths.max() / 2) / scale.min()
-    vertex, owner = index.query_nearest(shapely.points(xy), max_distance=reach)
+    vertex, owner = _road_owners(xy, solved.shape[1], segments, index, reach)
     if not len(vertex):
         return solved, None
-    order = np.lexsort((owner, vertex))
-    unique = order[np.r_[True, np.diff(vertex[order]) != 0]]
-    vertex, owner = vertex[unique], owner[unique]
     start, end = segments[owner].transpose(1, 0, 2)
     direction = end - start
     length = np.linalg.norm(direction, axis=1)
@@ -176,34 +214,24 @@ def grade_crossfall(tile, latitude, solved, graph, elevation, reserved=(), absen
         *reserved,
         *(way for key, way in zip(keys, ways, strict=True) if key in approaches),
     ]
-    if junctions:
-        blocked.extend(shapely.points(tile.route_points(junctions)))
     a, b = index.query(ways, predicate="crosses")
     unique_crossings = a < b
     if unique_crossings.any():
         blocked.extend(
             shapely.intersection(ways[a[unique_crossings]], ways[b[unique_crossings]])
         )
-    blend *= _support_weight(
-        xy[vertex], local_scale, diagonal, blocked, MAX_ROAD_WIDTH_M, EARTHWORK_TAPER_M
-    )
-    corners = shapely.points(tile.route_points(bends)) if bends else ()
-    blend *= _support_weight(
-        xy[vertex],
-        local_scale,
-        diagonal,
-        corners,
-        2 * MAX_ROAD_WIDTH_M,
-        EARTHWORK_TAPER_M,
-    )
-    blend *= _support_weight(
-        xy[vertex],
-        local_scale,
-        diagonal,
-        absent,
-        EARTHWORK_TAPER_M + MAX_ROAD_WIDTH_M / 2,
-        MAX_ROAD_WIDTH_M,
-    )
+    for geometries, nodes, margin, taper in (
+        (blocked, junctions, MAX_ROAD_WIDTH_M, EARTHWORK_TAPER_M),
+        ((), bends, 2 * MAX_ROAD_WIDTH_M, EARTHWORK_TAPER_M),
+        (absent, (), EARTHWORK_TAPER_M + MAX_ROAD_WIDTH_M / 2, MAX_ROAD_WIDTH_M),
+    ):
+        if not len(geometries) and not nodes:
+            continue
+        active = blend > 0
+        blend[active] *= _support_weight(
+            xy[vertex[active]], local_scale[active], diagonal, geometries, margin,
+            taper, tile.route_points(nodes) if nodes else (),
+        )
     keep = blend > 0
     if not keep.any():
         return solved, None
