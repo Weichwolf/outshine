@@ -90,6 +90,8 @@ from outshine.terrain.regional_incision import (
     reserved_points,
 )
 from outshine.terrain.regional_tessellation import (
+    EDGE_TARGET_PX,
+    compact_grid,
     refine_regional_triangles,
     stitch_tile_edges,
 )
@@ -875,12 +877,24 @@ def tile_surface(
             bank_cover = cover
         else:
             footprints.update(cover)
-    terrain, cells, labels = ground, faces[outside], land[outside]
-    use_triangles = tessellate or use_seam or bool(tile_edges)
-    if tile_edges:
-        terrain, cells, labels = stitch_tile_edges(terrain, cells, labels, tile_edges)
-    elif use_triangles:
-        cells, labels = terrain_triangles(cells), np.repeat(labels, 2)
+    # Use a conservative range from any eye in the local window. Camera
+    # rotation and movement inside the window leave the grid unchanged.
+    distance = d - np.sqrt(2.) * radius
+    block_span = 2 * np.linalg.norm(se - nw) / size
+    if (
+        size >= 128 and terrain_projection is not None
+        and block_span * focal <= EDGE_TARGET_PX * distance
+        and (detail or tile_water) and not graded and not granite_relief
+        and rock_face is None and not has_incision
+    ):
+        fixed = (height != 0) | (land == REGIONAL_CODES["regional deck"])
+        terrain, cells, labels = compact_grid(ground, faces, land, fixed, shore, distance, focal, tile_edges)
+    else:
+        terrain, cells, labels = ground, faces[outside], land[outside]
+        if tile_edges:
+            terrain, cells, labels = stitch_tile_edges(terrain, cells, labels, tile_edges)
+        elif tessellate or use_seam:
+            cells, labels = terrain_triangles(cells), np.repeat(labels, 2)
     if tessellate:
         gradients_at = RegularGridInterpolator((yy, xx), gradient) if has_hillslope_relief else None
 

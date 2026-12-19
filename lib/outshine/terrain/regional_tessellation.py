@@ -79,6 +79,65 @@ def shared_longest_edges(vertices, faces, eligible):
     return edges[pairs[:, 0]], rows[pairs], columns[pairs]
 
 
+def compact_grid(vertices, cells, labels, protected, shore, distance, focal, edges):
+    """Merge flat 2x2 blocks of a regular tile, retaining the full boundary."""
+    size = len(labels)
+    z = vertices[:, 2].reshape(size + 1, size + 1)
+    # Compare the fine samples with the two planes sharing the NW-SE
+    # diagonal. Both the original and transition faces stay within half
+    # the error budget of these planes.
+    limit = HEIGHT_ERROR_PX * distance / (2 * focal)
+    nw, sw = z[:-2:2, :-2:2], z[2::2, :-2:2]
+    se, ne = z[2::2, 2::2], z[:-2:2, 2::2]
+    merge = abs(z[1::2, 1::2] - (nw + se) * .5) <= limit
+    for samples, a, b in (
+        (z[1::2, :-2:2], nw, sw), (z[2::2, 1::2], sw, se),
+        (z[1::2, 2::2], se, ne), (z[:-2:2, 1::2], ne, nw),
+    ):
+        merge &= abs(samples - (a + b) * .5) <= limit
+    merge[[0, -1], :] = False
+    merge[:, [0, -1]] = False
+    materials = labels[::2, ::2]
+    for i, j in ((0, 0), (0, 1), (1, 0), (1, 1)):
+        merge &= (labels[i::2, j::2] == materials) & ~protected[i::2, j::2]
+    centres = cells[::2, ::2, 2]
+    if shore.contacts:
+        radius = np.linalg.norm(vertices[size + 2, :2] - vertices[0, :2])
+        bank = shore.bank_blocks(vertices[centres.ravel(), :2], radius)
+        merge.flat[bank] = False
+
+    # At a transition retain the original centre. Split only the sides
+    # shared with fine neighbours so both meshes use the same stations.
+    neighbours = np.stack((
+        np.roll(merge, 1, 1), np.roll(merge, -1, 0),
+        np.roll(merge, -1, 1), np.roll(merge, 1, 0),
+    ), axis=-1)
+    coarse = merge & neighbours.all(axis=-1)
+    transition = merge & ~coarse
+    fine = ~merge.repeat(2, axis=0).repeat(2, axis=1)
+    stride = size + 1
+    offsets = np.array([-stride - 1, stride - 1, stride + 1, 1 - stride])
+    quads = np.vstack((cells[fine], centres[coarse, None] + offsets))
+    base = np.concatenate((labels[fine], materials[coarse]))
+    vertices, faces, base = stitch_tile_edges(vertices, quads, base, edges)
+    if not transition.any():
+        return vertices, faces, base
+
+    centre = centres[transition]
+    corners = centre[:, None] + offsets
+    a, b = corners, np.roll(corners, -1, axis=1)
+    mid = (a + b) // 2
+    split = ~neighbours[transition]
+    first = np.stack((a, np.where(split, mid, b), np.broadcast_to(centre[:, None], a.shape)), axis=-1)
+    row, col = np.nonzero(split)
+    second = np.column_stack((mid[row, col], b[row, col], centre[row]))
+    names = materials[transition]
+    return (
+        vertices, np.vstack((faces, first.reshape(-1, 3), second)),
+        np.concatenate((base, np.repeat(names, 4), names[row])),
+    )
+
+
 def stitch_tile_edges(vertices, quads, labels, edges):
     """Triangulate 2:1 transitions around the centre of each affected cell."""
     boundary_splits = {}
