@@ -1,9 +1,12 @@
 """Find segment contacts and strict point containment on terrain triangles."""
 
+from contextvars import ContextVar
 from functools import lru_cache
 
 import numpy as np
 import shapely
+
+segment_grid = ContextVar("segment_grid", default=None)
 
 
 def segment_distance(x, y, x0, y0, x1, y1):
@@ -196,3 +199,30 @@ def segment_clearance(index):
         return result
 
     return clearance
+
+
+def grid_crossings(xy, lines):
+    """Accept strict GPU hits and resolve uncertain face and segment pairs in GEOS."""
+    grid = segment_grid.get()
+    if grid is None or xy.dtype != np.float64 or lines.dtype != np.float64:
+        return None
+    if not (8192 <= len(xy) <= 500000 and 512 <= len(lines) <= 500000):
+        return None
+    if not np.isfinite(xy).all() or not np.isfinite(lines).all():
+        return None
+    with grid(np.ascontiguousarray(lines.reshape(-1, 4))) as query:
+        pairs = query(np.ascontiguousarray(xy), faces=True)
+    if pairs is None:
+        return None
+    rows, edges = pairs
+    hits = np.zeros(len(xy), dtype=bool)
+    certain = edges == np.iinfo(np.uint32).max
+    hits[rows[certain]] = True
+    # Dense coincident boundaries can produce many unresolved pairs.
+    pending = np.flatnonzero(~hits[rows])
+    for start in range(0, len(pending), 16384):
+        batch = pending[start:start + 16384]
+        faces = rows[batch]
+        contact = shapely.intersects(shapely.polygons(xy[faces]), shapely.linestrings(lines[edges[batch]]))
+        hits[faces[contact]] = True
+    return hits

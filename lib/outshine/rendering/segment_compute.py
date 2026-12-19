@@ -1,0 +1,79 @@
+"""Reuse a tile's segment grid for crossings and snap-square contacts."""
+
+from contextlib import ExitStack, contextmanager
+from functools import lru_cache
+
+import moderngl
+import numpy as np
+
+from outshine.geometry.segment_crossings import segment_grid
+from outshine.rendering.compute import compute_program, supports_compute
+
+
+@contextmanager
+def segment_compute(ctx):
+    if not supports_compute(ctx):
+        yield
+        return
+
+    with ExitStack() as resources:
+        @lru_cache(maxsize=1)
+        def program():
+            return compute_program(ctx, resources, "segment_pairs.comp")
+
+        @contextmanager
+        def grid(segments):
+            with ExitStack() as batch:
+                yield _build(ctx, program(), batch, segments)
+
+        token = segment_grid.set(grid)
+        resources.callback(segment_grid.reset, token)
+        yield
+
+
+def _build(ctx, shader, batch, segments):
+    def bind(slot, **kwargs):
+        buf = ctx.buffer(**kwargs)
+        batch.callback(buf.release)
+        buf.bind_to_storage_buffer(slot)
+        return buf
+
+    side = int(0.5 * np.sqrt(len(segments)))
+    origin = segments.reshape(-1, 2).min(axis=0)
+    span = segments.reshape(-1, 2).max(axis=0) - origin
+    shader["origin"].value = tuple(origin)
+    shader["scale"].value = tuple(side / np.maximum(span, 1e-6))
+    shader["side"].value = side
+    shader["build"].value = True
+    shader["contacts"].value = False
+    shader["faces"].value = False
+    edges = bind(0, data=segments)
+    bind(1, data=np.zeros(2 + side**2, dtype="u4"))
+    bind(2, reserve=8 * 24 * len(segments))
+    edges.bind_to_storage_buffer(3)
+    edges.bind_to_storage_buffer(6)
+    matches = bind(4, reserve=8 * min(1 << 22, max(1 << 18, 16 * len(segments))))
+    bind(5, data=bytes(12))
+    shader.run((len(segments) + 127) // 128)
+    ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
+
+    def query(boxes, *ends, faces=False):
+        if boxes.nbytes > 128 << 20:
+            return None
+        shader["faces"].value = faces
+        shader["contacts"].value = bool(ends)
+        if ends:
+            bind(6, data=np.column_stack(ends).astype("u4"))
+        bind(3, data=boxes)
+        # Keep atomics on a fresh counter after each host readback.
+        state = bind(5, data=bytes(12))
+        shader["build"].value = False
+        shader.run((len(boxes) + 127) // 128)
+        ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT | moderngl.SHADER_STORAGE_BARRIER_BIT)
+        count, failed = np.frombuffer(state.read(8), dtype="u4")
+        if failed:
+            return None
+        data = matches.read(8 * int(count)) if count else b""
+        return np.frombuffer(data, dtype="u4").reshape(-1, 2).T
+
+    return query

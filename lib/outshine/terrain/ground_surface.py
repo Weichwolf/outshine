@@ -25,7 +25,11 @@ from outshine.geometry import triangle_projection
 from outshine.geometry.cut_cells import crossing_cells
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.mesh_buffers import grouped_rows
-from outshine.geometry.segment_crossings import crossing_mask, triangle_parents
+from outshine.geometry.segment_crossings import (
+    crossing_mask,
+    grid_crossings,
+    triangle_parents,
+)
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, incident_triangles
 from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.sources.vector_geometry import metric_tile_features
@@ -1072,6 +1076,9 @@ def _crossing_faces(xy, edges):
     coords, owner = shapely.get_coordinates(shapely.get_parts(edges), return_index=True)
     start = np.flatnonzero(owner[:-1] == owner[1:])
     lines = coords[start[:, None] + [0, 1]]
+    crossing = grid_crossings(xy, lines)
+    if crossing is not None:
+        return crossing, shapely.polygons(xy[crossing])
     segments = shapely.linestrings(lines)
     # Sparse boundaries can reject whole blocks before we construct triangle polygons.
     block_size = 64
