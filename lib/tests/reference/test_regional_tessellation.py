@@ -23,7 +23,9 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.lattice import lattice
 from outshine.terrain.regional_tessellation import (
     EDGE_TARGET_PX,
+    HEIGHT_ERROR_PX,
     TerrainProjection,
+    compact_grid,
     minimum_angle,
     refine_regional_triangles,
 )
@@ -41,6 +43,46 @@ from outshine.world.view import Projection, direction
 
 
 class RegionalTessellationTest(unittest.TestCase):
+    def test_distant_blocks_keep_contacts_heights_and_shared_edges(self):
+        size = 64
+        axis = np.arange(size + 1) * 10.
+        x, y = np.meshgrid(axis, -axis)
+        z = .1 * x - .2 * y + .12 * np.sin(x + y)
+        z[9, 9] += 2.
+        vertices = np.column_stack((x.ravel(), y.ravel(), z.ravel()))
+        a = np.arange(len(vertices)).reshape(x.shape)[:-1, :-1]
+        cells = np.stack((a, a + size + 1, a + size + 2, a + 1), axis=-1)
+        labels = np.zeros(a.shape, dtype=int)
+        labels[20, 20] = 7
+        protected = np.zeros(a.shape, dtype=bool)
+        protected[30, 30] = True
+        tile = shapely.box(0, -640, 640, 0)
+        water = WaterBody(shapely.box(400, -470, 450, -400), 0.)
+        shore = shore_grade((water,), tile, shapely.Polygon())
+        stations = np.linspace(-640., 0., 2 * size + 1)
+        edge = (0, 0, 0., stations, np.interp(stations, -axis[::-1], z[::-1, 0]))
+        points, triangles, materials = compact_grid(
+            vertices, cells, labels, protected, shore, 1000., 1000., [edge],
+        )
+        self.assertLess(len(triangles), size * size)
+        np.testing.assert_array_equal(triangles[materials == 7], terrain_triangles(cells[20, 20][None]))
+        for row in (8, 30, 38):
+            # Spike, structure and shore grading halo retain their centre.
+            self.assertIn(cells[row, row, 2], triangles)
+        sample = indexed_surface_elevations((points, triangles))
+        np.testing.assert_allclose(sample(vertices[:, :2]), vertices[:, 2], atol=HEIGHT_ERROR_PX)
+
+        sides = np.stack((triangles, np.roll(triangles, -1, axis=1)), axis=-1).reshape(-1, 2)
+        unique, counts = np.unique(np.sort(sides, axis=1), axis=0, return_counts=True)
+        self.assertEqual(np.count_nonzero(counts == 1), 5 * size)
+        self.assertEqual(counts.max(), 2)
+        boundary = points[unique[counts == 1], :2]
+        np.testing.assert_allclose(shapely.distance(shapely.points(boundary), tile.boundary), 0.)
+        p, q, r = points[triangles, :2].transpose(1, 0, 2)
+        areas = np.linalg.det(np.stack((q - p, r - p), axis=1)) / 2
+        self.assertTrue((areas > 0).all())
+        self.assertAlmostEqual(areas.sum(), tile.area)
+
     def test_horizon_clipping_preserves_face_order_holes_and_heights(self):
         domain = shapely.box(0, 0, 10, 10) - shapely.box(4, 4, 5, 5)
         # Full runs inside and outside, then a partial run containing a

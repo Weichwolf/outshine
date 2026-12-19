@@ -180,6 +180,13 @@ class ShoreGrade:
     def _contact_grid(self):
         return self._segment_grid(2 * CONTACT_TOLERANCE_M, 1., 512)
 
+    def bank_blocks(self, centres, radius):
+        """Conservatively retain terrain blocks within the shore grading halo."""
+        if not len(self.coast_segments[0]):
+            return np.empty(0, dtype=np.intp)
+        pad = SHORE_REACH_M + CONTACT_TOLERANCE_M + radius
+        return self._grid_rows(centres, self._segment_grid(pad, pad, 128))
+
     def _bank_rows(self, xy):
         return self._grid_rows(xy, self._bank_grid)
 
