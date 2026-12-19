@@ -22,7 +22,13 @@ def _crossings(index, a, b, scale):
     once = i < j
     i, j = i[once], j[once]
     # Endpoints already contribute their grid squares, including collinear overlaps.
-    shared = _same(a[i], a[j]) | _same(a[i], b[j]) | _same(b[i], a[j]) | _same(b[i], b[j])
+    # Gather individual axes instead of copying two-column rows for every comparison.
+    ax, ay = a.T
+    bx, by = b.T
+    shared = (
+        ((ax[i] == ax[j]) & (ay[i] == ay[j])) | ((ax[i] == bx[j]) & (ay[i] == by[j]))
+        | ((bx[i] == ax[j]) & (by[i] == ay[j])) | ((bx[i] == bx[j]) & (by[i] == by[j]))
+    )
     i, j = i[~shared], j[~shared]
     direction = b - a
     u, v, gap = direction[i], direction[j], a[j] - a[i]
@@ -64,15 +70,17 @@ def _pixels(xy, crossings, scale):
 def _contacts(index, a, b, pixels, start, end, scale):
     # Round the query envelope outward. Test each original segment against
     # the square in grid coordinates before routing it through the centre.
-    boxes = shapely.box(*((pixels - 0.50001) / scale).T, *((pixels + 0.50001) / scale).T)
+    # The index tests only envelopes, so two opposite corners suffice.
+    boxes = shapely.linestrings(np.stack((pixels - 0.50001, pixels + 0.50001), axis=1) / scale)
     pairs = bounded_pairs(index, boxes, 1 << 22)
     if pairs is None:
         return None
     point, edge = pairs
     interior = (point != start[edge]) & (point != end[edge])
     edge, point = edge[interior], point[interior]
-    x, y = (a[edge] * scale - pixels[point]).T
-    u, v = (b[edge] * scale - pixels[point]).T
+    px, py = pixels[:, 0][point], pixels[:, 1][point]
+    x, y = a[:, 0][edge] * scale - px, a[:, 1][edge] * scale - py
+    u, v = b[:, 0][edge] * scale - px, b[:, 1][edge] * scale - py
     dx, dy = u - x, v - y
     # The only separating axis left after the box test is the segment normal.
     det = abs(dx * y - dy * x)

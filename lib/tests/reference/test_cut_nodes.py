@@ -26,6 +26,15 @@ class CutNodesTest(unittest.TestCase):
         edges = shapely.LineString([(-3, 1), (-1, 0.0000002), (1, -1), (2, 1)])
         self.check_paths(rings, edges)
 
+    def test_corner_crossing_parallel_to_the_pixel_diagonal(self):
+        # The sloping segment enters the upper-left corner of the origin's
+        # snap square without touching its lower-left to upper-right diagonal.
+        rings = shapely.linestrings([[(-2e-6, -1.2e-6), (1e-6, 1.8e-6)]])
+        edge = shapely.LineString([(0, 0), (0, -3e-6)])
+        self.check_paths(rings, edge)
+        xy, _ = cut_nodes(rings, edge, 1e-6)
+        self.assertEqual(np.count_nonzero((xy == 0).all(axis=1)), 3)
+
     def test_random_intersections(self):
         rng = np.random.default_rng(35)
         for _ in range(12):
