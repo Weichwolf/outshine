@@ -1,0 +1,67 @@
+"""A noded mesh must retain every GEOS shell, hole, first corner and ordering."""
+
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+import shapely
+from outshine.geometry.cut_cells import _batched_cells, cut_cells
+
+
+class CutCellsTest(unittest.TestCase):
+    def check_network(self, lines):
+        border = shapely.union_all(lines, grid_size=1e-6)
+        reference = shapely.get_parts(shapely.polygonize([border]))
+        result = _batched_cells(border)
+        self.assertIsNotNone(result)
+        np.testing.assert_array_equal(shapely.to_wkb(result), shapely.to_wkb(reference))
+        return result
+
+    def test_nested_islands_inside_adjacent_cells_and_a_turning_loop(self):
+        grid = [
+            shapely.LineString([(x, 0), (x, 15)]) for x in (0, 5, 10, 15)
+        ] + [
+            shapely.LineString([(0, y), (15, y)]) for y in (0, 5, 10, 15)
+        ]
+        # The only graph node on the inner loop is not its leftmost coordinate.
+        loop = shapely.LineString([(9, 7), (8, 9), (6, 8), (6, 6), (8, 6), (9, 7)])
+        island = shapely.box(7, 7, 7.5, 7.5).boundary
+        result = self.check_network([*grid, loop, island])
+        self.assertEqual(shapely.get_num_interior_rings(result).sum(), 2)
+
+    def test_concave_turns_dangles_cut_edges_and_shared_vertices(self):
+        lines = [
+            shapely.box(0, 0, 10, 10).boundary,
+            shapely.box(3, 3, 4, 4).boundary,
+            shapely.box(4, 4, 5, 5).boundary,
+            shapely.LineString([(0, 3), (3, 3)]),
+            shapely.LineString([(1, 1), (1, 2)]),
+            shapely.LineString([(0, 7), (2, 7), (3, 8), (6, 6), (10, 7)]),
+            shapely.LineString([(6, 0), (6, 6), (6, 10)]),
+        ]
+        self.check_network(lines)
+        self.check_network([shapely.reverse(line) for line in reversed(lines)])
+
+    def test_crossed_and_disconnected_networks(self):
+        rng = np.random.default_rng(27)
+        for _ in range(5):
+            self.check_network(shapely.linestrings(rng.uniform(-10, 10, (40, 2, 2))))
+
+    def test_nearly_coincident_rays_defer_to_geos(self):
+        border = shapely.MultiLineString([
+            [(0, 0), (100, 1)], [(0, 0), (100, 1 + 1e-13)], [(0, 0), (-1, 0)],
+        ])
+        self.assertIsNone(_batched_cells(border))
+
+    def test_large_mesh_only_sends_the_perimeter_to_geos(self):
+        size = 128
+        a, b = np.indices((size, size + 1)).reshape(2, -1)
+        edges = np.stack((np.column_stack((a, b)), np.column_stack((a + 1, b))), axis=1)
+        lines = shapely.linestrings(np.concatenate((edges, edges[:, :, ::-1])))
+        border = shapely.multilinestrings(lines)
+        reference = shapely.get_parts(shapely.polygonize([border]))
+        with patch.object(shapely, "polygonize", wraps=shapely.polygonize) as polygonize:
+            result = cut_cells(border)
+            polygonize.assert_called_once()
+            self.assertEqual(len(polygonize.call_args.args[0]), 4 * size)
+        np.testing.assert_array_equal(shapely.to_wkb(result), shapely.to_wkb(reference))
