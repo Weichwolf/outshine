@@ -7,6 +7,7 @@ from functools import cached_property
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import ordered_rows
 from outshine.geometry.polygons import polygonal_area, simple_parts
 
 from .channel_shore import ChannelShore
@@ -183,6 +184,32 @@ class ShoreGrade:
         x, y = np.floor((xy - origin) / pitch).astype(int).T
         return np.flatnonzero(cells[x.clip(-1, len(cells) - 1), y.clip(-1, cells.shape[1] - 1)])
 
+    def _nearest_bank(self, xy):
+        """Resolve shared cut corners once, keeping the original sampling order."""
+        index, owners = self.coast_segments
+        inverse = None
+        if len(xy) >= 256:
+            first, groups = ordered_rows(xy)
+            if len(first) < len(xy):
+                inverse = groups
+                xy = xy[first]
+        points = shapely.points(xy)
+        (rows, segments), distances = index.query_nearest(
+            points, max_distance=SHORE_REACH_M, return_distance=True
+        )
+        order = np.lexsort((owners[segments], distances, rows))
+        # Use the nearest segment, then body order for coincident contacts.
+        _, first = np.unique(rows[order], return_index=True)
+        chosen = order[first]
+        vertices = rows[chosen]
+        if inverse is not None:
+            lookup = np.full(len(points), -1, dtype=int)
+            lookup[vertices] = chosen
+            hits = lookup[inverse]
+            vertices = np.flatnonzero(hits >= 0)
+            chosen = hits[vertices]
+        return vertices, points[rows[chosen]], segments[chosen], distances[chosen]
+
     def heights(self, source, ground):
         if not len(ground) or not self.contacts:
             return ground[:, 2]
@@ -190,21 +217,12 @@ class ShoreGrade:
         if not len(index):
             return ground[:, 2].astype(float)
         candidates = self._bank_rows(ground[:, :2]) if len(ground) >= 1024 else np.arange(len(ground))
-        points = shapely.points(ground[candidates, :2])
-        indices, distances = index.query_nearest(
-            points, max_distance=SHORE_REACH_M, return_distance=True
-        )
+        vertices, bank_points, segment_ids, distances = self._nearest_bank(ground[candidates, :2])
         if not len(distances):
             return ground[:, 2].astype(float)
-        body_numbers = owners[indices[1]]
-        order = np.lexsort((body_numbers, distances, indices[0]))
-        _, first = np.unique(indices[0, order], return_index=True)
-        chosen = order[first]
-        vertices, bodies = indices[0, chosen], body_numbers[chosen]
-        distances = distances[chosen]
+        bodies = owners[segment_ids]
         distance = np.maximum(distances - CONTACT_TOLERANCE_M, 0)
         influence = 1 - smoothstep(distance / SHORE_REACH_M)
-        bank_points = points[vertices]
         vertices = candidates[vertices]
         xy = ground[vertices, :2]
         blended_rows, nearest_weight, peer_stage = self.channel_shore.levels(
@@ -226,13 +244,13 @@ class ShoreGrade:
         pullback = weights
         feet = None
         if self.revetments is not None:
-            feet = coast_feet(index.geometries[indices[1, chosen]], bank_points)
+            feet = coast_feet(index.geometries[segment_ids], bank_points)
             blend = self.revetment_distance(feet) / REVETMENT_TRANSITION_M
             pullback = weights * smoothstep(np.clip(blend, 0, 1))
         confidence = rim_height = rim_xy = bank_grade = None
         if coverage := getattr(source, "surveyed_bank_weight", None):
             if feet is None:
-                feet = coast_feet(index.geometries[indices[1, chosen]], bank_points)
+                feet = coast_feet(index.geometries[segment_ids], bank_points)
             rim_xy = shapely.get_coordinates(feet)
             confidence = np.minimum(coverage(xy), coverage(rim_xy))
             if sample := getattr(source, "covered_height", None):
@@ -258,7 +276,7 @@ class ShoreGrade:
             heights[rows] -= pullback[uses] * influence_i * rise
             if body.control is None or body.control.retaining_limits_m is None:
                 continue
-            segments = index.geometries[indices[1, chosen[uses]]]
+            segments = index.geometries[segment_ids[uses]]
             feet = coast_feet(segments, bank_points[uses])
             coast_xy = shapely.get_coordinates(feet)
             retained, dry = body.control.retaining_profile(source, coast_xy)

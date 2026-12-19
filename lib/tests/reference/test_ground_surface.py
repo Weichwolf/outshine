@@ -139,6 +139,23 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_shared_bank_queries_keep_ties_misses_and_distinct_heights(self):
+        water = (WaterBody(box(-10, -10, -1, 10), 1.), WaterBody(box(1, -10, 10, 10), 4.))
+        shore = shore_grade(water, box(-20, -20, 20, 20), Polygon())
+        source = SimpleNamespace(lon=0., lat=0., datum=0., metres=np.full(2, 111000.))
+        corners = np.array([
+            [0., 1., 8.], [60., 0., 3.], [.5, 3., 2.], [0., 1., 3.], [-1., 0., 8.],
+        ])
+        expected = shore.heights(source, corners)
+        self.assertEqual(expected[1], 3.)
+        self.assertNotEqual(expected[0], expected[3])
+        order = np.random.default_rng(716).integers(len(corners), size=513)
+        index, _ = shore.coast_segments
+        with patch.object(index, "query_nearest", wraps=index.query_nearest) as query:
+            actual = shore.heights(source, corners[order])
+        self.assertEqual(len(query.call_args.args[0]), 4)
+        np.testing.assert_allclose(actual, expected[order], atol=1e-12, rtol=0.)
+
     def test_sparse_ground_queries_keep_seam_probes_long_faces_and_stacked_supports(self):
         x, y = np.meshgrid(np.arange(66), np.arange(66))
         vertices = np.column_stack((x.ravel(), y.ravel(), (x + y).ravel())).astype(float)

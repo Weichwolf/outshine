@@ -5,10 +5,29 @@ import shapely
 from outshine.architecture.buildings.facade import draw_facade
 from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.terrain.wall_ground import WallGround, perimeter_minima
+from outshine.terrain.wall_ground import WallGround, footing_triangles, perimeter_minima
 
 
 class WallGroundTest(unittest.TestCase):
+    def test_footing_grid_keeps_spanning_faces_and_boundary_touches(self):
+        a = np.array([[0., 0.], [0., 10.], [10., 10.], [10., 0.]])
+        b = np.roll(a, -1, axis=0)
+        triangles = np.array([
+            [[-50, -30, 4], [60, 45, -5], [-20, 40, 5]],
+            [[4, 4, -8], [6, 4, -8], [6, 6, -8]],
+            [[10, 10, -7], [20, 10, 0], [20, 20, 0]],
+        ], dtype=float)
+        quad = np.array([[-5, -5, 0], [0, -5, 0], [0, 0, -9], [-5, 0, 0]], dtype=float)
+        meshes = [
+            (triangles.reshape(-1, 3), np.arange(9).reshape(-1, 3)),
+            (quad, np.arange(4)[None]),
+        ]
+        selected, corners = footing_triangles(a, b, meshes)
+        np.testing.assert_array_equal(selected, triangles[[0, 2]])
+        self.assertEqual(len(corners), 2)
+        minima = perimeter_minima(a, b, np.arange(4), np.full(4, 10.), np.vstack((selected, corners)))
+        np.testing.assert_array_equal(minima, [-9., -7., -7., -9.])
+
     def test_perimeters_include_courtyards_and_tangent_contacts(self):
         # A steep notch under an inner wall, plus a separate sloping bank.
         terrain = np.array(
