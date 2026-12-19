@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.geometry.cut_cells import _batched_cells, cut_cells
+from outshine.geometry.cut_cells import _batched_cells, _line_cells, cut_cells
 
 
 class CutCellsTest(unittest.TestCase):
@@ -61,6 +61,21 @@ class CutCellsTest(unittest.TestCase):
             [(0, 0), (100, 1)], [(0, 0), (100, 1 + 1e-13)], [(0, 0), (-1, 0)],
         ])
         self.assertIsNone(_batched_cells(border))
+
+    def test_shared_vertex_ids_preserve_ray_order_or_defer_ambiguous_turns(self):
+        # Large vertex IDs can round nearby directions to the same sort key.
+        ids = np.array([4_000_000, 2, 4_000_000, 3, 4_000_000, 1, 2, 3, 3, 1])
+        xy = np.array([
+            [0, 0], [100, 1], [0, 0], [100, 2], [0, 0], [-2, 0],
+            [100, 1], [100, 2], [100, 2], [-2, 0],
+        ], dtype=float)
+        sizes = np.full(5, 2)
+        baseline = _line_cells(xy, sizes)
+        self.assertEqual(len(baseline), 2)
+        actual = _line_cells(xy, sizes, ids)
+        np.testing.assert_array_equal(shapely.to_wkb(actual), shapely.to_wkb(baseline))
+        xy[ids == 3, 1] = 1 + 1e-13
+        self.assertIsNone(_line_cells(xy, sizes, ids))
 
     def test_large_mesh_only_sends_the_perimeter_to_geos(self):
         size = 128

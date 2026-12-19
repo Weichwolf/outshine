@@ -13,7 +13,10 @@ class CutNodesTest(unittest.TestCase):
     def check_paths(self, rings, edges):
         paths = cut_nodes(rings, edges, 1e-6)
         self.assertIsNotNone(paths)
-        xy, sizes = paths
+        xy, sizes, vertices = paths
+        unique, first, inverse = np.unique(vertices, return_index=True, return_inverse=True)
+        np.testing.assert_array_equal(xy[first][inverse], xy)
+        self.assertEqual(len(unique), len(np.unique(xy, axis=0)))
         lines = shapely.get_parts(shapely.union_all(np.r_[rings, edges], grid_size=1e-6))
         lines = lines[shapely.get_num_coordinates(lines) > 1]
         np.testing.assert_array_equal(sizes, shapely.get_num_coordinates(lines))
@@ -32,7 +35,7 @@ class CutNodesTest(unittest.TestCase):
         rings = shapely.linestrings([[(-2e-6, -1.2e-6), (1e-6, 1.8e-6)]])
         edge = shapely.LineString([(0, 0), (0, -3e-6)])
         self.check_paths(rings, edge)
-        xy, _ = cut_nodes(rings, edge, 1e-6)
+        xy, _, _ = cut_nodes(rings, edge, 1e-6)
         self.assertEqual(np.count_nonzero((xy == 0).all(axis=1)), 3)
 
     def test_random_intersections(self):
