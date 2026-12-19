@@ -1,5 +1,6 @@
 """Pack reference textures and their own mip chains into one sampler."""
 
+from dataclasses import dataclass
 from enum import IntEnum
 from math import ceil, isqrt
 
@@ -50,9 +51,16 @@ def atlas_defines():
         yield f"#define SURFACE_MAP_{role.name} {int(role)}"
 
 
+@dataclass(frozen=True, eq=False)
+class ReservedMipChain:
+    """Keep later atlas rectangles stable without producing or transferring this texture."""
+
+    size: tuple[int, int]
+
+
 def mip_sizes(texture):
     width, height = texture.size
-    trilinear = texture.filter[0] == moderngl.LINEAR_MIPMAP_LINEAR
+    trilinear = isinstance(texture, ReservedMipChain) or texture.filter[0] == moderngl.LINEAR_MIPMAP_LINEAR
     levels = max(width, height).bit_length() if trilinear else 1
     if levels > MAX_LEVELS:
         raise ValueError("Surface atlas input has too many mip levels")
@@ -103,7 +111,8 @@ def upload_surface_atlas(ctx, prog, maps, unit, *, repeat=()):
     for texture in maps.values():
         if texture not in chains:
             sizes = mip_sizes(texture)
-            chains[texture] = (len(levels), len(sizes))
+            # An omitted map still samples the common zero texel.
+            chains[texture] = (0, 1) if isinstance(texture, ReservedMipChain) else (len(levels), len(sizes))
             levels.extend((texture, level, size) for level, size in enumerate(sizes))
     (width, height), rects = pack_regions(
         [size for _, _, size in levels], ctx.info["GL_MAX_TEXTURE_SIZE"]
@@ -116,6 +125,8 @@ def upload_surface_atlas(ctx, prog, maps, unit, *, repeat=()):
     for (texture, level, (w, h)), (x, y, _, _) in zip(
         levels[1:], rects[1:], strict=True
     ):
+        if isinstance(texture, ReservedMipChain):
+            continue
         image = np.frombuffer(
             texture.read(level=level, alignment=1), DTYPES[texture.dtype]
         )

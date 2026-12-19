@@ -149,6 +149,7 @@ from outshine.rendering.snow import (
 )
 from outshine.rendering.stars import visible_stars
 from outshine.rendering.surface_atlas import (
+    ReservedMipChain,
     SurfaceMap,
     atlas_defines,
     upload_surface_atlas,
@@ -1486,6 +1487,69 @@ def filter_pane_reflection(atlas, height, focal):
     return float(level)
 
 
+def horizon_visible(ctx, prog, target, draws, camera, wide, rear, mirrors, pane):
+    """Require the full horizon if any colour pass can see a distant terrain sample."""
+    horizon, solid = [], []
+    for batch in draws:
+        if batch is None or batch.name == WINDOW_GLAZING:
+            continue
+        if surface_properties(batch.name)[0] == "distant terrain":
+            horizon.append(batch)
+        else:
+            solid.append(batch)
+    if not horizon:
+        return False
+
+    views = [(camera, None, target.size)]
+    for matrix in (wide, rear):
+        if matrix is not None:
+            views.append((matrix, None, tuple(side // 4 for side in target.size)))
+    views.extend((camera @ plane.mirror(), plane, REFLECTION_SIZE) for plane in mirrors)
+
+    # Use the actual vertex shader, reflection clip and logarithmic depth.
+    # The depth-only branch needs no atlas data, but the block must be bound.
+    block = prog["SurfaceAtlasLayout"]
+    layout = ctx.buffer(reserve=block.size)
+    layout.bind_to_uniform_block(block.binding)
+    prog["glazingPass"].value = 1
+    ctx.enable(moderngl.DEPTH_TEST)
+    # A depth tie can depend on draw order. Count every such sample as visible.
+    ctx.depth_func = "<="
+    try:
+        for matrix, plane, size in views:
+            with ExitStack() as resources:
+                depth = ctx.depth_renderbuffer(size)
+                resources.callback(depth.release)
+                frame = ctx.framebuffer(depth_attachment=depth)
+                resources.callback(frame.release)
+                frame.use()
+                frame.clear(depth=1)
+                prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
+                prog["reflectionCapture"].value = plane is not None
+                if plane is not None:
+                    prog["reflectionClip"].value = reflection_clip(plane, pane)
+                for batch in solid:
+                    if plane is None or batch.name not in WATER_MATERIALS:
+                        batch.vao.render(instances=len(batch.placements))
+                with ctx.query(samples=True) as query:
+                    for batch in horizon:
+                        batch.vao.render(instances=len(batch.placements))
+                if query.samples:
+                    return True
+        return False
+    finally:
+        target.use()
+        layout.release()
+        ctx.depth_func = "<"
+        prog["glazingPass"].value = 0
+        prog["reflectionCapture"].value = False
+        prog["viewProjection"].write(camera.T.astype("f4").tobytes())
+
+
+def reflection_clip(plane, pane):
+    return *plane.normal, plane.offset + (-0.01 if plane is pane else LEVEL_TOLERANCE_M / 2)
+
+
 def capture_reflections(
     ctx, prog, draws, textures, terrain, world, projection_matrix, planes, pane=None
 ):
@@ -1528,10 +1592,7 @@ def capture_reflections(
                 altitude = reflected_eye[2] + world.frame.datum
                 prog["eyeKm"].value = EARTH_RADIUS_KM + altitude * 0.001
                 set_visibility_layers(prog, world, altitude)
-            prog["reflectionClip"].value = (
-                *plane.normal,
-                plane.offset + (-0.01 if plane is pane else LEVEL_TOLERANCE_M / 2),
-            )
+            prog["reflectionClip"].value = reflection_clip(plane, pane)
             draw_surfaces(
                 ctx,
                 prog,
@@ -2200,8 +2261,72 @@ def render(
         surf_map.build_mipmaps()
     prog["coastalSurfTransform"].value = surf.transform if surf is not None else (0, 0, 1, 1)
     prog["coastalFoamUnderside"].value = tuple(daylight(world.sun[2]) * np.asarray(FOAM_UNDERSIDE))
-    horizon_cover = world.terrain_cover
-    terrain_maps = {HORIZON_COVER: cover_texture(ctx, horizon_cover)}
+    pane = None
+    best = MIN_SCREEN_FRACTION
+    draws = []
+    for n, v, f, blend, rain, normals in world.take_surface_draws():
+        if world.submerged is None and n in (WINDOW_GLAZING, "glass"):
+            score, candidate = pane_candidate(v, f, world.eye, m)
+            if score > best:
+                best, pane = score, candidate
+        draws.append(
+            upload(
+                ctx,
+                prog,
+                n,
+                v,
+                f,
+                [(0, 0, 0, 0, 1)],
+                ground_blend=blend,
+                pavement_response=rain,
+                shading_normals=normals,
+            )
+        )
+    for name, vertices, faces, placements in world.understory_batches():
+        draws.append(upload(ctx, prog, name, vertices, faces, placements, world_detail=True))
+    skylight_foliage = {}
+    for _, _, meshes, plants in world.woody_plants(config["seed"], skylight=sky_volume is not None):
+        grouped = getattr(meshes, "skylight_foliage", None) if sky_volume is not None else None
+        blends = getattr(meshes, "surface_blends", {})
+        for name, (vertices, faces) in meshes.items():
+            batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
+            draws.append(batch)
+            if batch is not None and grouped is not None and name == grouped[0]:
+                caster = upload(ctx, prog, name, *grouped[1], plants)
+                if caster is not None:
+                    skylight_foliage[id(batch)] = caster
+    crown_sites = world.rendered_crown_sites
+    for _, meshes, plants in chain(
+        crown_batches(crown_sites, deciduous_leaf_area=world.deciduous_leaf_area),
+        world.aquatic.aquatic_plants(), world.paramo_tufts,
+    ):
+        blends = getattr(meshes, "surface_blends", {})
+        draws.extend(
+            upload(ctx, prog, n, v, f, plants, ground_blend=blends.get(n))
+            for n, (v, f) in meshes.items()
+        )
+    draws = [batch for batch in draws if batch is not None]
+    planes = reflection_planes(world)
+    scale = max(1.0, 2.0 / np.linalg.norm(up))
+    wide = m.copy()
+    wide[:2] /= scale
+    capture_wide = world.submerged is None and scale > 1.0
+    portal_weight = portal_irradiance.portal_weight(world) if capture_wide else 0.0
+    rear_weight = 1.0 - portal_weight if capture_wide and sky_volume is not None else 0.0
+    rear_view = reverse_projection(wide, world.eye) if rear_weight else None
+    mirrors = (*planes, pane) if pane is not None else planes
+    # A portal can add an upward probe after readback. Wet receivers may
+    # discard reflection fragments based on the shore texture itself.
+    shore = world.shore_appearance
+    include_horizon = bool(portal_weight or (mirrors and shore is not None and shore.has_film)) or horizon_visible(
+        ctx, prog, target, draws, m, wide if capture_wide else None, rear_view, mirrors, pane,
+    )
+    horizon_cover = world.build_terrain_cover(include_horizon=include_horizon)
+    reserved = horizon_cover.reserved_size
+    terrain_maps = {
+        HORIZON_COVER: cover_texture(ctx, horizon_cover) if reserved is None
+        else (ReservedMipChain((reserved, reserved)), horizon_cover.transform),
+    }
     vegetation = horizon_cover.regional
     if vegetation is not None:
         terrain_maps[DISTANT_VEGETATION] = (
@@ -2286,7 +2411,9 @@ def render(
     for role, cover in (
         (SurfaceMap.HORIZON_WOODLAND, horizon_cover), (SurfaceMap.REGIONAL_WOODLAND, vegetation),
     ):
-        if cover is not None and (profile := cover.woodland_profile) is not None:
+        if role == SurfaceMap.HORIZON_WOODLAND and reserved is not None:
+            cover_maps[role] = ReservedMipChain((reserved, reserved))
+        elif cover is not None and (profile := cover.woodland_profile) is not None:
             texture = ctx.texture(profile.shape[1::-1], 4, profile.tobytes())
             texture.build_mipmaps()
             cover_maps[role] = texture
@@ -2339,11 +2466,12 @@ def render(
         repeat=repeat,
     )
     for texture in dict.fromkeys((*cover_maps.values(), *sward_shadow_maps.values())):
-        texture.release()
+        if not isinstance(texture, ReservedMipChain):
+            texture.release()
     if has_canopy_light:
         detail_maps[SurfaceMap.CANOPY_LIGHT].release()
     surf_map.release()
-    if shore := world.shore_appearance:
+    if shore is not None:
         terrain_maps[SHORE_SUBSTRATE] = (*cover_texture(ctx, shore), shore.materials)
     prog["hasSwashFilm"].value = shore is not None and shore.has_film
     prog["hasSwashFoam"].value = shore is not None and shore.has_foam
@@ -2391,51 +2519,6 @@ def render(
     prog["veil"].value = 1
     prog["eyeKm"].value = atmospheric_eye_km(world)
     ctx.enable(moderngl.DEPTH_TEST)
-    pane = None
-    best = MIN_SCREEN_FRACTION
-    draws = []
-    for n, v, f, blend, rain, normals in world.take_surface_draws():
-        if world.submerged is None and n in (WINDOW_GLAZING, "glass"):
-            score, candidate = pane_candidate(v, f, world.eye, m)
-            if score > best:
-                best, pane = score, candidate
-        draws.append(
-            upload(
-                ctx,
-                prog,
-                n,
-                v,
-                f,
-                [(0, 0, 0, 0, 1)],
-                ground_blend=blend,
-                pavement_response=rain,
-                shading_normals=normals,
-            )
-        )
-    for name, vertices, faces, placements in world.understory_batches():
-        draws.append(upload(ctx, prog, name, vertices, faces, placements, world_detail=True))
-    skylight_foliage = {}
-    for _, _, meshes, plants in world.woody_plants(config["seed"], skylight=sky_volume is not None):
-        grouped = getattr(meshes, "skylight_foliage", None) if sky_volume is not None else None
-        blends = getattr(meshes, "surface_blends", {})
-        for name, (vertices, faces) in meshes.items():
-            batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
-            draws.append(batch)
-            if batch is not None and grouped is not None and name == grouped[0]:
-                caster = upload(ctx, prog, name, *grouped[1], plants)
-                if caster is not None:
-                    skylight_foliage[id(batch)] = caster
-    crown_sites = world.rendered_crown_sites
-    for _, meshes, plants in chain(
-        crown_batches(crown_sites, deciduous_leaf_area=world.deciduous_leaf_area),
-        world.aquatic.aquatic_plants(), world.paramo_tufts,
-    ):
-        blends = getattr(meshes, "surface_blends", {})
-        draws.extend(
-            upload(ctx, prog, n, v, f, plants, ground_blend=blends.get(n))
-            for n, (v, f) in meshes.items()
-        )
-    draws = [batch for batch in draws if batch is not None]
     shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout()
     shadow_atlas = ctx.depth_texture(shadow_size)
     shadow_atlas.compare_func = ""
@@ -2457,16 +2540,7 @@ def render(
     shadow_target.release()
     shadow_atlas.use(SHADOW_TEXTURE_UNIT)
     shadow_maps = (shadow_atlas,)
-    planes = reflection_planes(world)
-    scale = max(1.0, 2.0 / np.linalg.norm(up))
-    wide = m.copy()
-    wide[:2] /= scale
-    capture_wide = world.submerged is None and scale > 1.0
-    portal_weight = portal_irradiance.portal_weight(world) if capture_wide else 0.0
-    rear_weight = 1.0 - portal_weight if capture_wide and sky_volume is not None else 0.0
-    rear_view = reverse_projection(wide, world.eye) if rear_weight else None
     if world.spotlights:
-        mirrors = (*planes, pane) if pane is not None else planes
         views = (wide, *(m @ plane.mirror() for plane in mirrors))
         if rear_view is not None:
             views += (rear_view,)
@@ -2610,6 +2684,7 @@ def render(
                 "weather": world.weather,
                 **({"snowflake_quads": snowflakes} if snowflakes else {}),
                 "device": ctx.info["GL_RENDERER"],
+                "horizon_material_built": reserved is None,
                 "regional_crown_instances": sum(len(sites) for _, sites in crown_sites),
                 "cloud_sun": cloud_sun,
                 "spatial_cloud_sun": cloud_map is not None,

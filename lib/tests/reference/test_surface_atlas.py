@@ -98,3 +98,53 @@ class SurfaceAtlasTest(unittest.TestCase):
                     *set(maps.values()),
                 ):
                     resource.release()
+
+    def test_reserved_mips_keep_layout_and_bind_zero(self):
+        try:
+            from outshine.rendering import glsl
+            from outshine.rendering.surface_atlas import (
+                ReservedMipChain,
+                SurfaceMap,
+                atlas_defines,
+                upload_surface_atlas,
+            )
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx:
+            fragment = "\n".join(("#version 410 core", *atlas_defines())) + "\n"
+            fragment += glsl.shader(glsl.HERE / "surface_atlas.glsl")
+            fragment += """
+            uniform int role;
+            out vec4 colour;
+            void main() { colour = surfaceMapLevel(role, vec2(.5), 0); }
+            """
+            program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+            quad = ctx.vertex_array(program, [])
+            target = ctx.simple_framebuffer((1, 1))
+            size = (31, 19)
+            images = [ctx.texture(size, 4, bytes([255]) * (31 * 19 * 4)) for _ in range(3)]
+            for texture in images:
+                texture.build_mipmaps()
+            layouts = []
+            roles = (SurfaceMap.HORIZON, SurfaceMap.HORIZON_WOODLAND, SurfaceMap.REGIONAL_WOODLAND)
+            for hidden in (False, True):
+                maps = dict(zip(roles, images, strict=True))
+                if hidden:
+                    maps[roles[0]] = ReservedMipChain(size)
+                    maps[roles[1]] = ReservedMipChain(size)
+                atlas, layout = upload_surface_atlas(ctx, program, maps, 1)
+                target.use()
+                layouts.append(atlas.size)
+                for role in roles:
+                    program["role"].value = role
+                    quad.render(vertices=3)
+                    value = 0 if hidden and role != roles[2] else 255
+                    self.assertEqual(target.read(components=4), bytes([value]) * 4)
+                atlas.release()
+                layout.release()
+            self.assertEqual(*layouts)
+            for resource in (target, quad, program, *images):
+                resource.release()
