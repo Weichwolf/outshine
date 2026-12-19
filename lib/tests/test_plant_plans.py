@@ -104,6 +104,50 @@ class PlantTests(unittest.TestCase):
                 values.setflags(write=True)
         self.assertFalse(plan._leaves)
 
+    def test_batched_shoots_match_sparse_placements_across_orders_and_slots(self):
+        base = plant(2**64 - 1)
+        stem, branch = base.levels
+        stem = replace(stem, leaf_internode=0.45)
+        branch = replace(branch, branches=5, attachment_jitter=0.3, leaf_internode=None)
+        for arrangement in ("spiral", "distichous", "opposite", "decussate", "whorled"):
+            with self.subTest(arrangement=arrangement):
+                tip = replace(
+                    branch, branches=3, base_radius=0.004, tip_radius=0.002,
+                    leaf_internode=0.06, length_scales=(1., 0.8, 0.4),
+                    arrangement=arrangement, leaf_whorl=4, length_shape="rounded",
+                    leaf_sky_alignment=0 if arrangement == "opposite" else 0.65,
+                )
+                plan = replace(base, levels=(stem, branch, tip))
+                # Request a middle shoot first to leave a gap in the batch.
+                plan.leaves((2, 1), 1000)
+                self.check_placements(plan)
+                self.assertEqual(set(plan._leaves), {(2, 1)})
+
+    def test_leaf_batches_split_long_runs_of_the_same_slot(self):
+        base = plant()
+        stem, branch = base.levels
+        parents = replace(branch, branches=42, leaf_internode=None)
+        tips = replace(branch, branches=1, base_radius=0.004, tip_radius=0.002, leaf_internode=0.002)
+        plan = replace(base, levels=(stem, parents, tips))
+        self.assertGreater(sum(plan.leaf_counts), 8192)
+        self.check_placements(plan)
+
+    def check_placements(self, plan):
+        separate = replace(plan)
+        count = sum(plan.leaf_counts)
+        tables = plan.tables(sum(plan.axis_counts), count)
+        first = 0
+        for path in separate.paths():
+            group = separate.leaves(path, count)
+            if group is None:
+                continue
+            rows = slice(first, first + len(group["ids"]))
+            np.testing.assert_array_equal(tables["leaf_axis_ids"][rows], separate.axis(path).id)
+            for key, expected in group.items():
+                np.testing.assert_array_equal(tables["leaf_" + key][rows], expected, strict=True)
+            first = rows.stop
+        self.assertEqual(first, count)
+
     def test_complete_ids_variants_and_independent_trunk_anchors(self):
         plan = plant()
         summary = plan.summary()

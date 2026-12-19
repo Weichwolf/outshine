@@ -410,10 +410,20 @@ class PlantPlan:
     def radius_limits(self):
         return radius_limits(self.levels)
 
+    def shoot_seed(self, axis):
+        return (self.seed ^ ((axis.id + 1) * 0x9E3779B97F4A7C15)) % 2**64
+
+    def shoot(self, axis):
+        level = self.levels[len(axis.path)]
+        slot = axis.path[-1] if axis.path else 0
+        return level.shoot(
+            slot, self.shoot_seed(axis), axis.bend, self.blades[0], tuple(axis.frame.T @ UP)
+        )
+
     def leaves(self, path, max_leaves, *, retain=True):
         ordinal, depth = self.ordinal(path), len(path)
         detail_budget(max_leaves)
-        level, slot = self.levels[depth], path[-1] if path else 0
+        slot = path[-1] if path else 0
         count = self.slot_leaf_counts[depth][slot]
         if count == 0 or count > max_leaves:
             return None
@@ -428,11 +438,7 @@ class PlantPlan:
                 if key.startswith("leaf_") and key != "leaf_axis_ids"
             })
         axis = self.axis(path)
-        seed = (self.seed ^ ((axis.id + 1) * 0x9E3779B97F4A7C15)) % 2**64
-        shoot = level.shoot(
-            slot, seed, axis.bend, self.blades[0], tuple(axis.frame.T @ UP)
-        )
-        local = shoot.detail(count)
+        local = self.shoot(axis).detail(count)
         ids = np.arange(first, first + count, dtype=np.uint64)
         result = {
             "ids": ids,

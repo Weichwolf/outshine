@@ -7,6 +7,50 @@ import numpy as np
 from .plan_arrays import detail_budget, immutable_array
 
 
+def _write_leaves(plan, axes, leaves, owners):
+    # The same slot on every parent has the same shoot dimensions. Keep
+    # canonical row offsets even when individual shoots are already cached.
+    pending = {}
+    offset = 0
+    for axis in axes:
+        depth = len(axis.path)
+        slot = axis.path[-1] if axis.path else 0
+        size = plan.slot_leaf_counts[depth][slot]
+        if not size:
+            continue
+        rows = slice(offset, offset + size)
+        owners[rows] = axis.id
+        if axis.path in plan._leaves:
+            cached = plan._leaves[axis.path]
+            for name, column in leaves.items():
+                column[rows] = cached[name]
+        else:
+            pending.setdefault((depth, slot), []).append((axis, offset))
+        offset += size
+
+    for (depth, slot), group in pending.items():
+        size = plan.slot_leaf_counts[depth][slot]
+        shoot = plan.shoot(group[0][0])
+        batch = max(1, 8192 // size)
+        for start in range(0, len(group), batch):
+            branches, offsets = zip(*group[start:start + batch], strict=True)
+            frames = np.array([axis.frame for axis in branches])
+            origins = np.array([axis.origin for axis in branches])
+            bends = np.array([axis.bend for axis in branches])
+            seeds = [plan.shoot_seed(axis) for axis in branches]
+            # Local sky is the world Z component of each frame column.
+            nodes, tips, local, t = shoot._place_batch(bends, seeds, frames[:, 2])
+            rows = np.asarray(offsets)[:, None] + np.arange(size)
+            ids = rows.astype(np.uint64)
+            variants = len(plan.blades)
+            leaves["ids"][rows] = ids
+            leaves["variants"][rows] = (ids % variants + plan.seed % variants) % variants
+            leaves["stem_parameter"][rows] = t
+            leaves["nodes"][rows] = nodes @ frames.transpose(0, 2, 1) + origins[:, None, :]
+            leaves["origins"][rows] = tips @ frames.transpose(0, 2, 1) + origins[:, None, :]
+            leaves["frames"][rows] = np.einsum("bij,bnjk->bnik", frames, local)
+
+
 def canonical_tables(plan):
     detail_budget(sum(plan.axis_counts))
     count = detail_budget(sum(plan.leaf_counts))
@@ -26,13 +70,8 @@ def canonical_tables(plan):
         paths[row, : len(axis.path)] = axis.path
         if axis.path:
             parents[row] = plan.axis(axis.path[:-1]).id
-        group = plan.leaves(axis.path, count, retain=False)
-        if group is not None:
-            first = int(group["ids"][0])
-            rows = slice(first, first + len(group["ids"]))
-            owners[rows] = axis.id
-            for name, column in leaves.items():
-                column[rows] = group[name]
+    if count:
+        _write_leaves(plan, axes, leaves, owners)
     result = {
         "axis_ids": np.array([axis.id for axis in axes], dtype=np.uint64),
         "axis_parent_ids": parents,
