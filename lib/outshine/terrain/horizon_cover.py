@@ -431,6 +431,7 @@ def _woodland_pixels(codes, source, woodland, lower, upper, spacing, support, se
     horizontal = _habitat_axis(width, grid[0])
     vertical = _habitat_axis(height, grid[1])
     strip = 16
+    species_rank = np.tile(subpixel_rank[:, np.arange(width) % 2], (strip // 2, 1))
     if support is not None:
         shapely.prepare(support.footprint)
         # The support transition ranks quarters by column then row, while
@@ -451,17 +452,26 @@ def _woodland_pixels(codes, source, woodland, lower, upper, spacing, support, se
                 r, c = np.nonzero(resolved)
                 selected[r, c] = shapely.intersects_xy(support.footprint, east[c], north[first + r])
         selected &= missing
-        rows, cols = np.nonzero(selected)
-        if not len(rows):
+        count = np.count_nonzero(selected)
+        if not count:
             continue
-        needle_share = _habitat_strip(woodland.conifer_share, horizontal, vertical, batch)[selected]
-        needle = needle_share > subpixel_rank[rows % 2, cols % 2]
-        labels[rows, cols] = np.where(
-            needle, COVER_CODES["wood with evergreen conifer"], COVER_CODES["wood with broadleaf"],
+        share = _habitat_strip(woodland.conifer_share, horizontal, vertical, batch)
+        ranks = species_rank[:len(labels)]
+        needle_share = share[selected]
+        labels[selected] = np.where(
+            needle_share > ranks[selected],
+            COVER_CODES["wood with evergreen conifer"], COVER_CODES["wood with broadleaf"],
         )
-        earth = orthographic_ecef(source.lat, source.lon, east[cols], north[first + rows])
+        # Dense strips share projected axes. Gather only wooded points for the
+        # stocking pattern, and avoid projecting whole strips for sparse stands.
+        if count >= 0.9 * selected.size:
+            earth = orthographic_ecef(source.lat, source.lon, east, north[batch, None])
+            earth = earth.reshape(-1, 3).take(np.flatnonzero(selected), axis=0)
+        else:
+            rows, cols = np.nonzero(selected)
+            earth = orthographic_ecef(source.lat, source.lon, east[cols], north[first + rows])
         density = woodland_establishment(score[selected]) * woodland_stocking_ecef(earth, seed, needle_share)
-        stocking[first + rows, cols] = np.rint(255 * density)
+        stocking[batch][selected] = np.rint(255 * density)
     return stocking
 
 

@@ -516,6 +516,29 @@ class HorizonCoverTest(unittest.TestCase):
                 ])
                 np.testing.assert_array_equal(actual, expected, strict=True)
 
+    def test_water_mask_preserves_species_and_stocking_across_strip_densities(self):
+        source = SimpleNamespace(lat=45, lon=10)
+        habitat = WoodlandSample(
+            np.array([[0.8, 0.95], [0.9, 0.85]]), np.array([[0.1, 0.6], [0.75, 0.35]]),
+        )
+        shape = (19, 103)
+        water = COVER_CODES["water"]
+
+        def sample(mask):
+            codes = np.where(mask, water, 0).astype(np.uint8)
+            stocking = horizon_cover._woodland_pixels(
+                codes, source, habitat, np.full(2, -800.), np.full(2, 800.), 80, None, 17,
+            )
+            return codes, stocking
+
+        row, col = np.indices(shape)
+        species, density = sample(np.zeros(shape, dtype=bool))
+        self.assertTrue(density.all())
+        for mask in ((col + row) % 23 == 0, (col + row) % 7 != 0):
+            codes, stocking = sample(mask)
+            np.testing.assert_array_equal(codes, np.where(mask, water, species))
+            np.testing.assert_array_equal(stocking, np.where(mask, 0, density))
+
     def test_edge_and_species_ranks_keep_their_distinct_quarter_order(self):
         source = SimpleNamespace(lat=45, lon=10)
         habitat = SimpleNamespace(sample=lambda lat, lon: WoodlandSample(
