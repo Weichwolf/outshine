@@ -7,6 +7,11 @@ import moderngl
 import numpy as np
 
 from outshine.geometry.geodesy import ECCENTRICITY_SQUARED, axes, ecef
+from outshine.materials.canopy_material import (
+    CANOPY_RAY_STEPS,
+    ROOTED_SHADOW_SUBDIVISIONS,
+    crown_sky_kernel,
+)
 from outshine.terrain.horizon_cover import woodland_pixels_kernel
 from outshine.vegetation.canopy_light import CROWN_LIGHT_RADIUS, canopy_depth_kernel
 from outshine.vegetation.woodland_habitat import (
@@ -64,6 +69,22 @@ def _grid(stand):
     return uniforms, (offsets, crowns, np.asarray(stand.overhead[order], dtype=np.float64))
 
 
+def _sky_rays():
+    # std430 RaySample. Round each interpolation weight separately, as in
+    # the two float32 passes of rooted_crown_horizon.
+    rays = np.empty((8, len(CANOPY_RAY_STEPS)), dtype=[
+        ("weights", "f4", 4), ("offset", "i4", 2), ("step", "f8"),
+    ])
+    for i, angle in enumerate(np.arange(8) * (np.pi / 4)):
+        direction = np.array((np.cos(angle), np.sin(angle))) * ROOTED_SHADOW_SUBDIVISIONS
+        for j, step in enumerate(CANOPY_RAY_STEPS):
+            position = step * direction
+            offset = np.floor(position).astype(int)
+            x, y = position - offset
+            rays[i, j] = (1 - x, x, 1 - y, y), offset, step
+    return rays
+
+
 class CanopyCompute:
     revision = "canopy-grid-v1"
 
@@ -74,6 +95,7 @@ class CanopyCompute:
         self.program = None
         self.woodland = None
         self.weather = None
+        self.sky = None
 
     def _program(self, name):
         source = (Path(__file__).with_name("shaders") / name).read_text()
@@ -83,6 +105,32 @@ class CanopyCompute:
         program = self.ctx.compute_shader(source)
         self.resources.callback(program.release)
         return program
+
+    def crown_sky(self, height, pad, pitch):
+        """Integrate the sky above a rooted crown tile, including its height halo."""
+        rows, cols = np.subtract(height.shape, 2 * pad)
+        if (
+            min(rows, cols) <= 0 or rows * cols < 4096 or height.dtype != np.float32
+            or height.nbytes > 128 << 20 or rows > 8 * 65535 or cols > 16 * 65535
+            or pad <= CANOPY_RAY_STEPS[-1] * ROOTED_SHADOW_SUBDIVISIONS
+        ):
+            return None
+        if self.sky is None:
+            program = self._program("crown_sky.comp")
+            program["steps"].value = len(CANOPY_RAY_STEPS)
+            self.sky = program, self._buffer(self.resources, data=_sky_rays())
+        program, rays = self.sky
+        program["dims"].value = cols, rows
+        program["pad"].value = pad
+        program["pitch"].value = pitch
+        rays.bind_to_storage_buffer(2)
+        with ExitStack() as batch:
+            self._buffer(batch, data=np.ascontiguousarray(height)).bind_to_storage_buffer(0)
+            result = self._buffer(batch, reserve=4 * rows * cols)
+            result.bind_to_storage_buffer(1)
+            program.run((cols + 15) // 16, (rows + 7) // 8)
+            self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+            return np.frombuffer(result.read(), dtype=np.float32).reshape(rows, cols)
 
     def root_zone(self, climate, phase, fields):
         """Keep monthly weather resident across terrain and vegetation batches."""
@@ -204,6 +252,8 @@ def canopy_compute(ctx):
         return
     with ExitStack() as resources:
         compute = CanopyCompute(ctx, resources)
+        sky = crown_sky_kernel.set(compute.crown_sky)
+        resources.callback(crown_sky_kernel.reset, sky)
         climate = root_zone_kernel.set(compute.root_zone)
         resources.callback(root_zone_kernel.reset, climate)
         pixels = woodland_pixels_kernel.set(compute.woodland_pixels)

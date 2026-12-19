@@ -140,15 +140,48 @@ class CrownSupport:
         self.coverage = coverage
         self.boundary = coverage.boundary
         self.interior = coverage.buffer(-STAND_LIGHT_BLEND_M)
+        self.segments = None
+        if coverage.geom_type in ("Polygon", "MultiPolygon") and shapely.get_num_coordinates(self.boundary) <= 256:
+            xy, owner = shapely.get_coordinates(shapely.get_parts(self.boundary), return_index=True)
+            keep = owner[:-1] == owner[1:]
+            self.segments = xy[:-1][keep], xy[1:][keep]
         shapely.prepare(self.coverage)
         shapely.prepare(self.interior)
+
+    def _distance(self, points):
+        # Only boundary segments within the blend width can change a
+        # receiver. Most fringe blocks touch just one straight edge.
+        if self.segments is None or len(points) < 128:
+            return shapely.distance(self.boundary, shapely.points(points))
+        x, y = points.T
+        low = np.array([x.min(), y.min()]) - STAND_LIGHT_BLEND_M
+        high = np.array([x.max(), y.max()]) + STAND_LIGHT_BLEND_M
+        a, b = self.segments
+        near = np.all((np.minimum(a, b) <= high) & (np.maximum(a, b) >= low), axis=1)
+        if near.sum() > 8:
+            return shapely.distance(self.boundary, shapely.points(points))
+        distance = np.full(len(x), STAND_LIGHT_BLEND_M)
+        for (x0, y0), (x1, y1) in zip(a[near], b[near], strict=True):
+            dx, dy = x1 - x0, y1 - y0
+            length2 = dx * dx + dy * dy
+            u, v = x - x0, y - y0
+            if length2 == 0:
+                d = np.sqrt(u * u + v * v)
+            else:
+                t = (u * dx + v * dy) / length2
+                d = abs((v * dx - u * dy) / length2) * sqrt(length2)
+                before, after = t <= 0, t >= 1
+                d[before] = np.sqrt(u[before]**2 + v[before]**2)
+                d[after] = np.sqrt((x[after] - x1)**2 + (y[after] - y1)**2)
+            np.minimum(distance, d, out=distance)
+        return distance
 
     def weights(self, points):
         x, y = points.T
         covered = shapely.intersects_xy(self.coverage, x, y)
         fringe = covered & ~shapely.intersects_xy(self.interior, x, y)
         result = covered.astype(np.float32)
-        distance = shapely.distance(self.boundary, shapely.points(points[fringe]))
+        distance = self._distance(points[fringe])
         result[fringe] = smoothstep(np.clip(distance / STAND_LIGHT_BLEND_M, 0, 1))
         return result
 

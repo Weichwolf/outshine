@@ -987,6 +987,21 @@ class HorizonCoverTest(unittest.TestCase):
         np.testing.assert_array_equal(actual, expected, strict=True)
         self.assertLess(sum(len(call.args[0]) for call in sample.call_args_list), expected.size)
 
+    def test_crown_fringe_matches_full_boundary_at_turns_and_separate_stands(self):
+        first = shapely.Polygon([(0, 0), (850, -220), (850, -220), (780, 1120), (0, 760)])
+        coverage = shapely.MultiPolygon([first, shapely.box(1600, -100, 2400, 700)])
+        support = CrownPlan(np.zeros((1, 2)), np.ones(1)).cover(coverage).support
+        xy = np.random.default_rng(107).uniform((-50, -300), (2500, 1200), (8192, 2))
+        xy[:3] = [(850, -220), (780, 1120), (1600, -100)]
+        with patch.object(support, "segments", None):
+            expected = support.weights(xy)
+        with patch.object(shapely, "distance", side_effect=AssertionError):
+            # Each local block has few relevant segments despite the other stand.
+            actual = np.empty_like(expected)
+            for selected in (xy[:, 0] < 1100, xy[:, 0] >= 1100):
+                actual[selected] = support.weights(xy[selected])
+        np.testing.assert_array_equal(actual, expected, strict=True)
+
     def test_dense_crown_grid_matches_point_queries_at_holes_and_edges(self):
         rng = np.random.default_rng(395)
         roots = rng.uniform(-350, 350, (1400, 2))

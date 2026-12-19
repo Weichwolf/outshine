@@ -1,5 +1,6 @@
 """Filtered forest crown, opening and stand structure for distant terrain."""
 
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import partial
 
@@ -27,6 +28,7 @@ CANOPY_VIEW_MIN_COSINE = 0.12
 CANOPY_RAY_STEPS = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32)
 ROOTED_SHADOW_SUBDIVISIONS = 2
 ROOTED_SHADOW_TILE = 256
+crown_sky_kernel = ContextVar("crown_sky_kernel", default=None)
 
 
 def toksvig_alpha_squared(alpha_squared, mean_normal_length):
@@ -206,8 +208,11 @@ def _crown_sky(envelope, tile, pitch, source, key):
             slice(cols.start - halo, cols.stop + halo),
             subdivisions,
         )
-        horizon = partial(rooted_crown_horizon, height, centre, pitch)
-        sky = _sky_visibility(height[centre], horizon)
+        kernel = crown_sky_kernel.get()
+        sky = None if kernel is None else kernel(height, pad, pitch)
+        if sky is None:
+            horizon = partial(rooted_crown_horizon, height, centre, pitch)
+            sky = _sky_visibility(height[centre], horizon)
         return np.concatenate((height.ravel(), sky.ravel()))
 
     split = padded[0] * padded[1]
@@ -240,7 +245,8 @@ def rooted_lighting(envelope, beam, side_ratio, *, source=None):
     key = None
     if getattr(source, "cover_cache", None) is not None:
         recipe = (
-            "crown-sky-v1", envelope.transform, pitch, CROWN_ENVELOPE_TEXEL_M,
+            "crown-sky-v1" if crown_sky_kernel.get() is None else "crown-sky-compute-v1",
+            envelope.transform, pitch, CROWN_ENVELOPE_TEXEL_M,
             CROWN_ENVELOPE_RADIUS_M, subdivisions, CANOPY_RAY_STEPS,
         )
         key = cover_key(source, recipe, (envelope.plan.roots.data, envelope.plan.area, envelope.crown_height))
