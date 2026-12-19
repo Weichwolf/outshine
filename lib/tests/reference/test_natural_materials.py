@@ -245,6 +245,20 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_shore_protection_keeps_contact_and_reach_across_batches(self):
+        protection = ShoreProtection(box(-1, -5, 0, 5))
+        x = np.resize([-0.1, 0., 1e-6, 7., 14., 14.1], 16401)
+        xy = np.column_stack((x, np.linspace(-1., 1., len(x))))
+        xy[-1] = xy[3]
+        # Halfway through the fade, equal shore and obstacle distances
+        # give a protection weight of 0.5 + 0.5 * 0.5.
+        distance = np.full(len(x), 7.)
+        distance[-1] = 0.
+        actual = protection.weight(shapely.points(xy), xy, distance)
+        expected = np.resize([0., 0., 0., .75, 1., 1.], len(x))
+        expected[-1] = 1.
+        np.testing.assert_array_equal(actual, expected)
+
     def test_tile_noise_matches_wrapped_discrete_gaussian(self):
         for scale in (0.65, 12, (46, 29), (0, 97)):
             with self.subTest(scale=scale):

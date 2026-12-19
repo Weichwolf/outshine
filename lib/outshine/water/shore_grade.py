@@ -14,6 +14,7 @@ from outshine.geometry.mesh_buffers import (
     ordered_rows,
 )
 from outshine.geometry.polygons import polygonal_area, simple_parts
+from outshine.geometry.segment_crossings import segment_clearance
 
 from .channel_shore import ChannelShore
 from .connected_water import STILL_WATER
@@ -109,26 +110,35 @@ class ShoreProtection:
         index, _ = segment_index((self.footprint.boundary,))
         return index
 
+    @cached_property
+    def clearance(self):
+        return segment_clearance(self.index)
+
     def weight(self, points, xy, distance):
         weights = np.ones(len(points))
         if not len(self.index):
             return weights
-        inside = shapely.contains_xy(self.footprint, *xy.T)
-        weights[inside] = 0
-        outside = np.flatnonzero(~inside)
-        matched, clearance = self.index.query_nearest(
-            points[outside],
-            max_distance=SHORE_REACH_M,
-            all_matches=False,
-            return_distance=True,
-        )
+        # Stacked terrain corners can share XY while retaining different
+        # distances to water. Only the obstacle clearance is shared.
+        if len(xy) >= 1024:
+            first, inverse = ordered_rows(xy)
+            gaps = self._gaps(points[first], xy[first])[inverse]
+        else:
+            gaps = self._gaps(points, xy)
+        active = np.isfinite(gaps)
+        clearance = gaps[active]
         clearance[clearance <= CONTACT_TOLERANCE_M] = 0
-        active = outside[matched[0]]
         span = clearance + distance[active]
         protection = np.divide(clearance, span, out=np.zeros_like(span), where=span > 0)
         fade = smoothstep(clearance / SHORE_REACH_M)
         weights[active] = fade + (1 - fade) * smoothstep(protection)
         return weights
+
+    def _gaps(self, points, xy):
+        outside = ~shapely.contains_xy(self.footprint, *xy.T)
+        gaps = np.zeros(len(points))
+        gaps[outside] = self.clearance(xy[outside], SHORE_REACH_M, points=points[outside])
+        return gaps
 
 
 @dataclass(frozen=True)

@@ -1145,7 +1145,7 @@ class GroundSurfaceTest(unittest.TestCase):
         xy = np.column_stack((x, .25 * np.sin(x)))
         expected = shapely.distance(shapely.points(xy), boundary)
         expected[expected > .75] = np.inf
-        with patch("outshine.terrain.surface_relief.segment_distance", wraps=segment_distance) as project:
+        with patch("outshine.geometry.segment_crossings.segment_distance", wraps=segment_distance) as project:
             actual = indexed_boundary_distance(boundary)(xy, .75)
         project.assert_called_once()
         self.assertTrue(np.all(project.call_args.args[0] > 0))
