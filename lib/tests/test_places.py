@@ -445,6 +445,24 @@ class PlaceHeightTests(unittest.TestCase):
                 np.testing.assert_array_equal(height, np.where(cells < count, cells, -5))
                 np.testing.assert_array_equal(zoom, np.where(cells < count, 4, 0))
 
+    def test_probe_rows_preserve_scattered_latitudes_and_partial_blocks(self):
+        with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
+            dem = Elevation([stored(root, np.arange(256).reshape(16, 16))])
+            rng = np.random.default_rng(822)
+            shape = (8195, 9)
+            longitude = rng.uniform(-179, 179, shape)
+            latitude = rng.uniform(-80, 80, shape)
+            # Equal probe columns may diverge after the first row. Likewise
+            # repeated row centres need not imply equal north/south probes.
+            latitude[:, 1:3] = latitude[:, :1]
+            latitude[0, 4] = latitude[0, 0]
+            for rows in (latitude, np.repeat(latitude[::8], 8, axis=0)[:len(latitude)]):
+                rows[301, -1] += 0.1
+                actual = dem.sample_with_zoom(rows, longitude)
+                reference = dem.sample_with_zoom(rows.ravel(), longitude.ravel())
+                for field, flat in zip(actual, reference, strict=True):
+                    np.testing.assert_array_equal(field, flat.reshape(shape), strict=True)
+
     def test_last_block_keeps_boundary_recovery_and_missing_counts(self):
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
             west = stored(root, ((4, 8), (4, 8)), (1, 0, 0))

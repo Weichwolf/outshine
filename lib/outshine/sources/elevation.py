@@ -198,9 +198,12 @@ class Elevation:
             result = np.full(len(latitude), np.nan)
             used_zoom = np.full(len(latitude), -1, dtype=np.int16)
             levels = self._levels()
-            for first in range(0, len(latitude), SAMPLE_BLOCK):
-                batch = slice(first, first + SAMPLE_BLOCK)
-                world = mercator_samples(latitude[batch], longitude[batch])
+            # Keep short terrain probe rows together for latitude projection.
+            width = shape[1] if len(shape) == 2 and 1 < shape[1] <= 16 else 1
+            block = SAMPLE_BLOCK - SAMPLE_BLOCK % width
+            for first in range(0, len(latitude), block):
+                batch = slice(first, first + block)
+                world = mercator_samples(latitude[batch], longitude[batch], row_width=width)
                 self._fill_world(world, levels, result[batch], used_zoom[batch])
         if not allow_missing and not np.isfinite(result).all():
             raise ValueError(
