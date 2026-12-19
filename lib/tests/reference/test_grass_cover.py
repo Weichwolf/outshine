@@ -19,9 +19,31 @@ from outshine.vegetation.open_ground import (
     tall_grass_tuft,
 )
 from outshine.vegetation.plant_sites import scatter_mesh
+from outshine.world.scene import SceneView
 
 
 class GrassCoverTest(unittest.TestCase):
+    def test_instancing_preserves_fitted_roots_and_unscattered_meshes(self):
+        mesh = short_tuft(0)
+        roots = np.array([[1., 2., 3.], [-5., 2., 0.1]])
+        yaw = np.array([0.4, -2.])
+        scale = np.array([1.2, 0.8])
+
+        def cover(seed, *, scatter):
+            yield "grass blades", *scatter(mesh, roots, yaw, scale)
+            yield "ground", *mesh
+
+        world = SimpleNamespace(canopy_seed=1, grass_and_understory=cover)
+        tuft, ground = SceneView.understory_batches(world)
+        _, vertices, faces, poses = tuft
+        self.assertIs(vertices, mesh[0])
+        self.assertIs(faces, mesh[1])
+        actual = scatter_mesh((vertices, faces), poses[:, :3], poses[:, 3], poses[:, 4])
+        expected = scatter_mesh(mesh, roots, yaw, scale)
+        for got, want in zip(actual, expected, strict=True):
+            np.testing.assert_array_equal(got, want)
+        np.testing.assert_array_equal(ground[3], [[0., 0., 0., 0., 1.]])
+
     def test_large_tufts_still_respect_edges_beyond_the_clearance_band(self):
         # Both roots have more than a metre of clearance. The second
         # plant's overhanging leaves would still cross the edge.
