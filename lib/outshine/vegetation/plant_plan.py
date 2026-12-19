@@ -84,6 +84,24 @@ class AxisState:
         return arc_frame(self.length, self.bend, 0, t, tip_bend=self.tip_bend)
 
 
+def _branch_direction(tangent, lateral, normal, angle, inclination):
+    radial = np.cos(angle) * lateral + np.sin(angle) * normal
+    return np.cos(inclination) * tangent + np.sin(inclination) * radial
+
+
+def sample_axes(axes, t):
+    """Sample one order with one or more stations per axis."""
+    if axes[0].tip_bend is not None:
+        # Variable curvature on primary limbs uses per-axis quadrature.
+        samples = (axis.sample(row) for axis, row in zip(axes, t, strict=True))
+        return tuple(np.stack(parts) for parts in zip(*samples, strict=True))
+    lengths = np.asarray([axis.length for axis in axes])
+    bends = np.asarray([axis.bend for axis in axes])
+    if t.ndim == 2:
+        lengths, bends = lengths[:, None], bends[:, None]
+    return arc_frame(lengths, bends, 0, t)
+
+
 @dataclass(frozen=True)
 class PlantPlan:
     seed: int
@@ -349,58 +367,93 @@ class PlantPlan:
                 *(range(level.branches) for level in self.levels[1 : depth + 1])
             )
 
+    def _axis_parameters(self, path, identity, level, parent):
+        # Keep a separate draw sequence for each axis, independent of request order.
+        rng = np.random.default_rng(np.random.SeedSequence((self.seed, identity)))
+        phase = rng.uniform(-np.pi, np.pi)
+        variation = rng.uniform(-level.bend_variation, level.bend_variation)
+        if not path:
+            return phase, variation, 0., 0., 0.
+        jitter = rng.uniform(-1, 1) if level.attachment_jitter else 0.0
+        parameter = level.attachment(path[-1], jitter)
+        angle = level.azimuth_at(path[-1], parent.phase) + rng.uniform(
+            -level.azimuth_variation, level.azimuth_variation
+        )
+        inclination = level.inclination_at(path[-1]) + rng.uniform(
+            -level.angle_variation, level.angle_variation
+        )
+        return phase, variation, parameter, angle, inclination
+
+    @cached_property
+    def _path_capacity(self):
+        return 256 if any(level.branches > 64 for level in self.levels) else 64
+
     def axis(self, path):
         ordinal, depth = self.ordinal(path), len(path)
         if path in self._axes:
             return self._axes[path]
         level = self.levels[depth]
         identity = sum(self.axis_counts[:depth]) + ordinal
-        rng = np.random.default_rng(np.random.SeedSequence((self.seed, identity)))
-        phase = rng.uniform(-np.pi, np.pi)
-        variation = rng.uniform(-level.bend_variation, level.bend_variation)
-        bend = level.bend + variation
+        parent = self.axis(path[:-1]) if path else None
+        phase, variation, parameter, angle, inclination = self._axis_parameters(path, identity, level, parent)
         if path:
-            parent = self.axis(path[:-1])
-            jitter = rng.uniform(-1, 1) if level.attachment_jitter else 0.0
-            parameter = level.attachment(path[-1], jitter)
             centre, tangent, lateral, normal = parent.sample(parameter)
-            angle = (
-                level.azimuth_at(path[-1], parent.phase)
-                + rng.uniform(-level.azimuth_variation, level.azimuth_variation)
-            )
-            radial = np.cos(angle) * lateral + np.sin(angle) * normal
-            inclination = level.inclination_at(path[-1]) + rng.uniform(
-                -level.angle_variation, level.angle_variation
-            )
-            direction = parent.frame @ (
-                np.cos(inclination) * tangent + np.sin(inclination) * radial
-            )
+            local = _branch_direction(tangent, lateral, normal, angle, inclination)
+            direction = parent.frame @ local
             if level.upward_bias:
                 direction = (1 - level.upward_bias) * direction + level.upward_bias * UP
                 direction /= np.linalg.norm(direction)
-            origin, frame = (
-                parent.origin + parent.frame @ centre,
-                normal_frame(direction, UP),
-            )
+            origin = parent.origin + parent.frame @ centre
+            frame = normal_frame(direction, UP)
         else:
-            parameter, origin = 0.0, np.zeros(3)
+            origin = np.zeros(3)
             frame = normal_frame(UP, np.array((np.cos(phase), np.sin(phase), 0)))
         state = AxisState(
-            path,
-            identity,
-            level.length_at(path[-1] if path else 0),
-            bend,
-            origin,
-            frame,
-            phase,
-            parameter,
-            path_capacity=256
-            if any(level.branches > 64 for level in self.levels)
-            else 64,
+            path, identity, level.length_at(path[-1] if path else 0), level.bend + variation,
+            origin, frame, phase, parameter, path_capacity=self._path_capacity,
             tip_bend=None if level.tip_bend is None else level.tip_bend + variation,
         )
         self._axes[path] = state
         return state
+
+    def _order_axes(self, depth):
+        """Materialize one requested order and its ancestors in path order."""
+        if not depth:
+            return [self.axis(())]
+        detail_budget(self.axis_counts[depth])
+        paths = list(self.paths(order=depth))
+        pending = [(path, i) for i, path in enumerate(paths) if path not in self._axes]
+        if pending:
+            self._order_axes(depth - 1)
+            for start in range(0, len(pending), 4096):
+                self._grow(depth, pending[start:start + 4096])
+        return [self._axes[path] for path in paths]
+
+    def _grow(self, depth, pending):
+        level = self.levels[depth]
+        base = sum(self.axis_counts[:depth])
+        parents = [self._axes[path[:-1]] for path, _ in pending]
+        poses = np.asarray([
+            self._axis_parameters(path, base + ordinal, level, parent)
+            for (path, ordinal), parent in zip(pending, parents, strict=True)
+        ])
+        phase, variation, parameters, angle, inclination = poses.T
+        centre, tangent, lateral, normal = sample_axes(parents, parameters)
+        local = _branch_direction(tangent, lateral, normal, angle[:, None], inclination[:, None])
+        parent_frames = np.array([p.frame for p in parents])
+        direction = (parent_frames @ local[..., None])[..., 0]
+        if level.upward_bias:
+            direction = (1 - level.upward_bias) * direction + level.upward_bias * UP
+            # Keep scalar dot-product rounding before the second normalization.
+            direction /= np.array([np.linalg.norm(v) for v in direction])[:, None]
+        origins = np.array([p.origin for p in parents]) + (parent_frames @ centre[..., None])[..., 0]
+        frames = normal_frame(direction, UP)
+        for row, (path, ordinal) in enumerate(pending):
+            self._axes[path] = AxisState(
+                path, base + ordinal, level.length_at(path[-1]), level.bend + variation[row],
+                origins[row], frames[row], phase[row], parameters[row], path_capacity=self._path_capacity,
+                tip_bend=None if level.tip_bend is None else level.tip_bend + variation[row],
+            )
 
     def radii(self, path):
         self.ordinal(path)

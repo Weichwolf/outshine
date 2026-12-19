@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 
 import numpy as np
@@ -31,6 +32,37 @@ def plant(seed=29):
 
 
 class NeedleWindowTests(unittest.TestCase):
+    def test_batched_windows_match_sparse_axes_with_curved_limbs_and_cached_gaps(self):
+        base = plant(2**64 - 1)
+        root, limb = base.wood.levels
+        limb = replace(limb, tip_bend=-0.4, attachment_jitter=0.22, upward_bias=0.12)
+        tip = AxisLevel(
+            4, 0.04, 0.0003, 0.0001, branch_arrangement="distichous", upward_bias=0.25,
+        )
+        tree = NeedledPlant(
+            PlantPlan(base.wood.seed, (root, limb, tip), ()),
+            (*base.patterns, NeedlePattern(spacing=0.003, group_size=3)), base.needles,
+        )
+        sparse = replace(tree.wood)
+        retained = tree.wood.axis((1, 2))
+        windows = tree.windows(100, 1000, nominal_span_m=0.01)
+        self.assertIs(tree.wood.axis((1, 2)), retained)
+        for path in sparse.paths():
+            axis = sparse.axis(path)
+            actual = tree.wood.axis(path)
+            np.testing.assert_array_equal(actual.frame, axis.frame)
+            np.testing.assert_array_equal(actual.origin, axis.origin)
+            if not path:
+                continue
+            rows = windows["axis_ids"] == axis.id
+            t = windows["parent_parameters"][rows]
+            centre, tangent, lateral, normal = axis.sample(t)
+            frames = np.einsum("ij,njk->nik", axis.frame, np.stack((lateral, tangent, normal), axis=-1))
+            np.testing.assert_array_equal(windows["frames"][rows], frames)
+            np.testing.assert_array_equal(windows["origins"][rows], centre @ axis.frame.T + axis.origin)
+            first = np.random.default_rng(np.random.SeedSequence((tree.wood.seed, axis.id))).uniform(-np.pi, np.pi)
+            self.assertEqual(windows["phases"][rows][0], first)
+
     def test_spruce_places_single_spiral_needles_with_four_sided_section(self):
         spruce = abies.spruce_plan(1)
         for path in ((0,), (0, 0), (0, 0, 0)):
