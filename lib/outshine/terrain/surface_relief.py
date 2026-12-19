@@ -10,7 +10,7 @@ from outshine.geometry.mesh_buffers import (
     ordered_rows,
     weld_triangle_corners,
 )
-from outshine.geometry.polygons import mesh_footprint
+from outshine.geometry.polygons import mesh_footprint, polygonal_area
 from outshine.geometry.triangulation import (
     improve_terrain_diagonals,
     split_edges,
@@ -361,7 +361,9 @@ def relief_footprint(support, reserve, exclusion, *, cache=None):
         footprint = footprint.difference(mesh_footprint(reserve, cache=cache))
     if exclusion is not None:
         footprint = footprint.difference(exclusion)
-    return footprint
+    # Overlay slivers can leave lines alongside the polygons. A mixed
+    # collection has no boundary and would disable all contact distances.
+    return polygonal_area(footprint)
 
 
 def relief_support(targets, *, whole=False):
