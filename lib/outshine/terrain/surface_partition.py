@@ -211,17 +211,45 @@ def _reservation_margin(obstacles, margin):
     return obstacles.buffer(margin, quad_segs=2)
 
 
+def _sparse_envelopes(parts):
+    # Stacks of coincident footprints have no useful separation. Limit
+    # both the first query and total overlap before clustering in GEOS.
+    tree = shapely.STRtree(parts)
+    budget = 24 * len(parts)
+    batch = max(1, min(64, (1 << 21) // len(parts)))
+    for first in range(0, len(parts), batch):
+        budget -= tree.query(parts[first:first + batch]).shape[1]
+        if budget < 0:
+            return False
+    return True
+
+
+def _margin_obstacles(shapes):
+    """Dissolve touching obstacles together before expanding the combined footprint."""
+    if shapely.geos_version >= (3, 12, 0):
+        # Tile-wide collections hide the gaps between individual buildings.
+        # Retain both polygon holes and collapsed lines from building repairs.
+        parts = simple_parts(shapes)
+        if len(parts) >= 512 and not np.any(shapely.get_precision(parts)) and _sparse_envelopes(parts):
+            with suppress(shapely.errors.GEOSException):
+                return shapely.disjoint_subset_union_all(parts)
+    return shapely.union_all(shapes)
+
+
 def tile_reservation(shapes, *, cache, grid_size=None, margin=None, areas_only=False):
     """Reuse the exact dissolved obstacle boundary across view-dependent cuts."""
     def dissolve():
-        result = shapely.union_all(shapes, grid_size=grid_size)
+        if grid_size is None and margin is not None and margin > 0:
+            result = _margin_obstacles(shapes)
+        else:
+            result = shapely.union_all(shapes, grid_size=grid_size)
         if margin is not None:
             result = _reservation_margin(result, margin)
         return polygonal_area(result) if areas_only else result
 
     recipe = ("reservation-v1", shapely.__version__, shapely.geos_version, grid_size, margin)
     if margin is not None and margin > 0:
-        recipe += ("component-buffers-v2",)
+        recipe += ("component-buffers-v3",)
     if areas_only:
         recipe += ("areas",)
     return cached_layout(cache, recipe, shapes, dissolve)
