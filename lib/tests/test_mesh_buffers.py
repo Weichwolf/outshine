@@ -5,12 +5,21 @@ import unittest
 import numpy as np
 from outshine.geometry.mesh_buffers import (
     compact_mesh,
+    grouped_rows,
     index_triangles,
     weld_triangle_corners,
 )
 
 
 class TriangleIndexing(unittest.TestCase):
+    def test_groups_preserve_label_and_face_order_on_interleaved_surfaces(self):
+        labels = np.random.default_rng(441).integers(-10, 1500, 8192, dtype=np.int32)
+        for values in (labels[:0], labels[:1], labels[::3], labels, np.zeros(128, dtype=int)):
+            groups = list(grouped_rows(values))
+            self.assertEqual([key for key, _ in groups], list(np.unique(values)))
+            for key, rows in groups:
+                np.testing.assert_array_equal(rows, np.flatnonzero(values == key))
+
     def test_index_preserves_triangle_order_and_drops_unused_vertices(self):
         for dtype in (np.float32, np.float64, np.int64):
             points = np.array([

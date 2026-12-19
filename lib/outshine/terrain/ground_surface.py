@@ -23,6 +23,7 @@ from outshine.architecture.transport.route_class import (
 from outshine.geometry import triangle_projection
 from outshine.geometry.cut_cells import crossing_cells
 from outshine.geometry.face_windows import scan_window_faces
+from outshine.geometry.mesh_buffers import grouped_rows
 from outshine.geometry.segment_crossings import crossing_mask, triangle_parents
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, incident_triangles
 from outshine.materials.channel_bank import CHANNEL_BANK
@@ -1106,8 +1107,8 @@ def partition_triangles(
         fixed[inside] = label
     else:
         fixed = _label_centres(centres, fixed, footprints, cover_base)
-    for label in np.unique(fixed):
-        yield names[label], vertices, fixed_faces[fixed == label]
+    for label, rows in grouped_rows(fixed):
+        yield names[label], vertices, fixed_faces[rows]
     if not crossing.any():
         return
 
@@ -1129,9 +1130,7 @@ def _split_crossings(ground, materials, footprints, cover_base, source, rings, e
     labels = surface_labels(
         samples[cell], materials[parent], footprints, cover_base=cover_base,
     )
-    ground = ground[parent]
-    for label in np.unique(labels):
-        mask = labels == label
+    for label, rows in grouped_rows(labels):
         yield label, *triangle_projection.project_triangles(
-            cells[cell[mask]], ground[mask], corner_tolerance=0.500001 * grid,
+            cells[cell[rows]], ground[parent[rows]], corner_tolerance=0.500001 * grid,
         )
