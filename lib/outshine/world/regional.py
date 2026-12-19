@@ -1555,16 +1555,31 @@ def skyline_meshes(source, receipts, focal, radius):
 
 
 def beyond_region(vertices, faces, domain):
-    footprint = shapely.polygons(vertices[faces, :2])
-    touched = shapely.intersects(footprint, domain)
-    border = np.flatnonzero(touched & ~shapely.covered_by(footprint, domain))
+    # Consecutive faces follow the horizon rings. Only blocks straddling
+    # the regional rim need individual triangle polygons.
+    block = 32
+    starts = np.arange(0, faces.size, block * 3)
+    x, y = vertices[faces.ravel(), :2].T
+    boxes = shapely.box(
+        np.minimum.reduceat(x, starts), np.minimum.reduceat(y, starts),
+        np.maximum.reduceat(x, starts), np.maximum.reduceat(y, starts),
+    )
+    shapely.prepare(domain)
+    inside = shapely.covers(domain, boxes)
+    partial = ~inside & shapely.intersects(domain, boxes)
+    touched = np.repeat(inside, block)[:len(faces)]
+    candidates = np.flatnonzero(np.repeat(partial, block)[:len(faces)])
+    footprint = shapely.polygons(vertices[faces[candidates], :2])
+    hit = shapely.intersects(footprint, domain)
+    touched[candidates] = hit
+    border = np.flatnonzero(hit & ~shapely.covered_by(footprint, domain))
     extra = []
     for i in border:
         clipped = footprint[i].difference(domain)
         xy = cap_coordinates(clipped)
         if not len(xy):
             continue
-        xyz = vertices[faces[i]]
+        xyz = vertices[faces[candidates[i]]]
         normal = np.cross(xyz[1] - xyz[0], xyz[2] - xyz[0])
         if abs(normal[2]) < 1e-12:
             continue

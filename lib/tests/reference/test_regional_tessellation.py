@@ -32,6 +32,7 @@ from outshine.water.water_surface import WaterBody
 from outshine.world.regional import (
     TerrainSeam,
     _tile_water,
+    beyond_region,
     regional_tile_grid,
     tile_surface,
 )
@@ -40,6 +41,27 @@ from outshine.world.view import Projection, direction
 
 
 class RegionalTessellationTest(unittest.TestCase):
+    def test_horizon_clipping_preserves_face_order_holes_and_heights(self):
+        domain = shapely.box(0, 0, 10, 10) - shapely.box(4, 4, 5, 5)
+        # Full runs inside and outside, then a partial run containing a
+        # hole with no triangle vertex in it, a grazing edge and a crossing.
+        xy = np.array([
+            [1, 1], [2, 1], [1, 2],
+            [-3, 0], [-2, 0], [-3, 1],
+            [2, 2], [9, 2], [2, 9],
+            [-1, 0], [0, 0], [0, 1],
+            [9, 1], [11, 1], [9, 3],
+        ], dtype=float)
+        vertices = np.c_[xy, xy @ [2, -3] + 7]
+        faces = np.repeat(np.arange(15).reshape(-1, 3), [64, 64, 1, 1, 1], axis=0)
+        points, triangles = beyond_region(vertices, faces, domain)
+        np.testing.assert_array_equal(triangles[:64], faces[64:128])
+        np.testing.assert_allclose(points[:, 2], points[:, :2] @ [2, -3] + 7)
+        clipped = shapely.polygons(points[triangles[64:], :2])
+        expected = shapely.polygons(xy[faces[-3:]]) - domain
+        self.assertTrue(shapely.union_all(clipped).equals(shapely.union_all(expected)))
+        self.assertAlmostEqual(shapely.area(clipped).sum(), 2.0)
+
     def test_refinement_checks_the_whole_padded_frame_and_near_plane(self):
         view = TerrainProjection(np.zeros(3), np.eye(3), 1.)
         # Edges on the padded frame count. A face spanning the frame can
