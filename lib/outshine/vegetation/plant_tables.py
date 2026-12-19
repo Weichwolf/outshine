@@ -54,7 +54,7 @@ def _write_leaves(plan, axes, leaves, owners):
 def canonical_tables(plan):
     detail_budget(sum(plan.axis_counts))
     count = detail_budget(sum(plan.leaf_counts))
-    axes = tuple(plan.axis(path) for path in plan.paths())
+    axes = [axis for depth in range(len(plan.levels)) for axis in plan._order_axes(depth)]
     paths = np.full((len(axes), 7), -1, dtype=np.int16)
     parents = np.full(len(axes), -1, dtype=np.int64)
     leaves = {

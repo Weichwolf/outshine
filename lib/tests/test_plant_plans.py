@@ -33,6 +33,21 @@ def plant(seed=17):
 
 
 class PlantTests(unittest.TestCase):
+    def test_order_batches_preserve_cached_axes_across_the_split(self):
+        stem, branch = plant().levels
+        primary = replace(branch, branches=64, leaf_internode=None)
+        tips = replace(primary, branches=65, radius_parent_ratio=0.5, upward_bias=0.2)
+        plan = PlantPlan(29, (stem, primary, tips), ())
+        sparse = replace(plan)
+        cached = plan.axis((1, 0))
+        tables = plan.tables(sum(plan.axis_counts), 0)
+        self.assertIs(plan.axis(cached.path), cached)
+        for row in (0, 4095, 4096, 4097, 4159):
+            axis = sparse.axis(divmod(row, tips.branches))
+            np.testing.assert_array_equal(tables["axis_origins"][axis.id], axis.origin)
+            np.testing.assert_array_equal(tables["axis_frames"][axis.id], axis.frame)
+            self.assertEqual(tables["axis_parent_ids"][axis.id], sparse.axis(axis.path[:-1]).id)
+
     def test_tubes_share_indices_but_preserve_each_surface_and_cap_normal(self):
         dimensions = [
             (1.3, -0.8, 0.05, 0.02),

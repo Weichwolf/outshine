@@ -363,7 +363,9 @@ def twig_parts(plan, step, species):
     for depth in range(2, stop):
         axes, dimensions = [], []
         topology = None
-        for path in plan.paths(order=depth):
+        # Fork filtering can omit whole branches. Otherwise all paths are needed.
+        paths = plan.paths(order=depth) if keep_forks else (axis.path for axis in plan._order_axes(depth))
+        for path in paths:
             radii = plan.radii(path)
             if keep_forks and radii[0] < 0.004:
                 continue

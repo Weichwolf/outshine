@@ -4,8 +4,9 @@ from types import MappingProxyType
 
 import numpy as np
 
-from .plan_arrays import detail_budget, immutable_array, repeated_prefix
+from .plan_arrays import detail_budget, immutable_array
 from .plant_levels import GOLDEN_ANGLE
+from .plant_plan import sample_axes
 
 
 def capacities(plant, nominal_span_m, max_groups):
@@ -53,26 +54,47 @@ def window_summary(plant, nominal_span_m=0.08, max_groups=64):
     }
 
 
-def _axis_window_values(axis, pattern, needles, capacity, seed, first):
-    starts = np.arange(0, needles, capacity, dtype=np.int64)
-    counts = np.minimum(capacity, needles - starts)
+def _order_windows(plant, depth, capacity):
+    """Sample each window once, in canonical axis and needle order."""
+    pattern = plant.patterns[depth]
+    slots = plant.slot_counts[depth]
+    count = plant.wood.axis_counts[depth]
+    sizes = np.tile(np.asarray(slots, dtype=np.int64), count // len(slots))
+    widths = (sizes + capacity - 1) // capacity
+    axes = plant.wood._order_axes(depth)
+    offsets = sizes.cumsum() - sizes
+    first = sum(plant.needle_counts[:depth])
+    owner = np.repeat(np.arange(count), widths)
+    groups = widths.cumsum() - widths
+    starts = (np.arange(len(owner)) - groups[owner]) * capacity
+    counts = np.minimum(capacity, sizes[owner] - starts)
     nodes, node_counts = starts / pattern.group_size, counts / pattern.group_size
-    t = pattern.first + (nodes + (node_counts - 1) / 2) * pattern.spacing / axis.length
-    centre, tangent, lateral, normal = axis.sample(t)
-    frames = np.stack((lateral, tangent, normal), axis=-1)
-    phase = np.random.default_rng(np.random.SeedSequence((seed, axis.id))).uniform(
-        -np.pi, np.pi
-    )
+    lengths = np.asarray([axis.length for axis in axes])
+    t = pattern.first + (nodes + (node_counts - 1) / 2) * pattern.spacing / lengths[owner]
+    origins = np.array([axis.origin for axis in axes])
+    frames = np.array([axis.frame for axis in axes])
+    positions = np.empty((len(owner), 3))
+    directions = np.empty((len(owner), 3, 3))
+    # Equal window counts share a rectangular transform, including the
+    # original per-axis matrix multiplication and its rounding.
+    for width in np.unique(widths):
+        batch = np.flatnonzero(widths == width)
+        indices = groups[batch, None] + np.arange(width)
+        centre, tangent, lateral, normal = sample_axes([axes[i] for i in batch], t[indices])
+        local = np.stack((lateral, tangent, normal), axis=-1)
+        positions[indices] = centre @ frames[batch].transpose(0, 2, 1) + origins[batch, None]
+        directions[indices] = np.einsum("bij,bnjk->bnik", frames[batch], local)
+    # The axis phase is the first draw from the same per-axis seed.
     return {
-        "origins": centre @ axis.frame.T + axis.origin,
-        "frames": np.einsum("ij,njk->nik", axis.frame, frames),
-        "phases": phase + nodes * GOLDEN_ANGLE,
-        "axis_ids": np.full(len(starts), axis.id, np.uint64),
-        "orders": np.full(len(starts), len(axis.path), np.uint8),
+        "origins": positions,
+        "frames": directions,
+        "phases": np.asarray([axis.phase for axis in axes])[owner] + nodes * GOLDEN_ANGLE,
+        "axis_ids": np.asarray([axis.id for axis in axes], dtype=np.uint64)[owner],
+        "orders": np.full(len(owner), depth, np.uint8),
         "parent_parameters": t,
-        "first_needle_ids": starts.astype(np.uint64) + np.uint64(first),
+        "first_needle_ids": (offsets[owner] + starts).astype(np.uint64) + np.uint64(first),
         "needle_counts": counts.astype(np.uint32),
-        "capacities": np.full(len(starts), capacity, np.uint32),
+        "capacities": np.full(len(owner), capacity, np.uint32),
     }
 
 
@@ -90,37 +112,13 @@ def window_tables(
         or not plant.needle_counts[order]
     ):
         raise ValueError("a needle-bearing branch order is required")
-    columns = {
-        key: []
-        for key in (
-            "origins",
-            "frames",
-            "phases",
-            "axis_ids",
-            "orders",
-            "parent_parameters",
-            "first_needle_ids",
-            "needle_counts",
-            "capacities",
-        )
-    }
-    for path in plant.wood.paths(order=order):
-        depth = len(path)
-        slot = path[-1] if path else 0
-        needles = plant.slot_counts[depth][slot]
-        if not needles:
+    columns = {}
+    for depth, pattern in enumerate(plant.patterns):
+        if pattern is None or (order is not None and depth != order):
             continue
-        pattern, axis = plant.patterns[depth], plant.wood.axis(path)
         capacity = summary["groups_per_window"][depth] * pattern.group_size
-        first = sum(plant.needle_counts[:depth]) + repeated_prefix(
-            plant.slot_counts[depth], plant.wood.ordinal(path)
-        )
-        values = _axis_window_values(
-            axis, pattern, needles, capacity, plant.wood.seed, first
-        )
-        for key, value in values.items():
-            columns[key].append(value)
-    result = {
+        for key, value in _order_windows(plant, depth, capacity).items():
+            columns.setdefault(key, []).append(value)
+    return MappingProxyType({
         key: immutable_array(np.concatenate(parts)) for key, parts in columns.items()
-    }
-    return MappingProxyType(result)
+    })
