@@ -62,6 +62,16 @@ class NaturalReliefTest(TestCase):
         self.ground = plane(-13, -14, 13, 14)
         self.path = plane(-0.85, -14, 0.85, 14)
 
+    def test_mixed_overlay_keeps_the_contact_distance_to_reserved_ground(self):
+        # A collapsed sliver can leave a line in an otherwise areal difference.
+        mixed = shapely.GeometryCollection([
+            shapely.box(-13, -14, -.85, 14), shapely.LineString([(1, 0), (2, 0)]),
+        ])
+        with patch.object(shapely, "difference", return_value=mixed):
+            area = surface_relief.relief_footprint(self.ground, self.path, None)
+        clearance = indexed_boundary_distance(area.boundary)
+        np.testing.assert_allclose(clearance(np.array([[-1., 0.]]), 1.), [.15])
+
     def test_relief_reuse_requires_unchanged_supports_contacts_and_elevation(self):
         with TemporaryDirectory() as directory:
             source = self.source
