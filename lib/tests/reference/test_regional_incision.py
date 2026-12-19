@@ -1,4 +1,6 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -10,16 +12,71 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
 from outshine.terrain.regional_incision import (
     RegionalIncision,
+    ReliefObstacles,
     bedding_recession,
     protect_regional_relief,
     regional_channels,
     regional_hillslope_relief,
+    reserved_points,
 )
 from outshine.water.water_surface import WaterBody
 from outshine.world.regional import TerrainSeam, tile_surface
 
 
 class RegionalIncisionTest(unittest.TestCase):
+    def test_indexed_clearance_bounds_the_true_distance_including_holes_and_lines(self):
+        # A wide shell and a courtyard both have points far from any edge.
+        shell = shapely.box(-80, -80, 80, 80).difference(shapely.box(-30, -30, 30, 30))
+        line = shapely.LineString([(120., -60.), (120., 60.)])
+        parts = [shell, line, shapely.Point(160., 30.)]
+        shapes = [shapely.GeometryCollection(parts), shapely.segmentize(shapely.box(-200, -200, -100, -100), 0.5)]
+        margin = 8.
+        reserve = ReliefObstacles.build(shapes, margin)
+        self.assertIsNotNone(reserve)
+        rng = np.random.default_rng(175)
+        xy = np.vstack((
+            [[60., 0.], [0., 0.], [112., 1.], [160., 38.], [80., 88.], [21., 0.]],
+            rng.uniform(-210., 210., (4096, 2)),
+        ))
+        exact = shapely.distance(shapely.points(xy), shapely.union_all(shapes))
+        fixed = reserved_points(reserve, xy)
+        np.testing.assert_array_equal(fixed[:6], [True, False, True, True, True, False])
+        self.assertTrue(fixed[exact <= margin].all())
+        self.assertFalse(fixed[exact > np.hypot(margin, margin / 8)].any())
+        gaps = reserve.clearance(xy, 30.).clip(0, 30.)
+        true_gap = (exact - margin).clip(0, 30.)
+        self.assertTrue(np.all(gaps <= true_gap + 1e-10))
+        self.assertLessEqual(np.max(true_gap - gaps), np.hypot(margin, margin / 8) - margin + 1e-10)
+        protected = protect_regional_relief(xy, np.ones(len(xy)), (-300, -300, 300, 300), 1, reserve, 30.)
+        np.testing.assert_array_equal(protected[fixed], 0.)
+        self.assertGreater(protected[5], 0.)
+
+    def test_clearance_reuse_tracks_obstacles_sampling_order_margin_and_fade(self):
+        shapes = [shapely.segmentize(shapely.box(0, 0, 100, 100), 0.5)]
+        xy = np.column_stack((np.linspace(99, 115, 512), np.full(512, 50.)))
+        with TemporaryDirectory() as directory:
+            source = SimpleNamespace(cover_cache=Path(directory), lat=0., lon=0.)
+
+            def gaps(obstacles=shapes, points=xy, margin=8., fade=4.):
+                index = ReliefObstacles.build(obstacles, margin, source=source)
+                return index.clearance(points, fade)
+
+            first = gaps()
+            with patch.object(ReliefObstacles, "_clearance", side_effect=AssertionError):
+                np.testing.assert_array_equal(gaps(), first)
+            np.testing.assert_array_equal(gaps(points=xy[::-1]), first[::-1])
+            self.assertTrue(np.isinf(first[-1]))
+            self.assertTrue(np.isfinite(gaps(fade=12.)[-1]))
+            self.assertEqual(gaps(margin=16.)[-1], 0.)
+            self.assertEqual(gaps([*shapes, shapely.Point(115., 50.)])[-1], 0.)
+
+    def test_index_limits_densification_before_allocating_samples(self):
+        line = shapely.LineString([(0., 0.), (1e7, 0.)])
+        small = shapely.box(1, 2, 3, 4)
+        self.assertIsNone(ReliefObstacles.build([small], 1.))
+        with patch.object(shapely, "segmentize", side_effect=AssertionError):
+            self.assertIsNone(ReliefObstacles.build([line] * 300, 1.))
+
     def test_tributaries_taper_at_the_head_and_keep_the_main_channel_depth(self):
         area = np.full((38, 40), 25.0)
         area[5:31, 10] = np.geomspace(150.0, 700.0, 26)
