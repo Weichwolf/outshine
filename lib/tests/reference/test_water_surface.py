@@ -14,7 +14,13 @@ from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.walk_wall_guards import draw_bank_guards
 from outshine.architecture.transport.water_span import WaterBridgeProfile, WaterSpan
 from outshine.contracts import Mesh
-from outshine.geometry.geodesy import local_geography, local_metric, metres_at
+from outshine.geometry.geodesy import (
+    axes,
+    ecef,
+    local_geography,
+    local_metric,
+    metres_at,
+)
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.materials.detail_coordinates import DetailFrame
@@ -22,6 +28,7 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.bed_soundings import with_bed_soundings
 from outshine.water.channel_stage import terrain_supported_channel_stages
 from outshine.water.dry_channels import with_dry_channel_footprints
+from outshine.water.geodetic import local_points
 from outshine.water.inventory_footprints import inventory_water_features
 from outshine.water.navigation import NavigationProfile
 from outshine.water.optics import (
@@ -88,6 +95,14 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_water_frame_tracks_both_anchor_axes_and_live_heights(self):
+        points = np.array([[179.999, -35.001], [-179.999, -34.999]])
+        for i, anchor in enumerate([(180., -35.), (179., -35.), (180., -34.), (180., -35.)]):
+            lon, lat = anchor
+            levels = np.array([5., 6.]) + i
+            expected = (ecef(points[:, 1], points[:, 0], levels) - ecef(lat, lon, 0)) @ axes(lat, lon).T
+            np.testing.assert_array_equal(local_points(anchor, points, levels), expected)
+
     def test_water_profiles_cross_the_antimeridian_in_both_directions(self):
         for direction in (-1, 1):
             origin = direction * 179.999

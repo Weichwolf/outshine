@@ -113,6 +113,21 @@ def compact_mesh(vertices, faces):
     return vertices[used], remap[faces]
 
 
+def grouped_rows(labels):
+    """Yield integer labels in ascending order and their rows in input order."""
+    if not len(labels):
+        return
+    # A tile can contain thousands of distinct water surfaces. Sort once
+    # instead of scanning every face or bank vertex for every surface.
+    order = np.argsort(labels, kind="stable")
+    keys = labels[order]
+    start = 0
+    for end in np.flatnonzero(keys[1:] != keys[:-1]) + 1:
+        yield keys[start], order[start:end]
+        start = end
+    yield keys[start], order[start:]
+
+
 def ordered_rows(points):
     """Return the first occurrence and sorted group number for each row."""
     order = np.lexsort(points.T[::-1])

@@ -7,7 +7,7 @@ from functools import cached_property
 import numpy as np
 import shapely
 
-from outshine.geometry.mesh_buffers import ordered_rows
+from outshine.geometry.mesh_buffers import grouped_rows, ordered_rows
 from outshine.geometry.polygons import polygonal_area, simple_parts
 
 from .channel_shore import ChannelShore
@@ -256,8 +256,7 @@ class ShoreGrade:
             if sample := getattr(source, "covered_height", None):
                 rim_height, bank_grade = surveyed_bank_profile(sample, xy, rim_xy, confidence)
         heights = ground[:, 2].astype(float)
-        for i in np.unique(bodies):
-            uses = bodies == i
+        for i, uses in grouped_rows(bodies):
             rows = vertices[uses]
             body = self.bodies[i]
             level = body.heights(source, ground[rows, :2])

@@ -4,6 +4,8 @@ The input height is a declared ellipsoidal model coordinate, not an observed
 orthometric/ASL-to-ellipsoid conversion. No source/solver constraints are changed.
 """
 
+from functools import lru_cache
+
 import numpy as np
 
 from outshine.geometry.geodesy import axes, ecef
@@ -12,15 +14,20 @@ WGS84_A = 6378137.0
 WGS84_E2 = 6.6943799901413165e-3
 
 
+@lru_cache(maxsize=8)
+def _water_frame(latitude, longitude):
+    """Share the ellipsoid origin and ENU basis across water patches at one anchor."""
+    return ecef(latitude, longitude, 0), axes(latitude, longitude).T
+
+
 def local_points(anchor_lon_lat, geographic_lon_lat, height_m):
     """Use the existing shared camera/native ENU convention, origin at h=0."""
     longitude, latitude = np.asarray(anchor_lon_lat, dtype=float)
     points = np.asarray(geographic_lon_lat, dtype=float)
     if points.ndim != 2 or points.shape[1] != 2:
         raise ValueError("explicit N by 2 longitude/latitude coordinates required")
-    return (
-        ecef(points[:, 1], points[:, 0], height_m) - ecef(latitude, longitude, 0)
-    ) @ axes(latitude, longitude).T
+    origin, basis = _water_frame(latitude, longitude)
+    return (ecef(points[:, 1], points[:, 0], height_m) - origin) @ basis
 
 
 def curvature_radii(latitude_deg):
