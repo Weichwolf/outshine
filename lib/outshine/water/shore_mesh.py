@@ -260,17 +260,28 @@ def dry_shore_edges(shore, vertices, faces):
     return triangles[np.flatnonzero(up)[rows, None], np.asarray(TRIANGLE_EDGES)[sides]]
 
 
-def shore_walls(meshes, material, source, shore, banks=None, *, dry_banks=None):
+def shore_walls(meshes, material, source, shore, banks=None, *, dry_banks=None, patch_ends=None):
     crests = []
-    for body, contact, nearby in shore.bank_candidates(banks if dry_banks is None else dry_banks):
-        top = boundary_edges(nearby, contact)
-        if not len(top):
-            continue
-        if dry_banks is None:
-            top = shore.deform(source, top[:, ::-1].reshape(-1, 3)).reshape(-1, 2, 3)
-        level = body.heights(source, top[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
-        exposed = (top[:, :, 2] > level + 0.005).any(axis=1)
-        top, level = top[exposed], level[exposed] - 0.005
+    edges = banks if dry_banks is None else dry_banks
+    if not shore.contacts or not len(edges):
+        return crests
+    owners, patches, tops = shore.bank_edges(edges, patch_ends)
+    if not len(tops):
+        return crests
+    if dry_banks is None:
+        tops = shore.deform(source, tops[:, ::-1].reshape(-1, 3)).reshape(-1, 2, 3)
+    levels = shore.water_heights(source, tops[:, :, :2].reshape(-1, 2), np.repeat(owners, 2)).reshape(-1, 2)
+    exposed = (tops[:, :, 2] > levels + 0.005).any(axis=1)
+    if not exposed.any():
+        return crests
+    owners, patches = owners[exposed], patches[exposed]
+    tops, levels = tops[exposed], levels[exposed] - 0.005
+    # Keep separate crests for guard placement, even on the same water body.
+    split = (owners[1:] != owners[:-1]) | (patches[1:] != patches[:-1])
+    starts = np.r_[0, np.flatnonzero(split) + 1]
+    for start, end in zip(starts, np.r_[starts[1:], len(tops)], strict=True):
+        body = shore.bodies[owners[start]]
+        top, level = tops[start:end], levels[start:end]
         revetment = shore.revetment_edges(top)
         retained = retained_wall_edges(body, source, top) | revetment
         top, level = clip_wall_to_water(top, level)

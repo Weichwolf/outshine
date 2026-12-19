@@ -73,12 +73,12 @@ def add_polygon_cap(meshes, name, polygon, elevation, *, underside=False):
 
 
 def boundary_edge_mask(edges, boundary):
+    """Test full edges against a shared rim or one rim per edge."""
     xy = edges[:, :, :2]
     shapely.prepare(boundary)
     midpoint = shapely.dwithin(boundary, shapely.points(xy.mean(axis=1)), 1e-6)
-    endpoints = shapely.dwithin(
-        boundary, shapely.points(xy[midpoint].reshape(-1, 2)), 1e-6
-    ).reshape(-1, 2)
+    rims = boundary[midpoint, None] if isinstance(boundary, np.ndarray) else boundary
+    endpoints = shapely.dwithin(rims, shapely.points(xy[midpoint]), 1e-6)
     midpoint[midpoint] = endpoints.all(axis=1)
     return midpoint
 

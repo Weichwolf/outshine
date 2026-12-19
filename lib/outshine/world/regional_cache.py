@@ -27,7 +27,7 @@ def surface_key(
         return None
     # Bump for changes to partitions, shoreline fitting or building construction.
     recipe = (
-        "regional-mesh-v2", np.__version__, scipy.__version__, shapely.__version__, shapely.geos_version,
+        "regional-mesh-v3", np.__version__, scipy.__version__, shapely.__version__, shapely.geos_version,
         source.lon, source.lat, source.datum, tuple(source.metres), tuple(tile_id), radius, focal,
         tuple((tile, row["sha256"]) for tile, row in dem.receipts.items()),
         tuple(footprints), tuple(bank_cover), len(breaks), tuple(tile_water), len(shore.contacts),

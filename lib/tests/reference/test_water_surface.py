@@ -1280,6 +1280,46 @@ class WaterSurfaceTests(TestCase):
         for body, wall in zip((ponds[0], ponds[0], ponds[1]), vertices, strict=True):
             np.testing.assert_allclose(wall[2:, 2], body.heights(source, wall[2:, :2]) - 0.005)
 
+    def test_wet_patches_share_one_grade_pass_and_keep_profile_and_patch_order(self):
+        source = SimpleNamespace(lon=179.99999, lat=30., metres=metres_at(30.), datum=58.)
+        extent = box(-8, -8, 8, 8)
+        profile = RiverProfile(
+            np.array([source.lon, source.lat]), source.metres,
+            LineString([(1, -3), (1, 3)]), np.array([0., 6.]), np.array([0., -1.]),
+        )
+        pond = WaterBody(box(-4, -3, 0, 3), 1.)
+        reach = WaterBody(box(1, -3, 6, 3), 2., profile=profile)
+        shore = shore_grade((pond, reach), extent, extent)
+        edges = np.array([
+            [[1., -2., 4.], [1., 0., 4.]],
+            [[0., 0., 4.], [0., 2., 4.]],
+            [[-1., 1., 4.], [1., 1., 4.]],  # Only the midpoint touches the pond rim.
+            [[1., 0., 4.], [1., 2., 4.]],
+        ])
+        meshes = MeshBuffers()
+        with patch.object(type(shore), "deform", autospec=True, side_effect=type(shore).deform) as fit:
+            shore_walls(meshes, "ground", source, shore, edges, patch_ends=[1, 4])
+        fit.assert_called_once()
+        walls = np.asarray(meshes["ground"][0]).reshape(-1, 4, 3)
+        np.testing.assert_array_equal(walls[:, :2], edges[[0, 1, 3], ::-1])
+        for body, wall in zip((reach, pond, reach), walls, strict=True):
+            expected = body.heights(source, wall[2:, :2]) - 0.005
+            np.testing.assert_allclose(wall[2:, 2], expected, rtol=0, atol=1e-10)
+
+    def test_adjacent_wet_patches_keep_separate_guard_crests(self):
+        source = SimpleNamespace(lon=0., lat=0., metres=metres_at(0.), datum=0.)
+        pond = WaterBody(box(-4, -3, 0, 3), 1., water_class="pond")
+        extent = box(-8, -8, 8, 8)
+        shore = shore_grade((pond,), extent, extent)
+        shore = replace(shore, revetments=LineString([(0, -3), (0, 3)]))
+        edges = np.array([
+            [[0., -2., 3.], [0., 0., 3.]],
+            [[0., 0., 3.], [0., 2., 3.]],
+        ])
+        crests = shore_walls(MeshBuffers(), "ground", source, shore, edges, patch_ends=[1, 2])
+        self.assertEqual([len(top) for top, _ in crests], [1, 1])
+        np.testing.assert_array_equal(np.concatenate([top for top, _ in crests]), edges[:, ::-1])
+
     def test_shore_wall_meets_the_emitted_quay_even_with_different_water_vertices(self):
         source = SimpleNamespace(
             lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0
