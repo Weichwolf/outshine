@@ -105,6 +105,7 @@ def rooted_crown_horizon(height, centre, pitch, direction):
     def window(span, offset):
         return height[span, cols.start + offset:cols.stop + offset]
 
+    samples = []
     for step in CANOPY_RAY_STEPS:
         col_sample, row_sample = step * direction
         col, row = np.floor((col_sample, row_sample)).astype(int)
@@ -113,14 +114,27 @@ def rooted_crown_horizon(height, centre, pitch, direction):
         # row. Include the extra row only for a fractional vertical offset.
         if y == 1:
             row, y = row + 1, 0.
-        span = slice(rows.start + row, rows.stop + row + (y != 0))
-        if x == 0 or x == 1:
-            raised = window(span, col + int(x))
-        else:
-            raised = (1 - x) * window(span, col) + x * window(span, col + 1)
-        if y:
-            raised = (1 - y) * raised[:-1] + y * raised[1:]
-        np.maximum(horizon, (raised - receiver) / (step * pitch), out=horizon)
+        samples.append((col, row, x, y, step * pitch))
+
+    # Keep the receiver and its interpolation planes in cache across ray
+    # steps. All reads still address the original halo, including strip edges.
+    strip = 256
+    for first in range(0, len(receiver), strip):
+        base = receiver[first:first + strip]
+        block = horizon[first:first + strip]
+        start = rows.start + first
+        stop = start + len(base)
+        for col, row, x, y, distance in samples:
+            span = slice(start + row, stop + row + (y != 0))
+            if x == 0 or x == 1:
+                raised = window(span, col + int(x))
+            else:
+                raised = (1 - x) * window(span, col) + x * window(span, col + 1)
+            if y:
+                raised = (1 - y) * raised[:-1] + y * raised[1:]
+            slope = raised - base
+            slope /= distance
+            np.maximum(block, slope, out=block)
     return horizon
 
 

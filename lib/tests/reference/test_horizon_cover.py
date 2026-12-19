@@ -136,9 +136,11 @@ class HorizonCoverTest(unittest.TestCase):
                     )
 
     def test_crown_horizon_matches_independent_bilinear_samples(self):
-        height = np.random.default_rng(933).random((180, 195), dtype=np.float32)
-        centre = np.s_[75:99, 80:127]
+        # Cross a receiver strip boundary and finish with a short strip.
+        height = np.random.default_rng(933).random((436, 195), dtype=np.float32)
+        centre = np.s_[75:355, 80:127]
         rows, cols = np.mgrid[centre]
+        pitch = np.float64(6.125)
         for ray in ((0., 1.), (-1., 0.), (.6, -.8), (-.8, -.6), (-1.e-20, 1.)):
             expected = np.zeros_like(height[centre])
             for step in CANOPY_RAY_STEPS:
@@ -148,9 +150,9 @@ class HorizonCoverTest(unittest.TestCase):
                 r, c = rows + row, cols + col
                 a = (1 - x) * height[r, c] + x * height[r, c + 1]
                 b = (1 - x) * height[r + 1, c] + x * height[r + 1, c + 1]
-                slope = ((1 - y) * a + y * b - height[centre]) / (step * 6.)
-                expected = np.maximum(expected, slope)
-            actual = rooted_crown_horizon(height, centre, 6., ray)
+                slope = ((1 - y) * a + y * b - height[centre]) / (step * pitch)
+                np.maximum(expected, slope, out=expected)
+            actual = rooted_crown_horizon(height, centre, pitch, ray)
             np.testing.assert_array_equal(actual, expected, strict=True)
 
     def test_orthographic_forest_samples_land_on_the_wgs84_surface(self):
