@@ -73,11 +73,16 @@ UNPAVED_SURFACES = {
 _TRACK_SURFACE_PRIORS = {"grade1": None, "grade2": "compacted"}
 
 
+def route_strips(axes, widths):
+    """Flat-ended carriageways for a single axis or an aligned batch."""
+    return shapely.buffer(axes, widths / 2, cap_style="flat", join_style="round", quad_segs=2)
+
+
 def route_area(geom, width):
     if geom.is_empty:
         return geom
     if geom.geom_type.endswith("LineString"):
-        return geom.buffer(width / 2, cap_style="flat", join_style="round", quad_segs=2)
+        return route_strips(geom, width)
     return shapely.make_valid(geom)
 
 
