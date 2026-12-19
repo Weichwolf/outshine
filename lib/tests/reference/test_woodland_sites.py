@@ -173,6 +173,27 @@ class WoodlandSitesTest(unittest.TestCase):
             expected = ~np.logical_or.reduce([shapely.intersects_xy(g, *xy.T) for g in offsets])
             np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
 
+    def test_disconnected_lines_keep_their_parent_setbacks_and_flat_ends(self):
+        woods = shapely.box(-100, -100, 100, 100)
+        paths = shapely.MultiLineString([
+            [(-30, -10), (0, -10)], [(0, -10), (30, -15)], [(30, 30), (40, 30)],
+        ])
+        roads = shapely.MultiLineString([
+            [(-30, 0), (0, 0)], [(-10, -8), (-10, 8)], [(20, 0), (40, 0)],
+        ])
+        features = [
+            ("transportation", shapely.box(-40, -30, 0, -20), {"class": "path"}),
+            ("transportation", paths, {"class": "path", "width": 1}),
+            ("transportation", roads, {"class": "primary", "width": 12}),
+        ]
+        offsets = [
+            *woodland_surface_reservations(features, stems=True),
+            *woodland_route_reservations(woods, features),
+        ]
+        xy = np.mgrid[-43:44:.5, -32:34:.5].reshape(2, -1).T
+        expected = ~np.logical_or.reduce([shapely.intersects_xy(g, *xy.T) for g in offsets])
+        np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
+
     def test_batched_stem_offsets_match_individual_water_and_route_edges(self):
         woods = shapely.box(-1000, -100, 1000, 100)
         features = [
