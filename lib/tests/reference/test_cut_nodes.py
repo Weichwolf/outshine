@@ -43,6 +43,18 @@ class CutNodesTest(unittest.TestCase):
             cells = crossing_cells(rings, edges, 1e-6)
         np.testing.assert_array_equal(shapely.to_wkb(cells), shapely.to_wkb(reference))
 
+    def test_medium_mesh_with_single_grid_steps_keeps_the_overlay_order(self):
+        # A one-micron chamfer already on the grid has two fixed endpoints.
+        outline = np.array([[0, 0], [1, 0], [1, .999999], [.999999, 1], [0, 1], [0, 0]])
+        shifts = np.indices((32, 32)).reshape(2, -1).T * 2
+        rings = shapely.linestrings(np.round(outline + shifts[:, None], 6))
+        edges = shapely.LineString([(-1, .4), (64, .4)])
+        border = shapely.union_all(np.r_[rings, edges], grid_size=1e-6)
+        reference = shapely.get_parts(shapely.polygonize([border]))
+        with patch.object(shapely, "union_all", side_effect=AssertionError):
+            cells = crossing_cells(rings, edges, 1e-6)
+        np.testing.assert_array_equal(shapely.to_wkb(cells), shapely.to_wkb(reference))
+
     def test_sub_grid_slivers_and_ambiguous_corners_defer_to_overlay(self):
         edge = shapely.LineString([(0, 0), (0, 1)])
         for line in [[(1, 0), (1.0000001, 0)], [(-1, 0.0000005), (1, 0.0000005)]]:

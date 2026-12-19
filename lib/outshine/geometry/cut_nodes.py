@@ -140,11 +140,13 @@ def cut_nodes(rings, edges, grid):
         return None
     rows = np.flatnonzero(owner[:-1] == owner[1:])
     a, b = xy[rows], xy[rows + 1]
-    # Already clipped terrain can contain sub-grid slivers with competing
-    # snap choices. Use full overlay on those meshes.
-    tiny = np.max(abs(b - a), axis=1) < 2 * grid
-    if np.any(tiny & (owner[rows] < len(rings))):
-        return None
+    # A short edge between distinct grid vertices already has fixed ends.
+    # Keep full overlay for collapsed edges and competing snap choices.
+    tiny = (np.max(abs(b - a), axis=1) < 2 * grid) & (owner[rows] < len(rings))
+    if tiny.any():
+        ends = np.stack((a[tiny], b[tiny]))
+        if np.any(_same(*ends)) or not np.array_equal(ends, np.rint(ends * scale) / scale):
+            return None
     index = shapely.STRtree(shapely.linestrings(np.stack((a, b), axis=1)))
     crossings = _crossings(index, a, b, scale)
     if crossings is None:
