@@ -6,28 +6,38 @@ import shapely
 from outshine.geometry.cut_nodes import cut_nodes
 
 
-def _successors(points, vectors):
+def _successors(points, vectors, node):
     # Each input line has two directions, numbered 2*i and 2*i+1. At the
     # destination take the next ray counterclockwise from the reversed edge.
-    x, y = points.T
     angle = np.arctan2(vectors[:, 1] + 0., vectors[:, 0])
-    order = np.lexsort((angle, y, x))
-    x, y = x[order], y[order]
-    last = np.r_[(x[:-1] != x[1:]) | (y[:-1] != y[1:]), True]
+    if node is None:
+        x, y = points.T
+        order = np.lexsort((angle, y, x))
+        x, y = x[order], y[order]
+        last = np.r_[(x[:-1] != x[1:]) | (y[:-1] != y[1:]), True]
+    else:
+        # Snap rounding already identified coincident vertices. Each angle
+        # stays within ±pi/8 of its node ID. Rounding can tie rays within
+        # one node, so check the original angles for inversions below.
+        order = np.argsort(node + angle * 0.125)
+        ids = node[order]
+        last = np.r_[ids[:-1] != ids[1:], True]
     first = np.roll(last, 1)
     # Leave ambiguous ray order and collapsed segments to robust GEOS predicates.
-    if np.any((np.diff(angle[order]) < 1e-12) & ~last[:-1]) or np.any(~vectors.any(axis=1)):
+    if np.any((np.diff(angle[order]) < 1e-12) & ~last[:-1]) or np.any((vectors[:, 0] == 0) & (vectors[:, 1] == 0)):
         return None
     successor = np.empty_like(order)
     successor[order[:-1] ^ 1] = order[1:]
     successor[order[last] ^ 1] = order[first]
-    node = np.empty_like(order)
-    node[order] = np.cumsum(first)
+    if node is None:
+        node = np.empty_like(order)
+        node[order] = np.cumsum(first)
 
     # Every disconnected component has a leftmost endpoint. Compare the far
     # endpoints, since a line can turn before reaching its next graph node.
-    left = np.minimum.reduceat(points[order ^ 1, 0], np.flatnonzero(first)) >= x[first]
-    return successor, node, points[order[first][left]]
+    heads = order[first]
+    left = np.minimum.reduceat(points[order ^ 1, 0], np.flatnonzero(first)) >= points[heads, 0]
+    return successor, node, points[heads[left]]
 
 
 def _rings(xy, start, paths, sizes):
@@ -98,15 +108,15 @@ def _batched_cells(border):
     lines = lines[shapely.get_num_coordinates(lines) >= 2]
     if not len(lines) or not np.all(shapely.get_type_id(lines) == shapely.GeometryType.LINESTRING):
         return None
-    return _line_cells(shapely.get_coordinates(lines), shapely.get_num_coordinates(lines), lines)
+    return _line_cells(shapely.get_coordinates(lines), shapely.get_num_coordinates(lines), lines=lines)
 
 
-def _line_cells(xy, sizes, lines=None):
+def _line_cells(xy, sizes, vertices=None, *, lines=None):
     last = sizes.cumsum() - 1
     start = np.column_stack((last - sizes + 1, last)).ravel()
     points = xy[start]
     targets = xy[start + np.tile([1, -1], len(sizes))]
-    graph = _successors(points, targets - points)
+    graph = _successors(points, targets - points, None if vertices is None else vertices[start])
     if graph is None:
         return None
     successor, node, minima = graph

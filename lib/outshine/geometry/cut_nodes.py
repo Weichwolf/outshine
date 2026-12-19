@@ -155,11 +155,11 @@ def _paths(pixels, nodes, owner, start, end, direction, edge, point):
     slots[ends] = 0
     indices = origins[slots]
     indices[ends] = targets[last]
-    return pixels[indices], sizes
+    return pixels[indices], sizes, indices
 
 
 def cut_nodes(rings, edges, grid):
-    """Return ordered XY paths and sizes, or defer exceptional cuts to GEOS."""
+    """Return ordered XY paths, sizes and shared vertex IDs, or defer exceptional cuts to GEOS."""
     lines = np.concatenate((rings, shapely.get_parts(edges)))
     keep = shapely.get_num_coordinates(lines) >= 2
     lines = lines[keep]
