@@ -1082,7 +1082,7 @@ def _cut_boundaries(vertices, faces, source):
 
 
 def partition_triangles(
-    vertices, triangles, base, names, footprints, *, breaks=(), cover_base=None
+    vertices, triangles, base, names, footprints, *, breaks=(), cover_base=None, cut_cache=None
 ):
     xyz = vertices[triangles]
     xy = xyz[:, :, :2]
@@ -1105,19 +1105,28 @@ def partition_triangles(
     if not crossing.any():
         return
 
+    rings = _cut_boundaries(vertices, triangles[crossing], source)
+    ground, materials = xyz[crossing], base[crossing]
+    parts = _split_crossings(ground, materials, footprints, cover_base, source, rings, edges)
+    if cut_cache is not None:
+        parts = cut_cache(ground, materials, rings, edges, parts)
+    for label, points, faces in parts:
+        yield names[label], points, faces
+
+
+def _split_crossings(ground, materials, footprints, cover_base, source, rings, edges):
     # A micron grid makes coincident edges stable during GEOS noding.
     grid = 1e-6
-    rings = _cut_boundaries(vertices, triangles[crossing], source)
     border = shapely.union_all(np.r_[rings, edges], grid_size=grid)
     cells = shapely.get_parts(shapely.polygonize([border]))
     samples = shapely.point_on_surface(cells)
     cell, parent = shapely.STRtree(source).query(samples, predicate="within")
     labels = surface_labels(
-        samples[cell], base[crossing][parent], footprints, cover_base=cover_base,
+        samples[cell], materials[parent], footprints, cover_base=cover_base,
     )
-    ground = xyz[crossing][parent]
+    ground = ground[parent]
     for label in np.unique(labels):
         mask = labels == label
-        yield names[label], *triangle_projection.project_triangles(
+        yield label, *triangle_projection.project_triangles(
             cells[cell[mask]], ground[mask], corner_tolerance=0.500001 * grid,
         )

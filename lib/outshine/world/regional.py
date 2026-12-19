@@ -194,7 +194,7 @@ class StandSources:
     features: list
 
 
-def partition_bank_cover(parts, names, cover, *, cache=None):
+def partition_bank_cover(parts, names, cover, *, cache=None, adaptive=False):
     """Node land-cover cuts on fitted banks and their at-grade route edges together."""
     natural = REGIONAL_CODES["regional soil"]
     by_name = {name: i for i, name in enumerate(names)}
@@ -208,7 +208,7 @@ def partition_bank_cover(parts, names, cover, *, cache=None):
         for name, _, faces in parts
     ])
     for name, points, triangles in partition_tile(
-        vertices, faces, base, names, cover, cover_base=natural, cache=cache,
+        vertices, faces, base, names, cover, cover_base=natural, cache=cache, adaptive=adaptive,
     ):
         if points is vertices:
             points, triangles = compact_mesh(vertices, triangles)
@@ -934,13 +934,14 @@ def tile_surface(
                 cached = read_surface(mesh_cache, mesh_key)
                 if cached is not None:
                     return cached, tile
+        adaptive = tessellate and mesh_key is not None
         parts = partition_tile(
             terrain,
             cells,
             labels.astype(int, copy=False),
             dict(enumerate(names)) | {i: i for i in (*tile_water, *graded)} | salt_route,
             footprints,
-            breaks=breaks, cache=cache,
+            breaks=breaks, cache=cache, adaptive=adaptive,
         )
         for name, vertices, triangles in parts:
             if name in graded:
@@ -974,7 +975,9 @@ def tile_surface(
             else:
                 products.append((name, vertices, triangles))
         if banks:
-            products.extend(partition_bank_cover(banks, names, bank_cover, cache=cache))
+            products.extend(partition_bank_cover(
+                banks, names, bank_cover, cache=cache, adaptive=adaptive,
+            ))
         if granite_relief:
             meshes = {
                 index: (v, f) for index, (name, v, f) in enumerate(products)

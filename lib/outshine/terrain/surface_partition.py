@@ -22,16 +22,16 @@ from outshine.terrain.ground_surface import (
 )
 
 
-def _identity(vertices, triangles, base, footprints, breaks, cover_base):
+def _identity(arrays, footprints, breaks, cover_base, recipe):
     digest = sha256()
     versions = (
-        "partition-v1",
+        recipe,
         shapely.__version__,
         shapely.geos_version,
         np.__version__,
     )
     digest.update(repr((versions, tuple(footprints), cover_base)).encode())
-    for values in (vertices, triangles, base):
+    for values in arrays:
         digest.update(repr((values.dtype.str, values.shape)).encode())
         digest.update(np.ascontiguousarray(values))
     return _geometry_key(digest, [*footprints.values(), *breaks])
@@ -228,23 +228,33 @@ def tile_reservation(shapes, *, cache, grid_size=None, margin=None, areas_only=F
 
 
 def partition_tile(
-    vertices, cells, base, names, footprints, *, breaks=(), cover_base=None, cache=None
+    vertices, cells, base, names, footprints, *, breaks=(), cover_base=None, cache=None, adaptive=False,
 ):
     if cells.shape[1] == 4:
         cells = terrain_triangles(cells)
         base = np.repeat(base, 2)
-    if cache is None:
+    if cache is None or adaptive:
+        def reuse_cuts(ground, materials, rings, edges, parts):
+            # Refinement can renumber vertices far from any cut. The ordered
+            # rings capture shared-edge trimming independently of those IDs.
+            key = _identity(
+                (ground, materials), footprints, (edges, shapely.geometrycollections(rings)),
+                cover_base, "partition-cuts-v1",
+            )
+            path = cache / f"{key}.npz"
+            saved = _read(path, key, None)
+            if saved is not None:
+                return saved
+            result = list(parts)
+            _write(path, key, None, result)
+            return result
+
         yield from partition_triangles(
-            vertices,
-            cells,
-            base,
-            names,
-            footprints,
-            breaks=breaks,
-            cover_base=cover_base,
+            vertices, cells, base, names, footprints, breaks=breaks, cover_base=cover_base,
+            cut_cache=reuse_cuts if cache is not None else None,
         )
         return
-    key = _identity(vertices, cells, base, footprints, breaks, cover_base)
+    key = _identity((vertices, cells, base), footprints, breaks, cover_base, "partition-v1")
     path = cache / f"{key}.npz"
     parts = _read(path, key, vertices)
     if parts is None:
