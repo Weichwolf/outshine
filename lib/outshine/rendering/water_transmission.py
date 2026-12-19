@@ -501,6 +501,14 @@ def _sandy_film_aperture(world, swash, bed, basis, sun_inside, capture_range, pa
     )
 
 
+def _clip_coordinates(clip, projected, lengths, film_order=None):
+    z = 1 - 2 / (1 + lengths / 2) if film_order is None else film_order
+    clip[:, 0] = projected[:, 0]
+    clip[:, 1] = projected[:, 1]
+    clip[:, 2] = z * projected[:, 2]
+    clip[:, 3] = projected[:, 2]
+
+
 def _pack_aperture(
     name, screen, vertices, faces, cosine, blend, opacity, distance,
     *, level, sun_up, direct_sun, optics, decay, rows=None, film_order=None,
@@ -527,15 +535,9 @@ def _pack_aperture(
         lengths = distance[source]
         if film_order is None:
             depth = np.maximum(0, level - points[:, 2])
-            z = 1 - 2 / (1 + lengths / 2)
         else:
             depth = np.zeros_like(lengths)
-            z = film_order[source]
-        forward = projected[:, 2]
-        clip[batch, 0] = projected[:, 0]
-        clip[batch, 1] = projected[:, 1]
-        clip[batch, 2] = z * forward
-        clip[batch, 3] = forward
+        _clip_coordinates(clip[batch], projected, lengths, None if film_order is None else film_order[source])
         receiver[batch, 0] = points[:, 0]
         receiver[batch, 1] = points[:, 1]
         receiver[batch, 2] = depth
@@ -553,7 +555,7 @@ def _pack_aperture(
     return ApertureBatch(clip, light, sunlight, veil, receiver, faces, appearance, decay)
 
 
-def aperture_geometry(world, direct_sun):
+def aperture_geometry(world, direct_sun, *, visible_faces=None):
     if world.submerged is not None:
         return
     right, up = camera_axes(world.look)
@@ -643,6 +645,16 @@ def aperture_geometry(world, direct_sun):
             selected = aperture_faces(faces, screen_x, screen_y, forward, visible)
             if not len(selected):
                 continue
+            # Amortize the extra raster pass on dense meshes. Only filter
+            # batches with a fixed receiver anchor and precomputed normals.
+            if (
+                visible_faces is not None and cosine is not None
+                and len(selected) >= 131072 and len(vertices) <= 4 * len(selected)
+            ):
+                clip = np.empty((len(vertices), 4), dtype="f4")
+                _clip_coordinates(clip, screen, distance)
+                selected = visible_faces(clip, selected)
+                del clip
             used = np.zeros(len(vertices), dtype=bool)
             used[selected] = True
             if cosine is None:

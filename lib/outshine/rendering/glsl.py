@@ -1587,8 +1587,50 @@ out vec4 fragColor;
     return padded
 
 
+def _visible_receivers(ctx, clip, faces):
+    """Rasterize face IDs at capture resolution before evaluating underwater light."""
+    # One-based IDs reserve zero for the background. A float target represents
+    # all consecutive integers through 2**24 exactly.
+    if len(faces) > 1 << 24:
+        return faces
+    with ExitStack() as resources:
+        def keep(resource):
+            resources.callback(resource.release)
+            return resource
+
+        program = keep(ctx.program(
+            vertex_shader="""#version 410 core
+in vec4 aperture;
+void main() { gl_Position = aperture; }
+""",
+            fragment_shader="""#version 410 core
+out float face;
+void main() { face = float(gl_PrimitiveID + 1); }
+""",
+        ))
+        image = keep(ctx.texture(CAPTURE_SIZE, 1, dtype="f4"))
+        depth = keep(ctx.depth_renderbuffer(CAPTURE_SIZE))
+        target = keep(ctx.framebuffer([image], depth))
+        vertices = keep(ctx.buffer(clip))
+        indices = keep(ctx.buffer(np.ascontiguousarray(faces, dtype="i4")))
+        array = keep(ctx.vertex_array(program, [(vertices, "4f", "aperture")], indices))
+        scope = keep(ctx.scope(framebuffer=target, enable_only=moderngl.DEPTH_TEST))
+        with scope:
+            target.clear(depth=1)
+            array.render(moderngl.TRIANGLES)
+            ids = np.frombuffer(image.read(), dtype="f4").astype(np.int32)
+    # The colour pass has identical clip coordinates and depth tests, no
+    # blending or discard. Retain draw order for depth ties and preserve
+    # the presence of a transmission map even if the pass covers no pixels.
+    used = np.zeros(len(faces) + 1, dtype=bool)
+    used[ids] = True
+    return faces[used[1:]] if used[1:].any() else faces
+
+
 def capture_transmission(ctx, world, direct_sun, textures):
-    geometry = aperture_geometry(world, direct_sun)
+    geometry = aperture_geometry(
+        world, direct_sun, visible_faces=lambda clip, faces: _visible_receivers(ctx, clip, faces),
+    )
     first = next(geometry, None)
     if first is None:
         return None
