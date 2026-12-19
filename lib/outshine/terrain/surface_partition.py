@@ -11,7 +11,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
 from outshine.geometry.partition_cache import cached_boundary, store_partition
-from outshine.geometry.polygons import polygonal_area
+from outshine.geometry.polygons import polygonal_area, simple_parts
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     at_grade_routes,
@@ -225,6 +225,17 @@ def tile_reservation(shapes, *, cache, grid_size=None, margin=None, areas_only=F
     if areas_only:
         recipe += ("areas",)
     return cached_layout(cache, recipe, shapes, dissolve)
+
+
+def relief_reservation(shapes, samples, *, margin, fade, cache):
+    """Keep whole obstacles within the combined protection and fade distance."""
+    if not len(samples):
+        return shapely.Polygon()
+    parts = simple_parts(shapes)
+    # Include touching obstacles without clipping artificial edges into the fade.
+    reach = np.nextafter(margin + fade, np.inf)
+    nearby = shapely.dwithin(shapely.multipoints(samples), parts, reach)
+    return tile_reservation(parts[nearby], cache=cache, margin=margin)
 
 
 def partition_tile(

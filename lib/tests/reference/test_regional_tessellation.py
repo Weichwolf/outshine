@@ -101,6 +101,34 @@ class RegionalTessellationTest(unittest.TestCase):
             (1.0 - coverage) * fields[1],
         )
 
+    def test_refinement_keeps_obstacles_between_sparse_rock_samples(self):
+        source = SimpleNamespace(lat=0., lon=0., datum=0., metres=np.ones(2))
+        dem = SimpleNamespace(sample=lambda lat, lon: np.zeros_like(lat))
+        bounds = np.array([[500., 100.], [700., -100.]])
+        building = shapely.box(650, -5, 660, 5)
+        probes = np.array([[550., 0.], [655., 0.]])
+
+        def recess(source, points, elevation, exposure):
+            return np.where(points[:, 0] == 550, -1., 0.)
+
+        def refine(vertices, faces, labels, eligible, height, view, *, movable):
+            np.testing.assert_array_equal(movable(probes), [True, False])
+            return vertices, faces, labels
+
+        with (
+            patch("outshine.world.regional.tile_rect", return_value=bounds),
+            patch("outshine.world.regional.regional_tile_grid", return_value=(16, ())),
+            patch("outshine.world.regional.rock_face_exposure", return_value=object()),
+            patch("outshine.world.regional.rock_face_recess", recess),
+            patch("outshine.world.regional.repaired_footprints", return_value=[building]),
+            patch("outshine.world.regional.refine_regional_triangles", side_effect=refine) as refine_tile,
+        ):
+            tile_surface(
+                source, {"tile": (14, 0, 0)}, dem, 100, 20, {}, (), (), water_plan=(),
+                natural_terrain_relief=True, natural_substrate=object(), terrain_projection=object(),
+            )
+        refine_tile.assert_called_once()
+
     def test_rock_faces_refine_across_regional_tiles_without_opening_contacts(self):
         source = SimpleNamespace(lat=44., lon=11., datum=0., metres=metres_at(44.))
 
