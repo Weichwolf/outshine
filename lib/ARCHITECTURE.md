@@ -264,8 +264,35 @@ products. View-dependent resources have their own lifetime.
 
 ### Realtime reuse
 
-The reference emits one image per request. Design the work behind it for
-successive views of a persistent world. Keep these boundaries portable.
+The reference emits one image per request. The target architecture prepares
+a persistent world for successive views. The current call path is documented
+[below](#reference-execution-path).
+
+```mermaid
+flowchart TD
+    inputs[Elevation, OSM, weather] --> sources[Spatial source index]
+    sources --> prep[Incremental world preparation]
+    demand[Camera and pass requirements] --> prep
+    prep -->|Missing or changed products| plan[CPU site planning and recipes]
+    plan -->|Parallel batches| kernels[GPU compute or CPU reference]
+    plan -->|Topology and contacts| products[Prepared world products]
+    kernels --> products
+    prep -->|Reuse| products
+    products --> select[View-dependent selection]
+    demand --> select
+    select --> geometry[Geometry]
+    select --> impostors[Clusters and impostors]
+    select --> horizon[Filtered horizon and panorama]
+    geometry --> render[Physical rendering]
+    impostors --> render
+    horizon --> render
+    render --> cycles[Cycles reference]
+    render --> glsl[GLSL preview]
+```
+
+Decide what to prepare from bounds and available detail before constructing
+meshes. Select resident representations again at draw time. A camera turn
+can change submissions without changing a single fitted site.
 
 | Owner | Reusable result | What changes on a camera step |
 |---|---|---|
@@ -278,6 +305,13 @@ Express batch inputs, outputs, units and dependencies as data. A native
 worker or GPU pass must be able to consume the same spatial partition and
 selection rules without recreating a Python object graph. Keep physical
 contacts available independently of visual detail.
+
+For each migrated stage, replay a representative batch from plain inputs
+without the rest of the scene. Specify element types, layout, coordinate
+frame, valid ranges and revision keys. Compare CPU and compute outputs on
+the same inputs, including boundary cases. Keep backend-specific allocation,
+dispatch and synchronization outside recipes. Reuse these examples for
+native conformance under [#1968](https://github.com/Weichwolf/outshine/issues/1968).
 
 Choose representation before mesh construction. Use projected size, silhouette
 error and parallax to choose detailed geometry, clusters, impostors or filtered
