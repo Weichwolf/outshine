@@ -350,6 +350,71 @@ def woodland_herb_root_multipliers():
     return depths[0] / depths
 
 
+def _bank_candidates(index, points, limits):
+    # Bound the broad phase even if every edge overlaps every cell.
+    batch = max(1, (1 << 20) // len(index))
+    groups, edges = [], []
+    total = 0
+    for start in range(0, len(points), batch):
+        part = slice(start, start + batch)
+        group, edge = index.query(points[part], predicate="dwithin", distance=limits[part])
+        total += len(edge)
+        if total > 1 << 20:
+            return None
+        groups.append(group + start)
+        edges.append(edge)
+    return np.concatenate(groups), np.concatenate(edges)
+
+
+def _dense_bank_distances(index, xy):
+    """Share nearest-edge searches across dense ground samples in local metres."""
+    if len(xy) < 2048 or not 0 < len(index) <= 1 << 20:
+        return None
+    origin = xy.min(axis=0)
+    span = xy.max(axis=0) - origin
+    # Aim for sixteen samples per cell, without widening distant searches.
+    step = np.clip(4 * np.sqrt(np.prod(span) / len(xy)), 2.0, 8.0)
+    shape = np.floor(span / step) + 1
+    if not np.isfinite(shape).all() or np.prod(shape) > len(xy) / 2:
+        return None
+
+    x, y = np.floor((xy - origin) / step).astype(np.intp).T
+    width = int(shape[1])
+    cells, owner = np.unique(x * width + y, return_inverse=True)
+    centres = origin + (np.column_stack(divmod(cells, width)) + 0.5) * step
+    points = shapely.points(centres)
+    # From centre to sample and back costs at most one cell diagonal.
+    # Round up so even equally near edges at the opposite corner qualify.
+    pad = 1.5 * step
+    reach = BANK_INFLUENCE_M + pad
+    (hits, _), nearest = index.query_nearest(
+        points, max_distance=reach, all_matches=False, return_distance=True,
+    )
+    limits = np.zeros(len(points))
+    limits[hits] = np.minimum(nearest + pad, reach)
+
+    candidates = _bank_candidates(index, points, limits)
+    if candidates is None:
+        return None
+    group, edge = candidates
+    counts = np.bincount(group, minlength=len(points))
+    sizes = counts[owner]
+    pairs = sizes.sum()
+    if pairs > min(1 << 21, 16 * len(xy)):
+        return None
+
+    # Expand each cell's edge list in sample order. Measure original points
+    # against original segments, including all ties and the exact range cap.
+    first = counts.cumsum() - counts
+    rows = np.repeat(np.arange(len(xy)), sizes)
+    slots = np.arange(pairs) + (first[owner] - (sizes.cumsum() - sizes))[rows]
+    segments = edge[np.argsort(group, kind="stable")][slots]
+    distances = shapely.distance(shapely.points(xy)[rows], index.geometries[segments])
+    result = np.full(len(xy), BANK_INFLUENCE_M)
+    np.minimum.at(result, rows, distances)
+    return result
+
+
 @dataclass(frozen=True, slots=True)
 class OpenGroundHabitat:
     source: object
@@ -394,9 +459,14 @@ class OpenGroundHabitat:
 
         outside = np.flatnonzero(~shapely.intersects_xy(water, *xy.T))
         distance = np.zeros(len(xy))
+        dry = xy[outside]
+        dense = _dense_bank_distances(self._banks, dry)
+        if dense is not None:
+            distance[outside] = dense
+            return distance
         distance[outside] = BANK_INFLUENCE_M
         (hits, _), measured = self._banks.query_nearest(
-            shapely.points(xy[outside]), max_distance=BANK_INFLUENCE_M,
+            shapely.points(dry), max_distance=BANK_INFLUENCE_M,
             all_matches=False, return_distance=True,
         )
         distance[outside[hits]] = np.minimum(measured, BANK_INFLUENCE_M)
