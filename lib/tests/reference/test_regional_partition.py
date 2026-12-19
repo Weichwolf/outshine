@@ -294,6 +294,25 @@ class RegionalPartitionTest(TestCase):
         changed = regional.tile_reservation(shapes, cache=self.cache)
         self.assertEqual(changed.area, expected.area + 1)
 
+    def test_sparse_relief_keeps_entire_near_parts_through_the_fade(self):
+        near = shapely.box(4, -1, 40, 1)
+        far = shapely.box(90, 90, 91, 91)
+        nested = shapely.GeometryCollection([shapely.MultiPolygon([near, far])])
+        line = shapely.LineString([(-5, -1), (-5, 1)])
+        samples = np.array([[0., 0.], [3., 0.]])
+        shapes = [nested, line]
+        local = regional.relief_reservation(shapes, samples, margin=2., fade=3., cache=self.cache)
+        full = regional.tile_reservation(shapes, margin=2., cache=self.cache)
+        self.assertTrue(local.covers(near))
+        self.assertTrue(local.covers(line))
+        self.assertFalse(local.intersects(far))
+        self.assertTrue(full.covers(far))
+        points = shapely.points(samples)
+        np.testing.assert_array_equal(shapely.distance(local, points), shapely.distance(full, points))
+        with patch.object(regional, "tile_reservation", side_effect=AssertionError):
+            empty = regional.relief_reservation(shapes, samples[:0], margin=2., fade=3., cache=None)
+            self.assertTrue(empty.is_empty)
+
     def test_dense_margins_preserve_clearances_and_unreserved_gaps(self):
         x, y = np.indices((18, 18)).reshape(2, -1) * 3.0
         keep = (x < 18) | (x > 33) | (y < 18) | (y > 33)

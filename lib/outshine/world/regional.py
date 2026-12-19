@@ -3,7 +3,7 @@
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
-from functools import partial
+from functools import lru_cache, partial
 from itertools import chain, islice, pairwise
 
 import numpy as np
@@ -95,6 +95,7 @@ from outshine.terrain.salt_tracks import salt_road_wear
 from outshine.terrain.surface_partition import (
     clipped_routes,
     partition_tile,
+    relief_reservation,
     repaired_footprints,
     route_footprints,
     tile_reservation,
@@ -787,26 +788,40 @@ def tile_surface(
         # A parent triangle crossing a reservation must keep the entire
         # fitted plane, even if the feature falls between its grid vertices.
         diagonal = np.hypot(np.diff(xx).max(), np.abs(np.diff(yy)).max())
-        reserve = tile_reservation((
+        obstacles = (
             water, *routes.values(), *buildings,
             *(work.footprint for work, _ in graded.values()),
-        ), cache=cache, margin=float(diagonal))
+        )
+
+        @lru_cache(maxsize=1)
+        def reservation():
+            return tile_reservation(obstacles, cache=cache, margin=float(diagonal))
 
         def hillslope_displacement(points, gradient):
+            reserve = reservation()
             relief = regional_hillslope_relief(source, points, gradient, spacing, reserve=reserve)
             return protect_regional_relief(
                 points, relief, tile.bounds, radius, reserve, max(24.0, 2.0 * spacing),
             )
 
-        def face_displacement(points, height):
+        def face_displacement(points, height, *, sparse=False):
             elevation = height + (points * points).sum(axis=1) / (2 * 6371000.0)
             recess = rock_face_recess(source, points, elevation, rock_face)
+            if sparse and np.count_nonzero(recess) <= 256:
+                protection = relief_reservation(
+                    obstacles, points[recess != 0], margin=float(diagonal),
+                    fade=ROCK_FACE_CONTACT_M, cache=cache,
+                )
+            else:
+                protection = reservation()
             return protect_regional_relief(
-                points, recess, tile.bounds, radius, reserve, ROCK_FACE_CONTACT_M,
+                points, recess, tile.bounds, radius, protection, ROCK_FACE_CONTACT_M,
             )
 
         if rock_face is not None:
-            ground[:, 2] += face_displacement(ground[:, :2], ground[:, 2])
+            ground[:, 2] += face_displacement(
+                ground[:, :2], ground[:, 2], sparse=not (has_incision or has_hillslope_relief),
+            )
         if has_hillslope_relief:
             north, east = np.gradient(z, yy, xx)
             gradient = np.stack((east, north), axis=-1)
@@ -814,7 +829,7 @@ def tile_surface(
             ground[:, 2] += hillslope_displacement(ground[:, :2], gradient.reshape(-1, 2))
         if has_incision:
             ground[:, 2] += regional_incision.displacement(
-                ground[:, :2], tile.bounds, radius, reserve,
+                ground[:, :2], tile.bounds, radius, reservation(),
             )
     # The blend may extend across another vector tile before it reaches zero.
     near_bank = None
@@ -871,14 +886,15 @@ def tile_surface(
             if gradients_at is not None:
                 height += hillslope_displacement(points, gradients_at(points[:, ::-1]))
             if has_incision:
-                height += regional_incision.displacement(points, tile.bounds, radius, reserve)
+                height += regional_incision.displacement(points, tile.bounds, radius, reservation())
             return height
 
         def movable(points):
             limits = np.array(tile.bounds).reshape(2, 2)
             edge = np.minimum(points - limits[0], limits[1] - points).min(axis=1)
             allowed = (edge > 1e-6) & (np.abs(points).max(axis=1) > radius + 1e-6)
-            allowed &= ~shapely.intersects_xy(reserve, *points.T)
+            # Refinement can move vertices between exposed rock samples.
+            allowed &= ~shapely.intersects_xy(reservation(), *points.T)
             if shore.contacts:
                 bank = tile_reservation(
                     shore.contacts, cache=cache, margin=float(SHORE_REACH_M + diagonal),
