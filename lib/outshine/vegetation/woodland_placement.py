@@ -6,17 +6,17 @@ import numpy as np
 import shapely
 
 from outshine.geometry.polygons import individual_polygons
-from outshine.terrain.ground_surface import at_grade_width, route_area
+from outshine.terrain.ground_surface import at_grade_width, route_area, route_strips
 from outshine.vegetation.site_cache import reuse_stem_mask
 from outshine.vegetation.woodland_prior import (
     ROOT_MARGIN_M,
     woodland_clearance,
-    woodland_route_reservations,
 )
 from outshine.vegetation.woodland_sites import mature_stand
 
 WOODLAND_WATER_SETBACK_M = 0.6
 BUILDING_SETBACK_M = 0.6
+PAVED_AREA_SETBACK_M = 0.6
 
 
 def _stem_setback(props):
@@ -37,7 +37,7 @@ def woodland_surface_reservations(features, *, stems, building_footprints=None):
                 yield route_area(geom, width)
                 continue
             margin = _stem_setback(props)
-            yield geom.buffer(margin if geom.geom_type.endswith("LineString") else 0.6)
+            yield geom.buffer(margin if geom.geom_type.endswith("LineString") else PAVED_AREA_SETBACK_M)
 
 
 def _building_reservations(features, sites, keep):
@@ -52,18 +52,41 @@ def _building_reservations(features, sites, keep):
             inside = shapely.intersects(batch[owners], sites.geometries[hits])
             keep[hits[inside]] = False
             near = np.unique(owners[keep[hits]])
-            yield from shapely.buffer(batch[near], BUILDING_SETBACK_M, quad_segs=16)
+            yield shapely.buffer(batch[near], BUILDING_SETBACK_M, quad_segs=16)
 
 
-def _wide_routes(features):
-    for layer, geom, props in features:
-        if layer != "transportation" or (width := at_grade_width(props)) is None:
+def _stem_reservations(woodland, features):
+    """Batch offsets without splitting grouped junctions before buffering."""
+    shapely.prepare(woodland)
+    obstacles = (
+        (layer, geom, props) for layer, geom, props in features
+        if layer == "water" or (layer == "transportation" and props.get("brunnel") != "tunnel")
+    )
+    while batch := tuple(islice(obstacles, 512)):
+        water = [g for layer, g, _ in batch if layer == "water"]
+        if water:
+            yield shapely.buffer(shapely.make_valid(water), WOODLAND_WATER_SETBACK_M, quad_segs=16)
+        roads = [(g, tags) for layer, g, tags in batch if layer == "transportation"]
+        if not roads:
             continue
-        # Only skip a pavement entirely inside the round stem setback.
-        # Leave room for chord error at the joins of its 16-segment quadrants.
-        if geom.geom_type.endswith("LineString") and width / 2 + ROOT_MARGIN_M < 0.99 * _stem_setback(props):
-            continue
-        yield layer, geom, props
+        axes = np.asarray([g for g, _ in roads], dtype=object)
+        kinds = shapely.get_type_id(axes)
+        linear = (kinds == shapely.GeometryType.LINESTRING) | (kinds == shapely.GeometryType.MULTILINESTRING)
+        setbacks = np.where(linear, [_stem_setback(tags) for _, tags in roads], PAVED_AREA_SETBACK_M)
+        yield shapely.buffer(axes, setbacks, quad_segs=16)
+
+        # Skip pavement entirely inside the round stem setback, allowing
+        # for chord error at the joins of its 16-segment quadrants.
+        widths = np.array([at_grade_width(tags) or 0. for _, tags in roads])
+        reach = widths / 2 + ROOT_MARGIN_M
+        wide = (widths > 0) & (~linear | (reach >= 0.99 * setbacks))
+        wide = shapely.dwithin(woodland, axes, reach, where=wide, out=np.zeros_like(wide))
+        strips = wide & linear
+        if strips.any():
+            yield shapely.buffer(route_strips(axes[strips], widths[strips]), ROOT_MARGIN_M, quad_segs=2)
+        areas = wide & ~linear
+        if areas.any():
+            yield shapely.buffer(shapely.make_valid(axes[areas]), ROOT_MARGIN_M, quad_segs=2)
 
 
 def woodland_stem_filter(woodland, features, openings=None, *, cache=None):
@@ -77,11 +100,10 @@ def woodland_stem_filter(woodland, features, openings=None, *, cache=None):
         sites = shapely.STRtree(shapely.points(xy))
         reservations = chain(
             _building_reservations(features, sites, keep),
-            woodland_surface_reservations((f for f in features if f[0] != "building"), stems=True),
-            woodland_route_reservations(woodland, _wide_routes(features)),
+            _stem_reservations(woodland, features),
             () if openings is None else (openings,),
         )
-        while batch := tuple(islice(reservations, 512)):
+        for batch in reservations:
             _, occupied = sites.query(shapely.get_parts(batch), predicate="intersects")
             keep[occupied] = False
         return keep

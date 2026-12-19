@@ -173,6 +173,27 @@ class WoodlandSitesTest(unittest.TestCase):
             expected = ~np.logical_or.reduce([shapely.intersects_xy(g, *xy.T) for g in offsets])
             np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
 
+    def test_batched_stem_offsets_match_individual_water_and_route_edges(self):
+        woods = shapely.box(-1000, -100, 1000, 100)
+        features = [
+            ("water", shapely.box(i, 50, i + .5, 51), {}) for i in range(511)
+        ] + [
+            ("transportation", shapely.LineString([(0, 3), (20, 0)]), {"class": "primary", "width": 12}),
+            ("transportation", shapely.box(-10, -10, 0, 0), {"class": "path"}),
+            ("transportation", shapely.LineString([(0, 20), (20, 20)]), {"class": "path", "brunnel": "tunnel"}),
+            ("water", shapely.Polygon([(50, 0), (60, 5), (60, 0), (50, 5)]), {}),
+        ]
+        offsets = [
+            *woodland_surface_reservations(features, stems=True),
+            *woodland_route_reservations(woods, features),
+        ]
+        edge = shapely.get_coordinates(offsets[-6:])
+        xy = np.vstack((edge, edge + 1e-7, edge - 1e-7, [[0., 20.], [510., 50.], [8., 1.]]))
+        expected = np.ones(len(xy), dtype=bool)
+        _, occupied = shapely.STRtree(shapely.points(xy)).query(offsets, predicate="intersects")
+        expected[occupied] = False
+        np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
+
     def test_grouped_buildings_reserve_overlaps_but_keep_real_courtyards(self):
         woods = shapely.box(-25, -20, 25, 20)
         courtyard = shapely.box(-20, -8, -4, 8).difference(shapely.box(-16, -4, -8, 4))
