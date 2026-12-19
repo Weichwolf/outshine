@@ -1216,9 +1216,13 @@ def stand_sources(source, transport, reach, dry_pan=None, *, complete_tiles=Fals
             else:
                 water = transport.water_layers.pop((receipt["url"], receipt["sha256"]), None)
                 if water is None:
-                    data = decode_vector(receipt, layers=layers, filters={"landuse": is_water_control})
+                    data = decode_vector(
+                        receipt, layers=layers, filters={"landuse": is_water_control}, compact_paths=True,
+                    )
                 else:
-                    data = water | decode_vector(receipt, layers=("building", "transportation"))
+                    data = water | decode_vector(
+                        receipt, layers=("building", "transportation"), compact_paths=True,
+                    )
                 # Retain only the raw layers needed for the subsequent surface pass.
                 transport.surface_layers[receipt["sha256"]] = {
                     name: data[name] for name in SURFACE_LAYERS if name in data

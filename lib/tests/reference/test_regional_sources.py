@@ -222,7 +222,7 @@ class RegionalSourcesTest(unittest.TestCase):
             patch.object(regional, "decode_vector", return_value=built) as decode,
         ):
             regional.stand_sources(source, transport, 100)
-            decode.assert_called_once_with(receipt, layers=("building", "transportation"))
+            decode.assert_called_once_with(receipt, layers=("building", "transportation"), compact_paths=True)
             self.assertEqual(seen[-1], original | built)
             self.assertEqual(transport.surface_layers["a"], control | built)
             self.assertFalse(transport.water_layers)
