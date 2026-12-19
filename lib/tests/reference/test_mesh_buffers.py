@@ -1,9 +1,15 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers, cap_coordinates
-from outshine.geometry.normals import face_vectors, vertex_normals
+from outshine.geometry.normals import (
+    _weld_groups,
+    face_vectors,
+    vertex_normals,
+    welded_vertex_normals,
+)
 
 
 class MeshBufferTests(unittest.TestCase):
@@ -35,6 +41,34 @@ class MeshBufferTests(unittest.TestCase):
             np.testing.assert_array_equal(
                 vertex_normals(vertices, faces, used=used), expected[used], strict=True,
             )
+
+    def test_welded_normals_keep_first_position_across_draws(self):
+        rng = np.random.default_rng(916)
+        vertices = rng.integers(-1000000, 1000000, (6000, 3)) * 1e-5
+        corners = rng.integers(0, len(vertices), (8000, 3))
+        copied = rng.integers(0, len(vertices), 4200)
+        shifted = vertices[copied] + rng.uniform(-4e-6, 4e-6, (len(copied), 3))
+        extra = rng.integers(0, len(copied), (6100, 3))
+        reference = vertex_normals(vertices, np.vstack((corners, copied[extra]))).astype("f4")
+        with patch("outshine.geometry.normals.ordered_rows", side_effect=AssertionError):
+            a, b = welded_vertex_normals([(vertices, corners), (shifted, extra)], tolerance=1e-5)
+        np.testing.assert_array_equal(a, reference, strict=True)
+        np.testing.assert_array_equal(b, reference[copied], strict=True)
+
+    def test_weld_distinguishes_hash_collisions_and_stacked_positions(self):
+        keys = np.zeros((10000, 3), dtype=np.int64)
+        # Exchanging the two multipliers makes the XOR cancel at a second point.
+        keys[1::3] = (19349663, 73856093, 0)
+        keys[2::3] = (0, 0, -1)
+        first, groups = _weld_groups(keys)
+        np.testing.assert_array_equal(first[groups], np.arange(len(keys)) % 3)
+
+    def test_weld_unique_rows_retains_mesh_order(self):
+        keys = np.zeros((10000, 3), dtype=np.int64)
+        keys[:, 0] = np.arange(len(keys))[::-1]
+        first, groups = _weld_groups(keys)
+        np.testing.assert_array_equal(keys[first], keys)
+        np.testing.assert_array_equal(groups, np.arange(len(keys)))
 
     def test_cap_keeps_triangle_order_across_sections_and_holes(self):
         empty = shapely.Polygon()
