@@ -7,8 +7,16 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
+import shapely
 from outshine.rendering.image import gl_context
+from outshine.terrain.horizon_cover import (
+    COVER_CODES,
+    WoodlandSupport,
+    _woodland_pixels,
+    woodland_pixels_kernel,
+)
 from outshine.vegetation.canopy_light import CanopyLight, canopy_depth_kernel
+from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD, WoodlandSample
 
 
 class CanopyComputeTest(unittest.TestCase):
@@ -34,6 +42,36 @@ class CanopyComputeTest(unittest.TestCase):
     def test_legacy_context_keeps_cpu_path(self):
         with self.compute(SimpleNamespace(version_code=410)):
             self.assertIsNone(canopy_depth_kernel.get())
+            self.assertIsNone(woodland_pixels_kernel.get())
+
+    def test_woodland_pixels_match_cpu_across_projection_and_support_boundaries(self):
+        ctx = self.context()
+        rng = np.random.default_rng(912)
+        row, col = np.indices((257, 333))
+        water = (row + col) % 19 == 0
+        lower = np.array([-3400., -5500.])
+        upper = np.array([5600., 4800.])
+        support = WoodlandSupport(shapely.box(-800., -600., 230., 710.), 1300.)
+        score, share = rng.random((2, 81, 91))
+        # Exact classification thresholds and resolved stands below treeline.
+        score[:6] = WOODLAND_THRESHOLD
+        score[35:55] = 0.4
+        share[35:55] = 0.375
+        habitat = WoodlandSample(score, share)
+
+        def draw():
+            codes = np.where(water, COVER_CODES["water"], 0).astype(np.uint8)
+            density = _woodland_pixels(codes, source, habitat, lower, upper, 80, support, 0xF321AB45)
+            return codes, density
+
+        for lat, lon in ((-78., 179.999), (0., 0.), (47., -123.)):
+            source = SimpleNamespace(lat=lat, lon=lon)
+            with patch("outshine.terrain.horizon_cover._support_columns", return_value=None):
+                expected = draw()
+            with self.compute(ctx), patch("outshine.terrain.horizon_cover._habitat_strip", side_effect=AssertionError):
+                actual = draw()
+            np.testing.assert_array_equal(actual, expected)
+            self.assertIsNone(woodland_pixels_kernel.get())
 
     def test_stands_stay_resident_across_reordered_receiver_batches(self):
         ctx = self.context()
