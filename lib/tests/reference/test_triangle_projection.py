@@ -99,6 +99,16 @@ class TriangleProjection(unittest.TestCase):
                 self.assertEqual(len(faces), count)
             self.assertFalse(any(len(call.args[0]) for call in cdt.call_args_list))
 
+    def test_projection_batches_keep_fields_and_unique_corner_matches(self):
+        cell = shapely.Polygon([(1e-8, 0), (0, 0.5), (0.25, 0.25)])
+        cells = [cell] * 8201
+        ground = np.tile([[0., 0., 1., 0.], [1., 0., 3., 0.], [0., 1., 5., 0.]], (len(cells), 1, 1))
+        ground[:, :, 3] = np.arange(len(cells))[:, None] + [0., 2., 1.]
+        vertices, faces = project_triangles(cells, ground, corner_tolerance=1e-7)
+        expected = np.tile([[0., 0., 1., 0.], [.25, .25, 2.5, .75], [0., .5, 3., .5]], (len(cells), 1, 1))
+        expected[:, :, 3] += np.arange(len(cells))[:, None]
+        np.testing.assert_array_equal(vertices[faces], expected)
+
     def test_snap_restores_all_fields_only_at_a_unique_parent_corner(self):
         source = np.array([[[0, 0, 7, 0], [1, 0, 8, 1], [0, 1, 9, 2]]], dtype=float)
         cell = shapely.Polygon([(1e-8, 0), (1, 0), (0, 0.5)])
