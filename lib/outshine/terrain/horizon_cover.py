@@ -943,7 +943,7 @@ def _root_grid(field, origin, pitch, shape, omitted=None, previous=None):
         # old kernels would accumulate rounding differences across camera steps.
         low = origin + np.array([cols.min(), rows.min()]) * pitch - radius
         high = origin + np.array([cols.max() + 1, rows.max() + 1]) * pitch + radius
-        x, y = field.plan.roots.data.T
+        x, y = field.plan.xy.T
         nearby = (x >= low[0]) & (x <= high[0]) & (y >= low[1]) & (y <= high[1])
         omitted = np.where(nearby, omitted, 0)
     if omitted is not None:
@@ -1058,7 +1058,7 @@ def regional_vegetation(
             moss_suitability, rooted_cover, stocked_depth, regional_focal=focal,
         )
         sums, changed, previous, save = regional_projection(
-            source, key, paths, crown_distance, near_crowns, omitted_fraction, rooted_cover.plan.roots.data,
+            source, key, paths, crown_distance, near_crowns, omitted_fraction, rooted_cover.plan.xy,
             origin, pitch, CROWN_FOOTPRINT_RADIUS_M,
         )
     if sums is None:
@@ -1227,7 +1227,7 @@ def _projection_key(
         inputs.extend(optics)
     if rooted is not None:
         inputs.extend((
-            rooted.plan.roots.data, rooted.plan.area,
+            rooted.plan.xy, rooted.plan.area,
             shapely.get_precision(rooted.support.coverage),
             np.frombuffer(rooted.support.coverage.wkb, dtype=np.uint8),
         ))

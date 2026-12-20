@@ -1,6 +1,8 @@
 """Continuous crown area and height from the generated woodland roots."""
 
+from contextvars import ContextVar
 from dataclasses import dataclass
+from functools import cached_property
 from math import pi, sqrt
 
 import numpy as np
@@ -19,15 +21,46 @@ CROWN_FOOTPRINT_RADIUS_M = sqrt(8 * (9.0**2 + 12.0**2 / 3))
 CROWN_ENVELOPE_RADIUS_M = sqrt(8 * (3.0**2 + CROWN_ENVELOPE_TEXEL_M**2 / 6))
 CROWN_QUERY_BATCH = 8192
 RECEIVER_BATCH = 4096
+COLUMN_WIDTH_M = 128
 GRID_BATCH_SAMPLES = 1024**2 // np.dtype(float).itemsize
+crown_grid_kernel = ContextVar("crown_grid_kernel", default=None)
 
 
 class CrownPlan:
-    """Reuse one spatial index for crown cover and height."""
+    """Index ordered crown positions on demand for grids and irregular receivers."""
 
     def __init__(self, xy, area):
-        self.roots = cKDTree(xy)
+        self.xy = np.ascontiguousarray(xy, dtype=float)
         self.area = np.asarray(area)
+
+    @cached_property
+    def roots(self):
+        return cKDTree(self.xy)
+
+    @cached_property
+    def _span(self):
+        x = self.xy[:, 0]
+        return x.min(), x.max()
+
+    @cached_property
+    def _columns(self):
+        # Regular grid tiles only need a rectangular range, not nearest neighbours.
+        columns = np.floor(self.xy[:, 0] / COLUMN_WIDTH_M)
+        order = np.argsort(columns, kind="stable")
+        return columns[order], order, self.xy[order, 1]
+
+    def _window(self, low, high):
+        x, y = self.xy.T
+        if len(x) < CROWN_QUERY_BATCH or (low[0] <= self._span[0] and high[0] >= self._span[1]):
+            return np.flatnonzero((x >= low[0]) & (x <= high[0]) & (y >= low[1]) & (y <= high[1]))
+        columns, order, north = self._columns
+        start = columns.searchsorted(np.floor(low[0] / COLUMN_WIDTH_M))
+        stop = columns.searchsorted(np.floor(high[0] / COLUMN_WIDTH_M), side="right")
+        ys = north[start:stop]
+        rows = order[start:stop][(ys >= low[1]) & (ys <= high[1])]
+        xs = x[rows]
+        # Keep the original order of additions at every receiver.
+        return np.sort(rows[(xs >= low[0]) & (xs <= high[0])])
 
     def moments(self, points, radius, height=None):
         """Integrate projected area with a normalized compact radial kernel."""
@@ -55,14 +88,16 @@ class CrownPlan:
         lower = origin + (first + 0.5) * pitch
         upper = origin + (first + size - 0.5) * pitch
         extent = np.full(2, radius) if metric is None else radius * np.linalg.norm(np.linalg.inv(metric), axis=0)
-        centre = (lower + upper) * 0.5
-        candidates = self.roots.query_ball_point(
-            centre, (upper - centre + extent).max(), p=np.inf, return_sorted=True
-        )
-        roots = self.roots.data[candidates]
-        nearby = ((roots >= lower - extent) & (roots <= upper + extent)).all(axis=1)
-        candidates = np.asarray(candidates, dtype=np.intp)[nearby]
-        roots = roots[nearby]
+        candidates = self._window(lower - extent, upper + extent)
+        roots = self.xy[candidates]
+        kernel = crown_grid_kernel.get()
+        if kernel is not None and metric is None and len(roots) >= 1024:
+            result = kernel(
+                roots, self.area[candidates], origin, first, size, pitch, radius, lower,
+                None if height is None else height[candidates],
+            )
+            if result is not None:
+                return result
         depth = np.zeros(size.prod())
         area_height = np.zeros_like(depth) if height is not None else None
         width, length = np.ceil(2 * extent / pitch).astype(int)
@@ -204,7 +239,7 @@ class RootedCrownCover:
     def weighted(self, fraction):
         include = fraction > 0
         return RootedCrownCover(
-            CrownPlan(self.plan.roots.data[include], self.plan.area[include] * fraction[include]), self.support,
+            CrownPlan(self.plan.xy[include], self.plan.area[include] * fraction[include]), self.support,
         )
 
     def samples(self, xy):

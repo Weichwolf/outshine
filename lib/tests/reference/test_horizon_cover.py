@@ -119,6 +119,18 @@ def woodland_weather(root_zone):
 
 
 class HorizonCoverTest(unittest.TestCase):
+    def test_regular_crown_windows_keep_exact_order_without_a_neighbour_tree(self):
+        rng = np.random.default_rng(231)
+        roots = rng.uniform(-900., 900., (25000, 2))
+        roots[:4] = [(-128, -60), (128, 60), (-128, 60), (128, -60)]
+        plan = CrownPlan(roots, np.ones(len(roots)))
+        for limits in ((128., 60.), (4000., 72.), (2., 0.1), (257., 152.)):
+            high = np.array(limits)
+            expected = np.flatnonzero(np.all(np.abs(roots) <= high, axis=1))
+            np.testing.assert_array_equal(plan._window(-high, high), expected)
+        self.assertNotIn("roots", vars(plan))
+        np.testing.assert_array_equal(plan.roots.data, roots)
+
     def test_crown_receivers_match_interleaved_and_floor_reductions(self):
         rng = np.random.default_rng(697)
         for rows, cols in ((13, 5), (1, 9), (6, 1), (1, 1)):
