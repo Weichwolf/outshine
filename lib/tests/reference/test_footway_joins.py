@@ -1,10 +1,31 @@
 import unittest
 
 import shapely
-from outshine.terrain.ground_surface import at_grade_routes
+from outshine.architecture.transport.footway_joins import footway_turns
+from outshine.terrain.ground_surface import _route_nodes, at_grade_routes
 
 
 class FootwayJoinTest(unittest.TestCase):
+    def test_batched_turns_preserve_arm_order_width_and_short_approaches(self):
+        paths = []
+        expected = []
+        bounds = (-100., -100., 2000., 100.)
+        for i in range(64):
+            x = 24 * i
+            width = 1.5 + i % 3
+            length = 0.5 if i % 7 == 0 else 9
+            y = -length if i % 2 else length
+            arms = [
+                ("sidewalk", shapely.LineString([(x - 9, 0), (x, 0), (x + 9, 0)]), width, None),
+                ("sidewalk", shapely.LineString([(x, 0), (x, y)]), width, None),
+            ]
+            turns = list(footway_turns(arms, _route_nodes(arms), {0, 1}, bounds))
+            self.assertEqual(len(turns), 0 if length < 1 else 2)
+            expected.extend(turns)
+            paths.extend(arms)
+        actual = list(footway_turns(paths, _route_nodes(paths), set(range(len(paths))), bounds))
+        self.assertEqual([p.wkb for p in actual], [p.wkb for p in expected])
+
     domain = shapely.box(-10, -10, 10, 10)
 
     west = shapely.LineString([(-6, 0), (0, 0)])

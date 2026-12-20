@@ -785,7 +785,8 @@ def tile_surface(
                 *buildings,
             ]
             if not granite_relief:
-                obstacles = bank_reservations(obstacles, [body.footprint for body in water_plan])
+                water_shapes = water_index if water_index is not None else [body.footprint for body in water_plan]
+                obstacles = bank_reservations(obstacles, water_shapes)
             protected = tile_reservation(
                 obstacles, cache=cache, grid_size=1e-6, areas_only=not granite_relief,
             )

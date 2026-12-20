@@ -96,6 +96,21 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_indexed_bank_search_keeps_islands_holes_and_long_roads(self):
+        lake = shapely.segmentize(box(-300, -300, 300, 300) - box(-90, -90, 90, 90), 6)
+        water = [lake, box(1800, 0, 1810, 10), box(5000, 4000, 5010, 4010)]
+        roads = [
+            box(400, 0, 1780, 5), box(120, 120, 125, 125), box(-4, -4, 4, 4),
+            shapely.LineString([(1000, 10), (300, 10)]),
+            shapely.Point(300 + 2 * SHORE_REACH_M, 0),
+        ]
+        roads.extend(box(x, -10, x + 0.5, -9) for x in range(-350, 350, 4))
+        expected = bank_reservations(roads, water)
+        actual = bank_reservations(roads, shapely.STRtree(water))
+        np.testing.assert_array_equal(shapely.to_wkb(actual), shapely.to_wkb(expected))
+        self.assertEqual(list(actual[:4]), [roads[i] for i in (0, 1, 3, 4)])
+        self.assertEqual(len(bank_reservations([Polygon()], shapely.STRtree(water))), 0)
+
     def test_bounded_protection_gaps_match_sediment_clearance(self):
         area = box(-30, -20, 30, 20).difference(box(-8, -8, 8, 8))
         xy = np.column_stack((np.arange(-50, 50, 0.125), np.zeros(800)))
