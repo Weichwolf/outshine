@@ -3914,7 +3914,7 @@ class SceneView:
             dense_canopy=self.forest_inventory.dense_canopy if self.forest_inventory else None,
             coastal_woodland=self.coastal_woodland,
             woodland_establishment=(
-                partial(self.woodland_habitat.establishment, self.source)
+                partial(self.woodland_habitat.established, self.source)
                 if self.woodland_habitat is not None else None
             ),
         )

@@ -11,7 +11,11 @@ from outshine.terrain.ground_surface import route_strips
 from outshine.vegetation.default_cover import ground_codes
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.vegetation.plant_sites import plant_windows, tile_sites
-from outshine.vegetation.woodland_habitat import woodland_establishment
+from outshine.vegetation.woodland_habitat import (
+    WoodlandHabitat,
+    WoodlandSample,
+    woodland_establishment,
+)
 from outshine.vegetation.woodland_placement import (
     habitat,
     woodland_stem_filter,
@@ -325,6 +329,28 @@ class WoodlandSitesTest(unittest.TestCase):
         ground = habitat(None, features=features, woodland_prior=woods)
         np.testing.assert_array_equal(shapely.contains_xy(ground, *sites.T), expected)
 
+    def test_gap_bound_preserves_rank_decisions_across_batches_and_dateline(self):
+        habitat = WoodlandHabitat(None, None, 71)
+        source = SimpleNamespace(lon=179.99, lat=12., metres=np.array([108000., 111132.]))
+        rng = np.random.default_rng(184)
+        xy = rng.uniform(-2500., 2500., (32769, 2))
+        rank = rng.random(len(xy))
+
+        def sample(lat, lon):
+            return WoodlandSample(np.where(lat > 12., .62, .72), np.where(lon > 180., 1., 0.))
+
+        with patch.object(WoodlandHabitat, "sample", side_effect=sample) as probes:
+            density = habitat.establishment(source, xy)
+            rank[::3] = density[::3]
+            rank[1::3] = np.nextafter(density[1::3], 0.)
+            probes.reset_mock()
+            actual = habitat.established(source, xy, rank)
+            np.testing.assert_array_equal(actual, rank < density)
+            self.assertLess(len(probes.call_args.args[0]), len(xy))
+            probes.reset_mock()
+            self.assertFalse(habitat.established(source, xy[:0], rank[:0]).any())
+            probes.assert_not_called()
+
     def test_mature_stand_keeps_anchors_and_seeds_when_the_margin_thins(self):
         source = SimpleNamespace(lat=0., lon=0., metres=np.array([111319., 111132.]))
         xy = np.column_stack((np.arange(5) * 20., np.zeros(5)))
@@ -334,7 +360,7 @@ class WoodlandSitesTest(unittest.TestCase):
         stand = shapely.box(-7, -7, 90, 7)
         with patch("outshine.vegetation.woodland_sites.canopy_sites", return_value=(xy, marks)):
             rooted, properties = mature_stand(
-                source, stand, 100, 123, (), establishment=lambda sites: woodland_establishment(score),
+                source, stand, 100, 123, (), establishment=lambda sites, rank: rank < woodland_establishment(score),
             )
         np.testing.assert_array_equal(rooted, xy[[1, 3, 4]])
         np.testing.assert_array_equal(properties, marks[[1, 3, 4]])

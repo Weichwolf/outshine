@@ -273,7 +273,7 @@ def mature_stand(
     xy, marks = xy[keep], marks[keep]
     if establishment is not None:
         # Use the fine part of each site's seeded yaw mark as a uniform rank.
-        established = np.remainder(256 * marks[:, 1], 1.0) < establishment(xy)
+        established = establishment(xy, np.remainder(256 * marks[:, 1], 1.0))
         xy, marks = xy[established], marks[established]
     return xy, marks
 
