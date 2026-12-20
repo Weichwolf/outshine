@@ -34,6 +34,24 @@ class RegionalCacheTest(unittest.TestCase):
         self.water = WaterBody(shapely.box(74, 198, 103, 302), 0, water_class="pond")
         self.data = {}
 
+    def test_partition_buffers_share_only_the_original_grid(self):
+        grid = np.eye(3)
+        faces = np.array([[0, 1, 2]], dtype=np.int32)
+        parts = [(np.int64(-1), grid, faces), (7, grid.copy(), faces[:, ::-1])]
+        store_surface(self.cache, "cuts", parts, shared_vertices=grid)
+        with np.load(self.cache / "cuts.npz", allow_pickle=False) as saved:
+            self.assertEqual(saved[grid.dtype.str].size, grid.size)
+            self.assertEqual(saved[faces.dtype.str].size, 2 * faces.size)
+        self.assertIsNone(read_surface(self.cache, "cuts"))
+        current = grid.copy()
+        first, second = read_surface(self.cache, "cuts", shared_vertices=current)
+        self.assertEqual((first[0], second[0]), (-1, 7))
+        self.assertIs(first[1], current)
+        self.assertFalse(np.shares_memory(second[1], current))
+        np.testing.assert_array_equal(second[1], grid, strict=True)
+        np.testing.assert_array_equal(first[2], faces, strict=True)
+        np.testing.assert_array_equal(second[2], faces[:, ::-1], strict=True)
+
     def draw(self, *, focal=720, approaches=(), crossings=()):
         with (
             patch.object(
