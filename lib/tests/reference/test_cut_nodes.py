@@ -6,7 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.cut_cells import crossing_cells
-from outshine.geometry.cut_nodes import _grid_edges, _pixels, cut_nodes
+from outshine.geometry.cut_nodes import CutRings, _grid_edges, _pixels, cut_nodes
 
 
 class CutNodesTest(unittest.TestCase):
@@ -122,6 +122,20 @@ class CutNodesTest(unittest.TestCase):
         with patch.object(shapely, "union_all", side_effect=AssertionError):
             cells = crossing_cells(rings, edges, 1e-6)
         np.testing.assert_array_equal(shapely.to_wkb(cells), shapely.to_wkb(reference))
+
+        packed = CutRings(shapely.get_coordinates(rings), shapely.get_num_coordinates(rings))
+        with patch.object(CutRings, "lines", side_effect=AssertionError):
+            cells = crossing_cells(packed, edges, 1e-6)
+        np.testing.assert_array_equal(shapely.to_wkb(cells), shapely.to_wkb(reference))
+
+    def test_packed_runs_recover_the_original_lines_on_overlay_fallback(self):
+        rings = shapely.linestrings([[(i, 0), (i + .5, 0), (i, 1), (i, 0)] for i in range(128)])
+        edges = shapely.LineString([(0., .25), (128., .25)])
+        packed = CutRings(shapely.get_coordinates(rings), shapely.get_num_coordinates(rings))
+        with patch("outshine.geometry.cut_cells.cut_nodes", return_value=None):
+            expected = crossing_cells(rings, edges, 1e-6)
+            actual = crossing_cells(packed, edges, 1e-6)
+        np.testing.assert_array_equal(shapely.to_wkb(actual), shapely.to_wkb(expected))
 
     def test_medium_mesh_with_single_grid_steps_keeps_the_overlay_order(self):
         # A one-micron chamfer already on the grid has two fixed endpoints.

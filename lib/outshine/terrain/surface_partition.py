@@ -268,8 +268,8 @@ def partition_tile(
             # Refinement can renumber vertices far from any cut. The ordered
             # rings capture shared-edge trimming independently of those IDs.
             key = _identity(
-                (ground, materials), footprints, (edges, shapely.geometrycollections(rings)),
-                cover_base, "partition-cuts-v2",
+                (ground, materials, rings.xy, rings.sizes), footprints, (edges,),
+                cover_base, "partition-runs-v1",
             )
             saved = read_surface(cache, key)
             if saved is not None:

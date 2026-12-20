@@ -137,6 +137,9 @@ class SegmentComputeTest(unittest.TestCase):
             with patch("shapely.STRtree", side_effect=AssertionError):
                 np.testing.assert_array_equal(triangle_parents(ground, source, samples), expected)
 
+            with patch("shapely.polygons", side_effect=AssertionError):
+                np.testing.assert_array_equal(triangle_parents(ground, None, samples), expected)
+
             ground[-1] = ground[0]
             source = shapely.polygons(ground[:, :, :2])
             points = np.vstack((xy + .25, xy + .75))
@@ -147,6 +150,7 @@ class SegmentComputeTest(unittest.TestCase):
             expected = shapely.STRtree(source).query(samples, predicate="within")
             with patch("outshine.geometry.segment_crossings.bounded_pairs", side_effect=AssertionError):
                 np.testing.assert_array_equal(triangle_parents(ground, source, samples), expected)
+                np.testing.assert_array_equal(triangle_parents(ground, None, samples), expected)
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_ordered_paths_with_shared_corners_and_diagonal_cuts(self):
