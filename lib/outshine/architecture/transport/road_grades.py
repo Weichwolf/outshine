@@ -344,7 +344,7 @@ def _junction_targets(faces, heading, owner, widths, lines):
     return faces[starts[keep]], preferred[keep]
 
 
-def _walk_contacts(index, features):
+def _walk_contacts(mesh, features):
     """Keep earthworks off paved paths. Detailed crossfall belongs to the walk fit."""
     paths = [
         (line, width)
@@ -359,7 +359,19 @@ def _walk_contacts(index, features):
         return np.empty(0, dtype=int), np.empty(0, dtype=int)
     lines, widths = zip(*paths, strict=True)
     segments, owners = corridor_segments(lines)
-    hits, _, _ = segment_faces(index, segments, owners, np.asarray(widths))
+    # A multipart way can span the entire source tile. Clip only the
+    # buffer workload. Fork degree still depends on the full set of arms.
+    index = mesh.index
+    lo, hi = mesh.bounds
+    widths = np.asarray(widths)
+    radius = widths[owners, None] / 2
+    a, b = segments.transpose(1, 0, 2)
+    lower = np.nextafter(np.minimum(a, b) - radius, -np.inf)
+    upper = np.nextafter(np.maximum(a, b) + radius, np.inf)
+    near = ((lower <= hi) & (upper >= lo)).all(axis=1)
+    hits, _, _ = segment_faces(
+        index, segments[near], owners[near], widths, triangles=mesh.triangles
+    )
     # Count distinct neighbours so repeated or reversed ways cannot make a fork.
     points, ids = np.unique(segments.reshape(-1, 2), axis=0, return_inverse=True)
     edges = ids.reshape(-1, 2)
@@ -476,12 +488,23 @@ def _fit_walk_banks(fitted, prior, faces, limits, walks, forks):
     return replace(fitted, vertices=result)
 
 
-def fit_road_grades(vertices, quads, carriageways, protected, *, axes=(), features=()):
+class GradeMesh:
+    """Share the planar faces while road and rail passes change only heights."""
+
+    def __init__(self, vertices, quads):
+        xy = vertices[:, :2]
+        self.faces = terrain_triangles(quads)
+        self.triangles = np.asarray(xy[self.faces], dtype=float)
+        self.index = shapely.STRtree(shapely.polygons(self.triangles))
+        self.bounds = xy.min(axis=0), xy.max(axis=0)
+
+
+def fit_road_grades(vertices, quads, carriageways, protected, *, axes=(), features=(), mesh=None):
     """Keep the original XY mesh and pin every exterior and reserved contact."""
-    faces = terrain_triangles(quads)
-    index = shapely.STRtree(shapely.polygons(vertices[faces, :2]))
+    mesh = mesh or GradeMesh(vertices, quads)
+    faces, index = mesh.faces, mesh.index
     limits = _base_limits(index, carriageways)
-    walks, forks = _walk_contacts(index, features)
+    walks, forks = _walk_contacts(mesh, features)
     fitted = _fit_carriageways(
         vertices, quads, faces, limits, protected, index, axes, walks
     )
