@@ -1,0 +1,50 @@
+#version 430
+// Preserve all 64 bits of integer weld keys and floating-point positions.
+layout(local_size_x=128) in;
+layout(std430, binding=0) readonly buffer Rows { uvec2 values[]; };
+layout(std430, binding=1) buffer Table { uint slots[]; };
+layout(std430, binding=2) buffer Owners { uint leaders[]; };
+uniform bool lookup, floating;
+uniform uint width;
+const uint EMPTY = 0xffffffffu;
+
+uvec2 component(uint row, uint k) {
+    uvec2 bits = values[row * width + k];
+    if (floating && bits == uvec2(0u, 0x80000000u)) return uvec2(0u);
+    return bits;
+}
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= uint(leaders.length())) return;
+    if (lookup) {
+        uint slot = leaders[i];
+        if (slot != EMPTY) leaders[i] = slots[slot];
+        return;
+    }
+    uint h = 0u;
+    for (uint k = 0u; k < width; ++k) {
+        uvec2 bits = component(i, k);
+        h = (h * 31u + bits.x) * 31u + bits.y;
+    }
+    h ^= h >> 16;
+    h *= 0x7feb352du;
+    h ^= h >> 15;
+    uint mask = uint(slots.length()) - 1u;
+    for (uint j = 0u; j < 128u; ++j) {
+        uint slot = (h + j) & mask;
+        uint old = atomicCompSwap(slots[slot], EMPTY, i);
+        if (old != EMPTY) {
+            bool same = true;
+            for (uint k = 0u; k < width; ++k)
+                if (component(i, k) != component(old, k)) same = false;
+            if (!same) continue;
+            // The slot always refers to the same row value. Only its
+            // representative can change before the second dispatch.
+            atomicMin(slots[slot], i);
+        }
+        leaders[i] = slot;
+        return;
+    }
+    leaders[i] = EMPTY;
+}

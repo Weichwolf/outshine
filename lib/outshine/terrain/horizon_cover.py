@@ -279,14 +279,15 @@ def distant_cover(
     anchor = ecef(source.lat, source.lon, source.datum)
     horizontal = axes(source.lat, source.lon)[:2].T
 
+    def project_points(points):
+        lon, lat = (points / source.metres + [source.lon, source.lat]).T
+        lon = np.where(lon > 180, lon - 360, np.where(lon < -180, lon + 360, lon))
+        return (ecef(lat, lon, source.datum) - anchor) @ horizontal
+
     def project(xy):
         # Ring closure needs bit-identical coordinates even across vectorized tails.
         first, inverse = ordered_rows(xy)
-        points = xy[first]
-        lon, lat = (points / source.metres + [source.lon, source.lat]).T
-        lon = np.where(lon > 180, lon - 360, np.where(lon < -180, lon + 360, lon))
-        projected = (ecef(lat, lon, source.datum) - anchor) @ horizontal
-        return projected[inverse]
+        return project_points(xy[first])[inverse]
 
     footprints = []
     for receipt in receipts:
@@ -316,7 +317,8 @@ def distant_cover(
             xy, marks = woodland_support.stand
             coverage = shapely.make_valid(shapely.transform(woodland_support.coverage, project))
             if not coverage.is_empty:
-                roots, scale = project(xy), marks[:, 2]
+                # Individual roots have no ring closure or shared edge constraints.
+                roots, scale = project_points(xy), marks[:, 2]
                 area = ordinary_crown_area() * scale**2
                 plan = CrownPlan(roots, area)
                 rooted_cover = plan.cover(coverage)

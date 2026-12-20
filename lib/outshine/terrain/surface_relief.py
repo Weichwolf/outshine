@@ -5,7 +5,7 @@ import shapely
 
 from outshine.geometry.mesh_buffers import (
     index_triangles,
-    ordered_rows,
+    unique_rows,
     weld_triangle_corners,
 )
 from outshine.geometry.polygons import mesh_footprint, polygonal_area
@@ -48,7 +48,7 @@ def indexed_boundary_distance(boundary):
         inverse = None
         if len(xy) >= 1024:
             xy = np.asarray(xy)
-            first, inverse = ordered_rows(xy)
+            first, inverse = unique_rows(xy)
             xy = xy[first]
         if not project:
             gaps = clearance(xy, reach)

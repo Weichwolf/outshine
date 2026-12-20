@@ -327,10 +327,12 @@ def render_scene(
     with ExitStack() as resources:
         if backend == "glsl":
             from .elevation_compute import elevation_compute
+            from .mesh_compute import mesh_compute
             from .segment_compute import segment_compute
 
             # Fitted local roads need the same cut and height queries as regional tiles.
             ctx = resources.enter_context(gl_context())
+            resources.enter_context(mesh_compute(ctx))
             resources.enter_context(segment_compute(ctx))
             resources.enter_context(elevation_compute(ctx))
         if backend == "glsl" or needs_sky:
