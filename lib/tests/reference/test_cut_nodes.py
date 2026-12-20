@@ -6,10 +6,24 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.cut_cells import crossing_cells
-from outshine.geometry.cut_nodes import CutRings, _grid_edges, _pixels, cut_nodes
+from outshine.geometry.cut_nodes import (
+    CutRings,
+    _grid_edges,
+    _pixels,
+    _split_order,
+    cut_nodes,
+)
 
 
 class CutNodesTest(unittest.TestCase):
+    def test_split_order_keeps_full_precision_and_stable_ties(self):
+        rng = np.random.default_rng(150)
+        edge = rng.choice([0, 7, 499999], size=4096).astype(np.uint32)
+        along = rng.choice([0., 1., np.nextafter(1., 2.), 1.0000000001, 1e12], size=len(edge))
+        for value in (0., -0., -0.1):
+            along[0] = value
+            np.testing.assert_array_equal(_split_order(edge, along), np.lexsort((along, edge)))
+
     def check_paths(self, rings, edges):
         paths = cut_nodes(rings, edges, 1e-6)
         self.assertIsNotNone(paths)
