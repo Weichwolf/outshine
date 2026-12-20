@@ -90,16 +90,6 @@ class CrownPlan:
         extent = np.full(2, radius) if metric is None else radius * np.linalg.norm(np.linalg.inv(metric), axis=0)
         candidates = self._window(lower - extent, upper + extent)
         roots = self.xy[candidates]
-        kernel = crown_grid_kernel.get()
-        if kernel is not None and metric is None and len(roots) >= 1024:
-            result = kernel(
-                roots, self.area[candidates], origin, first, size, pitch, radius, lower,
-                None if height is None else height[candidates],
-            )
-            if result is not None:
-                return result
-        depth = np.zeros(size.prod())
-        area_height = np.zeros_like(depth) if height is not None else None
         width, length = np.ceil(2 * extent / pitch).astype(int)
         # Complete the square in x. For an oblique ellipse each row shifts
         # by -shear * dy and spans at most two horizontal half-chords.
@@ -112,6 +102,17 @@ class CrownPlan:
             if chord_width < width:
                 shear = gram[0, 1] / gram[0, 0]
                 half_chord, width = chord, chord_width
+        kernel = crown_grid_kernel.get()
+        # The GPU bins fixed rectangles. Keep row-dependent starts on the CPU.
+        if kernel is not None and half_chord == extent[0] and len(roots) >= 1024:
+            result = kernel(
+                roots, self.area[candidates], origin, first, size, pitch, radius, lower,
+                None if height is None else height[candidates], extent, metric,
+            )
+            if result is not None:
+                return result
+        depth = np.zeros(size.prod())
+        area_height = np.zeros_like(depth) if height is not None else None
         offsets_x, offsets_y = np.arange(width), np.arange(length)
         # Limit temporary arrays when grazing beams stretch the shadow footprint.
         batch_size = max(1, min(CROWN_QUERY_BATCH, GRID_BATCH_SAMPLES // (width * length)))
