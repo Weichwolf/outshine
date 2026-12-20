@@ -147,6 +147,54 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_sparse_floor_batches_keep_corner_fields_and_draw_order(self):
+        view = object.__new__(SceneView)
+        view.local = None
+        view.source = SimpleNamespace(metres=np.ones(2), lon=0., lat=0.)
+        calls = []
+
+        def light(xy):
+            calls.append((len(xy), xy.dtype))
+            return xy[:, 0]
+
+        view.open_ground_habitat = SimpleNamespace(field_key=None, canopy_light=light)
+        substrate = SimpleNamespace(sample=lambda lat, lon: np.column_stack((lat, lon)))
+        vertices = np.arange(300, dtype=float).reshape(-1, 3) / 300
+        faces = np.array([[91, 2, 7], [2, 91, 5]])
+        sparse = SurfaceDraw("ground", vertices, faces)
+        smooth = sparse._replace(normals=np.ones_like(vertices))
+        coated = sparse._replace(blend=vertices[:, 0])
+        wood = SurfaceDraw("regional wood", vertices.astype("f4"), faces)
+        draws = [sparse, coated, wood, smooth, sparse]
+        result = list(view.shared_floor_draws(iter(draws), substrate))
+        self.assertEqual(calls, [(100, np.float64), (4, np.float32)])
+        self.assertEqual(len(result[0].vertices), 4)
+        self.assertIs(result[1], coated)
+        self.assertIs(result[3].normals, smooth.normals)
+        for draw, actual in zip(draws, result, strict=True):
+            expected = view.inferred_substrate_draw(draw, substrate, shared_floor=True)
+            self.assertEqual(actual.material, expected.material)
+            for field in ("vertices", "blend"):
+                np.testing.assert_array_equal(
+                    getattr(actual, field)[actual.faces], getattr(expected, field)[expected.faces], strict=True,
+                )
+
+    def test_floor_batches_bound_small_patches_and_keep_large_cache_keys(self):
+        view = object.__new__(SceneView)
+        view.source = view.open_ground_habitat = object()
+        faces = np.arange(2046).reshape(-1, 3)
+        small = SurfaceDraw("forest floor", np.zeros((2047, 3)), faces)
+        large = small._replace(vertices=np.zeros((2048, 3)))
+        with (
+            patch("outshine.world.scene.surface_weights") as large_sample,
+            patch("outshine.vegetation.open_ground.surface_weights") as sample,
+        ):
+            sample.side_effect = large_sample.side_effect = lambda source, xy, *args: np.zeros((len(xy), 3))
+            result = list(view.shared_floor_draws([small] * 9 + [large], object()))
+        self.assertEqual([len(call.args[1]) for call in sample.call_args_list], [8 * 2047, 2047])
+        self.assertEqual(len(large_sample.call_args.args[1]), 2048)
+        self.assertIs(result[-1].vertices, large.vertices)
+
     def test_shared_bank_queries_keep_ties_misses_and_distinct_heights(self):
         water = (WaterBody(box(-10, -10, -1, 10), 1.), WaterBody(box(1, -10, 10, 10), 4.))
         shore = shore_grade(water, box(-20, -20, 20, 20), Polygon())

@@ -14,7 +14,12 @@ from shapely.geometry import shape
 from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.transport.ground_lane_markings import WheelPolish
 from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M
-from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw, index_triangles
+from outshine.geometry.mesh_buffers import (
+    MeshBuffers,
+    SurfaceDraw,
+    compact_mesh,
+    index_triangles,
+)
 from outshine.geometry.normals import (
     face_vectors,
     vertex_normals,
@@ -454,6 +459,7 @@ from outshine.vegetation.open_cover import (
 from outshine.vegetation.open_ground import (
     OPEN_GROUND_SOIL_SUPPORTS,
     OpenGroundHabitat,
+    small_surface_weights,
     surface_weights,
 )
 from outshine.vegetation.pacific_ferns import sword_fern_batches, sword_fern_habitat
@@ -2234,12 +2240,33 @@ class SceneView:
             self.regional_grass = regional_grass_support(
                 draws, self.eye, LOCAL_RADIUS_M, ground, self.vegetation_detail_path,
             )
-        for draw in rain_surfaces(draws, self.local, self.weather_state):
-            if substrate is not None or road_edge is not None:
-                draw = self.inferred_substrate_draw(draw, substrate, shared_floor=shared_floor)
-            yield draw
+        surfaces = rain_surfaces(draws, self.local, self.weather_state)
+        if shared_floor:
+            yield from self.shared_floor_draws(surfaces, substrate)
+        elif substrate is not None or road_edge is not None:
+            for draw in surfaces:
+                yield self.inferred_substrate_draw(draw, substrate)
+        else:
+            yield from surfaces
 
-    def inferred_substrate_draw(self, draw, substrate, *, shared_floor=False):
+    def shared_floor_draws(self, surfaces, substrate):
+        """Sample small ground patches together while keeping the original draw order."""
+        draws = list(surfaces)
+        patches = {}
+        for i, draw in enumerate(draws):
+            if draw.material not in SUBSTRATE_SURFACES or draw.blend is not None:
+                continue
+            # The steep side of a shading split can retain an entire tile for
+            # a handful of faces. It has no smooth normals to remap.
+            if draw.normals is None and len(draw.vertices) > 4 * draw.faces.size:
+                vertices, faces = compact_mesh(draw.vertices, draw.faces)
+                draws[i] = draw = draw._replace(vertices=vertices, faces=faces)
+            patches[i] = draw.vertices[:, :2]
+        sampled = small_surface_weights(self.source, patches, substrate, self.open_ground_habitat) if patches else {}
+        for i, draw in enumerate(draws):
+            yield self.inferred_substrate_draw(draw, substrate, shared_floor=True, weights=sampled.get(i))
+
+    def inferred_substrate_draw(self, draw, substrate, *, shared_floor=False, weights=None):
         if draw.material not in SUBSTRATE_SURFACES or draw.blend is not None:
             return draw
         xy = np.asarray(draw.vertices)[:, :2]
@@ -2262,9 +2289,10 @@ class SceneView:
                 shoulder = shoulder_weights(distance, self.roadside_exposure(anchors))
         if substrate is None and shoulder is None:
             return draw
-        weights = surface_weights(
-            self.source, xy, substrate, self.open_ground_habitat if shared_floor else None,
-        )
+        if weights is None:
+            weights = surface_weights(
+                self.source, xy, substrate, self.open_ground_habitat if shared_floor else None,
+            )
         if shoulder is not None:
             weights[nearby, :2] *= 1 - shoulder[:, None]
             weights[nearby, 1] += shoulder
