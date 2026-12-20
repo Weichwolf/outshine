@@ -329,19 +329,35 @@ def scaffold_parts(plan, step, species):
     segments, sides = (9, 10) if step <= 4 else (5, 8)
     if step >= 128 or (species in CONIFERS and step >= COARSE_LEAF_STEP):
         segments, sides = 3, 5
-    for path in plan.children(()):
-        axis = plan.axis(path)
-        radii = plan.radii(path)
+    if len(plan.levels) < 2:
+        return
+    axes = plan._order_axes(1)
+    groups = {}
+    for i, axis in enumerate(axes):
+        radii = plan.radii(axis.path)
         samples = 6 if step == COARSE_LEAF_STEP and axis.tip_bend is not None else segments
         if species in CONIFER_RECIPES and step <= COARSE_LEAF_STEP:
             samples = curved_branch_segments(
                 axis.length, axis.bend, radii[1], samples, step, tip_bend=axis.tip_bend,
             )
-        part = scaffold_mesh(
-            axis.length, axis.bend, *radii, samples, sides, tip_bend=axis.tip_bend,
-        )
-        vertices = part["vertices"] @ axis.frame.T + axis.origin
-        yield lean_tree(plan, vertices, oak=species == "oak"), part["faces"]
+        groups.setdefault(samples, []).append((i, axis.length, axis.bend, *radii))
+
+    # Reuse each ring topology but return limbs in their original path order.
+    parts = [None] * len(axes)
+    for samples, group in groups.items():
+        rows = [row[0] for row in group]
+        length, bend, base, tip = np.array(group).T[1:, :, None]
+        terminal = None
+        if axes[0].tip_bend is not None:
+            terminal = np.array([axes[i].tip_bend for i in rows])[:, None]
+        part = scaffold_mesh(length, bend, base, tip, samples, sides, tip_bend=terminal)
+        frames = np.stack([axes[i].frame.T for i in rows])
+        origins = np.stack([axes[i].origin for i in rows])
+        vertices = part["vertices"] @ frames + origins[:, None, :]
+        vertices = lean_tree(plan, vertices, oak=species == "oak")
+        for i, points in zip(rows, vertices, strict=True):
+            parts[i] = points, part["faces"]
+    yield from parts
 
 
 def _twig_batch(plan, axes, dimensions, rings, sides, oak):

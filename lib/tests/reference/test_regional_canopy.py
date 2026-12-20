@@ -1,5 +1,6 @@
 import json
 import unittest
+from dataclasses import replace
 from datetime import UTC, datetime
 from itertools import pairwise
 from types import SimpleNamespace
@@ -46,6 +47,7 @@ from outshine.vegetation.sparse_canopy import WIDTH_STEPS, _width_variant
 from outshine.vegetation.woodland import (
     COARSE_LEAF_STEP,
     DISTANT_LEAF_STEP,
+    curved_branch_segments,
     geometry,
     scaffold_parts,
     stand_plan,
@@ -830,6 +832,22 @@ class RegionalCanopyTest(unittest.TestCase):
             self.assertLess(twigs[0].parent_parameter, 0.16)
             self.assertGreater(twigs[len(twigs) // 2].length, twigs[0].length)
             self.assertGreater(twigs[len(twigs) // 2].length, twigs[-1].length)
+
+    def test_grouped_scaffolds_match_individual_bowed_limbs_in_path_order(self):
+        wood = replace(menziesii.plan(0).wood)
+        expected = replace(menziesii.plan(0).wood)
+        sizes = set()
+        parts = scaffold_parts(wood, 4, menziesii.SPECIES)
+        for path, (vertices, faces) in zip(expected.children(()), parts, strict=True):
+            axis = expected.axis(path)
+            radii = expected.radii(path)
+            count = curved_branch_segments(axis.length, axis.bend, radii[1], 9, 4, tip_bend=axis.tip_bend)
+            sizes.add(count)
+            single = scaffold_mesh(axis.length, axis.bend, *radii, count, 10, tip_bend=axis.tip_bend)
+            points = single["vertices"] @ axis.frame.T + axis.origin
+            np.testing.assert_array_equal(vertices, lean_tree(expected, points, oak=False))
+            np.testing.assert_array_equal(faces, single["faces"])
+        self.assertGreater(len(sizes), 1)
 
     def test_coastal_limb_forks_survive_middle_distance(self):
         for recipe in (menziesii, plicata):
