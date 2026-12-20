@@ -135,6 +135,8 @@ from outshine.world.mesh import assemble
 from outshine.world.regional import (
     REGIONAL_CODES,
     REGIONAL_LAND,
+    _compact_decks,
+    batch_regional_water,
     class_fields,
     join_horizon_ground,
     join_regional_tiles,
@@ -527,6 +529,25 @@ class GroundSurfaceTest(unittest.TestCase):
         expected = points.copy()
         expected[[0, 2]] = reference[[0, 3]]
         np.testing.assert_array_equal(snap_stations(points, reference, 1), expected)
+
+    def test_water_batches_preserve_levels_face_order_and_intervening_decks(self):
+        xyz = np.arange(120, dtype=float).reshape(-1, 3)
+        faces = np.array([[5, 6, 9], [5, 9, 7]])
+        panels = np.array([[0, 1, 2]])
+        water = ("regional water", xyz[:3], panels)
+        upper = ("regional water", xyz[:3] + [0, 0, 1], panels)
+        deck = ("regional deck", xyz, faces)
+        original = [water, upper, deck, water]
+        products = original.copy()
+        _compact_decks(products)
+        packed = list(batch_regional_water(iter(products)))
+        self.assertEqual([name for name, _, _ in packed], ["regional water", "regional deck", "regional water"])
+        self.assertEqual(len(packed[1][1]), 4)
+        self.assertIs(packed[2][1], water[1])
+        np.testing.assert_array_equal(
+            np.concatenate([v[f] for _, v, f in packed]),
+            np.concatenate([v[f] for _, v, f in original]),
+        )
 
     def test_regional_tiles_share_the_new_cut_stations_on_a_fitted_plane(self):
         x = 1284.46838927

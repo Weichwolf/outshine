@@ -4,7 +4,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from functools import lru_cache, partial
-from itertools import chain, islice, pairwise
+from itertools import chain, groupby, islice, pairwise
 
 import numpy as np
 import shapely
@@ -222,6 +222,27 @@ def partition_bank_cover(parts, names, cover, *, cache=None, adaptive=False):
         if points is vertices:
             points, triangles = compact_mesh(vertices, triangles)
         yield name, points, triangles
+
+
+def batch_regional_water(products):
+    """Join consecutive water draws after fitting each basin and its boundary."""
+    def water_corners(row):
+        return row[2].shape[1] if row[0] == "regional water" else None
+
+    for corners, group in groupby(products, water_corners):
+        if corners is None:
+            yield from group
+            continue
+        meshes = [(vertices, faces) for _, vertices, faces in group]
+        mesh = meshes[0] if len(meshes) == 1 else combine_meshes(meshes)
+        yield "regional water", *mesh
+
+
+def _compact_decks(products):
+    # A few deck faces can retain a whole tile through caching and upload.
+    for i, (name, vertices, faces) in enumerate(products):
+        if name == "regional deck" and len(vertices) > faces.size:
+            products[i] = name, *compact_mesh(vertices, faces, copy=False)
 
 
 def join_regional_tiles(tiles):
@@ -994,6 +1015,7 @@ def tile_surface(
             if mesh_key is not None:
                 cached = read_surface(mesh_cache, mesh_key)
                 if cached is not None:
+                    _compact_decks(cached)
                     return cached, tile
         adaptive = tessellate and mesh_key is not None
         parts = partition_tile(
@@ -1112,6 +1134,7 @@ def tile_surface(
                 tile_id=tile_id,
             )
         )
+    _compact_decks(products)
     if mesh_key is not None:
         store_surface(mesh_cache, mesh_key, products)
     return products, tile
@@ -1579,6 +1602,9 @@ def regional_meshes(
                     ):
                         if len(placements):
                             crown_sites.append((key, placements))
+            # Keep local seam pieces separate until their split faces are ordered.
+            if not tile.intersects(boundary):
+                products = list(batch_regional_water(products))
             tiles.append((products, tile))
     for products, tile in join_regional_tiles(tiles):
         tile_products = []

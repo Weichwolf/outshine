@@ -5,7 +5,7 @@ import json
 import re
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
-from itertools import chain
+from itertools import chain, compress
 from math import ceil, cos, radians, sin, sqrt, tan
 from pathlib import Path
 from time import perf_counter
@@ -680,6 +680,7 @@ class DrawBatch:
     pavement_response: tuple[float, float] = PAVEMENT_DRY
     has_support_normals: bool = False
     world_detail: bool = False
+    fixed_box: np.ndarray | None = None
 
     # Depth probes and colour passes share a projection. Own the compact
     # instance buffers only for this mesh and the life of this frame.
@@ -826,8 +827,11 @@ def upload(
         shaded = ctx.buffer(np.ascontiguousarray(shading_normals, dtype="f4"))
         attributes.append((shaded, "3f", "vertexNormal"))
     vao = surface_vao(ctx, program, points, idx, instances, attributes)
-    # Large single meshes can also miss the whole shadow volume.
-    bounded = len(placements) > 1 or len(faces) >= 1024
+    # Fixed world meshes share one vectorized clip test per projection.
+    fixed_box = None
+    if len(placements) == 1 and tuple(placements[0]) == (0, 0, 0, 0, 1):
+        fixed_box = np.array([(axis.min(), axis.max()) for axis in vertices.T])
+    bounded = len(placements) > 1 or (fixed_box is None and len(faces) >= 1024)
     bounds = world_caster_bounds(vertices, placements) if bounded else None
     spheres = None
     if len(placements) > 1:
@@ -848,6 +852,7 @@ def upload(
         pavement_response,
         has_support_normals,
         world_detail,
+        fixed_box,
     )
 
 
@@ -875,6 +880,35 @@ def clip_planes(matrix):
     return np.concatenate((matrix[3] + matrix[:3], matrix[3] - matrix[:3]))
 
 
+def _clip_fixed_meshes(draws, matrix, *, shadow=False):
+    """Reject a fixed mesh only when a whole box lies outside one clip plane."""
+    if not isinstance(draws, (list, tuple)):
+        draws = list(draws)
+    rows = []
+    boxes = []
+    for i, batch in enumerate(draws):
+        if (box := getattr(batch, "fixed_box", None)) is not None:
+            rows.append(i)
+            boxes.append(box)
+    if not rows:
+        return draws
+    # Use the matrix rounded for GL, then evaluate the extreme corners in
+    # double precision. The colour pass uses logarithmic depth.
+    projection = np.asarray(matrix, dtype="f4").astype(float)
+    planes = clip_planes(projection)
+    if not shadow:
+        planes = planes[[0, 1, 3, 4]]
+    lo, hi = np.asarray(boxes, dtype=float).transpose(2, 0, 1)
+    normal = planes[:, :3].T
+    maximum = hi @ np.maximum(normal, 0) + lo @ np.minimum(normal, 0) + planes[:, 3]
+    # Bound shader rounding even when the translation cancels the position.
+    scale = np.abs(projection).sum(axis=0)
+    error = 32 * np.finfo("f4").eps * (1 + scale[3] + np.maximum(abs(lo), abs(hi)) @ scale[:3])
+    visible = np.ones(len(draws), dtype=bool)
+    visible[rows] = ~np.any(maximum < -error[:, None], axis=1)
+    return compress(draws, visible)
+
+
 def casts_opaque_shadow(batch):
     return batch.name not in WATER_MATERIALS and batch.name != WINDOW_GLAZING
 
@@ -885,7 +919,7 @@ def shadow_vao(ctx, program, batch, instances):
 
 def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
     casters, filtered = [], []
-    for batch in draws:
+    for batch in _clip_fixed_meshes(draws, projection, shadow=True):
         if not casts_opaque_shadow(batch):
             continue
         if batch.bounds is None:
@@ -1258,7 +1292,7 @@ def view_batches(ctx, prog, draws, matrix):
     # when large camera and instance offsets almost cancel.
     slack = 32 * np.finfo("f4").eps * np.abs(projection).sum(axis=0)
     slope = slack[:3].sum()
-    for batch in draws:
+    for batch in _clip_fixed_meshes(draws, projection):
         spheres = batch.spheres
         if spheres is None:
             yield batch
