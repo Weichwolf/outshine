@@ -88,6 +88,28 @@ class RoadCrossfallTest(unittest.TestCase):
         actual = _support_weight(xy, scale, 3., obstacles, 10., 18., nodes)
         np.testing.assert_array_equal(actual, expected)
 
+    def test_zero_slope_weights_skip_obstacle_construction(self):
+        road = self.road((-240, 0), (80, 0))
+        graph = RouteGraph((road,), (), (), (), ())
+        xy, _ = self.tile.grid(self.shape)
+        _, latitude = geodetic(xy.reshape(*self.shape, 2)[:, 0])
+        solved = np.full(self.shape, 200.)
+
+        def obstacles():
+            self.fail("unexpected reservation lookup")
+            yield
+
+        for along, across in ((.03, .04), (.5, .35)):
+            def elevation(points, along=along, across=across):
+                east, south = np.moveaxis(points - self.origin, -1, 0)
+                return 200 + along * east + across * south
+
+            result, constraints = grade_crossfall(
+                self.tile, latitude, solved, graph, elevation, obstacles(),
+            )
+            np.testing.assert_array_equal(result, solved)
+            self.assertIsNone(constraints)
+
     def test_shared_seam_keeps_crown_and_longitudinal_grade(self):
         graph = RouteGraph((self.road((-120, 0), (0, 0), (120, 0)),), (), (), (), ())
         xy, raw, crown = self.ground(self.tile, graph)

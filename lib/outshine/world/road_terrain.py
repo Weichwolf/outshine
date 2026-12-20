@@ -463,9 +463,9 @@ class RoadTerrain:
                 (y + 2) * stride,
             ),
         )
-        reserved = [
+        reserved = (
             geom for key in present for geom in self._crossfall_reservations(key, frame)
-        ]
+        )
         absent = [frame.box(key) for key in sorted(parents - self.vectors.keys())]
 
         def elevation(xy):
