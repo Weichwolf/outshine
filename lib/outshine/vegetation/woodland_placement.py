@@ -52,42 +52,93 @@ def _building_reservations(features, sites, keep):
         parts, _ = individual_polygons(buildings)
         for first in range(0, len(parts), 4096):
             batch = parts[first:first + 4096]
-            owners, hits = sites.query(batch, predicate="dwithin", distance=BUILDING_SETBACK_M + 1e-8)
-            if shapely.get_precision(batch).any():
-                inside = shapely.intersects(batch[owners], sites.geometries[hits])
+            pad = BUILDING_SETBACK_M + 1e-8
+            bounds = shapely.bounds(batch)
+            pairs = sites.pairs(bounds[:, :2] - pad, bounds[:, 2:] + pad)
+            if pairs is None or shapely.get_precision(batch).any():
+                owners, hits = sites.tree.query(batch, predicate="dwithin", distance=pad)
+                points = sites.tree.geometries[hits]
+                if shapely.get_precision(batch).any():
+                    inside = shapely.intersects(batch[owners], points)
+                else:
+                    gap = shapely.distance(batch[owners], points)
+                    inside = gap < (1 - OFFSET_GUARD) * BUILDING_SETBACK_M
             else:
-                gap = shapely.distance(batch[owners], sites.geometries[hits])
-                inside = gap < (1 - OFFSET_GUARD) * BUILDING_SETBACK_M
+                owners, hits = pairs
+                active = keep[hits]
+                owners, hits = owners[active], hits[active]
+                gap = shapely.distance(batch[owners], shapely.points(sites.xy[hits]))
+                close = gap <= pad
+                owners, hits = owners[close], hits[close]
+                inside = gap[close] < (1 - OFFSET_GUARD) * BUILDING_SETBACK_M
             keep[hits[inside]] = False
             near = np.unique(owners[keep[hits]])
             yield shapely.buffer(batch[near], BUILDING_SETBACK_M, quad_segs=16)
 
 
-def _site_counts(xy):
-    """Upper bound the total number of point hits before a batched tree query."""
-    side = int(np.clip(np.sqrt(len(xy)), 32, 1024))
-    x, y = xy.T
-    origin = np.array([x.min(), y.min()])
-    scale = side / np.maximum([np.ptp(x), np.ptp(y)], 1e-6)
+class _StemIndex:
+    """Store large cohorts in contiguous columns of grid cells."""
 
-    def cell(points):
-        return np.clip((points - origin) * scale, 0, side).astype(np.intp).T
+    def __init__(self, xy):
+        self.xy = xy
+        self._tree = None
+        self.side = min(int(np.sqrt(len(xy))), 1024) if len(xy) >= 32768 else 0
+        if self.side:
+            self.origin = xy.min(axis=0)
+            self.scale = self.side / np.maximum(np.ptp(xy, axis=0), 1e-6)
+            i, j = self.cell(xy)
+            keys = i * self.side + j
+            self.order = keys.argsort(kind="stable")
+            self.offsets = np.empty(self.side**2 + 1, dtype=np.intp)
+            self.offsets[0] = 0
+            np.bincount(keys, minlength=self.side**2).cumsum(out=self.offsets[1:])
 
-    i, j = cell(xy) + 1
-    n = side + 2
-    counts = np.bincount(i * n + j, minlength=n * n).reshape(n, n)
-    counts.cumsum(axis=0, out=counts)
-    counts.cumsum(axis=1, out=counts)
+    @property
+    def tree(self):
+        if self._tree is None:
+            self._tree = shapely.STRtree(shapely.points(self.xy))
+        return self._tree
 
-    def count(lower, upper):
-        a, b = cell(lower)
-        c, d = cell(upper) + 1
-        return counts[c, d] - counts[a, d] - counts[c, b] + counts[a, b]
+    def cell(self, points):
+        return np.clip((points - self.origin) * self.scale, 0, self.side - 1).astype(np.intp).T
 
-    return count
+    def pairs(self, lower, upper):
+        """Expand one contiguous range per column, bounding both temporary arrays."""
+        budget = 1 << 19
+        if not self.side or not np.isfinite(lower).all() or not np.isfinite(upper).all():
+            return None
+        a, b = self.cell(lower)
+        c, d = self.cell(upper)
+        widths = c - a + 1
+        if widths.sum() > budget:
+            return None
+        owners = np.repeat(np.arange(len(a)), widths)
+        columns = np.arange(len(owners)) + (a + widths - widths.cumsum())[owners]
+        base = columns * self.side
+        starts = self.offsets[base + b[owners]]
+        sizes = self.offsets[base + d[owners] + 1] - starts
+        if sizes.sum() > budget:
+            return None
+        rows = np.repeat(owners, sizes)
+        hits = self.order[np.arange(len(rows)) + np.repeat(starts + sizes - sizes.cumsum(), sizes)]
+        x, y = self.xy[hits].T
+        inside = (x >= lower[rows, 0]) & (x <= upper[rows, 0])
+        inside &= (y >= lower[rows, 1]) & (y <= upper[rows, 1])
+        return rows[inside], hits[inside]
+
+    def occupied(self, parts, keep):
+        bounds = shapely.bounds(parts)
+        pairs = self.pairs(bounds[:, :2], bounds[:, 2:])
+        if pairs is None:
+            return self.tree.query(parts, predicate="intersects")[1]
+        rows, hits = pairs
+        active = keep[hits]
+        rows, hits = rows[active], hits[active]
+        shapely.prepare(parts)
+        return hits[shapely.intersects_xy(parts[rows], *self.xy[hits].T)]
 
 
-def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep, count):
+def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep):
     """Test the inner setback once and keep full geometry for boundary cases."""
     parts, parents = shapely.get_parts(axes, return_index=True)
     coords, lines = shapely.get_coordinates(parts, return_index=True)
@@ -98,18 +149,15 @@ def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep, count):
     owner = parents[line]
     reach = np.where(wide, np.maximum(setbacks, widths / 2 + ROOT_MARGIN_M), setbacks)
     a, b = coords[start], coords[start + 1]
-    # Expand both ends of each envelope. A diagonal suffices for an index query.
+    # Include both ends of each segment in the search envelope.
     pad = (1 + OFFSET_GUARD) * reach[owner, None]
     lower, upper = np.minimum(a, b) - pad, np.maximum(a, b) + pad
-    boxes = shapely.linestrings(np.stack((lower, upper), axis=1))
-    budget = 1 << 19
-    # A fixed precision model can snap offsets outside the usual guard.
-    if shapely.get_precision(axes).any():
-        pairs = None
-    elif count is not None and count(lower, upper).sum() <= budget:
-        pairs = sites.query(boxes)
-    else:
-        pairs = bounded_pairs(sites, boxes, budget)
+    pairs = None
+    if not shapely.get_precision(axes).any():
+        pairs = sites.pairs(lower, upper)
+        if pairs is None:
+            boxes = shapely.linestrings(np.stack((lower, upper), axis=1))
+            pairs = bounded_pairs(sites.tree, boxes, 1 << 19)
     if pairs is not None:
         segment, hit = pairs
         active = keep[hit]
@@ -117,15 +165,25 @@ def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep, count):
         road = owner[segment]
         distance = segment_distance(*xy[hit].T, *a[segment].T, *b[segment].T)
         keep[hit[distance < (1 - OFFSET_GUARD) * setbacks[road]]] = False
-        near = keep[hit]
+        # Only the remaining boundary pairs need the full round offset.
+        near = keep[hit] & (distance <= (1 + OFFSET_GUARD) * reach[road])
         uncertain = near & (distance <= (1 + OFFSET_GUARD) * setbacks[road])
-        exact = np.unique(line[segment[uncertain]])
-        parts, parents = parts[exact], parents[exact]
-        # The fitted strip has flat ends. Keep the whole parent, including
-        # junctions, if any remaining stem can touch its expanded pavement.
-        remaining = np.zeros(len(axes), dtype=bool)
-        remaining[road[near & (distance <= (1 + OFFSET_GUARD) * reach[road])]] = True
-        wide = wide & remaining
+        if uncertain.any():
+            exact, rows = np.unique(line[segment[uncertain]], return_inverse=True)
+            offsets = shapely.buffer(parts[exact], setbacks[parents[exact]], quad_segs=16)
+            points = hit[uncertain]
+            keep[points[shapely.intersects_xy(offsets[rows], *xy[points].T)]] = False
+
+        # Preserve whole junctions but query only stems within pavement reach.
+        candidate = near & wide[road] & keep[hit]
+        if candidate.any():
+            exact = np.unique(road[candidate])
+            pavement = route_strips(axes[exact], widths[exact])
+            offsets = shapely.buffer(shapely.get_parts(pavement), ROOT_MARGIN_M, quad_segs=2)
+            points = np.unique(hit[candidate])
+            index = shapely.STRtree(shapely.points(xy[points]))
+            keep[points[index.query(offsets, predicate="intersects")[1]]] = False
+        return
     if len(parts):
         yield shapely.buffer(parts, setbacks[parents], quad_segs=16)
     if wide.any():
@@ -133,7 +191,7 @@ def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep, count):
         yield shapely.buffer(shapely.get_parts(pavement), ROOT_MARGIN_M, quad_segs=2)
 
 
-def _stem_reservations(woodland, features, sites, xy, keep, count):
+def _stem_reservations(woodland, features, sites, xy, keep):
     """Test round offsets separately and preserve the fitted pavement at junctions."""
     shapely.prepare(woodland)
     obstacles = (
@@ -162,7 +220,7 @@ def _stem_reservations(woodland, features, sites, xy, keep, count):
         wide = shapely.dwithin(woodland, axes, reach, where=wide, out=np.zeros_like(wide))
         if linear.any():
             yield from _linear_reservations(
-                axes[linear], widths[linear], setbacks[linear], wide[linear], sites, xy, keep, count,
+                axes[linear], widths[linear], setbacks[linear], wide[linear], sites, xy, keep,
             )
         areas = wide & ~linear
         if areas.any():
@@ -178,16 +236,14 @@ def woodland_stem_filter(woodland, features, openings=None, *, cache=None):
             return keep
         # Each cohort is queried once. Stream obstacle buffers through its point index.
         xy = np.asarray(xy, dtype=float)[:, :2]
-        sites = shapely.STRtree(shapely.points(xy))
-        count = _site_counts(xy) if len(xy) >= 32768 else None
+        sites = _StemIndex(xy)
         reservations = chain(
             _building_reservations(features, sites, keep),
-            _stem_reservations(woodland, features, sites, xy, keep, count),
+            _stem_reservations(woodland, features, sites, xy, keep),
             () if openings is None else (openings,),
         )
         for batch in reservations:
-            _, occupied = sites.query(shapely.get_parts(batch), predicate="intersects")
-            keep[occupied] = False
+            keep[sites.occupied(shapely.get_parts(batch), keep)] = False
         return keep
 
     if cache is None:
