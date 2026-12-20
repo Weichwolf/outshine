@@ -126,6 +126,35 @@ def sample_ground_field(habitat, xy):
     )
 
 
+SURFACE_CACHE_MIN = 2048
+SURFACE_BATCH = 16_384
+
+
+def small_surface_weights(source, patches, substrate, habitat):
+    """Batch subthreshold patches by precision, keeping larger cache keys independent."""
+    batches = {}
+    sampled = {}
+
+    def sample(rows):
+        points = [patches[i] for i in rows]
+        weights = surface_weights(source, np.concatenate(points), substrate, habitat)
+        offsets = np.cumsum([len(part) for part in points[:-1]])
+        sampled.update(zip(rows, np.split(weights, offsets), strict=True))
+
+    for i, xy in patches.items():
+        if not 0 < len(xy) < SURFACE_CACHE_MIN:
+            continue
+        rows, count = batches.get(xy.dtype, ([], 0))
+        if count + len(xy) > SURFACE_BATCH:
+            sample(rows)
+            rows, count = [], 0
+        rows.append(i)
+        batches[xy.dtype] = rows, count + len(xy)
+    for rows, _ in batches.values():
+        sample(rows)
+    return sampled
+
+
 def surface_weights(source, xy, substrate, habitat=None):
     """Sample mineral and litter fractions before adding fitted road shoulders."""
     shape = (len(xy), 3 if habitat is not None else 2)
@@ -134,8 +163,8 @@ def surface_weights(source, xy, substrate, habitat=None):
 
     def build():
         weights = np.empty(shape, dtype=np.float32)
-        for start in range(0, len(xy), 16_384):
-            batch = slice(start, start + 16_384)
+        for start in range(0, len(xy), SURFACE_BATCH):
+            batch = slice(start, start + SURFACE_BATCH)
             # Cut triangles repeat horizontal corners. Probe each position
             # once, then restore draw order before fitting the shoulders.
             points = xy[batch]
@@ -152,7 +181,7 @@ def surface_weights(source, xy, substrate, habitat=None):
         return weights
 
     if (
-        habitat is None or habitat.field_key is None or len(xy) < 2048
+        habitat is None or habitat.field_key is None or len(xy) < SURFACE_CACHE_MIN
         or habitat.source is not source or habitat.substrate is not substrate
     ):
         return build()
