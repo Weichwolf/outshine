@@ -70,6 +70,29 @@ class CutCellsTest(unittest.TestCase):
         cells = self.check_network([lines[i] if i % 2 else shapely.reverse(lines[i]) for i in order])
         self.assertEqual(len(cells), 2)
 
+    def test_long_adjacent_shells_remove_only_the_shared_chain(self):
+        # Interleave both directions and preserve intermediate bends within a line.
+        height = 99
+        lines = [
+            shapely.LineString([(x, y), (x + .1, y + .4), (x, y + 1)])
+            for x in (0, 2, 4) for y in range(height)
+        ] + [
+            shapely.LineString([(x, y), (x + 2, y)]) for x in (0, 2) for y in (0, height)
+        ]
+        order = np.random.default_rng(716).permutation(len(lines))
+        lines = [lines[i] if i % 2 else shapely.reverse(lines[i]) for i in order]
+        with patch.object(shapely, "polygonize", wraps=shapely.polygonize) as polygonize:
+            result = self.check_network(lines)
+            self.assertEqual(len(polygonize.call_args.args[0]), 2 * height + 4)
+        self.assertEqual(len(result), 2)
+
+        # A detached island needs hole assignment. A bridge into the same
+        # island instead repeats a node on the walk around the left face.
+        island = shapely.box(.5, 2, 1, 3).boundary
+        for extra in ([island], [island, shapely.LineString([(0, 2), (.5, 2)])]):
+            result = self.check_network([*lines, *extra])
+            self.assertEqual(shapely.get_num_interior_rings(result).sum(), 1)
+
     def test_crossed_and_disconnected_networks(self):
         rng = np.random.default_rng(27)
         for _ in range(5):

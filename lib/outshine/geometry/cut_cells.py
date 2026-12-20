@@ -5,6 +5,8 @@ import shapely
 
 from outshine.geometry.cut_nodes import cut_nodes
 
+SHORT_CYCLE = 8
+
 
 def _successors(points, vectors, node):
     # Each input line has two directions, numbered 2*i and 2*i+1. At the
@@ -40,16 +42,15 @@ def _successors(points, vectors, node):
     return successor, node, points[heads[left]]
 
 
-def _faces(xy, start, paths, sizes):
+def _faces(xy, start, paths, sizes, offsets):
     """Expand each directed line without duplicating the next line's start."""
     if sizes.max() == 1:
-        coords = xy[start[paths.ravel()]]
-        offsets = np.arange(len(paths) + 1) * paths.shape[1]
+        coords = xy[start[paths]]
     else:
-        lengths = sizes.ravel()
-        offsets = np.r_[0, sizes.sum(axis=1).cumsum()]
-        offset = np.arange(offsets[-1]) - np.repeat(lengths.cumsum() - lengths, lengths)
-        edges = np.repeat(paths.ravel(), lengths)
+        steps = np.r_[0, sizes.cumsum()]
+        offsets = steps[offsets]
+        offset = np.arange(steps[-1]) - np.repeat(steps[:-1], sizes)
+        edges = np.repeat(paths, sizes)
         coords = xy[start[edges] + (1 - 2 * (edges % 2)) * offset]
     faces = shapely.from_ragged_array(
         shapely.GeometryType.POLYGON, coords, (offsets, np.arange(len(offsets))),
@@ -83,7 +84,7 @@ def _short_faces(xy, start, lengths, successor, node):
     first = successor > ids
     first[successor] &= ids > successor
     heads = np.flatnonzero(first)
-    paths = np.empty((8, len(heads)), dtype=np.intp)
+    paths = np.empty((SHORT_CYCLE, len(heads)), dtype=np.intp)
     paths[0] = heads
     active = np.arange(len(heads))
     for step in range(1, len(paths)):
@@ -109,11 +110,53 @@ def _short_faces(xy, start, lengths, successor, node):
         if not simple.any():
             continue
         closed = closed[simple]
-        faces, shell = _faces(xy, start, closed, sizes[simple])
+        offsets = np.arange(len(closed) + 1) * closed.shape[1]
+        faces, shell = _faces(xy, start, closed.ravel(), sizes[simple].ravel(), offsets)
         closed = closed[shell]
         polygons[closed[:, 0]] = faces[shell]
         owner[closed] = closed[:, :1]
     return polygons, owner
+
+
+def _long_faces(xy, start, lengths, successor, node, polygons, owner):
+    """Trace the remaining cycles in logarithmic passes over unresolved rays."""
+    edges = np.flatnonzero(owner < 0)
+    if len(edges) <= SHORT_CYCLE:
+        return
+    # Completed faces are whole cycles. Reindex the remaining permutation
+    # locally and double the covered span until each edge sees its first ray.
+    jump = np.searchsorted(edges, successor[edges])
+    head = np.arange(len(edges))
+    distance = np.zeros_like(head)
+    span = 1
+    while span < len(edges):
+        earlier = head[jump] < head
+        distance[earlier] = span + distance[jump[earlier]]
+        head = np.minimum(head, head[jump])
+        jump = jump[jump]
+        span *= 2
+    counts = np.bincount(head, minlength=len(edges))
+    # Repeated graph nodes may separate touching loops or a dangling branch.
+    order = np.lexsort((node[edges], head))
+    repeated = (np.diff(head[order]) == 0) & (np.diff(node[edges[order]]) == 0)
+    counts[head[order[1:][repeated]]] = 0
+    counts[counts <= SHORT_CYCLE] = 0
+    heads = np.flatnonzero(counts)
+    if not len(heads):
+        return
+    # Each distance runs forward to the first ray, so reverse it within
+    # the cycle to recover the exact directed edge order.
+    ends = counts.cumsum()
+    selected = np.flatnonzero(counts[head])
+    root = head[selected]
+    slots = ends[root] - np.where(distance[selected], distance[selected], counts[root])
+    paths = np.empty(len(selected), dtype=np.intp)
+    paths[slots] = edges[selected]
+    faces, shell = _faces(xy, start, paths, lengths[paths], np.r_[0, ends[heads]])
+    first = edges[heads[shell]]
+    polygons[first] = faces[shell]
+    accepted = np.repeat(shell, counts[heads])
+    owner[paths[accepted]] = np.repeat(first, counts[heads[shell]])
 
 
 def _shell_edges(cells, edges, points, targets):
@@ -151,10 +194,12 @@ def _line_cells(xy, sizes, vertices=None, *, lines=None):
     if graph is None:
         return None
     successor, node, minima = graph
-    polygons, owner = _short_faces(xy, start, np.repeat(sizes - 1, 2), successor, node)
+    lengths = np.repeat(sizes - 1, 2)
+    polygons, owner = _short_faces(xy, start, lengths, successor, node)
+    _long_faces(xy, start, lengths, successor, node, polygons, owner)
     active = owner == np.arange(len(owner))
     heads = np.flatnonzero(active)
-    # A disconnected island inside a short shell needs GEOS hole assignment.
+    # A disconnected island inside a shell needs GEOS hole assignment.
     rows, _ = shapely.STRtree(shapely.points(minima)).query(polygons[heads], predicate="contains")
     active[heads[rows]] = False
     fast = (owner >= 0) & active[owner]
@@ -187,7 +232,7 @@ def cut_cells(border):
 
 def crossing_cells(rings, edges, grid):
     """Split terrain at footprint edges, preserving GEOS traversal order."""
-    if len(rings) >= 512:
+    if len(rings) >= 128:
         paths = cut_nodes(rings, edges, grid)
         if paths is not None:
             cells = _line_cells(*paths)
