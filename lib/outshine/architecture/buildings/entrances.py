@@ -182,34 +182,36 @@ def _entry_strip(point, axis, normal, start, end, width):
     )
 
 
-def _direct_entry(polygon, point, axis, normal, paths, nearby, reserved, obstacles):
-    if not polygon.covers(
-        _entry_strip(
-            point,
-            axis,
-            normal,
-            -ENTRY_LANDING_M - ENTRY_RAMP_M,
-            -CONTACT_TOLERANCE_M,
-            WALK_WIDTH_M,
-        )
-    ):
-        return None
+def _entry_strips(points, axis, normal, start, end, width):
+    across = axis * (width / 2)
+    first = points + start * normal
+    last = points + np.asarray(end)[..., None] * normal
+    return shapely.polygons(np.stack((first - across, first + across, last + across, last - across), axis=1))
+
+
+def _direct_entries(polygon, points, axis, normal, paths, reserved, obstacles):
+    """Test both pavement contacts along a facade before building landings."""
+    found = {}
     for depth, overlap_start in (
         (LANDING_DEPTH_M, CONTACT_TOLERANCE_M),
         (LANDING_DEPTH_M + PATH_OVERLAP_M, LANDING_DEPTH_M),
     ):
-        tie = _entry_strip(point, axis, normal, overlap_start, depth, WALK_WIDTH_M)
-        if not any(paths.geometries[index].covers(tie) for index in nearby):
-            continue
-        landing = _entry_strip(
-            point, axis, normal, CONTACT_TOLERANCE_M, depth, WALK_WIDTH_M
-        )
-        if (
-            not reserved.intersects(landing)
-            and not obstacles.query(landing, "intersects").size
-        ):
-            return landing, depth
-    return None
+        ties = _entry_strips(points, axis, normal, overlap_start, depth, WALK_WIDTH_M)
+        # A path covering a tie is necessarily within entry reach of its door.
+        rows, _ = paths.query(ties, "covered_by")
+        for row in np.unique(rows):
+            if row in found:
+                continue
+            point = points[row]
+            inside = _entry_strip(
+                point, axis, normal, -ENTRY_LANDING_M - ENTRY_RAMP_M, -CONTACT_TOLERANCE_M, WALK_WIDTH_M,
+            )
+            if not polygon.covers(inside):
+                continue
+            landing = _entry_strip(point, axis, normal, CONTACT_TOLERANCE_M, depth, WALK_WIDTH_M)
+            if not reserved.intersects(landing) and not obstacles.query(landing, "intersects").size:
+                found[row] = landing, depth
+    return found
 
 
 def _flight_depth(count):
@@ -227,22 +229,27 @@ _RUNS = np.fromiter(
 )
 
 
-def _landing_depth(point, axis, normal, bottom, ground):
-    """Match each potential flight to the grade at its own lower nosing."""
+def _landing_depths(points, axis, normal, bottom, ground):
+    """Probe short flights together, then extend only unresolved doors."""
+    depths = np.full(len(points), APPROACH_DEPTH_M)
     if ground is None:
-        return APPROACH_DEPTH_M
+        return depths
     across = np.outer([-0.5, 0, 0.5], axis * APPROACH_WIDTH_M)
     split = FLIGHT_RISERS - 3
+    pending = np.arange(len(points))
     for first, runs in ((4, _RUNS[:split]), (FLIGHT_RISERS + 1, _RUNS[split:])):
-        ends = point + np.outer(runs, normal)
-        edges = ends[:, None, :] + across
-        z = ground.heights(edges.reshape(-1, 2)).reshape(-1, 3)
-        rise = bottom - z.max(axis=1)
+        if not len(pending):
+            break
+        ends = points[pending, None] + np.outer(runs, normal)
+        edges = ends[:, :, None, :] + across
+        z = ground.heights(edges.reshape(-1, 2)).reshape(len(pending), len(runs), 3)
+        rise = bottom - z.max(axis=2)
         counts = np.arange(first, first + len(runs))
-        fits = np.isfinite(z).all(axis=1) & (rise <= counts * RISER_M)
-        if fits.any():
-            return float(runs[fits][0])
-    return APPROACH_DEPTH_M
+        fits = np.isfinite(z).all(axis=2) & (rise <= counts * RISER_M)
+        resolved = fits.any(axis=1)
+        depths[pending[resolved]] = runs[fits[resolved].argmax(axis=1)]
+        pending = pending[~resolved]
+    return depths
 
 
 def _walk_link(point, normal, end, route, offset=0.0):
@@ -372,28 +379,29 @@ def _entry_candidates(
                 if neighbours
                 else None
             )
-        for u in stations:
-            if visible is not None and not visible.covers(
-                shapely.box(
-                    u - 0.78, form.bottom, u + 0.78, form.bottom + DOOR_HEIGHT_M + 0.15
-                )
-            ):
-                continue
-            point = a + axis * u
-            centre = shapely.Point(point)
-            nearby = paths.query(centre, "dwithin", ENTRY_REACH_M)
-            if not len(nearby):
-                continue
-            if (
-                not street
-                and (
-                    direct := _direct_entry(
-                        polygon, point, axis, normal, paths, nearby, reserved, obstacles
-                    )
-                )
-                is not None
-            ):
-                landing, depth = direct
+        if visible is not None:
+            doors = shapely.box(stations - .78, form.bottom, stations + .78, form.bottom + DOOR_HEIGHT_M + .15)
+            stations = stations[shapely.covers(visible, doors)]
+        points = a + stations[:, None] * axis
+        rows, routes = paths.query(shapely.points(points), "dwithin", ENTRY_REACH_M)
+        if not len(rows):
+            continue
+        used, starts = np.unique(rows, return_index=True)
+        points, stations = points[used], stations[used]
+        stops = np.r_[starts[1:], len(rows)]
+        direct = {} if street else _direct_entries(polygon, points, axis, normal, paths, reserved, obstacles)
+        interiors = _entry_strips(points, axis, normal, -ENTRY_LANDING_M, -CONTACT_TOLERANCE_M, WALK_WIDTH_M)
+        fits = shapely.covers(polygon, interiors)
+        depths = np.full(len(points), APPROACH_DEPTH_M)
+        # Bound the temporary door × flight × tread-edge samples on long walls.
+        indices = np.flatnonzero(fits)
+        for start in range(0, len(indices), 64):
+            batch = indices[start:start + 64]
+            depths[batch] = _landing_depths(points[batch], axis, normal, form.bottom, ground)
+        aprons = _entry_strips(points, axis, normal, APPROACH_WALL_GAP_M, depths, APPROACH_WIDTH_M)
+        for row, (u, point) in enumerate(zip(stations, points, strict=True)):
+            if row in direct:
+                landing, depth = direct[row]
                 candidates.append(
                     EntryCandidate(
                         0.2 * abs(u - length / 2),
@@ -408,27 +416,11 @@ def _entry_candidates(
                         pave_landing=depth > LANDING_DEPTH_M,
                     )
                 )
-            if not polygon.covers(
-                _entry_strip(
-                    point,
-                    axis,
-                    normal,
-                    -ENTRY_LANDING_M,
-                    -CONTACT_TOLERANCE_M,
-                    WALK_WIDTH_M,
-                )
-            ):
+            if not fits[row]:
                 continue
-            depth = _landing_depth(point, axis, normal, form.bottom, ground)
+            depth = float(depths[row])
             end = point + depth * normal
-            apron = _entry_strip(
-                point,
-                axis,
-                normal,
-                APPROACH_WALL_GAP_M,
-                depth,
-                APPROACH_WIDTH_M,
-            )
+            apron = aprons[row]
             if (
                 any(part.intersects(apron) for part in (polygon, reserved))
                 or obstacles.query(apron, "intersects").size
@@ -459,7 +451,7 @@ def _entry_candidates(
                     )
                 )
                 continue
-            for index in nearby:
+            for index in routes[starts[row]:stops[row]]:
                 route = paths.geometries[index]
                 link = _walk_link(point, normal, end, route, offset)
                 if link is None:

@@ -161,6 +161,32 @@ def _ease_steep_court(surface, fit, pins):
     return fit
 
 
+def _steep_tie(footprint, landing, level, walk, profiles, grade):
+    """Bound the rise along supported straight runs to the native seam."""
+    xy = shapely.get_coordinates(profiles)
+    if not len(xy) or landing.is_empty:
+        return False
+    start = landing.representative_point()
+    if not landing.contains(start) or not footprint.contains(start):
+        return False
+    origin = shapely.get_coordinates(start)[0]
+    # The final seam check samples these same positions. Keep height and
+    # run paired even when the street climbs obliquely across the entrance.
+    levels = walk.heights(xy)
+    run = np.linalg.norm(xy - origin, axis=1)
+    # Integrating the grade limit along a covered line bounds the change
+    # across every triangle it traverses. Allow for both rounded contacts.
+    limit = abs(grade) * (1 + GRADE_NORMALIZED_TOLERANCE)
+    allowance = 4 * CONTACT_TOLERANCE_M * (1 + limit)
+    steep = np.isfinite(levels) & (abs(levels - level) > run * limit + allowance)
+    if not steep.any():
+        return False
+    # A chord across a corner or hole says nothing about a winding walk.
+    ends = xy[steep]
+    lines = shapely.linestrings(np.stack((np.broadcast_to(origin, ends.shape), ends), axis=1))
+    return bool(shapely.covers(footprint, lines).any())
+
+
 def _exceeds_walk_grade(surface, pins, grade):
     """Prove infeasibility only along paths of actual mesh edges."""
     # On each triangle the height change along an edge cannot exceed
@@ -232,6 +258,8 @@ def fit_entrance_walk(
         return None
 
     native_pieces = _contact_profiles(walk, contact)
+    if not additional_landings and _steep_tie(footprint, landing, level, walk, native_pieces, grade):
+        return None
     sections = shapely.get_parts(native_pieces)
     breaks = sections[shapely.get_type_id(sections) == 1]
     supported = True

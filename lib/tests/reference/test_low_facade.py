@@ -16,6 +16,7 @@ from outshine.architecture.buildings.entrance_canopies import (
 )
 from outshine.architecture.buildings.entrance_walks import (
     _exceeds_walk_grade,
+    _steep_tie,
     fit_entrance_walk,
 )
 from outshine.architecture.buildings.entrances import (
@@ -28,6 +29,8 @@ from outshine.architecture.buildings.entrances import (
     _entry_strip,
     _entry_use,
     _flare_landing,
+    _flight_depth,
+    _landing_depths,
     _public_frontages,
     _walk_outlines,
     _walk_reservation,
@@ -487,12 +490,12 @@ class LowFacadeTest(unittest.TestCase):
             pins[end] = rise + 0.01
             self.assertTrue(_exceeds_walk_grade(mesh, pins, MAXIMUM_GRADE))
 
-    def test_impossible_entrance_rise_skips_both_height_solves(self):
+    def test_impossible_entrance_rise_skips_meshing(self):
         def plane(south, height):
             points = [(-2, south, height), (2, south, height), (2, 8, height), (-2, 8, height)]
             return WallGround({"ground": (points, [[0, 1, 2], [0, 2, 3]])})
 
-        with patch("outshine.architecture.buildings.entrance_walks._fit_heights", side_effect=AssertionError):
+        with patch("outshine.architecture.buildings.entrance_walks.patch_mesh", side_effect=AssertionError):
             walk = fit_entrance_walk(
                 shapely.box(-1, 0, 1, 6),
                 shapely.box(-1, 0, 1, 1),
@@ -500,6 +503,37 @@ class LowFacadeTest(unittest.TestCase):
                 0, WALK_WIDTH_M, plane(-2, 0), plane(4, 1),
             )
         self.assertIsNone(walk)
+
+    def test_landing_probes_resolve_mixed_flights_in_door_order(self):
+        probes = []
+
+        def heights(xy):
+            doors = np.rint(xy[:, 0] / 10).astype(int)
+            probes.append(np.unique(doors).tolist())
+            return np.array([0., -2., np.nan])[doors]
+
+        depths = _landing_depths(
+            np.array([[0., 0.], [10., 0.], [20., 0.]]),
+            np.array([1., 0.]), np.array([0., 1.]), 0., SimpleNamespace(heights=heights),
+        )
+        np.testing.assert_array_equal(depths, [APPROACH_DEPTH_M, _flight_depth(13), APPROACH_DEPTH_M])
+        self.assertEqual(probes, [[0, 1, 2], [1, 2]])
+
+    def test_entrance_screen_keeps_detours_and_pairs_seam_levels_with_runs(self):
+        landing = shapely.box(-1, -1, 1, 1)
+        footprint = shapely.box(-1, -1, 8, 5)
+        profile = shapely.LineString([(3, 4), (8, 0)])
+
+        def blocked(area, first, second):
+            walk = SimpleNamespace(heights=lambda xy: np.array([first, second]))
+            return _steep_tie(area, landing, 0., walk, [profile], .08)
+
+        # Five and eight metre runs. Allow seam motion at the limiting grade.
+        self.assertFalse(blocked(footprint, .400001, .64))
+        self.assertTrue(blocked(footprint, .41, .64))
+        self.assertTrue(blocked(footprint, .4, -.65))
+        detour = footprint.difference(shapely.box(1.5, 1.5, 2.5, 3.5))
+        self.assertFalse(blocked(detour, .41, .64))
 
     def test_entrance_grade_follows_the_run_to_each_side_of_a_skew_path(self):
         for angle, skew in ((0, 0.5), (6, 0), (9, -0.25), (22, 0.5)):
