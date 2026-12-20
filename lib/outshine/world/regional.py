@@ -208,7 +208,8 @@ def partition_bank_cover(parts, names, cover, *, cache=None, adaptive=False):
     meshes = [
         compact_mesh(v, f) if len(v) > f.size else (v, f) for _, v, f in parts
     ]
-    vertices, faces = index_triangles(*combine_meshes(meshes))
+    # The bank cut needs shared edge IDs, independent of coordinate order.
+    vertices, faces = index_triangles(*combine_meshes(meshes), sorted_rows=False)
     base = np.concatenate([
         np.full(len(faces), natural if name in REGIONAL_GROUND else by_name[name], dtype=int)
         for name, _, faces in parts

@@ -158,7 +158,7 @@ def vertical_faces(meshes, name, edges, heights):
         meshes.add(name, walls, faces.reshape(-1, 3)[open_ends.ravel()])
 
 
-def compact_mesh(vertices, faces):
+def compact_mesh(vertices, faces, *, copy=True):
     """Keep referenced vertices in their original index order."""
     # Bound scratch space for small cuts drawn from a large terrain grid.
     if len(vertices) > 4 * faces.size:
@@ -166,6 +166,10 @@ def compact_mesh(vertices, faces):
         return vertices[used], inverse.reshape(faces.shape)
     referenced = np.zeros(len(vertices), dtype=bool)
     referenced[faces] = True
+    if referenced.all() and faces.min(initial=0) >= 0:
+        if not copy:
+            return vertices, faces
+        return vertices.copy(), faces.astype(np.intp)
     used = np.flatnonzero(referenced)
     remap = np.empty(len(vertices), dtype=np.intp)
     remap[used] = np.arange(len(used))
@@ -206,16 +210,55 @@ def grouped_positions(points, *, sorted_rows):
     return first, index[leaders]
 
 
+def _hashed_positions(keys):
+    # Sort a single spatial hash when only row equality matters and
+    # verify all ties before merging, including at signed integer overflow.
+    x, y, z = keys.T
+    code = (x * 73856093) ^ (y * 19349663) ^ (z * 83492791)
+    order = np.argsort(code)
+    sorted_code = code[order]
+    same = sorted_code[1:] == sorted_code[:-1]
+    tied = np.zeros(len(keys), dtype=bool)
+    tied[1:] = same
+    tied[:-1] |= same
+    rows = order[tied]
+    del code, order, sorted_code
+    if not len(rows):
+        indices = np.arange(len(keys))
+        return indices, indices
+    starts = np.flatnonzero(np.r_[True, ~same][tied])
+    leaders = np.minimum.reduceat(rows, starts)
+    first = np.repeat(leaders, np.diff(np.r_[starts, len(rows)]))
+    if np.any((x[rows] != x[first]) | (y[rows] != y[first]) | (z[rows] != z[first])):
+        return None
+
+    # Compact in mesh order so adjacent faces retain nearby indices.
+    keep = np.ones(len(keys), dtype=bool)
+    keep[rows] = False
+    keep[leaders] = True
+    index = np.cumsum(keep) - 1
+    index[rows] = index[first]
+    return np.flatnonzero(keep), index
+
+
 def ordered_rows(points):
     """Return the first occurrence and sorted group number for each row."""
     return unique_rows(points, sorted_rows=True)
 
 
 def unique_rows(points, *, sorted_rows=False):
-    """Group repeated samples whose query results are restored to input order."""
+    """Return the first row of each group and the mapping back to input order."""
     grouped = grouped_positions(points, sorted_rows=sorted_rows)
     if grouped is not None:
         return grouped
+    if not sorted_rows and len(points) >= 8192 and points.shape[1] == 3:
+        if points.dtype == np.int64:
+            grouped = _hashed_positions(points)
+        elif points.dtype == np.float64 and np.isfinite(points).all():
+            # Normalize signed zeros before comparing all coordinate bits.
+            grouped = _hashed_positions((points + 0.).view(np.int64))
+        if grouped is not None:
+            return grouped
     order = np.lexsort(points.T[::-1])
     start = np.zeros(len(points), dtype=bool)
     start[:1] = True
@@ -224,24 +267,33 @@ def unique_rows(points, *, sorted_rows=False):
         start[1:] |= values[1:] != values[:-1]
     inverse = np.empty_like(order)
     inverse[order] = np.cumsum(start) - 1
-    return order[start], inverse
+    first = order[start]
+    if not sorted_rows:
+        # Match the first-occurrence numbering of the compute path.
+        keep = np.zeros(len(points), dtype=bool)
+        keep[first] = True
+        inverse = (keep.cumsum() - 1)[first][inverse]
+        first = np.flatnonzero(keep)
+    return first, inverse
 
 
-def index_triangles(vertices, triangles):
-    """Deduplicate referenced vertices in lexicographic coordinate order."""
+def index_triangles(vertices, triangles, *, sorted_rows=True):
+    """Weld referenced vertices in coordinate order or first occurrence order."""
     vertices = np.asarray(vertices)
     width = vertices.shape[1] if vertices.ndim == 2 else 3
     if len(vertices) < triangles.size:
-        points, faces = compact_mesh(vertices, triangles)
+        points, faces = compact_mesh(vertices, triangles, copy=False)
     else:
         points, faces = vertices[triangles].reshape(-1, width), None
     if points.dtype.kind == "f" and not np.isfinite(points).all():
         # NaN occurrences must keep NumPy's individual corner indices.
         if faces is not None:
             points = points[faces].reshape(-1, width)
-        visible, indices = np.unique(points, axis=0, return_inverse=True)
-        return visible, indices.reshape(triangles.shape)
-    first, inverse = ordered_rows(points)
+            faces = None
+        if sorted_rows:
+            visible, indices = np.unique(points, axis=0, return_inverse=True)
+            return visible, indices.reshape(triangles.shape)
+    first, inverse = unique_rows(points, sorted_rows=sorted_rows)
     indices = inverse[faces] if faces is not None else inverse.reshape(triangles.shape)
     return points[first], indices
 

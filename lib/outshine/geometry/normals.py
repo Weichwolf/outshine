@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from .mesh_buffers import grouped_positions, ordered_rows
+from .mesh_buffers import ordered_rows, unique_rows
 
 
 def face_vectors(vertices, triangles):
@@ -50,38 +50,9 @@ def vertex_normals(vertices, triangles, *, used=None, area_floor=1e-15):
 
 def _weld_groups(keys):
     """Group rounded XYZ positions, retaining the first vertex of each group."""
-    grouped = grouped_positions(keys, sorted_rows=False)
-    if grouped is not None:
-        return grouped
     if len(keys) < 8192:
         return ordered_rows(keys)
-    # The normal pass only needs row equality. Sort one spatial hash and
-    # verify all ties before merging, including at signed integer overflow.
-    x, y, z = keys.T
-    code = (x * 73856093) ^ (y * 19349663) ^ (z * 83492791)
-    order = np.argsort(code)
-    sorted_code = code[order]
-    same = sorted_code[1:] == sorted_code[:-1]
-    tied = np.zeros(len(keys), dtype=bool)
-    tied[1:] = same
-    tied[:-1] |= same
-    rows = order[tied]
-    del code, order, sorted_code
-    if not len(rows):
-        return slice(None), np.arange(len(keys))
-    starts = np.flatnonzero(np.r_[True, ~same][tied])
-    leaders = np.minimum.reduceat(rows, starts)
-    first = np.repeat(leaders, np.diff(np.r_[starts, len(rows)]))
-    if np.any((x[rows] != x[first]) | (y[rows] != y[first]) | (z[rows] != z[first])):
-        return ordered_rows(keys)
-
-    # Compact in mesh order so successive triangles update nearby normals.
-    keep = np.ones(len(keys), dtype=bool)
-    keep[rows] = False
-    keep[leaders] = True
-    index = np.cumsum(keep) - 1
-    index[rows] = index[first]
-    return np.flatnonzero(keep), index
+    return unique_rows(keys)
 
 
 def welded_vertex_normals(meshes, *, tolerance):
