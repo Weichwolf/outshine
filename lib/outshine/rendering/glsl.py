@@ -155,6 +155,7 @@ from outshine.rendering.surface_atlas import (
     atlas_defines,
     upload_surface_atlas,
 )
+from outshine.rendering.track_visibility import near_clip_bounds, track_probe
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
     camera_axes,
@@ -1488,7 +1489,9 @@ def filter_pane_reflection(atlas, height, focal):
     return float(level)
 
 
-def cover_demand(ctx, prog, target, draws, camera, wide, rear, mirrors, pane, eye, *, hidden_floor=None):
+def cover_demand(
+    ctx, prog, target, draws, camera, wide, rear, mirrors, pane, eye, *, hidden_floor=None, bounds_only=False,
+):
     """Find cover demand and leave only fully occluded draws in hidden_floor."""
     if hidden_floor is None:
         hidden_floor = {}
@@ -1546,6 +1549,11 @@ def cover_demand(ctx, prog, target, draws, camera, wide, rear, mirrors, pane, ey
                         batch.vao.render(instances=len(batch.placements))
                 # Submit every remaining floor query before reading any results.
                 # Even a single tied sample in any colour view needs the full blend.
+                if bounds_only:
+                    # Bounds are probes, never occluders. Keep their front faces
+                    # even if a mirror clips through the middle of a box.
+                    frame.depth_mask = False
+                    prog["reflectionCapture"].value = False
                 queries = []
                 for batch in hidden_floor.values():
                     with ctx.query(samples=True) as floor:
@@ -1554,6 +1562,10 @@ def cover_demand(ctx, prog, target, draws, camera, wide, rear, mirrors, pane, ey
                 for batch, floor in queries:
                     if floor.samples:
                         del hidden_floor[id(batch)]
+                if bounds_only:
+                    if not hidden_floor:
+                        break
+                    continue
                 if query.samples:
                     horizon_visible = True
                     radius = None
@@ -1579,6 +1591,39 @@ def cover_demand(ctx, prog, target, draws, camera, wide, rear, mirrors, pane, ey
         prog["glazingPass"].value = 0
         prog["reflectionCapture"].value = False
         prog["viewProjection"].write(camera.T.astype("f4").tobytes())
+
+
+def finish_tracks(ctx, prog, target, draws, tracks, views):
+    """Leave hidden wear on the original shadow planes and refine visible panels in place."""
+    hidden = set()
+    if views is not None:
+        camera, wide, rear, mirrors, _, _ = views
+        near_planes = near_clip_bounds(camera, wide, rear, mirrors)
+        with ExitStack() as resources:
+            probes, owners = {}, {}
+            for key, (vertices, faces, _) in tracks.items():
+                bounds = track_probe(vertices, faces, near_planes)
+                if bounds is not None:
+                    probe = upload(ctx, prog, "unpaved road", *bounds, [(0, 0, 0, 0, 1)])
+                    resources.callback(probe.release)
+                    probes[id(probe)] = probe
+                    owners[id(probe)] = key
+            if probes:
+                solid = [batch for batch in draws if id(batch) not in tracks]
+                cover_demand(ctx, prog, target, solid, *views, hidden_floor=probes, bounds_only=True)
+                hidden = {owners[key] for key in probes}
+    result = []
+    for batch in draws:
+        if id(batch) not in tracks or id(batch) in hidden:
+            result.append(batch)
+            continue
+        _, _, build = tracks[id(batch)]
+        for name, vertices, faces, blend in build():
+            detail = upload(ctx, prog, name, vertices, faces, batch.placements, ground_blend=blend)
+            if detail is not None:
+                result.append(detail)
+        batch.release()
+    return result
 
 
 def bind_visible_floor(ctx, prog, draws, pending, hidden):
@@ -2311,7 +2356,10 @@ def render(
     best = MIN_SCREEN_FRACTION
     draws = []
     deferred_floor = {}
-    for n, v, f, blend, rain, normals in world.take_surface_draws(deferred_floor=deferred_floor):
+    deferred_tracks, tracks = {}, {}
+    for n, v, f, blend, rain, normals in world.take_surface_draws(
+        deferred_floor=deferred_floor, deferred_tracks=deferred_tracks,
+    ):
         if world.submerged is None and n in (WINDOW_GLAZING, "glass"):
             score, candidate = pane_candidate(v, f, world.eye, m)
             if score > best:
@@ -2329,6 +2377,8 @@ def render(
                 shading_normals=normals,
             )
         )
+        if n == "unpaved road" and (finish := deferred_tracks.pop(id(f), None)) is not None:
+            tracks[id(draws[-1])] = v, f, finish
     for name, vertices, faces, placements in world.understory_batches():
         draws.append(upload(ctx, prog, name, vertices, faces, placements, world_detail=True))
     skylight_foliage = {}
@@ -2369,10 +2419,15 @@ def render(
     shore = world.shore_appearance
     include_horizon, regional_radius = True, None
     hidden_floor = {}
-    if not (portal_weight or (mirrors and shore is not None and shore.has_film)):
+    views = m, wide if capture_wide else None, rear_view, mirrors, pane, world.eye
+    known_views = not (portal_weight or (mirrors and shore is not None and shore.has_film))
+    if tracks:
+        draws = finish_tracks(ctx, prog, target, draws, tracks, views if known_views else None)
+        tracks.clear()
+    if known_views:
         hidden_floor = {id(batch): batch for batch in draws if id(batch) in pending}
         include_horizon, regional_radius = cover_demand(
-            ctx, prog, target, draws, m, wide if capture_wide else None, rear_view, mirrors, pane, world.eye,
+            ctx, prog, target, draws, *views,
             hidden_floor=hidden_floor,
         )
     bind_visible_floor(ctx, prog, draws, pending, hidden_floor)

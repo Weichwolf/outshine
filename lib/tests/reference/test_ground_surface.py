@@ -1611,6 +1611,39 @@ class GroundSurfaceTest(unittest.TestCase):
         with patch.object(type(tracks), "partition_edges", side_effect=AssertionError):
             self.assertEqual(list(SceneView.procedural_road_draws(scene, iter(paved), tracks)), paved)
 
+    def test_only_remote_fitted_tracks_defer_wear_and_replay_exactly(self):
+        source = SimpleNamespace(lon=0., lat=0., metres=np.array([111320., 111132.]))
+        scene = SimpleNamespace(source=source, eye=np.array([0., 0., 2.]), canopy_seed=8, substrate_blends={})
+        tracks = native_tracks(
+            [(LineString([(220, 0), (450, 0)]), {"class": "track"})],
+            box(200, -20, 460, 20), tracks_only=True,
+        )
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+
+        def road(x):
+            xy = np.array([[x, -1.], [x+20, -1.], [x+20, 1.], [x, 1.]])
+            return "unpaved road", np.c_[xy, xy[:, 0] * .01], faces
+
+        pending = {}
+        remote = road(400)
+        original = list(SceneView.procedural_road_draws(scene, [remote], tracks))
+        [base] = SceneView.procedural_road_draws(scene, [remote], tracks, deferred_tracks=pending)
+        self.assertTrue(np.shares_memory(base[2], faces))
+        refined = list(pending.pop(id(base[2]))())
+        for (name, v, f), (material, points, indices, blend) in zip(original, refined, strict=True):
+            self.assertEqual(name, material)
+            np.testing.assert_array_equal(points, v)
+            np.testing.assert_array_equal(indices, f)
+            np.testing.assert_array_equal(blend, scene.substrate_blends.get(id(v)))
+        groups = list(SceneView.procedural_road_draws(scene, [road(360), remote], tracks, deferred_tracks=pending))
+        self.assertEqual(set(pending), {id(f) for _, _, f in groups})
+        self.assertEqual(len(pending), 2)
+        pending.clear()
+        for x, eye in ((240, 0), (400, 401)):
+            scene.eye[0] = eye
+            list(SceneView.procedural_road_draws(scene, [road(x)], tracks, deferred_tracks=pending))
+            self.assertFalse(pending)
+
     def test_dryland_native_tracks_share_the_ground_and_preserve_mapped_surfaces(self):
         def route(offset, **tags):
             return "transportation", LineString([(-10, offset), (10, offset)]), tags
