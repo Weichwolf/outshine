@@ -91,6 +91,7 @@ from outshine.vegetation.woodland_habitat import (
 )
 from outshine.vegetation.woodland_sites import WOODLAND_SCALE_SAMPLES
 
+projection_kernel = ContextVar("woodland_projection", default=None)
 woodland_pixels_kernel = ContextVar("woodland_pixels_kernel", default=None)
 
 COVER_TILE_ZOOM = 10
@@ -973,6 +974,30 @@ def _rooted_sampler(field, origin, pitch, shape, occupied, *, grid=None):
     return dense
 
 
+def _project_stand(
+    subpixels, density, ground, paths, grid, crown_distance, distance, near, focal, woodland,
+    soil, moss_suitability, stocked_depth, active,
+):
+    """The two generated woodland classes share the ordinary crown width."""
+    kernel = projection_kernel.get()
+    if kernel is None or not ground.sampled_litter:
+        return None
+    codes = BACKGROUND_FOREST_CODES[1:]
+    if not all(code in woodland for code in codes):
+        return None
+    transfer = np.ones(distance.shape)
+    if active is not None:
+        # Unlabelled quarters contribute neither colour nor crown light.
+        subpixels = np.where(active[:, None, :, None], subpixels, 0)
+    transfer[near] = unresolved_woodland_share(
+        crown_distance[near], focal, coverage_distance=distance[near],
+    )
+    return kernel(
+        subpixels, density, ground.nodes, paths.nodes, grid, transfer, codes,
+        tuple(woodland[code] for code in codes), soil, moss_suitability, stocked_depth,
+    )
+
+
 def regional_vegetation(
     codes, palette, contrast, lower, pitch, focal, *, woodland, sparse_cover=0.0,
     source=None, structure=None, open_ground=None, crown_view=None, stocking=None,
@@ -1063,22 +1088,31 @@ def regional_vegetation(
             source, key, paths, crown_distance, near_crowns, omitted_fraction, rooted_cover.plan.xy,
             origin, pitch, CROWN_FOOTPRINT_RADIUS_M,
         )
+    grid = None
+    repaint = changed is None or changed.any()
+    if save is not None:
+        grid = _root_grid(rooted_cover, origin, pitch, (h, w), omitted_fraction, previous)
+        # Sparse camera updates keep the existing local CPU gather.
+        if changed is None and all(
+            not present[code] or code in BACKGROUND_FOREST_CODES for code in VEGETATION_CODES
+        ):
+            sums = _project_stand(
+                subpixels, density, ground, paths, grid, crown_distance, distance, near_crowns, focal,
+                woodland, soil, moss_suitability, stocked_depth, active,
+            )
+            repaint = sums is None
     if sums is None:
         alpha = np.zeros(distance.shape, dtype=np.float32)
         woodland_profile = np.zeros((*distance.shape, 4), dtype=np.float32)
         optical = np.zeros((*distance.shape, 4), dtype=np.float32)
     else:
         alpha, optical, woodland_profile = sums
-    grid = None
-    repaint = changed is None or changed.any()
     if repaint and density is not None and structure is None:
         if paths is not None:
             view_field = paths.scalar_sampler(np.count_nonzero(occupied))
         if rooted_cover is not None:
             root_field = rooted_cover
-            if save is not None:
-                grid = _root_grid(rooted_cover, origin, pitch, (h, w), omitted_fraction, previous)
-            elif omitted_fraction is not None:
+            if grid is None and omitted_fraction is not None:
                 root_field = rooted_cover.weighted(omitted_fraction)
             read_roots = _rooted_sampler(root_field, origin, pitch, (h, w), quarters, grid=grid)
         if ground is not None:
@@ -1220,7 +1254,7 @@ def _projection_key(
         STAND_LIGHT_BLEND_M, WOODLAND_LUMA_SCALE, tuple(woodland), rooted is not None,
     )
     if regional_focal is not None:
-        recipe += ("regional-woodland-v1", regional_focal)
+        recipe += ("regional-woodland-v1", regional_focal, projection_kernel.get() is not None)
     inputs = [
         *grid, codes, stands, stocking, ground.nodes, soil,
         moss_suitability, stocked_depth, V_LUMA,

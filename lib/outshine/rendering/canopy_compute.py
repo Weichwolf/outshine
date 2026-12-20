@@ -5,14 +5,18 @@ from contextlib import ExitStack, contextmanager
 import moderngl
 import numpy as np
 
+from outshine.colour import V_LUMA
 from outshine.geometry.geodesy import ECCENTRICITY_SQUARED, axes, ecef
 from outshine.materials.canopy_material import (
     CANOPY_RAY_STEPS,
     ROOTED_SHADOW_SUBDIVISIONS,
     crown_sky_kernel,
 )
+from outshine.materials.far_vegetation import FAR_LAYER_COVER
+from outshine.materials.palette import SURFACES
 from outshine.rendering.compute import compute_program, supports_compute
-from outshine.terrain.horizon_cover import woodland_pixels_kernel
+from outshine.terrain.horizon_cover import projection_kernel, woodland_pixels_kernel
+from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.canopy_footprint import crown_grid_kernel
 from outshine.vegetation.canopy_light import CROWN_LIGHT_RADIUS, canopy_depth_kernel
 from outshine.vegetation.woodland_habitat import (
@@ -89,6 +93,7 @@ class CanopyCompute:
         self.grids = {}
         self.program = None
         self.woodland = None
+        self.projection = None
         self.weather = None
         self.sky = None
         self.grid_program = None
@@ -296,6 +301,57 @@ class CanopyCompute:
             self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
             return np.frombuffer(result.read(), dtype=np.uint8).reshape(height, 2 * words, 2)[:, :width]
 
+    def project_woodland(
+        self, labels, density, ground, paths, grid, transfer, codes, optics, soil, moss_suitability, stocked_depth,
+    ):
+        """Interpolate, shade and reduce four quarters per texel in one dispatch."""
+        height, width = transfer.shape
+        depth, support = grid
+        if (
+            not np.little_endian or not 65536 <= transfer.size <= (128 << 20) // 36
+            or max(height, width) > 8 * 65535 or ground.shape[2] != 8
+            or ground.dtype != np.float32 or paths.dtype != np.float32
+            or depth.dtype != np.float64 or support.dtype != np.float32
+            or labels.dtype != np.uint8 or density.dtype != np.uint8
+            or max(ground.nbytes, paths.nbytes) > 128 << 20
+            or not isinstance(moss_suitability, np.float64)
+        ):
+            return None
+        if self.projection is None:
+            self.projection = self._program("woodland_projection.comp")
+        program = self.projection
+        program["dims"].value = width, height
+        program["terrainSize"].value = ground.shape[1::-1]
+        program["pathSize"].value = paths.shape[1::-1]
+        program["codes"].value = tuple(codes)
+        program["ratios"].value = tuple(o.area_ratio for o in optics)
+        program["crownLight"].value = tuple(o.crown[:3] @ V_LUMA for o in optics)
+        program["luma"].value = tuple(V_LUMA)
+        program["conifer"].value = tuple(optics[0].crown)
+        program["broadleaf"].value = tuple(optics[1].crown)
+        program["soil"].value = tuple(soil)
+        program["stockedDepth"].value = stocked_depth
+        program["mossScale"].value = 0.5 + moss_suitability
+        _, shrub_prior, _, moss_prior = FAR_LAYER_COVER["wood"]
+        program["shrubPrior"].value = shrub_prior
+        program["mossPrior"].value = moss_prior
+        program["grassRoughness"].value = SURFACES["grass blades"][1]**4
+        moss, roughness = SURFACES[MOSS_MAT]
+        program["moss"].value = (*moss, roughness**4)
+        leaves, roughness = SURFACES["shrub leaves"]
+        program["shrub"].value = (*np.multiply(leaves, 0.70), roughness**4)
+        pairs = np.stack((labels, density), axis=-1)
+        output = np.empty((height, width, 9), dtype=np.float32)
+        with ExitStack() as batch:
+            for slot, data in enumerate((pairs, depth, support, ground, paths, transfer)):
+                self._buffer(batch, data=np.ascontiguousarray(data)).bind_to_storage_buffer(slot)
+            result = self._buffer(batch, reserve=output.nbytes)
+            result.bind_to_storage_buffer(6)
+            program.run((width + 15) // 16, (height + 7) // 8)
+            self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+            result.read_into(output)
+        return output[..., 0], output[..., 1:5], output[..., 5:]
+
     def _buffer(self, resources, **kwargs):
         buffer = self.ctx.buffer(**kwargs)
         resources.callback(buffer.release)
@@ -350,6 +406,8 @@ def canopy_compute(ctx):
         resources.callback(crown_sky_kernel.reset, sky)
         climate = root_zone_kernel.set(compute.root_zone)
         resources.callback(root_zone_kernel.reset, climate)
+        projection = projection_kernel.set(compute.project_woodland)
+        resources.callback(projection_kernel.reset, projection)
         pixels = woodland_pixels_kernel.set(compute.woodland_pixels)
         resources.callback(woodland_pixels_kernel.reset, pixels)
         token = canopy_depth_kernel.set(compute)

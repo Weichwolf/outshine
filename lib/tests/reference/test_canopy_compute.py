@@ -171,6 +171,62 @@ class CanopyComputeTest(unittest.TestCase):
         self.assertIsNone(crown_sky_kernel.get())
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_generated_projection_matches_quarter_sampling_and_partial_refresh(self):
+        from outshine.materials.far_vegetation import WoodlandOptics
+        from outshine.terrain import horizon_cover as cover
+
+        ctx = self.context()
+        rng = np.random.default_rng(83)
+        shape = (253, 265)
+        paths = cover.TerrainField(rng.uniform(1, 4, (45, 55, 1)).astype("f4"), shape)
+        nodes = rng.random((91, 97, 8), dtype="f4")
+        nodes[:3, :, 3] = 1
+        nodes[..., 4:] *= 1 - nodes[..., 3, None]
+        ground = cover.TerrainField(nodes, shape, sampled_litter=True)
+        conifer, broadleaf = cover.BACKGROUND_FOREST_CODES[1:]
+        codes = rng.choice([0, conifer, broadleaf], size=(506, 530)).astype("u1")
+        stocking = rng.integers(0, 256, size=codes.shape, dtype="u1")
+        woodland = {
+            code: WoodlandOptics(.7, rng.random(4), rng.random(4), ratio)
+            for code, ratio in ((conifer, 1.), (broadleaf, .34))
+        }
+        source = SimpleNamespace(lat=0., lon=0., metric=lambda lon, lat: np.column_stack((lon, lat)))
+        view = SimpleNamespace(distance=lambda xy: np.full(len(xy), 5300.))
+        roots = np.array([[410., 270.], [523., 304.]])
+        plan = CrownPlan(roots, np.array([600., 850.]))
+        rooted = plan.cover(shapely.box(200, 150, 680, 380))
+        omitted = np.array([.8, .2], dtype="f4")
+
+        def draw(cache):
+            source.cover_cache = cache
+            with (
+                patch.object(cover, "woodland_view_field", return_value=paths),
+                patch.object(cover, "open_ground_field", return_value=ground),
+            ):
+                return cover.regional_vegetation(
+                    codes, np.full((256, 4), 90, dtype="u1"), np.ones(shape), np.zeros(2),
+                    np.full(2, 12.), 880, woodland=woodland, source=source, crown_view=view,
+                    stocking=stocking, open_ground=object(), rooted_cover=rooted,
+                    omitted_fraction=omitted, stocked_depth=np.float64(.31), moss_suitability=np.float64(.21),
+                )
+
+        def compare(actual, expected):
+            for name in ("pixels", "roughness", "woodland_profile"):
+                np.testing.assert_array_equal(getattr(actual, name), getattr(expected, name))
+
+        expected = draw(None)
+        with TemporaryDirectory() as directory, self.compute(ctx):
+            with patch.object(cover, "sampled_woodland", side_effect=AssertionError):
+                first = draw(Path(directory))
+                compare(first, expected)
+                compare(draw(Path(directory)), expected)
+            omitted[:] = [0., 1.]
+            paths.nodes[4, 7] = 6.
+            updated = draw(Path(directory))
+        self.assertIsNone(cover.projection_kernel.get())
+        compare(updated, draw(None))
+        self.assertFalse(np.array_equal(first.pixels, updated.pixels))
+
     def test_root_zone_matches_monthly_water_and_temperature_across_seasons(self):
         ctx = self.context()
         normals = climate_normals()
