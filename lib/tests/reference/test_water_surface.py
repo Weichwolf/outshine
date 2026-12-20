@@ -44,6 +44,7 @@ from outshine.water.river_crossings import fit_river_crossings
 from outshine.water.sediment_relief import SedimentRelief
 from outshine.water.shore_grade import (
     SHORE_REACH_M,
+    ShoreProtection,
     bank_reservations,
     paved_revetments,
     shore_grade,
@@ -95,6 +96,15 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_bounded_protection_gaps_match_sediment_clearance(self):
+        area = box(-30, -20, 30, 20).difference(box(-8, -8, 8, 8))
+        xy = np.column_stack((np.arange(-50, 50, 0.125), np.zeros(800)))
+        protection = ShoreProtection(area)
+        expected = shapely.distance(area, shapely.points(xy))
+        expected[expected > SHORE_REACH_M] = np.inf
+        np.testing.assert_array_equal(protection.gaps(xy), expected)
+        self.assertTrue(np.isinf(ShoreProtection(Polygon()).gaps(xy)).all())
+
     def test_water_frame_tracks_both_anchor_axes_and_live_heights(self):
         points = np.array([[179.999, -35.001], [-179.999, -34.999]])
         for i, anchor in enumerate([(180., -35.), (179., -35.), (180., -34.), (180., -35.)]):
@@ -1442,7 +1452,7 @@ class WaterSurfaceTests(TestCase):
         body = WaterBody(box(-100, -120, 0, 120), 1.2, water_class="lake")
         extent = box(-36, -30, 30, 30)
         shore = shore_grade((body,), extent, Polygon())
-        relief = SedimentRelief(shore.protection.footprint)
+        relief = SedimentRelief(shore.protection)
         bed = nearshore_bed(shore, extent, source=source, sediment=relief, seed=73)
         original = nearshore_bed(shore, extent, source=source)
         h, w = bed.transmission.shape[:2]

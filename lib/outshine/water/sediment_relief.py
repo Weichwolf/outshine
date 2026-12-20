@@ -9,7 +9,7 @@ import shapely
 from outshine.geometry.triangulation import split_edges
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.vegetation.plant_sites import patch_density
-from outshine.water.shore_grade import smoothstep
+from outshine.water.shore_grade import ShoreProtection, smoothstep
 
 SHORE_REACH_M = 19.0
 CONTACT_CLEARANCE_M = 3.0
@@ -21,7 +21,7 @@ MIN_MAPPED_SAND_WEIGHT = 0.008
 
 @dataclass(frozen=True, slots=True)
 class SedimentRelief:
-    protected: shapely.Geometry
+    protected: shapely.Geometry | ShoreProtection
     excluded_bodies: frozenset = frozenset()
 
     def applies(self, body, lagoon):
@@ -44,8 +44,13 @@ class SedimentRelief:
     def depth(self, source, xy, distance, base, lagoon, seed):
         weights = self.habitat_weight(source, xy, distance, lagoon)
         active = np.flatnonzero(weights > 0)
-        if len(active) and not self.protected.is_empty:
+        if len(active) and isinstance(self.protected, ShoreProtection):
+            clearance = self.protected.gaps(xy[active])
+        elif len(active) and not self.protected.is_empty:
             clearance = shapely.distance(self.protected, shapely.points(xy[active]))
+        else:
+            clearance = None
+        if clearance is not None:
             weights[active] *= smoothstep(
                 np.clip((clearance - CONTACT_CLEARANCE_M) / 2.0, 0, 1)
             )
