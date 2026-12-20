@@ -189,6 +189,47 @@ class GroundSurfaceTest(unittest.TestCase):
             np.testing.assert_array_equal(ground_heights([mesh], xy), expected)
             np.testing.assert_array_equal(surface_elevations((vertices, triangles), xy), expected)
         self.assertEqual(ground_heights([mesh], probes)[1], 100)
+        # Larger stands use a point grid. Revisit the same edges and voids
+        # among strict interiors and verify the original sample order.
+        sites = np.vstack((probes, np.random.default_rng(19).uniform(-1., 66., (2048, 2)), probes))
+        np.testing.assert_array_equal(ground_heights([mesh], sites), reference(sites))
+
+    def test_stand_grid_keeps_highest_support_in_both_windings_with_tiny_slivers(self):
+        x, y = np.meshgrid(np.arange(25), np.arange(25))
+        points = np.column_stack((x.ravel(), y.ravel(), (x - y).ravel())).astype(float)
+        cells = np.arange(x.size).reshape(x.shape)[:-1, :-1].ravel()
+        faces = cells[:, None] + [0, 1, 25]
+        sliver = np.array([[0., 0., 50.], [1., 0., 50.], [0., 1e-10, 50.]])
+        upper = np.vstack((points + [0, 0, 3], sliver))
+        top = np.vstack((faces[:, ::-1], len(points) + np.arange(3)))
+        sites = np.random.default_rng(99).uniform(-1., 25., (3000, 2))
+        sites[:3] = [[0.1, 1e-11], [0.6, 0.6], [0.75, 0.25]]
+        expected = indexed_surface_elevations((upper, top))(sites)
+        self.assertLess(expected[0], 4)
+        self.assertTrue(np.isneginf(expected[1]))
+        actual = ground_heights([(upper, top), (points, faces)], sites)
+        np.testing.assert_array_equal(actual, expected)
+
+    def test_stand_grid_uses_direct_interiors_and_bounds_dense_overlaps(self):
+        x, y = np.meshgrid(np.arange(25), np.arange(25))
+        vertices = np.column_stack((x.ravel(), y.ravel(), (x + y).ravel())).astype(float)
+        cells = np.arange(x.size).reshape(x.shape)[:-1, :-1].ravel()
+        faces = cells[:, None] + [0, 1, 25]
+        sites = vertices[cells, :2] + [.25, .5]
+        with patch(
+            "outshine.terrain.ground_surface.indexed_surface_elevations",
+            wraps=indexed_surface_elevations,
+        ) as indexed:
+            heights = ground_heights([(vertices, faces)], sites)
+            np.testing.assert_array_equal(heights, sites.sum(axis=1))
+            indexed.assert_not_called()
+            # Every face spans the same point. Bound candidate expansion
+            # before falling back to an exact triangle index.
+            stack = np.repeat(faces[:1], 1024, axis=0)
+            probes = np.repeat(sites[:1], 513, axis=0)
+            result = ground_heights([(vertices, stack)], probes)
+            np.testing.assert_array_equal(result, np.full(len(probes), .75))
+            indexed.assert_called_once()
 
     def test_roundoff_seam_requires_two_matching_sides_below_ceiling(self):
         def panel(lo, hi, z):

@@ -25,6 +25,7 @@ from outshine.geometry import triangle_projection
 from outshine.geometry.cut_cells import crossing_cells
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.mesh_buffers import grouped_rows
+from outshine.geometry.point_grid import PointGrid
 from outshine.geometry.segment_crossings import (
     crossing_mask,
     grid_crossings,
@@ -36,6 +37,7 @@ from outshine.sources.vector_geometry import metric_tile_features
 
 PASSAGE_WIDTH_M = 0.80
 MAX_SEAM_PROBE_M = 1e-9
+MIN_SUPPORT_AREA_M2 = 1e-10
 BUS_LANE_WIDTH_M = 3.4
 ROAD_WIDTH = {
     "motorway": 7.5,
@@ -850,24 +852,76 @@ def metric_at_grade_features(group, nw, se):
             yield geom, feature["properties"]
 
 
+def _plane_heights(triangles, xy):
+    origin, east, north = triangles.transpose(1, 0, 2)
+    east = east - origin
+    north = north - origin
+    delta = xy - origin[:, :2]
+    det = east[:, 0] * north[:, 1] - east[:, 1] * north[:, 0]
+    weight_east = (delta[:, 0] * north[:, 1] - delta[:, 1] * north[:, 0]) / det
+    weight_north = (east[:, 0] * delta[:, 1] - east[:, 1] * delta[:, 0]) / det
+    return origin[:, 2] + east[:, 2] * weight_east + north[:, 2] * weight_north
+
+
+def _grid_heights(vertices, triangles, grid):
+    """Query a fixed stand against each ground layer without indexing every triangle."""
+    if vertices.dtype != np.float64 or len(triangles) > 1 << 18:
+        return None
+    xy = grid.xy
+    i, j, k = triangles.T
+    x, y = vertices[:, :2].T
+    bounds = []
+    for axis in (x, y):
+        a, b, c = axis[i], axis[j], axis[k]
+        bounds.append((np.minimum(np.minimum(a, b), c), np.maximum(np.maximum(a, b), c)))
+    lower, upper = (np.column_stack(pair) for pair in zip(*bounds, strict=True))
+    pairs = grid.pairs(lower - MAX_SEAM_PROBE_M, upper + MAX_SEAM_PROBE_M)
+    if pairs is None:
+        return None
+    faces, sites = pairs
+    result = np.full(len(xy), -np.inf)
+    if not len(sites):
+        return result
+
+    # Resolve strict interiors in either winding. For points near a side or
+    # a collapsed facet replay all their candidate faces, including seam probes.
+    panels = vertices[triangles[faces]]
+    a, b, c = (panels[:, :, :2] - xy[sites, None]).transpose(1, 2, 0)
+
+    def cross(u, v):
+        return u[0] * v[1] - u[1] * v[0]
+
+    u, v, w = cross(a, b), cross(b, c), cross(c, a)
+    low, high = np.minimum(np.minimum(u, v), w), np.maximum(np.maximum(u, v), w)
+    scale = max(1., abs(a).max(), abs(b).max(), abs(c).max())
+    # The three signed double areas sum to the face's double area. Bound
+    # both roundoff in their products and movement of a seam probe.
+    tolerance = (
+        2 * MIN_SUPPORT_AREA_M2 + 64 * np.finfo(float).eps * scale**2
+        + 4 * MAX_SEAM_PROBE_M * scale
+    )
+    inside = (low > tolerance) | (high < -tolerance)
+    np.maximum.at(result, sites[inside], _plane_heights(panels[inside], xy[sites[inside]]))
+    uncertain = ~(inside | ((low < -tolerance) & (high > tolerance)))
+    if uncertain.any():
+        check = np.zeros(len(xy), dtype=bool)
+        check[sites[uncertain]] = True
+        selected = np.unique(faces[check[sites]])
+        result[check] = indexed_surface_elevations((vertices, triangles[selected]))(xy[check])
+    return result
+
+
 def indexed_surface_elevations(mesh):
     vertices, faces = mesh
     triangles = np.asarray(vertices)[np.asarray(faces)]
     footprints = shapely.polygons(triangles[..., :2])
-    valid = shapely.area(footprints) > 1e-10
+    valid = shapely.area(footprints) > MIN_SUPPORT_AREA_M2
     triangles = triangles[valid]
     index = shapely.STRtree(footprints[valid])
 
     def covered(xy, ceiling):
         site, triangle = index.query(shapely.points(xy), predicate="covered_by")
-        origin, east, north = triangles[triangle].transpose(1, 0, 2)
-        east = east - origin
-        north = north - origin
-        delta = xy[site] - origin[:, :2]
-        det = east[:, 0] * north[:, 1] - east[:, 1] * north[:, 0]
-        weight_east = (delta[:, 0] * north[:, 1] - delta[:, 1] * north[:, 0]) / det
-        weight_north = (east[:, 0] * delta[:, 1] - east[:, 1] * delta[:, 0]) / det
-        z = origin[:, 2] + east[:, 2] * weight_east + north[:, 2] * weight_north
+        z = _plane_heights(triangles[triangle], xy[site])
         if ceiling is not None:
             below = z <= np.broadcast_to(ceiling, (len(xy),))[site]
             site, z = site[below], z[below]
@@ -1053,11 +1107,20 @@ def ground_heights(meshes, xy):
     if not len(xy):
         return height
     xy = np.asarray(xy)
+    grid = None
     for vertices, faces in meshes:
         if len(faces):
             faces = np.asarray(faces)
             triangles = terrain_triangles(faces) if faces.shape[1] == 4 else faces
-            height = np.maximum(height, surface_elevations((vertices, triangles), xy))
+            sampled = None
+            if len(xy) >= 128 and xy.dtype == np.float64 and len(triangles) >= 512:
+                if grid is None and np.isfinite(xy).all():
+                    grid = PointGrid(xy)
+                if grid is not None:
+                    sampled = _grid_heights(np.asarray(vertices), triangles, grid)
+            if sampled is None:
+                sampled = surface_elevations((vertices, triangles), xy)
+            np.maximum(height, sampled, out=height)
     return height
 
 
