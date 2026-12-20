@@ -196,6 +196,34 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(len(large_sample.call_args.args[1]), 2048)
         self.assertIs(result[-1].vertices, large.vertices)
 
+    def test_deferred_floor_preserves_eager_material_and_skips_preblended_draws(self):
+        view = object.__new__(SceneView)
+        view.local = None
+        view.source = SimpleNamespace(metres=np.ones(2), lon=0., lat=0.)
+        view.open_ground_habitat = SimpleNamespace(field_key=None, canopy_light=lambda xy: xy[:, 0])
+        substrate = SimpleNamespace(sample=lambda lat, lon: np.column_stack((lat, lon)))
+        vertices = np.arange(6300, dtype=float).reshape(-1, 3) / 6300
+        faces = np.arange(len(vertices)).reshape(-1, 3)
+        floor = SurfaceDraw("regional wood", vertices, faces)
+        road = floor._replace(material="road")
+        coated = floor._replace(blend=vertices[:, 0])
+        small = floor._replace(vertices=vertices[:3], faces=faces[:1])
+        draws = [road, small, floor, coated, floor._replace(material="ground")]
+        expected = list(view.shared_floor_draws(draws, substrate))
+        pending = {}
+        with patch("outshine.world.scene.surface_weights", side_effect=AssertionError):
+            actual = list(view.shared_floor_draws(draws, substrate, deferred_floor=pending))
+        self.assertEqual(list(pending), [2, 4])
+        for i, (before, after) in enumerate(zip(expected, actual, strict=True)):
+            self.assertEqual(after.material, before.material)
+            self.assertIs(after.vertices, before.vertices)
+            self.assertIs(after.faces, before.faces)
+            if i in pending:
+                self.assertIsNone(after.blend)
+                np.testing.assert_array_equal(pending[i](), before.blend, strict=True)
+            elif before.blend is not None:
+                np.testing.assert_array_equal(after.blend, before.blend, strict=True)
+
     def test_shared_bank_queries_keep_ties_misses_and_distinct_heights(self):
         water = (WaterBody(box(-10, -10, -1, 10), 1.), WaterBody(box(1, -10, 10, 10), 4.))
         shore = shore_grade(water, box(-20, -20, 20, 20), Polygon())
