@@ -54,9 +54,16 @@ def woodland_stocking(latitude, longitude, seed, needle_share):
 
 
 def woodland_stocking_ecef(earth, seed, needle_share):
+    return _stocking(_thinning(earth, seed), needle_share)
+
+
+def _thinning(earth, seed):
     gap = earth_pattern(earth, seed ^ 0x5A32, 82.0)
     neighbourhood = earth_pattern(earth, seed ^ 0xA43D, 210.0)
-    thinning = smoothstep(np.clip((0.70 * gap + 0.30 * neighbourhood - 0.47) / 0.25, 0, 1))
+    return smoothstep(np.clip((0.70 * gap + 0.30 * neighbourhood - 0.47) / 0.25, 0, 1))
+
+
+def _stocking(thinning, needle_share):
     gap_depth = 0.48 + 0.38 * needle_share
     return 1 - gap_depth * thinning
 
@@ -179,6 +186,23 @@ class WoodlandHabitat:
                 lat[batch], lon[batch], self.seed, sample.conifer_share[batch],
             )
         return density
+
+    def established(self, source, xy, rank):
+        """Reject guaranteed gaps before probing terrain and monthly water."""
+        lon, lat = (xy / source.metres + [source.lon, source.lat]).T
+        thinning = np.empty(len(xy))
+        for start in range(0, len(xy), 16384):
+            batch = slice(start, start + 16384)
+            earth = ecef(lat[batch], (lon[batch] + 180) % 360 - 180, 0)
+            thinning[batch] = _thinning(earth, self.seed)
+        # Establishment is at most one and conifers only deepen gaps.
+        # Leave a margin for rounding near the smoothstep endpoints.
+        keep = rank < _stocking(thinning, 0.) + 8 * np.finfo(float).eps
+        if keep.any():
+            sample = self.sample(lat[keep], lon[keep])
+            density = woodland_establishment(sample.score) * _stocking(thinning[keep], sample.conifer_share)
+            keep[keep] = rank[keep] < density
+        return keep
 
     def grid_establishment(self, source, xy):
         """Interpolate only the contributing vertices of each woodland triangle."""

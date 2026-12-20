@@ -139,7 +139,8 @@ class RegionalSourcesTest(unittest.TestCase):
             inputs = regional.stand_sources(source, transport, draw_reach, complete_tiles=True)
             self.assertGreater(inputs.reach, draw_reach)
             roots, marks = regional.regional_stands(
-                source, 277, inputs, woodland_prior=inputs.extent, woodland_establishment=density,
+                source, 277, inputs, woodland_prior=inputs.extent,
+                woodland_establishment=lambda xy, rank: rank < density(xy),
             ).woodland
             self.assertGreater(len(roots), 100)
             samples = ground - [source.lon, source.lat]
