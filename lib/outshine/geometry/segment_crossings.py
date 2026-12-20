@@ -70,8 +70,40 @@ def bounded_pairs(index, blocks, budget, *, predicate=None):
     return np.concatenate(pairs, axis=1)
 
 
+def _grid_parents(grid, ground, source, samples):
+    xy = np.ascontiguousarray(ground[:, :, :2])
+    points = shapely.get_coordinates(samples)
+    if len(points) != len(samples) or not np.isfinite(xy).all() or not np.isfinite(points).all():
+        return None
+    with grid(xy, parent_count=len(points)) as query:
+        owners = query(points)
+    if owners is None:
+        return None
+    # -1 denotes a miss. -2 needs exact predicates or several ordered owners.
+    pending = np.flatnonzero(owners == -2)
+    if len(pending):
+        cells, faces = shapely.STRtree(source).query(samples[pending], predicate="within")
+        if np.any(cells[1:] == cells[:-1]):
+            direct = np.flatnonzero(owners >= 0)
+            rows = np.concatenate((direct, pending[cells]))
+            faces = np.concatenate((owners[direct], faces))
+            return np.stack((rows, faces))[:, np.argsort(rows, kind="stable")]
+        owners = owners.copy()
+        owners[pending[cells]] = faces
+    rows = np.flatnonzero(owners >= 0)
+    return np.stack((rows, owners[rows]))
+
+
 def triangle_parents(ground, source, samples):
     """Match polygonized cells to all strictly containing faces in tree order."""
+    grid = segment_grid.get()
+    if (
+        grid is not None and ground.dtype == np.float64
+        and 2048 <= len(ground) <= 500000 and 4096 <= len(samples) <= 1000000
+    ):
+        pairs = _grid_parents(grid, ground, source, samples)
+        if pairs is not None:
+            return pairs
     tree = shapely.STRtree(source)
     if len(samples) < 512 or len(tree) == 0 or ground.dtype != np.float64:
         return tree.query(samples, predicate="within")
