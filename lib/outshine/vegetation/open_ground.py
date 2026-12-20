@@ -13,6 +13,7 @@ import shapely
 
 from outshine.geometry.geodesy import ecef, local_metric
 from outshine.geometry.mesh_buffers import ordered_rows
+from outshine.geometry.segment_crossings import segment_distance
 from outshine.sources.elevation import Elevation
 from outshine.terrain.cover_cache import cached_cover, cover_key
 from outshine.terrain.natural_substrate import NaturalSubstrate
@@ -396,6 +397,31 @@ def _bank_candidates(index, points, limits):
     return np.concatenate(groups), np.concatenate(edges)
 
 
+def _bank_reach(index, edges, xy, origin, span):
+    """Mark cells inside any expanded segment envelope, including both endpoints."""
+    step = BANK_INFLUENCE_M
+    shape = np.floor(span / step) + 1
+    if len(xy) < 2048 or len(edges) > 1 << 20 or not 64 <= np.prod(shape) <= min(len(xy) * 4, 1 << 20):
+        return None
+    # Mark rectangles by their four corners. Two prefix sums cover even
+    # long segments without enumerating every cell along each shoreline.
+    bounds = shapely.bounds(index.geometries[edges])
+    bounds += np.array([-step, -step, step, step])
+    size = shape.astype(np.intp)
+    lower = np.clip(np.floor((bounds[:, :2] - origin) / step), 0, size).astype(np.intp)
+    upper = np.clip(np.floor((bounds[:, 2:] - origin) / step) + 1, 0, size).astype(np.intp)
+    grid = np.zeros(size + 1, dtype=np.int32)
+    x, y = lower.T
+    u, v = upper.T
+    np.add.at(grid, (x, y), 1)
+    np.add.at(grid, (u, v), 1)
+    np.add.at(grid, (x, v), -1)
+    np.add.at(grid, (u, y), -1)
+    for axis in (0, 1):
+        grid.cumsum(axis=axis, out=grid)
+    return grid[tuple(np.floor((xy - origin) / step).astype(np.intp).T)] > 0
+
+
 def _dense_bank_distances(index, xy):
     """Share nearest-edge searches across dense ground samples in local metres."""
     if len(xy) < 2048 or not 0 < len(index) <= 1 << 20:
@@ -438,8 +464,20 @@ def _dense_bank_distances(index, xy):
     first = counts.cumsum() - counts
     rows = np.repeat(np.arange(len(xy)), sizes)
     slots = np.arange(pairs) + (first[owner] - (sizes.cumsum() - sizes))[rows]
-    segments = edge[np.argsort(group, kind="stable")][slots]
-    distances = shapely.distance(shapely.points(xy)[rows], index.geometries[segments])
+    offsets = np.argsort(group, kind="stable")[slots]
+    lines = index.geometries[edge]
+    if np.all(shapely.get_num_coordinates(lines) == 2) and np.all(
+        shapely.get_type_id(lines) == shapely.GeometryType.LINESTRING
+    ):
+        coords = shapely.get_coordinates(lines).reshape(-1, 4)
+        x, y = xy.T
+        distances = np.empty(pairs)
+        for start in range(0, pairs, 65536):
+            part = slice(start, start + 65536)
+            samples = rows[part]
+            distances[part] = segment_distance(x[samples], y[samples], *(c[offsets[part]] for c in coords.T))
+    else:
+        distances = shapely.distance(shapely.points(xy[rows]), lines[offsets])
     result = np.full(len(xy), BANK_INFLUENCE_M)
     np.minimum.at(result, rows, distances)
     return result
@@ -475,26 +513,33 @@ class OpenGroundHabitat:
         if self.field_elevation is not None:
             object.__setattr__(self, "field_key", _ground_field_key(self, self.field_elevation))
 
-    def _bank_distance(self, xy):
+    def _bank_distance(self, xy, *, wet=None):
         """Distance to filled inland water, with only local shoreline edges in the search."""
         water = self.water if self.inland_water is None else self.inland_water
         if not len(xy):
             return np.empty(0)
-        lower = xy.min(axis=0) - BANK_INFLUENCE_M
-        upper = xy.max(axis=0) + BANK_INFLUENCE_M
-        if not len(self._banks.query(shapely.box(*lower, *upper))):
+        xy = np.asarray(xy, dtype=float)
+        origin = xy.min(axis=0)
+        end = xy.max(axis=0)
+        bounds = shapely.box(*(origin - BANK_INFLUENCE_M), *(end + BANK_INFLUENCE_M))
+        edges = self._banks.query(bounds)
+        if not len(edges):
             # Without a shoreline crossing the box, the whole batch is on one side.
             wet = shapely.intersects_xy(water, *xy[0])
             return np.full(len(xy), 0.0 if wet else BANK_INFLUENCE_M)
 
-        outside = np.flatnonzero(~shapely.intersects_xy(water, *xy.T))
-        distance = np.zeros(len(xy))
+        if wet is None:
+            wet = shapely.intersects_xy(water, *xy.T)
+        near = _bank_reach(self._banks, edges, xy, origin, end - origin)
+        outside = np.flatnonzero(~wet if near is None else near & ~wet)
+        distance = np.where(wet, 0., BANK_INFLUENCE_M)
+        if not len(outside):
+            return distance
         dry = xy[outside]
         dense = _dense_bank_distances(self._banks, dry)
         if dense is not None:
             distance[outside] = dense
             return distance
-        distance[outside] = BANK_INFLUENCE_M
         (hits, _), measured = self._banks.query_nearest(
             shapely.points(dry), max_distance=BANK_INFLUENCE_M,
             all_matches=False, return_distance=True,
@@ -530,10 +575,12 @@ class OpenGroundHabitat:
         minerals = self.substrate.sample(latitude, longitude) if self.substrate is not None else None
         if minerals is not None:
             rootable *= 1 - minerals @ np.array((0.56, 0.23))
-        land = np.isfinite(height) & ~shapely.intersects_xy(self.water, *xy.T)
+        wet = shapely.intersects_xy(self.water, *xy.T)
+        land = np.isfinite(height) & ~wet
         bank = np.zeros(len(xy))
         if self._banks is not None:
-            distance = self._bank_distance(xy)
+            same_water = self.inland_water is None or self.inland_water is self.water
+            distance = self._bank_distance(xy, wet=wet if same_water else None)
             bank = 1 - smoothstep(distance / BANK_INFLUENCE_M)
 
         elevation = np.nan_to_num(height) + self.source.datum

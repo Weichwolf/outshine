@@ -81,6 +81,7 @@ from outshine.vegetation.open_ground import (
     BANK_INFLUENCE_M,
     OpenGroundHabitat,
     OpenGroundSample,
+    _bank_reach,
     _dense_bank_distances,
 )
 from outshine.vegetation.plant_sites import PATTERN_BATCH, earth_pattern
@@ -1221,6 +1222,29 @@ class HorizonCoverTest(unittest.TestCase):
         ):
             expected = np.minimum(shapely.distance(inland, shapely.points(xy)), BANK_INFLUENCE_M)
             np.testing.assert_array_equal(habitat._bank_distance(xy), expected)
+
+    def test_bank_reach_preserves_wet_interiors_islands_and_range_boundaries(self):
+        lake = shapely.box(-340, -340, 340, 340) - shapely.box(-102, -102, 102, 102)
+        water = lake | shapely.box(680, -1200, 681, 1200)
+        habitat = OpenGroundHabitat(None, None, water, 7, 4)
+        xy = np.indices((81, 81)).reshape(2, -1).T * 17. - 680.
+        xy[1:5] = [[374., 0.], [np.nextafter(374., 0.), 0.], [646., 0.], [0., 0.]]
+        edges = np.arange(len(habitat._banks))
+        near = _bank_reach(habitat._banks, edges, xy, xy.min(axis=0), np.ptp(xy, axis=0))
+        self.assertIsNotNone(near)
+        self.assertTrue(near[1:4].all())
+        self.assertFalse(near[4])
+        wet = shapely.intersects_xy(water, *xy.T)
+        self.assertTrue(np.any(wet & ~near))
+        expected = np.minimum(shapely.distance(water, shapely.points(xy)), BANK_INFLUENCE_M)
+        np.testing.assert_array_equal(habitat._bank_distance(xy, wet=wet), expected)
+        np.testing.assert_array_equal(habitat._bank_distance(xy), expected)
+
+    def test_dense_bank_search_preserves_bent_lines(self):
+        line = shapely.LineString([(-30, -20), (0, 20), (20, -20)])
+        xy = np.random.default_rng(31).uniform(-30, 30, size=(4096, 2))
+        expected = np.minimum(shapely.distance(line, shapely.points(xy)), BANK_INFLUENCE_M)
+        np.testing.assert_array_equal(_dense_bank_distances(shapely.STRtree([line]), xy), expected)
 
     def test_dense_bank_search_keeps_competing_edges_islands_and_range_limit(self):
         lake = shapely.box(-120, -120, 120, 120) - shapely.box(-46, -46, 46, 46)
