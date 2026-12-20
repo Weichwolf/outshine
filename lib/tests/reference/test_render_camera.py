@@ -96,6 +96,41 @@ class RenderCameraTest(unittest.TestCase):
                 render_scene({}, {}, root / "view.png", sky_dir=sky, engine="cycles")
                 prepare.assert_not_called()
 
+    def test_glsl_preparation_sky_and_draw_share_one_context(self):
+        from types import SimpleNamespace
+
+        from outshine.geometry.segment_crossings import segment_grid
+        from outshine.sources.elevation import terrarium_kernel
+
+        ctx = SimpleNamespace(version_code=430)
+        view = object()
+
+        def prepare(place, config):
+            self.assertIsNotNone(segment_grid.get())
+            self.assertIsNotNone(terrarium_kernel.get())
+            return view
+
+        def draw(context, world, place, config, staging, **options):
+            self.assertIs(context, ctx)
+            self.assertIs(world, view)
+            self.assertIsNotNone(segment_grid.get())
+            self.assertIsNotNone(terrarium_kernel.get())
+            staging.touch()
+
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("outshine.rendering.image.gl_context", return_value=nullcontext(ctx)) as create,
+            patch("outshine.world.scene.prepare_view", side_effect=prepare),
+            patch("outshine.rendering.glsl.export_sky") as sky,
+            patch("outshine.rendering.glsl.render", side_effect=draw),
+        ):
+            render_scene({}, {"weather": "overcast"}, Path(directory) / "view.png", backend="glsl")
+            create.assert_called_once_with()
+            sky.assert_called_once()
+            self.assertIs(sky.call_args.args[0], ctx)
+        self.assertIsNone(segment_grid.get())
+        self.assertIsNone(terrarium_kernel.get())
+
     def test_clear_glsl_night_gets_the_shared_sky_archive(self):
         place = {"latitude": 0, "longitude": 0, "weather": "clear"}
         config = {"utc": "2025-03-20T00:00:00Z"}

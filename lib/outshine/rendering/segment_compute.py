@@ -38,7 +38,7 @@ def _build(ctx, shader, batch, segments):
         buf.bind_to_storage_buffer(slot)
         return buf
 
-    side = int(0.5 * np.sqrt(len(segments)))
+    side = max(1, int(0.5 * np.sqrt(len(segments))))
     origin = segments.reshape(-1, 2).min(axis=0)
     span = segments.reshape(-1, 2).max(axis=0) - origin
     shader["origin"].value = tuple(origin)
@@ -48,23 +48,30 @@ def _build(ctx, shader, batch, segments):
     shader["build"].value = True
     shader["contacts"].value = False
     shader["faces"].value = False
+    shader["indexed"].value = False
     edges = bind(0, data=segments)
     bind(1, data=np.zeros(2 + side**2, dtype="u4"))
     bind(2, reserve=8 * 24 * len(segments))
     edges.bind_to_storage_buffer(3)
     edges.bind_to_storage_buffer(6)
+    edges.bind_to_storage_buffer(7)
     matches = bind(4, reserve=8 * min(1 << 22, max(1 << 18, 16 * len(segments))))
     bind(5, data=bytes(12))
     shader.run((len(segments) + 127) // 128)
     ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
 
-    def query(boxes, *ends, faces=False, all_faces=False):
+    def query(boxes, *ends, faces=False, all_faces=False, triangles=None):
         if boxes.nbytes > 128 << 20:
             return None
         faces = faces or all_faces
         shader["faces"].value = faces
         shader["allFaces"].value = all_faces
         shader["contacts"].value = bool(ends)
+        shader["indexed"].value = triangles is not None
+        count = len(boxes)
+        if triangles is not None:
+            bind(7, data=np.ascontiguousarray(triangles, dtype="u4"))
+            count = len(triangles)
         if ends:
             bind(6, data=np.column_stack(ends).astype("u4"))
         bind(3, data=boxes)
@@ -74,7 +81,7 @@ def _build(ctx, shader, batch, segments):
         # Only segment crossings have wide queries without early face exits.
         shift = 0 if faces or ends else 3
         shader["laneShift"].value = shift
-        shader.run(((len(boxes) << shift) + 127) // 128)
+        shader.run(((count << shift) + 127) // 128)
         ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT | moderngl.SHADER_STORAGE_BARRIER_BIT)
         count, failed = np.frombuffer(state.read(8), dtype="u4")
         if failed:

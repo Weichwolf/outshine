@@ -8,9 +8,10 @@ layout(std430, binding=3) readonly buffer Queries { dvec2 queries[]; };
 layout(std430, binding=4) writeonly buffer Matches { uvec2 matches[]; };
 layout(std430, binding=5) buffer Counter { uint count; uint overflow; uint blocks; };
 layout(std430, binding=6) readonly buffer Corners { uvec2 corners[]; };
+layout(std430, binding=7) readonly buffer Indices { uint indices[]; };
 uniform dvec2 origin, scale;
 uniform int side, laneShift;
-uniform bool build, contacts, faces, allFaces;
+uniform bool build, contacts, faces, allFaces, indexed;
 
 dvec4 envelope(dvec4 line) {
     return dvec4(min(line.xy, line.zw), max(line.xy, line.zw));
@@ -56,6 +57,10 @@ int contact(dvec2 a, dvec2 b, dvec2 c, dvec2 p, dvec2 q) {
     return margin;
 }
 
+dvec2 corner(uint i) {
+    return queries[indexed ? indices[i] : i];
+}
+
 void main() {
     // Long oblique cuts span many grid cells. Share their traversal
     // between adjacent invocations, one visit per cell.
@@ -63,13 +68,14 @@ void main() {
     int lane = int(gl_GlobalInvocationID.x) & (lanes - 1);
     uint row = gl_GlobalInvocationID.x >> laneShift;
     if (!build && failed != 0u) { atomicOr(overflow, 1u); return; }
-    if (row >= uint(build ? segments.length() : queries.length() / (faces ? 3 : 2))) return;
+    int size = indexed ? indices.length() : queries.length();
+    if (row >= uint(build ? segments.length() : size / (faces ? 3 : 2))) return;
     uint first = row * (faces ? 3u : 2u);
-    dvec4 line = build ? segments[row] : dvec4(queries[first], queries[first + 1u]);
+    dvec4 line = build ? segments[row] : dvec4(corner(first), corner(first + 1u));
     dvec4 box = envelope(line);
     dvec2 third;
     if (faces) {
-        third = queries[first + 2u];
+        third = corner(first + 2u);
         box = dvec4(min(box.xy, third), max(box.zw, third));
     }
     ivec2 lo = cell(box.xy), hi = cell(box.zw);
