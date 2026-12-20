@@ -8,6 +8,7 @@ import shapely
 from outshine.geometry import partition_cache
 from outshine.geometry.mesh_buffers import SurfaceDraw
 from outshine.terrain import surface_partition as regional
+from outshine.terrain.building_obstacles import _collapsed_vertices, repair_blocks
 from outshine.terrain.forest_roadside import WalkMargin, subdivide_open_shoulder
 from outshine.terrain.ground_surface import _route_mask, clip_route_areas
 from outshine.terrain.native_tracks import NativeTracks, native_track_surfaces
@@ -265,6 +266,35 @@ class RegionalPartitionTest(TestCase):
                 return sorted(shapely.to_wkb(shapely.normalize(regional.simple_parts([shape]))))
 
             self.assertEqual(pieces(a), pieces(b))
+
+    def test_block_repair_keeps_party_walls_courtyards_and_deep_overlaps(self):
+        box = shapely.box
+        chain = [box(i, 0, i + 1, 2) for i in range(4)]
+        overlapping = [box(0, 0, 4, 4), box(3, 2, 6, 6), box(5, 4, 8, 8)]
+        corner = [box(0, 0, 2, 2), box(2, 2, 3, 3), box(3, 3, 4, 4)]
+        courtyard = [box(0, 0, 8, 8) - box(1, 1, 7, 7), *chain]
+        nested = [box(i, i, 10 - i, 10 - i) for i in range(4)]
+        grid = [box(i, j, i + 1, j + 1) for i in range(5) for j in range(5)]
+        groups = [chain, overlapping, corner, courtyard, nested, grid]
+        blocks = np.array([shapely.MultiPolygon(parts) for parts in groups] * 4)
+        expected = shapely.make_valid(blocks)
+        with patch.object(shapely, "make_valid", wraps=shapely.make_valid) as repair:
+            actual = repair_blocks(blocks)
+        self.assertLess(len(repair.call_args.args[0]), len(blocks))
+        self.assertTrue(shapely.is_valid(actual).all())
+
+        def pieces(shape):
+            return sorted(shapely.to_wkb(shapely.normalize(regional.simple_parts([shape]))))
+
+        for result, reference in zip(actual, expected, strict=True):
+            self.assertEqual(pieces(result), pieces(reference))
+
+    def test_collapsed_vertex_cannot_be_supplied_by_another_block(self):
+        full = shapely.LineString([(0, 0), (1, 1e-13), (2, 0)])
+        reduced = shapely.LineString([(0, 0), (2, 0)])
+        before = np.array([full, full, reduced])
+        after = np.array([reduced, full, full])
+        np.testing.assert_array_equal(_collapsed_vertices(before, after), [0])
 
     def test_dense_or_self_crossing_building_parts_keep_the_whole_repair(self):
         box = shapely.box(0, 0, 2, 2)

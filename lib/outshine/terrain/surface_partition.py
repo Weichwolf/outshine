@@ -10,6 +10,7 @@ from scipy.sparse.csgraph import connected_components
 from outshine.geometry.mesh_cache import read_surface, store_surface
 from outshine.geometry.partition_cache import cached_boundary
 from outshine.geometry.polygons import obstacle_union, polygonal_area, simple_parts
+from outshine.terrain.building_obstacles import repair_blocks
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     at_grade_routes,
@@ -54,7 +55,7 @@ def _repair_clusters(clusters):
     """Resolve simple pairs with a single overlay, preserving shared walls."""
     pairs = np.flatnonzero(shapely.get_num_geometries(clusters) == 2)
     if len(pairs) < 32:
-        return shapely.make_valid(clusters)
+        return repair_blocks(clusters)
     a, b = (shapely.get_geometry(clusters[pairs], i) for i in range(2))
     simple = (shapely.get_num_interior_rings(a) == 0) & (shapely.get_num_interior_rings(b) == 0)
     pairs, a, b = pairs[simple], a[simple], b[simple]
@@ -71,7 +72,7 @@ def _repair_clusters(clusters):
     result[pairs[wall]] = shapely.geometrycollections(np.column_stack((result[pairs[wall]], contact[wall])))
     other = np.ones(len(clusters), dtype=bool)
     other[pairs[use]] = False
-    result[other] = shapely.make_valid(clusters[other])
+    result[other] = repair_blocks(clusters[other])
     return result
 
 
@@ -130,7 +131,7 @@ def repaired_footprints(buildings, *, cache):
     """Keep source order and individual parts when reusing repaired obstacles."""
     if cache is None or not len(buildings):
         return _repair_buildings(buildings)
-    recipe = ("obstacles-v3", shapely.__version__, shapely.geos_version)
+    recipe = ("obstacles-v4", shapely.__version__, shapely.geos_version)
     repaired = cached_layout(
         cache, recipe, buildings, lambda: shapely.GeometryCollection(_repair_buildings(buildings)),
     )
