@@ -74,50 +74,7 @@ def prepare(polygon, section, max_triangles):
     return local, knots
 
 
-def pack(triangles, owners, section, material, max_triangles):
-    if len(triangles) == 0 or len(triangles) > max_triangles:
-        raise ValueError("Roof section output exceeds its triangle capacity")
-    local = np.asarray(triangles, dtype=float).copy()
-    cross = np.cross(
-        np.c_[local[:, 1] - local[:, 0], np.zeros(len(local))],
-        np.c_[local[:, 2] - local[:, 0], np.zeros(len(local))],
-    )[:, 2]
-    if np.any(abs(cross) <= 1e-12):
-        raise ValueError("Roof section contains an unresolved projected triangle")
-    local[cross < 0] = local[cross < 0, ::-1]
-    xy = local.reshape(-1, 2)
-    knots = np.asarray(section.knots)
-    heights = np.interp(xy[:, 0], knots[:, 0], knots[:, 1])
-    developed = np.r_[0, np.cumsum(np.linalg.norm(np.diff(knots, axis=0), axis=1))]
-    uv = np.c_[np.interp(xy[:, 0], knots[:, 0], developed), xy[:, 1]]
-    run, cross = xy.T
-    east, north = section.axis_xy
-    vertices = np.c_[
-        run * east - cross * north + section.origin_xy[0],
-        run * north + cross * east + section.origin_xy[1],
-        heights,
-    ]
-    points = vertices.reshape(-1, 3, 3)
-    normals = np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0])
-    normals /= np.linalg.norm(normals, axis=1, keepdims=True)
-    return {
-        "vertices": vertices,
-        "faces": np.arange(len(vertices), dtype=np.uint32).reshape(-1, 3),
-        "normals": np.repeat(normals, 3, axis=0),
-        "uv": uv,
-        "materials": np.full(len(points), material, dtype=np.uint16),
-        "parts": np.asarray(owners, dtype=np.int32),
-    }
-
-
-def section_surface(polygon, section, *, material=9, max_triangles=65536):
-    """Open ENU upper surface; part IDs identify successive section intervals."""
-    if (
-        isinstance(material, bool)
-        or not isinstance(material, (int, np.integer))
-        or not 0 <= material <= 65535
-    ):
-        raise ValueError("Roof material requires an unsigned 16-bit identifier")
+def _section_geometry(polygon, section, max_triangles):
     local, knots = prepare(polygon, section, max_triangles)
     first, low, last, high = local.bounds
     left, right = knots[:-1, 0].copy(), knots[1:, 0].copy()
@@ -131,4 +88,50 @@ def section_surface(polygon, section, *, material=9, max_triangles=65536):
     if len(coordinates) != 4 * len(pieces):
         raise ValueError("Roof section triangulator returned a non-triangle")
     triangles = coordinates.reshape(-1, 4, 2)[:, :3]
-    return pack(triangles, owners, section, material, max_triangles)
+    if len(triangles) == 0 or len(triangles) > max_triangles:
+        raise ValueError("Roof section output exceeds its triangle capacity")
+    local = np.asarray(triangles, dtype=float).copy()
+    a, b, c = local.transpose(1, 2, 0)
+    cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    if np.any(abs(cross) <= 1e-12):
+        raise ValueError("Roof section contains an unresolved projected triangle")
+    local[cross < 0] = local[cross < 0, ::-1]
+    xy = local.reshape(-1, 2)
+    heights = np.interp(xy[:, 0], knots[:, 0], knots[:, 1])
+    run, cross = xy.T
+    east, north = section.axis_xy
+    vertices = np.c_[
+        run * east - cross * north + section.origin_xy[0],
+        run * north + cross * east + section.origin_xy[1],
+        heights,
+    ]
+    return vertices, xy, knots, owners
+
+
+def section_vertices(polygon, section, *, max_triangles=65536):
+    """Return triangle corners for shells without generating unused vertex attributes."""
+    return _section_geometry(polygon, section, max_triangles)[0]
+
+
+def section_surface(polygon, section, *, material=9, max_triangles=65536):
+    """Open ENU upper surface; part IDs identify successive section intervals."""
+    if (
+        isinstance(material, bool)
+        or not isinstance(material, (int, np.integer))
+        or not 0 <= material <= 65535
+    ):
+        raise ValueError("Roof material requires an unsigned 16-bit identifier")
+    vertices, xy, knots, owners = _section_geometry(polygon, section, max_triangles)
+    developed = np.r_[0, np.cumsum(np.linalg.norm(np.diff(knots, axis=0), axis=1))]
+    uv = np.c_[np.interp(xy[:, 0], knots[:, 0], developed), xy[:, 1]]
+    points = vertices.reshape(-1, 3, 3)
+    normals = np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0])
+    normals /= np.linalg.norm(normals, axis=1, keepdims=True)
+    return {
+        "vertices": vertices,
+        "faces": np.arange(len(vertices), dtype=np.uint32).reshape(-1, 3),
+        "normals": np.repeat(normals, 3, axis=0),
+        "uv": uv,
+        "materials": np.full(len(points), material, dtype=np.uint16),
+        "parts": np.asarray(owners, dtype=np.int32),
+    }

@@ -10,7 +10,7 @@ from outshine.architecture.buildings.modelling import (
     SkeletonLimits,
     prepare_hip,
 )
-from outshine.architecture.buildings.section_roofs import RoofSection, section_surface
+from outshine.architecture.buildings.section_roofs import RoofSection, section_vertices
 
 from .gable_windows import GableWindow, fit_gable_window
 from .roof_edges import FASCIA_DEPTH_M, GABLE_OVERHANG_M, GableOverhang, extended_gable
@@ -124,12 +124,10 @@ def gable_ends(footprint, plan, windows=None, neighbours=()):
 
 def compile_gable(footprint, plan, windows=None, neighbours=()):
     try:
-        roof = section_surface(footprint, plan.section)
+        vertices = section_vertices(footprint, plan.section)
     except (ValueError, shapely.GEOSException):
         return None
-    return roof["vertices"][roof["faces"]].reshape(-1, 3), gable_ends(
-        footprint, plan, windows, neighbours
-    )
+    return vertices, gable_ends(footprint, plan, windows, neighbours)
 
 
 def hip_roof(footprint, bottom, top, tags):
@@ -165,10 +163,16 @@ def hip_roof(footprint, bottom, top, tags):
     return PitchedRoof(eave, surface, np.empty((0, 3)))
 
 
-def pitched_roof(footprint, bottom, top, tags, *, infer_hip, sites, group, tops):
+def pitched_roof(
+    footprint, bottom, top, tags, *, infer_hip, sites, group, tops, fits=None
+):
     shape = tags.get("roof:shape", tags.get("roof_shape"))
     gable = gable_plan(footprint, bottom, top, tags)
     if gable is not None:
+        # Check regional eaves before fitting windows and triangulating.
+        # Keep the hip fallback when a failed gable could change the rise.
+        if fits is not None and not infer_hip and not fits(gable.eave):
+            return None
         near = sites.query(footprint, "dwithin", distance=4 * GABLE_OVERHANG_M)
         adjacent = [i for i in near if i not in group]
 
@@ -182,6 +186,8 @@ def pitched_roof(footprint, bottom, top, tags, *, infer_hip, sites, group, tops)
         windows = []
         mesh = compile_gable(footprint, gable, windows, obstacles(gable.eave))
         if mesh is not None:
+            if fits is not None and infer_hip and not fits(gable.eave):
+                return None
             return PitchedRoof(gable.eave, *mesh, tuple(windows), rim)
     if shape == "hipped" or (
         shape is None
@@ -190,7 +196,9 @@ def pitched_roof(footprint, bottom, top, tags, *, infer_hip, sites, group, tops)
         and 120 <= footprint.area <= 5500
         and tags.get("building", tags.get("class")) not in FLAT_FALLBACK_TYPES
     ):
-        return hip_roof(footprint, bottom, top, tags)
+        roof = hip_roof(footprint, bottom, top, tags)
+        if roof is not None and (fits is None or fits(roof.eave)):
+            return roof
     return None
 
 
@@ -255,6 +263,29 @@ def plan_roofs(
     def place(footprint, group):
         i = group[0]
         top = tops[group].min()
+        threshold = minimum_rise[group].max()
+
+        def fits(eave):
+            if top - eave < threshold:
+                return False
+            adjacent = tree.query(footprint, "intersects")
+            adjacent = adjacent[(tops[adjacent] > eave) & (bottoms[adjacent] < top)]
+            for j in adjacent:
+                if j in group:
+                    continue
+                other = footprints[j]
+                props = tags[j]
+                shape = props.get("roof:shape", props.get("roof_shape"))
+                flat_appendage = (
+                    bottoms[j] <= eave
+                    and tops[j] >= top
+                    and shape in (None, "flat")
+                    and other.area < MIN_GABLE_AREA
+                )
+                if not flat_appendage and footprint.intersection(other).area > 1e-6:
+                    return False
+            return True
+
         roof = pitched_roof(
             footprint,
             bottoms[group].max(),
@@ -264,25 +295,10 @@ def plan_roofs(
             sites=tree,
             tops=tops,
             group=group,
+            fits=fits,
         )
-        if roof is None or top - roof.eave < minimum_rise[group].max():
+        if roof is None:
             return
-        adjacent = tree.query(footprint, "intersects")
-        adjacent = adjacent[(tops[adjacent] > roof.eave) & (bottoms[adjacent] < top)]
-        for j in adjacent:
-            if j in group:
-                continue
-            other = footprints[j]
-            props = tags[j]
-            shape = props.get("roof:shape", props.get("roof_shape"))
-            flat_appendage = (
-                bottoms[j] <= roof.eave
-                and tops[j] >= top
-                and shape in (None, "flat")
-                and other.area < MIN_GABLE_AREA
-            )
-            if not flat_appendage and footprint.intersection(other).area > 1e-6:
-                return
         eaves[group] = roof.eave
         roofs.append((i, roof))
 
