@@ -25,23 +25,58 @@ def _cross(a, b):
     return a[0] * b[1] - a[1] * b[0]
 
 
+def _squared(v):
+    return v[0] ** 2 + v[1] ** 2
+
+
 def _simple_quads(q):
     """Choose the Delaunay diagonal only for unambiguous convex clockwise rings."""
     # Keep each axis contiguous across the batch for the repeated predicates.
     a, b, c, d = q.transpose(1, 2, 0).copy()
 
-    def squared(v):
-        return v[0] ** 2 + v[1] ** 2
-
     edges = (b - a, c - b, d - c, a - d)
-    scale = np.maximum.reduce([squared(edge) for edge in edges])
+    scale = np.maximum.reduce([_squared(edge) for edge in edges])
     turns = [_cross(edges[i - 1], edge) for i, edge in enumerate(edges)]
     convex = np.maximum.reduce(turns) < -1e-10 * scale
     # Incircle determinant relative to the last vertex. Leave nearly cyclic
     # rings to GEOS so ties keep the reference diagonal and triangle order.
     a, b, c = a - d, b - d, c - d
-    circle = squared(a) * _cross(b, c) + squared(b) * _cross(c, a) + squared(c) * _cross(a, b)
+    circle = _squared(a) * _cross(b, c) + _squared(b) * _cross(c, a) + _squared(c) * _cross(a, b)
     return convex & (abs(circle) > 1e-10 * scale**2), circle > 0
+
+
+def _simple_pentagons(points):
+    """Follow the two initial ears and their Delaunay flips on clockwise convex rings."""
+    xy = points.transpose(1, 2, 0).copy()
+    scale = _squared(np.ptp(xy, axis=0))
+    valid = np.ones(len(points), dtype=bool)
+    flip = []
+    for i in range(5):
+        a, b, c, d = (xy[j % 5] for j in range(i, i + 4))
+        a, b, c = a - d, b - d, c - d
+        ab, bc, ca = _cross(a, b), _cross(b, c), _cross(c, a)
+        # Across the five rotations these two turns test all ten triples,
+        # excluding concavities, stars and nearly collinear corners.
+        valid &= np.maximum(ab, bc) < -1e-10 * scale
+        circle = _squared(a) * bc + _squared(b) * ca + _squared(c) * ab
+        valid &= abs(circle) > 1e-10 * scale**2
+        flip.append(circle > 0)
+    # GEOS cuts ears 012 and 234. Test diagonal 02 against 14 first.
+    # Retain corner rotations after each flip, including the last triangle.
+    ac, bd, ce, da, eb = flip
+    keep_ac = np.where(ce, 0, np.where(ac, 1, 2))
+    flip_ac = np.where(bd, np.where(da, 5, 4), 3)
+    choice = np.where(eb, flip_ac, keep_ac)
+    corners = np.array([
+        [0, 2, 1, 2, 4, 3, 4, 2, 0],
+        [0, 2, 1, 0, 4, 3, 3, 2, 0],
+        [3, 2, 1, 0, 4, 3, 1, 0, 3],
+        [4, 2, 1, 2, 4, 3, 1, 0, 4],
+        [3, 2, 1, 1, 4, 3, 1, 0, 4],
+        [3, 2, 1, 0, 4, 3, 3, 1, 0],
+    ])
+    rows = np.flatnonzero(valid)
+    return rows, points[rows[:, None], corners[choice[rows]]].reshape(-1, 3, 3, 2)
 
 
 def _cell_triangles(cells):
@@ -53,7 +88,8 @@ def _cell_triangles(cells):
     polygon = shapely.get_type_id(cells) == shapely.GeometryType.POLYGON
     triangles = np.flatnonzero(polygon & (size == 4))
     quads = np.flatnonzero(polygon & (size == 5))
-    if len(triangles) + len(quads) < len(cells) // 2:
+    pentagons = np.flatnonzero(polygon & (size == 6))
+    if len(triangles) + len(quads) + len(pentagons) < len(cells) // 2:
         return _triangulate(cells)
 
     t = shapely.get_coordinates(cells[triangles]).reshape(-1, 4, 2)[:, :3]
@@ -66,6 +102,11 @@ def _cell_triangles(cells):
     counts = np.zeros(len(cells), dtype=np.intp)
     counts[triangles] = 1
     counts[quads[simple]] = 2
+    fans = None
+    if len(pentagons) >= 128:
+        points = shapely.get_coordinates(cells[pentagons]).reshape(-1, 6, 2)[:, :5]
+        rows, fans = _simple_pentagons(points)
+        counts[pentagons[rows]] = 3
     fallback = counts == 0
     other, parents = _triangulate(cells[fallback])
     counts[fallback] = np.bincount(parents, minlength=fallback.sum())
@@ -78,6 +119,8 @@ def _cell_triangles(cells):
         selected = simple & mask
         slots = start[quads[selected]]
         xy[slots[:, None] + [0, 1]] = q[selected][:, corners].reshape(-1, 2, 3, 2)
+    if fans is not None:
+        xy[start[pentagons[rows], None] + [0, 1, 2]] = fans
     xy[fallback[owner]] = other
     return xy, owner
 

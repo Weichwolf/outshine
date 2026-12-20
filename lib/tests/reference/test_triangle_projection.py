@@ -5,10 +5,47 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.geometry.triangle_projection import project_groups, project_triangles
+from outshine.geometry.triangle_projection import (
+    _cell_triangles,
+    _simple_pentagons,
+    _triangulate,
+    project_groups,
+    project_triangles,
+)
 
 
 class TriangleProjection(unittest.TestCase):
+    def test_pentagon_flips_match_delaunay_corner_order(self):
+        rng = np.random.default_rng(3491)
+        angles = np.sort(rng.uniform(0, 2 * np.pi, (1024, 5)), axis=1)[:, ::-1]
+        points = np.stack((np.cos(angles), 1.5 * np.sin(angles)), axis=2)
+        cells = shapely.polygons(points)
+        expected = _triangulate(cells)
+        with patch.object(shapely, "constrained_delaunay_triangles", wraps=shapely.constrained_delaunay_triangles) as cdt:
+            triangles, owners = _cell_triangles(cells)
+        self.assertLess(sum(len(call.args[0]) for call in cdt.call_args_list), 10)
+        np.testing.assert_array_equal(triangles, expected[0])
+        np.testing.assert_array_equal(owners, expected[1])
+        corners = triangles.reshape(-1, 9, 2)
+        indices = np.argmax((corners[:, :, None] == points[:, None]).all(axis=3), axis=2)
+        self.assertEqual(len(np.unique(indices, axis=0)), 6)
+
+    def test_ambiguous_pentagons_use_general_triangulation(self):
+        angle = -np.arange(5) * (2 * np.pi / 5)
+        cyclic = np.column_stack((np.cos(angle), np.sin(angle)))
+        convex = cyclic * [1., 2.]
+        concave = convex.copy()
+        concave[0] = [0., 0.]
+        flat = convex.copy()
+        flat[0] = (flat[1] + flat[4]) / 2
+        rings = np.stack((cyclic, convex[::-1], concave, flat, convex[[0, 2, 4, 1, 3]]))
+        rows, _ = _simple_pentagons(rings)
+        self.assertEqual(len(rows), 0)
+        cells = list(shapely.polygons(rings[:-1])) + [shapely.Point(0, 0), shapely.Polygon(convex)]
+        cells *= 64
+        for actual, expected in zip(_cell_triangles(cells), _triangulate(cells), strict=True):
+            np.testing.assert_array_equal(actual, expected)
+
     def test_group_projection_matches_separate_meshes_including_empty_contacts(self):
         triangle = shapely.Polygon([(1e-8, 0), (0, 1), (1, 0)])
         line = shapely.LineString([(0, 0), (2, 0)])
