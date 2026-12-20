@@ -7,7 +7,11 @@ import shapely
 
 from outshine.geometry.point_grid import PointGrid
 from outshine.geometry.polygons import individual_polygons
-from outshine.geometry.segment_crossings import bounded_pairs, segment_distance
+from outshine.geometry.segment_crossings import (
+    bounded_pairs,
+    polygon_clearance,
+    segment_distance,
+)
 from outshine.terrain.ground_surface import at_grade_width, route_area, route_strips
 from outshine.vegetation.site_cache import reuse_stem_mask
 from outshine.vegetation.woodland_prior import (
@@ -68,10 +72,17 @@ def _building_reservations(features, sites, keep):
                 owners, hits = pairs
                 active = keep[hits]
                 owners, hits = owners[active], hits[active]
-                gap = shapely.distance(batch[owners], shapely.points(sites.xy[hits]))
+                margin = (1 - OFFSET_GUARD) * BUILDING_SETBACK_M
+                xy = sites.xy[hits]
+                state = polygon_clearance(xy, batch, owners, margin, pad)
+                if state is not None:
+                    keep[hits[state == 1]] = False
+                    check = (state == -1) & keep[hits]
+                    owners, hits, xy = owners[check], hits[check], xy[check]
+                gap = shapely.distance(batch[owners], shapely.points(xy))
                 close = gap <= pad
                 owners, hits = owners[close], hits[close]
-                inside = gap[close] < (1 - OFFSET_GUARD) * BUILDING_SETBACK_M
+                inside = gap[close] < margin
             keep[hits[inside]] = False
             near = np.unique(owners[keep[hits]])
             yield shapely.buffer(batch[near], BUILDING_SETBACK_M, quad_segs=16)
