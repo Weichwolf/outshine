@@ -83,9 +83,53 @@ def _near_bank(obstacles, water, reach):
     return parts[np.unique(hits)]
 
 
+def _shore_sections(water):
+    """Split long shorelines into runs of up to sixteen original segments."""
+    rings = shapely.get_rings(shapely.get_parts(water))
+    xy = shapely.get_coordinates(rings)
+    sizes = shapely.get_num_coordinates(rings)
+    ends = sizes.cumsum()
+    # Repeat the last vertex of one run at the start of the next.
+    runs = (sizes + 14) // 16
+    offsets = np.arange(runs.sum()) - np.repeat(runs.cumsum() - runs, runs)
+    starts = np.repeat(ends - sizes, runs) + 16 * offsets
+    lengths = np.minimum(17, np.repeat(ends, runs) - starts)
+    owner = np.repeat(np.arange(len(starts)), lengths)
+    rows = np.arange(len(owner)) + (starts - lengths.cumsum() + lengths)[owner]
+    return shapely.linestrings(xy[rows], indices=owner)
+
+
 def bank_reservations(obstacles, water):
     """Keep whole obstacles within one bank reach plus one protection reach."""
-    return _near_bank(obstacles, water, 2 * SHORE_REACH_M)
+    reach = 2 * SHORE_REACH_M
+    if not isinstance(water, shapely.STRtree):
+        return _near_bank(obstacles, water, reach)
+    parts = simple_parts(obstacles)
+    if not len(parts) or shapely.is_empty(parts).all():
+        return parts[:0]
+    distance = reach + CONTACT_TOLERANCE_M
+    # Obstacles may extend past the tile. Bound the search by their full extent.
+    bounds = shapely.total_bounds(parts) + np.array([-1, -1, 1, 1]) * distance
+    nearby = water.geometries[water.query(shapely.box(*bounds))]
+    if not len(nearby):
+        return parts[:0]
+    sizes = shapely.get_num_coordinates(nearby)
+    polygons = (shapely.GeometryType.POLYGON, shapely.GeometryType.MULTIPOLYGON)
+    if (
+        len(parts) < 128 or sizes.max() < 128 or sizes.sum() > 500_000
+        or not np.isin(shapely.get_type_id(nearby), polygons).all()
+    ):
+        return _near_bank(parts, nearby, reach)
+    # Intersecting obstacles include those fully inside water. For disjoint
+    # parts the closest point must be on a shell or a hole boundary.
+    keep = np.zeros(len(parts), dtype=bool)
+    keep[shapely.STRtree(parts).query(nearby, predicate="intersects")[1]] = True
+    remaining = np.flatnonzero(~keep)
+    if len(remaining):
+        index = shapely.STRtree(parts[remaining])
+        _, hits = index.query(_shore_sections(nearby), predicate="dwithin", distance=distance)
+        keep[remaining[hits]] = True
+    return parts[keep]
 
 
 def bank_paving(routes, contacts):

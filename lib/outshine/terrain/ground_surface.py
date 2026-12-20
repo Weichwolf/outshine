@@ -324,10 +324,17 @@ def carriageway_footprint(roads):
 
 def _route_nodes(routes):
     nodes = {}
-    for i, (_, axis, _, _) in enumerate(routes):
-        coords = axis.coords
-        for point, neighbour in ((coords[0], coords[1]), (coords[-1], coords[-2])):
-            nodes.setdefault(point[:2], []).append((i, neighbour[:2]))
+    if not routes:
+        return nodes
+    lines = np.asarray([axis for _, axis, _, _ in routes])
+    xy = shapely.get_coordinates(lines)
+    sizes = shapely.get_num_coordinates(lines)
+    ends = sizes.cumsum()
+    starts = ends - sizes
+    tips = xy[np.column_stack((starts, starts + 1, ends - 1, ends - 2))].tolist()
+    for i, (a, b, c, d) in enumerate(tips):
+        nodes.setdefault(tuple(a), []).append((i, tuple(b)))
+        nodes.setdefault(tuple(c), []).append((i, tuple(d)))
     return nodes
 
 

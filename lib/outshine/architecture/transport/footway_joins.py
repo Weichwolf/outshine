@@ -73,41 +73,58 @@ def footway_turns(paths, nodes, eligible, bounds):
     }
     if not junctions:
         return
-    t = np.linspace(0, 1, 7)[:, None]
-    for i in eligible:
-        coords = list(paths[i][1].coords)
-        for j in range(1, len(coords) - 1):
-            arms = junctions.get(coords[j][:2])
+    indices = list(eligible)
+    lines = np.asarray([paths[i][1] for i in indices])
+    xy = shapely.get_coordinates(lines).tolist()
+    start = 0
+    for i, size in zip(indices, shapely.get_num_coordinates(lines).tolist(), strict=True):
+        for j in range(start + 1, start + size - 1):
+            arms = junctions.get(tuple(xy[j]))
             if arms is not None:
-                arms.extend(((i, coords[j - 1][:2]), (i, coords[j + 1][:2])))
+                arms.extend(((i, tuple(xy[j - 1])), (i, tuple(xy[j + 1]))))
+        start += size
+
+    # Keep junction and angle order when fitting the three possible turns.
+    centres, ends, widths = [], [], []
     for point, arms in junctions.items():
-        # Keep crossroads and more complex plazas under their own layout.
         if len(arms) != 3:
             continue
-        widths = {paths[i][2] for i, _ in arms}
-        if len(widths) != 1:
+        sizes = {paths[i][2] for i, _ in arms}
+        if len(sizes) != 1:
             continue
-        width = widths.pop()
-        vectors = np.array([end for _, end in arms]) - point
-        lengths = np.linalg.norm(vectors, axis=1)
-        if not lengths.all():
-            continue
-        angles = np.arctan2(vectors[:, 1], vectors[:, 0])
-        order = np.argsort(angles)
-        directions = vectors / lengths[:, None]
-        for a, b in zip(order, np.roll(order, -1), strict=True):
-            angle = (angles[b] - angles[a]) % (2 * np.pi)
-            if not np.pi / 4 <= angle <= 3 * np.pi / 4:
-                continue
-            # The parallel edges meet half a width times cot(angle/2) along
-            # each arm. End the turn before halfway to the next vertex.
-            cot = 1 / np.tan(angle / 2)
-            along = width * cot / 2
-            reach = min(2.5 * width, min(lengths[a], lengths[b]) / 2)
-            tangent = min(width * cot, reach - along)
-            if tangent < width / 4:
-                continue
-            u, v = directions[a], directions[b]
-            corner = point + along * u + width / 2 * np.array([-u[1], u[0]])
-            curve = corner + tangent * ((1 - t) ** 2 * u + t**2 * v)
-            yield shapely.Polygon([point, *curve])
+        centres.append(point)
+        ends.append([end for _, end in arms])
+        widths.append(sizes.pop())
+    if centres:
+        yield from _turn_polygons(np.asarray(centres), np.asarray(ends), np.asarray(widths))
+
+
+def _turn_polygons(points, ends, widths):
+    """Fit inner tangents in angular order for equal-width three-arm junctions."""
+    vectors = ends - points[:, None]
+    lengths = np.linalg.norm(vectors, axis=2)
+    angles = np.arctan2(vectors[:, :, 1], vectors[:, :, 0])
+    order = np.argsort(angles, axis=1)
+    ordered = np.take_along_axis(angles, order, axis=1)
+    turns = (np.roll(ordered, -1, axis=1) - ordered) % (2 * np.pi)
+    rows, slots = np.nonzero(
+        lengths.all(axis=1)[:, None] & (turns >= np.pi / 4) & (turns <= 3 * np.pi / 4)
+    )
+    a, b = order[rows, slots], order[rows, (slots + 1) % 3]
+    width = widths[rows]
+    # End the turn before halfway to the next vertex on either arm.
+    cot = 1 / np.tan(turns[rows, slots] / 2)
+    along = width * cot / 2
+    reach = np.minimum(2.5 * width, np.minimum(lengths[rows, a], lengths[rows, b]) / 2)
+    tangent = np.minimum(width * cot, reach - along)
+    keep = tangent >= width / 4
+    if not keep.any():
+        return
+    rows, a, b = rows[keep], a[keep], b[keep]
+    u = vectors[rows, a] / lengths[rows, a, None]
+    v = vectors[rows, b] / lengths[rows, b, None]
+    normal = u[:, ::-1] * [-1, 1]
+    corner = points[rows] + along[keep, None] * u + width[keep, None] / 2 * normal
+    t = np.linspace(0, 1, 7)[:, None]
+    curve = corner[:, None] + tangent[keep, None, None] * ((1 - t) ** 2 * u[:, None] + t**2 * v[:, None])
+    yield from shapely.polygons(np.concatenate((points[rows, None], curve), axis=1))
