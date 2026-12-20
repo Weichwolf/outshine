@@ -44,6 +44,7 @@ def _build(ctx, shader, batch, segments):
     shader["origin"].value = tuple(origin)
     shader["scale"].value = tuple(side / np.maximum(span, 1e-6))
     shader["side"].value = side
+    shader["laneShift"].value = 0
     shader["build"].value = True
     shader["contacts"].value = False
     shader["faces"].value = False
@@ -68,7 +69,10 @@ def _build(ctx, shader, batch, segments):
         # Keep atomics on a fresh counter after each host readback.
         state = bind(5, data=bytes(12))
         shader["build"].value = False
-        shader.run((len(boxes) + 127) // 128)
+        # Only segment crossings have wide queries without early face exits.
+        shift = 0 if faces or ends else 3
+        shader["laneShift"].value = shift
+        shader.run(((len(boxes) << shift) + 127) // 128)
         ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT | moderngl.SHADER_STORAGE_BARRIER_BIT)
         count, failed = np.frombuffer(state.read(8), dtype="u4")
         if failed:

@@ -9,7 +9,7 @@ layout(std430, binding=4) writeonly buffer Matches { uvec2 matches[]; };
 layout(std430, binding=5) buffer Counter { uint count; uint overflow; uint blocks; };
 layout(std430, binding=6) readonly buffer Corners { uvec2 corners[]; };
 uniform dvec2 origin, scale;
-uniform int side;
+uniform int side, laneShift;
 uniform bool build, contacts, faces;
 
 dvec4 envelope(dvec4 line) {
@@ -27,6 +27,22 @@ int sideOf(dvec2 a, dvec2 b, dvec2 p, double tolerance) {
     return int(det > tolerance) - int(det < -tolerance);
 }
 
+bool separated(dvec4 line, dvec4 edge, bool square) {
+    dvec2 a = line.xy, b = line.zw, p = edge.xy, q = edge.zw;
+    dvec2 span = max(max(abs(a), abs(b)), max(abs(p), abs(q)));
+    double scale = max(1.0LF, max(span.x, span.y));
+    double tol = 1.4210854715202004e-14LF * scale * scale;
+    if (square) {
+        // For a snap box take the extreme corners along the segment
+        // normal. The box diagonal itself need not touch the segment.
+        if ((q.x > p.x) == (q.y > p.y)) {
+            a = line.xw;
+            b = line.zy;
+        }
+    } else if (sideOf(a, b, p, tol) * sideOf(a, b, q, tol) > 0) return true;
+    return sideOf(p, q, a, tol) * sideOf(p, q, b, tol) > 0;
+}
+
 int contact(dvec2 a, dvec2 b, dvec2 c, dvec2 p, dvec2 q) {
     dvec2 span = max(max(abs(a), abs(b)), max(abs(c), max(abs(p), abs(q))));
     double scale = max(1.0LF, max(span.x, span.y));
@@ -41,7 +57,11 @@ int contact(dvec2 a, dvec2 b, dvec2 c, dvec2 p, dvec2 q) {
 }
 
 void main() {
-    uint row = gl_GlobalInvocationID.x;
+    // Long oblique cuts span many grid cells. Share their traversal
+    // between adjacent invocations, one visit per cell.
+    int lanes = 1 << laneShift;
+    int lane = int(gl_GlobalInvocationID.x) & (lanes - 1);
+    uint row = gl_GlobalInvocationID.x >> laneShift;
     if (!build && failed != 0u) { atomicOr(overflow, 1u); return; }
     if (row >= uint(build ? segments.length() : queries.length() / (faces ? 3 : 2))) return;
     uint first = row * (faces ? 3u : 2u);
@@ -54,58 +74,60 @@ void main() {
     }
     ivec2 lo = cell(box.xy), hi = cell(box.zw);
     // Pathological clusters or tile-spanning boxes fall back to the CPU.
-    if ((hi.x - lo.x + 1) * (hi.y - lo.y + 1) > 16384) {
+    int width = hi.x - lo.x + 1;
+    int cells = width * (hi.y - lo.y + 1);
+    if (cells > 16384) {
         if (build) atomicOr(failed, 1u);
         else atomicOr(overflow, 1u);
         return;
     }
-    int budget = 32768;
-    for (int y = lo.y; y <= hi.y; ++y) {
-        for (int x = lo.x; x <= hi.x; ++x) {
-            int key = y * side + x;
-            if (build) {
-                uint node = atomicAdd(nodes, 1u);
-                if (node >= uint(links.length())) {
-                    atomicOr(failed, 1u);
-                    return;
-                }
-                uint previous = atomicExchange(head[key], node + 1u);
-                links[node] = uvec2(row, previous);
-                continue;
+    int budget = 32768 >> laneShift;
+    for (int slot = lane; slot < cells; slot += lanes) {
+        int x = lo.x + slot % width, y = lo.y + slot / width;
+        int key = y * side + x;
+        if (build) {
+            uint node = atomicAdd(nodes, 1u);
+            if (node >= uint(links.length())) {
+                atomicOr(failed, 1u);
+                return;
             }
-            uint next = head[key];
-            while (next != 0u) {
-                // Bound aggregate work even when many queries share a dense cell.
-                --budget;
-                if (budget == 0 || ((budget & 255) == 0 && atomicAdd(blocks, 1u) >= 131072u)) {
-                    atomicOr(overflow, 1u);
-                    return;
-                }
-                uvec2 item = links[next - 1u];
-                next = item.y;
-                dvec4 other = segments[item.x];
-                dvec4 edge = envelope(other);
-                if (any(lessThan(edge.zw, box.xy)) || any(lessThan(box.zw, edge.xy))) continue;
-                // Only the first common cell owns the pair.
-                if (max(lo, cell(edge.xy)) != ivec2(x, y)) continue;
-                // Existing endpoints already contribute their snap squares.
-                bool found = false;
-                if (faces) {
-                    int hit = contact(line.xy, line.zw, third, other.xy, other.zw);
-                    if (hit < 0) continue;
-                    found = hit > 0;
-                } else if (contacts) {
-                    if (any(equal(corners[item.x], uvec2(row)))) continue;
-                } else if (line.xy == other.xy || line.zw == other.xy ||
-                           line.xy == other.zw || line.zw == other.zw) continue;
-                uint index = atomicAdd(count, 1u);
-                if (index >= uint(matches.length())) {
-                    atomicOr(overflow, 1u);
-                    return;
-                }
-                matches[index] = uvec2(row, found ? 0xffffffffu : item.x);
-                if (found) return;
+            uint previous = atomicExchange(head[key], node + 1u);
+            links[node] = uvec2(row, previous);
+            continue;
+        }
+        uint next = head[key];
+        while (next != 0u) {
+            // Bound aggregate work even when many queries share a dense cell.
+            --budget;
+            if (budget == 0 || ((budget & 255) == 0 && atomicAdd(blocks, 1u) >= 131072u)) {
+                atomicOr(overflow, 1u);
+                return;
             }
+            uvec2 item = links[next - 1u];
+            next = item.y;
+            dvec4 other = segments[item.x];
+            dvec4 edge = envelope(other);
+            if (any(lessThan(edge.zw, box.xy)) || any(lessThan(box.zw, edge.xy))) continue;
+            // Only the first common cell owns the pair.
+            if (max(lo, cell(edge.xy)) != ivec2(x, y)) continue;
+            // Existing endpoints already contribute their snap squares.
+            bool found = false;
+            if (faces) {
+                int hit = contact(line.xy, line.zw, third, other.xy, other.zw);
+                if (hit < 0) continue;
+                found = hit > 0;
+            } else if (contacts) {
+                if (any(equal(corners[item.x], uvec2(row)))) continue;
+            } else if (line.xy == other.xy || line.zw == other.xy ||
+                       line.xy == other.zw || line.zw == other.zw) continue;
+            if (!faces && separated(line, other, contacts)) continue;
+            uint index = atomicAdd(count, 1u);
+            if (index >= uint(matches.length())) {
+                atomicOr(overflow, 1u);
+                return;
+            }
+            matches[index] = uvec2(row, found ? 0xffffffffu : item.x);
+            if (found) return;
         }
     }
 }
