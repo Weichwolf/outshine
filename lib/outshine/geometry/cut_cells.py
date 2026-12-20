@@ -4,6 +4,8 @@ import numpy as np
 import shapely
 
 from outshine.geometry.cut_nodes import CutRings, cut_nodes
+from outshine.geometry.cut_samples import CutSamples, check_islands
+from outshine.geometry.triangle_projection import simple_quads
 
 SHORT_CYCLE = 8
 
@@ -69,7 +71,32 @@ def _faces(xy, start, paths, sizes, offsets):
     return faces, shell
 
 
-def _short_faces(xy, start, lengths, successor, node):
+def _pack_convex(xy, start, lengths, closed, owner, batches):
+    # Only straight edges give one coordinate per graph node. Bent arcs
+    # and borderline orientation or diagonal tests retain the polygon path.
+    straight = np.flatnonzero(np.all(lengths[closed] == 1, axis=1))
+    if not len(straight):
+        return closed
+    rings = xy[start[closed[straight]]]
+    if closed.shape[1] == 3:
+        a, b, c = rings.transpose(1, 2, 0)
+        u, v = b - a, c - a
+        guard = 16 * np.finfo(float).eps * max(1., abs(u).max(), abs(v).max()) ** 2
+        use = u[0] * v[1] - u[1] * v[0] < -guard
+        first = use
+    else:
+        simple, first, concave = simple_quads(rings)
+        use = simple & ~concave
+    if not use.any():
+        return closed
+    ids = straight[use]
+    packed = closed[ids]
+    batches.append((packed[:, 0], rings[use], first[use]))
+    owner[packed] = packed[:, :1]
+    return np.delete(closed, ids, axis=0)
+
+
+def _short_faces(xy, start, lengths, successor, node, batches):
     # GEOS emits shells in the order of their first directed edge. Discard
     # walks once they reach an earlier edge or revisit the start.
     ids = np.arange(len(start))
@@ -113,6 +140,10 @@ def _short_faces(xy, start, lengths, successor, node):
             simple = np.all(np.diff(np.sort(corners.T, axis=1), axis=1) > 0, axis=1)
         if not simple.all():
             closed = closed[simple]
+            if not len(closed):
+                continue
+        if batches is not None and step in (2, 3) and len(closed) >= 128:
+            closed = _pack_convex(xy, start, lengths, closed, owner, batches)
             if not len(closed):
                 continue
         offsets = np.arange(len(closed) + 1) * closed.shape[1]
@@ -195,7 +226,7 @@ def _batched_cells(border):
     return _line_cells(shapely.get_coordinates(lines), shapely.get_num_coordinates(lines), lines=lines)
 
 
-def _line_cells(xy, sizes, vertices=None, *, lines=None):
+def _line_cells(xy, sizes, vertices=None, *, lines=None, compact=False):
     last = sizes.cumsum() - 1
     start = np.column_stack((last - sizes + 1, last)).ravel()
     points = xy[start]
@@ -205,12 +236,16 @@ def _line_cells(xy, sizes, vertices=None, *, lines=None):
         return None
     successor, node = graph
     lengths = np.repeat(sizes - 1, 2)
-    polygons, owner = _short_faces(xy, start, lengths, successor, node)
+    batches = [] if compact else None
+    polygons, owner = _short_faces(xy, start, lengths, successor, node, batches)
     witnesses = _long_faces(xy, start, lengths, successor, node, polygons, owner)
     active = owner == np.arange(len(owner))
     heads = np.flatnonzero(active)
     # A disconnected island inside a shell needs GEOS hole assignment.
     if len(witnesses) > 1:
+        if batches:
+            check_islands(batches, points[witnesses], polygons)
+            heads = heads[~shapely.is_missing(polygons[heads])]
         tree = shapely.STRtree(shapely.points(points[witnesses]))
         rows, _ = tree.query(polygons[heads], predicate="contains")
         active[heads[rows]] = False
@@ -230,6 +265,8 @@ def _line_cells(xy, sizes, vertices=None, *, lines=None):
     slow = ~fast[edges]
     polygons[edges[slow]] = cells[slow]
     active[edges[slow]] = True
+    if batches:
+        return CutSamples.assemble(batches, active, polygons)
     return polygons[active]
 
 
@@ -242,12 +279,12 @@ def cut_cells(border):
     return shapely.get_parts(shapely.polygonize([border]))
 
 
-def crossing_cells(rings, edges, grid):
+def crossing_cells(rings, edges, grid, *, compact=False):
     """Split terrain at footprint edges, preserving GEOS traversal order."""
     if len(rings) >= 128:
         paths = cut_nodes(rings, edges, grid)
         if paths is not None:
-            cells = _line_cells(*paths)
+            cells = _line_cells(*paths, compact=compact)
             if cells is not None:
                 return cells
     if isinstance(rings, CutRings):

@@ -97,6 +97,7 @@ class SegmentComputeTest(unittest.TestCase):
                 self.assertEqual(indices[5], 1)
                 actual = surface_labels(points, base, footprints, cover_base=eligible)
                 np.testing.assert_array_equal(actual, expected)
+                np.testing.assert_array_equal(surface_labels(xy, base, footprints, cover_base=eligible), expected)
         self.assertIsNone(surface_part_kernel.get())
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
@@ -168,6 +169,7 @@ class SegmentComputeTest(unittest.TestCase):
             with patch("outshine.geometry.segment_crossings.bounded_pairs", side_effect=AssertionError):
                 np.testing.assert_array_equal(triangle_parents(ground, source, samples), expected)
                 np.testing.assert_array_equal(triangle_parents(ground, None, samples), expected)
+                np.testing.assert_array_equal(triangle_parents(ground, None, points), expected)
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_ordered_paths_with_shared_corners_and_diagonal_cuts(self):

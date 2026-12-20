@@ -73,7 +73,10 @@ def bounded_pairs(index, blocks, budget, *, predicate=None):
 
 def _grid_parents(grid, ground, source, samples):
     xy = np.ascontiguousarray(ground[:, :, :2])
-    points = shapely.get_coordinates(samples)
+    numeric = isinstance(samples, np.ndarray) and samples.ndim == 2
+    points = np.ascontiguousarray(samples, dtype=float) if numeric else shapely.get_coordinates(samples)
+    if points.shape[1:] != (2,):
+        return None
     if len(points) != len(samples) or not np.isfinite(xy).all() or not np.isfinite(points).all():
         return None
     with grid(xy, parent_count=len(points)) as query:
@@ -85,7 +88,8 @@ def _grid_parents(grid, ground, source, samples):
     if len(pending):
         if source is None:
             source = shapely.polygons(xy)
-        cells, faces = shapely.STRtree(source).query(samples[pending], predicate="within")
+        subset = shapely.points(samples[pending]) if numeric else samples[pending]
+        cells, faces = shapely.STRtree(source).query(subset, predicate="within")
         if np.any(cells[1:] == cells[:-1]):
             direct = np.flatnonzero(owners >= 0)
             rows = np.concatenate((direct, pending[cells]))
@@ -107,6 +111,8 @@ def triangle_parents(ground, source, samples):
         pairs = _grid_parents(grid, ground, source, samples)
         if pairs is not None:
             return pairs
+    if isinstance(samples, np.ndarray) and samples.ndim == 2:
+        samples = shapely.points(samples)
     if source is None:
         source = shapely.polygons(ground[:, :, :2])
     tree = shapely.STRtree(source)
@@ -229,14 +235,17 @@ def first_containing_parts(points, parts):
     kernel = surface_part_kernel.get()
     if kernel is None or not 4096 <= len(points) <= 1000000 or not 1 <= len(parts) <= 500000:
         return None
-    if not np.all(shapely.get_type_id(points) == shapely.GeometryType.POINT):
+    numeric = isinstance(points, np.ndarray) and points.ndim == 2
+    if not numeric and not np.all(shapely.get_type_id(points) == shapely.GeometryType.POINT):
         return None
     if not np.all(shapely.get_type_id(parts) == shapely.GeometryType.POLYGON):
         return None
     count = shapely.get_num_coordinates(parts).sum()
     if not 4 <= count <= 500000:
         return None
-    xy = shapely.get_coordinates(points)
+    xy = np.ascontiguousarray(points, dtype=float) if numeric else shapely.get_coordinates(points)
+    if xy.shape[1:] != (2,):
+        return None
     rings, parent = shapely.get_rings(parts, return_index=True)
     vertices, ring = shapely.get_coordinates(rings, return_index=True)
     if len(xy) != len(points) or not np.isfinite(xy).all() or not np.isfinite(vertices).all():

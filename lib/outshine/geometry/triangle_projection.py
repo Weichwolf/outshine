@@ -3,6 +3,8 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.cut_samples import CutSamples
+
 
 def height_on_triangles(xy, xyz):
     """Evaluate each nonvertical triangle at its own batch of planar points."""
@@ -39,7 +41,7 @@ def _squared(v):
     return v[0] ** 2 + v[1] ** 2
 
 
-def _simple_quads(q):
+def simple_quads(q):
     """Choose the diagonal and ear order for unambiguous clockwise rings."""
     # Keep each axis contiguous across the batch for the repeated predicates.
     a, b, c, d = q.transpose(1, 2, 0).copy()
@@ -114,7 +116,7 @@ def _cell_triangles(cells):
     clockwise = _cross(b - a, c - a) < 0
     triangles = triangles[clockwise]
     q = shapely.get_coordinates(cells[quads]).reshape(-1, 5, 2)[:, :4]
-    simple, first, concave = _simple_quads(q)
+    simple, first, concave = simple_quads(q)
 
     counts = np.zeros(len(cells), dtype=np.intp)
     counts[triangles] = 1
@@ -158,9 +160,9 @@ def project_triangles(cells, ground, *, corner_tolerance=0.0):
     return vertices, np.arange(len(vertices)).reshape(-1, 3)
 
 
-def project_groups(cells, ground, counts, *, corner_tolerance=0.0):
+def project_groups(cells, ground, counts, *, corner_tolerance=0.0, rows=None):
     """Lift consecutive cell groups together, with independent face indices."""
-    vertices, owner = _project(cells, ground, corner_tolerance)
+    vertices, owner = _project(cells, ground, corner_tolerance, rows)
     # A polygon can emit several triangles or none. Use the source rows
     # rather than the number of triangles to preserve empty groups.
     start = 0
@@ -169,8 +171,11 @@ def project_groups(cells, ground, counts, *, corner_tolerance=0.0):
         start = end
 
 
-def _project(cells, ground, corner_tolerance):
-    xy, owner = _cell_triangles(cells)
+def _project(cells, ground, corner_tolerance, rows=None):
+    if isinstance(cells, CutSamples):
+        xy, owner = cells.triangulate(rows, _cell_triangles)
+    else:
+        xy, owner = _cell_triangles(cells if rows is None else cells[rows])
     fields = ground.shape[2]
     vertices = np.empty((len(owner), 3, fields), dtype=np.result_type(xy, ground))
     # Bound temporary plane and snap arrays independently of the tile size.
