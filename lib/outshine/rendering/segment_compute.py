@@ -1,4 +1,4 @@
-"""Reuse a tile's segment grid for crossings and snap-square contacts."""
+"""Index segment contacts and triangle ownership on the offscreen GPU."""
 
 from contextlib import ExitStack, contextmanager
 from functools import lru_cache
@@ -22,16 +22,16 @@ def segment_compute(ctx):
             return compute_program(ctx, resources, "segment_pairs.comp")
 
         @contextmanager
-        def grid(segments):
+        def grid(segments, *, parent_count=0):
             with ExitStack() as batch:
-                yield _build(ctx, program(), batch, segments)
+                yield _build(ctx, program(), batch, segments, parent_count)
 
         token = segment_grid.set(grid)
         resources.callback(segment_grid.reset, token)
         yield
 
 
-def _build(ctx, shader, batch, segments):
+def _build(ctx, shader, batch, segments, parent_count):
     def bind(slot, **kwargs):
         buf = ctx.buffer(**kwargs)
         batch.callback(buf.release)
@@ -39,12 +39,15 @@ def _build(ctx, shader, batch, segments):
         return buf
 
     side = max(1, int(0.5 * np.sqrt(len(segments))))
-    origin = segments.reshape(-1, 2).min(axis=0)
-    span = segments.reshape(-1, 2).max(axis=0) - origin
+    x, y = segments.reshape(-1, 2).T
+    origin = np.array([x.min(), y.min()])
+    span = np.array([x.max(), y.max()]) - origin
+    parents = parent_count > 0
     shader["origin"].value = tuple(origin)
     shader["scale"].value = tuple(side / np.maximum(span, 1e-6))
     shader["side"].value = side
     shader["laneShift"].value = 0
+    shader["parents"].value = parents
     shader["build"].value = True
     shader["contacts"].value = False
     shader["faces"].value = False
@@ -55,13 +58,14 @@ def _build(ctx, shader, batch, segments):
     edges.bind_to_storage_buffer(3)
     edges.bind_to_storage_buffer(6)
     edges.bind_to_storage_buffer(7)
-    matches = bind(4, reserve=8 * min(1 << 22, max(1 << 18, 16 * len(segments))))
+    capacity = parent_count or min(1 << 22, max(1 << 18, 16 * len(segments)))
+    matches = bind(4, reserve=8 * capacity)
     bind(5, data=bytes(12))
     shader.run((len(segments) + 127) // 128)
     ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
 
     def query(boxes, *ends, faces=False, all_faces=False, triangles=None):
-        if boxes.nbytes > 128 << 20:
+        if boxes.nbytes > 128 << 20 or (parents and len(boxes) != parent_count):
             return None
         faces = faces or all_faces
         shader["faces"].value = faces
@@ -79,13 +83,15 @@ def _build(ctx, shader, batch, segments):
         state = bind(5, data=bytes(12))
         shader["build"].value = False
         # Only segment crossings have wide queries without early face exits.
-        shift = 0 if faces or ends else 3
+        shift = 0 if parents or faces or ends else 3
         shader["laneShift"].value = shift
         shader.run(((count << shift) + 127) // 128)
         ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT | moderngl.SHADER_STORAGE_BARRIER_BIT)
         count, failed = np.frombuffer(state.read(8), dtype="u4")
         if failed:
             return None
+        if parents:
+            return np.frombuffer(matches.read(8 * len(boxes)), dtype="i4")[::2]
         data = matches.read(8 * int(count)) if count else b""
         return np.frombuffer(data, dtype="u4").reshape(-1, 2).T
 

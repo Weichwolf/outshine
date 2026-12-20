@@ -7,7 +7,11 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.cut_nodes import cut_nodes
-from outshine.geometry.segment_crossings import grid_crossings, segment_grid
+from outshine.geometry.segment_crossings import (
+    grid_crossings,
+    segment_grid,
+    triangle_parents,
+)
 from outshine.rendering.compute import supports_compute
 from outshine.rendering.image import gl_context
 from outshine.terrain import wall_ground
@@ -34,6 +38,31 @@ class SegmentComputeTest(unittest.TestCase):
     def test_no_compute_keeps_cpu_path(self):
         with self.compute(SimpleNamespace(version_code=410)):
             self.assertIsNone(segment_grid.get())
+
+    def test_parents_preserve_boundary_predicates_and_overlapping_face_order(self):
+        xy = np.indices((48, 48)).reshape(2, -1).T.astype(float)
+        faces = xy[:, None] + np.array([[0., 0.], [1., 0.], [0., 1.]])
+        faces[::2] = faces[::2, ::-1]
+        ground = np.dstack((faces, np.ones(faces.shape[:2])))
+        samples = shapely.points(np.vstack((xy + .25, xy + .75)))
+        ctx = self.context()
+        with self.compute(ctx):
+            source = shapely.polygons(faces)
+            expected = shapely.STRtree(source).query(samples, predicate="within")
+            with patch("shapely.STRtree", side_effect=AssertionError):
+                np.testing.assert_array_equal(triangle_parents(ground, source, samples), expected)
+
+            ground[-1] = ground[0]
+            source = shapely.polygons(ground[:, :, :2])
+            points = np.vstack((xy + .25, xy + .75))
+            points[-4:] = [
+                [0., 0.], [.5, .5], [.5, np.nextafter(.5, 0.)], [.5, np.nextafter(.5, 1.)],
+            ]
+            samples = shapely.points(points)
+            expected = shapely.STRtree(source).query(samples, predicate="within")
+            with patch("outshine.geometry.segment_crossings.bounded_pairs", side_effect=AssertionError):
+                np.testing.assert_array_equal(triangle_parents(ground, source, samples), expected)
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_ordered_paths_with_shared_corners_and_diagonal_cuts(self):
         xy = np.indices((40, 40)).reshape(2, -1).T - 20

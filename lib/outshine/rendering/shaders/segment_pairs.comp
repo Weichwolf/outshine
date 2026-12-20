@@ -1,7 +1,7 @@
 #version 430
 // Index closed segment envelopes. The CPU resolves intersection and snap ties.
 layout(local_size_x=128) in;
-layout(std430, binding=0) readonly buffer Segments { dvec4 segments[]; };
+layout(std430, binding=0) readonly buffer Segments { dvec2 vertices[]; };
 layout(std430, binding=1) buffer Grid { uint nodes; uint failed; uint head[]; };
 layout(std430, binding=2) buffer Links { uvec2 links[]; };
 layout(std430, binding=3) readonly buffer Queries { dvec2 queries[]; };
@@ -11,7 +11,7 @@ layout(std430, binding=6) readonly buffer Corners { uvec2 corners[]; };
 layout(std430, binding=7) readonly buffer Indices { uint indices[]; };
 uniform dvec2 origin, scale;
 uniform int side, laneShift;
-uniform bool build, contacts, faces, allFaces, indexed;
+uniform bool build, contacts, faces, allFaces, indexed, parents;
 
 dvec4 envelope(dvec4 line) {
     return dvec4(min(line.xy, line.zw), max(line.xy, line.zw));
@@ -61,6 +61,34 @@ dvec2 corner(uint i) {
     return queries[indexed ? indices[i] : i];
 }
 
+// A point belongs to at most one ordinary terrain face. Defer overlaps
+// and uncertain edge signs to the ordered CPU query.
+void locate(uint row) {
+    dvec2 point = queries[row];
+    ivec2 tile = cell(point);
+    uint next = head[tile.y * side + tile.x];
+    int owner = -1;
+    for (int step = 0; next != 0u; ++step) {
+        if (step >= 256) { owner = -2; break; }
+        uvec2 item = links[next - 1u];
+        next = item.y;
+        uint i = 3u * item.x;
+        dvec2 a = vertices[i], b = vertices[i + 1u], c = vertices[i + 2u];
+        if (any(lessThan(point, min(min(a, b), c))) || any(greaterThan(point, max(max(a, b), c)))) continue;
+        dvec2 span = max(max(abs(a), abs(b)), abs(c));
+        double size = max(1.0LF, max(span.x, span.y));
+        double tol = 1.4210854715202004e-14LF * size * size;
+        int ab = sideOf(a, b, point, tol);
+        int bc = sideOf(b, c, point, tol);
+        int ca = sideOf(c, a, point, tol);
+        int low = min(ab, min(bc, ca)), high = max(ab, max(bc, ca));
+        if (low < 0 && high > 0) continue;
+        if (low == 0 || high == 0 || owner >= 0) { owner = -2; break; }
+        owner = int(item.x);
+    }
+    matches[row] = uvec2(uint(owner), 0u);
+}
+
 void main() {
     // Long oblique cuts span many grid cells. Share their traversal
     // between adjacent invocations, one visit per cell.
@@ -68,13 +96,21 @@ void main() {
     int lane = int(gl_GlobalInvocationID.x) & (lanes - 1);
     uint row = gl_GlobalInvocationID.x >> laneShift;
     if (!build && failed != 0u) { atomicOr(overflow, 1u); return; }
+    if (parents && !build) {
+        if (row < uint(queries.length())) locate(row);
+        return;
+    }
     int size = indexed ? indices.length() : queries.length();
-    if (row >= uint(build ? segments.length() : size / (faces ? 3 : 2))) return;
+    uint stride = parents ? 3u : 2u;
+    if (row >= (build ? uint(vertices.length()) / stride : uint(size / (faces ? 3 : 2)))) return;
     uint first = row * (faces ? 3u : 2u);
-    dvec4 line = build ? segments[row] : dvec4(corner(first), corner(first + 1u));
+    dvec4 line = build ? dvec4(vertices[row * stride], vertices[row * stride + 1u]) : dvec4(corner(first), corner(first + 1u));
     dvec4 box = envelope(line);
     dvec2 third;
-    if (faces) {
+    if (parents) {
+        third = vertices[row * 3u + 2u];
+        box = dvec4(min(box.xy, third), max(box.zw, third));
+    } else if (faces) {
         third = corner(first + 2u);
         box = dvec4(min(box.xy, third), max(box.zw, third));
     }
@@ -111,7 +147,7 @@ void main() {
             }
             uvec2 item = links[next - 1u];
             next = item.y;
-            dvec4 other = segments[item.x];
+            dvec4 other = dvec4(vertices[2u * item.x], vertices[2u * item.x + 1u]);
             dvec4 edge = envelope(other);
             if (any(lessThan(edge.zw, box.xy)) || any(lessThan(box.zw, edge.xy))) continue;
             // Only the first common cell owns the pair.
