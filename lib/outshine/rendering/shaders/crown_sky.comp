@@ -12,6 +12,7 @@ layout(std430, binding=2) readonly buffer Rays { RaySample rays[]; };
 uniform ivec2 dims;
 uniform int pad, steps;
 uniform double pitch;
+uniform bool direct;
 
 void main() {
     ivec2 p = ivec2(gl_GlobalInvocationID.xy);
@@ -30,6 +31,10 @@ void main() {
             precise float b = w.x * heights[k + stride] + w.y * heights[k + stride + 1];
             precise float rise = (w.z * a + w.w * b) - height;
             horizon = max(horizon, float(double(rise) / (ray.stepCells * pitch)));
+        }
+        if (direct) {
+            sky[p.y * dims.x + p.x] = horizon;
+            return;
         }
         precise float divisor = 1. + horizon * horizon;
         total += float(1.0lf / double(divisor));

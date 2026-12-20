@@ -9,7 +9,9 @@ layout(std430, binding = 4) writeonly buffer Output { double values[]; };
 uniform ivec2 dims, first;
 uniform dvec2 origin;
 uniform double pitch, radiusSquared;
-uniform int blockSize, stride, width;
+uniform int blockSize, stride;
+uniform ivec2 width;
+uniform dvec4 metric;
 uniform bool withHeight;
 
 void main() {
@@ -25,6 +27,7 @@ void main() {
         if (any(greaterThanEqual(uvec2(p - starts[j]), uvec2(width)))) continue;
         dvec4 root = roots[j];
         precise dvec2 delta = xy - root.xy;
+        delta = delta.x * metric.xy + delta.y * metric.zw;
         precise double d2 = delta.x * delta.x + delta.y * delta.y;
         precise double w = max(1.0lf - d2 / radiusSquared, 0.0lf);
         precise double weight = (w * w) * root.z;

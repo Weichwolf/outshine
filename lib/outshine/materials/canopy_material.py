@@ -236,6 +236,15 @@ def _receiver_mean(values, *, rgba_dtype=None):
     return total
 
 
+def _solar_horizon(height, centre, pitch, direction):
+    kernel = crown_sky_kernel.get()
+    if kernel is not None:
+        slope = kernel(height, centre[0].start, pitch, direction)
+        if slope is not None:
+            return slope
+    return rooted_crown_horizon(height, centre, pitch, direction)
+
+
 def rooted_lighting(envelope, beam, side_ratio, *, source=None):
     """Reuse the diffuse sky while projecting the current beam and omitted trees afresh."""
     shadows = _floor_shadows(envelope, beam, side_ratio)
@@ -258,7 +267,7 @@ def rooted_lighting(envelope, beam, side_ratio, *, source=None):
         if shadows is not None:
             shadows.write(floor[tile], weight, envelope.transform[:2], col, row)
         height, centre, sky = _crown_sky(envelope, tile, pitch, source, key)
-        horizon = partial(rooted_crown_horizon, height, centre, pitch)
+        horizon = partial(_solar_horizon, height, centre, pitch)
         sun = _sun_visibility(height[centre], beam, horizon)
         channels = sun * weight, sky * weight, height[centre] * (weight / CANOPY_LIGHT_HEIGHT_M), weight
         shape = bottom - row, subdivisions, right - col, subdivisions

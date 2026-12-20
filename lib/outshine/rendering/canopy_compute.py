@@ -63,14 +63,14 @@ def _grid(stand):
     return uniforms, (offsets, crowns, np.asarray(stand.overhead[order], dtype=np.float64))
 
 
-def _sky_rays():
+def _sky_rays(directions):
     # std430 RaySample. Round each interpolation weight separately, as in
     # the two float32 passes of rooted_crown_horizon.
-    rays = np.empty((8, len(CANOPY_RAY_STEPS)), dtype=[
+    rays = np.empty((len(directions), len(CANOPY_RAY_STEPS)), dtype=[
         ("weights", "f4", 4), ("offset", "i4", 2), ("step", "f8"),
     ])
-    for i, angle in enumerate(np.arange(8) * (np.pi / 4)):
-        direction = np.array((np.cos(angle), np.sin(angle))) * ROOTED_SHADOW_SUBDIVISIONS
+    for i, direction in enumerate(directions):
+        direction = np.asarray(direction) * ROOTED_SHADOW_SUBDIVISIONS
         for j, step in enumerate(CANOPY_RAY_STEPS):
             position = step * direction
             offset = np.floor(position).astype(int)
@@ -95,24 +95,25 @@ class CanopyCompute:
     def _program(self, name):
         return compute_program(self.ctx, self.resources, name)
 
-    def crown_grid(self, roots, area, origin, first, size, pitch, radius, lower, height):
-        """Gather circular splats in root order without a floating-point atomic sum."""
-        width = int(np.ceil(2 * radius / pitch))
+    def crown_grid(self, roots, area, origin, first, size, pitch, radius, lower, height, extent, metric):
+        """Gather fixed rectangular stencils in root order without a floating-point atomic sum."""
+        width = np.ceil(2 * extent / pitch).astype(int)
+        span = max(width)
         channels = 1 if height is None else 2
         count = int(size.prod())
         if (
-            width > 16 or width < 4 or len(roots) > MAX_POINTS or count <= 0
+            span > 16 or span < 4 or len(roots) > MAX_POINTS or count <= 0
             or count * channels * 8 > 128 << 20 or max(size) > 8 * 65535
             or max(abs(first)) > 1 << 30 or area.dtype != np.float64
         ):
             return None
 
-        # Each support square touches at most two blocks along either axis.
+        # Each support rectangle touches at most two blocks along either axis.
         # A one-block border absorbs references outside the receiver grid.
-        block = 8 if width <= 8 else 16
+        block = 8 if span <= 8 else 16
         cols, rows = (size + block - 1) // block
         stride = int(cols + 2)
-        start = np.ceil((roots - lower - radius) / pitch).astype(np.int32)
+        start = np.ceil((roots - lower - extent) / pitch).astype(np.int32)
         if start.min() < -block or (start >= size).any():
             return None
         x, y = (start // block).T
@@ -138,7 +139,8 @@ class CanopyCompute:
         program["radiusSquared"].value = radius**2
         program["stride"].value = stride
         program["blockSize"].value = block
-        program["width"].value = width
+        program["width"].value = tuple(width)
+        program["metric"].value = (1., 0., 0., 1.) if metric is None else tuple(metric.ravel())
         program["withHeight"].value = height is not None
         result = np.empty((channels, count))
         with ExitStack() as batch:
@@ -151,8 +153,8 @@ class CanopyCompute:
             output.read_into(result)
         return result[0], result[1] if height is not None else None
 
-    def crown_sky(self, height, pad, pitch):
-        """Integrate the sky above a rooted crown tile, including its height halo."""
+    def crown_sky(self, height, pad, pitch, direction=None):
+        """Integrate diffuse sky or trace a single solar horizon through the same halo."""
         rows, cols = np.subtract(height.shape, 2 * pad)
         if (
             min(rows, cols) <= 0 or rows * cols < 4096 or height.dtype != np.float32
@@ -160,16 +162,23 @@ class CanopyCompute:
             or pad <= CANOPY_RAY_STEPS[-1] * ROOTED_SHADOW_SUBDIVISIONS
         ):
             return None
+        if direction is not None and not np.all(np.abs(direction) <= 1):
+            return None
         if self.sky is None:
             program = self._program("crown_sky.comp")
             program["steps"].value = len(CANOPY_RAY_STEPS)
-            self.sky = program, self._buffer(self.resources, data=_sky_rays())
+            angles = np.arange(8) * (np.pi / 4)
+            rays = _sky_rays(np.stack((np.cos(angles), np.sin(angles)), axis=1))
+            self.sky = program, self._buffer(self.resources, data=rays)
         program, rays = self.sky
         program["dims"].value = cols, rows
         program["pad"].value = pad
         program["pitch"].value = pitch
-        rays.bind_to_storage_buffer(2)
+        program["direct"].value = direction is not None
         with ExitStack() as batch:
+            if direction is not None:
+                rays = self._buffer(batch, data=_sky_rays([direction]))
+            rays.bind_to_storage_buffer(2)
             self._buffer(batch, data=np.ascontiguousarray(height)).bind_to_storage_buffer(0)
             result = self._buffer(batch, reserve=4 * rows * cols)
             result.bind_to_storage_buffer(1)

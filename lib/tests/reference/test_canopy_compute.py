@@ -75,9 +75,15 @@ class CanopyComputeTest(unittest.TestCase):
         roots[4:2048] = low + 24
         plan = CrownPlan(roots, rng.uniform(0., 90., len(roots)))
         height = rng.uniform(1., 40., len(roots))
-        for radius, levels in ((12., height), (16.1, None), (24., height), (26., None)):
+        for radius, levels, metric, accelerated in (
+            (12., height, None, True), (16.1, None, None, True),
+            (24., height, None, True), (26., None, None, False),
+            (6., None, np.array([[.95, .08], [.08, .72]]), True),
+            (8., height, np.diag([.4, 1.]), True),
+            (8., None, np.diag([1., .25]), False),
+        ):
             args = origin, first, size, pitch, radius
-            expected = plan.grid_moments(*args, height=levels)
+            expected = plan.grid_moments(*args, height=levels, metric=metric)
             with self.compute(ctx):
                 kernel = crown_grid_kernel.get()
                 calls = []
@@ -89,10 +95,10 @@ class CanopyComputeTest(unittest.TestCase):
 
                 token = crown_grid_kernel.set(record)
                 try:
-                    actual = plan.grid_moments(*args, height=levels)
+                    actual = plan.grid_moments(*args, height=levels, metric=metric)
                 finally:
                     crown_grid_kernel.reset(token)
-            self.assertEqual(calls, [radius <= 24.])
+            self.assertEqual(calls, [accelerated])
             for a, b in zip(actual, expected, strict=True):
                 np.testing.assert_array_equal(a, b)
         self.assertIsNone(crown_grid_kernel.get())
@@ -115,6 +121,10 @@ class CanopyComputeTest(unittest.TestCase):
                 actual = kernel(height, pad, pitch)
                 self.assertEqual(actual.dtype, np.float32)
                 np.testing.assert_allclose(actual, expected, rtol=0., atol=4e-7)
+                for direction in ((0., -1.), (-0.8, 0.6), (np.cos(1.1), np.sin(1.1))):
+                    slope = kernel(height, pad, pitch, direction)
+                    np.testing.assert_array_equal(slope, rooted_crown_horizon(height, tile, pitch, direction))
+                np.testing.assert_array_equal(kernel(height, pad, pitch), actual)
             self.assertIsNone(kernel(height.astype(float), pad, pitch))
             self.assertIsNone(kernel(height, pad - 2, pitch))
             self.assertIsNone(kernel(height[:-1], pad, pitch))
