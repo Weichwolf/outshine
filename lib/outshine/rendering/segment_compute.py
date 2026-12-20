@@ -62,7 +62,9 @@ def _build(ctx, shader, batch, segments, parent_count, sample_count):
         buf.bind_to_storage_buffer(slot)
         return buf
 
-    side = max(1, int(0.5 * np.sqrt(len(segments))))
+    # Point queries have a bounded radius. Smaller cells reduce repeated
+    # visits to dense clusters. Keep long cuts on the coarser grid.
+    side = max(1, int((1.0 if sample_count else 0.5) * np.sqrt(len(segments))))
     x, y = segments.reshape(-1, 2).T
     origin = np.array([x.min(), y.min()])
     span = np.array([x.max(), y.max()]) - origin

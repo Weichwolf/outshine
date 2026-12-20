@@ -14,7 +14,11 @@ from outshine.geometry.mesh_buffers import (
     ordered_rows,
 )
 from outshine.geometry.polygons import covered_samples, polygonal_area, simple_parts
-from outshine.geometry.segment_crossings import bounded_pairs, segment_clearance
+from outshine.geometry.segment_crossings import (
+    bounded_pairs,
+    grid_distances,
+    segment_clearance,
+)
 
 from .channel_shore import ChannelShore
 from .connected_water import STILL_WATER
@@ -199,8 +203,12 @@ class ShoreProtection:
         else:
             outside = ~shapely.contains_xy(self.footprint, *xy.T)
         gaps = np.zeros(len(xy))
-        samples = None if points is None else points[outside]
-        gaps[outside] = self.clearance(xy[outside], SHORE_REACH_M, points=samples)
+        positions = xy[outside]
+        distances = grid_distances(self.index, positions, SHORE_REACH_M)
+        if distances is None:
+            samples = None if points is None else points[outside]
+            distances = self.clearance(positions, SHORE_REACH_M, points=samples)
+        gaps[outside] = distances
         return gaps
 
 
