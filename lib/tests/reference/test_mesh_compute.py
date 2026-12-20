@@ -5,7 +5,12 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.geometry.mesh_buffers import grouped_positions, ordered_rows, row_leaders
+from outshine.geometry.mesh_buffers import (
+    grouped_positions,
+    index_triangles,
+    ordered_rows,
+    row_leaders,
+)
 from outshine.geometry.normals import _weld_groups
 from outshine.rendering.compute import supports_compute
 from outshine.rendering.image import gl_context
@@ -69,6 +74,22 @@ class MeshComputeTest(unittest.TestCase):
                         np.testing.assert_array_equal(a, b, strict=True)
                 else:
                     np.testing.assert_array_equal(actual, expected, strict=True)
+
+    def test_bank_vertices_keep_identical_cpu_and_gpu_numbering(self):
+        ctx = self.context()
+        rng = np.random.default_rng(3491)
+        rows = rng.normal(size=(24000, 3))
+        rows[:3] = [[-0., 1., 2.], [0., 1., 2.], [0., 1., np.nextafter(2., 3.)]]
+        points = np.tile(rows, (3, 1))
+        faces = np.arange(len(points)).reshape(-1, 3)
+        expected, indices = index_triangles(points, faces, sorted_rows=False)
+        self.assertEqual(len(expected), len(rows) - 1)
+        with self.compute(ctx):
+            self.assertIsNotNone(grouped_positions(points, sorted_rows=False))
+            vertices, actual = index_triangles(points, faces, sorted_rows=False)
+        np.testing.assert_array_equal(vertices.view(np.int64), expected.view(np.int64))
+        np.testing.assert_array_equal(actual, indices)
+        np.testing.assert_array_equal(vertices[actual], points[faces])
 
     def test_integer_weld_keys_keep_all_bits_and_first_appearance(self):
         ctx = self.context()

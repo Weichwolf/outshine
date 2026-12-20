@@ -38,6 +38,30 @@ class TriangleIndexing(unittest.TestCase):
                     np.testing.assert_array_equal(kept, v[np.unique(subset)], strict=True)
                     np.testing.assert_array_equal(kept[ids], v[subset], strict=True)
 
+    def test_compaction_reuses_only_dense_inputs_when_requested(self):
+        points = np.arange(12.).reshape(4, 3)
+        faces = np.array([[3, 1, 2], [2, 1, 0]], dtype=np.int32)
+        vertices, indices = compact_mesh(points, faces, copy=False)
+        self.assertIs(vertices, points)
+        self.assertIs(indices, faces)
+        vertices, indices = compact_mesh(points, faces)
+        self.assertFalse(np.shares_memory(vertices, points))
+        self.assertFalse(np.shares_memory(indices, faces))
+        self.assertEqual(indices.dtype, np.intp)
+        vertices, indices = compact_mesh(points, faces[:1], copy=False)
+        self.assertEqual(len(vertices), 3)
+        np.testing.assert_array_equal(vertices[indices], points[faces[:1]])
+
+    def test_unsorted_weld_compares_exact_xyz_including_hash_collisions(self):
+        # Swapping the hash multipliers cancels the first two terms.
+        collision = np.array([19349663, 73856093, 0], dtype=np.int64).view(float)
+        points = np.array([[5., 4., 3.], collision, [-0., 0., 0.], [0., 0., 0.]])
+        repeated = np.tile(points, (3000, 1))
+        faces = np.arange(len(repeated)).reshape(-1, 3)
+        vertices, indices = index_triangles(repeated, faces, sorted_rows=False)
+        np.testing.assert_array_equal(vertices.view(np.int64), points[:3].view(np.int64))
+        np.testing.assert_array_equal(vertices[indices], repeated[faces])
+
     def test_index_retains_extra_channels_and_close_but_distinct_points(self):
         points = np.zeros((5, 4))
         points[1, 3] = 1
