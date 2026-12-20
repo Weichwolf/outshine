@@ -682,6 +682,20 @@ def _plaza_surfaces(plazas, streets):
         yield material, plaza.difference(shapely.union_all(cuts)) if cuts else plaza
 
 
+def _route_mask(surface, mask):
+    """Keep whole mask components touching the route envelope, including holes."""
+    if (
+        mask.geom_type != "MultiPolygon" or len(mask.geoms) < 16
+        or surface.is_empty or shapely.get_precision(surface) or shapely.get_precision(mask)
+    ):
+        return mask
+    parts = shapely.get_parts(mask)
+    left, bottom, right, top = shapely.bounds(parts).T
+    x0, y0, x1, y1 = surface.bounds
+    keep = (left <= x1) & (right >= x0) & (bottom <= y1) & (top >= y0)
+    return mask if keep.all() else shapely.multipolygons(parts[keep])
+
+
 def at_grade_routes(
     features,
     domain,
@@ -840,14 +854,23 @@ def at_grade_routes(
         unpaved = unpaved.difference(walk_exclusion)
     hard_paths = paths.union(paving)
     reserved = hard_paths.union(unpaved)
+    # Short dirt roads need only nearby components of the paved network.
+    # Select before union so unrelated crossings never enter the overlay.
+    path_mask = hard_paths
+    if focal is not None:
+        path_mask = _route_mask(unpaved, hard_paths)
+    if not unpaved_roads.is_empty:
+        blockers, road_mask = reserved, roads
+        if focal is not None:
+            blockers = _route_mask(unpaved_roads, reserved)
+            road_mask = _route_mask(unpaved_roads, roads)
+        unpaved_roads = unpaved_roads.difference(blockers.union(road_mask))
     return {
         "road": roads.difference(reserved),
         "sidewalk": paths.difference(paving),
         "paving": paving,
-        "unpaved path": unpaved.difference(hard_paths),
-        "unpaved road": unpaved_roads
-        if unpaved_roads.is_empty
-        else unpaved_roads.difference(reserved.union(roads)),
+        "unpaved path": unpaved.difference(path_mask),
+        "unpaved road": unpaved_roads,
     }
 
 
