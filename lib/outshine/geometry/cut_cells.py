@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from outshine.geometry.cut_nodes import cut_nodes
+from outshine.geometry.cut_nodes import CutRings, cut_nodes
 
 SHORT_CYCLE = 8
 
@@ -238,4 +238,6 @@ def crossing_cells(rings, edges, grid):
             cells = _line_cells(*paths)
             if cells is not None:
                 return cells
+    if isinstance(rings, CutRings):
+        rings = rings.lines()
     return cut_cells(shapely.union_all(np.r_[rings, edges], grid_size=grid))

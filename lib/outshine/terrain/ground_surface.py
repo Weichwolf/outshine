@@ -25,6 +25,7 @@ from outshine.architecture.transport.route_class import (
 )
 from outshine.geometry import triangle_projection
 from outshine.geometry.cut_cells import crossing_cells
+from outshine.geometry.cut_nodes import CutRings
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.mesh_buffers import grouped_rows
 from outshine.geometry.point_grid import PointGrid
@@ -1192,13 +1193,13 @@ def _crossing_faces(xy, edges, *, triangles=None):
     coords, owner = shapely.get_coordinates(shapely.get_parts(edges), return_index=True)
     start = np.flatnonzero(owner[:-1] == owner[1:])
     lines = coords[start[:, None] + [0, 1]]
+    indexed = triangles is not None
     if triangles is not None and len(xy) > 2 * len(triangles):
         # A small crop can still reference a whole tile of vertices.
         xy, triangles = xy[triangles], None
     crossing = grid_crossings(xy, lines, triangles=triangles)
     if crossing is not None:
-        rows = crossing if triangles is None else triangles[crossing]
-        return crossing, shapely.polygons(xy[rows])
+        return crossing, None if indexed else shapely.polygons(xy[crossing])
     if triangles is not None:
         xy = xy[triangles]
     segments = shapely.linestrings(lines)
@@ -1221,7 +1222,7 @@ def _crossing_faces(xy, edges, *, triangles=None):
         if hits is not None:
             crossing = np.zeros(len(xy), dtype=bool)
             crossing[candidates] = hits
-            return crossing, shapely.polygons(selected[hits])
+            return crossing, None if indexed else shapely.polygons(selected[hits])
     areas = shapely.polygons(selected)
     _, touched = shapely.STRtree(areas).query(segments, predicate="intersects")
     hits = np.zeros(len(areas), dtype=bool)
@@ -1231,31 +1232,33 @@ def _crossing_faces(xy, edges, *, triangles=None):
     return crossing, areas[hits]
 
 
-def _cut_boundaries(vertices, faces, source):
+def _cut_boundaries(ground, faces, vertex_count):
     """Trim repeated edge runs without rotating or splitting triangle rings."""
-    if len(faces) < 512 or len(vertices) > 3_000_000_000 or faces.min() < 0:
-        return shapely.boundary(source)
+    def full():
+        xy = ground[:, [0, 1, 2, 0], :2].reshape(-1, 2)
+        return CutRings(xy, np.full(len(faces), 4, dtype=np.intp))
+
+    if len(faces) < 512 or vertex_count > 3_000_000_000 or faces.min() < 0:
+        return full()
     faces = faces.astype(np.int64, copy=False)
     end = faces[:, [1, 2, 0]]
-    keys = np.minimum(faces, end) * len(vertices) + np.maximum(faces, end)
+    keys = np.minimum(faces, end) * vertex_count + np.maximum(faces, end)
     _, first = np.unique(keys, return_index=True)
     if len(first) > 0.9 * keys.size:
-        return shapely.boundary(source)
+        return full()
 
     # Keep the first occurrence in its original direction. Remove only
     # prefixes and suffixes so GEOS visits the remaining edges in order.
     keep = np.zeros(keys.size, dtype=bool)
     keep[first] = True
     mask = keep.reshape(-1, 3) @ np.array([1, 2, 4], dtype=np.uint8)
-    closed = (mask == 7) | (mask == 5)  # A duplicate middle edge stays.
-    lines = np.empty(len(faces), dtype=object)
-    lines[closed] = shapely.boundary(source[closed])
-    for code, corners in (
-        (1, [0, 1]), (2, [1, 2]), (4, [2, 0]), (3, [0, 1, 2]), (6, [1, 2, 0]),
-    ):
-        rows = np.flatnonzero(mask == code)
-        lines[rows] = shapely.linestrings(vertices[faces[rows][:, corners], :2])
-    return lines[mask != 0]
+    # Bit 0 starts at corner 0, bit 1 at corner 1 and bit 2 at corner 2.
+    # Keep the middle edge of mask 5 to avoid rotating a closed line.
+    sizes = np.array([0, 2, 2, 3, 2, 4, 3, 4])[mask]
+    first_corner = np.array([0, 0, 1, 0, 2, 0, 1, 0])[mask]
+    rows = np.repeat(np.arange(len(faces)), sizes)
+    corners = (np.arange(len(rows)) + (first_corner + sizes - sizes.cumsum())[rows]) % 3
+    return CutRings(ground[rows, corners, :2], sizes[mask != 0])
 
 
 def _face_components(faces, vertex_count):
@@ -1325,8 +1328,8 @@ def partition_triangles(
         return
 
     cut = triangles[crossing]
-    rings = _cut_boundaries(vertices, cut, source)
     ground, materials = vertices[cut], base[crossing]
+    rings = _cut_boundaries(ground, cut, len(vertices))
     parts = _split_crossings(ground, materials, footprints, cover_base, source, rings, edges)
     if cut_cache is not None:
         parts = cut_cache(ground, materials, rings, edges, parts)

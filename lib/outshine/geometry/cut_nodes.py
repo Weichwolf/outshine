@@ -1,6 +1,7 @@
 """Snap-round noded terrain and footprint lines on a common XY grid."""
 
 from contextlib import nullcontext
+from dataclasses import dataclass
 from fractions import Fraction
 from functools import lru_cache
 from itertools import pairwise
@@ -217,14 +218,39 @@ def _paths(pixels, nodes, owner, start, end, direction, edge, point):
     return pixels[indices], sizes, indices
 
 
+@dataclass(frozen=True, slots=True)
+class CutRings:
+    """Ordered runs of triangle edges, including partially shared rings."""
+
+    xy: np.ndarray
+    sizes: np.ndarray
+
+    def __len__(self):
+        return len(self.sizes)
+
+    def lines(self):
+        return shapely.linestrings(self.xy, indices=np.repeat(np.arange(len(self)), self.sizes))
+
+
 def cut_nodes(rings, edges, grid):
     """Return ordered XY paths, sizes and shared vertex IDs, or defer exceptional cuts to GEOS."""
-    lines = np.concatenate((rings, shapely.get_parts(edges)))
+    lines = shapely.get_parts(edges)
+    packed = isinstance(rings, CutRings)
+    if not packed:
+        lines = np.concatenate((rings, lines))
     keep = shapely.get_num_coordinates(lines) >= 2
     lines = lines[keep]
-    if not len(lines) or not np.all(shapely.get_type_id(lines) == shapely.GeometryType.LINESTRING):
+    if not np.all(shapely.get_type_id(lines) == shapely.GeometryType.LINESTRING):
         return None
     xy, owner = shapely.get_coordinates(lines, return_index=True)
+    if packed:
+        xy = np.concatenate((rings.xy, xy))
+        owner = np.concatenate((np.repeat(np.arange(len(rings)), rings.sizes), owner + len(rings)))
+        terrain_lines = len(rings)
+    else:
+        terrain_lines = np.count_nonzero(keep[:len(rings)])
+    if not len(xy):
+        return None
     scale = 1 / grid
     if len(xy) > 500000 or not np.isfinite(xy).all() or np.max(abs(xy)) * scale > 1e10:
         return None
@@ -233,20 +259,23 @@ def cut_nodes(rings, edges, grid):
     # A short edge between distinct grid vertices already has fixed ends.
     # A short side of a closed triangle may collapse onto a neighbouring
     # vertex. Keep isolated slivers and fully collapsed rings on GEOS.
-    tiny = (np.max(abs(b - a), axis=1) < 2 * grid) & (owner[rows] < len(rings))
+    tiny = (np.max(abs(b - a), axis=1) < 2 * grid) & (owner[rows] < terrain_lines)
     if tiny.any():
         ends = np.stack((a[tiny], b[tiny]))
         if np.any(_same(*ends)):
             return None
         off_grid = np.any(ends != np.rint(ends * scale) / scale, axis=(0, 2))
         if off_grid.any():
-            short = lines[np.unique(owner[rows[tiny][off_grid]])]
-            if not np.all(shapely.is_closed(short) & (shapely.get_num_coordinates(short) == 4)):
+            ids = np.unique(owner[rows[tiny][off_grid]])
+            first = np.searchsorted(owner, ids)
+            if not np.all(np.searchsorted(owner, ids + 1) - first == 4):
                 return None
-            corners = shapely.get_coordinates(short).reshape(-1, 4, 2)
+            corners = xy[first[:, None] + np.arange(4)]
+            if not np.all(_same(corners[:, 0], corners[:, -1])):
+                return None
             if np.any(np.ptp(np.floor(corners * scale + 0.5), axis=1).max(axis=1) < 2):
                 return None
-    terrain_count = np.searchsorted(owner[rows], np.count_nonzero(keep[:len(rings)]))
+    terrain_count = np.searchsorted(owner[rows], terrain_lines)
     build_grid = segment_grid.get()
     segments = None
     if build_grid is not None and len(a) >= 8192:

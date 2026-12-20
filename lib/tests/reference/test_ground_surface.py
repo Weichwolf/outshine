@@ -408,6 +408,7 @@ class GroundSurfaceTest(unittest.TestCase):
         source = shapely.polygons(faces)
         expected = shapely.STRtree(source).query(samples, predicate="within")
         np.testing.assert_array_equal(triangle_parents(faces, source, samples), expected)
+        np.testing.assert_array_equal(triangle_parents(faces, None, samples), expected)
 
     def test_dense_cell_overlap_falls_back_without_losing_previous_matches(self):
         faces = np.repeat([[[0., 0.], [1., 0.], [0., 1.]]], 12, axis=0)
@@ -430,7 +431,8 @@ class GroundSurfaceTest(unittest.TestCase):
         faces[::3] = faces[::3, ::-1]
         source = shapely.polygons(vertices[faces, :2])
         cuts = shapely.linestrings([[[0., 0.], [34., 20.]], [[0., 7.], [31., 7.]]])
-        rings = _cut_boundaries(vertices, faces, source)
+        runs = _cut_boundaries(vertices[faces], faces, len(vertices))
+        rings = runs.lines()
         self.assertLess(shapely.get_num_coordinates(rings).sum(), 4 * len(faces))
         expected = shapely.union_all(np.r_[shapely.boundary(source), cuts], grid_size=1e-6)
         actual = shapely.union_all(np.r_[rings, cuts], grid_size=1e-6)
