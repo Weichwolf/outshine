@@ -10,7 +10,7 @@ import numpy as np
 from outshine.geometry.partition_cache import store_partition
 
 
-def store_surface(directory, key, products):
+def store_surface(directory, key, products, *, shared_vertices=None):
     groups = {}
 
     def describe(array):
@@ -19,7 +19,10 @@ def store_surface(directory, key, products):
         return kind, array.shape
 
     parts = [
-        (name, isinstance(name, np.str_), describe(vertices), describe(faces))
+        (
+            int(name) if isinstance(name, np.integer) else name, isinstance(name, np.str_),
+            None if vertices is shared_vertices else describe(vertices), describe(faces),
+        )
         for name, vertices, faces in products
     ]
     buffers = {
@@ -29,7 +32,7 @@ def store_surface(directory, key, products):
     store_partition(directory / f"{key}.npz", key, parts=np.asarray(json.dumps(parts)), **buffers)
 
 
-def read_surface(directory, key):
+def read_surface(directory, key, *, shared_vertices=None):
     path = directory / f"{key}.npz"
     try:
         with np.load(path, allow_pickle=False) as saved:
@@ -49,8 +52,15 @@ def read_surface(directory, key):
                 remaining[kind] = data[size:]
                 return data[:size].reshape(shape)
 
+            def points(description):
+                if description is not None:
+                    return take(description)
+                if shared_vertices is None:
+                    raise ValueError("missing shared terrain vertices")
+                return shared_vertices
+
             products = [
-                (np.str_(name) if scalar else name, take(vertices), take(faces))
+                (np.str_(name) if scalar else name, points(vertices), take(faces))
                 for name, scalar, vertices, faces in json.loads(saved["parts"].item())
             ]
             if any(len(data) for data in remaining.values()):

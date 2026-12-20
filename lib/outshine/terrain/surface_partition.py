@@ -1,16 +1,14 @@
 """Reuse fitted terrain cuts before bank grading, tile stitching and near-field refinement."""
 
-from contextlib import suppress
 from hashlib import sha256
-from os import utime
-from zipfile import BadZipFile
 
 import numpy as np
 import shapely
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
-from outshine.geometry.partition_cache import cached_boundary, store_partition
+from outshine.geometry.mesh_cache import read_surface, store_surface
+from outshine.geometry.partition_cache import cached_boundary
 from outshine.geometry.polygons import obstacle_union, polygonal_area, simple_parts
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
@@ -43,33 +41,6 @@ def _geometry_key(digest, shapes):
         digest.update(len(data).to_bytes(8, "little"))
         digest.update(data)
     return digest.hexdigest()
-
-
-def _read(path, key, vertices):
-    try:
-        with path.open("rb") as stream, np.load(stream, allow_pickle=False) as data:
-            if data["key"].item() != key:
-                return None
-            parts = [
-                (label, data[f"v{i}"] if cut else vertices, data[f"f{i}"])
-                for i, (label, cut) in enumerate(data["parts"])
-            ]
-            with suppress(OSError):
-                utime(path)
-            return parts
-    except (OSError, BadZipFile, ValueError, EOFError, KeyError, TypeError):
-        return None
-
-
-def _write(path, key, vertices, parts):
-    arrays = {}
-    labels = []
-    for i, (label, points, faces) in enumerate(parts):
-        labels.append((label, points is not vertices))
-        if points is not vertices:
-            arrays[f"v{i}"] = points
-        arrays[f"f{i}"] = faces
-    store_partition(path, key, parts=np.asarray(labels), **arrays)
 
 
 def cached_layout(cache, recipe, shapes, build):
@@ -253,14 +224,13 @@ def partition_tile(
             # rings capture shared-edge trimming independently of those IDs.
             key = _identity(
                 (ground, materials), footprints, (edges, shapely.geometrycollections(rings)),
-                cover_base, "partition-cuts-v1",
+                cover_base, "partition-cuts-v2",
             )
-            path = cache / f"{key}.npz"
-            saved = _read(path, key, None)
+            saved = read_surface(cache, key)
             if saved is not None:
                 return saved
             result = list(parts)
-            _write(path, key, None, result)
+            store_surface(cache, key, result)
             return result
 
         yield from partition_triangles(
@@ -268,9 +238,8 @@ def partition_tile(
             cut_cache=reuse_cuts if cache is not None else None,
         )
         return
-    key = _identity((vertices, cells, base), footprints, breaks, cover_base, "partition-v1")
-    path = cache / f"{key}.npz"
-    parts = _read(path, key, vertices)
+    key = _identity((vertices, cells, base), footprints, breaks, cover_base, "partition-v2")
+    parts = read_surface(cache, key, shared_vertices=vertices)
     if parts is None:
         parts = list(
             partition_triangles(
@@ -283,6 +252,6 @@ def partition_tile(
                 cover_base=cover_base,
             )
         )
-        _write(path, key, vertices, parts)
+        store_surface(cache, key, parts, shared_vertices=vertices)
     for label, points, faces in parts:
         yield names[label], points, faces
