@@ -30,6 +30,7 @@ from outshine.geometry.mesh_buffers import grouped_rows
 from outshine.geometry.point_grid import PointGrid
 from outshine.geometry.segment_crossings import (
     crossing_mask,
+    first_containing_parts,
     grid_crossings,
     triangle_parents,
 )
@@ -1061,9 +1062,20 @@ def surface_labels(points, base, footprints, *, cover_base=None):
     labels = base.copy()
     keys = np.asarray(tuple(footprints), dtype=labels.dtype)
     parts, owners = shapely.get_parts(tuple(footprints.values()), return_index=True)
-    matched, sample = shapely.STRtree(points).query(parts, predicate="contains")
+    result = first_containing_parts(points, parts)
     priority = np.full(len(points), len(keys), dtype=int)
-    np.minimum.at(priority, sample, owners[matched])
+    pending = None
+    if result is not None:
+        hits = result >= 0
+        priority[hits] = owners[result[hits]]
+        pending = np.flatnonzero(result == -2)
+    if pending is None or len(pending):
+        # The GPU defers uncertain boundary predicates to the exact search.
+        subset = points if pending is None else np.asarray(points)[pending]
+        matched, sample = shapely.STRtree(subset).query(parts, predicate="contains")
+        if result is not None:
+            sample = pending[sample]
+        np.minimum.at(priority, sample, owners[matched])
     selected = priority < len(keys)
     if cover_base is not None:
         selected &= base == cover_base
