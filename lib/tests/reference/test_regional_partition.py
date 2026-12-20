@@ -241,6 +241,30 @@ class RegionalPartitionTest(TestCase):
         self.assertEqual(actual.wkb, regional.repaired_footprints([group], cache=self.cache)[0].wkb)
         self.assertEqual(actual.wkb, regional.repaired_footprints([group], cache=None)[0].wkb)
 
+    def test_paired_building_repairs_preserve_wall_lines_and_overlap_parity(self):
+        square = shapely.box(0, 0, 4, 4)
+        courtyard = square - shapely.box(1, 1, 3, 3)
+        pairs = [
+            (square, shapely.box(3, 2, 5, 5)),  # two crossings
+            (square, shapely.box(4, 1, 5, 3)),  # partial party wall
+            (square, shapely.box(4, 4, 5, 5)),  # corner
+            (square, shapely.box(1, -1, 3, 5)),  # four crossings
+            (square, shapely.box(1, 1, 3, 3)),  # nested
+            (square, shapely.box(2, 0, 5, 2)),  # overlap with coincident edges
+            (courtyard, shapely.box(3, 2, 5, 5)),
+            (square, square),
+        ]
+        clusters = shapely.multipolygons(pairs * 8)
+        expected = shapely.make_valid(clusters)
+        with patch.object(shapely, "make_valid", wraps=shapely.make_valid) as repair:
+            actual = regional._repair_clusters(clusters)
+        self.assertEqual(len(repair.call_args.args[0]), 6 * 8)
+        for a, b in zip(actual, expected, strict=True):
+            def pieces(shape):
+                return sorted(shapely.to_wkb(shapely.normalize(regional.simple_parts([shape]))))
+
+            self.assertEqual(pieces(a), pieces(b))
+
     def test_dense_or_self_crossing_building_parts_keep_the_whole_repair(self):
         box = shapely.box(0, 0, 2, 2)
         bow = shapely.Polygon([(0, 0), (2, 2), (2, 0), (0, 2)])
