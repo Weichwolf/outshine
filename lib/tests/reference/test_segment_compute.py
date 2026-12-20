@@ -1,6 +1,7 @@
 """Compare offscreen segment searches with ordered CPU terrain cuts."""
 
 import unittest
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -186,6 +187,27 @@ class SegmentComputeTest(unittest.TestCase):
                     np.testing.assert_array_equal(a, b)
         self.assertIsNone(segment_grid.get())
 
+        # A dense self query can exhaust its budget while the smaller
+        # subset of non-grid edges still fits the same GPU index.
+        with self.compute(self.context()):
+            build = segment_grid.get()
+            calls = []
+
+            @contextmanager
+            def limited(segments):
+                with build(segments) as search:
+                    def query(*args):
+                        calls.append(len(args))
+                        return search(*args) if args else None
+
+                    yield query
+
+            segment_grid.set(limited)
+            actual = cut_nodes(terrain, edge, 1e-6)
+            self.assertEqual(calls[:2], [0, 1])
+            for a, b in zip(actual, expected, strict=True):
+                np.testing.assert_array_equal(a, b)
+
     def test_face_hits_with_tangencies_and_both_windings(self):
         xy = np.indices((96, 96)).reshape(2, -1).T
         faces = xy[:, None, :] + np.array([[0., 0.], [1., 0.], [0., 1.]])
@@ -225,6 +247,18 @@ class SegmentComputeTest(unittest.TestCase):
                 bad[0, 0] = value
                 self.assertIsNone(grid_crossings(xy, lines, triangles=bad))
         self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_resident_segments_emit_each_crossing_once_and_reset_for_external_queries(self):
+        segments = np.array([
+            [0., 0., 4., 4.], [0., 4., 4., 0.], [2., 0., 2., 4.], [0., 0., 0., 4.],
+        ])
+        with self.compute(self.context()), segment_grid.get()(segments) as search:
+            for _ in range(2):
+                left, right = search()
+                self.assertEqual(sorted(zip(left, right, strict=True)), [(0, 1), (0, 2), (1, 2)])
+                rows, hits = search(np.array([[-1., 2., 5., 2.]]))
+                np.testing.assert_array_equal(rows, np.zeros(4))
+                np.testing.assert_array_equal(np.sort(hits), np.arange(4))
 
     def test_long_queries_cover_each_cell_once_and_reject_parallel_misses(self):
         x = np.arange(1024, dtype=float) + .5

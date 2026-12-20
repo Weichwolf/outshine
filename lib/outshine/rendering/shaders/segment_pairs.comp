@@ -13,6 +13,7 @@ uniform dvec2 origin, scale;
 uniform double reach;
 uniform int side, laneShift;
 uniform bool build, contacts, faces, allFaces, indexed, parents;
+uniform bool selfPairs;
 
 dvec4 envelope(dvec4 line) {
     return dvec4(min(line.xy, line.zw), max(line.xy, line.zw));
@@ -174,6 +175,7 @@ void main() {
             }
             uvec2 item = links[next - 1u];
             next = item.y;
+            if (selfPairs && item.x <= row) continue;
             dvec4 other = dvec4(vertices[2u * item.x], vertices[2u * item.x + 1u]);
             dvec4 edge = envelope(other);
             if (any(lessThan(edge.zw, box.xy)) || any(lessThan(box.zw, edge.xy))) continue;

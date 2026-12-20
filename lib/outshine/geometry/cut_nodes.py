@@ -34,11 +34,11 @@ def _grid_edges(a, b, count):
     return grid
 
 
-def _crossings(query, a, b, scale, terrain_count):
+def _candidate_pairs(query, a, b, terrain_count):
     grid = _grid_edges(a, b, terrain_count)
     queries = np.flatnonzero(~grid)
     if not len(queries):
-        return np.empty((0, 2))
+        return queries, queries
     # Every other segment still queries the full index, including grid edges.
     pairs = query(queries)
     if pairs is None:
@@ -58,6 +58,20 @@ def _crossings(query, a, b, scale, terrain_count):
         | ((bx[i] == ax[j]) & (by[i] == ay[j])) | ((bx[i] == bx[j]) & (by[i] == by[j]))
     )
     i, j = i[~shared], j[~shared]
+    return i, j
+
+
+def _crossings(query, a, b, scale, terrain_count, search):
+    # The GPU puts the earlier segment first and skips shared ends.
+    # Keep the planar subset optimisation for CPU and overloaded grids.
+    pairs = search() if search is not None else None
+    if pairs is None:
+        pairs = _candidate_pairs(query, a, b, terrain_count)
+    if pairs is None:
+        return None
+    i, j = pairs
+    if not len(i):
+        return np.empty((0, 2))
     direction = b - a
     u, v, gap = direction[i], direction[j], a[j] - a[i]
     det = _cross(u, v)
@@ -177,12 +191,32 @@ def _contacts(query, a, b, pixels, start, end, scale):
     return edge[hit], point[hit]
 
 
+def _split_order(edge, along):
+    # At most 500,000 input vertices. Pack the edge ID and the leading
+    # bits of a nonnegative distance into one unsigned sort key. Refine
+    # tied keys at full precision and keep input order at exact ties.
+    if len(edge) < 2048 or along.dtype != np.float64 or np.signbit(along).any():
+        return np.lexsort((along, edge))
+    key = (edge.astype(np.uint64) << 44) | (along.view(np.uint64) >> 20)
+    order = np.argsort(key)
+    keys = key[order]
+    same = keys[1:] == keys[:-1]
+    if same.any():
+        slots = np.flatnonzero(np.r_[same, False] | np.r_[False, same])
+        rows = order[slots]
+        order[slots] = rows[np.lexsort((rows, along[rows], edge[rows]))]
+    return order
+
+
 def _paths(pixels, nodes, owner, start, end, direction, edge, point):
     nodes[point] = True
     # Traverse each segment from its original start. Keep turns inside a
     # line until the first shared vertex, crossing or collapsed U-turn.
-    along = ((pixels[point] - pixels[start[edge]]) * direction[edge]).sum(axis=1)
-    order = np.lexsort((along, edge))
+    x, y = pixels.T
+    dx, dy = direction.T
+    origin = start[edge]
+    along = (x[point] - x[origin]) * dx[edge] + (y[point] - y[origin]) * dy[edge]
+    order = _split_order(edge, along)
     counts = np.bincount(edge, minlength=len(start)) + 1
     first = counts.cumsum() - counts
     rows = np.repeat(np.arange(len(start)), counts)
@@ -205,7 +239,10 @@ def _paths(pixels, nodes, owner, start, end, direction, edge, point):
     single = first == last
     a, b = origins[first[single]], targets[last[single]]
     key = np.minimum(a, b) * len(pixels) + np.maximum(a, b)
-    _, unique = np.unique(key, return_index=True)
+    order = np.argsort(key)
+    ordered = key[order]
+    starts = np.r_[0, np.flatnonzero(ordered[1:] != ordered[:-1]) + 1]
+    unique = np.minimum.reduceat(order, starts) if len(order) else order
     keep = ~single
     keep[np.flatnonzero(single)[unique]] = True
     first, last = first[keep], last[keep]
@@ -295,7 +332,7 @@ def cut_nodes(rings, edges, grid):
         return bounded_pairs(index, boxes, 1 << 22)
 
     with build_grid(segments) if segments is not None else nullcontext() as search:
-        crossings = _crossings(query, a, b, scale, terrain_count)
+        crossings = _crossings(query, a, b, scale, terrain_count, search)
         if crossings is None:
             return None
         pixels, vertex, nodes = _pixels(xy, crossings, scale)
