@@ -13,7 +13,7 @@ from outshine.geometry.mesh_buffers import (
     grouped_rows,
     ordered_rows,
 )
-from outshine.geometry.polygons import polygonal_area, simple_parts
+from outshine.geometry.polygons import covered_samples, polygonal_area, simple_parts
 from outshine.geometry.segment_crossings import bounded_pairs, segment_clearance
 
 from .channel_shore import ChannelShore
@@ -144,12 +144,22 @@ def bank_paving(routes, contacts):
 @dataclass(frozen=True)
 class ShoreProtection:
     footprint: shapely.Geometry
+    independent: bool = False
 
     def __post_init__(self):
-        object.__setattr__(self, "footprint", polygonal_area(self.footprint))
+        if not self.independent:
+            object.__setattr__(self, "footprint", polygonal_area(self.footprint))
+
+    @cached_property
+    def areas(self):
+        areas = shapely.STRtree(simple_parts([self.footprint]))
+        shapely.prepare(areas.geometries)
+        return areas
 
     @cached_property
     def index(self):
+        if self.independent:
+            return segment_index(shapely.boundary(self.areas.geometries))[0]
         shapely.prepare(self.footprint)
         index, _ = segment_index((self.footprint.boundary,))
         return index
@@ -182,7 +192,12 @@ class ShoreProtection:
         """Distance to protected area, saturated at infinity beyond bank reach."""
         if not len(self.index):
             return np.full(len(xy), np.inf)
-        outside = ~shapely.contains_xy(self.footprint, *xy.T)
+        if self.independent:
+            # Outside the union its distance is the minimum over all parts.
+            # Inside any part it is zero, even across buried edges.
+            outside = ~covered_samples(self.areas, xy, points=points)
+        else:
+            outside = ~shapely.contains_xy(self.footprint, *xy.T)
         gaps = np.zeros(len(xy))
         samples = None if points is None else points[outside]
         gaps[outside] = self.clearance(xy[outside], SHORE_REACH_M, points=samples)
@@ -597,7 +612,7 @@ def _shore_contacts(clipped, boundary):
 
 
 def shore_grade(bodies, extent, protected, *, neighbor=None, retaining_height=None):
-    protection = ShoreProtection(protected)
+    protection = protected if isinstance(protected, ShoreProtection) else ShoreProtection(protected)
     neighborhood = extent.buffer(SHORE_QUERY_M, quad_segs=2)
     nearby = tuple(b for b in bodies if b.footprint.intersects(neighborhood))
     if not nearby:
