@@ -988,17 +988,18 @@ class HorizonCoverTest(unittest.TestCase):
         for values, reference in zip(actual, expected, strict=True):
             np.testing.assert_allclose(values, np.where(mask, reference, 0))
 
-    def test_crown_support_blocks_preserve_holes_fringe_and_single_row_remainders(self):
+    def test_crown_support_raster_preserves_holes_and_fringe(self):
         coverage = shapely.box(-1900, -1800, 1850, 2100).difference(shapely.box(-180, 220, 22, 345))
         support = CrownPlan(np.zeros((1, 2)), np.ones(1)).cover(coverage).support
         x = np.arange(577) * 10. - 2400
         y = np.arange(513) * 10. - 2300
         points = np.stack(np.meshgrid(x, y), axis=-1)
         expected = support.weights(points.reshape(-1, 2)).reshape(len(y), len(x))
-        with patch.object(support, "weights", wraps=support.weights) as sample:
+        with patch.object(shapely, "intersects_xy", wraps=shapely.intersects_xy) as sample:
             actual = support.grid_weights(x, y)
         np.testing.assert_array_equal(actual, expected, strict=True)
-        self.assertLess(sum(len(call.args[0]) for call in sample.call_args_list), expected.size)
+        queries = sum(np.broadcast(*call.args[1:]).size for call in sample.call_args_list)
+        self.assertLess(queries, expected.size // 4)
 
     def test_crown_fringe_matches_full_boundary_at_turns_and_separate_stands(self):
         first = shapely.Polygon([(0, 0), (850, -220), (850, -220), (780, 1120), (0, 760)])
