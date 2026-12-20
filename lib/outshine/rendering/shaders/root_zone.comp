@@ -32,7 +32,10 @@ double annual(uvec2 a[12]) {
     precise double first = (readMonth(a[0]) + readMonth(a[1])) + (readMonth(a[2]) + readMonth(a[3]));
     precise double next = (readMonth(a[4]) + readMonth(a[5])) + (readMonth(a[6]) + readMonth(a[7]));
     precise double total = first + next;
-    for (int j = 8; j < 12; ++j) total += readMonth(a[j]);
+    total += readMonth(a[8]);
+    total += readMonth(a[9]);
+    total += readMonth(a[10]);
+    total += readMonth(a[11]);
     return total;
 }
 
@@ -40,6 +43,9 @@ double seasonal(uvec2 a[12]) {
     precise double value = (1.0lf - fraction) * readMonth(a[months.x]) + fraction * readMonth(a[months.y]);
     return value;
 }
+
+// Keep month indices constant so the compiler can reuse registers across passes.
+#define MONTHS(F) F(0) F(1) F(2) F(3) F(4) F(5) F(6) F(7) F(8) F(9) F(10) F(11)
 
 void main() {
     int i = int(gl_GlobalInvocationID.x);
@@ -57,51 +63,56 @@ void main() {
     uvec2 temp[12], warm[12], heat[12], activity[12], demand[12], need[12];
     uvec2 snowfall[12], melt[12], liquid[12], net[12], unmet[12], deficit[12];
     double peak = -1.0e6lf;
-    for (int j = 0; j < 12; ++j) {
-        ivec4 index = k * 36 + j * 3;
-        precise double rain = weather(index, w) * infiltration * days[j];
-        precise double baseline = weather(index + 2, w);
-        precise double t = baseline + offset;
-        precise double warmDays = days[j] * clamp((t - 0.9lf) / 5.5lf, 0.0lf, 1.0lf);
-        precise double growth = clamp((t - 3.0lf) / 9.0lf, 0.0lf, 1.0lf);
-        precise double scale = max(t + 17.8lf, 0.0lf) / max(baseline + 17.8lf, 1.0lf);
-        precise double use = weather(index + 1, w) * scale * exposure * days[j] * (0.45lf + 0.55lf * growth);
-        precise double frozen = rain * clamp((2.0lf - t) / 4.0lf, 0.0lf, 1.0lf);
-        precise double supply = rain - frozen + runon * days[j];
-        peak = max(peak, t);
-        temp[j] = saveMonth(t);
-        warm[j] = saveMonth(warmDays);
-        heat[j] = saveMonth(t * warmDays);
-        activity[j] = saveMonth(growth);
-        demand[j] = saveMonth(use);
-        need[j] = saveMonth(use * growth);
-        snowfall[j] = saveMonth(frozen);
-        melt[j] = saveMonth(2.0lf * max(t, 0.0lf) * days[j]);
-        liquid[j] = saveMonth(supply);
+#define WEATHER(j) { \
+        ivec4 index = k * 36 + j * 3; \
+        precise double rain = weather(index, w) * infiltration * days[j]; \
+        precise double baseline = weather(index + 2, w); \
+        precise double t = baseline + offset; \
+        precise double warmDays = days[j] * clamp((t - 0.9lf) / 5.5lf, 0.0lf, 1.0lf); \
+        precise double growth = clamp((t - 3.0lf) / 9.0lf, 0.0lf, 1.0lf); \
+        precise double scale = max(t + 17.8lf, 0.0lf) / max(baseline + 17.8lf, 1.0lf); \
+        precise double use = weather(index + 1, w) * scale * exposure * days[j] * (0.45lf + 0.55lf * growth); \
+        precise double frozen = rain * clamp((2.0lf - t) / 4.0lf, 0.0lf, 1.0lf); \
+        precise double supply = rain - frozen + runon * days[j]; \
+        peak = max(peak, t); \
+        temp[j] = saveMonth(t); \
+        warm[j] = saveMonth(warmDays); \
+        heat[j] = saveMonth(t * warmDays); \
+        activity[j] = saveMonth(growth); \
+        demand[j] = saveMonth(use); \
+        need[j] = saveMonth(use * growth); \
+        snowfall[j] = saveMonth(frozen); \
+        melt[j] = saveMonth(2.0lf * max(t, 0.0lf) * days[j]); \
+        liquid[j] = saveMonth(supply); \
     }
+    MONTHS(WEATHER)
     double total = annual(melt);
     precise double snow = annual(snowfall) >= total ? total : 0.0lf;
-    for (int j = 0; j < 12; ++j) {
-        snow += readMonth(snowfall[j]);
-        snow -= min(snow, readMonth(melt[j]));
+#define SNOW(j) { \
+        snow += readMonth(snowfall[j]); \
+        snow -= min(snow, readMonth(melt[j])); \
     }
-    for (int j = 0; j < 12; ++j) {
-        snow += readMonth(snowfall[j]);
-        double released = min(snow, readMonth(melt[j]));
-        liquid[j] = saveMonth(readMonth(liquid[j]) + released);
-        snow -= released;
-        net[j] = saveMonth(readMonth(liquid[j]) - readMonth(demand[j]));
+    MONTHS(SNOW)
+#define MELT(j) { \
+        snow += readMonth(snowfall[j]); \
+        double released = min(snow, readMonth(melt[j])); \
+        liquid[j] = saveMonth(readMonth(liquid[j]) + released); \
+        snow -= released; \
+        net[j] = saveMonth(readMonth(liquid[j]) - readMonth(demand[j])); \
     }
+    MONTHS(MELT)
     precise double store = annual(net) >= 0.0lf ? capacity : 0.0lf;
-    for (int j = 0; j < 12; ++j) {
-        store = clamp(store + readMonth(liquid[j]) - readMonth(demand[j]), 0.0lf, capacity);
+#define STORE(j) { \
+        store = clamp(store + readMonth(liquid[j]) - readMonth(demand[j]), 0.0lf, capacity); \
     }
-    for (int j = 0; j < 12; ++j) {
-        precise double balance = store + readMonth(liquid[j]) - readMonth(demand[j]);
-        unmet[j] = saveMonth(max(-balance, 0.0lf));
-        store = clamp(balance, 0.0lf, capacity);
-        deficit[j] = saveMonth(readMonth(unmet[j]) * readMonth(activity[j]));
+    MONTHS(STORE)
+#define BALANCE(j) { \
+        precise double balance = store + readMonth(liquid[j]) - readMonth(demand[j]); \
+        unmet[j] = saveMonth(max(-balance, 0.0lf)); \
+        store = clamp(balance, 0.0lf, capacity); \
+        deficit[j] = saveMonth(readMonth(unmet[j]) * readMonth(activity[j])); \
     }
+    MONTHS(BALANCE)
     double loss = annual(deficit), potential = annual(need), thermal = annual(warm);
     fields[i] = peak;
     fields[i + count] = seasonal(temp);
