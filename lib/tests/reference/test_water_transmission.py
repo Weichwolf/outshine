@@ -15,6 +15,7 @@ from outshine.rendering.water_transmission import (
     CAUSTIC_SAMPLE,
     CAUSTIC_UNIFORMS,
     ApertureBatch,
+    _bed_candidates,
     _clip_coordinates,
     _clip_rock_footprint,
     _clip_submerged,
@@ -821,6 +822,33 @@ void main() {
             np.testing.assert_array_equal(screen, (entries - eye) @ basis.T)
             np.testing.assert_array_equal(radius, np.linalg.norm(entries[:, :2] - eye[:2], axis=1))
             np.testing.assert_array_equal(lengths, distance)
+
+    def test_bed_selection_preserves_refracted_faces_normals_and_blend_anchors(self):
+        y, x = np.indices((31, 31), dtype=float) - 15
+        height = -3 + 2 * np.sin(x) + 1.2 * np.cos(y)
+        vertices = np.column_stack((x.ravel(), y.ravel(), height.ravel()))
+        starts = np.arange(x.size).reshape(x.shape)[:-1, :-1].ravel()
+        faces = np.vstack([starts[:, None] + corners for corners in ([0, 1, 32], [0, 32, 31])])
+        # Coincident corners carry different weights on opposite banks of a seam.
+        payload = np.column_stack((vertices[faces.ravel()], np.arange(faces.size) % 7))
+        faces = np.arange(faces.size).reshape(-1, 3)
+        vertices = payload[:, :3]
+        for height, angle in ((.011, .08), (1.7, .35), (5., 1.3)):
+            eye = np.array([1.3, .2, height])
+            c, s = np.cos(angle), np.sin(angle)
+            basis = np.array([[1.4, 0, 0], [0, 2.5 * s, 2.5 * c], [0, c, -s]])
+
+            def visible(source, eye=eye, basis=basis):
+                points, refined = _refined_bed(payload[source], 2)
+                screen, _, _ = _project_aperture(eye, 0., points[:, :3], basis)
+                selected = aperture_faces(refined, *screen.T, screen[:, 2] > .05)
+                normals = vertex_normals(points[:, :3], refined)
+                return points[0], points[selected], normals[selected]
+
+            subset = _bed_candidates(vertices, faces, eye, 0., basis)
+            self.assertLess(len(subset), len(faces))
+            for full, filtered in zip(visible(faces), visible(subset), strict=True):
+                np.testing.assert_array_equal(filtered, full)
 
     def test_subdivision_tiles_the_same_bed_plane_with_consistent_winding(self):
         original = np.array([[[0.0, 0.0, -0.5], [4.0, 0.0, -1.0], [1.0, 3.0, -1.3]]])
