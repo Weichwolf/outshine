@@ -299,6 +299,19 @@ class RegionalPartitionTest(TestCase):
                 result = clip_route_areas(shapes, domain, grid_size=grid, regional=True)
                 self.assertEqual(reference.wkb, result.wkb)
 
+    @skipIf(shapely.geos_version < (3, 12, 0), "requires disjoint subset union")
+    def test_regional_walks_drop_collapsed_ends_before_clipping(self):
+        walks = [shapely.box(x, 0, x + 1, 4) for x in range(0, 128, 2)]
+        walks[0] = walks[0].difference(shapely.box(.2, 1, .8, 2))
+        end = shapely.LineString([(1, 2), (1.5, 2)])
+        domain = shapely.box(-1, -1, 120, 3)
+        expected = clip_route_areas(walks, domain)
+        with patch("outshine.terrain.ground_surface.clip_route_surface", wraps=regional.clip_route_surface) as clip:
+            result = clip_route_areas([*walks, end], domain, regional=True)
+        self.assertEqual(clip.call_args.args[0].geom_type, "MultiPolygon")
+        self.assertTrue(result.is_valid)
+        self.assertTrue(result.equals(expected))
+
     def test_dissolved_route_tile_cut_skips_union_and_drops_isolated_touch(self):
         tile = shapely.box(0, 0, 10, 10)
         routes = dict.fromkeys(regional.ROUTE_MATERIALS, shapely.Polygon())
