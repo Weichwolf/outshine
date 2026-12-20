@@ -28,6 +28,7 @@ from outshine.architecture.transport.bridges import (
 from outshine.architecture.transport.viaducts import elevated_outline
 from outshine.architecture.transport.walk_wall_guards import draw_bank_guards
 from outshine.geometry.mesh_buffers import (
+    GrowingMeshBuffers,
     MeshBuffers,
     SurfaceDraw,
     cap_coordinates,
@@ -932,7 +933,7 @@ def tile_surface(
     mesh_cache = getattr(source, "regional_cache", None)
     mesh_key = None
     if detail or tile_water:
-        shore_parts = MeshBuffers()
+        shore_parts = GrowingMeshBuffers()
         crests = []
         wet_edges, patch_ends = [], []
 

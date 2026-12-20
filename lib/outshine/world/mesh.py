@@ -209,6 +209,7 @@ from outshine.architecture.transport.walk_wall_guards import (
 )
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import (
+    GrowingMeshBuffers,
     MeshBuffers,
     add_polygon_cap,
 )
@@ -768,7 +769,7 @@ def _assemble(
     try_platform_access=True,
 ):
     facade_view = facade_view or FacadeView()
-    meshes = MeshBuffers()
+    meshes = GrowingMeshBuffers()
     architecture = ArchitecturePlan(
         fitted_paths=tuple(planned_paths), parking_drives=tuple(planned_parking_drives)
     )
