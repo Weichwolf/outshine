@@ -1492,9 +1492,12 @@ def filter_pane_reflection(atlas, height, focal):
     return float(level)
 
 
-def cover_demand(ctx, prog, target, draws, camera, wide, rear, mirrors, pane, eye):
-    """Return horizon visibility and a conservative regional receiver radius in metres."""
+def cover_demand(ctx, prog, target, draws, camera, wide, rear, mirrors, pane, eye, *, hidden_floor=None):
+    """Find cover demand and leave only fully occluded draws in hidden_floor."""
+    if hidden_floor is None:
+        hidden_floor = {}
     horizon, solid, regional = [], [], []
+    horizon_visible = False
     radius = 1024.
     # Stay strictly below the mip boundary (the atlas samples both levels).
     footprint = .98 * REGIONAL_MIP_SPAN * REGIONAL_TEXEL_M
@@ -1508,7 +1511,7 @@ def cover_demand(ctx, prog, target, draws, camera, wide, rear, mirrors, pane, ey
             horizon.append(batch)
         else:
             solid.append(batch)
-    if not horizon and not regional:
+    if not horizon and not regional and not hidden_floor:
         return False, None
 
     views = [(camera, None, target.size)]
@@ -1545,7 +1548,20 @@ def cover_demand(ctx, prog, target, draws, camera, wide, rear, mirrors, pane, ey
                 with ctx.query(samples=True) as query:
                     for batch in horizon:
                         batch.vao.render(instances=len(batch.placements))
+                # Submit every remaining floor query before reading any results.
+                # Even a single tied sample in any colour view needs the full blend.
+                queries = []
+                for batch in hidden_floor.values():
+                    with ctx.query(samples=True) as floor:
+                        batch.vao.render(instances=len(batch.placements))
+                    queries.append((batch, floor))
+                for batch, floor in queries:
+                    if floor.samples:
+                        del hidden_floor[id(batch)]
                 if query.samples:
+                    horizon_visible = True
+                    radius = None
+                if horizon_visible and not hidden_floor:
                     return True, None
                 if regional and radius is not None:
                     if plane is not None:
@@ -1557,7 +1573,7 @@ def cover_demand(ctx, prog, target, draws, camera, wide, rear, mirrors, pane, ey
                     prog["regionalLimits"].value = 0., 0.
                     if outside.samples:
                         radius = None
-        return False, radius if regional else None
+        return horizon_visible, radius if regional else None
     finally:
         prog["eye"].value = tuple(eye)
         prog["regionalLimits"].value = 0., 0.
@@ -1567,6 +1583,17 @@ def cover_demand(ctx, prog, target, draws, camera, wide, rear, mirrors, pane, ey
         prog["glazingPass"].value = 0
         prog["reflectionCapture"].value = False
         prog["viewProjection"].write(camera.T.astype("f4").tobytes())
+
+
+def bind_visible_floor(ctx, prog, draws, pending, hidden):
+    """Attach mineral and litter attributes only where a colour pass can read them."""
+    for i, batch in enumerate(draws):
+        build = pending.get(id(batch))
+        if build is None or id(batch) in hidden:
+            continue
+        blend = ctx.buffer(np.ascontiguousarray(build(), dtype="f4"))
+        batch.vao.bind(prog["groundBlend"].location, "f", blend, "3f", stride=12)
+        draws[i] = replace(batch, vertex_buffers=(*batch.vertex_buffers, blend))
 
 
 def reflection_clip(plane, pane):
@@ -2287,7 +2314,8 @@ def render(
     pane = None
     best = MIN_SCREEN_FRACTION
     draws = []
-    for n, v, f, blend, rain, normals in world.take_surface_draws():
+    deferred_floor = {}
+    for n, v, f, blend, rain, normals in world.take_surface_draws(deferred_floor=deferred_floor):
         if world.submerged is None and n in (WINDOW_GLAZING, "glass"):
             score, candidate = pane_candidate(v, f, world.eye, m)
             if score > best:
@@ -2328,6 +2356,8 @@ def render(
             upload(ctx, prog, n, v, f, plants, ground_blend=blends.get(n))
             for n, (v, f) in meshes.items()
         )
+    pending = {id(draws[i]): build for i, build in deferred_floor.items()}
+    deferred_floor.clear()
     draws = [batch for batch in draws if batch is not None]
     planes = reflection_planes(world)
     scale = max(1.0, 2.0 / np.linalg.norm(up))
@@ -2342,10 +2372,15 @@ def render(
     # discard reflection fragments based on the shore texture itself.
     shore = world.shore_appearance
     include_horizon, regional_radius = True, None
+    hidden_floor = {}
     if not (portal_weight or (mirrors and shore is not None and shore.has_film)):
+        hidden_floor = {id(batch): batch for batch in draws if id(batch) in pending}
         include_horizon, regional_radius = cover_demand(
             ctx, prog, target, draws, m, wide if capture_wide else None, rear_view, mirrors, pane, world.eye,
+            hidden_floor=hidden_floor,
         )
+    bind_visible_floor(ctx, prog, draws, pending, hidden_floor)
+    pending.clear()
     horizon_cover = world.build_terrain_cover(include_horizon=include_horizon, regional_radius=regional_radius)
     reserved = horizon_cover.reserved_size
     terrain_maps = {
@@ -2573,8 +2608,10 @@ def render(
         if portal_weight:
             views = ()
         shadow_maps += render_spotlight_shadows(ctx, prog, draws, world, views)
+    # All geometry still participated in sun, sky and spotlight shadows.
+    colour_draws = [batch for batch in draws if id(batch) not in hidden_floor]
     reflection, reflection_ms = capture_reflections(
-        ctx, prog, draws, textures, terrain_maps, world, m, planes, pane
+        ctx, prog, colour_draws, textures, terrain_maps, world, m, planes, pane
     )
     if reflection is not None:
         reflection.use(REFLECTION_TEXTURE_UNIT)
@@ -2604,7 +2641,7 @@ def render(
         draw_surfaces(
             ctx,
             prog,
-            draws,
+            colour_draws,
             textures,
             terrain_maps,
             frame,

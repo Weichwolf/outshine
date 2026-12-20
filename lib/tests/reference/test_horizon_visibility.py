@@ -45,9 +45,10 @@ class HorizonVisibilityTest(unittest.TestCase):
                 stack.callback(batch.release)
                 return batch
 
-            def demand(*batches, wide=None, reverse=None, mirrors=()):
+            def demand(*batches, wide=None, reverse=None, mirrors=(), hidden=None):
                 result = glsl.cover_demand(
                     ctx, program, target, batches, camera, wide, reverse, mirrors, None, view.eye,
+                    hidden_floor=hidden,
                 )
                 self.assertEqual(program["regionalLimits"].value, (0., 0.))
                 self.assertEqual(ctx.error, "GL_NO_ERROR")
@@ -86,3 +87,32 @@ class HorizonVisibilityTest(unittest.TestCase):
             self.assertTrue(visible(behind, reverse=rear))
             self.assertTrue(visible(behind, panel("regional water", -2.), mirrors=(mirror,)))
             self.assertFalse(visible(behind, panel("ground", -2.), mirrors=(mirror,)))
+
+            def needs_blend(candidate, *others, **views):
+                hidden = {id(candidate): candidate}
+                demand(candidate, *others, hidden=hidden, **views)
+                return not hidden
+
+            self.assertFalse(needs_blend(far, near))
+            self.assertTrue(needs_blend(near, panel("ground", 2.)))
+            self.assertTrue(needs_blend(near, panel(glsl.WINDOW_GLAZING, 1.)))
+            self.assertFalse(needs_blend(panel("ground", 5., x=6., width=.5)))
+            self.assertTrue(needs_blend(panel("ground", 5., x=6., width=.5), wide=wide))
+            # A visible horizon in the first pass cannot end the search.
+            back = panel("ground", -5.)
+            self.assertFalse(needs_blend(back, distant))
+            self.assertTrue(needs_blend(back, distant, reverse=rear))
+            self.assertTrue(needs_blend(back, panel("regional water", -2.), mirrors=(mirror,)))
+            self.assertFalse(needs_blend(back, panel("ground", -2.), mirrors=(mirror,)))
+
+            # Hidden geometry remains a caster and never requests material data.
+            draws = [near, far]
+            weights = np.arange(12, dtype="f4").reshape(4, 3)
+            pending = {id(near): lambda: weights, id(far): lambda: self.fail("hidden floor sampled")}
+            glsl.bind_visible_floor(ctx, program, draws, pending, {id(far): far})
+            blend = draws[0].vertex_buffers[-1]
+            stack.callback(blend.release)
+            self.assertEqual(blend.read(), weights.tobytes())
+            self.assertIs(draws[1], far)
+            self.assertTrue(glsl.casts_opaque_shadow(far))
+            self.assertEqual(ctx.error, "GL_NO_ERROR")

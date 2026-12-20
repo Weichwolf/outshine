@@ -2098,9 +2098,14 @@ class SceneView:
     def rendered_crown_sites(self):
         return self._rendered_surface_data[1]
 
-    def take_surface_draws(self):
-        draws, self.rendered_crown_sites = self._rendered_surface_data
-        del self._rendered_surface_data
+    def take_surface_draws(self, *, deferred_floor=None):
+        if deferred_floor is not None and "_rendered_surface_data" not in vars(self):
+            crown_sites = []
+            draws = deque(self.surface_draws(crown_sites=crown_sites, deferred_floor=deferred_floor))
+            self.rendered_crown_sites = crown_sites
+        else:
+            draws, self.rendered_crown_sites = self._rendered_surface_data
+            del self._rendered_surface_data
         while draws:
             yield draws.popleft()
 
@@ -2114,7 +2119,7 @@ class SceneView:
             self.eye,
         )
 
-    def surface_draws(self, *, crown_sites):
+    def surface_draws(self, *, crown_sites, deferred_floor=None):
         cache = getattr(getattr(self, "source", None), "partition_cache", None)
         floodplain_floor = self.floodplain_forest is not None and self.herbaceous_wetland is not None
         ground = self.soil_surfaces.get("ground", "ground")
@@ -2242,14 +2247,14 @@ class SceneView:
             )
         surfaces = rain_surfaces(draws, self.local, self.weather_state)
         if shared_floor:
-            yield from self.shared_floor_draws(surfaces, substrate)
+            yield from self.shared_floor_draws(surfaces, substrate, deferred_floor=deferred_floor)
         elif substrate is not None or road_edge is not None:
             for draw in surfaces:
                 yield self.inferred_substrate_draw(draw, substrate)
         else:
             yield from surfaces
 
-    def shared_floor_draws(self, surfaces, substrate):
+    def shared_floor_draws(self, surfaces, substrate, *, deferred_floor=None):
         """Sample small ground patches together while keeping the original draw order."""
         draws = list(surfaces)
         patches = {}
@@ -2264,16 +2269,31 @@ class SceneView:
             patches[i] = draw.vertices[:, :2]
         sampled = small_surface_weights(self.source, patches, substrate, self.open_ground_habitat) if patches else {}
         for i, draw in enumerate(draws):
-            yield self.inferred_substrate_draw(draw, substrate, shared_floor=True, weights=sampled.get(i))
+            if deferred_floor is not None and i in patches and i not in sampled and len(draw.faces):
+                # The shared floor always uses the same three-channel material.
+                # Its blend affects colour only, so a depth pass can precede sampling.
+                deferred_floor[i] = partial(
+                    self._substrate_weights, draw.material, patches[i], substrate, True, None,
+                )
+                yield draw._replace(material=SUBSTRATE_SURFACES["ground"])
+            else:
+                yield self.inferred_substrate_draw(draw, substrate, shared_floor=True, weights=sampled.get(i))
 
     def inferred_substrate_draw(self, draw, substrate, *, shared_floor=False, weights=None):
         if draw.material not in SUBSTRATE_SURFACES or draw.blend is not None:
             return draw
         xy = np.asarray(draw.vertices)[:, :2]
+        weights = self._substrate_weights(draw.material, xy, substrate, shared_floor, weights)
+        if weights is not None and (shared_floor or weights.any()):
+            parent = "ground" if shared_floor else draw.material
+            return draw._replace(material=SUBSTRATE_SURFACES[parent], blend=weights)
+        return draw
+
+    def _substrate_weights(self, material, xy, substrate, shared_floor, weights):
         shoulder = None
         edges = (
             self.local.support.open_shoulder_edges
-            if draw.material == "ground" and self.local is not None
+            if material == "ground" and self.local is not None
             else None
         )
         if edges is not None:
@@ -2288,7 +2308,7 @@ class SceneView:
                 nearby = local[near]
                 shoulder = shoulder_weights(distance, self.roadside_exposure(anchors))
         if substrate is None and shoulder is None:
-            return draw
+            return None
         if weights is None:
             weights = surface_weights(
                 self.source, xy, substrate, self.open_ground_habitat if shared_floor else None,
@@ -2296,10 +2316,7 @@ class SceneView:
         if shoulder is not None:
             weights[nearby, :2] *= 1 - shoulder[:, None]
             weights[nearby, 1] += shoulder
-        if weights.any() or shared_floor:
-            parent = "ground" if shared_floor else draw.material
-            return draw._replace(material=SUBSTRATE_SURFACES[parent], blend=weights)
-        return draw
+        return weights
 
     def understory_draws(self):
         for name, verts, faces in self.grass_and_understory(self.canopy_seed):
