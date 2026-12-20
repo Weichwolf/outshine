@@ -86,13 +86,15 @@ class HorizonVisibilityTest(unittest.TestCase):
 
             near = panel("ground", 2.)
             far = panel("ground", 2000., width=1500.)
-            self.assertIsNotNone(demand(near, far)[1])
+            self.assertEqual(demand(near, far)[1], glsl.RegionalWindow(512., 32))
             self.assertIsNone(demand(far)[1])
             self.assertIsNone(demand(near, panel("grass", -2000., width=1500.), reverse=rear)[1])
             # Every point is inside the receiver square. A coarse projection
             # still needs distant texels for the mip filter.
             local = panel("ground", 900., width=1000.)
-            self.assertIsNotNone(demand(local)[1])
+            self.assertEqual(demand(local)[1], glsl.RegionalWindow(1024., 64))
+            behind_local = panel("grass", -900., width=1000.)
+            self.assertEqual(demand(near, behind_local, reverse=rear)[1], demand(local)[1])
             coarse = camera.copy()
             coarse[0] /= 25
             self.assertIsNone(demand(local, wide=coarse)[1])

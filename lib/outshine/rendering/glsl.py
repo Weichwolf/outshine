@@ -180,6 +180,7 @@ from outshine.terrain.horizon_cover import (
     REGIONAL_MATERIALS,
     REGIONAL_MIP_SPAN,
     REGIONAL_TEXEL_M,
+    RegionalWindow,
 )
 from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_SOIL_ROADS
 from outshine.terrain.natural_substrate import SUBSTRATE_SURFACES
@@ -1562,9 +1563,14 @@ def cover_demand(
         hidden_floor = {}
     horizon, solid, regional = [], [], []
     horizon_visible = False
-    radius = 1024.
-    # Stay strictly below the mip boundary (the atlas samples both levels).
-    footprint = .98 * REGIONAL_MIP_SPAN * REGIONAL_TEXEL_M
+    # Each larger window contains the preceding one, including all earlier
+    # camera, indirect and reflected views. Unknown demand uses the full map.
+    windows = iter((
+        RegionalWindow(512., REGIONAL_MIP_SPAN // 2),
+        RegionalWindow(1024., REGIONAL_MIP_SPAN),
+        RegionalWindow(1024., 2 * REGIONAL_MIP_SPAN),
+    ))
+    window = next(windows)
     for batch in draws:
         if batch is None or batch.name == WINDOW_GLAZING:
             continue
@@ -1633,20 +1639,24 @@ def cover_demand(
                     continue
                 if query.samples:
                     horizon_visible = True
-                    radius = None
+                    window = None
                 if horizon_visible and not hidden_floor:
                     return True, None
-                if regional and radius is not None:
+                if regional and window is not None:
                     if plane is not None:
                         prog["eye"].value = tuple((plane.mirror() @ np.r_[eye, 1.])[:3])
-                    prog["regionalLimits"].value = radius, footprint
-                    with ctx.query(samples=True) as outside:
-                        for batch in regional:
-                            batch.vao.render(instances=len(batch.placements))
+                    while window is not None:
+                        # Stay below the mip boundary since both levels are filtered.
+                        footprint = .98 * window.mip_span * REGIONAL_TEXEL_M
+                        prog["regionalLimits"].value = window.radius_m, footprint
+                        with ctx.query(samples=True) as outside:
+                            for batch in regional:
+                                batch.vao.render(instances=len(batch.placements))
+                        if not outside.samples:
+                            break
+                        window = next(windows, None)
                     prog["regionalLimits"].value = 0., 0.
-                    if outside.samples:
-                        radius = None
-        return horizon_visible, radius if regional else None
+        return horizon_visible, window if regional else None
     finally:
         prog["eye"].value = tuple(eye)
         prog["regionalLimits"].value = 0., 0.
@@ -2497,7 +2507,7 @@ def render(
     # A portal can add an upward probe after readback. Wet receivers may
     # discard reflection fragments based on the shore texture itself.
     shore = world.shore_appearance
-    include_horizon, regional_radius = True, None
+    include_horizon, regional_window = True, None
     hidden_floor = {}
     views = m, wide if capture_wide else None, rear_view, mirrors, pane, world.eye
     known_views = not (portal_weight or (mirrors and shore is not None and shore.has_film))
@@ -2506,13 +2516,13 @@ def render(
         tracks.clear()
     if known_views:
         hidden_floor = {id(batch): batch for batch in draws if id(batch) in pending}
-        include_horizon, regional_radius = cover_demand(
+        include_horizon, regional_window = cover_demand(
             ctx, prog, target, draws, *views,
             hidden_floor=hidden_floor,
         )
     bind_visible_floor(ctx, prog, draws, pending, hidden_floor)
     pending.clear()
-    horizon_cover = world.build_terrain_cover(include_horizon=include_horizon, regional_radius=regional_radius)
+    horizon_cover = world.build_terrain_cover(include_horizon=include_horizon, regional_window=regional_window)
     reserved = horizon_cover.reserved_size
     terrain_maps = {
         HORIZON_COVER: cover_texture(ctx, horizon_cover) if reserved is None
@@ -2630,6 +2640,7 @@ def render(
         if envelope is not None:
             rooted, floor = rooted_lighting(
                 envelope, forest_beam, horizon_cover.crown_side_ratio, source=world.source,
+                receiver_radius=regional_window.lighting_radius_m if regional_window else None,
             )
             texture = ctx.texture(rooted.shape[1::-1], 4, rooted.tobytes(), dtype="f4")
             texture.build_mipmaps()

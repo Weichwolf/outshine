@@ -172,12 +172,22 @@ def canopy_lighting_tile(packed_height, beam):
     return np.stack((sun, sky, packed_height, np.ones_like(height)), axis=-1, dtype=np.float32)
 
 
-def _receiver_tiles(envelope, subdivisions, source):
+def _receiver_tiles(envelope, subdivisions, source, receiver_radius):
     # Crop at whole texel boundaries. Each receiver still gets the full
     # height halo so crowns outside the tile can cast shadows.
     rows, cols = envelope.shape
-    for top in range(0, rows, ROOTED_SHADOW_TILE):
-        for left in range(0, cols, ROOTED_SHADOW_TILE):
+
+    def starts(origin, size):
+        for start in range(0, size, ROOTED_SHADOW_TILE):
+            if receiver_radius is not None:
+                lo = origin + start * CROWN_ENVELOPE_TEXEL_M
+                hi = lo + ROOTED_SHADOW_TILE * CROWN_ENVELOPE_TEXEL_M
+                if lo > receiver_radius or hi < -receiver_radius:
+                    continue
+            yield start
+
+    for top in starts(envelope.transform[1], rows):
+        for left in starts(envelope.transform[0], cols):
             weight = envelope.grid_weights(
                 slice(top, min(top + ROOTED_SHADOW_TILE, rows)),
                 slice(left, min(left + ROOTED_SHADOW_TILE, cols)),
@@ -245,7 +255,7 @@ def _solar_horizon(height, centre, pitch, direction):
     return rooted_crown_horizon(height, centre, pitch, direction)
 
 
-def rooted_lighting(envelope, beam, side_ratio, *, source=None):
+def rooted_lighting(envelope, beam, side_ratio, *, source=None, receiver_radius=None):
     """Reuse the diffuse sky while projecting the current beam and omitted trees afresh."""
     shadows = _floor_shadows(envelope, beam, side_ratio)
     rows, cols = envelope.shape
@@ -261,7 +271,7 @@ def rooted_lighting(envelope, beam, side_ratio, *, source=None):
         key = cover_key(source, recipe, (envelope.plan.xy, envelope.plan.area, envelope.crown_height))
     result = np.zeros((rows, cols, 4), dtype=np.float32)
     floor = np.zeros_like(result) if shadows is not None else None
-    for tile, weight in _receiver_tiles(envelope, subdivisions, source):
+    for tile, weight in _receiver_tiles(envelope, subdivisions, source, receiver_radius):
         row, bottom = tile[0].start, tile[0].stop
         col, right = tile[1].start, tile[1].stop
         if shadows is not None:
