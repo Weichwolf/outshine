@@ -23,6 +23,7 @@ from outshine.terrain.horizon_cover import (
     _woodland_pixels,
     woodland_pixels_kernel,
 )
+from outshine.vegetation.canopy_footprint import CrownPlan, crown_grid_kernel
 from outshine.vegetation.canopy_light import CanopyLight, canopy_depth_kernel
 from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD, WoodlandSample
 from outshine.weather.climate_normals import (
@@ -58,6 +59,44 @@ class CanopyComputeTest(unittest.TestCase):
             self.assertIsNone(woodland_pixels_kernel.get())
             self.assertIsNone(root_zone_kernel.get())
             self.assertIsNone(crown_sky_kernel.get())
+            self.assertIsNone(crown_grid_kernel.get())
+
+    def test_crown_blocks_preserve_root_order_at_clipped_edges(self):
+        ctx = self.context()
+        rng = np.random.default_rng(701)
+        first = np.array([-93, 21])
+        origin = np.array([11.25, -90.5])
+        size = np.array([131, 105])
+        pitch = 3.0
+        low = origin + (first + .5) * pitch
+        high = low + (size - 1) * pitch
+        roots = rng.uniform(low - 100., high + 100., (18000, 2))
+        roots[:4] = [low - 12, high + 12, low + 12, high - 12]
+        roots[4:2048] = low + 24
+        plan = CrownPlan(roots, rng.uniform(0., 90., len(roots)))
+        height = rng.uniform(1., 40., len(roots))
+        for radius, levels in ((12., height), (16.1, None), (24., height), (26., None)):
+            args = origin, first, size, pitch, radius
+            expected = plan.grid_moments(*args, height=levels)
+            with self.compute(ctx):
+                kernel = crown_grid_kernel.get()
+                calls = []
+
+                def record(*args, kernel=kernel, calls=calls):
+                    result = kernel(*args)
+                    calls.append(result is not None)
+                    return result
+
+                token = crown_grid_kernel.set(record)
+                try:
+                    actual = plan.grid_moments(*args, height=levels)
+                finally:
+                    crown_grid_kernel.reset(token)
+            self.assertEqual(calls, [radius <= 24.])
+            for a, b in zip(actual, expected, strict=True):
+                np.testing.assert_array_equal(a, b)
+        self.assertIsNone(crown_grid_kernel.get())
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_rooted_sky_matches_height_halo_and_partial_tiles(self):
         ctx = self.context()

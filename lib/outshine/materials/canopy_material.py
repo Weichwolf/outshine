@@ -249,7 +249,7 @@ def rooted_lighting(envelope, beam, side_ratio, *, source=None):
             envelope.transform, pitch, CROWN_ENVELOPE_TEXEL_M,
             CROWN_ENVELOPE_RADIUS_M, subdivisions, CANOPY_RAY_STEPS,
         )
-        key = cover_key(source, recipe, (envelope.plan.roots.data, envelope.plan.area, envelope.crown_height))
+        key = cover_key(source, recipe, (envelope.plan.xy, envelope.plan.area, envelope.crown_height))
     result = np.zeros((rows, cols, 4), dtype=np.float32)
     floor = np.zeros_like(result) if shadows is not None else None
     for tile, weight in _receiver_tiles(envelope, subdivisions, source):
@@ -315,7 +315,7 @@ def _floor_shadows(envelope, beam, side_ratio):
     effective = np.maximum(incidence, 0.10)
     # Use the middle of the crown as the occluder and intersect its ray
     # with the local plane. Blend grazing cases before the plane degenerates.
-    cast = envelope.plan.roots.data - np.outer(0.60 * envelope.crown_height / effective, beam[:2])
+    cast = envelope.plan.xy - np.outer(0.60 * envelope.crown_height / effective, beam[:2])
     area = floor.unresolved_area * (max(cosine, 0.10) / effective)
     area *= smoothstep(np.clip((incidence - 0.04) / 0.08, 0, 1))
     used = area > 0

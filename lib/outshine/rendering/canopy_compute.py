@@ -13,6 +13,7 @@ from outshine.materials.canopy_material import (
 )
 from outshine.rendering.compute import compute_program, supports_compute
 from outshine.terrain.horizon_cover import woodland_pixels_kernel
+from outshine.vegetation.canopy_footprint import crown_grid_kernel
 from outshine.vegetation.canopy_light import CROWN_LIGHT_RADIUS, canopy_depth_kernel
 from outshine.vegetation.woodland_habitat import (
     WOODLAND_CLOSED_SCORE,
@@ -89,9 +90,66 @@ class CanopyCompute:
         self.woodland = None
         self.weather = None
         self.sky = None
+        self.grid_program = None
 
     def _program(self, name):
         return compute_program(self.ctx, self.resources, name)
+
+    def crown_grid(self, roots, area, origin, first, size, pitch, radius, lower, height):
+        """Gather circular splats in root order without a floating-point atomic sum."""
+        width = int(np.ceil(2 * radius / pitch))
+        channels = 1 if height is None else 2
+        count = int(size.prod())
+        if (
+            width > 16 or width < 4 or len(roots) > MAX_POINTS or count <= 0
+            or count * channels * 8 > 128 << 20 or max(size) > 8 * 65535
+            or max(abs(first)) > 1 << 30 or area.dtype != np.float64
+        ):
+            return None
+
+        # Each support square touches at most two blocks along either axis.
+        # A one-block border absorbs references outside the receiver grid.
+        block = 8 if width <= 8 else 16
+        cols, rows = (size + block - 1) // block
+        stride = int(cols + 2)
+        start = np.ceil((roots - lower - radius) / pitch).astype(np.int32)
+        if start.min() < -block or (start >= size).any():
+            return None
+        x, y = (start // block).T
+        keys = (y + 1) * stride + x + 1
+        bins = (keys[:, None] + np.array([0, 1, stride, stride + 1], dtype=np.int32)).ravel()
+        offsets = np.empty((rows + 2) * stride + 1, dtype=np.int32)
+        offsets[0] = 0
+        np.cumsum(np.bincount(bins, minlength=len(offsets) - 1), out=offsets[1:])
+        indices = np.argsort(bins, kind="stable").astype(np.int32)
+        indices //= 4
+        crowns = _positions(roots)
+        crowns[:, 2] = area * (3 / (np.pi * radius**2))
+        if height is not None:
+            crowns[:, 3] = height
+
+        if self.grid_program is None:
+            self.grid_program = self._program("crown_grid.comp")
+        program = self.grid_program
+        program["dims"].value = tuple(size)
+        program["first"].value = tuple(first)
+        program["origin"].value = tuple(origin)
+        program["pitch"].value = pitch
+        program["radiusSquared"].value = radius**2
+        program["stride"].value = stride
+        program["blockSize"].value = block
+        program["width"].value = width
+        program["withHeight"].value = height is not None
+        result = np.empty((channels, count))
+        with ExitStack() as batch:
+            for slot, data in enumerate((crowns, offsets[stride + 1:], indices, start)):
+                self._buffer(batch, data=data).bind_to_storage_buffer(slot)
+            output = self._buffer(batch, reserve=result.nbytes)
+            output.bind_to_storage_buffer(4)
+            program.run(*((size + 7) // 8))
+            self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+            output.read_into(result)
+        return result[0], result[1] if height is not None else None
 
     def crown_sky(self, height, pad, pitch):
         """Integrate the sky above a rooted crown tile, including its height halo."""
@@ -239,6 +297,8 @@ def canopy_compute(ctx):
         return
     with ExitStack() as resources:
         compute = CanopyCompute(ctx, resources)
+        grid = crown_grid_kernel.set(compute.crown_grid)
+        resources.callback(crown_grid_kernel.reset, grid)
         sky = crown_sky_kernel.set(compute.crown_sky)
         resources.callback(crown_sky_kernel.reset, sky)
         climate = root_zone_kernel.set(compute.root_zone)
