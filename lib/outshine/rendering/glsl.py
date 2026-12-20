@@ -124,6 +124,7 @@ from outshine.rendering.refracted_bed import (
     refracted_sun,
 )
 from outshine.rendering.render_metadata import record_render, render_parameters
+from outshine.rendering.screen import SCREEN
 from outshine.rendering.sky_environment import (
     AIRGLOW_TWILIGHT_START,
     CLOUD_ENVIRONMENT_SIZE,
@@ -291,11 +292,6 @@ ATLAS_COVER_MAPS = {
     UNDERSTORY_COVER: SurfaceMap.UNDERSTORY,
     UNDERSTORY_ROUGHNESS: SurfaceMap.UNDERSTORY_ROUGHNESS,
 }
-
-SCREEN = """#version 410 core
-out vec2 ndc;
-void main(){ndc=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.;gl_Position=vec4(ndc,0.,1.);}
-"""
 
 
 def shader(path):

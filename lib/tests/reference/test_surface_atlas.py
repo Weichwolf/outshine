@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from outshine.rendering.image import gl_context
@@ -9,8 +10,10 @@ class SurfaceAtlasTest(unittest.TestCase):
         try:
             from outshine.rendering import glsl
             from outshine.rendering.surface_atlas import (
+                MAX_LEVELS,
                 SurfaceMap,
                 atlas_defines,
+                mip_sizes,
                 upload_surface_atlas,
             )
 
@@ -41,6 +44,7 @@ class SurfaceAtlasTest(unittest.TestCase):
             maps = {}
             for role, dtype, size, channels in (
                 (SurfaceMap.GROUND_TRANSITION, "f1", (13, 7), 4),
+                (SurfaceMap.UNDERSTORY, "f1", (16, 8), 2),
                 (SurfaceMap.COASTAL_SURF, "f2", (5, 17), 3),
                 (SurfaceMap.SOLAR_SKY, "f4", (11, 6), 4),
                 (SurfaceMap.HABITAT_ROUGHNESS, "f1", (9, 8), 1),
@@ -58,11 +62,31 @@ class SurfaceAtlasTest(unittest.TestCase):
                     texture.build_mipmaps()
                 maps[role] = texture
             maps[SurfaceMap.LUNAR_SKY] = maps[SurfaceMap.SOLAR_SKY]
-            atlas, layout = upload_surface_atlas(
-                ctx, program, maps, 1, repeat=(SurfaceMap.SWARD_DETAIL,),
-            )
+            target.use()
+            with patch.object(type(texture), "read", side_effect=AssertionError("CPU readback")):
+                atlas, layout = upload_surface_atlas(
+                    ctx, program, maps, 1, repeat=(SurfaceMap.SWARD_DETAIL,),
+                )
             try:
-                target.use()
+                self.assertEqual(ctx.viewport, (0, 0, 1, 1))
+                directory = np.frombuffer(layout.read(), dtype="i4").reshape(-1, 4)
+                pixels = np.frombuffer(atlas.read(), dtype="f4").reshape(atlas.height, atlas.width, 4)
+                for role, texture in maps.items():
+                    for level, (w, h) in enumerate(mip_sizes(texture)):
+                        x, y = directory[role * MAX_LEVELS + level, :2]
+                        data = texture.read(level=level, alignment=1)
+                        dtype = "u1" if texture.dtype == "f1" else texture.dtype
+                        values = np.frombuffer(data, dtype=dtype).reshape(h, w, texture.components)
+                        expected = np.zeros((h, w, 4), dtype="f4")
+                        expected[..., 3] = 1
+                        expected[..., :texture.components] = values
+                        if texture.dtype == "f1":
+                            expected[..., :texture.components] /= 255
+                        mode = "wrap" if texture.repeat_x else "edge"
+                        np.testing.assert_array_equal(
+                            pixels[y-1:y+h+1, x-1:x+w+1],
+                            np.pad(expected, ((1, 1), (1, 1), (0, 0)), mode=mode),
+                        )
                 program["nativeMap"].value = 0
                 for role, texture in maps.items():
                     program["role"].value = role
