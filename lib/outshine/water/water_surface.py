@@ -3,6 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from functools import partial
+from itertools import islice
 from math import isfinite
 from typing import TYPE_CHECKING
 
@@ -33,6 +34,9 @@ from outshine.water.shore_mesh import refine_water_rim
 
 if TYPE_CHECKING:
     from outshine.water.bed_soundings import BedSoundings, PointBedSoundings
+
+
+LEVEL_CENTRES = (np.arange(24) + 0.5) / 24
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,11 +152,53 @@ def water_level(body, xy, height, *, complete=False):
 
 def footprint_water_level(body, height, *, complete):
     left, bottom, right, top = body.bounds
-    centres = (np.arange(24) + 0.5) / 24
-    x = left + centres * (right - left)
-    y = bottom + centres * (top - bottom)
+    x = left + LEVEL_CENTRES * (right - left)
+    y = bottom + LEVEL_CENTRES * (top - bottom)
     xy = np.stack(np.meshgrid(x, y), axis=-1).reshape(-1, 2)
     return water_level(body, xy, height, complete=complete)
+
+
+def _regional_levels(footprints, height):
+    """Sample the same 24 by 24 grid per remote basin in one DEM query."""
+    left, bottom, right, top = shapely.bounds(footprints).T
+    x = left[:, None] + LEVEL_CENTRES * (right - left)[:, None]
+    y = bottom[:, None] + LEVEL_CENTRES * (top - bottom)[:, None]
+    shapely.prepare(footprints)
+    inside = shapely.contains_xy(footprints[:, None, None], x[:, None, :], y[:, :, None])
+    counts = inside.sum(axis=(1, 2))
+    # Narrow channels may miss every grid centre. Keep their representative
+    # point in the same row order as the nonempty basins.
+    missing = counts == 0
+    inside[missing, 0, 0] = True
+    basin, row, column = np.nonzero(inside)
+    xy = np.column_stack((x[basin, column], y[basin, row]))
+    if missing.any():
+        xy[missing[basin]] = shapely.get_coordinates(shapely.point_on_surface(footprints[missing]))
+    values = np.asarray(height(xy))
+    for group in np.split(values, np.cumsum(np.maximum(counts, 1))[:-1]):
+        valid = group[np.isfinite(group)]
+        yield float(np.median(valid)) if len(valid) else None
+
+
+def _basins(surfaces, domain, controls, levels, height):
+    footprints = water_footprints(surfaces)
+    if height is None:
+        for key, shape in footprints:
+            yield key, shape, levels.get(key)
+        return
+    # Limit the working set to 128 * 576 samples. Local, observed and
+    # controlled reaches keep their individual coverage and fallback rules.
+    while batch := list(islice(footprints, 128)):
+        shapes = np.asarray([shape for _, shape in batch])
+        remote = ~shapely.intersects(domain, shapes)
+        for i, (key, _) in enumerate(batch):
+            if key in controls or key in levels:
+                remote[i] = False
+        measured = _regional_levels(shapes[remote], height)
+        for (key, shape), sample in zip(batch, remote, strict=True):
+            level = next(measured) if sample else levels.get(key)
+            if not sample or level is not None:
+                yield key, shape, level
 
 
 def water_bodies(
@@ -166,6 +212,7 @@ def water_bodies(
     controls=(),
     still_water_levels=(),
     coarse_height=None,
+    batch_regional=False,
 ):
     surfaces, waterways, axes, barriers = [], [], [], []
     inventory = set()
@@ -207,7 +254,8 @@ def water_bodies(
             )
         levels[key] = level - source.datum
     bodies = []
-    for key, footprint in water_footprints(surfaces):
+    sampler = regional_height if batch_regional else None
+    for key, footprint, level in _basins(surfaces, domain, control_by_key, levels, sampler):
         if control := control_by_key.get(key):
             for part, downstream in control.reaches(source, footprint):
                 level = control.downstream_m if downstream else control.upstream_m
@@ -219,17 +267,17 @@ def water_bodies(
                     )
                 )
             continue
-        local = footprint.intersection(domain)
-        in_scene = local.area > 0
-        level = levels.get(key)
-        if level is None and regional_height is not None and (
-            key in inventory or key[0] in STILL_WATER or not in_scene
-        ):
-            level = footprint_water_level(footprint, regional_height, complete=in_scene)
-        if level is None and in_scene and coarse_height is not None:
-            level = footprint_water_level(footprint, coarse_height, complete=True)
-        if level is None and in_scene:
-            level = water_level(local, samples, local_height)
+        if level is None:
+            local = footprint.intersection(domain)
+            in_scene = local.area > 0
+            if regional_height is not None and (
+                key in inventory or key[0] in STILL_WATER or not in_scene
+            ):
+                level = footprint_water_level(footprint, regional_height, complete=in_scene)
+            if level is None and in_scene and coarse_height is not None:
+                level = footprint_water_level(footprint, coarse_height, complete=True)
+            if level is None and in_scene:
+                level = water_level(local, samples, local_height)
         if level is not None:
             bodies.append(
                 WaterBody(
