@@ -1169,13 +1169,19 @@ def partition_ground(vertices, quads, base, names, footprints, *, breaks=()):
     )
 
 
-def _crossing_faces(xy, edges):
+def _crossing_faces(xy, edges, *, triangles=None):
     coords, owner = shapely.get_coordinates(shapely.get_parts(edges), return_index=True)
     start = np.flatnonzero(owner[:-1] == owner[1:])
     lines = coords[start[:, None] + [0, 1]]
-    crossing = grid_crossings(xy, lines)
+    if triangles is not None and len(xy) > 2 * len(triangles):
+        # A small crop can still reference a whole tile of vertices.
+        xy, triangles = xy[triangles], None
+    crossing = grid_crossings(xy, lines, triangles=triangles)
     if crossing is not None:
-        return crossing, shapely.polygons(xy[crossing])
+        rows = crossing if triangles is None else triangles[crossing]
+        return crossing, shapely.polygons(xy[rows])
+    if triangles is not None:
+        xy = xy[triangles]
     segments = shapely.linestrings(lines)
     # Sparse boundaries can reject whole blocks before we construct triangle polygons.
     block_size = 64
@@ -1291,7 +1297,7 @@ def partition_triangles(
 ):
     boundary = shapely.boundary(list(footprints.values()))
     edges = shapely.union_all([*boundary, *breaks])
-    crossing, source = _crossing_faces(vertices[triangles, :2], edges)
+    crossing, source = _crossing_faces(vertices[:, :2], edges, triangles=triangles)
     fixed_faces = triangles[~crossing]
     fixed = _fixed_labels(vertices, fixed_faces, base[~crossing], footprints, cover_base, edges)
     for label, rows in grouped_rows(fixed):

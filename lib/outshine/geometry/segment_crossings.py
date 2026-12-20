@@ -224,21 +224,29 @@ def segment_clearance(index, *, owners=None):
     return clearance
 
 
-def grid_crossings(xy, lines):
+def grid_crossings(xy, lines, *, triangles=None):
     """Accept strict GPU hits and resolve uncertain face and segment pairs in GEOS."""
     grid = segment_grid.get()
     if grid is None or xy.dtype != np.float64 or lines.dtype != np.float64:
         return None
-    if not (8192 <= len(xy) <= 500000 and 512 <= len(lines) <= 500000):
+    count = len(xy) if triangles is None else len(triangles)
+    if not (8192 <= count <= 500000 and 1 <= len(lines) <= 500000):
         return None
+    if triangles is not None and (
+        xy.shape[1:] != (2,) or triangles.shape[1:] != (3,)
+        or len(xy) > 2 * count or triangles.dtype.kind not in "iu"
+        or triangles.min() < 0 or triangles.max() >= len(xy)
+    ):
+        return None
+    xy = np.ascontiguousarray(xy)
     if not np.isfinite(xy).all() or not np.isfinite(lines).all():
         return None
     with grid(np.ascontiguousarray(lines.reshape(-1, 4))) as query:
-        pairs = query(np.ascontiguousarray(xy), faces=True)
+        pairs = query(xy, faces=True, triangles=triangles)
     if pairs is None:
         return None
     rows, edges = pairs
-    hits = np.zeros(len(xy), dtype=bool)
+    hits = np.zeros(count, dtype=bool)
     certain = edges == np.iinfo(np.uint32).max
     hits[rows[certain]] = True
     # Dense coincident boundaries can produce many unresolved pairs.
@@ -246,6 +254,7 @@ def grid_crossings(xy, lines):
     for start in range(0, len(pending), 16384):
         batch = pending[start:start + 16384]
         faces = rows[batch]
-        contact = shapely.intersects(shapely.polygons(xy[faces]), shapely.linestrings(lines[edges[batch]]))
+        corners = xy[faces if triangles is None else triangles[faces]]
+        contact = shapely.intersects(shapely.polygons(corners), shapely.linestrings(lines[edges[batch]]))
         hits[faces[contact]] = True
     return hits

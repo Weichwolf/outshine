@@ -324,13 +324,21 @@ def render_scene(
     if cycles_device not in ("gpu", "cpu"):
         raise ValueError(f"unknown Cycles device {cycles_device!r}")
     needs_sky = sky_dir is None and _needs_sky_archive(place, config, backend)
-    if backend == "glsl" or needs_sky:
-        from outshine.world.scene import prepare_view
-
-        start = perf_counter()
-        view = prepare_view(place, config)
-        prepare_seconds = perf_counter() - start
     with ExitStack() as resources:
+        if backend == "glsl":
+            from .elevation_compute import elevation_compute
+            from .segment_compute import segment_compute
+
+            # Fitted local roads need the same cut and height queries as regional tiles.
+            ctx = resources.enter_context(gl_context())
+            resources.enter_context(segment_compute(ctx))
+            resources.enter_context(elevation_compute(ctx))
+        if backend == "glsl" or needs_sky:
+            from outshine.world.scene import prepare_view
+
+            start = perf_counter()
+            view = prepare_view(place, config)
+            prepare_seconds = perf_counter() - start
         output.parent.mkdir(parents=True, exist_ok=True)
         staging = Path(resources.enter_context(
             TemporaryDirectory(dir=output.parent, prefix=".outshine-render-")
@@ -341,9 +349,11 @@ def render_scene(
             sky_dir = resources.enter_context(
                 TemporaryDirectory(prefix="outshine-reference-sky-")
             )
-            with gl_context() as ctx:
+            if backend == "glsl":
                 export_sky(ctx, view, place, Path(sky_dir))
-            if backend == "blender":
+            else:
+                with gl_context() as sky_ctx:
+                    export_sky(sky_ctx, view, place, Path(sky_dir))
                 del view
                 gc.collect()
         sky_dir = Path(sky_dir).resolve() if sky_dir is not None else None
@@ -352,15 +362,10 @@ def render_scene(
             from outshine.vegetation.template_cache import woodland_templates
 
             from .canopy_compute import canopy_compute
-            from .elevation_compute import elevation_compute
             from .glsl import render
-            from .segment_compute import segment_compute
 
             cache = config.get("source_cache")
-            with (
-                gl_context() as ctx, woodland_templates(cache), material_tiles(cache),
-                canopy_compute(ctx), elevation_compute(ctx), segment_compute(ctx),
-            ):
+            with woodland_templates(cache), material_tiles(cache), canopy_compute(ctx):
                 render(
                     ctx,
                     view,

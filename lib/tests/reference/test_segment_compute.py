@@ -65,6 +65,30 @@ class SegmentComputeTest(unittest.TestCase):
         with self.compute(self.context()):
             np.testing.assert_array_equal(grid_crossings(faces, lines), expected)
 
+    def test_indexed_sparse_cuts_preserve_tangencies_and_shared_corners(self):
+        xy = np.indices((101, 101)).reshape(2, -1).T.astype(float)
+        # The cropped vertex view has a height column between XY pairs.
+        vertices = np.column_stack((xy, xy.sum(axis=1)))
+        start = np.arange(len(xy)).reshape(101, 101)[:-1, :-1].ravel()
+        faces = start[:, None] + [0, 101, 1]
+        faces[::2] = faces[::2, ::-1]
+        edges = shapely.LineString([(0., 0.), (100., 100.)])
+        lines = shapely.get_coordinates(edges)[None]
+        expected = shapely.intersects(shapely.polygons(xy[faces]), edges)
+        ctx = self.context()
+        with self.compute(ctx):
+            for dtype in (np.int64, np.int32, np.uint32):
+                actual = grid_crossings(vertices[:, :2], lines, triangles=faces.astype(dtype))
+                np.testing.assert_array_equal(actual, expected)
+            # Invalid indices must not reach a shader storage buffer.
+            self.assertIsNone(grid_crossings(vertices, lines, triangles=faces))
+            self.assertIsNone(grid_crossings(xy, lines, triangles=faces[:, :2]))
+            for value in (-1, len(xy), 2**32):
+                bad = faces.astype(np.int64)
+                bad[0, 0] = value
+                self.assertIsNone(grid_crossings(xy, lines, triangles=bad))
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_long_queries_cover_each_cell_once_and_reject_parallel_misses(self):
         x = np.arange(1024, dtype=float) + .5
         segments = np.column_stack((x, np.zeros_like(x), x, np.ones_like(x)))
