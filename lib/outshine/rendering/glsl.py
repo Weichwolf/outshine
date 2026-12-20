@@ -1,5 +1,6 @@
 """Render generated reference geometry with the shared Outshine GLSL on the hardware GPU."""
 
+import dataclasses
 import json
 import re
 from contextlib import ExitStack
@@ -673,12 +674,31 @@ class DrawBatch:
     placements: np.ndarray
     bounds: tuple[np.ndarray, np.ndarray] | None
     instances: moderngl.Buffer
-    vertex_buffers: tuple[moderngl.Buffer, ...]
+    attributes: tuple[tuple[moderngl.Buffer, str, str], ...]
+    spheres: np.ndarray | None
     pavement_response: tuple[float, float] = PAVEMENT_DRY
     has_support_normals: bool = False
     world_detail: bool = False
 
+    # Depth probes and colour passes share a projection. Own the compact
+    # instance buffers only for this mesh and the life of this frame.
+    views: dict[bytes, "DrawBatch | None"] = dataclasses.field(
+        default_factory=dict, init=False, compare=False, repr=False,
+    )
+
+    @property
+    def vertex_buffers(self):
+        return tuple(buffer for buffer, _, _ in self.attributes)
+
+    def release_views(self):
+        for view in self.views.values():
+            if view is not None:
+                view.vao.release()
+                view.instances.release()
+        self.views.clear()
+
     def release(self):
+        self.release_views()
         self.vao.release()
         self.points.release()
         self.indices.release()
@@ -742,6 +762,15 @@ def shadow_caster_mask(projection, centres, half_axes):
     return (np.abs(centre) <= 1.0001 + half_size).all(axis=1)
 
 
+def surface_vao(ctx, program, points, indices, instances, attributes):
+    content = [
+        (points, "3f", "position"),
+        (instances, "4f 1f /i", "offsetAngle", "scale"),
+        *attributes,
+    ]
+    return ctx.vertex_array(program, content, indices)
+
+
 def upload(
     ctx,
     program,
@@ -765,21 +794,15 @@ def upload(
     points = ctx.buffer(np.ascontiguousarray(vertices))
     idx = ctx.buffer(np.ascontiguousarray(faces))
     instances = ctx.buffer(np.ascontiguousarray(placements))
-    content = [
-        (points, "3f", "position"),
-        (instances, "4f 1f /i", "offsetAngle", "scale"),
-    ]
-    buffers = []
+    attributes = []
     if ground_blend is not None:
         ground_blend = np.asarray(ground_blend, dtype="f4")
         blend = ctx.buffer(np.ascontiguousarray(ground_blend))
         layout = "1f" if ground_blend.ndim == 1 else f"{ground_blend.shape[1]}f"
-        content.append((blend, layout, "groundBlend"))
-        buffers.append(blend)
+        attributes.append((blend, layout, "groundBlend"))
     if name == RETAINING_RUNOFF_SURFACE:
         fall = ctx.buffer(wall_runoff_drop(vertices, faces).tobytes())
-        content.append((fall, "1f", "runoffDrop"))
-        buffers.append(fall)
+        attributes.append((fall, "1f", "runoffDrop"))
     has_support_normals = shading_normals is not None
     if shading_normals is None and (
         name in (
@@ -800,12 +823,17 @@ def upload(
         )
     if shading_normals is not None:
         shaded = ctx.buffer(np.ascontiguousarray(shading_normals, dtype="f4"))
-        content.append((shaded, "3f", "vertexNormal"))
-        buffers.append(shaded)
-    vao = ctx.vertex_array(program, content, idx)
+        attributes.append((shaded, "3f", "vertexNormal"))
+    vao = surface_vao(ctx, program, points, idx, instances, attributes)
     # Large single meshes can also miss the whole shadow volume.
     bounded = len(placements) > 1 or len(faces) >= 1024
     bounds = world_caster_bounds(vertices, placements) if bounded else None
+    spheres = None
+    if len(placements) > 1:
+        # The three half axes are orthogonal. Their combined norm reaches
+        # every corner, including rotated, scaled and offset templates.
+        centres, axes = bounds
+        spheres = np.column_stack((centres, np.linalg.norm(axes, axis=(1, 2))))
     return DrawBatch(
         name,
         vao,
@@ -814,7 +842,8 @@ def upload(
         placements,
         bounds,
         instances,
-        tuple(buffers),
+        tuple(attributes),
+        spheres,
         pavement_response,
         has_support_normals,
         world_detail,
@@ -850,14 +879,7 @@ def casts_opaque_shadow(batch):
 
 
 def shadow_vao(ctx, program, batch, instances):
-    return ctx.vertex_array(
-        program,
-        [
-            (batch.points, "3f", "position"),
-            (instances, "4f 1f /i", "offsetAngle", "scale"),
-        ],
-        batch.indices,
-    )
+    return surface_vao(ctx, program, batch.points, batch.indices, instances, ())
 
 
 def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
@@ -1223,6 +1245,48 @@ def cover_pair(ctx, prog, cover, prefix):
     return (coarse, transform, cover.materials), (fine, fine_transform)
 
 
+def view_batches(ctx, prog, draws, matrix):
+    """Keep instances touching this view, borrowing the original mesh and material buffers."""
+    # Test the exact matrix sent to GL. Use only the four side planes to
+    # avoid cancellation between the depth and W rows at the far clip.
+    projection = np.asarray(matrix, dtype="f4")
+    key = projection.tobytes()
+    planes = clip_planes(projection)[[0, 1, 3, 4]]
+    support = np.column_stack((planes[:, :3], np.linalg.norm(planes[:, :3], axis=1)))
+    # Allow for float32 vertex rotation, translation and projection even
+    # when large camera and instance offsets almost cancel.
+    slack = 32 * np.finfo("f4").eps * np.abs(projection).sum(axis=0)
+    slope = slack[:3].sum()
+    for batch in draws:
+        spheres = batch.spheres
+        if spheres is None:
+            yield batch
+            continue
+        if key in batch.views:
+            if (view := batch.views[key]) is not None:
+                yield view
+            continue
+        extent = max(np.abs(spheres).max(), np.abs(batch.placements).max())
+        limits = -planes[:, 3] - (slack[3] + slope * (1 + extent))
+        keep = ~np.any(support @ spheres.T < limits[:, None], axis=0)
+        if not keep.any():
+            batch.views[key] = None
+            continue
+        if keep.all():
+            yield batch
+            continue
+        placements = batch.placements[keep]
+        instances = ctx.buffer(placements)
+        try:
+            vao = surface_vao(ctx, prog, batch.points, batch.indices, instances, batch.attributes)
+        except Exception:
+            instances.release()
+            raise
+        view = replace(batch, vao=vao, instances=instances, placements=placements, bounds=None, spheres=None)
+        batch.views[key] = view
+        yield view
+
+
 def draw_surfaces(
     ctx,
     prog,
@@ -1542,7 +1606,7 @@ def cover_demand(
                 prog["reflectionCapture"].value = plane is not None
                 if plane is not None:
                     prog["reflectionClip"].value = reflection_clip(plane, pane)
-                for batch in solid:
+                for batch in view_batches(ctx, prog, solid, matrix):
                     if plane is None or batch.name not in WATER_MATERIALS:
                         batch.vao.render(instances=len(batch.placements))
                 with ctx.query(samples=True) as query:
@@ -1635,7 +1699,8 @@ def bind_visible_floor(ctx, prog, draws, pending, hidden):
             continue
         blend = ctx.buffer(np.ascontiguousarray(build(), dtype="f4"))
         batch.vao.bind(prog["groundBlend"].location, "f", blend, "3f", stride=12)
-        draws[i] = replace(batch, vertex_buffers=(*batch.vertex_buffers, blend))
+        batch.release_views()
+        draws[i] = replace(batch, attributes=(*batch.attributes, (blend, "3f", "groundBlend")))
 
 
 def reflection_clip(plane, pane):
@@ -1675,9 +1740,8 @@ def capture_reflections(
         for slot, plane in enumerate(planes):
             ctx.viewport = (0, slot * height, width, height)
             mirror = plane.mirror()
-            prog["viewProjection"].write(
-                (projection_matrix @ mirror).T.astype("f4").tobytes()
-            )
+            matrix = projection_matrix @ mirror
+            prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
             reflected_eye = (mirror @ np.r_[world.eye, 1.0])[:3]
             prog["eye"].value = tuple(reflected_eye)
             if world.visibility_layers:
@@ -1688,7 +1752,7 @@ def capture_reflections(
             draw_surfaces(
                 ctx,
                 prog,
-                draws,
+                view_batches(ctx, prog, draws, matrix),
                 textures,
                 terrain,
                 world.detail_frame,
@@ -2708,7 +2772,7 @@ def render(
         draw_surfaces(
             ctx,
             prog,
-            colour_draws,
+            view_batches(ctx, prog, colour_draws, matrix),
             textures,
             terrain_maps,
             frame,

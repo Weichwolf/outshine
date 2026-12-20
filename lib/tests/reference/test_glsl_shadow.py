@@ -542,6 +542,56 @@ void main() {
                 visible = glsl.shadow_caster_mask(matrix, *bounds)
                 self.assertFalse(np.any(visible & ~keep))
 
+    def test_view_culling_preserves_instance_order_blend_and_normals_across_views(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx, ExitStack() as stack:
+            program = ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader="""#version 410 core
+                    in float blendWeight;
+                    in vec3 smoothNormal;
+                    out vec4 colour;
+                    void main() { colour = vec4(blendWeight, smoothNormal.xy * .5 + .5, 1.); }
+                """,
+            )
+            stack.callback(program.release)
+            target = ctx.simple_framebuffer((96, 64))
+            stack.callback(target.release)
+            target.use()
+            sites = [(0, 0, 0, 0, 1), (9, 0, 0, 0, 1), (1.3, 0, 0, pi, 1.5), (0, 8, 0, 0, 1)]
+            batch = glsl.upload(
+                ctx, program, "foliage", [(0, 0, 0), (.7, 0, 0), (.3, .6, 0)], [(0, 1, 2)],
+                sites, ground_blend=[.1, .4, .8], shading_normals=[(1, 0, 0)] * 3,
+            )
+            stack.callback(batch.release)
+            for offset, rows in ((0, [0, 2]), (9, [1]), (20, [])):
+                matrix = np.eye(4, dtype="f4")
+                matrix[0, 3] = -offset
+                program["viewProjection"].write(matrix.T.copy())
+                target.clear()
+                batch.vao.render(instances=len(sites))
+                expected = target.read()
+                self.assertEqual(bool(rows), any(expected))
+                target.clear()
+                visible = list(glsl.view_batches(ctx, program, [batch], matrix))
+                self.assertEqual(len(visible), int(bool(rows)))
+                for part in visible:
+                    np.testing.assert_array_equal(part.placements, batch.placements[rows])
+                    again, = glsl.view_batches(ctx, program, [batch], matrix.copy())
+                    self.assertIs(again.vao, part.vao)
+                    part.vao.render(instances=len(part.placements))
+                self.assertEqual(target.read(), expected)
+            batch.release_views()
+            self.assertFalse(batch.views)
+            self.assertEqual(batch.instances.read(), batch.placements.tobytes())
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_shadow_caster_culling_preserves_clipped_depth(self):
         try:
             import moderngl
