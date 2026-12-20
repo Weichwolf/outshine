@@ -16,6 +16,7 @@ from outshine.materials.far_vegetation import FAR_LAYER_COVER
 from outshine.materials.palette import SURFACES
 from outshine.rendering.compute import compute_program, supports_compute
 from outshine.terrain.horizon_cover import projection_kernel, woodland_pixels_kernel
+from outshine.vegetation._cell_streams import cell_digest, cell_seed_kernel
 from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.canopy_footprint import crown_grid_kernel
 from outshine.vegetation.canopy_light import CROWN_LIGHT_RADIUS, canopy_depth_kernel
@@ -98,9 +99,42 @@ class CanopyCompute:
         self.sky = None
         self.grid_program = None
         self.spacing = None
+        self.seeds = None
+        self.seed_fallback = False
 
     def _program(self, name):
         return compute_program(self.ctx, self.resources, name)
+
+    def cell_seeds(self, prefix, cells, purpose):
+        """Pack the existing cell streams without changing NumPy sampling or draw order."""
+        count = len(cells)
+        if self.seed_fallback or not 1024 <= count <= 65536:
+            return None
+        if len(prefix) != 25 or len(purpose) != 5:
+            return None
+        if self.seeds is None:
+            try:
+                self.seeds = self._program("plant_cells.comp")
+            except moderngl.Error:
+                self.seed_fallback = True
+                return None
+        records = np.empty((count, 48), dtype=np.uint8)
+        records[:, :25] = np.frombuffer(prefix, dtype=np.uint8)
+        records[:, 25:41] = cells.view(np.uint8)
+        records[:, 41:] = np.frombuffer(purpose + bytes(2), dtype=np.uint8)
+        with ExitStack() as batch:
+            self._buffer(batch, data=records).bind_to_storage_buffer(0)
+            result = self._buffer(batch, reserve=16 * count)
+            result.bind_to_storage_buffer(1)
+            self.seeds.run((count + 127) // 128)
+            self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+            data = result.read()
+        # Check both ends against the scalar oracle before using a driver result.
+        if (data[:16] != cell_digest(prefix, cells[0], purpose)
+                or data[-16:] != cell_digest(prefix, cells[-1], purpose)):
+            self.seed_fallback = True
+            return None
+        return data
 
     def stem_spacing(self, earth, lon, lat, rank, spacing):
         """Find better-ranked competitors without materializing pairs of roots."""
@@ -398,6 +432,9 @@ def canopy_compute(ctx):
         return
     with ExitStack() as resources:
         compute = CanopyCompute(ctx, resources)
+        if "GL_ARB_gpu_shader_int64" in getattr(ctx, "extensions", ()):
+            seeds = cell_seed_kernel.set(compute.cell_seeds)
+            resources.callback(cell_seed_kernel.reset, seeds)
         spacing = stem_spacing_kernel.set(compute.stem_spacing)
         resources.callback(stem_spacing_kernel.reset, spacing)
         grid = crown_grid_kernel.set(compute.crown_grid)

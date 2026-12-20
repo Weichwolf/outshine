@@ -23,6 +23,7 @@ from outshine.terrain.horizon_cover import (
     _woodland_pixels,
     woodland_pixels_kernel,
 )
+from outshine.vegetation import GroundCoverPlan, _cell_streams
 from outshine.vegetation.canopy_footprint import CrownPlan, crown_grid_kernel
 from outshine.vegetation.canopy_light import CanopyLight, canopy_depth_kernel
 from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD, WoodlandSample
@@ -65,6 +66,42 @@ class CanopyComputeTest(unittest.TestCase):
             self.assertIsNone(crown_sky_kernel.get())
             self.assertIsNone(crown_grid_kernel.get())
             self.assertIsNone(stem_spacing_kernel.get())
+            self.assertIsNone(_cell_streams.cell_seed_kernel.get())
+
+    def test_cell_streams_match_cpu_for_sparse_and_dense_plans(self):
+        ctx = self.context()
+        if "GL_ARB_gpu_shader_int64" not in ctx.extensions:
+            self.skipTest("64-bit shader integers unavailable")
+        cells = np.random.default_rng(3491).integers(-40000000, 40000000, (8193, 2), dtype="<i8")
+        for density, seed in ((3.072, 0), (12., 2**64 - 1)):
+            plan = GroundCoverPlan(seed, density)
+            expected = plan.sites((-40, -8), (11, 41))
+            with self.compute(ctx):
+                kernel = _cell_streams.cell_seed_kernel.get()
+                for purpose in (b"count", b"sites"):
+                    data = kernel(plan._prefix, cells, purpose)
+                    self.assertEqual(data, b"".join(
+                        _cell_streams.cell_digest(plan._prefix, cell, purpose) for cell in cells
+                    ))
+                actual = plan.sites((-40, -8), (11, 41))
+                for key in expected:
+                    np.testing.assert_array_equal(actual[key], expected[key])
+            self.assertIsNone(_cell_streams.cell_seed_kernel.get())
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_bad_cell_seed_readback_reverts_to_cpu_for_the_view(self):
+        ctx = self.context()
+        if "GL_ARB_gpu_shader_int64" not in ctx.extensions:
+            self.skipTest("64-bit shader integers unavailable")
+        plan = GroundCoverPlan(951, 2)
+        expected = plan.sites((0, 0), (32, 32))
+        with self.compute(ctx):
+            with patch("outshine.rendering.canopy_compute.cell_digest", return_value=b"invalid"):
+                actual = plan.sites((0, 0), (32, 32))
+            for key in expected:
+                np.testing.assert_array_equal(actual[key], expected[key])
+            kernel = _cell_streams.cell_seed_kernel.get()
+            self.assertIsNone(kernel(plan._prefix, np.zeros((1024, 2), dtype="<i8"), b"sites"))
 
     def test_competing_stems_match_world_distances_and_geographic_ties(self):
         ctx = self.context()
