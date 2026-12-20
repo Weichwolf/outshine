@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import numpy as np
+import shapely
 from affine import Affine
 from outshine.terrain.cover_transition import (
     DETAIL_SIGMA_M,
@@ -23,6 +24,7 @@ from outshine.vegetation.grass_season import (
     seasonal_straw,
 )
 from outshine.vegetation.landscape_cover import (
+    _verge_obstacles,
     coastal_scrub_landscape,
     landscape_cover,
     montane_forest_cover,
@@ -92,6 +94,24 @@ def sample_pixel(product, xy):
 
 
 class LandscapeCoverTest(unittest.TestCase):
+    def test_verge_keeps_whole_obstacles_and_the_outer_fade(self):
+        extent = (-10, -10, 10, 10)
+        route = box(-12, -2, 4, -1)
+        island = box(-4, -4, 4, 4)
+        water = box(-16, -6, 6, 6).difference(island)
+        outside = box(11, 2, 14, 8)
+        remote = box(100, 0, 106, 8)
+        blocked = shapely.MultiPolygon([water, outside, remote])
+        local = _verge_obstacles(route, blocked, extent, 1.6)
+        self.assertTrue(local.covers(water))
+        self.assertTrue(local.covers(outside))
+        self.assertFalse(local.intersects(remote))
+        self.assertFalse(local.intersects(Point(0, 0)))
+        window = box(*extent)
+        expected = blocked.union(route).buffer(1.6, quad_segs=2).intersection(window)
+        actual = local.buffer(1.6, quad_segs=2).intersection(window)
+        self.assertLess(actual.symmetric_difference(expected).area, 1e-10)
+
     def test_aspen_landscape_carries_seasonal_colour_and_keeps_water_clear(self):
         source = SimpleNamespace(lat=39.0, lon=-107.0, metres=np.array([86_000, 111_000]))
         west, south = np.array([100.0, -130.0]) / source.metres + [source.lon, source.lat]

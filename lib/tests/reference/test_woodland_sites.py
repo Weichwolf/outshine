@@ -40,6 +40,26 @@ from shapely.affinity import translate
 
 
 class WoodlandSitesTest(unittest.TestCase):
+    def test_ground_reuses_water_only_when_all_banks_are_inland(self):
+        x = np.arange(520) * 8.
+        lakes = [SimpleNamespace(water_class="lake", footprint=area) for area in shapely.box(x, 0, x + 3, 4)]
+        ocean = SimpleNamespace(water_class="ocean", footprint=shapely.box(-100, -10, -5, 10))
+        for coast in ([], [ocean]):
+            scene = SceneView.__new__(SceneView)
+            scene.water_plan = lakes + coast
+            scene.source = SimpleNamespace()
+            scene.utc = datetime(2025, 6, 1, tzinfo=UTC)
+            scene.canopy_seed = 42
+            scene.weather_state = scene.woodland_understory_exclusion = None
+            scene.natural_substrate = scene.habitat_elevation = None
+            scene.specialized_landscape = object()
+            with patch("outshine.world.scene.climate_normals", return_value=None):
+                ground = scene.open_ground_habitat
+            self.assertEqual(ground.water is ground.inland_water, not coast)
+            self.assertEqual(shapely.contains_xy(ground.water, -10, 0), bool(coast))
+            self.assertFalse(shapely.contains_xy(ground.inland_water, -10, 0))
+            self.assertTrue(shapely.contains_xy(ground.inland_water, x + 1, 2).all())
+
     def test_finished_platform_excludes_trees_but_keeps_the_adjacent_verge(self):
         scene = SceneView.__new__(SceneView)
         platform = SimpleNamespace(footprint=shapely.box(-20, -2, 20, 2))

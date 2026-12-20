@@ -432,7 +432,7 @@ class RegionalPartitionTest(TestCase):
         np.testing.assert_array_equal(
             shapely.intersects_xy(actual, *probes.T), shapely.intersects_xy(expected, *probes.T),
         )
-        with patch.object(regional, "_margin_obstacles", side_effect=AssertionError):
+        with patch.object(regional, "obstacle_union", side_effect=AssertionError):
             warm = regional.tile_reservation(shapes, cache=self.cache, margin=2.)
             self.assertEqual(warm.wkb, actual.wkb)
 
@@ -443,7 +443,7 @@ class RegionalPartitionTest(TestCase):
         with patch.object(shapely, "disjoint_subset_union_all", side_effect=AssertionError):
             for shapes in (stack, [shapely.GeometryCollection(fixed)]):
                 expected = shapely.union_all(shapes)
-                actual = regional._margin_obstacles(shapes)
+                actual = regional.obstacle_union(shapes)
                 self.assertEqual(actual.wkb, expected.wkb)
                 self.assertEqual(shapely.get_precision(actual), shapely.get_precision(expected))
 

@@ -401,6 +401,18 @@ def _open_ground_optics(
     return np.column_stack((rgb * alpha[:, None], alpha)), stem_transmission
 
 
+def _verge_obstacles(occupied, blocked, extent, reach):
+    """Keep complete obstacles within reach of the fitted cover grid."""
+    if isinstance(blocked, shapely.MultiPolygon) and not shapely.get_precision(blocked):
+        parts = shapely.get_parts(blocked)
+        west, south, east, north = shapely.bounds(parts).T
+        x0, y0, x1, y1 = extent
+        nearby = (east >= x0 - reach) & (north >= y0 - reach) & (west <= x1 + reach) & (south <= y1 + reach)
+        # Clipping to the raster would introduce artificial edges in the fade.
+        blocked = shapely.multipolygons(parts[nearby])
+    return shapely.union_all((occupied, blocked))
+
+
 def open_ground_landscape(
     habitat, eye, blocked, exclude, *, detail_path=None, surfaces=None, substrate="ground",
     snow_depth_m=0.0, woodland_materials=(), track_regrowth=None,
@@ -427,17 +439,18 @@ def open_ground_landscape(
                 )
             if track_regrowth is not None:
                 occupied = occupied.difference(track_regrowth)
-            protected = shapely.union_all((occupied, blocked))
+            edge_reach = 1.6
+            protected = _verge_obstacles(occupied, blocked, extent, edge_reach)
             eligible &= ~shapely.intersects_xy(protected, *xy.T)
             eligible[eligible] = ~exclude(xy[eligible])
             share = np.ones(eligible.sum(), dtype=np.float32)
             selected = xy[eligible]
-            near_edge = shapely.intersects_xy(protected.buffer(1.6, quad_segs=2), *selected.T)
+            near_edge = shapely.intersects_xy(protected.buffer(edge_reach, quad_segs=2), *selected.T)
             points_at_edge = selected[near_edge]
             # All selected samples lie outside reservations, so the nearest
             # boundary segment gives the same distance as the filled area.
             if isinstance(protected, (shapely.Polygon, shapely.MultiPolygon)):
-                distance = indexed_boundary_distance(protected.boundary)(points_at_edge, 1.6)
+                distance = indexed_boundary_distance(protected.boundary)(points_at_edge, edge_reach)
             else:
                 distance = shapely.distance(protected, shapely.points(points_at_edge))
             width = 0.8 + 0.7 * patch_density(source, points_at_edge, habitat.seed ^ 0x5A2D, scale=0.8)
