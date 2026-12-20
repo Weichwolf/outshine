@@ -5,13 +5,13 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from affine import Affine
+from outshine.geometry.raster import paint_cells
 from outshine.terrain.cover_transition import (
     DETAIL_SIGMA_M,
     DETAIL_WARP_M,
     TRANSITION_SIGMA_M,
     TRANSITION_WARP_M,
     UNMAPPED,
-    paint_cells,
     transition_pixels,
 )
 from outshine.terrain.quartzite import BALDIM_SOURCE, QUARTZITE_UNITS, quartzite_cover

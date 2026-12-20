@@ -9,6 +9,7 @@ import numpy as np
 import shapely
 from scipy.spatial import cKDTree
 
+from outshine.geometry.raster import paint_cells
 from outshine.geometry.segment_crossings import segment_distance
 from outshine.terrain.cover_cache import cached_cover
 from outshine.vegetation.canopy_light import STAND_LIGHT_BLEND_M
@@ -212,23 +213,25 @@ class CrownSupport:
         return result
 
     def grid_weights(self, x, y):
-        """Classify regular receiver blocks before measuring the boundary fringe."""
-        result = np.zeros((len(y), len(x)), dtype=np.float32)
-        block = 64
+        """Measure distances only in the border strip of the root plan."""
+        fringe = np.zeros((len(y), len(x)), dtype=bool)
+        paint_cells(fringe, x, y, self.coverage, True)
+        result = fringe.astype(np.float32)
+        paint_cells(fringe, x, y, self.interior, False)
+        # Keep distance queries local so only nearby segments contribute.
+        block = 128
         for row in range(0, len(y), block):
-            ys = y[row:row + block]
+            strip = fringe[row:row + block]
+            if not strip.any():
+                continue
             for col in range(0, len(x), block):
-                xs = x[col:col + block]
-                tile = result[row:row + block, col:col + block]
-                if len(xs) > 1 and len(ys) > 1:
-                    box = shapely.box(xs[0], ys[0], xs[-1], ys[-1])
-                    if self.interior.covers(box):
-                        tile[:] = 1
-                        continue
-                    if self.coverage.disjoint(box):
-                        continue
-                xy = np.stack(np.meshgrid(xs, ys), axis=-1)
-                tile[:] = self.weights(xy.reshape(-1, 2)).reshape(tile.shape)
+                tile = strip[:, col:col + block]
+                if not tile.any():
+                    continue
+                iy, ix = np.nonzero(tile)
+                points = np.column_stack((x[col + ix], y[row + iy]))
+                distance = self._distance(points)
+                result[row + iy, col + ix] = smoothstep(np.clip(distance / STAND_LIGHT_BLEND_M, 0, 1))
         return result
 
 

@@ -8,6 +8,7 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.spatial import cKDTree
 
 from outshine.geometry.polygons import mesh_footprint
+from outshine.geometry.raster import paint_cells
 from outshine.materials.palette import SURFACES
 from outshine.sources.habitat_grid import CELLS_PER_DEGREE
 from outshine.terrain.granodiorite import (
@@ -441,11 +442,14 @@ def open_ground_landscape(
                 occupied = occupied.difference(track_regrowth)
             edge_reach = 1.6
             protected = _verge_obstacles(occupied, blocked, extent, edge_reach)
-            eligible &= ~shapely.intersects_xy(protected, *xy.T)
+            x, y = points[0, :, 0], points[:, 0, 1]
+            paint_cells(eligible.reshape(points.shape[:2]), x, y, protected, False)
             eligible[eligible] = ~exclude(xy[eligible])
             share = np.ones(eligible.sum(), dtype=np.float32)
             selected = xy[eligible]
-            near_edge = shapely.intersects_xy(protected.buffer(edge_reach, quad_segs=2), *selected.T)
+            verge = np.zeros(points.shape[:2], dtype=bool)
+            paint_cells(verge, x, y, protected.buffer(edge_reach, quad_segs=2), True)
+            near_edge = verge.ravel()[eligible]
             points_at_edge = selected[near_edge]
             # All selected samples lie outside reservations, so the nearest
             # boundary segment gives the same distance as the filled area.
