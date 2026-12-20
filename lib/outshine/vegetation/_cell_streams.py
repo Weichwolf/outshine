@@ -67,39 +67,44 @@ def _states(prefix, cells, purpose):
     return high, low, inc_high, inc_low
 
 
-def _streams(prefix, cells, purpose):
-    high, low, inc_high, inc_low = _states(prefix, cells, purpose)
+def _draw(high, low, inc_high, inc_low):
     # PCG64 steps before output. Rotate the high/low xor by the top six bits.
-    while True:
-        high, low = _advance(high, low, inc_high, inc_low)
-        shift = high >> 58
-        bits = high ^ low
-        yield (((bits >> shift) | (bits << ((64 - shift) & 63))) >> 11) * 2.0**-53
+    high, low = _advance(high, low, inc_high, inc_low)
+    shift = high >> 58
+    bits = high ^ low
+    values = (((bits >> shift) | (bits << ((64 - shift) & 63))) >> 11) * 2.0**-53
+    return (high, low, inc_high, inc_low), values
 
 
 def counts(prefix, cells, mean):
-    stream = _streams(prefix, cells, b"count")
-    product = next(stream)
+    state, product = _draw(*_states(prefix, cells, b"count"))
     result = np.zeros(len(cells), np.int64)
+    rows = np.arange(len(cells))
     limit = math.exp(-mean)
-    while np.any(active := product > limit):
-        result += active
-        product *= next(stream)
+    # Retire each cell as soon as its Poisson product crosses the threshold.
+    while len(active := np.flatnonzero(product > limit)):
+        rows = rows[active]
+        result[rows] += 1
+        state, values = _draw(*(word[active] for word in state))
+        product = product[active] * values
     return result
 
 
 def site_draws(prefix, cells, n):
-    # Scatter each draw to its original cell-major position, skipping empty cells.
+    # Keep original output offsets while retiring completed cell streams.
     active = n > 0
-    stream = _streams(prefix, cells[active], b"sites")
+    state = _states(prefix, cells[active], b"sites")
     n = n[active]
     start = n.cumsum() - n
     out = np.empty((n.sum(), 5))
-    for j in range(n.max()):
-        rows = n > j
-        ix = start[rows] + j
+    for j in range(n.max(initial=0)):
+        if j:
+            rows = np.flatnonzero(n > j)
+            state = tuple(word[rows] for word in state)
+            start, n = start[rows], n[rows]
+        ix = start + j
         for k in range(5):
-            out[ix, k] = next(stream)[rows]
+            state, out[ix, k] = _draw(*state)
     return out
 
 
