@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.entrances import Frontage
 from outshine.terrain.cover_plan import plan_ground_cover
+from outshine.terrain.ground_surface import route_strips
 from outshine.vegetation.default_cover import ground_codes
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.vegetation.plant_sites import plant_windows, tile_sites
@@ -193,6 +194,20 @@ class WoodlandSitesTest(unittest.TestCase):
         xy = np.mgrid[-43:44:.5, -32:34:.5].reshape(2, -1).T
         expected = ~np.logical_or.reduce([shapely.intersects_xy(g, *xy.T) for g in offsets])
         np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
+
+    def test_stem_query_keeps_a_chain_of_joins_and_skips_a_remote_strip(self):
+        woods = shapely.box(-100, -100, 100, 100)
+        axes = shapely.MultiLineString([
+            [(0, 0), (20, 0)], [(20, 0), (40, 0)], [(40, 0), (60, 0)],
+            [(0, 50), (20, 50)],
+        ])
+        features = [("transportation", axes, {"class": "primary", "width": 12})]
+        xy = np.array([[5., 6.5], [5., 6.61], [-1., 6.]])
+        with patch("outshine.vegetation.woodland_placement.route_strips", wraps=route_strips) as strips:
+            keep = woodland_stem_filter(woods, features)(xy)
+        np.testing.assert_array_equal(keep, [False, True, True])
+        strips.assert_called_once()
+        self.assertEqual(list(strips.call_args.args[0][0].geoms), list(axes.geoms)[:3])
 
     def test_batched_stem_offsets_match_individual_water_and_route_edges(self):
         woods = shapely.box(-1000, -100, 1000, 100)
