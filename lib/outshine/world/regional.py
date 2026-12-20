@@ -731,7 +731,12 @@ def tile_surface(
     if stage_contacts is None:
         stage_contacts = water_stage_contacts(water_plan)
     footprints = {i: footprint for i, (_, footprint) in tile_water.items()}
-    water = shapely.union_all(list(footprints.values()))
+
+    @lru_cache(maxsize=1)
+    def water_area():
+        # Distant tiles can fit individual basins without a combined mask.
+        return shapely.union_all([area for _, area in tile_water.values()])
+
     graded = {}
     salt_route = {}
     cache = getattr(source, "partition_cache", None)
@@ -769,7 +774,7 @@ def tile_surface(
         if salt_area is not None and salt_area.intersects(tile):
             native_code = names.index("unpaved road")
             native = footprints[native_code]
-            reserved = shapely.union_all((water, *(work.footprint for work, _ in earthworks)))
+            reserved = shapely.union_all((water_area(), *(work.footprint for work, _ in earthworks)))
             wear = salt_road_wear(
                 metric_at_grade_features(data.get("transportation", {}), nw, se),
                 native.difference(reserved), salt_area,
@@ -796,7 +801,7 @@ def tile_surface(
         # fitted plane, even if the feature falls between its grid vertices.
         diagonal = np.hypot(np.diff(xx).max(), np.abs(np.diff(yy)).max())
         obstacles = (
-            water, *routes.values(), *buildings,
+            water_area(), *routes.values(), *buildings,
             *(work.footprint for work, _ in graded.values()),
         )
 
@@ -951,11 +956,11 @@ def tile_surface(
         banks = []
         seam_band = local.boundary.buffer(SHORE_REACH_M, quad_segs=2)
         seam_band = seam_band.intersection(tile.difference(local))
-        breaks = shore.breaks(water, seam_band) if detail and seam is not None else []
+        breaks = shore.breaks(water_area(), seam_band) if detail and seam is not None and not seam_band.is_empty else []
         if roadside_edges is not None and detail and not routes["road"].is_empty:
             road = routes["road"]
             reserved = tile_reservation((
-                water, *buildings,
+                water_area(), *buildings,
                 *(area for name, area in routes.items() if name != "road"),
                 *(work.footprint for work, _ in graded.values()),
             ), cache=cache)
@@ -1044,7 +1049,7 @@ def tile_surface(
                 products[index] = products[index][0], *mesh
         if crests:
             walks = routes["sidewalk"].union(routes["paving"])
-            land = tile.difference(local).difference(water)
+            land = tile.difference(local).difference(water_area())
             draw_bank_guards(shore_parts, crests, walks, land, crossings)
         shore_parts.pack()
         products.extend((name, *mesh) for name, mesh in shore_parts.items())

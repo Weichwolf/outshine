@@ -29,7 +29,12 @@ from outshine.terrain.regional_tessellation import (
     minimum_angle,
     refine_regional_triangles,
 )
-from outshine.water.shore_grade import join_revetments, paved_revetments, shore_grade
+from outshine.water.shore_grade import (
+    SHORE_QUERY_M,
+    join_revetments,
+    paved_revetments,
+    shore_grade,
+)
 from outshine.water.water_surface import WaterBody
 from outshine.world.regional import (
     TerrainSeam,
@@ -600,6 +605,40 @@ class RegionalTessellationTest(unittest.TestCase):
         with patch.object(shapely, "union_all", side_effect=AssertionError):
             self.assertEqual(actual.breaks(shapely.Polygon(), shapely.Polygon()), [])
         np.testing.assert_array_equal(shapely.to_wkb(actual.contacts), shapely.to_wkb(expected.contacts))
+
+    def test_isolated_basins_keep_contact_order_alongside_overlays_and_tile_edges(self):
+        tile = shapely.box(0, 0, 100, 100)
+        boundary = tile.buffer(SHORE_QUERY_M, quad_segs=2)
+        isolated = [shapely.box(i, 1, i + .1234567, 2) for i in range(40)]
+        complex_banks = [
+            shapely.box(2, 10, 7, 16), shapely.box(5, 12, 9, 20),
+            shapely.box(9, 12, 10, 20), shapely.box(10.000001, 12, 12, 20),
+            shapely.box(11, 30, 20, 50).difference(shapely.box(12, 31, 16, 33)),
+            shapely.box(-20, 5, 5, 7), shapely.box(-20, 8, -SHORE_QUERY_M, 9),
+            shapely.box(21, 31, 21.000001, 36),
+        ]
+        shapes = isolated[:20] + complex_banks + isolated[20:]
+        bodies = [WaterBody(shape, float(i)) for i, shape in enumerate(shapes)]
+        clipped = shapely.intersection(shapes, boundary, grid_size=1e-6)
+        clipped[shapely.get_dimensions(clipped) < 2] = shapely.Polygon()
+        wet = shapely.union_all(clipped, grid_size=1e-6)
+        coast = wet.boundary.difference(boundary.boundary, grid_size=1e-6)
+        reference = shapely.intersection(shapely.boundary(clipped), coast, grid_size=1e-6)
+        active = np.flatnonzero(shapely.length(reference) > 0)
+        with patch.object(shapely, "union_all", wraps=shapely.union_all) as dissolve:
+            actual = shore_grade(bodies, tile, shapely.Polygon())
+        self.assertLessEqual(len(dissolve.call_args.args[0]), len(complex_banks))
+        self.assertEqual(actual.bodies, tuple(bodies[i] for i in active))
+        np.testing.assert_array_equal(shapely.to_wkb(actual.contacts), shapely.to_wkb(reference[active]))
+
+    def test_disjoint_basins_need_no_overlay_and_stacked_basins_retry_together(self):
+        tile = shapely.box(0, 0, 100, 100)
+        bodies = [WaterBody(shapely.box(i, 2, i + .25, 3), 1.) for i in range(40)]
+        with patch.object(shapely, "union_all", side_effect=AssertionError):
+            actual = shore_grade(bodies, tile, shapely.Polygon())
+        self.assertEqual(actual.bodies, tuple(bodies))
+        stacked = shore_grade([bodies[0]] * 40, tile, shapely.Polygon())
+        self.assertEqual(stacked.contacts, (actual.contacts[0],) * 40)
 
     def test_regional_water_reuses_terrain_edges_and_keeps_each_basin_level(self):
         source = SimpleNamespace(lat=48., lon=16., datum=150., metres=np.array([74000., 111200.]))

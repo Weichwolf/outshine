@@ -14,7 +14,7 @@ from outshine.geometry.mesh_buffers import (
     ordered_rows,
 )
 from outshine.geometry.polygons import polygonal_area, simple_parts
-from outshine.geometry.segment_crossings import segment_clearance
+from outshine.geometry.segment_crossings import bounded_pairs, segment_clearance
 
 from .channel_shore import ChannelShore
 from .connected_water import STILL_WATER
@@ -561,6 +561,41 @@ def join_revetments(regional, local_shore, local):
     return None if walls.is_empty else walls
 
 
+def _shore_contacts(clipped, boundary):
+    """Only dissolve banks that can meet another basin or the clipping edge."""
+    clipped = np.asarray(clipped, dtype=object)
+    contacts = np.empty_like(clipped)
+    pending = np.ones(len(clipped), dtype=bool)
+    if len(clipped) >= 32:
+        # Both sides of the overlay snap to a micron grid. Keep a halo
+        # even around disjoint envelopes and bound work on stacked basins.
+        pad = CONTACT_TOLERANCE_M
+        bounds = shapely.bounds(clipped) + np.array([-pad, -pad, pad, pad])
+        pairs = bounded_pairs(shapely.STRtree(clipped), shapely.box(*bounds.T), 8 * len(clipped))
+        if pairs is not None:
+            rows, others = pairs
+            simple = shapely.get_type_id(clipped) == shapely.GeometryType.POLYGON
+            simple &= shapely.get_num_interior_rings(clipped) == 0
+            simple[rows[rows != others]] = False
+            ids = np.flatnonzero(simple)
+            ids = ids[~shapely.dwithin(clipped[ids], boundary, pad)]
+            ids = ids[shapely.minimum_clearance(clipped[ids]) > pad]
+            if len(ids):
+                # The clipped ring is already snapped. Intersecting it
+                # with its own coast returns each edge in ring order.
+                xy, owner = shapely.get_coordinates(clipped[ids], return_index=True)
+                start = np.flatnonzero(owner[:-1] == owner[1:])
+                lines = shapely.linestrings(xy[start[:, None] + [0, 1]])
+                contacts[ids] = shapely.multilinestrings(lines, indices=owner[start])
+                pending[ids] = False
+    if pending.any():
+        shapes = clipped[pending]
+        wet = shapely.union_all(shapes, grid_size=1e-6)
+        coast = wet.boundary.difference(boundary, grid_size=1e-6)
+        contacts[pending] = shapely.intersection(shapely.boundary(shapes), coast, grid_size=1e-6)
+    return contacts
+
+
 def shore_grade(bodies, extent, protected, *, neighbor=None, retaining_height=None):
     protection = ShoreProtection(protected)
     neighborhood = extent.buffer(SHORE_QUERY_M, quad_segs=2)
@@ -577,14 +612,13 @@ def shore_grade(bodies, extent, protected, *, neighbor=None, retaining_height=No
         else part.buffer(0)
         for part in clipped
     ]
-    wet = shapely.union_all(clipped, grid_size=1e-6)
-    if wet.is_empty:
+    keep = np.flatnonzero(~shapely.is_empty(clipped))
+    if not len(keep):
         return ShoreGrade((), (), protection)
-    coast = wet.boundary.difference(neighborhood.boundary, grid_size=1e-6)
-    contacts = shapely.intersection(shapely.boundary(clipped), coast, grid_size=1e-6)
+    contacts = _shore_contacts([clipped[i] for i in keep], neighborhood.boundary)
     active = [
-        (body, contact)
-        for body, contact in zip(nearby, contacts, strict=True)
+        (nearby[i], contact)
+        for i, contact in zip(keep, contacts, strict=True)
         if contact.length > 0
     ]
     return ShoreGrade(
