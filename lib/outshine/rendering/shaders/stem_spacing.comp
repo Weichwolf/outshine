@@ -1,0 +1,59 @@
+#version 430
+layout(local_size_x = 128) in;
+layout(std430, binding=0) readonly buffer Stems { dvec4 roots[]; };
+layout(std430, binding=1) readonly buffer Geographic { dvec2 lonLat[]; };
+layout(std430, binding=2) buffer Buckets { uint heads[]; };
+layout(std430, binding=3) buffer Links { uint links[]; };
+layout(std430, binding=4) writeonly buffer Output { int keep[]; };
+uniform ivec2 axes;
+uniform double pitch, limitSquared;
+uniform bool insertRoots;
+
+uint bucket(ivec2 cell) {
+    uvec2 key = uvec2(cell) * uvec2(73856093u, 19349663u);
+    return (key.x ^ key.y) & (uint(heads.length()) - 1u);
+}
+
+bool precedes(int j, int i) {
+    if (roots[j].w != roots[i].w) return roots[j].w < roots[i].w;
+    dvec2 a = lonLat[j], b = lonLat[i];
+    if (a.x != b.x) return a.x < b.x;
+    if (a.y != b.y) return a.y < b.y;
+    return j < i;
+}
+
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= roots.length()) return;
+    dvec3 p = roots[i].xyz;
+    ivec2 cell = ivec2(floor(dvec2(p[axes.x], p[axes.y]) / pitch));
+    if (insertRoots) {
+        // One-based links leave zero as the empty sentinel.
+        links[i] = atomicExchange(heads[bucket(cell)], uint(i + 1));
+        return;
+    }
+    // All candidates compete, including those that lose to a third stem.
+    // Hash collisions only add candidates to the exact 3D distance test.
+    int budget = 256;
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            uint link = heads[bucket(cell + ivec2(x, y))];
+            while (link != 0u) {
+                if (--budget < 0) {
+                    keep[i] = -1;
+                    return;
+                }
+                int j = int(link - 1u);
+                link = links[j];
+                if (!precedes(j, i)) continue;
+                precise dvec3 d = p - roots[j].xyz;
+                precise double d2 = d.x*d.x + d.y*d.y + d.z*d.z;
+                if (d2 <= limitSquared) {
+                    keep[i] = 0;
+                    return;
+                }
+            }
+        }
+    }
+    keep[i] = 1;
+}

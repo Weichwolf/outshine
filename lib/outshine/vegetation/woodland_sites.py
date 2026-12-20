@@ -1,6 +1,7 @@
 """Patch-weighted stand sites with locally inhibited stems."""
 
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 import numpy as np
@@ -16,6 +17,7 @@ from outshine.vegetation.plant_sites import patch_density, tile_sites
 RECRUIT_CANDIDATES_PER_M2 = 0.08
 CANOPY_CANDIDATES_PER_M2 = 0.012
 MIN_STEM_SPACING_M = 2.9
+stem_spacing_kernel = ContextVar("stem_spacing_kernel", default=None)
 EDGE_REGENERATION_M = 8.0
 CANOPY_SCALE = (0.95, 1.90)
 WOODLAND_SCALE_SAMPLES = np.linspace(*CANOPY_SCALE, 11)[1::2]
@@ -104,6 +106,11 @@ def geographically_spaced_sites(source, xy, rank, spacing):
     lon, lat = (xy / source.metres + [source.lon, source.lat]).T
     lon = (lon + 180) % 360 - 180
     earth = ecef(lat, lon, 0)
+    kernel = stem_spacing_kernel.get()
+    if kernel is not None:
+        keep = kernel(earth, lon, lat, rank, spacing)
+        if keep is not None:
+            return keep
     # Midpoint splits avoid sorting the entire stand for a single pair query.
     tree = cKDTree(earth, balanced_tree=False, compact_nodes=False)
     first, second = tree.query_pairs(spacing, output_type="ndarray").T
