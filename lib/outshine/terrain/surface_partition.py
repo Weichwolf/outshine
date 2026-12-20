@@ -230,6 +230,22 @@ def tile_reservation(shapes, *, cache, grid_size=None, margin=None, areas_only=F
     return cached_layout(cache, recipe, shapes, dissolve)
 
 
+def bank_obstacles(parts, *, cache):
+    """Snap individual bank obstacles without overlaying their interiors."""
+    grid = 1e-6
+    parts = np.asarray(parts, dtype=object)
+    areas = parts[shapely.get_type_id(parts) == shapely.GeometryType.POLYGON]
+    if not len(areas):
+        return shapely.GeometryCollection()
+
+    def snap():
+        snapped = shapely.set_precision(areas, grid)
+        return shapely.GeometryCollection(shapely.set_precision(snapped, 0))
+
+    recipe = ("bank-obstacles-v1", grid, shapely.__version__, shapely.geos_version)
+    return cached_layout(cache, recipe, areas, snap)
+
+
 def relief_reservation(shapes, samples, *, margin, fade, cache):
     """Keep whole obstacles within the combined protection and fade distance."""
     if not len(samples):

@@ -8,7 +8,7 @@ import shapely
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.spatial import cKDTree
 
-from outshine.geometry.polygons import simple_parts
+from outshine.geometry.polygons import covered_samples, simple_parts
 from outshine.terrain.cover_cache import cached_cover, cover_key
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.surface_relief import indexed_boundary_distance
@@ -78,13 +78,7 @@ class ReliefObstacles:
         gap[distance <= np.hypot(self.margin, half_pitch)] = 0
         # A point deep inside a polygon can be far from all its edges.
         remaining = np.flatnonzero(gap > 0)
-        batch = max(1, (1 << 21) // max(1, len(self.areas)))
-        for start in range(0, len(remaining), batch):
-            rows = remaining[start:start + batch]
-            hits, owners = self.areas.query(shapely.points(xy[rows]))
-            ids = rows[hits]
-            inside = shapely.intersects_xy(self.areas.geometries[owners], *xy[ids].T)
-            gap[ids[inside]] = 0
+        gap[remaining[covered_samples(self.areas, xy[remaining])]] = 0
         return gap
 
 

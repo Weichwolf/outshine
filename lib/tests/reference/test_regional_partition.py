@@ -11,6 +11,7 @@ from outshine.terrain import surface_partition as regional
 from outshine.terrain.forest_roadside import WalkMargin, subdivide_open_shoulder
 from outshine.terrain.ground_surface import _route_mask, clip_route_areas
 from outshine.terrain.native_tracks import NativeTracks, native_track_surfaces
+from outshine.water.shore_grade import SHORE_REACH_M, ShoreProtection, shore_grade
 
 
 class RegionalPartitionTest(TestCase):
@@ -399,6 +400,34 @@ class RegionalPartitionTest(TestCase):
         for _ in range(2):
             fixed = cuts(shapely.set_precision(tile, 0.25))
             self.assertEqual(shapely.get_precision(fixed["road"]), 0.25)
+
+    def test_independent_bank_distances_preserve_overlaps_holes_and_collapsed_walls(self):
+        courtyard = shapely.box(-8, -8, 8, 8) - shapely.box(-3, -3, 3, 3)
+        road = shapely.box(-10, -1, 10, 1)
+        lots = [shapely.box(x, 4, x + 3, 6) for x in range(0, 60, 2)]
+        shapes = [courtyard, road, *lots, shapely.LineString([(0, 2), (1, 2)]),
+                  shapely.box(0, 2, 1, 2.0000001)]
+        reference = regional.tile_reservation(shapes, cache=None, grid_size=1e-6, areas_only=True)
+        xy = np.random.default_rng(3491).uniform((-15, -15), (80, 15), (5000, 2))
+        xy[:7] = [[0, 2], [0, 1], [0, 0], [3, 0], [10, 5], [4, 4], [80, 0]]
+        points = shapely.points(xy)
+        expected = np.minimum(shapely.distance(reference, points), SHORE_REACH_M)
+        with patch.object(shapely, "union_all", side_effect=AssertionError):
+            obstacles = regional.bank_obstacles(shapes, cache=self.cache)
+            with patch.object(shapely, "set_precision", side_effect=AssertionError):
+                cached = regional.bank_obstacles(shapes, cache=self.cache)
+            self.assertEqual(cached.wkb, obstacles.wkb)
+            protection = ShoreProtection(cached, independent=True)
+            grade = shore_grade((), courtyard, protection)
+            for samples in (points, None):
+                gaps = grade.protection.gaps(xy, points=samples)
+                np.testing.assert_allclose(np.minimum(gaps, SHORE_REACH_M), expected, atol=1e-6, rtol=0)
+            self.assertEqual(gaps[0], 1.)
+            self.assertTrue(np.isinf(gaps[6]))
+        changed = regional.bank_obstacles([*shapes, shapely.box(0, 1, 2, 3)], cache=self.cache)
+        self.assertEqual(ShoreProtection(changed, independent=True).gaps(xy[:1])[0], 0)
+        empty = regional.bank_obstacles([shapes[-2]], cache=None)
+        self.assertTrue(np.isinf(ShoreProtection(empty, independent=True).gaps(xy)).all())
 
     def test_bank_protection_caches_only_areas_independently_of_line_reservations(self):
         shapes = [shapely.box(0, 0, 5, 5), shapely.LineString([(2, 2), (8, 8)])]

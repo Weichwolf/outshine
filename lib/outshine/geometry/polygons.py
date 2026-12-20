@@ -96,6 +96,20 @@ def simple_parts(geometries):
     return parts
 
 
+def covered_samples(areas, xy, *, points=None):
+    """Test membership in any indexed polygon, bounding overlap pairs per batch."""
+    covered = np.zeros(len(xy), dtype=bool)
+    batch = max(1, (1 << 20) // max(1, len(areas)))
+    for start in range(0, len(xy), batch):
+        rows = slice(start, start + batch)
+        samples = shapely.points(xy[rows]) if points is None else points[rows]
+        hits, owners = areas.query(samples)
+        ids = start + hits
+        inside = shapely.intersects_xy(areas.geometries[owners], *xy[ids].T)
+        covered[ids[inside]] = True
+    return covered
+
+
 def _sparse_envelopes(parts):
     # Stacks of coincident footprints have no useful separation. Limit
     # both the first query and total overlap before clustering in GEOS.

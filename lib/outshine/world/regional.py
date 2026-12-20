@@ -98,6 +98,7 @@ from outshine.terrain.regional_tessellation import (
 )
 from outshine.terrain.salt_tracks import salt_road_wear
 from outshine.terrain.surface_partition import (
+    bank_obstacles,
     clipped_routes,
     partition_tile,
     relief_reservation,
@@ -131,6 +132,7 @@ from outshine.water.connected_water import is_water_control
 from outshine.water.shore_grade import (
     SHORE_QUERY_M,
     SHORE_REACH_M,
+    ShoreProtection,
     bank_paving,
     bank_reservations,
     join_revetments,
@@ -793,9 +795,14 @@ def tile_surface(
             if not granite_relief:
                 water_shapes = water_index if water_index is not None else [body.footprint for body in water_plan]
                 obstacles = bank_reservations(obstacles, water_shapes)
-            protected = tile_reservation(
-                obstacles, cache=cache, grid_size=1e-6, areas_only=not granite_relief,
-            )
+            # Only the clearance is needed for ordinary bank grading. Keep
+            # a dissolved exclusion for rock refinement and small layouts.
+            if not granite_relief and len(obstacles) >= 16 and not shapely.get_precision(obstacles).any():
+                protected = ShoreProtection(bank_obstacles(obstacles, cache=cache), independent=True)
+            else:
+                protected = tile_reservation(
+                    obstacles, cache=cache, grid_size=1e-6, areas_only=not granite_relief,
+                )
     if has_incision or has_hillslope_relief or rock_face is not None:
         # A parent triangle crossing a reservation must keep the entire
         # fitted plane, even if the feature falls between its grid vertices.
