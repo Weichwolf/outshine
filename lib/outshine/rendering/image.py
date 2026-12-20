@@ -352,13 +352,14 @@ def render_scene(
             from outshine.vegetation.template_cache import woodland_templates
 
             from .canopy_compute import canopy_compute
+            from .elevation_compute import elevation_compute
             from .glsl import render
             from .segment_compute import segment_compute
 
             cache = config.get("source_cache")
             with (
                 gl_context() as ctx, woodland_templates(cache), material_tiles(cache),
-                canopy_compute(ctx), segment_compute(ctx),
+                canopy_compute(ctx), elevation_compute(ctx), segment_compute(ctx),
             ):
                 render(
                     ctx,
