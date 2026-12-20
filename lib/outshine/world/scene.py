@@ -3473,7 +3473,7 @@ class SceneView:
     def terrain_cover(self):
         return self.build_terrain_cover(include_horizon=True)
 
-    def build_terrain_cover(self, *, include_horizon, regional_radius=None):
+    def build_terrain_cover(self, *, include_horizon, regional_window=None):
         sparse_woodland = None
         if self.sparse_tree_profiles:
             sparse_woodland = partial(
@@ -3490,7 +3490,7 @@ class SceneView:
                 )
         return distant_cover(
             self.source, self._cover_place, self.focal, self.terrain_cover_receipts,
-            include_horizon=include_horizon, regional_radius=regional_radius,
+            include_horizon=include_horizon, regional_window=regional_window,
             sand_material=self.sand.sand if self.sand else None,
             sand_footprint=self.sand_footprint,
             sand_vegetation=self.sand_vegetation,

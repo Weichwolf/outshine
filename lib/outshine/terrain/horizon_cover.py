@@ -149,6 +149,20 @@ for code, name in {
     WORLDCOVER_CODES[code] = COVER_CODES[name]
 
 
+@dataclass(frozen=True, slots=True)
+class RegionalWindow:
+    """Maximum absolute receiver coordinate and coarsest sampled mip span."""
+
+    radius_m: float
+    mip_span: int
+
+    @property
+    def lighting_radius_m(self):
+        # Crown light texels are half the regional pitch. The same physical
+        # footprint reaches twice as many of them at the top sampled mip.
+        return self.radius_m + 4 * self.mip_span * REGIONAL_TEXEL_M
+
+
 @dataclass(frozen=True)
 class HorizonCover:
     pixels: np.ndarray | None
@@ -255,7 +269,7 @@ def distant_cover(
     focal,
     receipts,
     *,
-    include_horizon=True, regional_radius=None,
+    include_horizon=True, regional_window=None,
     sand_material=None,
     sand_footprint=None,
     sand_vegetation=None,
@@ -345,7 +359,7 @@ def distant_cover(
     cover = rasterize_cover(
         footprints,
         view_sector(place, focal, HORIZON_RANGE_M).bounds,
-        include_horizon=include_horizon, regional_radius=regional_radius,
+        include_horizon=include_horizon, regional_window=regional_window,
         sand_material=sand_material,
         sand_footprint=sand_footprint,
         mineral_footprints=mineral_footprints,
@@ -1002,7 +1016,7 @@ def regional_vegetation(
     codes, palette, contrast, lower, pitch, focal, *, woodland, sparse_cover=0.0,
     source=None, structure=None, open_ground=None, crown_view=None, stocking=None,
     moss_suitability=0.0, sparse_woodland=None, rooted_cover=None, omitted_fraction=None,
-    stocked_depth=None, crown_side_ratio=1.0, radius=None,
+    stocked_depth=None, crown_side_ratio=1.0, radius=None, mip_span=REGIONAL_MIP_SPAN,
 ):
     size = np.array(contrast.shape[::-1])
     reach = regional_reach(focal)
@@ -1023,7 +1037,7 @@ def regional_vegetation(
         # Four coarse texels cover bilinear taps, odd mip sizes and the
         # underlying terrain interpolation stencil.
         axes = [
-            np.abs(axis) <= max(radius, np.abs(axis).min()) + 4 * REGIONAL_MIP_SPAN * step
+            np.abs(axis) <= max(radius, np.abs(axis).min()) + 4 * mip_span * step
             for axis, step in zip((x, y), pitch, strict=True)
         ]
         active = axes[1][:, None] & axes[0][None, :]
@@ -1542,7 +1556,7 @@ def _horizon_pixels(
 
 
 def rasterize_cover(
-    footprints, bounds, size=COVER_SIZE, *, include_horizon=True, regional_radius=None,
+    footprints, bounds, size=COVER_SIZE, *, include_horizon=True, regional_window=None,
     sand_material=None, sand_footprint=None,
     mineral_footprints=(), woodland_stands=(), woodland_openings=None, source=None, atlas=None,
     vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
@@ -1648,7 +1662,7 @@ def rasterize_cover(
             pitch = (upper - lower) / size
             codes, stocking, contrast = shared
 
-        def project(radius):
+        def project(window):
             return regional_vegetation(
                 codes, regional_palette, contrast, lower_regional, pitch, focal, sparse_cover=sparse_cover,
                 source=source, structure=forest_structure, woodland=woodland, open_ground=open_ground,
@@ -1656,12 +1670,14 @@ def rasterize_cover(
                 moss_suitability=vegetation_prior.moss,
                 sparse_woodland=sparse_woodland, rooted_cover=rooted_cover, stocked_depth=stocked_depth,
                 omitted_fraction=omitted_fraction,
-                crown_side_ratio=crown_side_ratio, radius=radius,
+                crown_side_ratio=crown_side_ratio,
+                radius=window.radius_m if window else None,
+                mip_span=window.mip_span if window else REGIONAL_MIP_SPAN,
             )
 
-        regional = project(regional_radius if grid is not None else None)
+        regional = project(regional_window if grid is not None else None)
         # A missing profile can change global lighting and atlas allocation.
-        if grid is not None and regional_radius is not None and (regional is None or regional.woodland_profile is None):
+        if grid is not None and regional_window is not None and (regional is None or regional.woodland_profile is None):
             regional = project(None)
     # A regional canopy profile ensures that canopy lighting stays enabled
     # regardless of the distant stand mask. Preserve atlas slots and UVs.

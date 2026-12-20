@@ -1915,6 +1915,28 @@ class HorizonCoverTest(unittest.TestCase):
                 with self.subTest(change=change):
                     self.assertFalse(np.array_equal(initial, draw(**change)))
 
+    def test_receiver_window_preserves_shadows_from_outside(self):
+        roots = np.array([[3., 3.], [165., 25.], [440., 90.]])
+        plan = CrownPlan(roots, np.array([62., 85., 88.]))
+        floor = CrownFloor(plan.area, np.zeros_like(roots))
+        envelope = plan.envelope(
+            np.array([14., 18., 17.]), shapely.box(-420, -360, 530, 470), floor=floor,
+        )
+        radius = 120.
+        beam = (.9, 0., .3)
+        with patch("outshine.materials.canopy_material.ROOTED_SHADOW_TILE", 16):
+            full = rooted_lighting(envelope, beam, 1.4)
+            limited = rooted_lighting(envelope, beam, 1.4, receiver_radius=radius)
+        x, y = [
+            origin + (np.arange(size) + .5) * CROWN_ENVELOPE_TEXEL_M
+            for origin, size in zip(envelope.transform[:2], envelope.shape[::-1], strict=True)
+        ]
+        inside = np.ix_(abs(y) <= radius, abs(x) <= radius)
+        for actual, expected in zip(limited, full, strict=True):
+            np.testing.assert_array_equal(actual[inside], expected[inside])
+            self.assertLess(np.count_nonzero(actual[..., 3]), np.count_nonzero(expected[..., 3]))
+        self.assertGreater(limited[1][inside][:, x[abs(x) <= radius] > 90, 0].max(), 0.)
+
     def test_rooted_light_halo_keeps_tile_seams_continuous(self):
         roots = np.array([[3., 3.], [110., 125.], [230., 163.], [240., 180.]])
         plan = CrownPlan(roots, np.array([62., 85., 88., 97.]))
