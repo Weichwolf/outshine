@@ -58,10 +58,12 @@ def _build(ctx, shader, batch, segments):
     shader.run((len(segments) + 127) // 128)
     ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
 
-    def query(boxes, *ends, faces=False):
+    def query(boxes, *ends, faces=False, all_faces=False):
         if boxes.nbytes > 128 << 20:
             return None
+        faces = faces or all_faces
         shader["faces"].value = faces
+        shader["allFaces"].value = all_faces
         shader["contacts"].value = bool(ends)
         if ends:
             bind(6, data=np.column_stack(ends).astype("u4"))

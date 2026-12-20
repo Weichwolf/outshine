@@ -33,7 +33,7 @@ from outshine.geometry.geodesy import axes, ecef, local_metric
 from outshine.geometry.polygons import individual_polygons
 from outshine.sources.tiles import tile_geography
 from outshine.sources.vector_geometry import metric_polygons
-from outshine.terrain.wall_ground import footing_triangles, perimeter_minima
+from outshine.terrain.wall_ground import fitted_perimeter_minima
 
 SKYLINE_MIN_PIXEL_HEIGHT = 2.0
 
@@ -264,10 +264,7 @@ def wall_footings(a, b, parent, low, grounded, ground):
     if not active.any():
         return low
     a, b, parent = a[active], b[active], parent[active]
-    triangles = list(footing_triangles(a, b, ground))
-    if not triangles:
-        return low
-    sole = perimeter_minima(a, b, parent, low, np.concatenate(triangles))
+    sole = fitted_perimeter_minima(a, b, parent, low, ground)
     sole[sole < low] -= SINK_M
     return sole
 

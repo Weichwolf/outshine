@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.segment_crossings import segment_grid
 from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,
     FACE_SCAN_BATCH,
@@ -57,31 +58,69 @@ def footing_triangles(a, b, ground):
         yield vertices[faces[count > 0]]
 
 
-def perimeter_minima(a, b, parent, low, xyz):
-    """Lower each wall base to the minimum of its clipped terrain segments."""
-    levels = low.copy()
-    normals = np.cross(xyz[:, 1] - xyz[:, 0], xyz[:, 2] - xyz[:, 0])
-    panels = xyz[np.abs(normals[:, 2]) > 1e-10]
-    if not len(panels):
-        return levels
+def fitted_perimeter_minima(a, b, parent, low, ground):
+    """Find every ground contact for the wall bases of a regional tile."""
+    ground = [(np.asarray(v), np.asarray(f)) for v, f in ground if len(f)]
+    grid = segment_grid.get()
+    if (
+        grid is not None and 512 <= len(a) <= 500000
+        and 8192 <= sum(len(f) * (f.shape[1] - 2) for _, f in ground) <= 500000
+        and a.dtype == b.dtype == np.float64 and np.isfinite(a).all() and np.isfinite(b).all()
+        and all(v.dtype == np.float64 and v.shape[1] == 3 for v, _ in ground)
+    ):
+        panels = np.concatenate([
+            v[f if f.shape[1] == 3 else terrain_triangles(f)] for v, f in ground
+        ])
+        if np.isfinite(panels).all():
+            # One triangle can lower several buildings. Keep all wall IDs,
+            # including uncertain contacts for the exact clip below.
+            with grid(np.column_stack((a, b))) as search:
+                pairs = search(np.ascontiguousarray(panels[:, :, :2]), all_faces=True)
+            if pairs is not None:
+                return perimeter_minima(a, b, parent, low, panels, pairs=pairs)
+        del panels
+
+    triangles = list(footing_triangles(a, b, ground))
+    if not triangles:
+        return low.copy()
+    return perimeter_minima(a, b, parent, low, np.concatenate(triangles))
+
+
+def _wall_pairs(a, b, panels, pairs):
+    if pairs is not None:
+        for i in range(0, pairs.shape[1], FACE_SCAN_BATCH):
+            yield pairs[:, i:i + FACE_SCAN_BATCH]
+        return
     walls = shapely.linestrings(np.stack((a, b), axis=1))
     index = shapely.STRtree(walls)
-    minimum = panels[:, :, 2].min(axis=1)
     for start in range(0, len(panels), FACE_SCAN_BATCH):
         # The broad phase only needs the bounds of the three projected vertices.
         bounds = shapely.linestrings(panels[start : start + FACE_SCAN_BATCH, :, :2])
-        hits, edges = index.query(bounds)
-        hits += start
-        possible = minimum[hits] < levels[parent[edges]]
-        edges, hits = edges[possible], hits[possible]
-        if not len(edges):
+        pairs = index.query(bounds)
+        pairs[0] += start
+        for i in range(0, pairs.shape[1], FACE_SCAN_BATCH):
+            yield pairs[:, i:i + FACE_SCAN_BATCH]
+
+
+def perimeter_minima(a, b, parent, low, xyz, *, pairs=None):
+    """Lower each wall base to the minimum of its clipped terrain segments."""
+    levels = low.copy()
+    for hits, edges in _wall_pairs(a, b, xyz, pairs):
+        panels = xyz[hits]
+        minimum = panels[:, :, 2].min(axis=1)
+        u = panels[:, 1, :2] - panels[:, 0, :2]
+        v = panels[:, 2, :2] - panels[:, 0, :2]
+        possible = np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]) > 1e-10
+        possible &= minimum < levels[parent[edges]]
+        if not possible.any():
             continue
-        bottom = _segment_minima(a, b, walls, edges, panels[hits])
-        np.minimum.at(levels, parent[edges], np.maximum(bottom, minimum[hits]))
+        edges = edges[possible]
+        bottom = _segment_minima(a, b, edges, panels[possible])
+        np.minimum.at(levels, parent[edges], np.maximum(bottom, minimum[possible]))
     return levels
 
 
-def _segment_minima(a, b, walls, edges, faces):
+def _segment_minima(a, b, edges, faces):
     xy = faces[:, :, :2]
     first = triangle_weights(xy, a[edges])
     last = triangle_weights(xy, b[edges])
@@ -105,9 +144,8 @@ def _segment_minima(a, b, walls, edges, faces):
     bottom[~keep | uncertain] = np.inf
     if uncertain.any():
         subset = np.flatnonzero(uncertain)
-        contact = shapely.intersection(
-            walls[edges[subset]], shapely.polygons(xy[subset])
-        )
+        walls = shapely.linestrings(np.stack((a[edges[subset]], b[edges[subset]]), axis=1))
+        contact = shapely.intersection(walls, shapely.polygons(xy[subset]))
         points, owners = shapely.get_coordinates(contact, return_index=True)
         touched = subset[owners]
         weights = triangle_weights(xy[touched], points)
