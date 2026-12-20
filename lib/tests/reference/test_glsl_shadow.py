@@ -540,7 +540,29 @@ void main() {
                     direction=direction / np.linalg.norm(direction),
                 )
                 visible = glsl.shadow_caster_mask(matrix, *bounds)
+                centres, axes = bounds
+                transform = matrix[:3, :3].T
+                distance = np.abs(centres @ transform + matrix[:3, 3])
+                radius = np.abs(axes @ transform).sum(axis=1)
+                np.testing.assert_array_equal(visible, (distance <= 1.0001 + radius).all(axis=1))
                 self.assertFalse(np.any(visible & ~keep))
+
+    def test_shadow_caster_mask_keeps_exact_contacts_on_both_sides(self):
+        try:
+            from outshine.rendering import glsl
+        except ImportError as error:
+            self.skipTest(f"GLSL unavailable: {error}")
+
+        for count in (0, 127, 128, 4096):
+            centres = np.zeros((count, 3))
+            axes = np.zeros((count, 3, 3))
+            # All three half axes contribute to the same clip plane.
+            axes[:] = [[1, 1, 0], [1, -1, 1], [1, -1, -2]]
+            contact = 1.0001 + 3
+            outside = np.nextafter(contact, np.inf)
+            centres[:, 0] = np.resize([0, contact, -contact, outside, -outside, 100], count)
+            visible = glsl.shadow_caster_mask(np.eye(4), centres, axes)
+            np.testing.assert_array_equal(visible, np.abs(centres[:, 0]) <= contact)
 
     def test_fixed_mesh_clipping_preserves_camera_mirror_and_shadow_samples(self):
         try:

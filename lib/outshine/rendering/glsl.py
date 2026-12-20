@@ -758,10 +758,25 @@ def world_caster_bounds(vertices, placements):
 def shadow_caster_mask(projection, centres, half_axes):
     """Project oriented bounds into the orthographic shadow clip volume."""
     transform = projection[:3, :3].T
-    centre = centres @ transform + projection[:3, 3]
-    half_size = np.abs(half_axes @ transform).sum(axis=1)
     # Allow for float32 differences between CPU bounds and the vertex shader.
-    return (np.abs(centre) <= 1.0001 + half_size).all(axis=1)
+    limit = 1.0001
+    centre = np.abs(centres @ transform + projection[:3, 3])
+    if len(centre) < 128:
+        half_size = np.abs(half_axes @ transform).sum(axis=1)
+        return (centre <= limit + half_size).all(axis=1)
+
+    # Each projected half axis is bounded by its largest component times
+    # the plane normal's L1 norm. Sum three such bounds with rounding slack.
+    # Only boxes centred outside but within reach need all nine dot products.
+    reach = 3.001 * np.abs(half_axes).max() * np.abs(transform).sum(axis=0).max()
+    x, y, z = centre.T
+    farthest = np.maximum(np.maximum(x, y), z)
+    keep = farthest <= limit
+    edge = np.flatnonzero(~keep & (farthest <= limit + reach))
+    if len(edge):
+        half_size = np.abs(half_axes[edge] @ transform).sum(axis=1)
+        keep[edge] = (centre[edge] <= limit + half_size).all(axis=1)
+    return keep
 
 
 def surface_vao(ctx, program, points, indices, instances, attributes):
