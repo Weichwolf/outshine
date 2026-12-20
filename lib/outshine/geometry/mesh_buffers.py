@@ -38,6 +38,62 @@ class MeshBuffers(dict):
             self[name] = np.asarray(vertices), np.asarray(faces)
 
 
+class GrowingMeshBuffers(MeshBuffers):
+    """Accumulate large scenes in contiguous arrays, exposing only populated rows."""
+
+    def __init__(self):
+        super().__init__()
+        self._storage = {}
+
+    def add(self, name, vertices, faces):
+        if self._storage is None:
+            return super().add(name, vertices, faces)
+        current = self.get(name)
+        previous, points, triangles = self._storage.get(name, (None, None, None))
+        # A grade fit or an opening can replace either array between appends.
+        if current is not previous:
+            self._storage.pop(name, None)
+            if current is not None and isinstance(current[0], np.ndarray) and (
+                current[0].dtype != float or np.asarray(current[1]).dtype != np.intp
+            ):
+                return super().add(name, vertices, faces)
+            points = triangles = None
+        old_v, old_f = current if current is not None else ((), ())
+        vertices = np.asarray(vertices, dtype=float)
+        faces = np.asarray(faces, dtype=np.intp) + len(old_v)
+        points, v = _grow_rows(points, old_v, vertices)
+        triangles, f = _grow_rows(triangles, old_f, faces)
+        self[name] = result = (v, f)
+        self._storage[name] = result, points, triangles
+
+    def pack(self):
+        # Sliced arrays retain the full allocation for the lifetime of the scene.
+        if self._storage is not None:
+            for name, (views, points, triangles) in self._storage.items():
+                if self.get(name) is views:
+                    v, f = views
+                    self[name] = (
+                        v.copy() if points is not None and len(v) < len(points) else v,
+                        f.copy() if triangles is not None and len(f) < len(triangles) else f,
+                    )
+            self._storage = None
+        super().pack()
+
+
+def _grow_rows(storage, rows, added):
+    size = len(rows) + len(added)
+    if not size:
+        return None, np.empty(0, dtype=added.dtype)
+    if storage is None or size > len(storage):
+        shape = added.shape[1:] if len(added) else np.shape(rows)[1:]
+        storage = np.empty((max(size, 2 * len(rows), 16), *shape), dtype=added.dtype)
+        if len(rows):
+            storage[:len(rows)] = rows
+    if len(added):
+        storage[len(rows):size] = added
+    return storage, storage[:size]
+
+
 def combine_meshes(parts):
     """Join indexed pieces in source order without expanding their rows into lists."""
     vertices, triangles = zip(*parts, strict=True)

@@ -3,7 +3,11 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.geometry.mesh_buffers import MeshBuffers, cap_coordinates
+from outshine.geometry.mesh_buffers import (
+    GrowingMeshBuffers,
+    MeshBuffers,
+    cap_coordinates,
+)
 from outshine.geometry.normals import (
     _weld_groups,
     face_vectors,
@@ -80,6 +84,43 @@ class MeshBufferTests(unittest.TestCase):
         triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(pieces))
         expected = [t.exterior.coords[:3] for t in shapely.orient_polygons(triangles)]
         np.testing.assert_array_equal(cap_coordinates(pieces), np.reshape(expected, (-1, 2)))
+
+    def test_growing_meshes_keep_only_live_rows_across_replacement_and_pack(self):
+        plain, growing = MeshBuffers(), GrowingMeshBuffers()
+        rng = np.random.default_rng(831)
+        saved = []
+        for step in range(60):
+            material = ("wall", "deck")[step % 2]
+            size = 3 + step
+            vertices = rng.normal(size=(size, 3)).astype(np.float32)
+            faces = rng.integers(0, size, size=(size // 2, 3), dtype=np.int32)
+            for meshes in (plain, growing):
+                if step < 2:
+                    meshes.add(material, [], [])
+                if step == 18:
+                    # Replace the current mesh with a shorter cut of the same material.
+                    meshes[material] = vertices[:3].copy(), np.array([[0, 1, 2]])
+                if step == 27:
+                    meshes[material] = vertices.tolist(), faces.tolist()
+                if step == 55:
+                    meshes.pack()
+                meshes.add(material, vertices, faces)
+            vertices[:] = -10
+            faces[:] = 0
+            for actual, expected in zip(growing[material], plain[material], strict=True):
+                np.testing.assert_array_equal(actual, np.asarray(expected), strict=True)
+                saved.append((actual, actual.copy()))
+        for rows, original in saved:
+            np.testing.assert_array_equal(rows, original, strict=True)
+
+    def test_pack_releases_unused_capacity(self):
+        meshes = GrowingMeshBuffers()
+        for _ in range(11):
+            meshes.add("frame", np.eye(3), [[0, 1, 2]])
+        meshes.pack()
+        for rows in meshes["frame"]:
+            if rows.base is not None:
+                self.assertEqual(rows.nbytes, rows.base.nbytes)
 
     def test_packing_preserves_indices_and_late_appends(self):
         vertices = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0]])
