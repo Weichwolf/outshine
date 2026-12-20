@@ -8,19 +8,29 @@ import shapely
 from outshine.geometry.triangle_projection import (
     _cell_triangles,
     _simple_pentagons,
-    _triangulate,
     project_groups,
     project_triangles,
+    triangulate_polygons,
 )
 
 
 class TriangleProjection(unittest.TestCase):
+    def test_concave_quads_preserve_ear_order_at_each_reflex_corner(self):
+        ring = np.array([[0., 0.], [0., 3.], [1., .5], [3., 0.]])
+        cells = shapely.polygons([np.roll(ring, i % 4, axis=0) + [i, 0.] for i in range(128)])
+        expected = triangulate_polygons(cells)
+        with patch.object(shapely, "constrained_delaunay_triangles", wraps=shapely.constrained_delaunay_triangles) as cdt:
+            triangles, owners = _cell_triangles(cells)
+        self.assertFalse(any(len(call.args[0]) for call in cdt.call_args_list))
+        np.testing.assert_array_equal(triangles, expected[0])
+        np.testing.assert_array_equal(owners, expected[1])
+
     def test_pentagon_flips_match_delaunay_corner_order(self):
         rng = np.random.default_rng(3491)
         angles = np.sort(rng.uniform(0, 2 * np.pi, (1024, 5)), axis=1)[:, ::-1]
         points = np.stack((np.cos(angles), 1.5 * np.sin(angles)), axis=2)
         cells = shapely.polygons(points)
-        expected = _triangulate(cells)
+        expected = triangulate_polygons(cells)
         with patch.object(shapely, "constrained_delaunay_triangles", wraps=shapely.constrained_delaunay_triangles) as cdt:
             triangles, owners = _cell_triangles(cells)
         self.assertLess(sum(len(call.args[0]) for call in cdt.call_args_list), 10)
@@ -43,7 +53,7 @@ class TriangleProjection(unittest.TestCase):
         self.assertEqual(len(rows), 0)
         cells = list(shapely.polygons(rings[:-1])) + [shapely.Point(0, 0), shapely.Polygon(convex)]
         cells *= 64
-        for actual, expected in zip(_cell_triangles(cells), _triangulate(cells), strict=True):
+        for actual, expected in zip(_cell_triangles(cells), triangulate_polygons(cells), strict=True):
             np.testing.assert_array_equal(actual, expected)
 
     def test_group_projection_matches_separate_meshes_including_empty_contacts(self):
@@ -70,8 +80,8 @@ class TriangleProjection(unittest.TestCase):
             [shapely.box(0, 0, 1, 1), shapely.box(2, 2, 3, 3)]
         )
         thin = shapely.Polygon([(0, 0), (1, 1), (2, 2 + 1e-15)])
-        cells = [islands, shapely.Point(0, 0), thin, shapely.reverse(thin)]
-        ground = np.tile([[0., 0., 0.], [8., 0., 0.], [0., 8., 0.]], (4, 1, 1))
+        cells = [islands, shapely.Point(0, 0), thin, shapely.reverse(thin)] * 32
+        ground = np.tile([[0., 0., 0.], [8., 0., 0.], [0., 8., 0.]], (len(cells), 1, 1))
         ground[:, :, 2] = np.arange(len(cells))[:, None]
         triangles, owner = shapely.get_parts(
             shapely.constrained_delaunay_triangles(cells), return_index=True

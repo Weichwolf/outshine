@@ -12,11 +12,21 @@ def height_on_triangles(xy, xyz):
     return a[:, 2, None] + dz
 
 
-def _triangulate(cells):
+def triangulate_polygons(cells):
+    """Return counterclockwise XY triangles and indices into the input sequence."""
     # Read the nested coordinates directly. Exploding the collections would
     # construct a separate GEOS polygon for every triangle before orienting it.
     groups = shapely.constrained_delaunay_triangles(cells)
     owner = np.repeat(np.arange(len(cells)), shapely.get_num_geometries(groups))
+    if len(owner) >= 128:
+        # GEOS usually emits clockwise triangles. Reverse their coordinates
+        # directly without copying and reorienting the nested geometry.
+        xy = shapely.get_coordinates(groups).reshape(-1, 4, 2)
+        a, b, c = xy[:, :3].transpose(1, 2, 0)
+        u, v = b - a, c - a
+        guard = 16 * np.finfo(float).eps * max(1., abs(u).max(), abs(v).max()) ** 2
+        if np.all(_cross(u, v) < -guard):
+            return xy[:, [0, 2, 1]], owner
     xy = shapely.get_coordinates(shapely.orient_polygons(groups)).reshape(-1, 4, 2)
     return xy[:, :3], owner
 
@@ -30,19 +40,26 @@ def _squared(v):
 
 
 def _simple_quads(q):
-    """Choose the Delaunay diagonal only for unambiguous convex clockwise rings."""
+    """Choose the diagonal and ear order for unambiguous clockwise rings."""
     # Keep each axis contiguous across the batch for the repeated predicates.
     a, b, c, d = q.transpose(1, 2, 0).copy()
 
     edges = (b - a, c - b, d - c, a - d)
     scale = np.maximum.reduce([_squared(edge) for edge in edges])
-    turns = [_cross(edges[i - 1], edge) for i, edge in enumerate(edges)]
-    convex = np.maximum.reduce(turns) < -1e-10 * scale
+    turns = np.array([_cross(edges[i - 1], edge) for i, edge in enumerate(edges)])
+    tolerance = 1e-10 * scale
+    convex = np.maximum.reduce(turns) < -tolerance
+    # With exactly one reflex vertex the only interior diagonal joins it
+    # to the opposite corner. GEOS skips ear 012 if corner 1 or 3 is reflex.
+    reflex = turns > tolerance
+    concave = (reflex.sum(axis=0) == 1) & (np.sum(turns < -tolerance, axis=0) == 3)
     # Incircle determinant relative to the last vertex. Leave nearly cyclic
     # rings to GEOS so ties keep the reference diagonal and triangle order.
     a, b, c = a - d, b - d, c - d
     circle = _squared(a) * _cross(b, c) + _squared(b) * _cross(c, a) + _squared(c) * _cross(a, b)
-    return convex & (abs(circle) > 1e-10 * scale**2), circle > 0
+    simple = convex & (abs(circle) > 1e-10 * scale**2)
+    first = (simple & (circle > 0)) | (concave & (reflex[0] | reflex[2]))
+    return simple | concave, first, concave
 
 
 def _simple_pentagons(points):
@@ -82,7 +99,7 @@ def _simple_pentagons(points):
 def _cell_triangles(cells):
     """Batch simple polygonized faces and scatter all results in parent order."""
     if len(cells) < 128:
-        return _triangulate(cells)
+        return triangulate_polygons(cells)
     cells = np.asarray(cells)
     size = shapely.get_num_coordinates(cells)
     polygon = shapely.get_type_id(cells) == shapely.GeometryType.POLYGON
@@ -90,14 +107,14 @@ def _cell_triangles(cells):
     quads = np.flatnonzero(polygon & (size == 5))
     pentagons = np.flatnonzero(polygon & (size == 6))
     if len(triangles) + len(quads) + len(pentagons) < len(cells) // 2:
-        return _triangulate(cells)
+        return triangulate_polygons(cells)
 
     t = shapely.get_coordinates(cells[triangles]).reshape(-1, 4, 2)[:, :3]
     a, b, c = t.transpose(1, 2, 0)
     clockwise = _cross(b - a, c - a) < 0
     triangles = triangles[clockwise]
     q = shapely.get_coordinates(cells[quads]).reshape(-1, 5, 2)[:, :4]
-    simple, first = _simple_quads(q)
+    simple, first, concave = _simple_quads(q)
 
     counts = np.zeros(len(cells), dtype=np.intp)
     counts[triangles] = 1
@@ -108,14 +125,18 @@ def _cell_triangles(cells):
         rows, fans = _simple_pentagons(points)
         counts[pentagons[rows]] = 3
     fallback = counts == 0
-    other, parents = _triangulate(cells[fallback])
+    other, parents = triangulate_polygons(cells[fallback])
     counts[fallback] = np.bincount(parents, minlength=fallback.sum())
     owner = np.repeat(np.arange(len(cells)), counts)
     start = counts.cumsum() - counts
     xy = np.empty((len(owner), 3, 2))
     xy[start[triangles]] = t[clockwise][:, [0, 2, 1]]
     # Match the reference ear order, including the rotation after a flip.
-    for mask, corners in ((first, [0, 2, 1, 2, 0, 3]), (~first, [3, 2, 1, 1, 0, 3])):
+    for mask, corners in (
+        (first, [0, 2, 1, 2, 0, 3]),
+        (~first & ~concave, [3, 2, 1, 1, 0, 3]),
+        (~first & concave, [1, 3, 2, 3, 1, 0]),
+    ):
         selected = simple & mask
         slots = start[quads[selected]]
         xy[slots[:, None] + [0, 1]] = q[selected][:, corners].reshape(-1, 2, 3, 2)
