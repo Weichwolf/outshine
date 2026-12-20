@@ -7,10 +7,13 @@ The scalar Generator path remains the replay oracle in test_ground_cover.
 
 import hashlib
 import math
+from contextvars import ContextVar
 
 import numpy as np
 
 from ._pcg64 import draw, initial_state
+
+cell_seed_kernel = ContextVar("cell_seed_kernel", default=None)
 
 
 def cell_digest(prefix, cell, purpose):
@@ -18,9 +21,11 @@ def cell_digest(prefix, cell, purpose):
 
 
 def _states(prefix, cells, purpose):
-    data = b"".join(
-        cell_digest(prefix, cell, purpose) for cell in np.asarray(cells, dtype="<i8")
-    )
+    cells = np.ascontiguousarray(cells, dtype="<i8")
+    kernel = cell_seed_kernel.get()
+    data = kernel(prefix, cells, purpose) if kernel is not None else None
+    if data is None:
+        data = b"".join(cell_digest(prefix, cell, purpose) for cell in cells)
     return initial_state(np.frombuffer(data, dtype="<u4").reshape(-1, 4).T)
 
 
