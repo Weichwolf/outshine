@@ -50,6 +50,31 @@ def cached_layout(cache, recipe, shapes, build):
     return cached_boundary(cache, key, build)
 
 
+def _repair_clusters(clusters):
+    """Resolve simple pairs with a single overlay, preserving shared walls."""
+    pairs = np.flatnonzero(shapely.get_num_geometries(clusters) == 2)
+    if len(pairs) < 32:
+        return shapely.make_valid(clusters)
+    a, b = (shapely.get_geometry(clusters[pairs], i) for i in range(2))
+    simple = (shapely.get_num_interior_rings(a) == 0) & (shapely.get_num_interior_rings(b) == 0)
+    pairs, a, b = pairs[simple], a[simple], b[simple]
+    # For two simple rings crossing twice, linework repair keeps the two
+    # outer lobes and removes the doubly covered lens. A single shared
+    # wall between disjoint interiors survives as a separate line.
+    contact = shapely.intersection(shapely.boundary(a), shapely.boundary(b))
+    kind = shapely.get_type_id(contact)
+    wall = (kind == shapely.GeometryType.LINESTRING) & shapely.touches(a, b)
+    lens = (kind == shapely.GeometryType.MULTIPOINT) & (shapely.get_num_geometries(contact) == 2)
+    use = wall | (lens & shapely.overlaps(a, b))
+    result = np.empty_like(clusters)
+    result[pairs[use]] = shapely.symmetric_difference(a[use], b[use])
+    result[pairs[wall]] = shapely.geometrycollections(np.column_stack((result[pairs[wall]], contact[wall])))
+    other = np.ones(len(clusters), dtype=bool)
+    other[pairs[use]] = False
+    result[other] = shapely.make_valid(clusters[other])
+    return result
+
+
 def _repair_building_group(group):
     """Keep all touching rings together when repairing a tiled MultiPolygon."""
     if group.is_valid:
@@ -82,7 +107,11 @@ def _repair_building_group(group):
     order = order[np.argsort(labels[order], kind="stable")]
     indices = np.r_[0, np.cumsum(np.diff(labels[order]) != 0)]
     clusters = shapely.multipolygons(parts[order], indices=indices)
-    return shapely.geometrycollections(np.r_[parts[~shared], shapely.make_valid(clusters)])
+    try:
+        repaired = _repair_clusters(clusters)
+    except shapely.errors.GEOSException:
+        repaired = shapely.make_valid(clusters)
+    return shapely.geometrycollections(np.r_[parts[~shared], repaired])
 
 
 def _repair_buildings(buildings):
@@ -101,7 +130,7 @@ def repaired_footprints(buildings, *, cache):
     """Keep source order and individual parts when reusing repaired obstacles."""
     if cache is None or not len(buildings):
         return _repair_buildings(buildings)
-    recipe = ("obstacles-v2", shapely.__version__, shapely.geos_version)
+    recipe = ("obstacles-v3", shapely.__version__, shapely.geos_version)
     repaired = cached_layout(
         cache, recipe, buildings, lambda: shapely.GeometryCollection(_repair_buildings(buildings)),
     )
