@@ -1,6 +1,7 @@
 """Verified lossless Terrarium rasters and highest-declared-resolution sampling."""
 
 import io
+from contextvars import ContextVar
 
 import numpy as np
 from PIL import Image
@@ -9,6 +10,8 @@ from .tiles import MERCATOR_LATITUDE_LIMIT, mercator_samples, receipt_bytes, til
 
 DETAIL_FEATHER_FRACTION = 1 / 32
 SAMPLE_BLOCK = 65_536
+COMPUTE_BLOCK = 4 * SAMPLE_BLOCK
+terrarium_kernel = ContextVar("terrarium_kernel", default=None)
 
 
 def decode_terrarium(data):
@@ -200,10 +203,22 @@ class Elevation:
             levels = self._levels()
             # Keep short terrain probe rows together for latitude projection.
             width = shape[1] if len(shape) == 2 and 1 < shape[1] <= 16 else 1
-            block = SAMPLE_BLOCK - SAMPLE_BLOCK % width
+            kernel = terrarium_kernel.get() if type(self) is Elevation and levels else None
+            budget = COMPUTE_BLOCK if kernel is not None else SAMPLE_BLOCK
+            block = budget - budget % width
             for first in range(0, len(latitude), block):
                 batch = slice(first, first + block)
                 world = mercator_samples(latitude[batch], longitude[batch], row_width=width)
+                if kernel is not None and len(world) >= 32768:
+                    zoom, tiles = levels[0]
+                    if kernel(world, zoom, tiles, self._rasters, result[batch]):
+                        # Missing taps must retain the exact edge and lower-level
+                        # coverage rules, including points on retained boundaries.
+                        used_zoom[batch] = zoom
+                        missing = np.flatnonzero(~np.isfinite(result[batch]))
+                        if len(missing):
+                            result[first + missing], used_zoom[first + missing] = self._sample_world(world[missing])
+                        continue
                 self._fill_world(world, levels, result[batch], used_zoom[batch])
         if not allow_missing and not np.isfinite(result).all():
             raise ValueError(
