@@ -81,9 +81,8 @@ def geodetic(xy):
     return longitude, latitude
 
 
-def _road_layout(graph):
+def _road_edges(graph):
     edges = {}
-    neighbours = defaultdict(set)
     for path in graph.paths:
         if path.attributes.domain != GROUND:
             continue
@@ -91,15 +90,26 @@ def _road_layout(graph):
         width = (
             at_grade_width(dict(path.attributes.tags)) if grade is not None else None
         )
+        if width is None:
+            continue
         for a, b in zip(path.nodes[:-1], path.nodes[1:], strict=True):
-            if a.point == b.point:
-                continue
-            neighbours[a.point].add(b.point)
-            neighbours[b.point].add(a.point)
-            if width is not None:
+            if a.point != b.point:
                 pair = tuple(sorted((a.point, b.point)))
                 before = edges.get(pair, (0, 1))
                 edges[pair] = max(before[0], width), min(before[1], grade)
+    return edges
+
+
+def _support_nodes(graph):
+    # Paths without a grade limit can still form a junction with a road.
+    neighbours = defaultdict(set)
+    for path in graph.paths:
+        if path.attributes.domain != GROUND:
+            continue
+        for a, b in zip(path.nodes[:-1], path.nodes[1:], strict=True):
+            if a.point != b.point:
+                neighbours[a.point].add(b.point)
+                neighbours[b.point].add(a.point)
     junctions = {node for node, adjacent in neighbours.items() if len(adjacent) != 2}
     junctions.update(contact.road.point for contact in graph.contacts)
     bends = []
@@ -114,7 +124,7 @@ def _road_layout(graph):
         tuple(sorted((portal.ground.point, portal.ground_next)))
         for portal in graph.portals
     }
-    return edges, sorted(junctions), sorted(bends), approaches
+    return sorted(junctions), sorted(bends), approaches
 
 
 def _smooth(weight):
@@ -184,7 +194,7 @@ def _road_owners(xy, columns, segments, index, reach):
 
 
 def grade_crossfall(tile, latitude, solved, graph, elevation, reserved=(), absent=()):
-    edges, junctions, bends, approaches = _road_layout(graph)
+    edges = _road_edges(graph)
     if not edges:
         return solved, None
     keys = sorted(edges)
@@ -210,6 +220,26 @@ def grade_crossfall(tile, latitude, solved, graph, elevation, reserved=(), absen
     blend = _smooth(
         1 - (offset - half_width - diagonal * local_scale) / EARTHWORK_TAPER_M
     )
+    normal = direction[:, [1, 0]] * [-1, 1]
+    shoulder = normal * (half_width / local_scale)[:, None]
+    fore = direction * (half_width / local_scale)[:, None]
+    lateral, centre, far, back, forward = elevation(
+        np.stack(
+            (anchor - shoulder, anchor, anchor + shoulder, anchor - fore, anchor + fore)
+        )
+    )
+    width = 2 * half_width
+    crossfall = np.abs(far - lateral) / width
+    grade = np.abs(forward - back) / width
+    # Test the two slope factors before building obstacle geometry or
+    # searching for junctions. Neither protection nor taper can add weight.
+    lateral_weight = _smooth((crossfall - CROSSFALL_ONSET) / (CROSSFALL_FULL - CROSSFALL_ONSET))
+    axial_weight = _smooth(1 - (grade - limits[owner]) / GRADE_TRANSITION)
+    keep = (blend > 0) & (lateral_weight > 0) & (axial_weight > 0)
+    if not keep.any():
+        return solved, None
+    vertex, local_scale, blend = vertex[keep], local_scale[keep], blend[keep]
+    junctions, bends, approaches = _support_nodes(graph)
     blocked = [
         *reserved,
         *(way for key, way in zip(keys, ways, strict=True) if key in approaches),
@@ -232,36 +262,11 @@ def grade_crossfall(tile, latitude, solved, graph, elevation, reserved=(), absen
             xy[vertex[active]], local_scale[active], diagonal, geometries, margin,
             taper, tile.route_points(nodes) if nodes else (),
         )
-    keep = blend > 0
-    if not keep.any():
-        return solved, None
-    vertex, owner, anchor, direction, local_scale, offset, half_width, blend = (
-        values[keep]
-        for values in (
-            vertex,
-            owner,
-            anchor,
-            direction,
-            local_scale,
-            offset,
-            half_width,
-            blend,
-        )
-    )
-    normal = direction[:, [1, 0]] * [-1, 1]
-    shoulder = normal * (half_width / local_scale)[:, None]
-    fore = direction * (half_width / local_scale)[:, None]
-    lateral, centre, far, back, forward = elevation(
-        np.stack(
-            (anchor - shoulder, anchor, anchor + shoulder, anchor - fore, anchor + fore)
-        )
-    )
-    centre = _axis_height(xy, vertex, anchor, local_scale, solved, centre)
-    width = 2 * half_width
-    crossfall = np.abs(far - lateral) / width
-    grade = np.abs(forward - back) / width
-    blend *= _smooth((crossfall - CROSSFALL_ONSET) / (CROSSFALL_FULL - CROSSFALL_ONSET))
-    blend *= _smooth(1 - (grade - limits[owner]) / GRADE_TRANSITION)
+    # Preserve the original multiplication order at shared tile edges.
+    blend *= lateral_weight[keep]
+    blend *= axial_weight[keep]
+    centre = _axis_height(xy, vertex, anchor[keep], local_scale, solved, centre[keep])
+    offset = offset[keep]
     valid = np.isfinite(blend) & np.isfinite(centre) & (blend > 0)
     result = solved.copy().ravel()
     selected = vertex[valid]
