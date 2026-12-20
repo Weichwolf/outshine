@@ -9,6 +9,7 @@ import shapely
 from outshine.geometry.cut_nodes import cut_nodes
 from outshine.geometry.segment_crossings import (
     grid_crossings,
+    grid_distances,
     segment_grid,
     triangle_parents,
 )
@@ -38,6 +39,24 @@ class SegmentComputeTest(unittest.TestCase):
     def test_no_compute_keeps_cpu_path(self):
         with self.compute(SimpleNamespace(version_code=410)):
             self.assertIsNone(segment_grid.get())
+
+    def test_grid_distances_include_exact_reach_and_degenerate_edges(self):
+        ctx = self.context()
+        rng = np.random.default_rng(3491)
+        starts = rng.uniform(-100., 100., (1200, 2))
+        lines = np.stack((starts, starts + rng.normal(size=starts.shape)), axis=1)
+        lines[:2] = [[[110., 0.], [110., 0.]], [[111., 1.], [114., 5.]]]
+        lines[2] = lines[1, ::-1]
+        samples = rng.uniform(-115., 115., (50001, 2))
+        samples[:5] = [[110., .5], [110., np.nextafter(.5, 1.)], [111., 1.], [112.5, 3.], [114.3, 5.]]
+        index = shapely.STRtree(shapely.linestrings(lines))
+        _, expected = index.query_nearest(shapely.points(samples), all_matches=False, return_distance=True)
+        with self.compute(ctx):
+            for reach in (.5, 3.):
+                actual = grid_distances(index, samples, reach)
+                self.assertIsNotNone(actual)
+                np.testing.assert_array_equal(actual, np.where(expected <= reach, expected, np.inf))
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_parents_preserve_boundary_predicates_and_overlapping_face_order(self):
         xy = np.indices((48, 48)).reshape(2, -1).T.astype(float)

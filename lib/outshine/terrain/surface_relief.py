@@ -9,7 +9,7 @@ from outshine.geometry.mesh_buffers import (
     weld_triangle_corners,
 )
 from outshine.geometry.polygons import mesh_footprint, polygonal_area
-from outshine.geometry.segment_crossings import segment_clearance
+from outshine.geometry.segment_crossings import grid_distances, segment_clearance
 from outshine.geometry.triangulation import (
     improve_terrain_diagonals,
     split_edges,
@@ -44,6 +44,10 @@ def indexed_boundary_distance(boundary):
     clearance = segment_clearance(index)
 
     def distance(xy, reach, *, project=False):
+        if not project:
+            gaps = grid_distances(index, xy, reach)
+            if gaps is not None:
+                return gaps
         # Triangle corners and stacked surfaces frequently share horizontal positions.
         inverse = None
         if len(xy) >= 1024:

@@ -184,6 +184,36 @@ def crossing_mask(xy, lines, segments):
     return hits
 
 
+def grid_distances(index, xy, reach):
+    """Reduce bounded distance queries in the segment grid without materializing pairs."""
+    grid = segment_grid.get()
+    if grid is None or reach is None or not 0 < reach < np.inf:
+        return None
+    if not (8192 <= len(xy) <= 1 << 22 and 1 <= len(index) <= 500000):
+        return None
+    samples = np.ascontiguousarray(xy, dtype=float)
+    lines = shapely.get_coordinates(index.geometries)
+    if samples.shape[1:] != (2,) or len(lines) != 2 * len(index):
+        return None
+    if not np.isfinite(samples).all() or not np.isfinite(lines).all():
+        return None
+    with grid(lines.reshape(-1, 4), sample_count=len(samples)) as query:
+        ids = query(samples, reach=reach)
+    if ids is None:
+        return None
+    gaps = np.full(len(samples), np.inf)
+    rows = np.flatnonzero(ids >= 0)
+    edges = lines.reshape(-1, 4)[ids[rows]]
+    gaps[rows] = segment_distance(*samples[rows].T, *edges.T)
+    ties = np.flatnonzero(ids == -2)
+    if len(ties):
+        _, gaps[ties] = index.query_nearest(
+            shapely.points(samples[ties]), all_matches=False, return_distance=True,
+        )
+    gaps[gaps > reach] = np.inf
+    return gaps
+
+
 def segment_clearance(index, *, owners=None):
     """Query distances to segments and optionally return IDs with ties in owner order."""
     @lru_cache(maxsize=1)

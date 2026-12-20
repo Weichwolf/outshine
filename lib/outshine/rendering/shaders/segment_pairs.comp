@@ -10,6 +10,7 @@ layout(std430, binding=5) buffer Counter { uint count; uint overflow; uint block
 layout(std430, binding=6) readonly buffer Corners { uvec2 corners[]; };
 layout(std430, binding=7) readonly buffer Indices { uint indices[]; };
 uniform dvec2 origin, scale;
+uniform double reach;
 uniform int side, laneShift;
 uniform bool build, contacts, faces, allFaces, indexed, parents;
 
@@ -89,6 +90,19 @@ void locate(uint row) {
     matches[row] = uvec2(uint(owner), 0u);
 }
 
+// Rank candidates here. The CPU repeats the winning projection with GEOS rounding.
+double distanceToEdge(dvec2 p, dvec2 a, dvec2 b, out dvec3 endpoint) {
+    precise dvec2 d = b - a, v = p - a;
+    precise double len2 = d.x * d.x + d.y * d.y;
+    precise double t = len2 == 0.0LF ? 0.0LF : (v.x * d.x + v.y * d.y) / len2;
+    endpoint = dvec3(t <= 0.0LF ? a : b, double(t <= 0.0LF || t >= 1.0LF));
+    if (t >= 1.0LF) v = p - b;
+    precise double gap = t <= 0.0LF || t >= 1.0LF
+        ? sqrt(v.x * v.x + v.y * v.y)
+        : abs((v.y * d.x - v.x * d.y) / len2) * sqrt(len2);
+    return gap;
+}
+
 void main() {
     // Long oblique cuts span many grid cells. Share their traversal
     // between adjacent invocations, one visit per cell.
@@ -102,9 +116,22 @@ void main() {
     }
     int size = indexed ? indices.length() : queries.length();
     uint stride = parents ? 3u : 2u;
-    if (row >= (build ? uint(vertices.length()) / stride : uint(size / (faces ? 3 : 2)))) return;
+    bool distances = !build && reach > 0.0LF;
+    int widthPerQuery = distances ? 1 : (faces ? 3 : 2);
+    if (row >= (build ? uint(vertices.length()) / stride : uint(size / widthPerQuery))) return;
     uint first = row * (faces ? 3u : 2u);
-    dvec4 line = build ? dvec4(vertices[row * stride], vertices[row * stride + 1u]) : dvec4(corner(first), corner(first + 1u));
+    double best = packDouble2x32(uvec2(0u, 0x7ff00000u));
+    double second = best;
+    dvec3 closest = dvec3(0);
+    uint winner = 0xffffffffu;
+    dvec4 line;
+    if (build) line = dvec4(vertices[row * stride], vertices[row * stride + 1u]);
+    else if (distances) {
+        // Expand the search box outwards at the reach limit.
+        double radius = reach + reach * 1.4210854715202004e-14LF;
+        line = dvec4(queries[row] - radius, queries[row] + radius);
+    }
+    else line = dvec4(corner(first), corner(first + 1u));
     dvec4 box = envelope(line);
     dvec2 third;
     if (parents) {
@@ -152,6 +179,19 @@ void main() {
             if (any(lessThan(edge.zw, box.xy)) || any(lessThan(box.zw, edge.xy))) continue;
             // Only the first common cell owns the pair.
             if (max(lo, cell(edge.xy)) != ivec2(x, y)) continue;
+            if (distances) {
+                dvec3 endpoint;
+                double gap = distanceToEdge(queries[row], other.xy, other.zw, endpoint);
+                // Two incident edges often project to the very same vertex.
+                if (endpoint.z != 0.0LF && endpoint == closest) continue;
+                if (gap < best) {
+                    second = best;
+                    best = gap;
+                    winner = item.x;
+                    closest = endpoint;
+                } else second = min(second, gap);
+                continue;
+            }
             // Existing endpoints already contribute their snap squares.
             bool found = false;
             if (faces) {
@@ -171,5 +211,11 @@ void main() {
             matches[index] = uvec2(row, found ? 0xffffffffu : item.x);
             if (found) return;
         }
+    }
+    if (distances) {
+        // Resolve ambiguous minima with the original nearest search.
+        dvec2 span = max(abs(origin), abs(queries[row])) + double(side) / scale;
+        double tol = 1.4210854715202004e-14LF * max(1.0LF, max(span.x, span.y));
+        matches[row] = uvec2(second - best <= tol ? uint(-2) : winner, 0u);
     }
 }
