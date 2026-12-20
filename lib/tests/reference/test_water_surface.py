@@ -1819,6 +1819,46 @@ class WaterSurfaceTests(TestCase):
             rtol=0,
         )
 
+    def test_remote_levels_batch_samples_without_combining_basins(self):
+        # Multiple detached parts may share one source ID. A narrow rim
+        # contains no grid centre and needs its own representative point.
+        features = [
+            ("water", box(x, 0, x + 1, 1), {"class": "lake", "id": 1})
+            for x in range(0, 520, 2)
+        ]
+        rim = box(600, 0, 601, 1) - box(600.001, .001, 600.999, .999)
+        features.append(("water", rim, {"class": "pond", "id": 2}))
+        features.append(("water", box(700, 0, 701, 1), {"class": "lake", "id": 3}))
+        fixed = [{"water_class": "lake", "source_id": "3", "level_m": 82.}]
+        calls = []
+
+        def regional(xy):
+            calls.append(xy)
+            x, y = xy.T
+            # Partial coverage inside and outside the local window and one
+            # completely missing remote footprint.
+            return np.where((x < .5) | ((x > 2) & (x < 3)) | ((x > 4) & (x < 4.5)), np.nan, x + y)
+
+        def solve(batch):
+            return list(water_bodies(
+                features, box(-1, -1, 1, 2), np.array([[.5, .5]]),
+                lambda xy: np.full(len(xy), -2.), regional,
+                source=SimpleNamespace(datum=40.), still_water_levels=fixed,
+                batch_regional=batch,
+            ))
+
+        expected = solve(False)
+        calls.clear()
+        actual = solve(True)
+        self.assertEqual(actual, expected)
+        self.assertEqual(len(actual), 261)
+        self.assertEqual(len(calls), 4)
+        self.assertLessEqual(max(map(len, calls)), 128 * 24 * 24)
+        self.assertTrue(all((xy[:, 0] < 700).all() for xy in calls))
+        self.assertIn(-2., [body.level for body in actual])
+        self.assertIn(42., [body.level for body in actual])
+        self.assertEqual(sum(np.count_nonzero(xy[:, 0] >= 600) for xy in calls), 1)
+
     def test_still_water_level_uses_the_mapped_footprint_across_crops(self):
         basin = box(-40, -25, 40, 25)
         features = [("water", basin, {"class": "lake", "id": 1})]
