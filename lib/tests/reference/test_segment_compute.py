@@ -10,6 +10,7 @@ from outshine.geometry.cut_nodes import cut_nodes
 from outshine.geometry.segment_crossings import grid_crossings, segment_grid
 from outshine.rendering.compute import supports_compute
 from outshine.rendering.image import gl_context
+from outshine.terrain import wall_ground
 
 
 class SegmentComputeTest(unittest.TestCase):
@@ -89,6 +90,34 @@ class SegmentComputeTest(unittest.TestCase):
                 with segment_grid.get()(segment) as search:
                     rows, _ = search(bounds, np.full(16, 3), np.full(16, 4))
                     np.testing.assert_array_equal(np.sort(rows), np.repeat([0, 1], 16))
+
+    def test_footings_keep_all_contacts_and_retry_an_overloaded_wall_grid(self):
+        xy = np.indices((65, 65)).reshape(2, -1).T.astype(float)
+        vertices = np.column_stack((xy, xy[:, 0] - 2 * xy[:, 1]))
+        starts = np.arange(len(xy)).reshape(65, 65)[:-1, :-1].ravel()
+        ground = [(vertices, starts[:, None] + [0, 65, 66, 1])]
+        # Two walls in each lower triangle, plus a corner touch and a
+        # degenerate face whose elevation must never lower either wall.
+        a = np.repeat(xy[starts[::16]], 2, axis=0) + np.tile([[.5, .1], [.6, .2]], (256, 1))
+        a[0] = (0, 0)
+        b = a + [.2, .1]
+        b[0] = (-.2, -.1)
+        ground.append((np.array([[0., 0., -500.]]), np.zeros((1, 3), dtype=int)))
+        parent = np.arange(len(a))
+        low = np.full(len(a), 100.)
+        fit = wall_ground.fitted_perimeter_minima
+        expected = fit(a, b, parent, low, ground)
+        self.assertTrue(np.all(expected < low))
+        self.assertEqual(expected[0], 0.)
+        with self.compute(self.context()):
+            with patch.object(wall_ground, "footing_triangles", side_effect=AssertionError):
+                np.testing.assert_array_equal(fit(a, b, parent, low, ground), expected)
+            # Each wall spans the whole grid, exhausting its link capacity.
+            a = np.full_like(a, -100.)
+            b = np.full_like(b, -10.)
+            with patch.object(wall_ground, "footing_triangles", wraps=wall_ground.footing_triangles) as retry:
+                np.testing.assert_array_equal(fit(a, b, parent, low, ground), low)
+                retry.assert_called_once()
 
     def test_overloaded_grid_discards_partial_results(self):
         lines = np.tile([[-10., -10.], [10., 10.]], (1024, 1, 1))

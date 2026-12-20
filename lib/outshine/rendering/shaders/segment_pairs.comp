@@ -10,7 +10,7 @@ layout(std430, binding=5) buffer Counter { uint count; uint overflow; uint block
 layout(std430, binding=6) readonly buffer Corners { uvec2 corners[]; };
 uniform dvec2 origin, scale;
 uniform int side, laneShift;
-uniform bool build, contacts, faces;
+uniform bool build, contacts, faces, allFaces;
 
 dvec4 envelope(dvec4 line) {
     return dvec4(min(line.xy, line.zw), max(line.xy, line.zw));
@@ -115,7 +115,7 @@ void main() {
             if (faces) {
                 int hit = contact(line.xy, line.zw, third, other.xy, other.zw);
                 if (hit < 0) continue;
-                found = hit > 0;
+                found = hit > 0 && !allFaces;
             } else if (contacts) {
                 if (any(equal(corners[item.x], uvec2(row)))) continue;
             } else if (line.xy == other.xy || line.zw == other.xy ||
