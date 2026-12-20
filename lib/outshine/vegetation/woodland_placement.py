@@ -90,6 +90,35 @@ class _StemIndex(PointGrid):
         return hits[shapely.intersects_xy(parts[rows], *self.xy[hits].T)]
 
 
+def _nearby_pavement(parts, parents, widths, selected):
+    """Keep whole connected road strips, including joins outside the stem query."""
+    used = np.zeros(len(parts), dtype=bool)
+    used[selected] = True
+    owners = np.unique(parents[selected])
+    relevant = np.isin(parents, owners)
+    if np.any(relevant & ~used):
+        # Two flat-ended strips can meet only if their axis envelopes
+        # are at most one full road width apart. Follow those links to
+        # closure so GEOS still dissolves each junction before offsetting.
+        index = shapely.STRtree(parts)
+        pending = selected
+        budget = 1 << 19
+        while len(pending):
+            pad = widths[parents[pending], None] * (1 + OFFSET_GUARD)
+            bounds = shapely.bounds(parts[pending])
+            boxes = shapely.box(*(bounds[:, :2] - pad).T, *(bounds[:, 2:] + pad).T)
+            pairs = bounded_pairs(index, boxes, budget)
+            if pairs is None:
+                used = relevant
+                break
+            rows, hits = pairs
+            budget -= len(hits)
+            pending = np.unique(hits[~used[hits] & (parents[hits] == parents[pending[rows]])])
+            used[pending] = True
+    owners, groups = np.unique(parents[used], return_inverse=True)
+    return route_strips(shapely.multilinestrings(parts[used], indices=groups), widths[owners])
+
+
 def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep):
     """Test the inner setback once and keep full geometry for boundary cases."""
     parts, parents = shapely.get_parts(axes, return_index=True)
@@ -129,8 +158,8 @@ def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep):
         # Preserve whole junctions but query only stems within pavement reach.
         candidate = near & wide[road] & keep[hit]
         if candidate.any():
-            exact = np.unique(road[candidate])
-            pavement = route_strips(axes[exact], widths[exact])
+            exact = np.unique(line[segment[candidate]])
+            pavement = _nearby_pavement(parts, parents, widths, exact)
             offsets = shapely.buffer(shapely.get_parts(pavement), ROOT_MARGIN_M, quad_segs=2)
             points = np.unique(hit[candidate])
             index = shapely.STRtree(shapely.points(xy[points]))
