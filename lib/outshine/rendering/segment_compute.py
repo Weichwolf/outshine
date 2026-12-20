@@ -6,7 +6,7 @@ from functools import lru_cache
 import moderngl
 import numpy as np
 
-from outshine.geometry.segment_crossings import segment_grid
+from outshine.geometry.segment_crossings import segment_grid, surface_part_kernel
 from outshine.rendering.compute import compute_program, supports_compute
 
 
@@ -26,6 +26,25 @@ def segment_compute(ctx):
             with ExitStack() as batch:
                 yield _build(ctx, program(), batch, segments, parent_count, sample_count)
 
+        @lru_cache(maxsize=1)
+        def part_program():
+            return compute_program(ctx, resources, "surface_parts.comp")
+
+        def classify(points, vertices, edges, ranges):
+            with ExitStack() as batch:
+                for slot, data in enumerate((points, vertices, edges, ranges)):
+                    buffer = ctx.buffer(data=data)
+                    batch.callback(buffer.release)
+                    buffer.bind_to_storage_buffer(slot)
+                result = ctx.buffer(reserve=4 * len(points))
+                batch.callback(result.release)
+                result.bind_to_storage_buffer(4)
+                part_program().run((len(points) + 127) // 128)
+                ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+                return np.frombuffer(result.read(), dtype="i4")
+
+        token = surface_part_kernel.set(classify)
+        resources.callback(surface_part_kernel.reset, token)
         token = segment_grid.set(grid)
         resources.callback(segment_grid.reset, token)
         yield

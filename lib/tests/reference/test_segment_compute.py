@@ -8,14 +8,17 @@ import numpy as np
 import shapely
 from outshine.geometry.cut_nodes import cut_nodes
 from outshine.geometry.segment_crossings import (
+    first_containing_parts,
     grid_crossings,
     grid_distances,
     segment_grid,
+    surface_part_kernel,
     triangle_parents,
 )
 from outshine.rendering.compute import supports_compute
 from outshine.rendering.image import gl_context
 from outshine.terrain import wall_ground
+from outshine.terrain.ground_surface import surface_labels
 
 
 class SegmentComputeTest(unittest.TestCase):
@@ -39,6 +42,38 @@ class SegmentComputeTest(unittest.TestCase):
     def test_no_compute_keeps_cpu_path(self):
         with self.compute(SimpleNamespace(version_code=410)):
             self.assertIsNone(segment_grid.get())
+            self.assertIsNone(surface_part_kernel.get())
+
+    def test_surface_bands_preserve_holes_priority_and_strict_contacts(self):
+        ctx = self.context()
+        ring = shapely.box(-5, -5, 5, 5).difference(shapely.box(-2, -2, 2, 2))
+        island = shapely.Point(8, 8).buffer(2)
+        wedge = shapely.Polygon([(-10, -10), (10, 10), (10, -10)])
+        footprints = {9: shapely.MultiPolygon([ring, island]), 2: wedge, 3: shapely.box(0, 0, 5, 5)}
+        xy = np.random.default_rng(3491).uniform(-12, 12, (16389, 2))
+        xy[:8] = [[1, 1], [2, 0], [5, 0], [np.nextafter(5., 0.), 0],
+                  [np.nextafter(5., 6.), 0], [8, 8], [10, 8], [4, 4]]
+        points = shapely.points(xy)
+        base = np.arange(len(xy)) % 2
+        parts = shapely.get_parts(list(footprints.values()))
+        for eligible in (None, 0):
+            expected = surface_labels(points, base, footprints, cover_base=eligible)
+            with self.compute(ctx):
+                indices = first_containing_parts(points, parts)
+                self.assertIsNotNone(indices)
+                self.assertEqual(indices[0], -2)
+                self.assertEqual(indices[5], 1)
+                actual = surface_labels(points, base, footprints, cover_base=eligible)
+                np.testing.assert_array_equal(actual, expected)
+        self.assertIsNone(surface_part_kernel.get())
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_surface_bands_bound_dense_overlaps(self):
+        ctx = self.context()
+        parts = np.repeat(shapely.box(0, 0, 5, 5), 2100)
+        points = shapely.points(np.ones((4096, 2)))
+        with self.compute(ctx):
+            self.assertIsNone(first_containing_parts(points, parts))
 
     def test_grid_distances_include_exact_reach_and_degenerate_edges(self):
         ctx = self.context()

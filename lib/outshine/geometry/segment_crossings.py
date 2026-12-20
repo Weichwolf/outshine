@@ -6,6 +6,7 @@ from functools import lru_cache
 import numpy as np
 import shapely
 
+surface_part_kernel = ContextVar("surface_part_kernel", default=None)
 segment_grid = ContextVar("segment_grid", default=None)
 
 
@@ -182,6 +183,52 @@ def crossing_mask(xy, lines, segments):
         contact = _contacts(xy[faces], lines[edges], tolerance)
         hits[faces[contact]] = True
     return hits
+
+
+def first_containing_parts(points, parts):
+    """Index edges in horizontal bands for strict first-polygon membership."""
+    kernel = surface_part_kernel.get()
+    if kernel is None or not 4096 <= len(points) <= 1000000 or not 1 <= len(parts) <= 500000:
+        return None
+    if not np.all(shapely.get_type_id(points) == shapely.GeometryType.POINT):
+        return None
+    if not np.all(shapely.get_type_id(parts) == shapely.GeometryType.POLYGON):
+        return None
+    count = shapely.get_num_coordinates(parts).sum()
+    if not 4 <= count <= 500000:
+        return None
+    xy = shapely.get_coordinates(points)
+    rings, parent = shapely.get_rings(parts, return_index=True)
+    vertices, ring = shapely.get_coordinates(rings, return_index=True)
+    if len(xy) != len(points) or not np.isfinite(xy).all() or not np.isfinite(vertices).all():
+        return None
+    # A horizontal ray crosses only edges whose closed Y interval meets
+    # its band. Sort stably so the first containing part wins across labels.
+    y = vertices[:, 1]
+    low = y.min()
+    bands = min(1024, 1 + len(vertices) // 16)
+    scale = bands / max(np.ptp(y), 1e-6)
+
+    def band(values):
+        return np.clip((values - low) * scale, 0, bands - 1).astype(np.int32)
+
+    start = np.flatnonzero(ring[1:] == ring[:-1])
+    bins = band(y)
+    a, b = bins[start], bins[start + 1]
+    widths = abs(a - b) + 1
+    if widths.sum() > 1 << 21:
+        return None
+    rows = np.repeat(np.arange(len(start)), widths)
+    keys = np.arange(len(rows)) + (np.minimum(a, b) + widths - widths.cumsum())[rows]
+    counts = np.bincount(keys, minlength=bands)
+    selected = band(xy[:, 1])
+    if counts.max() > 4096 or counts[selected].sum() > 1 << 27:
+        return None
+    ends = counts.cumsum(dtype=np.int32)
+    ranges = np.column_stack((np.r_[np.int32(0), ends[:-1]], ends))[selected]
+    indices = start[rows[keys.argsort(kind="stable")]]
+    edges = np.column_stack((indices, parent[ring[indices]])).astype(np.int32)
+    return kernel(xy, vertices, edges, ranges)
 
 
 def grid_distances(index, xy, reach):

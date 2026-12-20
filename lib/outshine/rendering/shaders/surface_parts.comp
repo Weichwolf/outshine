@@ -1,0 +1,35 @@
+#version 430
+// Each horizontal band retains input polygon order, including interior rings.
+layout(local_size_x=128) in;
+layout(std430, binding=0) readonly buffer Points { dvec2 points[]; };
+layout(std430, binding=1) readonly buffer Vertices { dvec2 vertices[]; };
+layout(std430, binding=2) readonly buffer Edges { ivec2 edges[]; };
+layout(std430, binding=3) readonly buffer Ranges { ivec2 ranges[]; };
+layout(std430, binding=4) writeonly buffer Results { int results[]; };
+
+void main() {
+    uint row = gl_GlobalInvocationID.x;
+    if (row >= uint(points.length())) return;
+    dvec2 p = points[row];
+    ivec2 span = ranges[row];
+    int part = -1;
+    bool inside = false;
+    for (int i = span.x; i < span.y; ++i) {
+        ivec2 edge = edges[i];
+        if (inside && edge.y != part) break;
+        part = edge.y;
+        dvec2 a = vertices[edge.x], b = vertices[edge.x + 1];
+        if (max(a.x, b.x) < p.x || min(a.y, b.y) > p.y || max(a.y, b.y) < p.y) continue;
+        dvec2 d = b - a, v = p - a;
+        double det = d.x * v.y - d.y * v.x;
+        dvec2 extent = max(abs(v), abs(d));
+        double size = max(1.0LF, max(extent.x, extent.y));
+        if (abs(det) <= 1.4210854715202004e-14LF * size * size) {
+            results[row] = -2;
+            return;
+        }
+        if ((a.y > p.y) != (b.y > p.y) && (det > 0.0LF) == (d.y > 0.0LF))
+            inside = !inside;
+    }
+    results[row] = inside ? part : -1;
+}
