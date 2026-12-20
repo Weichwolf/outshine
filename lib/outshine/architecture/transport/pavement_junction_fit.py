@@ -8,7 +8,7 @@ import shapely
 from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 
 from outshine.contracts import Mesh
-from outshine.geometry.polygons import polygonal_area
+from outshine.geometry.polygons import polygonal_area, projected_union
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, triangle_weights
 from outshine.geometry.triangle_projection import height_on_triangles, project_triangles
@@ -22,7 +22,12 @@ from outshine.terrain.wall_ground import WallGround
 
 from .bridge_junctions import patch_mesh
 from .crossing_drainage import constrain_drainage, drain_walk
-from .crossing_grades import AREA_TOLERANCE_M2, clip_grade_cells, walking_grade_bands
+from .crossing_grades import (
+    AREA_TOLERANCE_M2,
+    clip_grade_cells,
+    walk_needs_fit,
+    walking_grade_bands,
+)
 from .ground_crosswalks import LOCAL_CROSSING_ROADS
 from .heights import (
     HeightBudget,
@@ -369,7 +374,7 @@ def project_grade_correction(mesh, grid, fragments, change):
             )
             patches[name] = Mesh(*project_triangles(cells[keep], corrected))
     return CrossingGroundFit(
-        patches, shapely.union_all(grid[active]), float(abs(change).max())
+        patches, projected_union(grid[active], None), float(abs(change).max())
     )
 
 
@@ -497,7 +502,7 @@ def _rebuild_crossing(
         return None
     points = np.c_[xy, mesh.vertices[:, 2] + change][faces[remeshed]]
     grid = grid[remeshed]
-    affected = shapely.union_all(grid)
+    affected = projected_union(grid, None)
     if not _rebuild_seam(affected, local, grid, points):
         return None
     patches = {}
@@ -518,7 +523,7 @@ def _rebuild_crossing(
         if maximum_change > height_limit + CONTACT_TOLERANCE_M:
             return None
         if retessellate:
-            cells = shapely.intersection(grid, shapely.union_all(panels))
+            cells = shapely.intersection(grid, projected_union(panels, None))
             used = shapely.area(cells) > AREA_TOLERANCE_M2
             vertices, topology = project_triangles(cells[used], points[used])
             cut_faces = len(topology)
@@ -620,14 +625,8 @@ def fit_junction_crossing(
         ramp_bands.extend((zone, forward @ axes.T) for zone, forward in bands)
     local = dict(_local_panels(surfaces, origin, axes, work, windows=windows))
     limits = np.array([MAXIMUM_GRADE, CROSSING_CROSSFALL])
-    needs_fit = False
-    for name in ("road", *PAVED_WALK_MATERIALS):
-        xyz, faces, panels = local[name]
-        for band, direction in walk_bands:
-            hit = shapely.area(shapely.intersection(panels, band)) > AREA_TOLERANCE_M2
-            slope = _face_gradients(xyz[:, :2], faces[hit], xyz[:, 2])
-            needs_fit |= bool(np.any(abs(slope @ direction.T) > limits + 1e-7))
-    if not needs_fit:
+    walking = (local[name] for name in ("road", *PAVED_WALK_MATERIALS))
+    if not walk_needs_fit(walking, walk_bands, limits + 1e-7):
         return None
     if plinths or swept_width is not None:
         limits -= [0.0005, 0.0002]
@@ -776,7 +775,7 @@ def fit_junction_crossing(
         patches[name] = Mesh(v, f)
     if not patches:
         return None
-    affected = unproject(shapely.union_all(grid[active]))
+    affected = unproject(projected_union(grid[active], None))
     field = None
     if local_ramps:
         xy = _transform(mesh.vertices[:, :2], axes) + origin

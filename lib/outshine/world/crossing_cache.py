@@ -25,7 +25,7 @@ def crossing_key(
         return None
     # Bump for grading, clearance, drainage or frontage rule changes.
     recipe = (
-        "ground-crossings-v1", np.__version__, scipy.__version__, clarabel.__version__,
+        "ground-crossings-v2", np.__version__, scipy.__version__, clarabel.__version__,
         shapely.__version__, shapely.geos_version, JUNCTION_BUDGET,
     )
     digest = sha256(repr(recipe).encode())

@@ -42,6 +42,20 @@ def clip_grade_cells(areas, regions):
     return region[keep], face[keep], pieces[keep]
 
 
+def walk_needs_fit(surfaces, bands, limits):
+    """Clip only faces whose constant grade could require correction."""
+    for xyz, faces, panels in surfaces:
+        slopes = _face_gradients(xyz[:, :2], faces, xyz[:, 2])
+        for band, direction in bands:
+            steep = np.any(abs(slopes @ direction.T) > limits, axis=1)
+            if not steep.any():
+                continue
+            overlaps = shapely.intersection(panels[steep], band)
+            if np.any(shapely.area(overlaps) > AREA_TOLERANCE_M2):
+                return True
+    return False
+
+
 def grade_intervals(
     stations,
     road,

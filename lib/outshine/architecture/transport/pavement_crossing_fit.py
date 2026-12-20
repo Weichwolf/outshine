@@ -23,6 +23,7 @@ from .crossing_grades import (
     clip_grade_cells,
     fit_grade_correction,
     grade_intervals,
+    walk_needs_fit,
     walking_grade_bands,
 )
 from .ground_crosswalks import LOCAL_CROSSING_ROADS
@@ -220,6 +221,10 @@ def fit_pavement_crossing(
     road = local["road"]
     walks = [local[key] for key in PAVED_WALK_MATERIALS]
     limits = (MAXIMUM_GRADE, CROSSING_CROSSFALL)
+    # Road bounds always admit zero correction. A compliant walk needs
+    # neither the longitudinal station overlay nor the vehicle solve.
+    if not walk_needs_fit((road, *walks), bands, limits):
+        return None
     allowed = grade_intervals(
         stations,
         road,
