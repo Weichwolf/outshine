@@ -19,6 +19,7 @@ from outshine.vegetation.woodland_habitat import (
     WOODLAND_CLOSED_SCORE,
     WOODLAND_THRESHOLD,
 )
+from outshine.vegetation.woodland_sites import stem_spacing_kernel
 from outshine.weather.climate_normals import (
     MONTH_DAYS,
     TEMPERATURE_LAPSE_C_M,
@@ -91,9 +92,44 @@ class CanopyCompute:
         self.weather = None
         self.sky = None
         self.grid_program = None
+        self.spacing = None
 
     def _program(self, name):
         return compute_program(self.ctx, self.resources, name)
+
+    def stem_spacing(self, earth, lon, lat, rank, spacing):
+        """Find better-ranked competitors without materializing pairs of roots."""
+        count = len(earth)
+        if not 32768 <= count <= MAX_POINTS or not 0.1 <= spacing <= 1024 or not np.isfinite(rank).all():
+            return None
+        if self.spacing is None:
+            self.spacing = self._program("stem_spacing.comp")
+        program = self.spacing
+        # Drop the most radial axis from the index only. A power-of-two
+        # pitch larger than the clearance keeps adjacent cells sufficient.
+        program["axes"].value = tuple(np.argsort(abs(earth[0]))[:2])
+        program["pitch"].value = 2.0 ** int(np.frexp(spacing)[1])
+        program["limitSquared"].value = float(spacing) * float(spacing)
+        groups = (count + 127) // 128
+        with ExitStack() as batch:
+            roots = np.column_stack((earth, rank)).astype(np.float64, copy=False)
+            self._buffer(batch, data=roots).bind_to_storage_buffer(0)
+            geographic = np.column_stack((lon, lat)).astype(np.float64, copy=False)
+            self._buffer(batch, data=geographic).bind_to_storage_buffer(1)
+            heads = self._buffer(batch, reserve=4 * (1 << count.bit_length()))
+            heads.clear()
+            heads.bind_to_storage_buffer(2)
+            self._buffer(batch, reserve=4 * count).bind_to_storage_buffer(3)
+            result = self._buffer(batch, reserve=4 * count)
+            result.bind_to_storage_buffer(4)
+            program["insertRoots"].value = True
+            program.run(groups)
+            self.ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
+            program["insertRoots"].value = False
+            program.run(groups)
+            self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+            keep = np.frombuffer(result.read(), dtype=np.int32)
+            return None if keep.min() < 0 else keep.astype(bool)
 
     def crown_grid(self, roots, area, origin, first, size, pitch, radius, lower, height, extent, metric):
         """Gather fixed rectangular stencils in root order without a floating-point atomic sum."""
@@ -306,6 +342,8 @@ def canopy_compute(ctx):
         return
     with ExitStack() as resources:
         compute = CanopyCompute(ctx, resources)
+        spacing = stem_spacing_kernel.set(compute.stem_spacing)
+        resources.callback(stem_spacing_kernel.reset, spacing)
         grid = crown_grid_kernel.set(compute.crown_grid)
         resources.callback(crown_grid_kernel.reset, grid)
         sky = crown_sky_kernel.set(compute.crown_sky)

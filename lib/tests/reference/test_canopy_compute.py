@@ -26,6 +26,10 @@ from outshine.terrain.horizon_cover import (
 from outshine.vegetation.canopy_footprint import CrownPlan, crown_grid_kernel
 from outshine.vegetation.canopy_light import CanopyLight, canopy_depth_kernel
 from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD, WoodlandSample
+from outshine.vegetation.woodland_sites import (
+    geographically_spaced_sites,
+    stem_spacing_kernel,
+)
 from outshine.weather.climate_normals import (
     ClimateNormals,
     climate_normals,
@@ -60,6 +64,42 @@ class CanopyComputeTest(unittest.TestCase):
             self.assertIsNone(root_zone_kernel.get())
             self.assertIsNone(crown_sky_kernel.get())
             self.assertIsNone(crown_grid_kernel.get())
+            self.assertIsNone(stem_spacing_kernel.get())
+
+    def test_competing_stems_match_world_distances_and_geographic_ties(self):
+        ctx = self.context()
+        rng = np.random.default_rng(731)
+        xy = rng.uniform(-800., 800., (32771, 2))
+        rank = rng.integers(0, 8, len(xy)).astype(float)
+        # The centre pair spans the date line. Equal positions break ties by input order.
+        xy[:5] = [[-1., 0.], [1., 0.], [1., 0.], [1., 2.], [1., 4.]]
+        rank[:5] = 0
+        for lat, lon in ((0., 180.), (52., -89.), (-86., 40.)):
+            source = SimpleNamespace(lat=lat, lon=lon, metres=np.array([111320 * np.cos(np.deg2rad(lat)), 110574.]))
+            args = source, xy, rank, 2.9
+            expected = geographically_spaced_sites(*args)
+            with self.compute(ctx), patch("outshine.vegetation.woodland_sites.cKDTree", side_effect=AssertionError):
+                for _ in range(2):
+                    np.testing.assert_array_equal(geographically_spaced_sites(*args), expected)
+        self.assertIsNone(stem_spacing_kernel.get())
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_stem_grid_includes_exact_limit_and_defers_overfull_buckets(self):
+        ctx = self.context()
+        earth = np.zeros((32768, 3))
+        earth[:, 0] = 6378137.
+        earth[:, 1] = np.arange(len(earth)) * 10.
+        earth[:4, 1] = [-2., 0., 2., np.nextafter(4., 5.)]
+        rank = np.arange(len(earth), dtype=float)
+        lon, lat = earth[:, 1:].T
+        with self.compute(ctx):
+            kernel = stem_spacing_kernel.get()
+            keep = kernel(earth, lon, lat, rank, 2.)
+            np.testing.assert_array_equal(keep[:4], [True, False, False, True])
+            self.assertTrue(keep[4:].all())
+            self.assertIsNone(kernel(earth[:5], lon[:5], lat[:5], rank[:5], 2.))
+            earth[:300, 1] = 0.
+            self.assertIsNone(kernel(earth, lon, lat, rank, 2.))
 
     def test_crown_blocks_preserve_root_order_at_clipped_edges(self):
         ctx = self.context()
