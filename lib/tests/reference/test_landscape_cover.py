@@ -11,6 +11,7 @@ from outshine.terrain.cover_transition import (
     TRANSITION_SIGMA_M,
     TRANSITION_WARP_M,
     UNMAPPED,
+    paint_cells,
     transition_pixels,
 )
 from outshine.terrain.quartzite import BALDIM_SOURCE, QUARTZITE_UNITS, quartzite_cover
@@ -94,6 +95,18 @@ def sample_pixel(product, xy):
 
 
 class LandscapeCoverTest(unittest.TestCase):
+    def test_cover_runs_match_inclusive_point_queries(self):
+        x = np.arange(-200, 201, dtype=float)
+        y = np.arange(-150, 151, dtype=float)
+        frame = box(-240, -130, 12, 130).difference(box(-120, -80, -20, 70))
+        triangle = shapely.Polygon([(20, -130), (180, 110), (195, -140)])
+        for area in (box(-200, -130, 60, 20), shapely.MultiPolygon([frame, triangle]),
+                     shapely.affinity.translate(triangle, xoff=1e-13)):
+            labels = np.full((len(y), len(x)), UNMAPPED, dtype=np.uint8)
+            paint_cells(labels, x, y, area, 7)
+            expected = shapely.intersects_xy(area, x[None], y[:, None])
+            np.testing.assert_array_equal(labels, np.where(expected, 7, UNMAPPED))
+
     def test_verge_keeps_whole_obstacles_and_the_outer_fade(self):
         extent = (-10, -10, 10, 10)
         route = box(-12, -2, 4, -1)

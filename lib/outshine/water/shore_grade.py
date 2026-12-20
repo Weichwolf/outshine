@@ -122,9 +122,9 @@ class ShoreProtection:
         # distances to water. Only the obstacle clearance is shared.
         if len(xy) >= 1024:
             first, inverse = ordered_rows(xy)
-            gaps = self._gaps(points[first], xy[first])[inverse]
+            gaps = self.gaps(xy[first], points=points[first])[inverse]
         else:
-            gaps = self._gaps(points, xy)
+            gaps = self.gaps(xy, points=points)
         active = np.isfinite(gaps)
         clearance = gaps[active]
         clearance[clearance <= CONTACT_TOLERANCE_M] = 0
@@ -134,10 +134,14 @@ class ShoreProtection:
         weights[active] = fade + (1 - fade) * smoothstep(protection)
         return weights
 
-    def _gaps(self, points, xy):
+    def gaps(self, xy, *, points=None):
+        """Distance to protected area, saturated at infinity beyond bank reach."""
+        if not len(self.index):
+            return np.full(len(xy), np.inf)
         outside = ~shapely.contains_xy(self.footprint, *xy.T)
-        gaps = np.zeros(len(points))
-        gaps[outside] = self.clearance(xy[outside], SHORE_REACH_M, points=points[outside])
+        gaps = np.zeros(len(xy))
+        samples = None if points is None else points[outside]
+        gaps[outside] = self.clearance(xy[outside], SHORE_REACH_M, points=samples)
         return gaps
 
 

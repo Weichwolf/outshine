@@ -1344,7 +1344,7 @@ class SceneView:
         if self.coastal_survey is not None:
             excluded_beds.add(self.coastal_survey.key)
         self.sediment = (
-            SedimentRelief(shore.protection.footprint, frozenset(excluded_beds))
+            SedimentRelief(shore.protection, frozenset(excluded_beds))
             if config.get("natural_bed_relief", altitude_m is not None)
             else None
         )
