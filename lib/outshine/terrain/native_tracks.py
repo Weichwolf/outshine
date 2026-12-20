@@ -88,6 +88,49 @@ class NativeTracks:
             ),
         )
 
+    def for_road_meshes(self, meshes):
+        """Limit wear contours to complete track groups near fitted unpaved roads."""
+        windows = [_road_bounds(v, f) for v, f in meshes if len(f)]
+        if not windows:
+            return None
+        if not isinstance(self.footprint, shapely.MultiPolygon) or shapely.get_precision(self.footprint):
+            return self
+        parts = shapely.get_parts(self.footprint)
+        tree = shapely.STRtree(parts)
+        near = tree.query(shapely.geometrycollections(windows), predicate="dwithin", distance=TRACK_WEAR_REACH_M)
+        if not len(near):
+            return None
+
+        # Preserve the original envelope for GEOS precision selection. Follow
+        # touching tyre buffers beyond the window before constructing contours.
+        bounds = shapely.bounds(parts)
+        used = np.zeros(len(parts), dtype=bool)
+        used[near] = True
+        used[bounds[:, :2].argmin(axis=0)] = True
+        used[bounds[:, 2:].argmax(axis=0)] = True
+        pending = parts[used]
+        while len(pending):
+            if used.all():
+                return self
+            neighbours = tree.query(
+                shapely.multipolygons(pending), predicate="dwithin", distance=2 * TYRE_MARGIN_M + 1e-6,
+            )
+            added = neighbours[~used[neighbours]]
+            used[added] = True
+            pending = parts[added]
+
+        footprint = shapely.multipolygons(parts[used])
+
+        def nearby_lines(lines):
+            if not isinstance(lines, shapely.MultiLineString):
+                return lines
+            # Both networks were clipped to the footprint during construction.
+            paths = shapely.get_parts(lines)
+            keep = shapely.STRtree(paths).query(footprint, predicate="dwithin", distance=1e-6)
+            return shapely.multilinestrings(paths[np.sort(keep)])
+
+        return NativeTracks(footprint, nearby_lines(self.tyres), nearby_lines(self.axis))
+
     def partition_edges(self, *, cache=None):
         """Node wheel wear and shoulder contours once across fitted road meshes."""
         widths = (TYRE_CORE_M, TYRE_MARGIN_M)
@@ -295,14 +338,16 @@ def native_tracks(features, carriageway, *, allow_generic_roads=True, tracks_onl
     return NativeTracks(footprint, tyres, network.intersection(footprint))
 
 
+def _road_bounds(vertices, faces):
+    xy = np.asarray(vertices)[faces, :2].reshape(-1, 2)
+    return shapely.box(*xy.min(axis=0), *xy.max(axis=0))
+
+
 def native_track_surfaces(vertices, faces, tracks, edges, *, cache=None):
     """Partition a solved road at material contacts, interpolating its existing planes."""
     faces = np.asarray(faces)
     vertices = np.asarray(vertices)
-    points = vertices[faces, :2]
-    lower = points.min(axis=(0, 1))
-    upper = points.max(axis=(0, 1))
-    bounds = shapely.box(*lower, *upper)
+    bounds = _road_bounds(vertices, faces)
     footprint = tracks.footprint.intersection(bounds)
     if footprint.is_empty or not footprint.area:
         yield "unpaved road", vertices, faces

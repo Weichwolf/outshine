@@ -1501,6 +1501,9 @@ class GroundSurfaceTest(unittest.TestCase):
         [unchanged] = SceneView.procedural_road_draws(scene, (gravel,), tracks)
         self.assertEqual(unchanged[0], "unpaved road")
         self.assertIs(unchanged[1], gravel[1])
+        paved = [("road", *gravel[1:]), ("paving", *road_cells[0][1:])]
+        with patch.object(type(tracks), "partition_edges", side_effect=AssertionError):
+            self.assertEqual(list(SceneView.procedural_road_draws(scene, iter(paved), tracks)), paved)
 
     def test_dryland_native_tracks_share_the_ground_and_preserve_mapped_surfaces(self):
         def route(offset, **tags):
