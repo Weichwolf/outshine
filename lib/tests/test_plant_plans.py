@@ -33,6 +33,39 @@ def plant(seed=17):
 
 
 class PlantTests(unittest.TestCase):
+    def test_order_validation_rejects_a_reflected_frame_before_caching_any_limbs(self):
+        plan = plant()
+        plan.axis(())
+
+        def reflected(direction, hint):
+            frames = normal_frame(direction, hint)
+            frames[-1, :, 0] *= -1
+            return frames
+
+        with (
+            patch("outshine.vegetation.plant_plan.normal_frame", reflected),
+            self.assertRaisesRegex(ValueError, "right-handed"),
+        ):
+            plan._order_axes(1)
+        self.assertEqual(list(plan._axes), [()])
+
+    def test_order_preserves_independent_draws_in_a_single_whorl(self):
+        stem, branch = plant().levels
+        limb = replace(branch, branches=5, whorl_size=5, attachment_jitter=.2, angle_tip=.8)
+        plan = PlantPlan(2**64 - 1, (stem, limb), plant().blades)
+        sparse = replace(plan)
+        for state in plan._order_axes(1):
+            expected = sparse.axis(state.path)
+            np.testing.assert_array_equal(state.origin, expected.origin)
+            np.testing.assert_array_equal(state.frame, expected.frame)
+            for array in (state.origin, state.frame):
+                with self.assertRaises(ValueError):
+                    array.setflags(write=True)
+            rng = np.random.default_rng(np.random.SeedSequence((plan.seed, state.id)))
+            self.assertEqual(state.phase, rng.uniform(-np.pi, np.pi))
+            self.assertEqual(state.bend, limb.bend + rng.uniform(-limb.bend_variation, limb.bend_variation))
+            self.assertEqual(state.parent_parameter, limb.attachment(state.path[-1], rng.uniform(-1, 1)))
+
     def test_order_batches_preserve_cached_axes_across_the_split(self):
         stem, branch = plant().levels
         primary = replace(branch, branches=64, leaf_internode=None)

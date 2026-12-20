@@ -3,6 +3,7 @@
 import hashlib
 import itertools
 import json
+import math
 from dataclasses import asdict, dataclass, field
 from functools import cached_property, lru_cache
 from types import MappingProxyType
@@ -26,6 +27,22 @@ def blade_areas(blades):
     return tuple(blade.area() for blade in blades)
 
 
+def _placements(origins, frames):
+    """Validate and freeze one batch of right-handed branch frames."""
+    if (
+        origins.dtype.kind not in "fiu"
+        or frames.dtype.kind not in "fiu"
+        or origins.ndim != 2 or origins.shape[1] != 3
+        or frames.shape != (len(origins), 3, 3)
+        or not np.isfinite(origins).all()
+        or not np.isfinite(frames).all()
+        or np.max(np.abs(frames.swapaxes(1, 2) @ frames - np.eye(3))) > 2e-14
+        or np.any(abs(np.linalg.det(frames) - 1) > 2e-14)
+    ):
+        raise ValueError("finite position and right-handed orthonormal frame required")
+    return immutable_array(origins.astype(float, copy=False)), immutable_array(frames.astype(float, copy=False))
+
+
 @dataclass(frozen=True)
 class AxisState:
     path: tuple[int, ...]
@@ -40,7 +57,12 @@ class AxisState:
     tip_bend: float | None = None
 
     def __post_init__(self):
-        origin, frame = np.asarray(self.origin), np.asarray(self.frame)
+        origins, frames = _placements(np.asarray(self.origin)[None], np.asarray(self.frame)[None])
+        object.__setattr__(self, "origin", origins[0])
+        object.__setattr__(self, "frame", frames[0])
+        self._validate()
+
+    def _validate(self):
         if (
             not isinstance(self.path, tuple)
             or len(self.path) > 7
@@ -52,36 +74,42 @@ class AxisState:
             )
             or type(self.id) is not int
             or not 0 <= self.id < 2**64
-            or not np.isfinite(
-                [self.length, self.bend, self.phase, self.parent_parameter]
-            ).all()
-            or self.length <= 0
-            or abs(self.bend) > np.pi
+            or not math.isfinite(self.length) or self.length <= 0
+            or not abs(self.bend) <= np.pi
             or (self.tip_bend is not None and not abs(self.tip_bend) <= np.pi)
-            or abs(self.phase) > np.pi
+            or not abs(self.phase) <= np.pi
             or not 0 <= self.parent_parameter <= 1
-            or origin.dtype.kind not in "fiu"
-            or frame.dtype.kind not in "fiu"
-            or origin.shape != (3,)
-            or frame.shape != (3, 3)
-            or not np.isfinite(origin).all()
-            or not np.isfinite(frame).all()
-            or np.max(np.abs(frame.T @ frame - np.eye(3))) > 2e-14
-            or abs(np.linalg.det(frame) - 1) > 2e-14
         ):
-            raise ValueError(
-                "finite position and right-handed orthonormal frame required"
+            raise ValueError("invalid branch identity or dimensions")
+
+    @classmethod
+    def _order(cls, pending, base, level, capacity, origins, frames, phases, parameters, variations):
+        origins, frames = _placements(origins, frames)
+        lengths = [level.length_at(slot) for slot in range(level.branches)]
+        for (path, ordinal), origin, frame, phase, parameter, variation in zip(
+            pending, origins, frames, phases, parameters, variations, strict=True,
+        ):
+            # Placements are already immutable views into the validated batch.
+            state = object.__new__(cls)
+            vars(state).update(
+                path=path, id=base + ordinal, length=lengths[path[-1]], bend=level.bend + variation,
+                origin=origin, frame=frame, phase=phase, parent_parameter=parameter, path_capacity=capacity,
+                tip_bend=None if level.tip_bend is None else level.tip_bend + variation,
             )
-        object.__setattr__(
-            self, "origin", immutable_array(origin.astype(np.float64, copy=False))
-        )
-        object.__setattr__(
-            self, "frame", immutable_array(frame.astype(np.float64, copy=False))
-        )
+            state._validate()
+            yield path, state
 
     def sample(self, t):
         """Sample centre and frame in local coordinates along normalized arc length."""
         return arc_frame(self.length, self.bend, 0, t, tip_bend=self.tip_bend)
+
+
+def _attachment(level, slot, phase, draws):
+    jitter = draws[2] * 2 - 1 if level.attachment_jitter else 0.
+    parameter = level.attachment(slot, jitter)
+    angle = level.azimuth_at(slot, phase) + (draws[-2] * (2 * level.azimuth_variation) - level.azimuth_variation)
+    inclination = level.inclination_at(slot) + (draws[-1] * (2 * level.angle_variation) - level.angle_variation)
+    return parameter, angle, inclination
 
 
 def _branch_direction(tangent, lateral, normal, angle, inclination):
@@ -91,15 +119,18 @@ def _branch_direction(tangent, lateral, normal, angle, inclination):
 
 def sample_axes(axes, t):
     """Sample one order with one or more stations per axis."""
-    if axes[0].tip_bend is not None:
-        # Variable curvature on primary limbs uses per-axis quadrature.
-        samples = (axis.sample(row) for axis, row in zip(axes, t, strict=True))
-        return tuple(np.stack(parts) for parts in zip(*samples, strict=True))
     lengths = np.asarray([axis.length for axis in axes])
     bends = np.asarray([axis.bend for axis in axes])
-    if t.ndim == 2:
-        lengths, bends = lengths[:, None], bends[:, None]
-    return arc_frame(lengths, bends, 0, t)
+    tips = None
+    if axes[0].tip_bend is not None:
+        tips = np.asarray([axis.tip_bend for axis in axes])[:, None]
+    if t.ndim == 1 and tips is None:
+        return arc_frame(lengths, bends, 0, t)
+    # Keep a single station as a one-row dot product per axis. Combining
+    # those rows into one matrix changes the quadrature rounding.
+    stations = t[:, None] if t.ndim == 1 else t
+    samples = arc_frame(lengths[:, None], bends[:, None], 0, stations, tip_bend=tips)
+    return tuple(part[:, 0] for part in samples) if t.ndim == 1 else samples
 
 
 @dataclass(frozen=True)
@@ -367,22 +398,10 @@ class PlantPlan:
                 *(range(level.branches) for level in self.levels[1 : depth + 1])
             )
 
-    def _axis_parameters(self, path, identity, level, parent):
-        # Keep a separate draw sequence for each axis, independent of request order.
-        rng = np.random.default_rng(np.random.SeedSequence((self.seed, identity)))
-        phase = rng.uniform(-np.pi, np.pi)
-        variation = rng.uniform(-level.bend_variation, level.bend_variation)
-        if not path:
-            return phase, variation, 0., 0., 0.
-        jitter = rng.uniform(-1, 1) if level.attachment_jitter else 0.0
-        parameter = level.attachment(path[-1], jitter)
-        angle = level.azimuth_at(path[-1], parent.phase) + rng.uniform(
-            -level.azimuth_variation, level.azimuth_variation
-        )
-        inclination = level.inclination_at(path[-1]) + rng.uniform(
-            -level.angle_variation, level.angle_variation
-        )
-        return phase, variation, parameter, angle, inclination
+    def _draws(self, identity, level):
+        # Independent streams keep sparse and complete requests identical.
+        count = 5 if level.attachment_jitter else 4
+        return np.random.default_rng((self.seed, identity)).random(count)
 
     @cached_property
     def _path_capacity(self):
@@ -395,8 +414,12 @@ class PlantPlan:
         level = self.levels[depth]
         identity = sum(self.axis_counts[:depth]) + ordinal
         parent = self.axis(path[:-1]) if path else None
-        phase, variation, parameter, angle, inclination = self._axis_parameters(path, identity, level, parent)
+        draws = self._draws(identity, level)
+        phase = draws[0] * (2 * np.pi) - np.pi
+        variation = draws[1] * (2 * level.bend_variation) - level.bend_variation
+        parameter = 0.
         if path:
+            parameter, angle, inclination = _attachment(level, path[-1], parent.phase, draws)
             centre, tangent, lateral, normal = parent.sample(parameter)
             local = _branch_direction(tangent, lateral, normal, angle, inclination)
             direction = parent.frame @ local
@@ -433,11 +456,12 @@ class PlantPlan:
         level = self.levels[depth]
         base = sum(self.axis_counts[:depth])
         parents = [self._axes[path[:-1]] for path, _ in pending]
-        poses = np.asarray([
-            self._axis_parameters(path, base + ordinal, level, parent)
-            for (path, ordinal), parent in zip(pending, parents, strict=True)
-        ])
-        phase, variation, parameters, angle, inclination = poses.T
+        draws = np.array([self._draws(base + ordinal, level) for _, ordinal in pending]).T
+        phase = draws[0] * (2 * np.pi) - np.pi
+        variation = draws[1] * (2 * level.bend_variation) - level.bend_variation
+        slots = np.array([path[-1] for path, _ in pending])
+        parameters, angle, inclination = _attachment(level, slots, np.array([p.phase for p in parents]), draws)
+        parameters = np.broadcast_to(parameters, slots.shape)
         centre, tangent, lateral, normal = sample_axes(parents, parameters)
         local = _branch_direction(tangent, lateral, normal, angle[:, None], inclination[:, None])
         parent_frames = np.array([p.frame for p in parents])
@@ -448,12 +472,9 @@ class PlantPlan:
             direction /= np.array([np.linalg.norm(v) for v in direction])[:, None]
         origins = np.array([p.origin for p in parents]) + (parent_frames @ centre[..., None])[..., 0]
         frames = normal_frame(direction, UP)
-        for row, (path, ordinal) in enumerate(pending):
-            self._axes[path] = AxisState(
-                path, base + ordinal, level.length_at(path[-1]), level.bend + variation[row],
-                origins[row], frames[row], phase[row], parameters[row], path_capacity=self._path_capacity,
-                tip_bend=None if level.tip_bend is None else level.tip_bend + variation[row],
-            )
+        self._axes.update(AxisState._order(
+            pending, base, level, self._path_capacity, origins, frames, phase, parameters, variation,
+        ))
 
     def radii(self, path):
         self.ordinal(path)

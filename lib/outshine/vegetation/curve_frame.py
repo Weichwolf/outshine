@@ -13,14 +13,14 @@ def arc_frame(length, bend, twist, t, *, tip_bend=None):
     t = np.asarray(t, dtype=np.float64)
     angle, roll = bend * t, twist * t
     zeros = np.zeros_like(t)
-    if tip_bend is None or tip_bend == bend:
+    if tip_bend is None or np.array_equal(tip_bend, bend):
         y = length * t * np.sinc(angle / np.pi)
         z = length * bend * t * t / 2 * np.sinc(angle / (2 * np.pi)) ** 2
     else:
         # Curvature varies linearly in arc length. Integrate the unit tangent.
         change = (tip_bend - bend) / 2
         samples = t[..., None] * _QUADRATURE_POINTS
-        headings = samples * (bend + change * samples)
+        headings = samples * (np.asarray(bend)[..., None] + np.asarray(change)[..., None] * samples)
         y = length * t * (np.cos(headings) @ _QUADRATURE_WEIGHTS)
         z = length * t * (np.sin(headings) @ _QUADRATURE_WEIGHTS)
         angle = t * (bend + change * t)
