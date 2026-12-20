@@ -21,6 +21,7 @@ from outshine.rendering.image import gl_context
 from outshine.terrain import wall_ground
 from outshine.terrain.ground_surface import surface_labels
 from outshine.vegetation.woodland_placement import woodland_stem_filter
+from outshine.water.shore_grade import SHORE_REACH_M, ShoreProtection
 
 
 class SegmentComputeTest(unittest.TestCase):
@@ -122,6 +123,22 @@ class SegmentComputeTest(unittest.TestCase):
                 actual = grid_distances(index, samples, reach)
                 self.assertIsNotNone(actual)
                 np.testing.assert_array_equal(actual, np.where(expected <= reach, expected, np.inf))
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_shore_clearance_preserves_holes_and_buried_edges(self):
+        ctx = self.context()
+        yard = shapely.box(-30, -20, 30, 20) - shapely.box(-8, -8, 8, 8)
+        path = shapely.box(0, -2, 35, 2)
+        area = yard.union(path)
+        xy = np.random.default_rng(3491).uniform(-60, 60, (16385, 2))
+        xy[:5] = [[35 + SHORE_REACH_M, 0], [50, 0], [30, 0], [-4, 0], [0, 0]]
+        points = shapely.points(xy)
+        separate = ShoreProtection(shapely.GeometryCollection([yard, path]), independent=True)
+        for protection in (ShoreProtection(area), separate):
+            expected = protection.gaps(xy, points=points)
+            np.testing.assert_array_equal(expected[:5], [SHORE_REACH_M, np.inf, 0., 4., 0.])
+            with self.compute(ctx):
+                np.testing.assert_array_equal(protection.gaps(xy, points=points), expected)
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_parents_preserve_boundary_predicates_and_overlapping_face_order(self):
