@@ -519,6 +519,28 @@ class RegionalPartitionTest(TestCase):
             self.assertNotEqual(result, expected)
             self.assertEqual(result, changed.partition_edges().wkb)
 
+    def test_track_selection_retains_chains_beyond_the_road_and_skips_remote_spurs(self):
+        # The middle three strips form one interacting group, including
+        # two outside the fitted road bounds. The fifth is independent.
+        offsets = [-20., 0., 2.6, 5.2, 12., 20.]
+        area = shapely.MultiPolygon([shapely.box(x, 0, x + 2, 1) for x in offsets])
+        axis = shapely.MultiLineString([[(x, .5), (x + 2, .5)] for x in offsets])
+        tyres = shapely.MultiLineString([[(x, .35), (x + 2, .35)] for x in offsets])
+        tracks = NativeTracks(area, tyres, axis)
+        # An unreferenced vertex must not expand the road to the remote spur.
+        vertices = np.vstack((self.vertices, [13., .5, 0.]))
+        selected = tracks.for_road_meshes([(vertices, self.quads)])
+        self.assertEqual(selected.footprint.bounds, area.bounds)
+        for group in (selected.footprint, selected.tyres, selected.axis):
+            self.assertEqual([part.bounds[0] for part in group.geoms], [-20., 0., 2.6, 5.2, 20.])
+
+        def draw(network):
+            return native_track_surfaces(self.vertices, self.quads, network, network.partition_edges())
+
+        self.check_parts(draw(selected), draw(tracks))
+        self.assertIsNone(tracks.for_road_meshes([(self.vertices + 100, self.quads)]))
+        self.assertIsNone(tracks.for_road_meshes([(self.vertices, self.quads[:0])]))
+
     def test_track_cuts_reuse_fitted_planes_until_the_wheel_path_moves(self):
         def draw(y, cache):
             axis = shapely.LineString([(0., y), (2., y)])

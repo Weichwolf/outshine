@@ -3796,12 +3796,18 @@ class SceneView:
         return native_tracks(features, sources.extent, tracks_only=True)
 
     def procedural_road_draws(self, surfaces, tracks):
+        pending = deque(surfaces)
+        tracks = tracks.for_road_meshes((v, f) for name, v, f in pending if name == "unpaved road")
+        if tracks is None:
+            yield from pending
+            return
         cache = getattr(self.source, "partition_cache", None)
         edges = tracks.partition_edges(cache=cache)
         distances = (
             indexed_boundary_distance(tracks.tyres), indexed_boundary_distance(tracks.footprint.boundary),
         )
-        for name, vertices, faces in surfaces:
+        while pending:
+            name, vertices, faces = pending.popleft()
             if name != "unpaved road" or not len(faces):
                 yield name, vertices, faces
                 continue
