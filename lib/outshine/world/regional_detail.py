@@ -31,6 +31,7 @@ from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.buildings.tower_spandrels import regional_panels
 from outshine.geometry.geodesy import axes, ecef, local_metric
 from outshine.geometry.polygons import individual_polygons
+from outshine.geometry.triangle_projection import triangulate_polygons
 from outshine.sources.tiles import tile_geography
 from outshine.sources.vector_geometry import metric_polygons
 from outshine.terrain.wall_ground import fitted_perimeter_minima
@@ -151,13 +152,8 @@ def building_shells(
                 decks[deck_index[i]] = polys[i].difference(crown.plan)
             products.extend(crown_shells(crowns, high))
     # Batches preserve courtyards, recessed corners and actual roof silhouettes.
-    tris, parent = shapely.get_parts(
-        shapely.constrained_delaunay_triangles(decks), return_index=True
-    )
+    coords, parent = triangulate_polygons(decks)
     parent = np.flatnonzero(~pitched)[parent]
-    coords = shapely.get_coordinates(shapely.orient_polygons(tris)).reshape(-1, 4, 2)[
-        :, :3
-    ]
     roofs = np.dstack(
         (coords, np.broadcast_to(eaves[parent, None], coords.shape[:2]))
     ).reshape(-1, 3)
