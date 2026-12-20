@@ -10,6 +10,30 @@ from outshine.rendering.water_reflection import ReflectionPlane
 
 
 class HorizonVisibilityTest(unittest.TestCase):
+    def test_track_probes_enclose_slopes_and_slivers_and_defer_near_clip(self):
+        from outshine.rendering.track_visibility import near_clip_bounds, track_probe
+        from scipy.spatial import ConvexHull
+
+        vertices = np.array([
+            [100., 200., 10.], [101., 201., 12.], [102., 200., 11.], [101., 200., 10.5],
+        ])
+        faces = np.array([[0, 1, 2], [0, 3, 2]])
+        points, quads = track_probe(vertices, faces, [])
+        self.assertEqual(quads.shape, (12, 4))
+        for panel, sides in zip(vertices[faces], quads.reshape(-1, 6, 4), strict=True):
+            hull = ConvexHull(points[sides.ravel()])
+            distances = panel @ hull.equations[:, :3].T + hull.equations[:, 3]
+            self.assertLess(distances.max(), -.0049)
+
+        # The near plane intersects the mesh only through the mirror.
+        mirror = SimpleNamespace(mirror=lambda: np.array([
+            [1., 0., 0., -100.], [0., 1., 0., -200.],
+            [0., 0., 1., -11.], [0., 0., 0., 1.],
+        ]))
+        bounds = near_clip_bounds(np.eye(4), None, None, (mirror,))
+        self.assertIsNotNone(track_probe(vertices, faces, bounds[:1]))
+        self.assertIsNone(track_probe(vertices, faces, bounds))
+
     def test_occluders_ties_and_indirect_views(self):
         try:
             from outshine.rendering import glsl
@@ -104,6 +128,39 @@ class HorizonVisibilityTest(unittest.TestCase):
             self.assertTrue(needs_blend(back, distant, reverse=rear))
             self.assertTrue(needs_blend(back, panel("regional water", -2.), mirrors=(mirror,)))
             self.assertFalse(needs_blend(back, panel("ground", -2.), mirrors=(mirror,)))
+
+            def resolve(ys, *occluders, reverse=None, mirrors=(), known=True):
+                roads, tracks, built = [], {}, []
+                for y in ys:
+                    vertices = np.array([[-1., y, -1.], [1., y, -1.], [1., y, 1.], [-1., y, 1.]])
+                    faces = np.array([[0, 1, 2, 3]])
+                    batch = glsl.upload(ctx, program, "unpaved road", vertices, faces, [(0, 0, 0, 0, 1)])
+                    roads.append(batch)
+
+                    def finish(y=y, points=vertices, cells=faces):
+                        built.append(y)
+                        yield glsl.NATIVE_ROAD, points, cells, np.ones(4, dtype="f4")
+
+                    tracks[id(batch)] = vertices, faces, finish
+                views = (camera, None, reverse, mirrors, None, view.eye) if known else None
+                result = glsl.finish_tracks(ctx, program, target, [*roads, *occluders], tracks, views)
+                for batch in result[:len(roads)]:
+                    stack.callback(batch.release)
+                    self.assertTrue(glsl.casts_opaque_shadow(batch))
+                self.assertEqual(ctx.error, "GL_NO_ERROR")
+                self.assertIs(ctx.fbo, target)
+                return built
+
+            self.assertEqual(resolve([5.], near), [])
+            self.assertEqual(resolve([5.], near, known=False), [5.])
+            # Probes cannot hide one another, and indirect views need the same tread.
+            self.assertEqual(resolve([5., 8.]), [5., 8.])
+            self.assertEqual(resolve([-5.]), [])
+            self.assertEqual(resolve([-5.], reverse=rear), [-5.])
+            self.assertEqual(resolve([-5.], mirrors=(mirror,)), [-5.])
+            self.assertEqual(resolve([2.], near), [2.])
+            self.assertTrue(visible(distant))
+            self.assertFalse(visible(distant, near))
 
             # Hidden geometry remains a caster and never requests material data.
             draws = [near, far]

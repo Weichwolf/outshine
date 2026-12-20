@@ -2098,10 +2098,12 @@ class SceneView:
     def rendered_crown_sites(self):
         return self._rendered_surface_data[1]
 
-    def take_surface_draws(self, *, deferred_floor=None):
-        if deferred_floor is not None and "_rendered_surface_data" not in vars(self):
+    def take_surface_draws(self, *, deferred_floor=None, deferred_tracks=None):
+        if (deferred_floor is not None or deferred_tracks is not None) and "_rendered_surface_data" not in vars(self):
             crown_sites = []
-            draws = deque(self.surface_draws(crown_sites=crown_sites, deferred_floor=deferred_floor))
+            draws = deque(self.surface_draws(
+                crown_sites=crown_sites, deferred_floor=deferred_floor, deferred_tracks=deferred_tracks,
+            ))
             self.rendered_crown_sites = crown_sites
         else:
             draws, self.rendered_crown_sites = self._rendered_surface_data
@@ -2119,7 +2121,7 @@ class SceneView:
             self.eye,
         )
 
-    def surface_draws(self, *, crown_sites, deferred_floor=None):
+    def surface_draws(self, *, crown_sites, deferred_floor=None, deferred_tracks=None):
         cache = getattr(getattr(self, "source", None), "partition_cache", None)
         floodplain_floor = self.floodplain_forest is not None and self.herbaceous_wetland is not None
         ground = self.soil_surfaces.get("ground", "ground")
@@ -2138,7 +2140,7 @@ class SceneView:
         projected_draws = set()
         surfaces = self.surfaces(crown_sites=crown_sites)
         if (tracks := getattr(self, "procedural_native_tracks", None)) is not None:
-            surfaces = self.procedural_road_draws(surfaces, tracks)
+            surfaces = self.procedural_road_draws(surfaces, tracks, deferred_tracks=deferred_tracks)
         for name, verts, faces in surfaces:
             if name in BEACH_SAND_SURFACES and len(faces):
                 verts, faces = index_triangles(np.asarray(verts, dtype="f4"), faces)
@@ -3840,7 +3842,7 @@ class SceneView:
         features = ((shape, tags) for layer, shape, tags in sources.features if layer == "transportation")
         return native_tracks(features, sources.extent, tracks_only=True)
 
-    def procedural_road_draws(self, surfaces, tracks):
+    def procedural_road_draws(self, surfaces, tracks, *, deferred_tracks=None):
         pending = deque(surfaces)
         tracks = tracks.for_road_meshes((v, f) for name, v, f in pending if name == "unpaved road")
         if tracks is None:
@@ -3851,21 +3853,41 @@ class SceneView:
         distances = (
             indexed_boundary_distance(tracks.tyres), indexed_boundary_distance(tracks.footprint.boundary),
         )
-        while pending:
-            name, vertices, faces = pending.popleft()
-            if name != "unpaved road" or not len(faces):
-                yield name, vertices, faces
-                continue
+
+        def finish(vertices, faces):
             for material, points, indices in native_track_surfaces(vertices, faces, tracks, edges, cache=cache):
+                blend = None
                 if material == NATIVE_ROAD:
                     points, indices = index_triangles(points, indices)
                     points, indices = refine_near_surface(points, indices, self.eye)
                     xy = points[:, :2]
                     pressure = track_pressure(self.source, xy, self.canopy_seed)
                     wear = tracks.vegetation_blend(xy, pressure, distances=distances)
-                    self.substrate_blends[id(points)] = track_turf_blend(
-                        self.source, xy, self.canopy_seed, wear,
-                    )
+                    blend = track_turf_blend(self.source, xy, self.canopy_seed, wear)
+                yield material, points, indices, blend
+
+        while pending:
+            name, vertices, faces = pending.popleft()
+            if name != "unpaved road" or not len(faces):
+                yield name, vertices, faces
+                continue
+            if deferred_tracks is not None:
+                # Only defer remote panels outside the window weld. The fitted
+                # planes already cast shadows and the wear cuts add no relief.
+                xy = vertices[faces, :2]
+                lo, hi = xy.min(axis=1), xy.max(axis=1)
+                outside = (lo > LOCAL_RADIUS_M + 1) | (hi < -LOCAL_RADIUS_M - 1)
+                remote = (lo > self.eye[:2] + 64) | (hi < self.eye[:2] - 64)
+                if outside.any(axis=1).all() and remote.any(axis=1).all():
+                    # Two fitted meshes may share an index array. A view gives
+                    # this draw a stable identity without copying its indices.
+                    faces = faces.view()
+                    deferred_tracks[id(faces)] = partial(finish, vertices, faces)
+                    yield name, vertices, faces
+                    continue
+            for material, points, indices, blend in finish(vertices, faces):
+                if blend is not None:
+                    self.substrate_blends[id(points)] = blend
                 yield material, points, indices
 
     @cached_property
