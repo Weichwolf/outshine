@@ -20,7 +20,7 @@ from outshine.geometry.normals import (
     vertex_normals,
     welded_vertex_normals,
 )
-from outshine.geometry.polygons import mesh_footprint
+from outshine.geometry.polygons import mesh_footprint, obstacle_union
 from outshine.geometry.triangulation import refine_near_surface
 from outshine.materials.aeolian_sand import (
     BEACH_SAND_SURFACES,
@@ -3880,7 +3880,7 @@ class SceneView:
     def wind_spruce(self):
         return WindSpruce.place(
             self.source, self.local, self.eye[:2], self.canopy_seed,
-            exclusion=shapely.union_all((
+            exclusion=obstacle_union((
                 self.plant_exclusion, *(body.footprint for body in self.water_plan),
             )),
         )
@@ -4359,7 +4359,7 @@ class SceneView:
             if geometry is not None
         )
         masks.extend(self.local.architecture.building_footprints)
-        return shapely.union_all(masks)
+        return obstacle_union(masks)
 
     @cached_property
     def rocky_grassland(self):
@@ -4516,7 +4516,7 @@ class SceneView:
 
     @cached_property
     def vegetation_water(self):
-        return shapely.union_all([body.footprint for body in self.water_plan])
+        return obstacle_union([body.footprint for body in self.water_plan])
 
     @cached_property
     def habitat_elevation(self):
@@ -4527,9 +4527,9 @@ class SceneView:
     @cached_property
     def open_ground_habitat(self):
         source = self.source
-        inland_water = shapely.union_all([
-            body.footprint for body in self.water_plan if body.water_class != "ocean"
-        ])
+        inland = [body.footprint for body in self.water_plan if body.water_class != "ocean"]
+        inland_water = self.vegetation_water if len(inland) == len(self.water_plan) else obstacle_union(inland)
+
         def height_at(xy):
             lon, lat = (xy / source.metres + [source.lon, source.lat]).T
             values, _ = self.habitat_elevation.sample_with_zoom(

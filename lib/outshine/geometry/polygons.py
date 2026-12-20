@@ -1,5 +1,6 @@
 """Polygon components, source ownership and spatial queries."""
 
+from contextlib import suppress
 from hashlib import sha256
 
 import numpy as np
@@ -93,6 +94,31 @@ def simple_parts(geometries):
     while np.any(shapely.get_type_id(parts) >= shapely.GeometryType.MULTIPOINT):
         parts = shapely.get_parts(parts)
     return parts
+
+
+def _sparse_envelopes(parts):
+    # Stacks of coincident footprints have no useful separation. Limit
+    # both the first query and total overlap before clustering in GEOS.
+    tree = shapely.STRtree(parts)
+    budget = 24 * len(parts)
+    batch = max(1, min(64, (1 << 21) // len(parts)))
+    for first in range(0, len(parts), batch):
+        budget -= tree.query(parts[first:first + batch]).shape[1]
+        if budget < 0:
+            return False
+    return True
+
+
+def obstacle_union(shapes):
+    """Dissolve disconnected groups separately for large, sparse obstacle masks."""
+    if shapely.geos_version >= (3, 12, 0):
+        # Tile-wide collections hide the gaps between individual buildings.
+        # Retain both polygon holes and collapsed lines from building repairs.
+        parts = simple_parts(shapes)
+        if len(parts) >= 512 and not np.any(shapely.get_precision(parts)) and _sparse_envelopes(parts):
+            with suppress(shapely.errors.GEOSException):
+                return shapely.disjoint_subset_union_all(parts)
+    return shapely.union_all(shapes)
 
 
 def individual_polygons(geometries):
