@@ -56,24 +56,20 @@ def refracted_rays(sun, gradient):
 
 
 def splat_rays(positions, side):
-    coordinates = np.ascontiguousarray(positions.T)
-    cells = np.floor(coordinates).astype(np.int32)
-    x, y = cells
-    fx, fy = coordinates - cells
-    columns = (x, x + 1)
-    valid_columns = tuple((column >= 0) & (column < side) for column in columns)
-    column_weights = (1 - fx, fx)
-    hits = np.zeros(side * side)
-    for row, wy in ((y, 1 - fy), (y + 1, fy)):
-        valid_row = (row >= 0) & (row < side)
-        row_offset = side * row
-        for column, valid_column, wx in zip(columns, valid_columns, column_weights, strict=True):
-            valid = valid_row & valid_column
-            hits += np.bincount(
-                column[valid] + row_offset[valid], weights=(wx * wy)[valid],
-                minlength=side * side,
-            )
-    return hits.reshape(side, side)
+    # Bin all four weights by the same lower corner. Include cell -1
+    # for the rim, with two unused outer bins for out-of-range rays.
+    x, y = np.asarray(positions, dtype=float).T
+    ix, iy = np.floor(x), np.floor(y)
+    fx, fy = x - ix, y - iy
+    stride = side + 3
+    cells = ((np.clip(iy, -2, side) + 2) * stride + np.clip(ix, -2, side) + 2).astype(np.intp)
+    hits = np.zeros((side, side))
+    for row, wy in ((2, 1 - fy), (1, fy)):
+        for column, wx in ((2, 1 - fx), (1, fx)):
+            layer = np.bincount(cells, weights=wx * wy, minlength=stride**2)
+            grid = layer.reshape(stride, stride)
+            hits += grid[row:row + side, column:column + side]
+    return hits
 
 
 def ripple_gradient(axis, origin, texel, waves):
@@ -113,7 +109,13 @@ def water_caustics(centre, frame, waves, sun, sun_radius):
     slopes, enters = refracted_rays(sun, gradient)
     rays = rays[enters]
     relative = (slopes - flat) / texel
+    del gradient, slopes, enters
 
+    # A straight ray missing the same side at both endpoints misses every layer.
+    end = rays + DEPTH_LIMIT_M * relative
+    keep = ((np.maximum(rays, end) >= -1) & (np.minimum(rays, end) < SIDE_TEXELS)).all(axis=1)
+    rays, relative = np.asfortranarray(rays[keep]), np.asfortranarray(relative[keep])
+    del end, keep
     atlas = np.ones((SIDE_TEXELS * ATLAS_SIDE,) * 2, dtype="f2")
     strength = min(1, (sun[2] - 0.22) / 0.15)
     for plane in range(1, DEPTH_LAYERS):

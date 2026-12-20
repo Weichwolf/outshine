@@ -30,6 +30,22 @@ class WaterWaveTest(unittest.TestCase):
         positions = np.array([[-0.25, 0.5], [1.25, 0], [0.5, 1.25]])
         np.testing.assert_array_equal(splat_rays(positions, 2), [[0.375, 0.75], [0.75, 0.375]])
 
+    def test_padded_ray_bins_match_ordered_corner_sums_at_every_border(self):
+        side = 17
+        points = np.random.default_rng(19).uniform(-4., side + 4., (8192, 2))
+        points[:4] = [[-1, 0], [side, side], [0, 0], [side - .5, side - .5]]
+        expected = np.zeros((side, side))
+        x, y = np.floor(points).astype(int).T
+        u, v = points.T - (x, y)
+        for row, wy in ((y, 1 - v), (y + 1, v)):
+            for column, wx in ((x, 1 - u), (x + 1, u)):
+                valid = (row >= 0) & (row < side) & (column >= 0) & (column < side)
+                layer = np.zeros_like(expected)
+                np.add.at(layer, (row[valid], column[valid]), (wx * wy)[valid])
+                expected += layer
+        np.testing.assert_array_equal(splat_rays(points, side), expected)
+        np.testing.assert_array_equal(splat_rays(points[:0], side), np.zeros_like(expected))
+
     def test_lattice_slope_matches_the_direct_surface_evaluation(self):
         axis = np.arange(-2, 3)
         origin = np.array([0.28, 3.91])

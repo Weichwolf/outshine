@@ -251,6 +251,37 @@ def _project_aperture(eye, level, vertices, basis):
     return screen, radius, distance
 
 
+def _bed_candidates(vertices, faces, eye, level, basis):
+    """Reject complete source triangles before subdivision and ray tracing."""
+    air = eye[2] - level
+    if len(faces) < 256 or air <= .01 or vertices.dtype != np.float64:
+        return faces
+    corners = vertices[faces]
+    planes = basis[2] + np.concatenate((basis[:2], -basis[:2]))
+    delta = corners[:, :, :2] - eye[:2]
+    support = delta @ planes[:, :2].T
+    high = support.max(axis=1)
+    depth = np.maximum(0, level - corners[:, :, 2].min(axis=1))
+    # The surface offset is the bed offset scaled by t. Snell's law
+    # bounds 1/t between 1 and 1 + depth/(air * n). Expand the four
+    # side planes by the aperture_faces tolerance before dividing by t.
+    guard = 2e-4 * (1 + air + np.abs(delta).sum(axis=2).max(axis=1))
+    limit = air * planes[:, 2] - guard[:, None]
+    limit += np.minimum(limit, 0) * (depth / (air * WATER_IOR))[:, None]
+    possible = (high >= limit).all(axis=1)
+    if not possible.any():
+        return faces[:0]
+    if possible.all():
+        return faces
+    # Preserve neighbouring normals and the first blend at every shared
+    # vertex, including T-junctions. Keep the original sorted XYZ anchor.
+    low = support[possible].min(axis=(0, 1))
+    keep = (high >= low - guard[:, None]).all(axis=1)
+    west = corners[:, :, 0].min(axis=1)
+    keep |= west <= west.min() + 1e-6
+    return faces[keep]
+
+
 def _refined_bed(triangles, levels):
     """Evaluate each distinct midpoint once per source face, including its cover."""
     points = list(triangles.transpose(1, 0, 2))
@@ -378,7 +409,7 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
     vertices, faces = bed
     near = np.linalg.norm(vertices[faces, :2].mean(axis=1) - world.eye[:2], axis=1)
     # A triangle that straddles the optical falloff needs its original neighbours.
-    close = faces[near < reach + 9]
+    close = _bed_candidates(vertices, faces[near < reach + 9], world.eye, level, clip_matrix)
     if len(close):
         material, blend = world.aquatic.bed_material(vertices)
         payload = vertices if blend is None else np.column_stack((vertices, blend))
