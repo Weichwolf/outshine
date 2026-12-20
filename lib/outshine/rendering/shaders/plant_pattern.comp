@@ -1,0 +1,34 @@
+#version 430
+layout(local_size_x=128) in;
+layout(std430, binding=0) readonly buffer Positions { double points[]; };
+layout(std430, binding=1) writeonly buffer Output { double values[]; };
+uniform uint key;
+uniform double spacing;
+uniform bool geographic;
+uniform dvec2 origin, metres, frequency;
+
+#include "earth_pattern.glsl"
+
+double density(dvec2 xy) {
+    precise dvec2 pos = origin + xy / metres;
+    if (pos.x >= 180.0lf) pos.x -= 360.0lf;
+    if (pos.x < -180.0lf) pos.x += 360.0lf;
+    precise dvec2 uv = pos * frequency;
+    precise dvec2 t = uv - floor(uv);
+    precise dvec2 w = t * t * (3.0lf - 2.0lf * t);
+    const uvec2 stepHash = uvec2(0x9e3779b9u, 0x85ebca6bu);
+    uvec2 lo = uvec2(ivec2(floor(uv))) * stepHash;
+    uvec2 hi = lo + stepHash;
+    precise double a = (1.0lf - w.x) * rank(key ^ lo.x ^ lo.y) + w.x * rank(key ^ hi.x ^ lo.y);
+    precise double b = (1.0lf - w.x) * rank(key ^ lo.x ^ hi.y) + w.x * rank(key ^ hi.x ^ hi.y);
+    precise double result = a * (1.0lf - w.y) + b * w.y;
+    return result;
+}
+
+void main() {
+    uint row = gl_GlobalInvocationID.x;
+    if (row >= uint(values.length())) return;
+    uint i = row * (geographic ? 2u : 3u);
+    dvec2 p = dvec2(points[i], points[i+1u]);
+    values[row] = geographic ? density(p) : pattern(dvec3(p, points[i+2u]), spacing, key);
+}

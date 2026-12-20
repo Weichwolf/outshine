@@ -20,6 +20,7 @@ from outshine.vegetation._cell_streams import cell_digest, cell_seed_kernel
 from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.canopy_footprint import crown_grid_kernel
 from outshine.vegetation.canopy_light import CROWN_LIGHT_RADIUS, canopy_depth_kernel
+from outshine.vegetation.plant_sites import pattern_kernel
 from outshine.vegetation.woodland_habitat import (
     WOODLAND_CLOSED_SCORE,
     WOODLAND_THRESHOLD,
@@ -101,9 +102,50 @@ class CanopyCompute:
         self.spacing = None
         self.seeds = None
         self.seed_fallback = False
+        self.pattern = None
 
     def _program(self, name):
         return compute_program(self.ctx, self.resources, name)
+
+    def plant_pattern(self, points, seed, spacing, *, source=None):
+        """Evaluate large Earth-centred and geographic fields in double precision."""
+        count = len(points)
+        if (
+            not 0 < count <= MAX_POINTS or not isinstance(points, np.ndarray)
+            or points.dtype != np.float64
+            or points.shape[1:] != (3 if source is None else 2,)
+            or not np.isscalar(spacing) or not 0.01 <= spacing <= 1e6
+            or not (-1e7 <= points.min() and points.max() <= 1e7)
+        ):
+            return None
+        if source is not None:
+            origin = np.array([source.lon, source.lat])
+            metres = np.asarray(source.metres)
+            frequency = np.array([11600., 20000.]) / spacing
+            # Keep floor(uv) representable as signed shader integers near the poles.
+            if metres.shape != (2,) or not np.all(np.isfinite(metres) & (metres > 0)):
+                return None
+            if not np.all((np.abs(origin) + 1e7 / metres) * frequency < 2**31):
+                return None
+        if self.pattern is None:
+            self.pattern = self._program("plant_pattern.comp")
+        program = self.pattern
+        program["key"].value = int(seed) & 0xffffffff
+        program["spacing"].value = spacing
+        program["geographic"].value = source is not None
+        if source is not None:
+            program["origin"].value = tuple(origin)
+            program["metres"].value = tuple(metres)
+            program["frequency"].value = tuple(frequency)
+        with ExitStack() as batch:
+            self._buffer(batch, data=np.ascontiguousarray(points)).bind_to_storage_buffer(0)
+            result = self._buffer(batch, reserve=8 * count)
+            result.bind_to_storage_buffer(1)
+            program.run((count + 127) // 128)
+            self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+            values = np.empty(count)
+            result.read_into(values)
+            return values
 
     def cell_seeds(self, prefix, cells, purpose):
         """Pack the existing cell streams without changing NumPy sampling or draw order."""
@@ -435,6 +477,8 @@ def canopy_compute(ctx):
         if "GL_ARB_gpu_shader_int64" in getattr(ctx, "extensions", ()):
             seeds = cell_seed_kernel.set(compute.cell_seeds)
             resources.callback(cell_seed_kernel.reset, seeds)
+        patterns = pattern_kernel.set(compute.plant_pattern)
+        resources.callback(pattern_kernel.reset, patterns)
         spacing = stem_spacing_kernel.set(compute.stem_spacing)
         resources.callback(stem_spacing_kernel.reset, spacing)
         grid = crown_grid_kernel.set(compute.crown_grid)

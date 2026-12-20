@@ -1,5 +1,7 @@
 """Sample tile-stable plant sites and root their geometry in the solved ground."""
 
+from contextvars import ContextVar
+
 import numpy as np
 import shapely
 
@@ -13,6 +15,7 @@ HASH_X = np.uint32(0x9E3779B9)
 HASH_Y = np.uint32(0x85EBCA6B)
 HASH_Z = np.uint32(0xC2B2AE35)
 PATTERN_BATCH = 8_192
+pattern_kernel = ContextVar("pattern_kernel", default=None)
 
 
 def _uniform_bits(bits):
@@ -29,6 +32,11 @@ def earth_pattern(points, seed, spacing):
     """Interpolate a metric field in Earth-centred coordinates."""
     if len(points) <= PATTERN_BATCH:
         return _pattern_block(points, seed, spacing)
+    kernel = pattern_kernel.get()
+    if kernel is not None:
+        computed = kernel(points, seed, spacing)
+        if computed is not None:
+            return computed
     result = np.empty(len(points))
     for first in range(0, len(points), PATTERN_BATCH):
         batch = slice(first, first + PATTERN_BATCH)
@@ -81,6 +89,10 @@ def site_rank(source, xy, seed):
 
 
 def patch_density(source, xy, seed, *, scale=1.0):
+    if len(xy) > PATTERN_BATCH and (kernel := pattern_kernel.get()) is not None:
+        computed = kernel(xy, seed, scale, source=source)
+        if computed is not None:
+            return computed
     longitude_latitude = np.array([source.lon, source.lat]) + xy / source.metres
     longitude = longitude_latitude[:, 0]
     longitude[longitude >= 180] -= 360

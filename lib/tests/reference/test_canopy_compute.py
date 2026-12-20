@@ -26,6 +26,7 @@ from outshine.terrain.horizon_cover import (
 from outshine.vegetation import GroundCoverPlan, _cell_streams
 from outshine.vegetation.canopy_footprint import CrownPlan, crown_grid_kernel
 from outshine.vegetation.canopy_light import CanopyLight, canopy_depth_kernel
+from outshine.vegetation.plant_sites import earth_pattern, patch_density, pattern_kernel
 from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD, WoodlandSample
 from outshine.vegetation.woodland_sites import (
     geographically_spaced_sites,
@@ -63,10 +64,41 @@ class CanopyComputeTest(unittest.TestCase):
             self.assertIsNone(canopy_depth_kernel.get())
             self.assertIsNone(woodland_pixels_kernel.get())
             self.assertIsNone(root_zone_kernel.get())
+            self.assertIsNone(pattern_kernel.get())
             self.assertIsNone(crown_sky_kernel.get())
             self.assertIsNone(crown_grid_kernel.get())
             self.assertIsNone(stem_spacing_kernel.get())
             self.assertIsNone(_cell_streams.cell_seed_kernel.get())
+
+    def test_patterns_cross_dateline_and_match_cpu_on_strided_inputs(self):
+        ctx = self.context()
+        points = np.random.default_rng(3491).uniform(-500, 500, (8193, 4))[:, :3]
+        points[0] = 0
+        xy = points[:, :2]
+        for lon, seed, spacing in ((179.999, -17, .125), (-179.999, 2**44 + 5, 6.3)):
+            source = SimpleNamespace(lon=lon, lat=-31., metres=np.array([95000., 111000.]))
+            field = earth_pattern(points, seed, spacing)
+            density = patch_density(source, xy, seed, scale=spacing)
+            with self.compute(ctx), patch("outshine.vegetation.plant_sites._uniform_bits", side_effect=AssertionError):
+                np.testing.assert_array_equal(earth_pattern(points, seed, spacing), field)
+                np.testing.assert_array_equal(patch_density(source, xy, seed, scale=spacing), density)
+            self.assertIsNone(pattern_kernel.get())
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_pattern_fallback_for_unsupported_coordinates(self):
+        points = np.ones((8193, 3))
+        source = SimpleNamespace(lon=0., lat=90., metres=np.array([1e-8, 111000.]))
+        with self.compute(self.context()):
+            kernel = pattern_kernel.get()
+            self.assertIsNone(kernel(points.astype(np.float32), 1, 1.))
+            self.assertIsNone(kernel(points, 1, .0001))
+            self.assertIsNone(kernel(points[:, :2], 1, 1., source=source))
+            points[0, 0] = np.nan
+            self.assertIsNone(kernel(points, 1, 1.))
+            with patch("outshine.vegetation.plant_sites.pattern_kernel") as hook:
+                earth_pattern(points[1:10], 1, 1.)
+                patch_density(source, points[1:10, :2], 1)
+                hook.get.assert_not_called()
 
     def test_cell_streams_match_cpu_for_sparse_and_dense_plans(self):
         ctx = self.context()
