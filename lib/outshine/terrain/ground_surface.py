@@ -7,6 +7,8 @@ from math import isfinite
 
 import numpy as np
 import shapely
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
 
 from outshine.architecture.transport.footway_joins import (
     footway_joins,
@@ -1231,31 +1233,67 @@ def _cut_boundaries(vertices, faces, source):
     return lines[mask != 0]
 
 
-def partition_triangles(
-    vertices, triangles, base, names, footprints, *, breaks=(), cover_base=None, cut_cache=None
-):
-    xy = vertices[triangles, :2]
-    boundary = shapely.boundary(list(footprints.values()))
-    edges = shapely.union_all([*boundary, *breaks])
-    crossing, source = _crossing_faces(xy, edges)
-    fixed_faces = triangles[~crossing]
-    # Sum the three corners directly. Only crossing faces need elevation.
-    if xy.dtype == np.float64:
-        centres = xy[:, 0] + xy[:, 1]
-        centres += xy[:, 2]
-        centres = centres[~crossing] / 3
-    else:
-        centres = xy[~crossing].mean(axis=1)
-    del xy
-    fixed = base[~crossing]
+def _face_components(faces, vertex_count):
+    """Connect each incident triangle to one representative per vertex."""
+    count = len(faces)
+    via = np.empty(vertex_count, dtype=np.int32)
+    rows = np.arange(count, dtype=np.int32)
+    via[faces] = rows[:, None]
+    # Three links per face suffice even when many faces meet at one vertex.
+    graph = csr_matrix((
+        np.ones(faces.size, dtype=bool), via[faces].ravel(),
+        np.arange(0, faces.size + 1, 3, dtype=np.int32),
+    ), shape=(count, count))
+    size, groups = connected_components(graph, directed=False)
+    representatives = np.empty(size, dtype=np.int32)
+    representatives[groups] = rows
+    return representatives, groups
+
+
+def _fixed_labels(vertices, faces, base, footprints, cover_base, edges):
+    if not len(faces) or not footprints:
+        return base
+    groups = None
+    if (
+        len(faces) >= 2048 and vertices.dtype == np.float64 and not shapely.get_precision(edges)
+        and len(vertices) <= 4 * faces.size and faces.size < np.iinfo(np.int32).max
+    ):
+        # Every face touching a boundary was removed, including vertex
+        # contacts. Membership is constant across each remaining component.
+        rows, groups = _face_components(faces, len(vertices))
+        faces = faces[rows]
+    xy = vertices[faces, :2]
+    centres = xy.mean(axis=1)
     if len(footprints) == 1:
         label, footprint = next(iter(footprints.items()))
         inside = shapely.contains_xy(footprint, *centres.T)
+        if groups is not None:
+            inside = inside[groups]
         if cover_base is not None:
-            inside &= fixed == cover_base
-        fixed[inside] = label
-    else:
-        fixed = _label_centres(centres, fixed, footprints, cover_base)
+            inside &= base == cover_base
+        base[inside] = label
+        return base
+    if groups is None:
+        return _label_centres(centres, base, footprints, cover_base)
+    # A component can contain several original materials. Resolve priority
+    # once, then apply the winning footprint only to eligible faces.
+    indexed = dict(enumerate(footprints.values()))
+    owner = _label_centres(centres, np.full(len(centres), -1), indexed, None)[groups]
+    covered = owner >= 0
+    if cover_base is not None:
+        covered &= base == cover_base
+    base[covered] = np.asarray(tuple(footprints))[owner[covered]]
+    return base
+
+
+def partition_triangles(
+    vertices, triangles, base, names, footprints, *, breaks=(), cover_base=None, cut_cache=None
+):
+    boundary = shapely.boundary(list(footprints.values()))
+    edges = shapely.union_all([*boundary, *breaks])
+    crossing, source = _crossing_faces(vertices[triangles, :2], edges)
+    fixed_faces = triangles[~crossing]
+    fixed = _fixed_labels(vertices, fixed_faces, base[~crossing], footprints, cover_base, edges)
     for label, rows in grouped_rows(fixed):
         yield names[label], vertices, fixed_faces[rows]
     if not crossing.any():

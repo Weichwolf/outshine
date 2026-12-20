@@ -55,6 +55,7 @@ from outshine.terrain.ground_surface import (
     _crossing_cuts,
     _crossing_faces,
     _cut_boundaries,
+    _face_components,
     _label_centres,
     _route_nodes,
     _walk_crossing,
@@ -407,6 +408,35 @@ class GroundSurfaceTest(unittest.TestCase):
         actual = shapely.union_all(np.r_[rings, cuts], grid_size=1e-6)
         self.assertEqual(actual, expected)
         self.assertEqual(shapely.polygonize([actual]), shapely.polygonize([expected]))
+
+    def test_uncut_fans_connect_through_vertices_independently_of_winding(self):
+        faces = np.array([[0, 1, 2], [5, 6, 7], [4, 3, 2], [10, 5, 11], [4, 8, 9]])
+        rows, groups = _face_components(faces, 12)
+        self.assertEqual(len(rows), 2)
+        np.testing.assert_array_equal(groups[rows], np.arange(2))
+        np.testing.assert_array_equal(groups == groups[0], [True, False, True, False, True])
+
+    def test_uncut_components_keep_priority_holes_and_mixed_base_materials(self):
+        x, y = np.meshgrid(np.arange(65), np.arange(49))
+        vertices = np.column_stack((x.ravel(), y.ravel(), np.zeros(x.size)))
+        starts = np.arange(x.size).reshape(x.shape)[:-1, :-1]
+        faces = (starts[..., None] + [0, 1, 66, 0, 66, 65]).reshape(-1, 3)
+        np.random.default_rng(19).shuffle(faces)
+        base = (np.arange(len(faces)) % 5 == 0).astype(int)
+        ring = box(5, 3, 50, 45).difference(box(12, 12, 30, 30))
+        names = {i: i for i in (-1, 0, 1, 2)}
+        for footprints in ({-1: ring}, {-1: ring, 2: box(18, 8, 56, 34)}):
+            edges = shapely.union_all(shapely.boundary(list(footprints.values())))
+            crossing, _ = _crossing_faces(vertices[faces, :2], edges)
+            uncut = faces[~crossing]
+            points = shapely.points(vertices[uncut, :2].mean(axis=1))
+            for eligible in (None, 0):
+                expected = surface_labels(points, base[~crossing], footprints, cover_base=eligible)
+                parts = partition_triangles(vertices, faces, base, names, footprints, cover_base=eligible)
+                fixed = {name: rows for name, mesh, rows in parts if mesh is vertices}
+                self.assertEqual(set(fixed), set(expected))
+                for name, rows in fixed.items():
+                    np.testing.assert_array_equal(rows, uncut[expected == name])
 
     def test_sparse_bank_preserves_paving_and_cuts_the_last_strip(self):
         x = np.arange(258)
