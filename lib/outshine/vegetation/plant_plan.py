@@ -10,6 +10,7 @@ from types import MappingProxyType
 
 import numpy as np
 
+from ._pcg64 import plant_draws
 from .blade_surface import Blade
 from .curve_frame import arc_frame
 from .plan_arrays import detail_budget, immutable_array, repeated_prefix
@@ -456,7 +457,11 @@ class PlantPlan:
         level = self.levels[depth]
         base = sum(self.axis_counts[:depth])
         parents = [self._axes[path[:-1]] for path, _ in pending]
-        draws = np.array([self._draws(base + ordinal, level) for _, ordinal in pending]).T
+        if len(pending) < 64:
+            draws = np.array([self._draws(base + ordinal, level) for _, ordinal in pending]).T
+        else:
+            ids = [base + ordinal for _, ordinal in pending]
+            draws = plant_draws(ids, 5 if level.attachment_jitter else 4, seed=self.seed)
         phase = draws[0] * (2 * np.pi) - np.pi
         variation = draws[1] * (2 * level.bend_variation) - level.bend_variation
         slots = np.array([path[-1] for path, _ in pending])

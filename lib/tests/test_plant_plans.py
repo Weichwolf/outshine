@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import numpy as np
 from outshine.vegetation import AxisLevel, Blade, PlantPlan, Shoot
+from outshine.vegetation._pcg64 import plant_draws
 from outshine.vegetation.axis_surface import axis_mesh, axis_mesh_batch
 from outshine.vegetation.shoot_plan import normal_frame
 
@@ -33,6 +34,20 @@ def plant(seed=17):
 
 
 class PlantTests(unittest.TestCase):
+    def test_batched_streams_preserve_seed_word_boundaries_and_sparse_ids(self):
+        rng = np.random.default_rng(934)
+        edges = [0, 1, 2**32 - 1, 2**32, 2**32 + 1, 2**63, 2**64 - 1]
+        ids = edges + rng.integers(0, 2**64, 256, dtype=np.uint64).tolist() + edges[::-1]
+        for seed in [None, *edges]:
+            with self.subTest(seed=seed):
+                actual = plant_draws(ids, 5, seed=seed)
+                expected = [
+                    np.random.default_rng(i if seed is None else (seed, i)).random(5) for i in ids
+                ]
+                np.testing.assert_array_equal(actual.T, expected)
+        seeds = [np.random.default_rng(i).uniform(-np.pi, np.pi) for i in ids]
+        np.testing.assert_array_equal(plant_draws(ids, 1)[0] * (2 * np.pi) - np.pi, seeds)
+
     def test_order_validation_rejects_a_reflected_frame_before_caching_any_limbs(self):
         plan = plant()
         plan.axis(())

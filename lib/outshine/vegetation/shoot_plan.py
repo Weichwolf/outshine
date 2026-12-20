@@ -8,6 +8,7 @@ from types import MappingProxyType
 
 import numpy as np
 
+from ._pcg64 import plant_draws
 from .blade_surface import Blade
 from .curve_frame import arc_frame
 from .plan_arrays import detail_budget, immutable_array
@@ -159,7 +160,10 @@ class Shoot:
         increment = {"distichous": np.pi, "opposite": 0, "decussate": np.pi / 2}.get(
             self.arrangement, np.pi * (3 - np.sqrt(5))
         )
-        phase = np.array([np.random.default_rng(seed).uniform(-np.pi, np.pi) for seed in seeds])
+        if len(seeds) < 64:
+            phase = np.array([np.random.default_rng(seed).uniform(-np.pi, np.pi) for seed in seeds])
+        else:
+            phase = plant_draws(seeds, 1)[0] * (2 * np.pi) - np.pi
         angle = phase[:, None] + groups * increment + member * 2 * np.pi / self.per_group
         radial = np.cos(angle)[..., None] * lateral + np.sin(angle)[..., None] * normal
         direction = np.cos(self.leaf_angle) * tangent + np.sin(self.leaf_angle) * radial
