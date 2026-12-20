@@ -11,6 +11,7 @@ from outshine.geometry.segment_crossings import (
     first_containing_parts,
     grid_crossings,
     grid_distances,
+    polygon_clearance,
     segment_grid,
     surface_part_kernel,
     triangle_parents,
@@ -19,6 +20,7 @@ from outshine.rendering.compute import supports_compute
 from outshine.rendering.image import gl_context
 from outshine.terrain import wall_ground
 from outshine.terrain.ground_surface import surface_labels
+from outshine.vegetation.woodland_placement import woodland_stem_filter
 
 
 class SegmentComputeTest(unittest.TestCase):
@@ -43,6 +45,35 @@ class SegmentComputeTest(unittest.TestCase):
         with self.compute(SimpleNamespace(version_code=410)):
             self.assertIsNone(segment_grid.get())
             self.assertIsNone(surface_part_kernel.get())
+
+    def test_polygon_clearance_keeps_holes_overlaps_and_threshold_ties(self):
+        ctx = self.context()
+        house = shapely.box(-12, -10, 12, 10).difference(shapely.MultiPolygon([
+            shapely.box(-9, -5, -3, 5), shapely.box(3, -5, 9, 5),
+        ]))
+        wing = shapely.Polygon([(5, -2), (15, 5), (15, 5), (15, -4)])
+        parts = np.array([wing, house, shapely.box(-7, -1, -6, 1), shapely.reverse(house)])
+        xy = np.random.default_rng(3491).uniform(-20, 20, (32769, 2))
+        owners = np.arange(len(xy)) % len(parts)
+        inner, outer = .588, .60000001
+        owners[:6] = 1
+        xy[:6] = [[12 + inner, 0], [12 + outer, 0], [-9 + outer, 0], [-6, 3], [6, 0], [0, 0]]
+        distances = shapely.distance(parts[owners], shapely.points(xy))
+        features = [('building', part, {}) for part in parts]
+        available = woodland_stem_filter(shapely.box(-20, -20, 20, 20), features)
+        expected = available(xy)
+        with self.compute(ctx):
+            actual = polygon_clearance(xy, parts, owners, inner, outer)
+            np.testing.assert_array_equal(actual[:6], [-1, -1, -1, 0, 0, 1])
+            self.assertTrue(np.all(distances[actual == 1] < inner))
+            self.assertTrue(np.all(distances[actual == 0] > outer))
+            self.assertLess(np.sum(actual == -1), len(xy) // 100)
+            np.testing.assert_array_equal(available(xy), expected)
+            self.assertIsNone(polygon_clearance(xy[:5], parts, owners[:5], inner, outer))
+            self.assertIsNone(polygon_clearance(xy + 1e9, parts, owners, inner, outer))
+            self.assertIsNone(polygon_clearance(xy, parts, owners[:-1], inner, outer))
+            self.assertIsNone(polygon_clearance(xy, parts, owners + 1, inner, outer))
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_surface_bands_preserve_holes_priority_and_strict_contacts(self):
         ctx = self.context()

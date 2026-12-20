@@ -1,0 +1,31 @@
+#version 430
+// Classify one point against one polygon, including courtyard rings.
+layout(local_size_x=128) in;
+layout(std430, binding=0) readonly buffer Points { dvec2 points[]; };
+layout(std430, binding=1) readonly buffer Vertices { dvec2 vertices[]; };
+layout(std430, binding=2) readonly buffer Edges { int starts[]; };
+layout(std430, binding=3) readonly buffer Ranges { ivec2 ranges[]; };
+layout(std430, binding=4) writeonly buffer Results { int results[]; };
+uniform dvec2 limits;
+
+void main() {
+    uint row = gl_GlobalInvocationID.x;
+    if (row >= uint(points.length())) return;
+    dvec2 p = points[row];
+    ivec2 span = ranges[row];
+    bool inside = false;
+    double closest = limits.y + 1.0lf;
+    for (int i = span.x; i < span.y; ++i) {
+        int j = starts[i];
+        dvec2 a = vertices[j], b = vertices[j + 1];
+        dvec2 d = b - a, v = p - a;
+        double length2 = dot(d, d);
+        double t = length2 > 0.0lf ? clamp(dot(v, d) / length2, 0.0lf, 1.0lf) : 0.0lf;
+        dvec2 delta = v - t * d;
+        closest = min(closest, dot(delta, delta));
+        if (closest < limits.x) break;
+        if ((a.y > p.y) != (b.y > p.y) && ((d.x * v.y > d.y * v.x) == (d.y > 0.0lf)))
+            inside = !inside;
+    }
+    results[row] = inside || closest < limits.x ? 1 : (closest > limits.y ? 0 : -1);
+}

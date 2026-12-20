@@ -26,11 +26,11 @@ def segment_compute(ctx):
             with ExitStack() as batch:
                 yield _build(ctx, program(), batch, segments, parent_count, sample_count)
 
-        @lru_cache(maxsize=1)
-        def part_program():
-            return compute_program(ctx, resources, "surface_parts.comp")
+        @lru_cache(maxsize=2)
+        def part_program(name):
+            return compute_program(ctx, resources, name)
 
-        def classify(points, vertices, edges, ranges):
+        def classify(points, vertices, edges, ranges, *, limits=None):
             with ExitStack() as batch:
                 for slot, data in enumerate((points, vertices, edges, ranges)):
                     buffer = ctx.buffer(data=data)
@@ -39,7 +39,12 @@ def segment_compute(ctx):
                 result = ctx.buffer(reserve=4 * len(points))
                 batch.callback(result.release)
                 result.bind_to_storage_buffer(4)
-                part_program().run((len(points) + 127) // 128)
+                if limits is None:
+                    shader = part_program("surface_parts.comp")
+                else:
+                    shader = part_program("polygon_clearance.comp")
+                    shader["limits"].value = limits
+                shader.run((len(points) + 127) // 128)
                 ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
                 return np.frombuffer(result.read(), dtype="i4")
 

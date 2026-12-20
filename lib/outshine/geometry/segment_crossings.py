@@ -185,6 +185,41 @@ def crossing_mask(xy, lines, segments):
     return hits
 
 
+def polygon_clearance(xy, parts, owners, inner, outer):
+    """Return 1 inside the inner margin, 0 beyond the outer margin and -1 for exact checks."""
+    kernel = surface_part_kernel.get()
+    if kernel is None or not 4096 <= len(xy) <= 1 << 19 or not 0.01 <= inner <= outer <= 1e4:
+        return None
+    if xy.shape[1:] != (2,) or owners.shape != (len(xy),) or owners.dtype.kind not in "iu":
+        return None
+    if owners.min() < 0 or owners.max() >= len(parts) or not np.all(shapely.get_type_id(parts) == shapely.GeometryType.POLYGON):
+        return None
+    sizes = shapely.get_num_coordinates(parts)
+    if sizes.min() < 4 or sizes.sum() > 1 << 20 or sizes.max() > 4096 or sizes[owners].sum() > 1 << 26:
+        return None
+    vertices = shapely.get_coordinates(parts)
+    if not (np.max(abs(xy)) <= 1e7 and np.max(abs(vertices)) <= 1e7):
+        return None
+    # Every closed ring contributes one fewer edge than coordinates.
+    use = np.ones(len(vertices), dtype=bool)
+    holes = shapely.get_num_interior_rings(parts)
+    offsets = sizes.cumsum()
+    use[offsets - 1] = False
+    # Only expand rings for the buildings with courtyards.
+    rows = np.flatnonzero(holes)
+    if len(rows):
+        rings, parent = shapely.get_rings(parts[rows], return_index=True)
+        local = shapely.get_num_coordinates(rings).cumsum() - sizes[rows].cumsum()[parent]
+        use[offsets[rows[parent]] + local - 1] = False
+    starts = np.flatnonzero(use).astype(np.int32)
+    ends = np.r_[np.int32(0), (sizes - holes - 1).cumsum(dtype=np.int32)]
+    ranges = np.column_stack((ends[owners], ends[owners + 1]))
+    # Send both threshold ties and the entire round-offset band to GEOS.
+    guard = 1e-6
+    limits = ((inner - guard)**2, (outer + guard)**2)
+    return kernel(np.ascontiguousarray(xy, dtype=float), vertices, starts, ranges, limits=limits)
+
+
 def first_containing_parts(points, parts):
     """Index edges in horizontal bands for strict first-polygon membership."""
     kernel = surface_part_kernel.get()
