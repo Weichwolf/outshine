@@ -43,6 +43,19 @@ def weights_at(appearance, xy, channels=slice(0, 3)):
 
 
 class ShoreSubstrateTest(unittest.TestCase):
+    def test_repeated_bank_corners_preserve_stacked_heights_and_sample_order(self):
+        lake = WaterBody(box(-50, -50, 50, 0), 0, water_class="lake")
+        grade = shore_grade((lake,), box(-80, -80, 80, 80), box(8, 1, 12, 4))
+        source = SimpleNamespace(lon=0., lat=0., datum=0., metres=np.array([111000, 111000]))
+        x = np.linspace(-40., 40., 300)
+        low = np.column_stack((x, 3 + np.sin(x), np.ones_like(x)))
+        high = low + [0, 0, 6]
+        samples = np.vstack((low, high, low + [0, 40, 0]))
+        expected = np.concatenate([grade.heights(source, part) for part in np.split(samples, 9)])
+        self.assertGreater(expected[300], expected[0])
+        order = np.random.default_rng(17).permutation(np.tile(np.arange(len(samples)), 4))
+        np.testing.assert_array_equal(grade.heights(source, samples[order]), expected[order])
+
     def test_bank_grid_matches_full_search_at_islands_and_reach_limits(self):
         lake = Polygon([(-6000, 0), (200, 0), (200, -260), (-5450, -180)])
         water = WaterBody(lake.difference(box(-75, -75, -25, -25)), 0, water_class="lake")

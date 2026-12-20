@@ -1139,13 +1139,19 @@ def _cut_boundaries(vertices, faces, source):
 def partition_triangles(
     vertices, triangles, base, names, footprints, *, breaks=(), cover_base=None, cut_cache=None
 ):
-    xyz = vertices[triangles]
-    xy = xyz[:, :, :2]
+    xy = vertices[triangles, :2]
     boundary = shapely.boundary(list(footprints.values()))
     edges = shapely.union_all([*boundary, *breaks])
     crossing, source = _crossing_faces(xy, edges)
     fixed_faces = triangles[~crossing]
-    centres = xy[~crossing].mean(axis=1)
+    # Sum the three corners directly. Only crossing faces need elevation.
+    if xy.dtype == np.float64:
+        centres = xy[:, 0] + xy[:, 1]
+        centres += xy[:, 2]
+        centres = centres[~crossing] / 3
+    else:
+        centres = xy[~crossing].mean(axis=1)
+    del xy
     fixed = base[~crossing]
     if len(footprints) == 1:
         label, footprint = next(iter(footprints.items()))
@@ -1160,8 +1166,9 @@ def partition_triangles(
     if not crossing.any():
         return
 
-    rings = _cut_boundaries(vertices, triangles[crossing], source)
-    ground, materials = xyz[crossing], base[crossing]
+    cut = triangles[crossing]
+    rings = _cut_boundaries(vertices, cut, source)
+    ground, materials = vertices[cut], base[crossing]
     parts = _split_crossings(ground, materials, footprints, cover_base, source, rings, edges)
     if cut_cache is not None:
         parts = cut_cache(ground, materials, rings, edges, parts)
