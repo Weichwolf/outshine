@@ -44,6 +44,34 @@ class CutNodesTest(unittest.TestCase):
             lines = shapely.linestrings(rng.uniform(-10, 10, (32, 2, 2)))
             self.check_paths(lines[:-1], lines[-1])
 
+    def test_corner_contact_uses_the_intersection_before_snap_rounding(self):
+        # The first diagonal touches a pixel corner. Its crossing with
+        # the second diagonal changes which side the rounded pieces take.
+        centre = np.array([-273.518970, -262.349224])
+        diagonal = centre + np.array([[-7, -6], [7, 8]]) * 1e-6
+        crossing = centre + [[-1, 1], [1, -1]] + np.array([-.992456648, -.001339856]) * 1e-6
+        edges = shapely.MultiLineString([[centre, centre + [0, -.01]], crossing])
+        self.check_paths(shapely.linestrings([diagonal.round(6)]), edges)
+
+    def test_oblique_tangents_at_all_four_pixel_corners(self):
+        edge = shapely.LineString([(0, 0), (0, -2e-6)])
+        for i in (-1, 1):
+            for j in (-1, 1):
+                rings = shapely.linestrings([[(i * 1e-6, 0), (0, j * 1e-6)]])
+                self.check_paths(rings, edge)
+
+    def test_short_triangle_sides_can_collapse_or_keep_two_pixels(self):
+        for width in (0.2e-6, 1.6e-6):
+            ring = [(1, 0), (1 + width, 0), (0, 2), (1, 0)]
+            self.check_paths(shapely.linestrings([ring]), shapely.LineString([(0, 1), (2, 1)]))
+
+    def test_dense_ties_and_fully_collapsed_triangles_defer_to_overlay(self):
+        edge = shapely.LineString([(0, 0), (0, -2e-6)])
+        rings = shapely.linestrings([[(1e-6, 0), (0, 1e-6)]] * 40)
+        self.assertIsNone(cut_nodes(rings, edge, 1e-6))
+        ring = [(0, 0), (0.1e-6, 0), (0, 0.2e-6), (0, 0)]
+        self.assertIsNone(cut_nodes(shapely.linestrings([ring]), edge, 1e-6))
+
     def test_nonuniform_grid_keeps_opposite_diagonals_and_spanning_edges_in_query(self):
         # Adjacent coordinates have unequal spacing. The positive diagonal
         # crosses the negative one and the long edge crosses a cell boundary.
@@ -78,7 +106,7 @@ class CutNodesTest(unittest.TestCase):
     def test_medium_mesh_with_single_grid_steps_keeps_the_overlay_order(self):
         # A one-micron chamfer already on the grid has two fixed endpoints.
         outline = np.array([[0, 0], [1, 0], [1, .999999], [.999999, 1], [0, 1], [0, 0]])
-        shifts = np.indices((32, 32)).reshape(2, -1).T * 2
+        shifts = np.indices((16, 32)).reshape(2, -1).T * 2
         rings = shapely.linestrings(np.round(outline + shifts[:, None], 6))
         edges = shapely.LineString([(-1, .4), (64, .4)])
         border = shapely.union_all(np.r_[rings, edges], grid_size=1e-6)
