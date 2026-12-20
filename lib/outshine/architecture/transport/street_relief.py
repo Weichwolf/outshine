@@ -8,7 +8,7 @@ from scipy.ndimage import binary_propagation, distance_transform_edt
 from scipy.sparse import eye, vstack
 from scipy.sparse.linalg import spsolve
 
-from outshine.terrain.ground_surface import at_grade_width, terrain_triangles
+from outshine.terrain.ground_surface import at_grade_width
 from outshine.terrain.lattice import axes
 
 from .grade_constraints import ROAD_CROSSFALL_LIMIT, corridor_faces
@@ -20,7 +20,7 @@ from .rail_parameters import (
     TRAM_GRADE_LIMIT,
 )
 from .road_grade_contacts import GRADE_CHANGE_PER_M
-from .road_grades import GRADE_BUDGET, GRADE_SUPPORT_M, SHOULDER_GRADE
+from .road_grades import GRADE_BUDGET, GRADE_SUPPORT_M, SHOULDER_GRADE, GradeMesh
 from .tram_grades import TRAM_CROSSLEVEL_M
 from .tram_rails import RAIL_HEAD_SPACING_M
 
@@ -39,14 +39,14 @@ def _walks(features):
 
 
 def street_datum(
-    vertices, quads, tracks, carriageways, water, *, features=(), seam=None
+    vertices, quads, tracks, carriageways, water, *, features=(), seam=None, mesh=None
 ):
     """Fit shared street and tram relief before placing fixed contacts."""
     if not tracks or not carriageways:
         return vertices
     xy, z = vertices[:, :2], vertices[:, 2]
-    faces = terrain_triangles(quads)
-    index = shapely.STRtree(shapely.polygons(xy[faces]))
+    mesh = mesh or GradeMesh(vertices, quads)
+    faces, index = mesh.faces, mesh.index
     hit, bearing, _ = corridor_faces(index, tracks, TRAM_BED_WIDTH_M)
     weights = _gradient_weights(xy, faces)
     slopes = np.einsum("fij,fj->fi", weights[hit], z[faces[hit]])

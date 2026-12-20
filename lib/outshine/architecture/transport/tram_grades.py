@@ -5,7 +5,6 @@ import shapely
 
 from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import triangle_weights
-from outshine.terrain.ground_surface import terrain_triangles
 
 from .grade_constraints import ROAD_CROSSFALL_LIMIT, axial_frames, corridor_faces
 from .heights import (
@@ -23,7 +22,13 @@ from .road_grade_contacts import (
     GRADE_CHANGE_PER_M,
     sample_weights,
 )
-from .road_grades import GRADE_BUDGET, GRADE_SUPPORT_M, SHOULDER_GRADE, _patches
+from .road_grades import (
+    GRADE_BUDGET,
+    GRADE_SUPPORT_M,
+    SHOULDER_GRADE,
+    GradeMesh,
+    _patches,
+)
 from .tram_rails import RAIL_HEAD_SPACING_M, RAIL_HEAD_WIDTH_M, track_offsets
 from .weighted_heights._solve import solve
 
@@ -157,13 +162,14 @@ def fit_tram_grades(
     tunnel_cover=(),
     focus=None,
     smooth_length=0.0,
+    mesh=None,
 ):
     """Regrade shared pavement while retaining fixed terrain and structural contacts."""
     if not trams:
         return vertices
     xy = vertices[:, :2]
-    faces = terrain_triangles(quads)
-    index = shapely.STRtree(shapely.polygons(xy[faces]))
+    mesh = mesh or GradeMesh(vertices, quads)
+    faces, index = mesh.faces, mesh.index
     tram_faces, frames = _tram_faces(index, trams)
     border = ((xy == xy.min(axis=0)) | (xy == xy.max(axis=0))).any(axis=1)
     cover_nodes = np.zeros(len(vertices), dtype=bool)

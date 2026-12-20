@@ -19,7 +19,9 @@ from outshine.architecture.transport.road_benches import (
 )
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_grades import (
+    GradeMesh,
     _reserved_cells,
+    _walk_contacts,
     carriageway_width,
     fit_road_grades,
     layered_grade_contacts,
@@ -57,6 +59,39 @@ from outshine.world.view import support_height
 
 
 class RoadGradeTest(unittest.TestCase):
+    def test_walk_filter_keeps_diagonals_tangencies_and_forks(self):
+        axis = np.arange(33) + 1e7
+        mesh = GradeMesh(*lattice(axis, axis, np.zeros((33, 33))))
+        tags = {"class": "path", "subclass": "footway", "surface": "asphalt", "width": 2}
+        width = at_grade_width(tags)
+        paths = [
+            [(-5, i), (37, i + 16)] for i in range(-12, 5)
+        ] + [
+            [(0, 0), (-10, 0)],
+            [(0, 0), (0, -10)],
+            [(0, 0), (10, 10)],
+            [(10, 10), (0, 0)],
+            [(20, 32 + width / 2), (30, 32 + width / 2)],
+            [(40, 40), (41, 41)],
+        ]
+        line = shapely.multilinestrings(np.asarray(paths) + axis[0])
+        features = [("transportation", line, tags)]
+        expected = np.unique(corridor_faces(mesh.index, [line], width)[0])
+        forks = mesh.index.query(shapely.Point(axis[0], axis[0]), predicate="intersects")
+
+        def check():
+            contacts, joints = _walk_contacts(mesh, features)
+            np.testing.assert_array_equal(contacts, expected)
+            np.testing.assert_array_equal(joints, forks)
+
+        check()
+        with patch(
+            "outshine.architecture.transport.grade_constraints.bounded_pairs",
+            return_value=None,
+        ) as pairs:
+            check()
+            pairs.assert_called_once()
+
     def test_disjoint_walks_do_not_grade_the_gap_between_them(self):
         paths = (
             shapely.MultiLineString([[(0, 0), (2, 0)], [(8, 0), (8, 2)]]),

@@ -28,6 +28,7 @@ from outshine.architecture.transport.road_crossfall import (
     grade_crossfall,
 )
 from outshine.architecture.transport.road_grades import (
+    GradeMesh,
     carriageway_axes,
     carriageway_width,
     fit_road_grades,
@@ -651,10 +652,11 @@ class RoadTerrain:
         adjusted = False
         if roads or trams:
             vertices, quads = lattice(axes[:, 0], axes[:, 1], heights)
+            mesh = GradeMesh(vertices, quads)
             if trams and carriageways:
                 water = [shape for name, shape, _ in local if name == "water"]
                 fitted = street_datum(
-                    vertices, quads, trams, carriageways, water, features=local
+                    vertices, quads, trams, carriageways, water, features=local, mesh=mesh
                 )
                 adjusted = fitted is not vertices
                 vertices = fitted
@@ -676,6 +678,7 @@ class RoadTerrain:
                     tuple(_reservations(local, joints=joints)),
                     axes=(*carriageways, *departures),
                     features=local,
+                    mesh=mesh,
                 ).vertices
             if trams:
                 protected, covered = _tram_reservations(local, plazas)
@@ -686,6 +689,7 @@ class RoadTerrain:
                     carriageways,
                     protected,
                     tunnel_cover=covered,
+                    mesh=mesh,
                 )
             heights = vertices[:, 2].reshape(heights.shape)
         return TerrainTile(longitude, latitude, heights, adjusted)
@@ -771,10 +775,11 @@ class RoadTerrain:
         )
         protected, covered = _tram_reservations(local, plazas)
         original = vertices
+        mesh = GradeMesh(vertices, quads)
         if any(surface.street_adjusted for surface in surfaces):
             water = [shape for name, shape, _ in local if name == "water"]
             vertices = street_datum(
-                vertices, quads, trams, roads, water, features=local, seam=focus
+                vertices, quads, trams, roads, water, features=local, seam=focus, mesh=mesh
             )
         fit = fit_tram_grades(
             vertices,
@@ -784,6 +789,7 @@ class RoadTerrain:
             protected,
             tunnel_cover=covered,
             focus=focus,
+            mesh=mesh,
             smooth_length=max(ROAD_WIDTH.values()) / 2,
         )
         return None if fit is original else fit[:, 2].reshape((CELLS_PER_TILE + 1,) * 2)
