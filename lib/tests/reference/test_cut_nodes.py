@@ -6,7 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.cut_cells import crossing_cells
-from outshine.geometry.cut_nodes import _grid_edges, cut_nodes
+from outshine.geometry.cut_nodes import _grid_edges, _pixels, cut_nodes
 
 
 class CutNodesTest(unittest.TestCase):
@@ -21,6 +21,26 @@ class CutNodesTest(unittest.TestCase):
         lines = lines[shapely.get_num_coordinates(lines) > 1]
         np.testing.assert_array_equal(sizes, shapely.get_num_coordinates(lines))
         np.testing.assert_array_equal(xy, shapely.get_coordinates(lines))
+
+    def test_local_pixel_keys_match_axis_order_across_the_unsigned_limit(self):
+        for axis in range(2):
+            for span in (2**32 - 1, 2**32, 2**32 + 1):
+                with self.subTest(axis=axis, span=span):
+                    low = np.array([-7_000_000_000., -1_000_000_000.])
+                    step = np.zeros(2)
+                    step[axis] = span
+                    xy = low + [step, [0., 0.], step, [.5, -.5], [0., 1.]]
+                    hits = low + np.array([[0., 1.], [1., 1.]])
+                    pixels, inverse, nodes = _pixels(xy, hits, 1.)
+                    snapped = np.floor(np.vstack((xy, hits)) + .5)
+                    expected, ids, counts = np.unique(
+                        snapped, axis=0, return_inverse=True, return_counts=True,
+                    )
+                    np.testing.assert_array_equal(pixels, expected)
+                    np.testing.assert_array_equal(inverse, ids[:len(xy)])
+                    shared = counts > 1
+                    shared[ids[len(xy):]] = True
+                    np.testing.assert_array_equal(nodes, shared)
 
     def test_crossings_with_turns_and_reversed_overlaps(self):
         rings = shapely.linestrings([

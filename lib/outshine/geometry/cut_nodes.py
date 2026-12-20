@@ -84,12 +84,19 @@ def _crossings(query, a, b, scale, terrain_count):
 
 
 def _pixels(xy, crossings, scale):
-    # A vertex belongs to exactly one half-open square. Keep distinct XY
-    # pairs without packing potentially large world coordinates into integers.
+    # The snapped coordinates are exact integers. Sort one local key when
+    # both spans fit, retaining the two-axis order on wider world windows.
     coords = np.floor(np.concatenate((xy, crossings)) * scale + 0.5)
     x, y = coords.T
-    order = np.lexsort((y, x))
-    first = np.r_[True, (np.diff(x[order]) != 0) | (np.diff(y[order]) != 0)]
+    west, south = x.min(), y.min()
+    if x.max() - west < 2**32 and y.max() - south < 2**32:
+        key = (x - west).astype(np.uint64) << 32
+        key |= (y - south).astype(np.uint64)
+        order = np.argsort(key)
+        first = np.r_[True, np.diff(key[order]) != 0]
+    else:
+        order = np.lexsort((y, x))
+        first = np.r_[True, (np.diff(x[order]) != 0) | (np.diff(y[order]) != 0)]
     inverse = np.empty_like(order)
     inverse[order] = first.cumsum() - 1
     nodes = np.bincount(inverse) > 1
