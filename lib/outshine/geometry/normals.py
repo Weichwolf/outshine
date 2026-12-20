@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from .mesh_buffers import ordered_rows
+from .mesh_buffers import grouped_positions, ordered_rows
 
 
 def face_vectors(vertices, triangles):
@@ -50,6 +50,9 @@ def vertex_normals(vertices, triangles, *, used=None, area_floor=1e-15):
 
 def _weld_groups(keys):
     """Group rounded XYZ positions, retaining the first vertex of each group."""
+    grouped = grouped_positions(keys, sorted_rows=False)
+    if grouped is not None:
+        return grouped
     if len(keys) < 8192:
         return ordered_rows(keys)
     # The normal pass only needs row equality. Sort one spatial hash and

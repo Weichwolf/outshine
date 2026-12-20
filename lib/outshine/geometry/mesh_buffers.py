@@ -1,9 +1,12 @@
 """Accumulate indexed surface geometry by material."""
 
+from contextvars import ContextVar
 from typing import NamedTuple
 
 import numpy as np
 import shapely
+
+row_leaders = ContextVar("row_leaders", default=None)
 
 
 class SurfaceDraw(NamedTuple):
@@ -184,8 +187,35 @@ def grouped_rows(labels):
     yield keys[start], order[start:]
 
 
+def grouped_positions(points, *, sorted_rows):
+    """Find exact first occurrences on compute devices, if available."""
+    kernel = row_leaders.get()
+    if kernel is None or len(points) < 65536:
+        return None
+    leaders = kernel(points)
+    if leaders is None:
+        return None
+    first = np.flatnonzero(leaders == np.arange(len(points), dtype=np.uint32))
+    if len(first) == len(points) and not sorted_rows:
+        return first, first
+    if sorted_rows:
+        unique = points[first]
+        first = first[np.lexsort(unique.T[::-1])]
+    index = np.empty(len(points), dtype=np.intp)
+    index[first] = np.arange(len(first))
+    return first, index[leaders]
+
+
 def ordered_rows(points):
     """Return the first occurrence and sorted group number for each row."""
+    return unique_rows(points, sorted_rows=True)
+
+
+def unique_rows(points, *, sorted_rows=False):
+    """Group repeated samples whose query results are restored to input order."""
+    grouped = grouped_positions(points, sorted_rows=sorted_rows)
+    if grouped is not None:
+        return grouped
     order = np.lexsort(points.T[::-1])
     start = np.zeros(len(points), dtype=bool)
     start[:1] = True
