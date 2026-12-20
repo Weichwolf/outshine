@@ -10,6 +10,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw
 from outshine.geometry.segment_crossings import (
     crossing_mask,
+    segment_clearance,
     segment_distance,
     triangle_parents,
 )
@@ -1150,6 +1151,29 @@ class GroundSurfaceTest(unittest.TestCase):
         project.assert_called_once()
         self.assertTrue(np.all(project.call_args.args[0] > 0))
         np.testing.assert_array_equal(actual, expected)
+
+    def test_segment_owners_match_nearest_traversal_across_batches(self):
+        lines = shapely.linestrings([
+            [(-20, -1), (20, -1)], [(-20, 1), (20, 1)], [(0, 1), (0, 10)],
+        ])
+        owners = np.array([8, 3, 3])
+        xy = np.tile([[0., 0.], [2., 0.], [5., -3.], [5., -3.000001],
+                      [0., 10.], [0., 1.], [30., 1.]], (1200, 1))
+        for copies in (1, 12):
+            index = shapely.STRtree(np.tile(lines, copies))
+            priority = np.tile(owners, copies)
+            (rows, ids), distances = index.query_nearest(
+                shapely.points(xy), max_distance=2., return_distance=True,
+            )
+            order = np.lexsort((priority[ids], distances, rows))
+            _, first = np.unique(rows[order], return_index=True)
+            chosen = order[first]
+            expected = np.full(len(xy), -1)
+            expected[rows[chosen]] = ids[chosen]
+            gaps, nearest = segment_clearance(index, owners=priority)(xy, 2.)
+            np.testing.assert_array_equal(nearest, expected)
+            np.testing.assert_array_equal(gaps[rows[chosen]], distances[chosen])
+            self.assertTrue(np.isinf(gaps[expected < 0]).all())
 
     def test_segment_distance_matches_original_edges_and_endpoints(self):
         rng = np.random.default_rng(925)

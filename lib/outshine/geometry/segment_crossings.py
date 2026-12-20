@@ -152,8 +152,8 @@ def crossing_mask(xy, lines, segments):
     return hits
 
 
-def segment_clearance(index):
-    """Build a bounded nearest-distance query for an index of two-point segments."""
+def segment_clearance(index, *, owners=None):
+    """Query distances to segments and optionally return IDs with ties in owner order."""
     @lru_cache(maxsize=1)
     def band(reach):
         # Round outwards so the envelope includes points at the search limit.
@@ -168,6 +168,8 @@ def segment_clearance(index):
 
     def clearance(xy, reach, *, points=None):
         result = np.full(len(xy), np.inf)
+        if owners is not None:
+            nearest = np.full(len(xy), -1, dtype=np.intp)
         # A second tree only pays for itself with enough sample positions.
         search = None
         if reach is not None and 0 < reach < np.inf and len(xy) >= max(128, len(index) // 4):
@@ -178,12 +180,8 @@ def segment_clearance(index):
             # A cluster of overlapping envelopes should only switch its
             # own batch to nearest-neighbour traversal.
             pairs = bounded_pairs(search, samples, 16 * len(samples)) if search is not None else None
-            if pairs is None:
-                (hits, _), gaps = index.query_nearest(
-                    samples, max_distance=reach, all_matches=False, return_distance=True,
-                )
-                result[first + hits] = gaps
-            else:
+            ties = None
+            if pairs is not None:
                 hits, segments = pairs
                 if len(hits) < 256:
                     gaps = shapely.distance(samples[hits], index.geometries[segments])
@@ -193,9 +191,34 @@ def segment_clearance(index):
                     gaps = segment_distance(
                         x[hits], y[hits], x0[segments], y0[segments], x1[segments], y1[segments],
                     )
-                np.minimum.at(result[first:first + len(samples)], hits, gaps)
-        if search is not None:
-            result[result > reach] = np.inf
+                best = result[first:first + len(samples)]
+                np.minimum.at(best, hits, gaps)
+                best[best > reach] = np.inf
+                if owners is None:
+                    continue
+                chosen = gaps == best[hits]
+                rows = hits[chosen]
+                nearest[first + rows] = segments[chosen]
+                # GEOS traversal order decides ties within one owner. Repeat
+                # only those queries where multiple segments share a minimum.
+                ties = np.flatnonzero(np.bincount(rows) > 1)
+                if not len(ties):
+                    continue
+                samples = samples[ties]
+            (hits, ids), gaps = index.query_nearest(
+                samples, max_distance=reach, all_matches=owners is not None, return_distance=True,
+            )
+            if owners is not None:
+                order = np.lexsort((owners[ids], gaps, hits))
+                _, starts = np.unique(hits[order], return_index=True)
+                chosen = order[starts]
+                hits, gaps = hits[chosen], gaps[chosen]
+                if ties is not None:
+                    hits = ties[hits]
+                nearest[first + hits] = ids[chosen]
+            result[first + hits] = gaps
+        if owners is not None:
+            return result, nearest
         return result
 
     return clearance

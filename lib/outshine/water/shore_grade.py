@@ -207,31 +207,27 @@ class ShoreGrade:
         x, y = np.floor((xy - origin) / pitch).astype(int).T
         return np.flatnonzero(cells[x.clip(-1, len(cells) - 1), y.clip(-1, cells.shape[1] - 1)])
 
-    def _nearest_bank(self, xy):
-        """Resolve shared cut corners once, keeping the original sampling order."""
+    @cached_property
+    def _bank_query(self):
         index, owners = self.coast_segments
-        inverse = None
-        if len(xy) >= 256:
-            first, groups = ordered_rows(xy)
-            if len(first) < len(xy):
-                inverse = groups
-                xy = xy[first]
+        return segment_clearance(index, owners=owners)
+
+    def _nearest_bank(self, xy, *, sorted_xy):
+        # Stacked surfaces share a bank search even when their heights differ.
+        groups = None
+        if sorted_xy and len(xy):
+            x, y = xy.T
+            starts = np.r_[True, (x[1:] != x[:-1]) | (y[1:] != y[:-1])]
+            if not starts.all():
+                groups = starts.cumsum() - 1
+                xy = xy[starts]
         points = shapely.points(xy)
-        (rows, segments), distances = index.query_nearest(
-            points, max_distance=SHORE_REACH_M, return_distance=True
-        )
-        order = np.lexsort((owners[segments], distances, rows))
-        # Use the nearest segment, then body order for coincident contacts.
-        _, first = np.unique(rows[order], return_index=True)
-        chosen = order[first]
-        vertices = rows[chosen]
-        if inverse is not None:
-            lookup = np.full(len(points), -1, dtype=int)
-            lookup[vertices] = chosen
-            hits = lookup[inverse]
-            vertices = np.flatnonzero(hits >= 0)
-            chosen = hits[vertices]
-        return vertices, points[rows[chosen]], segments[chosen], distances[chosen]
+        distances, segments = self._bank_query(xy, SHORE_REACH_M, points=points)
+        if groups is not None:
+            distances, segments = distances[groups], segments[groups]
+        vertices = np.flatnonzero(segments >= 0)
+        rows = vertices if groups is None else groups[vertices]
+        return vertices, points[rows], segments[vertices], distances[vertices]
 
     @cached_property
     def _stages(self):
@@ -255,17 +251,30 @@ class ShoreGrade:
     def heights(self, source, ground):
         if not len(ground) or not self.contacts:
             return ground[:, 2]
-        index, owners = self.coast_segments
-        if not len(index):
+        if not len(self.coast_segments[0]):
             return ground[:, 2].astype(float)
         candidates = self._bank_rows(ground[:, :2]) if len(ground) >= 1024 else np.arange(len(ground))
-        vertices, bank_points, segment_ids, distances = self._nearest_bank(ground[candidates, :2])
+        # Adjacent cut faces repeat their corners. Fit each shared sample once,
+        # including its elevation so stacked surfaces retain separate profiles.
+        if len(candidates) >= 256:
+            first, inverse = ordered_rows(ground[candidates, :3])
+            unique = candidates[first]
+            heights = self._fit_heights(source, ground, unique, sorted_xy=True)
+            heights[candidates] = heights[unique][inverse]
+            return heights
+        return self._fit_heights(source, ground, candidates, sorted_xy=False)
+
+    def _fit_heights(self, source, ground, candidates, *, sorted_xy):
+        index, owners = self.coast_segments
+        vertices, bank_points, segment_ids, distances = self._nearest_bank(
+            ground[candidates, :2], sorted_xy=sorted_xy,
+        )
         if not len(distances):
             return ground[:, 2].astype(float)
+        vertices = candidates[vertices]
         bodies = owners[segment_ids]
         distance = np.maximum(distances - CONTACT_TOLERANCE_M, 0)
         influence = 1 - smoothstep(distance / SHORE_REACH_M)
-        vertices = candidates[vertices]
         xy = ground[vertices, :2]
         blended_rows, nearest_weight, peer_stage = self.channel_shore.levels(
             source, bank_points, xy, bodies, distances, SHORE_REACH_M,
