@@ -1,11 +1,15 @@
 """Pack reference textures and their own mip chains into one sampler."""
 
+from contextlib import ExitStack
 from dataclasses import dataclass
 from enum import IntEnum
 from math import ceil, isqrt
+from pathlib import Path
 
 import moderngl
 import numpy as np
+
+from outshine.rendering.screen import SCREEN
 
 
 class SurfaceMap(IntEnum):
@@ -41,7 +45,7 @@ class SurfaceMap(IntEnum):
 
 MAX_LEVELS = 15
 WIDTH_ALIGNMENT = 64
-DTYPES = {"f1": np.uint8, "f2": np.float16, "f4": np.float32}
+PACK_SHADER = Path(__file__).with_name("shaders") / "surface_pack.frag"
 
 
 def atlas_defines():
@@ -103,6 +107,33 @@ def pack_regions(sizes, limit):
         width = min(limit, width * 2)
 
 
+def _pack_levels(ctx, atlas, levels, rects, wrapped, unit):
+    """Copy each mip and its one-texel border without a GPU readback."""
+    with ExitStack() as resources:
+        frame = ctx.framebuffer([atlas])
+        resources.callback(frame.release)
+        program = ctx.program(vertex_shader=SCREEN, fragment_shader=PACK_SHADER.read_text())
+        resources.callback(program.release)
+        triangle = ctx.vertex_array(program, [])
+        resources.callback(triangle.release)
+        scope = ctx.scope(framebuffer=frame, enable_only=0)
+        resources.callback(scope.release)
+        resources.enter_context(scope)
+        program["sourceMap"].value = unit
+        program["normalized"].write(np.arange(256, dtype="f4") / 255)
+        for (texture, level, _), (x, y, w, h) in zip(levels[1:], rects[1:], strict=True):
+            if isinstance(texture, ReservedMipChain):
+                continue
+            if level == 0:
+                texture.use(unit)
+                program["wrapped"].value = texture in wrapped
+                program["byteInput"].value = texture.dtype == "f1"
+            ctx.viewport = (x - 1, y - 1, w + 2, h + 2)
+            program["level"].value = level
+            program["origin"].value = (x, y)
+            triangle.render(vertices=3)
+
+
 def upload_surface_atlas(ctx, prog, maps, unit, *, repeat=()):
     """Keep the driver-generated mip texels and filter them within padded regions."""
     wrapped = {maps[role] for role in repeat}
@@ -122,28 +153,7 @@ def upload_surface_atlas(ctx, prog, maps, unit, *, repeat=()):
     atlas.filter = (moderngl.LINEAR, moderngl.LINEAR)
     x, y, _, _ = rects[0]
     atlas.write(np.zeros((3, 3, 4), dtype="f4"), viewport=(x - 1, y - 1, 3, 3))
-    for (texture, level, (w, h)), (x, y, _, _) in zip(
-        levels[1:], rects[1:], strict=True
-    ):
-        if isinstance(texture, ReservedMipChain):
-            continue
-        image = np.frombuffer(
-            texture.read(level=level, alignment=1), DTYPES[texture.dtype]
-        )
-        region = np.zeros((h + 2, w + 2, 4), dtype="f4")
-        data = image.reshape(h, w, texture.components)
-        destination = region[1:-1, 1:-1]
-        destination[..., : texture.components] = data
-        if texture.dtype == "f1":
-            destination[..., : texture.components] /= 255.0
-        if texture.components < 4:
-            destination[..., 3] = 1.0
-        first, last = (-2, 1) if texture in wrapped else (1, -2)
-        region[1:-1, 0] = region[1:-1, first]
-        region[1:-1, -1] = region[1:-1, last]
-        region[0] = region[first]
-        region[-1] = region[last]
-        atlas.write(region, viewport=(x - 1, y - 1, w + 2, h + 2))
+    _pack_levels(ctx, atlas, levels, rects, wrapped, unit)
 
     directory = np.zeros((len(SurfaceMap) * (MAX_LEVELS + 1), 4), dtype="i4")
     for role in SurfaceMap:
