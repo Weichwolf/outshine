@@ -35,11 +35,7 @@ def _successors(points, vectors, node):
         node = np.empty_like(order)
         node[order] = np.cumsum(first)
 
-    # Every disconnected component has a leftmost endpoint. Compare the far
-    # endpoints, since a line can turn before reaching its next graph node.
-    heads = order[first]
-    left = np.minimum.reduceat(points[order ^ 1, 0], np.flatnonzero(first)) >= points[heads, 0]
-    return successor, node, points[heads[left]]
+    return successor, node
 
 
 def _faces(xy, start, paths, sizes, offsets):
@@ -100,18 +96,27 @@ def _short_faces(xy, start, lengths, successor, node):
             continue
         closed = paths[:step + 1, complete].T
         # Repeated nodes can separate an inner cycle or a dangling edge.
-        distinct = np.all(np.diff(np.sort(node[closed], axis=1), axis=1) > 0, axis=1)
-        # A bent open line traversed in both directions has enough corners
-        # to form a ring but encloses no face. Two different arcs can.
-        if closed.shape[1] == 2:
-            distinct &= (closed[:, 0] ^ 1) != closed[:, 1]
-        sizes = lengths[closed]
-        simple = distinct & (sizes.sum(axis=1) >= 3)
-        if not simple.any():
-            continue
-        closed = closed[simple]
+        # Compare the common triangles and quads directly. A closed walk
+        # with three or more edges already has enough corners for a ring.
+        corners = node[closed.T]
+        if step == 1:
+            # A bent line out and back encloses nothing. Two arcs can.
+            a, b = closed.T
+            simple = (corners[0] != corners[1]) & ((a ^ 1) != b) & (lengths[a] + lengths[b] >= 3)
+        elif step == 2:
+            a, b, c = corners
+            simple = (a != b) & (b != c) & (c != a)
+        elif step == 3:
+            a, b, c, d = corners
+            simple = (a != b) & (a != c) & (a != d) & (b != c) & (b != d) & (c != d)
+        else:
+            simple = np.all(np.diff(np.sort(corners.T, axis=1), axis=1) > 0, axis=1)
+        if not simple.all():
+            closed = closed[simple]
+            if not len(closed):
+                continue
         offsets = np.arange(len(closed) + 1) * closed.shape[1]
-        faces, shell = _faces(xy, start, closed.ravel(), sizes[simple].ravel(), offsets)
+        faces, shell = _faces(xy, start, closed.ravel(), lengths[closed.ravel()], offsets)
         closed = closed[shell]
         polygons[closed[:, 0]] = faces[shell]
         owner[closed] = closed[:, :1]
@@ -122,7 +127,7 @@ def _long_faces(xy, start, lengths, successor, node, polygons, owner):
     """Trace the remaining cycles in logarithmic passes over unresolved rays."""
     edges = np.flatnonzero(owner < 0)
     if len(edges) <= SHORT_CYCLE:
-        return
+        return edges
     # Completed faces are whole cycles. Reindex the remaining permutation
     # locally and double the covered span until each edge sees its first ray.
     jump = np.searchsorted(edges, successor[edges])
@@ -136,6 +141,10 @@ def _long_faces(xy, start, lengths, successor, node, polygons, owner):
         jump = jump[jump]
         span *= 2
     counts = np.bincount(head, minlength=len(edges))
+    # Every component has an exterior walk, which cannot be an accepted
+    # clockwise shell. One endpoint per remaining walk detects any component
+    # nested inside a shell, including loops with bends between graph nodes.
+    witnesses = edges[counts != 0]
     # Repeated graph nodes may separate touching loops or a dangling branch.
     order = np.lexsort((node[edges], head))
     repeated = (np.diff(head[order]) == 0) & (np.diff(node[edges[order]]) == 0)
@@ -143,7 +152,7 @@ def _long_faces(xy, start, lengths, successor, node, polygons, owner):
     counts[counts <= SHORT_CYCLE] = 0
     heads = np.flatnonzero(counts)
     if not len(heads):
-        return
+        return witnesses
     # Each distance runs forward to the first ray, so reverse it within
     # the cycle to recover the exact directed edge order.
     ends = counts.cumsum()
@@ -157,6 +166,7 @@ def _long_faces(xy, start, lengths, successor, node, polygons, owner):
     polygons[first] = faces[shell]
     accepted = np.repeat(shell, counts[heads])
     owner[paths[accepted]] = np.repeat(first, counts[heads[shell]])
+    return witnesses[owner[witnesses] < 0]
 
 
 def _shell_edges(cells, edges, points, targets):
@@ -193,15 +203,17 @@ def _line_cells(xy, sizes, vertices=None, *, lines=None):
     graph = _successors(points, targets - points, None if vertices is None else vertices[start])
     if graph is None:
         return None
-    successor, node, minima = graph
+    successor, node = graph
     lengths = np.repeat(sizes - 1, 2)
     polygons, owner = _short_faces(xy, start, lengths, successor, node)
-    _long_faces(xy, start, lengths, successor, node, polygons, owner)
+    witnesses = _long_faces(xy, start, lengths, successor, node, polygons, owner)
     active = owner == np.arange(len(owner))
     heads = np.flatnonzero(active)
     # A disconnected island inside a shell needs GEOS hole assignment.
-    rows, _ = shapely.STRtree(shapely.points(minima)).query(polygons[heads], predicate="contains")
-    active[heads[rows]] = False
+    if len(witnesses) > 1:
+        tree = shapely.STRtree(shapely.points(points[witnesses]))
+        rows, _ = tree.query(polygons[heads], predicate="contains")
+        active[heads[rows]] = False
     fast = (owner >= 0) & active[owner]
     # Removing only edges shared by two completed faces preserves every
     # remaining face. Ignore the new perimeters around groups of fast faces.
