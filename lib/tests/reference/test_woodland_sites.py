@@ -239,6 +239,36 @@ class WoodlandSitesTest(unittest.TestCase):
             np.testing.assert_array_equal(clear(xy[:1000]), expected[:1000])
             dense.assert_called_once()
 
+    def test_regional_stem_grid_matches_offsets_at_extrema_and_repeated_sites(self):
+        woods = shapely.box(-150, -150, 150, 150)
+        house = shapely.box(-100, -100, -95, -90)
+        junction = shapely.MultiLineString([
+            [(-90, 0), (75, 3), (80, 10)], [(40, -70), (35, 50)],
+        ])
+        features = [
+            ("building", house, {}),
+            ("transportation", junction, {"class": "primary", "width": 12}),
+            ("water", shapely.box(90, 90, 100, 100), {}),
+        ]
+        offsets = [
+            *woodland_surface_reservations(features, stems=True),
+            *woodland_route_reservations(woods, features),
+        ]
+        edge = shapely.get_coordinates(offsets)
+        grid = np.mgrid[-101:102, -101:102].reshape(2, -1).T
+        xy = np.vstack((grid, edge, edge, edge - 1e-8, edge + 1e-8))
+        expected = ~np.logical_or.reduce([shapely.intersects_xy(g, *xy.T) for g in offsets])
+        with patch("shapely.points", wraps=shapely.points) as points:
+            np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
+        self.assertTrue(all(len(call.args[0]) < len(xy) for call in points.call_args_list))
+
+    def test_dense_overlapping_openings_fall_back_to_exact_queries(self):
+        woods = shapely.box(-150, -150, 150, 150)
+        rings = shapely.GeometryCollection([shapely.box(-90, -90, 90, 90).boundary] * 20)
+        xy = np.mgrid[-100:101, -100:101].reshape(2, -1).T
+        expected = ~shapely.intersects_xy(rings.geoms[0], *xy.T)
+        np.testing.assert_array_equal(woodland_stem_filter(woods, (), rings)(xy), expected)
+
     def test_quantized_path_uses_snapped_setback(self):
         woods = shapely.box(-50, -50, 50, 50)
         path = shapely.set_precision(shapely.LineString([(-5, 0), (5, 0)]), 1.)
