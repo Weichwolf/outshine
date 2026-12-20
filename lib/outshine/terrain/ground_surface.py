@@ -26,6 +26,7 @@ from outshine.architecture.transport.route_class import (
 from outshine.geometry import triangle_projection
 from outshine.geometry.cut_cells import crossing_cells
 from outshine.geometry.cut_nodes import CutRings
+from outshine.geometry.cut_samples import CutSamples
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.mesh_buffers import grouped_rows
 from outshine.geometry.point_grid import PointGrid
@@ -1073,6 +1074,8 @@ def surface_labels(points, base, footprints, *, cover_base=None):
     if pending is None or len(pending):
         # The GPU defers uncertain boundary predicates to the exact search.
         subset = points if pending is None else np.asarray(points)[pending]
+        if isinstance(subset, np.ndarray) and subset.ndim == 2:
+            subset = shapely.points(subset)
         matched, sample = shapely.STRtree(subset).query(parts, predicate="contains")
         if result is not None:
             sample = pending[sample]
@@ -1340,8 +1343,8 @@ def partition_triangles(
 def _split_crossings(ground, materials, footprints, cover_base, source, rings, edges):
     # A micron grid makes coincident edges stable during noding.
     grid = 1e-6
-    cells = crossing_cells(rings, edges, grid)
-    samples = shapely.point_on_surface(cells)
+    cells = crossing_cells(rings, edges, grid, compact=True)
+    samples = cells.points if isinstance(cells, CutSamples) else shapely.point_on_surface(cells)
     cell, parent = triangle_parents(ground, source, samples)
     labels = surface_labels(
         samples[cell], materials[parent], footprints, cover_base=cover_base,
@@ -1357,7 +1360,7 @@ def _split_crossings(ground, materials, footprints, cover_base, source, rings, e
         stops = ends[group:last + 1]
         rows = order[start:stops[-1]]
         meshes = triangle_projection.project_groups(
-            cells[cell[rows]], ground[parent[rows]], np.diff(np.r_[start, stops]),
+            cells, ground[parent[rows]], np.diff(np.r_[start, stops]), rows=cell[rows],
             corner_tolerance=0.500001 * grid,
         )
         for stop, mesh in zip(stops, meshes, strict=True):
