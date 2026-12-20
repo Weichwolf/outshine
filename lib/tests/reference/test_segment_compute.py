@@ -64,6 +64,32 @@ class SegmentComputeTest(unittest.TestCase):
         with self.compute(self.context()):
             np.testing.assert_array_equal(grid_crossings(faces, lines), expected)
 
+    def test_long_queries_cover_each_cell_once_and_reject_parallel_misses(self):
+        x = np.arange(1024, dtype=float) + .5
+        segments = np.column_stack((x, np.zeros_like(x), x, np.ones_like(x)))
+        queries = np.array([[0., 0., 1024., 1.], [1024., 0., 0., 1.]])
+        with self.compute(self.context()):
+            with segment_grid.get()(segments) as search:
+                rows, edges = search(queries)
+                np.testing.assert_array_equal(
+                    np.sort(rows * len(x) + edges), np.arange(2 * len(x)),
+                )
+            with segment_grid.get()(np.tile([0., 0., 10., 10.], (16, 1))) as search:
+                rows, _ = search(np.array([[1., 2., 8., 9.], [1., 1., 8., 8.]]))
+                np.testing.assert_array_equal(rows, np.ones(16))
+
+    def test_snap_box_uses_extreme_corners_for_both_segment_slopes(self):
+        boxes = np.array([[2., 2.9, 3., 3.9], [2., 3., 3., 4.], [2., 3.1, 3., 4.1]])
+        with self.compute(self.context()):
+            for end in (10., -10.):
+                segment = np.tile([0., 0., 10., end], (16, 1))
+                bounds = boxes.copy()
+                if end < 0:
+                    bounds[:, [1, 3]] = -boxes[:, [3, 1]]
+                with segment_grid.get()(segment) as search:
+                    rows, _ = search(bounds, np.full(16, 3), np.full(16, 4))
+                    np.testing.assert_array_equal(np.sort(rows), np.repeat([0, 1], 16))
+
     def test_overloaded_grid_discards_partial_results(self):
         lines = np.tile([[-10., -10.], [10., 10.]], (1024, 1, 1))
         faces = np.tile([[0., 0.], [1., 0.], [0., 1.]], (8192, 1, 1))
