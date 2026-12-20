@@ -9,7 +9,7 @@ from outshine.geometry import partition_cache
 from outshine.geometry.mesh_buffers import SurfaceDraw
 from outshine.terrain import surface_partition as regional
 from outshine.terrain.forest_roadside import WalkMargin, subdivide_open_shoulder
-from outshine.terrain.ground_surface import clip_route_areas
+from outshine.terrain.ground_surface import _route_mask, clip_route_areas
 from outshine.terrain.native_tracks import NativeTracks, native_track_surfaces
 
 
@@ -277,6 +277,39 @@ class RegionalPartitionTest(TestCase):
         self.assertNotEqual(draw(), expected)
         way["geometry"]["coordinates"][0] = (0, 25)
         self.assertEqual(draw(), draw(cache=None))
+
+    def test_route_mask_keeps_complete_rings_and_boundary_contacts(self):
+        hole = shapely.box(-1, -1, 1, 1)
+        ring = shapely.box(-2, -2, 2, 2).difference(hole)
+        touching = shapely.box(5, 1, 8, 2)
+        remote = [shapely.box(x, 0, x + 1, 1) for x in range(20, 60, 2)]
+        mask = shapely.MultiPolygon([ring, *remote, touching])
+        surface = shapely.box(-3, -1, 5, 1)
+        selected = _route_mask(surface, mask)
+        self.assertEqual(selected.wkb, shapely.MultiPolygon([ring, touching]).wkb)
+        self.assertTrue(surface.difference(selected).equals(surface.difference(mask)))
+        self.assertTrue(_route_mask(shapely.box(-10, 0, -8, 1), mask).is_empty)
+        fixed = shapely.set_precision(mask, 0.5)
+        self.assertIs(_route_mask(surface, fixed), fixed)
+        self.assertIs(_route_mask(shapely.set_precision(surface, 0.5), mask), mask)
+
+    def test_regional_unpaved_routes_preserve_paved_crossings_and_path_priority(self):
+        features = [
+            (shapely.LineString([(x, -8), (x, 8)]), {"class": "path" if x % 20 else "service", "surface": "asphalt"})
+            for x in range(0, 400, 10)
+        ]
+        features.extend([
+            (shapely.LineString([(-5, 0), (25, 0)]), {"class": "track", "surface": "dirt"}),
+            (shapely.LineString([(5, -6), (15, 6)]), {"class": "path", "surface": "gravel"}),
+        ])
+        domain = shapely.box(-10, -10, 410, 10)
+        with patch("outshine.terrain.ground_surface._route_mask", side_effect=lambda _, mask: mask):
+            expected = regional.at_grade_routes(features, domain, focal=1000.)
+        actual = regional.at_grade_routes(features, domain, focal=1000.)
+        for name, surface in expected.items():
+            self.assertTrue(actual[name].equals(surface), name)
+        self.assertGreater(actual["unpaved road"].area, 0)
+        self.assertGreater(actual["unpaved path"].area, 0)
 
     def test_disconnected_route_groups_keep_overlaps_holes_and_edge_contacts(self):
         groups = [
