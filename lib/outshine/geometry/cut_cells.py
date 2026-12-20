@@ -187,7 +187,7 @@ def cut_cells(border):
 
 def crossing_cells(rings, edges, grid):
     """Split terrain at footprint edges, preserving GEOS traversal order."""
-    if len(rings) >= 1024:
+    if len(rings) >= 512:
         paths = cut_nodes(rings, edges, grid)
         if paths is not None:
             cells = _line_cells(*paths)

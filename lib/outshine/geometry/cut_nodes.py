@@ -1,7 +1,9 @@
 """Snap-round noded terrain and footprint lines on a common XY grid."""
 
 from contextlib import nullcontext
+from fractions import Fraction
 from functools import lru_cache
+from itertools import pairwise
 
 import numpy as np
 import shapely
@@ -95,6 +97,44 @@ def _pixels(xy, crossings, scale):
     return coords[order[first]], inverse[:len(xy)], nodes
 
 
+def _corner_contact(a, b, splits, pixel, scale):
+    """Test a corner tie after noding, in the same scaled frame as snap rounding."""
+    # An intersection rounded to double can put a subsegment on the
+    # other side of a corner. Test the actual pieces before snapping.
+    xy = np.unique(np.vstack((a, splits, b)), axis=0)
+    xy = xy[np.argsort((xy - a) @ (b - a))] * scale - pixel
+    for p, q in pairwise(xy):
+        if (np.minimum(p, q) >= .5).any() or (np.maximum(p, q) < -.5).any():
+            continue
+        x, y = map(Fraction, p)
+        u, v = map(Fraction, q)
+        dx, dy = u - x, v - y
+        det = dx * y - dy * x
+        # The square is closed only on its left and bottom. For an
+        # oblique tangent the only included corner is the lower left.
+        if 2 * abs(det) < abs(dx) + abs(dy) or 2 * det == dy - dx:
+            return True
+    return False
+
+
+def _resolve_corners(query, a, b, edges, pixels, scale):
+    # Bound the exceptional work and defer coincident grid lines to GEOS.
+    if len(edges) > 32 or np.any(a[edges] == b[edges]):
+        return None
+    pairs = query(edges)
+    if pairs is None or len(pairs[0]) > 4096:
+        return None
+    rows, other = pairs
+    lines = shapely.linestrings(np.stack((a[edges], b[edges]), axis=1))
+    cuts = shapely.linestrings(np.stack((a[other], b[other]), axis=1))
+    hits = shapely.intersection(lines[rows], cuts)
+    points = shapely.get_type_id(hits) == shapely.GeometryType.POINT
+    return [
+        _corner_contact(a[i], b[i], shapely.get_coordinates(hits[points & (rows == j)]), pixels[j], scale)
+        for j, i in enumerate(edges)
+    ]
+
+
 def _contacts(query, a, b, pixels, start, end, scale):
     # Round the query envelope outward. Test each original segment against
     # the square in grid coordinates before routing it through the centre.
@@ -114,12 +154,18 @@ def _contacts(query, a, b, pixels, start, end, scale):
     det = abs(dx * y - dy * x)
     reach = 0.5 * (abs(dx) + abs(dy))
     error = 64 * np.finfo(float).eps * (abs(dx * y) + abs(dy * x) + reach)
-    if np.any(abs(det - reach) <= error):
-        return None
+    # Scaling distant coordinates can move a computed corner across the line.
+    error += 8 * np.finfo(float).eps * (abs(px) + abs(py)) * reach
+    ties = abs(det - reach) <= error
     hit = (
         (det < reach) & (np.minimum(x, u) < 0.5) & (np.minimum(y, v) < 0.5)
         & (np.maximum(x, u) >= -0.5) & (np.maximum(y, v) >= -0.5)
     )
+    if ties.any():
+        resolved = _resolve_corners(query, a, b, edge[ties], pixels[point[ties]], scale)
+        if resolved is None:
+            return None
+        hit[ties] = resolved
     return edge[hit], point[hit]
 
 
@@ -178,12 +224,21 @@ def cut_nodes(rings, edges, grid):
     rows = np.flatnonzero(owner[:-1] == owner[1:])
     a, b = xy[rows], xy[rows + 1]
     # A short edge between distinct grid vertices already has fixed ends.
-    # Keep full overlay for collapsed edges and competing snap choices.
+    # A short side of a closed triangle may collapse onto a neighbouring
+    # vertex. Keep isolated slivers and fully collapsed rings on GEOS.
     tiny = (np.max(abs(b - a), axis=1) < 2 * grid) & (owner[rows] < len(rings))
     if tiny.any():
         ends = np.stack((a[tiny], b[tiny]))
-        if np.any(_same(*ends)) or not np.array_equal(ends, np.rint(ends * scale) / scale):
+        if np.any(_same(*ends)):
             return None
+        off_grid = np.any(ends != np.rint(ends * scale) / scale, axis=(0, 2))
+        if off_grid.any():
+            short = lines[np.unique(owner[rows[tiny][off_grid]])]
+            if not np.all(shapely.is_closed(short) & (shapely.get_num_coordinates(short) == 4)):
+                return None
+            corners = shapely.get_coordinates(short).reshape(-1, 4, 2)
+            if np.any(np.ptp(np.floor(corners * scale + 0.5), axis=1).max(axis=1) < 2):
+                return None
     terrain_count = np.searchsorted(owner[rows], np.count_nonzero(keep[:len(rings)]))
     build_grid = segment_grid.get()
     segments = None
