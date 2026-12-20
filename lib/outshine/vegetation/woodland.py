@@ -2,6 +2,7 @@
 
 import json
 import math
+from collections import Counter
 from dataclasses import replace
 from functools import lru_cache, partial
 from importlib.resources import files
@@ -51,6 +52,7 @@ from outshine.vegetation.montane_trees import conifer_sites
 from outshine.vegetation.needle_sprays import tiered_conifer_crown
 from outshine.vegetation.park_avenue import avenue_sites
 from outshine.vegetation.plan_arrays import detail_budget
+from outshine.vegetation.plant_plan import blade_areas
 from outshine.vegetation.plants.asplenium import africanum
 from outshine.vegetation.plants.juniperus.virginiana import (
     REDCEDAR,
@@ -406,6 +408,18 @@ def twig_parts(plan, step, species):
             yield _twig_batch(plan, axes, dimensions, *topology, species == "oak")
 
 
+def _trunk(plan, step, species):
+    part = template_stem(
+        plan,
+        oak=species == "oak",
+        buttresses=(
+            species == BORNEO_TREE and plan.levels[0].length >= BORNEO_HEIGHTS[2]
+            or species == GUINEAN_TREE and plan.levels[0].length >= GUINEAN_HEIGHTS_M[2]
+        ),
+    )
+    return [(part["vertices"], part["faces"]), *scaffold_parts(plan, step, species)]
+
+
 @cached_template
 def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
     conifer = species in CONIFERS
@@ -414,18 +428,8 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
     meshes = MeshBuffers()
     bark = f"{species} bark"
     oak = species == "oak"
-    wood = []
-    if has_stem:
-        part = template_stem(
-            plan,
-            oak=oak,
-            buttresses=(
-                species == BORNEO_TREE and plan.levels[0].length >= BORNEO_HEIGHTS[2]
-                or species == GUINEAN_TREE and plan.levels[0].length >= GUINEAN_HEIGHTS_M[2]
-            ),
-        )
-        wood.append((part["vertices"], part["faces"]))
-    if has_stem or conifer:
+    wood = _trunk(plan, step, species) if has_stem else []
+    if conifer and not has_stem:
         wood.extend(scaffold_parts(plan, step, species))
     wood.extend(twig_parts(plan, step, species))
     if wood:
@@ -466,7 +470,7 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
         properties = [leaf_area_centre(**part) for part in full_leaves]
         areas, centres = map(np.asarray, zip(*properties))
     else:
-        areas = np.array([blade.area() for blade in plan.blades])
+        areas = np.asarray(blade_areas(plan.blades))
     frames = crown_leaf_frames(rows, plan.seed, oak=oak)
     if step >= COARSE_LEAF_STEP:
         ordinary = species in WOODLAND_BROADLEAF_FORMS
@@ -898,17 +902,51 @@ def tree_batches(
         season = 0 if managed else seasons[index]
         key = species, form, group, near_stem, season
         templates.setdefault(key, []).append((*xy, z - 0.08, angle, scale))
-    grouped_foliage = {}
+    yield from _tree_templates(plans, templates, deciduous_leaf_area, skylight)
+    if stems.parts:
+        yield "rooted stems", None, stems.meshes(), np.array([[0, 0, 0, 0, 1]])
+
+
+def _tree_templates(plans, templates, deciduous_leaf_area, skylight):
+    """Share identical crowns across grounded stems, full trees and sky draws."""
+    def crown_key(species, form, group, season, has_stem):
+        # Conifers include scaffolds even without a stem and can have
+        # continuous bark blends. Keep their stem variants independent.
+        return species, form, group, season, has_stem and species in CONIFERS
+
+    demand = Counter()
+    for species, form, group, near_stem, season in templates:
+        demand[crown_key(species, form, group, season, not near_stem)] += 1
+        if skylight and group < COARSE_LEAF_STEP:
+            demand[crown_key(species, form, COARSE_LEAF_STEP, season, False)] += 1
+    pending = {}
+
+    def template(species, form, group, season, has_stem):
+        plan = plans[species, form]
+        key = crown_key(species, form, group, season, has_stem)
+        shared = demand[key] > 1 or key in pending
+        demand[key] -= 1
+        meshes = pending.pop(key, None)
+        if meshes is None:
+            meshes = geometry(
+                plan, group, has_stem=has_stem and not shared, species=species, season=season,
+                leaf_area_ratio=deciduous_leaf_area if species in DECIDUOUS_WOODLAND_FORMS else 1.0,
+            )
+        if demand[key]:
+            pending[key] = meshes
+        if not shared or not has_stem:
+            return meshes
+        # Keep the original material and triangle order, including dormant twigs.
+        bark = f"{species} bark"
+        parts = _trunk(plan, group, species)
+        if bark in meshes:
+            parts.append(meshes[bark])
+        full = MeshBuffers({bark: combine_meshes(parts)})
+        full.update((name, mesh) for name, mesh in meshes.items() if name != bark)
+        return full
+
     for (species, form, group, near_stem, season), placements in templates.items():
-        leaf_area_ratio = deciduous_leaf_area if species in DECIDUOUS_WOODLAND_FORMS else 1.0
-        meshes = geometry(
-            plans[species, form],
-            group,
-            has_stem=not near_stem,
-            species=species,
-            season=season,
-            leaf_area_ratio=leaf_area_ratio,
-        )
+        meshes = template(species, form, group, season, not near_stem)
         if not meshes:
             continue
         if skylight and group < COARSE_LEAF_STEP:
@@ -919,21 +957,12 @@ def tree_batches(
             )
             if species == tremuloides.SPECIES:
                 name = tremuloides.SEASON_FOLIAGE[season]
-            key = species, form, season
-            if key not in grouped_foliage:
-                grouped = geometry(
-                    plans[species, form], COARSE_LEAF_STEP, has_stem=False, species=species,
-                    season=season,
-                    leaf_area_ratio=leaf_area_ratio,
-                )
-                grouped_foliage[key] = grouped.get(name)
-            if grouped_foliage[key] is not None:
-                meshes.skylight_foliage = name, grouped_foliage[key]
+            grouped = template(species, form, COARSE_LEAF_STEP, season, False)
+            if (foliage := grouped.get(name)) is not None:
+                meshes.skylight_foliage = name, foliage
         yield (
             "avenue chestnut" if species == "chestnut" else species,
             group,
             meshes,
             np.asarray(placements),
         )
-    if stems.parts:
-        yield "rooted stems", None, stems.meshes(), np.array([[0, 0, 0, 0, 1]])

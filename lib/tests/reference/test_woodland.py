@@ -36,6 +36,7 @@ from outshine.vegetation.regional_canopy import broadleaf_crown, crown_template
 from outshine.vegetation.trunk_climbers import bole_contact, climbing_bole
 from outshine.vegetation.woodland import (
     _StemParts,
+    _tree_templates,
     avenue_plan,
     crown_leaf_frames,
     foliage_step,
@@ -64,6 +65,38 @@ from scipy.spatial import cKDTree
 
 
 class WoodlandTest(unittest.TestCase):
+    def test_shared_crowns_preserve_stem_variants_and_sky_geometry_in_either_order(self):
+        plan = stand_plan("oak", 0)
+        plans = {("oak", 0): plan}
+        keys = [(4, True), (4, False), (16, False)]
+        for ratio in (0., .75):
+            expected = {
+                (step, rooted): geometry(plan, step, has_stem=not rooted, species="oak", leaf_area_ratio=ratio)
+                for step, rooted in keys
+            }
+            for order in (keys, keys[::-1]):
+                templates = {
+                    ("oak", 0, step, rooted, 0): [(i, 0, 0, 0, 1)]
+                    for i, (step, rooted) in enumerate(order)
+                }
+                with patch("outshine.vegetation.woodland.geometry", wraps=geometry) as build:
+                    draws = list(_tree_templates(plans, templates, ratio, True))
+                self.assertEqual(build.call_count, 2)
+                for i, ((step, rooted), (_, group, meshes, locations)) in enumerate(zip(order, draws, strict=True)):
+                    self.assertEqual(group, step)
+                    self.assertEqual(locations[0, 0], i)
+                    reference = expected[step, rooted]
+                    self.assertEqual(list(meshes), list(reference))
+                    for name, mesh in meshes.items():
+                        for actual, target in zip(mesh, reference[name], strict=True):
+                            np.testing.assert_array_equal(actual, target, strict=True)
+                    if step == 4 and ratio:
+                        name, sky = meshes.skylight_foliage
+                        for actual, target in zip(sky, expected[16, False][name], strict=True):
+                            np.testing.assert_array_equal(actual, target, strict=True)
+                    else:
+                        self.assertFalse(hasattr(meshes, "skylight_foliage"))
+
     def test_packed_stems_keep_unsigned_forks_and_signed_root_offsets(self):
         stems = _StemParts()
         points = np.eye(3)

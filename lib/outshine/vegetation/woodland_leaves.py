@@ -95,14 +95,15 @@ def leaf_group_ranges(rows, step, *, parent_levels=0):
         axes = np.where(parents >= 0, parents, axes)
     if parent_levels:
         order = np.argsort(axes, kind="stable")
-    _, starts, counts = np.unique(axes[order], return_index=True, return_counts=True)
-    first = np.concatenate(
-        [np.arange(i, i + n, step) for i, n in zip(starts, counts, strict=True)]
-    )
-    ends = starts + counts
-    stop = np.minimum(
-        first + step, ends[np.searchsorted(starts, first, side="right") - 1]
-    )
+    # Canonical leaves are already contiguous by axis. After climbing
+    # parents the stable sort above restores that same run structure.
+    grouped = axes[order]
+    starts = np.r_[0, np.flatnonzero(grouped[1:] != grouped[:-1]) + 1]
+    ends = np.r_[starts[1:], len(axes)]
+    counts = (ends - starts + step - 1) // step
+    offsets = np.cumsum(counts) - counts
+    first = np.repeat(starts - step * offsets, counts) + step * np.arange(counts.sum())
+    stop = np.minimum(first + step, np.repeat(ends, counts))
     return order, first, stop
 
 

@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
-from outshine.vegetation import GroundCoverPlan, _cell_streams
+from outshine.vegetation import GroundCoverPlan, _cell_streams, _pcg64
 
 
 def ordered(product):
@@ -97,14 +97,14 @@ class CoverChecks(unittest.TestCase):
         plan = GroundCoverPlan(780, 0.012, 16)
         cells = plan.summary((0, 0), (512, 512))["cells"]
         steps = 0
-        advance = _cell_streams._advance
+        advance = _pcg64._advance
 
         def counted(high, *args):
             nonlocal steps
             steps += len(high)
             return advance(high, *args)
 
-        with patch.object(_cell_streams, "_advance", counted):
+        with patch.object(_pcg64, "_advance", counted):
             counts = _cell_streams.counts(plan._prefix, cells, plan.density_m2 * plan.cell_m**2)
             # One initialization and one terminating draw per cell.
             self.assertEqual(steps, 2 * len(cells) + counts.sum())
