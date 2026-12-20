@@ -208,7 +208,16 @@ def clip_route_areas(areas, domain, *, grid_size=None, regional=False):
         shapes = np.asarray(areas, dtype=object)
         if not shapely.get_precision(shapes).any():
             with suppress(shapely.errors.GEOSException):
-                return clip_route_surface(shapely.disjoint_subset_union_all(shapes), domain)
+                surface = shapely.disjoint_subset_union_all(shapes)
+                # A collapsed path end can leave a line among hundreds of
+                # disjoint polygons. Keep the overlay on the polygon path
+                # instead of noding a mixed collection for the whole tile.
+                if surface.geom_type == "GeometryCollection":
+                    parts = shapely.get_parts(surface)
+                    areas_only = parts[shapely.get_dimensions(parts) == 2]
+                    if np.all(shapely.get_type_id(areas_only) == shapely.GeometryType.POLYGON):
+                        surface = shapely.multipolygons(areas_only)
+                return clip_route_surface(surface, domain)
     surface = shapely.union_all(areas, grid_size=grid_size)
     return clip_route_surface(surface, domain, grid_size=grid_size)
 
