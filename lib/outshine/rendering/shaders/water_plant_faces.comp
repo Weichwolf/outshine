@@ -1,0 +1,56 @@
+#version 430
+// Reject only triangles whose projected box cannot contain a capture sample.
+layout(local_size_x=128) in;
+layout(std430,binding=0) readonly buffer Template { double xyz[]; };
+layout(std430,binding=1) readonly buffer Faces { uint indices[]; };
+layout(std430,binding=2) readonly buffer Instances { dvec4 anchors[]; };
+layout(std430,binding=3) readonly buffer Rotation { dvec2 turns[]; };
+layout(std430,binding=4) writeonly buffer Mask { uint keep[]; };
+uniform dvec3 eye, right, up, forward;
+uniform double level, indexSquared, margin;
+uniform dvec2 halfSize;
+
+bool projected(uint corner, dvec4 anchor, dvec2 cs, out dvec2 pixel) {
+    uint i = 3u * indices[corner];
+    dvec3 p = dvec3(cs.x * xyz[i] - cs.y * xyz[i+1u],
+                    cs.y * xyz[i] + cs.x * xyz[i+1u], xyz[i+2u]);
+    p = p * anchor.w + anchor.xyz;
+    dvec2 xy = p.xy - eye.xy;
+    double radius = length(xy);
+    double air = eye.z - level, depth = max(0.0lf, level - p.z);
+    if (!(radius < 10000.0lf && depth < 10000.0lf)) return false;
+
+    // Same flat interface as the optical pass. Its radial equation is
+    // increasing with derivative >= air, so the residual bounds entry error.
+    double k = indexSquared - 1.0lf;
+    double t = max(0.0lf, radius - depth / sqrt(k)) / air;
+    for (int j = 0; j < 5; ++j) {
+        double d = sqrt(indexSquared + k*t*t);
+        t -= ((air + depth/d)*t - radius) / (air + depth*indexSquared/(d*d*d));
+    }
+    double residual = (air + depth/sqrt(indexSquared + k*t*t))*t - radius;
+    if (!(abs(residual) < 1.e-9lf)) return false;
+    dvec3 delta = dvec3(xy * (air*t/max(radius, 1.e-12lf)), -air);
+    double w = dot(forward, delta);
+    if (!(w > 0.05lf)) return false;
+    dvec2 ndc = dvec2(dot(right, delta), dot(up, delta)) / w;
+    pixel = (ndc + 1.0lf) * halfSize - 0.5lf;
+    return all(lessThan(abs(ndc), dvec2(4.0lf)));
+}
+
+void main() {
+    uint id = gl_GlobalInvocationID.x;
+    if (id >= uint(keep.length())) return;
+    uint count = uint(indices.length()) / 3u;
+    uint plant = id / count;
+    uint first = (id % count) * 3u;
+    dvec4 anchor = anchors[plant];
+    dvec2 cs = turns[plant];
+    dvec2 a, b, c;
+    keep[id] = 1u;
+    if (!projected(first, anchor, cs, a) || !projected(first+1u, anchor, cs, b) ||
+        !projected(first+2u, anchor, cs, c)) return;
+    dvec2 lo = max(dvec2(0), ceil(min(a, min(b, c)) - margin));
+    dvec2 hi = min(2.0lf * halfSize - 1.0lf, floor(max(a, max(b, c)) + margin));
+    if (any(greaterThan(lo, hi))) keep[id] = 0u;
+}

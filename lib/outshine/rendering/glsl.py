@@ -156,6 +156,7 @@ from outshine.rendering.surface_atlas import (
     upload_surface_atlas,
 )
 from outshine.rendering.track_visibility import near_clip_bounds, track_probe
+from outshine.rendering.water_plant_compute import plant_face_filter
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
     camera_axes,
@@ -1791,10 +1792,25 @@ void main() { face = float(gl_PrimitiveID + 1); }
     return faces[used[1:]] if used[1:].any() else faces
 
 
+def _transmission_geometry(ctx, world, direct_sun):
+    with plant_face_filter(ctx) as select:
+        # A completely empty capture changes how the water is shaded. Only
+        # trim plants once an earlier batch guarantees a transmission map.
+        started = False
+
+        def plant_faces(*args):
+            return select(*args) if started and select is not None else None
+
+        for batch in aperture_geometry(
+            world, direct_sun, visible_faces=lambda clip, faces: _visible_receivers(ctx, clip, faces),
+            plant_faces=plant_faces,
+        ):
+            started = True
+            yield batch
+
+
 def capture_transmission(ctx, world, direct_sun, textures):
-    geometry = aperture_geometry(
-        world, direct_sun, visible_faces=lambda clip, faces: _visible_receivers(ctx, clip, faces),
-    )
+    geometry = _transmission_geometry(ctx, world, direct_sun)
     first = next(geometry, None)
     if first is None:
         return None

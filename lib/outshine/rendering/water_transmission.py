@@ -346,7 +346,35 @@ def _clip_rock_footprint(points, faces, footprint):
     return index_triangles(np.vstack((points, corners)), np.vstack((*intact, panels)))
 
 
-def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CAPTURE_RANGE_M):
+def _plant_mesh(mesh, anchors, yaw, scales, turns, light, selected):
+    vertices, faces = mesh
+    if selected is None:
+        points, triangles = scatter_mesh(mesh, anchors, yaw, scales)
+        cosine = (light @ vertex_normals(*mesh).T).ravel()
+    else:
+        # Keep instance/face order for depth ties and vertex zero as the
+        # original material and caustic anchor even if no face references it.
+        instance, face = np.divmod(selected, len(faces))
+        corners = faces[face].astype(np.intp, copy=False) + (instance * len(vertices))[:, None]
+        used = np.zeros(len(anchors) * len(vertices), dtype=bool)
+        used[0] = True
+        used[corners] = True
+        rows = np.flatnonzero(used)
+        indices = np.empty(len(used), dtype=np.int32)
+        indices[rows] = np.arange(len(rows), dtype=np.int32)
+        triangles = indices[corners]
+        plant, local = np.divmod(rows, len(vertices))
+        x, y, z = vertices[local].T
+        c, s = turns[plant].T
+        points = np.column_stack((c * x - s * y, s * x + c * y, z))
+        points *= scales[plant, None]
+        points += anchors[plant]
+        normals = vertex_normals(*mesh)
+        cosine = np.einsum("ij,ij->i", light[plant], normals[local])
+    return points, triangles, 0.7 * np.abs(cosine) + 0.12
+
+
+def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CAPTURE_RANGE_M, plant_faces=None):
     vertices, faces = bed
     near = np.linalg.norm(vertices[faces, :2].mean(axis=1) - world.eye[:2], axis=1)
     # A triangle that straddles the optical falloff needs its original neighbours.
@@ -411,20 +439,20 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
         )
         if keep.any():
             anchors, yaw, scale = np.split(instances[keep], (3, 4), axis=1)
-            yaw = yaw.ravel()
+            yaw, scale = yaw.ravel(), scale.ravel()
             c, s = np.cos(yaw), np.sin(yaw)
             east, north, up = sun_inside
             light = np.column_stack(
                 (c * east + s * north, -s * east + c * north, np.full(len(yaw), up))
             )
+            turns = np.column_stack((c, s))
             for name, mesh in geometry.items():
-                cosine = (light @ vertex_normals(*mesh).T).ravel()
-                yield (
-                    name,
-                    *scatter_mesh(mesh, anchors, yaw, scale.ravel()),
-                    0.7 * np.abs(cosine) + 0.12,
-                    None,
-                )
+                selected = None
+                if plant_faces is not None:
+                    selected = plant_faces(mesh, anchors, turns, scale, world.eye, level, clip_matrix)
+                    if selected is not None and not len(selected):
+                        continue
+                yield name, *_plant_mesh(mesh, anchors, yaw, scale, turns, light, selected), None
 
 
 def _clip_submerged(vertices, faces, levels):
@@ -555,7 +583,7 @@ def _pack_aperture(
     return ApertureBatch(clip, light, sunlight, veil, receiver, faces, appearance, decay)
 
 
-def aperture_geometry(world, direct_sun, *, visible_faces=None):
+def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None):
     if world.submerged is not None:
         return
     right, up = camera_axes(world.look)
@@ -613,7 +641,9 @@ def aperture_geometry(world, direct_sun, *, visible_faces=None):
             bed_weight = None if configured else weight
             surroundings = (
                 (*mesh, bed_weight)
-                for mesh in capture_meshes(world, body, bed, level, basis, sun_inside, reach=reach)
+                for mesh in capture_meshes(
+                    world, body, bed, level, basis, sun_inside, reach=reach, plant_faces=plant_faces,
+                )
             )
         for name, vertices, faces, cosine, blend, shallow_weight in chain(
             surroundings,

@@ -15,10 +15,12 @@ from outshine.rendering.water_transmission import (
     CAUSTIC_SAMPLE,
     CAUSTIC_UNIFORMS,
     ApertureBatch,
+    _clip_coordinates,
     _clip_rock_footprint,
     _clip_submerged,
     _flat_aperture,
     _pack_aperture,
+    _plant_mesh,
     _project_aperture,
     _refined_bed,
     aperture_faces,
@@ -602,6 +604,69 @@ void main() {
         areas = np.cross(b - a, c - a) / 2
         np.testing.assert_allclose(areas.sum(axis=0), [1 / 24, 1 / 6, -1 / 6])
         np.testing.assert_allclose(points[:, 3], 0.2 * (points[:, 0] + 2))
+
+    def test_plant_filter_waits_for_a_transmission_map(self):
+        from contextlib import nullcontext
+
+        from outshine.rendering import glsl
+
+        def batches(world, sun, *, visible_faces, plant_faces):
+            self.assertIsNone(plant_faces())
+            yield "bed"
+            self.assertEqual(plant_faces(), "filtered")
+
+        with (
+            patch.object(glsl, "aperture_geometry", side_effect=batches),
+            patch.object(glsl, "plant_face_filter", return_value=nullcontext(lambda: "filtered")),
+        ):
+            self.assertEqual(list(glsl._transmission_geometry(None, None, None)), ["bed"])
+        with glsl.plant_face_filter(SimpleNamespace(version_code=410)) as select:
+            self.assertIsNone(select)
+
+    def test_plant_filter_keeps_refracted_samples_and_the_first_anchor(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        rng = np.random.default_rng(712)
+        centres = rng.uniform(-.3, .3, (512, 1, 3))
+        offsets = rng.uniform(-1., 1., (512, 3, 3))
+        offsets[:480] *= .0006
+        offsets[480:] *= .025
+        mesh = (centres + offsets).reshape(-1, 3), np.arange(1536).reshape(-1, 3)
+        anchors = rng.uniform([-1., 3., -1.5], [1., 6., -.5], (70, 3))
+        anchors[0] = [10, 5, -1]
+        yaw = rng.uniform(-np.pi, np.pi, len(anchors))
+        turns = np.column_stack((np.cos(yaw), np.sin(yaw)))
+        scales = rng.uniform(.7, 1.3, len(anchors))
+        light = rng.uniform(-1., 1., anchors.shape)
+        eye = np.array([0., 0., 1.])
+        basis = np.array([[1., 0., 0.], [0., .5, 1.], [0., 1., -.5]])
+        args = mesh, anchors, yaw, scales, turns, light
+        vertices, faces, cosine = _plant_mesh(*args, None)
+        screen, _, lengths = _project_aperture(eye, 0., vertices, basis)
+        clip = np.empty((len(vertices), 4), "f4")
+        _clip_coordinates(clip, screen, lengths)
+        with context as ctx, glsl.plant_face_filter(ctx) as select:
+            if select is None:
+                self.skipTest("Compute unavailable")
+            rows = select(mesh, anchors, turns, scales, eye, 0., basis)
+            self.assertLess(len(rows), len(faces) // 2)
+            self.assertGreater(rows[0], len(mesh[1]) - 1)
+            seen = glsl._visible_receivers(ctx, clip, faces)
+            self.assertLess(len(seen), len(rows))
+            np.testing.assert_array_equal(glsl._visible_receivers(ctx, clip, faces[rows]), seen)
+            # Faces behind or straddling the eye plane must stay on the CPU.
+            back = select(mesh, anchors, turns, scales, eye, 0., -basis)
+            np.testing.assert_array_equal(back, np.arange(len(faces)))
+            self.assertIsNone(select(mesh, anchors, turns, scales, eye, 0., basis * 100))
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+        reduced, indices, values = _plant_mesh(*args, rows)
+        np.testing.assert_array_equal(reduced[0], vertices[0])
+        np.testing.assert_array_equal(reduced[indices], vertices[faces[rows]])
+        np.testing.assert_allclose(values[indices], cosine[faces[rows]], rtol=0., atol=1e-15)
 
     def test_receiver_prepass_keeps_visible_faces_in_draw_order_at_capture_resolution(self):
         try:
