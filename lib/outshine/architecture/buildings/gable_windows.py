@@ -44,7 +44,19 @@ def fit_gable_window(footprint, a, b, crossing, plan, neighbours):
     for span, head in ((3.6, 2.3), (2.4, 2.1), (1.6, 1.85), (0.9, 1.35)):
         left, right = station - span / 2, station + span / 2
         opening = (left, 0.80, right, head)
-        if not face.covers(shapely.box(*opening).buffer(0.22, join_style="mitre")):
+        # The padded opening is axis-aligned. Its upper corners must both
+        # clear the two straight slopes. Keep the exact check at a contact.
+        pad = span / 2 + 0.22
+        if pad > min(station, width - station) + 1e-9:
+            continue
+        clearance = rise - pad * max(
+            (rise - ends[0]) / station, (rise - ends[1]) / (width - station)
+        ) - (head + 0.22)
+        if clearance < -1e-9:
+            continue
+        if min(clearance, station - pad, width - station - pad) <= 1e-9 and not face.covers(
+            shapely.box(*opening).buffer(0.22, join_style="mitre")
+        ):
             continue
         if neighbours:
             jambs = shapely.LineString([a + left * tangent, a + right * tangent])

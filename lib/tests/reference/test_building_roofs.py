@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -32,6 +33,31 @@ from outshine.world.mesh import assemble
 
 
 class BuildingRoofTest(unittest.TestCase):
+    def test_regional_gables_skip_mesh_work_below_scale_or_inside_neighbours(self):
+        lots = [shapely.box(x, 0, x + 20, 8) for x in (0, 30, 60, 70)]
+        tags = [{"roof:shape": "gabled", "roof:height": 2.0}] * 4
+        with patch(
+            "outshine.architecture.buildings.building_roofs.compile_gable", wraps=compile_gable
+        ) as compile_mesh:
+            eaves, roofs = plan_roofs(
+                lots, [0] * 4, [10] * 4, tags, [True, True, True, False],
+                minimum_rise=[2.0, 2.001, 1.0, 1.0], infer_hip=False,
+            )
+        compile_mesh.assert_called_once()
+        self.assertEqual([i for i, _ in roofs], [0])
+        np.testing.assert_array_equal(eaves, [8, 10, 10, 10])
+
+    def test_narrow_attic_window_clearance_matches_padded_opening_at_contact(self):
+        lot = shapely.box(0, 0, 20, 8)
+        opening = shapely.box(3.55, 0.8, 4.45, 1.35).buffer(0.22, join_style="mitre")
+        for offset in (-1e-7, 0, 1e-7):
+            rise = 1.57 / (1 - 0.67 / 4) + offset
+            plan = gable_plan(lot, 0, 10, {"roof:shape": "gabled", "roof:height": rise})
+            windows = []
+            compile_gable(lot, plan, windows)
+            face = shapely.Polygon([(0, 0), (8, 0), (4, 10 - plan.eave)])
+            self.assertEqual(len(windows), 2 if face.covers(opening) else 0)
+
     def test_rooms_and_halls_fit_below_the_deck_with_a_closed_outer_rim(self):
         for use, windows, field in (
             ("apartments", STANDARD, "roof ballast"),

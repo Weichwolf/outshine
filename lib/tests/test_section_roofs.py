@@ -6,7 +6,11 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.architecture.buildings.modelling import heightfield_envelope
-from outshine.architecture.buildings.section_roofs import RoofSection, section_surface
+from outshine.architecture.buildings.section_roofs import (
+    RoofSection,
+    section_surface,
+    section_vertices,
+)
 
 
 class SectionRoofs(unittest.TestCase):
@@ -63,6 +67,7 @@ class SectionRoofs(unittest.TestCase):
         )
         mesh = section_surface(polygon, section, material=41)
         points, uv = mesh["vertices"][mesh["faces"]], mesh["uv"][mesh["faces"]]
+        np.testing.assert_array_equal(section_vertices(polygon, section), points.reshape(-1, 3))
         for a, b in ((0, 1), (1, 2), (2, 0)):
             np.testing.assert_allclose(
                 np.linalg.norm(points[:, a] - points[:, b], axis=1),
