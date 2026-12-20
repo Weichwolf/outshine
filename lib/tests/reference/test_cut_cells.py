@@ -29,6 +29,19 @@ class CutCellsTest(unittest.TestCase):
         result = self.check_network([*grid, loop, island])
         self.assertEqual(shapely.get_num_interior_rings(result).sum(), 2)
 
+    def test_nested_long_walks_index_only_their_exteriors(self):
+        # Both directions of each ring survive the short cycle pass.
+        # Keep a witness for each exterior after accepting the long shells.
+        angle = np.arange(24) * (2 * np.pi / 24)
+        ring = np.column_stack((np.cos(angle), np.sin(angle)))
+        edges = np.stack((ring, np.roll(ring, -1, axis=0)), axis=1)
+        lines = shapely.linestrings(np.concatenate([edges * r for r in (9, 6, 3)]))
+        order = np.random.default_rng(561).permutation(len(lines))
+        with patch.object(shapely, "STRtree", wraps=shapely.STRtree) as tree:
+            result = self.check_network(lines[order])
+            self.assertEqual(len(tree.call_args.args[0]), 3)
+        self.assertEqual(shapely.get_num_interior_rings(result).sum(), 2)
+
     def test_concave_turns_dangles_cut_edges_and_shared_vertices(self):
         lines = [
             shapely.box(0, 0, 10, 10).boundary,
