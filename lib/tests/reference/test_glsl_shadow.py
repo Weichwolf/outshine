@@ -542,6 +542,48 @@ void main() {
                 visible = glsl.shadow_caster_mask(matrix, *bounds)
                 self.assertFalse(np.any(visible & ~keep))
 
+    def test_fixed_mesh_clipping_preserves_camera_mirror_and_shadow_samples(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx, ExitStack() as stack:
+            program = ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader="#version 410 core\nout vec4 colour; void main() { colour = vec4(1.); }",
+            )
+            stack.callback(program.release)
+            target = ctx.simple_framebuffer((96, 64))
+            stack.callback(target.release)
+            target.use()
+            draws = []
+            for x, z in ((0, 0), (4, 0), (1, 0), (0, 4), (1e6, 0)):
+                points = np.array([[x, -.5, z], [x + .5, -.5, z], [x, .5, z]])
+                mesh = glsl.upload(ctx, program, "road", points, [(0, 1, 2)], [(0, 0, 0, 0, 1)])
+                stack.callback(mesh.release)
+                draws.append(mesh)
+            for scale, offset, rows in ((1, 0, [0, 2, 3]), (-1, 4, [1]), (1, -1e6, [4])):
+                matrix = np.eye(4, dtype="f4")
+                matrix[0, 0], matrix[0, 3] = scale, offset
+                program["viewProjection"].write(matrix.T.copy())
+                visible = list(glsl.view_batches(ctx, program, iter(draws), matrix))
+                self.assertEqual([id(b) for b in visible], [id(draws[i]) for i in rows])
+                casters, resources = glsl.shadow_casters(ctx, program, draws, matrix)
+                self.assertFalse(resources)
+                self.assertEqual(casters, [(1, draws[i].vao) for i in rows if i != 3])
+                images = []
+                for group in (draws, visible):
+                    target.clear()
+                    for batch in group:
+                        batch.vao.render()
+                    images.append(target.read())
+                self.assertTrue(any(images[0]))
+                self.assertEqual(*images)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_view_culling_preserves_instance_order_blend_and_normals_across_views(self):
         try:
             from outshine.rendering import glsl

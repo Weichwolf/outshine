@@ -617,6 +617,7 @@ from outshine.world.dry_pan import mapped_dry_pan
 from outshine.world.mesh import assemble
 from outshine.world.region_preparation import prepare_region
 from outshine.world.regional import (
+    batch_regional_water,
     beyond_region,
     join_horizon_ground,
     regional_ground_height,
@@ -2575,7 +2576,7 @@ class SceneView:
                             distance = pavement_distance if surface[0] == "road" else shoulder_distance
                             for draw in self.mineral_roadside_surfaces(*surface, distance):
                                 yield from self.colonized_stone(*draw)
-        yield from join_water_window(window_water, self.water_plan, LOCAL_RADIUS_M)
+        yield from batch_regional_water(join_water_window(window_water, self.water_plan, LOCAL_RADIUS_M))
         yield "distant terrain", *distant
         if ocean is not None:
             yield "regional water", *beyond_region(*ocean, covered)
