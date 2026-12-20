@@ -11,6 +11,7 @@ from scipy.spatial import cKDTree
 from shapely.ops import substring
 
 from outshine.geometry.mesh_buffers import ordered_rows
+from outshine.geometry.polygons import projected_union
 from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,
     _pair_batches,
@@ -437,7 +438,7 @@ class PavedWalkSurface:
         # Round only the footprint overlay. Near-coincident rotated corners
         # can drop whole panels during union.
         corners = self.mesh.vertices[self.mesh.triangles[self.usable], :2]
-        return shapely.union_all(shapely.polygons(np.round(corners, 9)))
+        return projected_union(shapely.polygons(np.round(corners, 9)), None)
 
     @cached_property
     def gradients(self):

@@ -126,18 +126,9 @@ def _approach_passage(crossing, guides, surfaces):
         else (crossing.course.coords[0], crossing.course.coords[-1])
     )
     courses = (crossing.course, *guides)
-    window = shapely.union_all(courses).buffer(2 * PASSAGE_WIDTH_M)
-    triangles = []
-    for material in (*PAVED_WALK_MATERIALS, "road"):
-        points, faces = crop_triangles(*surfaces[material], window.bounds)
-        triangles.append(points[faces])
-    panels = shapely.polygons(np.concatenate(triangles[:-1])[..., :2])
-    domain = shapely.union_all(
-        [*panels[shapely.area(panels) > AREA_TOLERANCE_M2], crossing.footprint]
-    ).intersection(window)
-    points = np.concatenate(triangles).reshape(-1, 3)
+    surface, domain = _walk_surface(crossing, courses, surfaces, margin=2 * PASSAGE_WIDTH_M)
     return find_paved_walk(
-        Mesh(points, np.arange(len(points)).reshape(-1, 3)),
+        surface,
         domain,
         *ends,
         width=PASSAGE_WIDTH_M,

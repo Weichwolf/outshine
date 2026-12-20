@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.crossing_grades import walk_needs_fit
 from outshine.architecture.transport.crossing_profiles import (
     ProfileCrossing,
     ProfileJoin,
@@ -36,6 +37,25 @@ def profile(axis, width, grade, change, *, pin_all=False, open_start=False):
 
 
 class CrossingProfilesTest(unittest.TestCase):
+    def test_walk_grade_screen_checks_only_steep_overlapping_panels(self):
+        xyz = np.array([
+            [0., 0., 0.], [1., 0., .04], [0., 1., 0.],
+            [1., 0., 0.], [2., 0., 0.], [1., 1., .08],
+        ])
+        faces = np.arange(6).reshape(2, 3)
+        panels = shapely.polygons(xyz[faces, :2])
+        limits = (.05, .02)
+        forward = np.eye(2)
+        turned = np.array([[0., 1.], [-1., 0.]])
+        left = shapely.box(0., 0., 1., 1.)
+        both = shapely.box(0., 0., 2., 1.)
+        with patch.object(shapely, "intersection", side_effect=AssertionError):
+            self.assertFalse(walk_needs_fit([(xyz, faces[:1], panels[:1])], [(left, forward)], limits))
+        surfaces = [(xyz, faces, panels)]
+        self.assertFalse(walk_needs_fit(surfaces, [(left, forward)], limits))
+        self.assertTrue(walk_needs_fit(surfaces, [(left, forward), (left, turned)], limits))
+        self.assertTrue(walk_needs_fit(surfaces, [(both, forward)], limits))
+
     def test_window_scan_matches_closed_face_bounds(self):
         vertices = np.array(
             [(-2, 0), (2, 0), (0, 2), (1, 1), (2, 2), (np.nan, 0), (0, -2)]

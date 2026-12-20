@@ -7,6 +7,7 @@ import shapely
 
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.polygons import projected_union
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
@@ -223,7 +224,7 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied):
     coverage = {}
     for name, xyz in cropped.items():
         panels = shapely.polygons(xyz[:, :, :2])
-        coverage[name] = shapely.union_all(panels[shapely.area(panels) > 1e-10])
+        coverage[name] = projected_union(panels[shapely.area(panels) > 1e-10], None)
     soil = shapely.union_all([coverage[name] for name in SOIL_MATERIALS])
     paved = shapely.union_all([coverage[name] for name in PAVED_WALK_MATERIALS])
     blocked = shapely.union_all(

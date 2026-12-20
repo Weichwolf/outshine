@@ -8,6 +8,7 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.polygons import projected_union
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.geometry.triangle_projection import height_on_triangles, project_triangles
 from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS, replace_terrain_patch
@@ -386,8 +387,8 @@ def _crossing_transition(crossing, path, routes, surfaces, extent, reserved, soi
     )
 
 
-def _walk_surface(crossing, courses, surfaces, *, additional=()):
-    window = shapely.union_all(courses).buffer(5 * PASSAGE_WIDTH_M)
+def _walk_surface(crossing, courses, surfaces, *, additional=(), margin=5 * PASSAGE_WIDTH_M):
+    window = shapely.union_all(courses).buffer(margin)
     strips = []
     for name in _PAVEMENT:
         vertices, faces = crop_triangles(*surfaces[name], window.bounds)
@@ -395,7 +396,7 @@ def _walk_surface(crossing, courses, surfaces, *, additional=()):
     panels = shapely.polygons(np.concatenate(strips[:-1])[..., :2])
     domain = shapely.union_all(
         [
-            *panels[shapely.area(panels) > AREA_TOLERANCE_M2],
+            projected_union(panels[shapely.area(panels) > AREA_TOLERANCE_M2], None),
             crossing.footprint,
             *(item.footprint for item in additional),
         ]
