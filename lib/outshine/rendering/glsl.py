@@ -111,6 +111,7 @@ from outshine.rendering.display import (
     daylight_weight,
     display_parameters,
 )
+from outshine.rendering.glsl_stars import StarLayer
 from outshine.rendering.lunar import (
     direct_moonlight,
     lunar_irradiance,
@@ -156,7 +157,6 @@ from outshine.rendering.snow import (
     snow_radiance,
     visible_snow,
 )
-from outshine.rendering.stars import visible_stars
 from outshine.rendering.surface_atlas import (
     ReservedMipChain,
     SurfaceMap,
@@ -400,6 +400,9 @@ def atmosphere(
             prog["draw" + name].value = layer is not None
             if layer is None:
                 placeholder.use(unit)
+                continue
+            if isinstance(layer, moderngl.Texture):
+                layer.use(unit)
                 continue
             size = layer.radiance.shape[1::-1]
             if unit in overlays and overlays[unit].size != size:
@@ -2641,7 +2644,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         world, config["source_cache"], environment.cloud_moon if environment else 1.0,
         all_directions=rotating,
     )
-    stars = visible_stars(world, environment)
+    star_layer = resources.enter_context(StarLayer(ctx, world.celestial))
+    stars = star_layer.project(world, environment)
     aurora = visible_aurora(world, environment)
     veil, sky, _, _, _, lunar_sky = atmosphere(
         ctx,
@@ -3258,7 +3262,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             wide = m
         if rotating:
             with measure("sky"):
-                redraw(right, up, (lunar, visible_stars(world, environment), visible_aurora(world, environment)))
+                stars = star_layer.project(world, environment)
+                redraw(right, up, (lunar, stars, visible_aurora(world, environment)))
             defaults[0].use(2)
             defaults[0].use(REFLECTION_TEXTURE_UNIT)
             defaults[0].use(SHADOW_TEXTURE_UNIT)

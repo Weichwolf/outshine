@@ -1,5 +1,7 @@
 """Atmospheric density and extinction for matched clear and hazy views."""
 
+from functools import lru_cache
+
 import numpy as np
 
 EARTH_RADIUS_KM = 6360.0
@@ -76,8 +78,9 @@ def direct_sun_transmission(eye_m, sun_vertical, aerosol):
     return tuple(np.exp(-depth))
 
 
-def directional_air_transmission(height_m, vertical, aerosol):
-    """Sample the shared optical column for multiple sky directions."""
+@lru_cache(maxsize=4)
+def _air_table(height_m, aerosol):
+    """Retain the optical column across camera turns at the same elevation."""
     radius = EARTH_RADIUS_KM + max(height_m, 0) / 1000
     horizon = -np.rad2deg(np.arccos(EARTH_RADIUS_KM / radius))
     altitudes = np.r_[
@@ -87,6 +90,12 @@ def directional_air_transmission(height_m, vertical, aerosol):
     samples = np.array(
         [direct_sun_transmission(height_m, v, aerosol) for v in directions]
     )
+    return directions, samples
+
+
+def directional_air_transmission(height_m, vertical, aerosol):
+    """Sample the shared optical column for multiple sky directions."""
+    directions, samples = _air_table(float(height_m), float(aerosol))
     return np.stack(
         [np.interp(vertical, directions, band, left=0.0) for band in samples.T], axis=1
     )
