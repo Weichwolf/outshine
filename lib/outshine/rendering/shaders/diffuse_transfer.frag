@@ -1,7 +1,7 @@
 #version 410 core
 
 uniform sampler2D outgoing;
-uniform bool accumulate;
+uniform bool accumulate, interleave;
 uniform sampler2D surroundLight, surroundNormals;
 uniform float surroundScale;
 uniform sampler2D rearLight, rearNormals;
@@ -39,7 +39,12 @@ void main() {
   float span = max(1., 2. * length(up));
   int limit = surroundScale <= 1. ? steps : steps + steps / 2;
   float rotation = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
-  for (int i = 0; i < slices; ++i) {
+  // Each displayed pixel combines four independently shaded samples.
+  // Interleave the angular strata across them, retaining the full radial
+  // search and the same per-sample rotation on both bounces.
+  int stride = interleave ? 4 : 1;
+  int lane = interleave ? (pixel.x & 1) + 2 * (pixel.y & 1) : 0;
+  for (int i = lane; i < slices; i += stride) {
     float phi = (float(i) + rotation) * (6.2831853 / float(slices));
     vec3 tangent = east * cos(phi) + north * sin(phi);
     float a = dot(n, tangent), b = max(0., dot(n, view));
@@ -116,7 +121,7 @@ void main() {
     }
   }
   vec4 surface = texelFetch(albedo, pixel, 0);
-  float measure = 2. / float(slices);
+  float measure = 2. * float(stride) / float(slices);
   vec3 bounce = surface.rgb * reflected * measure;
   if (!accumulate && floorProbe.w > 0.) {
     vec3 delta = (point - floorProbe.xyz) / floorProbe.w;

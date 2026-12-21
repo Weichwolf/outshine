@@ -2389,14 +2389,14 @@ def room_daylight(ctx, fields, world, camera, right, up, sunlight, shadow_progra
 
 def diffuse_transfer(
     ctx, target, fields, forward, right, up, scale=1.0, *,
-    floor_probe=None, rear=(), rear_weight=1.0, room_light=None, buffers=None,
+    floor_probe=None, rear=(), rear_weight=1.0, room_light=None, buffers=None, interleave=False,
 ):
     """Gather two visible diffuse bounces before snow and transparent glazing."""
     if buffers is None:
         with FrameBuffers(ctx) as temporary:
             return diffuse_transfer(
                 ctx, target, fields, forward, right, up, scale, floor_probe=floor_probe,
-                rear=rear, rear_weight=rear_weight, room_light=room_light, buffers=temporary,
+                rear=rear, rear_weight=rear_weight, room_light=room_light, buffers=temporary, interleave=interleave,
             )
     program, quad = buffers.screen("diffuse_transfer.frag")
     names = (
@@ -2413,6 +2413,7 @@ def diffuse_transfer(
         program["floorIrradiance"].value = tuple(irradiance)
     program["forward"].value = tuple(forward)
     program["accumulate"].value = False
+    program["interleave"].value = interleave
 
     def gather(slot, inputs, wide, magnification, supplement=None):
         buffer = buffers.bounce(slot, inputs[0].size)
@@ -3275,6 +3276,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 diffuse_transfer(
                     ctx, target, fields, world.look, right, up, scale,
                     floor_probe=floor_probe, rear=rear, rear_weight=rear_weight, buffers=buffers,
+                    interleave=rotating,
                     room_light=lambda: room_daylight(ctx, fields, world, m, right, up, observer_sun, prog),
                 )
             (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
