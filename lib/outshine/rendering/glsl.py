@@ -269,6 +269,10 @@ LOCAL_SHADOW_SPAN = (96.0, 1024.0)
 LOCAL_SHADOW_RESOLUTION = 2048
 NEAR_SHADOW_WIDTH = 18.0
 NEAR_SHADOW_RESOLUTION = 2048
+SHADOW_CELLS = 64
+REGIONAL_SHADOW_OFFSET = 1000.
+MID_SHADOW_OFFSET = 48.
+LOCAL_SHADOW_OFFSET = 12.
 SKYLIGHT_SHADOW_SPAN = (96.0, 256.0)
 SKYLIGHT_TILE = 512
 SKYLIGHT_ATLAS_TILES = (8, 4)
@@ -1074,22 +1078,33 @@ def draw_shadow_depth(ctx, prog, casters, projection, tile):
         vao.render(instances=count)
 
 
-def shadow_atlas_layout():
+def shadow_atlas_layout(*, resident=False):
     """Pack sunlight and skylight in a single depth sampler."""
     side = REGIONAL_SHADOW_RESOLUTION
     local = LOCAL_SHADOW_RESOLUTION
     near = NEAR_SHADOW_RESOLUTION
     sky_width, sky_height = (n * SKYLIGHT_TILE for n in SKYLIGHT_ATLAS_TILES)
-    # The lower row holds the two wide maps. Keep the sky grid intact above it.
-    width = max(2 * side, sky_width + local + near)
-    height = side + max(sky_height, local, near)
+
+    def padded(size, span, offset):
+        if not resident:
+            return size
+        # Each edge needs the forward reach and one cell for independent
+        # rounding of the sample window and the eye-centred capture.
+        cells = ceil(SHADOW_CELLS * offset / span) + 1
+        return size + 2 * cells * (size // SHADOW_CELLS)
+
+    regional = padded(side, REGIONAL_SHADOW_SPAN[0], REGIONAL_SHADOW_OFFSET)
+    mid = padded(side, MID_SHADOW_WIDTH, MID_SHADOW_OFFSET)
+    local = padded(local, LOCAL_SHADOW_SPAN[0], LOCAL_SHADOW_OFFSET)
+    width = max(regional + mid, sky_width + near + local)
+    height = max(regional + max(sky_height, near), mid + local)
     tiles = {
-        "regionalShadowTile": (0, 0, side),
-        "midShadowTile": (side, 0, side),
-        "localShadowTile": (sky_width, side, local),
-        "nearShadowTile": (sky_width + local, side, near),
+        "regionalShadowTile": (0, 0, regional),
+        "midShadowTile": (regional, 0, mid),
+        "localShadowTile": (width - local, mid, local) if resident else (sky_width, side, local),
+        "nearShadowTile": (sky_width, regional, near) if resident else (sky_width + local, side, near),
     }
-    return (width, height), side, tiles
+    return (width, height), regional, tiles
 
 
 def shadow_program(ctx, resources):
@@ -1108,13 +1123,14 @@ def depth_batch(ctx, depth, batch, resources):
 
 
 def shadow_passes(world, direction):
-    regional = shadow_projection(world, REGIONAL_SHADOW_SPAN, 1000, direction=direction)
+    regional = shadow_projection(world, REGIONAL_SHADOW_SPAN, REGIONAL_SHADOW_OFFSET, direction=direction)
     mid = shadow_projection(
-        world, (MID_SHADOW_WIDTH, LOCAL_SHADOW_SPAN[1]), 48,
+        world, (MID_SHADOW_WIDTH, LOCAL_SHADOW_SPAN[1]), MID_SHADOW_OFFSET,
         resolution=REGIONAL_SHADOW_RESOLUTION, direction=direction,
     )
     local = shadow_projection(
-        world, LOCAL_SHADOW_SPAN, 12, resolution=LOCAL_SHADOW_RESOLUTION, direction=direction
+        world, LOCAL_SHADOW_SPAN, LOCAL_SHADOW_OFFSET,
+        resolution=LOCAL_SHADOW_RESOLUTION, direction=direction
     )
     near = shadow_projection(
         world,
@@ -1137,45 +1153,75 @@ class ShadowTiles:
     """Retain direct-light depth in the fixed scene's shared atlas."""
 
     def __init__(self, world, direction, target):
+        self.eye = world.eye.copy()
         self.anchors = {tile: matrix[:3, 3].copy() for _, tile, matrix in shadow_passes(world, direction)}
         self.target = target
         self.valid = {}
         self.updated = ()
 
-    def select(self, passes, tiles):
-        # All resolutions are multiples of 64. Shift by whole texels
-        # relative to the initial projection to keep the world grid stable.
-        step = 2. / 64
+    def capture(self, sample, tile, bounds, centre):
+        x, y, side = bounds
+        base = LOCAL_SHADOW_RESOLUTION if tile == "localShadowTile" else REGIONAL_SHADOW_RESOLUTION
+        # Preserve the original texel phase even for regional shadows,
+        # which have no absolute texel snap. Anchor rounding avoids drift
+        # when the view moves and the capture stays fixed.
+        origin = self.anchors[tile][:2]
+        centre = origin + np.rint((centre - origin) * (base / 2)) * (2. / base)
+        shift = np.rint((centre - sample[:2, 3]) * (base / 2)).astype(int)
+        offset = (side - base) // 2 + shift
+        matrix = sample.copy()
+        matrix[:2, 3] = centre
+        matrix[:2] *= base / side
+        return matrix, (x + int(offset[0]), y + int(offset[1]), base)
+
+    def select(self, passes, tiles, eye):
+        # A sample window moves with the view, even on frames that reuse
+        # the entire depth atlas. Only the capture controls invalidation.
+        step = 2. / SHADOW_CELLS
+        padded = tiles["regionalShadowTile"][2] > REGIONAL_SHADOW_RESOLUTION
+        windows = tiles.copy()
         changed = []
-        for uniform, tile, matrix in passes:
+        for uniform, tile, sample in passes:
             anchor = self.anchors[tile]
-            # Keep the near map's existing single-texel motion. Its blend
-            # with the next cascade crosses highly visible ground contacts.
-            start = 2 if tile == "nearShadowTile" else 0
-            position = matrix[start:3, 3]
+            near = tile == "nearShadowTile"
+            # Keep near contacts on their single-texel grid. All three
+            # detail levels still use the same plane along the light ray.
+            start = 2 if near else 0
+            position = sample[start:3, 3]
             origin = anchor[start:]
             position[:] = origin + step * np.rint((position - origin) / step)
+            matrix = sample
+            if padded:
+                # Start travel cells at the initial eye, independent of
+                # where the initial view falls inside a capture cell.
+                axes = sample[:3, :3]
+                centre = -axes @ self.eye + step * np.rint((axes @ (self.eye - eye)) / step)
+                sample[2, 3] = centre[2]
+                if not near:
+                    matrix, windows[tile] = self.capture(sample, tile, tiles[tile], centre[:2])
             if not np.array_equal(self.valid.get(tile), matrix):
                 changed.append((uniform, tile, matrix))
                 self.valid.pop(tile, None)
         self.updated = tuple(tile for _, tile, _ in changed)
         clear_sun_tiles(self.target, {tile: tiles[tile] for tile in self.updated})
-        return changed
+        return changed, windows
 
 
 def render_shadows(ctx, prog, draws, world, tiles, direction=None, *, depth, instances=None, retained=None):
     passes = shadow_passes(world, direction)
+    samples = passes
+    windows = tiles
     if retained is not None:
-        passes = retained.select(passes, tiles)
-        if not passes:
-            return None
+        passes, windows = retained.select(samples, tiles, world.eye)
+    for matrix, tile_uniform, projection in samples:
+        prog[matrix].write(projection.T.astype("f4").tobytes())
+        prog[tile_uniform].value = windows[tile_uniform]
+    if not passes:
+        return None
     prog["regionalShadowSpan"].value = REGIONAL_SHADOW_SPAN
     prog["localShadowSpan"].value = LOCAL_SHADOW_SPAN
     prog["midShadowWidth"].value = MID_SHADOW_WIDTH
     prog["nearShadowWidth"].value = NEAR_SHADOW_WIDTH
-    for matrix, tile_uniform, projection in passes:
-        prog[matrix].write(projection.T.astype("f4").tobytes())
-        prog[tile_uniform].value = tiles[tile_uniform]
     caster_lists = [
         shadow_casters(ctx, depth, draws, matrix) for _, _, matrix in passes
     ]
@@ -3399,7 +3445,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     prog["veil"].value = 1
     prog["eyeKm"].value = atmospheric_eye_km(world)
     ctx.enable(moderngl.DEPTH_TEST)
-    shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout()
+    shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout(resident=rotating)
+    if max(shadow_size) > ctx.info["GL_MAX_TEXTURE_SIZE"]:
+        shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout()
     shadow_atlas = ctx.depth_texture(shadow_size)
     shadow_atlas.compare_func = ""
     shadow_atlas.repeat_x = shadow_atlas.repeat_y = False
@@ -3753,6 +3801,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             else None,
             "sky_radiance": str(sky_path) if sky_path is not None else "computed",
             "shadow_gpu_ms": round(shadow_time.elapsed * 1e-6, 2) if shadow_time is not None else 0.,
+            "shadow_atlas_size": shadow_size,
             "shadow_tiles_updated": direct_tiles.updated if direct_tiles is not None else tuple(shadow_tiles),
             **(
                 {"skylight_gpu_ms": round(skylight_time.elapsed * 1e-6, 2)}
