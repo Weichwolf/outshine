@@ -935,6 +935,7 @@ void main() {
                     getattr(actual, field)[actual.faces], getattr(reference, field)[reference.faces],
                 )
         self.assertEqual(aquatic.bed_material.call_count, 5)
+        self.assertIsNone(prepared.patch(body, world.eye))
         origin = world.eye
         world.eye = origin + [.5, .1, .2]
         moved, = aperture_geometry(world, sun, prepared=prepared)
@@ -953,6 +954,44 @@ void main() {
         fallback, = aperture_geometry(world, sun, prepared=limited)
         self.assertFalse(fallback.resident)
         np.testing.assert_array_equal(fallback.clip[fallback.faces], first.clip[first.faces])
+
+    def test_steps_reuse_subdivision_but_reselect_and_relight_the_bed(self):
+        y, x = np.indices((41, 41), dtype=float) * 2 - 40
+        vertices = np.column_stack((x.ravel(), y.ravel(), (-2 + .6 * np.sin(x + y)).ravel()))
+        starts = np.arange(x.size).reshape(x.shape)[:-1, :-1].ravel()
+        faces = np.vstack([starts[:, None] + corners for corners in ([0, 1, 42], [0, 42, 41])])
+        body = WaterBody(box(-50, -50, 50, 50), 0, water_class="lake", source_id="bed")
+        aquatic = SimpleNamespace(
+            water_beds=((body, (vertices, faces)),), mapped_lagoons={}, bed_rock_geometry={},
+            coastal_survey=SimpleNamespace(key=("lake", "bed")), waterline_geometry={},
+            bed_material=Mock(return_value=(MICRITE_BED, None)),
+            bed_plants=lambda *_: (), floating_roots=lambda _: (),
+        )
+        world = SimpleNamespace(
+            eye=np.array([0., 0., 1.2]), frame=SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0),
+            look=direction(0, -35), sun=np.array([.6, 0., .8]), focal=700, submerged=None,
+            water_optics={}, rocky_habitats={}, aquatic=aquatic,
+        )
+        sun = (1., .8, .7)
+        prepared = TransmissionGeometry()
+        first, = aperture_geometry(world, sun, prepared=prepared)
+        self.assertTrue(first.resident)
+        self.assertGreaterEqual(prepared.remaining, 0)
+        for east, heading in ((.1, 45), (-1.9, 180), (2.1, 15), (.1, 45)):
+            world.eye = np.array([east, 0., 1.4])
+            world.look = direction(heading, -35)
+            reference, = aperture_geometry(world, sun)
+            with (
+                patch("outshine.rendering.water_transmission._refined_bed", wraps=_refined_bed) as refine,
+                patch("outshine.rendering.water_transmission.vertex_normals", wraps=vertex_normals) as normals,
+            ):
+                actual, = aperture_geometry(world, sun, prepared=prepared)
+                self.assertEqual(refine.call_count, int(abs(east) > 2.))
+                if abs(east) < 2.:
+                    boundary = normals.call_args.kwargs["used"]
+                    self.assertLess(np.count_nonzero(boundary), len(actual.receiver))
+            for field in ("faces", "clip", "light", "beam", "scatter_and_cover", "receiver"):
+                np.testing.assert_array_equal(getattr(actual, field), getattr(reference, field))
 
     def test_bed_selection_preserves_refracted_faces_normals_and_blend_anchors(self):
         y, x = np.indices((31, 31), dtype=float) - 15
