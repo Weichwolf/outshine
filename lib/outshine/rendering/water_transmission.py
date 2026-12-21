@@ -253,10 +253,14 @@ def _project_aperture(eye, level, vertices, basis):
 
 
 def _bed_candidates(vertices, faces, eye, level, basis):
+    return faces[_bed_selection(vertices, faces, eye, level, basis)]
+
+
+def _bed_selection(vertices, faces, eye, level, basis):
     """Reject complete source triangles before subdivision and ray tracing."""
     air = eye[2] - level
     if len(faces) < 256 or air <= .01 or vertices.dtype != np.float64:
-        return faces
+        return slice(None)
     corners = vertices[faces]
     planes = basis[2] + np.concatenate((basis[:2], -basis[:2]))
     delta = corners[:, :, :2] - eye[:2]
@@ -271,16 +275,16 @@ def _bed_candidates(vertices, faces, eye, level, basis):
     limit += np.minimum(limit, 0) * (depth / (air * WATER_IOR))[:, None]
     possible = (high >= limit).all(axis=1)
     if not possible.any():
-        return faces[:0]
+        return slice(0)
     if possible.all():
-        return faces
+        return slice(None)
     # Preserve neighbouring normals and the first blend at every shared
     # vertex, including T-junctions. Keep the original sorted XYZ anchor.
     low = support[possible].min(axis=(0, 1))
     keep = (high >= low - guard[:, None]).all(axis=1)
     west = corners[:, :, 0].min(axis=1)
     keep |= west <= west.min() + 1e-6
-    return faces[keep]
+    return keep
 
 
 def _refined_bed(triangles, levels):
@@ -451,22 +455,70 @@ class TransmissionPlants:
         return self.groups[key]
 
 
-def _near_bed(eye, bed, reach):
+def _near_rows(eye, bed, reach):
     vertices, faces = bed
     near = np.linalg.norm(vertices[faces, :2].mean(axis=1) - eye[:2], axis=1)
     # A triangle that straddles the optical falloff needs its original neighbours.
-    return faces[near < reach + 9]
+    return np.flatnonzero(near < reach + 9)
 
 
-def _bed_mesh(world, vertices, close, sun_inside):
-    material, blend = world.aquatic.bed_material(vertices)
-    payload = vertices if blend is None else np.column_stack((vertices, blend))
-    levels = 3
+def _near_bed(eye, bed, reach):
+    return bed[1][_near_rows(eye, bed, reach)]
+
+
+def _bed_levels(material):
     if material in REEF_BED_MATERIALS:
-        levels = 1
-    elif material in (OUTCROP_BED_MATERIAL, SHINGLE_BED):
-        levels = 2
-    points, faces = _refined_bed(payload[close], levels)
+        return 1
+    if material in (OUTCROP_BED_MATERIAL, SHINGLE_BED):
+        return 2
+    return 3
+
+
+@dataclass(frozen=True, slots=True)
+class BedPatch:
+    """Sorted bed vertices and child faces grouped by subdivision and parent."""
+
+    material: str
+    source: tuple
+    vertices: np.ndarray
+    children: np.ndarray
+    incidence: np.ndarray
+    cosine: np.ndarray
+
+    @classmethod
+    def prepare(cls, material, vertices, parents, sun_inside):
+        points, faces = _refined_bed(vertices[parents], _bed_levels(material))
+        incidence = np.bincount(faces.ravel()).astype("i4")
+        cosine = np.maximum(0, vertex_normals(points, faces) @ sun_inside)
+        children = faces.astype("i4").reshape(-1, len(parents), 3)
+        return cls(material, (vertices, parents), points, children, incidence, cosine)
+
+    def mesh(self, eye, reach, sun_inside, level=None, basis=None):
+        rows = _near_rows(eye, self.source, reach)
+        if basis is not None:
+            vertices, parents = self.source
+            rows = rows[_bed_selection(vertices, parents[rows], eye, level, basis)]
+        if not len(rows):
+            return None
+        # Preserve subdivision order and the lexicographic material anchor.
+        # Normals depend on which neighbours survived source selection.
+        faces = np.take(self.children, rows, axis=1).reshape(-1, 3)
+        incidence = np.bincount(faces.ravel(), minlength=len(self.vertices))
+        used = incidence > 0
+        index = np.cumsum(used, dtype=np.int32) - 1
+        cosine = self.cosine[used]
+        # The selected faces form a subset. Equal corner counts guarantee
+        # identical neighbours in the original summation order.
+        boundary = used & (incidence != self.incidence)
+        if boundary.any():
+            normals = vertex_normals(self.vertices, faces, used=boundary)
+            cosine[index[boundary]] = np.maximum(0, normals @ sun_inside)
+        return self.material, self.vertices[used], index[faces], cosine, None
+
+
+def _bed_mesh(vertices, close, sun_inside, material, blend):
+    payload = vertices if blend is None else np.column_stack((vertices, blend))
+    points, faces = _refined_bed(payload[close], _bed_levels(material))
     vertices = points[:, :3]
     normals = vertex_normals(vertices, faces)
     blend = None if blend is None else points[:, 3]
@@ -475,13 +527,17 @@ def _bed_mesh(world, vertices, close, sun_inside):
 
 def capture_meshes(
     world, body, bed, level, clip_matrix, sun_inside, *, reach=CAPTURE_RANGE_M, plant_faces=None, plants=None,
-    include_bed=True,
+    include_bed=True, patch=None,
 ):
-    if include_bed:
+    if include_bed and patch is not None:
+        mesh = patch.mesh(world.eye, reach, sun_inside, level, clip_matrix)
+        if mesh is not None:
+            yield mesh
+    elif include_bed:
         vertices = bed[0]
         close = _bed_candidates(vertices, _near_bed(world.eye, bed, reach), world.eye, level, clip_matrix)
         if len(close):
-            yield _bed_mesh(world, vertices, close, sun_inside)
+            yield _bed_mesh(vertices, close, sun_inside, *world.aquatic.bed_material(vertices))
 
     for field in world.aquatic.bed_rock_geometry.get(id(body), ()):
         normals = vertex_normals(field.vertices, field.faces)
@@ -721,9 +777,18 @@ class TransmissionGeometry:
         self.plants = TransmissionPlants()
         self.eye = None
         self.beds = {}
+        self.patches = {}
         # Limit all-direction refinement across bodies to two triangles per
         # capture sample. Larger patches retain directional source culling.
         self.remaining = 2 * CAPTURE_SIZE[0] * CAPTURE_SIZE[1]
+
+    # Reserve two metres beyond the initial selection to cover short walks.
+    margin = 2.
+
+    def patch(self, body, eye):
+        if self.eye is not None and np.linalg.norm(eye[:2] - self.eye[:2]) < self.margin - 1e-6:
+            return self.patches.get(id(body))
+        return None
 
     def bed(self, world, body, bed, level, sun_inside, reach, weight, coverage, pack):
         if self.eye is None:
@@ -737,14 +802,24 @@ class TransmissionGeometry:
             close = _near_bed(world.eye, bed, reach)
             prepared = None
             if len(close) and 64 * len(close) <= self.remaining:
-                name, vertices, faces, cosine, blend = _bed_mesh(world, bed[0], close, sun_inside)
+                name, blend = world.aquatic.bed_material(bed[0])
+                # A blend seam can change ownership when the first source
+                # face disappears. Preserve per-view refinement in that case.
+                parents = _near_bed(world.eye, bed, reach + self.margin) if blend is None else None
+                if parents is not None and 64 * len(parents) <= self.remaining:
+                    patch = BedPatch.prepare(name, bed[0], parents, sun_inside)
+                    self.patches[key] = patch
+                    name, vertices, faces, cosine, blend = patch.mesh(world.eye, reach, sun_inside)
+                    self.remaining -= patch.children.size // 3
+                else:
+                    name, vertices, faces, cosine, blend = _bed_mesh(bed[0], close, sun_inside, name, blend)
+                    self.remaining -= len(faces)
                 entries, lengths = flat_aperture(world.eye, level, vertices)
                 offsets = entries - world.eye
                 x, y = offsets[:, :2].T
                 opacity = coverage(name, vertices, blend, np.sqrt(x * x + y * y), weight)
-                batch = pack(name, None, vertices, faces.astype("i4"), cosine, blend, opacity, lengths)
+                batch = pack(name, None, vertices, faces.astype("i4", copy=False), cosine, blend, opacity, lengths)
                 prepared = PreparedBed(offsets, lengths, opacity > 0, replace(batch, resident=True))
-                self.remaining -= len(faces)
             self.beds[key] = prepared
         return self.beds[key]
 
@@ -820,6 +895,7 @@ def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None
                 for mesh in capture_meshes(
                     world, body, bed, level, basis, sun_inside, reach=reach, plant_faces=plant_faces,
                     plants=prepared.plants if prepared is not None else None, include_bed=fixed is None,
+                    patch=prepared.patch(body, world.eye) if prepared is not None and fixed is None else None,
                 )
             )
         for name, vertices, faces, cosine, blend, shallow_weight in chain(
