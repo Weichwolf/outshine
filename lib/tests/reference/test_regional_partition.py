@@ -367,8 +367,8 @@ class RegionalPartitionTest(TestCase):
         way["geometry"]["coordinates"][0] = (0, 25)
         self.assertEqual(draw(), draw(cache=None))
 
-    def test_walk_union_keeps_islands_holes_and_boundary_contacts(self):
-        from outshine.terrain.ground_surface import _walk_union
+    def test_walk_overlay_keeps_islands_holes_and_boundary_contacts(self):
+        from outshine.terrain.ground_surface import _walk_overlay
 
         blocks = [shapely.box(10 * i, 0, 10 * i + 5, 5) for i in range(70)]
         blocks[3] = blocks[3].difference(shapely.box(31, 1, 34, 4))
@@ -378,17 +378,25 @@ class RegionalPartitionTest(TestCase):
             shapely.box(32, 2, 33, 3), shapely.box(50, 5, 51, 6),
         ])
         for mask in (paving, shapely.box(-20, 0, -10, 2), shapely.box(-1, -1, 701, 6)):
-            combined = _walk_union(walks, mask)
+            combined, sidewalk = _walk_overlay(walks, mask, separate=True)
+            self.assertTrue(sidewalk.is_valid)
+            self.assertTrue(sidewalk.equals(walks.difference(mask)))
+            self.assertTrue(_walk_overlay(walks, mask)[0].equals(combined))
             self.assertTrue(combined.is_valid)
             self.assertTrue(combined.equals(walks.union(mask)))
-        with patch.object(
-            shapely.MultiPolygon, "union", autospec=True, side_effect=shapely.MultiPolygon.union,
-        ) as overlay:
-            _walk_union(walks, paving)
+        with (
+            patch.object(shapely.MultiPolygon, "union", autospec=True, side_effect=shapely.MultiPolygon.union) as overlay,
+            patch.object(shapely.MultiPolygon, "difference", autospec=True, side_effect=shapely.MultiPolygon.difference) as cut,
+        ):
+            _walk_overlay(walks, paving, separate=True)
             left, right = overlay.call_args.args[:2]
             self.assertEqual((len(left.geoms), len(right.geoms)), (4, 3))
+            self.assertIs(cut.call_args.args[0], left)
+            self.assertIs(cut.call_args.args[1], right)
         fixed = shapely.set_precision(walks, .5)
-        self.assertEqual(_walk_union(fixed, paving), fixed.union(paving))
+        combined, sidewalk = _walk_overlay(fixed, paving, separate=True)
+        self.assertEqual(combined, fixed.union(paving))
+        self.assertEqual(sidewalk, fixed.difference(paving))
 
     def test_route_mask_keeps_complete_rings_and_boundary_contacts(self):
         hole = shapely.box(-1, -1, 1, 1)
