@@ -137,6 +137,10 @@ void main() {
   vec4 response = bedMode != 0 ? bedResponse(sunlight.a, scattered.a) : vec4(1.);
   vec3 direct = sunlight.rgb * response.a * (1. + causticChange(receiver));
   vec3 outgoing = response.rgb * (radiance.rgb + direct) + scattered.rgb;
+#ifdef OUTSHINE_BED_PATCH
+  // Reject fully faded children after computing texture derivatives.
+  if (radiance.a <= 0.) discard;
+#endif
   fragColor = vec4(outgoing * radiance.a, radiance.a);
 }
 """
@@ -493,6 +497,24 @@ class BedPatch:
         children = faces.astype("i4").reshape(-1, len(parents), 3)
         return cls(material, (vertices, parents), points, children, incidence, cosine)
 
+    def has_receiver(self, eye, level, basis, reach, weight):
+        # A map with no receivers changes water shading. A sampled source
+        # corner inside the aperture proves that at least one child survives.
+        # On an inconclusive sample let the normal CPU face test decide.
+        vertices, parents = self.source
+        sample = parents[::max(1, len(parents) // 512)]
+        close = _near_rows(eye, (vertices, sample), reach)
+        points = vertices[sample[close, 0]]
+        if weight is not None:
+            if weight <= 0:
+                return False
+            points = points[level - points[:, 2] < SHALLOW_STILL_WATER_DEPTH_M[1]]
+        if not len(points):
+            return False
+        screen, radius, _ = _project_aperture(eye, level, points, basis)
+        x, y, forward = screen.T
+        return np.any((radius < reach) & (forward > .05) & (abs(x) < forward) & (abs(y) < forward))
+
     def mesh(self, eye, reach, sun_inside, level=None, basis=None):
         rows = _near_rows(eye, self.source, reach)
         if basis is not None:
@@ -514,6 +536,14 @@ class BedPatch:
             normals = vertex_normals(self.vertices, faces, used=boundary)
             cosine[index[boundary]] = np.maximum(0, normals @ sun_inside)
         return self.material, self.vertices[used], index[faces], cosine, None
+
+
+@dataclass(frozen=True, slots=True)
+class BedDraw:
+    patch: BedPatch
+    bed: BedAppearance
+    origin: np.ndarray
+    uniforms: dict
 
 
 def _bed_mesh(vertices, close, sun_inside, material, blend):
@@ -802,12 +832,13 @@ class TransmissionGeometry:
             return self.patches.get(id(body))
         return None
 
-    def bed(self, world, body, bed, level, sun_inside, reach, weight, coverage, pack):
+    def bed(self, world, body, bed, level, sun_inside, reach, weight, coverage, pack, *, project_on_gpu=False):
         if self.eye is None:
             self.eye = world.eye.copy()
         elif not np.array_equal(world.eye, self.eye):
-            # The refined bed contains optical lengths for its original
-            # viewpoint. Use directional culling at all other stations.
+            # Only GPU patches trace new optical paths as the camera moves.
+            if project_on_gpu and isinstance(self.beds.get(id(body)), BedPatch):
+                return self.patch(body, world.eye)
             return None
         key = id(body)
         if key not in self.beds:
@@ -821,8 +852,11 @@ class TransmissionGeometry:
                 if parents is not None and 64 * len(parents) <= self.remaining:
                     patch = BedPatch.prepare(name, bed[0], parents, sun_inside)
                     self.patches[key] = patch
-                    name, vertices, faces, cosine, blend = patch.mesh(world.eye, reach, sun_inside)
                     self.remaining -= patch.children.size // 3
+                    if project_on_gpu and bed_appearance(name, level, False) is not None:
+                        self.beds[key] = patch
+                        return patch
+                    name, vertices, faces, cosine, blend = patch.mesh(world.eye, reach, sun_inside)
                 else:
                     name, vertices, faces, cosine, blend = _bed_mesh(bed[0], close, sun_inside, name, blend)
                     self.remaining -= len(faces)
@@ -833,7 +867,8 @@ class TransmissionGeometry:
                 batch = pack(name, None, vertices, faces.astype("i4", copy=False), cosine, blend, opacity, lengths)
                 prepared = PreparedBed(offsets, lengths, opacity > 0, replace(batch, resident=True))
             self.beds[key] = prepared
-        return self.beds[key]
+        result = self.beds[key]
+        return None if isinstance(result, BedPatch) and not project_on_gpu else result
 
 
 def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None, prepared=None, instanced=False):
@@ -854,22 +889,13 @@ def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None
     )
     started = False
 
-    def instance(name, mesh, anchors, scale, turns, light, *, level, optics, decay, bed_weight, reach, full_reach):
+    def instance(name, mesh, anchors, scale, turns, light, *, level, uniforms):
         # An empty map has different optical semantics. Until a batch
         # survives CPU clipping, retain the exact visibility test.
         if not started or bed_appearance(name, level, False) is not None:
             return None
-        ambient, beam, scatter = _water_lighting(world.sun[2], direct_sun, optics)
         placements = np.column_stack((anchors - world.eye, scale, turns, light)).astype("f4", order="C")
-        return PlantDraw(mesh, placements, {
-            "air": world.eye[2] - level, "indexSquared": WATER_IOR**2,
-            "right": basis[0], "up": basis[1], "forward": basis[2],
-            "rangeFade": (full_reach, reach), "depthFade": SHALLOW_STILL_WATER_DEPTH_M,
-            "weight": -1. if bed_weight is None else bed_weight,
-            "extinction": optics.extinction, "diffuse": optics.diffuse_extinction,
-            "ambient": ambient, "beam": beam, "scatter": scatter,
-            "albedo": surface_properties(name)[1], "causticDecay": decay,
-        })
+        return PlantDraw(mesh, placements, uniforms | {"albedo": surface_properties(name)[1]})
 
     for body, bed, fords in _transmission_bodies(world):
         if body.profile is not None:
@@ -915,21 +941,38 @@ def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None
         surroundings = ()
         bed_weight = None if configured else weight
         if bed is not None and (weight > 0 or local_shingle or local_cover):
+            instance_draw = None
+            gpu = instanced and lagoon is None
+            if gpu:
+                ambient, beam, scatter = _water_lighting(world.sun[2], direct_sun, optics)
+                uniforms = {
+                    "air": world.eye[2] - level, "indexSquared": WATER_IOR**2,
+                    "right": basis[0], "up": basis[1], "forward": basis[2],
+                    "rangeFade": (full_reach, reach), "depthFade": SHALLOW_STILL_WATER_DEPTH_M,
+                    "weight": -1. if bed_weight is None else bed_weight,
+                    "extinction": optics.extinction, "diffuse": optics.diffuse_extinction,
+                    "ambient": ambient, "beam": beam, "scatter": scatter, "causticDecay": decay,
+                }
+                instance_draw = partial(instance, level=level, uniforms=uniforms)
             fixed = None
             if prepared is not None:
-                fixed = prepared.bed(world, body, bed, level, sun_inside, reach, bed_weight, coverage, pack)
-                if fixed is not None:
+                fixed = prepared.bed(
+                    world, body, bed, level, sun_inside, reach, bed_weight, coverage, pack, project_on_gpu=gpu,
+                )
+                if isinstance(fixed, BedPatch):
+                    if started or fixed.has_receiver(world.eye, level, basis, reach, bed_weight):
+                        appearance = bed_appearance(fixed.material, level, False)
+                        origin = np.array([*prepared.eye[:2], level])
+                        yield BedDraw(fixed, appearance, origin, uniforms)
+                        started = True
+                    else:
+                        fixed = None
+                elif fixed is not None:
                     projected = fixed.project(basis)
                     if projected is not None:
                         yield projected
                         started = True
 
-            instance_draw = None
-            if instanced and lagoon is None:
-                instance_draw = partial(
-                    instance, level=level, optics=optics, decay=decay, bed_weight=bed_weight,
-                    reach=reach, full_reach=full_reach,
-                )
             surroundings = capture_meshes(
                 world, body, bed, level, basis, sun_inside, reach=reach, plant_faces=plant_faces,
                 plants=prepared.plants if prepared is not None else None, include_bed=fixed is None,
