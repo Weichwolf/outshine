@@ -737,16 +737,23 @@ def masonry_bond(rng, grain, rows_per_tile, columns_per_tile, *, joint_scale=1.0
 
 def beech_scars(rng):
     axis = np.arange(SIZE, dtype=np.float32)
-    x, y = axis[None, :], axis[:, None]
-    scars = np.zeros((SIZE, SIZE), dtype=np.float32)
+    scars = np.zeros((SIZE, SIZE))
     centres = rng.uniform(0, SIZE, (30, 2))
     dimensions = rng.uniform((4, 1.3), (17, 3.1), centres.shape)
     for centre, (width, rise) in zip(centres, dimensions, strict=True):
-        across = ((x - centre[0] + SIZE / 2) % SIZE - SIZE / 2) / width
-        along = ((y - centre[1] + SIZE / 2) % SIZE - SIZE / 2) / rise
-        lower_rim = np.exp(-((along - 1.2 * across**2) ** 2 + 1.6 * across**2))
-        bud = np.exp(-((along + 0.8) ** 2 + 4.8 * across**2))
-        scars = np.maximum(scars, 0.72 * lower_rim + 0.44 * bud)
+        across = ((axis - centre[0] + SIZE / 2) % SIZE - SIZE / 2) / width
+        along = ((axis - centre[1] + SIZE / 2) % SIZE - SIZE / 2) / rise
+        # exp(-28²) underflows in float64. Include both the curved rim
+        # and the separate bud, including copies crossing the tile edges.
+        rows = np.flatnonzero(along >= -29.)
+        x2 = across**2
+        cols = np.flatnonzero((1.2 * x2 <= along.max() + 28.) | (4.8 * x2 <= 28**2))
+        x2 = x2[cols]
+        y = along[rows, None]
+        lower_rim = np.exp(-((y - 1.2 * x2) ** 2 + 1.6 * x2))
+        bud = np.exp(-((y + 0.8) ** 2 + 4.8 * x2))
+        active = np.ix_(rows, cols)
+        scars[active] = np.maximum(scars[active], 0.72 * lower_rim + 0.44 * bud)
     return scars
 
 
@@ -818,27 +825,39 @@ def desert_gravel(rng, fine, grain, tread):
 
 
 def angular_chips(rng, cells, *, rounded=False):
-    xy = (np.indices((SIZE, SIZE), dtype=np.float32) + 0.5) * (cells / SIZE)
-    row, col = np.floor(xy).astype(np.intp)
+    axis = (np.arange(SIZE, dtype=np.float32) + 0.5) * (cells / SIZE)
+    cell = np.floor(axis).astype(np.intp)
     offsets = rng.uniform(0.10, 0.90, (2, cells, cells)).astype(np.float32)
     chips = rng.uniform(0.0, 1.0, (5, cells, cells)).astype(np.float32)
-    nearest = np.full(row.shape, np.inf, dtype=np.float32)
-    second = nearest.copy()
-    owner = np.zeros_like(row)
-    axis_y, axis_x = np.zeros_like(nearest), np.zeros_like(nearest)
-    for dy, dx in np.ndindex(3, 3):
-        j, i = row + dy - 1, col + dx - 1
-        key = j % cells, i % cells
-        v = xy[0] - (j + offsets[0][key])
-        u = xy[1] - (i + offsets[1][key])
-        distance = u * u + v * v
-        closer = distance < nearest
-        second = np.minimum(second, np.where(closer, nearest, distance))
-        nearest = np.minimum(nearest, distance)
-        owner[closer] = (key[0] * cells + key[1])[closer]
-        axis_y[closer], axis_x[closer] = v[closer], u[closer]
+    # Include a halo of periodic copies, with centres in unwrapped coordinates.
+    keys = np.arange(-1, cells + 1)
+    wrapped = keys % cells
+    ids = wrapped[:, None] * cells + wrapped
+    cy = (keys[:, None] + offsets[0].take(ids)).ravel()
+    cx = (keys + offsets[1].take(ids)).ravel()
+    owner = np.empty((SIZE, SIZE), dtype=np.intp)
+    gap = np.empty((SIZE, SIZE))
+    # Keep the nine distance comparisons local and preserve the first site on ties.
+    for start in range(0, SIZE, 32):
+        block = slice(start, start + 32)
+        base = cell[block, None] * (cells + 2) + cell
+        nearest = second = np.inf
+        best = 0
+        for dy, dx in np.ndindex(3, 3):
+            index = base + dy * (cells + 2) + dx
+            v = axis[block, None] - cy.take(index)
+            u = axis - cx.take(index)
+            distance = u * u + v * v
+            best = np.where(distance < nearest, index, best)
+            second = np.minimum(second, np.maximum(nearest, distance))
+            nearest = np.minimum(nearest, distance)
+        owner[block] = best
+        gap[block] = second - nearest
+    axis_y = (axis[:, None] - cy.take(owner)).astype(np.float32)
+    axis_x = (axis - cx.take(owner)).astype(np.float32)
+    owner = ids.take(owner)
     value, relief, direction, size, tilt = chips.reshape(5, -1)[:, owner]
-    bevel = np.clip((second - nearest - 0.028) / 0.23, 0, 1)
+    bevel = np.clip((gap - 0.028) / 0.23, 0, 1)
     phase = direction * (2 * np.pi)
     face = np.cos(phase) * axis_x + np.sin(phase) * axis_y
     facet = np.abs(np.sin(phase) * axis_x - np.cos(phase) * axis_y)

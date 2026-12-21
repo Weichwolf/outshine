@@ -246,6 +246,53 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_chips_keep_periodic_neighbours_across_partial_blocks(self):
+        from outshine.materials import ground_detail as detail
+
+        side, cells = 67, 11
+        rng = np.random.default_rng(137)
+        reference = np.random.default_rng(137)
+        with patch.object(detail, "SIZE", side):
+            bevel, value, relief, tilt, face, facet = detail.angular_chips(rng, cells)
+        offsets = reference.uniform(.1, .9, (2, cells, cells)).astype("f4")
+        chips = reference.uniform(0., 1., (5, cells, cells)).astype("f4")
+        self.assertEqual(rng.random(), reference.random())
+        # Compare against all sites on a torus, including at both tile seams.
+        for y, x in ((0, 0), (0, 66), (31, 32), (32, 31), (64, 0), (66, 66)):
+            pixel = (np.array([y, x], dtype="f4") + .5) * (cells / side)
+            delta = pixel[:, None, None] - (np.indices((cells, cells)) + offsets)
+            delta -= cells * np.rint(delta / cells)
+            distances = np.sum(delta**2, axis=0)
+            j, i = np.unravel_index(distances.argmin(), distances.shape)
+            colour, height, direction, size, slope = chips[:, j, i]
+            np.testing.assert_array_equal([value[y, x], relief[y, x], tilt[y, x]], [colour, height, slope])
+            v, u = delta[:, j, i]
+            angle = direction * (2 * np.pi)
+            f = np.cos(angle) * u + np.sin(angle) * v
+            t = abs(np.sin(angle) * u - np.cos(angle) * v)
+            np.testing.assert_allclose([face[y, x], facet[y, x]], [f, t], atol=1e-6)
+            gap = np.diff(np.sort(distances.ravel())[:2])[0]
+            hull = max(abs(f), t, .76 * (abs(f) + t))
+            edge = np.clip(min((gap - .028) / .23, (.33 + .31 * size - hull) / .18), 0., 1.)
+            self.assertAlmostEqual(bevel[y, x], edge**2 * (3 - 2 * edge), places=5)
+
+    def test_beech_scars_match_full_tile_across_wrapped_edges(self):
+        from outshine.materials import ground_detail as detail
+
+        rng = np.random.default_rng(17)
+        axis = np.arange(detail.SIZE, dtype="f4")
+        centres = rng.uniform(0, detail.SIZE, (30, 2))
+        dimensions = rng.uniform((4, 1.3), (17, 3.1), centres.shape)
+        expected = np.zeros((detail.SIZE, detail.SIZE))
+        for (x, y), (w, h) in zip(centres, dimensions, strict=True):
+            across = ((axis - x + detail.SIZE / 2) % detail.SIZE - detail.SIZE / 2) / w
+            along = ((axis[:, None] - y + detail.SIZE / 2) % detail.SIZE - detail.SIZE / 2) / h
+            rim = np.exp(-((along - 1.2 * across**2)**2 + 1.6 * across**2))
+            bud = np.exp(-((along + .8)**2 + 4.8 * across**2))
+            np.maximum(expected, .72 * rim + .44 * bud, out=expected)
+        actual = detail.beech_scars(np.random.default_rng(17))
+        np.testing.assert_allclose(actual, expected, rtol=1e-14, atol=0.)
+
     def test_litter_matches_sequential_deposits_over_wrapped_texels(self):
         # Cover the whole atlas for each leaf, including overlaps across
         # the seam and between batches, independently of the raster bounds.
