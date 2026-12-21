@@ -42,6 +42,7 @@ from outshine.materials.ground_detail import (
     surface_detail_scale,
     sward_tint,
 )
+from outshine.materials.leaf_litter import bake_litter
 from outshine.materials.mangrove_floor import (
     MANGROVE_EDGE_M,
     MANGROVE_FLOOR_SURFACES,
@@ -245,6 +246,46 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_litter_matches_sequential_deposits_over_wrapped_texels(self):
+        # Cover the whole atlas for each leaf, including overlaps across
+        # the seam and between batches, independently of the raster bounds.
+        side, span = 48, 0.72
+        pitch = span / side
+        rng = np.random.default_rng(41)
+        field = np.zeros((side, side))
+        grain = np.linspace(-1, 1, field.size).reshape(field.shape)
+        actual = bake_litter(rng, field, grain, field, field, field + 2, span)
+        reference = np.random.default_rng(41)
+        seeds = reference.uniform(0, side, (round(span**2 * 610), 2))
+        seeds = seeds[reference.random(len(seeds)) < 0.94]
+        self.assertGreater(len(seeds), 256)
+        moss = 0.47 + 0.10 * grain
+        tint = 0.63 + 0.055 * grain + 0.29 * moss
+        roughness = 0.94 - 0.11 * moss
+        height = 0.0014 * moss
+        centres = np.arange(side) + 0.5
+        for x, y in seeds:
+            length = reference.uniform(0.035, 0.117) / pitch
+            width = length * reference.uniform(0.40, 0.64)
+            angle = reference.uniform(0, 2 * np.pi)
+            east = (centres - x + side / 2) % side - side / 2
+            north = (centres[:, None] - y + side / 2) % side - side / 2
+            u = (np.cos(angle) * east + np.sin(angle) * north) / length + 0.5
+            v = (-np.sin(angle) * east + np.cos(angle) * north) / (0.5 * width)
+            profile = np.sin(np.pi * np.clip(u, 0, 1)) ** 0.85
+            lobes = 0.90 + 0.10 * np.sin(8 * np.pi * u + reference.uniform(-1, 1))
+            edge = np.minimum(np.minimum(u, 1 - u) * length, (profile * lobes - abs(v)) * width / 2)
+            cover = np.clip(edge + 0.4, 0, 1)
+            rib = np.exp(-18 * abs(v))
+            pigment = reference.uniform(0.83, 1.64) + 0.075 * grain + 0.06 * rib
+            curl = reference.uniform(0.0020, 0.0053) * (0.38 + 0.62 * profile) + 0.00065 * rib
+            tint += cover * (pigment - tint)
+            roughness += cover * (reference.uniform(0.68, 0.84) - roughness)
+            height += cover * np.maximum(0, curl - height)
+            moss *= 1 - cover
+        np.testing.assert_allclose(actual, (tint, roughness, height, moss), rtol=0, atol=1e-12)
+        self.assertEqual(rng.random(), reference.random())
+
     def test_shore_protection_keeps_contact_and_reach_across_batches(self):
         protection = ShoreProtection(box(-1, -5, 0, 5))
         x = np.resize([-0.1, 0., 1e-6, 7., 14., 14.1], 16401)
