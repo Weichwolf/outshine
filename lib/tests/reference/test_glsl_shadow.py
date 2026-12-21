@@ -933,10 +933,11 @@ void main() {
             )
             stack.callback(program.release)
             sites = np.array([
-                (-.5, 0, 1, 0, 1), (.5, 0, 1, 0, 1), (0, 0, .75, 0, 1), (0, 0, .01, 0, 1),
+                (-.5, 0, 1, 0, 1), (.5, 0, 1, 0, 1), (0, 0, .77, 0, 1), (0, 0, .01, 0, 1),
+                (1.09, 0, 1, 0, 1.5), (1.09, 0, 1, np.pi / 4, 1.5),
             ], dtype="f4")
             batch = glsl.upload(
-                ctx, program, "foliage", [(-.05, -.05, 0), (.05, -.05, 0), (0, .05, 0)], [(0, 1, 2)], sites,
+                ctx, program, "foliage", [(-.05, -.05, 0), (.05, -.05, 0), (-.05, .05, -.02)], [(0, 1, 2)], sites,
             )
             stack.callback(batch.release)
 
@@ -971,11 +972,15 @@ void main() {
                 ctx.viewport = (0, y, 97, 65)
                 check_selection(kept)
 
-            # The odd-sized slot has a sample at its centre. A tiny sphere
-            # half a pixel either side misses it, even over clear depth.
+            # Only the rotated copy reaches the last sample column. The
+            # two placements have identical enclosing sphere radii.
             target.clear(depth=1.)
             matrix = np.eye(4, dtype="f4")
-            for scale, kept in ((.02, [2, 3]), (.006, [0, 1, 2, 3])):
+            check_selection([0, 1, 2, 3, 5])
+
+            # The centre sample and its rounding guard are 1/8 pixel apart.
+            # At .006 the nearest corner is .131 pixels away, at .005 it is .109.
+            for scale, kept in ((.02, [2, 3, 4, 5]), (.006, [2, 3]), (.005, [0, 1, 2, 3])):
                 matrix[0, 0] = matrix[1, 1] = scale
                 ctx.viewport = (0, 65, 97, 65)
                 check_selection(kept)
