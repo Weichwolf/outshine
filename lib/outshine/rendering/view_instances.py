@@ -3,16 +3,58 @@
 import moderngl
 import numpy as np
 
+from outshine.terrain.ground_surface import terrain_triangles
+
 from .compute import compute_program, supports_compute
 
 GROUP_SIZE = 128
+PART_CORNERS = 3 * 2048
+MIN_PART_INDICES = 16 * PART_CORNERS
 DEPTH_UNIT = 30  # Keep the surface program's sampler bindings intact.
+
+
+def placed_bounds(lower, upper, placements):
+    """Return oriented boxes in placement order, then index range order."""
+    centre, half_size = (lower + upper) * 0.5, (upper - lower) * 0.5
+    position, angle, scale = placements[:, :3], placements[:, 3], placements[:, 4]
+    cosine, sine = np.cos(angle), np.sin(angle)
+    axes = np.zeros((len(placements), 3, 3), dtype="f4")
+    axes[:, 0, 0], axes[:, 0, 1] = cosine, sine
+    axes[:, 1, 0], axes[:, 1, 1] = -sine, cosine
+    axes[:, 2, 2] = 1
+    if centre.ndim == 2:
+        centre = position[:, None] + scale[:, None, None] * (centre @ axes)
+        half_axes = axes[:, None] * (scale[:, None, None] * half_size)[..., None]
+        return centre.reshape(-1, 3), half_axes.reshape(-1, 3, 3)
+    centre = position + scale[:, None] * (centre @ axes)
+    half_axes = axes * (scale[:, None] * half_size)[:, :, None]
+    return centre, half_axes
+
+
+def _part_bounds(mesh, placements):
+    vertices, faces = mesh
+    faces = np.asarray(faces)
+    if faces.shape[1] == 4:
+        faces = terrain_triangles(faces)
+    vertices = np.asarray(vertices, dtype="f4")
+    indices = faces.ravel()
+    count = (len(indices) + PART_CORNERS - 1) // PART_CORNERS
+    lo = np.empty((count, 3), dtype="f4")
+    hi = np.empty_like(lo)
+    # Bound the temporary corner expansion even on very large crowns.
+    for start in range(0, count, GROUP_SIZE):
+        end = start + GROUP_SIZE
+        points = vertices.take(indices[start * PART_CORNERS:end * PART_CORNERS], axis=0)
+        starts = np.arange(0, len(points), PART_CORNERS)
+        lo[start:end] = np.minimum.reduceat(points, starts, axis=0)
+        hi[start:end] = np.maximum.reduceat(points, starts, axis=0)
+    return placed_bounds(lo, hi, placements)
 
 
 class ViewInstances:
     """One ordered multi-draw per template and one shared stream per view."""
 
-    def __init__(self, ctx, resources, draws, vao):
+    def __init__(self, ctx, resources, draws, vao, meshes=None):
         self.ctx = ctx
         self.jobs = {}
         self.storage_bytes = 0
@@ -25,12 +67,21 @@ class ViewInstances:
         for batch in draws:
             if batch.spheres is None or size + len(batch.placements) > 1 << 20:
                 continue
-            groups = (len(batch.placements) + GROUP_SIZE - 1) // GROUP_SIZE
+            # Split only large templates. Keep the original placement-major
+            # order and fall back to whole instances on oversized jobs.
+            corners = batch.indices.size // 4
+            pieces = 1
+            if meshes and id(batch) in meshes and corners >= MIN_PART_INDICES:
+                parts = (corners + PART_CORNERS - 1) // PART_CORNERS
+                if len(batch.placements) * parts <= min(32768, (1 << 20) - size):
+                    pieces = parts
+            count = len(batch.placements) * pieces
+            groups = (count + GROUP_SIZE - 1) // GROUP_SIZE
             if groups > groups_left:
                 continue
             groups_left -= groups
-            selected.append(batch)
-            size += len(batch.placements)
+            selected.append((batch, pieces))
+            size += count
         if not size:
             return
 
@@ -42,34 +93,38 @@ class ViewInstances:
         self.program = compute_program(ctx, resources, "view_instances.comp")
         self.program["opaqueDepth"].value = DEPTH_UNIT
         self.stream = own(ctx.buffer(reserve=20 * size))
-        # Each work group compacts a consecutive span into its own range.
-        # Keeping the ranges in input order preserves ties in the depth test.
+        # Keep spans in input order to preserve depth ties across draw commands.
         sites = np.empty((size, 13), dtype="f4")
         groups = []
         start = 0
-        for batch in selected:
-            count = len(batch.placements)
+        commands = 0
+        for batch, pieces in selected:
+            count = len(batch.placements) * pieces
             end = start + count
             # Yaw rotates only the two horizontal half axes. Keep the
             # placement stream contiguous for the indirect colour draws.
-            centres, axes = batch.bounds
+            centres, axes = batch.bounds if pieces == 1 else _part_bounds(meshes[id(batch)], batch.placements)
             sites[start:end, :3] = centres
             sites[start:end, 3] = axes[:, 2, 2]
-            sites[start:end, 4:9] = batch.placements
+            sites[start:end, 4:9] = batch.placements if pieces == 1 else np.repeat(batch.placements, pieces, axis=0)
             sites[start:end, 9:11] = axes[:, 0, :2]
             sites[start:end, 11:13] = axes[:, 1, :2]
             extent = np.abs(sites[start:end]).max()
-            first = len(groups)
+            first = commands
             for offset in range(start, end, GROUP_SIZE):
-                groups.append((offset, min(GROUP_SIZE, end - offset), batch.indices.size // 4, extent))
+                lanes = min(GROUP_SIZE, end - offset)
+                groups.append((
+                    offset, lanes, batch.indices.size // 4, extent, commands, pieces, offset - start, PART_CORNERS,
+                ))
+                commands += lanes if pieces > 1 else 1
             array = vao(batch, self.stream)
             resources.callback(array.release)
-            self.jobs[id(batch)] = array, first, len(groups) - first
+            self.jobs[id(batch)] = array, first, commands - first
             start = end
         self.groups = len(groups)
         self.sites = own(ctx.buffer(sites))
-        self.ranges = own(ctx.buffer(np.array(groups, dtype="u4,u4,u4,f4")))
-        self.commands = own(ctx.buffer(reserve=20 * self.groups))
+        self.ranges = own(ctx.buffer(np.array(groups, dtype="u4,u4,u4,f4,u4,u4,u4,u4")))
+        self.commands = own(ctx.buffer(reserve=20 * commands))
 
     def select(self, support, offsets, intercept, slope, projection, depth):
         self.program["useDepth"].value = depth is not None

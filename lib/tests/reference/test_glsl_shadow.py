@@ -919,6 +919,58 @@ void main() {
                     np.testing.assert_array_equal(rows, batch.placements[batch.placements[:, 0] == x])
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_view_parts_preserve_instance_order_across_group_and_template_boundaries(self):
+        from outshine.rendering import glsl
+        from outshine.rendering.view_instances import PART_CORNERS
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx, ExitStack() as stack:
+            program = ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader="#version 410 core\nout vec4 colour; void main() { colour=vec4(1.); }",
+            )
+            stack.callback(program.release)
+            # Sixteen full ranges alternate between two distant squares.
+            # A final quad makes 17 ranges per instance, crossing lane 127.
+            squares = np.array([[0., 0., 0.], [.5, 0., 0.], [.5, .5, 0.], [0., .5, 0.]])
+            points = np.vstack((squares, squares + [8, 0, 0]))
+            side = np.arange(17) % 2
+            corners = 4 * side[:, None] + np.arange(4)
+            faces = np.repeat(corners, PART_CORNERS // 6, axis=0)[:16 * (PART_CORNERS // 6) + 1]
+            places = np.zeros((9, 5), dtype="f4")
+            places[:, 0] = -8 * (np.arange(9) % 2)
+            places[:, 4] = 1
+            tree = glsl.upload(ctx, program, "foliage", points, faces, places)
+            stem = glsl.upload(ctx, program, "bark", squares, faces[:1], places)
+            stack.callback(tree.release)
+            stack.callback(stem.release)
+
+            def vao(batch, stream):
+                return glsl.surface_vao(ctx, program, batch.points, batch.indices, stream, batch.attributes)
+
+            draws = [tree, stem]
+            selector = glsl.ViewInstances(ctx, stack, draws, vao, {id(tree): (points, faces)})
+            if not selector.jobs:
+                self.skipTest("No compute or indirect draw support")
+            self.assertEqual(selector.jobs[id(stem)][1:], (153, 1))
+            for shift in (0., 30., 0.):
+                matrix = np.eye(4, dtype="f4")
+                matrix[0, 3] = shift
+                list(glsl.view_batches(ctx, program, draws, matrix, indirect=selector))
+                selector.finish()
+                ctx.memory_barrier(glsl.moderngl.BUFFER_UPDATE_BARRIER_BIT)
+                rows = np.frombuffer(selector.commands.read(), "u4").reshape(-1, 5)
+                expected = places[:, :1] + 8 * side + shift == 0
+                np.testing.assert_array_equal(rows[:-1, 1], expected.ravel())
+                np.testing.assert_array_equal(rows[:-1, 4], np.arange(153))
+                np.testing.assert_array_equal(rows[:-1, 2], np.tile(np.arange(17) * PART_CORNERS, 9))
+                np.testing.assert_array_equal(rows[:-1, 0], np.tile([PART_CORNERS] * 16 + [6], 9))
+                self.assertEqual(rows[-1, 1], 5 if shift == 0 else 0)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_instance_occlusion_keeps_depth_ties_holes_and_near_plane_intersections(self):
         from outshine.rendering import glsl
 

@@ -165,7 +165,11 @@ from outshine.rendering.surface_atlas import (
     upload_surface_atlas,
 )
 from outshine.rendering.track_visibility import near_clip_bounds, track_probe
-from outshine.rendering.view_instances import ViewInstances
+from outshine.rendering.view_instances import (
+    MIN_PART_INDICES,
+    ViewInstances,
+    placed_bounds,
+)
 from outshine.rendering.water_plant_compute import plant_face_filter
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
@@ -795,16 +799,7 @@ def world_caster_bounds(vertices, placements):
     coordinates = vertices.T
     lower = np.array([axis.min() for axis in coordinates])
     upper = np.array([axis.max() for axis in coordinates])
-    centre, half_size = (lower + upper) * 0.5, (upper - lower) * 0.5
-    position, angle, scale = placements[:, :3], placements[:, 3], placements[:, 4]
-    cosine, sine = np.cos(angle), np.sin(angle)
-    axes = np.zeros((len(placements), 3, 3), dtype="f4")
-    axes[:, 0, 0], axes[:, 0, 1] = cosine, sine
-    axes[:, 1, 0], axes[:, 1, 1] = -sine, cosine
-    axes[:, 2, 2] = 1
-    centre = position + scale[:, None] * (centre @ axes)
-    half_axes = axes * (scale[:, None] * half_size)[:, :, None]
-    return centre, half_axes
+    return placed_bounds(lower, upper, placements)
 
 
 def shadow_caster_mask(projection, centres, half_axes, *, extent=None):
@@ -3084,6 +3079,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             tracks[id(draws[-1])] = v, f, finish
     for name, vertices, faces, placements in world.understory_batches():
         draws.append(upload(ctx, prog, name, vertices, faces, placements, world_detail=True))
+    view_parts = {}
     skylight_foliage = {}
     for _, _, meshes, plants in world.woody_plants(config["seed"], skylight=allow_skylight):
         grouped = getattr(meshes, "skylight_foliage", None) if allow_skylight else None
@@ -3091,6 +3087,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         for name, (vertices, faces) in meshes.items():
             batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
             draws.append(batch)
+            if rotating and batch is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
+                view_parts[id(batch)] = vertices, faces
             if batch is not None and grouped is not None and name == grouped[0]:
                 caster = upload(ctx, prog, name, *grouped[1], plants)
                 if caster is not None:
@@ -3426,7 +3424,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         def bind_view(batch, stream):
             return surface_vao(ctx, prog, batch.points, batch.indices, stream, batch.attributes)
 
-        selector = ViewInstances(ctx, resources, chain(draws, skylight_foliage.values()), bind_view)
+        selector = ViewInstances(ctx, resources, chain(draws, skylight_foliage.values()), bind_view, view_parts)
+        view_parts.clear()
         if selector.jobs:
             materials.indirect = selector
 
