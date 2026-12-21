@@ -277,6 +277,7 @@ SPOTLIGHT_TEXTURE_UNIT = 20
 SPOTLIGHT_DEPTH_UNIT = 21
 REFLECTION_TEXTURE_UNIT = 22
 SURFACE_DEPOSIT_TEXTURE_UNIT = 27
+OPAQUE_DEPTH_UNIT = 31
 SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
@@ -1722,11 +1723,39 @@ class SurfaceMaterials:
             packed[uniform] = data
         return packed, tuple(bindings.items())
 
-    def draw_view(self, ctx, draws, matrix, *, capture=False):
+    @staticmethod
+    def _submit(batch, indirect):
+        if indirect is not None and (job := indirect.jobs.get(id(batch))) is not None:
+            array, first, count = job
+            array.render_indirect(indirect.commands, count=count, first=first)
+        else:
+            batch.vao.render(instances=len(batch.placements))
+
+    def draw_view(self, ctx, draws, matrix, *, capture=False, prepass=None):
         indirect = self.indirect
-        depth = ctx.fbo.depth_attachment if indirect is not None else None
+        target = ctx.fbo
+        depth = (prepass or target).depth_attachment if indirect is not None else None
         visible = view_batches(ctx, self.prog, draws, matrix, indirect=indirect, depth=depth)
+        if prepass is not None:
+            # Stream fixed surfaces first so indirect selection sees their depth.
+            # Replay the same batches and compacted instance ranges for colour.
+            prepass.use()
+            prepass.clear(depth=1.)
+            self.pane.bind_to_uniform_block(MATERIAL_BINDING)
+            self.prog["glazingPass"].value = 1
+            selected = []
+            for batch in visible:
+                selected.append(batch)
+                if batch.name != WINDOW_GLAZING:
+                    self._submit(batch, indirect)
+            visible = selected
+            self.prog["glazingPass"].value = 0
+            target.use()
+            prepass.depth_attachment.use(OPAQUE_DEPTH_UNIT)
+            self.prog["rejectHidden"].value = True
         glazing = self.draw(visible, capture=capture, indirect=indirect)
+        if prepass is not None:
+            self.prog["rejectHidden"].value = False
         if indirect is not None:
             indirect.finish()
         return glazing
@@ -1775,11 +1804,7 @@ class SurfaceMaterials:
                         texture.use(unit)
                         bound[unit] = texture
                 previous = key
-            if indirect is not None and (job := indirect.jobs.get(id(batch))) is not None:
-                array, first, count = job
-                array.render_indirect(indirect.commands, count=count, first=first)
-            else:
-                batch.vao.render(instances=len(batch.placements))
+            self._submit(batch, indirect)
         return glazing
 
 
@@ -2867,6 +2892,11 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         fragment = fragment.replace(
             "#version 410 core", "#version 410 core\n#define OUTSHINE_LOCAL_SKYLIGHT", 1
         )
+    use_prepass = rotating and allow_skylight and ctx.info["GL_MAX_TEXTURE_IMAGE_UNITS"] > OPAQUE_DEPTH_UNIT
+    if use_prepass:
+        fragment = fragment.replace(
+            "#version 410 core", "#version 410 core\n#define OUTSHINE_OPAQUE_DEPTH", 1
+        )
     if world.spotlights:
         fragment = fragment.replace(
             "#version 410 core", "#version 410 core\n#define OUTSHINE_SPOTLIGHTS", 1
@@ -3313,6 +3343,11 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     materials = SurfaceMaterials(ctx, prog, textures, terrain_maps, world, bed_map, block)
     transmission = resources.enter_context(TransmissionPass(ctx, rotating=rotating))
     buffers = resources.enter_context(FrameBuffers(ctx, readable_depth=rotating))
+    prepass = None
+    if use_prepass:
+        prog["opaqueDepth"].value = OPAQUE_DEPTH_UNIT
+        depth_texture = buffers.own(_view_depth(ctx, target.size, True))
+        prepass = buffers.own(ctx.framebuffer(depth_attachment=depth_texture))
     attachments = fields
     response = daylight_weight(world.sun[2])
     resolve = resources.enter_context(display_pass(ctx, target, world.exposure_ev, response)) if rotating else None
@@ -3537,7 +3572,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
             if rotating and allow_skylight:
                 prog["skylightStride"].value = 2 if primary else 4
-            return materials.draw_view(ctx, colour_draws if primary else light_draws, matrix)
+            return materials.draw_view(
+                ctx, colour_draws if primary else light_draws, matrix,
+                prepass=prepass if primary and volume is not None else None,
+            )
 
         with measure("opaque"):
             surroundings = rear = ()
@@ -3556,6 +3594,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 geometry.use()
             else:
                 target.use()
+            if prepass is not None:
+                defaults[0].use(OPAQUE_DEPTH_UNIT)
             glazing = draw_opaque(m, primary=True)
             if rotating and allow_skylight:
                 # The next mirror capture does not have four samples per pixel.
