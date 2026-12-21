@@ -126,6 +126,7 @@ def _short_faces(xy, start, lengths, successor, node, batches):
     paths = np.empty((SHORT_CYCLE, len(heads)), dtype=np.intp)
     paths[0] = heads
     active = np.arange(len(heads))
+    pending = []
     for step in range(1, len(paths)):
         if not len(active):
             break
@@ -162,11 +163,16 @@ def _short_faces(xy, start, lengths, successor, node, batches):
             closed = _pack_convex(xy, start, lengths, closed, owner, batches)
             if not len(closed):
                 continue
-        offsets = np.arange(len(closed) + 1) * closed.shape[1]
-        faces, shell = _faces(xy, start, closed.ravel(), lengths[closed.ravel()], offsets)
-        closed = closed[shell]
-        polygons[closed[:, 0]] = faces[shell]
-        owner[closed] = closed[:, :1]
+        pending.append(closed)
+    if pending:
+        # Reconstruct the remaining polygons once across all walk lengths.
+        paths = np.concatenate([closed.ravel() for closed in pending])
+        counts = np.repeat([p.shape[1] for p in pending], [len(p) for p in pending])
+        offsets = np.r_[0, counts.cumsum()]
+        faces, shell = _faces(xy, start, paths, lengths[paths], offsets)
+        heads = paths[offsets[:-1][shell]]
+        polygons[heads] = faces[shell]
+        owner[paths[np.repeat(shell, counts)]] = np.repeat(heads, counts[shell])
     return polygons, owner
 
 
@@ -174,7 +180,7 @@ def _long_faces(xy, start, lengths, successor, node, polygons, owner):
     """Trace the remaining cycles in logarithmic passes over unresolved rays."""
     edges = np.flatnonzero(owner < 0)
     if len(edges) <= SHORT_CYCLE:
-        return edges
+        return edges, False
     # Completed faces are whole cycles. Reindex the remaining permutation
     # locally and double the covered span until each edge sees its first ray.
     jump = np.searchsorted(edges, successor[edges])
@@ -195,11 +201,15 @@ def _long_faces(xy, start, lengths, successor, node, polygons, owner):
     # Repeated graph nodes may separate touching loops or a dangling branch.
     order = np.lexsort((node[edges], head))
     repeated = (np.diff(head[order]) == 0) & (np.diff(node[edges[order]]) == 0)
+    # Every simple walk with at least two rays gets a shell test, here
+    # or in _short_faces. A one-ray loop or repeated node can still hide
+    # a bounded face, so keep those networks on the polygonizer path.
+    simple = not repeated.any() and not np.any(counts == 1)
     counts[head[order[1:][repeated]]] = 0
     counts[counts <= SHORT_CYCLE] = 0
     heads = np.flatnonzero(counts)
     if not len(heads):
-        return witnesses
+        return witnesses, simple
     # Each distance runs forward to the first ray, so reverse it within
     # the cycle to recover the exact directed edge order.
     ends = counts.cumsum()
@@ -213,7 +223,7 @@ def _long_faces(xy, start, lengths, successor, node, polygons, owner):
     polygons[first] = faces[shell]
     accepted = np.repeat(shell, counts[heads])
     owner[paths[accepted]] = np.repeat(first, counts[heads[shell]])
-    return witnesses[owner[witnesses] < 0]
+    return witnesses[owner[witnesses] < 0], simple
 
 
 def _residual_lines(xy, start, lengths, node, edges):
@@ -294,7 +304,7 @@ def _line_cells(xy, sizes, vertices=None, *, lines=None, compact=False):
     lengths = np.repeat(sizes - 1, 2)
     batches = [] if compact else None
     polygons, owner = _short_faces(xy, start, lengths, successor, node, batches)
-    witnesses = _long_faces(xy, start, lengths, successor, node, polygons, owner)
+    witnesses, simple = _long_faces(xy, start, lengths, successor, node, polygons, owner)
     active = owner == np.arange(len(owner))
     heads = np.flatnonzero(active)
     # A disconnected island inside a shell needs GEOS hole assignment.
@@ -304,7 +314,13 @@ def _line_cells(xy, sizes, vertices=None, *, lines=None, compact=False):
             heads = heads[~shapely.is_missing(polygons[heads])]
         tree = shapely.STRtree(shapely.points(points[witnesses]))
         rows, _ = tree.query(polygons[heads], predicate="contains")
-        active[heads[rows]] = False
+        if len(rows):
+            simple = False
+            active[heads[rows]] = False
+    # With no nested components all remaining simple walks are exteriors.
+    # Polygonizing them would only reconstruct perimeters of accepted cells.
+    if simple:
+        return CutSamples.assemble(batches, active, polygons) if batches else polygons[active]
     fast = (owner >= 0) & active[owner]
     # Removing only edges shared by two completed faces preserves every
     # remaining face. Ignore the new perimeters around groups of fast faces.
