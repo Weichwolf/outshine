@@ -61,7 +61,8 @@ class BedOutcropTest(TestCase):
         vertices, _ = bed
         weights = outcrop_weights(self.source, self.body, vertices, self.regions, 2083)
         world = SimpleNamespace(
-            eye=np.array([0.0, 8.0, 0.6]),
+            # Keep every source vertex in view for the weight comparison.
+            eye=np.array([0.0, 8.0, 32.0]),
             aquatic=SimpleNamespace(
                 bed_material=lambda points: (OUTCROP_BED_MATERIAL, weights),
                 bed_rock_geometry={},
@@ -71,7 +72,7 @@ class BedOutcropTest(TestCase):
             ),
         )
         ((name, detailed, _, _, blend),) = capture_meshes(
-            world, self.body, bed, 0.0, np.eye(3), np.array([0.0, 0.0, 1.0])
+            world, self.body, bed, 0.0, np.diag([1., -1., -1.]), np.array([0.0, 0.0, 1.0])
         )
         self.assertEqual(name, OUTCROP_BED_MATERIAL)
         self.assertGreater(len(detailed), len(vertices))

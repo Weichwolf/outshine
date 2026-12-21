@@ -1,7 +1,7 @@
 """Project shallow underwater geometry through its fitted water interface."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from itertools import chain
 
@@ -65,6 +65,7 @@ class ApertureBatch:
     faces: np.ndarray
     bed: BedAppearance | None
     caustic_decay: tuple[float, float, float]
+    resident: bool = False
 
     def local_receivers(self, field):
         """Interpolate near zero while keeping bed detail and caustics world anchored."""
@@ -441,26 +442,37 @@ class TransmissionPlants:
         return self.groups[key]
 
 
+def _near_bed(eye, bed, reach):
+    vertices, faces = bed
+    near = np.linalg.norm(vertices[faces, :2].mean(axis=1) - eye[:2], axis=1)
+    # A triangle that straddles the optical falloff needs its original neighbours.
+    return faces[near < reach + 9]
+
+
+def _bed_mesh(world, vertices, close, sun_inside):
+    material, blend = world.aquatic.bed_material(vertices)
+    payload = vertices if blend is None else np.column_stack((vertices, blend))
+    levels = 3
+    if material in REEF_BED_MATERIALS:
+        levels = 1
+    elif material in (OUTCROP_BED_MATERIAL, SHINGLE_BED):
+        levels = 2
+    points, faces = _refined_bed(payload[close], levels)
+    vertices = points[:, :3]
+    normals = vertex_normals(vertices, faces)
+    blend = None if blend is None else points[:, 3]
+    return material, vertices, faces, np.maximum(0, normals @ sun_inside), blend
+
+
 def capture_meshes(
     world, body, bed, level, clip_matrix, sun_inside, *, reach=CAPTURE_RANGE_M, plant_faces=None, plants=None,
+    include_bed=True,
 ):
-    vertices, faces = bed
-    near = np.linalg.norm(vertices[faces, :2].mean(axis=1) - world.eye[:2], axis=1)
-    # A triangle that straddles the optical falloff needs its original neighbours.
-    close = _bed_candidates(vertices, faces[near < reach + 9], world.eye, level, clip_matrix)
-    if len(close):
-        material, blend = world.aquatic.bed_material(vertices)
-        payload = vertices if blend is None else np.column_stack((vertices, blend))
-        levels = 3
-        if material in REEF_BED_MATERIALS:
-            levels = 1
-        elif material in (OUTCROP_BED_MATERIAL, SHINGLE_BED):
-            levels = 2
-        points, faces = _refined_bed(payload[close], levels)
-        vertices = points[:, :3]
-        normals = vertex_normals(vertices, faces)
-        blend = None if blend is None else points[:, 3]
-        yield material, vertices, faces, np.maximum(0, normals @ sun_inside), blend
+    if include_bed:
+        vertices = bed[0]
+        close = _bed_candidates(vertices, _near_bed(world.eye, bed, reach), world.eye, level, clip_matrix)
+        if len(close):
+            yield _bed_mesh(world, vertices, close, sun_inside)
 
     for field in world.aquatic.bed_rock_geometry.get(id(body), ()):
         normals = vertex_normals(field.vertices, field.faces)
@@ -610,27 +622,29 @@ def _pack_aperture(
     appearance = bed_appearance(name, level, blend is not None)
     reflectance = 1.0 if appearance is not None else surface_properties(name)[1]
     count = len(vertices) if rows is None else len(rows)
-    clip = np.empty((count, 4), dtype="f4")
-    light = np.empty_like(clip)
-    sunlight = np.empty_like(clip)
-    veil = np.empty_like(clip)
+    # A resident bed gets its clip coordinates when the camera is known.
+    clip = np.empty((count if screen is not None else 0, 4), dtype="f4")
+    light = np.empty((count, 4), dtype="f4")
+    sunlight = np.empty_like(light)
+    veil = np.empty_like(light)
     receiver = np.empty((count, 3), dtype="f4")
     # Keep the double-precision optical intermediates local to one block.
     for first in range(0, count, RAY_BLOCK):
         batch = slice(first, first + RAY_BLOCK)
         if rows is None:
             source = batch
-            points, projected = vertices[batch], screen[batch]
+            points = vertices[batch]
         else:
             source = rows[batch]
             points = np.take(vertices, source, axis=0)
-            projected = np.take(screen, source, axis=0)
         lengths = distance[source]
         if film_order is None:
             depth = np.maximum(0, level - points[:, 2])
         else:
             depth = np.zeros_like(lengths)
-        _clip_coordinates(clip[batch], projected, lengths, None if film_order is None else film_order[source])
+        if screen is not None:
+            projected = screen[batch] if rows is None else np.take(screen, source, axis=0)
+            _clip_coordinates(clip[batch], projected, lengths, None if film_order is None else film_order[source])
         receiver[batch, 0] = points[:, 0]
         receiver[batch, 1] = points[:, 1]
         receiver[batch, 2] = depth
@@ -648,7 +662,78 @@ def _pack_aperture(
     return ApertureBatch(clip, light, sunlight, veil, receiver, faces, appearance, decay)
 
 
-def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None, plants=None):
+def _coverage(name, vertices, blend, radius, shallow_weight, *, world, lagoon, level, reach, full_reach):
+    opacity = 1 - smoothstep(np.clip((radius - full_reach) / (reach - full_reach), 0, 1))
+    if lagoon is not None:
+        observed = lagoon.coverage(world.frame, vertices[:, :2])
+        near = 1 - smoothstep(np.clip((radius - 17.0) / (CAPTURE_RANGE_M - 17.0), 0, 1))
+        opacity *= np.maximum(observed, near)
+    if shallow_weight is not None:
+        start, stop = SHALLOW_STILL_WATER_DEPTH_M
+        depth = level - vertices[:, 2]
+        bed_opacity = shallow_weight * (
+            1 - smoothstep(np.clip((depth - start) / (stop - start), 0, 1))
+        )
+        if blend is not None and (
+            name in (SHINGLE_BED, EVAPORITE_MAT_BED) or name in MINERAL_BED_BLENDS
+        ):
+            bed_opacity = np.maximum(bed_opacity, blend)
+        opacity *= bed_opacity
+    return opacity
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedBed:
+    """Fixed-eye optical data in world space, before the camera projection."""
+
+    offsets: np.ndarray
+    lengths: np.ndarray
+    covered: np.ndarray
+    batch: ApertureBatch
+
+    def project(self, basis):
+        screen = self.offsets @ basis.T
+        x, y, forward = screen.T
+        visible = (forward > .05) & self.covered
+        if not visible.any():
+            return None
+        faces = aperture_faces(self.batch.faces, x, y, forward, visible)
+        if not len(faces):
+            return None
+        clip = np.empty((len(screen), 4), dtype="f4")
+        _clip_coordinates(clip, screen, self.lengths)
+        return replace(self.batch, clip=clip, faces=faces)
+
+
+class TransmissionGeometry:
+    """One fitted eye and light state. Only the camera axes may change."""
+
+    def __init__(self):
+        self.plants = TransmissionPlants()
+        self.beds = {}
+        # Limit all-direction refinement across bodies to two triangles per
+        # capture sample. Larger patches retain directional source culling.
+        self.remaining = 2 * CAPTURE_SIZE[0] * CAPTURE_SIZE[1]
+
+    def bed(self, world, body, bed, level, sun_inside, reach, weight, coverage, pack):
+        key = id(body)
+        if key not in self.beds:
+            close = _near_bed(world.eye, bed, reach)
+            prepared = None
+            if len(close) and 64 * len(close) <= self.remaining:
+                name, vertices, faces, cosine, blend = _bed_mesh(world, bed[0], close, sun_inside)
+                entries, lengths = flat_aperture(world.eye, level, vertices)
+                offsets = entries - world.eye
+                x, y = offsets[:, :2].T
+                opacity = coverage(name, vertices, blend, np.sqrt(x * x + y * y), weight)
+                batch = pack(name, None, vertices, faces.astype("i4"), cosine, blend, opacity, lengths)
+                prepared = PreparedBed(offsets, lengths, opacity > 0, replace(batch, resident=True))
+                self.remaining -= len(faces)
+            self.beds[key] = prepared
+        return self.beds[key]
+
+
+def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None, prepared=None):
     if world.submerged is not None:
         return
     right, up = camera_axes(world.look)
@@ -701,13 +786,24 @@ def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None
             )
             if film_batch is not None:
                 yield film_batch
+        coverage = partial(
+            _coverage, world=world, lagoon=lagoon, level=level, reach=reach, full_reach=full_reach,
+        )
         surroundings = ()
         if bed is not None and (weight > 0 or local_shingle or local_cover):
             bed_weight = None if configured else weight
+            fixed = None
+            if prepared is not None:
+                fixed = prepared.bed(world, body, bed, level, sun_inside, reach, bed_weight, coverage, pack)
+                if fixed is not None:
+                    projected = fixed.project(basis)
+                    if projected is not None:
+                        yield projected
             surroundings = (
                 (*mesh, bed_weight)
                 for mesh in capture_meshes(
-                    world, body, bed, level, basis, sun_inside, reach=reach, plant_faces=plant_faces, plants=plants,
+                    world, body, bed, level, basis, sun_inside, reach=reach, plant_faces=plant_faces,
+                    plants=prepared.plants if prepared is not None else None, include_bed=fixed is None,
                 )
             )
         for name, vertices, faces, cosine, blend, shallow_weight in chain(
@@ -718,22 +814,7 @@ def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None
         ):
             screen, radius, distance = _project_aperture(world.eye, level, vertices, basis)
             screen_x, screen_y, forward = screen.T
-            opacity = 1 - smoothstep(np.clip((radius - full_reach) / (reach - full_reach), 0, 1))
-            if lagoon is not None:
-                observed = lagoon.coverage(world.frame, vertices[:, :2])
-                near = 1 - smoothstep(np.clip((radius - 17.0) / (CAPTURE_RANGE_M - 17.0), 0, 1))
-                opacity *= np.maximum(observed, near)
-            if shallow_weight is not None:
-                start, stop = SHALLOW_STILL_WATER_DEPTH_M
-                depth = level - vertices[:, 2]
-                bed_opacity = shallow_weight * (
-                    1 - smoothstep(np.clip((depth - start) / (stop - start), 0, 1))
-                )
-                if blend is not None and (
-                    name in (SHINGLE_BED, EVAPORITE_MAT_BED) or name in MINERAL_BED_BLENDS
-                ):
-                    bed_opacity = np.maximum(bed_opacity, blend)
-                opacity *= bed_opacity
+            opacity = coverage(name, vertices, blend, radius, shallow_weight)
             visible = (forward > 0.05) & (opacity > 0)
             if not visible.any():
                 continue
