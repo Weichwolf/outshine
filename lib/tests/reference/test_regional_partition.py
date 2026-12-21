@@ -475,6 +475,24 @@ class RegionalPartitionTest(TestCase):
         self.assertTrue(result.is_valid)
         self.assertTrue(result.equals(expected))
 
+    def test_regional_clip_skips_interior_walks_and_keeps_holes_and_split_parts(self):
+        walks = [shapely.box(x, 0, x + 2, 4) for x in range(0, 256, 4)]
+        walks[0] = walks[0].difference(shapely.box(.5, 1, 1.5, 3))
+        # One path crosses a hole in the clipping domain, another only touches it.
+        domain = shapely.box(-1, -1, 256, 6).difference(shapely.box(3, 1, 7, 3))
+        network = shapely.MultiPolygon([*walks, shapely.box(256, 0, 257, 4)])
+        expected = regional.clip_route_surface(network, domain)
+        with patch.object(shapely, "intersection", wraps=shapely.intersection) as cut:
+            clipped = regional.clip_route_surface(network, domain, regional=True)
+            self.assertEqual(len(cut.call_args.args[0]), 2)
+        self.assertTrue(clipped.is_valid)
+        self.assertTrue(clipped.equals(expected))
+        self.assertEqual(clipped.geoms[0].wkb, walks[0].wkb)
+        self.assertEqual(len(clipped.geoms), 65)
+        with patch.object(shapely, "intersection", side_effect=AssertionError):
+            full = regional.clip_route_surface(network, shapely.box(-2, -2, 258, 8), regional=True)
+        self.assertIs(full, network)
+
     def test_dissolved_route_tile_cut_skips_union_and_drops_isolated_touch(self):
         tile = shapely.box(0, 0, 10, 10)
         routes = dict.fromkeys(regional.ROUTE_MATERIALS, shapely.Polygon())

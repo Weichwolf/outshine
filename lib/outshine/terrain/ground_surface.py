@@ -30,6 +30,7 @@ from outshine.geometry.cut_samples import CutSamples
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.mesh_buffers import grouped_rows
 from outshine.geometry.point_grid import PointGrid
+from outshine.geometry.polygons import simple_parts
 from outshine.geometry.segment_crossings import (
     crossing_mask,
     first_containing_parts,
@@ -222,13 +223,31 @@ def clip_route_areas(areas, domain, *, grid_size=None, regional=False):
                     areas_only = parts[shapely.get_dimensions(parts) == 2]
                     if np.all(shapely.get_type_id(areas_only) == shapely.GeometryType.POLYGON):
                         surface = shapely.multipolygons(areas_only)
-                return clip_route_surface(surface, domain)
+                return clip_route_surface(surface, domain, regional=True)
     surface = shapely.union_all(areas, grid_size=grid_size)
-    return clip_route_surface(surface, domain, grid_size=grid_size)
+    return clip_route_surface(surface, domain, grid_size=grid_size, regional=regional)
 
 
-def clip_route_surface(surface, domain, *, grid_size=None):
+def clip_route_surface(surface, domain, *, grid_size=None, regional=False):
     """Clip an already dissolved material, discarding point and line contacts."""
+    if (
+        regional and grid_size is None and surface.geom_type == "MultiPolygon"
+        and len(surface.geoms) >= 64 and domain.geom_type == "Polygon"
+        and not shapely.get_precision(surface) and not shapely.get_precision(domain)
+    ):
+        # A dissolved network has disjoint interiors. Preserve whole islands
+        # and clip only components reaching the boundary of the window.
+        parts = shapely.get_parts(surface)
+        inside = shapely.contains_properly(domain, parts)
+        if inside.any() and not shapely.get_precision(parts).any():
+            if inside.all():
+                return surface
+            with suppress(shapely.errors.GEOSException):
+                parts[~inside] = shapely.intersection(parts[~inside], domain)
+                pieces = simple_parts(parts)
+                areal = shapely.get_type_id(pieces) == shapely.GeometryType.POLYGON
+                polygons = pieces[areal & ~shapely.is_empty(pieces)]
+                return polygons[0] if len(polygons) == 1 else shapely.multipolygons(polygons)
     clipped = surface.intersection(domain, grid_size=grid_size)
     if clipped.geom_type in ("Polygon", "MultiPolygon"):
         return clipped
