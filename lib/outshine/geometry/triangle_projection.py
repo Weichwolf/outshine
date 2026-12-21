@@ -194,19 +194,24 @@ def _lift(vertices, xy, xyz, tolerance):
     x, y = xy.transpose(2, 1, 0).copy()
     dx, dy = x - a[0], y - a[1]
     nz = _cross(u, v)
-    vertices[..., :2] = xy
+    values = [x, y]
     for field in range(2, len(a)):
         nx = u[1] * v[field] - u[field] * v[1]
         ny = u[field] * v[0] - u[0] * v[field]
-        vertices[..., field] = (a[field] + (-(dx * nx + dy * ny) / nz)).T
+        values.append(a[field] + (-(dx * nx + dy * ny) / nz))
 
     if tolerance:
-        # Restore a rounded corner only when exactly one source corner fits.
-        matches = [
-            (abs(x - point[0]) <= tolerance) & (abs(y - point[1]) <= tolerance)
-            for point in (a, b, c)
-        ]
-        unique = sum(matches) == 1
-        for i, match in enumerate(matches):
-            corner, row = np.nonzero(unique & match)
-            vertices[row, corner] = xyz[row, i]
+        # Restore only unambiguous corners, before interleaving the fields.
+        # The first corner shares its offsets with the plane calculation.
+        matches = (
+            (abs(dx) <= tolerance) & (abs(dy) <= tolerance),
+            (abs(x - b[0]) <= tolerance) & (abs(y - b[1]) <= tolerance),
+            (abs(x - c[0]) <= tolerance) & (abs(y - c[1]) <= tolerance),
+        )
+        unique = (matches[0].astype(np.uint8) + matches[1] + matches[2]) == 1
+        for point, match in zip((a, b, c), matches, strict=True):
+            use = unique & match
+            for i, field in enumerate(values):
+                values[i] = np.where(use, point[i], field)
+    for i, field in enumerate(values):
+        vertices[..., i] = field.T
