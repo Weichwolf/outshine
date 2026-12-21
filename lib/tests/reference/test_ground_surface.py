@@ -2977,6 +2977,23 @@ class GroundSurfaceTest(unittest.TestCase):
             self.assertEqual(list(cuts), list(range(515 if open_road else 513)))
             self.assertEqual([cuts[i][0].wkb for i in range(513)], expected)
 
+    def test_regional_visibility_uses_the_retained_walk_before_splitting_parts(self):
+        near = LineString([(0, 0), (4, 0)])
+        far = LineString([(100, 0), (104, 0)])
+        walk = shapely.MultiLineString([near, far])
+        tags = {"class": "path", "subclass": "footway"}
+        domain = box(-5, -5, 110, 5)
+
+        def sidewalk(line, replaced=()):
+            return at_grade_routes(
+                [(line, tags)], domain, focal=10, replaced_paths=replaced,
+            )["sidewalk"]
+
+        self.assertTrue(sidewalk(far).is_empty)
+        self.assertTrue(sidewalk(walk).covers(Point(102, 0)))
+        self.assertTrue(sidewalk(walk, {shapely.normalize(near)}).is_empty)
+        self.assertEqual(sidewalk(walk, {shapely.normalize(far)}).wkb, sidewalk(near).wkb)
+
     def test_oblique_crossing_trims_the_whole_walk_but_keeps_a_separate_parallel_leg(self):
         road = LineString([(-20, 0), (20, 0)])
         walk = LineString([(-12, -8), (4, 8), (10, 8), (10, 0.6), (18, 0.6)])
