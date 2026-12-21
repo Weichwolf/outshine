@@ -79,17 +79,43 @@ def shared_longest_edges(vertices, faces, eligible):
     return edges[pairs[:, 0]], rows[pairs], columns[pairs]
 
 
-def compact_grid(vertices, cells, labels, protected, shore, distance, focal, edges):
-    """Merge flat 2x2 blocks of a regular tile, retaining the full boundary."""
-    size = len(labels)
-    z = vertices[:, 2].reshape(size + 1, size + 1)
+def block_distances(x, y, radius, focal, reservations):
+    """Bound each complete block from every eye in the local square."""
+    west, east = x[:-2:2], x[2::2]
+    north, south = y[:-2:2], y[2::2]
+    dx = np.maximum(0, np.maximum(west - radius, -east - radius))
+    dy = np.maximum(0, np.maximum(south - radius, -north - radius))
+    distance = np.hypot(dx[None, :], dy[:, None])
+    span = 2 * np.hypot(np.diff(x).max(), -np.diff(y).min())
+    # The local cut inserts extra stations. The plane tests below require
+    # the middle sample to bisect each side.
+    regular_x = abs(x[1:-1:2] - (west + east) * .5) < 1e-8
+    regular_y = abs(y[1:-1:2] - (north + south) * .5) < 1e-8
+    allowed = regular_x[None, :] & regular_y[:, None]
+    allowed &= distance * EDGE_TARGET_PX >= span * focal
+    # Keep whole parent planes under bridge approaches and their earthworks.
+    for left, bottom, right, top in reservations:
+        columns = (west <= right) & (east >= left)
+        rows = (south <= top) & (north >= bottom)
+        allowed[np.ix_(rows, columns)] = False
+    return np.where(allowed, distance, 0.)
+
+
+def compact_grid(vertices, cells, labels, protected, shore, distance, focal, edges, *, outside=None):
+    """Merge flat 2x2 blocks, retaining tile edges and the local cut."""
+    height, width = labels.shape
+    stride = width + 1
+    # An inserted station can leave an unpaired last row or column.
+    rows, cols = height - height % 2, width - width % 2
+    grid = vertices.reshape(height + 1, stride, 3)
+    z = grid[:rows + 1, :cols + 1, 2]
     # Compare the fine samples with the two planes sharing the NW-SE
     # diagonal. Both the original and transition faces stay within half
     # the error budget of these planes.
     limit = HEIGHT_ERROR_PX * distance / (2 * focal)
     nw, sw = z[:-2:2, :-2:2], z[2::2, :-2:2]
     se, ne = z[2::2, 2::2], z[:-2:2, 2::2]
-    merge = abs(z[1::2, 1::2] - (nw + se) * .5) <= limit
+    merge = (distance > 0) & (abs(z[1::2, 1::2] - (nw + se) * .5) <= limit)
     for samples, a, b in (
         (z[1::2, :-2:2], nw, sw), (z[2::2, 1::2], sw, se),
         (z[1::2, 2::2], se, ne), (z[:-2:2, 1::2], ne, nw),
@@ -97,12 +123,15 @@ def compact_grid(vertices, cells, labels, protected, shore, distance, focal, edg
         merge &= abs(samples - (a + b) * .5) <= limit
     merge[[0, -1], :] = False
     merge[:, [0, -1]] = False
-    materials = labels[::2, ::2]
+    materials = labels[:rows:2, :cols:2]
     for i, j in ((0, 0), (0, 1), (1, 0), (1, 1)):
-        merge &= (labels[i::2, j::2] == materials) & ~protected[i::2, j::2]
-    centres = cells[::2, ::2, 2]
+        part = np.s_[i:rows:2, j:cols:2]
+        merge &= (labels[part] == materials) & ~protected[part]
+        if outside is not None:
+            merge &= outside[part]
+    centres = cells[:rows:2, :cols:2, 2]
     if shore.contacts:
-        radius = np.linalg.norm(vertices[size + 2, :2] - vertices[0, :2])
+        radius = np.hypot(np.diff(grid[0, :, 0]).max(), -np.diff(grid[:, 0, 1]).min())
         bank = shore.bank_blocks(vertices[centres.ravel(), :2], radius)
         merge.flat[bank] = False
 
@@ -114,8 +143,8 @@ def compact_grid(vertices, cells, labels, protected, shore, distance, focal, edg
     ), axis=-1)
     coarse = merge & neighbours.all(axis=-1)
     transition = merge & ~coarse
-    fine = ~merge.repeat(2, axis=0).repeat(2, axis=1)
-    stride = size + 1
+    fine = np.ones_like(labels, dtype=bool) if outside is None else outside.copy()
+    fine[:rows, :cols] &= ~merge.repeat(2, axis=0).repeat(2, axis=1)
     offsets = np.array([-stride - 1, stride - 1, stride + 1, 1 - stride])
     quads = np.vstack((cells[fine], centres[coarse, None] + offsets))
     base = np.concatenate((labels[fine], materials[coarse]))

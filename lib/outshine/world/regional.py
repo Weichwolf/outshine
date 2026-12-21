@@ -92,6 +92,7 @@ from outshine.terrain.regional_incision import (
 )
 from outshine.terrain.regional_tessellation import (
     EDGE_TARGET_PX,
+    block_distances,
     compact_grid,
     refine_regional_triangles,
     stitch_tile_edges,
@@ -917,14 +918,20 @@ def tile_surface(
     # rotation and movement inside the window leave the grid unchanged.
     distance = d - np.sqrt(2.) * radius
     block_span = 2 * np.linalg.norm(se - nw) / size
+    distant = not graded and block_span * focal <= EDGE_TARGET_PX * distance
     if (
         size >= 128 and terrain_projection is not None
-        and block_span * focal <= EDGE_TARGET_PX * distance
-        and (detail or tile_water) and not graded and not granite_relief
+        and (detail or (tile_water and distant)) and not granite_relief
         and rock_face is None and not has_incision
     ):
+        if not distant:
+            distance = block_distances(
+                xx, yy, radius, focal, (work.footprint.bounds for work, _ in graded.values()),
+            )
         fixed = (height != 0) | (land == REGIONAL_CODES["regional deck"])
-        terrain, cells, labels = compact_grid(ground, faces, land, fixed, shore, distance, focal, tile_edges)
+        terrain, cells, labels = compact_grid(
+            ground, faces, land, fixed, shore, distance, focal, tile_edges, outside=outside,
+        )
     else:
         terrain, cells, labels = ground, faces[outside], land[outside]
         if tile_edges:
