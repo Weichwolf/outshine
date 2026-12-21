@@ -34,12 +34,13 @@ bool hidden(vec4 sphere, float guard) {
     vec2 scale = .5 * vec2(depthViewport.zw);
     vec2 lo = clamp(min(a / nearW, a / farW), -1., 1.);
     vec2 hi = clamp(max(b / nearW, b / farW), -1., 1.);
-    // Expand beyond rasterizer subpixel rounding. Skip large footprints
-    // to bound the cost of a fully occluded instance.
-    ivec2 first = ivec2(floor((lo + 1.) * scale - .125));
-    ivec2 last = ivec2(ceil((hi + 1.) * scale + .125));
-    first = depthViewport.xy + max(first, ivec2(0));
-    last = depthViewport.xy + min(last, depthViewport.zw);
+    // Single-sample depth tests pixel centres. Allow an eighth of a pixel
+    // for rasterizer rounding on either side of the projected footprint.
+    ivec2 first = ivec2(ceil((lo + 1.) * scale - .625));
+    ivec2 last = ivec2(floor((hi + 1.) * scale + .625));
+    if (any(lessThanEqual(last, first))) return true;
+    first += depthViewport.xy;
+    last += depthViewport.xy;
     if (any(greaterThan(last - first, ivec2(160)))) return false;
     // Match reference.frag's logarithmic depth, retaining close ties.
     // Probe the centre first, then require all texels to be nearer.
