@@ -805,7 +805,11 @@ display replay. Older exports without this value keep their original look.
 Resident GLSL frames split the twelve diffuse directions between the
 four samples of each 2 × 2 display footprint. Together they cover all
 twelve strata. Each sample traces three directions per bounce with full
-radial reach and its own depth, normal and material.
+radial reach and its own depth, normal and material. The first bounce
+reads two successive depths together, then integrates them in radial
+order. Stop at the first sample outside the available views. Record both
+ends of each contributing interval so the second bounce can revisit
+only those steps, including unlit surfaces that raise the horizon.
 Repeat the four rotation and jitter seeds within a 4 × 8 sample tile
 to improve texture locality. Filtering and display reconstruction
 combine the samples without borrowing prior frames. Isolated silhouettes
