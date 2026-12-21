@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 
+from .tile_rings import TileRings
 from .tiles import tile_geography
 
 _COORDINATE_DEPTH = {"LineString": 1, "MultiLineString": 2, "Polygon": 2, "MultiPolygon": 3}
@@ -18,7 +19,9 @@ def tile_shapes(geometries):
     result = np.empty(len(geometries), dtype=object)
     for i, geometry in enumerate(geometries):
         kind = geometry["type"]
-        if kind in _COORDINATE_DEPTH and geometry["coordinates"] is not None:
+        if isinstance(geometry.get("coordinates"), TileRings):
+            result[i] = geometry["coordinates"].shape()
+        elif kind in _COORDINATE_DEPTH and geometry["coordinates"] is not None:
             groups[kind].append(i)
         else:
             result[i] = shape(geometry)

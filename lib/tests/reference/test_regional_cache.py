@@ -1,3 +1,4 @@
+import importlib.util
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -12,6 +13,9 @@ from outshine.architecture.transport.endpoint_grades import EndpointTransition
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.geometry.mesh_cache import read_surface, store_surface
 from outshine.sources.elevation import Elevation
+from outshine.sources.tile_rings import TileRings, tile_rings
+from outshine.sources.tiles import decode_vector
+from outshine.sources.vector_geometry import tile_shapes
 from outshine.water.river_control import RiverControl, RiverProfile
 from outshine.water.water_surface import WaterBody
 from outshine.world import regional
@@ -73,6 +77,46 @@ class RegionalCacheTest(unittest.TestCase):
                 crossings=crossings,
                 water_plan=(self.water,),
             )[0]
+
+    @unittest.skipUnless(importlib.util.find_spec("mapbox_vector_tile"), "places extra required")
+    def test_packed_wings_preserve_courts_projection_raster_and_cache(self):
+        import mapbox_vector_tile
+
+        blocks = [
+            shapely.box(x, -3, x + 18, 16) - shapely.box(x + 3, 1, x + 9, 9)
+            for x in range(-3, 2100, 21)
+        ]
+        feature = {"geometry": shapely.MultiPolygon(blocks), "properties": {"render_height": 8}}
+        payload = mapbox_vector_tile.encode(
+            {"name": "building", "features": [feature]}, default_options={"y_coord_down": True},
+        )
+        with patch("outshine.sources.tiles.receipt_bytes", return_value=payload):
+            row = {"kind": "vector"}
+            raw = decode_vector(row, layers=("building",))
+            packed = decode_vector(row, layers=("building",), packed_polygons=("building",))
+        first, second = [data["building"]["features"][0]["geometry"] for data in (raw, packed)]
+        rings = second["coordinates"]
+        self.assertIsInstance(rings, TileRings)
+        self.assertEqual(rings.coordinates(), first["coordinates"])
+        a, b = tile_shapes([first, second])
+        self.assertEqual(a.wkb, b.wkb)
+        self.assertEqual(len(b.geoms), len(blocks))
+        self.assertTrue(all(len(part.interiors) == 1 for part in b.geoms))
+        left, right = [regional.class_fields(data, 733, set(), False)[1] for data in (raw, packed)]
+        np.testing.assert_array_equal(left, right)
+        with patch.object(regional, "building_shells", return_value=[]) as shells:
+            for self.data in (raw, packed):
+                self.draw()
+            self.assertEqual(shells.call_count, 1)
+
+    def test_nonstandard_polygon_commands_defer_to_the_scalar_decoder(self):
+        # Move, three lines, close. Cursor moves 12 east and 8 north per shell.
+        square = [9, 24, 0, 26, 16, 0, 0, 16, 15, 0, 15]
+        words = square * 100
+        self.assertIsNotNone(tile_rings(words))
+        for tail in (square[:-1], [9], [9, 0, 0, 10, 2, 2, 15], [9, 0, 0, 18, 2, 2, 2, 2, 15]):
+            self.assertIsNone(tile_rings(words + tail))
+        self.assertIsNone(tile_rings(words + [9, 4_000_000, *square[2:]]))
 
     def test_distant_building_rings_keep_holes_and_fractional_pixel_edges(self):
         shell = shapely.box(-3, 2, 10, 12).difference(shapely.box(3, 5, 7, 8))

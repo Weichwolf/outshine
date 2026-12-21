@@ -357,20 +357,22 @@ def receipt_bytes(receipt, *, max_bytes=16 * 1024**2):
     return data
 
 
-def decode_vector(receipt, *, layers=None, filters=None, compact_paths=False):
-    """Decode selected layers, optionally retaining standard lines and rings as tuples."""
+def decode_vector(receipt, *, layers=None, filters=None, compact_paths=False, packed_polygons=()):
+    """Decode selected layers, allowing opted-in polygon layers to return TileRings."""
     import mapbox_vector_tile
 
     if receipt["kind"] != "vector":
         raise ValueError("vector source receipt required")
     data = receipt_bytes(receipt)
     options = {"y_coord_down": True}
-    if layers is None and not filters and not compact_paths:
+    if layers is None and not filters and not compact_paths and not packed_polygons:
         return mapbox_vector_tile.decode(data, default_options=options)
     decoder = mapbox_vector_tile.decoder.TileData(data, default_options=options)
     names = None if layers is None else set(layers)
     return {
-        layer.name: _vector_layer(decoder, layer, (filters or {}).get(layer.name), compact_paths)
+        layer.name: _vector_layer(
+            decoder, layer, (filters or {}).get(layer.name), compact_paths, layer.name in packed_polygons,
+        )
         for layer in decoder.tile.layers if names is None or layer.name in names
     }
 
@@ -425,8 +427,11 @@ def _tile_path(commands, kind, compact):
     return {"type": "Multi" + name, "coordinates": parts}
 
 
-def _vector_layer(decoder, layer, select, compact_paths):
+def _vector_layer(decoder, layer, select, compact_paths, packed=False):
     """Resolve the shared tag table once and reject unwanted geometry before expansion."""
+    if packed:
+        from .tile_rings import tile_rings
+
     keys = tuple(layer.keys)
     values = tuple(map(decoder.parse_value, layer.values))
     features = []
@@ -436,7 +441,11 @@ def _vector_layer(decoder, layer, select, compact_paths):
         if select is not None and not select(properties):
             continue
         try:
-            geometry = _tile_path(feature.geometry, feature.type, compact_paths)
+            rings = tile_rings(feature.geometry) if packed and feature.type == 3 else None
+            geometry = (
+                {"type": "MultiPolygon", "coordinates": rings}
+                if rings is not None else _tile_path(feature.geometry, feature.type, compact_paths)
+            )
         except StopIteration:
             geometry = None
         if geometry is None:
