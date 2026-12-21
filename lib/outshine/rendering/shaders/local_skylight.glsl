@@ -1,4 +1,4 @@
-uniform ivec3 skylightShadowTile;
+uniform ivec3 skylightShadowTile[skySamples];
 uniform mat4 skylightFrame[skySamples];
 uniform vec3 skylightRadiance[skySamples];
 uniform vec3 skylightCentre;
@@ -82,8 +82,7 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
     // outside the capture still contributes its full unoccluded weight.
     float blocked = 0.;
     if (edge < .5 && uv.z > 0. && uv.z < 1.) {
-      ivec3 tile = skylightShadowTile;
-      tile.xy += ivec2(i % skyColumns, i / skyColumns) * tile.z;
+      ivec3 tile = skylightShadowTile[i];
       // Compare the four neighbouring depths at their own points on the face.
       mat3 projection = mat3(frame);
       float facing = dot(planeNormal, direction);

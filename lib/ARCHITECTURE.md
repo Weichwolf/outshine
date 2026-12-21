@@ -837,15 +837,21 @@ An in-frame bed corner suffices. If the sample is inconclusive, test the
 faces on the CPU. Use the existing CPU projection outside the margin,
 for mapped lagoons and for beds with material seams.
 
-During resident GLSL motion, anchor the 32 skylight depth maps to the
+During resident GLSL motion, anchor the 32 skylight sampling windows to the
 initial horizontal camera position and capture height. Advance in eight-texel
 steps. Centre street maps on the eye. For woodland, hold the horizontal
 centre at the eye for offsets up to 10% of the map width, then increase
 the fraction of the offset linearly to full tracking at 20%. Nearby turns
 can reuse every direction while distant views follow the visible ground.
-Keep the coverage fade at the continuous position. Reuse the maps only within the
-same cell and projection span for a fixed scene and sky. A new cell, span
-or loss of sky coverage invalidates the retained maps.
+Keep the coverage fade at the continuous position.
+
+In the padded atlas, move each 512 × 512 window within a 576 × 576 depth
+map. Group five eight-texel steps per axis into one capture cell. A window
+can move at most 16 texels per axis from its capture centre. Even after
+rotation and rounding, the shift fits inside the 32-texel border. Keep
+the depth plane fixed within the cell and preserve the world grid for
+leaf transmission. Redraw on a change of capture cell or span, or after
+losing coverage. The compact atlas captures each window directly.
 
 The four direct-light tiles share the depth texture with the sky maps.
 For resident motion, pad the regional, mid and local maps on each side
@@ -853,11 +859,12 @@ by their forward reach plus a rounding cell. Centre their captures on
 the eye in light space and advance by 1/64 of the original span. During
 a turn, move the original sampling windows within those maps in whole
 texels. Preserve the original texel pitch and blend boundaries. Keep
-single-texel motion on the near map for ground contacts. All three
-detail levels share the same depth plane along the light ray. Clear and
+single-texel motion on the near map for ground contacts. Move its 2048 × 2048
+window inside a 4096 × 4096 capture anchored in 2.25 m cells in light space.
+Each window shares its capture’s depth plane along the light ray. Clear and
 redraw only changed captures for fixed lighting and casters.
 
-The padded atlas uses 11264 × 8064 depth texels. Use the compact
+The padded atlas uses 11264 × 9344 depth texels. Use the compact
 8192 × 6144 layout and view-dependent captures for single images and
 devices whose texture size limit excludes the padded layout.
 
