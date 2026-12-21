@@ -842,10 +842,9 @@ def tile_surface(
             return tile_reservation(obstacles, cache=cache, margin=float(diagonal))
 
         def hillslope_displacement(points, gradient):
-            reserve = reservation()
-            relief = regional_hillslope_relief(source, points, gradient, spacing, reserve=reserve)
-            return protect_regional_relief(
-                points, relief, tile.bounds, radius, reserve, max(24.0, 2.0 * spacing),
+            return regional_hillslope_relief(
+                source, points, gradient, spacing, reserve=reservation(),
+                bounds=tile.bounds, local_radius=radius,
             )
 
         def face_displacement(points, height, *, sparse=False):

@@ -111,36 +111,56 @@ class RegionalIncision:
         return self.field.sample(xy) * smoothstep(np.clip(edge / self.contact_fade_m, 0, 1))
 
 
-def protect_regional_relief(xy, relief, bounds, local_radius, reserve, fade_m):
+def _edge_weight(xy, bounds, local_radius, fade_m):
     lo, hi = np.asarray(bounds).reshape(2, 2)
     tile_distance = np.minimum(xy - lo, hi - xy).min(axis=-1)
     local_distance = np.abs(xy).max(axis=-1) - local_radius
     edge = np.minimum(tile_distance, local_distance)
-    displacement = relief * smoothstep(np.clip(edge / fade_m, 0, 1))
+    return smoothstep(np.clip(edge / fade_m, 0, 1))
+
+
+def _obstacle_weight(reserve, xy, fade_m):
     if isinstance(reserve, ReliefObstacles):
+        gap = reserve.clearance(xy, fade_m)
+    elif reserve.is_empty:
+        return np.ones(len(xy))
+    else:
+        gap = np.zeros(len(xy))
+        outside = ~shapely.intersects_xy(reserve, *xy.T)
+        if outside.any():
+            gap[outside] = indexed_boundary_distance(reserve.boundary)(xy[outside], fade_m)
+    return smoothstep(np.clip(gap / fade_m, 0, 1))
+
+
+def protect_regional_relief(xy, relief, bounds, local_radius, reserve, fade_m):
+    displacement = relief * _edge_weight(xy, bounds, local_radius, fade_m)
+    if isinstance(reserve, ReliefObstacles) or not reserve.is_empty:
         active = np.flatnonzero(displacement)
         if active.size:
-            gap = reserve.clearance(xy[active], fade_m)
-            displacement[active] *= smoothstep(np.clip(gap / fade_m, 0, 1))
-    elif not reserve.is_empty:
-        active = np.flatnonzero(displacement)
-        if not active.size:
-            return displacement
-        inside = shapely.intersects_xy(reserve, *xy[active].T)
-        displacement[active[inside]] = 0.0
-        outside = active[~inside]
-        if outside.size:
-            distance = indexed_boundary_distance(reserve.boundary)(xy[outside], fade_m)
-            displacement[outside] *= smoothstep(np.clip(distance / fade_m, 0, 1))
+            displacement[active] *= _obstacle_weight(reserve, xy[active], fade_m)
     return displacement
 
 
-def regional_hillslope_relief(source, xy, gradient, spacing_m, *, reserve=None):
+def regional_hillslope_relief(
+    source, xy, gradient, spacing_m, *, reserve=None, bounds=None, local_radius=0,
+):
     """Add small slope-aligned relief at wavelengths the grid can resolve."""
     slope = np.linalg.norm(gradient, axis=1)
     strength = smoothstep(np.clip((slope - 0.025) / 0.42, 0, 1))
     active = np.flatnonzero(strength)
-    if active.size and reserve is not None:
+    edge = weight = None
+    if bounds is not None:
+        fade = max(24.0, 2.0 * spacing_m)
+        edge = _edge_weight(xy[active], bounds, local_radius, fade)
+        interior = edge > 0
+        active, edge = active[interior], edge[interior]
+        # One clearance query identifies both fixed contacts and the fade
+        # on movable ground. Keep the original multiplication order.
+        if active.size and reserve is not None:
+            weight = _obstacle_weight(reserve, xy[active], fade)
+            free = weight > 0
+            active, edge, weight = active[free], edge[free], weight[free]
+    elif active.size and reserve is not None:
         active = active[~reserved_points(reserve, xy[active])]
     result = np.zeros(len(xy))
     if not active.size:
@@ -161,7 +181,12 @@ def regional_hillslope_relief(source, xy, gradient, spacing_m, *, reserve=None):
         middle = patch_density(source, xy, seed, scale=scale)
         end = patch_density(source, xy + offset, seed, scale=scale)
         relief += (0.5 * (broad + end) + middle - 1) * (amplitude * visible)
-    result[active] = strength[active] * relief
+    relief *= strength[active]
+    if edge is not None:
+        relief *= edge
+    if weight is not None:
+        relief *= weight
+    result[active] = relief
     return result
 
 
