@@ -107,6 +107,8 @@ class ResidentFramesTest(unittest.TestCase):
 
         def parameters(*args):
             draw = args[-1]
+            if draw.name == "plain":
+                return {"flag": False}, {}
             return {
                 "flag": draw.has_support_normals,
                 "pair": (draw.pavement_response[0], -0. if draw.world_detail else 0.),
@@ -125,6 +127,14 @@ class ResidentFramesTest(unittest.TestCase):
             self.assertEqual(history[-2:], [("path", 9), ("water", 9)])
             self.assertEqual(prepare.call_count, 5)
             self.assertEqual(texture.use.call_count, 2)
+
+            # The same plain -> dry transition inherits a different pair
+            # from the preceding material on its second use.
+            plain = batch("plain")
+            materials.draw([dry, plain, dry, wet, plain, dry])
+            self.assertEqual([n for _, n in history[-6:]], [11, 11, 11, 12, 12, 13])
+            materials.draw([plain, dry])
+            self.assertEqual([n for _, n in history[-2:]], [14, 15])
 
     def test_reused_targets_clear_old_light_and_restore_display_bindings(self):
         try:
