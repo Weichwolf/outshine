@@ -164,6 +164,7 @@ from outshine.rendering.water_reflection import (
     camera_axes,
     reflection_axes,
     reflection_planes,
+    reflection_receivers,
 )
 from outshine.rendering.water_transmission import (
     APERTURE_BORDER_FRAGMENT,
@@ -2744,6 +2745,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     draws = [batch for batch in draws if batch is not None]
     shore = world.shore_appearance
 
+    receivers = tuple(reflection_receivers(world)) if rotating else None
+
     def camera_views(m, up, volume):
         pane = None
         best = MIN_SCREEN_FRACTION
@@ -2751,7 +2754,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             score, candidate = pane_candidate(v, f, world.eye, m)
             if score > best:
                 best, pane = score, candidate
-        planes = reflection_planes(world)
+        planes = reflection_planes(world, receivers=receivers)
         scale = max(1.0, 2.0 / np.linalg.norm(up))
         wide = m.copy()
         wide[:2] /= scale

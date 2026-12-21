@@ -55,6 +55,19 @@ def plant_face_filter(ctx):
                 result = ctx.buffer(reserve=4 * count)
                 batch.callback(result.release)
                 result.bind_to_storage_buffer(4)
+                points = len(vertices) * len(anchors)
+                # One dvec2 per vertex fits in the minimum 128 MiB SSBO.
+                # Keep the direct path for sparse or oversized templates.
+                shared = points < 3 * count and points <= 128 * 65535
+                pixels = ctx.buffer(reserve=16 * points if shared else 16)
+                batch.callback(pixels.release)
+                pixels.bind_to_storage_buffer(5)
+                program["vertexCount"].value = len(vertices) if shared else 0
+                if shared:
+                    program["projectVertices"].value = True
+                    program.run((points + 127) // 128)
+                    ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
+                program["projectVertices"].value = False
                 program.run((count + 127) // 128)
                 ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
                 return np.flatnonzero(np.frombuffer(result.read(), dtype="u4"))

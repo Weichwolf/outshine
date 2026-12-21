@@ -117,7 +117,27 @@ def receiver_distances(eye, rays, plane):
     )
 
 
-def reflection_planes(world):
+def reflection_receivers(world):
+    """Collect water within reach once per eye, independent of camera heading."""
+    if getattr(world, "submerged", None):
+        return
+    viewpoint = shapely.Point(world.eye[:2])
+    for body in world.water_plan:
+        profiled = getattr(body, "profile", None) is not None
+        limit = REFLECTION_RANGE_M if profiled else MAX_LEVEL_REFLECTION_RANGE_M
+        shoreline_distance = body.footprint.distance(viewpoint)
+        if shoreline_distance >= limit:
+            continue
+        if profiled:
+            level = float(body.heights(world.frame, world.eye[None, :2])[0])
+            plane = ReflectionPlane.through(world.eye[:2], level, (0, 0))
+        else:
+            plane = level_reflection_plane(world, body)
+        if shoreline_distance < plane.reach_m:
+            yield body, plane, profiled
+
+
+def reflection_planes(world, *, receivers=None):
     right, up = camera_axes(world.look)
     if water := getattr(world, "submerged", None):
         reach = reflection_range(world)
@@ -146,20 +166,9 @@ def reflection_planes(world):
     horizontal = np.linalg.norm(rays[:, :2], axis=1)
     owners = np.full(len(rays), -1, dtype=int)
     planes = []
-    viewpoint = shapely.Point(world.eye[:2])
-    for body in world.water_plan:
-        profiled = getattr(body, "profile", None) is not None
-        limit = REFLECTION_RANGE_M if profiled else MAX_LEVEL_REFLECTION_RANGE_M
-        shoreline_distance = body.footprint.distance(viewpoint)
-        if shoreline_distance >= limit:
-            continue
-        if profiled:
-            level = float(body.heights(world.frame, world.eye[None, :2])[0])
-            plane = ReflectionPlane.through(world.eye[:2], level, (0, 0))
-        else:
-            plane = level_reflection_plane(world, body)
-        if shoreline_distance >= plane.reach_m:
-            continue
+    if receivers is None:
+        receivers = reflection_receivers(world)
+    for body, plane, profiled in receivers:
         distance = receiver_distances(world.eye, rays, plane)
         # Convert the horizontal fade range to ray distances for the sampled rays.
         reach = plane.reach_m / np.maximum(horizontal, 1e-12)
@@ -170,7 +179,7 @@ def reflection_planes(world):
         if len(index):
             owners[index] = len(planes)
             planes.append(
-                fit_plane(world, body, xy[inside], level) if profiled else plane
+                fit_plane(world, body, xy[inside], plane.height) if profiled else plane
             )
             distances[index] = distance[index]
     if not planes:

@@ -720,6 +720,13 @@ void main() {
             rows = select(mesh, anchors, turns, scales, eye, 0., basis)
             self.assertLess(len(rows), len(faces) // 2)
             self.assertGreater(rows[0], len(mesh[1]) - 1)
+            # Reuse all three vertices in a reverse-facing triangle. This
+            # switches from direct projection to the shared vertex pass.
+            paired = mesh[0], np.stack((mesh[1], mesh[1][:, ::-1]), axis=1).reshape(-1, 3)
+            shared = select(paired, anchors, turns, scales, eye, 0., basis)
+            np.testing.assert_array_equal(shared, (2 * rows[:, None] + [0, 1]).ravel())
+            behind = select(paired, anchors, turns, scales, eye, 0., -basis)
+            np.testing.assert_array_equal(behind, np.arange(2 * len(faces)))
             seen = glsl._visible_receivers(ctx, clip, faces)
             self.assertLess(len(seen), len(rows))
             np.testing.assert_array_equal(glsl._visible_receivers(ctx, clip, faces[rows]), seen)
