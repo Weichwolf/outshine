@@ -756,21 +756,29 @@ def _route_mask(surface, mask):
     return mask if keep.all() else shapely.multipolygons(parts[keep])
 
 
-def _walk_union(paths, paving):
-    """Combine two dissolved walk layers without noding isolated components again."""
+def _walk_overlay(paths, paving, *, separate=False):
+    """Share the contact search between the combined footprint and sidewalk cut."""
     if (
         paths.geom_type != "MultiPolygon" or len(paths.geoms) < 64
         or paving.geom_type not in ("Polygon", "MultiPolygon") or paving.is_empty
         or shapely.get_precision(paths) or shapely.get_precision(paving)
         or len(paths.geoms) * shapely.get_num_geometries(paving) > 1 << 20
     ):
-        return paths.union(paving)
+        return paths.union(paving), paths.difference(paving) if separate else None
     a, b = shapely.get_parts(paths), shapely.get_parts(paving)
     i, j = shapely.STRtree(b).query(a, predicate="intersects")
     left, right = np.zeros(len(a), bool), np.zeros(len(b), bool)
     left[i] = right[j] = True
-    merged = shapely.multipolygons(a[left]).union(shapely.multipolygons(b[right]))
-    return shapely.multipolygons(np.concatenate((a[~left], b[~right], shapely.get_parts(merged))))
+    walks, plazas = shapely.multipolygons(a[left]), shapely.multipolygons(b[right])
+    isolated = a[~left]
+    merged = shapely.get_parts(walks.union(plazas))
+    combined = shapely.multipolygons(np.concatenate((isolated, b[~right], merged)))
+    sidewalk = None
+    if separate:
+        # Isolated walks survive intact, including any holes around plazas.
+        cut = shapely.get_parts(walks.difference(plazas))
+        sidewalk = shapely.multipolygons(np.concatenate((isolated, cut)))
+    return combined, sidewalk
 
 
 def at_grade_routes(
@@ -930,11 +938,12 @@ def at_grade_routes(
         paving = paving.difference(walk_exclusion)
         unpaved = unpaved.difference(walk_exclusion)
     if focal is None:
+        sidewalk = paths.difference(paving)
         hard_paths = paths.union(paving)
         reserved = hard_paths.union(unpaved)
     else:
-        hard_paths = _walk_union(paths, paving)
-        reserved = _walk_union(hard_paths, unpaved)
+        hard_paths, sidewalk = _walk_overlay(paths, paving, separate=True)
+        reserved, _ = _walk_overlay(hard_paths, unpaved)
     # Short dirt roads need only nearby components of the paved network.
     # Select before union so unrelated crossings never enter the overlay.
     path_mask = hard_paths
@@ -948,7 +957,7 @@ def at_grade_routes(
         unpaved_roads = unpaved_roads.difference(blockers.union(road_mask))
     return {
         "road": roads.difference(reserved),
-        "sidewalk": paths.difference(paving),
+        "sidewalk": sidewalk,
         "paving": paving,
         "unpaved path": unpaved.difference(path_mask),
         "unpaved road": unpaved_roads,
