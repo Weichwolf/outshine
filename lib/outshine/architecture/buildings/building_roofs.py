@@ -36,58 +36,92 @@ class PitchedRoof:
     overhang: GableOverhang | None = None
 
 
-def gable_plan(footprint, bottom, top, tags):
-    shape = tags.get("roof:shape", tags.get("roof_shape"))
-    if shape not in (None, "gable", "gabled") or footprint.interiors:
-        return None
-    height = top - bottom
-    if height < 5.5:
-        return None
-    if shape is None and (
-        tags.get("building", tags.get("class")) in FLAT_FALLBACK_TYPES
-        or not 6 <= height <= 27
-        or not MIN_GABLE_AREA <= footprint.area <= 1100
-    ):
-        return None
-    envelope = footprint.convex_hull.minimum_rotated_rectangle
-    if not envelope.area:
-        return None
-    corners = shapely.get_coordinates(envelope)[:4]
-    edges = np.roll(corners, -1, axis=0) - corners
-    widths = np.linalg.norm(edges, axis=1)
-    short, long = min(widths), max(widths)
-    if shape is None and (
-        footprint.area < 0.86 * envelope.area or short < 4.5 or long < 1.16 * short
-    ):
-        return None
-    orientation = tags.get("roof:orientation")
-    edge = np.argmax(widths) if orientation == "across" else np.argmin(widths)
-    axis = edges[edge] / widths[edge]
-    try:
-        direction = float(tags.get("roof:direction", "nan"))
-    except (TypeError, ValueError):
-        direction = np.nan
-    if np.isfinite(direction):
-        bearing = np.deg2rad(direction)
-        axis = np.array([np.sin(bearing), np.cos(bearing)])
-    if axis[0] < 0 or (axis[0] == 0 and axis[1] < 0):
-        axis = -axis
-    xy = shapely.get_coordinates(footprint)
-    run = xy[:, 0] * axis[0] + xy[:, 1] * axis[1]
-    first, last = run.min(), run.max()
-    try:
-        rise = float(tags.get("roof:height", "nan"))
-    except (TypeError, ValueError):
-        rise = np.nan
-    if not np.isfinite(rise):
-        rise = min((last - first) * 0.5 * DEFAULT_PITCH, height * 0.27, 4.5)
-    if not 0.55 <= rise <= height - 3.0:
-        return None
-    middle = (first + last) / 2
-    eave = top - rise
-    return Gable(
-        eave, RoofSection(((first, eave), (middle, top), (last, eave)), tuple(axis))
+def _gable_axes(footprints, heights, tags, rows):
+    """Choose roof directions from the same oriented rectangles as individual gables."""
+    shapes = np.asarray([tags[i].get("roof:shape", tags[i].get("roof_shape")) for i in rows], dtype=object)
+    inferred = np.fromiter((s is None for s in shapes), bool, len(rows))
+    allowed = np.fromiter(
+        (tags[i].get("building", tags[i].get("class")) not in FLAT_FALLBACK_TYPES for i in rows),
+        bool, len(rows),
     )
+    height = heights[rows]
+    lots = footprints[rows]
+    area = shapely.area(lots)
+    infer = allowed & (height >= 6) & (height <= 27) & (area >= MIN_GABLE_AREA) & (area <= 1100)
+    selected = np.where(inferred, infer, ((shapes == "gable") | (shapes == "gabled")) & (height >= 5.5))
+    selected &= shapely.get_num_interior_rings(lots) == 0
+    envelopes = shapely.minimum_rotated_rectangle(shapely.convex_hull(lots[selected]))
+    size = shapely.area(envelopes)
+    valid = size > 0
+    if not valid.any():
+        return rows[:0], np.empty((0, 2))
+    # A degenerate rectangle can be a line or point without four corners.
+    ids = np.flatnonzero(selected)[valid]
+    corners = shapely.get_coordinates(envelopes[valid]).reshape(-1, 5, 2)
+    edges = np.diff(corners, axis=1)
+    widths = np.linalg.norm(edges, axis=2)
+    short, long = widths.min(axis=1), widths.max(axis=1)
+    regular = (area[ids] >= 0.86 * size[valid]) & (short >= 4.5) & (long >= 1.16 * short)
+    take = np.flatnonzero(~inferred[ids] | regular)
+    if not len(take):
+        return rows[:0], np.empty((0, 2))
+    rows = rows[ids[take]]
+    across = np.fromiter((tags[i].get("roof:orientation") == "across" for i in rows), bool, len(rows))
+    edge = np.where(across, widths[take].argmax(axis=1), widths[take].argmin(axis=1))
+    axes = edges[take, edge] / widths[take, edge, None]
+    for axis, i in zip(axes, rows, strict=True):
+        if "roof:direction" in tags[i]:
+            direction = _roof_number(tags[i]["roof:direction"])
+            if np.isfinite(direction):
+                bearing = np.deg2rad(direction)
+                axis[:] = np.sin(bearing), np.cos(bearing)
+    axes[(axes[:, 0] < 0) | ((axes[:, 0] == 0) & (axes[:, 1] < 0))] *= -1
+    return rows, axes
+
+
+def _gable_plans(footprints, bottoms, tops, tags, rows, minimum_rise):
+    """Measure spans across complete footprints before constructing any roof meshes."""
+    if not len(rows):
+        return {}
+    rows, axes = _gable_axes(footprints, tops - bottoms, tags, rows)
+    if not len(rows):
+        return {}
+    xy, owner = shapely.get_coordinates(footprints[rows], return_index=True)
+    run = xy[:, 0] * axes[owner, 0] + xy[:, 1] * axes[owner, 1]
+    starts = np.r_[0, np.flatnonzero(np.diff(owner)) + 1]
+    first, last = np.minimum.reduceat(run, starts), np.maximum.reduceat(run, starts)
+    height = tops[rows] - bottoms[rows]
+    rise = np.minimum(np.minimum((last - first) * 0.5 * DEFAULT_PITCH, height * 0.27), 4.5)
+    for j, i in enumerate(rows):
+        if "roof:height" in tags[i]:
+            value = _roof_number(tags[i]["roof:height"])
+            if np.isfinite(value):
+                rise[j] = value
+    eaves = tops[rows] - rise
+    keep = (rise >= 0.55) & (rise <= height - 3.0)
+    # Local shared roofs still need the hip fallback if gable construction fails.
+    if minimum_rise is not None:
+        keep &= tops[rows] - eaves >= minimum_rise[rows]
+    result = {}
+    for j in np.flatnonzero(keep):
+        i, left, right, eave = rows[j], first[j], last[j], eaves[j]
+        knots = ((left, eave), ((left + right) / 2, tops[i]), (right, eave))
+        result[i] = Gable(eave, RoofSection(knots, tuple(axes[j])))
+    return result
+
+
+def _roof_number(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return np.nan
+
+
+def gable_plan(footprint, bottom, top, tags):
+    plans = _gable_plans(
+        np.asarray([footprint]), np.asarray([bottom]), np.asarray([top]), [tags], np.array([0]), None,
+    )
+    return plans.get(0)
 
 
 def gable_ends(footprint, plan, windows=None, neighbours=()):
@@ -135,10 +169,7 @@ def hip_roof(footprint, bottom, top, tags):
         plan = prepare_hip(footprint, method="contour", limits=HIP_LIMITS)
     except (ValueError, SkeletonBudgetExceeded, shapely.GEOSException):
         return None
-    try:
-        rise = float(tags.get("roof:height", "nan"))
-    except (TypeError, ValueError):
-        rise = np.nan
+    rise = _roof_number(tags.get("roof:height"))
     if not np.isfinite(rise):
         rise = min(plan.distances_m.max() * DEFAULT_PITCH, (top - bottom) * 0.27, 4.5)
     if not 0.55 <= rise <= top - bottom - 3.0:
@@ -164,10 +195,9 @@ def hip_roof(footprint, bottom, top, tags):
 
 
 def pitched_roof(
-    footprint, bottom, top, tags, *, infer_hip, sites, group, tops, fits=None
+    footprint, bottom, top, tags, *, gable, infer_hip, sites, group, tops, fits=None
 ):
     shape = tags.get("roof:shape", tags.get("roof_shape"))
-    gable = gable_plan(footprint, bottom, top, tags)
     if gable is not None:
         # Check regional eaves before fitting windows and triangulating.
         # Keep the hip fallback when a failed gable could change the rise.
@@ -260,7 +290,7 @@ def plan_roofs(
     minimum_rise = np.broadcast_to(minimum_rise, tops.shape)
     roofs = []
 
-    def place(footprint, group):
+    def place(footprint, group, gable):
         i = group[0]
         top = tops[group].min()
         threshold = minimum_rise[group].max()
@@ -291,6 +321,7 @@ def plan_roofs(
             bottoms[group].max(),
             top,
             tags[i],
+            gable=gable,
             infer_hip=infer_hip,
             sites=tree,
             tops=tops,
@@ -308,7 +339,11 @@ def plan_roofs(
         for group in shared_roof_components(footprints, tops, tags, eligible, contacts):
             footprint = shapely.union_all([footprints[i] for i in group])
             if isinstance(footprint, shapely.Polygon):
-                place(footprint, group)
-    for i in np.flatnonzero(eligible & (eaves == tops)):
-        place(footprints[i], [i])
+                plan = gable_plan(footprint, bottoms[group].max(), tops[group].min(), tags[group[0]])
+                place(footprint, group, plan)
+    rows = np.flatnonzero(eligible & (eaves == tops))
+    plans = _gable_plans(np.asarray(footprints), bottoms, tops, tags, rows, None if infer_hip else minimum_rise)
+    for i in rows:
+        if infer_hip or i in plans or tags[i].get("roof:shape", tags[i].get("roof_shape")) == "hipped":
+            place(footprints[i], [i], plans.get(i))
     return eaves, roofs

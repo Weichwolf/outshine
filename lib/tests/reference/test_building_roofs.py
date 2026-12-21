@@ -47,6 +47,37 @@ class BuildingRoofTest(unittest.TestCase):
         self.assertEqual([i for i, _ in roofs], [0])
         np.testing.assert_array_equal(eaves, [8, 10, 10, 10])
 
+    def test_mixed_regional_roofs_keep_source_axes_and_heights_after_filtering(self):
+        tags = [
+            {"building": "garage"},
+            {"roof:orientation": "across", "roof:height": "3"},
+            {"roof:shape": "flat"},
+            {"roof_shape": "gable", "roof:direction": "210", "roof:height": 2.25},
+            {},
+            {"roof:shape": "gabled", "roof:height": None, "roof:direction": "unknown"},
+            {"roof:shape": "hipped", "roof:height": 2.5},
+        ]
+        lots = [shapely.box(30 * i, 0, 30 * i + 20, 8) for i in range(len(tags))]
+        lots[4] = lots[4].difference(shapely.box(124, 2, 132, 6))
+        low = np.arange(len(tags), dtype=float)
+        high = low + 12
+        eaves, roofs = plan_roofs(lots, low, high, tags, np.ones(len(tags), bool), infer_hip=False)
+        self.assertEqual([i for i, _ in roofs], [1, 3, 5, 6])
+        np.testing.assert_array_equal(eaves[[0, 2, 4]], high[[0, 2, 4]])
+        np.testing.assert_array_equal(eaves[[1, 3, 6]], high[[1, 3, 6]] - [3, 2.25, 2.5])
+        for i, roof in roofs:
+            single, [(_, expected)] = plan_roofs(
+                [lots[i]], [low[i]], [high[i]], [tags[i]], [True], infer_hip=False,
+            )
+            self.assertEqual(eaves[i], single[0])
+            np.testing.assert_array_equal(roof.surface, expected.surface)
+            np.testing.assert_array_equal(roof.ends, expected.ends)
+            self.assertEqual([w.opening for w in roof.windows], [w.opening for w in expected.windows])
+        self.assertEqual(gable_plan(lots[1], low[1], high[1], tags[1]).section.axis_xy, (1., 0.))
+        np.testing.assert_allclose(
+            gable_plan(lots[3], low[3], high[3], tags[3]).section.axis_xy, (0.5, np.sqrt(3) / 2),
+        )
+
     def test_narrow_attic_window_clearance_matches_padded_opening_at_contact(self):
         lot = shapely.box(0, 0, 20, 8)
         opening = shapely.box(3.55, 0.8, 4.45, 1.35).buffer(0.22, join_style="mitre")
