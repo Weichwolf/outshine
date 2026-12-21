@@ -604,6 +604,24 @@ class GroundSurfaceTest(unittest.TestCase):
         np.testing.assert_array_equal(meadow[1:], corner[1:])
         self.assertIs(grass, other_level)
 
+    def test_window_corner_can_reach_a_second_rim_after_the_first_snap(self):
+        triangle = np.array([[0, 1, 2]])
+        vertical = np.array([[10., 4., 1.], [10., 10. - 1e-6, 1.], [7., 5., 1.]])
+        horizontal = np.array([[4., 10., 1.], [10., 10., 1.], [5., 7., 1.]])
+        corner = np.array([[10., 10. - 2.5e-6, 1.], [8., 8., 1.], [9., 7., 1.]])
+        draws = [
+            SurfaceDraw("grass", points, triangle)
+            for points in (
+                vertical, vertical * [-1, 1, 1] + [20, 0, 0],
+                horizontal, horizontal * [1, -1, 1] + [0, 20, 0],
+                corner,
+            )
+        ]
+        joined = list(join_ground_window(draws, {"grass"}, 10))
+        np.testing.assert_array_equal(joined[-1].vertices[0], [10., 10., 1.])
+        np.testing.assert_array_equal(joined[-1].vertices[1:], corner[1:])
+        self.assertEqual(corner[0, 1], 10. - 2.5e-6)
+
     def test_horizon_matches_fitted_ground_profile_and_stations(self):
         fitted = np.array([[10., 0., 12.], [10., 4., 6.], [10., 10., 8.], [5., 5., 4.]])
         horizon = np.array([
