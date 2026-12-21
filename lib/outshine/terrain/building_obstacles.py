@@ -19,9 +19,12 @@ def _collapsed_vertices(boundary, network):
 
 def _adjacency(lines, groups, faces, owners):
     # A noded line borders the same faces throughout. Match just its first
-    # segment, in either direction, to the exterior rings of the faces.
-    xy, face = shapely.get_coordinates(shapely.get_exterior_ring(faces), return_index=True)
-    edges = np.flatnonzero(face[:-1] == face[1:])
+    # segment in either direction. A courtyard borders both its enclosing
+    # polygon and the face inside the hole. Never bridge consecutive rings.
+    rings, parent = shapely.get_rings(faces, return_index=True)
+    xy, ring = shapely.get_coordinates(rings, return_index=True)
+    face = parent[ring]
+    edges = np.flatnonzero(ring[:-1] == ring[1:])
     sizes = shapely.get_num_coordinates(lines)
     starts = sizes.cumsum() - sizes
     points = shapely.get_coordinates(lines)
@@ -72,7 +75,6 @@ def repair_blocks(blocks):
     use[_collapsed_vertices(boundary, network)] = False
     for residual in (cuts, dangles, invalid):
         use &= shapely.is_empty(residual)
-    use[owners[shapely.get_num_interior_rings(faces) > 0]] = False
     lines, groups = shapely.get_parts(network, return_index=True)
     if not use.any() or not np.all(shapely.get_type_id(lines) == shapely.GeometryType.LINESTRING):
         return shapely.make_valid(blocks)
@@ -82,7 +84,7 @@ def repair_blocks(blocks):
     outside, seams, left, right = adjacency
 
     # Removing the outer boundary exposes the second layer. Its faces
-    # cancel from the occupied area. Deeper or nested rings need GEOS.
+    # cancel from the occupied area. Deeper rings need GEOS.
     outer = np.zeros(len(faces), dtype=bool)
     outer[outside] = True
     reached = outer.copy()
