@@ -1,7 +1,10 @@
 #version 410 core
 
 uniform sampler2D outgoing;
-uniform bool accumulate, interleave;
+// Specialize the two gathers separately. Only the first integrates
+// rear radiance and only the second needs to read visibility masks.
+const bool accumulate = SECOND_BOUNCE;
+const bool interleave = INTERLEAVE;
 uniform sampler2D surroundLight, surroundNormals;
 uniform float surroundScale;
 uniform sampler2D rearLight, rearNormals;
@@ -18,6 +21,32 @@ uniform usampler2D bounceSteps;
 vec3 ray(vec2 uv) {
   vec2 p = uv * 2. - 1.;
   return forward + right * p.x + up * p.y;
+}
+
+const int rearSteps = 12;
+
+void gatherRear(int j, vec2 uv, vec2 pole, vec2 radial, float extent, float depth,
+                vec3 tangent, vec3 view, vec3 n, inout float horizon, inout vec3 reflected) {
+  float t = 1. - float(j) / float(rearSteps);
+  vec2 at = pole + radial * (extent * (t - .5 / float(rearSteps)));
+  vec2 lookup = vec2(1. - at.x, at.y);
+  ivec2 q = ivec2(lookup * vec2(textureSize(rearLight, 0)));
+  vec4 source = texelFetch(rearLight, q, 0);
+  if (source.a <= 0.) return;
+  vec3 emitter = texelFetch(rearNormals, q, 0).xyz * 2. - 1.;
+  // Depth stores axial distance, also for off-axis rear samples.
+  vec3 base = -ray(uv) * (depth + source.a);
+  vec3 shift = (tangent - ray(uv) * dot(tangent, forward)) * extent * source.a;
+  // Project both ends at the sample depth to avoid bridging empty sky.
+  vec3 outer = base + shift * t;
+  vec3 inner = base + shift * (t - 1. / float(rearSteps));
+  float low = max(horizon, dot(normalize(outer), view));
+  float high = dot(normalize(inner), view);
+  if (high <= low) return;
+  vec3 direction = normalize(outer + inner);
+  if (dot(emitter, direction) < -2. / 255.)
+    reflected += rearWeight * source.rgb * ((high - low) * max(0., dot(n, direction)));
+  horizon = high;
 }
 
 void main() {
@@ -89,11 +118,10 @@ void main() {
       if (any(lessThan(sampleUv, vec2(0.))) || any(greaterThanEqual(sampleUv, vec2(1.)))) break;
       ivec2 q = ivec2(sampleUv * extent);
       vec4 source = outside ? texelFetch(surroundLight, q, 0) : texelFetch(outgoing, q, 0);
-      if (source.a <= 0.) continue;
       vec2 centre = ((vec2(q) + .5) / extent - .5) * scale + .5;
       vec3 delta = ray(centre) * source.a - point;
       float distanceM = length(delta);
-      if (distanceM < 2. * pixelWidth) continue;
+      if (source.a <= 0. || distanceM < 2. * pixelWidth) continue;
       vec3 direction = delta / distanceM;
       float high = dot(direction, view);
       if (high <= horizon) continue;
@@ -130,28 +158,11 @@ void main() {
     vec2 radial = stepUv / surroundScale;
     vec2 reach = abs(step(vec2(0.), radial) - pole) / max(abs(radial), vec2(1e-8));
     float extent = min(reach.x, reach.y);
-    const int rearSteps = 12;
-    for (int j = 0; j < rearSteps; ++j) {
-      float t = 1. - float(j) / float(rearSteps);
-      vec2 at = pole + radial * (extent * (t - .5 / float(rearSteps)));
-      vec2 lookup = vec2(1. - at.x, at.y);
-      ivec2 q = ivec2(lookup * vec2(textureSize(rearLight, 0)));
-      vec4 source = texelFetch(rearLight, q, 0);
-      if (source.a <= 0.) continue;
-      vec3 emitter = texelFetch(rearNormals, q, 0).xyz * 2. - 1.;
-      // Depth stores axial distance, also for off-axis rear samples.
-      vec3 base = -ray(uv) * (depth + source.a);
-      vec3 shift = (tangent - ray(uv) * dot(tangent, forward)) * extent * source.a;
-      // Project both ends at the sample depth to avoid bridging empty sky.
-      vec3 outer = base + shift * t;
-      vec3 inner = base + shift * (t - 1. / float(rearSteps));
-      float low = max(horizon, dot(normalize(outer), view));
-      float high = dot(normalize(inner), view);
-      if (high <= low) continue;
-      vec3 direction = normalize(outer + inner);
-      if (dot(emitter, direction) < -2. / 255.)
-        reflected += rearWeight * source.rgb * ((high - low) * max(0., dot(n, direction)));
-      horizon = high;
+    // Issue two independent rear lookups per iteration, retaining
+    // the horizon and accumulation order across the pair.
+    for (int j = 0; j < rearSteps; j += 2) {
+      gatherRear(j, uv, pole, radial, extent, depth, tangent, view, n, horizon, reflected);
+      gatherRear(j + 1, uv, pole, radial, extent, depth, tangent, view, n, horizon, reflected);
     }
   }
   vec4 surface = texelFetch(albedo, pixel, 0);
