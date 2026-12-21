@@ -9,6 +9,7 @@ uniform float skylightInverseDepth;
 struct SkylightVisibility {
   vec3 diffuse;
   vec3 specular;
+  vec3 transmission;
 };
 
 float skylightDepthVisibility(ivec3 tile, vec3 uv, vec2 gradient, float bias, float farDepth) {
@@ -43,10 +44,13 @@ float skylightDepthVisibility(ivec3 tile, vec3 uv, vec2 gradient, float bias, fl
   return (1. - nearBlocked) * (.25 * farVisible);
 }
 
-SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughness, vec3 planeNormal) {
+SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughness, vec3 planeNormal,
+                                      bool transmitting) {
   float localWeight = 1. - smoothstep(skylightFade.x, skylightFade.y, length(point - skylightCentre));
   if (localWeight == 0.)
-    return SkylightVisibility(vec3(1.), vec3(1.));
+    return SkylightVisibility(vec3(1.), vec3(1.), vec3(1.));
+  vec3 backRemoved = vec3(0.);
+  vec3 backAvailable = vec3(0.);
   vec3 removed = vec3(0.);
   vec3 available = vec3(0.);
   vec3 specularRemoved = vec3(0.);
@@ -57,13 +61,19 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
   // The atlas covers the upper hemisphere. Estimate shelter for ground
   // radiance with the mirrored lobe so soffits cannot lose all samples.
   vec3 visibilityNormal = vec3(normal.xy, abs(normal.z));
+  // Both faces share the geometric receiver plane. Mirror their shading
+  // normals separately so each face keeps its own directional weights.
+  vec3 backNormal = vec3(-normal.xy, abs(normal.z));
   vec3 visibilityReflection = vec3(reflection.xy, abs(reflection.z));
   for (int i = 0; i < skylightDirection.length(); ++i) {
-    float cosine = dot(visibilityNormal, skylightDirection[i]);
-    if (cosine <= 0.)
+    float cosine = max(0., dot(visibilityNormal, skylightDirection[i]));
+    float opposite = transmitting ? max(0., dot(backNormal, skylightDirection[i])) : 0.;
+    if (cosine <= 0. && opposite <= 0.)
       continue;
     vec3 irradiance = cosine * skylightRadiance[i];
     available += irradiance;
+    vec3 oppositeLight = opposite * skylightRadiance[i];
+    backAvailable += oppositeLight;
     float alignment = dot(visibilityReflection, skylightDirection[i]);
     vec3 specularWeight = irradiance * exp2(concentration * (alignment - 1.));
     specularAvailable += specularWeight;
@@ -86,15 +96,18 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
     float visibility = skylightDepthVisibility(tile, uv, gradient, bias, farDepth);
     float blocked = (1. - visibility) * (1. - smoothstep(.4, .5, edge));
     removed += blocked * irradiance;
+    backRemoved += blocked * oppositeLight;
     specularRemoved += blocked * specularWeight;
   }
+  vec3 backBlocked = clamp(backRemoved / max(backAvailable, vec3(1e-8)), 0., .97);
   vec3 blocked = clamp(removed / max(available, vec3(1e-8)), 0., .97);
   vec3 specularBlocked = clamp(specularRemoved / max(specularAvailable, vec3(1e-8)), 0., .97);
-  return SkylightVisibility(1. - localWeight * blocked, 1. - localWeight * specularBlocked);
+  return SkylightVisibility(1. - localWeight * blocked, 1. - localWeight * specularBlocked,
+                            1. - localWeight * backBlocked);
 }
 
 SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughness) {
-  return skylightVisibility(normal, reflection, roughness, normal);
+  return skylightVisibility(normal, reflection, roughness, normal, false);
 }
 
 vec3 occludedSkylight(vec3 unoccluded, vec3 normal) {

@@ -400,7 +400,7 @@ void main() {
             for resource in (target, depth, quad, program):
                 resource.release()
 
-    def test_skylight_reflection_uses_visibility_in_its_direction(self):
+    def test_skylight_reflection_and_transmission_keep_directional_visibility(self):
         try:
             from outshine.rendering import glsl
 
@@ -416,8 +416,11 @@ void main() {
                 + """
 void main() {
   float x = gl_FragCoord.x < 1. ? .8 : -.8;
-  SkylightVisibility visibility = skylightVisibility(vec3(0., 0., 1.), vec3(x, 0., .6), .3);
-  colour = vec4(visibility.diffuse.x, visibility.specular.x, 0., 1.);
+  vec3 plane = vec3(0., 0., 1.);
+  vec3 tilted = vec3(x, 0., .6);
+  SkylightVisibility visibility = skylightVisibility(plane, tilted, .3);
+  SkylightVisibility leaf = skylightVisibility(tilted, tilted, .3, plane, true);
+  colour = vec4(visibility.diffuse.x, visibility.specular.x, leaf.diffuse.x, leaf.transmission.x);
 }
 """
             )
@@ -442,10 +445,21 @@ void main() {
             target.use()
             atlas.use(0)
             quad.render(vertices=3)
-            pixels = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4").reshape(2, 3)
+            pixels = np.frombuffer(target.read(components=4, dtype="f4"), dtype="f4").reshape(2, 4)
             np.testing.assert_allclose(pixels[:, 0], .5, atol=1e-6)
             self.assertLess(pixels[0, 1], .05)
             self.assertGreater(pixels[1, 1], .95)
+            # For the tilted sheet only one sky direction reaches each
+            # side. Reversing the tilt swaps the lit and shaded faces.
+            np.testing.assert_allclose(pixels[:, 2:], [[.03, 1.], [1., .03]], atol=1e-6)
+            # A blocker just behind the flat receiver cannot shade either
+            # side, even when the interpolated shading normal is tilted.
+            depth.use()
+            depth.clear(depth=.5001)
+            target.use()
+            quad.render(vertices=3)
+            pixels = np.frombuffer(target.read(components=4, dtype="f4"), dtype="f4").reshape(2, 4)
+            np.testing.assert_allclose(pixels[:, 2:], 1., atol=1e-6)
             for resource in (target, depth, atlas, quad, program):
                 resource.release()
 
