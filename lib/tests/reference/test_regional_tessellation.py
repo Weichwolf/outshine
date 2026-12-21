@@ -25,6 +25,7 @@ from outshine.terrain.regional_tessellation import (
     EDGE_TARGET_PX,
     HEIGHT_ERROR_PX,
     TerrainProjection,
+    block_distances,
     compact_grid,
     minimum_angle,
     refine_regional_triangles,
@@ -48,6 +49,53 @@ from outshine.world.view import Projection, direction
 
 
 class RegionalTessellationTest(unittest.TestCase):
+    def test_block_range_covers_the_whole_camera_window_and_small_earthworks(self):
+        x = np.arange(-600., 601., 10.)
+        y = -x
+        radius, focal = 50., 100.
+        ranges = block_distances(x, y, radius, focal, ())
+        # The nearest eye is at the edge of the window, not its centre.
+        self.assertEqual(ranges[30, 37], 0.)
+        self.assertEqual(ranges[30, 38], 110.)
+        self.assertEqual(ranges[0, 0], np.hypot(530., 530.))
+        # A narrow approach between grid vertices must still keep both
+        # parent planes, including blocks touched only at the boundary.
+        approach = (179., -6., 180., -5.)
+        protected = block_distances(x, y, radius, focal, [approach])
+        np.testing.assert_array_equal(np.argwhere(protected != ranges), [[30, 38], [30, 39]])
+
+    def test_partial_tile_compaction_keeps_the_local_hole_and_odd_fringe(self):
+        radius = 25.
+        x = np.unique(np.r_[np.arange(-320., 321., 10.), -radius, radius])
+        y = -x[1:]
+        gx, gy = np.meshgrid(x, y)
+        z = .02 * gx - .04 * gy + .05 * np.sin(gx + gy)
+        vertices = np.column_stack((gx.ravel(), gy.ravel(), z.ravel()))
+        nw = np.arange(gx.size).reshape(gx.shape)[:-1, :-1]
+        cells = np.stack((nw, nw + len(x), nw + len(x) + 1, nw + 1), axis=-1)
+        outside = (abs(x[:-1] + x[1:])[None, :] > 2 * radius) | (
+            abs(y[:-1] + y[1:])[:, None] > 2 * radius
+        )
+        labels = np.zeros_like(nw)
+        distances = block_distances(x, y, radius, 70., ())
+        points, faces, _ = compact_grid(
+            vertices, cells, labels, np.zeros_like(outside), SimpleNamespace(contacts=()),
+            distances, 70., (), outside=outside,
+        )
+        self.assertLess(len(faces), 1.5 * outside.sum())
+        domain = shapely.box(x[0], y[-1], x[-1], y[0]) - shapely.box(-radius, -radius, radius, radius)
+        triangles = shapely.polygons(points[faces, :2])
+        self.assertTrue(shapely.coverage_is_valid(triangles))
+        self.assertTrue(shapely.coverage_union_all(triangles).equals(domain))
+        fine = terrain_triangles(cells[outside])
+        edge = shapely.intersects_xy(domain.boundary, *vertices[:, :2].T)
+        np.testing.assert_array_equal(
+            np.intersect1d(faces, np.flatnonzero(edge)), np.intersect1d(fine, np.flatnonzero(edge)),
+        )
+        sample = indexed_surface_elevations((points, faces))
+        used = vertices[np.unique(fine)]
+        np.testing.assert_allclose(sample(used[:, :2]), used[:, 2], atol=.1)
+
     def test_distant_blocks_keep_contacts_heights_and_shared_edges(self):
         size = 64
         axis = np.arange(size + 1) * 10.
