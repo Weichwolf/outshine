@@ -257,7 +257,12 @@ from outshine.water.waves import (
 from outshine.weather.air_profile import EARTH_RADIUS_KM
 from outshine.weather.cloud_profile import SUN_MAP_RADIUS_KM, SUN_MAP_SIZE, cloud_noise
 from outshine.weather.solar import solar_disk_transport
-from outshine.world.view import CAMERA_CLIP_FAR_M, DEFAULT_CLIP_NEAR_M, resident_eye
+from outshine.world.view import (
+    CAMERA_CLIP_FAR_M,
+    DEFAULT_CLIP_NEAR_M,
+    SupportWindow,
+    resident_eye,
+)
 
 HERE = Path(__file__).with_name("shaders")
 
@@ -3308,6 +3313,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     draws = [batch for batch in draws if batch is not None]
     shore = world.shore_appearance
 
+    support_window = SupportWindow()
     origin_eye = world.eye
     origin_support = world.support
     receiver_index = ReflectionReceivers(world) if rotating else None
@@ -3697,7 +3703,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             if np.array_equal(offset_east_north_m, origin_eye[:2]):
                 world.eye, world.support = origin_eye, origin_support
             elif not np.array_equal(offset_east_north_m, world.eye[:2]):
-                world.eye, world.support = resident_eye(world, place, offset_east_north_m)
+                world.eye, world.support = resident_eye(
+                    world, place, offset_east_north_m, support_window.heights,
+                )
             prog["eye"].value = tuple(world.eye)
             prog["eyeKm"].value = atmospheric_eye_km(world)
             set_visibility_layers(prog, world, world.eye[2] + world.frame.datum)

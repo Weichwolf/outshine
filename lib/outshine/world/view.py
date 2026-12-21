@@ -18,6 +18,7 @@ from outshine.world import LOCAL_RADIUS_M
 
 CAMERA_CLIP_FAR_M = 240000.0
 DEFAULT_CLIP_NEAR_M = 0.05
+SUPPORT_WEIGHT_TOLERANCE = 1e-7
 
 SUPPORT_MATERIALS = {
     "ground": ("ground", "forest floor", "grass"),
@@ -83,7 +84,8 @@ def support_height(mesh, xy=(0.0, 0.0)):
     point = np.asarray(xy) - a[keep, :2]
     w = cross(point, side[keep]) / det[keep]
     v = cross(edge[keep], point) / det[keep]
-    hits = (w >= -1e-7) & (v >= -1e-7) & (w + v <= 1 + 1e-7)
+    tol = SUPPORT_WEIGHT_TOLERANCE
+    hits = (w >= -tol) & (v >= -tol) & (w + v <= 1 + tol)
     return (a[keep, 2] + w * edge[keep, 2] + v * side[keep, 2])[hits]
 
 
@@ -107,7 +109,40 @@ def locate_camera(place, eye_height, source, water_plan):
     return CameraAnchor(xy, z, False, contact)
 
 
-def camera_support(anchor, place, eye_height, surfaces):
+class SupportWindow:
+    """Keep nearby faces of each immutable support mesh for a walking camera."""
+
+    def __init__(self):
+        self.center = None
+        self.meshes = {}
+
+    def heights(self, mesh, xy):
+        vertices, faces = mesh
+        if len(faces) < 128:
+            return support_height(mesh, xy)
+        radius = 4.0
+        if self.center is None or max(abs(xy[i] - self.center[i]) for i in range(2)) > radius:
+            self.center = tuple(xy)
+            self.meshes.clear()
+        key = id(vertices), id(faces)
+        if key not in self.meshes:
+            x, y = self.center
+            u, v = np.asarray(vertices, dtype=float)[:, :2].T
+            # Two barycentric weights may each undershoot zero.
+            pad = radius + 2 * SUPPORT_WEIGHT_TOLERANCE * max(np.ptp(u), np.ptp(v))
+            codes = (u < x - pad).astype(np.uint8)
+            codes |= (u > x + pad).astype(np.uint8) << 1
+            codes |= (v < y - pad).astype(np.uint8) << 2
+            codes |= (v > y + pad).astype(np.uint8) << 3
+            indices = np.asarray(faces, dtype=int)
+            a, b, c = indices.T
+            # Reject only if all three vertices lie beyond the same side.
+            keep = (codes[a] & codes[b] & codes[c]) == 0
+            self.meshes[key] = vertices, indices[keep]
+        return support_height(self.meshes[key], xy)
+
+
+def camera_support(anchor, place, eye_height, surfaces, heights=support_height):
     if anchor.fixed_height:
         return anchor.provisional_height, "absolute station"
     support = place.get("support")
@@ -120,11 +155,11 @@ def camera_support(anchor, place, eye_height, surfaces):
         (h, name)
         for name in names
         if name in surfaces
-        for h in support_height(surfaces[name], anchor.xy)
+        for h in heights(surfaces[name], anchor.xy)
     ]
     if not hits and support is None and "tram slab" in surfaces:
         hits = [
-            (h, "tram slab") for h in support_height(surfaces["tram slab"], anchor.xy)
+            (h, "tram slab") for h in heights(surfaces["tram slab"], anchor.xy)
         ]
     if not hits:
         raise ValueError(f"{place['id']}: no walkable surface under camera")
@@ -132,14 +167,14 @@ def camera_support(anchor, place, eye_height, surfaces):
     return z + eye_height, support
 
 
-def fitted_support(world, anchor, place):
+def fitted_support(world, anchor, place, heights=support_height):
     if world.coastal_stacks and "support" not in place:
         station = shapely.Point(anchor.xy)
         for stack in world.coastal_stacks:
             if stack.footprint.covers(station):
                 place = place | {"support": stack.material}
                 break
-    return camera_support(anchor, place, world.eye_height_m, world.local)
+    return camera_support(anchor, place, world.eye_height_m, world.local, heights)
 
 
 def overlay_height(world, xy, z, support):
@@ -150,7 +185,7 @@ def overlay_height(world, xy, z, support):
     return z
 
 
-def resident_eye(world, place, offset_east_north_m):
+def resident_eye(world, place, offset_east_north_m, heights=support_height):
     """Fit a local camera step to the same finished surfaces as the starting view."""
     xy = np.asarray(offset_east_north_m, dtype=float)
     if xy.shape != (2,) or not np.isfinite(xy).all() or np.max(np.abs(xy)) > LOCAL_RADIUS_M:
@@ -158,7 +193,7 @@ def resident_eye(world, place, offset_east_north_m):
     if world.submerged is not None:
         raise ValueError("Underwater travel requires a new water volume")
     anchor = locate_camera(place | {"offset_east_north_m": tuple(xy)}, world.eye_height_m, world.source, world.water_plan)
-    z, support = fitted_support(world, anchor, place)
+    z, support = fitted_support(world, anchor, place, heights)
     z = overlay_height(world, xy, z, support)
     if anchor.water is not None and z < anchor.water[0]:
         raise ValueError("Entering water requires a new water volume")

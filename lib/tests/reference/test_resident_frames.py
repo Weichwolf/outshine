@@ -65,6 +65,25 @@ class ResidentFramesTest(unittest.TestCase):
             [[.5, 3.], [0., 4.], [.5, 3.], [1., 2.]],
         )
 
+    def test_support_window_preserves_crossing_faces_edges_and_return(self):
+        from outshine.world.view import SupportWindow, support_height
+
+        # One triangle spans the entire window with all vertices outside.
+        # Another just beyond the east edge still passes the weight tolerance.
+        vertices = np.array([
+            [-20., -20., 1.], [20., -20., 3.], [0., 20., 2.],
+            [4.0000001, -1., 4.], [8., -1., 4.], [4.0000001, 1., 4.],
+            [50., 0., 5.], [51., 0., 6.], [50., 1., 5.],
+        ])
+        faces = np.array([(0, 1, 2), (3, 4, 5)] + [(6, 7, 8)] * 128)
+        mesh = vertices, faces
+        window = SupportWindow()
+        for xy in ((0., 0.), (4., 0.), (50.25, .25), (100., 0.), (0., 0.)):
+            np.testing.assert_array_equal(window.heights(mesh, xy), support_height(mesh, xy))
+        self.assertEqual(len(window.heights(mesh, (4., 0.))), 2)
+        self.assertEqual(len(window.meshes), 1)
+        self.assertEqual(len(next(iter(window.meshes.values()))[1]), 2)
+
     def test_steps_follow_fitted_support_and_overlays(self):
         from outshine.world.view import resident_eye
 
