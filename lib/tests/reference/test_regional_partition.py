@@ -348,6 +348,24 @@ class RegionalPartitionTest(TestCase):
         self.assertIs(_route_mask(surface, fixed), fixed)
         self.assertIs(_route_mask(shapely.set_precision(surface, 0.5), mask), mask)
 
+    def test_separate_tracks_skip_intervening_streets_and_share_one_blocker(self):
+        tracks = shapely.MultiPolygon([shapely.box(0, 0, 5, 10), shapely.box(95, 0, 100, 10)])
+        middle = [shapely.box(x, 2, x + 1, 5) for x in range(10, 90, 2)]
+        shared = shapely.box(-1, 6, 101, 7)
+        ring = shapely.box(93, 1, 98, 5).difference(shapely.box(96, 2, 97, 4))
+        tangent = shapely.box(5, 1, 6, 3)
+        mask = shapely.MultiPolygon([ring, *middle, shared, tangent])
+        selected = _route_mask(tracks, mask)
+        self.assertEqual(selected.wkb, shapely.MultiPolygon([ring, shared, tangent]).wkb)
+        self.assertTrue(tracks.difference(selected).equals(tracks.difference(mask)))
+        self.assertTrue(_route_mask(tracks, shapely.MultiPolygon(middle)).is_empty)
+
+    def test_dense_track_queries_keep_the_bounded_tile_filter(self):
+        tracks = shapely.MultiPolygon([shapely.box(0, y, 2000, y + 1) for y in range(0, 1600, 2)])
+        streets = shapely.MultiPolygon([shapely.box(x, 0, x + 1, 1600) for x in range(0, 1600, 2)])
+        with patch.object(shapely, "STRtree", side_effect=AssertionError):
+            self.assertIs(_route_mask(tracks, streets), streets)
+
     def test_regional_unpaved_routes_preserve_paved_crossings_and_path_priority(self):
         features = [
             (shapely.LineString([(x, -8), (x, 8)]), {"class": "path" if x % 20 else "service", "surface": "asphalt"})

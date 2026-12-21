@@ -716,7 +716,7 @@ def _plaza_surfaces(plazas, streets):
 
 
 def _route_mask(surface, mask):
-    """Keep whole mask components touching the route envelope, including holes."""
+    """Keep whole mask components touching any route envelope, including holes."""
     if (
         mask.geom_type != "MultiPolygon" or len(mask.geoms) < 16
         or surface.is_empty or shapely.get_precision(surface) or shapely.get_precision(mask)
@@ -726,6 +726,14 @@ def _route_mask(surface, mask):
     left, bottom, right, top = shapely.bounds(parts).T
     x0, y0, x1, y1 = surface.bounds
     keep = (left <= x1) & (right >= x0) & (bottom <= y1) & (top >= y0)
+    # Separate tracks can span the entire tile. Avoid overlaying the streets
+    # between them. Bound even a worst-case stack of overlapping envelopes.
+    count = shapely.get_num_geometries(surface)
+    if count > 1 and 1 < keep.sum() <= (1 << 19) // count:
+        rows = np.flatnonzero(keep)
+        hits, _ = shapely.STRtree(shapely.get_parts(surface)).query(parts[rows])
+        keep[:] = False
+        keep[rows[hits]] = True
     return mask if keep.all() else shapely.multipolygons(parts[keep])
 
 
