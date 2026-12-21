@@ -1683,19 +1683,20 @@ class SurfaceMaterials:
             world.exterior_entrance_light_level,
         )
         self.variants = {}
+        self.transitions = {}
         self.writes = 0
         self.indirect = None
 
     def _prepare(self, batch):
         values, bindings = _surface_parameters(*self.inputs, batch)
-        packed = []
+        packed = {}
         for name, value in values.items():
             uniform = self.prog[name]
             # All surface fields are scalars or single vectors. Compare the
             # actual GPU bytes, including signed zero and float32 rounding.
             data = struct.pack(uniform.fmt, value) if uniform.dimension == 1 else struct.pack(uniform.fmt, *value)
-            packed.append((uniform, data))
-        return tuple(packed), tuple(bindings.items())
+            packed[uniform] = data
+        return packed, tuple(bindings.items())
 
     def draw_view(self, ctx, draws, matrix, *, capture=False):
         indirect = self.indirect
@@ -1719,7 +1720,18 @@ class SurfaceMaterials:
                 if variant is None:
                     variant = self.variants[key] = self._prepare(batch)
                 uniforms, bindings = variant
-                for uniform, data in uniforms:
+                # Repeated material pairs need only test fields that the
+                # preceding variant did not already set to the same bytes.
+                # Optional fields may still be active from an earlier draw.
+                pair = previous, key
+                changes = self.transitions.get(pair)
+                if changes is None:
+                    changes = uniforms.items()
+                    if previous is not None and len(self.transitions) < 2048:
+                        before = self.variants[previous][0]
+                        changes = tuple((u, data) for u, data in changes if before.get(u) != data)
+                        self.transitions[pair] = changes
+                for uniform, data in changes:
                     if active.get(uniform) != data:
                         uniform.write(data)
                         active[uniform] = data
