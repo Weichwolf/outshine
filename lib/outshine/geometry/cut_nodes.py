@@ -73,7 +73,8 @@ def _crossings(query, a, b, scale, terrain_count, search):
     if not len(i):
         return np.empty((0, 2))
     direction = b - a
-    u, v, gap = direction[i], direction[j], a[j] - a[i]
+    u, v = direction.take(i, axis=0), direction.take(j, axis=0)
+    gap = a.take(j, axis=0) - a.take(i, axis=0)
     det = _cross(u, v)
     t, s = _cross(gap, v), _cross(gap, u)
     inside = (t * det > 0) & (s * det > 0) & (abs(t) < abs(det)) & (abs(s) < abs(det))
@@ -217,16 +218,19 @@ def _paths(pixels, nodes, owner, start, end, direction, edge, point):
     origin = start[edge]
     along = (x[point] - x[origin]) * dx[edge] + (y[point] - y[origin]) * dy[edge]
     order = _split_order(edge, along)
+    # Every input segment contributes one start before its sorted splits.
+    # Their destination slots follow directly from segment ID and split rank.
     counts = np.bincount(edge, minlength=len(start)) + 1
-    first = counts.cumsum() - counts
-    rows = np.repeat(np.arange(len(start)), counts)
-    origins = np.empty(len(rows), dtype=np.intp)
-    origins[first] = start
-    origins[np.arange(len(rows)) != first[rows]] = point[order]
+    stops = counts.cumsum()
+    origins = np.empty(len(start) + len(edge), dtype=np.intp)
+    origins[stops - counts] = start
+    origins[edge[order] + np.arange(1, len(edge) + 1)] = point[order]
     targets = np.roll(origins, -1)
-    targets[counts.cumsum() - 1] = end
+    targets[stops - 1] = end
     valid = origins != targets
-    origins, targets, groups = origins[valid], targets[valid], owner[rows[valid]]
+    groups = np.repeat(owner, counts)
+    if not valid.all():
+        origins, targets, groups = origins[valid], targets[valid], groups[valid]
     if not len(origins):
         return None
     same = groups[:-1] == groups[1:]
@@ -252,7 +256,7 @@ def _paths(pixels, nodes, owner, start, end, direction, edge, point):
     slots[ends] = 0
     indices = origins[slots]
     indices[ends] = targets[last]
-    return pixels[indices], sizes, indices
+    return pixels.take(indices, axis=0), sizes, indices
 
 
 @dataclass(frozen=True, slots=True)
@@ -292,7 +296,7 @@ def cut_nodes(rings, edges, grid):
     if len(xy) > 500000 or not np.isfinite(xy).all() or np.max(abs(xy)) * scale > 1e10:
         return None
     rows = np.flatnonzero(owner[:-1] == owner[1:])
-    a, b = xy[rows], xy[rows + 1]
+    a, b = xy.take(rows, axis=0), xy.take(rows + 1, axis=0)
     # A short edge between distinct grid vertices already has fixed ends.
     # A short side of a closed triangle may collapse onto a neighbouring
     # vertex. Keep isolated slivers and fully collapsed rings on GEOS.
