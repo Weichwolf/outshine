@@ -66,20 +66,20 @@ and shelter explain variation within a site.
 
 The Python reference under `lib/outshine/` develops the target look with
 physically based rendering. Cycles is the image reference for GLSL. The
-references render one PNG per geodetic camera and use tests and fixtures
-in `lib/tests/`. Choose the smallest scene that exposes the change.
+reference supports one PNG per geodetic camera. Develop continuous motion
+through the same GLSL path. Use tests and fixtures in `lib/tests/`.
 [Python module and interface contract](lib/ARCHITECTURE.md)
 
 Make the current scenes efficient before adding visual detail. Follow the
-[target architecture](lib/ARCHITECTURE.md#realtime-reuse) in Python. Use
-[#3491](https://github.com/Weichwolf/outshine/issues/3491) to rank complete
-scene costs and [#3999](https://github.com/Weichwolf/outshine/issues/3999)
-to remove repeated work. Fix functional and visual regressions immediately.
-Measure the complete 1280 × 720 GLSL render from launch to PNG with local
-sources. Bring fresh builds, first camera steps and repeats below 60 seconds
-each on the benchmark views, then keep further quality improvements within
-that limit. Check stills and motion for any loss of visual quality, usable
-connections, support, coverage or stability.
+[target architecture](lib/ARCHITECTURE.md#realtime-reuse) in Python.
+Prioritize [#3999](https://github.com/Weichwolf/outshine/issues/3999).
+Measure camera motion with the world and GPU resources resident. Reach
+sub-second frames, then sustain 30 FPS at 1280 × 720 during turns and travel.
+Time completed frames separately from startup and PNG capture.
+Then meet [#3491](https://github.com/Weichwolf/outshine/issues/3491) on the
+benchmark views. Keep fresh, moved and repeated process-to-PNG runs under
+60 seconds each with local sources. Preserve both targets as quality improves.
+Fix functional and visual regressions immediately.
 Start C++ after Python acceptance.
 
 ## Visual acceptance

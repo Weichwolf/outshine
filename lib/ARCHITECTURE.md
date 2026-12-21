@@ -285,8 +285,11 @@ products. View-dependent resources have their own lifetime.
 
 ### Realtime reuse
 
-The reference emits one image per request. The target architecture prepares
-a persistent world for successive views. The current call path is documented
+The target GLSL session owns the prepared world and GPU resources across
+frames. A single-image request opens a session, renders, exports and closes.
+An interactive client updates the camera and displays successive frames
+without rebuilding unchanged products. Release resources on eviction or
+session close. The current call path is documented
 [below](#reference-execution-path).
 
 ```mermaid
@@ -347,8 +350,10 @@ batches with compute shaders for dense parallel stages such as cover fields,
 mip generation and instance compaction. Keep GPU results resident for later
 passes where possible. Retain a CPU reference for validation and unsupported
 backends. Measure preparation, transfers, barriers, readback and drawing
-together. Check fresh, repeated and moved cameras for changed work, peak
-memory, stable contacts and image quality under [#3491](https://github.com/Weichwolf/outshine/issues/3491).
+together. Profile completed frames in a persistent session under
+[#3999](https://github.com/Weichwolf/outshine/issues/3999). Check fresh,
+repeated and moved process-to-PNG costs separately under
+[#3491](https://github.com/Weichwolf/outshine/issues/3491).
 
 ## Reference execution path
 
