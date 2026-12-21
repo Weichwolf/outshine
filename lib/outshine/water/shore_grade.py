@@ -145,6 +145,15 @@ def bank_paving(routes, contacts):
     return shapely.union_all(_near_bank(surfaces, contacts, SHORE_REACH_M))
 
 
+def bank_walks(routes, crests):
+    """Keep complete walk surfaces within guard reach of a retained crest."""
+    if not crests:
+        return shapely.Polygon()
+    edges = shapely.linestrings(np.concatenate([top for top, _ in crests])[:, :, :2])
+    walks = [routes["sidewalk"], routes["paving"]]
+    return shapely.union_all(_near_bank(walks, edges, SHORE_REACH_M))
+
+
 @dataclass(frozen=True)
 class ShoreProtection:
     footprint: shapely.Geometry

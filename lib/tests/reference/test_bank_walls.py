@@ -18,9 +18,11 @@ from outshine.terrain.stone_cover import (
 from outshine.water.shore_grade import (
     SHORE_REACH_M,
     bank_paving,
+    bank_walks,
     paved_revetments,
     shore_grade,
 )
+from outshine.water.shore_mesh import retaining_faces
 from outshine.water.water_surface import WaterBody
 from outshine.world.scene import SceneView
 
@@ -29,6 +31,43 @@ class BankWallTests(TestCase):
     def setUp(self):
         self.source = SimpleNamespace(lon=0., lat=0., metres=metres_at(0.), datum=0.)
         self.water = shapely.box(-40, -40, 0, 40)
+
+    def test_guard_search_keeps_whole_walks_at_either_crest(self):
+        edge = np.array([[[0., 0., 2.], [0., 10., 2.]]])
+        level = np.zeros((1, 2))
+        crests = [(edge, level), (edge + [0., 100., 0.], level)]
+        long_walk = shapely.box(2, 0, 100, 5)
+        plaza = shapely.box(SHORE_REACH_M, 100, 40, 110) - shapely.box(25, 102, 30, 108)
+        remote = shapely.box(1, 50, 5, 55)
+        routes = {
+            "sidewalk": shapely.MultiPolygon([long_walk, remote]),
+            "paving": plaza,
+            "road": shapely.box(0, 0, 1, 10),
+        }
+        self.assertTrue(bank_walks(routes, crests).equals(long_walk.union(plaza)))
+        self.assertTrue(bank_walks(routes, crests[:1]).equals(long_walk))
+        self.assertTrue(bank_walks(routes, []).is_empty)
+
+    def test_retaining_panels_preserve_separate_stages_and_clipped_ends(self):
+        tops = np.array([
+            [[2., 0., 1.2], [0., 0., 0.]],
+            [[0., 0., 3.], [0., 0., 3.]],
+            [[0., 0., 6.], [0., 1., 6.5]],
+            [[4., 0., 2.], [4., -1., 2.]],
+        ])
+        levels = np.array([[0., 0.], [0., 0.], [5., 5.], [2., 2.]])
+        combined, separate = MeshBuffers(), MeshBuffers()
+        retaining_faces(combined, tops, levels)
+        for i in (0, 2):
+            retaining_faces(separate, tops[i:i + 1], levels[i:i + 1])
+        vertices, faces = map(np.asarray, combined["retaining wall"])
+        np.testing.assert_array_equal(vertices, separate["retaining wall"][0])
+        np.testing.assert_array_equal(faces, separate["retaining wall"][1])
+        a, b, c = vertices[faces].transpose(1, 0, 2)
+        area = np.linalg.norm(np.cross(b - a, c - a), axis=1) * 0.5
+        self.assertTrue((area > 0).all())
+        self.assertAlmostEqual(area.sum(), 1.2 + 1.25)
+        self.assertTrue((np.ptp(vertices[faces, 2], axis=1) < 2.).all())
 
     def draw(self, kind, rise, stations=(6., -6.), *, source=None):
         body = WaterBody(self.water, 0., water_class=kind)

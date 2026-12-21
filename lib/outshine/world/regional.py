@@ -137,6 +137,7 @@ from outshine.water.shore_grade import (
     ShoreProtection,
     bank_paving,
     bank_reservations,
+    bank_walks,
     join_revetments,
     paved_revetments,
     shore_grade,
@@ -1127,7 +1128,7 @@ def tile_surface(
             for index, mesh in refined.items():
                 products[index] = products[index][0], *mesh
         if fitting.crests:
-            walks = routes["sidewalk"].union(routes["paving"])
+            walks = bank_walks(routes, fitting.crests)
             land = tile.difference(local).difference(water_area())
             draw_bank_guards(shore_parts, fitting.crests, walks, land, crossings)
         shore_parts.pack()

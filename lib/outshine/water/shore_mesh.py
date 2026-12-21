@@ -218,26 +218,51 @@ def _split_water_window_edges(vertices, faces, edges, rims):
 
 def retaining_faces(meshes, tops, levels):
     """Sample the fitted vertical face near its own waterline without moving it."""
-    for top, level in zip(tops, levels, strict=True):
-        length = np.linalg.norm(top[1, :2] - top[0, :2])
-        if length <= 1e-7:
-            continue
-        columns = np.linspace(0.0, 1.0, int(np.ceil(length / 0.55)) + 1)
-        crest = top[0] + columns[:, None] * (top[1] - top[0])
-        bottom = level[0] + columns * (level[1] - level[0])
-        rows = np.minimum(bottom[:, None] + WALL_WATERLINE_STATIONS_M, crest[:, 2:3])
-        z = np.column_stack((rows, crest[:, 2]))
-        points = np.concatenate(
-            (np.broadcast_to(crest[:, None, :2], (*z.shape, 2)), z[..., None]), axis=2,
-        )
-        indices = np.arange(z.size).reshape(z.shape)
-        a, b = indices[:-1, :-1], indices[1:, :-1]
-        panels = np.stack((a + 1, a, b + 1, b + 1, a, b), axis=-1).reshape(-1, 3)
-        unique, inverse = np.unique(points.reshape(-1, 3), axis=0, return_inverse=True)
-        panels = inverse[panels]
-        valid = np.all(np.diff(np.sort(panels, axis=1), axis=1) != 0, axis=1)
-        if valid.any():
-            meshes.add("retaining wall", unique, panels[valid])
+    delta = tops[:, 1] - tops[:, 0]
+    lengths = np.linalg.norm(delta[:, :2], axis=1)
+    active = (lengths > 1e-7) & (tops[:, :, 2] > levels).any(axis=1)
+    if not active.any():
+        return
+    # Sample each edge independently, including both end columns. Adjacent
+    # edges can belong to different water stages even at the same XY.
+    steps = np.ceil(lengths[active] / 0.55).astype(int)
+    walls = np.flatnonzero(active)
+    ends = np.cumsum(steps + 1)
+    first = 0
+    while first < len(walls):
+        # Keep each wall intact while bounding the temporary panel arrays.
+        stop = np.searchsorted(ends, ends[first] + 8192, side="right")
+        batch = walls[first:stop]
+        _retaining_panels(meshes, tops[batch], delta[batch], levels[batch], steps[first:stop])
+        first = stop
+
+
+def _retaining_panels(meshes, tops, delta, levels, steps):
+    owner = np.repeat(np.arange(len(steps)), steps + 1)
+    ends = np.cumsum(steps + 1) - 1
+    offset = np.arange(len(owner)) - np.repeat(ends - steps, steps + 1)
+    t = offset * np.repeat(1.0 / steps, steps + 1)
+    t[ends] = 1.
+    crest = tops[owner, 0] + t[:, None] * delta[owner]
+    bottom = levels[owner, 0] + t * (levels[owner, 1] - levels[owner, 0])
+    rows = np.minimum(bottom[:, None] + WALL_WATERLINE_STATIONS_M, crest[:, 2:3])
+    z = np.column_stack((rows, crest[:, 2]))
+
+    # Heights increase within a column until the crest clips them. Collapse
+    # that suffix and retain the original lexicographic order per wall.
+    order = np.lexsort((crest[:, 1], crest[:, 0], owner))
+    heights = z[order]
+    keep = np.ones_like(heights, dtype=bool)
+    keep[:, 1:] = heights[:, 1:] != heights[:, :-1]
+    column, row = np.nonzero(keep)
+    points = np.column_stack((crest[order[column], :2], heights[column, row]))
+    indices = np.empty_like(z, dtype=np.intp)
+    indices[order] = (keep.cumsum() - 1).reshape(z.shape)
+    start = np.flatnonzero(owner[:-1] == owner[1:])
+    a, b = indices[start], indices[start + 1]
+    panels = np.stack((a[:, 1:], a[:, :-1], b[:, 1:], b[:, 1:], a[:, :-1], b[:, :-1]), axis=-1)
+    valid = np.stack((np.diff(a) != 0, np.diff(b) != 0), axis=-1)
+    meshes.add("retaining wall", points, panels.reshape(-1, 3)[valid.ravel()])
 
 
 def retained_wall_edges(body, source, edges):
