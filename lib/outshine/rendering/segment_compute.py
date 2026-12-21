@@ -82,7 +82,9 @@ def _build(ctx, shader, batch, segments, parent_count, sample_count):
     shader["origin"].value = tuple(origin)
     shader["scale"].value = tuple(side / np.maximum(span, 1e-6))
     shader["side"].value = side
-    shader["laneShift"].value = 0
+    # Spread long segment envelopes over eight lanes, as in pair queries.
+    build_shift = 0 if parents else 3
+    shader["laneShift"].value = build_shift
     shader["parents"].value = parents
     shader["build"].value = True
     shader["contacts"].value = False
@@ -97,7 +99,7 @@ def _build(ctx, shader, batch, segments, parent_count, sample_count):
     capacity = parent_count or sample_count or min(1 << 22, max(1 << 18, 16 * len(segments)))
     matches = bind(4, reserve=8 * capacity)
     bind(5, data=bytes(12))
-    shader.run((len(segments) + 127) // 128)
+    shader.run(((len(segments) << build_shift) + 127) // 128)
     ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
 
     def query(boxes=None, *ends, faces=False, all_faces=False, triangles=None, reach=0.):

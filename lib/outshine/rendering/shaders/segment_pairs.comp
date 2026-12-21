@@ -162,9 +162,11 @@ void main() {
                 return;
             }
             uint previous = atomicExchange(head[key], node + 1u);
-            links[node] = uvec2(row, previous);
+            uint starts = (x == lo.x ? 1u : 0u) | (y == lo.y ? 2u : 0u);
+            links[node] = uvec2(parents ? row : ((row << 2u) | starts), previous);
             continue;
         }
+        uint required = (x != lo.x ? 1u : 0u) | (y != lo.y ? 2u : 0u);
         uint next = head[key];
         while (next != 0u) {
             // Bound aggregate work even when many queries share a dense cell.
@@ -175,12 +177,13 @@ void main() {
             }
             uvec2 item = links[next - 1u];
             next = item.y;
+            // A pair starts where either operand starts in each dimension.
+            if ((item.x & required) != required) continue;
+            item.x >>= 2u;
             if (selfPairs && item.x <= row) continue;
             dvec4 other = dvec4(vertices[2u * item.x], vertices[2u * item.x + 1u]);
             dvec4 edge = envelope(other);
             if (any(lessThan(edge.zw, box.xy)) || any(lessThan(box.zw, edge.xy))) continue;
-            // Only the first common cell owns the pair.
-            if (max(lo, cell(edge.xy)) != ivec2(x, y)) continue;
             if (distances) {
                 dvec3 endpoint;
                 double gap = distanceToEdge(queries[row], other.xy, other.zw, endpoint);

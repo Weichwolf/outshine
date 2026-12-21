@@ -309,6 +309,21 @@ class SegmentComputeTest(unittest.TestCase):
                 rows, _ = search(np.array([[1., 2., 8., 9.], [1., 1., 8., 8.]]))
                 np.testing.assert_array_equal(rows, np.ones(16))
 
+    def test_pair_ownership_can_start_on_different_axes_of_each_envelope(self):
+        # The two diagonals overlap across several grid rows and columns.
+        # One starts farther west, the other farther south.
+        segments = np.array([[0., 2., 8., 10.], [10., 0., 2., 8.]])
+        anchors = np.linspace(0., 10., 398)
+        padding = np.column_stack((anchors, anchors, anchors, anchors))
+        with self.compute(self.context()), segment_grid.get()(np.vstack((segments, padding))) as search:
+            rows, hits = search()
+            pairs = (rows < 2) & (hits < 2)
+            np.testing.assert_array_equal(rows[pairs], [0])
+            np.testing.assert_array_equal(hits[pairs], [1])
+            rows, hits = search(segments[::-1].copy())
+            pairs = hits < 2
+            np.testing.assert_array_equal(np.sort(2 * rows[pairs] + hits[pairs]), [0, 3])
+
     def test_snap_box_uses_extreme_corners_for_both_segment_slopes(self):
         boxes = np.array([[2., 2.9, 3., 3.9], [2., 3., 3., 4.], [2., 3.1, 3., 4.1]])
         with self.compute(self.context()):
