@@ -3227,7 +3227,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         best = MIN_SCREEN_FRACTION
         candidates = (
             (bank.candidate(world.eye, m) for bank in banks)
-            if rotating and world.eye is origin_eye else (pane_candidate(v, f, world.eye, m) for v, f in panes)
+            if rotating else (pane_candidate(v, f, world.eye, m) for v, f in panes)
         )
         for score, candidate in candidates:
             if score > best:

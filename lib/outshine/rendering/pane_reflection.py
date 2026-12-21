@@ -8,6 +8,7 @@ from .water_reflection import ReflectionPlane
 
 # A reference capture costs a quarter-frame plus another geometry pass.
 MIN_SCREEN_FRACTION = 0.01
+BLOCK_SIZE = 16
 
 
 def _triangles(vertices, faces):
@@ -36,7 +37,14 @@ def _facing(triangles, eye):
     distances = ((eye - a[keep]) * normals).sum(axis=1)
     # Group in camera space to avoid offset drift in distant world coordinates.
     keys = np.rint(np.column_stack((normals[:, :2] * 1000, distances * 20)))
-    group = np.unique(keys, axis=0, return_inverse=True)[1].ravel()
+    # Preserve lexicographic plane order for ties without sorting records.
+    x, y, z = keys.T
+    order = np.lexsort((z, y, x))
+    group = np.empty_like(order)
+    if len(order):
+        adjacent = keys[order]
+        changed = np.any(adjacent[1:] != adjacent[:-1], axis=1)
+        group[order] = np.r_[0, changed.cumsum()]
     return keep, normals, distances, group
 
 
@@ -70,8 +78,13 @@ def pane_candidate(vertices, faces, eye, projection):
 
 @dataclass(frozen=True, slots=True)
 class PaneBank:
-    """Coplanar groups and facing are invariant for a fixed eye."""
+    """Keep the origin groups for turns and all pane orientations for travel."""
 
+    origin: np.ndarray
+    lower: np.ndarray
+    upper: np.ndarray
+    vertices: np.ndarray
+    faces: np.ndarray
     triangles: np.ndarray
     normals: np.ndarray
     distances: np.ndarray
@@ -83,18 +96,41 @@ class PaneBank:
     def prepare(cls, vertices, faces, eye):
         triangles = _triangles(vertices, faces)
         keep, normals, distances, group = _facing(triangles, eye)
-        triangles = triangles[keep]
+        # Nearby faces usually belong to one facade. Bound their centroids
+        # in input order so a move across a pane can reveal its other side.
+        centres = triangles.mean(axis=1)
+        # Include both triangle centroids of each quad in the same block.
+        faces = np.asarray(faces)
+        starts = np.arange(0, len(faces), BLOCK_SIZE)
+        if faces.shape[1] == 4:
+            starts *= 2
+        lower = np.minimum.reduceat(centres, starts, axis=0)
+        upper = np.maximum.reduceat(centres, starts, axis=0)
         return cls(
-            triangles, normals, distances, group, triangles.mean(axis=1),
+            np.array(eye), lower, upper, np.asarray(vertices, dtype=float), faces,
+            triangles[keep], normals, distances, group, centres[keep],
             float(np.max(np.abs(triangles), initial=0)),
         )
 
     def candidate(self, eye, projection):
         # Linear projection commutes with the centroid. Allow rounding in
         # both orders, then repeat the original corner test for survivors.
-        centres = self.centres @ projection[:, :3].T + projection[:, 3]
         scale = self.extent * np.abs(projection[:, :3]).sum(axis=1) + np.abs(projection[:, 3])
         guard = 64 * np.finfo(float).eps * (1 + scale.max())
+        if not np.array_equal(eye, self.origin):
+            # Only the eye-independent bounds survive a translation. Test
+            # the extreme corner against each clip plane before projecting
+            # individual triangles and regrouping the visible panes.
+            projection = np.asarray(projection, dtype=float)
+            planes = np.concatenate((projection[3] + projection[:3], projection[3] - projection[:3]))
+            axes = planes[:, :3].T
+            high = self.upper @ np.maximum(axes, 0) + self.lower @ np.minimum(axes, 0)
+            keep = np.all(high + planes[:, 3] >= -guard, axis=1)
+            if not keep.any():
+                return 0, None
+            rows = np.repeat(keep, BLOCK_SIZE)[:len(self.faces)]
+            return pane_candidate(self.vertices, self.faces[rows], eye, projection)
+        centres = self.centres @ projection[:, :3].T + projection[:, 3]
         x, y, z, w = centres.T
         rows = np.flatnonzero(np.maximum(np.maximum(abs(x), abs(y)), abs(z)) <= w + guard)
         if not len(rows):
