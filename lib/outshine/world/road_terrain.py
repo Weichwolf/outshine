@@ -37,7 +37,7 @@ from outshine.architecture.transport.road_grades import (
 )
 from outshine.architecture.transport.route_class import route_storey
 from outshine.architecture.transport.route_graph import route_graph
-from outshine.architecture.transport.route_tiles import WORLD_CELLS
+from outshine.architecture.transport.route_tiles import WORLD_CELLS, RouteTile
 from outshine.architecture.transport.street_relief import street_datum
 from outshine.architecture.transport.tram_curves import tram_corners
 from outshine.architecture.transport.tram_grades import fit_tram_grades
@@ -322,6 +322,7 @@ class RoadTerrain:
         self.parents = {}
         self.promenades = {}
         self.tram_curves = {}
+        self.route_tiles = {}
         self.raw_grades = {}
         self.edge_profiles = {}
         self.grades = {}
@@ -329,6 +330,12 @@ class RoadTerrain:
         self.reservations = {}
         self.prepared = {}
         self.crowns = CrownSurface(1 << TERRAIN_ZOOM, CELLS_PER_TILE, self._patch)
+
+    def _route_graph(self, transport, *, bounds=None):
+        for tile, layer in transport.items():
+            if tile not in self.route_tiles:
+                self.route_tiles[tile] = RouteTile(tile, layer)
+        return route_graph({tile: self.route_tiles[tile] for tile in transport}, bounds=bounds)
 
     def _parent(self, parent):
         if parent not in self.parents:
@@ -375,7 +382,7 @@ class RoadTerrain:
             )
             fixed, _ = _tram_reservations(features, None)
             turns = tram_corners(
-                route_graph(transport),
+                self._route_graph(transport),
                 project,
                 [boundary, *fixed],
             )
@@ -455,7 +462,7 @@ class RoadTerrain:
         if not transport:
             return heights, None
         stride = WORLD_CELLS >> TERRAIN_ZOOM
-        graph = route_graph(
+        graph = self._route_graph(
             transport,
             bounds=(
                 ((x - 1) * stride) % WORLD_CELLS,
@@ -642,7 +649,7 @@ class RoadTerrain:
             features[i] for i in sorted(index.query(nearby, predicate="intersects"))
         )
         stride = WORLD_CELLS >> TERRAIN_ZOOM
-        graph = route_graph(
+        graph = self._route_graph(
             transport,
             bounds=(x * stride, y * stride, (x + 1) * stride, (y + 1) * stride),
         )
@@ -700,7 +707,7 @@ class RoadTerrain:
             for parent in parents
             if (layer := self.vectors[parent].get("transportation")) is not None
         }
-        return route_graph(
+        return self._route_graph(
             transport, bounds=(west, north, (west + span) % WORLD_CELLS, north + span)
         )
 

@@ -32,7 +32,12 @@ from outshine.architecture.transport.road_bridge_components import (
     joined_bridge_axes,
 )
 from outshine.architecture.transport.route_graph import route_graph
-from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
+from outshine.architecture.transport.route_tiles import (
+    WORLD_CELLS,
+    RouteTile,
+    geography,
+    ordered_fragments,
+)
 from outshine.architecture.transport.source_attributes import (
     enrich_transportation,
     transport_attributes_by_id,
@@ -62,6 +67,33 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_overlapping_windows_share_clips_but_rebuild_seam_topology(self):
+        west, east = (2, 3, 1), (2, 0, 1)
+        stride = WORLD_CELLS >> 2
+        step = stride // 16
+        crossing = way(5, [(10, 8), (18, 8)], RAIL)
+        multi = way(7, [], ROAD)
+        multi["geometry"] = {
+            "type": "MultiLineString",
+            "coordinates": [
+                [(14, 5), (18, 5), (18, 10), (14, 10)],
+                [(1, 2), (2, 2)],
+                [(0, 0)],
+            ],
+        }
+        raw = {west: layer(multi, crossing), east: layer(way(6, [(-6, 8), (2, 8)], RAIL))}
+        tiles = {key: RouteTile(key, data) for key, data in raw.items()}
+        bounds = WORLD_CELLS - step, stride + 5 * step, step, stride + 8 * step
+        first = ordered_fragments(tiles, bounds)
+        self.assertEqual(first, ordered_fragments(raw, bounds))
+        self.assertEqual(len(first), 4)
+        self.assertEqual(len(tiles[west].fragments), 2)
+        for window in (None, bounds, (3 * stride, stride, 3 * stride + step, stride + 2 * step)):
+            self.assertEqual(route_graph(tiles, bounds=window), route_graph(raw, bounds=window))
+        for a, b in zip(first, ordered_fragments(tiles, bounds), strict=True):
+            self.assertIs(a, b)
+        self.assertEqual(route_graph({west: tiles[west]}), route_graph({west: raw[west]}))
+
     def test_oblique_rail_seam_keeps_a_common_anchor_across_way_ids(self):
         west = way(41, [(4032, 1075), (4119, 1000)], RAIL)
         east = way(42, [(-31, 1045), (23, 1000)], RAIL)

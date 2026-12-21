@@ -248,6 +248,23 @@ class RoadGradeTest(unittest.TestCase):
             _reserved_cells(vertices, quads, (polygon, tiny, line)), expected
         )
 
+    def test_grade_patch_keeps_boundary_points_and_nested_reservations(self):
+        source = SimpleNamespace(height=lambda p: np.zeros(len(p)))
+        vertices, quads = terrain_grid(source, 5)
+        subset = quads[::3]
+        xy = vertices[subset, :2]
+        point = shapely.Point(xy.reshape(-1, 2)[xy.reshape(-1, 2)[:, 0].argmax()])
+        remote = shapely.box(100, 100, 200, 200)
+        window = shapely.box(-1, -1, 1, 1)
+        ring = shapely.box(-20, -20, 20, 20).difference(window)
+        parts = shapely.GeometryCollection([shapely.MultiPolygon([ring, remote]), point])
+        cells = shapely.polygons(xy)
+        for shape in (remote, point, parts, window, shapely.GeometryCollection()):
+            np.testing.assert_array_equal(
+                _reserved_cells(vertices, subset, (shape,)), shapely.intersects(shape, cells),
+            )
+        self.assertEqual(_reserved_cells(vertices, quads[:0], (parts,)).size, 0)
+
     def test_rendered_road_and_shoulders_meet_at_the_fitted_height(self):
         tags = {"class": "secondary"}
         lane = shapely.LineString([(-20, 0), (20, 0)])
