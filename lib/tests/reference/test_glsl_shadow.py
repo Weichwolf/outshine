@@ -334,7 +334,7 @@ void main() {
             target = ctx.simple_framebuffer((3, 1), components=4, dtype="f4")
             atlas.use(0)
             program["shadowDepth"].value = 0
-            program["skylightShadowTile"].value = (3, 1, 4)
+            program["skylightShadowTile"].value = [(3 + 4 * (i % 4), 1 + 4 * (i // 4), 4) for i in range(8)]
             program["skylightCentre"].value = (0, 0, 0)
             program["skylightFade"].value = (36, 48)
             program["skylightInverseDepth"].value = 1. / 256
@@ -453,7 +453,7 @@ void main() {
             depth = ctx.framebuffer(depth_attachment=atlas)
             target = ctx.simple_framebuffer((2, 1), components=4, dtype="f4")
             program["shadowDepth"].value = 0
-            program["skylightShadowTile"].value = (3, 1, 4)
+            program["skylightShadowTile"].value = [(3 + 4 * (i % 4), 1 + 4 * (i // 4), 4) for i in range(8)]
             program["skylightCentre"].value = (0, 0, 0)
             program["skylightFade"].value = (36, 48)
             program["skylightInverseDepth"].value = 1. / 256
@@ -499,7 +499,7 @@ void main() {
             for resource in (target, depth, atlas, quad, program):
                 resource.release()
 
-    def _skylight_frames(self, mesh, centres, projection, size, side):
+    def _skylight_frames(self, mesh, centres, projection, size, side, *, padded=False):
         try:
             import moderngl
             from outshine.rendering import glsl
@@ -521,7 +521,8 @@ void main() {
                 vertex_shader=glsl.shader(glsl.HERE / "reference.vert"), fragment_shader=fragment,
             )
             casters, receiver = mesh(ctx, glsl, program)
-            atlas = ctx.depth_texture(tuple(n * side for n in glsl.SKYLIGHT_ATLAS_TILES))
+            columns, rows, tile = glsl.sky_layout(padded)
+            atlas = ctx.depth_texture((columns * tile, rows * tile))
             atlas.compare_func = ""
             placeholder = ctx.depth_texture((1, 1))
             placeholder.compare_func = ""
@@ -535,12 +536,17 @@ void main() {
             with ExitStack() as resources:
                 depth = glsl.shadow_program(ctx, resources)
                 bindings = [glsl.depth_batch(ctx, depth, batch, resources) for batch in casters]
+                maps = None
                 for centre in centres:
                     volume = glsl.SkylightVolume(centre, (24., 64.), (8., 10.))
                     placeholder.use(0)
                     shadows.use()
-                    shadows.clear(depth=1)
-                    glsl.render_skylight(ctx, program, bindings, world, sky, 0, volume, depth=depth)
+                    capture = glsl.sky_depth_volume(volume, np.zeros(3)) if padded else volume
+                    if maps is None or not maps.matches(capture):
+                        shadows.clear(depth=1)
+                        maps = glsl.SkylightMaps(world, capture, 0, padded)
+                        glsl.render_skylight(ctx, program, bindings, world, sky, maps, depth=depth)
+                    maps.bind(program, centre, volume)
                     if not frames:
                         # The incident direction is opposite the depth axis.
                         data = np.frombuffer(program["skylightFrame"].read(), dtype="f4")
@@ -582,6 +588,11 @@ void main() {
         self.assertGreater(np.ptp(frames[0][:, 0]), .05)
         self.assertGreater(np.ptp(frames[0][:, 1]), .05)
         np.testing.assert_allclose(frames, np.broadcast_to(frames[0], np.shape(frames)), atol=2e-5)
+
+        # Cross a capture boundary and retrace the same windows under leaves.
+        path = [np.array([x, 0., 0.]) for x in (0., 2., 4., 6., 4., 2., 0.)]
+        moving = self._skylight_frames(mesh, path, np.eye(4), (24, 24), 96, padded=True)
+        np.testing.assert_allclose(moving, np.broadcast_to(frames[0], np.shape(moving)), atol=2e-5)
 
     def test_skylight_resolves_close_overhang_without_self_shadow(self):
         def mesh(ctx, glsl, program):
@@ -1261,6 +1272,36 @@ void main() {
         np.testing.assert_array_equal(capture([19.2, 0., 0.]), anchor + [10., 0., 0.])
         np.testing.assert_array_equal(capture([0., -40., 0.]), anchor + [0., -40., 0.])
 
+    def test_sky_windows_preserve_receiver_grid_and_transmission_cells(self):
+        from itertools import product
+
+        from outshine.rendering import glsl
+
+        anchor = np.array([17.3, -41.2, 5.5])
+        world = SimpleNamespace(look=np.array([1., 0., 0.]))
+        for span in (glsl.SKYLIGHT_SHADOW_SPAN, (128., 320.), (416., 1040.)):
+            base = glsl.SkylightVolume(anchor, span, (36., 48.))
+            side = glsl.SKYLIGHT_TILE
+            for corner in product((-16, 16), repeat=3):
+                centre = anchor + np.array(corner) * span[0] / side
+                window = glsl.SkylightVolume(centre, span, base.fade)
+                capture = glsl.sky_depth_volume(window, anchor)
+                np.testing.assert_array_equal(capture.centre, anchor)
+                maps = glsl.SkylightMaps(world, capture, 6016, True)
+                matrices, tiles = maps.windows(centre)
+                reference = glsl.SkylightMaps(world, window, 6016, False)
+                np.testing.assert_allclose(matrices[:, :2], np.array(reference.projections)[:, :2], atol=1e-12)
+                for i, (matrix, tile) in enumerate(zip(matrices, tiles, strict=True)):
+                    x, y, size = maps.tile(i)
+                    self.assertEqual(tile[2], side)
+                    shift = tile[:2] - [x, y]
+                    self.assertTrue(np.all((0 <= shift) & (shift + side <= size)))
+                    offset = maps.sample_offset(i)
+                    np.testing.assert_allclose(tile[:2] + matrix[:2, 3] * (side / 2), offset)
+                    np.testing.assert_array_equal(matrix[2], maps.projections[i][2])
+            other = glsl.SkylightVolume(anchor + [24 * span[0] / side, 0, 0], span, base.fade)
+            self.assertGreater(glsl.sky_depth_volume(other, anchor).centre[0], anchor[0])
+
     def test_shadow_tiles_update_independently_and_reproduce_the_origin(self):
         from unittest.mock import MagicMock
 
@@ -1411,7 +1452,9 @@ void main() {
 
         for resident in (False, True):
             (width, height), sky_y, tiles = glsl.shadow_atlas_layout(resident=resident)
-            sky_w, sky_h = (n * glsl.SKYLIGHT_TILE for n in glsl.SKYLIGHT_ATLAS_TILES)
+            columns, rows, side = glsl.sky_layout(resident)
+            self.assertGreaterEqual(columns * rows, np.prod(glsl.SKYLIGHT_ATLAS_TILES))
+            sky_w, sky_h = columns * side, rows * side
             bounds = [(0, sky_y, sky_w, sky_y + sky_h)]
             for x, y, side in tiles.values():
                 bounds.append((x, y, x + side, y + side))

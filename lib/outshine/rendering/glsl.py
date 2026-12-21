@@ -326,10 +326,7 @@ def shader(path, *, material_block=None):
     src = path.read_text()
     if path.name == "local_skylight.glsl":
         columns, rows = SKYLIGHT_ATLAS_TILES
-        return (
-            f"const int skyColumns = {columns};\n"
-            f"const int skySamples = {columns * rows};\n" + src
-        )
+        return f"const int skySamples = {columns * rows};\n" + src
     if path.name == "reference.frag":
         version = "#version 410 core\n"
         waves = (
@@ -803,6 +800,22 @@ def skylight_capture(volume, eye, anchor):
     step = 8 * volume.span[0] / SKYLIGHT_TILE
     snapped = anchor + np.rint((centre - anchor) / step) * step
     return replace(volume, centre=snapped, forward_offset=0.)
+
+
+def sky_layout(padded):
+    """Fit all 32 padded captures in the unused 4096 by 3328 atlas corner."""
+    if padded:
+        return 7, 5, SKYLIGHT_TILE + 64
+    return *SKYLIGHT_ATLAS_TILES, SKYLIGHT_TILE
+
+
+def sky_depth_volume(window, anchor):
+    # Group five successive eight-texel cells on each axis. The furthest
+    # window moves sqrt(3) * 16 texels plus one for independent rounding.
+    width, depth = window.span
+    step = 40 * width / SKYLIGHT_TILE
+    centre = anchor + np.rint((window.centre - anchor) / step) * step
+    return replace(window, centre=centre, span=(width * sky_layout(True)[2] / SKYLIGHT_TILE, depth))
 
 
 def clear_sun_tiles(target, tiles):
@@ -1465,27 +1478,79 @@ def sky_transmission(batch):
     return float(np.clip(diffuse * np.dot(colour, V_LUMA), 0, 1))
 
 
-def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume, *, depth, groups=None, instances=None):
-    columns, rows = SKYLIGHT_ATLAS_TILES
-    count = columns * rows
-    strata = np.arange(count) + 0.5
-    vertical = strata / count
-    azimuth = strata * np.pi * (3 - np.sqrt(5))
-    radius = np.sqrt(1 - vertical**2)
-    directions = np.column_stack(
-        (radius * np.cos(azimuth), radius * np.sin(azimuth), vertical)
-    )
-    projections = [
-        shadow_projection(
-            world,
-            volume.span,
-            volume.forward_offset,
-            resolution=SKYLIGHT_TILE,
-            direction=direction,
-            centre=volume.centre,
+class SkylightMaps:
+    """Sample moving windows of a fixed set of orthographic depth maps."""
+
+    def __init__(self, world, volume, origin_y, padded):
+        columns, _, self.side = sky_layout(padded)
+        self.volume = volume
+        self.window_key = None
+        self.origin_y = origin_y
+        self.columns = columns
+        count = np.prod(SKYLIGHT_ATLAS_TILES)
+        strata = np.arange(count) + 0.5
+        vertical = strata / count
+        azimuth = strata * np.pi * (3 - np.sqrt(5))
+        radius = np.sqrt(1 - vertical**2)
+        self.directions = np.column_stack(
+            (radius * np.cos(azimuth), radius * np.sin(azimuth), vertical)
         )
-        for direction in directions
-    ]
+        self.projections = [
+            shadow_projection(
+                world,
+                volume.span,
+                volume.forward_offset,
+                resolution=self.side,
+                direction=direction,
+                centre=volume.centre,
+            )
+            for direction in self.directions
+        ]
+
+    def matches(self, volume):
+        return volume.span == self.volume.span and np.array_equal(volume.centre, self.volume.centre)
+
+    def tile(self, i):
+        return i % self.columns * self.side, self.origin_y + i // self.columns * self.side, self.side
+
+    def sample_offset(self, i):
+        # Keep the same random cell for transmitting leaves after padding.
+        translation = np.rint(self.projections[i][:2, 3] * (self.side / 2)).astype(int)
+        return translation + self.tile(i)[:2] + (self.side - SKYLIGHT_TILE) // 2
+
+    def windows(self, centre):
+        matrices = np.array(self.projections)
+        tiles = np.array([self.tile(i) for i in range(len(matrices))], dtype="i4")
+        if self.side != SKYLIGHT_TILE:
+            # Keep depth and the stochastic transmission grid in capture
+            # coordinates. Translate only the two receiver axes by whole texels.
+            axes = matrices[:, :2, :3] * (self.side / 2)
+            origins = np.rint(matrices[:, :2, 3] * (self.side / 2))
+            sample = np.rint(axes @ -centre)
+            tiles[:, :2] += ((self.side - SKYLIGHT_TILE) // 2 + origins - sample).astype("i4")
+            tiles[:, 2] = SKYLIGHT_TILE
+            matrices[:, :2, :3] = axes * (2 / SKYLIGHT_TILE)
+            matrices[:, :2, 3] = sample * (2 / SKYLIGHT_TILE)
+        return matrices, tiles
+
+    def bind(self, prog, centre, volume):
+        # The coverage fade follows the continuous camera between grid updates.
+        prog["skylightCentre"].value = tuple(volume.centre)
+        prog["skylightFade"].value = volume.fade
+        key = tuple(centre)
+        if self.window_key == key:
+            return
+        self.window_key = key
+        matrices, tiles = self.windows(centre)
+        prog["skylightShadowTile"].write(tiles.tobytes())
+        # Store the incident direction in the spare row of each transform.
+        matrices[:, 3, :3] = self.directions
+        prog["skylightFrame"].write(matrices.transpose(0, 2, 1).astype("f4").tobytes())
+
+
+def render_skylight(ctx, prog, draws, world, radiance, maps, *, depth, groups=None, instances=None):
+    volume = maps.volume
+    side = maps.side
     by_transmission = {}
     for batch in draws:
         by_transmission.setdefault(sky_transmission(batch), []).append(batch)
@@ -1496,37 +1561,25 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume, *, dept
         packed = SkylightCasters(by_transmission)
         query = ctx.query(time=True)
         with query:
-            for i, (matrix, direction) in enumerate(zip(projections, directions, strict=True)):
-                tile = (
-                    i % columns * SKYLIGHT_TILE,
-                    origin_y + i // columns * SKYLIGHT_TILE,
-                    SKYLIGHT_TILE,
-                )
-                translation = np.rint(matrix[:2, 3] * (0.5 * SKYLIGHT_TILE)).astype(int)
-                depth["skylightSampleOffset"].value = tuple(translation + tile[:2])
+            for i, (matrix, direction) in enumerate(zip(maps.projections, maps.directions, strict=True)):
+                tile = maps.tile(i)
+                offset = maps.sample_offset(i)
+                depth["skylightSampleOffset"].value = tuple(offset)
                 depth["skylightSampleDirection"].value = tuple(direction)
                 if groups is not None:
-                    ctx.viewport = (*tile[:2], SKYLIGHT_TILE, SKYLIGHT_TILE)
-                    groups.draw(matrix, translation + tile[:2], direction, sky_transmission)
+                    ctx.viewport = (*tile[:2], side, side)
+                    groups.draw(matrix, offset, direction, sky_transmission)
                 if instances is not None:
-                    instances.draw(depth, matrix, SKYLIGHT_TILE, skylight=True)
+                    instances.draw(depth, matrix, side, skylight=True)
                 for transmission, casters, resources in packed.project(ctx, depth, matrix):
                     depth["skylightShadowTransmission"].value = transmission
                     draw_shadow_depth(ctx, depth, casters, matrix, tile)
                     for resource in resources:
                         resource.release()
     depth["skylightShadowTransmission"].value = 0.0
-    prog["skylightShadowTile"].value = (0, origin_y, SKYLIGHT_TILE)
-    matrices = np.asarray(projections).transpose(0, 2, 1).astype("f4")
-    # Orthographic receivers need only the first three rows. Store the
-    # incident direction in the spare row of each column-major transform.
-    matrices[:, :3, 3] = directions
-    prog["skylightFrame"].write(matrices.tobytes())
     prog["skylightRadiance"].write(
-        sample_radiance(radiance, directions).astype("f4").tobytes()
+        sample_radiance(radiance, maps.directions).astype("f4").tobytes()
     )
-    prog["skylightCentre"].value = tuple(volume.centre)
-    prog["skylightFade"].value = volume.fade
     prog["skylightInverseDepth"].value = 1. / volume.span[1]
     return query
 
@@ -3469,7 +3522,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     prog["eyeKm"].value = atmospheric_eye_km(world)
     ctx.enable(moderngl.DEPTH_TEST)
     shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout(resident=rotating)
-    if max(shadow_size) > ctx.info["GL_MAX_TEXTURE_SIZE"]:
+    padded_sky = rotating and max(shadow_size) <= ctx.info["GL_MAX_TEXTURE_SIZE"]
+    if rotating and not padded_sky:
         shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout()
     shadow_atlas = ctx.depth_texture(shadow_size)
     shadow_atlas.compare_func = ""
@@ -3561,7 +3615,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             caster = depth_batch(ctx, depth, foliage, resources)
         sky_draws.append(caster)
 
-    groups = SkyGroups(ctx, resources, sky_draws, SKYLIGHT_TILE) if allow_skylight else None
+    sky_columns, sky_rows, sky_side = sky_layout(padded_sky)
+    groups = SkyGroups(ctx, resources, sky_draws, sky_side) if allow_skylight else None
 
     def bind_shadow(batch, rows):
         return shadow_vao(ctx, depth, batch, rows)
@@ -3574,7 +3629,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     sky_anchor = origin_eye.copy()
     if sky_volume is not None:
         sky_anchor[2] = sky_volume.centre[2]
-    retained_sky = None
+    sky_maps = None
     shadow_direction = moon.direction if shadow_moon else beam
     direct_tiles = ShadowTiles(world, shadow_direction, shadow_target) if rotating else None
 
@@ -3589,7 +3644,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         light_draws = _SceneBatches(light_meshes.get(id(batch), batch) for batch in colour_draws)
 
     def draw_frame(look, *, offset_east_north_m=None):
-        nonlocal retained_sky
+        nonlocal sky_maps
         start = perf_counter()
         cpu_start = thread_time()
         before = len(textures)
@@ -3646,17 +3701,13 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         prog["reflectionRight"].value = tuple(right_axis)
         prog["reflectionUp"].value = tuple(up_axis)
         shadow_target.use()
-        capture = volume
-        if rotating and volume is not None:
-            capture = skylight_capture(volume, world.eye, sky_anchor)
-        sky_key = None if capture is None else (capture.span, *capture.centre)
-        reuse_sky = sky_key is not None and retained_sky == sky_key
-        if not reuse_sky:
-            retained_sky = None
+        window = skylight_capture(volume, world.eye, sky_anchor) if rotating and volume is not None else volume
+        capture = sky_depth_volume(window, sky_anchor) if padded_sky and window is not None else window
+        reuse_sky = rotating and capture is not None and sky_maps is not None and sky_maps.matches(capture)
         if direct_tiles is None:
             shadow_target.clear(depth=1)
         elif not reuse_sky and volume is not None:
-            width, height = (n * SKYLIGHT_TILE for n in SKYLIGHT_ATLAS_TILES)
+            width, height = sky_columns * sky_side, sky_rows * sky_side
             shadow_target.clear(depth=1, viewport=(0, sky_origin_y, width, height))
         shadow_time = render_shadows(
             ctx, prog, sun_draws, world, shadow_tiles, shadow_direction,
@@ -3665,15 +3716,14 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         skylight_time = None
         if volume is not None:
             if not reuse_sky:
+                sky_maps = SkylightMaps(world, capture, sky_origin_y, padded_sky)
                 skylight_time = render_skylight(
-                    ctx, prog, sky_draws, world, radiance, sky_origin_y, capture,
+                    ctx, prog, sky_draws, world, radiance, sky_maps,
                     depth=depth, groups=groups, instances=shadow_instances,
                 )
-                retained_sky = sky_key
-            # The coverage fade follows the continuous camera position.
-            prog["skylightCentre"].value = tuple(volume.centre)
-            prog["skylightFade"].value = volume.fade
+            sky_maps.bind(prog, window.centre, volume)
         elif allow_skylight:
+            sky_maps = None
             # All nonnegative distances are outside this fade interval.
             prog["skylightFade"].value = (-2., -1.)
         shadow_atlas.use(SHADOW_TEXTURE_UNIT)
