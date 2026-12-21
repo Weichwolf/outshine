@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, skipIf
@@ -795,6 +796,29 @@ class RegionalPartitionTest(TestCase):
             self.check_parts(
                 self.draw(cover_base=base), self.draw(cached=False, cover_base=base)
             )
+
+    def test_cold_writes_share_an_inventory_until_an_external_change(self):
+        field = np.arange(32)
+
+        def store(name):
+            partition_cache.store_partition(self.cache / f"{name}.npz", name, field=field)
+
+        with patch.object(partition_cache, "scandir", wraps=partition_cache.scandir) as scans:
+            for i in range(20):
+                store(str(i))
+            self.assertEqual(scans.call_count, 1)
+            # Another producer publishes a record outside this writer.
+            path = self.cache / "outside.npz"
+            np.savez(path, field=np.arange(4096))
+            os.utime(path, (1, 1))
+            stamp = self.cache.stat().st_mtime_ns
+            os.utime(self.cache, ns=(stamp, stamp + 2_000_000_000))
+            budget = sum(p.stat().st_size for p in self.cache.glob("*.npz"))
+            with patch.object(partition_cache, "_CACHE_BYTES", budget):
+                store("next")
+            self.assertEqual(scans.call_count, 2)
+            self.assertFalse(path.exists())
+            self.assertTrue((self.cache / "next.npz").exists())
 
     def test_revisiting_a_view_protects_its_cuts_when_storage_fills(self):
         from os import utime
