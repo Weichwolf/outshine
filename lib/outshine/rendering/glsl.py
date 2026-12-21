@@ -767,6 +767,20 @@ def skylight_volume(world, street_sky):
     return SkylightVolume(centre, (width, 2.5 * width), (0.33 * width, 0.49 * width))
 
 
+def skylight_capture(volume, look, anchor):
+    """Anchor the sky atlas to eight-texel cells in the fitted world."""
+    centre = volume.centre + volume.forward_offset * look
+    step = 8 * volume.span[0] / SKYLIGHT_TILE
+    snapped = anchor + np.rint((centre - anchor) / step) * step
+    return replace(volume, centre=snapped, forward_offset=0.)
+
+
+def clear_sun_tiles(target, tiles):
+    """Preserve the neighbouring sky atlas in the shared depth texture."""
+    for x, y, side in tiles.values():
+        target.clear(depth=1, viewport=(x, y, side, side))
+
+
 def world_caster_bounds(vertices, placements):
     coordinates = vertices.T
     lower = np.array([axis.min() for axis in coordinates])
@@ -3102,7 +3116,11 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     sun_draws = [b for b in sun_draws if id(b) not in shadow_instances.skip]
     sky_draws = [b for b in sky_draws if id(b) not in shadow_instances.skip]
 
+    sky_anchor = origin_eye if sky_volume is None else sky_volume.centre + sky_volume.forward_offset * original
+    retained_sky = None
+
     def draw_frame(look, *, offset_east_north_m=None):
+        nonlocal retained_sky
         start = perf_counter()
         cpu_start = thread_time()
         before = len(textures)
@@ -3157,17 +3175,31 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         prog["reflectionRight"].value = tuple(right_axis)
         prog["reflectionUp"].value = tuple(up_axis)
         shadow_target.use()
-        shadow_target.clear(depth=1)
+        capture = volume
+        if rotating and volume is not None:
+            capture = skylight_capture(volume, world.look, sky_anchor)
+        sky_key = None if capture is None else (capture.span, *capture.centre)
+        reuse_sky = sky_key is not None and retained_sky == sky_key
+        if reuse_sky:
+            clear_sun_tiles(shadow_target, shadow_tiles)
+        else:
+            retained_sky = None
+            shadow_target.clear(depth=1)
         shadow_time = render_shadows(
             ctx, prog, sun_draws, world, shadow_tiles, moon.direction if shadow_moon else beam,
             depth=depth, instances=shadow_instances,
         )
         skylight_time = None
         if volume is not None:
-            skylight_time = render_skylight(
-                ctx, prog, sky_draws, world, radiance, sky_origin_y, volume,
-                depth=depth, groups=groups, instances=shadow_instances,
-            )
+            if not reuse_sky:
+                skylight_time = render_skylight(
+                    ctx, prog, sky_draws, world, radiance, sky_origin_y, capture,
+                    depth=depth, groups=groups, instances=shadow_instances,
+                )
+                retained_sky = sky_key
+            # The coverage fade follows the continuous camera position.
+            prog["skylightCentre"].value = tuple(volume.centre)
+            prog["skylightFade"].value = volume.fade
         elif allow_skylight:
             # All nonnegative distances are outside this fade interval.
             prog["skylightFade"].value = (-2., -1.)
@@ -3289,6 +3321,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             ),
             "batches": len(draws),
             "skylight_visibility": volume is not None,
+            "skylight_reused": reuse_sky,
             "place": place["id"],
             "weather": world.weather,
             **({"snowflake_quads": snowflakes} if snowflakes else {}),
