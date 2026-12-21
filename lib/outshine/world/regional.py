@@ -38,6 +38,7 @@ from outshine.geometry.mesh_buffers import (
 )
 from outshine.geometry.mesh_cache import read_surface, store_surface
 from outshine.sources.elevation import Elevation, dem_longitude
+from outshine.sources.tile_rings import TileRings
 from outshine.sources.tiles import (
     acquire,
     covering_tiles,
@@ -489,6 +490,17 @@ def paint(image, feature, extent, value, *, preserve_holes=False):
         return
     draw = ImageDraw.Draw(image)
     factor = image.width / extent
+    if isinstance(polygons, TileRings):
+        if not preserve_holes:
+            pixels = (polygons.xy * factor).astype(int).ravel().tolist()
+            shells = np.zeros(len(polygons.rings) - 1, dtype=bool)
+            shells[polygons.polygons[:-1]] = True
+            start = 0
+            for end, shell in zip((2 * polygons.rings[1:]).tolist(), shells, strict=True):
+                draw.polygon(pixels[start:end], fill=value if shell else 0)
+                start = end
+            return
+        polygons = polygons.coordinates()
     for poly in polygons:
         rings = [ring for ring in poly if len(ring) >= 3]
         if not rings:
@@ -1307,10 +1319,12 @@ def stand_sources(source, transport, reach, dry_pan=None, *, complete_tiles=Fals
                 if water is None:
                     data = decode_vector(
                         receipt, layers=layers, filters={"landuse": is_water_control}, compact_paths=True,
+                        packed_polygons=("building",),
                     )
                 else:
                     data = water | decode_vector(
                         receipt, layers=("building", "transportation"), compact_paths=True,
+                        packed_polygons=("building",),
                     )
                 # Retain only the raw layers needed for the subsequent surface pass.
                 transport.surface_layers[receipt["sha256"]] = {

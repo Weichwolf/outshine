@@ -12,6 +12,7 @@ from outshine.architecture.transport.bridge_contacts import BankCut
 from outshine.architecture.transport.endpoint_grades import EndpointTransition
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.sources.elevation import Elevation
+from outshine.sources.tile_rings import TileRings
 from outshine.water.axis_channels import ChannelProfile
 from outshine.water.connected_water import InletProfile
 from outshine.water.river_control import RiverControl, RiverProfile
@@ -34,8 +35,13 @@ def surface_key(
         shore.neighbor is not None, tuple(graded), bool(raster),
     )
     digest = sha256(repr(recipe).encode())
+    def coordinates(value):
+        if isinstance(value, TileRings):
+            return value.coordinates()
+        raise TypeError
+
     try:
-        digest.update(json.dumps(buildings, separators=(",", ":")).encode())
+        digest.update(json.dumps(buildings, separators=(",", ":"), default=coordinates).encode())
     except (TypeError, ValueError):
         return None
 
