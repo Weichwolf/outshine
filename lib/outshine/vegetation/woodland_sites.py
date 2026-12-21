@@ -136,6 +136,7 @@ def cohort_sites(
             seed if canopy else seed ^ 0x54A7,
             density=default_density if density is None else density,
             cell_size=16,
+            half_extent=half_extent + MIN_STEM_SPACING_M,
             receipts=receipts,
             footprint=domain if density is not None else None,
             cache=getattr(source, "canopy_site_cache", None) if canopy else None,
@@ -144,10 +145,6 @@ def cohort_sites(
     if not candidates:
         return np.empty((0, 2)), np.empty((0, 3))
     xy, marks = (np.concatenate(rows) for rows in zip(*candidates, strict=True))
-    limit = half_extent + MIN_STEM_SPACING_M
-    halo = (np.abs(xy[:, 0] - centre[0]) < limit) & (np.abs(xy[:, 1] - centre[1]) < limit)
-    if not halo.all():
-        xy, marks = xy[halo], marks[halo]
     if density is None:
         habitat = shapely.contains_xy(domain, *xy.T)
         xy, marks = xy[habitat], marks[habitat]

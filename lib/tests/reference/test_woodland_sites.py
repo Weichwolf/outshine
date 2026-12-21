@@ -8,6 +8,7 @@ import shapely
 from outshine.architecture.buildings.entrances import Frontage
 from outshine.terrain.cover_plan import plan_ground_cover
 from outshine.terrain.ground_surface import route_strips
+from outshine.vegetation import plant_sites
 from outshine.vegetation.default_cover import ground_codes
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.vegetation.plant_sites import plant_windows, tile_sites
@@ -460,6 +461,52 @@ class WoodlandSitesTest(unittest.TestCase):
             atlas, shifted, 70, shifted_features, protected=(translate(inventoried, xoff=-offset),),
         )
         self.assertLess(openings.symmetric_difference(translate(second, xoff=offset)).area, 1e-8)
+
+    def test_local_stems_keep_wide_roads_and_recruitment_edges(self):
+        prior = shapely.box(-500, -500, 500, 500)
+        features = [
+            ("transportation", shapely.LineString([(-100, 43), (100, 43)]), {"class": "primary", "width": 28}),
+            ("building", shapely.MultiPolygon([shapely.box(29, -5, 48, 20), shapely.box(100, 100, 110, 110)]), {}),
+            ("water", shapely.box(-70, -45, 10, -31), {}),
+        ]
+        source = SimpleNamespace(features=features)
+        window = shapely.box(-31, -31, 31, 31)
+        full = habitat(source, woodland_prior=prior)
+        local = habitat(source, woodland_prior=prior, stem_radius=20)
+        self.assertTrue(local.intersection(window).equals(full.intersection(window)))
+        self.assertGreater(local.area, full.area)
+        self.assertFalse(shapely.contains_xy(local, 0, 30))
+
+    def test_remote_wood_fully_occupied_still_suppresses_mature_stems(self):
+        prior = shapely.box(100, 100, 110, 110)
+        source = SimpleNamespace(features=[("building", prior, {})])
+        self.assertTrue(habitat(source, woodland_prior=prior, stem_radius=20).is_empty)
+
+    def test_square_halo_skips_cells_and_preserves_order_across_the_dateline(self):
+        source = SimpleNamespace(lon=179.999, lat=0., metres=np.array([111319.49, 111132.]))
+        tiles = [(14, x, y) for x in (16383, 0) for y in (8191, 8192)]
+        centre = np.array([37., -23.])
+        limit = 252.9
+        radius = np.sqrt(2) * 250 + 2.9
+
+        def draw(**options):
+            with patch.object(plant_sites, "_tile_batches", wraps=plant_sites._tile_batches) as batches:
+                rows = tile_sites(
+                    source, centre, radius, 17, tiles=tiles, density=.012, cell_size=16, **options,
+                )
+                values = np.concatenate([np.column_stack(pair) for pair in rows])
+            cells = sum(
+                np.prod(np.ceil(upper / 16) - np.floor(lower / 16))
+                for (_, lower, upper, _), _ in batches.call_args_list
+            )
+            return values, cells
+
+        full, full_cells = draw()
+        cropped, cells = draw(half_extent=limit)
+        expected = full[(abs(full[:, :2] - centre) < limit).all(axis=1)]
+        self.assertGreater(len(expected), 2000)
+        self.assertLess(cells, .6 * full_cells)
+        np.testing.assert_array_equal(cropped, expected)
 
     def test_dense_site_query_keeps_mapped_woodland_within_the_tile_budget(self):
         source = SimpleNamespace(

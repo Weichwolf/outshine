@@ -17,8 +17,14 @@ from outshine.vegetation.site_cache import reuse_stem_mask
 from outshine.vegetation.woodland_prior import (
     ROOT_MARGIN_M,
     woodland_clearance,
+    woodland_route_reservations,
 )
-from outshine.vegetation.woodland_sites import mature_stand
+from outshine.vegetation.woodland_sites import (
+    EDGE_REGENERATION_M,
+    MIN_STEM_SPACING_M,
+    POLYLEPIS_INTERIOR_DEPTH_M,
+    mature_stand,
+)
 
 WOODLAND_WATER_SETBACK_M = 0.6
 BUILDING_SETBACK_M = 0.6
@@ -264,6 +270,7 @@ def habitat(
     woodland_prior=None,
     woodland_openings=None,
     building_footprints=None,
+    stem_radius=None,
 ):
     features = tuple(source.features if features is None else features)
     woods = [
@@ -284,8 +291,27 @@ def habitat(
     )
     if woodland_openings is not None:
         excluded.append(woodland_openings)
-    domain = shapely.union_all(woods).difference(shapely.union_all(excluded))
-    return woodland_clearance(domain, features) if stems else domain
+    woodland = shapely.union_all(woods)
+    if stem_radius is None or not stems:
+        domain = woodland.difference(shapely.union_all(excluded))
+        return woodland_clearance(domain, features) if stems else domain
+
+    # Include competitors and the full distance queried for edge effects.
+    reach = stem_radius + MIN_STEM_SPACING_M + max(EDGE_REGENERATION_M, POLYLEPIS_INTERIOR_DEPTH_M)
+    window = shapely.box(-reach, -reach, reach, reach)
+
+    def local_union(reservations):
+        # Split after buffering so joins and holes survive. A source feature
+        # can group thousands of disconnected parts across an entire tile.
+        parts = shapely.get_parts(list(reservations))
+        return shapely.union_all(parts[shapely.intersects(window, parts)])
+
+    domain = woodland.difference(local_union(excluded))
+    domain = domain.difference(local_union(woodland_route_reservations(domain, features)))
+    # An empty domain also suppresses previously prepared mature stems.
+    if not domain.is_empty and not shapely.intersects(domain, window):
+        return woodland_clearance(woodland.difference(shapely.union_all(excluded)), features)
+    return domain
 
 
 def regional_woodland(

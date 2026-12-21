@@ -185,12 +185,18 @@ def _tile_batches(plan, lower, upper, slot):
 
 def tile_sites(
     source, centre, radius, seed, *, density, cell_size, receipts=None, footprint=None,
-    tiles=None, cache=None,
+    tiles=None, cache=None, half_extent=None,
 ):
     """Draw stable sites from vector coverage or an explicit geographic tile set."""
     anchor = np.array([source.lon, source.lat])
-    lower = anchor + (centre - radius) / source.metres
-    upper = anchor + (centre + radius) / source.metres
+    # Clip the cell query before drawing any sites. Leave room for the
+    # geographic round trip and test the exact square in local metres.
+    # Preserve the partition and order of footprint-based plant windows.
+    extent = radius
+    if half_extent is not None and footprint is None:
+        extent = min(radius, half_extent + 1e-6)
+    lower = anchor + (centre - extent) / source.metres
+    upper = anchor + (centre + extent) / source.metres
     component_index = None
     if isinstance(footprint, shapely.MultiPolygon):
         # A prepared point-in-area query shares the ring index across batches.
@@ -228,6 +234,8 @@ def tile_sites(
                 xy = (sw - anchor + positions / metres) * source.metres
                 dx, dy = (xy - centre).T
                 keep = dx**2 + dy**2 < radius**2
+                if half_extent is not None:
+                    keep &= (abs(dx) < half_extent) & (abs(dy) < half_extent)
                 if component_index is not None:
                     candidates = np.flatnonzero(keep)
                     matches, _ = component_index.query(
