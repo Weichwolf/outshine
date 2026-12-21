@@ -12,9 +12,12 @@ from outshine.architecture.buildings.building_envelope import (
 from outshine.architecture.buildings.building_form import building_walls
 from outshine.architecture.buildings.entrance_canopies import CANOPY_WIDTH_M
 from outshine.architecture.buildings.entrances import (
+    ENTRY_REACH_M,
     STREET_STOREY_M,
     Frontage,
+    _access_network,
     _entry_candidates,
+    _route_hits,
     frontages,
 )
 from outshine.architecture.buildings.facade import draw_facade, flat_bays
@@ -430,6 +433,29 @@ class FacadeTest(unittest.TestCase):
                 normals = np.cross(b - a, c - a)
                 self.assertTrue((normals[:, 2] > 0).all())
                 self.assertLessEqual(np.max(abs(normals[:, 1] / normals[:, 2])), 0.08)
+
+    def test_prepared_access_routes_keep_tree_order_and_boundary_contacts(self):
+        court = shapely.box(0, 0, 30, 30) - shapely.box(5, 5, 25, 25)
+        island = shapely.box(10, 10, 20, 20)
+        network = _access_network(shapely.MultiPolygon([court, island]))
+        self.assertTrue(shapely.is_prepared(network.geometries).all())
+        probes = np.array([
+            shapely.Point(-ENTRY_REACH_M, 10),
+            shapely.Point(np.nextafter(-ENTRY_REACH_M, -np.inf), 10),
+            shapely.box(0, 0, 5, 5),
+            shapely.box(5, 5, 10, 10),
+            shapely.LineString([(-1, 15), (31, 15)]),
+            shapely.box(12, 12, 14, 14),
+            shapely.Point(100, 100),
+        ])
+        for test, predicate, reach in (
+            (shapely.dwithin, "dwithin", ENTRY_REACH_M),
+            (shapely.covers, "covered_by", None),
+            (shapely.intersects, "intersects", None),
+        ):
+            for query in (*probes, probes, probes[::-1], probes[:0]):
+                expected = network.query(query, predicate, reach)
+                np.testing.assert_array_equal(_route_hits(network, query, test), expected)
 
     def test_rotating_the_street_preserves_all_four_approaches(self):
         for angle in range(0, 180, 5):

@@ -189,6 +189,36 @@ def _entry_strips(points, axis, normal, start, end, width):
     return shapely.polygons(np.stack((first - across, first + across, last + across, last - across), axis=1))
 
 
+def _access_network(area):
+    routes = shapely.get_parts(area)
+    shapely.prepare(routes)
+    return shapely.STRtree(routes)
+
+
+def _route_hits(network, probes, predicate):
+    """Keep tree order, testing the prepared street or path against each door."""
+    # STRtree normally prepares the query geometry. The long route outlines
+    # are shared across many facades, while each probe is used only once.
+    bounds = probes
+    if predicate is shapely.dwithin:
+        boxes = shapely.bounds(probes) + np.array([-1, -1, 1, 1]) * ENTRY_REACH_M
+        bounds = shapely.box(*boxes.T)
+    hits = network.query(bounds)
+    if not hits.size:
+        return hits
+    if hits.ndim == 2:
+        rows, routes = hits
+        probes = probes[rows]
+    else:
+        routes = hits
+    areas = network.geometries[routes]
+    if predicate is shapely.dwithin:
+        keep = shapely.dwithin(areas, probes, ENTRY_REACH_M)
+    else:
+        keep = predicate(areas, probes)
+    return hits[..., keep]
+
+
 def _direct_entries(polygon, points, axis, normal, paths, reserved, obstacles):
     """Test both pavement contacts along a facade before building landings."""
     found = {}
@@ -198,7 +228,7 @@ def _direct_entries(polygon, points, axis, normal, paths, reserved, obstacles):
     ):
         ties = _entry_strips(points, axis, normal, overlap_start, depth, WALK_WIDTH_M)
         # A path covering a tie is necessarily within entry reach of its door.
-        rows, _ = paths.query(ties, "covered_by")
+        rows, _ = _route_hits(paths, ties, shapely.covers)
         for row in np.unique(rows):
             if row in found:
                 continue
@@ -278,7 +308,7 @@ def _walk_link(point, normal, end, route, offset=0.0):
 
 def _walk_stations(a, b, normal, paths):
     edge = shapely.LineString(np.array([a, b]) + APPROACH_WALL_GAP_M * normal)
-    nearby = paths.query(edge, "intersects")
+    nearby = _route_hits(paths, edge, shapely.intersects)
     if not len(nearby):
         return []
     contacts = shapely.get_parts(shapely.intersection(paths.geometries[nearby], edge))
@@ -302,9 +332,9 @@ def _terminal_walk(paths, apron, point, axis, normal, depth):
         + np.outer([-0.5, 0.5], APPROACH_WIDTH_M * axis)[:, None]
         + np.outer(edges, normal)
     )
-    if paths.query(sides, "intersects").size:
+    if _route_hits(paths, sides, shapely.intersects).size:
         return None
-    if not paths.query(approach, "covered_by").size:
+    if not _route_hits(paths, approach, shapely.covers).size:
         return None
     return apron.union(approach), tie
 
@@ -383,7 +413,7 @@ def _entry_candidates(
             doors = shapely.box(stations - .78, form.bottom, stations + .78, form.bottom + DOOR_HEIGHT_M + .15)
             stations = stations[shapely.covers(visible, doors)]
         points = a + stations[:, None] * axis
-        rows, routes = paths.query(shapely.points(points), "dwithin", ENTRY_REACH_M)
+        rows, routes = _route_hits(paths, shapely.points(points), shapely.dwithin)
         if not len(rows):
             continue
         used, starts = np.unique(rows, return_index=True)
@@ -426,7 +456,7 @@ def _entry_candidates(
                 or obstacles.query(apron, "intersects").size
             ):
                 continue
-            if paths.query(apron, "intersects").size:
+            if _route_hits(paths, apron, shapely.intersects).size:
                 if street:
                     continue
                 terminal = _terminal_walk(paths, apron, point, axis, normal, depth)
@@ -1220,7 +1250,7 @@ def _street_contacts(transport, carriageways, excluded):
     streets = carriageways.intersection(shapely.union_all(local)).difference(
         shapely.union_all(barriers)
     )
-    return shapely.STRtree(shapely.get_parts(streets))
+    return _access_network(streets)
 
 
 def _courtyard_offsets(candidate, stairs):
@@ -1297,9 +1327,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     )
     walkways = tuple(pavement[name] for name in WALK_MATERIALS if name in pavement)
     destinations = _pavement_area(walkways, cache=cache)
-    paths = shapely.STRtree(
-        list(shapely.get_parts(destinations.difference(restrictions)))
-    )
+    paths = _access_network(destinations.difference(restrictions))
     rails = (ground[name] for name in ("rail ballast", "tram slab") if name in ground)
     track_beds = [panel for xy in _projected_faces(rails) for panel in _surface_areas(xy)]
     tracks = shapely.STRtree(track_beds)
@@ -1316,7 +1344,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     footprints = shapely.STRtree([form.polygon for form in forms])
 
     def candidates(index, form, tall, network, offset=0.0):
-        if not network.query(form.polygon, "dwithin", distance=ENTRY_REACH_M).size:
+        if not _route_hits(network, form.polygon, shapely.dwithin).size:
             return ()
         nearby = footprints.query(form.polygon, "dwithin", 20.0)
         barriers = shapely.STRtree(footprints.geometries[nearby[nearby != index]])
