@@ -75,8 +75,11 @@ Make the current scenes efficient before adding visual detail. Follow the
 [#3491](https://github.com/Weichwolf/outshine/issues/3491) to rank complete
 scene costs and [#3999](https://github.com/Weichwolf/outshine/issues/3999)
 to remove repeated work. Fix functional and visual regressions immediately.
-Accept small visual changes for measured gains after inspecting stills and
-motion. Preserve usable connections, support, coverage and stability.
+Measure the complete 1280 × 720 GLSL render from launch to PNG with local
+sources. Bring fresh builds, first camera steps and repeats below 60 seconds
+each on the benchmark views, then keep further quality improvements within
+that limit. Check stills and motion for any loss of visual quality, usable
+connections, support, coverage or stability.
 Start C++ after Python acceptance.
 
 ## Visual acceptance
