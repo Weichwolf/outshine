@@ -802,10 +802,12 @@ does not change the tone of a stationary surface. Linear exports retain the
 original radiance and record the upward component of the sun direction for
 display replay. Older exports without this value keep their original look.
 
-Resident GLSL frames interleave the twelve angular strata for diffuse
-transfer across each 2 × 2 block. Each sample traces three directions on
-both bounces, with full radial reach and its own depth, normal and material.
-The pattern is fixed in screen space. Filtering and display reconstruction
+Resident GLSL frames split the twelve diffuse directions between the
+two columns of each 2 × 2 display footprint. Both rows cover all twelve
+strata with different offsets. Each sample traces six directions per
+bounce with full radial reach and its own depth, normal and material.
+Repeat the four rotation and jitter seeds within a 4 × 8 sample tile
+to improve texture locality. Filtering and display reconstruction
 combine the samples without borrowing prior frames. Isolated silhouettes
 can have higher variance. Single-image exports trace all twelve directions
 per sample.

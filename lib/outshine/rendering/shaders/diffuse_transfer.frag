@@ -38,12 +38,17 @@ void main() {
   // Form factors depend on projected solid angle. Scale the search with depth.
   float span = max(1., 2. * length(up));
   int limit = surroundScale <= 1. ? steps : steps + steps / 2;
-  float rotation = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
-  // Each displayed pixel combines four independently shaded samples.
-  // Interleave the angular strata across them, retaining the full radial
-  // search and the same per-sample rotation on both bounces.
-  int stride = interleave ? 4 : 1;
-  int lane = interleave ? (pixel.x & 1) + 2 * (pixel.y & 1) : 0;
+  // Repeat four angular and radial offsets within a small screen tile.
+  // Corresponding rays fetch nearby texels, but each starts at its own
+  // receiver. Single-image exports keep independent pixel offsets.
+  const vec2 tile = vec2(4., 8.);
+  vec2 seed = gl_FragCoord.xy;
+  if (interleave)
+    seed = floor(seed / tile) * tile + mod(seed, 2.);
+  float rotation = fract(52.982 * fract(dot(seed, vec2(.06711056,.00583715))));
+  // Each row of a displayed pixel covers all twelve angular strata.
+  int stride = interleave ? 2 : 1;
+  int lane = interleave ? pixel.x & 1 : 0;
   for (int i = lane; i < slices; i += stride) {
     float phi = (float(i) + rotation) * (6.2831853 / float(slices));
     vec3 tangent = east * cos(phi) + north * sin(phi);
@@ -53,7 +58,7 @@ void main() {
     vec2 stepUv = .5 * (slope - (2. * uv - 1.) * dot(tangent, forward));
     // Decorrelate radial samples as well as slice angles. Coincident rings
     // otherwise project thin bright edges into repeated bands on nearby walls.
-    float jitter = fract(dot(gl_FragCoord.xy, vec2(.754877666, .569840296)) +
+    float jitter = fract(dot(seed, vec2(.754877666, .569840296)) +
                          float(i) * .618033989) - .5;
     for (int j = 1; j <= limit; ++j) {
       float t = (float(j) + jitter) / float(steps);
