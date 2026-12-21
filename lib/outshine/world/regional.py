@@ -142,9 +142,8 @@ from outshine.water.shore_grade import (
     smoothstep,
 )
 from outshine.water.shore_mesh import (
-    shore_walls,
+    RegionalBanks,
     water_stage_contacts,
-    water_stage_walls,
 )
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import WaterBody, clipped_water, project_still_caps
@@ -975,7 +974,7 @@ def tile_surface(
     mesh_key = None
     if detail or tile_water:
         shore_parts = GrowingMeshBuffers()
-        crests = []
+        fitting = RegionalBanks(shore_parts, source, shore)
         wet_edges, patch_ends, still_caps = [], [], []
 
         def flush_banks():
@@ -984,9 +983,7 @@ def tile_surface(
                 still_caps.clear()
             if wet_edges:
                 edges = wet_edges[0] if len(wet_edges) == 1 else np.concatenate(wet_edges)
-                crests.extend(shore_walls(
-                    shore_parts, "regional soil", source, shore, edges, patch_ends=patch_ends,
-                ))
+                fitting.walls(edges, patch_ends)
                 wet_edges.clear()
                 patch_ends.clear()
 
@@ -1068,10 +1065,10 @@ def tile_surface(
                 if stages or (patch_ends and patch_ends[-1] >= 65536):
                     flush_banks()
                 if stages:
-                    water_stage_walls(shore_parts, source, surface, stages)
+                    fitting.stage(surface, stages)
             elif shore.contacts and name in REGIONAL_GROUND:
                 points, triangles = compact_mesh(vertices, triangles)
-                fitted = shore.deform(source, points)
+                fitted = fitting.ground(points)
                 if bank_cover:
                     banks.append((name, fitted, triangles))
                 else:
@@ -1081,6 +1078,7 @@ def tile_surface(
             else:
                 products.append((name, vertices, triangles))
         flush_banks()
+        fitting.flush()
         if banks:
             products.extend(partition_bank_cover(
                 banks, names, bank_cover, cache=cache, adaptive=adaptive,
@@ -1093,10 +1091,10 @@ def tile_surface(
             refined = coastal_granite.refine(meshes, tile.difference(local), exclusion=protected)
             for index, mesh in refined.items():
                 products[index] = products[index][0], *mesh
-        if crests:
+        if fitting.crests:
             walks = routes["sidewalk"].union(routes["paving"])
             land = tile.difference(local).difference(water_area())
-            draw_bank_guards(shore_parts, crests, walks, land, crossings)
+            draw_bank_guards(shore_parts, fitting.crests, walks, land, crossings)
         shore_parts.pack()
         products.extend((name, *mesh) for name, mesh in shore_parts.items())
     else:

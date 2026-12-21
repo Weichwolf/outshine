@@ -1,5 +1,6 @@
 """Emit the exposed finish between fitted shores and water levels."""
 
+from functools import partial
 from itertools import pairwise
 
 import numpy as np
@@ -270,6 +271,61 @@ def shore_walls(meshes, material, source, shore, banks=None, *, dry_banks=None, 
         return crests
     if dry_banks is None:
         tops = shore.deform(source, tops[:, ::-1].reshape(-1, 3)).reshape(-1, 2, 3)
+    return _wall_faces(meshes, material, source, shore, owners, patches, tops)
+
+
+class RegionalBanks:
+    """Fit shared ground and wall corners once, then emit faces in patch and stage order."""
+
+    def __init__(self, meshes, source, shore):
+        self.meshes = meshes
+        self.source = source
+        self.shore = shore
+        self.crests = []
+        self.samples = []
+        self.count = 0
+        self.draws = []
+
+    def ground(self, points):
+        # Each mesh owns its compact vertices. Keep the output arrays in
+        # place so a later flush cannot change material or triangle order.
+        if self.count + len(points) > 1 << 19:
+            self.flush()
+        points = np.asarray(points, dtype=float)
+        self.samples.append(points)
+        self.count += len(points)
+        return points
+
+    def walls(self, edges, patch_ends):
+        if not self.shore.contacts or not len(edges):
+            return
+        owners, patches, tops = self.shore.bank_edges(edges, patch_ends)
+        if len(tops):
+            fitted = self.ground(tops[:, ::-1].reshape(-1, 3)).reshape(-1, 2, 3)
+            self.draws.append(partial(
+                _wall_faces, self.meshes, "regional soil", self.source, self.shore, owners, patches, fitted,
+            ))
+
+    def stage(self, surface, stages):
+        self.draws.append(partial(water_stage_walls, self.meshes, self.source, surface, stages))
+
+    def flush(self):
+        if self.samples:
+            points = self.samples[0] if len(self.samples) == 1 else np.concatenate(self.samples)
+            heights = self.shore.heights(self.source, points)
+            start = 0
+            for part in self.samples:
+                part[:, 2] = heights[start:start + len(part)]
+                start += len(part)
+            self.samples.clear()
+            self.count = 0
+        for draw in self.draws:
+            self.crests.extend(draw() or ())
+        self.draws.clear()
+
+
+def _wall_faces(meshes, material, source, shore, owners, patches, tops):
+    crests = []
     levels = shore.water_heights(source, tops[:, :, :2].reshape(-1, 2), np.repeat(owners, 2)).reshape(-1, 2)
     exposed = (tops[:, :, 2] > levels + 0.005).any(axis=1)
     if not exposed.any():
