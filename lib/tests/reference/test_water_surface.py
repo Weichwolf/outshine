@@ -50,6 +50,7 @@ from outshine.water.shore_grade import (
     shore_grade,
 )
 from outshine.water.shore_mesh import (
+    RegionalBanks,
     shore_walls,
     water_stage_contacts,
     water_stage_walls,
@@ -1334,6 +1335,36 @@ class WaterSurfaceTests(TestCase):
         np.testing.assert_array_equal(vertices[:, :2], banks[[1, 3, 0]])
         for body, wall in zip((ponds[0], ponds[0], ponds[1]), vertices, strict=True):
             np.testing.assert_allclose(wall[2:, 2], body.heights(source, wall[2:, :2]) - 0.005)
+
+    def test_regional_ground_and_walls_share_heights_across_stages(self):
+        source = SimpleNamespace(lon=0., lat=0., metres=metres_at(0.), datum=20.)
+        upper = WaterBody(box(0, 0, 40, 72), 0.3)
+        lower = WaterBody(box(40, 0, 80, 72), 0.)
+        shore = shore_grade((upper, lower), box(-10, -10, 90, 82), box(-2, 0, 1, 72))
+        edges = np.array([[[0., 0., 3.], [0., 1., 3.]], [[0., 1., 3.], [0., 2., 4.]]])
+        ground = np.tile(edges.reshape(-1, 3), (300, 1))
+        ground[::4, 2] += 2.
+        cap = upper.mesh(source, upper.footprint)
+        stages = water_stage_contacts((upper, lower))[id(upper)]
+        expected = MeshBuffers()
+        shore_walls(expected, "regional soil", source, shore, edges[:1], patch_ends=[1])
+        water_stage_walls(expected, source, cap, stages)
+        shore_walls(expected, "regional soil", source, shore, edges[1:], patch_ends=[1])
+        actual = MeshBuffers()
+        banks = RegionalBanks(actual, source, shore)
+        banks.walls(edges[:1], [1])
+        points = banks.ground(ground.copy())
+        banks.stage(cap, stages)
+        banks.walls(edges[1:], [1])
+        with patch.object(type(shore), "heights", autospec=True, side_effect=type(shore).heights) as fit:
+            banks.flush()
+            banks.flush()
+        fit.assert_called_once()
+        np.testing.assert_array_equal(points, shore.deform(source, ground))
+        self.assertEqual(list(actual), ["regional soil", BED_MATERIAL])
+        for name in expected:
+            for a, b in zip(actual[name], expected[name], strict=True):
+                np.testing.assert_array_equal(a, b)
 
     def test_wet_patches_share_one_grade_pass_and_keep_profile_and_patch_order(self):
         source = SimpleNamespace(lon=179.99999, lat=30., metres=metres_at(30.), datum=58.)
