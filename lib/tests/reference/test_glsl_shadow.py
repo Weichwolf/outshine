@@ -237,12 +237,12 @@ void main() {
                 + glsl.shader(glsl.HERE / "shadow_atlas.glsl")
                 + glsl.shader(glsl.HERE / "local_skylight.glsl")
                 + """
+uniform vec2 slope;
 void main() {
     ivec3 tile = ivec3(3, 2, 16);
     float row = gl_FragCoord.y - .5;
     vec2 scale = row < 129. ? vec2(128.) : vec2(128.3, 128.7);
     vec3 uv = vec3(vec2(gl_FragCoord.x - .5, mod(row, 129.)) / scale, .65);
-    vec2 slope = vec2(-.07, .13);
     float near = compareShadowDepth(tile, vec3(uv.xy, uv.z - .01), slope);
     float far = compareShadowDepth(tile, vec3(uv.xy, .5), slope);
     float wide = 0.;
@@ -265,13 +265,18 @@ void main() {
             program["shadowDepth"].value = 0
             target = ctx.simple_framebuffer((129, 258), components=4, dtype="f4")
             target.use()
-            quad.render(vertices=3)
-            result = np.frombuffer(target.read(components=2, dtype="f4"), dtype="f4")
-            actual, reference = result.reshape(2, -1, 2).transpose(2, 0, 1)
-            self.assertTrue(np.any((reference > 0) & (reference < 1)))
-            np.testing.assert_array_equal(actual[0], reference[0])
-            # Independent UV additions can round a fractional weight again.
-            np.testing.assert_allclose(actual[1], reference[1], rtol=0, atol=1.e-6)
+            for slope in ((-.07, .13), (.17, -.21), (0., 0.), (.5, .25)):
+                with self.subTest(slope=slope):
+                    program["slope"].value = slope
+                    quad.render(vertices=3)
+                    result = np.frombuffer(target.read(components=2, dtype="f4"), dtype="f4")
+                    actual, reference = result.reshape(2, -1, 2).transpose(2, 0, 1)
+                    self.assertTrue(np.any((reference > 0) & (reference < 1)))
+                    # Binary fractions preserve the interpolation weights.
+                    # Independent UV additions at other offsets can
+                    # round the fractional weights again.
+                    np.testing.assert_array_equal(actual[0], reference[0])
+                    np.testing.assert_allclose(actual[1], reference[1], rtol=0, atol=1.e-6)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_nearby_glazed_rooms_receive_sky_occlusion_without_woodland(self):
