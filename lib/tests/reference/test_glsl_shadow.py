@@ -483,6 +483,19 @@ void main() {
             quad.render(vertices=3)
             pixels = np.frombuffer(target.read(components=4, dtype="f4"), dtype="f4").reshape(2, 4)
             np.testing.assert_allclose(pixels[:, 2:], 1., atol=1e-6)
+            # Outside a capture the direction still contributes its full
+            # weight, even if every texel in the atlas holds a blocker.
+            # Exclude half of each lobe at the four projection limits.
+            frames[[0, 1, 4, 5], 3, :3] = [
+                (-1., 0., 0.), (0., 1., 0.), (0., 0., -1.), (0., 0., 1.),
+            ]
+            program["skylightFrame"].write(frames.tobytes())
+            depth.use()
+            depth.clear(depth=.25)
+            target.use()
+            quad.render(vertices=3)
+            pixels = np.frombuffer(target.read(components=4, dtype="f4"), dtype="f4").reshape(2, 4)
+            np.testing.assert_allclose(pixels, .5, atol=1e-6)
             for resource in (target, depth, atlas, quad, program):
                 resource.release()
 

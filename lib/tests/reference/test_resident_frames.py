@@ -340,9 +340,18 @@ void main() {
                 ctx.clear(1, 1, 1, 1)
 
             size = (32, 16)
-            light = buffers.surroundings("wide", size, None, paint)[0]
+            light, normal, albedo = buffers.surroundings("wide", size, None, paint)
             self.assertTrue(np.frombuffer(light.read(), "f4").any())
-            other = buffers.surroundings("rear", size, None, paint)[0]
+            other, rear_normal = buffers.surroundings("rear", size, None, paint)
+            wide = buffers.targets["wide"]
+            rear = buffers.targets["rear"]
+            self.assertIs(wide.depth_attachment, rear.depth_attachment)
+            self.assertIs(wide.color_attachments[0], rear.color_attachments[0])
+            self.assertIsNot(normal, rear_normal)
+            portal, = buffers.surroundings("portal", (8, 8), None, paint)
+            self.assertEqual(portal.size, (8, 8))
+            self.assertIsNot(wide.depth_attachment, buffers.targets["portal"].depth_attachment)
+            self.assertTrue(np.frombuffer(albedo.read(), "u1").all())
             self.assertIsNot(light, other)
             cleared = buffers.surroundings("wide", size, None, lambda *_: None)[0]
             self.assertIs(cleared, light)

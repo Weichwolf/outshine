@@ -2624,6 +2624,7 @@ class FrameBuffers(ExitStack):
         super().__init__()
         self.ctx = ctx
         self.readable_depth = readable_depth
+        self.probe_scratch = {}
         self.programs = {}
         self.targets = {}
 
@@ -2682,12 +2683,24 @@ class FrameBuffers(ExitStack):
 
     def surroundings(self, slot, extent, matrix, draw, *, eye=None):
         if slot not in self.targets:
-            depth = self.own(_view_depth(self.ctx, extent, self.readable_depth))
-            unused = self.own(self.ctx.renderbuffer(extent, components=4))
-            light = self.own(self.ctx.texture(extent, 4, dtype="f4"))
-            normals = self.own(self.ctx.texture(extent, 3))
-            albedo = self.own(self.ctx.texture(extent, 4))
-            self.targets[slot] = self.own(self.ctx.framebuffer([unused, light, normals, albedo], depth))
+            # Captures run in sequence. Only the light transport inputs
+            # survive the draw, so equal-sized views can share depth and
+            # the placeholder for the camera colour output.
+            if extent not in self.probe_scratch:
+                self.probe_scratch[extent] = (
+                    self.own(_view_depth(self.ctx, extent, self.readable_depth)),
+                    self.own(self.ctx.renderbuffer(extent, components=1)),
+                )
+            depth, unused = self.probe_scratch[extent]
+            outputs = [unused, self.own(self.ctx.texture(extent, 4, dtype="f4"))]
+            # Portal integration reads radiance and axial depth only.
+            # Rear emitters also need normals. Only the wide view receives
+            # a diffuse bounce and therefore needs albedo.
+            if slot != "portal":
+                outputs.append(self.own(self.ctx.texture(extent, 3)))
+            if slot == "wide":
+                outputs.append(self.own(self.ctx.texture(extent, 4)))
+            self.targets[slot] = self.own(self.ctx.framebuffer(outputs, depth))
         capture = self.targets[slot]
         capture.use()
         capture.clear(alpha=0.0, depth=1.0)

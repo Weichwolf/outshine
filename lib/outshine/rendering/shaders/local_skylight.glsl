@@ -76,6 +76,27 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
     float opposite = transmitting ? max(0., dot(backNormal, direction)) : 0.;
     if (cosine <= 0. && opposite <= 0.)
       continue;
+    vec3 uv = (frame * vec4(point, 1.)).xyz * .5 + .5;
+    float edge = max(abs(uv.x - .5), abs(uv.y - .5));
+    // Keep the lighting weights out of the depth lookup. A direction
+    // outside the capture still contributes its full unoccluded weight.
+    float blocked = 0.;
+    if (edge < .5 && uv.z > 0. && uv.z < 1.) {
+      ivec3 tile = skylightShadowTile;
+      tile.xy += ivec2(i % skyColumns, i / skyColumns) * tile.z;
+      // Compare the four neighbouring depths at their own points on the face.
+      mat3 projection = mat3(frame);
+      float facing = dot(planeNormal, direction);
+      vec2 projected = (projection * planeNormal).xy;
+      float width = 2. / length(transpose(projection)[0]);
+      float texel = width / float(tile.z);
+      vec2 gradient = .5 * width * projected * texel * skylightInverseDepth;
+      gradient /= abs(facing) > .01 ? facing : (facing < 0. ? -.01 : .01);
+      float bias = .05 * texel * skylightInverseDepth;
+      float farDepth = uv.z - 2. * texel * skylightInverseDepth;
+      float visibility = skylightDepthVisibility(tile, uv, gradient, bias, farDepth);
+      blocked = (1. - visibility) * (1. - smoothstep(.4, .5, edge));
+    }
     vec3 irradiance = cosine * skylightRadiance[i];
     available += irradiance;
     vec3 oppositeLight = opposite * skylightRadiance[i];
@@ -83,24 +104,6 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
     float alignment = dot(visibilityReflection, direction);
     vec3 specularWeight = irradiance * exp2(concentration * (alignment - 1.));
     specularAvailable += specularWeight;
-    vec3 uv = (frame * vec4(point, 1.)).xyz * .5 + .5;
-    float edge = max(abs(uv.x - .5), abs(uv.y - .5));
-    if (edge >= .5 || uv.z <= 0. || uv.z >= 1.)
-      continue;
-    ivec3 tile = skylightShadowTile;
-    tile.xy += ivec2(i % skyColumns, i / skyColumns) * tile.z;
-    // Compare the four neighbouring depths at their own points on the face.
-    mat3 projection = mat3(frame);
-    float facing = dot(planeNormal, direction);
-    vec2 projected = (projection * planeNormal).xy;
-    float width = 2. / length(transpose(projection)[0]);
-    float texel = width / float(tile.z);
-    vec2 gradient = .5 * width * projected * texel * skylightInverseDepth;
-    gradient /= abs(facing) > .01 ? facing : (facing < 0. ? -.01 : .01);
-    float bias = .05 * texel * skylightInverseDepth;
-    float farDepth = uv.z - 2. * texel * skylightInverseDepth;
-    float visibility = skylightDepthVisibility(tile, uv, gradient, bias, farDepth);
-    float blocked = (1. - visibility) * (1. - smoothstep(.4, .5, edge));
     removed += blocked * irradiance;
     backRemoved += blocked * oppositeLight;
     specularRemoved += blocked * specularWeight;
