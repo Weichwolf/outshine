@@ -678,27 +678,28 @@ def shade_continuous_ground(draws, materials, *, steep_rock=()):
         faces = np.asarray(draw.faces, dtype=int)
         if faces.shape[1] == 4:
             faces = terrain_triangles(faces)
-        area = face_vectors(vertices, faces)
+        x, y, z = face_vectors(vertices, faces).T
         limit = 0.08 if material in steep_rock else 0.5
-        gentle = area[:, 2] > limit * np.linalg.norm(area, axis=1)
+        gentle = z > limit * np.sqrt(x * x + y * y + z * z)
         if gentle.any():
-            smooth[i] = vertices, faces, gentle
+            # Keep the original faces when the entire draw shares normals.
+            smooth[i] = (vertices, faces, None) if gentle.all() else (vertices, faces[gentle], faces[~gentle])
     if not smooth:
         yield from draws
         return
     normals = iter(welded_vertex_normals(
-        [(vertices, faces[gentle]) for vertices, faces, gentle in smooth.values()],
+        [(vertices, faces) for vertices, faces, _ in smooth.values()],
         tolerance=1e-5,
     ))
     for i, draw in enumerate(draws):
         if i not in smooth:
             yield draw
             continue
-        _, faces, gentle = smooth[i]
+        _, faces, steep = smooth[i]
         shading = next(normals)
-        yield draw._replace(faces=faces if gentle.all() else faces[gentle], normals=shading)
-        if not gentle.all():
-            yield draw._replace(faces=faces[~gentle])
+        yield draw._replace(faces=faces, normals=shading)
+        if steep is not None:
+            yield draw._replace(faces=steep)
 
 
 def prepare_view(place, config):

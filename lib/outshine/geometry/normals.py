@@ -1,8 +1,12 @@
 """Area-weighted shading normals for indexed triangles."""
 
+from contextvars import ContextVar
+
 import numpy as np
 
 from .mesh_buffers import ordered_rows, unique_rows
+
+normal_sums = ContextVar("normal_sums", default=None)
 
 
 def face_vectors(vertices, triangles):
@@ -26,6 +30,14 @@ def face_vectors(vertices, triangles):
 
 
 def vertex_normals(vertices, triangles, *, used=None, area_floor=1e-15):
+    kernel = normal_sums.get()
+    sums = kernel(vertices, triangles) if kernel is not None and used is None else None
+    if sums is None:
+        sums = _cpu_sums(vertices, triangles, used)
+    return sums / np.maximum(area_floor, np.linalg.norm(sums, axis=1, keepdims=True))
+
+
+def _cpu_sums(vertices, triangles, used):
     if used is not None:
         triangles = triangles[used[triangles].any(axis=1)]
         index = np.cumsum(used, dtype=np.int32) - 1
@@ -43,9 +55,7 @@ def vertex_normals(vertices, triangles, *, used=None, area_floor=1e-15):
         # One-dimensional scatter retains the face order of each component.
         for component, values in zip(normals.T, contribution.T, strict=True):
             np.add.at(component, corner, values)
-    return normals / np.maximum(
-        area_floor, np.linalg.norm(normals, axis=1, keepdims=True)
-    )
+    return normals
 
 
 def _weld_groups(keys):
@@ -67,4 +77,4 @@ def welded_vertex_normals(meshes, *, tolerance):
     keys = np.rint(vertices / tolerance).astype(np.int64)
     first, index = _weld_groups(keys)
     normals = vertex_normals(vertices[first], index[triangles])
-    return np.split(normals[index].astype("f4"), offsets[1:-1])
+    return np.split(normals.astype("f4")[index], offsets[1:-1])
