@@ -11,7 +11,7 @@ from outshine.geometry.mesh_buffers import (
     ordered_rows,
     row_leaders,
 )
-from outshine.geometry.normals import _weld_groups
+from outshine.geometry.normals import _weld_groups, normal_sums, vertex_normals
 from outshine.rendering.compute import supports_compute
 from outshine.rendering.image import gl_context
 from outshine.terrain.surface_relief import indexed_boundary_distance
@@ -38,6 +38,39 @@ class MeshComputeTest(unittest.TestCase):
     def test_no_compute_keeps_cpu_path(self):
         with self.compute(SimpleNamespace(version_code=410)):
             self.assertIsNone(row_leaders.get())
+            self.assertIsNone(normal_sums.get())
+
+    def test_normal_sums_keep_face_and_corner_order_across_dispatches(self):
+        ctx = self.context()
+        rng = np.random.default_rng(3491)
+        vertices = rng.normal(size=(18001, 4))[:, :3]
+        faces = rng.integers(0, len(vertices) - 1, (65539, 3))[:, ::-1]
+        faces[:11] = 0
+        expected = vertex_normals(vertices, faces)
+        with self.compute(ctx):
+            self.assertIsNotNone(normal_sums.get()(vertices, faces))
+            for _ in range(3):
+                np.testing.assert_array_equal(vertex_normals(vertices, faces), expected, strict=True)
+        self.assertIsNone(normal_sums.get())
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_overloaded_normal_chain_retries_on_cpu_and_rejects_invalid_indices(self):
+        ctx = self.context()
+        rng = np.random.default_rng(3999)
+        vertices = rng.normal(size=(70000, 3))
+        faces = rng.integers(1, len(vertices), (65536, 3))
+        faces[:257, 1] = 0
+        expected = vertex_normals(vertices, faces)
+        with self.compute(ctx):
+            sums = normal_sums.get()
+            self.assertIsNone(sums(vertices, faces))
+            np.testing.assert_array_equal(vertex_normals(vertices, faces), expected, strict=True)
+            faces[:257, 1] = np.arange(257)
+            self.assertIsNotNone(sums(vertices, faces))
+            for value in (-1, len(vertices), 2**32):
+                faces[0, 0] = value
+                self.assertIsNone(sums(vertices, faces))
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_repeated_strided_corners_keep_sorted_indices_and_earliest_row(self):
         ctx = self.context()

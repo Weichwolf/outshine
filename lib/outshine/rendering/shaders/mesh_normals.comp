@@ -1,0 +1,59 @@
+#version 430
+layout(local_size_x=128) in;
+layout(std430, binding=0) readonly buffer Points { double xyz[]; };
+layout(std430, binding=1) readonly buffer Faces { uint indices[]; };
+layout(std430, binding=2) buffer Adjacency { uint failed; uint links[]; };
+layout(std430, binding=3) buffer Vectors { dvec3 area[]; };
+layout(std430, binding=4) writeonly buffer Sums { double totals[]; };
+uniform int phase;
+const uint EMPTY = 0xffffffffu;
+
+dvec3 point(uint i) {
+    uint j = 3u * indices[i];
+    return dvec3(xyz[j], xyz[j + 1u], xyz[j + 2u]);
+}
+
+void main() {
+    uint row = gl_GlobalInvocationID.x;
+    uint base = 3u * row;
+    if (phase == 0) {
+        if (row == 0u) failed = 0u;
+        for (uint k = 0u; k < 3u; ++k) {
+            if (base < uint(xyz.length())) links[base + k] = EMPTY;
+            if (base < uint(indices.length())) links[uint(xyz.length()) + base + k] = EMPTY;
+        }
+    } else if (phase == 1) {
+        if (row >= uint(area.length())) return;
+        precise dvec3 a = point(base);
+        precise dvec3 b = point(base + 1u) - a, c = point(base + 2u) - a;
+        precise dvec3 n = b.yzx * c.zxy - b.zxy * c.yzx;
+        area[row] = n;
+        // One sorted chain per vertex and corner. Retain the lower face
+        // number at every link and insert the larger one after it.
+        for (uint k = 0u; k < 3u; ++k) {
+            uint link = 3u * indices[base + k] + k;
+            uint face = row;
+            for (uint i = 0u; i < 256u; ++i) {
+                uint old = atomicMin(links[link], face);
+                if (old == EMPTY) break;
+                link = uint(xyz.length()) + 3u * min(old, face) + k;
+                face = max(old, face);
+                if (i == 255u) atomicOr(failed, 1u);
+            }
+        }
+    } else {
+        if (base >= uint(xyz.length())) return;
+        precise dvec3 sum = dvec3(0);
+        for (uint k = 0u; k < 3u; ++k) {
+            uint face = links[base + k];
+            for (uint i = 0u; face != EMPTY; ++i) {
+                if (i == 256u) { atomicOr(failed, 1u); return; }
+                sum += area[face];
+                face = links[uint(xyz.length()) + 3u * face + k];
+            }
+        }
+        totals[base] = sum.x;
+        totals[base + 1u] = sum.y;
+        totals[base + 2u] = sum.z;
+    }
+}
