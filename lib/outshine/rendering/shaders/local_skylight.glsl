@@ -1,6 +1,5 @@
 uniform ivec3 skylightShadowTile;
-uniform mat4 skylightProjection[skySamples];
-uniform vec3 skylightDirection[skySamples];
+uniform mat4 skylightFrame[skySamples];
 uniform vec3 skylightRadiance[skySamples];
 uniform vec3 skylightCentre;
 uniform vec2 skylightFade;
@@ -70,27 +69,29 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
   // corner gets a distinct quarter. Always project the actual receiver.
   ivec2 pixel = ivec2(gl_FragCoord.xy);
   int lane = ((pixel.x ^ pixel.y) & 1) + 2 * (pixel.y & 1);
-  for (int i = lane & (stride - 1); i < skylightDirection.length(); i += stride) {
-    float cosine = max(0., dot(visibilityNormal, skylightDirection[i]));
-    float opposite = transmitting ? max(0., dot(backNormal, skylightDirection[i])) : 0.;
+  for (int i = lane & (stride - 1); i < skySamples; i += stride) {
+    mat4 frame = skylightFrame[i];
+    vec3 direction = vec3(frame[0].w, frame[1].w, frame[2].w);
+    float cosine = max(0., dot(visibilityNormal, direction));
+    float opposite = transmitting ? max(0., dot(backNormal, direction)) : 0.;
     if (cosine <= 0. && opposite <= 0.)
       continue;
     vec3 irradiance = cosine * skylightRadiance[i];
     available += irradiance;
     vec3 oppositeLight = opposite * skylightRadiance[i];
     backAvailable += oppositeLight;
-    float alignment = dot(visibilityReflection, skylightDirection[i]);
+    float alignment = dot(visibilityReflection, direction);
     vec3 specularWeight = irradiance * exp2(concentration * (alignment - 1.));
     specularAvailable += specularWeight;
-    vec3 uv = (skylightProjection[i] * vec4(point, 1.)).xyz * .5 + .5;
+    vec3 uv = (frame * vec4(point, 1.)).xyz * .5 + .5;
     float edge = max(abs(uv.x - .5), abs(uv.y - .5));
     if (edge >= .5 || uv.z <= 0. || uv.z >= 1.)
       continue;
     ivec3 tile = skylightShadowTile;
     tile.xy += ivec2(i % skyColumns, i / skyColumns) * tile.z;
     // Compare the four neighbouring depths at their own points on the face.
-    mat3 projection = mat3(skylightProjection[i]);
-    float facing = dot(planeNormal, skylightDirection[i]);
+    mat3 projection = mat3(frame);
+    float facing = dot(planeNormal, direction);
     vec2 projected = (projection * planeNormal).xy;
     float width = 2. / length(transpose(projection)[0]);
     float texel = width / float(tile.z);
