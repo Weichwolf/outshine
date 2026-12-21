@@ -138,6 +138,41 @@ class ResidentFramesTest(unittest.TestCase):
             materials.draw([plain, dry])
             self.assertEqual([n for _, n in history[-2:]], [14, 15])
 
+    def test_depth_replay_selects_instances_once_and_leaves_glass_for_later(self):
+        from outshine.rendering import glsl
+
+        ctx, prepass, block = Mock(), Mock(), Mock()
+        program = {"glazingPass": Mock(value=0), "rejectHidden": Mock(value=False)}
+        materials = glsl.SurfaceMaterials(ctx, program, {}, {}, Mock(), None, block)
+        ground, trees, pane = Mock(), Mock(), Mock()
+        ground.name, trees.name, pane.name = "ground", "trees", glsl.WINDOW_GLAZING
+        ground.placements = [1]
+        array = Mock()
+        indirect = materials.indirect = Mock(jobs={id(trees): (array, 2, 5)})
+        history = []
+
+        def record(*args, **kwargs):
+            history.append((program["glazingPass"].value, program["rejectHidden"].value))
+
+        ground.vao.render.side_effect = array.render_indirect.side_effect = record
+
+        def batches(*args, **kwargs):
+            yield ground
+            self.assertEqual(history, [(1, False)])
+            yield pane
+            yield trees
+
+        with (
+            patch.object(glsl, "view_batches", side_effect=batches) as select,
+            patch.object(glsl, "_surface_parameters", return_value=({}, {})),
+        ):
+            self.assertEqual(materials.draw_view(ctx, (), None, prepass=prepass), [pane])
+        select.assert_called_once_with(ctx, program, (), None, indirect=indirect, depth=prepass.depth_attachment)
+        self.assertEqual(history, [(1, False)] * 2 + [(0, True)] * 2)
+        self.assertFalse(program["rejectHidden"].value)
+        pane.vao.render.assert_not_called()
+        indirect.finish.assert_called_once_with()
+
     def test_resident_material_blocks_restore_variant_after_glazing(self):
         from outshine.rendering import glsl
 

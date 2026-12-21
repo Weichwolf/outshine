@@ -85,6 +85,10 @@ uniform vec3 visibilityAirlight;
 uniform vec4 snowSurface;
 uniform vec2 snowSlope;
 uniform int glazingPass;
+#ifdef OUTSHINE_OPAQUE_DEPTH
+uniform sampler2D opaqueDepth;
+uniform bool rejectHidden;
+#endif
 uniform float waterIor;
 uniform vec4 waterBedTransform;
 uniform vec4 coastalSurfTransform;
@@ -975,6 +979,12 @@ void main(){
   vec3 f0 = specularWeight * mix(dielectricF0, material.rgb, metalness);
   Brdf b = metalRoughBrdf(material.rgb * (1. - metalness), f0, specularWeight,
       pow(material.a, 4.), nl, nv, max(0., dot(n, h)), max(0., dot(view, h)));
+#ifdef OUTSHINE_OPAQUE_DEPTH
+  // Neighbouring fragments supply derivatives for material relief. Reject only
+  // after those samples and keep depth ties for the ordinary ordered test.
+  if (rejectHidden && log2(1.+1./gl_FragCoord.w)/log2(240001.) >
+      texelFetch(opaqueDepth, ivec2(gl_FragCoord.xy), 0).r + 2e-6) discard;
+#endif
   float visibility = celestialVisibility(point, geometricNormal);
   vec3 reflected=(b.diffuse+b.specular)*nl;
   vec3 transmitted=material.rgb*(max(0.,dot(n,-sun))/kPi);
