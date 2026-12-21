@@ -56,6 +56,18 @@ class CutNodesTest(unittest.TestCase):
                     shared[ids[len(xy):]] = True
                     np.testing.assert_array_equal(nodes, shared)
 
+    def test_interleaved_splits_keep_empty_runs_bends_and_collapsed_edges_in_order(self):
+        runs = shapely.linestrings([
+            [(-4, 0), (4, 0), (4, 2)],
+            [(3, 1), (-3, 1), (-3, 2)],
+            [(-2, 4), (-1, 4), (1, 4)],
+        ])
+        cuts = shapely.MultiLineString([
+            *([(x, -1), (x, 1.5)] for x in (2, -1, -2, 0, 1)),
+            [(1, 3), (1.0000001, 3), (2, 3)],
+        ])
+        self.check_paths(runs, cuts)
+
     def test_crossings_with_turns_and_reversed_overlaps(self):
         rings = shapely.linestrings([
             [(-3, 0), (3, 0)], [(2, 0), (-1, 0)], [(0, -3), (0, 2)],

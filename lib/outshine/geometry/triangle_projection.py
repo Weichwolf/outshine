@@ -181,7 +181,9 @@ def _project(cells, ground, corner_tolerance, rows=None):
     # Bound temporary plane and snap arrays independently of the tile size.
     for start in range(0, len(owner), 8192):
         batch = slice(start, start + 8192)
-        _lift(vertices[batch], xy[batch], ground[owner[batch]], corner_tolerance)
+        ids = owner[batch]
+        parent = ground.take(ids, axis=0) if ground.flags.c_contiguous else ground[ids]
+        _lift(vertices[batch], xy[batch], parent, corner_tolerance)
     return vertices.reshape(-1, fields), owner
 
 

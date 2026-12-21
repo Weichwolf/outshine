@@ -94,6 +94,6 @@ class CutSamples:
         xy = np.empty((len(owner), 3, 2))
         slots = np.flatnonzero(~other[owner])
         offset = self.starts[rows] - (counts.cumsum() - counts)
-        xy[slots] = self.triangles[slots + offset[owner[slots]]]
+        xy[slots] = self.triangles.take(slots + offset[owner[slots]], axis=0)
         xy[other[owner]] = extra
         return xy, owner

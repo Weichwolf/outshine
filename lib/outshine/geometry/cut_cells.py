@@ -45,7 +45,7 @@ def _walk_coordinates(xy, start, paths, sizes):
     steps = np.r_[0, sizes.cumsum()]
     offset = np.arange(steps[-1]) - np.repeat(steps[:-1], sizes)
     edges = np.repeat(paths, sizes)
-    return xy[start[edges] + (1 - 2 * (edges % 2)) * offset], steps
+    return xy.take(start[edges] + (1 - 2 * (edges % 2)) * offset, axis=0), steps
 
 
 def _faces(xy, start, paths, sizes, offsets):
@@ -87,7 +87,7 @@ def _pack_convex(xy, start, lengths, closed, owner, batches):
             continue
         edges = closed[ids]
         if n == closed.shape[1]:
-            rings = xy[start[edges]]
+            rings = xy.take(start[edges], axis=0)
         else:
             coords, _ = _walk_coordinates(xy, start, edges.ravel(), sizes[ids].ravel())
             rings = coords.reshape(-1, n, 2)
@@ -96,7 +96,6 @@ def _pack_convex(xy, start, lengths, closed, owner, batches):
             u, v = b - a, c - a
             guard = 16 * np.finfo(float).eps * max(1., abs(u).max(), abs(v).max()) ** 2
             use = np.flatnonzero(u[0] * v[1] - u[1] * v[0] < -guard)
-            triangles = rings[use[:, None], [0, 2, 1]][:, None]
         elif n == 4:
             simple, first, concave = simple_quads(rings)
             use = np.flatnonzero(simple & ~concave)
@@ -106,7 +105,10 @@ def _pack_convex(xy, start, lengths, closed, owner, batches):
             use, triangles = _simple_pentagons(rings)
         if len(use):
             selected = edges[use]
-            batches.append((selected[:, 0], rings[use], triangles))
+            accepted = rings.take(use, axis=0)
+            if n == 3:
+                triangles = accepted[:, None, [0, 2, 1]]
+            batches.append((selected[:, 0], accepted, triangles))
             owner[selected] = selected[:, :1]
             packed[ids[use]] = True
     return closed[~packed]
@@ -295,8 +297,9 @@ def _batched_cells(border):
 def _line_cells(xy, sizes, vertices=None, *, lines=None, compact=False):
     last = sizes.cumsum() - 1
     start = np.column_stack((last - sizes + 1, last)).ravel()
-    points = xy[start]
-    targets = xy[start + np.tile([1, -1], len(sizes))]
+    points = xy.take(start, axis=0)
+    adjacent = np.column_stack((last - sizes + 2, last - 1)).ravel()
+    targets = xy.take(adjacent, axis=0)
     graph = _successors(points, targets - points, None if vertices is None else vertices[start])
     if graph is None:
         return None
