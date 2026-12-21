@@ -114,9 +114,9 @@ def _nearby_pavement(parts, parents, widths, selected):
     owners = np.unique(parents[selected])
     relevant = np.isin(parents, owners)
     if np.any(relevant & ~used):
-        # Two flat-ended strips can meet only if their axis envelopes
-        # are at most one full road width apart. Follow those links to
-        # closure so GEOS still dissolves each junction before offsetting.
+        # Follow possible strip contacts to closure so GEOS dissolves whole
+        # junctions before offsetting. Overlapping boxes alone can connect
+        # distant diagonal roads. Test the axes within one guarded width.
         index = shapely.STRtree(parts)
         pending = selected
         budget = 1 << 19
@@ -130,7 +130,10 @@ def _nearby_pavement(parts, parents, widths, selected):
                 break
             rows, hits = pairs
             budget -= len(hits)
-            pending = np.unique(hits[~used[hits] & (parents[hits] == parents[pending[rows]])])
+            candidate = ~used[hits] & (parents[hits] == parents[pending[rows]])
+            rows, hits = rows[candidate], hits[candidate]
+            near = shapely.dwithin(parts[pending[rows]], parts[hits], pad[rows, 0])
+            pending = np.unique(hits[near])
             used[pending] = True
     owners, groups = np.unique(parents[used], return_inverse=True)
     return route_strips(shapely.multilinestrings(parts[used], indices=groups), widths[owners])

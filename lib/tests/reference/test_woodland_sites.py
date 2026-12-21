@@ -18,6 +18,7 @@ from outshine.vegetation.woodland_habitat import (
     woodland_establishment,
 )
 from outshine.vegetation.woodland_placement import (
+    _nearby_pavement,
     habitat,
     woodland_stem_filter,
     woodland_surface_reservations,
@@ -254,6 +255,21 @@ class WoodlandSitesTest(unittest.TestCase):
         _, occupied = shapely.STRtree(shapely.points(xy)).query(offsets, predicate="intersects")
         expected[occupied] = False
         np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
+
+    def test_pavement_follows_junctions_without_linking_distant_diagonals(self):
+        parts = shapely.linestrings([
+            [(0, 0), (100, 100)],
+            [(100, 100), (120, 100)],
+            [(120, 100), (135, 100)],
+            [(0, 30), (70, 100)],
+            [(50, 40), (50, 60)],
+        ])
+        pavement = _nearby_pavement(
+            parts, np.array([0, 0, 0, 0, 1]), np.array([8., 5.]), np.array([0]),
+        )
+        expected = route_strips(shapely.multilinestrings(parts[:3]), 8.)
+        self.assertEqual(len(pavement), 1)
+        self.assertTrue(pavement[0].equals(expected))
 
     def test_dense_stems_keep_round_chords_and_flat_pavement_ends(self):
         woods = shapely.box(-100, -100, 100, 100)
