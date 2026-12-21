@@ -33,6 +33,45 @@ class ResidentFramesTest(unittest.TestCase):
             ctx.finish.assert_called_once_with()
         self.assertIsNone(segment_grid.get())
 
+    def test_material_changes_preserve_draw_order_and_reset_between_passes(self):
+        from outshine.rendering import glsl
+
+        # The signed zero distinguishes a bitwise change from a numeric one.
+        program = {"flag": Mock(fmt="1i", dimension=1), "pair": Mock(fmt="2f", dimension=2)}
+        world = SimpleNamespace(weather_state=None, detail_frame=None, exterior_entrance_light_level=1.)
+        materials = glsl.SurfaceMaterials(None, program, {}, {}, world, None)
+        texture = Mock()
+        history = []
+
+        def batch(name, *, normals=False, detail=False, rain=(1., 0.)):
+            vao = Mock()
+            vao.render.side_effect = lambda instances: history.append((name, materials.writes))
+            return SimpleNamespace(
+                name=name, has_support_normals=normals, world_detail=detail,
+                pavement_response=rain, vao=vao, placements=[1],
+            )
+
+        def parameters(*args):
+            draw = args[-1]
+            return {
+                "flag": draw.has_support_normals,
+                "pair": (draw.pavement_response[0], -0. if draw.world_detail else 0.),
+            }, {2: texture}
+
+        dry = batch("path")
+        wet = batch("path", rain=(.8, .3))
+        with patch.object(glsl, "_surface_parameters", side_effect=parameters) as prepare:
+            materials.draw([
+                dry, dry, batch("water"), batch(glsl.WINDOW_GLAZING),
+                batch("path", normals=True), batch("path", detail=True), wet, dry,
+            ], capture=True)
+            self.assertEqual(history, [("path", n) for n in (2, 2, 3, 5, 6, 7)])
+            texture.use.assert_called_once_with(2)
+            materials.draw([dry, batch("water")])
+            self.assertEqual(history[-2:], [("path", 9), ("water", 9)])
+            self.assertEqual(prepare.call_count, 5)
+            self.assertEqual(texture.use.call_count, 2)
+
     def test_reused_targets_clear_old_light_and_restore_display_bindings(self):
         try:
             from outshine.rendering.glsl import FrameBuffers, display_pass
