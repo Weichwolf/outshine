@@ -9,6 +9,9 @@ uniform sampler2D surroundLight, surroundNormals;
 uniform float surroundScale;
 uniform sampler2D rearLight, rearNormals;
 uniform float rearWeight;
+#ifdef PACKED_HITS
+uniform usampler2D hitMap;
+#endif
 uniform sampler2D normals;
 uniform sampler2D albedo;
 uniform vec3 forward, right, up;
@@ -119,16 +122,27 @@ void main() {
       vec2 sampleUv = (at - .5) / scale + .5;
       if (any(lessThan(sampleUv, vec2(0.))) || any(greaterThanEqual(sampleUv, vec2(1.)))) break;
       ivec2 q = ivec2(sampleUv * extent);
+      // Test geometry before fetching radiance. Only lit intervals need colour.
+#ifdef PACKED_HITS
+      uvec2 hit = outside ? uvec2(0) : texelFetch(hitMap, q, 0).rg;
+      float axial = outside ? texelFetch(surroundLight, q, 0).a : uintBitsToFloat(hit.x);
+#else
       vec4 source = outside ? texelFetch(surroundLight, q, 0) : texelFetch(outgoing, q, 0);
+      float axial = source.a;
+#endif
       vec2 centre = ((vec2(q) + .5) / extent - .5) * scale + .5;
-      vec3 delta = ray(centre) * source.a - point;
+      vec3 delta = ray(centre) * axial - point;
       float distanceM = length(delta);
-      if (source.a <= 0. || distanceM < 2. * pixelWidth) continue;
+      if (axial <= 0. || distanceM < 2. * pixelWidth) continue;
       vec3 direction = delta / distanceM;
       float high = dot(direction, view);
       if (high <= horizon) continue;
-      vec3 emitter = (outside ? texelFetch(surroundNormals, q, 0) :
-                                texelFetch(normals, q, 0)).xyz * 2. - 1.;
+#ifdef PACKED_HITS
+      vec4 localNormal = unpackUnorm4x8(hit.y);
+#else
+      vec4 localNormal = outside ? vec4(0.) : texelFetch(normals, q, 0);
+#endif
+      vec3 emitter = (outside ? texelFetch(surroundNormals, q, 0) : localNormal).xyz * 2. - 1.;
       // Integrate the newly visible angular interval in d(cos theta) d(phi).
       float mid = .5 * (horizon + high);
       float cosine = max(0., a * sqrt(max(0., 1. - mid * mid)) + b * mid);
@@ -140,8 +154,12 @@ void main() {
         // above the receiver can block sky even if it emits no light.
         bool lit = dot(emitter, direction) < -2. / 255.;
         if (lit || (direction.z > 0. && distanceM < skyReach)) hits |= previous | bit;
-        if (lit)
+        if (lit) {
+#ifdef PACKED_HITS
+          vec4 source = outside ? texelFetch(surroundLight, q, 0) : texelFetch(outgoing, q, 0);
+#endif
           reflected += source.rgb * weight;
+        }
         // Even an unlit face can hide sky within the shadow atlas footprint.
         if (accumulate && direction.z > 0.)
           blocked += weight * (1. - smoothstep(.25, skyReach, distanceM));
