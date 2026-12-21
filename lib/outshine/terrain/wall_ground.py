@@ -21,7 +21,7 @@ OPENING_DEPTH_M = 0.18
 GROUND_GAP_M = 0.012
 
 
-def footing_triangles(a, b, ground):
+def footing_meshes(a, b, ground):
     """Reject terrain outside all projected wall boxes before exact clipping."""
     # Mark every cell touched by a wall box with a 2D difference array.
     # The subsequent prefix sums let long triangles query a whole box at once.
@@ -55,7 +55,12 @@ def footing_triangles(a, b, ground):
         south = np.minimum(np.minimum(y[i], y[j]), y[k])
         north = np.maximum(np.maximum(y[i], y[j]), y[k]) + 1
         count = sums[east, north] - sums[west, north] - sums[east, south] + sums[west, south]
-        yield vertices[faces[count > 0]]
+        yield vertices, faces[count > 0]
+
+
+def footing_triangles(a, b, ground):
+    for vertices, faces in footing_meshes(a, b, ground):
+        yield vertices[faces]
 
 
 def fitted_perimeter_minima(a, b, parent, low, ground):
