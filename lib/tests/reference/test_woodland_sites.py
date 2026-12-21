@@ -6,6 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.architecture.buildings.entrances import Frontage
+from outshine.geometry.point_grid import PointGrid
 from outshine.terrain.cover_plan import plan_ground_cover
 from outshine.terrain.ground_surface import route_strips
 from outshine.vegetation import plant_sites
@@ -158,6 +159,34 @@ class WoodlandSitesTest(unittest.TestCase):
         window = shapely.box(*lo, *hi)
         self.assertTrue(window.covers(shapely.box(2, 0, 7, 2)))
         self.assertTrue(shapely.box(2, -1, 10, 3).covers(window))
+
+    def test_diagonal_stem_queries_keep_contacts_and_bound_candidate_count(self):
+        xy = np.mgrid[-100:101, -100:101].reshape(2, -1).T.astype(float)
+        grid = PointGrid(xy)
+        a = np.array([[-120, -120], [100, -300], [0, -100], [-4, 1], [20, 20]], float)
+        b = np.array([[120, 120], [-80, 240], [0, 100], [90, 1], [20, 20]], float)
+        pad = np.array([1., 3., 2., 0.5, 1.])
+        lower, upper = np.minimum(a, b) - pad[:, None], np.maximum(a, b) + pad[:, None]
+        rows, hits = grid.pairs(lower, upper, segments=(a, b, pad))
+        self.assertLess(np.count_nonzero(rows == 0), len(xy) // 10)
+        points = shapely.points(xy)
+        for i, (start, end, radius) in enumerate(zip(a, b, pad, strict=True)):
+            line = shapely.LineString([start, end])
+            touched = shapely.dwithin(points, line, radius)
+            found = hits[rows == i]
+            self.assertEqual(len(found), len(np.unique(found)))
+            self.assertTrue(np.isin(np.flatnonzero(touched), found).all())
+
+    def test_long_diagonal_stays_inside_point_grid_budget(self):
+        xy = np.mgrid[-400:401, -400:401].reshape(2, -1).T.astype(float)
+        grid = PointGrid(xy)
+        start = np.array([[-450., -450.]])
+        end = -start
+        pad = np.array([3.6])
+        self.assertIsNone(grid.pairs(start - pad, end + pad))
+        _, hits = grid.pairs(start - pad, end + pad, segments=(start, end, pad))
+        expected = np.flatnonzero(abs(xy[:, 0] - xy[:, 1]) <= np.sqrt(2) * pad)
+        self.assertTrue(np.isin(expected, hits).all())
 
     def test_indexed_stems_match_fitted_clearance_including_boundaries(self):
         woods = shapely.box(-50, -50, 50, 50)

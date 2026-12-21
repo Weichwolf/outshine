@@ -155,7 +155,7 @@ def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep):
     lower, upper = np.minimum(a, b) - pad, np.maximum(a, b) + pad
     pairs = None
     if not shapely.get_precision(axes).any():
-        pairs = sites.pairs(lower, upper)
+        pairs = sites.pairs(lower, upper, segments=(a, b, pad[:, 0]))
         if pairs is None:
             boxes = shapely.linestrings(np.stack((lower, upper), axis=1))
             pairs = bounded_pairs(sites.tree, boxes, 1 << 19)

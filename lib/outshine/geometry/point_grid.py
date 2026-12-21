@@ -30,7 +30,7 @@ class PointGrid:
     def cell(self, points):
         return np.clip((points - self.origin) * self.scale, 0, self.side - 1).astype(np.intp).T
 
-    def pairs(self, lower, upper):
+    def pairs(self, lower, upper, *, segments=None):
         """Expand one contiguous range per column, bounding both temporary arrays."""
         budget = 1 << 19
         if not self.side or not np.isfinite(lower).all() or not np.isfinite(upper).all():
@@ -43,8 +43,11 @@ class PointGrid:
         owners = np.repeat(np.arange(len(a)), widths)
         columns = np.arange(len(owners)) + (a + widths - widths.cumsum())[owners]
         base = columns * self.side
-        starts = self.offsets[base + b[owners]]
-        sizes = self.offsets[base + d[owners] + 1] - starts
+        bottom, top = b[owners], d[owners]
+        if segments is not None:
+            self._narrow_columns(segments, columns, owners, bottom, top, widths, d - b)
+        starts = self.offsets[base + bottom]
+        sizes = self.offsets[base + top + 1] - starts
         if sizes.sum() > budget:
             return None
         rows = np.repeat(owners, sizes)
@@ -53,6 +56,33 @@ class PointGrid:
         inside = (x >= lower[rows, 0]) & (x <= upper[rows, 0])
         inside &= (y >= lower[rows, 1]) & (y <= upper[rows, 1])
         return rows[inside], hits[inside]
+
+    def _narrow_columns(self, segments, columns, owners, bottom, top, widths, heights):
+        """Limit long diagonal searches to the padded segment in each column."""
+        start, end, pad = segments
+        diagonal = (widths > 4) & (heights > 4) & (start[:, 0] != end[:, 0])
+        use = diagonal[owners]
+        if not use.any():
+            return
+        rows = owners[use]
+        first = start[rows]
+        delta = end[rows] - first
+        margin = pad[rows]
+        column = columns[use]
+
+        # A stem in this column can reach the axis beyond either side by
+        # at most the margin. Linear interpolation bounds all intermediate Y.
+        def ordinate(edge):
+            t = np.clip((edge - first[:, 0]) / delta[:, 0], 0, 1)
+            return first[:, 1] + t * delta[:, 1]
+
+        left = ordinate(self.origin[0] + column / self.scale[0] - margin)
+        right = ordinate(self.origin[0] + (column + 1) / self.scale[0] + margin)
+        south = (np.minimum(left, right) - margin - self.origin[1]) * self.scale[1]
+        north = (np.maximum(left, right) + margin - self.origin[1]) * self.scale[1]
+        # Keep a guard cell at each end for rounding at grid boundaries.
+        bottom[use] = np.clip(np.floor(south) - 1, bottom[use], top[use])
+        top[use] = np.clip(np.floor(north) + 1, bottom[use], top[use])
 
 
 def rectangle_coverage(size, lower, upper):
