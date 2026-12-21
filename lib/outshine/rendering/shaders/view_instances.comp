@@ -3,6 +3,7 @@ layout(local_size_x=128) in;
 struct Span {
     uint start, count, corners;
     float extent;
+    uint command, pieces, offset, stepSize;
 };
 struct Draw {
     uint corners, count, firstIndex, baseVertex, baseInstance;
@@ -77,16 +78,26 @@ void main() {
         float z = sites[source+3u];
         keep = all(greaterThanEqual(support * vec4(centre, 0.) + boxRadius(support, x, y, z), -offsets - guard));
         if (keep && useDepth) keep = !hidden(centre, boxRadius(projection, x, y, z).xyw + guard);
-        if (keep) atomicOr(hits[word], bit);
+        if (span.pieces == 1u && keep) atomicOr(hits[word], bit);
     }
     barrier();
-    if (lane == 0u) {
-        uint count = uint(bitCount(hits[0]) + bitCount(hits[1]) + bitCount(hits[2]) + bitCount(hits[3]));
-        draws[group] = Draw(span.corners, count, 0u, 0u, span.start);
+    uint rank = lane;
+    if (span.pieces > 1u) {
+        // Each piece has its own first index. Emit in placement order even
+        // when one large template spans several work groups.
+        if (lane >= span.count) return;
+        uint first = ((lane + span.offset) % span.pieces) * span.stepSize;
+        uint corners = min(span.stepSize, span.corners - first);
+        draws[span.command + lane] = Draw(corners, uint(keep), first, 0u, span.start + lane);
+    } else {
+        if (lane == 0u) {
+            uint count = uint(bitCount(hits[0]) + bitCount(hits[1]) + bitCount(hits[2]) + bitCount(hits[3]));
+            draws[span.command] = Draw(span.corners, count, 0u, 0u, span.start);
+        }
+        rank = uint(bitCount(hits[word] & (bit - 1u)));
+        for (uint i = 0u; i < word; ++i) rank += uint(bitCount(hits[i]));
     }
     if (!keep) return;
-    uint rank = uint(bitCount(hits[word] & (bit - 1u)));
-    for (uint i = 0u; i < word; ++i) rank += uint(bitCount(hits[i]));
     uint dest = 5u * (span.start + rank);
     for (uint i = 0u; i < 5u; ++i) instances[dest+i] = sites[source+4u+i];
 }
