@@ -67,6 +67,7 @@ from outshine.water.water_bed import (
 from outshine.water.water_surface import (
     WaterBody,
     clipped_water,
+    project_still_caps,
     water_bodies,
     with_still_water_beds,
 )
@@ -119,6 +120,35 @@ class WaterSurfaceTests(TestCase):
         expected[expected > SHORE_REACH_M] = np.inf
         np.testing.assert_array_equal(protection.gaps(xy), expected)
         self.assertTrue(np.isinf(ShoreProtection(Polygon()).gaps(xy)).all())
+
+    def test_clipped_basins_keep_source_order_and_discard_tangent_contacts(self):
+        domain = box(0, 0, 10, 10).difference(box(4, -1, 6, 6))
+        shapes = [
+            box(-1, 1, 11, 4), box(-2, 4, 0, 7), box(10, 10, 11, 11),
+            box(1, 6, 9, 9).difference(box(2, 7, 3, 8)),
+            shapely.MultiPolygon([box(1, 2, 2, 3), box(4, 2, 5, 3), box(7, 0, 8, 1)]),
+            box(20, 20, 22, 22),
+        ]
+        bodies = [WaterBody(shapes[i % len(shapes)], float(i)) for i in range(521)]
+        expected = [(body, part) for body in bodies for _, part in clipped_water([body], domain)]
+        actual = list(clipped_water(iter(bodies), domain))
+        self.assertEqual([id(b) for b, _ in actual], [id(b) for b, _ in expected])
+        np.testing.assert_array_equal(
+            shapely.to_wkb([p for _, p in actual]), shapely.to_wkb([p for _, p in expected]),
+        )
+
+    def test_batch_projection_preserves_individual_stages_across_longitude_wrap(self):
+        source = SimpleNamespace(lon=179.999, lat=30., metres=metres_at(30.), datum=58.)
+        caps = []
+        for i in range(32):
+            xy = np.array([[0., i], [150., i], [160., i + 1], [12., i + 1]])[:3 + i % 2]
+            caps.append(np.column_stack((xy, np.full(len(xy), i / 4 - 3))))
+        expected = [
+            WaterBody(Polygon(cap[:, :2]), cap[0, 2]).heights(source, cap[:, :2]) for cap in caps
+        ]
+        project_still_caps(source, caps)
+        for cap, levels in zip(caps, expected, strict=True):
+            np.testing.assert_array_equal(cap[:, 2], levels)
 
     def test_water_frame_tracks_both_anchor_axes_and_live_heights(self):
         points = np.array([[179.999, -35.001], [-179.999, -34.999]])

@@ -147,7 +147,7 @@ from outshine.water.shore_mesh import (
     water_stage_walls,
 )
 from outshine.water.water_bed import bed_contact_height
-from outshine.water.water_surface import clipped_water
+from outshine.water.water_surface import WaterBody, clipped_water, project_still_caps
 from outshine.world.regional_cache import surface_key
 from outshine.world.regional_detail import building_shells
 from outshine.world.road_terrain import dem_longitude
@@ -977,9 +977,12 @@ def tile_surface(
     if detail or tile_water:
         shore_parts = GrowingMeshBuffers()
         crests = []
-        wet_edges, patch_ends = [], []
+        wet_edges, patch_ends, still_caps = [], [], []
 
         def flush_banks():
+            if still_caps:
+                project_still_caps(source, still_caps)
+                still_caps.clear()
             if wet_edges:
                 edges = wet_edges[0] if len(wet_edges) == 1 else np.concatenate(wet_edges)
                 crests.extend(shore_walls(
@@ -1041,6 +1044,7 @@ def tile_surface(
                 # Reuse the partition's bank stations on both sides of the
                 # waterline. A separately capped footprint forms T-junctions.
                 body, _ = tile_water[name]
+                stages = stage_contacts.get(id(body), ())
                 if vertices is terrain:
                     # Uncut wet faces share the original grid exactly. Remove
                     # its interior edges while preserving the cut patch's rim.
@@ -1051,9 +1055,16 @@ def tile_surface(
                     wet_edges.append(edges)
                     patch_ends.append((patch_ends[-1] if patch_ends else 0) + len(edges))
                     xy, faces_at_water = compact_mesh(vertices[:, :2], triangles)
-                    surface = np.column_stack((xy, body.heights(source, xy))), faces_at_water
+                    # Level changes need the projected cap immediately. Other
+                    # still basins can share the bounded bank projection pass.
+                    if type(body) is WaterBody and body.profile is None and not stages:
+                        cap = np.empty((len(xy), 3))
+                        cap[:, :2], cap[:, 2] = xy, body.level
+                        still_caps.append(cap)
+                    else:
+                        cap = np.column_stack((xy, body.heights(source, xy)))
+                    surface = cap, faces_at_water
                 products.append(("regional water", *surface))
-                stages = stage_contacts.get(id(body), ())
                 # Bound the edge working set and preserve material order at stage walls.
                 if stages or (patch_ends and patch_ends[-1] >= 65536):
                     flush_banks()

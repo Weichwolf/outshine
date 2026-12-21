@@ -276,6 +276,12 @@ def shore_walls(meshes, material, source, shore, banks=None, *, dry_banks=None, 
         return crests
     owners, patches = owners[exposed], patches[exposed]
     tops, levels = tops[exposed], levels[exposed] - 0.005
+    # Ordinary exposed edges have no per-patch finish or guard crest.
+    # Keep their existing order in one contiguous wall mesh.
+    if shore.revetments is None and all(body.control is None for body in shore.bodies):
+        tops, levels = clip_wall_to_water(tops, levels)
+        vertical_faces(meshes, material, tops, levels)
+        return crests
     # Keep separate crests for guard placement, even on the same water body.
     split = (owners[1:] != owners[:-1]) | (patches[1:] != patches[:-1])
     starts = np.r_[0, np.flatnonzero(split) + 1]

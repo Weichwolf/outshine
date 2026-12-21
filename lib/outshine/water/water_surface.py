@@ -95,6 +95,18 @@ class WaterBody:
         return vertices, faces
 
 
+def project_still_caps(source, caps):
+    """Project independent still-water stages into local Z in one batch."""
+    origin = source.lon, source.lat
+    samples = np.concatenate(caps)
+    lonlat = local_geography(samples[:, :2], origin, source.metres)
+    heights = local_points(origin, lonlat, samples[:, 2] + source.datum)[:, 2] - source.datum
+    start = 0
+    for cap in caps:
+        cap[:, 2] = heights[start:start + len(cap)]
+        start += len(cap)
+
+
 def with_still_water_beds(bodies, records):
     if not records:
         return bodies
@@ -310,10 +322,28 @@ def water_bodies(
 
 
 def clipped_water(bodies, domain):
-    for body in bodies:
-        if body.footprint.intersects(domain):
-            for part in polygons(body.footprint.intersection(domain)):
-                yield body, part
+    bodies = iter(bodies)
+    while batch := tuple(islice(bodies, 512)):
+        if len(batch) < 16:
+            for body in batch:
+                if body.footprint.intersects(domain):
+                    for part in polygons(body.footprint.intersection(domain)):
+                        yield body, part
+            continue
+        shapes = np.asarray([body.footprint for body in batch], dtype=object)
+        hits = np.flatnonzero(shapely.intersects(shapes, domain))
+        clipped = shapely.intersection(shapes[hits], domain)
+        parts, owners = shapely.get_parts(clipped, return_index=True)
+        keep = (shapely.get_dimensions(parts) == 2) & ~shapely.is_empty(parts)
+        parts = shapely.orient_polygons(parts[keep])
+        simple = shapely.get_type_id(parts) == shapely.GeometryType.POLYGON
+        for row, part, single in zip(hits[owners[keep]], parts, simple, strict=True):
+            if single:
+                yield batch[row], part
+            else:
+                # A nested collection can mix area, line and point contacts.
+                for area in polygons(part):
+                    yield batch[row], area
 
 
 def unclaimed_channel_approaches(pending, occupied):
