@@ -111,6 +111,32 @@ class CutCellsTest(unittest.TestCase):
         for _ in range(5):
             self.check_network(shapely.linestrings(rng.uniform(-10, 10, (40, 2, 2))))
 
+    def test_residual_chains_keep_original_ring_starts_and_islands(self):
+        height = 240
+        lines = [
+            [(x, y), (x + .1, y + .5), (x, y + 1)]
+            for x in (0, 4, 8) for y in range(height)
+        ] + [
+            [(x, y), (x + 4, y)] for x in (0, 4) for y in (0, height)
+        ]
+        # A dangling branch and a bridge to an island both force repeated
+        # nodes. The other island is one closed line with a single node.
+        lines.extend([
+            [(0, 30), (1, 30)],
+            [(4, 40), (5, 40)],
+            [(5, 40), (6, 40), (6, 41), (5, 41), (5, 40)],
+            [(1, 60), (2, 60), (2, 61), (1, 61), (1, 60)],
+        ])
+        rng = np.random.default_rng(412)
+        for order in (np.arange(len(lines)), rng.permutation(len(lines))):
+            paths = [lines[i] if i % 2 else lines[i][::-1] for i in order]
+            expected = shapely.get_parts(shapely.polygonize([shapely.MultiLineString(paths)]))
+            sizes = np.array([len(path) for path in paths])
+            with patch.object(shapely, "polygonize", wraps=shapely.polygonize) as polygonize:
+                result = _line_cells(np.concatenate(paths), sizes)
+            self.assertLess(len(polygonize.call_args.args[0]), len(lines) * .75)
+            np.testing.assert_array_equal(shapely.to_wkb(result), shapely.to_wkb(expected))
+
     def test_nearly_coincident_rays_defer_to_geos(self):
         border = shapely.MultiLineString([
             [(0, 0), (100, 1)], [(0, 0), (100, 1 + 1e-13)], [(0, 0), (-1, 0)],
