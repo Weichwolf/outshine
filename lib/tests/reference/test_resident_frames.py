@@ -1,5 +1,5 @@
 import unittest
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -150,6 +150,13 @@ class ResidentFramesTest(unittest.TestCase):
         array = Mock()
         indirect = materials.indirect = Mock(jobs={id(trees): (array, 2, 5)})
         history = []
+        intervals = []
+
+        @contextmanager
+        def measure(name):
+            intervals.append((name, "start", len(history)))
+            yield
+            intervals.append((name, "end", len(history)))
 
         def record(*args, **kwargs):
             history.append((program["glazingPass"].value, program["rejectHidden"].value))
@@ -166,7 +173,11 @@ class ResidentFramesTest(unittest.TestCase):
             patch.object(glsl, "view_batches", side_effect=batches) as select,
             patch.object(glsl, "_surface_parameters", return_value=({}, {})),
         ):
-            self.assertEqual(materials.draw_view(ctx, (), None, prepass=prepass), [pane])
+            self.assertEqual(materials.draw_view(ctx, (), None, prepass=prepass, measure=measure), [pane])
+        self.assertEqual(intervals, [
+            ("camera_depth", "start", 0), ("camera_depth", "end", 2),
+            ("camera_colour", "start", 2), ("camera_colour", "end", 4),
+        ])
         select.assert_called_once_with(ctx, program, (), None, indirect=indirect, depth=prepass.depth_attachment)
         self.assertEqual(history, [(1, False)] * 2 + [(0, True)] * 2)
         self.assertFalse(program["rejectHidden"].value)
