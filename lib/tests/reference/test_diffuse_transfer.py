@@ -324,3 +324,58 @@ class DiffuseGatherTest(unittest.TestCase):
 
 class InterleavedDiffuseGatherTest(DiffuseGatherTest):
     interleave = True
+
+    def test_replay_matches_all_radial_steps_and_replaces_previous_view(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx, glsl.FrameBuffers(ctx) as buffers:
+            rng = np.random.default_rng(3999)
+            size = (128, 96)
+            target = ctx.simple_framebuffer(size, components=4, dtype="f4")
+
+            def surfaces(width, height):
+                light = rng.uniform(.2, 1., (height, width, 4)).astype("f4")
+                normals = rng.integers(0, 256, (height, width, 3), dtype="u1")
+                albedo = rng.integers(80, 256, (height, width, 4), dtype="u1")
+                return (
+                    ctx.texture((width, height), 4, light, dtype="f4"),
+                    ctx.texture((width, height), 3, normals),
+                    ctx.texture((width, height), 4, albedo),
+                )
+
+            wide, rear = surfaces(48, 36), surfaces(48, 36)
+            for scale in (4., 1., 4.):
+                fields = surfaces(*size) + (wide if scale > 1 else ())
+
+                def full_search(scale=scale):
+                    # Room lighting can add radiance here, but must leave
+                    # the recorded intervals and receiver depths intact.
+                    self.assertEqual(len(ctx.fbo.color_attachments), 1)
+                    steps = buffers.targets["record"].color_attachments[1]
+                    masks = np.frombuffer(steps.read(), "u4").reshape(-1, 4)
+                    self.assertTrue(masks[:, :3].any())
+                    self.assertEqual(bool(masks[:, 3].any()), scale > 1)
+                    all_steps = np.full_like(masks, 0xffffffff)
+                    all_steps[:, 3] = 0xfff if scale > 1 else 0
+                    if scale == 1:
+                        all_steps[:, :3] = 0x0fff0fff
+                    steps.write(all_steps)
+
+                def render(supplement, fields=fields, scale=scale):
+                    target.clear()
+                    glsl.diffuse_transfer(
+                        ctx, target, fields, (0, 1, 0), (.8, 0, 0), (0, 0, .6), scale,
+                        rear=rear, buffers=buffers, interleave=True, room_light=supplement,
+                    )
+                    return np.frombuffer(target.read(components=4, dtype="f4"), "f4")
+
+                reference = render(full_search)
+                replay = render(None)
+                self.assertTrue(reference.any())
+                np.testing.assert_allclose(replay, reference, rtol=1.e-5, atol=1.e-6)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")

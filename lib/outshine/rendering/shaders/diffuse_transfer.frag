@@ -11,7 +11,9 @@ uniform sampler2D albedo;
 uniform vec3 forward, right, up;
 uniform vec4 floorProbe;
 uniform vec3 floorIrradiance;
-out vec4 colour;
+layout(location=0) out vec4 colour;
+layout(location=1) out uvec4 recordedSteps;
+uniform usampler2D bounceSteps;
 
 vec3 ray(vec2 uv) {
   vec2 p = uv * 2. - 1.;
@@ -34,6 +36,7 @@ void main() {
   vec3 reflected = vec3(0.);
   const int slices = 12;
   const int steps = 12;
+  const float skyReach = .75;
   float pixelWidth = depth * 2. * length(up) / size.y;
   // Form factors depend on projected solid angle. Scale the search with depth.
   float span = max(1., 2. * length(up));
@@ -49,7 +52,20 @@ void main() {
   // Each row of a displayed pixel covers all twelve angular strata.
   int stride = interleave ? 2 : 1;
   int lane = interleave ? pixel.x & 1 : 0;
+  // Both bounces see the same depth and normals. For interleaved views
+  // pack six slices of up to 18 steps into one texel. XYZ hold pairs
+  // of 16-bit masks and W holds the two extra wide-view bits per slice.
+  uvec4 paths = uvec4(0);
+  if (interleave && accumulate) paths = texelFetch(bounceSteps, pixel, 0);
   for (int i = lane; i < slices; i += stride) {
+    int slice = i / 2;
+    int word = slice / 2;
+    int shift = (slice % 2) * 16;
+    uint hits = 0u, previous = 0u;
+    uint work = (1u << limit) - 1u;
+    if (interleave && accumulate)
+      work = bitfieldExtract(paths[word], shift, 16) | (bitfieldExtract(paths.w, 2 * slice, 2) << 16);
+    if (work == 0u) continue;
     float phi = (float(i) + rotation) * (6.2831853 / float(slices));
     vec3 tangent = east * cos(phi) + north * sin(phi);
     float a = dot(n, tangent), b = max(0., dot(n, view));
@@ -60,7 +76,9 @@ void main() {
     // otherwise project thin bright edges into repeated bands on nearby walls.
     float jitter = fract(dot(seed, vec2(.754877666, .569840296)) +
                          float(i) * .618033989) - .5;
-    for (int j = 1; j <= limit; ++j) {
+    while (work != 0u) {
+      int j = 1 + findLSB(work);
+      work &= work - 1u;
       float t = (float(j) + jitter) / float(steps);
       vec2 at = uv + stepUv * (span * t * t);
       bool outside = any(lessThan(at, vec2(0.))) || any(greaterThanEqual(at, vec2(1.)));
@@ -84,15 +102,26 @@ void main() {
       // Integrate the newly visible angular interval in d(cos theta) d(phi).
       float mid = .5 * (horizon + high);
       float cosine = max(0., a * sqrt(max(0., 1. - mid * mid)) + b * mid);
+      uint bit = 1u << (j - 1);
       if (dot(n, direction) > 2. / 255.) {
         float weight = (high - horizon) * cosine;
-        if (dot(emitter, direction) < -2. / 255.)
+        // Keep both endpoints of every contributing angular interval.
+        // An unlit predecessor can raise the horizon, and a nearby face
+        // above the receiver can block sky even if it emits no light.
+        bool lit = dot(emitter, direction) < -2. / 255.;
+        if (lit || (direction.z > 0. && distanceM < skyReach)) hits |= previous | bit;
+        if (lit)
           reflected += source.rgb * weight;
         // Even an unlit face can hide sky within the shadow atlas footprint.
         if (accumulate && direction.z > 0.)
-          blocked += weight * (1. - smoothstep(.25, .75, distanceM));
+          blocked += weight * (1. - smoothstep(.25, skyReach, distanceM));
       }
+      previous = bit;
       horizon = high;
+    }
+    if (interleave && !accumulate) {
+      paths[word] |= (hits & 65535u) << shift;
+      paths.w |= (hits >> 16) << (2 * slice);
     }
     if (rearWeight <= 0. || accumulate || horizon >= 1.) continue;
     // Continue this angular slice behind the camera, from the rear image
@@ -143,5 +172,6 @@ void main() {
     colour = vec4((incident.rgb + bounce) / max(surface.rgb, vec3(1. / 255.)), loss);
     return;
   }
+  recordedSteps = paths;
   colour = vec4(bounce, depth);
 }
