@@ -1,0 +1,34 @@
+#version 430
+layout(local_size_x=128) in;
+layout(std430,binding=0) readonly buffer Bounds { vec4 spheres[]; };
+layout(std430,binding=1) readonly buffer Instances { float instances[]; };
+layout(std430,binding=2) writeonly buffer Visible { uvec2 groups[]; };
+layout(std430,binding=3) buffer Draw { uint corners, count; };
+uniform mat4 viewProjection;
+uniform float halfTile, margin;
+
+void main() {
+    uint id = gl_GlobalInvocationID.x;
+    uint plant = id / uint(spheres.length());
+    uint base = plant * 5u;
+    if (base >= uint(instances.length())) return;
+    uint group = id % uint(spheres.length());
+    vec4 sphere = spheres[group];
+    float angle = instances[base+3u], scale = instances[base+4u];
+    float c = cos(angle), s = sin(angle);
+    vec3 p = sphere.xyz * scale;
+    vec3 anchor = vec3(instances[base],instances[base+1u],instances[base+2u]);
+    vec3 point = vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z) + anchor;
+    vec2 pixel = (viewProjection * vec4(point,1.)).xy * halfTile;
+    // The tile origin and half-size are integers. A triangle must reach
+    // a half-integer on both axes to touch a sample. Expand the sphere for
+    // float32 transform error and for rasterizer subpixel snapping.
+    vec4 u = transpose(viewProjection)[0], v = transpose(viewProjection)[1];
+    float radius = abs(scale) * sphere.w;
+    vec4 bound = vec4(abs(anchor) + length(p) + radius, 1.);
+    float error = 64. * 1.1920929e-7 * (1. + dot(abs(u) + abs(v),bound));
+    vec2 extent = (radius * vec2(length(u.xyz), length(v.xyz)) + error) * halfTile + margin;
+    if (any(greaterThan(abs(pixel),vec2(halfTile)+extent))) return;
+    if (any(greaterThan(abs(fract(pixel)-.5),extent))) return;
+    groups[atomicAdd(count,1u)] = uvec2(base,group*corners);
+}
