@@ -83,7 +83,7 @@ class CutCellsTest(unittest.TestCase):
         cells = self.check_network([lines[i] if i % 2 else shapely.reverse(lines[i]) for i in order])
         self.assertEqual(len(cells), 2)
 
-    def test_long_adjacent_shells_remove_only_the_shared_chain(self):
+    def test_long_adjacent_shells_need_only_the_reference_polygonization(self):
         # Interleave both directions and preserve intermediate bends within a line.
         height = 99
         lines = [
@@ -96,7 +96,7 @@ class CutCellsTest(unittest.TestCase):
         lines = [lines[i] if i % 2 else shapely.reverse(lines[i]) for i in order]
         with patch.object(shapely, "polygonize", wraps=shapely.polygonize) as polygonize:
             result = self.check_network(lines)
-            self.assertEqual(len(polygonize.call_args.args[0]), 2 * height + 4)
+            polygonize.assert_called_once()  # check_network builds the GEOS reference.
         self.assertEqual(len(result), 2)
 
         # A detached island needs hole assignment. A bridge into the same
@@ -105,6 +105,16 @@ class CutCellsTest(unittest.TestCase):
         for extra in ([island], [island, shapely.LineString([(0, 2), (.5, 2)])]):
             result = self.check_network([*lines, *extra])
             self.assertEqual(shapely.get_num_interior_rings(result).sum(), 1)
+
+    def test_single_line_loop_needs_polygonization_even_beside_simple_walks(self):
+        angle = np.arange(16) * np.pi / 8
+        ring = np.column_stack((np.cos(angle), np.sin(angle)))
+        edges = shapely.linestrings(np.stack((ring, np.roll(ring, -1, axis=0)), axis=1))
+        lines = np.r_[edges, shapely.box(2, 2, 3, 3).boundary]
+        full = shapely.get_parts(shapely.polygonize(lines))
+        actual = _line_cells(shapely.get_coordinates(lines), shapely.get_num_coordinates(lines))
+        np.testing.assert_array_equal(shapely.to_wkb(actual), shapely.to_wkb(full))
+        self.assertEqual(len(actual), 2)
 
     def test_crossed_and_disconnected_networks(self):
         rng = np.random.default_rng(27)
@@ -158,7 +168,7 @@ class CutCellsTest(unittest.TestCase):
         xy[ids == 3, 1] = 1 + 1e-13
         self.assertIsNone(_line_cells(xy, sizes, ids))
 
-    def test_large_mesh_only_sends_the_perimeter_to_geos(self):
+    def test_large_mesh_skips_rebuilding_the_perimeter(self):
         size = 128
         a, b = np.indices((size, size + 1)).reshape(2, -1)
         edges = np.stack((np.column_stack((a, b)), np.column_stack((a + 1, b))), axis=1)
@@ -167,6 +177,5 @@ class CutCellsTest(unittest.TestCase):
         reference = shapely.get_parts(shapely.polygonize([border]))
         with patch.object(shapely, "polygonize", wraps=shapely.polygonize) as polygonize:
             result = cut_cells(border)
-            polygonize.assert_called_once()
-            self.assertEqual(len(polygonize.call_args.args[0]), 4 * size)
+            polygonize.assert_not_called()
         np.testing.assert_array_equal(shapely.to_wkb(result), shapely.to_wkb(reference))
