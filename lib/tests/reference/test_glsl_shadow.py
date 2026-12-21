@@ -969,6 +969,24 @@ void main() {
                 np.testing.assert_array_equal(rows[:-1, 2], np.tile(np.arange(17) * PART_CORNERS, 9))
                 np.testing.assert_array_equal(rows[:-1, 0], np.tile([PART_CORNERS] * 16 + [6], 9))
                 self.assertEqual(rows[-1, 1], 5 if shift == 0 else 0)
+
+            # A single placed tree has no instance spheres. Only its large
+            # crown needs commands, and the original placement must survive.
+            single = glsl.upload(ctx, program, "foliage", points, faces, places[1:2])
+            trunk = glsl.upload(ctx, program, "bark", squares, faces[:1], places[1:2])
+            stack.callback(single.release)
+            stack.callback(trunk.release)
+            draws = [trunk, single]
+            selector = glsl.ViewInstances(ctx, stack, draws, vao, {id(single): (points, faces)})
+            self.assertEqual(set(selector.jobs), {id(single)})
+            matrix = np.eye(4, dtype="f4")
+            list(glsl.view_batches(ctx, program, draws, matrix, indirect=selector))
+            selector.finish()
+            ctx.memory_barrier(glsl.moderngl.BUFFER_UPDATE_BARRIER_BIT)
+            rows = np.frombuffer(selector.commands.read(), "u4").reshape(-1, 5)
+            np.testing.assert_array_equal(rows[:, 1], side)
+            stream = np.frombuffer(selector.stream.read(), "f4").reshape(-1, 5)
+            np.testing.assert_array_equal(stream[rows[side == 1, 4]], np.tile(places[1], (8, 1)))
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_instance_occlusion_keeps_depth_ties_holes_and_near_plane_intersections(self):
