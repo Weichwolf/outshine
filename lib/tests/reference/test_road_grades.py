@@ -9,7 +9,7 @@ from outshine.architecture.transport.grade_constraints import (
     ROAD_CROSSFALL_LIMIT,
     corridor_faces,
 )
-from outshine.architecture.transport.heights import _face_gradients
+from outshine.architecture.transport.heights import _face_gradients, _gradient_weights
 from outshine.architecture.transport.rail_parameters import TRAM_GRADE_LIMIT
 from outshine.architecture.transport.road_benches import (
     RetainedRoadBench,
@@ -19,6 +19,7 @@ from outshine.architecture.transport.road_benches import (
 )
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_grades import (
+    GRADE_BUDGET,
     GradeMesh,
     _reserved_cells,
     _walk_contacts,
@@ -34,6 +35,7 @@ from outshine.architecture.transport.roadside_clearances import fit_roadside_ali
 from outshine.architecture.transport.street_landing_benches import landing_bench
 from outshine.architecture.transport.tram_grades import TRAM_CROSSLEVEL_M
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.architecture.transport.weighted_heights._solve import solve
 from outshine.geometry.geodesy import local_metric
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
@@ -56,6 +58,37 @@ from outshine.world.road_terrain import (
     terrain_tiles,
 )
 from outshine.world.view import support_height
+
+
+class AxialGradeTest(unittest.TestCase):
+    def fit(self, target, frames, fixed, **options):
+        xy = np.array([[0., 0.], [1., 0.], [0., 1.]])
+        faces = np.tile([0, 1, 2], (len(frames), 1))
+        return solve(
+            faces, target, np.asarray(frames), _gradient_weights(xy, faces),
+            fixed, target[fixed], np.ones(3), GRADE_BUDGET, **options,
+        )
+
+    def test_both_signs_bound_only_the_selected_axis(self):
+        for sign in (-1, 1):
+            heights, report = self.fit(
+                np.array([0., 3. * sign, 4.]), [[[1., 0.], [0., 0.]]], [0],
+            )
+            np.testing.assert_allclose(heights, [0., sign, 4.], atol=1e-7)
+            self.assertEqual(report["matrix_shape"], [3, 3])
+
+    def test_axial_and_circular_limits_bind_together(self):
+        frames = [np.diag([1., 0.]), np.eye(2) / 2]
+        heights, report = self.fit(np.array([0., 3., 4.]), frames, [0])
+        np.testing.assert_allclose(heights, [0., 1., np.sqrt(3.)], atol=1e-6)
+        self.assertEqual(report["matrix_shape"], [6, 3])
+
+    def test_softened_axis_keeps_slack_on_the_original_face(self):
+        frames = [np.diag([1., 0.]), np.eye(2) / 2]
+        heights, _ = self.fit(
+            np.array([0., 1.5, 4.]), frames, [0, 1], excess_limits=np.array([.5, 0.]),
+        )
+        np.testing.assert_allclose(heights, [0., 1.5, np.sqrt(1.75)], atol=1e-6)
 
 
 class RoadGradeTest(unittest.TestCase):
