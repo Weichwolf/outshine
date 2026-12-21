@@ -357,6 +357,7 @@ from outshine.terrain.wall_ground import WallGround
 from outshine.water.shore_grade import (
     SHORE_REACH_M,
     bank_paving,
+    bank_walks,
     paved_revetments,
     shore_grade,
 )
@@ -4237,7 +4238,7 @@ def _fit_ground_contacts(
     if len(banks):
         crests = shore_walls(meshes, "ground", source, shore, dry_banks=banks)
         if crests:
-            walks = roads["sidewalk"].union(roads["paving"])
+            walks = bank_walks(roads, crests)
             bank_walk_edge = bank_walk_edges(
                 crests, walks, extent.difference(bodies), crossings
             )
