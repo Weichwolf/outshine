@@ -5,6 +5,7 @@ import numpy as np
 from outshine.geometry.geodesy import LocalMetricFrame
 from outshine.rendering.water_reflection import (
     ReflectionPlane,
+    ReflectionReceivers,
     receiver_distances,
     reflection_planes,
     reflection_range,
@@ -22,6 +23,36 @@ def flat_water(footprint, height):
 
 
 class WaterReflectionTests(TestCase):
+    def test_travel_rechecks_shoreline_crossings_and_reach_in_source_order(self):
+        from unittest.mock import Mock
+
+        lake = flat_water(box(-1, 650, 1, 660), 0.)
+        distant = flat_water(box(-1, 6001, 1, 6010), 0.)
+        river = flat_water(box(-10, 1, 10, 5), 0.)
+        river.profile = True
+        river.heights = lambda _, xy: 2. + .001 * xy[:, 1]
+        for body in (lake, distant):
+            body.heights = Mock(wraps=body.heights)
+        camera = SimpleNamespace(
+            eye=np.array([0., 0., 1.]), frame=None, water_plan=(lake, distant, river),
+        )
+        index = ReflectionReceivers(camera)
+
+        def sample(north, altitude):
+            camera.eye[:] = [0., north, altitude]
+            return [(body, plane.height, plane.reach_m) for body, plane, _ in index.at(camera)]
+
+        self.assertEqual(sample(0., 1.), [(river, 2., 650.)])
+        distant.heights.assert_not_called()
+        self.assertEqual(sample(.5, 1.), [(lake, 0., 650.), (river, 2.0005, 650.)])
+        self.assertEqual(sample(-.5, 1.), [(river, 1.9995, 650.)])
+        self.assertEqual(sample(0., 4.), [(lake, 0., 800.), (river, 2., 650.)])
+        self.assertEqual(sample(1., 40.), [(lake, 0., 6000.), (river, 2.001, 650.)])
+        self.assertEqual(sample(2., 40.), [(lake, 0., 6000.), (distant, 0., 6000.), (river, 2.002, 650.)])
+        self.assertEqual(sample(0., 1.), [(river, 2., 650.)])
+        lake.heights.assert_called_once()
+        distant.heights.assert_called_once()
+
     def test_reflection_clip_preserves_the_first_visible_normal(self):
         try:
             from outshine.rendering import glsl

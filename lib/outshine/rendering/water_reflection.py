@@ -82,14 +82,15 @@ def fit_plane(world, body, xy, level):
     return ReflectionPlane.through(world.eye[:2], level, gradient)
 
 
-def level_reflection_plane(world, body):
-    """A local tangent capture for still water with a distant curved receiver."""
-    height = float(body.heights(world.frame, np.zeros((1, 2)))[0])
-    reach = np.clip(
-        (world.eye[2] - height) / MIN_RECEIVER_DEPRESSION,
+def _level_reach(altitude, height):
+    return np.clip(
+        (altitude - height) / MIN_RECEIVER_DEPRESSION,
         REFLECTION_RANGE_M,
         MAX_LEVEL_REFLECTION_RANGE_M,
     )
+
+
+def _level_plane(world, height, reach):
     # Match the receiver against the ellipsoidal stage in the local XY frame.
     latitude = getattr(world.frame, "lat", None)
     curvature = (
@@ -117,24 +118,42 @@ def receiver_distances(eye, rays, plane):
     )
 
 
+class ReflectionReceivers:
+    """Keep shoreline distances and still-water heights in one fitted frame."""
+
+    def __init__(self, world):
+        self.bodies = tuple(world.water_plan) if not getattr(world, "submerged", None) else ()
+        self.origin = world.eye[:2].copy()
+        point = shapely.Point(self.origin)
+        self.distance = shapely.distance([body.footprint for body in self.bodies], point)
+        self.profiled = np.array([getattr(body, "profile", None) is not None for body in self.bodies], dtype=bool)
+        self.heights = np.full(len(self.bodies), np.nan)
+
+    def at(self, world):
+        # Distance to a footprint changes by at most the horizontal step.
+        # Recheck only shorelines that can cross the current reach boundary.
+        step = np.linalg.norm(world.eye[:2] - self.origin) + 1e-7
+        lower = self.distance - step
+        missing = np.isnan(self.heights) & ~self.profiled & (lower <= MAX_LEVEL_REFLECTION_RANGE_M)
+        for i in np.flatnonzero(missing):
+            self.heights[i] = self.bodies[i].heights(world.frame, np.zeros((1, 2)))[0]
+        reach = _level_reach(world.eye[2], self.heights)
+        reach[self.profiled] = REFLECTION_RANGE_M
+        point = shapely.Point(world.eye[:2])
+        for i in np.flatnonzero(lower <= reach):
+            body = self.bodies[i]
+            if self.distance[i] + step >= reach[i] and body.footprint.distance(point) >= reach[i]:
+                continue
+            if self.profiled[i]:
+                level = float(body.heights(world.frame, world.eye[None, :2])[0])
+                plane = ReflectionPlane.through(world.eye[:2], level, (0, 0))
+            else:
+                plane = _level_plane(world, float(self.heights[i]), reach[i])
+            yield body, plane, bool(self.profiled[i])
+
+
 def reflection_receivers(world):
-    """Collect water within reach once per eye, independent of camera heading."""
-    if getattr(world, "submerged", None):
-        return
-    viewpoint = shapely.Point(world.eye[:2])
-    for body in world.water_plan:
-        profiled = getattr(body, "profile", None) is not None
-        limit = REFLECTION_RANGE_M if profiled else MAX_LEVEL_REFLECTION_RANGE_M
-        shoreline_distance = body.footprint.distance(viewpoint)
-        if shoreline_distance >= limit:
-            continue
-        if profiled:
-            level = float(body.heights(world.frame, world.eye[None, :2])[0])
-            plane = ReflectionPlane.through(world.eye[:2], level, (0, 0))
-        else:
-            plane = level_reflection_plane(world, body)
-        if shoreline_distance < plane.reach_m:
-            yield body, plane, profiled
+    return ReflectionReceivers(world).at(world)
 
 
 def reflection_planes(world, *, receivers=None):

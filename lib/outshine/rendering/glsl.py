@@ -167,10 +167,10 @@ from outshine.rendering.track_visibility import near_clip_bounds, track_probe
 from outshine.rendering.water_plant_compute import plant_face_filter
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
+    ReflectionReceivers,
     camera_axes,
     reflection_axes,
     reflection_planes,
-    reflection_receivers,
 )
 from outshine.rendering.water_transmission import (
     APERTURE_BORDER_FRAGMENT,
@@ -2773,7 +2773,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
 
     origin_eye = world.eye
     origin_support = world.support
-    receivers = tuple(reflection_receivers(world)) if rotating else None
+    receiver_index = ReflectionReceivers(world) if rotating else None
+    receivers = tuple(receiver_index.at(world)) if rotating else None
     banks = []
     if rotating:
         banks = [PaneBank.prepare(v, f, world.eye) for v, f in panes if len(f)]
@@ -2788,7 +2789,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         for score, candidate in candidates:
             if score > best:
                 best, pane = score, candidate
-        planes = reflection_planes(world, receivers=receivers if world.eye is origin_eye else None)
+        current = receivers if world.eye is origin_eye else receiver_index.at(world)
+        planes = reflection_planes(world, receivers=current)
         scale = max(1.0, 2.0 / np.linalg.norm(up))
         wide = m.copy()
         wide[:2] /= scale
