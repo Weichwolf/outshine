@@ -47,6 +47,16 @@ class CutSamplesTest(unittest.TestCase):
             for result, expected in zip(actual, triangulate_polygons(full[rows]), strict=True):
                 np.testing.assert_array_equal(result, expected)
 
+            # A material group can select only numeric cells or only holes.
+            # Neither group needs to merge two triangle streams.
+            packed = np.flatnonzero(batch.counts)
+            holes = np.flatnonzero(shapely.get_num_interior_rings(full))
+            for selected, triangulate in ((packed[::-1], self.fail), (np.repeat(holes, 2), _cell_triangles)):
+                actual = batch.triangulate(selected, triangulate)
+                expected = triangulate_polygons(full[selected])
+                for values, reference in zip(actual, expected, strict=True):
+                    np.testing.assert_array_equal(values, reference)
+
     def test_convex_scan_matches_horizontal_vertical_and_thin_rings(self):
         points = np.array([
             [(0, 0), (0, 2), (1, 1)],

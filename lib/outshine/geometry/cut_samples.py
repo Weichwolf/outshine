@@ -88,12 +88,21 @@ class CutSamples:
             rows = np.arange(len(self.counts))
         counts = self.counts[rows]
         other = counts == 0
-        extra, parents = triangulate(self.polygons[rows[other]])
-        counts[other] = np.bincount(parents, minlength=other.sum())
+        if other.all():
+            return triangulate(self.polygons[rows])
+        extra = None
+        if other.any():
+            extra, parents = triangulate(self.polygons[rows[other]])
+            counts[other] = np.bincount(parents, minlength=other.sum())
         owner = np.repeat(np.arange(len(rows)), counts)
-        xy = np.empty((len(owner), 3, 2))
-        slots = np.flatnonzero(~other[owner])
+        # Gather packed triangles directly into output order. Slots for
+        # general polygons are filled by the triangulator below.
         offset = self.starts[rows] - (counts.cumsum() - counts)
-        xy[slots] = self.triangles.take(slots + offset[owner[slots]], axis=0)
-        xy[other[owner]] = extra
+        source = np.arange(len(owner)) + offset[owner]
+        if extra is None:
+            return self.triangles.take(source, axis=0), owner
+        missing = other[owner]
+        source[missing] = 0
+        xy = self.triangles.take(source, axis=0)
+        xy[missing] = extra
         return xy, owner
