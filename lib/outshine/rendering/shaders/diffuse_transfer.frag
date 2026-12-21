@@ -63,6 +63,101 @@ void gatherRear(int j, vec2 uv, vec2 pole, vec2 radial, float extent, float dept
   horizon = high;
 }
 
+const int steps = 12;
+const float skyReach = .75;
+
+struct RaySample {
+  ivec2 pixel;
+  vec2 centre;
+  bool outside;
+  bool valid;
+  float axial;
+#ifdef PACKED_HITS
+  uint normal;
+#else
+  vec3 light;
+#endif
+};
+
+RaySample sampleRay(int j, float jitter, float span, vec2 uv, vec2 stepUv, vec2 size) {
+  float t = (float(j) + jitter) / float(steps);
+  vec2 at = uv + stepUv * (span * t * t);
+  bool outside = any(lessThan(at, vec2(0.))) || any(greaterThanEqual(at, vec2(1.)));
+  float scale = outside ? surroundScale : 1.;
+  vec2 extent = outside ? vec2(textureSize(surroundLight, 0)) : size;
+  vec2 sampleUv = (at - .5) / scale + .5;
+  RaySample samplePoint;
+  samplePoint.valid = all(greaterThanEqual(sampleUv, vec2(0.))) &&
+                      all(lessThan(sampleUv, vec2(1.))) && (!outside || surroundScale > 1.);
+  // A speculative second lookup may fall beyond the last valid sample.
+  ivec2 q = ivec2(clamp(sampleUv * extent, vec2(0.), extent - 1.));
+  samplePoint.pixel = q;
+  samplePoint.centre = ((vec2(q) + .5) / extent - .5) * scale + .5;
+  samplePoint.outside = outside;
+#ifdef PACKED_HITS
+  uvec2 hit = outside ? uvec2(0) : texelFetch(hitMap, q, 0).rg;
+  samplePoint.axial = outside ? texelFetch(surroundLight, q, 0).a : uintBitsToFloat(hit.x);
+  samplePoint.normal = hit.y;
+#else
+  vec4 source = outside ? texelFetch(surroundLight, q, 0) : texelFetch(outgoing, q, 0);
+  samplePoint.axial = source.a;
+  samplePoint.light = source.rgb;
+#endif
+  return samplePoint;
+}
+
+struct Receiver {
+  vec3 point;
+  vec3 normal;
+  vec3 view;
+  float pixelWidth;
+};
+
+void integrateSample(RaySample s, int j, Receiver receiver, float a, float b, inout float horizon,
+                     inout uint previous, inout uint hits, inout vec3 reflected, inout float blocked) {
+  ivec2 q = s.pixel;
+  float axial = s.axial;
+  bool outside = s.outside;
+  vec3 delta = ray(s.centre) * axial - receiver.point;
+  float distanceM = length(delta);
+  if (axial <= 0. || distanceM < 2. * receiver.pixelWidth) return;
+  vec3 direction = delta / distanceM;
+  float high = dot(direction, receiver.view);
+  if (high <= horizon) return;
+#ifdef PACKED_HITS
+  vec4 localNormal = unpackUnorm4x8(s.normal);
+#else
+  vec4 localNormal = outside ? vec4(0.) : texelFetch(normals, q, 0);
+#endif
+  vec3 emitter = (outside ? texelFetch(surroundNormals, q, 0) : localNormal).xyz * 2. - 1.;
+  // Integrate the newly visible angular interval in d(cos theta) d(phi).
+  float mid = .5 * (horizon + high);
+  float cosine = max(0., a * sqrt(max(0., 1. - mid * mid)) + b * mid);
+  uint bit = 1u << (j - 1);
+  if (dot(receiver.normal, direction) > 2. / 255.) {
+    float weight = (high - horizon) * cosine;
+    // Keep both endpoints of every contributing angular interval.
+    // An unlit predecessor can raise the horizon, and a nearby face
+    // above the receiver can block sky even if it emits no light.
+    bool lit = dot(emitter, direction) < -2. / 255.;
+    if (lit || (direction.z > 0. && distanceM < skyReach)) hits |= previous | bit;
+    if (lit) {
+#ifdef PACKED_HITS
+      ivec2 sourceSlot = accumulate ? firstBounceSlot(q) : q;
+      vec3 light = (outside ? texelFetch(surroundLight, q, 0) : texelFetch(outgoing, sourceSlot, 0)).rgb;
+#else
+      vec3 light = s.light;
+#endif
+      reflected += light * weight;
+    }
+    // Even an unlit face can hide sky within the shadow atlas footprint.
+    if (accumulate && direction.z > 0.)
+      blocked += weight * (1. - smoothstep(.25, skyReach, distanceM));
+  }
+  previous = bit;
+  horizon = high;
+}
+
 void main() {
   ivec2 pixel = ivec2(gl_FragCoord.xy);
   vec2 size = vec2(textureSize(outgoing, 0));
@@ -88,9 +183,8 @@ void main() {
   float blocked = 0.;
   vec3 reflected = vec3(0.);
   const int slices = 12;
-  const int steps = 12;
-  const float skyReach = .75;
   float pixelWidth = depth * 2. * length(up) / size.y;
+  Receiver receiver = Receiver(point, n, view, pixelWidth);
   // Form factors depend on projected solid angle. Scale the search with depth.
   float span = max(1., 2. * length(up));
   int limit = surroundScale <= 1. ? steps : steps + steps / 2;
@@ -131,63 +225,27 @@ void main() {
     // otherwise project thin bright edges into repeated bands on nearby walls.
     float jitter = fract(dot(seed, vec2(.754877666, .569840296)) +
                          float(i) * .618033989) - .5;
-    while (work != 0u) {
-      int j = 1 + findLSB(work);
-      work &= work - 1u;
-      float t = (float(j) + jitter) / float(steps);
-      vec2 at = uv + stepUv * (span * t * t);
-      bool outside = any(lessThan(at, vec2(0.))) || any(greaterThanEqual(at, vec2(1.)));
-      if (outside && surroundScale <= 1.) break;
-      float scale = outside ? surroundScale : 1.;
-      vec2 extent = outside ? vec2(textureSize(surroundLight, 0)) : size;
-      vec2 sampleUv = (at - .5) / scale + .5;
-      if (any(lessThan(sampleUv, vec2(0.))) || any(greaterThanEqual(sampleUv, vec2(1.)))) break;
-      ivec2 q = ivec2(sampleUv * extent);
-      // Test geometry before fetching radiance. Only lit intervals need colour.
-#ifdef PACKED_HITS
-      uvec2 hit = outside ? uvec2(0) : texelFetch(hitMap, q, 0).rg;
-      float axial = outside ? texelFetch(surroundLight, q, 0).a : uintBitsToFloat(hit.x);
-#else
-      vec4 source = outside ? texelFetch(surroundLight, q, 0) : texelFetch(outgoing, q, 0);
-      float axial = source.a;
-#endif
-      vec2 centre = ((vec2(q) + .5) / extent - .5) * scale + .5;
-      vec3 delta = ray(centre) * axial - point;
-      float distanceM = length(delta);
-      if (axial <= 0. || distanceM < 2. * pixelWidth) continue;
-      vec3 direction = delta / distanceM;
-      float high = dot(direction, view);
-      if (high <= horizon) continue;
-#ifdef PACKED_HITS
-      vec4 localNormal = unpackUnorm4x8(hit.y);
-#else
-      vec4 localNormal = outside ? vec4(0.) : texelFetch(normals, q, 0);
-#endif
-      vec3 emitter = (outside ? texelFetch(surroundNormals, q, 0) : localNormal).xyz * 2. - 1.;
-      // Integrate the newly visible angular interval in d(cos theta) d(phi).
-      float mid = .5 * (horizon + high);
-      float cosine = max(0., a * sqrt(max(0., 1. - mid * mid)) + b * mid);
-      uint bit = 1u << (j - 1);
-      if (dot(n, direction) > 2. / 255.) {
-        float weight = (high - horizon) * cosine;
-        // Keep both endpoints of every contributing angular interval.
-        // An unlit predecessor can raise the horizon, and a nearby face
-        // above the receiver can block sky even if it emits no light.
-        bool lit = dot(emitter, direction) < -2. / 255.;
-        if (lit || (direction.z > 0. && distanceM < skyReach)) hits |= previous | bit;
-        if (lit) {
-#ifdef PACKED_HITS
-          ivec2 sourceSlot = accumulate ? firstBounceSlot(q) : q;
-          vec4 source = outside ? texelFetch(surroundLight, q, 0) : texelFetch(outgoing, sourceSlot, 0);
-#endif
-          reflected += source.rgb * weight;
-        }
-        // Even an unlit face can hide sky within the shadow atlas footprint.
-        if (accumulate && direction.z > 0.)
-          blocked += weight * (1. - smoothstep(.25, skyReach, distanceM));
+    // Launch pairs of independent texture reads for the dense first
+    // bounce. Its 12 or 18 steps form complete pairs. Integrate in
+    // order because each interval starts at the preceding horizon.
+    // The second bounce follows only the recorded steps.
+    if (interleave && !accumulate) {
+      for (int j = 1; j <= limit; j += 2) {
+        RaySample first = sampleRay(j, jitter, span, uv, stepUv, size);
+        RaySample second = sampleRay(j + 1, jitter, span, uv, stepUv, size);
+        if (!first.valid) break;
+        integrateSample(first, j, receiver, a, b, horizon, previous, hits, reflected, blocked);
+        if (!second.valid) break;
+        integrateSample(second, j + 1, receiver, a, b, horizon, previous, hits, reflected, blocked);
       }
-      previous = bit;
-      horizon = high;
+    } else {
+      while (work != 0u) {
+        int j = 1 + findLSB(work);
+        work &= work - 1u;
+        RaySample hit = sampleRay(j, jitter, span, uv, stepUv, size);
+        if (!hit.valid) break;
+        integrateSample(hit, j, receiver, a, b, horizon, previous, hits, reflected, blocked);
+      }
     }
     if (interleave && !accumulate)
       paths |= uvec2(hits & 511u, hits >> 9) << shift;
