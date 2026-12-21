@@ -1437,8 +1437,10 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume, *, dept
     depth["skylightShadowTransmission"].value = 0.0
     prog["skylightShadowTile"].value = (0, origin_y, SKYLIGHT_TILE)
     matrices = np.asarray(projections).transpose(0, 2, 1).astype("f4")
-    prog["skylightProjection"].write(matrices.tobytes())
-    prog["skylightDirection"].write(directions.astype("f4").tobytes())
+    # Orthographic receivers need only the first three rows. Store the
+    # incident direction in the spare row of each column-major transform.
+    matrices[:, :3, 3] = directions
+    prog["skylightFrame"].write(matrices.tobytes())
     prog["skylightRadiance"].write(
         sample_radiance(radiance, directions).astype("f4").tobytes()
     )

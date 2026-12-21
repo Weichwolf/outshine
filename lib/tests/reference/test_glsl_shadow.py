@@ -333,10 +333,9 @@ void main() {
             program["skylightCentre"].value = (0, 0, 0)
             program["skylightFade"].value = (36, 48)
             program["skylightInverseDepth"].value = 1. / 256
-            program["skylightProjection"].write(np.eye(4, dtype="f4").tobytes() * 8)
-            program["skylightDirection"].write(
-                np.array([0, 0, 1], dtype="f4").tobytes() * 8
-            )
+            frame = np.eye(4, dtype="f4")
+            frame[2, 3] = 1.
+            program["skylightFrame"].write(frame.tobytes() * 8)
             program["skylightRadiance"].write(
                 np.array([0.25, 0.125, 0.0625], dtype="f4").tobytes() * 8
             )
@@ -453,9 +452,10 @@ void main() {
             program["skylightCentre"].value = (0, 0, 0)
             program["skylightFade"].value = (36, 48)
             program["skylightInverseDepth"].value = 1. / 256
-            program["skylightProjection"].write(np.eye(4, dtype="f4").tobytes() * 8)
-            directions = np.repeat(np.array(((.8, 0, .6), (-.8, 0, .6)), dtype="f4"), 4, axis=0)
-            program["skylightDirection"].write(directions.tobytes())
+            frames = np.tile(np.eye(4, dtype="f4"), (8, 1, 1))
+            frames[:4, :3, 3] = (.8, 0, .6)
+            frames[4:, :3, 3] = (-.8, 0, .6)
+            program["skylightFrame"].write(frames.tobytes())
             program["skylightRadiance"].write(np.ones((8, 3), dtype="f4").tobytes())
             depth.use()
             depth.clear(depth=1)
@@ -523,6 +523,11 @@ void main() {
                     shadows.use()
                     shadows.clear(depth=1)
                     glsl.render_skylight(ctx, program, bindings, world, sky, 0, volume, depth=depth)
+                    if not frames:
+                        # The incident direction is opposite the depth axis.
+                        data = np.frombuffer(program["skylightFrame"].read(), dtype="f4")
+                        rows = data.reshape(-1, 4, 4).transpose(0, 2, 1)
+                        np.testing.assert_allclose(rows[:, 3, :3], -rows[:, 2, :3] * (volume.span[1] / 2))
                     target.use()
                     target.clear(depth=1)
                     atlas.use(0)
