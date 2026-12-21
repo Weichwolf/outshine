@@ -312,9 +312,8 @@ void main() {
             self.skipTest(f"GLSL context unavailable: {error}")
 
         with context as ctx:
-            fragment = glsl.shader(glsl.HERE / "reference.frag")
-            fragment = fragment.replace("#version 410 core", "#version 410 core\n#define OUTSHINE_LOCAL_SKYLIGHT", 1)
-            fragment = fragment[:fragment.rindex("void main(){")] + """
+            fragment = glsl.shader(glsl.HERE / "shadow.frag")
+            fragment = fragment[:fragment.rindex("void main()")] + """
 uniform float leafDepth;
 void main() {
   if (!castsSkylightShadow(vec3(0., 0., leafDepth))) discard;
@@ -432,19 +431,22 @@ void main() {
             program["shadowDepth"].value = 0
             ctx.enable(moderngl.DEPTH_TEST)
             frames = []
-            for centre in centres:
-                volume = glsl.SkylightVolume(centre, (24., 64.), (8., 10.))
-                placeholder.use(0)
-                shadows.use()
-                shadows.clear(depth=1)
-                glsl.render_skylight(ctx, program, casters, world, sky, 0, volume)
-                target.use()
-                target.clear(depth=1)
-                atlas.use(0)
-                program["viewProjection"].write(projection.T.astype("f4").tobytes())
-                receiver.vao.render()
-                data = target.read(components=3, dtype="f4")
-                frames.append(np.frombuffer(data, dtype="f4").reshape(-1, 3)[:, :2])
+            with ExitStack() as resources:
+                depth = glsl.shadow_program(ctx, resources)
+                bindings = [glsl.depth_batch(ctx, depth, batch, resources) for batch in casters]
+                for centre in centres:
+                    volume = glsl.SkylightVolume(centre, (24., 64.), (8., 10.))
+                    placeholder.use(0)
+                    shadows.use()
+                    shadows.clear(depth=1)
+                    glsl.render_skylight(ctx, program, bindings, world, sky, 0, volume, depth=depth)
+                    target.use()
+                    target.clear(depth=1)
+                    atlas.use(0)
+                    program["viewProjection"].write(projection.T.astype("f4").tobytes())
+                    receiver.vao.render()
+                    data = target.read(components=3, dtype="f4")
+                    frames.append(np.frombuffer(data, dtype="f4").reshape(-1, 3)[:, :2])
             for batch in (*casters, receiver):
                 batch.release()
             for resource in (target, shadows, placeholder, atlas, program):
@@ -793,7 +795,6 @@ void main() {
             source = glsl.shader(glsl.HERE / "reference.frag")
             fragment = source[: source.rindex("void main(){")] + """
 void main() {
-    if (shadowPass) discard;
     // At each transition, .92 lies halfway through the .84 to 1 fade.
     float x[5] = float[5](0., .92 * 48., 100., .92 * 192., 220.);
     vec3 p = vec3(x[int(gl_FragCoord.x)], 12., 0.);
@@ -811,7 +812,7 @@ void main() {
             # Populate the production matrices and tile addresses, then supply
             # controlled blocker depths instead of drawing a particular tree.
             with patch.object(glsl, "draw_shadow_depth"):
-                glsl.render_shadows(ctx, program, [], world, tiles)
+                glsl.render_shadows(ctx, program, [], world, tiles, depth=program)
             quad = ctx.vertex_array(program, [])
             view = ctx.simple_framebuffer((5, 1), components=1, dtype="f4")
 

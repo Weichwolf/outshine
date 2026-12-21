@@ -145,7 +145,6 @@ uniform vec4 waterWaveFilter;  // Phase footprint fade start/end, grazing floor,
 uniform vec3 waterWhitecaps;    // Mean coverage, crest threshold, transition width.
 uniform vec3 reflectionRight, reflectionUp;
 uniform float maxReflectionShift;
-uniform bool shadowPass;
 uniform bool blendDetailAxes, overlayBlendAxes, beddedDetail, beddedOverlay;
 uniform vec2 beddingAngular, beddingAmplitude;
 uniform vec3 detailBedding, overlayBedding;
@@ -652,13 +651,6 @@ vec3 viewAerial(vec3 light, vec3 ray, float distanceKm) {
 }
 
 void main(){
-  if (shadowPass) {
-#ifdef OUTSHINE_LOCAL_SKYLIGHT
-    if (!castsSkylightShadow(point)) discard;
-#endif
-    gl_FragDepth=gl_FragCoord.z;
-    return;
-  }
   bool clipped = reflectionCapture && dot(reflectionClip,vec4(point,1.)) < 0.;
   if (glazingPass == 1 || glazingPass == 3) {
     if (regionalLimits.x > 0.) {

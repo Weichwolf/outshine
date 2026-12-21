@@ -117,7 +117,11 @@ from outshine.rendering.lunar import (
     reflected_moon_parameters,
     visible_lunar_image,
 )
-from outshine.rendering.pane_reflection import MIN_SCREEN_FRACTION, pane_candidate
+from outshine.rendering.pane_reflection import (
+    MIN_SCREEN_FRACTION,
+    PaneBank,
+    pane_candidate,
+)
 from outshine.rendering.refracted_bed import (
     BED_BUFFER_BYTES,
     BED_DECLARATIONS,
@@ -1023,7 +1027,22 @@ def shadow_atlas_layout():
     return (width, height), side, tiles
 
 
-def render_shadows(ctx, prog, draws, world, tiles, direction=None):
+def shadow_program(ctx, resources):
+    depth = ctx.program(
+        vertex_shader=shader(HERE / "reference.vert"), fragment_shader=shader(HERE / "shadow.frag")
+    )
+    resources.callback(depth.release)
+    return depth
+
+
+def depth_batch(ctx, depth, batch, resources):
+    """Borrow position, index and instance buffers for the depth shader."""
+    vao = shadow_vao(ctx, depth, batch, batch.instances)
+    resources.callback(vao.release)
+    return replace(batch, vao=vao)
+
+
+def render_shadows(ctx, prog, draws, world, tiles, direction=None, *, depth):
     regional = shadow_projection(world, REGIONAL_SHADOW_SPAN, 1000, direction=direction)
     mid = shadow_projection(
         world, (MID_SHADOW_WIDTH, LOCAL_SHADOW_SPAN[1]), 48,
@@ -1055,16 +1074,14 @@ def render_shadows(ctx, prog, draws, world, tiles, direction=None):
         prog[matrix].write(projection.T.astype("f4").tobytes())
         prog[tile_uniform].value = tiles[tile_uniform]
     caster_lists = [
-        shadow_casters(ctx, prog, draws, matrix) for _, _, matrix in passes
+        shadow_casters(ctx, depth, draws, matrix) for _, _, matrix in passes
     ]
-    prog["shadowPass"].value = True
     query = ctx.query(time=True)
     with query:
         for (_, tile_uniform, matrix), (casters, _) in zip(
             passes, caster_lists, strict=True
         ):
-            draw_shadow_depth(ctx, prog, casters, matrix, tiles[tile_uniform])
-    prog["shadowPass"].value = False
+            draw_shadow_depth(ctx, depth, casters, matrix, tiles[tile_uniform])
     for _, resources in caster_lists:
         for resource in resources:
             resource.release()
@@ -1125,13 +1142,7 @@ def draw_spotlight_depth(ctx, draws, projections, columns, size):
             fragment_shader="#version 410 core\nvoid main() {}",
         )
         stack.callback(depth.release)
-        batches = []
-        for batch in draws:
-            if not casts_opaque_shadow(batch):
-                continue
-            vao = shadow_vao(ctx, depth, batch, batch.instances)
-            stack.callback(vao.release)
-            batches.append(replace(batch, vao=vao))
+        batches = [depth_batch(ctx, depth, b, stack) for b in draws if casts_opaque_shadow(b)]
         for i, projection in enumerate(projections):
             tile = (i % columns * size, i // columns * size, size)
             casters, filtered = shadow_casters(
@@ -1283,7 +1294,7 @@ class SkylightCasters:
                 yield transmission, casters, filtered
 
 
-def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume):
+def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume, *, depth):
     columns, rows = SKYLIGHT_ATLAS_TILES
     count = columns * rows
     strata = np.arange(count) + 0.5
@@ -1315,9 +1326,8 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume):
     with ExitStack() as shared:
         centre = volume.centre + volume.forward_offset * world.look
         for transmission, batches in by_transmission.items():
-            by_transmission[transmission] = list(skylight_batches(ctx, prog, batches, centre, volume.span, shared))
+            by_transmission[transmission] = list(skylight_batches(ctx, depth, batches, centre, volume.span, shared))
         packed = SkylightCasters(by_transmission)
-        prog["shadowPass"].value = True
         query = ctx.query(time=True)
         with query:
             for i, (matrix, direction) in enumerate(zip(projections, directions, strict=True)):
@@ -1327,15 +1337,14 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume):
                     SKYLIGHT_TILE,
                 )
                 translation = np.rint(matrix[:2, 3] * (0.5 * SKYLIGHT_TILE)).astype(int)
-                prog["skylightSampleOffset"].value = tuple(translation + tile[:2])
-                prog["skylightSampleDirection"].value = tuple(direction)
-                for transmission, casters, resources in packed.project(ctx, prog, matrix):
-                    prog["skylightShadowTransmission"].value = transmission
-                    draw_shadow_depth(ctx, prog, casters, matrix, tile)
+                depth["skylightSampleOffset"].value = tuple(translation + tile[:2])
+                depth["skylightSampleDirection"].value = tuple(direction)
+                for transmission, casters, resources in packed.project(ctx, depth, matrix):
+                    depth["skylightShadowTransmission"].value = transmission
+                    draw_shadow_depth(ctx, depth, casters, matrix, tile)
                     for resource in resources:
                         resource.release()
-    prog["skylightShadowTransmission"].value = 0.0
-    prog["shadowPass"].value = False
+    depth["skylightShadowTransmission"].value = 0.0
     prog["skylightShadowTile"].value = (0, origin_y, SKYLIGHT_TILE)
     matrices = np.asarray(projections).transpose(0, 2, 1).astype("f4")
     prog["skylightProjection"].write(matrices.tobytes())
@@ -2746,12 +2755,19 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     shore = world.shore_appearance
 
     receivers = tuple(reflection_receivers(world)) if rotating else None
+    banks = []
+    if rotating:
+        banks = [PaneBank.prepare(v, f, world.eye) for v, f in panes if len(f)]
+        panes.clear()
 
     def camera_views(m, up, volume):
         pane = None
         best = MIN_SCREEN_FRACTION
-        for v, f in panes:
-            score, candidate = pane_candidate(v, f, world.eye, m)
+        candidates = (
+            (bank.candidate(world.eye, m) for bank in banks)
+            if rotating else (pane_candidate(v, f, world.eye, m) for v, f in panes)
+        )
+        for score, candidate in candidates:
             if score > best:
                 best, pane = score, candidate
         planes = reflection_planes(world, receivers=receivers)
@@ -3043,6 +3059,18 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         for buffer in (batch.points, batch.indices, batch.instances, *batch.vertex_buffers)
     )
 
+    depth = shadow_program(ctx, resources)
+    sun_draws, sky_draws = [], []
+    for batch in draws:
+        if not casts_opaque_shadow(batch):
+            continue
+        caster = depth_batch(ctx, depth, batch, resources)
+        sun_draws.append(caster)
+        # Only foliage substitutes a separate mesh for diffuse shadowing.
+        if (foliage := skylight_foliage.get(id(batch))) is not None:
+            caster = depth_batch(ctx, depth, foliage, resources)
+        sky_draws.append(caster)
+
     def draw_frame(look):
         start = perf_counter()
         cpu_start = thread_time()
@@ -3088,13 +3116,12 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         shadow_target.use()
         shadow_target.clear(depth=1)
         shadow_time = render_shadows(
-            ctx, prog, draws, world, shadow_tiles, moon.direction if shadow_moon else beam
+            ctx, prog, sun_draws, world, shadow_tiles, moon.direction if shadow_moon else beam, depth=depth
         )
         skylight_time = None
         if volume is not None:
-            sky_draws = [skylight_foliage.get(id(batch), batch) for batch in draws]
             skylight_time = render_skylight(
-                ctx, prog, sky_draws, world, radiance, sky_origin_y, volume
+                ctx, prog, sky_draws, world, radiance, sky_origin_y, volume, depth=depth
             )
         elif allow_skylight:
             # All nonnegative distances are outside this fade interval.
