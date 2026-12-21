@@ -693,6 +693,62 @@ void main() {
                 self.assertGreater(np.count_nonzero(actual[:, 500:800, 3]), 1000)
                 self.assertLess(np.count_nonzero(abs(actual - reference) > .002), 80)
 
+    def test_plant_stream_grows_and_shares_only_body_optics(self):
+        from outshine.rendering import glsl
+
+        ctx = Mock()
+        stream = Mock(size=36)
+        ctx.buffer.side_effect = [Mock(), Mock(), stream]
+        program = {"albedo": Mock()}
+        mesh = np.eye(3), np.array([[0, 1, 2]])
+        first = glsl.PlantDraw(mesh, np.zeros((1, 9), dtype="f4"), {}, (.3, .2, .1))
+        more = replace(first, placements=np.zeros((3, 9), dtype="f4"), albedo=(.1, .5, .2))
+        eye = np.zeros(3)
+        with glsl.TransmissionPass(ctx, rotating=True) as session:
+            session.plant_program = program
+            session.program = {"BedParameters": Mock()}
+            session.parameters = session.capture = session.fallback = Mock()
+            session.caustics = None
+            with patch.object(session, "_optics") as optics:
+                session.begin(None)
+                session.draw_plants(first, None, eye)
+                session.draw_plants(more, None, eye)
+                self.assertEqual(program["albedo"].value, more.albedo)
+                optics.assert_called_once()
+                other = replace(first, uniforms={})
+                session.draw_plants(other, None, eye)
+                self.assertEqual(optics.call_count, 2)
+                session.begin(None)
+                session.draw_plants(other, None, eye)
+                self.assertEqual(optics.call_count, 3)
+            ctx.vertex_array.assert_called_once()
+            stream.orphan.assert_called_once_with(more.placements.nbytes)
+            self.assertEqual(stream.write.call_count, 4)
+            ctx.vertex_array.return_value.render.assert_called_with(glsl.moderngl.TRIANGLES, instances=1)
+            stream.release.assert_not_called()
+        stream.release.assert_called_once()
+        ctx.vertex_array.return_value.release.assert_called_once()
+
+    def test_moving_eye_refracts_plant_groups_together_in_source_order(self):
+        from outshine.rendering import water_transmission
+
+        sites = np.array([[.3, 3., -.7, .4, 1.], [0., -3., -1., 1., .8], [-2., 1., -2., 0., 1.]])
+        groups = [("shoots", {}, rows) for rows in (sites[:1], sites[:0], sites[1:])]
+        aquatic = SimpleNamespace(bed_plants=lambda *_: groups, floating_roots=lambda _: ())
+        world = SimpleNamespace(eye=np.array([0., 0., 1.]), aquatic=aquatic)
+        plants = TransmissionPlants()
+        args = world, object(), None, 0., np.array([.4, .2, .8])
+        plants.for_body(*args)
+        world.eye = np.array([.5, 1., 1.5])
+        with patch.object(water_transmission, "flat_aperture", wraps=flat_aperture) as trace:
+            moved = plants.for_body(*args)
+            self.assertIs(plants.for_body(*args), moved)
+            trace.assert_called_once()
+        for group, (_, _, rows) in zip(moved, groups, strict=True):
+            self.assertIs(group.instances, rows)
+            entry, _ = flat_aperture(world.eye, 0., rows[:, :3])
+            np.testing.assert_array_equal(group.entries, entry - world.eye)
+
     def test_turn_reuses_plant_sites_and_reselects_each_heading(self):
         mesh = np.array([[0., 0., 0.], [.1, 0., 0.], [0., 0., .2]]), np.array([[0, 1, 2]])
         instances = np.array([[0., 3., -1., .4, 1.], [0., -3., -1., 1., .8]])

@@ -3,7 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from functools import partial
-from itertools import chain
+from itertools import chain, groupby
 
 import numpy as np
 import shapely
@@ -437,6 +437,21 @@ def _plant_groups(world, body, bed, level, sun_inside):
         yield PlantGroup(meshes, instances, aperture - world.eye, np.column_stack((c, s)), light)
 
 
+def _refract_groups(groups, eye, level):
+    """Trace adjacent templates together without promoting their coordinate precision."""
+    for _, run in groupby(groups, key=lambda group: group.instances.dtype):
+        batch = tuple(run)
+        if len(batch) == 1:
+            anchors = batch[0].instances[:, :3]
+            yield replace(batch[0], entries=flat_aperture(eye, level, anchors)[0] - eye)
+            continue
+        anchors = np.concatenate([group.instances[:, :3] for group in batch])
+        entries = flat_aperture(eye, level, anchors)[0] - eye
+        stops = np.cumsum([len(group.instances) for group in batch])
+        for group, part in zip(batch, np.split(entries, stops[:-1]), strict=True):
+            yield replace(group, entries=part)
+
+
 class TransmissionPlants:
     """Session-local plant templates and placements, independent of heading."""
 
@@ -451,10 +466,7 @@ class TransmissionPlants:
         elif not np.array_equal(self.stations[key], world.eye):
             # The fitted plants stay in place. Refract their anchors at
             # the new eye without repeating habitat or template assembly.
-            self.groups[key] = tuple(
-                replace(group, entries=flat_aperture(world.eye, level, group.instances[:, :3])[0] - world.eye)
-                for group in self.groups[key]
-            )
+            self.groups[key] = tuple(_refract_groups(self.groups[key], world.eye, level))
         self.stations[key] = world.eye.copy()
         return self.groups[key]
 
@@ -560,6 +572,7 @@ class PlantDraw:
     mesh: tuple
     placements: np.ndarray
     uniforms: dict
+    albedo: tuple
 
 
 def capture_meshes(
@@ -895,7 +908,7 @@ def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None
         if not started or bed_appearance(name, level, False) is not None:
             return None
         placements = np.column_stack((anchors - world.eye, scale, turns, light)).astype("f4", order="C")
-        return PlantDraw(mesh, placements, uniforms | {"albedo": surface_properties(name)[1]})
+        return PlantDraw(mesh, placements, uniforms, surface_properties(name)[1])
 
     for body, bed, fords in _transmission_bodies(world):
         if body.profile is not None:
