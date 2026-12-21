@@ -75,6 +75,21 @@ class CutNodesTest(unittest.TestCase):
         edges = shapely.LineString([(-3, 1), (-1, 0.0000002), (1, -1), (2, 1)])
         self.check_paths(rings, edges)
 
+    def test_axis_overlaps_only_need_existing_snap_squares(self):
+        for reverse in (False, True):
+            lines = np.array([
+                [(-5., 0.), (3., 0.)],
+                [(6., 0.), (-2., 0.)],
+                [(1., 0.), (-1., 0.)],
+                [(0., -2.), (0., 2.)],
+            ])
+            if reverse:
+                lines = lines[:, :, ::-1]
+            rings = shapely.linestrings(lines[:1])
+            edges = shapely.multilinestrings(lines[1:])
+            with patch.object(shapely, "intersection", side_effect=AssertionError):
+                self.check_paths(rings, edges)
+
     def test_corner_crossing_parallel_to_the_pixel_diagonal(self):
         # The sloping segment enters the upper-left corner of the origin's
         # snap square without touching its lower-left to upper-right diagonal.
