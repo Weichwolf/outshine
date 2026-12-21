@@ -357,13 +357,18 @@ class InterleavedDiffuseGatherTest(DiffuseGatherTest):
                     # the recorded intervals and receiver depths intact.
                     self.assertEqual(len(ctx.fbo.color_attachments), 1)
                     steps = buffers.targets["record"].color_attachments[1]
-                    masks = np.frombuffer(steps.read(), "u4").reshape(-1, 4)
-                    self.assertTrue(masks[:, :3].any())
-                    self.assertEqual(bool(masks[:, 3].any()), scale > 1)
-                    all_steps = np.full_like(masks, 0xffffffff)
-                    all_steps[:, 3] = 0xfff if scale > 1 else 0
-                    if scale == 1:
-                        all_steps[:, :3] = 0x0fff0fff
+                    masks = np.frombuffer(steps.read(), "u4").reshape(-1, 2)
+                    self.assertEqual(len(masks), size[0] * size[1])
+                    all_steps = np.empty_like(masks)
+                    # Each channel carries three nine-bit groups. The
+                    # upper six steps of each slice require a wide view.
+                    for channel in range(2):
+                        width = 9 if channel == 0 or scale > 1 else 3
+                        all_steps[:, channel] = sum(((1 << width) - 1) << shift for shift in (0, 9, 18))
+                    self.assertFalse((masks & ~all_steps).any())
+                    for shift in (0, 9, 18):
+                        self.assertTrue(((masks[:, 0] >> shift) & 511).any())
+                        self.assertEqual(bool(((masks[:, 1] >> shift) & 504).any()), scale > 1)
                     steps.write(all_steps)
 
                 def render(supplement, fields=fields, scale=scale, *, interleave=True, resources=buffers):

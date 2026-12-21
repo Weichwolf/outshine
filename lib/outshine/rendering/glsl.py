@@ -2487,7 +2487,7 @@ class FrameBuffers(ExitStack):
         # Only the first centre gather writes visibility. Additional room
         # lighting must draw to the original single-attachment framebuffer.
         if "record" not in self.targets:
-            steps = self.own(self.ctx.texture(light.size, 4, dtype="u4"))
+            steps = self.own(self.ctx.texture(light.size, 2, dtype="u4"))
             self.targets["record"] = self.own(self.ctx.framebuffer([light, steps]))
         return self.targets["record"]
 
