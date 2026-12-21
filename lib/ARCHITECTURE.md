@@ -351,7 +351,11 @@ coverage. Keep the highest detail where the viewer can resolve it. Track
 generated, uploaded and submitted triangles and bytes by layer and pass.
 Compare the cost with visible coverage and indirect contributions. Inspect
 transitions during movement. Compare images using the same source revisions
-for each pair. Preserve visual quality and functional geometry as costs fall.
+for each pair. Use pixel differences to locate changes. Judge approximations
+by their visible impact in motion and measured frame cost. For example,
+softer shadows may justify a large speedup. Inspect newly revealed surfaces
+and return views for ghosting, flicker, holes and stale lighting. Keep exact
+checks for invariants such as physical connections and valid buffer bounds.
 
 Eliminate redundant work before accelerating a kernel. Compare bounded CPU
 batches with compute shaders for dense parallel stages such as cover fields,
