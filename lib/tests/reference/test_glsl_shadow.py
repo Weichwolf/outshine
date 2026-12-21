@@ -312,10 +312,12 @@ void main() {
                 + glsl.shader(glsl.HERE / "shadow_atlas.glsl")
                 + glsl.shader(glsl.HERE / "local_skylight.glsl")
                 + """
+uniform int stride = 1;
 void main() {
   point = gl_FragCoord.x < 2. ? vec3(0.) : vec3(50., 0., 0.);
   vec3 normal = vec3(0., 0., gl_FragCoord.x < 1. ? 1. : -1.);
-  colour = vec4(occludedSkylight(vec3(1., .9, .75), normal), 1.);
+  float sampled = skylightVisibility(normal, normal, 1., normal, false, stride).diffuse.x;
+  colour = vec4(occludedSkylight(vec3(1., .9, .75), normal), sampled);
 }
 """
             )
@@ -352,6 +354,22 @@ void main() {
                     unoccluded = np.array((1, .9, .75))
                     shaded = visible * unoccluded
                     np.testing.assert_allclose(colour, (shaded, shaded, unoccluded), atol=1e-7)
+
+            # Block one direction at a time. Its energy must survive the
+            # four-sample resolve for every possible partition.
+            target = ctx.simple_framebuffer((2, 2), components=4, dtype="f4")
+            for i in range(8):
+                depth.use()
+                depth.clear(depth=1)
+                depth.clear(depth=.25, viewport=(3 + 4 * (i % 4), 1 + 4 * (i // 4), 4, 4))
+                target.use()
+                for stride in (1, 2, 4, 1):
+                    program["stride"].value = stride
+                    quad.render(vertices=3)
+                    data = np.frombuffer(target.read(components=4, dtype="f4"), "f4").reshape(4, 4)
+                    expected = np.where(np.array([0, 1, 3, 2]) % stride == i % stride, 1 - stride / 8, 1.)
+                    np.testing.assert_allclose(data[:, 3], expected, atol=1e-7)
+                    self.assertAlmostEqual(float(data[:, 3].mean()), 7 / 8)
 
     def test_skylight_depth_preserves_transmission_through_stacked_leaves(self):
         try:
@@ -419,7 +437,7 @@ void main() {
   vec3 plane = vec3(0., 0., 1.);
   vec3 tilted = vec3(x, 0., .6);
   SkylightVisibility visibility = skylightVisibility(plane, tilted, .3);
-  SkylightVisibility leaf = skylightVisibility(tilted, tilted, .3, plane, true);
+  SkylightVisibility leaf = skylightVisibility(tilted, tilted, .3, plane, true, 1);
   colour = vec4(visibility.diffuse.x, visibility.specular.x, leaf.diffuse.x, leaf.transmission.x);
 }
 """

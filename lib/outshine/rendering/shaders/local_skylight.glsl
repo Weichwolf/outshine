@@ -45,7 +45,7 @@ float skylightDepthVisibility(ivec3 tile, vec3 uv, vec2 gradient, float bias, fl
 }
 
 SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughness, vec3 planeNormal,
-                                      bool transmitting) {
+                                      bool transmitting, int stride) {
   float localWeight = 1. - smoothstep(skylightFade.x, skylightFade.y, length(point - skylightCentre));
   if (localWeight == 0.)
     return SkylightVisibility(vec3(1.), vec3(1.), vec3(1.));
@@ -65,7 +65,12 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
   // normals separately so each face keeps its own directional weights.
   vec3 backNormal = vec3(-normal.xy, abs(normal.z));
   vec3 visibilityReflection = vec3(reflection.xy, abs(reflection.z));
-  for (int i = 0; i < skylightDirection.length(); ++i) {
+  // The atlas is ordered by elevation along a golden-angle spiral.
+  // Opposite corners share a half for stride two. At stride four each
+  // corner gets a distinct quarter. Always project the actual receiver.
+  ivec2 pixel = ivec2(gl_FragCoord.xy);
+  int lane = ((pixel.x ^ pixel.y) & 1) + 2 * (pixel.y & 1);
+  for (int i = lane & (stride - 1); i < skylightDirection.length(); i += stride) {
     float cosine = max(0., dot(visibilityNormal, skylightDirection[i]));
     float opposite = transmitting ? max(0., dot(backNormal, skylightDirection[i])) : 0.;
     if (cosine <= 0. && opposite <= 0.)
@@ -107,7 +112,7 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
 }
 
 SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughness) {
-  return skylightVisibility(normal, reflection, roughness, normal, false);
+  return skylightVisibility(normal, reflection, roughness, normal, false, 1);
 }
 
 vec3 occludedSkylight(vec3 unoccluded, vec3 normal) {
