@@ -185,28 +185,24 @@ def _base_limits(index, carriageways):
 
 
 def _reserved_cells(vertices, quads, protected):
-    parts = simple_parts(protected)
-    if not len(parts):
-        return np.zeros(len(quads), dtype=bool)
-    kind = shapely.get_type_id(parts)
-    area = kind == shapely.GeometryType.POLYGON
-    line = (kind == shapely.GeometryType.LINESTRING) | (
-        kind == shapely.GeometryType.LINEARRING
-    )
-    xy = vertices[quads, :2]
-    centre = shapely.STRtree(shapely.points(xy.mean(axis=1)))
-    _, inside = centre.query(parts[area], predicate="intersects")
-    boundary = np.r_[shapely.get_parts(shapely.boundary(parts[area])), parts[line]]
-    coords, owners = shapely.get_coordinates(boundary, return_index=True)
-    start = np.flatnonzero(owners[:-1] == owners[1:])
-    edges = shapely.linestrings(coords[start[:, None] + [0, 1]])
-    index = shapely.STRtree(shapely.polygons(xy))
-    _, touching = index.query(
-        np.r_[edges, parts[~(area | line)]], predicate="intersects"
-    )
     unsafe = np.zeros(len(quads), dtype=bool)
-    unsafe[inside] = True
-    unsafe[touching] = True
+    parts = simple_parts(protected)
+    if not len(parts) or not len(quads):
+        return unsafe
+    # A grade correction often spans just a few streets. Keep complete
+    # polygons with holes, lines and points meeting the patch envelope.
+    xy = vertices[quads, :2]
+    low, high = xy.min(axis=(0, 1)), xy.max(axis=(0, 1))
+    west, south, east, north = shapely.bounds(parts).T
+    nearby = parts[(east >= low[0]) & (west <= high[0]) & (north >= low[1]) & (south <= high[1])]
+    if not len(nearby):
+        return unsafe
+    index = shapely.STRtree(shapely.polygons(xy))
+    # Bound pair storage even if many protected surfaces cover the patch.
+    batch = max(1, (1 << 19) // len(quads))
+    for start in range(0, len(nearby), batch):
+        _, cells = index.query(nearby[start:start + batch], predicate="intersects")
+        unsafe[cells] = True
     return unsafe
 
 
