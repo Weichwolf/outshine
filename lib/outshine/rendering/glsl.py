@@ -131,6 +131,7 @@ from outshine.rendering.refracted_bed import (
 )
 from outshine.rendering.render_metadata import record_render, render_parameters
 from outshine.rendering.screen import SCREEN
+from outshine.rendering.shadow_instances import ShadowInstances
 from outshine.rendering.sky_environment import (
     AIRGLOW_TWILIGHT_START,
     CLOUD_ENVIRONMENT_SIZE,
@@ -1045,7 +1046,7 @@ def depth_batch(ctx, depth, batch, resources):
     return replace(batch, vao=vao)
 
 
-def render_shadows(ctx, prog, draws, world, tiles, direction=None, *, depth):
+def render_shadows(ctx, prog, draws, world, tiles, direction=None, *, depth, instances=None):
     regional = shadow_projection(world, REGIONAL_SHADOW_SPAN, 1000, direction=direction)
     mid = shadow_projection(
         world, (MID_SHADOW_WIDTH, LOCAL_SHADOW_SPAN[1]), 48,
@@ -1085,6 +1086,8 @@ def render_shadows(ctx, prog, draws, world, tiles, direction=None, *, depth):
             passes, caster_lists, strict=True
         ):
             draw_shadow_depth(ctx, depth, casters, matrix, tiles[tile_uniform])
+            if instances is not None:
+                instances.draw(depth, matrix, tiles[tile_uniform][2])
     for _, resources in caster_lists:
         for resource in resources:
             resource.release()
@@ -1305,7 +1308,7 @@ def sky_transmission(batch):
     return float(np.clip(diffuse * np.dot(colour, V_LUMA), 0, 1))
 
 
-def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume, *, depth, groups=None):
+def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume, *, depth, groups=None, instances=None):
     columns, rows = SKYLIGHT_ATLAS_TILES
     count = columns * rows
     strata = np.arange(count) + 0.5
@@ -1328,8 +1331,7 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume, *, dept
     ]
     by_transmission = {}
     for batch in draws:
-        if groups is None or id(batch) not in groups.skip:
-            by_transmission.setdefault(sky_transmission(batch), []).append(batch)
+        by_transmission.setdefault(sky_transmission(batch), []).append(batch)
     with ExitStack() as shared:
         centre = volume.centre + volume.forward_offset * world.look
         for transmission, batches in by_transmission.items():
@@ -1349,6 +1351,8 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume, *, dept
                 if groups is not None:
                     ctx.viewport = (*tile[:2], SKYLIGHT_TILE, SKYLIGHT_TILE)
                     groups.draw(matrix, translation + tile[:2], direction, sky_transmission)
+                if instances is not None:
+                    instances.draw(depth, matrix, SKYLIGHT_TILE, skylight=True)
                 for transmission, casters, resources in packed.project(ctx, depth, matrix):
                     depth["skylightShadowTransmission"].value = transmission
                     draw_shadow_depth(ctx, depth, casters, matrix, tile)
@@ -3083,6 +3087,14 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
 
     groups = SkyGroups(ctx, resources, sky_draws, SKYLIGHT_TILE) if allow_skylight else None
 
+    def bind_shadow(batch, rows):
+        return shadow_vao(ctx, depth, batch, rows)
+
+    sky_draws = [b for b in sky_draws if groups is not None and id(b) not in groups.skip]
+    shadow_instances = ShadowInstances(ctx, resources, sun_draws, sky_draws, bind_shadow, sky_transmission)
+    sun_draws = [b for b in sun_draws if id(b) not in shadow_instances.skip]
+    sky_draws = [b for b in sky_draws if id(b) not in shadow_instances.skip]
+
     def draw_frame(look):
         start = perf_counter()
         cpu_start = thread_time()
@@ -3128,12 +3140,14 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         shadow_target.use()
         shadow_target.clear(depth=1)
         shadow_time = render_shadows(
-            ctx, prog, sun_draws, world, shadow_tiles, moon.direction if shadow_moon else beam, depth=depth
+            ctx, prog, sun_draws, world, shadow_tiles, moon.direction if shadow_moon else beam,
+            depth=depth, instances=shadow_instances,
         )
         skylight_time = None
         if volume is not None:
             skylight_time = render_skylight(
-                ctx, prog, sky_draws, world, radiance, sky_origin_y, volume, depth=depth, groups=groups
+                ctx, prog, sky_draws, world, radiance, sky_origin_y, volume,
+                depth=depth, groups=groups, instances=shadow_instances,
             )
         elif allow_skylight:
             # All nonnegative distances are outside this fade interval.

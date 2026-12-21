@@ -1,0 +1,35 @@
+#version 430
+layout(local_size_x=128) in;
+struct Box {
+    vec4 centre, x, y, z, placement;
+};
+struct Draw {
+    uint corners, count, firstIndex, baseVertex, baseInstance;
+};
+layout(std430,binding=0) readonly buffer Bounds { Box boxes[]; };
+layout(std430,binding=1) writeonly buffer Instances { float instances[]; };
+layout(std430,binding=2) buffer Commands { Draw draws[]; };
+uniform mat4 projection;
+uniform uint light;
+uniform float halfTile, margin;
+
+void main() {
+    uint id = gl_GlobalInvocationID.x;
+    if (id >= uint(boxes.length())) return;
+    Box box = boxes[id];
+    if ((uint(box.y.w) & light) == 0u) return;
+    vec3 centre = (projection * vec4(box.centre.xyz, 1.)).xyz;
+    mat3 linear = mat3(projection);
+    vec3 radius = abs(linear * box.x.xyz) + abs(linear * box.y.xyz) + abs(linear * box.z.xyz);
+    if (any(greaterThan(abs(centre), vec3(1.0001) + radius))) return;
+    // For even shadow tiles, a projected box must cover a half-integer
+    // sample centre on each axis. Include subpixel snapping and rounding.
+    vec2 pixel = centre.xy * halfTile;
+    vec2 error = (abs(projection[0].xy * box.centre.x) + abs(projection[1].xy * box.centre.y)
+        + abs(projection[2].xy * box.centre.z) + abs(projection[3].xy) + radius.xy + 1.) * 8.e-6;
+    if (halfTile > 0. && any(greaterThan(abs(fract(pixel)-.5), (radius.xy + error)*halfTile + margin))) return;
+    uint batch = uint(box.centre.w);
+    uint slot = draws[batch].baseInstance + atomicAdd(draws[batch].count, 1u);
+    for (uint i=0u; i<4u; ++i) instances[5u*slot+i] = box.placement[i];
+    instances[5u*slot+4u] = box.x.w;
+}

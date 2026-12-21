@@ -760,6 +760,90 @@ void main() {
             self.assertEqual(batch.instances.read(), batch.placements.tobytes())
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_shadow_instances_leave_cpu_batches_intact_without_base_instance(self):
+        from outshine.rendering.shadow_instances import ShadowInstances
+
+        ctx = SimpleNamespace(version_code=430, extensions={"GL_ARB_multi_draw_indirect"})
+        with ExitStack() as stack:
+            instances = ShadowInstances(ctx, stack, [object()], [object()], None, None)
+            self.assertFalse(instances.skip)
+            instances.draw(None, None, 128)
+            instances.draw(None, None, 128, skylight=True)
+
+    def test_indirect_shadow_instances_preserve_tiles_and_reset_counts(self):
+        try:
+            import moderngl
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx, ExitStack() as stack:
+            depth = glsl.shadow_program(ctx, stack)
+            rng = np.random.default_rng(94)
+            batches = []
+            for n, shift in ((141, -1.), (213, 2.), (67, 0.)):
+                placements = rng.uniform([-1., -1., -.9, -3., .05], [1., 1., .9, 3., .25], (n, 5))
+                placements[:, 0] += shift
+                batch = glsl.upload(
+                    ctx, depth, "foliage" if shift else "ground",
+                    [(0, 0, 0), (2, 0, .2), (0, .8, 0)], [(0, 1, 2)], placements,
+                )
+                stack.callback(batch.release)
+                batches.append(batch)
+            instances = glsl.ShadowInstances(
+                ctx, stack, batches[:2], batches, lambda batch, rows: glsl.shadow_vao(ctx, depth, batch, rows),
+                glsl.sky_transmission,
+            )
+            if not instances.sky:
+                self.skipTest("Indirect drawing unavailable")
+            texture = ctx.depth_texture((128, 128))
+            stack.callback(texture.release)
+            target = ctx.framebuffer(depth_attachment=texture)
+            stack.callback(target.release)
+            target.use()
+            ctx.enable(moderngl.DEPTH_TEST)
+            depth["skylightSampleDirection"].value = (0., 0., 1.)
+            for x in (0., -2., 10., 1., 0.):
+                matrix = np.eye(4)
+                matrix[0, 3] = x
+                target.clear(depth=1)
+                for batch in batches:
+                    depth["skylightShadowTransmission"].value = glsl.sky_transmission(batch)
+                    glsl.draw_shadow_depth(
+                        ctx, depth, [(len(batch.placements), batch.vao)], matrix, (0, 0, 128),
+                    )
+                expected = np.frombuffer(texture.read(), "f4")
+                self.assertEqual(bool((expected < 1.).any()), x != 10.)
+                target.clear(depth=1)
+                instances.draw(depth, matrix, 128, skylight=True)
+                np.testing.assert_array_equal(np.frombuffer(texture.read(), "f4"), expected)
+                commands = np.frombuffer(instances.commands.read(), "u4").reshape(-1, 5)
+                counts = [np.count_nonzero(glsl.shadow_caster_mask(matrix, *b.bounds)) for b in batches]
+                np.testing.assert_array_equal(commands[:, 1], counts)
+            # Sunlight uses the same stream but only the first two templates.
+            # Reset counts after a diffuse pass and disable leaf transmission.
+            target.clear(depth=1)
+            depth["skylightShadowTransmission"].value = 0.
+            glsl.draw_shadow_depth(
+                ctx, depth, [(len(b.placements), b.vao) for b in batches[:2]], matrix, (0, 0, 128),
+            )
+            expected = np.frombuffer(texture.read(), "f4")
+            target.clear(depth=1)
+            instances.draw(depth, matrix, 128)
+            np.testing.assert_array_equal(np.frombuffer(texture.read(), "f4"), expected)
+            commands = np.frombuffer(instances.commands.read(), "u4").reshape(-1, 5)
+            np.testing.assert_array_equal(commands[:, 1], [*counts[:2], 0])
+            # A tiny projection around the corner between four pixels has
+            # no samples. Moving it to a centre must restore all candidates.
+            tiny = np.diag([1e-6, 1e-6, 1e-6, 1.])
+            for shift, expected_count in ((0., 0), (1 / 128, sum(len(b.placements) for b in batches))):
+                tiny[:2, 3] = shift
+                instances.draw(depth, tiny, 128, skylight=True)
+                commands = np.frombuffer(instances.commands.read(), "u4").reshape(-1, 5)
+                self.assertEqual(commands[:, 1].sum(), expected_count)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_shadow_caster_culling_preserves_clipped_depth(self):
         try:
             import moderngl
