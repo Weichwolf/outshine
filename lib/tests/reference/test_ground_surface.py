@@ -12,6 +12,7 @@ from outshine.geometry.segment_crossings import (
     crossing_mask,
     segment_clearance,
     segment_distance,
+    surface_part_kernel,
     triangle_parents,
 )
 from outshine.materials.aeolian_sand import (
@@ -56,6 +57,7 @@ from outshine.terrain.ground_surface import (
     _crossing_faces,
     _cut_boundaries,
     _face_components,
+    _fixed_labels,
     _label_centres,
     _route_nodes,
     _terminal_cuts,
@@ -448,6 +450,31 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         np.testing.assert_array_equal(groups[rows], np.arange(2))
         np.testing.assert_array_equal(groups == groups[0], [True, False, True, False, True])
+
+    def test_dense_uncut_cover_shares_corners_and_rechecks_uncertain_membership(self):
+        # Leave one empty column so no triangle touches the cover boundary.
+        x, y = np.meshgrid(np.arange(258), np.arange(129))
+        vertices = np.column_stack((x.ravel(), y.ravel(), np.zeros(x.size)))
+        starts = np.arange(x.size).reshape(x.shape)[:-1, :-1]
+        starts = np.delete(starts, 128, axis=1)
+        faces = (starts[..., None] + [0, 1, 259, 0, 259, 258]).reshape(-1, 3)
+        base = (np.arange(len(faces)) % 5 < 2).astype(int)
+        area = box(-1, -1, 128.5, 130)
+        expected = (vertices[faces[:, 0], 0] < 128.5) & (base == 0)
+
+        def classify(xy, *args):
+            np.testing.assert_array_equal(xy, vertices[np.unique(faces[base == 0, 0]), :2])
+            result = np.where(xy[:, 0] < 128.5, 0, -1)
+            result[::3] = -2
+            return result
+
+        token = surface_part_kernel.set(classify)
+        try:
+            with patch("outshine.terrain.ground_surface._face_components", side_effect=AssertionError):
+                labels = _fixed_labels(vertices, faces, base.copy(), {2: area}, 0, area.boundary)
+        finally:
+            surface_part_kernel.reset(token)
+        np.testing.assert_array_equal(labels, np.where(expected, 2, base))
 
     def test_uncut_components_keep_priority_holes_and_mixed_base_materials(self):
         x, y = np.meshgrid(np.arange(65), np.arange(49))

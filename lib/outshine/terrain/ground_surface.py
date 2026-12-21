@@ -35,6 +35,7 @@ from outshine.geometry.segment_crossings import (
     crossing_mask,
     first_containing_parts,
     grid_crossings,
+    surface_part_kernel,
     triangle_parents,
 )
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, incident_triangles
@@ -1363,6 +1364,28 @@ def _face_components(faces, vertex_count):
     return representatives, groups
 
 
+def _corner_membership(vertices, corners, base, footprint, cover_base):
+    """Share one membership bit per distinct first corner of eligible uncut faces."""
+    if surface_part_kernel.get() is None:
+        return None
+    eligible = None if cover_base is None else base == cover_base
+    members = np.zeros(len(vertices), dtype=bool)
+    members[corners if eligible is None else corners[eligible]] = True
+    rows = np.flatnonzero(members)
+    xy = vertices[rows, :2]
+    result = first_containing_parts(xy, shapely.get_parts(footprint))
+    if result is None:
+        return None
+    members[rows] = result >= 0
+    pending = result == -2
+    if pending.any():
+        members[rows[pending]] = shapely.contains_xy(footprint, *xy[pending].T)
+    inside = members[corners]
+    if eligible is not None:
+        inside &= eligible
+    return inside
+
+
 def _fixed_labels(vertices, faces, base, footprints, cover_base, edges):
     if not len(faces) or not footprints:
         return base
@@ -1373,6 +1396,12 @@ def _fixed_labels(vertices, faces, base, footprints, cover_base, edges):
     ):
         # Every face touching a boundary was removed, including vertex
         # contacts. Membership is constant across each remaining component.
+        if len(footprints) == 1 and len(faces) >= 65536 and len(vertices) <= len(faces):
+            label, footprint = next(iter(footprints.items()))
+            inside = _corner_membership(vertices, faces[:, 0], base, footprint, cover_base)
+            if inside is not None:
+                base[inside] = label
+                return base
         rows, groups = _face_components(faces, len(vertices))
         faces = faces[rows]
     xy = vertices[faces, :2]
