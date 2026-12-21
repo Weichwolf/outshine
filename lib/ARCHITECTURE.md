@@ -813,9 +813,17 @@ per sample.
 During resident GLSL motion, anchor the 32 skylight depth maps to the
 initial capture and advance their centre in eight-texel steps. Keep the
 coverage fade at the continuous position. Reuse the maps only within the
-same cell and projection span for a fixed scene and sky. Clear the separate
-sun and moon tiles on every frame. A new cell, span or loss of sky coverage
-invalidates the retained maps. Single-image exports use the requested centre.
+same cell and projection span for a fixed scene and sky. A new cell, span
+or loss of sky coverage invalidates the retained maps.
+
+The four direct-light tiles share the depth texture with the sky maps.
+For fixed casters and lighting, move the three wider projections in
+increments of 1/64 of their light-space spans relative to the starting
+position. Keep single-texel motion for the nearest tile to preserve its
+blend across ground contacts. All three detail levels share one depth
+plane. Clear and redraw only changed tiles. A camera turn can change the
+regional projection even at a fixed eye. Single-image exports keep their
+original projections.
 
 The GLSL spotlight atlas uses the shared vertex transform with a depth-only
 fragment shader. The pass borrows position, index and instance buffers from

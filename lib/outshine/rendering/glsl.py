@@ -1063,7 +1063,7 @@ def depth_batch(ctx, depth, batch, resources):
     return replace(batch, vao=vao)
 
 
-def render_shadows(ctx, prog, draws, world, tiles, direction=None, *, depth, instances=None):
+def shadow_passes(world, direction):
     regional = shadow_projection(world, REGIONAL_SHADOW_SPAN, 1000, direction=direction)
     mid = shadow_projection(
         world, (MID_SHADOW_WIDTH, LOCAL_SHADOW_SPAN[1]), 48,
@@ -1081,12 +1081,50 @@ def render_shadows(ctx, prog, draws, world, tiles, direction=None, *, depth, ins
     )
     # All three detail levels share the plane used to test regional casters.
     near[2] = mid[2] = local[2]
-    passes = (
+    return (
         ("shadowMatrix", "regionalShadowTile", regional),
         ("midShadowMatrix", "midShadowTile", mid),
         ("localShadowMatrix", "localShadowTile", local),
         ("nearShadowMatrix", "nearShadowTile", near),
     )
+
+
+class ShadowTiles:
+    """Retain direct-light depth in the fixed scene's shared atlas."""
+
+    def __init__(self, world, direction, target):
+        self.anchors = {tile: matrix[:3, 3].copy() for _, tile, matrix in shadow_passes(world, direction)}
+        self.target = target
+        self.valid = {}
+        self.updated = ()
+
+    def select(self, passes, tiles):
+        # All resolutions are multiples of 64. Shift by whole texels
+        # relative to the initial projection to keep the world grid stable.
+        step = 2. / 64
+        changed = []
+        for uniform, tile, matrix in passes:
+            anchor = self.anchors[tile]
+            # Keep the near map's existing single-texel motion. Its blend
+            # with the next cascade crosses highly visible ground contacts.
+            start = 2 if tile == "nearShadowTile" else 0
+            position = matrix[start:3, 3]
+            origin = anchor[start:]
+            position[:] = origin + step * np.rint((position - origin) / step)
+            if not np.array_equal(self.valid.get(tile), matrix):
+                changed.append((uniform, tile, matrix))
+                self.valid.pop(tile, None)
+        self.updated = tuple(tile for _, tile, _ in changed)
+        clear_sun_tiles(self.target, {tile: tiles[tile] for tile in self.updated})
+        return changed
+
+
+def render_shadows(ctx, prog, draws, world, tiles, direction=None, *, depth, instances=None, retained=None):
+    passes = shadow_passes(world, direction)
+    if retained is not None:
+        passes = retained.select(passes, tiles)
+        if not passes:
+            return None
     prog["regionalShadowSpan"].value = REGIONAL_SHADOW_SPAN
     prog["localShadowSpan"].value = LOCAL_SHADOW_SPAN
     prog["midShadowWidth"].value = MID_SHADOW_WIDTH
@@ -1108,6 +1146,8 @@ def render_shadows(ctx, prog, draws, world, tiles, direction=None, *, depth, ins
     for _, resources in caster_lists:
         for resource in resources:
             resource.release()
+    if retained is not None:
+        retained.valid.update((tile, matrix) for _, tile, matrix in passes)
     return query
 
 
@@ -3119,6 +3159,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
 
     sky_anchor = origin_eye if sky_volume is None else sky_volume.centre + sky_volume.forward_offset * original
     retained_sky = None
+    shadow_direction = moon.direction if shadow_moon else beam
+    direct_tiles = ShadowTiles(world, shadow_direction, shadow_target) if rotating else None
 
     def draw_frame(look, *, offset_east_north_m=None):
         nonlocal retained_sky
@@ -3181,14 +3223,16 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             capture = skylight_capture(volume, world.look, sky_anchor)
         sky_key = None if capture is None else (capture.span, *capture.centre)
         reuse_sky = sky_key is not None and retained_sky == sky_key
-        if reuse_sky:
-            clear_sun_tiles(shadow_target, shadow_tiles)
-        else:
+        if not reuse_sky:
             retained_sky = None
+        if direct_tiles is None:
             shadow_target.clear(depth=1)
+        elif not reuse_sky and volume is not None:
+            width, height = (n * SKYLIGHT_TILE for n in SKYLIGHT_ATLAS_TILES)
+            shadow_target.clear(depth=1, viewport=(0, sky_origin_y, width, height))
         shadow_time = render_shadows(
-            ctx, prog, sun_draws, world, shadow_tiles, moon.direction if shadow_moon else beam,
-            depth=depth, instances=shadow_instances,
+            ctx, prog, sun_draws, world, shadow_tiles, shadow_direction,
+            depth=depth, instances=shadow_instances, retained=direct_tiles,
         )
         skylight_time = None
         if volume is not None:
@@ -3336,7 +3380,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             if water is not None
             else None,
             "sky_radiance": str(sky_path) if sky_path is not None else "computed",
-            "shadow_gpu_ms": round(shadow_time.elapsed * 1e-6, 2),
+            "shadow_gpu_ms": round(shadow_time.elapsed * 1e-6, 2) if shadow_time is not None else 0.,
+            "shadow_tiles_updated": direct_tiles.updated if direct_tiles is not None else tuple(shadow_tiles),
             **(
                 {"skylight_gpu_ms": round(skylight_time.elapsed * 1e-6, 2)}
                 if skylight_time is not None
