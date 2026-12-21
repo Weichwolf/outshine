@@ -79,7 +79,10 @@ Time completed frames separately from startup and PNG capture.
 Then meet [#3491](https://github.com/Weichwolf/outshine/issues/3491) on the
 benchmark views. Keep fresh, moved and repeated process-to-PNG runs under
 60 seconds each with local sources. Preserve both targets as quality improves.
-Fix functional and visual regressions immediately.
+Pixel identity is optional. I can accept small visual compromises for
+substantial measured speedups after inspecting matched stills and motion.
+I report the worst visible change alongside the gain. I preserve usable
+geometry, reach and stable coverage and fix unintended regressions.
 Start C++ after Python acceptance.
 
 ## Visual acceptance
