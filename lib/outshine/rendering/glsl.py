@@ -1466,7 +1466,7 @@ def cover_pair(ctx, prog, cover, prefix):
     return (coarse, transform, cover.materials), (fine, fine_transform)
 
 
-def view_batches(ctx, prog, draws, matrix, *, indirect=None):
+def view_batches(ctx, prog, draws, matrix, *, indirect=None, depth=None):
     """Keep instances touching this view, borrowing the original mesh and material buffers."""
     # Test the exact matrix sent to GL. Use only the four side planes to
     # avoid cancellation between the depth and W rows at the far clip.
@@ -1478,9 +1478,13 @@ def view_batches(ctx, prog, draws, matrix, *, indirect=None):
     # when large camera and instance offsets almost cancel.
     slack = 32 * np.finfo("f4").eps * np.abs(projection).sum(axis=0)
     slope = slack[:3].sum()
-    if indirect is not None:
-        indirect.select(support, planes[:, 3], slack[3], slope)
+    # Consume the fixed terrain and buildings first. At the first indirect
+    # draw their completed depth is available without a separate prepass.
+    pending = indirect is not None
     for batch in _clip_fixed_meshes(draws, projection):
+        if pending and id(batch) in indirect.jobs:
+            indirect.select(support, planes[:, 3], slack[3], slope, projection, depth)
+            pending = False
         spheres = batch.spheres
         if spheres is None or (indirect is not None and id(batch) in indirect.jobs):
             yield batch
@@ -1700,7 +1704,8 @@ class SurfaceMaterials:
 
     def draw_view(self, ctx, draws, matrix, *, capture=False):
         indirect = self.indirect
-        visible = view_batches(ctx, self.prog, draws, matrix, indirect=indirect)
+        depth = ctx.fbo.depth_attachment if indirect is not None and not capture else None
+        visible = view_batches(ctx, self.prog, draws, matrix, indirect=indirect, depth=depth)
         self.draw(visible, capture=capture, indirect=indirect)
         if indirect is not None:
             indirect.finish()
@@ -2428,12 +2433,21 @@ def reverse_projection(matrix, eye):
     return rear
 
 
+def _view_depth(ctx, size, readable):
+    if not readable:
+        return ctx.depth_renderbuffer(size)
+    depth = ctx.depth_texture(size)
+    depth.compare_func = ""
+    return depth
+
+
 class FrameBuffers(ExitStack):
     """Bounded by pass slots for one fixed render resolution."""
 
-    def __init__(self, ctx):
+    def __init__(self, ctx, *, readable_depth=False):
         super().__init__()
         self.ctx = ctx
+        self.readable_depth = readable_depth
         self.programs = {}
         self.targets = {}
 
@@ -2464,7 +2478,7 @@ class FrameBuffers(ExitStack):
 
     def surroundings(self, slot, extent, matrix, draw, *, eye=None):
         if slot not in self.targets:
-            depth = self.own(self.ctx.depth_renderbuffer(extent))
+            depth = self.own(_view_depth(self.ctx, extent, self.readable_depth))
             unused = self.own(self.ctx.renderbuffer(extent, components=4))
             light = self.own(self.ctx.texture(extent, 4, dtype="f4"))
             normals = self.own(self.ctx.texture(extent, 3))
@@ -2690,7 +2704,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     radiance = scene_sky_radiance(environment, world, config) if environment else None
     source = sky_radiance_texture(ctx, radiance) if radiance is not None else None
     scene_colour = ctx.texture((2560, 1440), 4, dtype="f4")
-    scene_depth = ctx.depth_renderbuffer(scene_colour.size)
+    scene_depth = _view_depth(ctx, scene_colour.size, rotating)
     target = ctx.framebuffer(color_attachments=[scene_colour], depth_attachment=scene_depth)
     target.use()
     target.clear(depth=1)
@@ -3208,7 +3222,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         geometry = ctx.framebuffer([scene_colour, *fields], scene_depth)
     materials = SurfaceMaterials(ctx, prog, textures, terrain_maps, world, bed_map)
     transmission = resources.enter_context(TransmissionPass(ctx, rotating=rotating))
-    buffers = resources.enter_context(FrameBuffers(ctx))
+    buffers = resources.enter_context(FrameBuffers(ctx, readable_depth=rotating))
     attachments = fields
     response = daylight_weight(world.sun[2])
     resolve = resources.enter_context(display_pass(ctx, target, world.exposure_ev, response)) if rotating else None

@@ -15,6 +15,41 @@ uniform mat4 support;
 uniform vec4 offsets;
 uniform vec2 slack;
 
+uniform sampler2D opaqueDepth;
+uniform mat4 projection;
+uniform vec3 rowLength;
+uniform bool useDepth;
+
+bool hidden(vec4 sphere, float guard) {
+    // Bound clip X, Y and W independently. Divide only when the whole
+    // sphere lies in front of the eye, considering both signs of X and Y.
+    vec4 clip = projection * vec4(sphere.xyz, 1.);
+    vec3 radius = rowLength * sphere.w + guard;
+    float nearW = clip.w - radius.z;
+    if (nearW <= 0.) return false;
+    float farW = clip.w + radius.z;
+    vec2 a = clip.xy - radius.xy, b = clip.xy + radius.xy;
+    vec2 scale = .5 * vec2(textureSize(opaqueDepth, 0));
+    vec2 lo = clamp(min(a / nearW, a / farW), -1., 1.);
+    vec2 hi = clamp(max(b / nearW, b / farW), -1., 1.);
+    // Expand beyond rasterizer subpixel rounding. Skip large footprints
+    // to bound the cost of a fully occluded instance.
+    ivec2 first = ivec2(floor((lo + 1.) * scale - .125));
+    ivec2 last = ivec2(ceil((hi + 1.) * scale + .125));
+    first = max(first, ivec2(0));
+    last = min(last, textureSize(opaqueDepth, 0));
+    if (any(greaterThan(last - first, ivec2(160)))) return false;
+    // Match reference.frag's logarithmic depth, retaining close ties.
+    // Probe the centre first, then require all texels to be nearer.
+    float depth = log2(1. + nearW) / log2(240001.) - 1.e-5;
+    vec2 pixel = 1. / vec2(textureSize(opaqueDepth, 0));
+    if (texelFetch(opaqueDepth, (first + last - 1) / 2, 0).r >= depth) return false;
+    for (int y = first.y; y < last.y; y += 2)
+        for (int x = first.x; x < last.x; x += 2)
+            if (any(greaterThanEqual(textureGather(opaqueDepth, vec2(x + 1, y + 1) * pixel), vec4(depth)))) return false;
+    return true;
+}
+
 shared uint hits[4];
 
 void main() {
@@ -31,6 +66,7 @@ void main() {
         // Include rounding in the GPU plane product as well as projection.
         float guard = 2. * (slack.x + slack.y * (1. + span.extent));
         keep = all(greaterThanEqual(support * sphere, -offsets - guard));
+        if (keep && useDepth) keep = !hidden(sphere, guard);
         if (keep) atomicOr(hits[word], bit);
     }
     barrier();

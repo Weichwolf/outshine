@@ -6,6 +6,7 @@ import numpy as np
 from .compute import compute_program, supports_compute
 
 GROUP_SIZE = 128
+DEPTH_UNIT = 30  # Keep the surface program's sampler bindings intact.
 
 
 class ViewInstances:
@@ -39,6 +40,7 @@ class ViewInstances:
             return buffer
 
         self.program = compute_program(ctx, resources, "view_instances.comp")
+        self.program["opaqueDepth"].value = DEPTH_UNIT
         self.stream = own(ctx.buffer(reserve=20 * size))
         # Each work group compacts a consecutive span into its own range.
         # Keeping the ranges in input order preserves ties in the depth test.
@@ -63,7 +65,12 @@ class ViewInstances:
         self.ranges = own(ctx.buffer(np.array(groups, dtype="u4,u4,u4,f4")))
         self.commands = own(ctx.buffer(reserve=20 * self.groups))
 
-    def select(self, support, offsets, intercept, slope):
+    def select(self, support, offsets, intercept, slope, projection, depth):
+        self.program["useDepth"].value = depth is not None
+        if depth is not None:
+            depth.use(DEPTH_UNIT)
+            self.program["projection"].write(projection.T.copy())
+            self.program["rowLength"].value = tuple(np.linalg.norm(projection[[0, 1, 3], :3], axis=1))
         self.program["support"].write(np.ascontiguousarray(support.T, dtype="f4"))
         self.program["offsets"].value = tuple(offsets)
         self.program["slack"].value = (intercept, slope)
