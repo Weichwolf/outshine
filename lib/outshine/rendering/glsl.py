@@ -173,7 +173,7 @@ from outshine.rendering.water_transmission import (
     CAUSTIC_SAMPLE,
     CAUSTIC_UNIFORMS,
     MAX_WARP_UV,
-    TransmissionPlants,
+    TransmissionGeometry,
     aperture_geometry,
     transmission_axes,
 )
@@ -2025,7 +2025,7 @@ void main() { face = float(gl_PrimitiveID + 1); }
     return faces[used[1:]] if used[1:].any() else faces
 
 
-def _transmission_geometry(ctx, world, direct_sun, plants=None):
+def _transmission_geometry(ctx, world, direct_sun, prepared=None):
     with plant_face_filter(ctx) as select:
         # A completely empty capture changes how the water is shaded. Only
         # trim plants once an earlier batch guarantees a transmission map.
@@ -2036,87 +2036,122 @@ def _transmission_geometry(ctx, world, direct_sun, plants=None):
 
         for batch in aperture_geometry(
             world, direct_sun, visible_faces=lambda clip, faces: _visible_receivers(ctx, clip, faces),
-            plant_faces=plant_faces, plants=plants,
+            plant_faces=plant_faces, prepared=prepared,
         ):
             started = True
             yield batch
 
 
-def capture_transmission(ctx, world, direct_sun, textures, *, plants=None):
-    geometry = _transmission_geometry(ctx, world, direct_sun, plants)
+class TransmissionPass(ExitStack):
+    """Own the fixed-eye refraction resources until this GL session closes."""
+
+    def __init__(self, ctx, *, rotating=False):
+        super().__init__()
+        self.ctx = ctx
+        self.geometry = TransmissionGeometry() if rotating else None
+        self.beds = {}
+        self.program = None
+
+    def _prepare(self, field):
+        program = self.ctx.program(
+            vertex_shader="""#version 410 core
+    in vec4 aperture, light, beam, veil;
+    in vec3 bedPoint;
+    out vec4 radiance, sunlight, scattered;
+    out vec3 receiver;
+    """ + CAPTURE_VERTEX,
+            fragment_shader="""#version 410 core
+    in vec4 radiance, sunlight, scattered;
+    in vec3 receiver;
+    out vec4 fragColor;
+    """ + CAUSTIC_UNIFORMS + BED_DECLARATIONS + CAUSTIC_SAMPLE + BED_SAMPLE
+            + CAPTURE_FRAGMENT,
+        )
+        self.callback(program.release)
+        caustics = bind_caustics(self.ctx, program, field)
+        if caustics is not None:
+            self.callback(caustics.release)
+        fallback = self.ctx.texture((1, 1), 4, bytes(4))
+        self.callback(fallback.release)
+        parameters = self.ctx.buffer(reserve=BED_BUFFER_BYTES)
+        self.callback(parameters.release)
+        image = self.ctx.texture(CAPTURE_SIZE, 4, dtype="f2")
+        image.repeat_x = image.repeat_y = False
+        depth = self.ctx.depth_renderbuffer(CAPTURE_SIZE)
+        capture = self.ctx.framebuffer([image], depth)
+        self.callback(image.release)
+        self.callback(depth.release)
+        self.callback(capture.release)
+        program["bedBaseMap"].value = 2
+        program["bedCoverMap"].value = 12
+        self.program = program
+        self.parameters = parameters
+        self.fallback = fallback
+        self.caustics = caustics
+        self.capture = capture
+
+    def begin(self, field):
+        if self.program is None:
+            self._prepare(field)
+        for unit in (2, 12):
+            self.fallback.use(unit)
+        (self.caustics or self.fallback).use(TRANSMISSION_TEXTURE_UNIT)
+        self.parameters.bind_to_uniform_block(self.program["BedParameters"].binding)
+        self.capture.use()
+        self.capture.clear(0, 0, 0, 0, depth=1)
+
+    def streams(self, batch, field, resources):
+        if batch.resident and id(batch.light) in self.beds:
+            return self.beds[id(batch.light)]
+        receivers, anchor, transform = batch.local_receivers(field)
+        content = []
+        for name, values in (
+            ("light", batch.light), ("beam", batch.beam),
+            ("veil", batch.scatter_and_cover), ("bedPoint", receivers),
+        ):
+            buffer = self.ctx.buffer(np.ascontiguousarray(values, dtype="f4"))
+            (self if batch.resident else resources).callback(buffer.release)
+            content.append((buffer, f"{values.shape[1]}f", name))
+        if batch.resident:
+            self.beds[id(batch.light)] = content, anchor, transform
+        return content, anchor, transform
+
+
+def capture_transmission(ctx, world, direct_sun, textures, *, session=None):
+    if session is None:
+        with TransmissionPass(ctx) as temporary:
+            return capture_transmission(ctx, world, direct_sun, textures, session=temporary)
+    geometry = _transmission_geometry(ctx, world, direct_sun, session.geometry)
     first = next(geometry, None)
     if first is None:
         return None
     field = world.caustics if np.any(np.asarray(direct_sun) > 0) else None
-    program = ctx.program(
-        vertex_shader="""#version 410 core
-in vec4 aperture, light, beam, veil;
-in vec3 bedPoint;
-out vec4 radiance, sunlight, scattered;
-out vec3 receiver;
-""" + CAPTURE_VERTEX,
-        fragment_shader="""#version 410 core
-in vec4 radiance, sunlight, scattered;
-in vec3 receiver;
-out vec4 fragColor;
-""" + CAUSTIC_UNIFORMS + BED_DECLARATIONS + CAUSTIC_SAMPLE + BED_SAMPLE
-        + CAPTURE_FRAGMENT,
-    )
-    caustics = bind_caustics(ctx, program, field)
-    fallback = ctx.texture((1, 1), 4, bytes(4))
-    for unit in (2, 12):
-        fallback.use(unit)
-    if caustics is None:
-        fallback.use(TRANSMISSION_TEXTURE_UNIT)
-    parameters = ctx.buffer(reserve=BED_BUFFER_BYTES)
-    parameters.bind_to_uniform_block(program["BedParameters"].binding)
-    image = ctx.texture(CAPTURE_SIZE, 4, dtype="f2")
-    image.repeat_x = image.repeat_y = False
-    depth = ctx.depth_renderbuffer(CAPTURE_SIZE)
-    capture = ctx.framebuffer([image], depth)
-    capture.use()
-    capture.clear(0, 0, 0, 0, depth=1)
-    program["bedBaseMap"].value = 2
-    program["bedCoverMap"].value = 12
+    session.begin(field)
+    program = session.program
     for batch in chain((first,), geometry):
-        mode = 0
-        receivers, anchor, transform = batch.local_receivers(field)
-        if transform is not None:
-            program["causticTransform"].value = transform
-        program["causticDecay"].value = batch.caustic_decay
-        if bed := batch.bed:
-            mode = 1
-            detail_texture(ctx, textures, bed.base.recipe).use(2)
-            if bed.cover is not None:
-                mode = 2
-                detail_texture(ctx, textures, bed.cover.recipe).use(12)
-            data = bed_parameters(world.detail_frame, bed, world.sun, anchor)
-            parameters.write(data.tobytes())
-        program["bedMode"].value = mode
-        attributes = (
-            ("aperture", batch.clip), ("light", batch.light), ("beam", batch.beam),
-            ("veil", batch.scatter_and_cover), ("bedPoint", receivers),
-        )
-        # Upload the existing float32 streams without interleaving a second mesh.
         with ExitStack() as resources:
-            content = []
-            for name, values in attributes:
-                buffer = ctx.buffer(np.ascontiguousarray(values, dtype="f4"))
-                resources.callback(buffer.release)
-                content.append((buffer, f"{values.shape[1]}f", name))
+            content, anchor, transform = session.streams(batch, field, resources)
+            mode = 0
+            if transform is not None:
+                program["causticTransform"].value = transform
+            program["causticDecay"].value = batch.caustic_decay
+            if bed := batch.bed:
+                mode = 1
+                detail_texture(ctx, textures, bed.base.recipe).use(2)
+                if bed.cover is not None:
+                    mode = 2
+                    detail_texture(ctx, textures, bed.cover.recipe).use(12)
+                data = bed_parameters(world.detail_frame, bed, world.sun, anchor)
+                session.parameters.write(data.tobytes())
+            program["bedMode"].value = mode
+            clip = ctx.buffer(batch.clip)
+            resources.callback(clip.release)
             indices = ctx.buffer(np.ascontiguousarray(batch.faces, dtype="i4"))
             resources.callback(indices.release)
-            array = ctx.vertex_array(program, content, indices)
+            array = ctx.vertex_array(program, [(clip, "4f", "aperture"), *content], indices)
             resources.callback(array.release)
             array.render(moderngl.TRIANGLES)
-    for resource in (capture, depth, program, parameters, fallback):
-        resource.release()
-    if caustics is not None:
-        caustics.release()
-    try:
-        return aperture_border(ctx, image)
-    finally:
-        image.release()
+    return aperture_border(ctx, session.capture.color_attachments[0])
 
 
 def save_view(ctx, target, path, *, linear, exposure_ev, daylight=0.0):
@@ -2957,7 +2992,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         empty = ctx.framebuffer([fields[0]])
         geometry = ctx.framebuffer([scene_colour, *fields], scene_depth)
     materials = SurfaceMaterials(ctx, prog, textures, terrain_maps, world, bed_map)
-    transmission_plants = TransmissionPlants() if rotating else None
+    transmission = resources.enter_context(TransmissionPass(ctx, rotating=rotating))
     buffers = resources.enter_context(FrameBuffers(ctx))
     attachments = fields
     response = daylight_weight(world.sun[2])
@@ -3086,7 +3121,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             reflection.use(REFLECTION_TEXTURE_UNIT)
         refraction_start = perf_counter()
         refraction = capture_transmission(
-            ctx, world, observer_sun, textures, plants=transmission_plants,
+            ctx, world, observer_sun, textures, session=transmission,
         ) if water_visible else None
         refraction_s = perf_counter() - refraction_start
         (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
