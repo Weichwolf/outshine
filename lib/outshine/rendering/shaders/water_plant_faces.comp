@@ -6,12 +6,16 @@ layout(std430,binding=1) readonly buffer Faces { uint indices[]; };
 layout(std430,binding=2) readonly buffer Instances { dvec4 anchors[]; };
 layout(std430,binding=3) readonly buffer Rotation { dvec2 turns[]; };
 layout(std430,binding=4) writeonly buffer Mask { uint keep[]; };
+layout(std430,binding=5) buffer Samples { dvec2 pixels[]; };
+uniform uint vertexCount;
+uniform bool projectVertices;
+const double INVALID = 1.e10lf;
 uniform dvec3 eye, right, up, forward;
 uniform double level, indexSquared, margin;
 uniform dvec2 halfSize;
 
-bool projected(uint corner, dvec4 anchor, dvec2 cs, out dvec2 pixel) {
-    uint i = 3u * indices[corner];
+bool projected(uint vertex, dvec4 anchor, dvec2 cs, out dvec2 pixel) {
+    uint i = 3u * vertex;
     dvec3 p = dvec3(cs.x * xyz[i] - cs.y * xyz[i+1u],
                     cs.y * xyz[i] + cs.x * xyz[i+1u], xyz[i+2u]);
     p = p * anchor.w + anchor.xyz;
@@ -52,16 +56,35 @@ bool separated(dvec2 a, dvec2 b, dvec2 c, dvec2 centre, dvec2 extent) {
 
 void main() {
     uint id = gl_GlobalInvocationID.x;
+    // Project shared template vertices only once per instance. A point
+    // outside the reliable region forces every incident face to survive.
+    if (projectVertices) {
+        if (id >= uint(pixels.length())) return;
+        uint plant = id / vertexCount;
+        dvec2 p;
+        bool valid = projected(id % vertexCount, anchors[plant], turns[plant], p);
+        pixels[id] = valid ? p : dvec2(INVALID);
+        return;
+    }
     if (id >= uint(keep.length())) return;
     uint count = uint(indices.length()) / 3u;
     uint plant = id / count;
     uint first = (id % count) * 3u;
-    dvec4 anchor = anchors[plant];
-    dvec2 cs = turns[plant];
-    dvec2 a, b, c;
     keep[id] = 1u;
-    if (!projected(first, anchor, cs, a) || !projected(first+1u, anchor, cs, b) ||
-        !projected(first+2u, anchor, cs, c)) return;
+    dvec2 a, b, c;
+    if (vertexCount != 0u) {
+        uint start = plant * vertexCount;
+        a = pixels[start + indices[first]];
+        b = pixels[start + indices[first+1u]];
+        c = pixels[start + indices[first+2u]];
+        if (max(a.x, max(b.x, c.x)) >= INVALID) return;
+    } else {
+        dvec4 anchor = anchors[plant];
+        dvec2 cs = turns[plant];
+        if (!projected(indices[first], anchor, cs, a) ||
+            !projected(indices[first+1u], anchor, cs, b) ||
+            !projected(indices[first+2u], anchor, cs, c)) return;
+    }
     dvec2 lo = max(dvec2(0), ceil(min(a, min(b, c)) - margin));
     dvec2 hi = min(2.0lf * halfSize - 1.0lf, floor(max(a, max(b, c)) + margin));
     dvec2 centre = (lo + hi) * 0.5lf;

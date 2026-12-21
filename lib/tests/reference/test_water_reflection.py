@@ -8,6 +8,7 @@ from outshine.rendering.water_reflection import (
     receiver_distances,
     reflection_planes,
     reflection_range,
+    reflection_receivers,
 )
 from outshine.water.optics import SubmergedView, WaterOptics
 from outshine.water.water_surface import WaterBody
@@ -128,6 +129,27 @@ class WaterReflectionTests(TestCase):
         self.assertEqual({p.height for p in reflection_planes(camera)}, {-1.0, 1.0})
         camera.water_plan = camera.water_plan[2:]
         self.assertEqual(reflection_planes(camera), ())
+
+    def test_turn_reuses_receiver_heights_but_refits_visible_river_slope(self):
+        river = flat_water(box(-20, -150, 20, 150), 1.0)
+        river.profile = True
+        river.heights = lambda _, xy: 1.1 - np.abs(xy[:, 1]) * .0005
+        lake = flat_water(box(-20, -40, 0, -4), 2.0)
+        camera = SimpleNamespace(
+            eye=np.array([0., 0., 4.]), look=np.array([0., 12 / 13, -5 / 13]),
+            focal=707., frame=None, water_plan=[river, lake],
+        )
+        receivers = tuple(reflection_receivers(camera))
+        lake.heights = lambda *_: self.fail("resampled a stationary lake")
+        north, = reflection_planes(camera, receivers=receivers)
+        self.assertGreater(north.normal[1], 0)
+        camera.look[1] *= -1
+        south = reflection_planes(camera, receivers=receivers)
+        self.assertTrue(any(p.height == 2.0 for p in south))
+        self.assertTrue(any(p.normal[1] < 0 for p in south))
+        camera.look[1] *= -1
+        again, = reflection_planes(camera, receivers=receivers)
+        np.testing.assert_array_equal(again.normal, north.normal)
 
     def test_mirror_fixes_the_water_plane_and_reverses_elevation(self):
         mirror = ReflectionPlane.through((0, 0), 3.5, (0, 0)).mirror()
