@@ -760,6 +760,74 @@ void main() {
             self.assertEqual(batch.instances.read(), batch.placements.tobytes())
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_colour_commands_compact_in_order_across_templates_and_empty_groups(self):
+        from outshine.rendering import glsl
+
+        with ExitStack() as stack:
+            fallback = glsl.ViewInstances(SimpleNamespace(version_code=410), stack, [object()], None)
+            self.assertFalse(fallback.jobs)
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx, ExitStack() as stack:
+            program = ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader="""#version 410 core
+                    in float blendWeight;
+                    in vec3 smoothNormal;
+                    out vec4 colour;
+                    void main() { colour = vec4(blendWeight, smoothNormal.xy * .5 + .5, 1.); }
+                """,
+            )
+            stack.callback(program.release)
+            target = ctx.simple_framebuffer((96, 64))
+            stack.callback(target.release)
+            target.use()
+            draws = []
+            for n in (259, 137):
+                sites = np.zeros((n, 5), dtype="f4")
+                sites[:, 0] = np.where(np.arange(n) % 3 == 0, 8., 0.)
+                sites[128:256, 0] = 8.
+                sites[:, 3] = np.arange(n) / n
+                sites[:, 4] = 1.
+                batch = glsl.upload(
+                    ctx, program, "foliage", [(0, 0, 0), (.7, 0, 0), (.3, .6, 0)], [(0, 1, 2)],
+                    sites, ground_blend=[.1, .4, .8], shading_normals=[(1, 0, 0)] * 3,
+                )
+                stack.callback(batch.release)
+                draws.append(batch)
+
+            def vao(batch, stream):
+                return glsl.surface_vao(ctx, program, batch.points, batch.indices, stream, batch.attributes)
+
+            selector = glsl.ViewInstances(ctx, stack, draws, vao)
+            if not selector.jobs:
+                self.skipTest("No compute or indirect draw support")
+            for x in (0, 8, 30, 0):
+                matrix = np.eye(4, dtype="f4")
+                matrix[0, 3] = -x
+                program["viewProjection"].write(matrix.T.copy())
+                target.clear()
+                for batch in draws:
+                    batch.vao.render(instances=len(batch.placements))
+                expected = target.read()
+                target.clear()
+                for batch in glsl.view_batches(ctx, program, draws, matrix, indirect=selector):
+                    array, first, count = selector.jobs[id(batch)]
+                    array.render_indirect(selector.commands, count=count, first=first)
+                    self.assertFalse(batch.views)
+                selector.finish()
+                self.assertEqual(target.read(), expected)
+                ctx.memory_barrier(glsl.moderngl.BUFFER_UPDATE_BARRIER_BIT)
+                commands = np.frombuffer(selector.commands.read(), "u4").reshape(-1, 5)
+                stream = np.frombuffer(selector.stream.read(), "f4").reshape(-1, 5)
+                for batch in draws:
+                    _, first, count = selector.jobs[id(batch)]
+                    rows = np.concatenate([stream[start:start+n] for _, n, _, _, start in commands[first:first+count]])
+                    np.testing.assert_array_equal(rows, batch.placements[batch.placements[:, 0] == x])
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_shadow_instances_leave_cpu_batches_intact_without_base_instance(self):
         from outshine.rendering.shadow_instances import ShadowInstances
 

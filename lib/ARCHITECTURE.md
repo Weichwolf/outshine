@@ -810,6 +810,15 @@ combine the samples without borrowing prior frames. Isolated silhouettes
 can have higher variance. Single-image exports trace all twelve directions
 per sample.
 
+For resident colour passes, keep template instances and bounding spheres
+on the GPU when compute, multi-draw indirect and base instances are
+available. Each view tests the four side planes of its own projection.
+Compact consecutive groups of 128 placements into disjoint ranges and
+submit them in source order to preserve depth ties. Reuse one output
+stream across views. Report this allocation in `view_storage_bytes`
+separately from per-frame `view_instance_bytes` uploads. The CPU selects
+overflow batches and handles contexts without these features.
+
 For a flat water interface, resident GLSL frames can keep an unblended
 textured bed in a fixed local frame. Refine the source triangles once
 with a two-metre travel margin. Keep the template normals and material
