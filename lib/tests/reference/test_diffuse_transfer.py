@@ -197,6 +197,11 @@ class DiffuseGatherTest(unittest.TestCase):
             np.arctan(3 / distance) - distance / diagonal * np.arctan(3 / diagonal)
         ) / np.pi
         expected = factor[:, None] * (128 / 255) * radiance
+        # Averages across a strip can hide a repeating sampling pattern.
+        # Check each reconstructed pixel near the centre of the wall too.
+        display = image[floor, 100:140, 0].reshape(-1, 2, 20, 2).mean(axis=(1, 3))
+        reference = expected[:, 0].reshape(-1, 2).mean(axis=1)
+        np.testing.assert_allclose(display, np.broadcast_to(reference[:, None], display.shape), rtol=.1)
         measured = image[floor, 110:130].mean(axis=1)
         np.testing.assert_allclose(
             measured.reshape(6, 5, 3).mean(axis=1),
