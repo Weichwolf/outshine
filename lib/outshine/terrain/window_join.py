@@ -9,31 +9,49 @@ STATION_TOLERANCE_M = 2e-6
 HEIGHT_TOLERANCE_M = 1e-4
 
 
-def boundary_edges(vertices, faces, boundaries):
+def _boundary_batches(vertices, faces, boundaries):
+    """Keep point contacts as well as complete rim edges in side and slot order."""
+    edges, candidates = [], []
     xy = vertices[:, :2]
     for axis, side, low, high, reference_sign in boundaries:
         distance = xy[:, axis] - side
         along = xy[:, 1 - axis]
-        on_side = (abs(distance) <= STATION_TOLERANCE_M) & (
-            (along >= low - STATION_TOLERANCE_M) & (along <= high + STATION_TOLERANCE_M)
-        )
-        if np.count_nonzero(on_side) < 2:
+        on_side = abs(distance) <= STATION_TOLERANCE_M
+        points = np.flatnonzero(on_side)
+        if not len(points):
             continue
+        offsets = along[points]
+        inside = (offsets >= low - STATION_TOLERANCE_M) & (offsets <= high + STATION_TOLERANCE_M)
+        on_side[points] = inside
+        points = points[inside]
+        if not len(points):
+            continue
+        candidates.append(points)
+        if len(points) < 2:
+            continue
+        corners = on_side[faces]
         for slot, (a, b) in enumerate(TRIANGLE_EDGES):
             first, last, opposite = faces[:, a], faces[:, b], faces[:, (slot + 2) % 3]
-            rows = np.flatnonzero(on_side[first] & on_side[last])
+            rows = np.flatnonzero(corners[:, a] & corners[:, b])
             if not len(rows):
                 continue
             on_edge = abs(along[first[rows]] - along[last[rows]]) > STATION_TOLERANCE_M
             on_edge &= abs(distance[opposite[rows]]) > STATION_TOLERANCE_M
-            for row in rows[on_edge]:
-                reference = distance[opposite[row]] * reference_sign > 0
-                yield (axis, side, low, high), bool(reference), row, slot, first[row], last[row]
+            rows = rows[on_edge]
+            if len(rows):
+                reference = distance[opposite[rows]] * reference_sign > 0
+                edges.append(((axis, side, low, high), reference, rows, slot, first[rows], last[rows]))
+    return edges, candidates
 
 
 def sorted_stations(points, along):
-    unique = np.unique(points.reshape(-1, 3), axis=0)
-    return unique[np.argsort(unique[:, along], kind="stable")]
+    points = points.reshape(-1, 3)
+    # Preserve coordinate order for stacked stations at the same distance.
+    order = np.lexsort((points[:, 2], points[:, 1 - along], points[:, along]))
+    rows = points[order]
+    keep = np.ones(len(rows), dtype=bool)
+    keep[1:] = np.any(rows[1:] != rows[:-1], axis=1)
+    return rows[keep]
 
 
 def snap_stations(points, reference, along):
@@ -72,8 +90,12 @@ def fit_stations(points, segments, along):
     return result
 
 
-def align_draw_vertices(vertices, borders, stations, fitted_rims):
-    result = vertices
+def align_draw_vertices(vertices, candidates, borders, stations, fitted_rims):
+    # Every point that can move starts on at least one rim. Recheck this
+    # union after each side so a snapped corner can join a second rim.
+    rows = candidates[0] if len(candidates) == 1 else np.unique(np.concatenate(candidates))
+    result = vertices[rows]
+    changed = False
     for side in borders:
         axis, border, low, high = side
         along = 1 - axis
@@ -89,10 +111,15 @@ def align_draw_vertices(vertices, borders, stations, fitted_rims):
         fitted = fit_stations(points, fitted_rims[side], along) if side in fitted_rims else points
         aligned = snap_stations(fitted, stations[side][0], along)
         if not np.array_equal(points, aligned):
-            if result is vertices:
-                result = np.array(vertices, dtype=float, copy=True)
+            changed = True
+            if result.dtype != np.float64:
+                result = result.astype(float)
             result[mask] = aligned
-    return result
+    if not changed:
+        return vertices
+    aligned = np.array(vertices, dtype=float, copy=True)
+    aligned[rows] = result
+    return aligned
 
 
 def split_candidates(vertices, edges, stations):
@@ -115,42 +142,52 @@ def split_candidates(vertices, edges, stations):
         yield edges[index], points
 
 
-def split_draw(draw, faces, edges, borders, stations, fitted_rims):
+def split_draw(draw, faces, edges, borders, stations, fitted_rims, candidates):
     splits = {}
     original = np.asarray(draw.vertices)
     fitted_sides = {
         side: fitted_rims[side]
         for side, reference, *_ in edges if not reference and side in fitted_rims
     }
-    vertices = align_draw_vertices(original, borders, stations, fitted_sides)
+    vertices = align_draw_vertices(original, candidates, borders, stations, fitted_sides)
     for edge, points in split_candidates(vertices, edges, stations):
         side, reference_side, row, slot, first, last = edge
         along = 1 - side[0]
-        endpoints = vertices[[first, last]]
         fit = not reference_side and side in fitted_sides
-        start, end = endpoints[:, along]
+        start, end = vertices[first, along], vertices[last, along]
+        if len(points) == 1 and draw.blend is None and draw.normals is None:
+            # Most plain terrain edges need just one additional station.
+            fraction = (points[0, along] - start) / (end - start)
+            height = vertices[first, 2] + fraction * (vertices[last, 2] - vertices[first, 2])
+            if fit or abs(points[0, 2] - height) <= HEIGHT_TOLERANCE_M:
+                splits.setdefault(row, {})[slot] = points
+            continue
         fraction = (points[:, along] - start) / (end - start)
-        height = endpoints[0, 2] + fraction * (endpoints[1, 2] - endpoints[0, 2])
+        height = vertices[first, 2] + fraction * (vertices[last, 2] - vertices[first, 2])
         if not fit:
             compatible = abs(points[:, 2] - height) <= HEIGHT_TOLERANCE_M
             points, fraction = points[compatible], fraction[compatible]
         if not len(points):
             continue
         # Several partitions can carry the same station with small roundoff.
-        distinct = np.r_[True, np.diff(points[:, along]) > STATION_TOLERANCE_M]
-        points, fraction = points[distinct], fraction[distinct]
+        if len(points) > 1:
+            distinct = np.empty(len(points), dtype=bool)
+            distinct[0] = True
+            distinct[1:] = np.diff(points[:, along]) > STATION_TOLERANCE_M
+            points, fraction = points[distinct], fraction[distinct]
         fields = [points]
         for field in (draw.blend, draw.normals):
             if field is not None:
                 a, b = np.asarray(field[[first, last]]).reshape(2, -1)
                 fields.append(a + fraction[:, None] * (b - a))
-        samples = np.column_stack(fields)
+        samples = points if len(fields) == 1 else np.column_stack(fields)
         splits.setdefault(row, {})[slot] = samples if start < end else samples[::-1]
     if not splits:
         return draw if vertices is original else draw._replace(vertices=vertices)
 
-    fields = (field for field in (vertices, draw.blend, draw.normals) if field is not None)
-    samples, faces = split_boundary_edges(np.column_stack(tuple(fields)), faces, splits)
+    fields = [field for field in (vertices, draw.blend, draw.normals) if field is not None]
+    samples = vertices if len(fields) == 1 else np.column_stack(fields)
+    samples, faces = split_boundary_edges(samples, faces, splits)
     blend = draw.blend
     if blend is not None:
         shape = blend.shape[1:]
@@ -169,19 +206,26 @@ def join_ground_boundaries(draws, boundaries, *, fit_adjacent=False):
         faces = np.asarray(draw.faces, dtype=int)
         if faces.shape[1] == 4:
             faces = terrain_triangles(faces)
-        edges = list(boundary_edges(vertices, faces, borders))
-        meshes[index] = faces, edges, tuple(sorted({border[:4] for border in borders}))
-        for side, reference_side, _, _, first, last in edges:
-            groups.setdefault(side, ([], []))[int(not reference_side)].append(vertices[[first, last]])
+        edges, candidates = _boundary_batches(vertices, faces, borders)
+        if not candidates:
+            continue
+        meshes[index] = faces, edges, sorted({border[:4] for border in borders}), candidates
+        for side, reference, _, _, first, last in edges:
+            pair = groups.setdefault(side, ([], []))
+            endpoints = vertices[np.column_stack((first, last))]
+            if reference.any():
+                pair[0].append(endpoints[reference])
+            if not reference.all():
+                pair[1].append(endpoints[~reference])
     stations, fitted_rims = {}, {}
     for side, (preferred, adjacent) in groups.items():
         if preferred and adjacent:
             axis = side[0]
             along = 1 - axis
-            reference = sorted_stations(np.asarray(preferred), along)
-            neighbor = sorted_stations(np.asarray(adjacent), along)
+            segments = np.concatenate(preferred)
+            reference = sorted_stations(segments, along)
+            neighbor = sorted_stations(np.concatenate(adjacent), along)
             if fit_adjacent:
-                segments = np.asarray(preferred)
                 segments = np.take_along_axis(
                     segments, np.argsort(segments[:, :, along], axis=1)[:, :, None], axis=1,
                 )
@@ -191,13 +235,15 @@ def join_ground_boundaries(draws, boundaries, *, fit_adjacent=False):
             stations[side] = reference, sorted_stations(neighbor, along)
     for index, draw in enumerate(draws):
         if index in meshes:
-            faces, edges, borders = meshes[index]
+            faces, batches, borders, candidates = meshes[index]
             shared = [side for side in borders if side in stations]
             if shared:
-                draw = split_draw(
-                    draw, faces, [edge for edge in edges if edge[0] in stations],
-                    shared, stations, fitted_rims,
-                )
+                edges = [
+                    (side, preferred, row, slot, a, b)
+                    for side, reference, rows, slot, first, last in batches if side in stations
+                    for preferred, row, a, b in zip(reference, rows, first, last, strict=True)
+                ]
+                draw = split_draw(draw, faces, edges, shared, stations, fitted_rims, candidates)
         yield draw
 
 
