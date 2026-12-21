@@ -51,6 +51,7 @@ from outshine.vegetation.woodland_leaves import (
     blade_kite,
     chestnut_blades,
     chestnut_leaf,
+    cluster_leaves,
     grouped_blades,
     leaf_area_centre,
 )
@@ -418,6 +419,27 @@ class WoodlandTest(unittest.TestCase):
             ).sum()
         )
         self.assertAlmostEqual(float(area), float(areas[variants].sum()))
+
+    def test_leaf_orientation_scores_visit_each_valid_slot_once_and_keep_first_tie(self):
+        from outshine.vegetation import woodland_leaves
+
+        # Two equal candidates per half, one incomplete shoot and empty normal classes.
+        points = np.zeros((6, 3))
+        points[:, 0] = [-1, -1, 1, 1, 2, 2]
+        indices = np.array([[1, 0, 3, 2], [5, 4, 5, 5]])
+        valid = np.array([[True] * 4, [True, True, False, False]])
+        normals = np.tile([0., 0., 1.], (6, 1))
+        normals[4:] = [0., 1., 0.]
+        for split in (False, True):
+            with patch.object(
+                woodland_leaves, "_orientation_scores", wraps=woodland_leaves._orientation_scores,
+            ) as score:
+                groups = list(cluster_leaves(points, np.ones(6), normals, indices, valid, split_normals=split))
+            self.assertEqual(sum(len(call.args[0]) for call in score.call_args_list), valid.sum())
+            chosen, area, centres = map(np.concatenate, zip(*groups, strict=True))
+            np.testing.assert_array_equal(np.sort(chosen), [1, 3, 5])
+            np.testing.assert_array_equal(area, np.full(3, 2.))
+            np.testing.assert_array_equal(centres, points[chosen])
 
     def test_grouped_leaves_preserve_area_and_separated_shoot_positions(self):
         blade = stand_plan("oak", 0).blades[0]

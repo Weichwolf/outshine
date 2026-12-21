@@ -116,6 +116,17 @@ def blade_kite(blade):
     return vertices - centre, area, centre
 
 
+def _orientation_scores(directions, group, mass, total):
+    """Accumulate six independent tensor entries in original leaf order."""
+    fraction = mass / total[group]
+    tensor = np.empty((len(total), 3, 3))
+    for i in range(3):
+        for j in range(i, 3):
+            product = directions[:, i] * directions[:, j] * fraction
+            tensor[:, i, j] = tensor[:, j, i] = np.bincount(group, product)
+    return np.einsum("ki,kij,kj->k", directions, tensor[group], directions)
+
+
 def cluster_leaves(points, areas, normals, indices, valid, *, split_normals=False):
     indexed = points[indices]
     weights = areas[indices] * valid
@@ -134,22 +145,26 @@ def cluster_leaves(points, areas, normals, indices, valid, *, split_normals=Fals
     for partition in partitions:
         side = valid & partition
         present = side.any(axis=1)
+        if present.all():
+            present = slice(None)
         positions = indexed[present]
-        mass = weights[present] * side[present]
+        members = indices[present]
+        side = side[present]
+        mass = weights[present] * side
         total = mass.sum(axis=1)
         centre = np.einsum("gki,gk->gi", positions, mass) / total[:, None]
-        distance = np.linalg.norm(positions - centre[:, None, :], axis=2)
+        # The distance scale spans the entire shoot, including the opposite half.
+        x, y, z = (positions - centre[:, None, :]).transpose(2, 0, 1)
+        distance = np.sqrt(x * x + y * y + z * z)
         distance /= np.maximum(distance.max(axis=1, keepdims=True), 1e-8)
-        directions = normals[indices[present]]
-        tensor = np.einsum(
-            "gki,gkj,gk->gij", directions, directions, mass / total[:, None]
-        )
-        # Prefer a central leaf whose orientation is representative of this half.
-        coherence = np.einsum("gki,gij,gkj->gk", directions, tensor, directions)
-        choice = np.argmax(
-            np.where(side[present], coherence - 0.65 * distance, -np.inf), axis=1
-        )
-        yield indices[present][np.arange(len(choice)), choice], total, centre
+        # Each leaf competes in just one partition. Keep its original slot for ties.
+        group, slot = np.nonzero(side)
+        directions = normals[members[group, slot]]
+        coherence = _orientation_scores(directions, group, mass[group, slot], total)
+        score = np.full(mass.shape, -np.inf)
+        score[group, slot] = coherence - 0.65 * distance[group, slot]
+        choice = np.argmax(score, axis=1)
+        yield members[np.arange(len(choice)), choice], total, centre
 
 
 def grouped_blades(
