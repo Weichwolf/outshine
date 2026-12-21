@@ -39,6 +39,7 @@ from outshine.water.shore_grade import (
 from outshine.water.water_surface import WaterBody
 from outshine.world.regional import (
     TerrainSeam,
+    _grid_heights,
     _tile_water,
     beyond_region,
     regional_tile_grid,
@@ -575,6 +576,31 @@ class RegionalTessellationTest(unittest.TestCase):
         ]) for row in rows]
         self.assertTrue(np.isfinite(heights).all())
         np.testing.assert_allclose(*heights, atol=2e-6)
+
+    def test_cutout_and_finer_edges_share_one_height_query(self):
+        x = np.array([0., 1., 1.25, 2.])
+        y = np.array([2., 1., 0.75, 0.5, 0.])
+        xy = np.stack(np.meshgrid(x, y), axis=-1)
+        fine = np.linspace(0., 2., 5)
+        coarse = fine[::2]
+        edges = [(0, 0, 0., coarse), (1, 1, 0., fine), (2, 0, 2., fine), (3, 1, 2., coarse)]
+        queries = []
+
+        def sample(points):
+            queries.append(len(points))
+            return points[:, 0] ** 2 + 3 * points[:, 1] ** 2
+
+        z, extra = _grid_heights(xy, 2, edges, sample)
+        self.assertEqual(queries, [2 * 3 + 2 * 3 + 2 * 5])
+        expected = x**2 + 3 * y[:, None]**2
+        expected[:, 0] = 3 * np.interp(y, coarse, coarse**2)
+        expected[:, -1] = 4 + 3 * np.interp(y, fine, fine**2)
+        expected[0] = 12 + np.interp(x, coarse, coarse**2)
+        expected[-1] = np.interp(x, fine, fine**2)
+        np.testing.assert_array_equal(z, expected)
+        self.assertEqual([edge[0] for edge in extra], [1, 2])
+        np.testing.assert_array_equal(extra[0][-1], fine**2)
+        np.testing.assert_array_equal(extra[1][-1], 4 + 3 * fine**2)
 
     def test_visual_grid_levels_share_the_height_profile_across_a_tile_edge(self):
         source = SimpleNamespace(lat=0., lon=0., datum=0., metres=np.ones(2))
