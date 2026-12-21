@@ -18,14 +18,18 @@ uniform vec2 slack;
 uniform sampler2D opaqueDepth;
 uniform ivec4 depthViewport;
 uniform mat4 projection;
-uniform vec3 rowLength;
 uniform bool useDepth;
 
-bool hidden(vec4 sphere, float guard) {
+// The furthest box corner along each row is the sum of the three
+// absolute half-axis projections. This also covers tilted mirrors.
+vec4 boxRadius(mat4 m, vec2 x, vec2 y, float z) {
+    return abs(m[0] * x.x + m[1] * x.y) + abs(m[0] * y.x + m[1] * y.y) + abs(m[2] * z);
+}
+
+bool hidden(vec3 centre, vec3 radius) {
     // Bound clip X, Y and W independently. Divide only when the whole
-    // sphere lies in front of the eye, considering both signs of X and Y.
-    vec4 clip = projection * vec4(sphere.xyz, 1.);
-    vec3 radius = rowLength * sphere.w + guard;
+    // box lies in front of the eye, considering both signs of X and Y.
+    vec4 clip = projection * vec4(centre, 1.);
     float nearW = clip.w - radius.z;
     if (nearW <= 0.) return false;
     float farW = clip.w + radius.z;
@@ -61,15 +65,18 @@ void main() {
     Span span = spans[group];
     if (lane < 4u) hits[lane] = 0u;
     barrier();
-    uint source = 9u * (span.start + lane);
+    uint source = 13u * (span.start + lane);
     uint word = lane >> 5u, bit = 1u << (lane & 31u);
     bool keep = false;
     if (lane < span.count) {
-        vec4 sphere = vec4(sites[source], sites[source+1u], sites[source+2u], sites[source+3u]);
+        vec3 centre = vec3(sites[source], sites[source+1u], sites[source+2u]);
         // Include rounding in the GPU plane product as well as projection.
         float guard = 2. * (slack.x + slack.y * (1. + span.extent));
-        keep = all(greaterThanEqual(support * sphere, -offsets - guard));
-        if (keep && useDepth) keep = !hidden(sphere, guard);
+        vec2 x = vec2(sites[source+9u], sites[source+10u]);
+        vec2 y = vec2(sites[source+11u], sites[source+12u]);
+        float z = sites[source+3u];
+        keep = all(greaterThanEqual(support * vec4(centre, 0.) + boxRadius(support, x, y, z), -offsets - guard));
+        if (keep && useDepth) keep = !hidden(centre, boxRadius(projection, x, y, z).xyw + guard);
         if (keep) atomicOr(hits[word], bit);
     }
     barrier();

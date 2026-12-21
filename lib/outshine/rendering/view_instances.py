@@ -44,14 +44,20 @@ class ViewInstances:
         self.stream = own(ctx.buffer(reserve=20 * size))
         # Each work group compacts a consecutive span into its own range.
         # Keeping the ranges in input order preserves ties in the depth test.
-        sites = np.empty((size, 9), dtype="f4")
+        sites = np.empty((size, 13), dtype="f4")
         groups = []
         start = 0
         for batch in selected:
             count = len(batch.placements)
             end = start + count
-            sites[start:end, :4] = batch.spheres
-            sites[start:end, 4:] = batch.placements
+            # Yaw rotates only the two horizontal half axes. Keep the
+            # placement stream contiguous for the indirect colour draws.
+            centres, axes = batch.bounds
+            sites[start:end, :3] = centres
+            sites[start:end, 3] = axes[:, 2, 2]
+            sites[start:end, 4:9] = batch.placements
+            sites[start:end, 9:11] = axes[:, 0, :2]
+            sites[start:end, 11:13] = axes[:, 1, :2]
             extent = np.abs(sites[start:end]).max()
             first = len(groups)
             for offset in range(start, end, GROUP_SIZE):
@@ -71,7 +77,6 @@ class ViewInstances:
             depth.use(DEPTH_UNIT)
             self.program["depthViewport"].value = self.ctx.viewport
             self.program["projection"].write(projection.T.copy())
-            self.program["rowLength"].value = tuple(np.linalg.norm(projection[[0, 1, 3], :3], axis=1))
         self.program["support"].write(np.ascontiguousarray(support.T, dtype="f4"))
         self.program["offsets"].value = tuple(offsets)
         self.program["slack"].value = (intercept, slope)
