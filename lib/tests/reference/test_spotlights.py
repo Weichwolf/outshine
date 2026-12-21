@@ -1,4 +1,5 @@
 import unittest
+from contextlib import ExitStack
 from dataclasses import replace
 from math import pi, sqrt
 from types import SimpleNamespace
@@ -120,9 +121,15 @@ class SpotlightsTest(unittest.TestCase):
         except Exception as error:  # noqa: BLE001
             self.skipTest(f"GLSL context unavailable: {error}")
         with context as ctx:
+            # Retain the former full-shader depth branch as a reference.
+            fragment = glsl.shader(glsl.HERE / "reference.frag").replace(
+                "void main(){",
+                "uniform bool shadowPass;\nvoid main(){if (shadowPass) {gl_FragDepth=gl_FragCoord.z; return;}",
+                1,
+            )
             program = ctx.program(
                 vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
-                fragment_shader=glsl.shader(glsl.HERE / "reference.frag"),
+                fragment_shader=fragment,
             )
             defaults = glsl.bind_surface_defaults(ctx, program)
             defaults[0].use(0)
@@ -164,6 +171,16 @@ class SpotlightsTest(unittest.TestCase):
             glsl.draw_spotlight_depth(ctx, draws, matrices, 2, 128)
             actual = depth.read()
 
+            with ExitStack() as resources:
+                shadow = glsl.shadow_program(ctx, resources)
+                bindings = [glsl.depth_batch(ctx, shadow, batch, resources) for batch in draws[:2]]
+                target.clear(depth=1)
+                for i, matrix in enumerate(matrices):
+                    glsl.draw_shadow_depth(
+                        ctx, shadow, [(len(d.placements), d.vao) for d in bindings], matrix, (128 * i, 0, 128),
+                    )
+                opaque = depth.read()
+
             # Reuse the colour arrays after releasing the temporary bindings.
             target.clear(depth=1)
             program["shadowPass"].value = True
@@ -177,6 +194,7 @@ class SpotlightsTest(unittest.TestCase):
                 )
             expected = depth.read()
             self.assertTrue((np.frombuffer(expected, dtype="f4") < 1).any())
+            np.testing.assert_array_equal(np.frombuffer(opaque, "f4"), np.frombuffer(expected, "f4"))
             np.testing.assert_array_equal(
                 np.frombuffer(actual, "f4"), np.frombuffer(expected, "f4")
             )
