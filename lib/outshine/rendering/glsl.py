@@ -2413,6 +2413,7 @@ def display_pass(ctx, target, exposure_ev, daylight):
             resource.release()
 
 
+BOUNCE_STEPS_UNIT = 28
 BOUNCE_UNITS = (
     2,
     12,
@@ -2475,6 +2476,14 @@ class FrameBuffers(ExitStack):
             result = self.own(self.ctx.texture(size, 4, dtype="f4"))
             self.targets[slot] = self.own(self.ctx.framebuffer([result]))
         return self.targets[slot]
+
+    def record_steps(self, light):
+        # Only the first centre gather writes visibility. Additional room
+        # lighting must draw to the original single-attachment framebuffer.
+        if "record" not in self.targets:
+            steps = self.own(self.ctx.texture(light.size, 4, dtype="u4"))
+            self.targets["record"] = self.own(self.ctx.framebuffer([light, steps]))
+        return self.targets["record"]
 
     def surroundings(self, slot, extent, matrix, draw, *, eye=None):
         if slot not in self.targets:
@@ -2588,6 +2597,10 @@ def diffuse_transfer(
     program["forward"].value = tuple(forward)
     program["accumulate"].value = False
     program["interleave"].value = interleave
+    program["bounceSteps"].value = BOUNCE_STEPS_UNIT
+    if "emptySteps" not in buffers.targets:
+        buffers.targets["emptySteps"] = buffers.own(ctx.texture((1, 1), 4, dtype="u4"))
+    buffers.targets["emptySteps"].use(BOUNCE_STEPS_UNIT)
 
     def gather(slot, inputs, wide, magnification, supplement=None):
         buffer = buffers.bounce(slot, inputs[0].size)
@@ -2599,8 +2612,11 @@ def diffuse_transfer(
         samples = (*inputs, *wide[:2], *(rear or wide)[:2])
         for unit, texture in zip(BOUNCE_UNITS, samples, strict=True):
             texture.use(unit)
+        if interleave and slot == "first":
+            buffers.record_steps(buffer.color_attachments[0]).use()
         quad.render(vertices=3)
         if supplement is not None:
+            buffer.use()
             supplement()
         return buffer.color_attachments[0]
 
@@ -2611,6 +2627,8 @@ def diffuse_transfer(
         wide = fields[3:] or centre
         outer = gather("outer", wide, wide, scale) if scale > 1.0 else None
         first = gather("first", centre, wide, 1.0, room_light)
+        if interleave:
+            buffers.record_steps(first).color_attachments[1].use(BOUNCE_STEPS_UNIT)
         program["accumulate"].value = True
         transfer = gather("transfer", (first, *centre[1:]), (outer or first, wide[1]), 1.0)
 
