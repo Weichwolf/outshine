@@ -180,6 +180,7 @@ from outshine.rendering.water_transmission import (
     CAUSTIC_SAMPLE,
     CAUSTIC_UNIFORMS,
     MAX_WARP_UV,
+    PlantDraw,
     TransmissionGeometry,
     aperture_geometry,
     transmission_axes,
@@ -2117,7 +2118,7 @@ def _transmission_geometry(ctx, world, direct_sun, prepared=None):
 
         for batch in aperture_geometry(
             world, direct_sun, visible_faces=lambda clip, faces: _visible_receivers(ctx, clip, faces),
-            plant_faces=plant_faces, prepared=prepared,
+            plant_faces=plant_faces, prepared=prepared, instanced=True,
         ):
             started = True
             yield batch
@@ -2130,6 +2131,8 @@ class TransmissionPass(ExitStack):
         super().__init__()
         self.ctx = ctx
         self.geometry = TransmissionGeometry() if rotating else None
+        self.templates = {}
+        self.plant_program = None
         self.beds = {}
         self.program = None
 
@@ -2181,6 +2184,54 @@ class TransmissionPass(ExitStack):
         self.capture.use()
         self.capture.clear(0, 0, 0, 0, depth=1)
 
+    def draw_plants(self, batch, field, eye):
+        if self.plant_program is None:
+            program = self.ctx.program(
+                vertex_shader=shader(HERE / "water_plants.vert"),
+                fragment_shader="""#version 410 core
+in vec4 radiance, sunlight, scattered;
+in vec3 receiver;
+out vec4 fragColor;
+""" + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE + """
+void main() {
+    if (radiance.a <= 0.) discard;
+    vec3 direct = sunlight.rgb * (1. + causticChange(receiver));
+    fragColor = vec4((radiance.rgb + direct + scattered.rgb) * radiance.a, radiance.a);
+}
+""",
+            )
+            self.callback(program.release)
+            program["transmissionMap"].value = TRANSMISSION_TEXTURE_UNIT
+            self.plant_program = program
+        program = self.plant_program
+        program["hasCaustics"].value = int(field is not None)
+        if field is not None:
+            x, y, sx, sy = field.transform
+            program["causticTransform"].value = (x - eye[0], y - eye[1], sx, sy)
+            program["causticSlope"].value = field.flat_slope
+        for name, value in batch.uniforms.items():
+            program[name].value = value
+
+        # Retain the source mesh so later water bodies cannot reuse its id.
+        key = id(batch.mesh)
+        if key not in self.templates:
+            points, faces = batch.mesh
+            vertices = self.ctx.buffer(np.column_stack((points, vertex_normals(points, faces))).astype("f4", order="C"))
+            self.callback(vertices.release)
+            indices = self.ctx.buffer(np.ascontiguousarray(faces, dtype="i4"))
+            self.callback(indices.release)
+            self.templates[key] = batch.mesh, vertices, indices
+        _, vertices, indices = self.templates[key]
+        with ExitStack() as resources:
+            placements = self.ctx.buffer(batch.placements)
+            resources.callback(placements.release)
+            array = self.ctx.vertex_array(program, [
+                (vertices, "3f 3f", "point", "normal"),
+                (placements, "3f 1f 2f 3f /i", "anchor", "scale", "turn", "sun"),
+            ], indices)
+            resources.callback(array.release)
+            array.render(moderngl.TRIANGLES, instances=len(batch.placements))
+
     def streams(self, batch, field, resources):
         if batch.resident and id(batch.light) in self.beds:
             return self.beds[id(batch.light)]
@@ -2210,6 +2261,9 @@ def capture_transmission(ctx, world, direct_sun, textures, *, session=None):
     session.begin(field)
     program = session.program
     for batch in chain((first,), geometry):
+        if isinstance(batch, PlantDraw):
+            session.draw_plants(batch, field, world.eye)
+            continue
         with ExitStack() as resources:
             content, anchor, transform = session.streams(batch, field, resources)
             mode = 0
