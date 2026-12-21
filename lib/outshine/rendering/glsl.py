@@ -1005,12 +1005,12 @@ class _SceneBatches:
         return iter(self.draws)
 
 
-def _clip_fixed_meshes(draws, matrix, *, shadow=False):
-    """Reject a fixed mesh only when a whole box lies outside one clip plane."""
+def _clip_fixed_meshes(draws, matrix, *, shadow=False, probe_size=None):
+    """Clip fixed boxes to the frustum and optionally to a single-sample probe grid."""
     scene = draws if isinstance(draws, _SceneBatches) else _SceneBatches(draws)
     if scene.fixed is None:
         return scene.draws
-    return compress(scene.draws, _fixed_visibility(len(scene.draws), scene.fixed, matrix, shadow))
+    return compress(scene.draws, _fixed_visibility(len(scene.draws), scene.fixed, matrix, shadow, probe_size))
 
 
 def _fixed_bounds(draws):
@@ -1026,7 +1026,31 @@ def _fixed_bounds(draws):
     return np.asarray(rows), lo, hi, np.maximum(abs(lo), abs(hi))
 
 
-def _fixed_visibility(count, fixed, matrix, shadow):
+def _between_samples(lo, hi, projection, error, size):
+    """Reject boxes that fit entirely between two sample rows or columns."""
+    half = (hi - lo) * .5
+    clip = (lo + half) @ projection[:, :3].T + projection[:, 3]
+    w = clip[:, 3]
+    near = w - half @ np.abs(projection[3, :3]) - error
+    safe_w = np.where(near > 0., w, 1.)
+    skip = np.zeros(len(w), dtype=bool)
+    for axis, length in enumerate(size):
+        # With q = Xc/Wc at the box centre, the displacement of X/W is
+        # (dX - q*dW) / W. Bound the numerator along the three half axes
+        # together so perspective does not inflate thin, distant surfaces.
+        q = clip[:, axis] / safe_w
+        gradient = projection[axis, :3] - q[:, None] * projection[3, :3]
+        radius = np.einsum("ij,ij->i", half, np.abs(gradient)) + (1. + np.abs(q)) * error
+        # Pixel centres lie at half integers. Reserve one subpixel at
+        # four bits of raster precision. Keep all boxes crossing the eye.
+        scale = .5 * length
+        pixel = (q + 1.) * scale
+        gap = .5 - 1. / 16. - np.abs(pixel - np.rint(pixel))
+        skip |= (near > 0.) & (radius * scale < near * gap)
+    return skip
+
+
+def _fixed_visibility(count, fixed, matrix, shadow, probe_size=None):
     rows, lo, hi, extent = fixed
     # Use the matrix rounded for GL, then evaluate the extreme corners in
     # double precision. The colour pass uses logarithmic depth.
@@ -1040,7 +1064,10 @@ def _fixed_visibility(count, fixed, matrix, shadow):
     scale = np.abs(projection).sum(axis=0)
     error = 32 * np.finfo("f4").eps * (1 + scale[3] + extent @ scale[:3])
     visible = np.ones(count, dtype=bool)
-    visible[rows] = ~np.any(maximum < -error[:, None], axis=1)
+    hidden = np.any(maximum < -error[:, None], axis=1)
+    if probe_size is not None:
+        hidden |= _between_samples(lo, hi, projection, error, probe_size)
+    visible[rows] = ~hidden
     return visible
 
 
@@ -1615,7 +1642,7 @@ def cover_pair(ctx, prog, cover, prefix):
     return (coarse, transform, cover.materials), (fine, fine_transform)
 
 
-def view_batches(ctx, prog, draws, matrix, *, indirect=None, depth=None):
+def view_batches(ctx, prog, draws, matrix, *, indirect=None, depth=None, probe_size=None):
     """Keep instances touching this view, borrowing the original mesh and material buffers."""
     # Test the exact matrix sent to GL. Use only the four side planes to
     # avoid cancellation between the depth and W rows at the far clip.
@@ -1630,7 +1657,7 @@ def view_batches(ctx, prog, draws, matrix, *, indirect=None, depth=None):
     # Consume the fixed terrain and buildings first. At the first indirect
     # draw their completed depth is available without a separate prepass.
     pending = indirect is not None
-    for batch in _clip_fixed_meshes(draws, projection):
+    for batch in _clip_fixed_meshes(draws, projection, probe_size=probe_size):
         if pending and id(batch) in indirect.jobs:
             indirect.select(support, planes[:, 3], slack[3], slope, projection, depth)
             pending = False
@@ -1889,7 +1916,10 @@ class SurfaceMaterials:
         indirect = self.indirect
         target = ctx.fbo
         depth = (prepass or target).depth_attachment if indirect is not None else None
-        visible = view_batches(ctx, self.prog, draws, matrix, indirect=indirect, depth=depth)
+        visible = view_batches(
+            ctx, self.prog, draws, matrix, indirect=indirect, depth=depth,
+            probe_size=target.size if probe else None,
+        )
         if self.camera_depth is not None and (probe or prepass is not None):
             self.camera_depth["viewProjection"].write(matrix.T.astype("f4").tobytes())
         if prepass is not None:

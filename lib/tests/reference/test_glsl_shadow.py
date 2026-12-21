@@ -830,6 +830,44 @@ void main() {
                 self.assertEqual(*images)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_probe_clipping_keeps_sample_contacts_and_boxes_crossing_the_eye(self):
+        from outshine.rendering import glsl
+
+        # Thin strips between grid lines can still cover an entire row of
+        # pixel centres. Move the same strips by half a pixel in each axis.
+        size = (96, 64)
+        draws = []
+        for axis in (0, 1):
+            for pixel in (0., .25, .45, .5, 1.):
+                box = np.array([[-.8, .8], [-.8, .8], [-.1, .1]])
+                box[axis] = (pixel + np.array([-.02, .02])) * 2 / size[axis]
+                draws.append(SimpleNamespace(fixed_box=box))
+        scene = glsl._SceneBatches(draws)
+        matrix = np.eye(4)
+        self.assertEqual(len(list(glsl._clip_fixed_meshes(scene, matrix))), len(draws))
+        for offset, keep in ((0., [2, 3, 7, 8]), (.5, [0, 4, 5, 9])):
+            matrix[:2, 3] = 2 * offset / np.array(size)
+            visible = glsl._clip_fixed_meshes(scene, matrix, probe_size=size)
+            self.assertEqual([id(b) for b in visible], [id(draws[i]) for i in keep])
+
+        # Perspective can widen a box across the nearest sample. Retain
+        # uncertain boxes even if their centres project between samples.
+        matrix = np.eye(4)
+        matrix[3] = (0., 0., 1., 0.)
+        visible = glsl._clip_fixed_meshes(scene, matrix, probe_size=size)
+        self.assertEqual(len(list(visible)), len(draws))
+        # Both centres lie a quarter pixel from the nearest grid line.
+        # Only the box with a large depth span reaches a sample centre.
+        boxes = [
+            SimpleNamespace(fixed_box=np.array([[.24 / 48, .26 / 48], [-.8, .8], [1 - dz, 1 + dz]]))
+            for dz in (.1, .6)
+        ]
+        kept = glsl._clip_fixed_meshes(boxes, matrix, probe_size=size)
+        self.assertEqual([id(b) for b in kept], [id(boxes[1])])
+
+        odd = glsl._clip_fixed_meshes(scene, np.eye(4), probe_size=(97, 65))
+        self.assertEqual([id(b) for b in odd], [id(draws[i]) for i in (0, 4, 5, 9)])
+
     def test_view_culling_preserves_instance_order_blend_and_normals_across_views(self):
         try:
             from outshine.rendering import glsl
