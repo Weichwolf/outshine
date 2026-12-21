@@ -26,6 +26,17 @@ vec3 ray(vec2 uv) {
   return forward + right * p.x + up * p.y;
 }
 
+// The first bounce stores each of the four angular lanes in one quadrant.
+// Keep all ray and material coordinates in the original camera raster.
+ivec2 firstBounceSlot(ivec2 pixel) {
+#ifdef GROUP_LANES
+  ivec2 halfSize = (textureSize(outgoing, 0) + 1) / 2;
+  return pixel / 2 + (pixel & 1) * halfSize;
+#else
+  return pixel;
+#endif
+}
+
 const int rearSteps = 12;
 
 void gatherRear(int j, vec2 uv, vec2 pole, vec2 radial, float extent, float depth,
@@ -55,8 +66,18 @@ void gatherRear(int j, vec2 uv, vec2 pole, vec2 radial, float extent, float dept
 void main() {
   ivec2 pixel = ivec2(gl_FragCoord.xy);
   vec2 size = vec2(textureSize(outgoing, 0));
-  vec2 uv = gl_FragCoord.xy / size;
-  vec4 incident = texelFetch(outgoing, pixel, 0);
+#ifdef GROUP_LANES
+  if (!accumulate) {
+    // Even coordinates get the extra row or column on odd-sized targets.
+    ivec2 halfSize = (textureSize(outgoing, 0) + 1) / 2;
+    ivec2 laneOffset = ivec2(greaterThanEqual(pixel, halfSize));
+    pixel = 2 * (pixel - laneOffset * halfSize) + laneOffset;
+  }
+#endif
+  vec2 centrePixel = vec2(pixel) + .5;
+  vec2 uv = centrePixel / size;
+  ivec2 sourcePixel = accumulate ? firstBounceSlot(pixel) : pixel;
+  vec4 incident = texelFetch(outgoing, sourcePixel, 0);
   float depth = incident.a;
   if (depth <= 0.) discard;
   vec3 n = normalize(texelFetch(normals, pixel, 0).xyz * 2. - 1.);
@@ -77,7 +98,7 @@ void main() {
   // four radial offsets per tile for nearby texture reads. Each ray
   // starts at its own receiver. Exports keep independent offsets.
   const vec2 tile = vec2(4., 8.);
-  vec2 seed = gl_FragCoord.xy;
+  vec2 seed = centrePixel;
   vec2 angular = seed;
   if (interleave) {
     vec2 origin = floor(seed / tile) * tile;
@@ -92,7 +113,7 @@ void main() {
   // Split each 18-step mask across two channels. Three slices occupy
   // 27 bits in each, including steps beyond the camera image.
   uvec2 paths = uvec2(0);
-  if (interleave && accumulate) paths = texelFetch(bounceSteps, pixel, 0).xy;
+  if (interleave && accumulate) paths = texelFetch(bounceSteps, sourcePixel, 0).xy;
   for (int i = lane; i < slices; i += stride) {
     int shift = (i / 4) * 9;
     uint hits = 0u, previous = 0u;
@@ -156,7 +177,8 @@ void main() {
         if (lit || (direction.z > 0. && distanceM < skyReach)) hits |= previous | bit;
         if (lit) {
 #ifdef PACKED_HITS
-          vec4 source = outside ? texelFetch(surroundLight, q, 0) : texelFetch(outgoing, q, 0);
+          ivec2 sourceSlot = accumulate ? firstBounceSlot(q) : q;
+          vec4 source = outside ? texelFetch(surroundLight, q, 0) : texelFetch(outgoing, sourceSlot, 0);
 #endif
           reflected += source.rgb * weight;
         }

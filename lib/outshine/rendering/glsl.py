@@ -2661,7 +2661,7 @@ def capture_portal(buffers, world, right, up, surroundings, draw, weight):
     return anchor, radius, weight * irradiance
 
 
-def room_daylight(ctx, fields, world, camera, right, up, sunlight, shadow_program):
+def prepare_room_daylight(ctx, fields, world, camera, right, up, sunlight, shadow_program):
     from outshine.rendering.room_daylight import room_floors
 
     sun_up = world.solar_disk.beam_direction[2]
@@ -2673,40 +2673,44 @@ def room_daylight(ctx, fields, world, camera, right, up, sunlight, shadow_progra
         return
     _, colour, _ = surface_properties("interior floor")
     radiance = np.asarray(colour) * sunlight * sun_up / np.pi
-    with ExitStack() as resources:
-        program = ctx.program(
-            vertex_shader=SCREEN, fragment_shader=shader(HERE / "room_daylight.frag")
-        )
-        resources.callback(program.release)
-        quad = ctx.vertex_array(program, [])
-        resources.callback(quad.release)
-        for unit, name in zip(BOUNCE_UNITS[:3], ("sceneDepth", "normals", "albedo"), strict=True):
-            program[name].value = unit
-        program["shadowDepth"].value = SHADOW_TEXTURE_UNIT
-        program["tile"].value = shadow_program["nearShadowTile"].value
-        program["lightProjection"].write(shadow.T.astype("f4").tobytes())
-        program["camera"].write(camera.T.astype("f4").tobytes())
-        program["eye"].value = tuple(world.eye)
-        program["forward"].value = tuple(world.look)
-        program["right"].value = tuple(right)
-        program["up"].value = tuple(up)
-        program["floorRadiance"].value = tuple(radiance)
-        texel = NEAR_SHADOW_WIDTH / NEAR_SHADOW_RESOLUTION
-        program["bias"].value = texel / (sun_up * LOCAL_SHADOW_SPAN[1])
-        ctx.blend_func = (moderngl.ONE, moderngl.ONE)
-        ctx.enable(moderngl.BLEND)
-        resources.callback(ctx.disable, moderngl.BLEND)
-        resources.callback(setattr, ctx, "scissor", None)
-        extent = np.asarray(fields[0].size)
-        for corner, u, v, height, lo, hi in rooms:
-            start = np.floor((lo + 1) * .5 * extent).astype(int)
-            stop = np.ceil((hi + 1) * .5 * extent).astype(int)
-            ctx.scissor = tuple(map(int, (*start, *(stop - start))))
-            program["corner"].value = tuple(corner)
-            program["axisU"].value = tuple(u)
-            program["axisV"].value = tuple(v)
-            program["height"].value = height
-            quad.render(vertices=3)
+
+    def draw():
+        with ExitStack() as resources:
+            program = ctx.program(
+                vertex_shader=SCREEN, fragment_shader=shader(HERE / "room_daylight.frag")
+            )
+            resources.callback(program.release)
+            quad = ctx.vertex_array(program, [])
+            resources.callback(quad.release)
+            for unit, name in zip(BOUNCE_UNITS[:3], ("sceneDepth", "normals", "albedo"), strict=True):
+                program[name].value = unit
+            program["shadowDepth"].value = SHADOW_TEXTURE_UNIT
+            program["tile"].value = shadow_program["nearShadowTile"].value
+            program["lightProjection"].write(shadow.T.astype("f4").tobytes())
+            program["camera"].write(camera.T.astype("f4").tobytes())
+            program["eye"].value = tuple(world.eye)
+            program["forward"].value = tuple(world.look)
+            program["right"].value = tuple(right)
+            program["up"].value = tuple(up)
+            program["floorRadiance"].value = tuple(radiance)
+            texel = NEAR_SHADOW_WIDTH / NEAR_SHADOW_RESOLUTION
+            program["bias"].value = texel / (sun_up * LOCAL_SHADOW_SPAN[1])
+            ctx.blend_func = (moderngl.ONE, moderngl.ONE)
+            ctx.enable(moderngl.BLEND)
+            resources.callback(ctx.disable, moderngl.BLEND)
+            resources.callback(setattr, ctx, "scissor", None)
+            extent = np.asarray(fields[0].size)
+            for corner, u, v, height, lo, hi in rooms:
+                start = np.floor((lo + 1) * .5 * extent).astype(int)
+                stop = np.ceil((hi + 1) * .5 * extent).astype(int)
+                ctx.scissor = tuple(map(int, (*start, *(stop - start))))
+                program["corner"].value = tuple(corner)
+                program["axisU"].value = tuple(u)
+                program["axisV"].value = tuple(v)
+                program["height"].value = height
+                quad.render(vertices=3)
+
+    return draw
 
 
 def diffuse_transfer(
@@ -2726,6 +2730,10 @@ def diffuse_transfer(
         packed = hits is not None and slot != "outer"
         if packed:
             defines += (("PACKED_HITS", "1"),)
+            # Room supplements draw directly into camera-space rectangles
+            # between the two gathers. Leave those frames in raster order.
+            if room_light is None:
+                defines += (("GROUP_LANES", "1"),)
         program, quad = buffers.screen("diffuse_transfer.frag", defines=defines)
         if packed:
             program["hitMap"].value = BOUNCE_HITS_UNIT
@@ -3667,7 +3675,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                     ctx, target, fields, world.look, right, up, scale,
                     floor_probe=floor_probe, rear=rear, rear_weight=rear_weight, buffers=buffers,
                     interleave=rotating,
-                    room_light=lambda: room_daylight(ctx, fields, world, m, right, up, observer_sun, prog),
+                    room_light=prepare_room_daylight(ctx, fields, world, m, right, up, observer_sun, prog),
                 )
             (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
             for unit in BOUNCE_UNITS:
