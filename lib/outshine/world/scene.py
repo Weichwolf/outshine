@@ -25,6 +25,7 @@ from outshine.geometry.normals import (
     vertex_normals,
     welded_vertex_normals,
 )
+from outshine.geometry.point_grid import PolygonGrid
 from outshine.geometry.polygons import mesh_footprint, obstacle_union
 from outshine.geometry.triangulation import refine_near_surface
 from outshine.materials.aeolian_sand import (
@@ -1127,11 +1128,10 @@ class SceneView:
                     ),
                 )
         else:
-            water = self.vegetation_water
-            shapely.prepare(water)
+            water = PolygonGrid(self.vegetation_water)
 
             def water_at(latitude, longitude):
-                return shapely.intersects_xy(water, *self.source.metric(longitude, latitude).T)
+                return water.test(self.source.metric(longitude, latitude))
 
             self.woodland_habitat = WoodlandHabitat(
                 self.habitat_elevation, climate_normals(), self.canopy_seed, water_at=water_at,

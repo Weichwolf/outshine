@@ -53,3 +53,87 @@ class PointGrid:
         inside = (x >= lower[rows, 0]) & (x <= upper[rows, 0])
         inside &= (y >= lower[rows, 1]) & (y <= upper[rows, 1])
         return rows[inside], hits[inside]
+
+
+def rectangle_coverage(size, lower, upper):
+    """Mark half-open cell rectangles with two prefix sums, regardless of their span."""
+    grid = np.zeros(np.asarray(size) + 1, dtype=np.int32)
+    x, y = lower.T
+    u, v = upper.T
+    np.add.at(grid, (x, y), 1)
+    np.add.at(grid, (u, v), 1)
+    np.add.at(grid, (x, v), -1)
+    np.add.at(grid, (u, y), -1)
+    for axis in (0, 1):
+        grid.cumsum(axis=axis, out=grid)
+    return grid[:-1, :-1] > 0
+
+
+class PolygonGrid:
+    """Share a polygon test only across runs certified free of boundary segments."""
+
+    def __init__(self, area):
+        self.area = area
+        self.table = None
+
+    def _cells(self, xy):
+        # Clamp exterior coordinates into the outermost cells. These extend
+        # to infinity and cannot contain interior points unless marked.
+        x, y = xy.T
+        return (
+            np.clip((x - self.origin[0]) * self.scale[0], 0, self.side - 1).astype(np.int32),
+            np.clip((y - self.origin[1]) * self.scale[1], 0, self.side - 1).astype(np.int32),
+        )
+
+    def _build(self):
+        if not isinstance(self.area, (shapely.Polygon, shapely.MultiPolygon)):
+            return
+        count = shapely.get_num_coordinates(self.area)
+        if not 128 <= count <= 1 << 20:
+            return
+        self.origin, end = np.asarray(self.area.bounds).reshape(2, 2)
+        span = end - self.origin
+        if not np.all(np.isfinite(span) & (span > 1e-9)):
+            return
+        self.side = 512
+        self.scale = self.side / span
+        vertices, rings = shapely.get_coordinates(shapely.get_parts(self.area.boundary), return_index=True)
+        if not np.isfinite(vertices).all():
+            return
+        cells = np.column_stack(self._cells(vertices))
+        adjacent = rings[:-1] == rings[1:]
+        lower = np.minimum(cells[:-1], cells[1:])[adjacent]
+        upper = np.maximum(cells[:-1], cells[1:])[adjacent] + 1
+        boundary = rectangle_coverage((self.side, self.side), lower, upper)
+
+        # Every unmarked run lies on one side of every shell and hole.
+        # Query its first cell once. Only boundary cells need per-point tests.
+        starts = ~boundary
+        starts[:, 1:] &= boundary[:, :-1]
+        x, y = np.nonzero(starts)
+        centres = self.origin + (np.column_stack((x, y)) + 0.5) / self.scale
+        if not np.array_equal(self._cells(centres), (x, y)):
+            return
+        shapely.prepare(self.area)
+        inside = shapely.contains_xy(self.area, *centres.T)
+        values = np.r_[np.int8(0), np.where(inside, 1, -1).astype(np.int8)]
+        table = values[starts.cumsum(dtype=np.int32)].reshape(boundary.shape)
+        table[boundary] = 0
+        self.table = table
+
+    def test(self, xy, *, strict=False):
+        predicate = shapely.contains_xy if strict else shapely.intersects_xy
+        # Smaller follow-up batches can reuse a grid built for a full cohort.
+        minimum = 65536 if self.table is None else 8192
+        if len(xy) < minimum or not np.isfinite(xy).all():
+            return predicate(self.area, *xy.T)
+        if self.table is None:
+            self._build()
+        if self.table is None:
+            return predicate(self.area, *xy.T)
+        state = self.table[self._cells(xy)]
+        result = state > 0
+        rows = np.flatnonzero(state == 0)
+        if len(rows):
+            result[rows] = predicate(self.area, *xy[rows].T)
+        return result
