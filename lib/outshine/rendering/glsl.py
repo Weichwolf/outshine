@@ -781,9 +781,19 @@ def skylight_volume(world, street_sky):
     return SkylightVolume(centre, (width, 2.5 * width), (0.33 * width, 0.49 * width))
 
 
-def skylight_capture(volume, look, anchor):
-    """Anchor the sky atlas to eight-texel cells in the fitted world."""
-    centre = volume.centre + volume.forward_offset * look
+def skylight_capture(volume, eye, anchor):
+    """Hold nearby sky maps around the eye and follow distant woodland."""
+    # The outer tenth of each map fades out. Keep nearby receivers in
+    # the central region across turns, then ease back to the full offset
+    # for aerial views. The continuous lighting fade still follows the view.
+    centre = volume.centre.copy()
+    offset = centre[:2] - eye[:2]
+    radius = 0.1 * volume.span[0]
+    distance = np.linalg.norm(offset)
+    if distance <= radius:
+        centre[:2] = eye[:2]
+    elif distance < 2 * radius:
+        centre[:2] -= offset * (2 - distance / radius)
     step = 8 * volume.span[0] / SKYLIGHT_TILE
     snapped = anchor + np.rint((centre - anchor) / step) * step
     return replace(volume, centre=snapped, forward_offset=0.)
@@ -3490,7 +3500,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     sun_draws = _SceneBatches(b for b in sun_draws if id(b) not in shadow_instances.skip)
     sky_draws = [b for b in sky_draws if id(b) not in shadow_instances.skip]
 
-    sky_anchor = origin_eye if sky_volume is None else sky_volume.centre + sky_volume.forward_offset * original
+    sky_anchor = origin_eye.copy()
+    if sky_volume is not None:
+        sky_anchor[2] = sky_volume.centre[2]
     retained_sky = None
     shadow_direction = moon.direction if shadow_moon else beam
     direct_tiles = ShadowTiles(world, shadow_direction, shadow_target) if rotating else None
@@ -3565,7 +3577,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         shadow_target.use()
         capture = volume
         if rotating and volume is not None:
-            capture = skylight_capture(volume, world.look, sky_anchor)
+            capture = skylight_capture(volume, world.eye, sky_anchor)
         sky_key = None if capture is None else (capture.span, *capture.centre)
         reuse_sky = sky_key is not None and retained_sky == sky_key
         if not reuse_sky:

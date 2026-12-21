@@ -832,8 +832,12 @@ faces on the CPU. Use the existing CPU projection outside the margin,
 for mapped lagoons and for beds with material seams.
 
 During resident GLSL motion, anchor the 32 skylight depth maps to the
-initial capture and advance their centre in eight-texel steps. Keep the
-coverage fade at the continuous position. Reuse the maps only within the
+initial horizontal camera position and capture height. Advance in eight-texel
+steps. Centre street maps on the eye. For woodland, hold the horizontal
+centre at the eye for offsets up to 10% of the map width, then increase
+the fraction of the offset linearly to full tracking at 20%. Nearby turns
+can reuse every direction while distant views follow the visible ground.
+Keep the coverage fade at the continuous position. Reuse the maps only within the
 same cell and projection span for a fixed scene and sky. A new cell, span
 or loss of sky coverage invalidates the retained maps.
 

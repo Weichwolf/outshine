@@ -1206,27 +1206,42 @@ void main() {
                 self.assertEqual(glsl.shadow_casters(ctx, program, [distant], projection), ([], []))
             batch.release()
 
-    def test_skylight_capture_is_stable_across_reversals_and_changes_cells_on_turns(self):
+    def test_street_skylight_tracks_eye_cells_and_reproduces_origin(self):
         from outshine.rendering import glsl
 
-        eye = np.array([3., 7., 1.5])
-        look = np.array([0., 1., 0.])
-        volume = glsl.SkylightVolume(eye, (96., 256.), (36., 48.), 10.)
-        anchor = eye + look * volume.forward_offset
+        anchor = np.array([3., 7., 1.5])
 
-        def capture(east, direction):
-            moved = glsl.replace(volume, centre=eye + [east, 0., 0.])
-            result = glsl.skylight_capture(moved, direction, anchor)
+        def capture(east):
+            eye = anchor + [east, 0., 0.]
+            volume = glsl.skylight_volume(SimpleNamespace(eye=eye), True)
+            result = glsl.skylight_capture(volume, eye, anchor)
             self.assertEqual(result.forward_offset, 0.)
+            self.assertEqual(volume.forward_offset, 10.)
             self.assertEqual(result.span, volume.span)
-            np.testing.assert_array_equal(moved.centre, eye + [east, 0., 0.])
+            np.testing.assert_array_equal(volume.centre, anchor + [east, 0., 0.])
             return result.centre
 
         for step in (0., .5, -.5):
-            np.testing.assert_array_equal(capture(step, look), anchor)
-        self.assertGreater(capture(1., look)[0], anchor[0])
-        self.assertLess(capture(0., -look)[1], eye[1])
-        np.testing.assert_array_equal(capture(0., look), anchor)
+            np.testing.assert_array_equal(capture(step), anchor)
+        self.assertGreater(capture(1.)[0], anchor[0])
+        np.testing.assert_array_equal(capture(0.), anchor)
+
+    def test_woodland_skylight_holds_near_turns_and_follows_distant_views(self):
+        from outshine.rendering import glsl
+
+        eye = np.array([3., 7., 1.5])
+        anchor = eye + [0., 0., 3.5]
+
+        def capture(offset):
+            volume = glsl.SkylightVolume(anchor + offset, (128., 320.), (42., 62.))
+            result = glsl.skylight_capture(volume, eye, anchor)
+            np.testing.assert_array_equal(volume.centre, anchor + offset)
+            return result.centre
+
+        for offset in ([10., 0., 0.], [-10., 0., 0.], [0., 10., 0.], [0., -10., 0.]):
+            np.testing.assert_array_equal(capture(offset), anchor)
+        np.testing.assert_array_equal(capture([19.2, 0., 0.]), anchor + [10., 0., 0.])
+        np.testing.assert_array_equal(capture([0., -40., 0.]), anchor + [0., -40., 0.])
 
     def test_shadow_tiles_update_independently_and_reproduce_the_origin(self):
         from unittest.mock import MagicMock
