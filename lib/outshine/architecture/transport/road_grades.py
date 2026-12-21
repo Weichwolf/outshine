@@ -9,6 +9,7 @@ import shapely
 from scipy.ndimage import binary_dilation, label
 from shapely.ops import substring
 
+from outshine.geometry.mesh_buffers import grouped_rows
 from outshine.geometry.polygons import simple_parts
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
@@ -209,6 +210,27 @@ def _reserved_cells(vertices, quads, protected):
     return unsafe
 
 
+@dataclass(frozen=True, slots=True)
+class _GradePatch:
+    rows: np.ndarray
+    regions: np.ndarray
+    region: int
+
+    def contains(self, faces):
+        return self.regions[faces // 2] == self.region
+
+    def refresh(self, vertices, faces, gradients):
+        # Components are disjoint and their rims stay pinned. Only these
+        # gradients can change before the next pass or final certification.
+        gradients[self.rows] = _face_gradients(vertices[:, :2], faces[self.rows], vertices[:, 2])
+
+    def pinned(self, incidence, nodes, local):
+        # Only the original terrain faces count. Directional constraints
+        # repeat faces but cannot make a boundary node movable.
+        count = np.bincount(local[:len(self.rows)].ravel(), minlength=len(nodes))
+        return count != incidence[nodes]
+
+
 def _patches(vertices, quads, violations, protected, *, support_m=GRADE_SUPPORT_M):
     columns = int(quads[0, 3] - quads[0, 0] - 1)
     shape = (len(quads) // columns, columns)
@@ -227,13 +249,17 @@ def _patches(vertices, quads, violations, protected, *, support_m=GRADE_SUPPORT_
         iterations=reach,
         mask=safe,
     )
-    regions, count = label(active, structure=neighbors)
-    for i in range(1, count + 1):
-        yield np.repeat(regions.ravel() == i, 2)
+    regions = label(active, structure=neighbors)[0].ravel()
+    cells = np.flatnonzero(regions)
+    for region, rows in grouped_rows(regions[cells]):
+        # Keep both triangles in their original order within each component.
+        selected = (2 * cells[rows, None] + [0, 1]).ravel()
+        yield _GradePatch(selected, regions, region)
 
 
-def _fit_patch(vertices, faces, selected, exterior, prior, limits, directions):
-    framed = selected[directions.faces]
+def _fit_patch(vertices, faces, patch, incidence, prior, limits, directions):
+    selected = patch.rows
+    framed = patch.contains(directions.faces)
     directed_faces = directions.faces[framed]
     patch_faces = faces[selected]
     face_count = len(patch_faces)
@@ -243,7 +269,7 @@ def _fit_patch(vertices, faces, selected, exterior, prior, limits, directions):
     local = local.reshape(-1, 3)
     if len(nodes) > GRADE_BUDGET.max_vertices or len(local) > GRADE_BUDGET.max_faces:
         return None
-    fixed = exterior[nodes]
+    fixed = patch.pinned(incidence, nodes, local)
     body = ~fixed[local].any(axis=1)
     original = np.linalg.norm(prior[selected], axis=1)
     caps = np.maximum(original, SHOULDER_GRADE)
@@ -382,19 +408,18 @@ def _walk_contacts(mesh, features):
 
 
 def _fit_surface(
-    vertices, quads, faces, limits, protected, directions, *, targets=None
+    vertices, quads, mesh, limits, protected, directions, gradients, *, targets=None
 ):
-    xy = vertices[:, :2]
-    prior = _face_gradients(xy, faces, vertices[:, 2])
+    faces = mesh.faces
     constraints = directions
     if targets is None:
-        needs_fit = np.linalg.norm(prior, axis=1) > limits + 1e-8
-        needs_fit[directions.violations(prior)] = True
+        needs_fit = np.linalg.norm(gradients, axis=1) > limits + 1e-8
+        needs_fit[directions.violations(gradients)] = True
     else:
         joints, slopes, walks = targets
         needs_fit = np.zeros(len(faces), dtype=bool)
         needs_fit[joints] = (
-            np.linalg.norm(prior[joints], axis=1) > slopes + GRADE_TOLERANCE
+            np.linalg.norm(gradients[joints], axis=1) > slopes + GRADE_TOLERANCE
         )
         walks = np.setdiff1d(walks, joints, assume_unique=True)
         caps = np.r_[slopes, np.full(len(walks), WALK_GRADE)]
@@ -403,34 +428,21 @@ def _fit_surface(
             np.concatenate((directions.frames, np.eye(2)[None] / caps[:, None, None])),
         )
     result = vertices
-    if needs_fit.any():
-        border = ((xy == xy.min(axis=0)) | (xy == xy.max(axis=0))).any(axis=1)
-        for selected in _patches(
-            vertices, quads, needs_fit.reshape(-1, 2).any(axis=1), protected
-        ):
-            exterior = border.copy()
-            exterior[faces[~selected].ravel()] = True
-            patch = _fit_patch(
-                vertices, faces, selected, exterior, prior, limits, constraints
-            )
-            if patch is not None:
-                if result is vertices:
-                    result = vertices.copy()
-                nodes, elevations = patch
-                result[nodes, 2] = elevations
-    gradients = (
-        prior if result is vertices else _face_gradients(xy, faces, result[:, 2])
-    )
-    certified = np.isfinite(limits) & (
-        np.linalg.norm(gradients, axis=1) <= limits + GRADE_TOLERANCE
-    )
-    certified[directions.violations(gradients)] = False
-    return RoadGradeFit(
-        result,
-        faces[certified],
-        limits[certified],
-        int((np.isfinite(limits) & ~certified).sum()),
-    )
+    if not needs_fit.any():
+        return result
+    for region in _patches(
+        vertices, quads, needs_fit.reshape(-1, 2).any(axis=1), protected
+    ):
+        patch = _fit_patch(
+            vertices, faces, region, mesh.incidence, gradients, limits, constraints
+        )
+        if patch is not None:
+            if result is vertices:
+                result = vertices.copy()
+            nodes, elevations = patch
+            result[nodes, 2] = elevations
+            region.refresh(result, faces, gradients)
+    return result
 
 
 def _fit_walk_banks(fitted, prior, faces, limits, walks, forks):
@@ -497,6 +509,10 @@ class GradeMesh:
         self.triangles = np.asarray(xy[self.faces], dtype=float)
         self.index = shapely.STRtree(shapely.polygons(self.triangles))
         self.bounds = xy.min(axis=0), xy.max(axis=0)
+        corners = self.faces.ravel().astype(np.intp, copy=False)
+        self.incidence = np.bincount(corners, minlength=len(vertices))
+        # No patch may move a lattice boundary, even if all its faces are selected.
+        self.incidence[((xy == self.bounds[0]) | (xy == self.bounds[1])).any(axis=1)] = -1
 
 
 def fit_road_grades(vertices, quads, carriageways, protected, *, axes=(), features=(), mesh=None):
@@ -506,23 +522,44 @@ def fit_road_grades(vertices, quads, carriageways, protected, *, axes=(), featur
     limits = _base_limits(index, carriageways)
     walks, forks = _walk_contacts(mesh, features)
     fitted = _fit_carriageways(
-        vertices, quads, faces, limits, protected, index, axes, walks
+        vertices, quads, mesh, limits, protected, axes, walks
     )
     if not len(forks) or fitted.vertices is vertices:
         return fitted
     return _fit_walk_banks(fitted, vertices, faces, limits, walks, forks)
 
 
-def _fit_carriageways(vertices, quads, faces, limits, protected, index, axes, walks):
-    empty = _DirectionalGrades(np.empty(0, dtype=int), np.empty((0, 2, 2)))
-    fitted = _fit_surface(vertices, quads, faces, limits, protected, empty)
+def _fit_carriageways(vertices, quads, mesh, limits, protected, axes, walks):
+    faces = mesh.faces
+    xy = vertices[:, :2]
+    gradients = _face_gradients(xy, faces, vertices[:, 2])
+    result = vertices
+    for directions, targets in _grade_passes(mesh.index, limits, axes, walks):
+        result = _fit_surface(
+            result, quads, mesh, limits, protected, directions, gradients,
+            targets=targets,
+        )
+    certified = np.isfinite(limits) & (
+        np.linalg.norm(gradients, axis=1) <= limits + GRADE_TOLERANCE
+    )
+    certified[directions.violations(gradients)] = False
+    return RoadGradeFit(
+        result,
+        faces[certified],
+        limits[certified],
+        int((np.isfinite(limits) & ~certified).sum()),
+    )
+
+
+def _grade_passes(index, limits, axes, walks):
+    yield _DirectionalGrades(np.empty(0, dtype=int), np.empty((0, 2, 2))), None
     if not axes:
-        return fitted
+        return
     lines, widths, grades = zip(*axes, strict=True)
     axis_faces, heading, owner = corridor_faces(index, lines, widths)
     within = np.isfinite(limits[axis_faces])
     if not within.any():
-        return fitted
+        return
     axis_faces, heading, owner = axis_faces[within], heading[within], owner[within]
     across = heading[:, ::-1] * [-1, 1]
     directions = _DirectionalGrades(
@@ -536,16 +573,7 @@ def _fit_carriageways(vertices, quads, faces, limits, protected, index, axes, wa
     )
     # Stabilize the required grades first so a softer junction preference
     # cannot trade an already passable approach for a flatter turn.
-    fitted = _fit_surface(fitted.vertices, quads, faces, limits, protected, directions)
+    yield directions, None
     targets = _junction_targets(axis_faces, heading, owner, widths, lines)
-    if not len(targets[0]):
-        return fitted
-    return _fit_surface(
-        fitted.vertices,
-        quads,
-        faces,
-        limits,
-        protected,
-        directions,
-        targets=(*targets, walks),
-    )
+    if len(targets[0]):
+        yield directions, (*targets, walks)

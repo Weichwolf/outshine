@@ -21,6 +21,7 @@ from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_grades import (
     GRADE_BUDGET,
     GradeMesh,
+    _patches,
     _reserved_cells,
     _walk_contacts,
     carriageway_width,
@@ -92,6 +93,33 @@ class AxialGradeTest(unittest.TestCase):
 
 
 class RoadGradeTest(unittest.TestCase):
+    def test_local_grade_updates_match_full_tile_with_repeated_constraints(self):
+        vertices, quads = lattice(
+            np.arange(30), np.arange(14), lambda xy: 0.03 * xy[:, 0] - 0.07 * xy[:, 1]
+        )
+        mesh = GradeMesh(vertices, quads)
+        faces, xy = mesh.faces, vertices[:, :2]
+        gradients = _face_gradients(xy, faces, vertices[:, 2])
+        violations = np.zeros(len(quads), dtype=bool)
+        violations[[0, 29 * 6 + 13, len(quads) - 1]] = True
+        patches = list(_patches(vertices, quads, violations, (), support_m=2))
+        self.assertEqual(len(patches), 3)
+        border = ((xy == mesh.bounds[0]) | (xy == mesh.bounds[1])).any(axis=1)
+        for region in patches:
+            selected = region.contains(np.arange(len(faces)))
+            np.testing.assert_array_equal(region.rows, np.flatnonzero(selected))
+            expected = border.copy()
+            expected[faces[~selected]] = True
+            # Heading and crossfall constraints repeat the same triangles.
+            rows = np.tile(faces[region.rows], (3, 1))
+            nodes, local = np.unique(rows, return_inverse=True)
+            fixed = region.pinned(mesh.incidence, nodes, local.reshape(-1, 3))
+            np.testing.assert_array_equal(fixed, expected[nodes])
+            self.assertTrue((~fixed).any())
+            vertices[nodes[~fixed], 2] += 0.25
+            region.refresh(vertices, faces, gradients)
+            np.testing.assert_array_equal(gradients, _face_gradients(xy, faces, vertices[:, 2]))
+
     def test_walk_filter_keeps_diagonals_tangencies_and_forks(self):
         axis = np.arange(33) + 1e7
         mesh = GradeMesh(*lattice(axis, axis, np.zeros((33, 33))))

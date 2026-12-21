@@ -71,23 +71,22 @@ def _track_gradients(faces, frames, coefficients, count):
 
 
 def _fit_patch(
-    vertices, faces, selected, fixed, caps, roads, trams, smooth_length, cover_nodes
+    vertices, mesh, patch, caps, roads, trams, smooth_length, cover_nodes
 ):
-    tram_faces, frames = trams
-    rail = selected[tram_faces]
+    tram_faces, frames, slopes = trams
+    faces = mesh.faces
+    rail = patch.contains(tram_faces)
     corridor = faces[tram_faces[rail]]
     if not len(corridor):
         return None
     rail_frames = frames[rail]
-    locked_corners = fixed[corridor]
-    pinned = locked_corners.all(axis=1)
-    gradients = _face_gradients(vertices[:, :2], corridor, vertices[:, 2])
-    before = np.linalg.norm(np.einsum("fki,fi->fk", rail_frames, gradients), axis=1)
+    before = slopes[rail]
     over_limit = before > 1 + GRADE_TOLERANCE
-    if not np.any(over_limit & ~pinned):
+    if not over_limit.any():
         return None
     road_faces, road_frames = roads
-    road = selected[road_faces]
+    road = patch.contains(road_faces)
+    selected = patch.rows
     nodes, local = np.unique(
         np.vstack((faces[selected], faces[road_faces[road]], corridor)),
         return_inverse=True,
@@ -98,8 +97,13 @@ def _fit_patch(
     )
     if len(nodes) > GRADE_BUDGET.max_vertices or len(local) > GRADE_BUDGET.max_faces:
         return None
-    locked = np.flatnonzero(fixed[nodes])
-    fill_only = np.flatnonzero(cover_nodes[nodes] & ~fixed[nodes])
+    fixed = patch.pinned(mesh.incidence, nodes, local)
+    locked_corners = fixed[local[-len(corridor):]]
+    pinned = locked_corners.all(axis=1)
+    if not np.any(over_limit & ~pinned):
+        return None
+    locked = np.flatnonzero(fixed)
+    fill_only = np.flatnonzero(cover_nodes[nodes] & ~fixed)
     xy, prior = vertices[nodes, :2], vertices[nodes, 2]
     coefficients = _gradient_weights(xy, local)
     rail_limits = limits[-len(corridor) :]
@@ -171,16 +175,15 @@ def fit_tram_grades(
     mesh = mesh or GradeMesh(vertices, quads)
     faces, index = mesh.faces, mesh.index
     tram_faces, frames = _tram_faces(index, trams)
-    border = ((xy == xy.min(axis=0)) | (xy == xy.max(axis=0))).any(axis=1)
     cover_nodes = np.zeros(len(vertices), dtype=bool)
     if len(tunnel_cover):
         _, cover_faces = index.query(tunnel_cover, predicate="intersects")
         cover_nodes[faces[cover_faces].ravel()] = True
     result = vertices
+    gradients = _face_gradients(xy, faces, vertices[:, 2])
     # The local patch edge can pin a grade that has room to run out farther away.
     for support_m in (GRADE_SUPPORT_M, 2 * GRADE_SUPPORT_M):
         prior = result
-        gradients = _face_gradients(xy, faces, prior[:, 2])
         slopes = np.linalg.norm(
             np.einsum("fki,fi->fk", frames, gradients[tram_faces]), axis=1
         )
@@ -192,19 +195,16 @@ def fit_tram_grades(
             break
         roads = _road_faces(index, carriageways, gradients)
         caps = np.maximum(np.linalg.norm(gradients, axis=1), SHOULDER_GRADE)
-        for selected in _patches(
+        for patch in _patches(
             prior, quads, violations, protected, support_m=support_m
         ):
-            fixed = border.copy()
-            fixed[faces[~selected].ravel()] = True
             fit = _fit_patch(
                 prior,
-                faces,
-                selected,
-                fixed,
+                mesh,
+                patch,
                 caps,
                 roads,
-                (tram_faces, frames),
+                (tram_faces, frames, slopes),
                 smooth_length,
                 cover_nodes,
             )
@@ -213,6 +213,8 @@ def fit_tram_grades(
                     result = prior.copy()
                 nodes, heights = fit
                 result[nodes, 2] = heights
+                if support_m == GRADE_SUPPORT_M:
+                    patch.refresh(result, faces, gradients)
     return result
 
 
