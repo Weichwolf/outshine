@@ -15,7 +15,7 @@ uniform vec3 forward, right, up;
 uniform vec4 floorProbe;
 uniform vec3 floorIrradiance;
 layout(location=0) out vec4 colour;
-layout(location=1) out uvec4 recordedSteps;
+layout(location=1) out uvec2 recordedSteps;
 uniform usampler2D bounceSteps;
 
 vec3 ray(vec2 uv) {
@@ -70,30 +70,32 @@ void main() {
   // Form factors depend on projected solid angle. Scale the search with depth.
   float span = max(1., 2. * length(up));
   int limit = surroundScale <= 1. ? steps : steps + steps / 2;
-  // Repeat four angular and radial offsets within a small screen tile.
-  // Corresponding rays fetch nearby texels, but each starts at its own
-  // receiver. Single-image exports keep independent pixel offsets.
+  // Share a rotation so neighbouring strata cannot bunch up. Repeat
+  // four radial offsets per tile for nearby texture reads. Each ray
+  // starts at its own receiver. Exports keep independent offsets.
   const vec2 tile = vec2(4., 8.);
   vec2 seed = gl_FragCoord.xy;
-  if (interleave)
-    seed = floor(seed / tile) * tile + mod(seed, 2.);
-  float rotation = fract(52.982 * fract(dot(seed, vec2(.06711056,.00583715))));
-  // Each row of a displayed pixel covers all twelve angular strata.
-  int stride = interleave ? 2 : 1;
-  int lane = interleave ? pixel.x & 1 : 0;
-  // Both bounces see the same depth and normals. For interleaved views
-  // pack six slices of up to 18 steps into one texel. XYZ hold pairs
-  // of 16-bit masks and W holds the two extra wide-view bits per slice.
-  uvec4 paths = uvec4(0);
-  if (interleave && accumulate) paths = texelFetch(bounceSteps, pixel, 0);
+  vec2 angular = seed;
+  if (interleave) {
+    vec2 origin = floor(seed / tile) * tile;
+    angular = origin + .5;
+    seed = origin + mod(seed, 2.);
+  }
+  float rotation = fract(52.982 * fract(dot(angular, vec2(.06711056,.00583715))));
+  // Cover all twelve angular strata once across the four supersamples
+  // of a displayed pixel, retaining three evenly spaced rays per sample.
+  int stride = interleave ? 4 : 1;
+  int lane = interleave ? (pixel.x & 1) + 2 * (pixel.y & 1) : 0;
+  // Split each 18-step mask across two channels. Three slices occupy
+  // 27 bits in each, including steps beyond the camera image.
+  uvec2 paths = uvec2(0);
+  if (interleave && accumulate) paths = texelFetch(bounceSteps, pixel, 0).xy;
   for (int i = lane; i < slices; i += stride) {
-    int slice = i / 2;
-    int word = slice / 2;
-    int shift = (slice % 2) * 16;
+    int shift = (i / 4) * 9;
     uint hits = 0u, previous = 0u;
     uint work = (1u << limit) - 1u;
     if (interleave && accumulate)
-      work = bitfieldExtract(paths[word], shift, 16) | (bitfieldExtract(paths.w, 2 * slice, 2) << 16);
+      work = bitfieldExtract(paths.x, shift, 9) | (bitfieldExtract(paths.y, shift, 9) << 9);
     if (work == 0u) continue;
     float phi = (float(i) + rotation) * (6.2831853 / float(slices));
     vec3 tangent = east * cos(phi) + north * sin(phi);
@@ -147,10 +149,8 @@ void main() {
       previous = bit;
       horizon = high;
     }
-    if (interleave && !accumulate) {
-      paths[word] |= (hits & 65535u) << shift;
-      paths.w |= (hits >> 16) << (2 * slice);
-    }
+    if (interleave && !accumulate)
+      paths |= uvec2(hits & 511u, hits >> 9) << shift;
     if (rearWeight <= 0. || accumulate || horizon >= 1.) continue;
     // Continue this angular slice behind the camera, from the rear image
     // boundary towards the antipode of the receiver. Skip gaps in coverage.
