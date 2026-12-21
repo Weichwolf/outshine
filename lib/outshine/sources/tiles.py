@@ -64,10 +64,14 @@ def _probe_rows(rows):
     first = rows[:, 0]
     # Regular grids can repeat entire rows. The prefix only chooses a
     # strategy. Compare every column before sharing projected coordinates.
-    if np.count_nonzero(np.diff(first[:128])) < 32:
-        changes = np.flatnonzero(np.any(rows[1:] != rows[:-1], axis=1)) + 1
+    prefix = first[:128]
+    if np.count_nonzero(prefix[1:] != prefix[:-1]) < 32:
+        changed = rows[1:] != rows[:-1]
+        changes = np.flatnonzero(changed if rows.shape[1] == 1 else changed.any(axis=1)) + 1
         starts = np.r_[0, changes]
         return np.repeat(_mercator_y(rows[starts]), np.diff(np.r_[starts, len(rows)]), axis=0)
+    if rows.shape[1] == 1:
+        return _mercator_y(rows)
     # East and west probes share their centre's latitude even on irregular terrain.
     if np.count_nonzero(rows[0] == first[0]) > 1:
         projected = np.empty_like(rows)
@@ -79,7 +83,12 @@ def _probe_rows(rows):
 
 
 def mercator_samples(latitude, longitude, *, row_width=1):
-    if row_width > 1 and len(latitude) >= 4096 and latitude.dtype == np.float64:
+    # Flattened tile interiors also have long latitude runs. Local cutouts
+    # and shared edge profiles can interrupt them at arbitrary positions.
+    if (
+        isinstance(latitude, np.ndarray) and latitude.ndim == 1
+        and latitude.size >= 4096 and latitude.dtype == np.float64
+    ):
         south = _probe_rows(latitude.reshape(-1, row_width)).ravel()
     else:
         south = _mercator_y(latitude)
