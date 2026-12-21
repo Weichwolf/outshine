@@ -59,6 +59,10 @@ class DiffuseTransferTest(unittest.TestCase):
             clip = rear @ np.r_[point, 1]
             np.testing.assert_allclose(clip[[0, 1, 3]], [8 * x, 8 * y, 8], atol=1e-10)
 
+
+class DiffuseGatherTest(unittest.TestCase):
+    interleave = False
+
     def test_rear_wall_returns_its_projected_solid_angle(self):
         try:
             from outshine.rendering import glsl
@@ -87,7 +91,7 @@ class DiffuseTransferTest(unittest.TestCase):
                 rear = wall(depth, normal, colour)
                 target.clear()
                 glsl.diffuse_transfer(
-                    ctx, target, receiver, (0, 1, 0), (1, 0, 0), (0, 0, 1), rear=rear
+                    ctx, target, receiver, (0, 1, 0), (1, 0, 0), (0, 0, 1), rear=rear, interleave=self.interleave
                 )
                 data = target.read(components=3, dtype="f4", viewport=(60, 60, 8, 8))
                 result = np.frombuffer(data, dtype="f4").reshape(-1, 3).mean(0)
@@ -137,7 +141,7 @@ class DiffuseTransferTest(unittest.TestCase):
             target = ctx.framebuffer([ctx.texture(size, 4, dtype="f4")])
             target.clear(alpha=1.0)
             glsl.diffuse_transfer(
-                ctx, target, fields, (0, 1, 0), (1, 0, 0), (0, 0, 0.75)
+                ctx, target, fields, (0, 1, 0), (1, 0, 0), (0, 0, 0.75), interleave=self.interleave
             )
             result = np.frombuffer(target.read(components=4, dtype="f4"), dtype="f4")
             rgba = result.reshape(height, width, 4)
@@ -151,7 +155,7 @@ class DiffuseTransferTest(unittest.TestCase):
             fields[0].write(scaled.tobytes())
             target.clear()
             glsl.diffuse_transfer(
-                ctx, target, fields, (0, 1, 0), (1, 0, 0), (0, 0, 0.75)
+                ctx, target, fields, (0, 1, 0), (1, 0, 0), (0, 0, 0.75), interleave=self.interleave
             )
             larger = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
             np.testing.assert_allclose(
@@ -167,7 +171,7 @@ class DiffuseTransferTest(unittest.TestCase):
             fields[2].write(albedo.tobytes())
             target.clear()
             glsl.diffuse_transfer(
-                ctx, target, fields, (0, 1, 0), (1, 0, 0), (0, 0, 0.75)
+                ctx, target, fields, (0, 1, 0), (1, 0, 0), (0, 0, 0.75), interleave=self.interleave
             )
             absorbed = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
             np.testing.assert_array_equal(absorbed, 0)
@@ -178,7 +182,7 @@ class DiffuseTransferTest(unittest.TestCase):
             fields[0].write(outgoing.tobytes())
             target.clear(0.25, 0.25, 0.25, 1)
             glsl.diffuse_transfer(
-                ctx, target, fields, (0, 1, 0), (1, 0, 0), (0, 0, 0.75)
+                ctx, target, fields, (0, 1, 0), (1, 0, 0), (0, 0, 0.75), interleave=self.interleave
             )
             unlit = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
             np.testing.assert_array_equal(unlit, 0.25)
@@ -233,7 +237,7 @@ class DiffuseTransferTest(unittest.TestCase):
             target = ctx.framebuffer([ctx.texture(size, 4, dtype="f4")])
             target.clear(1, 1, 1, 1)
             glsl.diffuse_transfer(
-                ctx, target, fields, (0, 1, 0), (0.5, 0, 0), (0, 0, 0.5)
+                ctx, target, fields, (0, 1, 0), (0.5, 0, 0), (0, 0, 0.5), interleave=self.interleave
             )
             result = np.frombuffer(target.read(components=1, dtype="f4"), dtype="f4")
         wall = result.reshape(size)[:300]
@@ -298,6 +302,7 @@ class DiffuseTransferTest(unittest.TestCase):
                     (tangent, 0, 0),
                     (0, 0, tangent),
                     1.5 / tangent,
+                    interleave=self.interleave,
                 )
                 data = target.read(
                     components=3, dtype="f4", viewport=(115, 115, 10, 10)
@@ -310,3 +315,7 @@ class DiffuseTransferTest(unittest.TestCase):
                 returned.append(indirect)
             self.assertGreater(returned[-1], 0)
             np.testing.assert_allclose(returned[:-1], returned[-1], rtol=0.1)
+
+
+class InterleavedDiffuseGatherTest(DiffuseGatherTest):
+    interleave = True

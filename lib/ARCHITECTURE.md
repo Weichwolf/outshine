@@ -802,6 +802,14 @@ does not change the tone of a stationary surface. Linear exports retain the
 original radiance and record the upward component of the sun direction for
 display replay. Older exports without this value keep their original look.
 
+Resident GLSL frames interleave the twelve angular strata for diffuse
+transfer across each 2 × 2 block. Each sample traces three directions on
+both bounces, with full radial reach and its own depth, normal and material.
+The pattern is fixed in screen space. Filtering and display reconstruction
+combine the samples without borrowing prior frames. Isolated silhouettes
+can have higher variance. Single-image exports trace all twelve directions
+per sample.
+
 During resident GLSL motion, anchor the 32 skylight depth maps to the
 initial capture and advance their centre in eight-texel steps. Keep the
 coverage fade at the continuous position. Reuse the maps only within the
