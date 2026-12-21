@@ -3292,7 +3292,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         def bind_view(batch, stream):
             return surface_vao(ctx, prog, batch.points, batch.indices, stream, batch.attributes)
 
-        selector = ViewInstances(ctx, resources, draws, bind_view)
+        selector = ViewInstances(ctx, resources, chain(draws, skylight_foliage.values()), bind_view)
         if selector.jobs:
             materials.indirect = selector
 
@@ -3322,6 +3322,14 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     retained_sky = None
     shadow_direction = moon.direction if shadow_moon else beam
     direct_tiles = ShadowTiles(world, shadow_direction, shadow_target) if rotating else None
+
+    colour_draws = [batch for batch in draws if id(batch) not in hidden]
+    # At quarter resolution, gather indirect light with the area-weighted
+    # leaf clusters already resident for skylight. Keep individual leaves
+    # in the camera, mirrors and all single-image reference passes.
+    light_draws = colour_draws
+    if rotating and skylight_foliage:
+        light_draws = [skylight_foliage.get(id(batch), batch) for batch in colour_draws]
 
     def draw_frame(look, *, offset_east_north_m=None):
         nonlocal retained_sky
@@ -3420,8 +3428,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             if portal_weight:
                 views = ()
             shadow_maps += render_spotlight_shadows(ctx, prog, draws, world, views)
-        # All geometry still participated in sun, sky and spotlight shadows.
-        colour_draws = [batch for batch in draws if id(batch) not in hidden]
         water_visible = needs_water_capture(
             colour_draws, known_views=known_views, submerged=world.submerged, shore=shore,
         )
@@ -3453,10 +3459,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             prog[uniform].value = tuple(axis)
         prog["maxTransmissionShift"].value = MAX_WARP_UV
 
-        def draw_opaque(matrix, eye=None):
+        def draw_opaque(matrix, eye=None, *, batches=light_draws):
             prog["eye"].value = tuple(world.eye if eye is None else eye)
             prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
-            materials.draw_view(ctx, colour_draws, matrix)
+            materials.draw_view(ctx, batches, matrix)
 
         with measure("opaque"):
             surroundings = rear = ()
@@ -3475,7 +3481,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 geometry.use()
             else:
                 target.use()
-            draw_opaque(m)
+            draw_opaque(m, batches=colour_draws)
         if fields:
             with measure("diffuse"):
                 fields += surroundings
