@@ -68,14 +68,14 @@ class HipparcosTest(unittest.TestCase):
         np.testing.assert_allclose(measured, [5.03e-11, 5.03e-13], rtol=0.002, atol=0)
         self.assertAlmostEqual(float(measured[0] / measured[1]), 100.0, places=4)
 
-    def test_cloud_transmission_attenuates_stars_without_rescaling_their_flux(self):
+    def _night_world(self):
         sky = celestial_bodies(
             -36.98708477,
             174.47616479,
             5.338,
             datetime.fromisoformat("2025-05-27T12:00:00Z"),
         )
-        world = SimpleNamespace(
+        return SimpleNamespace(
             celestial=sky,
             sun=sky.sun.direction,
             look=direction(205, 32),
@@ -85,6 +85,35 @@ class HipparcosTest(unittest.TestCase):
             aerosol_extinction=0,
             clouds=None,
         )
+
+    def test_instanced_stars_follow_the_camera_and_preserve_attenuated_flux(self):
+        from outshine.rendering.glsl_stars import StarLayer
+        from outshine.rendering.image import gl_context
+
+        try:
+            ctx = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        self.addCleanup(ctx.release)
+        world = self._night_world()
+        cloud = SkyEnvironment(
+            np.ones((8, 16, 3)), 0., cloud_transmission=np.full((8, 16, 1), .2)
+        )
+        with StarLayer(ctx, world.celestial) as layer:
+            for heading, height, environment in [(205, 5., None), (40, 2150., cloud), (205, 5., None)]:
+                world.clouds = object() if environment is not None else None
+                world.look = direction(heading, 32)
+                world.eye = (0., 0., height)
+                expected = visible_stars(world, environment).radiance
+                image = layer.project(world, environment)
+                actual = np.frombuffer(image.read(), dtype="f4").reshape(expected.shape)
+                self.assertGreater(expected.sum(), 0)
+                np.testing.assert_allclose(actual, expected, rtol=2e-5, atol=1e-18)
+            world.look = direction(0, -89)
+            self.assertIsNone(layer.project(world, None))
+
+    def test_cloud_transmission_attenuates_stars_without_rescaling_their_flux(self):
+        world = self._night_world()
         rural = visible_stars(world).radiance
         self.assertGreater(rural.sum(), 0)
         world.clouds = object()

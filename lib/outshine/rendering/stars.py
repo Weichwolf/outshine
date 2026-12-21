@@ -49,14 +49,19 @@ def _pixel_solid_angle(x, y, focal):
     )
 
 
-def _splat(points, flux, focal, size=SIZE):
-    """Deposit irradiance through a subpixel PSF, then divide by pixel solid angle."""
-    width, height = size
+def _kernel(points):
     offsets = np.arange(-2, 4)
     xx = np.floor(points[:, 0] - 0.5).astype(int)[:, None] + offsets
     yy = np.floor(points[:, 1] - 0.5).astype(int)[:, None] + offsets
     wx = np.exp(-0.5 * ((xx + 0.5 - points[:, 0, None]) / 0.55) ** 2)
     wy = np.exp(-0.5 * ((yy + 0.5 - points[:, 1, None]) / 0.55) ** 2)
+    return xx, yy, wx, wy
+
+
+def _splat(points, flux, focal, size=SIZE):
+    """Deposit irradiance through a subpixel PSF, then divide by pixel solid angle."""
+    width, height = size
+    xx, yy, wx, wy = _kernel(points)
     weights = wy[:, :, None] * wx[:, None, :]
     weights /= weights.sum(axis=(1, 2), keepdims=True)
     pixels = np.zeros((height, width, 3), dtype=np.float32)
@@ -77,7 +82,8 @@ def _splat(points, flux, focal, size=SIZE):
     return pixels
 
 
-def visible_stars(world, environment=None):
+def star_samples(world, environment, directions=None):
+    """Camera-plane positions and attenuated flux in catalogue order."""
     cloud = environment.cloud_transmission if environment is not None else None
     if world.clouds and cloud is None:
         return None
@@ -85,7 +91,8 @@ def visible_stars(world, environment=None):
     celestial = world.celestial
     moon = celestial.moon
     catalog = hipparcos_catalog()
-    directions = stellar_directions(celestial.astrom, catalog)
+    if directions is None:
+        directions = stellar_directions(celestial.astrom, catalog)
     right, up = camera_axes(world.look)
     forward = directions @ world.look
     half = np.array(SIZE) / 2
@@ -113,7 +120,15 @@ def visible_stars(world, environment=None):
     index = index[keep]
     points = half + offset[index] / forward[index, None]
     flux = V_ZERO_IRRADIANCE * _flux(catalog["magnitude"][index])
-    layer = _splat(points, flux[:, None] * tint[keep], world.focal)
+    return points, flux[:, None] * tint[keep]
+
+
+def visible_stars(world, environment=None):
+    samples = star_samples(world, environment)
+    if samples is None:
+        return None
+    right, up = camera_axes(world.look)
+    layer = _splat(*samples, world.focal)
     return CameraSkyImage(
         layer, world.look, right * world.focal / SIZE[0], up * world.focal / SIZE[1]
     )
