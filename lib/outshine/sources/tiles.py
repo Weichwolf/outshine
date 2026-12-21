@@ -4,6 +4,7 @@ import hashlib
 import os
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -427,6 +428,21 @@ def _tile_path(commands, kind, compact):
     return {"type": "Multi" + name, "coordinates": parts}
 
 
+@dataclass(frozen=True)
+class AnyTag:
+    """Match a feature if any listed key has one of its accepted values."""
+
+    rules: tuple[tuple[str, frozenset], ...]
+
+    def __call__(self, tags):
+        return any(key in tags and tags[key] in accepted for key, accepted in self.rules)
+
+    def possible(self, keys, values):
+        # The dictionaries give no key/value pairing. Only absence is conclusive.
+        present = set(values)
+        return any(key in keys and not accepted.isdisjoint(present) for key, accepted in self.rules)
+
+
 def _vector_layer(decoder, layer, select, compact_paths, packed=False):
     """Resolve the shared tag table once and reject unwanted geometry before expansion."""
     if packed:
@@ -435,6 +451,12 @@ def _vector_layer(decoder, layer, select, compact_paths, packed=False):
     keys = tuple(layer.keys)
     values = tuple(map(decoder.parse_value, layer.values))
     features = []
+    result = {
+        "extent": layer.extent, "version": layer.version, "features": features,
+        "type": "FeatureCollection",
+    }
+    if isinstance(select, AnyTag) and not select.possible(keys, values):
+        return result
     for feature in layer.features:
         tags = iter(feature.tags)
         properties = {keys[key]: values[value] for key, value in zip(tags, tags, strict=True)}
@@ -453,7 +475,4 @@ def _vector_layer(decoder, layer, select, compact_paths, packed=False):
         features.append({
             "geometry": geometry, "properties": properties, "id": feature.id, "type": "Feature",
         })
-    return {
-        "extent": layer.extent, "version": layer.version, "features": features,
-        "type": "FeatureCollection",
-    }
+    return result

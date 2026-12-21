@@ -14,6 +14,7 @@ from outshine.sources.elevation import Elevation, ElevationDetail, decode_terrar
 from outshine.sources.esri_elevation import EsriElevation, reconcile_elevation_nodes
 from outshine.sources.raster_elevation import RasterElevationDetail
 from outshine.sources.tiles import (
+    AnyTag,
     acquire,
     covering_tiles,
     decode_vector,
@@ -654,6 +655,13 @@ class PlaceSourceTests(unittest.TestCase):
             self.assertEqual(decode_vector(receipt, layers=("test",)), original)
             selected = decode_vector(receipt, filters={"test": lambda tags: tags["keep"]})
             self.assertEqual(selected["test"]["features"], original["test"]["features"][::2])
+            selector = AnyTag((("keep", frozenset({1})), ("level", frozenset({"common"}))))
+            # Both "level" and "common" occur in the layer but never as a pair.
+            self.assertEqual(decode_vector(receipt, filters={"test": selector}), selected)
+            absent = AnyTag((("missing", frozenset({-4})), ("note", frozenset({"rare"}))))
+            with patch.object(AnyTag, "__call__", side_effect=AssertionError("scanned empty selection")):
+                result = decode_vector(receipt, filters={"test": absent})
+            self.assertEqual(result["test"], original["test"] | {"features": []})
             self.assertEqual(decode_vector(receipt, filters={"test": lambda _: False})["test"]["features"], [])
             path.write_bytes(data + b"changed")
             with self.assertRaisesRegex(ValueError, "changed"):
