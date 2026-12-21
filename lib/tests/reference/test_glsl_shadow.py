@@ -1283,6 +1283,45 @@ void main() {
         world.sun = np.array([0., .6, .8])
         self.assertEqual(step(0., 12.), set(tiles))
 
+    def test_turns_move_sample_windows_without_redrawing_wide_depth_maps(self):
+        from unittest.mock import MagicMock
+
+        from outshine.rendering import glsl
+
+        sun = np.array([0., .6, .8])
+        world = SimpleNamespace(eye=np.array([12., -9., 3.]), look=np.array([1., 0., 0.]), sun=sun)
+        tiles = glsl.shadow_atlas_layout(resident=True)[2]
+        compact = glsl.shadow_atlas_layout()[2]
+        retained = glsl.ShadowTiles(world, sun, MagicMock())
+        baseline = glsl.ShadowTiles(world, sun, MagicMock())
+        origin = world.eye
+        for east in (0., .5, 7., 80., 0.):
+            world.eye = origin + [east, 0., 0.]
+            for index, angle in enumerate(np.linspace(0., 2 * pi, 17)):
+                world.look = np.array([np.cos(angle), np.sin(angle), 0.])
+                samples = glsl.shadow_passes(world, sun)
+                original = glsl.shadow_passes(world, sun)
+                baseline.select(original, compact, world.eye)
+                changed, windows = retained.select(samples, tiles, world.eye)
+                if index or east == .5:
+                    self.assertEqual(retained.updated, ("nearShadowTile",))
+                retained.valid.update((tile, matrix) for _, tile, matrix in changed)
+                for (_, tile, sample), (_, _, before) in zip(samples, original, strict=True):
+                    np.testing.assert_array_equal(sample[:2], before[:2])
+                    x, y, side = tiles[tile]
+                    u, v, size = windows[tile]
+                    self.assertEqual(size, compact[tile][2])
+                    self.assertTrue(x <= u <= x + side - size and y <= v <= y + side - size)
+                    capture = retained.valid[tile]
+                    np.testing.assert_array_equal(capture[2], sample[2])
+                    # The same receiver must land on the same atlas texel
+                    # under the sampling and rasterization transforms.
+                    pixel = sample[:2] * (size / 2)
+                    pixel[:, 3] += np.array([u, v]) + size / 2
+                    raster = capture[:2] * (side / 2)
+                    raster[:, 3] += np.array([x, y]) + side / 2
+                    np.testing.assert_allclose(pixel, raster, atol=1e-10, rtol=0.)
+
     def test_sun_clear_preserves_sky_depth_in_the_shared_atlas(self):
         try:
             from outshine.rendering import glsl
@@ -1316,15 +1355,16 @@ void main() {
         except ImportError as error:
             self.skipTest(f"OpenGL reference unavailable: {error}")
 
-        (width, height), sky_y, tiles = glsl.shadow_atlas_layout()
-        sky_w, sky_h = (n * glsl.SKYLIGHT_TILE for n in glsl.SKYLIGHT_ATLAS_TILES)
-        bounds = [(0, sky_y, sky_w, sky_y + sky_h)]
-        for x, y, side in tiles.values():
-            bounds.append((x, y, x + side, y + side))
-        for i, (left, bottom, right, top) in enumerate(bounds):
-            self.assertTrue(0 <= left < right <= width and 0 <= bottom < top <= height)
-            for x0, y0, x1, y1 in bounds[:i]:
-                self.assertTrue(right <= x0 or top <= y0 or left >= x1 or bottom >= y1)
+        for resident in (False, True):
+            (width, height), sky_y, tiles = glsl.shadow_atlas_layout(resident=resident)
+            sky_w, sky_h = (n * glsl.SKYLIGHT_TILE for n in glsl.SKYLIGHT_ATLAS_TILES)
+            bounds = [(0, sky_y, sky_w, sky_y + sky_h)]
+            for x, y, side in tiles.values():
+                bounds.append((x, y, x + side, y + side))
+            for i, (left, bottom, right, top) in enumerate(bounds):
+                self.assertTrue(0 <= left < right <= width and 0 <= bottom < top <= height)
+                for x0, y0, x1, y1 in bounds[:i]:
+                    self.assertTrue(right <= x0 or top <= y0 or left >= x1 or bottom >= y1)
 
     def test_mid_range_shadows_blend_both_edges_and_keep_distant_blockers(self):
         try:

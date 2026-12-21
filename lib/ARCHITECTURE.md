@@ -842,13 +842,18 @@ same cell and projection span for a fixed scene and sky. A new cell, span
 or loss of sky coverage invalidates the retained maps.
 
 The four direct-light tiles share the depth texture with the sky maps.
-For fixed casters and lighting, move the three wider projections in
-increments of 1/64 of their light-space spans relative to the starting
-position. Keep single-texel motion for the nearest tile to preserve its
-blend across ground contacts. All three detail levels share one depth
-plane. Clear and redraw only changed tiles. A camera turn can change the
-regional projection even at a fixed eye. Single-image exports keep their
-original projections.
+For resident motion, pad the regional, mid and local maps on each side
+by their forward reach plus a rounding cell. Centre their captures on
+the eye in light space and advance by 1/64 of the original span. During
+a turn, move the original sampling windows within those maps in whole
+texels. Preserve the original texel pitch and blend boundaries. Keep
+single-texel motion on the near map for ground contacts. All three
+detail levels share the same depth plane along the light ray. Clear and
+redraw only changed captures for fixed lighting and casters.
+
+The padded atlas uses 11264 × 8064 depth texels. Use the compact
+8192 × 6144 layout and view-dependent captures for single images and
+devices whose texture size limit excludes the padded layout.
 
 The GLSL spotlight atlas uses the shared vertex transform with a depth-only
 fragment shader. The pass borrows position, index and instance buffers from
