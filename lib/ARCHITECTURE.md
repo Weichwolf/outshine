@@ -803,14 +803,20 @@ original radiance and record the upward component of the sun direction for
 display replay. Older exports without this value keep their original look.
 
 Resident GLSL frames split the twelve diffuse directions between the
-two columns of each 2 × 2 display footprint. Both rows cover all twelve
-strata with different offsets. Each sample traces six directions per
-bounce with full radial reach and its own depth, normal and material.
+four samples of each 2 × 2 display footprint. Together they cover all
+twelve strata. Each sample traces three directions per bounce with full
+radial reach and its own depth, normal and material.
 Repeat the four rotation and jitter seeds within a 4 × 8 sample tile
 to improve texture locality. Filtering and display reconstruction
 combine the samples without borrowing prior frames. Isolated silhouettes
 can have higher variance. Single-image exports trace all twelve directions
 per sample.
+
+In resident diffuse light captures, clustered oak and beech trees can
+borrow coarser geometry already present for the same form, season and
+material. Use the original placements and refit culling bounds. Keep
+ground-fitted stems and individually pruned meshes separate. The camera,
+reflections and shadow passes keep their own geometry.
 
 For resident colour passes, keep template instances and bounding spheres
 on the GPU when compute, multi-draw indirect and base instances are

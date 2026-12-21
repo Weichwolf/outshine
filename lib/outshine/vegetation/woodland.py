@@ -963,9 +963,10 @@ def _tree_templates(plans, templates, deciduous_leaf_area, skylight):
             grouped = template(species, form, COARSE_LEAF_STEP, season, False)
             if (foliage := grouped.get(name)) is not None:
                 meshes.skylight_foliage = name, foliage
-        if skylight and species in WOODLAND_BROADLEAF_FORMS and group >= DISTANT_LEAF_STEP:
-            # Only distant, unpruned crowns of the same form and season can
-            # share a coarser leaf mesh in the low-resolution light captures.
+        if skylight and species in WOODLAND_BROADLEAF_FORMS and group >= COARSE_LEAF_STEP:
+            # From the first clustered level, broadleaves have no separate
+            # twigs. Bark here always includes a template trunk and scaffold.
+            # Ground-fitted stems are emitted separately and never shared.
             meshes.probe_family = probe_families.setdefault((species, form, season), object())
         yield (
             "avenue chestnut" if species == "chestnut" else species,

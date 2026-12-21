@@ -18,10 +18,20 @@ class ResidentFramesTest(unittest.TestCase):
         vertices = np.array([[0., 0., 0.], [2., 0., 0.], [0., 2., 4.]])
         fine = glsl.upload(ctx, None, "foliage", vertices / 2, [(0, 1, 2)] * 2, sites)
         coarse = glsl.upload(ctx, None, "foliage", vertices, [(0, 1, 2)], [(0, 0, 0, 0, 1)])
-        families = {0: [(128, coarse, vertices), (32, fine, vertices / 2)]}
+        bark = glsl.upload(ctx, None, "oak bark", vertices, [(0, 1, 2)], sites)
+        stem = glsl.upload(ctx, None, "oak bark", vertices, [(0, 1, 2)] * 2, sites)
+        families = {
+            (0, "foliage"): [(128, coarse, vertices), (16, fine, vertices / 2)],
+            (0, "oak bark"): [(16, stem, vertices), (128, bark, vertices)],
+        }
         with ExitStack() as resources:
-            probes = glsl._probe_foliage(ctx, None, resources, families)
-            self.assertEqual(set(probes), {id(fine)})
+            probes = glsl._probe_tree_meshes(ctx, None, resources, families)
+            self.assertEqual(set(probes), {id(fine), id(stem)})
+            wood = probes[id(stem)]
+            self.assertIs(wood.points, bark.points)
+            self.assertIs(wood.attributes, bark.attributes)
+            self.assertIs(wood.instances, stem.instances)
+            self.assertEqual(wood.name, "oak bark")
             probe = probes[id(fine)]
             self.assertIs(probe.points, coarse.points)
             self.assertIs(probe.indices, coarse.indices)
