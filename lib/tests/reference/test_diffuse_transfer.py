@@ -343,13 +343,17 @@ class InterleavedDiffuseGatherTest(DiffuseGatherTest):
             albedo = buffers.own(ctx.texture(size, 4))
             fields = light, normals, albedo
 
-            def render():
+            def render(supplement=None):
                 target.clear()
                 glsl.diffuse_transfer(
                     ctx, target, fields, (0, 1, 0), (.8, 0, 0), (0, 0, .6),
-                    buffers=buffers, interleave=True,
+                    buffers=buffers, interleave=True, room_light=supplement,
                 )
                 return np.frombuffer(target.read(components=4, dtype="f4"), "f4")
+
+            def masks():
+                texture = buffers.targets["record"].color_attachments[1]
+                return np.frombuffer(texture.read(), "u4").reshape(size[1], size[0], 2)
 
             for view in range(2):
                 outgoing = rng.uniform(.2, 10., (size[1], size[0], 4)).astype("f4")
@@ -360,7 +364,20 @@ class InterleavedDiffuseGatherTest(DiffuseGatherTest):
                 albedo.write(rng.integers(80, 256, outgoing.shape, dtype="u1"))
                 with patch.object(buffers, "diffuse_hits", return_value=None):
                     expected = render()
-                np.testing.assert_allclose(render(), expected, atol=1.e-6, rtol=1.e-5)
+                # Room drawing requires camera coordinates. Switching to an
+                # empty supplement gives the same samples in raster order.
+                raster = render(lambda: None)
+                ordered = masks()
+                grouped = render()
+                np.testing.assert_allclose(grouped, expected, atol=1.e-6, rtol=1.e-5)
+                np.testing.assert_array_equal(grouped, raster)
+                y, x = np.indices(outgoing.shape[:2])
+                slots = masks()[
+                    y // 2 + (y % 2) * ((size[1] + 1) // 2),
+                    x // 2 + (x % 2) * ((size[0] + 1) // 2),
+                ]
+                active = outgoing[..., 3] > 0
+                np.testing.assert_array_equal(slots[active], ordered[active])
                 packed = buffers.targets["hits"].color_attachments[0]
                 hits = np.frombuffer(packed.read(), "u4").reshape(size[1], size[0], 2)
                 np.testing.assert_array_equal(hits[..., 0].view("f4"), outgoing[..., 3])

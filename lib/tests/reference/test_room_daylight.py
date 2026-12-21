@@ -1,4 +1,6 @@
 import unittest
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock
 
 import numpy as np
 from outshine.rendering.image import gl_context
@@ -6,6 +8,31 @@ from outshine.rendering.room_daylight import room_floors
 
 
 class RoomDaylightTest(unittest.TestCase):
+    def test_daylight_draw_is_deferred_only_for_a_visible_room(self):
+        from outshine.rendering import glsl
+
+        ctx = MagicMock()
+        world = SimpleNamespace(
+            solar_disk=SimpleNamespace(beam_direction=(0, 0, 1)), local={}, eye=np.zeros(3), look=(0, 1, 0),
+        )
+        shadow = {"nearShadowMatrix": Mock(value=np.eye(4)), "nearShadowTile": Mock(value=(0, 0, 32))}
+
+        def prepare():
+            return glsl.prepare_room_daylight(
+                ctx, [Mock(size=(32, 32))], world, np.eye(4), (1, 0, 0), (0, 0, 1), np.ones(3), shadow,
+            )
+
+        self.assertIsNone(prepare())
+        floor = np.array([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], float)
+        faces = [[0, 1, 2], [0, 2, 3]]
+        world.local["interior floor"] = floor, faces
+        world.local["interior plaster"] = np.vstack((floor, floor + [0, 0, 2])), faces
+        draw = prepare()
+        ctx.program.assert_not_called()
+        draw()
+        ctx.vertex_array.return_value.render.assert_called_once_with(vertices=3)
+        self.assertIsNone(ctx.scissor)
+
     def test_room_requires_an_intact_floor_and_matching_lid(self):
         floor = np.array([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], float)
         faces = [[0, 1, 2], [0, 2, 3]]
