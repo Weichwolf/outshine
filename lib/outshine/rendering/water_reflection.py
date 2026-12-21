@@ -90,16 +90,13 @@ def _level_reach(altitude, height):
     )
 
 
-def _level_plane(world, height, reach):
+def _curvature(world):
     # Match the receiver against the ellipsoidal stage in the local XY frame.
     latitude = getattr(world.frame, "lat", None)
-    curvature = (
+    return (
         (0.0, 0.0)
         if latitude is None
         else tuple(0.5 / radius for radius in curvature_radii(latitude))
-    )
-    return ReflectionPlane.through(
-        (0, 0), height, (0, 0), reach_m=float(reach), curvature=curvature
     )
 
 
@@ -123,13 +120,14 @@ class ReflectionReceivers:
 
     def __init__(self, world):
         self.bodies = tuple(world.water_plan) if not getattr(world, "submerged", None) else ()
+        self.curvature = _curvature(world) if self.bodies else (0., 0.)
         self.origin = world.eye[:2].copy()
         point = shapely.Point(self.origin)
         self.distance = shapely.distance([body.footprint for body in self.bodies], point)
         self.profiled = np.array([getattr(body, "profile", None) is not None for body in self.bodies], dtype=bool)
         self.heights = np.full(len(self.bodies), np.nan)
 
-    def at(self, world):
+    def at(self, world, *, min_slope=0.):
         # Distance to a footprint changes by at most the horizontal step.
         # Recheck only shorelines that can cross the current reach boundary.
         step = np.linalg.norm(world.eye[:2] - self.origin) + 1e-7
@@ -139,16 +137,32 @@ class ReflectionReceivers:
             self.heights[i] = self.bodies[i].heights(world.frame, np.zeros((1, 2)))[0]
         reach = _level_reach(world.eye[2], self.heights)
         reach[self.profiled] = REFLECTION_RANGE_M
+        candidates = lower <= reach
+        if min_slope > 0:
+            # Even the shallowest sampled ray drops at least this far by the
+            # nearest possible shore. Bound ellipsoid sag over the full reach.
+            sag = max(self.curvature) * (np.linalg.norm(world.eye[:2]) + reach) ** 2
+            drop = world.eye[2] - self.heights + sag
+            candidates &= self.profiled | (lower * min_slope <= drop + 1e-7)
         point = shapely.Point(world.eye[:2])
-        for i in np.flatnonzero(lower <= reach):
+        for i in np.flatnonzero(candidates):
             body = self.bodies[i]
             if self.distance[i] + step >= reach[i] and body.footprint.distance(point) >= reach[i]:
                 continue
             if self.profiled[i]:
-                level = float(body.heights(world.frame, world.eye[None, :2])[0])
+                if np.array_equal(world.eye[:2], self.origin):
+                    if np.isnan(self.heights[i]):
+                        self.heights[i] = body.heights(world.frame, world.eye[None, :2])[0]
+                    level = float(self.heights[i])
+                else:
+                    level = float(body.heights(world.frame, world.eye[None, :2])[0])
+                if min_slope > 0 and lower[i] * min_slope > world.eye[2] - level + 1e-7:
+                    continue
                 plane = ReflectionPlane.through(world.eye[:2], level, (0, 0))
             else:
-                plane = _level_plane(world, float(self.heights[i]), reach[i])
+                plane = ReflectionPlane.through(
+                    (0, 0), float(self.heights[i]), (0, 0), reach_m=float(reach[i]), curvature=self.curvature
+                )
             yield body, plane, bool(self.profiled[i])
 
 
@@ -182,15 +196,18 @@ def reflection_planes(world, *, receivers=None):
     if not len(rays):
         return ()
     distances = np.full(len(rays), np.inf)
-    horizontal = np.linalg.norm(rays[:, :2], axis=1)
+    horizontal = np.maximum(np.linalg.norm(rays[:, :2], axis=1), 1e-12)
     owners = np.full(len(rays), -1, dtype=int)
     planes = []
     if receivers is None:
-        receivers = reflection_receivers(world)
+        receivers = ReflectionReceivers(world)
+    if isinstance(receivers, ReflectionReceivers):
+        min_slope = np.min(-rays[:, 2] / horizontal)
+        receivers = receivers.at(world, min_slope=min_slope)
     for body, plane, profiled in receivers:
         distance = receiver_distances(world.eye, rays, plane)
         # Convert the horizontal fade range to ray distances for the sampled rays.
-        reach = plane.reach_m / np.maximum(horizontal, 1e-12)
+        reach = plane.reach_m / horizontal
         hit = (distance < distances) & (distance < reach)
         xy = world.eye[:2] + distance[hit, None] * rays[hit, :2]
         inside = shapely.contains_xy(body.footprint, *xy.T)
