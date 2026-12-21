@@ -876,5 +876,5 @@ class LocalScene:
 
 
 def _projected_batch(name, geometries, properties, local):
-    for geometry, tags in zip(shapely.transform(tile_shapes(geometries), local), properties, strict=True):
+    for geometry, tags in zip(tile_shapes(geometries, project=local), properties, strict=True):
         yield name, geometry, tags

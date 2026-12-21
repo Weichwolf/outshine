@@ -33,9 +33,30 @@ class RegionalSourcesTest(unittest.TestCase):
         ]
         expected = [shape(item).wkb for item in raw]
         self.assertEqual(shapely.to_wkb(tile_shapes(raw)).tolist(), expected)
+        self.assert_projected_shapes(raw)
         for empty in ({"type": "Polygon", "coordinates": []}, {"type": "Polygon", "coordinates": [[]]}):
             actual = tile_shapes([empty, *raw])
             self.assertEqual(shapely.to_wkb(actual).tolist(), [shape(empty).wkb, *expected])
+            self.assert_projected_shapes([empty, *raw])
+
+    def assert_projected_shapes(self, raw):
+        def project(xy):
+            return xy * [1.25, -3.0] + [-45, 21]
+
+        expected = shapely.transform([shape(item) for item in raw], project)
+        actual = tile_shapes(raw, project=project)
+        np.testing.assert_array_equal(shapely.to_wkb(actual), shapely.to_wkb(expected))
+
+    def test_projection_preserves_mixed_dimensions_and_empty_points(self):
+        raw = [
+            {"type": "Point", "coordinates": []},
+            {"type": "LineString", "coordinates": [(0, 1), (2, 3)]},
+            {"type": "Point", "coordinates": [2, 4, 6]},
+            {"type": "LineString", "coordinates": [(0, 1, 2), (3, 4, 5)]},
+            {"type": "Point", "coordinates": [8, 9]},
+        ]
+        self.assert_projected_shapes(raw)
+        self.assertEqual(shapely.to_wkb(tile_shapes(raw)).tolist(), [shape(g).wkb for g in raw])
 
     def test_tile_projection_keeps_original_feature_identity_across_batches(self):
         features = [
