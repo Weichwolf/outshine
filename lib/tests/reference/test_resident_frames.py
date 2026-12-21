@@ -212,7 +212,9 @@ class ResidentFramesTest(unittest.TestCase):
             ("camera_depth", "start", 0), ("camera_depth", "end", 2),
             ("camera_colour", "start", 2), ("camera_colour", "end", 4),
         ])
-        select.assert_called_once_with(ctx, program, (), None, indirect=indirect, depth=prepass.depth_attachment)
+        select.assert_called_once_with(
+            ctx, program, (), None, indirect=indirect, depth=prepass.depth_attachment, probe_size=None,
+        )
         self.assertEqual(history, [(1, False)] * 2 + [(0, True)] * 2)
         self.assertFalse(program["rejectHidden"].value)
         pane.vao.render.assert_not_called()
