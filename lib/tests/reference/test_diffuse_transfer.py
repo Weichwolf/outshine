@@ -366,15 +366,19 @@ class InterleavedDiffuseGatherTest(DiffuseGatherTest):
                         all_steps[:, :3] = 0x0fff0fff
                     steps.write(all_steps)
 
-                def render(supplement, fields=fields, scale=scale):
+                def render(supplement, fields=fields, scale=scale, *, interleave=True, resources=buffers):
                     target.clear()
                     glsl.diffuse_transfer(
                         ctx, target, fields, (0, 1, 0), (.8, 0, 0), (0, 0, .6), scale,
-                        rear=rear, buffers=buffers, interleave=True, room_light=supplement,
+                        rear=rear, buffers=resources, interleave=interleave, room_light=supplement,
                     )
                     return np.frombuffer(target.read(components=4, dtype="f4"), "f4")
 
                 reference = render(full_search)
+                # Switching to full angular sampling on the same targets
+                # must select both matching programs and ignore prior masks.
+                full = render(None, interleave=False)
+                np.testing.assert_array_equal(full, render(None, interleave=False, resources=None))
                 replay = render(None)
                 self.assertTrue(reference.any())
                 np.testing.assert_allclose(replay, reference, rtol=1.e-5, atol=1.e-6)

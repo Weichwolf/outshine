@@ -2456,11 +2456,17 @@ class FrameBuffers(ExitStack):
         self.callback(resource.release)
         return resource
 
-    def screen(self, name):
-        if name not in self.programs:
-            program = self.own(self.ctx.program(vertex_shader=SCREEN, fragment_shader=shader(HERE / name)))
-            self.programs[name] = program, self.own(self.ctx.vertex_array(program, []))
-        return self.programs[name]
+    def screen(self, name, *, defines=()):
+        key = name, defines
+        if key not in self.programs:
+            source = shader(HERE / name)
+            if defines:
+                version, body = source.split("\n", 1)
+                flags = "".join(f"#define {flag} {value}\n" for flag, value in defines)
+                source = f"{version}\n{flags}{body}"
+            program = self.own(self.ctx.program(vertex_shader=SCREEN, fragment_shader=source))
+            self.programs[key] = program, self.own(self.ctx.vertex_array(program, []))
+        return self.programs[key]
 
     def reflections(self, size):
         # At most two water levels and one pane share the mirror atlas.
@@ -2581,36 +2587,33 @@ def diffuse_transfer(
                 ctx, target, fields, forward, right, up, scale, floor_probe=floor_probe,
                 rear=rear, rear_weight=rear_weight, room_light=room_light, buffers=temporary, interleave=interleave,
             )
-    program, quad = buffers.screen("diffuse_transfer.frag")
-    names = (
-        "outgoing", "normals", "albedo", "surroundLight", "surroundNormals",
-        "rearLight", "rearNormals",
-    )
-    program["rearWeight"].value = rear_weight if rear else 0.0
-    for unit, name in zip(BOUNCE_UNITS, names, strict=True):
-        program[name].value = unit
-    program["floorProbe"].value = (0, 0, 0, 0)
-    if floor_probe is not None:
-        anchor, radius, irradiance = floor_probe
-        program["floorProbe"].value = (*anchor, radius)
-        program["floorIrradiance"].value = tuple(irradiance)
-    program["forward"].value = tuple(forward)
-    program["accumulate"].value = False
-    program["interleave"].value = interleave
-    program["bounceSteps"].value = BOUNCE_STEPS_UNIT
-    if "emptySteps" not in buffers.targets:
-        buffers.targets["emptySteps"] = buffers.own(ctx.texture((1, 1), 4, dtype="u4"))
-    buffers.targets["emptySteps"].use(BOUNCE_STEPS_UNIT)
-
     def gather(slot, inputs, wide, magnification, supplement=None):
+        second = slot == "transfer"
+        defines = (("SECOND_BOUNCE", str(second).lower()), ("INTERLEAVE", str(interleave).lower()))
+        program, quad = buffers.screen("diffuse_transfer.frag", defines=defines)
+        names = ("outgoing", "normals", "albedo", "surroundLight", "surroundNormals")
+        samples = (*inputs, *wide[:2])
+        if not second:
+            names += ("rearLight", "rearNormals")
+            samples += tuple((rear or wide)[:2])
+            program["rearWeight"].value = rear_weight if rear else 0.0
+            program["floorProbe"].value = (0, 0, 0, 0)
+            if floor_probe is not None:
+                anchor, radius, irradiance = floor_probe
+                program["floorProbe"].value = (*anchor, radius)
+                program["floorIrradiance"].value = tuple(irradiance)
+        elif interleave:
+            program["bounceSteps"].value = BOUNCE_STEPS_UNIT
+            buffers.record_steps(inputs[0]).color_attachments[1].use(BOUNCE_STEPS_UNIT)
+        program["forward"].value = tuple(forward)
         buffer = buffers.bounce(slot, inputs[0].size)
         buffer.use()
         buffer.clear(alpha=0.0)
         program["right"].value = tuple(np.asarray(right) * magnification)
         program["up"].value = tuple(np.asarray(up) * magnification)
         program["surroundScale"].value = scale / magnification
-        samples = (*inputs, *wide[:2], *(rear or wide)[:2])
-        for unit, texture in zip(BOUNCE_UNITS, samples, strict=True):
+        for unit, name, texture in zip(BOUNCE_UNITS[:len(names)], names, samples, strict=True):
+            program[name].value = unit
             texture.use(unit)
         if interleave and slot == "first":
             buffers.record_steps(buffer.color_attachments[0]).use()
@@ -2627,9 +2630,6 @@ def diffuse_transfer(
         wide = fields[3:] or centre
         outer = gather("outer", wide, wide, scale) if scale > 1.0 else None
         first = gather("first", centre, wide, 1.0, room_light)
-        if interleave:
-            buffers.record_steps(first).color_attachments[1].use(BOUNCE_STEPS_UNIT)
-        program["accumulate"].value = True
         transfer = gather("transfer", (first, *centre[1:]), (outer or first, wide[1]), 1.0)
 
         # Reuse the first bounce buffer for the intermediate wavelet scale.
