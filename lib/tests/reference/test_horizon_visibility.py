@@ -34,6 +34,22 @@ class HorizonVisibilityTest(unittest.TestCase):
         self.assertIsNotNone(track_probe(vertices, faces, bounds[:1]))
         self.assertIsNone(track_probe(vertices, faces, bounds))
 
+    def test_water_capture_requires_a_receiver_or_incomplete_visibility(self):
+        from outshine.rendering.glsl import needs_water_capture
+
+        def needed(*names, known=True, submerged=None, film=False):
+            return needs_water_capture(
+                [SimpleNamespace(name=n) for n in names], known_views=known,
+                submerged=submerged, shore=SimpleNamespace(has_film=film),
+            )
+
+        self.assertFalse(needed("ground", "stone"))
+        self.assertTrue(needed("water"))
+        self.assertTrue(needed("regional water"))
+        self.assertTrue(needed("ground", known=False))
+        self.assertTrue(needed("ground", submerged=object()))
+        self.assertTrue(needed("ground", film=True))
+
     def test_occluders_ties_and_indirect_views(self):
         try:
             from outshine.rendering import glsl
@@ -72,7 +88,7 @@ class HorizonVisibilityTest(unittest.TestCase):
             def demand(*batches, wide=None, reverse=None, mirrors=(), hidden=None):
                 result = glsl.cover_demand(
                     ctx, program, target, batches, camera, wide, reverse, mirrors, None, view.eye,
-                    hidden_floor=hidden,
+                    hidden=hidden,
                 )
                 self.assertEqual(program["regionalLimits"].value, (0., 0.))
                 self.assertEqual(ctx.error, "GL_NO_ERROR")
@@ -130,6 +146,21 @@ class HorizonVisibilityTest(unittest.TestCase):
             self.assertTrue(needs_blend(back, distant, reverse=rear))
             self.assertTrue(needs_blend(back, panel("regional water", -2.), mirrors=(mirror,)))
             self.assertFalse(needs_blend(back, panel("ground", -2.), mirrors=(mirror,)))
+
+            # Water never appears in the mirror capture itself. Its probe
+            # must neither request material nor hide the reflected wall.
+            water = panel("regional water", -2.)
+            wall = panel("regional walls", -5.)
+            road = panel("road", 5.)
+            tie = panel("grass", 2.)
+            candidates = (near, water, wall, road, tie)
+            hidden = {id(batch): batch for batch in candidates}
+            demand(*candidates, mirrors=(mirror,), hidden=hidden)
+            self.assertEqual(set(hidden), {id(water), id(road)})
+            self.assertTrue(glsl.casts_opaque_shadow(road))
+            hidden = {id(batch): batch for batch in candidates}
+            demand(*candidates, reverse=rear, hidden=hidden)
+            self.assertEqual(set(hidden), {id(wall), id(road)})
 
             def resolve(ys, *occluders, reverse=None, mirrors=(), known=True):
                 roads, tracks, built = [], {}, []
