@@ -2488,6 +2488,7 @@ class TransmissionPass(ExitStack):
         self.capture = capture
 
     def begin(self, field):
+        self.plant_uniforms = None
         if self.program is None:
             self._prepare(field)
         for unit in (2, 12):
@@ -2549,7 +2550,10 @@ void main() {
             self.callback(program.release)
             self.plant_program = program
         program = self.plant_program
-        self._optics(program, batch.uniforms, field, eye)
+        if self.plant_uniforms is not batch.uniforms:
+            self._optics(program, batch.uniforms, field, eye)
+            self.plant_uniforms = batch.uniforms
+        program["albedo"].value = batch.albedo
 
         # Retain the source mesh so later water bodies cannot reuse its id.
         key = id(batch.mesh)
@@ -2559,17 +2563,19 @@ void main() {
             self.callback(vertices.release)
             indices = self.ctx.buffer(np.ascontiguousarray(faces, dtype="i4"))
             self.callback(indices.release)
-            self.templates[key] = batch.mesh, vertices, indices
-        _, vertices, indices = self.templates[key]
-        with ExitStack() as resources:
-            placements = self.ctx.buffer(batch.placements)
-            resources.callback(placements.release)
+            placements = self.ctx.buffer(reserve=batch.placements.nbytes, dynamic=True)
+            self.callback(placements.release)
             array = self.ctx.vertex_array(program, [
                 (vertices, "3f 3f", "point", "normal"),
                 (placements, "3f 1f 2f 3f /i", "anchor", "scale", "turn", "sun"),
             ], indices)
-            resources.callback(array.release)
-            array.render(moderngl.TRIANGLES, instances=len(batch.placements))
+            self.callback(array.release)
+            self.templates[key] = batch.mesh, placements, array
+        _, placements, array = self.templates[key]
+        if batch.placements.nbytes > placements.size:
+            placements.orphan(batch.placements.nbytes)
+        placements.write(batch.placements)
+        array.render(moderngl.TRIANGLES, instances=len(batch.placements))
 
     def streams(self, batch, field, resources):
         if batch.resident and id(batch.light) in self.beds:
