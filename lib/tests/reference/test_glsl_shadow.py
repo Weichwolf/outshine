@@ -954,18 +954,31 @@ void main() {
             target.use()
             matrix = np.eye(4, dtype="f4")
             matrix[3] = (0, 0, 1, 0)
-            # Two mirror slots share a depth texture. Only the second has
-            # a one-pixel hole through which the left instance is visible.
-            target.clear(depth=np.log2(1.75) / np.log2(240001.))
-            target.clear(depth=1., viewport=(23, 65 + 31, 1, 1))
-            for y, kept in ((0, [2, 3]), (65, [0, 2, 3]), (0, [2, 3])):
-                ctx.viewport = (0, y, 97, 65)
+
+            def check_selection(kept):
                 list(glsl.view_batches(ctx, program, [batch], matrix, indirect=selector, depth=depth))
                 selector.finish()
                 ctx.memory_barrier(glsl.moderngl.BUFFER_UPDATE_BARRIER_BIT)
                 count = np.frombuffer(selector.commands.read(), "u4")[1]
                 stream = np.frombuffer(selector.stream.read(), "f4").reshape(-1, 5)
                 np.testing.assert_array_equal(stream[:count], sites[kept])
+
+            # Two mirror slots share a depth texture. Only the second has
+            # a one-pixel hole through which the left instance is visible.
+            target.clear(depth=np.log2(1.75) / np.log2(240001.))
+            target.clear(depth=1., viewport=(23, 65 + 31, 1, 1))
+            for y, kept in ((0, [2, 3]), (65, [0, 2, 3]), (0, [2, 3])):
+                ctx.viewport = (0, y, 97, 65)
+                check_selection(kept)
+
+            # The odd-sized slot has a sample at its centre. A tiny sphere
+            # half a pixel either side misses it, even over clear depth.
+            target.clear(depth=1.)
+            matrix = np.eye(4, dtype="f4")
+            for scale, kept in ((.02, [2, 3]), (.006, [0, 1, 2, 3])):
+                matrix[0, 0] = matrix[1, 1] = scale
+                ctx.viewport = (0, 65, 97, 65)
+                check_selection(kept)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_shadow_instances_leave_cpu_batches_intact_without_base_instance(self):
