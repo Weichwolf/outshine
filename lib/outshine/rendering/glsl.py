@@ -1711,6 +1711,22 @@ class SurfaceMaterials:
         self.transitions = {}
         self.writes = 0
         self.indirect = None
+        self.camera_depth = None
+        self.depth_arrays = {}
+
+    def prepare_depth(self, ctx, draws, buffers):
+        """Borrow only position, indices and the same placement stream as colour."""
+        self.camera_depth = buffers.own(ctx.program(
+            vertex_shader=shader(HERE / "reference.vert"),
+            fragment_shader=shader(HERE / "camera_depth.frag"),
+        ))
+        for batch in draws:
+            if batch.name == WINDOW_GLAZING:
+                continue
+            instances = batch.instances
+            if self.indirect is not None and id(batch) in self.indirect.jobs:
+                instances = self.indirect.stream
+            self.depth_arrays[id(batch)] = buffers.own(shadow_vao(ctx, self.camera_depth, batch, instances))
 
     def _prepare(self, batch):
         values, bindings = _surface_parameters(*self.inputs, batch)
@@ -1726,12 +1742,12 @@ class SurfaceMaterials:
         return packed, tuple(bindings.items())
 
     @staticmethod
-    def _submit(batch, indirect):
+    def _submit(batch, indirect, depth_array=None):
         if indirect is not None and (job := indirect.jobs.get(id(batch))) is not None:
             array, first, count = job
-            array.render_indirect(indirect.commands, count=count, first=first)
+            (depth_array or array).render_indirect(indirect.commands, count=count, first=first)
         else:
-            batch.vao.render(instances=len(batch.placements))
+            (depth_array or batch.vao).render(instances=len(batch.placements))
 
     def draw_view(self, ctx, draws, matrix, *, capture=False, prepass=None):
         indirect = self.indirect
@@ -1743,13 +1759,17 @@ class SurfaceMaterials:
             # Replay the same batches and compacted instance ranges for colour.
             prepass.use()
             prepass.clear(depth=1.)
+            if self.camera_depth is not None:
+                self.camera_depth["viewProjection"].write(matrix.T.astype("f4").tobytes())
+            # CPU-compacted views own temporary arrays. Their colour program
+            # retains the depth-only branch for the lifetime of that view.
             self.pane.bind_to_uniform_block(MATERIAL_BINDING)
             self.prog["glazingPass"].value = 1
             selected = []
             for batch in visible:
                 selected.append(batch)
                 if batch.name != WINDOW_GLAZING:
-                    self._submit(batch, indirect)
+                    self._submit(batch, indirect, self.depth_arrays.get(id(batch)))
             visible = selected
             self.prog["glazingPass"].value = 0
             target.use()
@@ -3433,6 +3453,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     direct_tiles = ShadowTiles(world, shadow_direction, shadow_target) if rotating else None
 
     colour_draws = _SceneBatches(batch for batch in draws if id(batch) not in hidden)
+    if prepass is not None:
+        materials.prepare_depth(ctx, colour_draws, buffers)
     # At quarter resolution, gather indirect light with the area-weighted
     # leaf clusters already resident for skylight. Keep individual leaves
     # in the camera, mirrors and all single-image reference passes.

@@ -173,6 +173,28 @@ class ResidentFramesTest(unittest.TestCase):
         pane.vao.render.assert_not_called()
         indirect.finish.assert_called_once_with()
 
+    def test_camera_depth_borrows_the_colour_instance_stream_and_command_offsets(self):
+        from outshine.rendering import glsl
+
+        ctx, buffers = Mock(), Mock()
+        buffers.own.side_effect = lambda resource: resource
+        materials = glsl.SurfaceMaterials(ctx, {}, {}, {}, Mock(), None)
+        ground, trees, pane = Mock(), Mock(), Mock()
+        ground.name, trees.name, pane.name = "ground", "trees", glsl.WINDOW_GLAZING
+        ground.placements = [1]
+        colour = Mock()
+        indirect = materials.indirect = Mock(jobs={id(trees): (colour, 7, 3)})
+        fixed, instanced = Mock(), Mock()
+        with patch.object(glsl, "shadow_vao", side_effect=[fixed, instanced]) as bind:
+            materials.prepare_depth(ctx, [ground, trees, pane], buffers)
+        self.assertEqual([entry.args[-1] for entry in bind.call_args_list], [ground.instances, indirect.stream])
+        self.assertNotIn(id(pane), materials.depth_arrays)
+        for batch in (ground, trees):
+            materials._submit(batch, indirect, materials.depth_arrays[id(batch)])
+        fixed.render.assert_called_once_with(instances=1)
+        instanced.render_indirect.assert_called_once_with(indirect.commands, count=3, first=7)
+        colour.render_indirect.assert_not_called()
+
     def test_resident_material_blocks_restore_variant_after_glazing(self):
         from outshine.rendering import glsl
 
