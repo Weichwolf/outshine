@@ -14,6 +14,22 @@ from outshine.terrain.wall_ground import (
 
 
 class WallGroundTest(unittest.TestCase):
+    def test_bulk_index_keeps_face_order_and_heights_across_vertical_panels(self):
+        offsets = 2 * np.arange(600, dtype=np.float32)
+        xyz = np.tile(np.array([[0, 0, 1], [1, 0, 2], [0, 1, 3]], np.float32), (600, 1, 1))
+        xyz[:, :, 0] += offsets[:, None]
+        xyz[1::2] = xyz[1::2, ::-1].copy()
+        xyz[::10, :, 0] = offsets[::10, None]
+        ground = WallGround.from_triangles(xyz)
+
+        valid = np.arange(len(xyz)) % 10 != 0
+        expected = shapely.polygons(xyz[valid, :, :2])
+        np.testing.assert_array_equal(
+            shapely.get_coordinates(ground.index.geometries), shapely.get_coordinates(expected)
+        )
+        probes = np.column_stack((offsets + .25, np.full(len(xyz), .25)))
+        np.testing.assert_array_equal(ground.heights(probes), np.where(valid, 1.75, -np.inf))
+
     def test_indexed_footings_keep_local_vertices_and_quad_diagonals(self):
         quad = np.array([[0., 0., 1.], [2., 0., 2.], [2., 2., 4.], [0., 2., 8.]])
         second = quad + [2., 0., -6.]
