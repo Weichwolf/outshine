@@ -607,7 +607,9 @@ def tree_batches(
     inventory=None,
     deciduous_leaf_area=1.0,
 ):
-    domain = habitat(source, woodland_prior=woodland_prior, woodland_openings=woodland_openings)
+    domain = habitat(
+        source, woodland_prior=woodland_prior, woodland_openings=woodland_openings, stem_radius=radius,
+    )
     lawn, avenue, avenue_marks = avenue_sites(source, radius, seed)
     if domain is None or domain.is_empty:
         positions, marks = np.empty((0, 2)), np.empty((0, 3))
