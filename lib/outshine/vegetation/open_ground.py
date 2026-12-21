@@ -15,7 +15,7 @@ from outshine.geometry.geodesy import ecef, local_metric
 from outshine.geometry.mesh_buffers import ordered_rows
 from outshine.geometry.point_grid import PolygonGrid, rectangle_coverage
 from outshine.geometry.segment_crossings import segment_distance
-from outshine.sources.elevation import Elevation
+from outshine.sources.elevation import Elevation, dem_longitude
 from outshine.terrain.cover_cache import cached_cover, cover_key
 from outshine.terrain.natural_substrate import NaturalSubstrate
 from outshine.terrain.site import sample_site
@@ -542,16 +542,35 @@ class OpenGroundHabitat:
         distance[outside[hits]] = np.minimum(measured, BANK_INFLUENCE_M)
         return distance
 
+    def _probe_heights(self, lat, lon):
+        source = self.source
+        origin = source.lon, source.lat
+        if self.height_at is not None:
+            points = local_metric(lon.ravel(), lat.ravel(), origin, source.metres)
+            return self.height_at(points).reshape(lat.shape)
+
+        # When both axes stay near their origins, subtraction is exact
+        # (Sterbenz) and two scale roundings cost less than half an ulp
+        # of the original angle. Else retain the local frame round trip,
+        # including wrapping across the date line.
+        if lat.size and not all(
+            axis.dtype == np.float64 and abs(value) >= np.finfo(float).tiny
+            and value - abs(value) / 16 < axis.min()
+            and axis.max() < value + abs(value) / 16
+            for value, axis in zip(origin, (lon, lat), strict=True)
+        ):
+            points = local_metric(lon.ravel(), lat.ravel(), origin, source.metres)
+            x, y = (points / source.metres + origin).T
+            lat, lon = y.reshape(lat.shape), dem_longitude(x).reshape(lon.shape)
+        values, _ = self.field_elevation.sample_with_zoom(lat, lon, allow_missing=True)
+        return values - source.datum
+
     def sample(self, xy):
         origin = self.source.lon, self.source.lat
         longitude, latitude = (np.array(origin) + xy / self.source.metres).T
         longitude = (longitude + 180) % 360 - 180
 
-        def height_at(lat, lon):
-            points = local_metric(lon.ravel(), lat.ravel(), origin, self.source.metres)
-            return self.height_at(points).reshape(lat.shape)
-
-        site = sample_site(height_at, latitude, longitude, SLOPE_PROBE_M, landform_m=LANDFORM_PROBE_M)
+        site = sample_site(self._probe_heights, latitude, longitude, SLOPE_PROBE_M, landform_m=LANDFORM_PROBE_M)
         height = site.height
         hollow = np.clip(site.hollow_m / 2.4, -1, 1)
         shelter = np.clip(site.shelter_m / 4.0, -1, 1)

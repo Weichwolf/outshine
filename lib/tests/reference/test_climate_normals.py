@@ -1,10 +1,12 @@
 import json
 import unittest
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import shapely
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
+from outshine.sources.elevation import dem_longitude
 from outshine.terrain.natural_substrate import NaturalSubstrate
 from outshine.terrain.site import sample_grade, sample_shelter, sample_site
 from outshine.vegetation.open_ground import OpenGroundHabitat
@@ -135,6 +137,23 @@ class ClimateNormalsTests(unittest.TestCase):
         for axis in range(2):
             np.testing.assert_array_equal(np.vstack([pair[axis] for pair in calls]), expected[axis])
 
+    def test_parallel_runs_preserve_irregular_tail_and_mercator_limits(self):
+        latitude = np.repeat([42.0, 42.001, 85.0511, -85.0511], [180, 87, 457, 621])
+        latitude = np.r_[latitude, np.linspace(-70, 70, 322)]
+        longitude = np.linspace(179.998, 180.002, len(latitude))
+
+        def heights(lat, lon):
+            return lat + lon
+
+        for lon in (longitude, longitude - 180):
+            full = sample_site(heights, latitude, lon, 7., landform_m=76.)
+            chunks = [
+                sample_site(heights, latitude[i:i + 500], lon[i:i + 500], 7., landform_m=76.)
+                for i in range(0, len(latitude), 500)
+            ]
+            for actual, parts in zip(full, zip(*chunks, strict=True), strict=True):
+                np.testing.assert_array_equal(actual, np.concatenate(parts))
+
     def test_site_slope_uses_metres_and_retains_the_derivative_at_a_dem_edge(self):
         latitude = np.array([0.0, 69.0, -58.0, 85.0511, -85.0511])
         longitude = np.full(latitude.shape, 180.0)
@@ -149,6 +168,25 @@ class ClimateNormalsTests(unittest.TestCase):
         np.testing.assert_allclose(site.height, 400, atol=1e-8)
         np.testing.assert_allclose(site.grade, np.hypot(0.31, 0.24), atol=1e-8)
         np.testing.assert_allclose(site.solar_exposure, -0.8 * np.sin(np.deg2rad(latitude)), atol=1e-8)
+
+    def test_ground_probes_retain_local_rounding_and_date_line_wrapping(self):
+        rng = np.random.default_rng(728)
+        for lat, lon in ((47., -112.), (-51., 90.), (0., 0.), (1e-6, -1e-6), (19., 179.99)):
+            source = LocalMetricFrame(lat, lon, 32., tuple(metres_at(lat)))
+            latitude = lat + rng.uniform(-.04, .04, (1025, 9))
+            longitude = (lon + rng.uniform(-.04, .04, latitude.shape) + 180) % 360 - 180
+            xy = source.metric(longitude.ravel(), latitude.ravel())
+            x, y = (xy / source.metres + [lon, lat]).T
+
+            sample = Mock(side_effect=lambda lat, lon, *, allow_missing: (lat, None))
+            dem = SimpleNamespace(sample_with_zoom=sample)
+            habitat = OpenGroundHabitat(source, None, shapely.Polygon(), 7, 6, field_elevation=dem)
+            result = habitat._probe_heights(latitude, longitude)
+            self.assertEqual(sample.call_args.kwargs, {"allow_missing": True})
+            probe_lat, probe_lon = sample.call_args.args
+            np.testing.assert_array_equal(probe_lat, y.reshape(latitude.shape))
+            np.testing.assert_array_equal(probe_lon, dem_longitude(x).reshape(latitude.shape))
+            np.testing.assert_array_equal(result, y.reshape(latitude.shape) - source.datum)
 
     def test_ground_cover_is_consistent_across_overlapping_frames_and_the_dateline(self):
         latitude = np.full(17, 64.0)

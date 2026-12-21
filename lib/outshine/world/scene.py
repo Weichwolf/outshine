@@ -64,6 +64,7 @@ from outshine.materials.salt_crust import SALT_CRUST
 from outshine.materials.soil_palette import soil_palette
 from outshine.rendering.spotlights import Spotlight
 from outshine.sources.coverage import SourceCoverage
+from outshine.sources.elevation import dem_longitude
 from outshine.sources.raster_elevation import RasterSamples
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.basalt_relief import (
@@ -628,7 +629,6 @@ from outshine.world.regional import (
     skyline_meshes,
     stand_sources,
 )
-from outshine.world.road_terrain import dem_longitude
 from outshine.world.sand_deposits import (
     SandVegetationMargin,
     inferred_sandy_foreshore,
@@ -4604,16 +4604,9 @@ class SceneView:
         inland = [body.footprint for body in self.water_plan if body.water_class != "ocean"]
         inland_water = self.vegetation_water if len(inland) == len(self.water_plan) else obstacle_union(inland)
 
-        def height_at(xy):
-            lon, lat = (xy / source.metres + [source.lon, source.lat]).T
-            values, _ = self.habitat_elevation.sample_with_zoom(
-                lat, dem_longitude(lon), allow_missing=True,
-            )
-            return values - source.datum
-
         season_month = self.utc.month + (self.utc.day - 1) / 31
         return OpenGroundHabitat(
-            source, height_at, self.vegetation_water, self.canopy_seed, season_month, climate_normals(),
+            source, None, self.vegetation_water, self.canopy_seed, season_month, climate_normals(),
             canopy_light=self.canopy_ground_light if self.specialized_landscape is None else None,
             woodland_herb_exclusion=self.woodland_understory_exclusion,
             snow_depth_m=self.weather_state.snow_depth_m if self.weather_state is not None else 0.0,

@@ -44,6 +44,7 @@ from outshine.architecture.transport.tram_grades import fit_tram_grades
 from outshine.architecture.transport.tram_switches import tram_layout
 from outshine.geometry.geodesy import local_metric, metres_at
 from outshine.geometry.polygons import individual_polygons
+from outshine.sources.elevation import dem_longitude
 from outshine.sources.tiles import (
     covering_tiles,
     mercator_samples,
@@ -61,12 +62,6 @@ VECTOR_ZOOM = 14
 CELLS_PER_TILE = 128
 ROAD_LAYERS = ("building", "transportation", "water")
 RAIL_PORTAL_TRANSITION_M = 2 * MAXIMUM_RAIL_GRADE / MAXIMUM_GRADE_CHANGE
-
-
-def dem_longitude(longitude):
-    wrapped = np.where(longitude >= 180.0, longitude - 360.0, longitude)
-    wrapped = np.where(wrapped < -180.0, wrapped + 360.0, wrapped)
-    return np.clip(wrapped, np.nextafter(-180.0, 0.0), np.nextafter(180.0, 0.0))
 
 
 def terrain_tiles(latitude, longitude, radius):

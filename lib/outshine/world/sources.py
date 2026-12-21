@@ -63,7 +63,7 @@ from outshine.architecture.transport.water_span import water_bridge_profiles_by_
 from outshine.geometry.geodesy import local_metric
 from outshine.geometry.polygons import individual_polygons
 from outshine.sources.coverage import check_source_pins
-from outshine.sources.elevation import Elevation, ElevationDetail
+from outshine.sources.elevation import Elevation, ElevationDetail, dem_longitude
 from outshine.sources.elevation_sources import terrain_detail_sources
 from outshine.sources.esri_elevation import EsriElevation
 from outshine.sources.raster_elevation import RasterElevationDetail
@@ -90,7 +90,6 @@ from .road_terrain import (
     VECTOR_ZOOM,
     RoadTerrain,
     crossfall_tiles,
-    dem_longitude,
     elevation_tiles,
     metres_at,
     terrain_halo,

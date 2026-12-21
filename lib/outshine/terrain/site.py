@@ -20,16 +20,30 @@ class TerrainSite(NamedTuple):
 
 
 def _probe_heights(height_at, latitude, longitude, offsets):
+    large = len(latitude) >= 1024 and latitude.dtype == longitude.dtype == np.float64
+    # In regular fields the metric scale and all north/south offsets are
+    # constant along a parallel. Keep only complete runs of equal latitudes.
+    repeats = None
+    if large and np.count_nonzero(np.diff(latitude[:128])) < 32:
+        starts = np.r_[0, np.flatnonzero(latitude[1:] != latitude[:-1]) + 1]
+        if len(starts) * 2 < len(latitude):
+            repeats = np.diff(np.r_[starts, len(latitude)])
+            latitude = latitude[starts]
     east, north = metres_at(latitude)
 
     def wrap(values):
-        return np.maximum((values + 180) % 360 - 180, np.nextafter(-180.0, 0.0))
+        shifted = values + 180
+        if not (large and shifted.min() >= 0 and shifted.max() < 360):
+            shifted %= 360
+        return np.maximum(shifted - 180, np.nextafter(-180.0, 0.0))
 
-    if len(latitude) >= 1024 and latitude.dtype == longitude.dtype == np.float64:
+    if large:
         # Cardinal neighbours move along one axis. Wrap the unchanged
         # longitude just once for the centre and both north/south pairs.
         lat = np.empty((len(latitude), len(offsets)))
-        lon = np.empty_like(lat)
+        lon = np.empty((len(longitude), len(offsets)))
+        if repeats is not None:
+            east = np.repeat(east, repeats)
         centre = wrap(longitude)
         for col, (dx, dy) in enumerate(offsets):
             lat[:, col] = latitude + dy / north if dy else latitude
@@ -38,7 +52,14 @@ def _probe_heights(height_at, latitude, longitude, offsets):
         lat = latitude[:, None] + offsets[:, 1] / north[:, None]
         lon = wrap(longitude[:, None] + offsets[:, 0] / east[:, None])
     limit = np.nextafter(MERCATOR_LATITUDE_LIMIT, 0.0)
-    return np.where(np.abs(lat) <= limit, height_at(np.clip(lat, -limit, limit), lon), np.nan)
+    covered = np.abs(lat) <= limit
+    if repeats is not None:
+        lat = np.repeat(lat, repeats, axis=0)
+    if large and covered.all():
+        return height_at(lat, lon)
+    if repeats is not None:
+        covered = np.repeat(covered, repeats, axis=0)
+    return np.where(covered, height_at(np.clip(lat, -limit, limit), lon), np.nan)
 
 
 def _local_slope(heights, slope_m):

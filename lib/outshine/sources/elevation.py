@@ -14,6 +14,12 @@ COMPUTE_BLOCK = 4 * SAMPLE_BLOCK
 terrarium_kernel = ContextVar("terrarium_kernel", default=None)
 
 
+def dem_longitude(longitude):
+    wrapped = np.where(longitude >= 180.0, longitude - 360.0, longitude)
+    wrapped = np.where(wrapped < -180.0, wrapped + 360.0, wrapped)
+    return np.clip(wrapped, np.nextafter(-180.0, 0.0), np.nextafter(180.0, 0.0))
+
+
 def decode_terrarium(data):
     if not 12 <= len(data) <= 16 * 1024**2:
         raise ValueError("bounded complete Terrarium WebP payload required")
