@@ -96,12 +96,11 @@ def star_samples(world, environment, directions=None):
     right, up = camera_axes(world.look)
     forward = directions @ world.look
     half = np.array(SIZE) / 2
-    offset = world.focal * np.column_stack((directions @ right, directions @ up))
-    moon_cosine = directions @ moon.direction
-    inside = (forward > 0) & (np.abs(offset) < (half + 3) * forward[:, None]).all(
-        axis=1
-    )
-    inside &= moon_cosine < np.cos(moon.angular_radius_rad)
+    x = world.focal * (directions @ right)
+    y = world.focal * (directions @ up)
+    # Include the kernel fringe, but only assemble pixel pairs for survivors.
+    inside = (abs(x) < (half[0] + 3) * forward) & (abs(y) < (half[1] + 3) * forward)
+    inside &= (directions @ moon.direction) < np.cos(moon.angular_radius_rad)
     index = np.flatnonzero(inside)
     if not len(index):
         return None
@@ -118,7 +117,7 @@ def star_samples(world, environment, directions=None):
         return None
 
     index = index[keep]
-    points = half + offset[index] / forward[index, None]
+    points = half + np.column_stack((x[index], y[index])) / forward[index, None]
     flux = V_ZERO_IRRADIANCE * _flux(catalog["magnitude"][index])
     return points, flux[:, None] * tint[keep]
 

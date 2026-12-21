@@ -24,6 +24,7 @@ from outshine.weather.air_profile import (
     AEROSOL_HEIGHT_KM,
     EARTH_RADIUS_KM,
     aerosol_extinction,
+    column_transmission,
     direct_sun_transmission,
 )
 from outshine.weather.cloud_profile import (
@@ -353,6 +354,18 @@ void main() { colour = vec4(cloudVeilDepth(veil, eyeRadius, vertical, start, rea
             )
             with self.assertRaisesRegex(ValueError, "aerosol extinction"):
                 load_environment(path, sun, eye)
+
+    def test_mixed_air_columns_cross_the_horizon_and_the_atmosphere_top(self):
+        verticals = np.array([-1., -.12, -.01, 0., .15, 1.])
+        with np.errstate(invalid="raise", over="raise"):
+            for height in (0., 1500., 25000., 110000.):
+                batch = column_transmission(height, verticals, .04)
+                separate = [direct_sun_transmission(height, v, .04) for v in verticals]
+                np.testing.assert_allclose(batch, separate, rtol=1e-13, atol=0.)
+                np.testing.assert_array_equal(batch[0], 0.)
+                self.assertTrue(np.all((batch >= 0.) & (batch <= 1.)))
+            np.testing.assert_array_equal(batch[2:], 1.)
+            self.assertTrue(np.all((batch[1] > 0.) & (batch[1] < 1.)))
 
     def test_solar_transmission_matches_vertical_column_and_varies_with_elevation(self):
         haze = aerosol_extinction("haze")
