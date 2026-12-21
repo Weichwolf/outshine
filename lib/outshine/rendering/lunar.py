@@ -19,7 +19,7 @@ from outshine.sources.tiles import pinned_snapshot
 from outshine.weather.air_profile import direct_sun_transmission
 from outshine.world.celestial import AU_KM
 
-MOON_KIT = "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/"
+MOON_KIT = "https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/"
 COLOR = {
     "url": MOON_KIT + "lroc_color_2k.jpg",
     "sha256": "f7130a1822681fa7512d7dcfd40db8c10b9ba4f06777910348698260ed7a2170",
@@ -263,12 +263,12 @@ def project_lunar_surface(celestial, cache, transmission, *, size=256):
     )
 
 
-def visible_lunar_image(world, cache, cloud_moon=1.0):
+def visible_lunar_image(world, cache, cloud_moon=1.0, *, all_directions=False):
     celestial = world.celestial
     moon = celestial.moon
-    if cloud_moon <= 0 or moon.direction @ world.look < cos(
+    if cloud_moon <= 0 or (not all_directions and moon.direction @ world.look < cos(
         atan2(hypot(640, 360), world.focal) + 1.01 * moon.angular_radius_rad
-    ):
+    )):
         return None
     air = lunar_air_transmission(world)
     if max(air) > 0:

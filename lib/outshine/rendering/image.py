@@ -7,7 +7,7 @@ import shutil
 import socket
 import subprocess
 import sys
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from itertools import count
@@ -300,6 +300,46 @@ def _needs_sky_archive(place, config, backend):
     return sky.sun.direction[2] < AIRGLOW_TWILIGHT_START
 
 
+def _compute_context(resources):
+    from .elevation_compute import elevation_compute
+    from .mesh_compute import mesh_compute
+    from .segment_compute import segment_compute
+
+    # Fitted local roads need the same cut and height queries as regional tiles.
+    ctx = resources.enter_context(gl_context())
+    resources.enter_context(mesh_compute(ctx))
+    resources.enter_context(segment_compute(ctx))
+    resources.enter_context(elevation_compute(ctx))
+    return ctx
+
+
+@contextmanager
+def resident_scene(place, config, *, sky_dir=None, street_sky=False):
+    """Yield a synchronous offscreen frame renderer at a fixed eye position."""
+    from outshine.materials.detail_cache import material_tiles
+    from outshine.vegetation.template_cache import woodland_templates
+    from outshine.world.scene import prepare_view
+
+    from .canopy_compute import canopy_compute
+    from .glsl import export_sky, prepared_frames
+
+    with ExitStack() as resources:
+        ctx = _compute_context(resources)
+        view = prepare_view(place, config)
+        if sky_dir is None and _needs_sky_archive(place, config, "glsl"):
+            sky_dir = Path(resources.enter_context(TemporaryDirectory(prefix="outshine-reference-sky-")))
+            export_sky(ctx, view, place, sky_dir)
+        cache = config.get("source_cache")
+        resources.enter_context(woodland_templates(cache))
+        resources.enter_context(material_tiles(cache))
+        resources.enter_context(canopy_compute(ctx))
+        draw = resources.enter_context(prepared_frames(
+            ctx, view, place, config, sky_dir=sky_dir, street_sky=street_sky,
+        ))
+        ctx.finish()
+        yield draw
+
+
 def render_scene(
     place,
     config,
@@ -326,15 +366,7 @@ def render_scene(
     needs_sky = sky_dir is None and _needs_sky_archive(place, config, backend)
     with ExitStack() as resources:
         if backend == "glsl":
-            from .elevation_compute import elevation_compute
-            from .mesh_compute import mesh_compute
-            from .segment_compute import segment_compute
-
-            # Fitted local roads need the same cut and height queries as regional tiles.
-            ctx = resources.enter_context(gl_context())
-            resources.enter_context(mesh_compute(ctx))
-            resources.enter_context(segment_compute(ctx))
-            resources.enter_context(elevation_compute(ctx))
+            ctx = _compute_context(resources)
         if backend == "glsl" or needs_sky:
             from outshine.world.scene import prepare_view
 
