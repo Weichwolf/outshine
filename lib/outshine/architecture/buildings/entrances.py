@@ -32,7 +32,7 @@ from outshine.terrain.ground_surface import (
     partition_triangles,
     route_area,
 )
-from outshine.terrain.wall_ground import WallGround
+from outshine.terrain.wall_ground import WallGround, footing_meshes, footing_triangles
 
 from .building_use import (
     DINING_USES,
@@ -549,6 +549,19 @@ def _pavement_area(meshes, *, cache, grid_size=None):
         digest.update(repr((xy.shape, xy.dtype.str)).encode())
         digest.update(np.ascontiguousarray(xy))
     return cached_boundary(cache, digest.hexdigest(), dissolve)
+
+
+def _entry_support(rows, meshes):
+    """Index only triangles near the sill, landing and approach sample strips."""
+    points = np.array([c.point for _, _, c in rows])
+    ends = np.array([c.point + c.depth * c.normal for _, _, c in rows])
+    ties = np.array([c.tie for _, _, c in rows])
+    # All samples lie within half a strip width of these two segments.
+    # Include the seam probes and keep spanning triangles whole.
+    margin = max(APPROACH_WIDTH_M, WALK_WIDTH_M, DOOR_WIDTH_M) / 2 + CONTACT_TOLERANCE_M
+    low = np.minimum(np.minimum(points, ends), ties) - margin
+    high = np.maximum(np.maximum(points, ends), ties) + margin
+    return [indexed_surface_elevations(mesh) for mesh in footing_meshes(low, high, meshes)]
 
 
 def _entry_ground(candidate, support):
@@ -1331,28 +1344,16 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     if not matches:
         return {}
     public_frontages = _public_frontages(footprints, features)
-    walk_support = [
-        indexed_surface_elevations(mesh) for mesh in walkways if len(mesh[1])
-    ]
-    support = [
-        *walk_support,
-        *(indexed_surface_elevations(mesh) for mesh in roads),
-        *(
-            indexed_surface_elevations(ground[name])
-            for name in SOIL_MATERIALS
-            if name in ground and len(ground[name][1])
-        ),
-    ]
-    if not support:
+    walks = [mesh for mesh in walkways if len(mesh[1])]
+    soil = [ground[name] for name in SOIL_MATERIALS if name in ground and len(ground[name][1])]
+    if not (walks or roads or soil):
         return {}
     paving_support = None
-    if any(candidate.pave_landing for _, _, candidate in matches):
-        paving_support = WallGround(
-            {
-                **{name: ground[name] for name in SOIL_MATERIALS if name in ground},
-                **{name: pavement[name] for name in WALK_MATERIALS if name in pavement},
-            }
-        )
+    landings = [candidate.approach for _, _, candidate in matches if candidate.pave_landing]
+    if landings:
+        bounds = shapely.bounds(landings)
+        panels = footing_triangles(bounds[:, :2], bounds[:, 2:], [*soil, *walks])
+        paving_support = WallGround.from_triangles(np.concatenate(list(panels)))
     grouped = {}
     result = {}
     stoops = {}
@@ -1380,19 +1381,35 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     preferred = ranked(matches)
     conflicts = {}
 
+    def supported(rows):
+        if not rows:
+            return
+        support = _entry_support(rows, [*walks, *roads, *soil])
+        walk_support = support[:len(walks)]
+        for i, tall, candidate in rows:
+            direct = candidate.direct and not candidate.pave_landing
+            yield i, tall, candidate, walk_support if direct else support
+
     def options():
-        yield from preferred
+        yield from supported(preferred)
         # A nearby walk may offer a plan view contact but no usable sill or
         # stair. Keep street access available after checking the actual heights.
-        yield from ranked(
+        alternatives = ranked(
             (index, tall, row)
             for index, form, tall in deferred
             if index not in decided
             for row in candidates(index, form, tall, streets)
             if not row.approach.intersects(destinations)
         )
+        yield from supported(alternatives)
 
-        yield from shifted_options(conflicts)
+        # Conflicts change after each accepted entry. Share one full index
+        # across these incremental retries instead of rescanning per offset.
+        retry_support = None
+        for i, tall, candidate in shifted_options(conflicts):
+            if retry_support is None:
+                retry_support = [indexed_surface_elevations(mesh) for mesh in (*walks, *roads, *soil)]
+            yield i, tall, candidate, retry_support
 
     def shifted_options(indices):
         # Retry only the offsets collected during overlap checks.
@@ -1418,8 +1435,8 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     footways = {name: pavement[name] for name in WALK_MATERIALS if name in pavement}
 
     def attempts():
-        for i, tall, candidate in options():
-            yield i, tall, candidate, None
+        for i, tall, candidate, samples in options():
+            yield i, tall, candidate, None, samples
         # Preserve every accepted route before cutting into the soil.
         if not unresolved or not pavement:
             return
@@ -1440,7 +1457,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
                 routes = WallGround(pavement)
             fit = _fit_stair_approach(candidate, forms[i].bottom, wall_ground, routes)
             if fit is not None:
-                yield i, tall, candidate, fit
+                yield i, tall, candidate, fit, None
                 if i in result:
                     repaired.append(candidate.approach)
 
@@ -1465,13 +1482,13 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
                 candidate, bottom, wall_ground, routes, landing, area
             )
             if walk is not None:
-                yield i, tall, replace(candidate, approach=area), (bottom, 0, walk)
+                yield i, tall, replace(candidate, approach=area), (bottom, 0, walk), None
                 if i in result:
                     repaired.append(area)
 
     occupied_cells = {}
     raised_areas = {}
-    for i, tall, candidate, repair in attempts():
+    for i, tall, candidate, repair, support in attempts():
         if i in decided:
             continue
         side, station = candidate.side, candidate.station
@@ -1485,7 +1502,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             sill = (
                 _paving_sill(candidate, support, bottom, paving_support)
                 if candidate.pave_landing
-                else _direct_sill(candidate, walk_support, bottom)
+                else _direct_sill(candidate, support, bottom)
             )
             if sill is None:
                 continue

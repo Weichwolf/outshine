@@ -9,6 +9,7 @@ from outshine.architecture.buildings.entrances import (
     WALK_WIDTH_M,
     EntryCandidate,
     Frontage,
+    _entry_support,
     _fit_court,
     _shared_stair_walks,
     frontages,
@@ -56,6 +57,21 @@ def entrance(bottom, street=None, obstacles=()):
 
 
 class StairApproachFit(unittest.TestCase):
+    def test_entry_support_keeps_spanning_faces_and_the_outer_landing(self):
+        candidate = EntryCandidate(
+            1, 0, 0, np.zeros(2), np.array([1., 0.]), np.array([0., -1.]),
+            shapely.box(-2, -8, 7, 0), np.array([6., -4.]), depth=8.,
+        )
+        # The flight extends beyond the tie. A narrow support at the outer
+        # edge of its landing has no vertex in the approach window.
+        edge = APPROACH_WIDTH_M / 2
+        meshes = [strip(7.999, 8.001, 2, 2), strip(-1, 9, 1, 1), strip(50, 60, 3, 3)]
+        ledge, ground, remote = _entry_support([(0, False, candidate)], meshes)
+        points = np.array([[edge, -8.], [6., -4.], [0., 0.]])
+        np.testing.assert_array_equal(ledge(points), [2, -np.inf, -np.inf])
+        np.testing.assert_array_equal(ground(points), [1, 1, 1])
+        np.testing.assert_array_equal(remote(points), [-np.inf] * 3)
+
     def courtyard(self):
         homes = [
             SimpleNamespace(
