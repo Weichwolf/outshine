@@ -1034,7 +1034,9 @@ void main(){
   vec3 transmitted=material.rgb*(max(0.,dot(n,-sun))/kPi);
   vec3 diffuseColour = material.rgb * (1. - metalness);
   vec3 skyDiffuse = vec3(0.);
-  vec3 front = diffuseColour * (waterSurface ? diffuseSky(n) : unoccludedDiffuseSky(n));
+  vec3 backVisibility = vec3(1.);
+  vec3 frontSky = waterSurface ? diffuseSky(n) : unoccludedDiffuseSky(n);
+  vec3 front = diffuseColour * frontSky;
   if (!waterSurface) {
     float roughness = clamp(material.a, 0., 1.);
     vec3 reflectance;
@@ -1047,7 +1049,8 @@ void main(){
     vec3 reflection = reflect(-view, n);
     vec3 specular = filteredSky(reflection, roughness);
 #ifdef OUTSHINE_LOCAL_SKYLIGHT
-    SkylightVisibility sky = skylightVisibility(n, reflection, roughness, geometricNormal);
+    SkylightVisibility sky = skylightVisibility(n, reflection, roughness, geometricNormal, diffuseTransmission > 0.);
+    backVisibility = sky.transmission;
     front *= sky.diffuse;
     specular *= sky.specular;
 #endif
@@ -1057,7 +1060,7 @@ void main(){
   }
   vec3 environment = front;
   if (diffuseTransmission > 0.) {
-    vec3 back = diffuseColour * diffuseSky(-n);
+    vec3 back = diffuseColour * (unoccludedDiffuseSky(-n) * backVisibility);
     environment = mix(front, back, diffuseTransmission);
     skyDiffuse = mix(skyDiffuse, back, diffuseTransmission);
   }
@@ -1158,7 +1161,7 @@ void main(){
   if (waterSurface) {
     vec3 ray=reflect(-view,n);
     vec3 bodyColour=mix(surface.rgb,bedAlbedo,bedSample.rgb);
-    vec3 bodyLight = bodyColour * (diffuseSky(n) +
+    vec3 bodyLight = bodyColour * (frontSky +
         (directSun * nl * (shadowMoon ? 1. : visibility) + moonIrradiance) / kPi);
     if (hasTransmission)
       bodyLight = transmittedScene(bodyLight, view, n, geometricNormal);
