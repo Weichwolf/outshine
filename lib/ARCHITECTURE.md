@@ -810,6 +810,16 @@ combine the samples without borrowing prior frames. Isolated silhouettes
 can have higher variance. Single-image exports trace all twelve directions
 per sample.
 
+For a flat water interface, resident GLSL frames can keep an unblended
+textured bed in a fixed local frame. Refine the source triangles once
+with a two-metre travel margin. Keep the template normals and material
+coordinates stable. Trace refraction, attenuation and the coverage fade
+from the current eye in the same vertex shader code as submerged plants.
+The first receiver must establish that a transmission map is needed.
+An in-frame bed corner suffices. If the sample is inconclusive, test the
+faces on the CPU. Use the existing CPU projection outside the margin,
+for mapped lagoons and for beds with material seams.
+
 During resident GLSL motion, anchor the 32 skylight depth maps to the
 initial capture and advance their centre in eight-texel steps. Keep the
 coverage fade at the continuous position. Reuse the maps only within the

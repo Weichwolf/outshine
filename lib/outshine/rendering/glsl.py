@@ -180,6 +180,7 @@ from outshine.rendering.water_transmission import (
     CAUSTIC_SAMPLE,
     CAUSTIC_UNIFORMS,
     MAX_WARP_UV,
+    BedDraw,
     PlantDraw,
     TransmissionGeometry,
     aperture_geometry,
@@ -2128,7 +2129,7 @@ def _transmission_geometry(ctx, world, direct_sun, prepared=None):
 
 
 class TransmissionPass(ExitStack):
-    """Own the fixed-eye refraction resources until this GL session closes."""
+    """Own the refraction resources until this GL session closes."""
 
     def __init__(self, ctx, *, rotating=False):
         super().__init__()
@@ -2136,25 +2137,32 @@ class TransmissionPass(ExitStack):
         self.geometry = TransmissionGeometry() if rotating else None
         self.templates = {}
         self.plant_program = None
+        self.bed_program = None
+        self.patches = {}
         self.beds = {}
         self.program = None
 
-    def _prepare(self, field):
-        program = self.ctx.program(
-            vertex_shader="""#version 410 core
-    in vec4 aperture, light, beam, veil;
-    in vec3 bedPoint;
-    out vec4 radiance, sunlight, scattered;
-    out vec3 receiver;
-    """ + CAPTURE_VERTEX,
-            fragment_shader="""#version 410 core
+    def _capture_program(self, vertex, *, patch=False):
+        fragment = """#version 410 core
     in vec4 radiance, sunlight, scattered;
     in vec3 receiver;
     out vec4 fragColor;
     """ + CAUSTIC_UNIFORMS + BED_DECLARATIONS + CAUSTIC_SAMPLE + BED_SAMPLE
-            + CAPTURE_FRAGMENT,
-        )
+        if patch:
+            fragment += "#define OUTSHINE_BED_PATCH\n"
+        program = self.ctx.program(vertex_shader=vertex, fragment_shader=fragment + CAPTURE_FRAGMENT)
         self.callback(program.release)
+        program["bedBaseMap"].value = 2
+        program["bedCoverMap"].value = 12
+        return program
+
+    def _prepare(self, field):
+        program = self._capture_program("""#version 410 core
+    in vec4 aperture, light, beam, veil;
+    in vec3 bedPoint;
+    out vec4 radiance, sunlight, scattered;
+    out vec3 receiver;
+    """ + CAPTURE_VERTEX)
         caustics = bind_caustics(self.ctx, program, field)
         if caustics is not None:
             self.callback(caustics.release)
@@ -2169,8 +2177,6 @@ class TransmissionPass(ExitStack):
         self.callback(image.release)
         self.callback(depth.release)
         self.callback(capture.release)
-        program["bedBaseMap"].value = 2
-        program["bedCoverMap"].value = 12
         self.program = program
         self.parameters = parameters
         self.fallback = fallback
@@ -2186,6 +2192,39 @@ class TransmissionPass(ExitStack):
         self.parameters.bind_to_uniform_block(self.program["BedParameters"].binding)
         self.capture.use()
         self.capture.clear(0, 0, 0, 0, depth=1)
+
+    def patch_array(self, batch, field, eye):
+        if self.bed_program is None:
+            self.bed_program = self._capture_program(shader(HERE / "water_bed.vert"), patch=True)
+        program = self.bed_program
+        program["eyeXY"].value = tuple(eye[:2] - batch.origin[:2])
+        self.parameters.bind_to_uniform_block(program["BedParameters"].binding)
+        self._optics(program, batch.uniforms, field, batch.origin)
+        patch = batch.patch
+        key = id(patch)
+        if key not in self.patches:
+            values = np.empty((len(patch.vertices), 4), dtype="f4")
+            values[:, :3] = patch.vertices - batch.origin
+            values[:, 3] = patch.cosine
+            vertices = self.ctx.buffer(values)
+            self.callback(vertices.release)
+            indices = self.ctx.buffer(np.ascontiguousarray(patch.children))
+            self.callback(indices.release)
+            array = self.ctx.vertex_array(program, [(vertices, "4f", "pointCosine")], indices)
+            self.callback(array.release)
+            self.patches[key] = array
+        return program, self.patches[key]
+
+    @staticmethod
+    def _optics(program, uniforms, field, anchor):
+        program["transmissionMap"].value = TRANSMISSION_TEXTURE_UNIT
+        program["hasCaustics"].value = int(field is not None)
+        if field is not None:
+            x, y, sx, sy = field.transform
+            program["causticTransform"].value = (x - anchor[0], y - anchor[1], sx, sy)
+            program["causticSlope"].value = field.flat_slope
+        for name, value in uniforms.items():
+            program[name].value = value
 
     def draw_plants(self, batch, field, eye):
         if self.plant_program is None:
@@ -2204,16 +2243,9 @@ void main() {
 """,
             )
             self.callback(program.release)
-            program["transmissionMap"].value = TRANSMISSION_TEXTURE_UNIT
             self.plant_program = program
         program = self.plant_program
-        program["hasCaustics"].value = int(field is not None)
-        if field is not None:
-            x, y, sx, sy = field.transform
-            program["causticTransform"].value = (x - eye[0], y - eye[1], sx, sy)
-            program["causticSlope"].value = field.flat_slope
-        for name, value in batch.uniforms.items():
-            program[name].value = value
+        self._optics(program, batch.uniforms, field, eye)
 
         # Retain the source mesh so later water bodies cannot reuse its id.
         key = id(batch.mesh)
@@ -2262,17 +2294,27 @@ def capture_transmission(ctx, world, direct_sun, textures, *, session=None):
         return None
     field = world.caustics if np.any(np.asarray(direct_sun) > 0) else None
     session.begin(field)
-    program = session.program
     for batch in chain((first,), geometry):
         if isinstance(batch, PlantDraw):
             session.draw_plants(batch, field, world.eye)
             continue
         with ExitStack() as resources:
-            content, anchor, transform = session.streams(batch, field, resources)
+            if isinstance(batch, BedDraw):
+                program, array = session.patch_array(batch, field, world.eye)
+                anchor = np.array([*batch.origin[:2], 0.])
+            else:
+                program = session.program
+                content, anchor, transform = session.streams(batch, field, resources)
+                if transform is not None:
+                    program["causticTransform"].value = transform
+                program["causticDecay"].value = batch.caustic_decay
+                clip = ctx.buffer(batch.clip)
+                resources.callback(clip.release)
+                indices = ctx.buffer(np.ascontiguousarray(batch.faces, dtype="i4"))
+                resources.callback(indices.release)
+                array = ctx.vertex_array(program, [(clip, "4f", "aperture"), *content], indices)
+                resources.callback(array.release)
             mode = 0
-            if transform is not None:
-                program["causticTransform"].value = transform
-            program["causticDecay"].value = batch.caustic_decay
             if bed := batch.bed:
                 mode = 1
                 detail_texture(ctx, textures, bed.base.recipe).use(2)
@@ -2282,12 +2324,6 @@ def capture_transmission(ctx, world, direct_sun, textures, *, session=None):
                 data = bed_parameters(world.detail_frame, bed, world.sun, anchor)
                 session.parameters.write(data.tobytes())
             program["bedMode"].value = mode
-            clip = ctx.buffer(batch.clip)
-            resources.callback(clip.release)
-            indices = ctx.buffer(np.ascontiguousarray(batch.faces, dtype="i4"))
-            resources.callback(indices.release)
-            array = ctx.vertex_array(program, [(clip, "4f", "aperture"), *content], indices)
-            resources.callback(array.release)
             array.render(moderngl.TRIANGLES)
     return aperture_border(ctx, session.capture.color_attachments[0])
 

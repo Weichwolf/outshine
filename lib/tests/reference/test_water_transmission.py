@@ -1002,6 +1002,69 @@ void main() {
         self.assertFalse(fallback.resident)
         np.testing.assert_array_equal(fallback.clip[fallback.faces], first.clip[first.faces])
 
+    def test_textured_patch_traces_steps_on_gpu_and_preserves_empty_views(self):
+        from outshine.rendering import glsl
+
+        try:
+            ctx = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        self.addCleanup(ctx.release)
+        ctx.enable(glsl.moderngl.DEPTH_TEST)
+        y, x = np.indices((15, 17), dtype=float)
+        x -= 8
+        y += 1
+        vertices = np.column_stack((x.ravel(), y.ravel(), (-1.5 + .3 * np.sin(x + y)).ravel()))
+        starts = np.arange(x.size).reshape(x.shape)[:-1, :-1].ravel()
+        faces = np.vstack([starts[:, None] + offsets for offsets in ([0, 1, 18], [0, 18, 17])])
+        body = WaterBody(box(-10, 0, 10, 16), 0, water_class="lake", source_id="bed")
+        aquatic = SimpleNamespace(
+            water_beds=((body, (vertices, faces)),), mapped_lagoons={}, bed_rock_geometry={},
+            coastal_survey=SimpleNamespace(key=("lake", "bed")), waterline_geometry={},
+            bed_material=lambda _: (BED_MATERIAL, None), bed_plants=lambda *_: (), floating_roots=lambda _: (),
+        )
+        world = SimpleNamespace(
+            frame=SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0),
+            detail_frame=DetailFrame(np.array([87., -118., 36.]), np.ones(3)), caustics=None,
+            sun=np.array([.6, 0., .8]), focal=700, submerged=None, water_optics={}, rocky_habitats={}, aquatic=aquatic,
+        )
+        textures = {}
+
+        def capture(session):
+            texture = glsl.capture_transmission(ctx, world, (1., .8, .7), textures, session=session)
+            if texture is None:
+                return None
+            try:
+                return np.frombuffer(texture.read(), dtype="f2").reshape(720, 1280, 4).astype("f4")
+            finally:
+                texture.release()
+
+        with (
+            glsl.TransmissionPass(ctx, rotating=True) as session,
+            patch.object(session, "patch_array", wraps=session.patch_array) as draw_patch,
+        ):
+            original = None
+            for east, heading in ((0, 0), (.7, 24), (0, 180), (2.1, 10), (0, 0)):
+                draw_patch.reset_mock()
+                world.eye = np.array([east, 0., 1.2 + east * .1])
+                world.look = direction(heading, -30)
+                expected = capture(None)
+                actual = capture(session)
+                self.assertEqual(draw_patch.call_count, int(heading != 180 and east < 2))
+                self.assertEqual(len(session.patches), 1)
+                if heading == 180:
+                    self.assertIsNone(expected)
+                    self.assertIsNone(actual)
+                    continue
+                self.assertGreater(np.count_nonzero(expected[..., 3]), 10000)
+                self.assertLess(np.mean(abs(actual - expected)), .0001)
+                if not east:
+                    if original is not None:
+                        np.testing.assert_array_equal(actual, original)
+                    original = actual
+            for texture in textures.values():
+                texture.release()
+
     def test_steps_reuse_subdivision_but_reselect_and_relight_the_bed(self):
         y, x = np.indices((41, 41), dtype=float) * 2 - 40
         vertices = np.column_stack((x.ravel(), y.ravel(), (-2 + .6 * np.sin(x + y)).ravel()))
