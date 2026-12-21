@@ -17,7 +17,7 @@ from outshine.architecture.transport.bridges import plan_water_crossings
 from outshine.architecture.transport.viaducts import local_viaducts
 from outshine.geometry.geodesy import LocalMetricFrame
 from outshine.sources.coverage import check_source_pins
-from outshine.sources.elevation import Elevation
+from outshine.sources.elevation import Elevation, dem_longitude
 from outshine.sources.raster_elevation import RasterSamples
 from outshine.sources.vector_geometry import tile_rect
 from outshine.terrain.horizon import terrain_horizon
@@ -53,7 +53,6 @@ from .regional import (
     regional_transport,
     skyline_sources,
 )
-from .road_terrain import dem_longitude
 from .sources import LocalScene
 from .waterway_sources import waterway_features
 
