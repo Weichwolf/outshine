@@ -3,6 +3,9 @@
 uniform sampler2D transfer, directLight, normals, albedo;
 uniform vec3 forward, right, up;
 uniform int stride;
+#ifdef PACKED_HITS
+uniform usampler2D hitMap;
+#endif
 out vec4 colour;
 
 void main() {
@@ -27,7 +30,12 @@ void main() {
       ivec2 offset = stride * ivec2(x, y);
       ivec2 q = pixel + offset;
       if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+#ifdef PACKED_HITS
+      // Fetch depth without reading the full radiance buffer for every tap.
+      float depth = uintBitsToFloat(texelFetch(hitMap, q, 0).x);
+#else
       float depth = texelFetch(directLight, q, 0).a;
+#endif
       if (depth <= 0.) continue;
       vec3 n = normalize(texelFetch(normals, q, 0).xyz * 2. - 1.);
       vec2 delta = 2. * vec2(offset) / vec2(size);

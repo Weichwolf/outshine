@@ -325,6 +325,49 @@ class DiffuseGatherTest(unittest.TestCase):
 class InterleavedDiffuseGatherTest(DiffuseGatherTest):
     interleave = True
 
+    def test_packed_hits_match_direct_gathers_across_views(self):
+        from unittest.mock import patch
+
+        from outshine.rendering import glsl
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx, glsl.FrameBuffers(ctx) as buffers:
+            size = (131, 97)
+            rng = np.random.default_rng(3999)
+            target = buffers.own(ctx.simple_framebuffer(size, components=4, dtype="f4"))
+            light = buffers.own(ctx.texture(size, 4, dtype="f4"))
+            normals = buffers.own(ctx.texture(size, 3))
+            albedo = buffers.own(ctx.texture(size, 4))
+            fields = light, normals, albedo
+
+            def render():
+                target.clear()
+                glsl.diffuse_transfer(
+                    ctx, target, fields, (0, 1, 0), (.8, 0, 0), (0, 0, .6),
+                    buffers=buffers, interleave=True,
+                )
+                return np.frombuffer(target.read(components=4, dtype="f4"), "f4")
+
+            for view in range(2):
+                outgoing = rng.uniform(.2, 10., (size[1], size[0], 4)).astype("f4")
+                outgoing[view::3, :, 3] = 0.
+                directions = rng.integers(0, 256, (size[1], size[0], 3), dtype="u1")
+                light.write(outgoing)
+                normals.write(directions)
+                albedo.write(rng.integers(80, 256, outgoing.shape, dtype="u1"))
+                with patch.object(buffers, "diffuse_hits", return_value=None):
+                    expected = render()
+                np.testing.assert_allclose(render(), expected, atol=1.e-6, rtol=1.e-5)
+                packed = buffers.targets["hits"].color_attachments[0]
+                hits = np.frombuffer(packed.read(), "u4").reshape(size[1], size[0], 2)
+                np.testing.assert_array_equal(hits[..., 0].view("f4"), outgoing[..., 3])
+                for i in range(3):
+                    np.testing.assert_array_equal((hits[..., 1] >> (8 * i)) & 255, directions[..., i])
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_replay_matches_all_radial_steps_and_replaces_previous_view(self):
         try:
             from outshine.rendering import glsl

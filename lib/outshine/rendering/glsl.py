@@ -2461,6 +2461,7 @@ def display_pass(ctx, target, exposure_ev, daylight):
 
 
 BOUNCE_STEPS_UNIT = 28
+BOUNCE_HITS_UNIT = 29
 BOUNCE_UNITS = (
     2,
     12,
@@ -2529,6 +2530,20 @@ class FrameBuffers(ExitStack):
             result = self.own(self.ctx.texture(size, 4, dtype="f4"))
             self.targets[slot] = self.own(self.ctx.framebuffer([result]))
         return self.targets[slot]
+
+    def diffuse_hits(self, light, normals):
+        """Share axial depth and byte normals across both centre gathers and filters."""
+        if "hits" not in self.targets:
+            hit = self.own(self.ctx.texture(light.size, 2, dtype="u4"))
+            self.targets["hits"] = self.own(self.ctx.framebuffer([hit]))
+        target = self.targets["hits"]
+        target.use()
+        program, quad = self.screen("diffuse_hits.frag")
+        for unit, name, texture in zip(BOUNCE_UNITS[:2], ("directLight", "normals"), (light, normals), strict=True):
+            program[name].value = unit
+            texture.use(unit)
+        quad.render(vertices=3)
+        return target.color_attachments[0]
 
     def record_steps(self, light):
         # Only the first centre gather writes visibility. Additional room
@@ -2637,7 +2652,13 @@ def diffuse_transfer(
     def gather(slot, inputs, wide, magnification, supplement=None):
         second = slot == "transfer"
         defines = (("SECOND_BOUNCE", str(second).lower()), ("INTERLEAVE", str(interleave).lower()))
+        packed = hits is not None and slot != "outer"
+        if packed:
+            defines += (("PACKED_HITS", "1"),)
         program, quad = buffers.screen("diffuse_transfer.frag", defines=defines)
+        if packed:
+            program["hitMap"].value = BOUNCE_HITS_UNIT
+            hits.use(BOUNCE_HITS_UNIT)
         names = ("outgoing", "normals", "albedo", "surroundLight", "surroundNormals")
         samples = (*inputs, *wide[:2])
         if not second:
@@ -2675,20 +2696,25 @@ def diffuse_transfer(
         resources.callback(ctx.enable, moderngl.DEPTH_TEST)
         centre = fields[:3]
         wide = fields[3:] or centre
+        hits = buffers.diffuse_hits(*centre[:2]) if interleave and centre[1].dtype == "f1" else None
         outer = gather("outer", wide, wide, scale) if scale > 1.0 else None
         first = gather("first", centre, wide, 1.0, room_light)
         transfer = gather("transfer", (first, *centre[1:]), (outer or first, wide[1]), 1.0)
 
         # Reuse the first bounce buffer for the intermediate wavelet scale.
-        resolve_diffuse(ctx, target, centre, transfer, first, forward, right, up, buffers=buffers)
+        resolve_diffuse(ctx, target, centre, transfer, first, forward, right, up, buffers=buffers, hits=hits)
 
 
-def resolve_diffuse(ctx, target, centre, transfer, scratch, forward, right, up, *, buffers=None):
+def resolve_diffuse(ctx, target, centre, transfer, scratch, forward, right, up, *, buffers=None, hits=None):
     """Denoise diffuse irradiance before restoring material colour and sky loss."""
     with ExitStack() as resources:
         if buffers is None:
             buffers = resources.enter_context(FrameBuffers(ctx))
-        resolve, filter_quad = buffers.screen("diffuse_resolve.frag")
+        defines = (("PACKED_HITS", "1"),) if hits is not None else ()
+        resolve, filter_quad = buffers.screen("diffuse_resolve.frag", defines=defines)
+        if hits is not None:
+            resolve["hitMap"].value = BOUNCE_HITS_UNIT
+            hits.use(BOUNCE_HITS_UNIT)
         resolve["right"].value = tuple(right)
         resolve["up"].value = tuple(up)
         resolve["forward"].value = tuple(forward)
