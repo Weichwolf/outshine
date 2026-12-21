@@ -261,11 +261,14 @@ class RegionalPartitionTest(TestCase):
         with patch.object(shapely, "make_valid", wraps=shapely.make_valid) as repair:
             actual = regional._repair_clusters(clusters)
         self.assertEqual(len(repair.call_args.args[0]), 6 * 8)
-        for a, b in zip(actual, expected, strict=True):
-            def pieces(shape):
-                return sorted(shapely.to_wkb(shapely.normalize(regional.simple_parts([shape]))))
+        self.check_obstacles(actual, expected)
 
-            self.assertEqual(pieces(a), pieces(b))
+    def check_obstacles(self, actual, expected):
+        def pieces(shape):
+            return sorted(shapely.to_wkb(shapely.normalize(regional.simple_parts([shape]))))
+
+        for result, reference in zip(actual, expected, strict=True):
+            self.assertEqual(pieces(result), pieces(reference))
 
     def test_block_repair_keeps_party_walls_courtyards_and_deep_overlaps(self):
         box = shapely.box
@@ -283,11 +286,22 @@ class RegionalPartitionTest(TestCase):
         self.assertLess(len(repair.call_args.args[0]), len(blocks))
         self.assertTrue(shapely.is_valid(actual).all())
 
-        def pieces(shape):
-            return sorted(shapely.to_wkb(shapely.normalize(regional.simple_parts([shape]))))
+        self.check_obstacles(actual, expected)
 
-        for result, reference in zip(actual, expected, strict=True):
-            self.assertEqual(pieces(result), pieces(reference))
+    def test_courtyard_walls_use_both_rings_and_defer_nested_islands(self):
+        box = shapely.box
+        shell = box(0, 0, 10, 10) - box(1, 1, 9, 9) - box(1, 9.2, 3, 9.8)
+        attached = box(10, 0, 12, 10)
+        blocks = np.array([
+            shapely.MultiPolygon([shell, attached, wing])
+            for wing in [box(1, 1, 4, 4), box(2, 2, 4, 4)] * 8
+        ])
+        expected = shapely.make_valid(blocks)
+        with patch.object(shapely, "make_valid", wraps=shapely.make_valid) as repair:
+            actual = repair_blocks(blocks)
+        repair.assert_called_once()
+        np.testing.assert_array_equal(repair.call_args.args[0], blocks[1::2])
+        self.check_obstacles(actual, expected)
 
     def test_collapsed_vertex_cannot_be_supplied_by_another_block(self):
         full = shapely.LineString([(0, 0), (1, 1e-13), (2, 0)])

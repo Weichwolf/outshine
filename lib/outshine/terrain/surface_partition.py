@@ -131,7 +131,7 @@ def repaired_footprints(buildings, *, cache):
     """Keep source order and individual parts when reusing repaired obstacles."""
     if cache is None or not len(buildings):
         return _repair_buildings(buildings)
-    recipe = ("obstacles-v4", shapely.__version__, shapely.geos_version)
+    recipe = ("obstacles-v5", shapely.__version__, shapely.geos_version)
     repaired = cached_layout(
         cache, recipe, buildings, lambda: shapely.GeometryCollection(_repair_buildings(buildings)),
     )
