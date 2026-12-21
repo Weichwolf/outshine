@@ -348,6 +348,41 @@ def regional_tile_grid(source, tile_id, bounds, focal):
     return size, edges
 
 
+def _grid_heights(xy, size, shared_edges, sample):
+    """Sample the interior and the four shared profiles in one terrain query."""
+    if not shared_edges:
+        return sample(xy.reshape(-1, 2)).reshape(xy.shape[:2]), []
+
+    # The local cutout can insert extra rows and columns. Its edge vertices
+    # must interpolate the same stations as the tile on the other side.
+    interior = xy[1:-1, 1:-1]
+    count = interior.size // 2
+    points = np.empty((count + sum(len(stations) for *_, stations in shared_edges), 2))
+    points[:count].reshape(interior.shape)[:] = interior
+    profiles = []
+    start = count
+    for _, axis, side, stations in shared_edges:
+        span = slice(start, start + len(stations))
+        profiles.append(span)
+        points[span, axis] = side
+        points[span, 1 - axis] = stations
+        start = span.stop
+
+    values = sample(points)
+    z = np.empty(xy.shape[:2], dtype=values.dtype)
+    z[1:-1, 1:-1] = values[:count].reshape(interior.shape[:2])
+    borders = (np.s_[:, 0], np.s_[-1, :], np.s_[:, -1], np.s_[0, :])
+    tile_edges = []
+    for edge, span in zip(shared_edges, profiles, strict=True):
+        column, axis, side, stations = edge
+        heights = values[span]
+        border = borders[column]
+        z[border] = np.interp(xy[border][:, 1 - axis], stations, heights)
+        if len(stations) > size + 1:
+            tile_edges.append((*edge, heights))
+    return z, tile_edges
+
+
 def regional_marsh_features(source, transport, reach):
     extent = box(-reach, -reach, reach, reach)
     receipts = {
@@ -737,18 +772,7 @@ def tile_surface(
             - (points * points).sum(axis=1) / (2 * 6371000.0)
         )
 
-    # Sample one edge profile on both sides, including at two different grid levels.
-    z = terrain_height_at(xy.reshape(-1, 2)).reshape(gx.shape)
-    tile_edges = []
-    for column, axis, side, stations in shared_edges:
-        along = 1 - axis
-        edge_points = np.full((len(stations), 2), side)
-        edge_points[:, along] = stations
-        heights = terrain_height_at(edge_points)
-        on_edge = xy[..., axis] == side
-        z[on_edge] = np.interp(xy[on_edge, along], stations, heights)
-        if len(stations) > size + 1:
-            tile_edges.append((column, axis, side, stations, heights))
+    z, tile_edges = _grid_heights(xy, size, shared_edges, terrain_height_at)
     if use_seam:
         boundary = (np.abs(gx) <= radius) & (np.abs(gy) <= radius)
         boundary &= (np.abs(gx) == radius) | (np.abs(gy) == radius)
