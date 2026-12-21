@@ -3,12 +3,12 @@
 import dataclasses
 import json
 import re
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from itertools import chain, compress
 from math import ceil, cos, radians, sin, sqrt, tan
 from pathlib import Path
-from time import perf_counter
+from time import perf_counter, thread_time
 
 import moderngl
 import numpy as np
@@ -346,6 +346,7 @@ def atmosphere(
     stars=None,
     aurora=None,
     fog_airlight=None,
+    background=None,
 ):
     prog = ctx.program(
         vertex_shader=SCREEN, fragment_shader=shader(HERE / "atmosphere.frag")
@@ -378,39 +379,34 @@ def atmosphere(
     placeholder = ctx.texture(
         (1, 1), 4, dtype="f4", data=np.zeros(4, dtype="f4").tobytes()
     )
-    lunar_texture = placeholder
-    prog["drawMoon"].value = lunar is not None
+    overlays = {}
+
+    def project_overlays(lunar, stars, aurora):
+        if lunar is not None:
+            prog["moon"].value = tuple(lunar.direction)
+            prog["moonRight"].value = tuple(lunar.right)
+            prog["moonUp"].value = tuple(lunar.up)
+        for unit, name, layer in ((5, "Moon", lunar), (6, "Stars", stars), (7, "Aurora", aurora)):
+            prog["draw" + name].value = layer is not None
+            if layer is None:
+                placeholder.use(unit)
+                continue
+            size = layer.radiance.shape[1::-1]
+            if unit in overlays and overlays[unit].size != size:
+                overlays.pop(unit).release()
+            if unit == 5 and unit in overlays:
+                overlays[unit].use(unit)
+                continue
+            if unit not in overlays:
+                texture = overlays[unit] = ctx.texture(size, 3, dtype="f4")
+                texture.repeat_x = texture.repeat_y = False
+            overlays[unit].write(layer.radiance.tobytes())
+            overlays[unit].use(unit)
+
     prog["moonSurface"].value = 5
-    if lunar is not None:
-        lunar_texture = ctx.texture(
-            lunar.radiance.shape[1::-1], 3, lunar.radiance.tobytes(), dtype="f4"
-        )
-        lunar_texture.repeat_x = lunar_texture.repeat_y = False
-        for key, value in (
-            ("moon", lunar.direction),
-            ("moonRight", lunar.right),
-            ("moonUp", lunar.up),
-        ):
-            prog[key].value = tuple(value)
-    lunar_texture.use(5)
-    star_texture = placeholder
-    prog["drawStars"].value = stars is not None
     prog["starSurface"].value = 6
-    if stars is not None:
-        star_texture = ctx.texture(
-            stars.radiance.shape[1::-1], 3, stars.radiance.tobytes(), dtype="f4"
-        )
-        star_texture.repeat_x = star_texture.repeat_y = False
-    star_texture.use(6)
-    aurora_texture = placeholder
-    prog["drawAurora"].value = aurora is not None
     prog["auroraSurface"].value = 7
-    if aurora is not None:
-        aurora_texture = ctx.texture(
-            aurora.radiance.shape[1::-1], 3, aurora.radiance.tobytes(), dtype="f4"
-        )
-        aurora_texture.repeat_x = aurora_texture.repeat_y = False
-    aurora_texture.use(7)
+    project_overlays(lunar, stars, aurora)
     for unit, key in enumerate(("transmittance", "multiScatter", "skyView")):
         placeholder.use(unit)
         prog[key].value = unit
@@ -529,19 +525,38 @@ def atmosphere(
             sun_map_target.read(components=channels, dtype="f4"), dtype="f4"
         ).reshape((SUN_MAP_SIZE, SUN_MAP_SIZE) + (() if channels == 1 else (channels,)))
         sun_map_target.release()
-    shape_texture.release()
-    if lunar_texture is not placeholder:
-        lunar_texture.release()
-    if star_texture is not placeholder:
-        star_texture.release()
-    if aurora_texture is not placeholder:
-        aurora_texture.release()
-    if solar_texture is not placeholder:
-        solar_texture.release()
-    placeholder.release()
-    quad.release()
-    prog.release()
-    multi_scatter.release()
+
+    def release():
+        shape_texture.release()
+        for texture in overlays.values():
+            texture.release()
+        if solar_texture is not placeholder:
+            solar_texture.release()
+        placeholder.release()
+        quad.release()
+        prog.release()
+        multi_scatter.release()
+
+    if background is None:
+        release()
+    else:
+        def redraw(right, up, layers):
+            target.use()
+            target.clear(depth=1)
+            ctx.disable(moderngl.DEPTH_TEST)
+            prog["stage"].value = 3
+            prog["extent"].value = target.size
+            prog["rightRay"].value = tuple(right)
+            prog["upRay"].value = tuple(up)
+            prog["forward"].value = tuple(world.look)
+            for unit, texture in enumerate((veil, multi_scatter, sky_view, shape_texture, archive or placeholder)):
+                texture.use(unit)
+            project_overlays(*layers)
+            (lunar_sky_view or placeholder).use(8)
+            solar_texture.use(9)
+            quad.render(vertices=3)
+
+        background(redraw, release)
     return veil, sky_view, cloud_sun, sun_map, cloud_moon, lunar_sky_view
 
 
@@ -1776,7 +1791,7 @@ def reflection_clip(plane, pane):
 
 
 def capture_reflections(
-    ctx, prog, draws, textures, terrain, world, projection_matrix, planes, pane=None
+    ctx, prog, draws, textures, terrain, world, projection_matrix, planes, pane, buffers
 ):
     prog["reflectionTolerance"].value = LEVEL_TOLERANCE_M
     reaches = np.zeros(2)
@@ -1792,14 +1807,11 @@ def capture_reflections(
     if pane is not None:
         planes = (*planes, pane)
     if not planes:
-        return None, 0.0
+        return None, None
     width, height = REFLECTION_SIZE
-    size = (width, height * len(planes))
-    atlas = ctx.texture(size, 4, dtype="f2")
-    atlas.repeat_x = atlas.repeat_y = False
+    capture = buffers.reflections((width, height * len(planes)))
+    atlas = capture.color_attachments[0]
     atlas.filter = (moderngl.LINEAR, moderngl.LINEAR)
-    depth = ctx.depth_renderbuffer(size)
-    capture = ctx.framebuffer([atlas], depth)
     capture.use()
     capture.clear(0, 0, 0, 0, depth=1)
     prog["reflectionCapture"].value = True
@@ -1837,13 +1849,11 @@ def capture_reflections(
         altitude = world.eye[2] + world.frame.datum
         prog["eyeKm"].value = EARTH_RADIUS_KM + altitude * 0.001
         set_visibility_layers(prog, world, altitude)
-    capture.release()
-    depth.release()
     if pane is not None:
         prog["paneReflectionLod"].value = filter_pane_reflection(
             atlas, height, world.focal * height / 720
         )
-    return atlas, query.elapsed * 1e-6
+    return atlas, query
 
 
 def bind_caustics(ctx, program, field):
@@ -2027,29 +2037,45 @@ def save_view(ctx, target, path, *, linear, exposure_ev, daylight=0.0):
         with path.open("wb") as file:
             np.save(file, rgb.mean(axis=(1, 3))[::-1])
         return
+    with display_pass(ctx, target, exposure_ev, daylight) as resolve:
+        save_display(resolve(), path)
+
+
+def save_display(display, path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image = Image.frombytes("RGB", display.size, display.read(components=3, alignment=1))
+    profile = PngInfo()
+    profile.add(b"sRGB", b"\x00")
+    image.transpose(Image.Transpose.FLIP_TOP_BOTTOM).save(path, pnginfo=profile)
+
+
+@contextmanager
+def display_pass(ctx, target, exposure_ev, daylight):
+    width, height = target.size
     display = ctx.simple_framebuffer((width // 2, height // 2), components=4)
     lut = ctx.texture(
         (DISPLAY_LUT_SIDE, DISPLAY_LUT_SIDE), 4, DISPLAY_LUT.read_bytes(), dtype="f2"
     )
     program = ctx.program(vertex_shader=SCREEN, fragment_shader=shader(HERE / "display.frag"))
     quad = ctx.vertex_array(program, [])
-    try:
+    program["sceneColour"].value = 0
+    program["displayLut"].value = 1
+    program["exposure"].value = 2.0**exposure_ev
+    program["luma"].value = tuple(V_LUMA)
+    program["daylightBands"].value = tuple(
+        value for gain, knee in DAYLIGHT_BANDS for value in (daylight * gain, knee)
+    )
+
+    def resolve():
         display.use()
         ctx.disable(moderngl.DEPTH_TEST)
         target.color_attachments[0].use(0)
         lut.use(1)
-        program["sceneColour"].value = 0
-        program["displayLut"].value = 1
-        program["exposure"].value = 2.0**exposure_ev
-        program["luma"].value = tuple(V_LUMA)
-        program["daylightBands"].value = tuple(
-            value for gain, knee in DAYLIGHT_BANDS for value in (daylight * gain, knee)
-        )
         quad.render(moderngl.TRIANGLES, vertices=3)
-        image = Image.frombytes("RGB", display.size, display.read(components=3, alignment=1))
-        profile = PngInfo()
-        profile.add(b"sRGB", b"\x00")
-        image.transpose(Image.Transpose.FLIP_TOP_BOTTOM).save(path, pnginfo=profile)
+        return display
+
+    try:
+        yield resolve
     finally:
         for resource in (quad, program, lut, display):
             resource.release()
@@ -2075,25 +2101,56 @@ def reverse_projection(matrix, eye):
     return rear
 
 
-def capture_surroundings(ctx, extent, matrix, draw, *, eye=None):
-    depth = ctx.depth_renderbuffer(extent)
-    unused = ctx.renderbuffer(extent, components=4)
-    light = ctx.texture(extent, 4, dtype="f4")
-    normals = ctx.texture(extent, 3)
-    albedo = ctx.texture(extent, 4)
-    capture = ctx.framebuffer([unused, light, normals, albedo], depth)
-    try:
+class FrameBuffers(ExitStack):
+    """Bounded by pass slots for one fixed render resolution."""
+
+    def __init__(self, ctx):
+        super().__init__()
+        self.ctx = ctx
+        self.programs = {}
+        self.targets = {}
+
+    def own(self, resource):
+        self.callback(resource.release)
+        return resource
+
+    def screen(self, name):
+        if name not in self.programs:
+            program = self.own(self.ctx.program(vertex_shader=SCREEN, fragment_shader=shader(HERE / name)))
+            self.programs[name] = program, self.own(self.ctx.vertex_array(program, []))
+        return self.programs[name]
+
+    def reflections(self, size):
+        # At most two water levels and one pane share the mirror atlas.
+        if size not in self.targets:
+            atlas = self.own(self.ctx.texture(size, 4, dtype="f2"))
+            atlas.repeat_x = atlas.repeat_y = False
+            depth = self.own(self.ctx.depth_renderbuffer(size))
+            self.targets[size] = self.own(self.ctx.framebuffer([atlas], depth))
+        return self.targets[size]
+
+    def bounce(self, slot, size):
+        if slot not in self.targets:
+            result = self.own(self.ctx.texture(size, 4, dtype="f4"))
+            self.targets[slot] = self.own(self.ctx.framebuffer([result]))
+        return self.targets[slot]
+
+    def surroundings(self, slot, extent, matrix, draw, *, eye=None):
+        if slot not in self.targets:
+            depth = self.own(self.ctx.depth_renderbuffer(extent))
+            unused = self.own(self.ctx.renderbuffer(extent, components=4))
+            light = self.own(self.ctx.texture(extent, 4, dtype="f4"))
+            normals = self.own(self.ctx.texture(extent, 3))
+            albedo = self.own(self.ctx.texture(extent, 4))
+            self.targets[slot] = self.own(self.ctx.framebuffer([unused, light, normals, albedo], depth))
+        capture = self.targets[slot]
         capture.use()
         capture.clear(alpha=0.0, depth=1.0)
         draw(matrix, eye)
-    finally:
-        capture.release()
-        depth.release()
-        unused.release()
-    return light, normals, albedo
+        return capture.color_attachments[1:]
 
 
-def capture_portal(ctx, world, right, up, surroundings, draw, weight):
+def capture_portal(buffers, world, right, up, surroundings, draw, weight):
     if not weight:
         return None
     wide = surroundings[0]
@@ -2107,16 +2164,12 @@ def capture_portal(ctx, world, right, up, surroundings, draw, weight):
     offset = anchor + [0, 0, height * 0.2]
     matrix = portal_irradiance.upward_projection(world.eye + offset)
     side = portal_irradiance.SIDE
-    maps = capture_surroundings(ctx, (side, side), matrix, draw, eye=world.eye + offset)
-    try:
-        light = np.frombuffer(maps[0].read(), "f4").reshape(side, side, 4)
-        irradiance = portal_irradiance.hidden_irradiance(
-            light, offset, radius, depth, world.look, right, up
-        )
-        return anchor, radius, weight * irradiance
-    finally:
-        for texture in maps:
-            texture.release()
+    maps = buffers.surroundings("portal", (side, side), matrix, draw, eye=world.eye + offset)
+    light = np.frombuffer(maps[0].read(), "f4").reshape(side, side, 4)
+    irradiance = portal_irradiance.hidden_irradiance(
+        light, offset, radius, depth, world.look, right, up
+    )
+    return anchor, radius, weight * irradiance
 
 
 def room_daylight(ctx, fields, world, camera, right, up, sunlight, shadow_program):
@@ -2169,13 +2222,16 @@ def room_daylight(ctx, fields, world, camera, right, up, sunlight, shadow_progra
 
 def diffuse_transfer(
     ctx, target, fields, forward, right, up, scale=1.0, *,
-    floor_probe=None, rear=(), rear_weight=1.0, room_light=None,
+    floor_probe=None, rear=(), rear_weight=1.0, room_light=None, buffers=None,
 ):
     """Gather two visible diffuse bounces before snow and transparent glazing."""
-    program = ctx.program(
-        vertex_shader=SCREEN, fragment_shader=shader(HERE / "diffuse_transfer.frag")
-    )
-    quad = ctx.vertex_array(program, [])
+    if buffers is None:
+        with FrameBuffers(ctx) as temporary:
+            return diffuse_transfer(
+                ctx, target, fields, forward, right, up, scale, floor_probe=floor_probe,
+                rear=rear, rear_weight=rear_weight, room_light=room_light, buffers=temporary,
+            )
+    program, quad = buffers.screen("diffuse_transfer.frag")
     names = (
         "outgoing", "normals", "albedo", "surroundLight", "surroundNormals",
         "rearLight", "rearNormals",
@@ -2183,6 +2239,7 @@ def diffuse_transfer(
     program["rearWeight"].value = rear_weight if rear else 0.0
     for unit, name in zip(BOUNCE_UNITS, names, strict=True):
         program[name].value = unit
+    program["floorProbe"].value = (0, 0, 0, 0)
     if floor_probe is not None:
         anchor, radius, irradiance = floor_probe
         program["floorProbe"].value = (*anchor, radius)
@@ -2190,51 +2247,41 @@ def diffuse_transfer(
     program["forward"].value = tuple(forward)
     program["accumulate"].value = False
 
-    def gather(inputs, wide, magnification, supplement=None):
-        result = ctx.texture(inputs[0].size, 4, dtype="f4")
-        resources.callback(result.release)
-        buffer = ctx.framebuffer([result])
-        try:
-            buffer.use()
-            buffer.clear(alpha=0.0)
-            program["right"].value = tuple(np.asarray(right) * magnification)
-            program["up"].value = tuple(np.asarray(up) * magnification)
-            program["surroundScale"].value = scale / magnification
-            samples = (*inputs, *wide[:2], *(rear or wide)[:2])
-            for unit, texture in zip(BOUNCE_UNITS, samples, strict=True):
-                texture.use(unit)
-            quad.render(vertices=3)
-            if supplement is not None:
-                supplement()
-        finally:
-            buffer.release()
-        return result
+    def gather(slot, inputs, wide, magnification, supplement=None):
+        buffer = buffers.bounce(slot, inputs[0].size)
+        buffer.use()
+        buffer.clear(alpha=0.0)
+        program["right"].value = tuple(np.asarray(right) * magnification)
+        program["up"].value = tuple(np.asarray(up) * magnification)
+        program["surroundScale"].value = scale / magnification
+        samples = (*inputs, *wide[:2], *(rear or wide)[:2])
+        for unit, texture in zip(BOUNCE_UNITS, samples, strict=True):
+            texture.use(unit)
+        quad.render(vertices=3)
+        if supplement is not None:
+            supplement()
+        return buffer.color_attachments[0]
 
     ctx.disable(moderngl.DEPTH_TEST)
     with ExitStack() as resources:
-        resources.callback(program.release)
-        resources.callback(quad.release)
         resources.callback(ctx.enable, moderngl.DEPTH_TEST)
         centre = fields[:3]
         wide = fields[3:] or centre
-        outer = gather(wide, wide, scale) if scale > 1.0 else None
-        first = gather(centre, wide, 1.0, room_light)
+        outer = gather("outer", wide, wide, scale) if scale > 1.0 else None
+        first = gather("first", centre, wide, 1.0, room_light)
         program["accumulate"].value = True
-        transfer = gather((first, *centre[1:]), (outer or first, wide[1]), 1.0)
+        transfer = gather("transfer", (first, *centre[1:]), (outer or first, wide[1]), 1.0)
 
         # Reuse the first bounce buffer for the intermediate wavelet scale.
-        resolve_diffuse(ctx, target, centre, transfer, first, forward, right, up)
+        resolve_diffuse(ctx, target, centre, transfer, first, forward, right, up, buffers=buffers)
 
 
-def resolve_diffuse(ctx, target, centre, transfer, scratch, forward, right, up):
+def resolve_diffuse(ctx, target, centre, transfer, scratch, forward, right, up, *, buffers=None):
     """Denoise diffuse irradiance before restoring material colour and sky loss."""
     with ExitStack() as resources:
-        resolve = ctx.program(
-            vertex_shader=SCREEN, fragment_shader=shader(HERE / "diffuse_resolve.frag")
-        )
-        resources.callback(resolve.release)
-        filter_quad = ctx.vertex_array(resolve, [])
-        resources.callback(filter_quad.release)
+        if buffers is None:
+            buffers = resources.enter_context(FrameBuffers(ctx))
+        resolve, filter_quad = buffers.screen("diffuse_resolve.frag")
         resolve["right"].value = tuple(right)
         resolve["up"].value = tuple(up)
         resolve["forward"].value = tuple(forward)
@@ -2278,11 +2325,20 @@ def draw_snow(ctx, world, matrix, radiance, seed):
     return len(faces)
 
 
-def render(
-    ctx, world, place, config, output, *,
-    prepare_seconds, sky_dir=None, linear=False, street_sky=False,
-):
-    start = perf_counter()
+@contextmanager
+def prepared_frames(ctx, world, place, config, *, sky_dir=None, street_sky=False, rotating=True):
+    """Keep one fitted viewpoint resident. Only the viewing direction may change."""
+    with ExitStack() as resources:
+        yield _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, resources)
+
+
+def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, resources):
+    def keep_background(draw, release):
+        nonlocal redraw
+        redraw = draw
+        resources.callback(release)
+
+    redraw = None
     lunar_flux = lunar_irradiance(world.celestial)
     sky_path = environment_path(sky_dir, place) if sky_dir is not None else None
     if world.clouds and sky_path is None:
@@ -2317,8 +2373,11 @@ def render(
         if environment is None
         else None
     )
+    # The lunar disk is in world coordinates. Project it once, including
+    # when it starts behind the camera and comes into view later.
     lunar = visible_lunar_image(
-        world, config["source_cache"], environment.cloud_moon if environment else 1.0
+        world, config["source_cache"], environment.cloud_moon if environment else 1.0,
+        all_directions=rotating,
     )
     stars = visible_stars(world, environment)
     aurora = visible_aurora(world, environment)
@@ -2343,6 +2402,7 @@ def render(
         )
         else None,
         lighting_target=lighting_target,
+        background=keep_background if rotating else None,
         solar_cloud_transmission=environment.cloud_sun if environment else 1.0,
         lunar_flux=lunar_flux,
         sky_floor=sky_floor,
@@ -2361,7 +2421,13 @@ def render(
         source = sky_radiance_texture(ctx, radiance)
     fragment = shader(HERE / "reference.frag")
     sky_volume = skylight_volume(world, street_sky)
-    if sky_volume is not None:
+    # The woodland probe follows the viewing direction. Its shader may be
+    # needed later even when the initial heading faces away from the trees.
+    allow_skylight = sky_volume is not None or (
+        rotating and world.submerged is None and world.woodland_floor is not None
+        and not world.woodland_floor.is_empty
+    )
+    if allow_skylight:
         fragment = fragment.replace(
             "#version 410 core", "#version 410 core\n#define OUTSHINE_LOCAL_SKYLIGHT", 1
         )
@@ -2500,8 +2566,7 @@ def render(
         surf_map.build_mipmaps()
     prog["coastalSurfTransform"].value = surf.transform if surf is not None else (0, 0, 1, 1)
     prog["coastalFoamUnderside"].value = tuple(daylight(world.sun[2]) * np.asarray(FOAM_UNDERSIDE))
-    pane = None
-    best = MIN_SCREEN_FRACTION
+    panes = []
     draws = []
     deferred_floor = {}
     deferred_tracks, tracks = {}, {}
@@ -2509,9 +2574,7 @@ def render(
         deferred_floor=deferred_floor, deferred_tracks=deferred_tracks,
     ):
         if world.submerged is None and n in (WINDOW_GLAZING, "glass"):
-            score, candidate = pane_candidate(v, f, world.eye, m)
-            if score > best:
-                best, pane = score, candidate
+            panes.append((v, f))
         draws.append(
             upload(
                 ctx,
@@ -2530,8 +2593,8 @@ def render(
     for name, vertices, faces, placements in world.understory_batches():
         draws.append(upload(ctx, prog, name, vertices, faces, placements, world_detail=True))
     skylight_foliage = {}
-    for _, _, meshes, plants in world.woody_plants(config["seed"], skylight=sky_volume is not None):
-        grouped = getattr(meshes, "skylight_foliage", None) if sky_volume is not None else None
+    for _, _, meshes, plants in world.woody_plants(config["seed"], skylight=allow_skylight):
+        grouped = getattr(meshes, "skylight_foliage", None) if allow_skylight else None
         blends = getattr(meshes, "surface_blends", {})
         for name, (vertices, faces) in meshes.items():
             batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
@@ -2553,22 +2616,35 @@ def render(
     pending = {id(draws[i]): build for i, build in deferred_floor.items()}
     deferred_floor.clear()
     draws = [batch for batch in draws if batch is not None]
-    planes = reflection_planes(world)
-    scale = max(1.0, 2.0 / np.linalg.norm(up))
-    wide = m.copy()
-    wide[:2] /= scale
-    capture_wide = world.submerged is None and scale > 1.0
-    portal_weight = portal_irradiance.portal_weight(world) if capture_wide else 0.0
-    rear_weight = 1.0 - portal_weight if capture_wide and sky_volume is not None else 0.0
-    rear_view = reverse_projection(wide, world.eye) if rear_weight else None
-    mirrors = (*planes, pane) if pane is not None else planes
-    # A portal can add an upward probe after readback. Wet receivers may
-    # discard reflection fragments based on the shore texture itself.
     shore = world.shore_appearance
+
+    def camera_views(m, up, volume):
+        pane = None
+        best = MIN_SCREEN_FRACTION
+        for v, f in panes:
+            score, candidate = pane_candidate(v, f, world.eye, m)
+            if score > best:
+                best, pane = score, candidate
+        planes = reflection_planes(world)
+        scale = max(1.0, 2.0 / np.linalg.norm(up))
+        wide = m.copy()
+        wide[:2] /= scale
+        capture_wide = world.submerged is None and scale > 1.0
+        portal_weight = portal_irradiance.portal_weight(world) if capture_wide else 0.0
+        rear_weight = 1.0 - portal_weight if capture_wide and volume is not None else 0.0
+        rear_view = reverse_projection(wide, world.eye) if rear_weight else None
+        mirrors = (*planes, pane) if pane is not None else planes
+        views = m, wide if capture_wide else None, rear_view, mirrors, pane, world.eye
+        known_views = not (portal_weight or (mirrors and shore is not None and shore.has_film))
+        return views, scale, portal_weight, rear_weight, planes, best, known_views
+
     include_horizon, regional_window = True, None
     hidden = {}
-    views = m, wide if capture_wide else None, rear_view, mirrors, pane, world.eye
-    known_views = not (portal_weight or (mirrors and shore is not None and shore.has_film))
+    initial = camera_views(m, up, sky_volume)
+    views, *_, known_views = initial
+    # Resolve deferred surfaces for every direction before a turn.
+    if rotating:
+        known_views = False
     if tracks:
         draws = finish_tracks(ctx, prog, target, draws, tracks, views if known_views else None)
         tracks.clear()
@@ -2754,9 +2830,6 @@ def render(
         GRAZING_COSINE,
         1 / world.focal,
     )
-    right_axis, up_axis = reflection_axes(world.look, world.focal)
-    prog["reflectionRight"].value = tuple(right_axis)
-    prog["reflectionUp"].value = tuple(up_axis)
     prog["maxReflectionShift"].value = MAX_REFLECTION_SHIFT
     water = world.submerged
     prog["submergedView"].value = water is not None
@@ -2783,88 +2856,6 @@ def render(
     shadow_atlas.compare_func = ""
     shadow_atlas.repeat_x = shadow_atlas.repeat_y = False
     shadow_target = ctx.framebuffer(depth_attachment=shadow_atlas)
-    shadow_target.use()
-    shadow_target.clear(depth=1)
-    shadow_time = render_shadows(
-        ctx, prog, draws, world, shadow_tiles, moon.direction if shadow_moon else beam
-    )
-    skylight_time = None
-    if sky_volume is not None:
-        sky_draws = [skylight_foliage.get(id(batch), batch) for batch in draws]
-        skylight_time = render_skylight(
-            ctx, prog, sky_draws, world, radiance, sky_origin_y, sky_volume
-        )
-        for batch in skylight_foliage.values():
-            batch.release()
-    shadow_target.release()
-    shadow_atlas.use(SHADOW_TEXTURE_UNIT)
-    shadow_maps = (shadow_atlas,)
-    if world.spotlights:
-        views = (wide, *(m @ plane.mirror() for plane in mirrors))
-        if rear_view is not None:
-            views += (rear_view,)
-        # An upward portal probe depends on a later depth readback.
-        if portal_weight:
-            views = ()
-        shadow_maps += render_spotlight_shadows(ctx, prog, draws, world, views)
-    # All geometry still participated in sun, sky and spotlight shadows.
-    colour_draws = [batch for batch in draws if id(batch) not in hidden]
-    water_visible = needs_water_capture(
-        colour_draws, known_views=known_views, submerged=world.submerged, shore=shore,
-    )
-    # Pane filtering depends on its position in the reflection atlas.
-    if not water_visible and pane is None:
-        planes = ()
-    reflection, reflection_ms = capture_reflections(
-        ctx, prog, colour_draws, textures, terrain_maps, world, m, planes, pane
-    )
-    if reflection is not None:
-        reflection.use(REFLECTION_TEXTURE_UNIT)
-    refraction_start = perf_counter()
-    refraction = capture_transmission(
-        ctx, world, direct_sun * (cloud_sun if cloud_map is not None else 1), textures
-    ) if water_visible else None
-    refraction_s = perf_counter() - refraction_start
-    (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
-    caustic_start = perf_counter()
-    caustics = bind_caustics(
-        ctx, prog, world.caustics if water is not None and direct_sun.any() else None
-    )
-    caustic_s = perf_counter() - caustic_start if caustics is not None else 0.0
-    prog["hasTransmission"].value = refraction is not None
-    for uniform, axis in zip(
-        ("transmissionRight", "transmissionUp"),
-        transmission_axes(world.look, world.focal),
-        strict=True,
-    ):
-        prog[uniform].value = tuple(axis)
-    prog["maxTransmissionShift"].value = MAX_WARP_UV
-
-    def draw_opaque(matrix, eye=None):
-        prog["eye"].value = tuple(world.eye if eye is None else eye)
-        prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
-        draw_surfaces(
-            ctx,
-            prog,
-            view_batches(ctx, prog, colour_draws, matrix),
-            textures,
-            terrain_maps,
-            frame,
-            bed_map=bed_map,
-            snow_depth_m=world.weather_state.snow_depth_m if world.weather_state else 0.0,
-            exterior_entrance_light_level=world.exterior_entrance_light_level,
-        )
-
-    surroundings = rear = ()
-    floor_probe = None
-    if capture_wide:
-        extent = tuple(side // 4 for side in target.size)
-        surroundings = capture_surroundings(ctx, extent, wide, draw_opaque)
-        if rear_view is not None:
-            rear = capture_surroundings(ctx, extent, rear_view, draw_opaque)
-        floor_probe = capture_portal(
-            ctx, world, right * scale, up * scale, surroundings, draw_opaque, portal_weight
-        )
     fields = ()
     if world.submerged is None:
         fields = (
@@ -2873,61 +2864,274 @@ def render(
             ctx.texture(target.size, 4),
         )
         empty = ctx.framebuffer([fields[0]])
-        empty.clear(alpha=0.0)
-        empty.release()
         geometry = ctx.framebuffer([scene_colour, *fields], scene_depth)
-        geometry.use()
-    else:
-        target.use()
-    draw_opaque(m)
-    if fields:
-        geometry.release()
-        fields += surroundings
-        diffuse_transfer(
-            ctx, target, fields, world.look, right, up, scale,
-            floor_probe=floor_probe, rear=rear, rear_weight=rear_weight,
-            room_light=lambda: room_daylight(ctx, fields, world, m, right, up, observer_sun, prog),
-        )
-        (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
-        for unit in BOUNCE_UNITS:
-            defaults[0].use(unit)
-        for field in (*fields, *rear):
-            field.release()
-    snowflakes = draw_snow(ctx, world, m, radiance, config["seed"])
-    draw_glazing(ctx, target, prog, draws)
-    for batch in draws:
-        batch.release()
-    for texture in textures.values():
-        texture.release()
-    for shadow in shadow_maps:
-        shadow.release()
-    if reflection is not None:
-        reflection.release()
-    for texture in defaults:
-        texture.release()
-    if refraction is not None:
-        refraction.release()
-    if caustics is not None:
-        caustics.release()
-    bed_map.release()
-    if shore is not None:
-        terrain_maps[SHORE_SUBSTRATE][0].release()
-    surface_atlas.release()
-    atlas_layout.release()
-    if sun_map_texture is not None:
-        sun_map_texture.release()
+    buffers = resources.enter_context(FrameBuffers(ctx))
+    attachments = fields
     response = daylight_weight(world.sun[2])
-    save_view(ctx, target, Path(output), linear=linear, exposure_ev=world.exposure_ev, daylight=response)
-    target.release()
-    scene_depth.release()
-    scene_colour.release()
-    prog.release()
-    veil.release()
-    sky.release()
-    if lunar_sky is not None:
-        lunar_sky.release()
-    for texture in (atlas, brdf, source, water_environment):
-        texture.release()
+    resolve = resources.enter_context(display_pass(ctx, target, world.exposure_ev, response)) if rotating else None
+    original = world.look
+
+    @resources.callback
+    def close():
+        world.look = original
+        if attachments:
+            geometry.release()
+            empty.release()
+            for field in attachments:
+                field.release()
+        shadow_target.release()
+        shadow_atlas.release()
+        for batch in skylight_foliage.values():
+            batch.release()
+        for batch in draws:
+            batch.release()
+        for texture in textures.values():
+            texture.release()
+        for texture in defaults:
+            texture.release()
+        bed_map.release()
+        if shore is not None:
+            terrain_maps[SHORE_SUBSTRATE][0].release()
+        surface_atlas.release()
+        atlas_layout.release()
+        if sun_map_texture is not None:
+            sun_map_texture.release()
+        target.release()
+        scene_depth.release()
+        scene_colour.release()
+        prog.release()
+        veil.release()
+        sky.release()
+        if lunar_sky is not None:
+            lunar_sky.release()
+        for texture in (atlas, brdf, source, water_environment):
+            texture.release()
+
+    mesh_bytes = sum(
+        buffer.size for batch in chain(draws, skylight_foliage.values())
+        for buffer in (batch.points, batch.indices, batch.instances, *batch.vertex_buffers)
+    )
+
+    def draw_frame(look):
+        start = perf_counter()
+        cpu_start = thread_time()
+        before = len(textures)
+        queries = {}
+
+        @contextmanager
+        def measure(name):
+            if rotating:
+                queries[name] = ctx.query(time=True)
+                with queries[name]:
+                    yield
+            else:
+                yield
+
+        world.look = look
+        m, right, up = projection(world)
+        volume = sky_volume
+        if rotating and allow_skylight and (volume is None or not volume.forward_offset):
+            volume = skylight_volume(world, street_sky)
+        camera = camera_views(m, up, volume) if rotating else initial
+        views, scale, portal_weight, rear_weight, planes, best, known_views = camera
+        _, wide, rear_view, mirrors, pane, _ = views
+        capture_wide = wide is not None
+        if not capture_wide:
+            wide = m
+        if rotating:
+            with measure("sky"):
+                redraw(right, up, (lunar, visible_stars(world, environment), visible_aurora(world, environment)))
+            defaults[0].use(2)
+            defaults[0].use(REFLECTION_TEXTURE_UNIT)
+            defaults[0].use(SHADOW_TEXTURE_UNIT)
+            atlas.use(7)
+            brdf.use(8)
+            veil.use(1)
+            surface_atlas.use(SURFACE_ATLAS_TEXTURE_UNIT)
+            ctx.enable(moderngl.DEPTH_TEST)
+        prog["viewProjection"].write(m.T.astype("f4").tobytes())
+        right_axis, up_axis = reflection_axes(world.look, world.focal)
+        prog["reflectionRight"].value = tuple(right_axis)
+        prog["reflectionUp"].value = tuple(up_axis)
+        shadow_target.use()
+        shadow_target.clear(depth=1)
+        shadow_time = render_shadows(
+            ctx, prog, draws, world, shadow_tiles, moon.direction if shadow_moon else beam
+        )
+        skylight_time = None
+        if volume is not None:
+            sky_draws = [skylight_foliage.get(id(batch), batch) for batch in draws]
+            skylight_time = render_skylight(
+                ctx, prog, sky_draws, world, radiance, sky_origin_y, volume
+            )
+        elif allow_skylight:
+            # All nonnegative distances are outside this fade interval.
+            prog["skylightFade"].value = (-2., -1.)
+        shadow_atlas.use(SHADOW_TEXTURE_UNIT)
+        shadow_maps = ()
+        if world.spotlights:
+            views = (wide, *(m @ plane.mirror() for plane in mirrors))
+            if rear_view is not None:
+                views += (rear_view,)
+            # An upward portal probe depends on a later depth readback.
+            if portal_weight:
+                views = ()
+            shadow_maps += render_spotlight_shadows(ctx, prog, draws, world, views)
+        # All geometry still participated in sun, sky and spotlight shadows.
+        colour_draws = [batch for batch in draws if id(batch) not in hidden]
+        water_visible = needs_water_capture(
+            colour_draws, known_views=known_views, submerged=world.submerged, shore=shore,
+        )
+        # Pane filtering depends on its position in the reflection atlas.
+        if not water_visible and pane is None:
+            planes = ()
+        reflection, reflection_time = capture_reflections(
+            ctx, prog, colour_draws, textures, terrain_maps, world, m, planes, pane, buffers
+        )
+        if reflection is not None:
+            reflection.use(REFLECTION_TEXTURE_UNIT)
+        refraction_start = perf_counter()
+        refraction = capture_transmission(
+            ctx, world, direct_sun * (cloud_sun if cloud_map is not None else 1), textures
+        ) if water_visible else None
+        refraction_s = perf_counter() - refraction_start
+        (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
+        caustic_start = perf_counter()
+        caustics = bind_caustics(
+            ctx, prog, world.caustics if water is not None and direct_sun.any() else None
+        )
+        caustic_s = perf_counter() - caustic_start if caustics is not None else 0.0
+        prog["hasTransmission"].value = refraction is not None
+        for uniform, axis in zip(
+            ("transmissionRight", "transmissionUp"),
+            transmission_axes(world.look, world.focal),
+            strict=True,
+        ):
+            prog[uniform].value = tuple(axis)
+        prog["maxTransmissionShift"].value = MAX_WARP_UV
+
+        def draw_opaque(matrix, eye=None):
+            prog["eye"].value = tuple(world.eye if eye is None else eye)
+            prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
+            draw_surfaces(
+                ctx,
+                prog,
+                view_batches(ctx, prog, colour_draws, matrix),
+                textures,
+                terrain_maps,
+                frame,
+                bed_map=bed_map,
+                snow_depth_m=world.weather_state.snow_depth_m if world.weather_state else 0.0,
+                exterior_entrance_light_level=world.exterior_entrance_light_level,
+            )
+
+        with measure("opaque"):
+            surroundings = rear = ()
+            floor_probe = None
+            if capture_wide:
+                extent = tuple(side // 4 for side in target.size)
+                surroundings = buffers.surroundings("wide", extent, wide, draw_opaque)
+                if rear_view is not None:
+                    rear = buffers.surroundings("rear", extent, rear_view, draw_opaque)
+                floor_probe = capture_portal(
+                    buffers, world, right * scale, up * scale, surroundings, draw_opaque, portal_weight
+                )
+            fields = attachments
+            if fields:
+                empty.clear(alpha=0.0)
+                geometry.use()
+            else:
+                target.use()
+            draw_opaque(m)
+        if fields:
+            with measure("diffuse"):
+                fields += surroundings
+                diffuse_transfer(
+                    ctx, target, fields, world.look, right, up, scale,
+                    floor_probe=floor_probe, rear=rear, rear_weight=rear_weight, buffers=buffers,
+                    room_light=lambda: room_daylight(ctx, fields, world, m, right, up, observer_sun, prog),
+                )
+            (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
+            for unit in BOUNCE_UNITS:
+                defaults[0].use(unit)
+        with measure("overlay"):
+            snowflakes = draw_snow(ctx, world, m, radiance, config["seed"])
+            draw_glazing(ctx, target, prog, draws)
+        for shadow in shadow_maps:
+            shadow.release()
+        if refraction is not None:
+            refraction.release()
+        if caustics is not None:
+            caustics.release()
+        view_bytes = sum(
+            view.instances.size for batch in draws for view in batch.views.values() if view is not None
+        )
+        if rotating:
+            for batch in draws:
+                batch.release_views()
+            for batch in skylight_foliage.values():
+                batch.release_views()
+        with measure("display"):
+            display = resolve() if rotating else target
+        cpu_ms = (thread_time() - cpu_start) * 1000
+        submitted = perf_counter()
+        if rotating:
+            ctx.finish()
+        finished = perf_counter()
+        metrics = {
+            "thread_cpu_ms": cpu_ms,
+            "submit_ms": (submitted - start) * 1000,
+            "drain_ms": (finished - submitted) * 1000,
+            **{f"{name}_gpu_ms": query.elapsed * 1e-6 for name, query in queries.items()},
+            "static_mesh_bytes": mesh_bytes,
+            "view_instance_bytes": view_bytes,
+            "new_details": len(textures) - before,
+            "new_detail_bytes": sum(
+                texture.width * texture.height * 16 for texture in tuple(textures.values())[before:]
+            ),
+            "batches": len(draws),
+            "skylight_visibility": volume is not None,
+            "place": place["id"],
+            "weather": world.weather,
+            **({"snowflake_quads": snowflakes} if snowflakes else {}),
+            "device": ctx.info["GL_RENDERER"],
+            "horizon_material_built": reserved is None,
+            "regional_crown_instances": sum(len(sites) for _, sites in crown_sites),
+            "cloud_sun": cloud_sun,
+            "spatial_cloud_sun": cloud_map is not None,
+            "submerged_depth_m": round(water.depth, 3)
+            if water is not None
+            else None,
+            "sky_radiance": str(sky_path) if sky_path is not None else "computed",
+            "shadow_gpu_ms": round(shadow_time.elapsed * 1e-6, 2),
+            **(
+                {"skylight_gpu_ms": round(skylight_time.elapsed * 1e-6, 2)}
+                if skylight_time is not None
+                else {}
+            ),
+            "reflection_levels_m": [round(plane.height, 3) for plane in planes],
+            "pane_reflection_fraction": round(float(best), 4) if pane else 0.,
+            "reflection_gpu_ms": round(reflection_time.elapsed * 1e-6, 2) if reflection_time else 0.,
+            "transmission_prepare_s": round(refraction_s, 3),
+            "submerged_caustic_s": round(caustic_s, 3),
+        }
+        return display, metrics
+
+    return draw_frame
+
+
+def render(
+    ctx, world, place, config, output, *,
+    prepare_seconds, sky_dir=None, linear=False, street_sky=False,
+):
+    start = perf_counter()
+    response = daylight_weight(world.sun[2])
+    sky_path = environment_path(sky_dir, place) if sky_dir is not None else None
+    with prepared_frames(
+        ctx, world, place, config, sky_dir=sky_dir, street_sky=street_sky, rotating=False,
+    ) as draw:
+        target, metrics = draw(world.look)
+        save_view(ctx, target, Path(output), linear=linear, exposure_ev=world.exposure_ev, daylight=response)
     parameters = render_parameters(
         world, place, config,
         renderer={
@@ -2935,7 +3139,7 @@ def render(
             "graphics_api": "OpenGL",
             "device": ctx.info["GL_RENDERER"],
             "street_sky": street_sky,
-            "skylight_visibility": sky_volume is not None,
+            "skylight_visibility": metrics["skylight_visibility"],
         },
         sky_path=sky_path,
     )
@@ -2944,36 +3148,7 @@ def render(
             world.exposure_ev + DISPLAY_EXPOSURE_EV, lookup=True, daylight=response
         )
     record_render(output, parameters, linear=linear)
-    print(
-        json.dumps(
-            {
-                "place": place["id"],
-                "weather": world.weather,
-                **({"snowflake_quads": snowflakes} if snowflakes else {}),
-                "device": ctx.info["GL_RENDERER"],
-                "horizon_material_built": reserved is None,
-                "regional_crown_instances": sum(len(sites) for _, sites in crown_sites),
-                "cloud_sun": cloud_sun,
-                "spatial_cloud_sun": cloud_map is not None,
-                "submerged_depth_m": round(water.depth, 3)
-                if water is not None
-                else None,
-                "sky_radiance": str(sky_path) if sky_path is not None else "computed",
-                "shadow_gpu_ms": round(shadow_time.elapsed * 1e-6, 2),
-                **(
-                    {"skylight_gpu_ms": round(skylight_time.elapsed * 1e-6, 2)}
-                    if skylight_time is not None
-                    else {}
-                ),
-                "reflection_levels_m": [round(plane.height, 3) for plane in planes],
-                "pane_reflection_fraction": round(float(best), 4) if pane else 0.,
-                "reflection_gpu_ms": round(reflection_ms, 2),
-                "transmission_prepare_s": round(refraction_s, 3),
-                "submerged_caustic_s": round(caustic_s, 3),
-                "build_and_npy_s" if linear else "build_and_png_s": round(
-                    prepare_seconds + perf_counter() - start, 2
-                ),
-            }
-        ),
-        flush=True,
+    metrics["build_and_npy_s" if linear else "build_and_png_s"] = round(
+        prepare_seconds + perf_counter() - start, 2
     )
+    print(json.dumps(metrics), flush=True)

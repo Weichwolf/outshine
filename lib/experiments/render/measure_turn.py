@@ -1,0 +1,55 @@
+"""Measure a completed offscreen 360-degree turn from a GLSL PNG reference."""
+
+import argparse
+import json
+import resource
+import sys
+from pathlib import Path
+from time import perf_counter
+
+import numpy as np
+from experiments.render.measure_frames import metadata
+from outshine.rendering.image import resident_scene
+from outshine.world.view import direction
+from PIL import Image
+
+
+def measure(reference, cache, steps):
+    if steps < 3:
+        raise ValueError("A turn requires at least three distinct headings")
+    with Image.open(reference) as image:
+        record = metadata(image)
+    place = record["place"]
+    config = record["config"] | {"source_cache": str(cache)}
+    start = perf_counter()
+    with resident_scene(place, config, street_sky=record["renderer"].get("street_sky", False)) as draw:
+        ready = perf_counter()
+        _, first = draw(direction(place["heading_deg"], place["pitch_deg"]))
+        moving = perf_counter()
+        frames = []
+        previous = moving
+        for index in range(1, steps + 1):
+            heading = place["heading_deg"] + 360 * (index % steps) / steps
+            _, metrics = draw(direction(heading, place["pitch_deg"]))
+            now = perf_counter()
+            frames.append({"heading_deg": heading, "elapsed_ms": 1000 * (now - previous), **metrics})
+            previous = now
+        times = [frame["elapsed_ms"] for frame in frames]
+        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return {
+            "initialization_s": ready - start,
+            "first": {"elapsed_ms": 1000 * (moving - ready), **first},
+            "offscreen_fps": steps / (previous - moving),
+            "median_p95_p99_ms": np.percentile(times, [50, 95, 99]).tolist(),
+            "peak_rss_bytes": rss if sys.platform == "darwin" else rss * 1024,
+            "frames": frames,
+        }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("reference", type=Path)
+    parser.add_argument("cache", type=Path)
+    parser.add_argument("--steps", type=int, default=36)
+    args = parser.parse_args()
+    print(json.dumps(measure(args.reference, args.cache, args.steps)))

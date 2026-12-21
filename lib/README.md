@@ -69,6 +69,22 @@ receipts. Read the entry with Pillow.
 nice -n 10 python -c 'from PIL import Image; import sys; print(Image.open(sys.argv[1]).text["Outshine.Render"])' build/shots/places/Munich.png
 ```
 
+To measure a turn at a fixed eye position, pass a 720p GLSL reference PNG
+and a local source cache. Run from the repository root.
+
+```sh
+PYTHONPATH=lib nice -n 10 python -m experiments.render.measure_turn "$REFERENCE" "$CACHE" --steps 36
+```
+
+The benchmark fits one world, initializes GPU resources and times the first
+frame separately. Each step updates the view and waits for the 720p display
+pass to finish. The reported offscreen FPS excludes presentation, image
+capture and PNG encoding. Submission includes internal synchronization.
+GPU pass timers can include idle gaps during submission. Upload counters
+cover static mesh buffers, compact colour instances and new base detail
+textures. They exclude temporary shadow and water geometry. Peak RSS is
+host memory. The fitted scene limits coverage during turns.
+
 Keep the `.npy.json` receipt next to a scene-linear `.npy` frame to retain
 its render parameters when applying the paired display transform later.
 
