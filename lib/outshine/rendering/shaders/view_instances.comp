@@ -1,0 +1,46 @@
+#version 430
+layout(local_size_x=128) in;
+struct Span {
+    uint start, count, corners;
+    float extent;
+};
+struct Draw {
+    uint corners, count, firstIndex, baseVertex, baseInstance;
+};
+layout(std430,binding=0) readonly buffer Sites { float sites[]; };
+layout(std430,binding=1) readonly buffer Ranges { Span spans[]; };
+layout(std430,binding=2) writeonly buffer Instances { float instances[]; };
+layout(std430,binding=3) writeonly buffer Commands { Draw draws[]; };
+uniform mat4 support;
+uniform vec4 offsets;
+uniform vec2 slack;
+
+shared uint hits[4];
+
+void main() {
+    uint group = gl_WorkGroupID.x;
+    uint lane = gl_LocalInvocationID.x;
+    Span span = spans[group];
+    if (lane < 4u) hits[lane] = 0u;
+    barrier();
+    uint source = 9u * (span.start + lane);
+    uint word = lane >> 5u, bit = 1u << (lane & 31u);
+    bool keep = false;
+    if (lane < span.count) {
+        vec4 sphere = vec4(sites[source], sites[source+1u], sites[source+2u], sites[source+3u]);
+        // Include rounding in the GPU plane product as well as projection.
+        float guard = 2. * (slack.x + slack.y * (1. + span.extent));
+        keep = all(greaterThanEqual(support * sphere, -offsets - guard));
+        if (keep) atomicOr(hits[word], bit);
+    }
+    barrier();
+    if (lane == 0u) {
+        uint count = uint(bitCount(hits[0]) + bitCount(hits[1]) + bitCount(hits[2]) + bitCount(hits[3]));
+        draws[group] = Draw(span.corners, count, 0u, 0u, span.start);
+    }
+    if (!keep) return;
+    uint rank = uint(bitCount(hits[word] & (bit - 1u)));
+    for (uint i = 0u; i < word; ++i) rank += uint(bitCount(hits[i]));
+    uint dest = 5u * (span.start + rank);
+    for (uint i = 0u; i < 5u; ++i) instances[dest+i] = sites[source+4u+i];
+}

@@ -164,6 +164,7 @@ from outshine.rendering.surface_atlas import (
     upload_surface_atlas,
 )
 from outshine.rendering.track_visibility import near_clip_bounds, track_probe
+from outshine.rendering.view_instances import ViewInstances
 from outshine.rendering.water_plant_compute import plant_face_filter
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
@@ -1465,7 +1466,7 @@ def cover_pair(ctx, prog, cover, prefix):
     return (coarse, transform, cover.materials), (fine, fine_transform)
 
 
-def view_batches(ctx, prog, draws, matrix):
+def view_batches(ctx, prog, draws, matrix, *, indirect=None):
     """Keep instances touching this view, borrowing the original mesh and material buffers."""
     # Test the exact matrix sent to GL. Use only the four side planes to
     # avoid cancellation between the depth and W rows at the far clip.
@@ -1477,9 +1478,11 @@ def view_batches(ctx, prog, draws, matrix):
     # when large camera and instance offsets almost cancel.
     slack = 32 * np.finfo("f4").eps * np.abs(projection).sum(axis=0)
     slope = slack[:3].sum()
+    if indirect is not None:
+        indirect.select(support, planes[:, 3], slack[3], slope)
     for batch in _clip_fixed_meshes(draws, projection):
         spheres = batch.spheres
-        if spheres is None:
+        if spheres is None or (indirect is not None and id(batch) in indirect.jobs):
             yield batch
             continue
         if key in batch.views:
@@ -1681,6 +1684,7 @@ class SurfaceMaterials:
         )
         self.variants = {}
         self.writes = 0
+        self.indirect = None
 
     def _prepare(self, batch):
         values, bindings = _surface_parameters(*self.inputs, batch)
@@ -1693,7 +1697,14 @@ class SurfaceMaterials:
             packed.append((uniform, data))
         return tuple(packed), tuple(bindings.items())
 
-    def draw(self, draws, *, capture=False):
+    def draw_view(self, ctx, draws, matrix, *, capture=False):
+        indirect = self.indirect
+        visible = view_batches(ctx, self.prog, draws, matrix, indirect=indirect)
+        self.draw(visible, capture=capture, indirect=indirect)
+        if indirect is not None:
+            indirect.finish()
+
+    def draw(self, draws, *, capture=False, indirect=None):
         # Other passes can change both textures and uniforms. Start each
         # pass with unknown bindings and preserve the original depth order.
         active = {}
@@ -1718,7 +1729,11 @@ class SurfaceMaterials:
                         texture.use(unit)
                         bound[unit] = texture
                 previous = key
-            batch.vao.render(instances=len(batch.placements))
+            if indirect is not None and (job := indirect.jobs.get(id(batch))) is not None:
+                array, first, count = job
+                array.render_indirect(indirect.commands, count=count, first=first)
+            else:
+                batch.vao.render(instances=len(batch.placements))
 
 
 def draw_glazing(ctx, target, prog, draws):
@@ -2018,7 +2033,7 @@ def capture_reflections(
                 prog["eyeKm"].value = EARTH_RADIUS_KM + altitude * 0.001
                 set_visibility_layers(prog, world, altitude)
             prog["reflectionClip"].value = reflection_clip(plane, pane)
-            materials.draw(view_batches(ctx, prog, draws, matrix), capture=True)
+            materials.draw_view(ctx, draws, matrix, capture=True)
             draw_glazing(ctx, capture, prog, draws)
     prog["reflectionCapture"].value = False
     prog["eye"].value = tuple(world.eye)
@@ -3229,6 +3244,14 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         for buffer in (batch.points, batch.indices, batch.instances, *batch.vertex_buffers)
     )
 
+    if rotating:
+        def bind_view(batch, stream):
+            return surface_vao(ctx, prog, batch.points, batch.indices, stream, batch.attributes)
+
+        selector = ViewInstances(ctx, resources, draws, bind_view)
+        if selector.jobs:
+            materials.indirect = selector
+
     depth = shadow_program(ctx, resources)
     sun_draws, sky_draws = [], []
     for batch in draws:
@@ -3389,7 +3412,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         def draw_opaque(matrix, eye=None):
             prog["eye"].value = tuple(world.eye if eye is None else eye)
             prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
-            materials.draw(view_batches(ctx, prog, colour_draws, matrix))
+            materials.draw_view(ctx, colour_draws, matrix)
 
         with measure("opaque"):
             surroundings = rear = ()
@@ -3456,6 +3479,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             "surface_variants": len(materials.variants),
             "static_mesh_bytes": mesh_bytes,
             "view_instance_bytes": view_bytes,
+            "view_storage_bytes": materials.indirect.storage_bytes if materials.indirect else 0,
             "new_details": len(textures) - before,
             "new_detail_bytes": sum(
                 texture.width * texture.height * 16 for texture in tuple(textures.values())[before:]
