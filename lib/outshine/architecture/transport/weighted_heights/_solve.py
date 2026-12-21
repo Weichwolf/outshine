@@ -51,17 +51,30 @@ def solve(
     count = len(target)
     centre = float(np.median(target))
     directed = np.einsum("fki,fij->fkj", frames, coefficients)
-    cone_rows = np.concatenate((np.zeros((len(faces), 1, 3)), -directed), axis=1)
-    matrix = _gradient_matrix(faces, cone_rows, count)[:, :count]
+    # A strict axial limit |g| <= 1 is exactly two linear inequalities.
+    # Softened fits keep their original three rows per face so each slack
+    # still scales the corresponding cone radius.
+    axial = (frames[:, 1] == 0).all(axis=1) & (excess_limits is None)
+    n_axis = int(axial.sum())
+    coupled = len(faces) - n_axis
+    cone_rows = np.zeros((coupled, 3, 3))
+    cone_rows[:, 1:] = -directed[~axial]
+    blocks = [_gradient_matrix(faces[~axial], cone_rows, count)[:, :count]]
+    cones = [clarabel.SecondOrderConeT(3) for _ in range(coupled)]
+    if n_axis:
+        axis = directed[axial, 0]
+        bounds = np.stack((-axis, axis), axis=1)
+        blocks.append(_gradient_matrix(faces[axial], bounds, count)[:, :count])
+        cones.append(clarabel.NonnegativeConeT(2 * n_axis))
     contacts = sparse.csc_matrix(
         (np.ones(len(fixed)), (np.arange(len(fixed)), fixed)), shape=(len(fixed), count)
     )
-    matrix = sparse.vstack((matrix, contacts)).tocsc()
+    matrix = sparse.vstack((*blocks, contacts), format="csc")
+    if n_axis:
+        matrix.eliminate_zeros()
     rhs = np.r_[
-        np.c_[np.ones(len(faces)), np.zeros((len(faces), 2))].ravel(),
-        np.asarray(fixed_heights) - centre,
+        np.tile([1., 0., 0.], coupled), np.ones(2 * n_axis), np.asarray(fixed_heights) - centre,
     ]
-    cones = [clarabel.SecondOrderConeT(3) for _ in faces]
     if len(fixed):
         cones.append(clarabel.ZeroConeT(len(fixed)))
     if len(fill_only):
