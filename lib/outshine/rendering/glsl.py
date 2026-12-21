@@ -172,6 +172,7 @@ from outshine.rendering.water_transmission import (
     CAUSTIC_SAMPLE,
     CAUSTIC_UNIFORMS,
     MAX_WARP_UV,
+    TransmissionPlants,
     aperture_geometry,
     transmission_axes,
 )
@@ -1934,7 +1935,7 @@ void main() { face = float(gl_PrimitiveID + 1); }
     return faces[used[1:]] if used[1:].any() else faces
 
 
-def _transmission_geometry(ctx, world, direct_sun):
+def _transmission_geometry(ctx, world, direct_sun, plants=None):
     with plant_face_filter(ctx) as select:
         # A completely empty capture changes how the water is shaded. Only
         # trim plants once an earlier batch guarantees a transmission map.
@@ -1945,14 +1946,14 @@ def _transmission_geometry(ctx, world, direct_sun):
 
         for batch in aperture_geometry(
             world, direct_sun, visible_faces=lambda clip, faces: _visible_receivers(ctx, clip, faces),
-            plant_faces=plant_faces,
+            plant_faces=plant_faces, plants=plants,
         ):
             started = True
             yield batch
 
 
-def capture_transmission(ctx, world, direct_sun, textures):
-    geometry = _transmission_geometry(ctx, world, direct_sun)
+def capture_transmission(ctx, world, direct_sun, textures, *, plants=None):
+    geometry = _transmission_geometry(ctx, world, direct_sun, plants)
     first = next(geometry, None)
     if first is None:
         return None
@@ -2865,6 +2866,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         )
         empty = ctx.framebuffer([fields[0]])
         geometry = ctx.framebuffer([scene_colour, *fields], scene_depth)
+    transmission_plants = TransmissionPlants() if rotating else None
     buffers = resources.enter_context(FrameBuffers(ctx))
     attachments = fields
     response = daylight_weight(world.sun[2])
@@ -2992,7 +2994,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             reflection.use(REFLECTION_TEXTURE_UNIT)
         refraction_start = perf_counter()
         refraction = capture_transmission(
-            ctx, world, direct_sun * (cloud_sun if cloud_map is not None else 1), textures
+            ctx, world, observer_sun, textures, plants=transmission_plants,
         ) if water_visible else None
         refraction_s = perf_counter() - refraction_start
         (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)

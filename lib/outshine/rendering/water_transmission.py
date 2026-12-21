@@ -405,7 +405,45 @@ def _plant_mesh(mesh, anchors, yaw, scales, turns, light, selected):
     return points, triangles, 0.7 * np.abs(cosine) + 0.12
 
 
-def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CAPTURE_RANGE_M, plant_faces=None):
+@dataclass(frozen=True, slots=True)
+class PlantGroup:
+    meshes: dict
+    instances: np.ndarray
+    entries: np.ndarray
+    turns: np.ndarray
+    light: np.ndarray
+
+
+def _plant_groups(world, body, bed, level, sun_inside):
+    """Fit shoots and trace their interface crossings once per fixed eye."""
+    for _, meshes, instances in chain(
+        world.aquatic.bed_plants(body, bed), world.aquatic.floating_roots(body),
+    ):
+        aperture, _ = flat_aperture(world.eye, level, instances[:, :3])
+        c, s = np.cos(instances[:, 3]), np.sin(instances[:, 3])
+        east, north, up = sun_inside
+        light = np.column_stack(
+            (c * east + s * north, -s * east + c * north, np.full(len(c), up))
+        )
+        yield PlantGroup(meshes, instances, aperture - world.eye, np.column_stack((c, s)), light)
+
+
+class TransmissionPlants:
+    """Session-local plant templates and placements, independent of heading."""
+
+    def __init__(self):
+        self.groups = {}
+
+    def for_body(self, world, body, bed, level, sun_inside):
+        key = id(body)
+        if key not in self.groups:
+            self.groups[key] = tuple(_plant_groups(world, body, bed, level, sun_inside))
+        return self.groups[key]
+
+
+def capture_meshes(
+    world, body, bed, level, clip_matrix, sun_inside, *, reach=CAPTURE_RANGE_M, plant_faces=None, plants=None,
+):
     vertices, faces = bed
     near = np.linalg.norm(vertices[faces, :2].mean(axis=1) - world.eye[:2], axis=1)
     # A triangle that straddles the optical falloff needs its original neighbours.
@@ -457,11 +495,12 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
             continue
         yield name, vertices, faces, None, None
 
-    for _, geometry, instances in chain(
-        world.aquatic.bed_plants(body, bed), world.aquatic.floating_roots(body),
-    ):
-        aperture, _ = flat_aperture(world.eye, level, instances[:, :3])
-        x, y, forward = ((aperture - world.eye) @ clip_matrix.T).T
+    groups = (
+        _plant_groups(world, body, bed, level, sun_inside) if plants is None
+        else plants.for_body(world, body, bed, level, sun_inside)
+    )
+    for group in groups:
+        x, y, forward = (group.entries @ clip_matrix.T).T
         margin = 0.55
         keep = (
             (forward > -margin)
@@ -469,15 +508,10 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
             & (np.abs(y) < forward + margin)
         )
         if keep.any():
-            anchors, yaw, scale = np.split(instances[keep], (3, 4), axis=1)
-            yaw, scale = yaw.ravel(), scale.ravel()
-            c, s = np.cos(yaw), np.sin(yaw)
-            east, north, up = sun_inside
-            light = np.column_stack(
-                (c * east + s * north, -s * east + c * north, np.full(len(yaw), up))
-            )
-            turns = np.column_stack((c, s))
-            for name, mesh in geometry.items():
+            visible = group.instances[keep]
+            anchors, yaw, scale = visible[:, :3], visible[:, 3], visible[:, 4]
+            turns, light = group.turns[keep], group.light[keep]
+            for name, mesh in group.meshes.items():
                 selected = None
                 if plant_faces is not None:
                     selected = plant_faces(mesh, anchors, turns, scale, world.eye, level, clip_matrix)
@@ -614,7 +648,7 @@ def _pack_aperture(
     return ApertureBatch(clip, light, sunlight, veil, receiver, faces, appearance, decay)
 
 
-def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None):
+def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None, plants=None):
     if world.submerged is not None:
         return
     right, up = camera_axes(world.look)
@@ -673,7 +707,7 @@ def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None
             surroundings = (
                 (*mesh, bed_weight)
                 for mesh in capture_meshes(
-                    world, body, bed, level, basis, sun_inside, reach=reach, plant_faces=plant_faces,
+                    world, body, bed, level, basis, sun_inside, reach=reach, plant_faces=plant_faces, plants=plants,
                 )
             )
         for name, vertices, faces, cosine, blend, shallow_weight in chain(

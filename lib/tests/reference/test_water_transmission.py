@@ -1,7 +1,7 @@
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
@@ -15,6 +15,7 @@ from outshine.rendering.water_transmission import (
     CAUSTIC_SAMPLE,
     CAUSTIC_UNIFORMS,
     ApertureBatch,
+    TransmissionPlants,
     _bed_candidates,
     _clip_coordinates,
     _clip_rock_footprint,
@@ -26,6 +27,7 @@ from outshine.rendering.water_transmission import (
     _refined_bed,
     aperture_faces,
     aperture_geometry,
+    capture_meshes,
     flat_aperture,
     transmitted_light,
     vertex_normals,
@@ -611,7 +613,7 @@ void main() {
 
         from outshine.rendering import glsl
 
-        def batches(world, sun, *, visible_faces, plant_faces):
+        def batches(world, sun, *, visible_faces, plant_faces, plants):
             self.assertIsNone(plant_faces())
             yield "bed"
             self.assertEqual(plant_faces(), "filtered")
@@ -623,6 +625,58 @@ void main() {
             self.assertEqual(list(glsl._transmission_geometry(None, None, None)), ["bed"])
         with glsl.plant_face_filter(SimpleNamespace(version_code=410)) as select:
             self.assertIsNone(select)
+
+    def test_turn_reuses_plant_sites_and_reselects_each_heading(self):
+        mesh = np.array([[0., 0., 0.], [.1, 0., 0.], [0., 0., .2]]), np.array([[0, 1, 2]])
+        instances = np.array([[0., 3., -1., .4, 1.], [0., -3., -1., 1., .8]])
+        stand = ("shoots", {"leaves": mesh}, instances)
+        aquatic = SimpleNamespace(
+            bed_rock_geometry={}, waterline_geometry={},
+            bed_plants=Mock(side_effect=lambda *_: iter([stand])), floating_roots=Mock(return_value=()),
+        )
+        world = SimpleNamespace(eye=np.array([0., 0., 1.]), aquatic=aquatic)
+        body = SimpleNamespace(water_class="lake")
+        bed = np.empty((0, 3)), np.empty((0, 3), dtype=int)
+        plants = TransmissionPlants()
+        sun = np.array([.4, .2, .8])
+        north = np.array([[1., 0., 0.], [0., 0., 1.], [0., 1., 0.]])
+        for basis, station in ((north, 0), (-north, 1), (north, 0)):
+            batch, = capture_meshes(world, body, bed, 0., basis, sun, plants=plants)
+            np.testing.assert_array_equal(batch[1][0], instances[station, :3])
+        aquatic.bed_plants.assert_called_once_with(body, bed)
+        aquatic.floating_roots.assert_called_once_with(body)
+        # A new eye must trace its own interface crossings.
+        world.eye = np.array([0., 1., 2.])
+        fresh = TransmissionPlants()
+        moved = fresh.for_body(world, body, bed, 0., sun)[0]
+        self.assertFalse(np.array_equal(moved.entries, plants.groups[id(body)][0].entries))
+        self.assertEqual(aquatic.bed_plants.call_count, 2)
+
+    def test_plant_filter_rejects_empty_corner_but_preserves_edge_samples(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        # Each projected box contains exactly the same one pixel centre.
+        # The diagonal misses it, touches it, then passes beyond it.
+        offsets = np.array([
+            [(-.4, -.4), (end, -.4), (-.4, end)] for end in (.1, .4, .7)
+        ]).reshape(-1, 2)
+        x, y = ((offsets + .5) / (640, 360)).T
+        distance = 1 / (1 - y)
+        points = np.column_stack((x * distance, distance, np.zeros_like(y)))
+        faces = np.arange(9).reshape(-1, 3)
+        mesh = points, np.tile(np.vstack((faces, faces[:, ::-1])), (64, 1))
+        anchors = np.zeros((100, 3))
+        turns = np.tile([1., 0.], (len(anchors), 1))
+        basis = np.array([[1., 0., 0.], [0., 1., 1.], [0., 1., 0.]])
+        with context as ctx, glsl.plant_face_filter(ctx) as select:
+            if select is None:
+                self.skipTest("Compute unavailable")
+            rows = select(mesh, anchors, turns, np.ones(len(anchors)), np.array([0., 0., 1.]), 0., basis)
+            np.testing.assert_array_equal(rows, np.flatnonzero(np.arange(len(anchors) * len(mesh[1])) % 3))
 
     def test_plant_filter_keeps_refracted_samples_and_the_first_anchor(self):
         try:

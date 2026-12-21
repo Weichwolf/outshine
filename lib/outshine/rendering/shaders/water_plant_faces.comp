@@ -1,5 +1,5 @@
 #version 430
-// Reject only triangles whose projected box cannot contain a capture sample.
+// Reject only triangles separated from every possible capture sample.
 layout(local_size_x=128) in;
 layout(std430,binding=0) readonly buffer Template { double xyz[]; };
 layout(std430,binding=1) readonly buffer Faces { uint indices[]; };
@@ -38,6 +38,18 @@ bool projected(uint corner, dvec4 anchor, dvec2 cs, out dvec2 pixel) {
     return all(lessThan(abs(ndc), dvec2(4.0lf)));
 }
 
+// The integer sample centres inside the projected bounds form a smaller
+// rectangle. Test its support along each edge normal, expanding by the
+// same projection and raster tolerance as the axis-aligned bounds.
+bool separated(dvec2 a, dvec2 b, dvec2 c, dvec2 centre, dvec2 extent) {
+    dvec2 edge = b - a;
+    dvec2 normal = dvec2(-edge.y, edge.x);
+    double distance = dot(normal, centre - a);
+    double radius = dot(abs(normal), extent);
+    double opposite = dot(normal, c - a);
+    return distance - radius > max(0.0lf, opposite) || distance + radius < min(0.0lf, opposite);
+}
+
 void main() {
     uint id = gl_GlobalInvocationID.x;
     if (id >= uint(keep.length())) return;
@@ -52,5 +64,10 @@ void main() {
         !projected(first+2u, anchor, cs, c)) return;
     dvec2 lo = max(dvec2(0), ceil(min(a, min(b, c)) - margin));
     dvec2 hi = min(2.0lf * halfSize - 1.0lf, floor(max(a, max(b, c)) + margin));
-    if (any(greaterThan(lo, hi))) keep[id] = 0u;
+    dvec2 centre = (lo + hi) * 0.5lf;
+    dvec2 extent = (hi - lo) * 0.5lf + margin;
+    if (any(greaterThan(lo, hi)) ||
+        separated(a, b, c, centre, extent) ||
+        separated(b, c, a, centre, extent) ||
+        separated(c, a, b, centre, extent)) keep[id] = 0u;
 }
