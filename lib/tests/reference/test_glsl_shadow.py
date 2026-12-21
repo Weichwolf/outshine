@@ -1301,7 +1301,7 @@ void main() {
         world.sun = np.array([0., .6, .8])
         self.assertEqual(step(0., 12.), set(tiles))
 
-    def test_turns_move_sample_windows_without_redrawing_wide_depth_maps(self):
+    def test_turns_move_sample_windows_without_redrawing_any_depth_map(self):
         from unittest.mock import MagicMock
 
         from outshine.rendering import glsl
@@ -1322,7 +1322,9 @@ void main() {
                 baseline.select(original, compact, world.eye)
                 changed, windows = retained.select(samples, tiles, world.eye)
                 if index or east == .5:
-                    self.assertEqual(retained.updated, ("nearShadowTile",))
+                    self.assertFalse(retained.updated)
+                else:
+                    self.assertIn("nearShadowTile", retained.updated)
                 retained.valid.update((tile, matrix) for _, tile, matrix in changed)
                 for (_, tile, sample), (_, _, before) in zip(samples, original, strict=True):
                     np.testing.assert_array_equal(sample[:2], before[:2])
@@ -1339,6 +1341,40 @@ void main() {
                     raster = capture[:2] * (side / 2)
                     raster[:, 3] += np.array([x, y]) + side / 2
                     np.testing.assert_allclose(pixel, raster, atol=1e-10, rtol=0.)
+
+    def test_near_window_tracks_texels_across_both_edges_of_a_travel_cell(self):
+        from unittest.mock import MagicMock
+
+        from outshine.rendering import glsl
+
+        sun = np.array([0., 0., 1.])
+        origin = np.array([.003, -.005, 2.])
+        world = SimpleNamespace(eye=origin, look=np.array([1., 0., 0.]))
+        tiles = glsl.shadow_atlas_layout(resident=True)[2]
+        retained = glsl.ShadowTiles(world, sun, MagicMock())
+        name = "nearShadowTile"
+        texel = glsl.NEAR_SHADOW_WIDTH / glsl.NEAR_SHADOW_RESOLUTION
+        half = .5 * glsl.NEAR_SHADOW_WIDTH / glsl.NEAR_SHADOW_CELLS
+
+        def move(east):
+            world.eye = origin + [east, 0., 0.]
+            passes = glsl.shadow_passes(world, sun)
+            changed, windows = retained.select(passes, tiles, world.eye)
+            retained.valid.update((tile, matrix) for _, tile, matrix in changed)
+            return windows[name]
+
+        initial = move(0.)
+        depth = retained.valid[name]
+        self.assertEqual(move(texel)[0], initial[0] + 1)
+        self.assertFalse(retained.updated)
+        for sign in (-1, 1):
+            world.look = np.array([float(sign), 0., 0.])
+            move(sign * (half - texel))
+            self.assertNotIn(name, retained.updated)
+            move(sign * (half + texel))
+            self.assertEqual(retained.updated, (name,))
+            move(0.)
+            np.testing.assert_array_equal(retained.valid[name], depth)
 
     def test_sun_clear_preserves_sky_depth_in_the_shared_atlas(self):
         try:

@@ -270,6 +270,8 @@ LOCAL_SHADOW_RESOLUTION = 2048
 NEAR_SHADOW_WIDTH = 18.0
 NEAR_SHADOW_RESOLUTION = 2048
 SHADOW_CELLS = 64
+NEAR_SHADOW_CELLS = 8
+NEAR_SHADOW_OFFSET = NEAR_SHADOW_WIDTH * 0.375
 REGIONAL_SHADOW_OFFSET = 1000.
 MID_SHADOW_OFFSET = 48.
 LOCAL_SHADOW_OFFSET = 12.
@@ -1085,24 +1087,25 @@ def shadow_atlas_layout(*, resident=False):
     near = NEAR_SHADOW_RESOLUTION
     sky_width, sky_height = (n * SKYLIGHT_TILE for n in SKYLIGHT_ATLAS_TILES)
 
-    def padded(size, span, offset):
+    def padded(size, span, offset, count=SHADOW_CELLS):
         if not resident:
             return size
         # Each edge needs the forward reach and one cell for independent
         # rounding of the sample window and the eye-centred capture.
-        cells = ceil(SHADOW_CELLS * offset / span) + 1
-        return size + 2 * cells * (size // SHADOW_CELLS)
+        cells = ceil(count * offset / span) + 1
+        return size + 2 * cells * ceil(size / count)
 
     regional = padded(side, REGIONAL_SHADOW_SPAN[0], REGIONAL_SHADOW_OFFSET)
     mid = padded(side, MID_SHADOW_WIDTH, MID_SHADOW_OFFSET)
     local = padded(local, LOCAL_SHADOW_SPAN[0], LOCAL_SHADOW_OFFSET)
+    near = padded(near, NEAR_SHADOW_WIDTH, NEAR_SHADOW_OFFSET, NEAR_SHADOW_CELLS)
     width = max(regional + mid, sky_width + near + local)
-    height = max(regional + max(sky_height, near), mid + local)
+    height = max(regional + max(sky_height, local), mid + near)
     tiles = {
         "regionalShadowTile": (0, 0, regional),
         "midShadowTile": (regional, 0, mid),
-        "localShadowTile": (width - local, mid, local) if resident else (sky_width, side, local),
-        "nearShadowTile": (sky_width, regional, near) if resident else (sky_width + local, side, near),
+        "localShadowTile": (sky_width, regional, local),
+        "nearShadowTile": (width - near, mid, near) if resident else (sky_width + local, side, near),
     }
     return (width, height), regional, tiles
 
@@ -1135,7 +1138,7 @@ def shadow_passes(world, direction):
     near = shadow_projection(
         world,
         (NEAR_SHADOW_WIDTH, LOCAL_SHADOW_SPAN[1]),
-        NEAR_SHADOW_WIDTH * 0.375,
+        NEAR_SHADOW_OFFSET,
         resolution=NEAR_SHADOW_RESOLUTION,
         direction=direction,
     )
@@ -1161,7 +1164,12 @@ class ShadowTiles:
 
     def capture(self, sample, tile, bounds, centre):
         x, y, side = bounds
-        base = LOCAL_SHADOW_RESOLUTION if tile == "localShadowTile" else REGIONAL_SHADOW_RESOLUTION
+        if tile == "nearShadowTile":
+            base = NEAR_SHADOW_RESOLUTION
+        elif tile == "localShadowTile":
+            base = LOCAL_SHADOW_RESOLUTION
+        else:
+            base = REGIONAL_SHADOW_RESOLUTION
         # Preserve the original texel phase even for regional shadows,
         # which have no absolute texel snap. Anchor rounding avoids drift
         # when the view moves and the capture stays fixed.
@@ -1195,10 +1203,12 @@ class ShadowTiles:
                 # Start travel cells at the initial eye, independent of
                 # where the initial view falls inside a capture cell.
                 axes = sample[:3, :3]
-                centre = -axes @ self.eye + step * np.rint((axes @ (self.eye - eye)) / step)
+                # The near sampling window follows every texel. Reuse its
+                # capture across wider XY cells while keeping the shared Z.
+                pitch = np.array([2. / NEAR_SHADOW_CELLS, 2. / NEAR_SHADOW_CELLS, step]) if near else step
+                centre = -axes @ self.eye + pitch * np.rint((axes @ (self.eye - eye)) / pitch)
                 sample[2, 3] = centre[2]
-                if not near:
-                    matrix, windows[tile] = self.capture(sample, tile, tiles[tile], centre[:2])
+                matrix, windows[tile] = self.capture(sample, tile, tiles[tile], centre[:2])
             if not np.array_equal(self.valid.get(tile), matrix):
                 changed.append((uniform, tile, matrix))
                 self.valid.pop(tile, None)
