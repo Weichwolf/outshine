@@ -8,6 +8,30 @@ from outshine.rendering.image import gl_context, resident_scene
 
 
 class ResidentFramesTest(unittest.TestCase):
+    def test_probe_crown_borrows_geometry_but_keeps_placement_and_refits_bounds(self):
+        from outshine.rendering import glsl
+
+        ctx = Mock()
+        ctx.buffer.side_effect = lambda data: Mock(size=data.nbytes)
+        ctx.vertex_array.side_effect = lambda *args: Mock()
+        sites = np.array([(5, 1, 0, 0, 2), (-3, 2, 0, np.pi / 2, 1)])
+        vertices = np.array([[0., 0., 0.], [2., 0., 0.], [0., 2., 4.]])
+        fine = glsl.upload(ctx, None, "foliage", vertices / 2, [(0, 1, 2)] * 2, sites)
+        coarse = glsl.upload(ctx, None, "foliage", vertices, [(0, 1, 2)], [(0, 0, 0, 0, 1)])
+        families = {0: [(128, coarse, vertices), (32, fine, vertices / 2)]}
+        with ExitStack() as resources:
+            probes = glsl._probe_foliage(ctx, None, resources, families)
+            self.assertEqual(set(probes), {id(fine)})
+            probe = probes[id(fine)]
+            self.assertIs(probe.points, coarse.points)
+            self.assertIs(probe.indices, coarse.indices)
+            self.assertIs(probe.instances, fine.instances)
+            self.assertIs(probe.placements, fine.placements)
+            np.testing.assert_allclose(probe.spheres[:, :3], [[7, 3, 4], [-4, 3, 2]], atol=1e-6)
+        probe.vao.release.assert_called_once()
+        coarse.points.release.assert_not_called()
+        fine.instances.release.assert_not_called()
+
     def test_walk_benchmark_reaches_endpoint_then_returns_without_drift(self):
         from experiments.render import measure_turn
 

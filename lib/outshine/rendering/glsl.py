@@ -921,6 +921,26 @@ def upload(
     )
 
 
+def _probe_foliage(ctx, prog, resources, families):
+    """Borrow the coarsest resident crown buffers without moving any tree."""
+    probes = {}
+    for family in families.values():
+        _, crown, vertices = max(family, key=lambda item: item[0])
+        for _, batch, _ in family:
+            if batch.indices.size <= crown.indices.size:
+                continue
+            vao = surface_vao(ctx, prog, crown.points, crown.indices, batch.instances, crown.attributes)
+            resources.callback(vao.release)
+            bounds = world_caster_bounds(np.asarray(vertices, dtype="f4"), batch.placements)
+            centres, axes = bounds
+            spheres = np.column_stack((centres, np.linalg.norm(axes, axis=(1, 2))))
+            probes[id(batch)] = replace(
+                crown, vao=vao, placements=batch.placements, instances=batch.instances,
+                bounds=bounds, spheres=spheres, fixed_box=None, sky_bounds=None,
+            )
+    return probes
+
+
 def shadow_projection(world, span, forward_offset, *, resolution=None, direction=None, centre=None):
     direction = np.asarray(world.sun if direction is None else direction)
     right = np.cross([0.0, 0.0, 1.0], direction)
@@ -3085,8 +3105,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         draws.append(upload(ctx, prog, name, vertices, faces, placements, world_detail=True))
     view_parts = {}
     skylight_foliage = {}
-    for _, _, meshes, plants in world.woody_plants(config["seed"], skylight=allow_skylight):
+    probe_families = {}
+    for _, group, meshes, plants in world.woody_plants(config["seed"], skylight=allow_skylight):
         grouped = getattr(meshes, "skylight_foliage", None) if allow_skylight else None
+        family = getattr(meshes, "probe_family", None) if rotating else None
         blends = getattr(meshes, "surface_blends", {})
         for name, (vertices, faces) in meshes.items():
             batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
@@ -3097,6 +3119,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 caster = upload(ctx, prog, name, *grouped[1], plants)
                 if caster is not None:
                     skylight_foliage[id(batch)] = caster
+            if batch is not None and family is not None and name == "foliage":
+                probe_families.setdefault(family, []).append((group, batch, vertices))
+    probe_foliage = _probe_foliage(ctx, prog, resources, probe_families)
+    probe_families.clear()
     crown_sites = world.rendered_crown_sites
     for _, meshes, plants in chain(
         crown_batches(crown_sites, deciduous_leaf_area=world.deciduous_leaf_area),
@@ -3428,7 +3454,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         def bind_view(batch, stream):
             return surface_vao(ctx, prog, batch.points, batch.indices, stream, batch.attributes)
 
-        selector = ViewInstances(ctx, resources, chain(draws, skylight_foliage.values()), bind_view, view_parts)
+        candidates = chain(draws, skylight_foliage.values(), probe_foliage.values())
+        selector = ViewInstances(ctx, resources, candidates, bind_view, view_parts)
         view_parts.clear()
         if selector.jobs:
             materials.indirect = selector
@@ -3463,12 +3490,12 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     colour_draws = _SceneBatches(batch for batch in draws if id(batch) not in hidden)
     if prepass is not None:
         materials.prepare_depth(ctx, colour_draws, buffers)
-    # At quarter resolution, gather indirect light with the area-weighted
-    # leaf clusters already resident for skylight. Keep individual leaves
-    # in the camera, mirrors and all single-image reference passes.
+    # Use area-weighted leaf clusters only for the low-resolution diffuse
+    # captures. Camera, mirrors and direct shadows keep their own geometry.
     light_draws = colour_draws
-    if rotating and skylight_foliage:
-        light_draws = _SceneBatches(skylight_foliage.get(id(batch), batch) for batch in colour_draws)
+    light_foliage = skylight_foliage | probe_foliage
+    if rotating and light_foliage:
+        light_draws = _SceneBatches(light_foliage.get(id(batch), batch) for batch in colour_draws)
 
     def draw_frame(look, *, offset_east_north_m=None):
         nonlocal retained_sky
@@ -3658,7 +3685,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if rotating:
             for batch in draws:
                 batch.release_views()
-            for batch in skylight_foliage.values():
+            for batch in light_foliage.values():
                 batch.release_views()
         with measure("display"):
             display = resolve() if rotating else target
