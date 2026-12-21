@@ -4,7 +4,7 @@ import dataclasses
 import json
 import re
 import struct
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from itertools import chain, compress
 from math import ceil, cos, radians, sin, sqrt, tan
@@ -1744,7 +1744,9 @@ class SurfaceMaterials:
         else:
             (depth_array or batch.vao).render(instances=len(batch.placements))
 
-    def draw_view(self, ctx, draws, matrix, *, capture=False, prepass=None, probe=False):
+    def draw_view(
+        self, ctx, draws, matrix, *, capture=False, prepass=None, probe=False, measure=nullcontext,
+    ):
         indirect = self.indirect
         target = ctx.fbo
         depth = (prepass or target).depth_attachment if indirect is not None else None
@@ -1752,29 +1754,31 @@ class SurfaceMaterials:
         if self.camera_depth is not None and (probe or prepass is not None):
             self.camera_depth["viewProjection"].write(matrix.T.astype("f4").tobytes())
         if prepass is not None:
-            # Stream fixed surfaces first so indirect selection sees their depth.
-            # Replay the same batches and compacted instance ranges for colour.
-            prepass.use()
-            prepass.clear(depth=1.)
-            # CPU-compacted views own temporary arrays. Their colour program
-            # retains the depth-only branch for the lifetime of that view.
-            self.pane.bind_to_uniform_block(MATERIAL_BINDING)
-            self.prog["glazingPass"].value = 1
-            selected = []
-            for batch in visible:
-                selected.append(batch)
-                if batch.name != WINDOW_GLAZING:
-                    self._submit(batch, indirect, self.depth_arrays.get(id(batch)))
-            visible = selected
-            self.prog["glazingPass"].value = 0
-            target.use()
-            prepass.depth_attachment.use(OPAQUE_DEPTH_UNIT)
-            self.prog["rejectHidden"].value = True
-        glazing = self.draw(visible, capture=capture, indirect=indirect, probe=probe)
-        if prepass is not None:
-            self.prog["rejectHidden"].value = False
-        if indirect is not None:
-            indirect.finish()
+            with measure("camera_depth"):
+                # Stream fixed surfaces first so indirect selection sees their depth.
+                # Replay the same batches and compacted instance ranges for colour.
+                prepass.use()
+                prepass.clear(depth=1.)
+                # CPU-compacted views own temporary arrays. Their colour program
+                # retains the depth-only branch for the lifetime of that view.
+                self.pane.bind_to_uniform_block(MATERIAL_BINDING)
+                self.prog["glazingPass"].value = 1
+                selected = []
+                for batch in visible:
+                    selected.append(batch)
+                    if batch.name != WINDOW_GLAZING:
+                        self._submit(batch, indirect, self.depth_arrays.get(id(batch)))
+                visible = selected
+                self.prog["glazingPass"].value = 0
+                target.use()
+                prepass.depth_attachment.use(OPAQUE_DEPTH_UNIT)
+                self.prog["rejectHidden"].value = True
+        with measure("camera_colour"):
+            glazing = self.draw(visible, capture=capture, indirect=indirect, probe=probe)
+            if prepass is not None:
+                self.prog["rejectHidden"].value = False
+            if indirect is not None:
+                indirect.finish()
         return glazing
 
     def draw(self, draws, *, capture=False, indirect=None, probe=False):
@@ -3603,12 +3607,13 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             return materials.draw_view(
                 ctx, colour_draws if primary else light_draws, matrix,
                 prepass=prepass if primary and volume is not None else None, probe=not primary,
+                measure=measure if primary else nullcontext,
             )
 
-        with measure("opaque"):
-            surroundings = rear = ()
-            floor_probe = None
-            if capture_wide:
+        surroundings = rear = ()
+        floor_probe = None
+        if capture_wide:
+            with measure("probes"):
                 extent = tuple(side // 4 for side in target.size)
                 surroundings = buffers.surroundings("wide", extent, wide, draw_opaque)
                 if rear_view is not None:
@@ -3616,18 +3621,18 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 floor_probe = capture_portal(
                     buffers, world, right * scale, up * scale, surroundings, draw_opaque, portal_weight
                 )
-            fields = attachments
-            if fields:
-                empty.clear(alpha=0.0)
-                geometry.use()
-            else:
-                target.use()
-            if prepass is not None:
-                defaults[0].use(OPAQUE_DEPTH_UNIT)
-            glazing = draw_opaque(m, primary=True)
-            if rotating and allow_skylight:
-                # The next mirror capture does not have four samples per pixel.
-                prog["skylightStride"].value = 1
+        fields = attachments
+        if fields:
+            empty.clear(alpha=0.0)
+            geometry.use()
+        else:
+            target.use()
+        if prepass is not None:
+            defaults[0].use(OPAQUE_DEPTH_UNIT)
+        glazing = draw_opaque(m, primary=True)
+        if rotating and allow_skylight:
+            # The next mirror capture does not have four samples per pixel.
+            prog["skylightStride"].value = 1
         if fields:
             with measure("diffuse"):
                 fields += surroundings
@@ -3662,13 +3667,19 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if rotating:
             ctx.finish()
         finished = perf_counter()
+        gpu_ms = {f"{name}_gpu_ms": query.elapsed * 1e-6 for name, query in queries.items()}
+        if rotating:
+            # GL elapsed queries cannot nest. Keep the aggregate for existing benchmarks.
+            gpu_ms["opaque_gpu_ms"] = sum(
+                gpu_ms.get(key, 0.) for key in ("probes_gpu_ms", "camera_depth_gpu_ms", "camera_colour_gpu_ms")
+            )
         metrics = {
             "eye_m": world.eye.tolist(),
             "support": world.support,
             "thread_cpu_ms": cpu_ms,
             "submit_ms": (submitted - start) * 1000,
             "drain_ms": (finished - submitted) * 1000,
-            **{f"{name}_gpu_ms": query.elapsed * 1e-6 for name, query in queries.items()},
+            **gpu_ms,
             "surface_uniform_writes": materials.writes,
             "surface_block_binds": materials.binds,
             "surface_variants": len(materials.variants),
