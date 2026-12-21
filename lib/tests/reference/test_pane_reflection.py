@@ -1,9 +1,11 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
+from outshine.rendering import pane_reflection
 from outshine.rendering.glsl import projection
-from outshine.rendering.pane_reflection import PaneBank, pane_candidate
+from outshine.rendering.pane_reflection import BLOCK_SIZE, PaneBank, pane_candidate
 
 
 class PaneReflectionTest(unittest.TestCase):
@@ -48,6 +50,38 @@ class PaneReflectionTest(unittest.TestCase):
             else:
                 np.testing.assert_array_equal(plane.mirror(), mirror.mirror())
                 self.assertEqual(plane.offset, 10.01 if x < 0 else 10.)
+
+    def test_travel_across_glazing_rechecks_facing_and_culls_hidden_blocks(self):
+        # The partial block includes a back face at the starting pose.
+        # On the return leg the origin's facing information applies again.
+        origin = np.array([0., 0., 2.])
+        world = SimpleNamespace(eye=origin, focal=720., look=np.array([0., 1., 0.]))
+        front = np.array([[-1., 4., 1.], [1., 4., 1.], [1., 4., 3.], [-1., 4., 3.]])
+        hidden = np.tile(front + [100., 0., 0.], (2 * BLOCK_SIZE, 1))
+        vertices = np.vstack((hidden, front, front[::-1]))
+        quads = np.arange(len(vertices)).reshape(-1, 4)
+        for faces in (quads, quads[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)):
+            bank = PaneBank.prepare(vertices, faces, origin)
+            for y, heading in ((8., -1.), (8., 1.), (0., 1.)):
+                world.eye = np.array([0., y, 2.])
+                world.look = np.array([0., heading, 0.])
+                camera, *_ = projection(world)
+                expected, plane = pane_candidate(vertices, faces, world.eye, camera)
+                with patch.object(pane_reflection, "_visible", wraps=pane_reflection._visible) as visible:
+                    score, mirror = bank.candidate(world.eye, camera)
+                self.assertEqual(score, expected)
+                if plane is None:
+                    self.assertIsNone(mirror)
+                    visible.assert_not_called()
+                else:
+                    np.testing.assert_array_equal(mirror.mirror(), plane.mirror())
+                    self.assertLessEqual(len(visible.call_args.args[0]), 4)
+
+    def test_plane_groups_keep_lexicographic_tie_order(self):
+        vertices = np.array([[0., 1., 0.], [1., 1., 0.], [1., 1., 1.]])
+        triangles = np.stack([vertices * scale for scale in (4., 1., 2., 4., 1.)])
+        _, _, _, groups = pane_reflection._facing(triangles, np.zeros(3))
+        np.testing.assert_array_equal(groups, [2, 0, 1, 2, 0])
 
     def test_rooflights_and_empty_batches_need_no_vertical_mirror(self):
         eye = np.array([0.0, 0.0, 1.0])
