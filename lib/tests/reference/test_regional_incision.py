@@ -24,6 +24,26 @@ from outshine.world.regional import TerrainSeam, tile_surface
 
 
 class RegionalIncisionTest(unittest.TestCase):
+    def test_hillslope_uses_one_clearance_for_fixed_and_fading_contacts(self):
+        source = SimpleNamespace(lon=0., lat=0., metres=np.array([111000., 111000.]))
+        bounds = (-150, -150, 150, 150)
+        xy = np.column_stack((np.linspace(-150, 150, 1025), np.zeros(1025)))
+        gradient = np.broadcast_to([0.33, 0.12], xy.shape)
+        building = shapely.segmentize(shapely.box(35, -40, 70, 40), 0.25)
+        index = ReliefObstacles.build([building], 8.)
+        for reserve in (building, shapely.Polygon(), index):
+            for spacing in (5., 16.):
+                raw = regional_hillslope_relief(source, xy, gradient, spacing, reserve=reserve)
+                expected = protect_regional_relief(
+                    xy, raw, bounds, 12., reserve, max(24., 2 * spacing),
+                )
+                with patch.object(index, "clearance", wraps=index.clearance) as query:
+                    actual = regional_hillslope_relief(
+                        source, xy, gradient, spacing, reserve=reserve, bounds=bounds, local_radius=12.,
+                    )
+                    self.assertEqual(query.call_count, int(reserve is index))
+                np.testing.assert_array_equal(actual, expected)
+
     def test_indexed_clearance_bounds_the_true_distance_including_holes_and_lines(self):
         # A wide shell and a courtyard both have points far from any edge.
         shell = shapely.box(-80, -80, 80, 80).difference(shapely.box(-30, -30, 30, 30))
