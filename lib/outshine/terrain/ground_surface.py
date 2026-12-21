@@ -800,11 +800,13 @@ def at_grade_routes(
     road_axes, paths = {}, []
     eligible = set()
     retained_routes = ground_route_parts(carried_road_axes, carried_routes)
+    origin = shapely.Point(0, 0) if focal is not None else None
     for geom, props in features:
         kind = route_class(props)
         width = at_grade_width(props)
         if width is None:
             continue
+        linear = type(geom) in (shapely.LineString, shapely.MultiLineString)
         blocked = (
             walk_cuts.get((props.get("id"), geom))
             if walk_cuts and kind == "path"
@@ -813,7 +815,7 @@ def at_grade_routes(
         if (
             replaced_paths
             and props.get("subclass") in {"footway", "steps"}
-            and geom.geom_type.endswith("LineString")
+            and linear
         ):
             kept = [
                 part
@@ -828,16 +830,17 @@ def at_grade_routes(
             if not kept:
                 continue
             geom = shapely.union_all(kept)
+            linear = type(geom) in (shapely.LineString, shapely.MultiLineString)
         if (
             focal is not None
-            and geom.geom_type.endswith("LineString")
-            and width * focal < 0.85 * geom.distance(shapely.Point(0, 0))
+            and linear
+            and width * focal < 0.85 * geom.distance(origin)
         ):
             continue
         material = (
             path_material(props) if kind == "path" else carriageway_material(props)
         )
-        if geom.geom_type.endswith("LineString"):
+        if linear:
             if (
                 sand_area is not None
                 and kind == "path"
@@ -849,7 +852,8 @@ def at_grade_routes(
                 # Walking across sand does not require a separately fitted
                 # tread. Keep the mapped route usable over the natural support.
                 blocked = sand_area if blocked is None else blocked.union(sand_area)
-            for part in shapely.get_parts(geom):
+            parts = (geom,) if type(geom) is shapely.LineString else shapely.get_parts(geom)
+            for part in parts:
                 if part.is_empty:
                     continue
                 axes = retained_routes(part, props, carriageway=material in CARRIAGEWAY_MATERIALS)
