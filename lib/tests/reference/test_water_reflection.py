@@ -53,6 +53,48 @@ class WaterReflectionTests(TestCase):
         lake.heights.assert_called_once()
         distant.heights.assert_called_once()
 
+    def test_steep_view_skips_distant_shores_and_rechecks_after_travel(self):
+        from unittest.mock import patch
+
+        from outshine.rendering import water_reflection
+
+        lake = flat_water(box(-50, 100, 50, 180), 0.)
+        river = flat_water(box(-50, 200, 50, 280), 0.)
+        river.profile = True
+        river.heights = lambda _, xy: xy[:, 1] * .001
+        camera = SimpleNamespace(
+            eye=np.array([0., 0., 5.]), look=np.array([0., .6, -.8]),
+            focal=707., frame=None, water_plan=[lake, river],
+        )
+        index = ReflectionReceivers(camera)
+        with patch.object(water_reflection, "receiver_distances", wraps=receiver_distances) as intersect:
+            self.assertEqual(reflection_planes(camera, receivers=index), ())
+            intersect.assert_not_called()
+        for north in (98., 198., 0.):
+            camera.eye[1] = north
+            expected = reflection_planes(camera, receivers=tuple(reflection_receivers(camera)))
+            actual = reflection_planes(camera, receivers=index)
+            self.assertEqual(len(actual), int(north > 0))
+            np.testing.assert_array_equal(
+                [p.coefficients() for p in actual], [p.coefficients() for p in expected],
+            )
+        camera.look = np.array([0., 1., 0.])
+        self.assertTrue(reflection_planes(camera, receivers=index))
+
+    def test_receiver_drop_accounts_for_curvature_away_from_frame_origin(self):
+        frame = LocalMetricFrame(37.18, 9.71, 0., (88775., 110984.))
+        lake = flat_water(box(-100., 5040., 100., 5160.), 0.)
+        camera = SimpleNamespace(
+            eye=np.array([0., 5000., 1.]), frame=frame, water_plan=[lake],
+        )
+        # A flat plane would intersect after 20 m. At this northing the
+        # ellipsoid drops almost two metres, putting the hit inside the lake.
+        (_, plane, _), = ReflectionReceivers(camera).at(camera, min_slope=.05)
+        ray = np.array([[0., 1., -.05]])
+        distance, = receiver_distances(camera.eye, ray, plane)
+        self.assertGreater(distance, 40.)
+        self.assertLess(distance, 160.)
+
     def test_reflection_clip_preserves_the_first_visible_normal(self):
         try:
             from outshine.rendering import glsl

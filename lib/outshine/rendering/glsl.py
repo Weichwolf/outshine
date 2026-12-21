@@ -3030,7 +3030,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     origin_eye = world.eye
     origin_support = world.support
     receiver_index = ReflectionReceivers(world) if rotating else None
-    receivers = tuple(receiver_index.at(world)) if rotating else None
     banks = []
     if rotating:
         banks = [PaneBank.prepare(v, f, world.eye) for v, f in panes if len(f)]
@@ -3045,8 +3044,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         for score, candidate in candidates:
             if score > best:
                 best, pane = score, candidate
-        current = receivers if world.eye is origin_eye else receiver_index.at(world)
-        planes = reflection_planes(world, receivers=current)
+        planes = reflection_planes(world, receivers=receiver_index)
         scale = max(1.0, 2.0 / np.linalg.norm(up))
         wide = m.copy()
         wide[:2] /= scale
