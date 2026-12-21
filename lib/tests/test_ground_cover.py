@@ -15,6 +15,18 @@ def ordered(product):
 
 
 class CoverChecks(unittest.TestCase):
+    def test_tile_queries_can_skip_ids_without_changing_site_order(self):
+        for density, side in ((0, 2), (3, 2), (3, 20), (12, 20)):
+            with self.subTest(density=density, side=side):
+                plan = GroundCoverPlan(718, density)
+                bounds = ((-0.25, -0.75), (side, side))
+                full = plan.sites(*bounds)
+                compact = plan.sites(*bounds, include_ids=False)
+                self.assertIsNone(compact["ids"])
+                self.assertEqual(full["ids"].shape, (len(compact["xy"]), 3))
+                for key in ("xy", "marks"):
+                    np.testing.assert_array_equal(compact[key], full[key])
+
     def test_negative_cells_and_adjacent_queries_exactly_partition_whole_plan(self):
         plan = GroundCoverPlan(718, 75, 0.5)
         whole = plan.sites((-2.3, -1.7), (1.4, 2.6))

@@ -152,8 +152,8 @@ def plant_windows(lo, hi, footprint, anchor, metres):
                 yield anchor + [x, y] / metres, anchor + end / metres
 
 
-def bounded_sites(plan, lower, upper):
-    sites = plan.sites(lower, upper, max_cells=65536)
+def bounded_sites(plan, lower, upper, *, include_ids=True):
+    sites = plan.sites(lower, upper, max_cells=65536, include_ids=include_ids)
     if sites is not None:
         yield sites
         return
@@ -166,8 +166,8 @@ def bounded_sites(plan, lower, upper):
     )
     left, right = upper.copy(), lower.copy()
     left[axis] = right[axis] = midpoint
-    yield from bounded_sites(plan, lower, left)
-    yield from bounded_sites(plan, right, upper)
+    yield from bounded_sites(plan, lower, left, include_ids=include_ids)
+    yield from bounded_sites(plan, right, upper, include_ids=include_ids)
 
 
 def _tile_batches(plan, lower, upper, slot):
@@ -177,7 +177,7 @@ def _tile_batches(plan, lower, upper, slot):
             yield cached
             return
     count = 0
-    for count, sites in enumerate(bounded_sites(plan, lower, upper), 1):
+    for count, sites in enumerate(bounded_sites(plan, lower, upper, include_ids=False), 1):
         yield sites["xy"], sites["marks"]
     if slot is not None and count == 1:
         store_sites(slot, plan, lower, upper, sites)
@@ -226,7 +226,8 @@ def tile_sites(
             local_lo, local_hi = (np.array([first, last]) - sw) * metres
             for positions, marks in _tile_batches(plan, local_lo, local_hi, slot):
                 xy = (sw - anchor + positions / metres) * source.metres
-                keep = np.sum((xy - centre) ** 2, axis=1) < radius**2
+                dx, dy = (xy - centre).T
+                keep = dx**2 + dy**2 < radius**2
                 if component_index is not None:
                     candidates = np.flatnonzero(keep)
                     matches, _ = component_index.query(
@@ -236,5 +237,7 @@ def tile_sites(
                     keep[candidates[matches]] = True
                 elif footprint is not None:
                     shapely.contains_xy(footprint, *xy.T, out=keep, where=keep)
-                if keep.any():
+                if len(keep) and keep.all():
+                    yield xy, marks
+                elif keep.any():
                     yield xy[keep], marks[keep]
