@@ -1,6 +1,7 @@
 """Metre-scale cupped leaves and folded grass ribbons with analytical normals."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 
@@ -168,40 +169,19 @@ class Blade:
             or not 1 <= across <= 32
         ):
             raise ValueError("transverse segment count between one and 32 required")
-        t = np.linspace(0, 1, segments + 1)
-        if self.petiole > 0 and self.base_fill > 0:
-            t = np.insert(t, 0, -self.petiole / self.length)
-        u, v = np.meshgrid(t, np.linspace(-1, 1, 2 * across + 1), indexing="ij")
-        positions, _, _ = self.evaluate(u, v, np.where(v < 0, -1, 1))
-        indices = np.arange(positions.size // 3).reshape(-1, 2 * across + 1)
-        indices[-1] = indices[-1, across]
-        if self.base_fill == 0:
-            indices[0] = indices[0, across]
-        a, b = indices[:-1, :-1], indices[:-1, 1:]
-        d, c = indices[1:, :-1], indices[1:, 1:]
-        faces = np.stack(
-            (np.stack((a, b, c), axis=-1), np.stack((a, c, d), axis=-1)), axis=2
-        ).reshape(-1, 3)
-        keep = (
-            (faces[:, 0] != faces[:, 1])
-            & (faces[:, 1] != faces[:, 2])
-            & (faces[:, 0] != faces[:, 2])
+        petiole = self.petiole > 0 and self.base_fill > 0
+        t, s, side, joint, vertices, faces, corners = _blade_grid(
+            int(segments), int(across), petiole, self.base_fill == 0
         )
-        column_side = np.where(np.arange(2 * across) < across, -1, 1)
-        sides = np.broadcast_to(column_side[None, :, None], (*a.shape, 2)).ravel()[keep]
-        faces = faces[keep].astype(np.int32)
-        used, inverse = np.unique(faces, return_inverse=True)
-        normals = self.evaluate(
-            u.reshape(-1)[faces],
-            v.reshape(-1)[faces],
-            np.asarray(sides)[:, None],
-            petiole_side=np.any(u.reshape(-1)[faces] < 0, axis=1)[:, None],
-        )[1]
+        if petiole:
+            t = t.copy()
+            t[t < 0] = -self.petiole / self.length
+        positions, normals, _ = self.evaluate(t, s, side, petiole_side=joint)
         result = {
-            "vertices": positions.reshape(-1, 3)[used],
-            "faces": inverse.reshape(-1, 3).astype(np.int32),
-            "normals": normals.reshape(-1, 3),
-            "parameters": np.column_stack((u.reshape(-1)[used], v.reshape(-1)[used])),
+            "vertices": positions[vertices],
+            "faces": faces.copy(),
+            "normals": normals[corners],
+            "parameters": np.column_stack((t[vertices], s[vertices])),
         }
         _validate_mesh(result)
         return result
@@ -232,6 +212,45 @@ class Blade:
             )
             total += width * self.petiole * cross_length
         return total
+
+
+@lru_cache(maxsize=16)
+def _blade_grid(segments, across, petiole, pointed):
+    """Share sampling and connectivity. The petiole row gets its length per blade."""
+    t = np.linspace(0, 1, segments + 1)
+    if petiole:
+        t = np.insert(t, 0, -1.0)
+    u, v = np.meshgrid(t, np.linspace(-1, 1, 2 * across + 1), indexing="ij")
+    indices = np.arange(u.size).reshape(-1, 2 * across + 1)
+    indices[-1] = indices[-1, across]
+    if pointed:
+        indices[0] = indices[0, across]
+    a, b = indices[:-1, :-1], indices[:-1, 1:]
+    d, c = indices[1:, :-1], indices[1:, 1:]
+    faces = np.stack(
+        (np.stack((a, b, c), axis=-1), np.stack((a, c, d), axis=-1)), axis=2
+    ).reshape(-1, 3)
+    keep = (
+        (faces[:, 0] != faces[:, 1])
+        & (faces[:, 1] != faces[:, 2])
+        & (faces[:, 0] != faces[:, 2])
+    )
+    column_side = np.where(np.arange(2 * across) < across, -1, 1)
+    sides = np.broadcast_to(column_side[None, :, None], (*a.shape, 2)).ravel()[keep]
+    faces = faces[keep]
+    # Evaluate each distinct one-sided sample once. Corners across the
+    # midrib or petiole joint share a position but may need different normals.
+    joint = np.any(u.ravel()[faces] < 0, axis=1)
+    keys = 4 * faces + (2 * joint + (sides > 0))[:, None]
+    samples, corners = np.unique(keys.ravel(), return_inverse=True)
+    points = samples // 4
+    _, vertices, index = np.unique(points, return_index=True, return_inverse=True)
+    faces = index[corners].reshape(-1, 3).astype(np.int32)
+    side = 2 * (samples % 2) - 1
+    return (
+        u.ravel()[points], v.ravel()[points], side, (samples & 2) != 0,
+        vertices, faces, corners.astype(np.int32),
+    )
 
 
 def _validate_mesh(mesh):
