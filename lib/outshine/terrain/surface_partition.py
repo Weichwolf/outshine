@@ -147,7 +147,7 @@ def route_footprints(group, nw, se, domain, focal, *, sand_area=None, cache=None
 
     if cache is None or not features:
         return fit()
-    recipe = ("routes-v6", shapely.__version__, shapely.geos_version, np.__version__, focal, ROUTE_MATERIALS)
+    recipe = ("routes-v7", shapely.__version__, shapely.geos_version, np.__version__, focal, ROUTE_MATERIALS)
     digest = sha256(repr(recipe).encode())
     digest.update(repr([props for _, props in features]).encode())
     shapes = [domain, *(geometry for geometry, _ in features)]
@@ -173,9 +173,9 @@ def clipped_routes(routes, tile, *, cache):
         cache = None
 
     def clip():
-        return shapely.GeometryCollection([clip_route_surface(area, tile) for area in surfaces])
+        return shapely.GeometryCollection([clip_route_surface(area, tile, regional=True) for area in surfaces])
 
-    recipe = ("route-cuts-v2", shapely.__version__, shapely.geos_version, ROUTE_MATERIALS)
+    recipe = ("route-cuts-v3", shapely.__version__, shapely.geos_version, ROUTE_MATERIALS)
     return shapely.get_parts(cached_layout(cache, recipe, inputs, clip))
 
 
