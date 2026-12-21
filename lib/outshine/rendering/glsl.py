@@ -118,6 +118,7 @@ from outshine.rendering.lunar import (
     reflected_moon_parameters,
     visible_lunar_image,
 )
+from outshine.rendering.material_block import MATERIAL_BINDING, MaterialBlock
 from outshine.rendering.pane_reflection import (
     MIN_SCREEN_FRACTION,
     PaneBank,
@@ -310,7 +311,7 @@ ATLAS_COVER_MAPS = {
 }
 
 
-def shader(path):
+def shader(path, *, material_block=None):
     src = path.read_text()
     if path.name == "local_skylight.glsl":
         columns, rows = SKYLIGHT_ATLAS_TILES
@@ -330,6 +331,8 @@ def shader(path):
         )
 
     def include(m):
+        if material_block is not None and m[1] == "surface_parameters.glsl":
+            return material_block.declaration
         return shader(HERE / m[1])
 
     return re.sub(r'^#include "([^"]+)"', include, src, flags=re.MULTILINE)
@@ -1688,7 +1691,13 @@ def _surface_parameters(
 class SurfaceMaterials:
     """Own packed material parameters for a single fitted scene and shader."""
 
-    def __init__(self, ctx, prog, textures, terrain, world, bed_map):
+    def __init__(self, ctx, prog, textures, terrain, world, bed_map, block=None):
+        self.block = block
+        self.pane = None
+        self.binds = 0
+        if block is not None:
+            block.bind_program(prog)
+            self.pane = block.upload({"surface": (*PANE_TRANSMISSION, PANE_ROUGHNESS), "glassIor": GLASS_IOR})
         self.prog = prog
         self.inputs = (
             ctx, textures, terrain, world.detail_frame, bed_map,
@@ -1702,6 +1711,8 @@ class SurfaceMaterials:
 
     def _prepare(self, batch):
         values, bindings = _surface_parameters(*self.inputs, batch)
+        if self.block is not None:
+            return self.block.upload(values), tuple(bindings.items())
         packed = {}
         for name, value in values.items():
             uniform = self.prog[name]
@@ -1739,22 +1750,26 @@ class SurfaceMaterials:
                 if variant is None:
                     variant = self.variants[key] = self._prepare(batch)
                 uniforms, bindings = variant
-                # Repeated material pairs need only test fields that the
-                # preceding variant did not already set to the same bytes.
-                # Optional fields may still be active from an earlier draw.
-                pair = previous, key
-                changes = self.transitions.get(pair)
-                if changes is None:
-                    changes = uniforms.items()
-                    if previous is not None and len(self.transitions) < 2048:
-                        before = self.variants[previous][0]
-                        changes = tuple((u, data) for u, data in changes if before.get(u) != data)
-                        self.transitions[pair] = changes
-                for uniform, data in changes:
-                    if active.get(uniform) != data:
-                        uniform.write(data)
-                        active[uniform] = data
-                        self.writes += 1
+                if self.block is not None:
+                    uniforms.bind_to_uniform_block(MATERIAL_BINDING)
+                    self.binds += 1
+                else:
+                    # Repeated material pairs need only test fields that the
+                    # preceding variant did not already set to the same bytes.
+                    # Optional fields may still be active from an earlier draw.
+                    pair = previous, key
+                    changes = self.transitions.get(pair)
+                    if changes is None:
+                        changes = uniforms.items()
+                        if previous is not None and len(self.transitions) < 2048:
+                            before = self.variants[previous][0]
+                            changes = tuple((u, data) for u, data in changes if before.get(u) != data)
+                            self.transitions[pair] = changes
+                    for uniform, data in changes:
+                        if active.get(uniform) != data:
+                            uniform.write(data)
+                            active[uniform] = data
+                            self.writes += 1
                 for unit, texture in bindings:
                     if bound.get(unit) is not texture:
                         texture.use(unit)
@@ -1768,10 +1783,12 @@ class SurfaceMaterials:
         return glazing
 
 
-def draw_glazing(ctx, target, prog, draws):
+def draw_glazing(ctx, target, prog, draws, *, pane=None):
     glazing = [batch for batch in draws if batch.name == WINDOW_GLAZING]
     if not glazing:
         return
+    if pane is not None:
+        pane.bind_to_uniform_block(MATERIAL_BINDING)
     colour_mask = target.color_mask
     depth_mask = target.depth_mask
     target.color_mask = (False, False, False, False)
@@ -1793,12 +1810,14 @@ def draw_glazing(ctx, target, prog, draws):
             moderngl.ZERO,
             moderngl.ONE,
         )
-        prog["surface"].value = (*PANE_TRANSMISSION, PANE_ROUGHNESS)
+        if pane is None:
+            prog["surface"].value = (*PANE_TRANSMISSION, PANE_ROUGHNESS)
         prog["glazingPass"].value = 3
         for batch in glazing:
             batch.vao.render(instances=len(batch.placements))
         ctx.blend_func = (moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA)
-        prog["glassIor"].value = GLASS_IOR
+        if pane is None:
+            prog["glassIor"].value = GLASS_IOR
         prog["glazingPass"].value = 2
         for batch in glazing:
             batch.vao.render(instances=len(batch.placements))
@@ -2066,7 +2085,7 @@ def capture_reflections(
                 set_visibility_layers(prog, world, altitude)
             prog["reflectionClip"].value = reflection_clip(plane, pane)
             glazing = materials.draw_view(ctx, draws, matrix, capture=True)
-            draw_glazing(ctx, capture, prog, glazing)
+            draw_glazing(ctx, capture, prog, glazing, pane=materials.pane)
     prog["reflectionCapture"].value = False
     prog["eye"].value = tuple(world.eye)
     if world.visibility_layers:
@@ -2808,7 +2827,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         ).reshape(*SKY_ENVIRONMENT_SIZE[::-1], 3)
         lighting_target.release()
         source = sky_radiance_texture(ctx, radiance)
-    fragment = shader(HERE / "reference.frag")
+    block = MaterialBlock(ctx, resources, shader(HERE / "surface_parameters.glsl")) if rotating else None
+    vertex = shader(HERE / "reference.vert", material_block=block)
+    fragment = shader(HERE / "reference.frag", material_block=block)
     sky_volume = skylight_volume(world, street_sky)
     # The woodland probe follows the viewing direction. Its shader may be
     # needed later even when the initial heading faces away from the trees.
@@ -2825,7 +2846,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             "#version 410 core", "#version 410 core\n#define OUTSHINE_SPOTLIGHTS", 1
         )
     prog = ctx.program(
-        vertex_shader=shader(HERE / "reference.vert"),
+        vertex_shader=vertex,
         fragment_shader=fragment,
     )
     prog["viewProjection"].write(m.T.astype("f4").tobytes())
@@ -2928,7 +2949,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     prog["mineralWavePhase"].value = tuple(mineral_phase)
     prog["mineralWaveWeights"].value = REGIONAL_WAVE_WEIGHTS
     prog["detailWaves"].write(WAVES.astype("f4").tobytes())
-    prog["waveMetres"].value = tuple(WARP_METRES)
     prog["broadWaveStretch"].value = WAVE_STRETCH[1]
     prog["fineWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[0]))
     prog["broadWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[1]))
@@ -3266,7 +3286,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         )
         empty = ctx.framebuffer([fields[0]])
         geometry = ctx.framebuffer([scene_colour, *fields], scene_depth)
-    materials = SurfaceMaterials(ctx, prog, textures, terrain_maps, world, bed_map)
+    materials = SurfaceMaterials(ctx, prog, textures, terrain_maps, world, bed_map, block)
     transmission = resources.enter_context(TransmissionPass(ctx, rotating=rotating))
     buffers = resources.enter_context(FrameBuffers(ctx, readable_depth=rotating))
     attachments = fields
@@ -3365,6 +3385,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         cpu_start = thread_time()
         before = len(textures)
         materials.writes = 0
+        materials.binds = 0
         queries = {}
 
         @contextmanager
@@ -3529,7 +3550,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 defaults[0].use(unit)
         with measure("overlay"):
             snowflakes = draw_snow(ctx, world, m, radiance, config["seed"])
-            draw_glazing(ctx, target, prog, glazing)
+            draw_glazing(ctx, target, prog, glazing, pane=materials.pane)
         for shadow in shadow_maps:
             shadow.release()
         if caustics is not None:
@@ -3557,6 +3578,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             "drain_ms": (finished - submitted) * 1000,
             **{f"{name}_gpu_ms": query.elapsed * 1e-6 for name, query in queries.items()},
             "surface_uniform_writes": materials.writes,
+            "surface_block_binds": materials.binds,
             "surface_variants": len(materials.variants),
             "static_mesh_bytes": mesh_bytes,
             "view_instance_bytes": view_bytes,

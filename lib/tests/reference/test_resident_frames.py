@@ -1,5 +1,5 @@
 import unittest
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -137,6 +137,60 @@ class ResidentFramesTest(unittest.TestCase):
             self.assertEqual([n for _, n in history[-6:]], [11, 11, 11, 12, 12, 13])
             materials.draw([plain, dry])
             self.assertEqual([n for _, n in history[-2:]], [14, 15])
+
+    def test_resident_material_blocks_restore_variant_after_glazing(self):
+        from outshine.rendering import glsl
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx, ExitStack() as resources:
+            block = glsl.MaterialBlock(ctx, resources, glsl.shader(glsl.HERE / "surface_parameters.glsl"))
+            fragment = "#version 410 core\n" + block.declaration + """
+out vec4 colour;
+void main() {
+    if (gl_FragCoord.x < 1.) colour = vec4(surface.rgb, glassIor);
+    else colour = vec4(detailScale.z, landscapeBlend.y, float(terrainCoverMode),
+                       worldDetail && smoothBedRelief.y ? 1. : 0.);
+}
+"""
+            program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+            resources.callback(program.release)
+            target = ctx.simple_framebuffer((2, 1), components=4, dtype="f4")
+            resources.callback(target.release)
+            target.use()
+            quad = ctx.vertex_array(program, [])
+            resources.callback(quad.release)
+            world = SimpleNamespace(weather_state=None, detail_frame=None, exterior_entrance_light_level=1.)
+            materials = glsl.SurfaceMaterials(ctx, program, {}, {}, world, None, block)
+            batch = SimpleNamespace(
+                name="ground", has_support_normals=False, world_detail=True,
+                pavement_response=(1., 0.), placements=[1], vao=Mock(),
+            )
+            batch.vao.render.side_effect = lambda instances: quad.render(vertices=3)
+            values = {
+                "surface": (.25, .5, .75, 1.), "glassIor": 1., "worldDetail": True,
+                "smoothBedRelief": (False, True), "detailScale": (2., 4., 8.),
+                "landscapeBlend": (0., .125), "terrainCoverMode": 3,
+            }
+
+            def pixels():
+                return np.frombuffer(target.read(components=4, dtype="f4"), "f4").reshape(2, 4)
+
+            with patch.object(glsl, "_surface_parameters", return_value=(values, {})) as prepare:
+                materials.draw([batch, batch])
+                expected = pixels()
+                np.testing.assert_array_equal(expected, [[.25, .5, .75, 1.], [8., .125, 3., 1.]])
+                materials.pane.bind_to_uniform_block(glsl.MATERIAL_BINDING)
+                quad.render(vertices=3)
+                np.testing.assert_allclose(pixels()[0], [*glsl.PANE_TRANSMISSION, glsl.GLASS_IOR])
+                np.testing.assert_array_equal(pixels()[1], 0)
+                materials.draw([batch])
+                np.testing.assert_array_equal(pixels(), expected)
+                prepare.assert_called_once()
+                self.assertEqual((materials.binds, materials.writes), (2, 0))
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_reused_targets_clear_old_light_and_restore_display_bindings(self):
         try:

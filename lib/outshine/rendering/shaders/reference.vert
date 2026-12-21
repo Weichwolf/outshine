@@ -6,7 +6,7 @@ in float runoffDrop;
 in vec4 offsetAngle;
 in float scale;
 uniform mat4 viewProjection;
-uniform bool worldDetail;
+#include "surface_parameters.glsl"
 uniform vec3 eye;
 out vec3 point;
 out vec3 eyeOffset;
