@@ -920,7 +920,7 @@ void main() {
             selector = glsl.ViewInstances(ctx, stack, [batch], vao)
             if not selector.jobs:
                 self.skipTest("No compute or indirect draw support")
-            depth = ctx.depth_texture((97, 65))
+            depth = ctx.depth_texture((97, 130))
             stack.callback(depth.release)
             depth.compare_func = ""
             target = ctx.framebuffer(depth_attachment=depth)
@@ -928,10 +928,12 @@ void main() {
             target.use()
             matrix = np.eye(4, dtype="f4")
             matrix[3] = (0, 0, 1, 0)
-            for hole, kept in ((False, [2, 3]), (True, [0, 2, 3]), (False, [2, 3])):
-                target.clear(depth=np.log2(1.75) / np.log2(240001.))
-                if hole:
-                    target.clear(depth=1., viewport=(23, 31, 1, 1))
+            # Two mirror slots share a depth texture. Only the second has
+            # a one-pixel hole through which the left instance is visible.
+            target.clear(depth=np.log2(1.75) / np.log2(240001.))
+            target.clear(depth=1., viewport=(23, 65 + 31, 1, 1))
+            for y, kept in ((0, [2, 3]), (65, [0, 2, 3]), (0, [2, 3])):
+                ctx.viewport = (0, y, 97, 65)
                 list(glsl.view_batches(ctx, program, [batch], matrix, indirect=selector, depth=depth))
                 selector.finish()
                 ctx.memory_barrier(glsl.moderngl.BUFFER_UPDATE_BARRIER_BIT)

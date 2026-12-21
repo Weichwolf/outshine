@@ -16,6 +16,7 @@ uniform vec4 offsets;
 uniform vec2 slack;
 
 uniform sampler2D opaqueDepth;
+uniform ivec4 depthViewport;
 uniform mat4 projection;
 uniform vec3 rowLength;
 uniform bool useDepth;
@@ -29,15 +30,16 @@ bool hidden(vec4 sphere, float guard) {
     if (nearW <= 0.) return false;
     float farW = clip.w + radius.z;
     vec2 a = clip.xy - radius.xy, b = clip.xy + radius.xy;
-    vec2 scale = .5 * vec2(textureSize(opaqueDepth, 0));
+    // Mirror captures share one depth atlas. Project into the active slot.
+    vec2 scale = .5 * vec2(depthViewport.zw);
     vec2 lo = clamp(min(a / nearW, a / farW), -1., 1.);
     vec2 hi = clamp(max(b / nearW, b / farW), -1., 1.);
     // Expand beyond rasterizer subpixel rounding. Skip large footprints
     // to bound the cost of a fully occluded instance.
     ivec2 first = ivec2(floor((lo + 1.) * scale - .125));
     ivec2 last = ivec2(ceil((hi + 1.) * scale + .125));
-    first = max(first, ivec2(0));
-    last = min(last, textureSize(opaqueDepth, 0));
+    first = depthViewport.xy + max(first, ivec2(0));
+    last = depthViewport.xy + min(last, depthViewport.zw);
     if (any(greaterThan(last - first, ivec2(160)))) return false;
     // Match reference.frag's logarithmic depth, retaining close ties.
     // Probe the centre first, then require all texels to be nearer.
