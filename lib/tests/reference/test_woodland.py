@@ -66,12 +66,12 @@ from scipy.spatial import cKDTree
 
 
 class WoodlandTest(unittest.TestCase):
-    def test_probe_families_only_share_distant_crowns_of_one_form_and_season(self):
+    def test_probe_families_only_share_clustered_broadleaves_of_one_form_and_season(self):
         templates = {
             key: [(0, 0, 0, 0, 1)] for key in (
                 ("oak", 0, 32, False, 0), ("oak", 0, 128, True, 0),
                 ("oak", 1, 128, True, 0), ("oak", 0, 128, True, 1),
-                ("beech", 0, 128, True, 0), ("oak", 0, 16, True, 0),
+                ("beech", 0, 128, True, 0), ("oak", 0, 16, True, 0), ("oak", 0, 4, True, 0),
             )
         }
         plans = {(species, form): object() for species, form, *_ in templates}
@@ -79,8 +79,19 @@ class WoodlandTest(unittest.TestCase):
             batches = _tree_templates(plans, templates, 1., True)
             families = [getattr(mesh, "probe_family", None) for _, _, mesh, _ in batches]
         self.assertIs(families[0], families[1])
+        self.assertIs(families[0], families[-2])
         self.assertEqual(len(set(families)), 5)
         self.assertIsNone(families[-1])
+
+    def test_clustered_bark_is_only_available_for_trees_with_template_stems(self):
+        plans = {("oak", 0): stand_plan("oak", 0)}
+        templates = {
+            ("oak", 0, step, rooted, 0): [(0, 0, 0, 0, 1)]
+            for step in (16, 32, 128) for rooted in (True, False)
+        }
+        for key, (_, _, meshes, _) in zip(templates, _tree_templates(plans, templates, 1., True), strict=True):
+            self.assertIsNotNone(meshes.probe_family)
+            self.assertEqual("oak bark" in meshes, not key[3])
 
     def test_shared_crowns_preserve_stem_variants_and_sky_geometry_in_either_order(self):
         plan = stand_plan("oak", 0)

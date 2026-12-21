@@ -935,21 +935,21 @@ def upload(
     )
 
 
-def _probe_foliage(ctx, prog, resources, families):
-    """Borrow the coarsest resident crown buffers without moving any tree."""
+def _probe_tree_meshes(ctx, prog, resources, families):
+    """Borrow coarser resident foliage and scaffold buffers at the same placements."""
     probes = {}
     for family in families.values():
-        _, crown, vertices = max(family, key=lambda item: item[0])
+        _, coarse, vertices = max(family, key=lambda item: item[0])
         for _, batch, _ in family:
-            if batch.indices.size <= crown.indices.size:
+            if batch.indices.size <= coarse.indices.size:
                 continue
-            vao = surface_vao(ctx, prog, crown.points, crown.indices, batch.instances, crown.attributes)
+            vao = surface_vao(ctx, prog, coarse.points, coarse.indices, batch.instances, coarse.attributes)
             resources.callback(vao.release)
             bounds = world_caster_bounds(np.asarray(vertices, dtype="f4"), batch.placements)
             centres, axes = bounds
             spheres = np.column_stack((centres, np.linalg.norm(axes, axis=(1, 2))))
             probes[id(batch)] = replace(
-                crown, vao=vao, placements=batch.placements, instances=batch.instances,
+                coarse, vao=vao, placements=batch.placements, instances=batch.instances,
                 bounds=bounds, spheres=spheres, fixed_box=None, sky_bounds=None,
             )
     return probes
@@ -3183,9 +3183,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 caster = upload(ctx, prog, name, *grouped[1], plants)
                 if caster is not None:
                     skylight_foliage[id(batch)] = caster
-            if batch is not None and family is not None and name == "foliage":
-                probe_families.setdefault(family, []).append((group, batch, vertices))
-    probe_foliage = _probe_foliage(ctx, prog, resources, probe_families)
+            if batch is not None and family is not None and (name == "foliage" or name.endswith(" bark")):
+                probe_families.setdefault((family, name), []).append((group, batch, vertices))
+    probe_trees = _probe_tree_meshes(ctx, prog, resources, probe_families)
     probe_families.clear()
     crown_sites = world.rendered_crown_sites
     for _, meshes, plants in chain(
@@ -3520,7 +3520,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         def bind_view(batch, stream):
             return surface_vao(ctx, prog, batch.points, batch.indices, stream, batch.attributes)
 
-        candidates = chain(draws, skylight_foliage.values(), probe_foliage.values())
+        candidates = chain(draws, skylight_foliage.values(), probe_trees.values())
         selector = ViewInstances(ctx, resources, candidates, bind_view, view_parts)
         view_parts.clear()
         if selector.jobs:
@@ -3558,12 +3558,12 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     colour_draws = _SceneBatches(batch for batch in draws if id(batch) not in hidden)
     if prepass is not None:
         materials.prepare_depth(ctx, colour_draws, buffers)
-    # Use area-weighted leaf clusters only for the low-resolution diffuse
-    # captures. Camera, mirrors and direct shadows keep their own geometry.
+    # Only low-resolution diffuse captures borrow coarser tree meshes.
+    # Camera, mirrors and direct shadows keep their own geometry.
     light_draws = colour_draws
-    light_foliage = skylight_foliage | probe_foliage
-    if rotating and light_foliage:
-        light_draws = _SceneBatches(light_foliage.get(id(batch), batch) for batch in colour_draws)
+    light_meshes = skylight_foliage | probe_trees
+    if rotating and light_meshes:
+        light_draws = _SceneBatches(light_meshes.get(id(batch), batch) for batch in colour_draws)
 
     def draw_frame(look, *, offset_east_north_m=None):
         nonlocal retained_sky
@@ -3753,7 +3753,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if rotating:
             for batch in draws:
                 batch.release_views()
-            for batch in light_foliage.values():
+            for batch in light_meshes.values():
                 batch.release_views()
         with measure("display"):
             display = resolve() if rotating else target
