@@ -160,3 +160,24 @@ Use the smallest fixture that exposes the change. Open the renders and compare
 with dated photos and earlier results. See the
 [generation methods](../doc/references/procedural/outshine-generation.md) for
 research and known gaps.
+
+## Frame budget
+
+Use two accepted 1280 × 720 GLSL PNGs from a short walk with the same scene
+settings and a populated source cache. Run from the repository root.
+
+```sh
+nice -n 10 python lib/experiments/render/measure_frames.py --cache build/reference-sources \
+  build/shots/places/start.png build/shots/places/step.png
+```
+
+The probe starts one process per frame and measures through PNG completion
+and process exit. The first frame starts with an empty derived cache. The
+step and return share that cache. Each frame must take less than 60 seconds.
+Outputs go directly into `build/shots/experiments/`.
+
+The probe returns zero when all three frames meet the time limit, use
+local tiles, match their reference inputs and reproduce the RGB pixels.
+Changed source receipts make a pair inconclusive. Refresh both sides with
+the same inputs. For intentional visual changes, inspect the output and
+movement before adopting new references. Keep the same time limit.

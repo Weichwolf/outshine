@@ -339,8 +339,8 @@ error and parallax to choose detailed geometry, clusters, impostors or filtered
 coverage. Keep the highest detail where the viewer can resolve it. Track
 generated, uploaded and submitted triangles and bytes by layer and pass.
 Compare the cost with visible coverage and indirect contributions. Inspect
-transitions during movement. Small image differences can be worth a measured
-speedup. Record the visible trade-off and preserve functional geometry.
+transitions during movement. Compare images using the same source revisions
+for each pair. Preserve visual quality and functional geometry as costs fall.
 
 Eliminate redundant work before accelerating a kernel. Compare bounded CPU
 batches with compute shaders for dense parallel stages such as cover fields,
