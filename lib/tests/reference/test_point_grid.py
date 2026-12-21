@@ -1,0 +1,55 @@
+"""Compare shared polygon decisions with per-point GEOS predicates."""
+
+import unittest
+
+import numpy as np
+import shapely
+from outshine.geometry.point_grid import PolygonGrid, rectangle_coverage
+
+
+class PolygonGridTest(unittest.TestCase):
+    def test_holes_islands_and_exact_boundaries(self):
+        outer = shapely.box(0, 0, 512, 512)
+        hole = shapely.box(64, 64, 448, 448)
+        island = shapely.Polygon([(128, 128), (384, 128), (256, 384)])
+        area = shapely.segmentize(shapely.MultiPolygon([outer.difference(hole), island]), 8)
+        grid = PolygonGrid(area)
+        corners = shapely.get_coordinates(area)
+        xy = np.vstack((
+            corners, np.nextafter(corners, np.inf), np.nextafter(corners, -np.inf),
+            [[0, 0], [512, 512], [64, 66], [447, 448], [192, 256], [1e10, 200], [256, -1e10]],
+            np.random.default_rng(73).uniform(-80, 600, (65537, 2)),
+        ))
+        for strict, predicate in ((True, shapely.contains_xy), (False, shapely.intersects_xy)):
+            for points in (xy, xy[::-1], xy.astype(np.float32)):
+                np.testing.assert_array_equal(grid.test(points, strict=strict), predicate(area, *points.T))
+        self.assertTrue(np.any(grid.table == 1))
+        self.assertTrue(np.any(grid.table == -1))
+
+    def test_thin_diagonal_and_long_unsegmented_edges(self):
+        coast = shapely.LineString([(-10, 4), (15, -20), (0, 50)]).buffer(.0001, quad_segs=64)
+        x = np.linspace(-10, 15, 40000)
+        y = 4 - (x + 10) * 24 / 25
+        points = np.vstack((np.column_stack((x, y)), np.column_stack((x, y + .001))))
+        np.testing.assert_array_equal(PolygonGrid(coast).test(points), shapely.intersects_xy(coast, *points.T))
+
+    def test_small_batches_collections_and_nonfinite_samples_use_exact_predicate(self):
+        ring = shapely.segmentize(shapely.box(-10, -10, 10, 10), .5)
+        points = np.zeros((65536, 2))
+        for area in (shapely.Polygon(), shapely.GeometryCollection([ring]), shapely.Point(0, 0)):
+            grid = PolygonGrid(area)
+            np.testing.assert_array_equal(grid.test(points), shapely.intersects_xy(area, *points.T))
+            self.assertIsNone(grid.table)
+        grid = PolygonGrid(ring)
+        points[0] = np.nan
+        for xy in (points, points[1:4]):
+            np.testing.assert_array_equal(grid.test(xy), shapely.intersects_xy(ring, *xy.T))
+            self.assertIsNone(grid.table)
+
+    def test_rectangle_marking_respects_empty_clipped_and_overlapping_ranges(self):
+        lower = np.array([(0, 0), (1, 2), (4, 4), (2, 3), (0, 0)])
+        upper = np.array([(3, 3), (4, 5), (4, 5), (3, 3), (3, 3)])
+        expected = np.zeros((4, 5), dtype=bool)
+        for (x, y), (u, v) in zip(lower, upper, strict=True):
+            expected[x:u, y:v] = True
+        np.testing.assert_array_equal(rectangle_coverage(expected.shape, lower, upper), expected)

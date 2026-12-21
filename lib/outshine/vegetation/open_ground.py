@@ -13,6 +13,7 @@ import shapely
 
 from outshine.geometry.geodesy import ecef, local_metric
 from outshine.geometry.mesh_buffers import ordered_rows
+from outshine.geometry.point_grid import PolygonGrid, rectangle_coverage
 from outshine.geometry.segment_crossings import segment_distance
 from outshine.sources.elevation import Elevation
 from outshine.terrain.cover_cache import cached_cover, cover_key
@@ -410,16 +411,8 @@ def _bank_reach(index, edges, xy, origin, span):
     size = shape.astype(np.intp)
     lower = np.clip(np.floor((bounds[:, :2] - origin) / step), 0, size).astype(np.intp)
     upper = np.clip(np.floor((bounds[:, 2:] - origin) / step) + 1, 0, size).astype(np.intp)
-    grid = np.zeros(size + 1, dtype=np.int32)
-    x, y = lower.T
-    u, v = upper.T
-    np.add.at(grid, (x, y), 1)
-    np.add.at(grid, (u, v), 1)
-    np.add.at(grid, (x, v), -1)
-    np.add.at(grid, (u, y), -1)
-    for axis in (0, 1):
-        grid.cumsum(axis=axis, out=grid)
-    return grid[tuple(np.floor((xy - origin) / step).astype(np.intp).T)] > 0
+    grid = rectangle_coverage(size, lower, upper)
+    return grid[tuple(np.floor((xy - origin) / step).astype(np.intp).T)]
 
 
 def _dense_bank_distances(index, xy):
@@ -498,6 +491,7 @@ class OpenGroundHabitat:
     substrate: NaturalSubstrate | None = None
     field_elevation: Elevation | None = field(default=None, repr=False, compare=False)
     field_key: str | None = field(init=False, default=None, repr=False, compare=False)
+    _water_grid: PolygonGrid = field(init=False, repr=False, compare=False)
     _banks: shapely.STRtree | None = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
@@ -510,6 +504,7 @@ class OpenGroundHabitat:
             else:
                 banks = shapely.STRtree(shapely.get_parts(water))
         object.__setattr__(self, "_banks", banks)
+        object.__setattr__(self, "_water_grid", PolygonGrid(self.water))
         if self.field_elevation is not None:
             object.__setattr__(self, "field_key", _ground_field_key(self, self.field_elevation))
 
@@ -575,7 +570,7 @@ class OpenGroundHabitat:
         minerals = self.substrate.sample(latitude, longitude) if self.substrate is not None else None
         if minerals is not None:
             rootable *= 1 - minerals @ np.array((0.56, 0.23))
-        wet = shapely.intersects_xy(self.water, *xy.T)
+        wet = self._water_grid.test(xy)
         land = np.isfinite(height) & ~wet
         bank = np.zeros(len(xy))
         if self._banks is not None:

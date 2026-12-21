@@ -9,6 +9,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from outshine.geometry.geodesy import ecef
+from outshine.geometry.point_grid import PolygonGrid
 from outshine.geometry.polygons import polygonal_area
 from outshine.terrain.ground_surface import at_grade_width, route_area
 from outshine.terrain.surface_relief import indexed_boundary_distance
@@ -146,7 +147,7 @@ def cohort_sites(
         return np.empty((0, 2)), np.empty((0, 3))
     xy, marks = (np.concatenate(rows) for rows in zip(*candidates, strict=True))
     if density is None:
-        habitat = shapely.contains_xy(domain, *xy.T)
+        habitat = PolygonGrid(domain).test(xy, strict=True)
         xy, marks = xy[habitat], marks[habitat]
         if stem_filter is not None:
             clear = stem_filter(xy)
