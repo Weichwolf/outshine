@@ -8,6 +8,7 @@ import shapely
 
 from outshine.geometry.mesh_buffers import ordered_rows
 from outshine.geometry.partition_cache import cached_boundary
+from outshine.geometry.point_grid import PointGrid
 
 MESH_FOOTPRINT_GRID_M = 1e-6
 
@@ -27,14 +28,12 @@ def mesh_footprint(mesh, *, cache=None):
     return cached_boundary(cache, digest.hexdigest(), lambda: _dissolve(xy))
 
 
-def _triangle_outline(panels):
+def _triangle_outline(xy, reverse, grid_size, panels=None):
     """Cancel internal oriented edges before noding the projected boundary."""
-    xy = shapely.get_coordinates(panels).reshape(-1, 4, 2)[:, :3]
     first, ids = ordered_rows(xy.reshape(-1, 2))
     points = xy.reshape(-1, 2)[first]
     # A common winding makes the net count across an edge equal to the
     # change in coverage, even for repeated faces and overlapping sheets.
-    reverse = ~shapely.is_ccw(shapely.get_exterior_ring(panels))
     ids = ids.reshape(-1, 3)
     ids[reverse] = ids[reverse, ::-1]
     a, b = ids.ravel(), ids[:, [1, 2, 0]].ravel()
@@ -46,7 +45,7 @@ def _triangle_outline(panels):
     edges = keys[rows[counts != 0]]
     # Disconnected triangles offer little cancellation. Avoid building
     # a potentially dense arrangement for arbitrary projected sheets.
-    if len(edges) > len(panels):
+    if len(edges) > len(xy):
         return None
     lines = points[np.column_stack(divmod(edges, len(points)))]
 
@@ -55,36 +54,77 @@ def _triangle_outline(panels):
     # triangles so nested overlaps remain filled and real holes stay empty.
     noded = shapely.node(shapely.multilinestrings(lines))
     faces = shapely.get_parts(shapely.polygonize(shapely.get_parts(noded)))
-    tree = shapely.STRtree(panels)
-    hits, _ = tree.query(shapely.point_on_surface(faces), predicate="intersects")
-    return shapely.coverage_union_all(faces[np.unique(hits)])
+    samples = shapely.point_on_surface(faces)
+    # Index the much smaller set of outline samples. Only triangles whose
+    # bounds contain a sample need a polygon for the exact contact test.
+    a, b, c = xy.transpose(1, 0, 2)
+    pairs = PointGrid(shapely.get_coordinates(samples)).pairs(
+        np.minimum(np.minimum(a, b), c), np.maximum(np.maximum(a, b), c),
+    )
+    if pairs is None:
+        tree = shapely.STRtree(shapely.polygons(xy) if panels is None else panels)
+        hits, _ = tree.query(samples, predicate="intersects")
+    else:
+        rows, hits = pairs
+        hits = hits[shapely.intersects(shapely.polygons(xy[rows]), samples[hits])]
+    outline = shapely.coverage_union_all(faces[np.unique(hits)])
+    if outline.is_empty or not outline.is_valid:
+        return None
+    if grid_size:
+        # Like union_all(grid_size=...), leave downstream operations at floating precision.
+        outline = shapely.set_precision(shapely.set_precision(outline, grid_size), 0)
+    return outline
 
 
 def projected_union(panels, grid_size):
     """Union projected mesh panels, snapping the finished outline if requested."""
     if len(panels) >= 512 and np.all(shapely.get_num_coordinates(panels) == 4):
-        try:
-            outline = _triangle_outline(panels)
-            if outline is not None and not outline.is_empty and outline.is_valid:
-                if grid_size:
-                    # Like union_all(grid_size=...), leave downstream operations
-                    # at floating precision.
-                    outline = shapely.set_precision(shapely.set_precision(outline, grid_size), 0)
+        with suppress(shapely.errors.GEOSException):
+            xy = shapely.get_coordinates(panels).reshape(-1, 4, 2)[:, :3]
+            reverse = ~shapely.is_ccw(shapely.get_exterior_ring(panels))
+            outline = _triangle_outline(xy, reverse, grid_size, panels)
+            if outline is not None:
                 return outline
-        except shapely.errors.GEOSException:
-            pass
     return shapely.union_all(panels, grid_size=grid_size)
 
 
+def projected_triangles(xy, grid_size, minimum_area):
+    """Filter and orient triangle batches before constructing GEOS objects."""
+    if len(xy) >= 512 and np.isfinite(xy).all():
+        xy = np.asarray(xy, dtype=float)
+        a, b, c = xy.transpose(1, 2, 0)
+        left = (b[0] - a[0]) * (c[1] - a[1])
+        right = (b[1] - a[1]) * (c[0] - a[0])
+        signed = left - right
+        keep = abs(signed) > 2 * minimum_area
+        reverse = signed < 0
+        # Keep both the area cutoff and winding robust under cancellation.
+        error = 16 * np.finfo(float).eps * (abs(left) + abs(right))
+        uncertain = abs(abs(signed) - 2 * minimum_area) <= error
+        if uncertain.any():
+            panels = shapely.polygons(xy[uncertain])
+            keep[uncertain] = shapely.area(panels) > minimum_area
+            reverse[uncertain] = ~shapely.is_ccw(shapely.get_exterior_ring(panels))
+        if keep.sum() >= 512:
+            with suppress(shapely.errors.GEOSException):
+                outline = _triangle_outline(xy[keep], reverse[keep], grid_size)
+                if outline is not None:
+                    return outline
+    panels = shapely.polygons(xy)
+    return shapely.union_all(panels[shapely.area(panels) > minimum_area], grid_size=grid_size)
+
+
 def _dissolve(xy):
-    polygons = shapely.polygons(xy)
-    # Remove round-off gaps between adjacent triangles before measuring clearance.
-    panels = polygons[shapely.area(polygons) > 1e-10]
     try:
-        return projected_union(panels, MESH_FOOTPRINT_GRID_M)
+        if xy.shape[1:] == (3, 2):
+            return projected_triangles(xy, MESH_FOOTPRINT_GRID_M, 1e-10)
+        panels = shapely.polygons(xy)
+        return projected_union(panels[shapely.area(panels) > 1e-10], MESH_FOOTPRINT_GRID_M)
     except shapely.errors.GEOSException:
         # Narrow grade cuts can collapse while the fixed-precision union nodes
         # its edges. Resolve the topology first, then snap the outer rings.
+        polygons = shapely.polygons(xy)
+        panels = polygons[shapely.area(polygons) > 1e-10]
         return shapely.set_precision(shapely.union_all(panels), MESH_FOOTPRINT_GRID_M)
 
 
