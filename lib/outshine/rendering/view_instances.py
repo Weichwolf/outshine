@@ -65,7 +65,7 @@ class ViewInstances:
         size = 0
         groups_left = 65535  # Minimum GL_MAX_COMPUTE_WORK_GROUP_COUNT along X.
         for batch in draws:
-            if batch.spheres is None or size + len(batch.placements) > 1 << 20:
+            if size + len(batch.placements) > 1 << 20:
                 continue
             # Split only large templates. Keep the original placement-major
             # order and fall back to whole instances on oversized jobs.
@@ -75,6 +75,10 @@ class ViewInstances:
                 parts = (corners + PART_CORNERS - 1) // PART_CORNERS
                 if len(batch.placements) * parts <= min(32768, (1 << 20) - size):
                     pieces = parts
+            # A unique tree has no instance spheres, but each of its index
+            # ranges still has an independent box. Leave unsplit draws alone.
+            if pieces == 1 and batch.spheres is None:
+                continue
             count = len(batch.placements) * pieces
             groups = (count + GROUP_SIZE - 1) // GROUP_SIZE
             if groups > groups_left:
