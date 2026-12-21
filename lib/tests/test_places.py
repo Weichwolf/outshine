@@ -18,6 +18,7 @@ from outshine.sources.tiles import (
     acquire,
     covering_tiles,
     decode_vector,
+    mercator_samples,
     receipt_bytes,
     tile_geography,
 )
@@ -445,6 +446,21 @@ class PlaceHeightTests(unittest.TestCase):
                 height, zoom = dem.sample_with_zoom(latitude, longitude)
                 np.testing.assert_array_equal(height, np.where(cells < count, cells, -5))
                 np.testing.assert_array_equal(zoom, np.where(cells < count, 4, 0))
+
+    def test_flat_grid_projects_each_latitude_run_once_including_irregular_edges(self):
+        from outshine.sources import tiles
+
+        latitude = np.repeat(np.linspace(-80., 80., 97), 61)
+        latitude[179] = np.nextafter(latitude[179], 0.)
+        latitude[-113:] = np.linspace(80., -80., 113)
+        longitude = np.linspace(-179., 179., len(latitude))
+        expected = np.column_stack(((longitude + 180) / 360, tiles._mercator_y(latitude)))
+        with patch.object(tiles, "_mercator_y", wraps=tiles._mercator_y) as project:
+            actual = mercator_samples(latitude, longitude)
+        np.testing.assert_array_equal(actual, expected)
+        project.assert_called_once()
+        runs = 1 + np.count_nonzero(latitude[1:] != latitude[:-1])
+        self.assertEqual(project.call_args.args[0].size, runs)
 
     def test_probe_rows_preserve_scattered_latitudes_and_partial_blocks(self):
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
