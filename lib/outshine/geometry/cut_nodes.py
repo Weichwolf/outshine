@@ -212,6 +212,28 @@ def _split_order(edge, along):
     return order
 
 
+def first_edges(a, b, vertex_count):
+    """Keep the first occurrence of each undirected edge in traversal order."""
+    keys = np.minimum(a, b, dtype=np.int64).ravel()
+    keys *= vertex_count
+    keys += np.maximum(a, b).ravel()
+    # Sort edge and position together so a repeated edge always starts
+    # with its earliest occurrence, even with an unstable integer sort.
+    bits = max(0, len(keys) - 1).bit_length()
+    if int(vertex_count)**2 << bits > 1 << 63:
+        keep = np.zeros(len(keys), dtype=bool)
+        keep[np.unique(keys, return_index=True)[1]] = True
+        return keep
+    keys <<= bits
+    keys |= np.arange(len(keys), dtype=np.int64)
+    keys.sort()
+    ordered = keys >> bits
+    repeated = keys[1:][ordered[1:] == ordered[:-1]]
+    keep = np.ones(len(keys), dtype=bool)
+    keep[repeated & ((1 << bits) - 1)] = False
+    return keep
+
+
 def _paths(pixels, nodes, owner, start, end, direction, edge, point):
     nodes[point] = True
     # Traverse each segment from its original start. Keep turns inside a
@@ -245,13 +267,8 @@ def _paths(pixels, nodes, owner, start, end, direction, edge, point):
     # As in the overlay, keep only the first direction of each such edge.
     single = first == last
     a, b = origins[first[single]], targets[last[single]]
-    key = np.minimum(a, b) * len(pixels) + np.maximum(a, b)
-    order = np.argsort(key)
-    ordered = key[order]
-    starts = np.r_[0, np.flatnonzero(ordered[1:] != ordered[:-1]) + 1]
-    unique = np.minimum.reduceat(order, starts) if len(order) else order
     keep = ~single
-    keep[np.flatnonzero(single)[unique]] = True
+    keep[single] = first_edges(a, b, len(pixels))
     first, last = first[keep], last[keep]
     sizes = last - first + 2
     ends = sizes.cumsum() - 1

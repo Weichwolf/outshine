@@ -25,7 +25,7 @@ from outshine.architecture.transport.route_class import (
 )
 from outshine.geometry import triangle_projection
 from outshine.geometry.cut_cells import crossing_cells
-from outshine.geometry.cut_nodes import CutRings
+from outshine.geometry.cut_nodes import CutRings, first_edges
 from outshine.geometry.cut_samples import CutSamples
 from outshine.geometry.face_windows import scan_window_faces
 from outshine.geometry.mesh_buffers import grouped_rows
@@ -1328,15 +1328,11 @@ def _cut_boundaries(ground, faces, vertex_count):
         return full()
     faces = faces.astype(np.int64, copy=False)
     end = faces[:, [1, 2, 0]]
-    keys = np.minimum(faces, end) * vertex_count + np.maximum(faces, end)
-    _, first = np.unique(keys, return_index=True)
-    if len(first) > 0.9 * keys.size:
-        return full()
-
     # Keep the first occurrence in its original direction. Remove only
     # prefixes and suffixes so GEOS visits the remaining edges in order.
-    keep = np.zeros(keys.size, dtype=bool)
-    keep[first] = True
+    keep = first_edges(faces, end, vertex_count)
+    if np.count_nonzero(keep) > 0.9 * keep.size:
+        return full()
     mask = keep.reshape(-1, 3) @ np.array([1, 2, 4], dtype=np.uint8)
     # Bit 0 starts at corner 0, bit 1 at corner 1 and bit 2 at corner 2.
     # Keep the middle edge of mask 5 to avoid rotating a closed line.

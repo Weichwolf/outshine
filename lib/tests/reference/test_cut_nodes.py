@@ -12,10 +12,21 @@ from outshine.geometry.cut_nodes import (
     _pixels,
     _split_order,
     cut_nodes,
+    first_edges,
 )
 
 
 class CutNodesTest(unittest.TestCase):
+    def test_first_edges_keeps_earliest_direction_across_rows_and_wide_ids(self):
+        for count in (100_000, 3_000_000_000):
+            high = count - 1
+            start = np.array([[high, 1, 2], [2, high, 1], [high, 2, 1]])
+            end = np.array([[1, 2, high], [1, 1, high], [2, 3, 2]])
+            np.testing.assert_array_equal(
+                first_edges(start, end, count),
+                [True, True, True, False, False, False, False, True, False],
+            )
+
     def test_split_order_keeps_full_precision_and_stable_ties(self):
         rng = np.random.default_rng(150)
         edge = rng.choice([0, 7, 499999], size=4096).astype(np.uint32)
