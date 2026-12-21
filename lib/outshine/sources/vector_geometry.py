@@ -10,20 +10,33 @@ from shapely.geometry import shape
 from .tile_rings import TileRings
 from .tiles import tile_geography
 
-_COORDINATE_DEPTH = {"LineString": 1, "MultiLineString": 2, "Polygon": 2, "MultiPolygon": 3}
+_COORDINATE_DEPTH = {"Point": 0, "LineString": 1, "MultiLineString": 2, "Polygon": 2, "MultiPolygon": 3}
 
 
-def tile_shapes(geometries):
-    """Construct tile features together, preserving part, ring and feature order."""
+def _coordinates(points):
+    # MVT pairs have a known width. Avoid NumPy inferring it for every vertex.
+    try:
+        if min(map(len, points)) == max(map(len, points)) == 2:
+            return np.fromiter(chain.from_iterable(points), float, 2 * len(points)).reshape(-1, 2)
+    except (TypeError, ValueError):
+        pass
+    return None
+
+
+def tile_shapes(geometries, *, project=None):
+    """Apply an optional pointwise XY projection and preserve feature and part order."""
     groups = defaultdict(list)
+    fallback = []
     result = np.empty(len(geometries), dtype=object)
     for i, geometry in enumerate(geometries):
         kind = geometry["type"]
         if isinstance(geometry.get("coordinates"), TileRings):
+            fallback.append(i)
             result[i] = geometry["coordinates"].shape()
         elif kind in _COORDINATE_DEPTH and geometry["coordinates"] is not None:
             groups[kind].append(i)
         else:
+            fallback.append(i)
             result[i] = shape(geometry)
     for kind, indices in groups.items():
         parts = [geometries[i]["coordinates"] for i in indices]
@@ -35,18 +48,25 @@ def tile_shapes(geometries):
             offsets.append(np.cumsum(np.r_[0, sizes]))
             parts = list(chain.from_iterable(parts))
         else:
-            try:
-                result[indices] = shapely.from_ragged_array(
-                    shapely.GeometryType[kind.upper()],
-                    np.asarray(parts, dtype=float),
-                    tuple(reversed(offsets)),
-                )
-                continue
-            except (ValueError, shapely.errors.GEOSException):
-                pass
+            xy = _coordinates(parts)
+            if xy is not None:
+                # Project ordinary tile coordinates before GEOS builds the
+                # shapes so we never have to extract and rebuild them.
+                if project is not None:
+                    xy = project(xy)
+                try:
+                    result[indices] = shapely.from_ragged_array(
+                        shapely.GeometryType[kind.upper()], xy, tuple(reversed(offsets))
+                    )
+                    continue
+                except (ValueError, shapely.errors.GEOSException):
+                    pass
         # Preserve the scalar constructor's treatment of empty or irregular parts.
+        fallback.extend(indices)
         for i in indices:
             result[i] = shape(geometries[i])
+    if project is not None and fallback:
+        result[fallback] = shapely.transform(result[fallback], project)
     return result
 
 
@@ -55,8 +75,7 @@ def metric_tile_features(features, extent, nw, se):
     delta = se - nw
     for start in range(0, len(features), 256):
         batch = features[start:start + 256]
-        shapes = tile_shapes([f["geometry"] for f in batch])
-        projected = shapely.transform(shapes, lambda xy: nw + xy / extent * delta)
+        projected = tile_shapes([f["geometry"] for f in batch], project=lambda xy: nw + xy / extent * delta)
         yield from zip(projected, batch, strict=True)
 
 
@@ -80,8 +99,8 @@ def metric_polygons(group, nw, se, key, *, preserve_ids=False, project=None):
             values.append(value)
     if not shapes:
         return np.empty(0, dtype=object), np.empty(0)
-    geoms = shapely.transform(
-        tile_shapes(shapes),
-        project or (lambda xy: nw + xy / group["extent"] * (se - nw)),
+    geoms = tile_shapes(
+        shapes,
+        project=project or (lambda xy: nw + xy / group["extent"] * (se - nw)),
     )
     return geoms, np.asarray(values)

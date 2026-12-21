@@ -67,9 +67,7 @@ def tile_cell_metres(tile, extent):
 def _tile_geometry(layer, extent):
     if layer and layer["features"]:
         scale = extent / layer["extent"]
-        return shapely.transform(
-            tile_shapes([f["geometry"] for f in layer["features"]]), lambda xy: xy * scale
-        )
+        return tile_shapes([f["geometry"] for f in layer["features"]], project=lambda xy: xy * scale)
     return ()
 
 
