@@ -454,6 +454,16 @@ void main() {
             image = ctx.texture((7, 6), 4, pixels.tobytes(), dtype="f2")
             padded = glsl.aperture_border(ctx, image)
             actual = np.frombuffer(padded.read(), dtype="f2").reshape(pixels.shape)
+            with glsl.FrameBuffers(ctx) as buffers:
+                cached = glsl.aperture_border(ctx, image, buffers=buffers)
+                self.assertEqual(cached.read(), padded.read())
+                image.write(np.zeros_like(pixels))
+                empty = glsl.aperture_border(ctx, image, buffers=buffers)
+                self.assertIs(empty, cached)
+                self.assertFalse(any(empty.read()))
+                image.write(pixels)
+                restored = glsl.aperture_border(ctx, image, buffers=buffers)
+                self.assertEqual(restored.read(), padded.read())
             image.release()
             padded.release()
         occupied = pixels[..., 3] > 0

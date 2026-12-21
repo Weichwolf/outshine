@@ -774,13 +774,16 @@ void main() {
                 mesh = glsl.upload(ctx, program, "road", points, [(0, 1, 2)], [(0, 0, 0, 0, 1)])
                 stack.callback(mesh.release)
                 draws.append(mesh)
+            bounds = stack.enter_context(patch.object(glsl, "_fixed_bounds", wraps=glsl._fixed_bounds))
+            scene = glsl._SceneBatches(iter(draws))
             for scale, offset, rows in ((1, 0, [0, 2, 3]), (-1, 4, [1]), (1, -1e6, [4])):
                 matrix = np.eye(4, dtype="f4")
                 matrix[0, 0], matrix[0, 3] = scale, offset
                 program["viewProjection"].write(matrix.T.copy())
-                visible = list(glsl.view_batches(ctx, program, iter(draws), matrix))
+                visible = list(glsl.view_batches(ctx, program, scene, matrix))
                 self.assertEqual([id(b) for b in visible], [id(draws[i]) for i in rows])
-                casters, resources = glsl.shadow_casters(ctx, program, draws, matrix)
+                casters, resources = glsl.shadow_casters(ctx, program, scene, matrix)
+                bounds.assert_called_once()
                 self.assertFalse(resources)
                 self.assertEqual(casters, [(1, draws[i].vao) for i in rows if i != 3])
                 images = []

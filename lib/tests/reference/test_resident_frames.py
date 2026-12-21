@@ -117,10 +117,12 @@ class ResidentFramesTest(unittest.TestCase):
         dry = batch("path")
         wet = batch("path", rain=(.8, .3))
         with patch.object(glsl, "_surface_parameters", side_effect=parameters) as prepare:
-            materials.draw([
-                dry, dry, batch("water"), batch(glsl.WINDOW_GLAZING),
+            pane = batch(glsl.WINDOW_GLAZING)
+            glazing = materials.draw([
+                dry, dry, batch("water"), pane,
                 batch("path", normals=True), batch("path", detail=True), wet, dry,
             ], capture=True)
+            self.assertEqual(glazing, [pane])
             self.assertEqual(history, [("path", n) for n in (2, 2, 3, 5, 6, 7)])
             texture.use.assert_called_once_with(2)
             materials.draw([dry, batch("water")])
