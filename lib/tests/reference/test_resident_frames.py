@@ -8,6 +8,60 @@ from outshine.rendering.image import gl_context, resident_scene
 
 
 class ResidentFramesTest(unittest.TestCase):
+    def test_walk_benchmark_reaches_endpoint_then_returns_without_drift(self):
+        from experiments.render import measure_turn
+
+        record = {
+            "place": {"offset_east_north_m": [1., 2.], "heading_deg": 42., "pitch_deg": -3.},
+            "config": {}, "renderer": {},
+        }
+        draw = Mock(return_value=(None, {}))
+        with (
+            patch.object(measure_turn.Image, "open"),
+            patch.object(measure_turn, "metadata", return_value=record),
+            patch.object(measure_turn, "resident_scene", return_value=nullcontext(draw)),
+        ):
+            result = measure_turn.measure(None, None, 4, travel=(-1., 2.))
+            with self.assertRaises(ValueError):
+                measure_turn.measure(None, None, 3, travel=(-1., 2.))
+        self.assertEqual([frame["heading_deg"] for frame in result["frames"]], [42.] * 4)
+        self.assertEqual(draw.call_count, 5)
+        np.testing.assert_array_equal(
+            [call.kwargs["offset_east_north_m"] for call in draw.call_args_list[1:]],
+            [[.5, 3.], [0., 4.], [.5, 3.], [1., 2.]],
+        )
+
+    def test_steps_follow_fitted_support_and_overlays(self):
+        from outshine.world.view import resident_eye
+
+        def mesh(z):
+            return np.array([[0., 0., z], [2., 0., z + 1], [0., 2., z]]), np.array([[0, 1, 2]])
+
+        world = SimpleNamespace(
+            submerged=None, eye_height_m=1.5, source=SimpleNamespace(datum=10., height=lambda xy: [0.]),
+            water_plan=(), coastal_stacks=(), local={"paving": mesh(1.)},
+            walkable_overlays=Mock(return_value=[mesh(1.25)]),
+        )
+        place = {"id": "test", "support": "sidewalk"}
+        eye, material = resident_eye(world, place, (1., .5))
+        self.assertEqual(material, "paving")
+        world.walkable_overlays.assert_called_once_with(material)
+        np.testing.assert_array_equal(eye, [1., .5, 3.25])
+        for xy in ((1., 2.), (0.,), (np.nan, 1.), (0., 251.)):
+            with self.assertRaises(ValueError):
+                resident_eye(world, place, xy)
+        fixed = place | {"absolute_eye_m": 15.}
+        eye, _ = resident_eye(world, fixed, (1., .5))
+        self.assertEqual(eye[2], 5.)
+        with (
+            patch("outshine.world.view.water_contact", return_value=(6., object())),
+            self.assertRaisesRegex(ValueError, "Entering water"),
+        ):
+            resident_eye(world, fixed, (1., .5))
+        world.submerged = object()
+        with self.assertRaisesRegex(ValueError, "Underwater"):
+            resident_eye(world, place, (1., .5))
+
     def test_turn_prepares_one_world_and_releases_compute_context(self):
         from outshine.geometry.segment_crossings import segment_grid
 

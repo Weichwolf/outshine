@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+import shapely
 
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
@@ -13,6 +14,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.regional_tessellation import TerrainProjection
 from outshine.water.optics import SubmergedView, body_optics, water_contact
 from outshine.water.water_surface import WaterBody
+from outshine.world import LOCAL_RADIUS_M
 
 CAMERA_CLIP_FAR_M = 240000.0
 DEFAULT_CLIP_NEAR_M = 0.05
@@ -128,6 +130,39 @@ def camera_support(anchor, place, eye_height, surfaces):
         raise ValueError(f"{place['id']}: no walkable surface under camera")
     z, support = max(hits)
     return z + eye_height, support
+
+
+def fitted_support(world, anchor, place):
+    if world.coastal_stacks and "support" not in place:
+        station = shapely.Point(anchor.xy)
+        for stack in world.coastal_stacks:
+            if stack.footprint.covers(station):
+                place = place | {"support": stack.material}
+                break
+    return camera_support(anchor, place, world.eye_height_m, world.local)
+
+
+def overlay_height(world, xy, z, support):
+    for overlay in world.walkable_overlays(support):
+        hits = support_height(overlay, xy)
+        if len(hits):
+            z = max(z, hits.max() + world.eye_height_m)
+    return z
+
+
+def resident_eye(world, place, offset_east_north_m):
+    """Fit a local camera step to the same finished surfaces as the starting view."""
+    xy = np.asarray(offset_east_north_m, dtype=float)
+    if xy.shape != (2,) or not np.isfinite(xy).all() or np.max(np.abs(xy)) > LOCAL_RADIUS_M:
+        raise ValueError("Expected finite east and north offsets inside the fitted scene")
+    if world.submerged is not None:
+        raise ValueError("Underwater travel requires a new water volume")
+    anchor = locate_camera(place | {"offset_east_north_m": tuple(xy)}, world.eye_height_m, world.source, world.water_plan)
+    z, support = fitted_support(world, anchor, place)
+    z = overlay_height(world, xy, z, support)
+    if anchor.water is not None and z < anchor.water[0]:
+        raise ValueError("Entering water requires a new water volume")
+    return np.array([*xy, z]), support
 
 
 def submerged_view(anchor, source, z, optics):

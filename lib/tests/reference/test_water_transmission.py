@@ -660,6 +660,13 @@ void main() {
         fresh = TransmissionPlants()
         moved = fresh.for_body(world, body, bed, 0., sun)[0]
         self.assertFalse(np.array_equal(moved.entries, plants.groups[id(body)][0].entries))
+        original = plants.groups[id(body)][0]
+        updated, = plants.for_body(world, body, bed, 0., sun)
+        self.assertIs(updated.instances, original.instances)
+        np.testing.assert_array_equal(updated.entries, moved.entries)
+        world.eye = np.array([0., 0., 1.])
+        returned, = plants.for_body(world, body, bed, 0., sun)
+        np.testing.assert_array_equal(returned.entries, original.entries)
         self.assertEqual(aquatic.bed_plants.call_count, 2)
 
     def test_plant_filter_rejects_empty_corner_but_preserves_edge_samples(self):
@@ -928,6 +935,16 @@ void main() {
                     getattr(actual, field)[actual.faces], getattr(reference, field)[reference.faces],
                 )
         self.assertEqual(aquatic.bed_material.call_count, 5)
+        origin = world.eye
+        world.eye = origin + [.5, .1, .2]
+        moved, = aperture_geometry(world, sun, prepared=prepared)
+        reference, = aperture_geometry(world, sun)
+        self.assertFalse(moved.resident)
+        for field in ("faces", "clip", "light", "beam", "scatter_and_cover", "receiver"):
+            np.testing.assert_array_equal(getattr(moved, field), getattr(reference, field))
+        world.eye = origin
+        returned, = aperture_geometry(world, sun, prepared=prepared)
+        self.assertIs(returned.light, first.light)
         world.look = direction(0, 90 - .1)
         self.assertFalse(list(aperture_geometry(world, sun, prepared=prepared)))
         world.look = direction(0, -35)

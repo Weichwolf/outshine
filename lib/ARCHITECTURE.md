@@ -318,6 +318,14 @@ Decide what to prepare from bounds and available detail before constructing
 meshes. Select resident representations again at draw time. A camera turn
 can change submissions without changing a single fitted site.
 
+For short steps, pass an absolute local east/north offset in metres to
+`resident_scene`'s draw function. It fits the eye to the prepared surfaces.
+Omit the offset to turn at the current position. Coverage, detail levels and
+weather stay anchored to the initial scene. This does not stream new terrain,
+check collisions or cross into a submerged view. Use `measure_turn --travel
+EAST NORTH` for an out-and-back displacement at fixed heading. Frame timings
+include GPU completion and exclude initialization and PNG readback.
+
 | Owner | Reusable result | What changes on a camera step |
 |---|---|---|
 | Domain generators | Indexed regional data, fitted contacts and stable instance identities | Prepare missing coverage or detail. Rebuild dependents of changed inputs. |

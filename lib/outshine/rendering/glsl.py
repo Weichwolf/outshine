@@ -249,7 +249,7 @@ from outshine.water.waves import (
 from outshine.weather.air_profile import EARTH_RADIUS_KM
 from outshine.weather.cloud_profile import SUN_MAP_RADIUS_KM, SUN_MAP_SIZE, cloud_noise
 from outshine.weather.solar import solar_disk_transport
-from outshine.world.view import CAMERA_CLIP_FAR_M, DEFAULT_CLIP_NEAR_M
+from outshine.world.view import CAMERA_CLIP_FAR_M, DEFAULT_CLIP_NEAR_M, resident_eye
 
 HERE = Path(__file__).with_name("shaders")
 
@@ -558,6 +558,9 @@ def atmosphere(
             prog["rightRay"].value = tuple(right)
             prog["upRay"].value = tuple(up)
             prog["forward"].value = tuple(world.look)
+            prog["eyeKm"].value = atmospheric_eye_km(world)
+            if fog_airlight is not None:
+                prog["fogLayer"].value = world.ground_fog.parameters(world.eye[2] + world.frame.datum)
             for unit, texture in enumerate((veil, multi_scatter, sky_view, shape_texture, archive or placeholder)):
                 texture.use(unit)
             project_overlays(*layers)
@@ -2477,7 +2480,7 @@ def draw_snow(ctx, world, matrix, radiance, seed):
 
 @contextmanager
 def prepared_frames(ctx, world, place, config, *, sky_dir=None, street_sky=False, rotating=True):
-    """Keep one fitted viewpoint resident. Only the viewing direction may change."""
+    """Keep fitted scene geometry resident for turns and local camera steps."""
     with ExitStack() as resources:
         yield _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, resources)
 
@@ -2768,23 +2771,24 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     draws = [batch for batch in draws if batch is not None]
     shore = world.shore_appearance
 
+    origin_eye = world.eye
+    origin_support = world.support
     receivers = tuple(reflection_receivers(world)) if rotating else None
     banks = []
     if rotating:
         banks = [PaneBank.prepare(v, f, world.eye) for v, f in panes if len(f)]
-        panes.clear()
 
     def camera_views(m, up, volume):
         pane = None
         best = MIN_SCREEN_FRACTION
         candidates = (
             (bank.candidate(world.eye, m) for bank in banks)
-            if rotating else (pane_candidate(v, f, world.eye, m) for v, f in panes)
+            if rotating and world.eye is origin_eye else (pane_candidate(v, f, world.eye, m) for v, f in panes)
         )
         for score, candidate in candidates:
             if score > best:
                 best, pane = score, candidate
-        planes = reflection_planes(world, receivers=receivers)
+        planes = reflection_planes(world, receivers=receivers if world.eye is origin_eye else None)
         scale = max(1.0, 2.0 / np.linalg.norm(up))
         wide = m.copy()
         wide[:2] /= scale
@@ -3035,6 +3039,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     @resources.callback
     def close():
         world.look = original
+        world.eye, world.support = origin_eye, origin_support
         if attachments:
             geometry.release()
             empty.release()
@@ -3095,7 +3100,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     sun_draws = [b for b in sun_draws if id(b) not in shadow_instances.skip]
     sky_draws = [b for b in sky_draws if id(b) not in shadow_instances.skip]
 
-    def draw_frame(look):
+    def draw_frame(look, *, offset_east_north_m=None):
         start = perf_counter()
         cpu_start = thread_time()
         before = len(textures)
@@ -3111,11 +3116,23 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             else:
                 yield
 
+        if offset_east_north_m is not None:
+            if not rotating:
+                raise ValueError("Camera steps require a resident scene")
+            if np.array_equal(offset_east_north_m, origin_eye[:2]):
+                world.eye, world.support = origin_eye, origin_support
+            elif not np.array_equal(offset_east_north_m, world.eye[:2]):
+                world.eye, world.support = resident_eye(world, place, offset_east_north_m)
+            prog["eye"].value = tuple(world.eye)
+            prog["eyeKm"].value = atmospheric_eye_km(world)
+            set_visibility_layers(prog, world, world.eye[2] + world.frame.datum)
         world.look = look
         m, right, up = projection(world)
         volume = sky_volume
         if rotating and allow_skylight and (volume is None or not volume.forward_offset):
             volume = skylight_volume(world, street_sky)
+        if volume is not None and volume.forward_offset and world.eye is not origin_eye:
+            volume = replace(volume, centre=world.eye)
         camera = camera_views(m, up, volume) if rotating else initial
         views, scale, portal_weight, rear_weight, planes, best, known_views = camera
         _, wide, rear_view, mirrors, pane, _ = views
@@ -3254,6 +3271,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             ctx.finish()
         finished = perf_counter()
         metrics = {
+            "eye_m": world.eye.tolist(),
+            "support": world.support,
             "thread_cpu_ms": cpu_ms,
             "submit_ms": (submitted - start) * 1000,
             "drain_ms": (finished - submitted) * 1000,

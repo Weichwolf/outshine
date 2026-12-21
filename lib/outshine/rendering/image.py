@@ -315,7 +315,11 @@ def _compute_context(resources):
 
 @contextmanager
 def resident_scene(place, config, *, sky_dir=None, street_sky=False):
-    """Yield a synchronous offscreen frame renderer at a fixed eye position."""
+    """Yield draw(look, *, offset_east_north_m=None) for a fitted scene.
+
+    Offsets are absolute in the original local frame. Omitting the offset
+    turns at the current station. Static geometry and coverage stay fixed.
+    """
     from outshine.materials.detail_cache import material_tiles
     from outshine.vegetation.template_cache import woodland_templates
     from outshine.world.scene import prepare_view
